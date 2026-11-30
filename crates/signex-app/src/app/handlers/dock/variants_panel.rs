@@ -8,8 +8,9 @@ use std::path::PathBuf;
 
 use iced::Task;
 use signex_i18n::{ids, t};
+use signex_output::RowChannel;
 use signex_types::project::PartRef;
-use signex_types::schematic::{SelectedItem, SelectedKind};
+use signex_types::schematic::{ChannelOccurrence, SelectedItem, SelectedKind};
 
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::project_sheets::project_root_sheet_path;
@@ -37,6 +38,19 @@ pub(super) fn project_tab_msg(msg: &VariantsPanelMsg) -> Option<ProjectTabMsg> {
     }
 }
 
+/// The channel tab (1-based index) that shows a copy in the channel
+/// `channel` (its last name for a channel inside another, `A1/CH2`): its
+/// own among `channels`, else the first; `None` when the sheet has none.
+// TODO(p23 integration): share with U1's channel_tab_of
+pub(super) fn channel_tab_of(channels: &[ChannelOccurrence], channel: &str) -> Option<u32> {
+    let own = channel.rsplit('/').next().unwrap_or(channel);
+    channels
+        .iter()
+        .find(|occurrence| occurrence.name == own)
+        .or_else(|| channels.first())
+        .map(|occurrence| occurrence.index)
+}
+
 impl Signex {
     pub(super) fn handle_variants_panel_message(&mut self, msg: VariantsPanelMsg) -> Task<Message> {
         if let Some(tab_msg) = project_tab_msg(&msg) {
@@ -50,7 +64,9 @@ impl Signex {
             VariantsPanelMsg::NewVariantRequested(project_id) => {
                 self.open_variant_manager_of(project_id, true)
             }
-            VariantsPanelMsg::ChangePressed(part) => self.go_to_variant_part(&part),
+            VariantsPanelMsg::ChangePressed { part, channel } => {
+                self.go_to_variant_part(&part, channel.as_ref())
+            }
         }
     }
 
@@ -171,10 +187,25 @@ impl Signex {
     }
 
     /// A change row was clicked: open the sheet that places the part,
-    /// through its placement, and select it. A part the project's sheets no
-    /// longer place is said in Messages.
-    fn go_to_variant_part(&mut self, part: &PartRef) -> Task<Message> {
-        let Some((path, placement, unit)) = self.variant_part_site(part) else {
+    /// through its placement, and select it. A channel's copy on a repeated
+    /// sheet opens on its own channel's tab, or the first when the sheet no
+    /// longer has that channel (laptop call, 2026-11-30, as #3136). A part
+    /// the project's sheets no longer place is said in Messages.
+    fn go_to_variant_part(
+        &mut self,
+        part: &PartRef,
+        channel: Option<&RowChannel>,
+    ) -> Task<Message> {
+        let site = match channel {
+            // The copies share the repeated sheet: it is found at the
+            // repeated placement, not at the channel's.
+            Some(channel) => self.variant_part_site(&PartRef::new(
+                channel.designator.clone(),
+                Some(channel.part.clone()),
+            )),
+            None => self.variant_part_site(part),
+        };
+        let Some((path, placement, unit)) = site else {
             crate::diagnostics::log_warning(
                 t!(
                     self.ui_state.i18n,
@@ -186,8 +217,19 @@ impl Signex {
             return Task::none();
         };
         let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
-        let open = SheetOpen::at(Some(placement)).then(AfterOpen::Reveal { item });
-        self.open_sheet(path, open)
+        let open = match channel {
+            Some(channel) => {
+                let tab = channel_tab_of(&self.sheet_channels(&path), &channel.name);
+                let tabs = &mut self.ui_state.compiled_design.channel_tabs;
+                match tab {
+                    Some(index) => tabs.insert(path.clone(), index),
+                    None => tabs.remove(&path),
+                };
+                SheetOpen::plain()
+            }
+            None => SheetOpen::at(Some(placement)),
+        };
+        self.open_sheet(path, open.then(AfterOpen::Reveal { item }))
     }
 
     /// The sheet file, placement and unit of `part`, from the hierarchy of

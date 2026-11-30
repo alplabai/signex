@@ -44,10 +44,12 @@ fn lite_facts(cost: VariantCost) -> VariantsFacts {
         changes: vec![
             ChangeRow {
                 part: PartRef::new("U3", None),
+                channel: None,
                 change: PartChange::NotFitted,
             },
             ChangeRow {
                 part: PartRef::new("R5", None),
+                channel: None,
                 change: PartChange::Value {
                     from: "31.6k".into(),
                     to: "47k".into(),
@@ -215,5 +217,11 @@ fn a_click_on_a_row_sends_its_message() {
         }]
     );
     let u3 = click(row_of(&texts, "U3").bounds.center());
-    assert_eq!(u3, [VariantsPanelMsg::ChangePressed(PartRef::new("U3", None))]);
+    assert_eq!(
+        u3,
+        [VariantsPanelMsg::ChangePressed {
+            part: PartRef::new("U3", None),
+            channel: None,
+        }]
+    );
 }

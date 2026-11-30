@@ -6,8 +6,9 @@
 use std::sync::Arc;
 
 use signex_output::{VariantMatrix, VariantRow};
+use signex_types::schematic::ChannelRepeat;
 
-use super::variants_panel::project_tab_msg;
+use super::variants_panel::{channel_tab_of, project_tab_msg};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
@@ -123,6 +124,43 @@ fn the_open_panel_reads_the_parts_and_follows_the_active_variant() {
         .map(|c| (c.part.designator.as_str(), &c.change))
         .collect();
     assert_eq!(changes, [("R2", &PartChange::NotFitted)]);
+}
+
+/// Caner (2026-11-30), #3153: with a project open and no schematic, the
+/// open panel shows the project.
+#[test]
+fn a_project_without_a_schematic_shows_the_panel() {
+    let (mut app, id, _dir) = app();
+    assert!(app.document_state.engines.is_empty(), "no sheet is open");
+    app.document_view.dock.show_panel(PanelKind::Variants);
+    let _ = app.finish_update();
+    let VariantsStatus::Ready(facts) = &app.document_view.panel_ctx.variants.status else {
+        panic!("the panel shows the project");
+    };
+    assert_eq!(facts.project_id, id);
+    assert_eq!(facts.variants.len(), 2, "Base and Lite");
+}
+
+/// Laptop call (2026-11-30), as #3136: a change row of a channel's copy
+/// opens that copy's own channel tab, also for a channel inside another.
+#[test]
+fn a_channel_copy_opens_its_own_channel_tab() {
+    let channels = ChannelRepeat::parse("Repeat(CH, 1, 3)")
+        .expect("a repeat")
+        .occurrences();
+    assert_eq!(channel_tab_of(&channels, "CH2"), Some(2));
+    assert_eq!(channel_tab_of(&channels, "A1/CH3"), Some(3));
+}
+
+/// A channel the sheet no longer has falls back to the first channel tab;
+/// a sheet with no channels has none.
+#[test]
+fn an_unknown_channel_opens_the_first_channel_tab() {
+    let channels = ChannelRepeat::parse("Repeat(CH, 1, 3)")
+        .expect("a repeat")
+        .occurrences();
+    assert_eq!(channel_tab_of(&channels, "CH9"), Some(1));
+    assert_eq!(channel_tab_of(&[], "CH2"), None);
 }
 
 /// A closed panel builds nothing and reads nothing.

@@ -24,6 +24,7 @@ pub(crate) use model::{VariantsPanelKey, VariantsSource, facts};
 use iced::widget::{column, container};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};
+use signex_output::RowChannel;
 use signex_types::project::PartRef;
 
 use super::{EmptyStateAction, PanelContext, PanelMsg, empty_state_card_with_actions};
@@ -42,8 +43,12 @@ pub enum VariantsPanelMsg {
         project_id: ProjectId,
         name: Option<String>,
     },
-    /// A change row was clicked: go to its part.
-    ChangePressed(PartRef),
+    /// A change row was clicked: go to its part, a channel's copy on that
+    /// channel's tab.
+    ChangePressed {
+        part: PartRef,
+        channel: Option<RowChannel>,
+    },
     /// Open Variant Manager was pressed.
     ManagerRequested(ProjectId),
     /// New variant… of the Only Base card was pressed.
@@ -128,6 +133,8 @@ pub struct CostLine {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChangeRow {
     pub part: PartRef,
+    /// The channel this copy is in, for a part on a repeated sheet.
+    pub channel: Option<RowChannel>,
     pub change: PartChange,
 }
 

@@ -539,9 +539,10 @@ they point to the Project tab.
 ## Variants panel (#3153)
 
 View ▸ Panels ▸ Variants is the slim dock panel of mockup row 59, beside
-the Variant Manager tab rather than in its place. It follows the project in
-view (the active document's project, else the active project, as Compiled
-Design does). At the top a card holds the Active select and, for a project
+the Variant Manager tab rather than in its place. It is offered whenever a
+project is open, with no schematic needed, and follows the project in view
+(the active document's project, else the active project, as Compiled Design
+does). At the top a card holds the Active select and, for a project
 with variants, the active variant's fitted parts, its cost per board and its
 changes against Base. Below it the variant list shows Base and each
 definition (Base with its fitted count, a variant with its changes, the
@@ -549,7 +550,9 @@ default and active pills); a click on a row, like the select, makes that
 variant active through the Variant Manager's own switch. The active
 variant's changes follow, one row per part (Not fitted, Fitted, the
 alternate part number, or the value as `from → to`); a click opens the
-part's sheet through its placement and selects it. Open Variant Manager
+part's sheet through its placement and selects it; a copy on a repeated
+sheet opens on its own channel's tab, or the first channel's when the sheet
+no longer has that channel. Open Variant Manager
 closes the panel's foot. A project with Base only shows the Only Base card
 with New variant… and Open Variant Manager; no project in view shows the
 no-project card.

@@ -157,6 +157,7 @@ fn change_rows(
             };
             ChangeRow {
                 part: PartRef::new(row.designator.clone(), row.link.clone()),
+                channel: row.channel.clone(),
                 change,
             }
         })

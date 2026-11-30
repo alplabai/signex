@@ -169,7 +169,10 @@ fn change_row<'a>(ctx: &'a PanelContext, change: &'a ChangeRow) -> Element<'a, P
         .padding([SP.xs, SP.l])
         .width(Length::Fill)
         .style(crate::styles::hover_row(&ctx.tokens, false))
-        .on_press(msg(VariantsPanelMsg::ChangePressed(change.part.clone())))
+        .on_press(msg(VariantsPanelMsg::ChangePressed {
+            part: change.part.clone(),
+            channel: change.channel.clone(),
+        }))
         .boxed()
 }
 
