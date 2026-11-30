@@ -381,7 +381,7 @@ fn menu_layers(app: &Signex, which: usize, main: iced::window::Id) -> Vec<Elemen
         0 => app.context_menu_overlay(main),
         1 => app.components_row_context_menu_overlay(main),
         2 => app.active_bar_menu_overlay(main),
-        3 => vec![app.pcb_active_bar(true)],
+        3 => vec![app.pcb_active_bar()],
         _ => app.part_menu_overlay(main),
     }
 }
@@ -590,6 +590,7 @@ fn in_canvas_menu<'a>(
             theme,
             tokens,
             40,
+            span,
             i18n,
             ActiveBarSize::Small,
         ),

@@ -314,6 +314,7 @@ impl OpenOverlays {
             | OverlayId::FootprintMoveBy
             | OverlayId::FootprintAlign
             | OverlayId::SymbolEditorActiveBar
+            | OverlayId::PcbActiveBar
             | OverlayId::SymbolMoveBy
             | OverlayId::SymbolContextMenu
             | OverlayId::ActiveBarMenu

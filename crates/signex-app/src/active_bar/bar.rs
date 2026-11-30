@@ -385,8 +385,20 @@ pub(crate) fn drawn_trigger_centres_for(
     window_width: f32,
     tid: ThemeId,
 ) -> Vec<(ActiveBarMenu, f32)> {
+    drawn_trigger_centres_in(tool, super::BarSpan::window(window_width), tid)
+}
+
+/// [`drawn_trigger_centres_for`] for the bar centred on the canvas `span`
+/// covers, as the app places it (#2854).
+#[cfg(test)]
+pub(crate) fn drawn_trigger_centres_in(
+    tool: Tool,
+    span: super::BarSpan,
+    tid: ThemeId,
+) -> Vec<(ActiveBarMenu, f32)> {
     let tokens = signex_types::theme::theme_tokens(tid);
-    drawn_trigger_centres_with(tool, window_width, &tokens, tid)
+    let items = test_items(tool, &tokens, tid);
+    trigger_centres(&items, span, &Metrics::GRAPHITE)
 }
 
 /// [`drawn_trigger_centres_for`] with explicit `tokens`.
@@ -398,10 +410,14 @@ pub(crate) fn drawn_trigger_centres_with(
     tid: ThemeId,
 ) -> Vec<(ActiveBarMenu, f32)> {
     let items = test_items(tool, tokens, tid);
-    trigger_centres(&items, window_width, &Metrics::GRAPHITE)
+    trigger_centres(
+        &items,
+        super::BarSpan::window(window_width),
+        &Metrics::GRAPHITE,
+    )
 }
 
-/// [`drawn_trigger_centres`] for the bar drawn at `size` (#2710).
+/// [`drawn_trigger_centres_for`] for the bar drawn at `size` (#2710).
 #[cfg(test)]
 pub(crate) fn drawn_trigger_centres_sized(
     tool: Tool,
@@ -421,20 +437,20 @@ pub(crate) fn drawn_trigger_centres_sized(
         metrics: size.metrics(),
     };
     let items = bar_items(&state, &tokens, &I18n::en_us());
-    trigger_centres(&items, window_width, &state.metrics)
+    trigger_centres(&items, super::BarSpan::window(window_width), &state.metrics)
 }
 
 /// Window-space centre x of every dropdown trigger of `items`, drawn under
-/// `m` and centred in a window `window_width` wide.
+/// `m` and placed in `span`.
 #[cfg(test)]
 fn trigger_centres(
     items: &[ActiveBarItem<ActiveBarMsg>],
-    window_width: f32,
+    span: super::BarSpan,
     m: &Metrics,
 ) -> Vec<(ActiveBarMenu, f32)> {
     use signex_widgets::active_bar::slot_offsets;
     let (offsets, total) = slot_offsets(items, m);
-    let bar_left = (window_width - total) / 2.0;
+    let bar_left = span.bar_left(total);
     items
         .iter()
         .zip(offsets)
@@ -448,14 +464,6 @@ fn trigger_centres(
             _ => None,
         })
         .collect()
-}
-
-/// [`drawn_trigger_centres_with`] under the Graphite metrics, which the
-/// canvas hit-test tests (Graphite prefs) use.
-#[cfg(test)]
-pub(crate) fn drawn_trigger_centres(tool: Tool, window_width: f32) -> Vec<(ActiveBarMenu, f32)> {
-    let tokens = signex_types::theme::theme_tokens(ThemeId::DEFAULT);
-    drawn_trigger_centres_with(tool, window_width, &tokens, ThemeId::DEFAULT)
 }
 
 #[cfg(test)]

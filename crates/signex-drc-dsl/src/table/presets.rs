@@ -47,6 +47,19 @@ pub fn with_tier(drc: &DrcRuleSet, tier: FabTemplate) -> Result<DrcRuleSet, Edit
     Ok(out)
 }
 
+/// The tier whose `fab_*` rules are all in force in `drc`: merging it again
+/// with [`with_tier`] would change no rule. A tier picked in project setup
+/// or applied as a preset leaves its tier in force; limits edited or
+/// replaced since name none (#2909).
+pub fn tier_in_force(drc: &DrcRuleSet) -> Option<FabTemplate> {
+    let current = drc.dsl.as_deref().unwrap_or_default();
+    FabTemplate::ALL.into_iter().find(|&tier| {
+        with_tier(drc, tier).is_ok_and(|merged| {
+            diff_rows(current, merged.dsl.as_deref().unwrap_or_default()).is_empty()
+        })
+    })
+}
+
 /// A tier's minimums as rule text: one board-wide rule per base rule a
 /// maker limits, named `fab_*` (the fab floor, #2311). Silkscreen and
 /// mask slivers are warnings; the rest are errors. The numbers are read

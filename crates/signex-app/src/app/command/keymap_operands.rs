@@ -1,8 +1,9 @@
 //! Key bindings from operands (#2495): `keymap_assign` and `keymap_clear`
 //! edit one custom keyboard profile through the model the Preferences page
 //! edits ([`KeymapEditorModel`]), write `keyboard_shortcuts.toml` with
-//! `atomic_write` and answer what they did. The built-in profiles stay
-//! read-only. The active profile is not switched, and the running keymap
+//! `atomic_write`, only over a file that still holds the set they read
+//! (#3033), and answer what they did. The built-in profiles stay read-only.
+//! The active profile is not switched, and this process's running keymap
 //! picks the change up at once. See `docs/KEYBOARD_SHORTCUTS.md`, "Key
 //! bindings from the CLI".
 
@@ -16,7 +17,7 @@ use signex_i18n_ids::Translatable;
 use super::{CommandArgs, CommandOutcome, queries::text_operand};
 use crate::app::{Message, Signex};
 use crate::keymap::{
-    AppCommandId, BindingConflict, KeymapEditorModel, ProfileLoadError, ShortcutContext,
+    AppCommandId, BindingConflict, KeymapEditorModel, LockWait, ProfileLoadError, ShortcutContext,
     ShortcutProfileSet, ShortcutTrigger, metadata_for,
 };
 
@@ -100,10 +101,79 @@ struct Opened {
     active: String,
     /// The file the set is written to.
     path: PathBuf,
+    /// The set as read, before the edit: the write goes ahead only while
+    /// the file still holds it.
+    base: ShortcutProfileSet,
 }
 
 fn file_not_loaded(error: impl ToString) -> Translatable {
     Translatable::new(ids::PREFERENCES_KEYMAP_CMD_FILE_NOT_LOADED).arg("error", error.to_string())
+}
+
+fn not_saved(error: impl ToString) -> Translatable {
+    Translatable::new(ids::PREFERENCES_KEYMAP_CMD_NOT_SAVED).arg("error", error.to_string())
+}
+
+/// How often a headless run reads the file and makes its edit again when
+/// another writer changed the file in between (#3033). A window's live set
+/// is read once, so there a change is refused at the first try.
+const HEADLESS_WRITE_ATTEMPTS: usize = 3;
+
+/// What an edit did to the opened profile; each carries the answer's part.
+enum Edit<T> {
+    Unchanged(T),
+    Changed(T),
+}
+
+/// An edit's outcome: its value, the file, and whether the file was written.
+struct Edited<T> {
+    value: T,
+    path: PathBuf,
+    written: bool,
+}
+
+/// Open `profile`, make `edit` and write the set when it changed. A file
+/// changed by another writer since it was read is never written over: a
+/// headless run reads it again and makes the edit again, so two runs at
+/// once both land; a window refuses.
+fn edit_profile<T>(
+    app: &mut Signex,
+    profile: &str,
+    edit: impl Fn(&mut KeymapEditorModel) -> Result<Edit<T>, Translatable>,
+) -> Result<Edited<T>, Translatable> {
+    let (attempts, wait) = if app.ui_state.keymap_command_file.is_some() {
+        (HEADLESS_WRITE_ATTEMPTS, LockWait::Blocking)
+    } else {
+        (1, LockWait::TryOnce)
+    };
+    let mut attempt = 1;
+    loop {
+        let mut opened = open_profile(app, profile)?;
+        let value = match edit(&mut opened.editor)? {
+            Edit::Unchanged(value) => {
+                return Ok(Edited {
+                    value,
+                    path: opened.path,
+                    written: false,
+                });
+            }
+            Edit::Changed(value) => value,
+        };
+        #[cfg(test)]
+        crate::keymap::write_hooks::run(&crate::keymap::write_hooks::BEFORE_WRITE);
+        match write(opened, wait) {
+            Ok((set, path)) => {
+                commit(app, set);
+                return Ok(Edited {
+                    value,
+                    path,
+                    written: true,
+                });
+            }
+            Err(ProfileLoadError::ChangedOnDisk) if attempt < attempts => attempt += 1,
+            Err(error) => return Err(not_saved(error)),
+        }
+    }
 }
 
 /// Open the custom profile `profile` for an edit. In a headless `signex-cli`
@@ -131,14 +201,13 @@ fn open_profile(app: &Signex, profile: &str) -> Result<Opened, Translatable> {
             if let Some(error) = &ui.keymap_load_error {
                 return Err(file_not_loaded(error));
             }
-            let path = crate::keymap::config_path().ok_or_else(|| {
-                Translatable::new(ids::PREFERENCES_KEYMAP_CMD_NOT_SAVED)
-                    .arg("error", ProfileLoadError::NoConfigDir.to_string())
-            })?;
+            let path = crate::keymap::config_path()
+                .ok_or_else(|| not_saved(ProfileLoadError::NoConfigDir))?;
             (ui.keymap_profiles.clone(), path)
         }
     };
     let active = set.active_profile_id().to_string();
+    let base = set.clone();
     let mut editor = KeymapEditorModel::new(set);
     let no_profile = || {
         Translatable::new(ids::PREFERENCES_KEYMAP_CMD_NO_PROFILE)
@@ -155,26 +224,30 @@ fn open_profile(app: &Signex, profile: &str) -> Result<Opened, Translatable> {
         editor,
         active,
         path,
+        base,
     })
 }
 
-/// Put the set's active profile back and write the file. Synchronous, as
-/// the Preferences save (`commit_keymap_draft`) is, so the answer says
-/// whether the file was written; its move into a task is an issue to be
-/// filed.
-fn write(opened: Opened) -> Result<(ShortcutProfileSet, PathBuf), Translatable> {
+/// Put the set's active profile back and write the file over the set it
+/// was read as ([`crate::keymap::save_profile_set_over_at`], the check the
+/// Preferences save makes too). Synchronous, unlike that save (#2969): a
+/// command answers at once whether the file was written, and a headless
+/// run has no later message to carry the answer. A window does not wait on
+/// the lock (`update` must not block): it is refused while another program
+/// holds it.
+fn write(
+    opened: Opened,
+    wait: LockWait,
+) -> Result<(ShortcutProfileSet, PathBuf), ProfileLoadError> {
     let Opened {
         mut editor,
         active,
         path,
+        base,
     } = opened;
-    editor.set_active_profile(active).map_err(|error| {
-        Translatable::new(ids::PREFERENCES_KEYMAP_CMD_NOT_SAVED).arg("error", error.to_string())
-    })?;
+    editor.set_active_profile(active)?;
     let set = editor.into_profiles();
-    crate::keymap::save_profile_set_at(&path, &set).map_err(|error| {
-        Translatable::new(ids::PREFERENCES_KEYMAP_CMD_NOT_SAVED).arg("error", error.to_string())
-    })?;
+    crate::keymap::save_profile_set_over_at_with(&path, &base, &set, wait)?;
     Ok((set, path))
 }
 
@@ -225,33 +298,29 @@ fn assign(app: &mut Signex, args: &CommandArgs) -> Result<Value, Translatable> {
         Some(text) => context_operand(text)?,
         None => crate::keymap::default_context(&command),
     };
-    let mut opened = open_profile(app, &profile)?;
-    let answer = |unchanged: bool, conflicts: &[BindingConflict], path: &PathBuf| {
-        json!({
-            "profile": profile,
-            "command": command.as_str(),
-            "keys": keys.config_text(),
-            "context": context,
-            "unchanged": unchanged,
-            "conflicts": conflicts_json(conflicts),
-            "file": path.display().to_string(),
-        })
-    };
-    // The same key on the same command and context is not added twice.
-    if opened.editor.has_active_key(&command, context, &keys) {
-        let conflicts = opened.editor.key_conflicts(&command, context, &keys);
-        return Ok(answer(true, &conflicts, &opened.path));
-    }
-    opened
-        .editor
-        .assign_active_trigger(command.clone(), context, keys.clone())
-        .map_err(|error| {
-            Translatable::new(ids::PREFERENCES_KEYMAP_CMD_NOT_SAVED).arg("error", error.to_string())
-        })?;
-    let conflicts = opened.editor.key_conflicts(&command, context, &keys);
-    let (set, path) = write(opened)?;
-    commit(app, set);
-    Ok(answer(false, &conflicts, &path))
+    let edited = edit_profile(app, &profile, |editor| {
+        // The same key on the same command and context is not added twice.
+        if editor.has_active_key(&command, context, &keys) {
+            return Ok(Edit::Unchanged(
+                editor.key_conflicts(&command, context, &keys),
+            ));
+        }
+        editor
+            .assign_active_trigger(command.clone(), context, keys.clone())
+            .map_err(not_saved)?;
+        Ok(Edit::Changed(
+            editor.key_conflicts(&command, context, &keys),
+        ))
+    })?;
+    Ok(json!({
+        "profile": profile,
+        "command": command.as_str(),
+        "keys": keys.config_text(),
+        "context": context,
+        "unchanged": !edited.written,
+        "conflicts": conflicts_json(&edited.value),
+        "file": edited.path.display().to_string(),
+    }))
 }
 
 /// `keymap_clear command=.. profile=.. [keys=..]`: the key `keys`, or every
@@ -265,27 +334,24 @@ fn clear(app: &mut Signex, args: &CommandArgs) -> Result<Value, Translatable> {
     let command = command_operand(app, required(args, ID, "command")?, false)?;
     let keys = text_operand(args, "keys").map(keys_operand).transpose()?;
     let profile = required(args, ID, "profile")?.trim().to_string();
-    let mut opened = open_profile(app, &profile)?;
-    let removed = match &keys {
-        Some(keys) => opened.editor.clear_active_command_key(&command, keys),
-        None => opened.editor.clear_active_command_keys(&command),
-    }
-    .map_err(|error| {
-        Translatable::new(ids::PREFERENCES_KEYMAP_CMD_NOT_SAVED).arg("error", error.to_string())
+    let edited = edit_profile(app, &profile, |editor| {
+        let removed = match &keys {
+            Some(keys) => editor.clear_active_command_key(&command, keys),
+            None => editor.clear_active_command_keys(&command),
+        }
+        .map_err(not_saved)?;
+        Ok(if removed == 0 {
+            Edit::Unchanged(removed)
+        } else {
+            Edit::Changed(removed)
+        })
     })?;
-    let path = if removed == 0 {
-        opened.path
-    } else {
-        let (set, path) = write(opened)?;
-        commit(app, set);
-        path
-    };
     Ok(json!({
         "profile": profile,
         "command": command.as_str(),
         "keys": keys.map(|keys| keys.config_text()),
-        "removed": removed,
-        "unchanged": removed == 0,
-        "file": path.display().to_string(),
+        "removed": edited.value,
+        "unchanged": !edited.written,
+        "file": edited.path.display().to_string(),
     }))
 }

@@ -615,7 +615,10 @@ fn a_right_press_in_an_undocked_window_hits_the_button_drawn_for_its_width() {
     let slot = crate::canvas::CanvasSlot::new();
     let mut prefs = f.app.canvas_view_prefs(f.window);
     prefs.current_tool = tool;
-    assert_eq!(prefs.window_width, 600.0);
+    // The bar centres on that window's own canvas (#2854).
+    let span = prefs.active_bar_span;
+    assert_eq!(span.window_width, 600.0);
+    assert_eq!(span, f.app.active_bar_span(f.window));
     let view = crate::canvas::SchematicCanvas::new(&slot, prefs);
     let bounds = Rectangle {
         x: 0.0,
@@ -625,7 +628,7 @@ fn a_right_press_in_an_undocked_window_hits_the_button_drawn_for_its_width() {
     };
     // The canvas draws for the app's own theme, so the centres do too.
     let tid = f.app.ui_state.effective_theme_id();
-    for (menu, centre) in crate::active_bar::drawn_trigger_centres_for(tool, 600.0, tid) {
+    for (menu, centre) in crate::active_bar::drawn_trigger_centres_in(tool, span, tid) {
         let event = iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
         let at = iced::Point::new(centre, bounds.y + 20.0);
         let action = view

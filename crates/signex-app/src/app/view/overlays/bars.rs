@@ -11,7 +11,6 @@
 //! the same `Signex` view impl, split across sibling files.
 
 use super::*;
-use iced::widget::{column, container};
 
 impl Signex {
     /// True when a modal that must own the entire overlay stack is up —
@@ -168,7 +167,7 @@ impl Signex {
         let ui = &self.ui_state;
         let document = &self.document_view;
         let interaction = &self.interaction_state;
-        let y_offset: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens);
+        let y_offset: f32 = self.active_bar_canvas_top(window_id);
         let bar_has_selection = !interaction.canvas_for_window(window_id).selected.is_empty();
         let bar_has_net_colors = !ui.net_colors.is_empty();
         let bar = crate::active_bar::view_bar(
@@ -184,21 +183,21 @@ impl Signex {
         )
         .map(Message::ActiveBar)
         .boxed();
-        Some(
-            column![
-                iced::widget::Space::new().height(y_offset + crate::active_bar::bar_top_margin()),
-                container(super::scroll_guard(bar))
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Center),
-            ]
-            .boxed(),
-        )
+        // Centred on the canvas between the docks; the dropdown anchor and
+        // the canvas right-click hit-test place it through the same span.
+        let left = crate::active_bar::bar_left_in(
+            interaction.current_tool,
+            self.active_bar_span(window_id),
+            &ui.active_bar_size.metrics(),
+        );
+        let top = y_offset + crate::active_bar::bar_top_margin();
+        Some(signex_widgets::Translate::new(super::scroll_guard(bar), (left, top)).boxed())
     }
 
-    /// v0.13 — footprint editor active bar (+ its dropdown overlay)
-    /// mounted at the SAME app-view layer as the schematic's, so both
-    /// share identical `Space::height(y_offset + 4.0)` math and land on
-    /// a pixel-identical screen y.
+    /// The footprint editor's Active Bar (+ its dropdown overlay), mounted
+    /// at the same app-view layer as the schematic's: a `Translate` placed
+    /// at the canvas top plus the bar margin, so every editor's bar lands
+    /// on the same screen y.
     pub(in crate::app::view) fn footprint_active_bar_overlay(
         &self,
         window_id: iced::window::Id,
@@ -209,10 +208,7 @@ impl Signex {
             return Vec::new();
         };
         let mut out: Vec<Element<'_, Message>> = Vec::new();
-        // The top of the canvas the bar spans: under the focused pane's tab
-        // strip in a tiled main window, else under the chrome.
-        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
-        let y_offset: f32 = self.canvas_bounds_in(undocked).y;
+        let y_offset: f32 = self.active_bar_canvas_top(window_id);
         let bar_margin = crate::active_bar::bar_top_margin();
         let theme_id = self.ui_state.effective_theme_id();
         let tokens = &document.panel_ctx.tokens;
@@ -228,7 +224,7 @@ impl Signex {
         use crate::library::editor::footprint::unified_active_bar as footprint_bar;
         let size = self.ui_state.active_bar_size;
         let metrics = size.metrics();
-        let span = self.footprint_bar_span(window_id);
+        let span = self.active_bar_span(window_id);
         let run = footprint_bar::scrolling_slots(editor);
         let left = footprint_bar::bar_left_in(&bar_items, run.clone(), span, &metrics);
         let bar = signex_widgets::active_bar::view_within(
@@ -266,19 +262,36 @@ impl Signex {
         out
     }
 
-    /// The canvas between the docks of `window_id`, where the footprint
-    /// Active Bar fits and centres: the window's own layout when undocked,
-    /// the focused pane when the main window is tiled.
-    pub(in crate::app::view) fn footprint_bar_span(
+    /// The canvas between the docks of `window_id`, where its Active Bar
+    /// fits and centres: the window's own layout when undocked, the focused
+    /// pane when the main window is tiled.
+    pub(in crate::app) fn active_bar_span(
         &self,
         window_id: iced::window::Id,
-    ) -> crate::library::editor::footprint::unified_active_bar::BarSpan {
+    ) -> crate::active_bar::BarSpan {
         let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
-        let canvas = self.canvas_bounds_in(undocked);
-        crate::library::editor::footprint::unified_active_bar::BarSpan {
+        self.active_bar_span_in(undocked)
+    }
+
+    /// Window y of the top of the canvas `window_id`'s Active Bar floats
+    /// over: under the focused pane's tab strip in a tiled main window, else
+    /// under the chrome. The canvas right-click band is measured from the
+    /// same edge.
+    pub(in crate::app) fn active_bar_canvas_top(&self, window_id: iced::window::Id) -> f32 {
+        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+        self.canvas_bounds_in(undocked).y
+    }
+
+    /// [`Self::active_bar_span`] of `window` (`None`: the main window).
+    pub(in crate::app) fn active_bar_span_in(
+        &self,
+        window: Option<iced::window::Id>,
+    ) -> crate::active_bar::BarSpan {
+        let canvas = self.canvas_bounds_in(window);
+        crate::active_bar::BarSpan {
             x: canvas.x,
             width: canvas.width,
-            window_width: self.ui_state.size_of_window(window_id).0,
+            window_width: self.window_size_of(window).0,
         }
     }
 
@@ -397,7 +410,7 @@ impl Signex {
             return Vec::new();
         };
         let mut out: Vec<Element<'_, Message>> = Vec::new();
-        let y_offset: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens);
+        let y_offset: f32 = self.active_bar_canvas_top(window_id);
         // Below the editor's own toolbar strip so the bar never covers it.
         let bar_margin = crate::active_bar::bar_top_margin()
             + crate::active_bar::symbol_editor_bar_drop(&document.panel_ctx.tokens);
@@ -408,17 +421,17 @@ impl Signex {
         let metrics = size.metrics();
         let bar_items =
             crate::library::editor::symbol::active_bar::bar_items(editor, theme_id, i18n);
+        let span = self.active_bar_span(window_id);
+        let (_, bar_width) = signex_widgets::active_bar::slot_offsets(&bar_items, &metrics);
+        let left = span.bar_left(bar_width);
         let bar = signex_widgets::active_bar::view(bar_items, tokens, &metrics)
             .map(Message::Library)
             .boxed();
+        // Translated, not centred in a `Fill` row, so a bar wider than the
+        // canvas stays whole (#2854).
         out.push(
-            column![
-                iced::widget::Space::new().height(y_offset + bar_margin),
-                container(super::scroll_guard(bar))
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Center),
-            ]
-            .boxed(),
+            signex_widgets::Translate::new(super::scroll_guard(bar), (left, y_offset + bar_margin))
+                .boxed(),
         );
         let dropdown_top: u16 =
             ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
@@ -427,6 +440,7 @@ impl Signex {
             theme_id,
             tokens,
             dropdown_top,
+            span,
             i18n,
             size,
         ) {

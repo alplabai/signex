@@ -45,6 +45,9 @@ preferences-subtitle = { $group } / { $page }
 # Footer pill while there are changes not applied yet.
 preferences-unsaved = Unsaved changes
 
+# Footer note while a save of the keyboard shortcuts is being written.
+preferences-keymap-saving = Saving…
+
 # Footer hint on the Appearance page.
 preferences-theme-preview-hint = Theme changes preview live
 

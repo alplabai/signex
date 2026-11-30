@@ -396,10 +396,10 @@ impl SchematicCanvas<'_> {
                 // Calculate which Active Bar button was right-clicked
                 let tool = self.prefs.current_tool;
                 let bar_width = crate::active_bar::bar_width_for(tool, &metrics);
-                // The bar is centred on the window; `bounds.x` is this
-                // canvas's window-space left edge.
+                // The bar sits where the overlay draws it, in window space;
+                // `bounds.x` is this canvas's window-space left edge.
                 let bar_x =
-                    crate::active_bar::bar_left_in_window(tool, self.prefs.window_width, &metrics)
+                    crate::active_bar::bar_left_in(tool, self.prefs.active_bar_span, &metrics)
                         - bounds.x;
                 let rel_x = pos.x - bar_x;
                 if rel_x >= 0.0
