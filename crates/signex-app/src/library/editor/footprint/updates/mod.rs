@@ -358,17 +358,7 @@ pub(crate) fn apply_footprint_primitive_edit(
     let generation_before = editor.gui.state.sketch_solve.generation();
     let dirty_before = attempt.dirty_before();
     let point_before = attempt.point_before();
-    // Hover tracking arrives on every pointer move and never touches a pad.
-    let may_write_pads = !matches!(
-        msg,
-        FootprintEditorMsg::CursorAt { .. } | FootprintEditorMsg::ViewScaleChanged { .. }
-    );
     route_primitive_edit(editor, msg);
-    // The draft holds every pad edit before the edit settles, so the undo
-    // step compares the written file and a save reads it alone (#3314).
-    if may_write_pads {
-        editor.write_pads_into_draft();
-    }
     // A drag tick that left a solve owed also leaves an undo step, the
     // dirty flag and a cleared redo stack; park what a rejection must give
     // back before the settle below clears it.

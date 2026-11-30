@@ -582,11 +582,10 @@ pub struct FootprintDocument {
 
 /// The GUI half of a `.snxfpt` editor: the canvas cache, the editor state
 /// (camera, tool, selection and its per-step memo, modals), the panel
-/// highlight and the input preferences. `state.pads` is the projection of the
-/// draft's active footprint: every edit writes it into the file before it
-/// settles ([`FootprintDocument::write_pads_into_draft`], #3314). Each history
-/// step still records it, for the sketch links the file does not carry. The
-/// sketch solve in `state` is derived from the file's sketch and is not saved.
+/// highlight and the input preferences. Not yet GUI-only: `state.pads` is the
+/// authoritative pad list, synced into the file before every save and autosave
+/// and recorded by each history step, and `state` holds the sketch solve; both
+/// move into the draft under #3314.
 #[derive(Debug)]
 pub struct FootprintEditorView {
     /// v0.18.8 — Footprint Library panel single-click selection.
@@ -803,8 +802,6 @@ impl FootprintDocument {
     /// neither be lost nor be applied on top of an unrelated edit.
     pub(crate) fn settle_pending_solve(&mut self) {
         crate::library::editor::footprint::updates::settle_pending_inline(self);
-        // The bake refreshed the pads; write what it left unwritten.
-        self.write_pads_into_draft();
     }
 
     /// See [`FootprintDraft::commit_history`](super::FootprintDraft::commit_history).
@@ -822,19 +819,6 @@ impl FootprintDocument {
     /// and merge two separate edits of A.
     pub(crate) fn clear_edit_coalescing(&mut self) {
         self.draft.last_edit_key = None;
-    }
-
-    /// Keep the draft current (#3314): write the view's pads into the
-    /// active footprint when they are not there yet. Every edit funnel ends
-    /// here (the canvas dispatcher, [`Self::record_edit`], each history
-    /// step), so a save, autosave, Save As or summary reads `draft.file`
-    /// alone. A no-op when the file already holds them.
-    pub(crate) fn write_pads_into_draft(&mut self) {
-        use crate::library::editor::footprint::state::FootprintEditorState;
-        let (state, footprint) = self.parts_mut();
-        if !state.pads_written_in(footprint) {
-            FootprintEditorState::sync_pads_to_primitive(state, footprint);
-        }
     }
 
     /// True when the footprint and pad list equal `snap`, i.e. the edit
@@ -861,7 +845,6 @@ impl FootprintDocument {
         if !edit(self) {
             return false;
         }
-        self.write_pads_into_draft();
         if let Some(snap) = snap {
             self.commit_history(snap);
         }
@@ -910,9 +893,6 @@ impl FootprintDocument {
     /// without altering the history stack. Used by `push_history`
     /// + `undo`/`redo` to read the canonical state by-value.
     fn snapshot(&mut self) -> FootprintHistorySnapshot {
-        // A step records the file with every pad edit in it, so Undo and
-        // Redo give back a current draft.
-        self.write_pads_into_draft();
         let step_id = std::sync::Arc::new(self.draft.next_step_id());
         self.gui.state.remember_selection(&step_id);
         FootprintHistorySnapshot {
