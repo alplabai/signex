@@ -776,6 +776,7 @@ impl Signex {
                     net_inspector: Default::default(),
                     compiled_design: Default::default(),
                     unions: Default::default(),
+                    variants: Default::default(),
                     object_list: Default::default(),
                     command_log: Default::default(),
                     annotations: Default::default(),

@@ -646,4 +646,25 @@ define_ids! {
     PANELS_COMPONENTS_OUT_OF_STOCK = "panels-components-out-of-stock";
     PANELS_COMPONENTS_RECENT_CATEGORY = "panels-components-recent-category";
     PANELS_COMPONENTS_COLUMN_FROM = "panels-components-column-from";
+    PANELS_VARIANTS_NO_PROJECT_TITLE = "panels-variants-no-project-title";
+    PANELS_VARIANTS_NO_PROJECT = "panels-variants-no-project";
+    PANELS_VARIANTS_ONLY_BASE_TITLE = "panels-variants-only-base-title";
+    PANELS_VARIANTS_ONLY_BASE = "panels-variants-only-base";
+    PANELS_VARIANTS_NEW_VARIANT = "panels-variants-new-variant";
+    PANELS_VARIANTS_OPEN_MANAGER = "panels-variants-open-manager";
+    PANELS_VARIANTS_ACTIVE = "panels-variants-active";
+    PANELS_VARIANTS_LIST = "panels-variants-list";
+    PANELS_VARIANTS_CHANGES = "panels-variants-changes";
+    PANELS_VARIANTS_READING = "panels-variants-reading";
+    PANELS_VARIANTS_READ_FAILED = "panels-variants-read-failed";
+    PANELS_VARIANTS_CHANGE_VALUE = "panels-variants-change-value";
+    PANELS_VARIANTS_CHANGE_VALUES = "panels-variants-change-values";
+    PANELS_VARIANTS_COST = "panels-variants-cost";
+    PANELS_VARIANTS_COST_PARTIAL = "panels-variants-cost-partial";
+    PANELS_VARIANTS_COST_MIXED = "panels-variants-cost-mixed";
+    PANELS_VARIANTS_COST_NONE = "panels-variants-cost-none";
+    PANELS_VARIANTS_COST_LESS = "panels-variants-cost-less";
+    PANELS_VARIANTS_COST_MORE = "panels-variants-cost-more";
+    PANELS_VARIANTS_HINT = "panels-variants-hint";
+    PANELS_VARIANTS_PART_NOT_FOUND = "panels-variants-part-not-found";
 }

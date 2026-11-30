@@ -47,6 +47,9 @@ mod sheet_draft_save_all_tests;
 mod sheet_variables;
 #[cfg(test)]
 mod title_block_persist_tests;
+mod variants_panel;
+#[cfg(test)]
+mod variants_panel_tests;
 #[cfg(test)]
 mod zone_draft_persist_tests;
 mod zone_drafts;
@@ -105,6 +108,10 @@ impl Signex {
             }
             if let crate::panels::PanelMsg::Unions(unions_msg) = panel_msg {
                 let task = self.handle_unions_message(unions_msg.clone());
+                return Task::batch([task, self.finish_update()]);
+            }
+            if let crate::panels::PanelMsg::Variants(variants_msg) = panel_msg {
+                let task = self.handle_variants_panel_message(variants_msg.clone());
                 return Task::batch([task, self.finish_update()]);
             }
             if let crate::panels::PanelMsg::ObjectList(list_msg) = panel_msg {

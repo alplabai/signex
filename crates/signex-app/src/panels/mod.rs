@@ -141,6 +141,7 @@ pub use selection_filter::{
 pub(crate) mod rotation_steps;
 mod symbol_context;
 pub(crate) mod unions;
+pub mod variants;
 mod widgets;
 mod window_scope;
 mod wire_style_rows;
@@ -284,6 +285,7 @@ pub(super) use widgets::{
     collapsible_section_header, form_edit_row_f64, is_section_collapsed, part_tree_row,
     prop_kv_row, property_label, shape_fill_row, view_stub,
 };
+pub use variants::{VariantsPanelMsg, VariantsPanelView};
 pub use wire_style_rows::{WireColorPicker, wire_color_row, wire_width_row};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -398,9 +400,15 @@ impl PanelKind {
                 | PanelKind::ObjectList
                 | PanelKind::BomStudio
                 | PanelKind::Snippets
-                | PanelKind::Variants
                 | PanelKind::OutputJobs
         )
+    }
+
+    /// Whether this panel needs an open project and no particular document:
+    /// Variants is offered whenever a project is open (Caner, 2026-11-30,
+    /// #3153).
+    pub fn needs_project(self) -> bool {
+        matches!(self, PanelKind::Variants)
     }
 
     /// Whether this panel requires a PCB document to be open. Net Classes
@@ -623,7 +631,7 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         // its section frame (#2416, #2417).
         PanelKind::NetClasses if ctx.net_classes.board.is_some() => board_net_classes::view(ctx),
         PanelKind::NetClasses => net_class_panel::view_panel(ctx),
-        PanelKind::Variants => view_stub(ids::PANELS_KIND_VARIANTS, ids::PANELS_STUB_VARIANTS, ctx),
+        PanelKind::Variants => variants::view(ctx),
         // Opens as the Export Job document tab (mockup row 114); never docked.
         PanelKind::OutputJobs => iced::widget::Space::new().boxed(),
         PanelKind::ObjectList => return object_list::view(ctx),
