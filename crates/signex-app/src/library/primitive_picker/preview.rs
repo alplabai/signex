@@ -10,12 +10,12 @@ use signex_widgets::text;
 
 use super::{SP, TS};
 use crate::library::browser::PreviewLook;
+use crate::library::details_read::MountedAdapters;
 use crate::library::editor::footprint::canvas::PreviewFootprint;
 use crate::library::editor::kit;
 use crate::library::messages::LibraryMessage;
 use crate::library::state::{PickerSelection, PrimitiveChoice, PrimitiveDrawing};
 use crate::panels::components_panel::details::footprint_canvas::FootprintPreview;
-use crate::panels::components_panel::details::load::MountedAdapters;
 use crate::panels::components_panel::details::symbol_canvas::symbol_preview;
 
 /// Width of the column (mockup row 131).

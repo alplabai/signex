@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use crate::panels::components_panel::details::load::RowReadError;
+use crate::library::details_read::RowReadError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BrowserPreviewError {
