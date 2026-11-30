@@ -10,18 +10,6 @@ use crate::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 /// channels, as `pair_bottom` darkens every other pair's bottom.
 const PAIR_BOTTOM_SHARE: f32 = 0.8;
 
-impl Color {
-    /// This colour as RGBA in 0..1.
-    pub fn to_rgba_f32(self) -> [f32; 4] {
-        [
-            f32::from(self.r) / 255.0,
-            f32::from(self.g) / 255.0,
-            f32::from(self.b) / 255.0,
-            f32::from(self.a) / 255.0,
-        ]
-    }
-}
-
 /// The board layer colour table and the two inks that are not in it: the
 /// board edge and the keep-out.
 #[derive(Debug, Clone, Copy, PartialEq)]

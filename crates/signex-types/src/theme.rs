@@ -77,6 +77,16 @@ impl Color {
     pub fn to_hex(self) -> String {
         format!("#{:02x}{:02x}{:02x}{:02x}", self.r, self.g, self.b, self.a)
     }
+
+    /// This colour as RGBA in 0..1.
+    pub fn to_rgba_f32(self) -> [f32; 4] {
+        [
+            f32::from(self.r) / 255.0,
+            f32::from(self.g) / 255.0,
+            f32::from(self.b) / 255.0,
+            f32::from(self.a) / 255.0,
+        ]
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -163,7 +173,9 @@ impl<'de> Deserialize<'de> for ThemeId {
 // UI chrome tokens
 // ---------------------------------------------------------------------------
 
+mod board_layers;
 mod selected_segment;
+pub use board_layers::BoardLayerPalette;
 pub use selected_segment::SelectedSegmentLook;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -740,9 +752,6 @@ const GRAPHITE_BOARD_LAYERS: BoardLayerColors = BoardLayerColors {
     // Altium default Multi-Layer (silver), to be checked by Caner.
     multi_layer: c(0xC0, 0xC0, 0xC0),
 };
-
-mod board_layers;
-pub use board_layers::BoardLayerPalette;
 
 /// The share of the top colour's channels the bottom layer of a pair keeps,
 /// in fifths: 4/5, the same hue at 80 % of its lightness.
