@@ -137,6 +137,9 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
             "net" => a.clone(), "length" => row.measured_mm.clone()
         ),
         ViolationKind::Keepout => t!(i18n, ids::DRC_DETAIL_KEEPOUT, "net" => a.clone()),
+        // #3201: a pocket's findings have no measure.
+        ViolationKind::PocketOverlap => t!(i18n, ids::DRC_DETAIL_POCKET_OVERLAP),
+        ViolationKind::PocketCopper => t!(i18n, ids::DRC_DETAIL_POCKET_COPPER),
         ViolationKind::HoleToHole
         | ViolationKind::EdgeClearance
         | ViolationKind::ViaInPad
@@ -192,6 +195,8 @@ pub(super) fn kind_label(kind: ViolationKind) -> signex_i18n::MessageId {
         ViolationKind::PartOutsideRoom => ids::ROOMS_DRC_KIND,
         ViolationKind::ComponentHeight => ids::DRC_KIND_COMPONENT_HEIGHT,
         ViolationKind::BodyClearance => ids::DRC_KIND_BODY_CLEARANCE,
+        ViolationKind::PocketOverlap => ids::DRC_KIND_POCKET_OVERLAP,
+        ViolationKind::PocketCopper => ids::DRC_KIND_POCKET_COPPER,
     }
 }
 
