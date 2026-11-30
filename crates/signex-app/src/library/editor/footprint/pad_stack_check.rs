@@ -88,7 +88,7 @@ pub fn restore_pad_stack_defaults(editor: &mut crate::app::FootprintDocument) ->
             super::state::FootprintEditorState::sync_pads_to_primitive(state, primitive);
         });
         editor.mark_dirty();
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         true
     })
 }
@@ -103,12 +103,12 @@ pub fn restore_pad_stack_defaults(editor: &mut crate::app::FootprintDocument) ->
 /// hides, and one undo brings it back with the legacy stack.
 pub fn fix_pad_stack(editor: &mut crate::app::FootprintDocument) -> bool {
     editor.record_edit(None, |editor| {
-        let ids = if editor.state.legacy_pad_stack_offered {
+        let ids = if editor.gui.state.legacy_pad_stack_offered {
             legacy_ids(editor)
         } else {
             Vec::new()
         };
-        if ids.is_empty() && smd_pads_without_paste(&editor.state.pads).is_empty() {
+        if ids.is_empty() && smd_pads_without_paste(&editor.gui.state.pads).is_empty() {
             return false;
         }
         editor.with_parts(|state, primitive| {
@@ -117,7 +117,7 @@ pub fn fix_pad_stack(editor: &mut crate::app::FootprintDocument) -> bool {
             super::state::FootprintEditorState::sync_pads_to_primitive(state, primitive);
         });
         editor.mark_dirty();
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         true
     })
 }
@@ -342,9 +342,9 @@ mod tests {
     #[test]
     fn fix_enables_paste_on_the_copper_side_of_top_and_bottom_smd_pads() {
         let mut editor = open(no_paste_footprint());
-        assert_eq!(smd_pads_without_paste(&editor.state.pads), ["1", "2"]);
+        assert_eq!(smd_pads_without_paste(&editor.gui.state.pads), ["1", "2"]);
         assert!(fix_pad_stack(&mut editor));
-        assert!(smd_pads_without_paste(&editor.state.pads).is_empty());
+        assert!(smd_pads_without_paste(&editor.gui.state.pads).is_empty());
         let pads = &editor.primitive().pads;
         assert!(pads[0].paste_enabled_top, "F.Cu pad: top paste on");
         assert!(pads[1].paste_enabled_bottom, "B.Cu pad: bottom paste on");
@@ -355,19 +355,26 @@ mod tests {
         // A legacy footprint reports both problems: the restore offer and
         // the no-paste warning on each pad.
         let mut editor = open(legacy_footprint(&[legacy_stack(), legacy_stack()]));
-        let before_missing = smd_pads_without_paste(&editor.state.pads);
+        let before_missing = smd_pads_without_paste(&editor.gui.state.pads);
         assert_eq!(before_missing, ["1", "2"]);
         let before_legacy = legacy_default_pads(editor.primitive().sketch.as_ref().unwrap());
         assert_eq!(before_legacy.len(), 2);
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
 
         assert!(fix_pad_stack(&mut editor));
-        assert_eq!(editor.history.undo_len(), undo_before + 1, "one undo step");
-        assert!(smd_pads_without_paste(&editor.state.pads).is_empty());
+        assert_eq!(
+            editor.draft.history.undo_len(),
+            undo_before + 1,
+            "one undo step"
+        );
+        assert!(smd_pads_without_paste(&editor.gui.state.pads).is_empty());
         assert!(legacy_default_pads(editor.primitive().sketch.as_ref().unwrap()).is_empty());
 
         assert!(editor.undo());
-        assert_eq!(smd_pads_without_paste(&editor.state.pads), before_missing);
+        assert_eq!(
+            smd_pads_without_paste(&editor.gui.state.pads),
+            before_missing
+        );
         assert_eq!(
             legacy_default_pads(editor.primitive().sketch.as_ref().unwrap()),
             before_legacy
@@ -377,11 +384,11 @@ mod tests {
     #[test]
     fn fix_after_keep_as_is_only_enables_copper_side_paste() {
         let mut editor = open(legacy_footprint(&[legacy_stack(), legacy_stack()]));
-        assert!(editor.state.legacy_pad_stack_offered);
+        assert!(editor.gui.state.legacy_pad_stack_offered);
         // Keep as is withdraws the offer for this tab.
-        editor.state.legacy_pad_stack_offered = false;
+        editor.gui.state.legacy_pad_stack_offered = false;
         assert!(fix_pad_stack(&mut editor));
-        assert!(smd_pads_without_paste(&editor.state.pads).is_empty());
+        assert!(smd_pads_without_paste(&editor.gui.state.pads).is_empty());
         let stacks = sketch_stacks(&editor);
         assert_eq!(stacks.len(), 2);
         for stack in stacks {
@@ -394,9 +401,9 @@ mod tests {
     #[test]
     fn fix_on_a_healthy_footprint_records_nothing() {
         let mut editor = open(legacy_footprint(&[PadStackOverrides::default()]));
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
         assert!(!fix_pad_stack(&mut editor));
-        assert_eq!(editor.history.undo_len(), undo_before);
+        assert_eq!(editor.draft.history.undo_len(), undo_before);
         assert!(!editor.is_dirty());
     }
 
@@ -404,6 +411,6 @@ mod tests {
     fn restore_still_leaves_a_non_legacy_no_paste_pad_alone() {
         let mut editor = open(no_paste_footprint());
         assert!(!restore_pad_stack_defaults(&mut editor));
-        assert_eq!(smd_pads_without_paste(&editor.state.pads), ["1", "2"]);
+        assert_eq!(smd_pads_without_paste(&editor.gui.state.pads), ["1", "2"]);
     }
 }

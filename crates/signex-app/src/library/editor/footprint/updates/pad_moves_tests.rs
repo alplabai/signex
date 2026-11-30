@@ -16,23 +16,23 @@ fn editor_with(positions: &[(f64, f64)]) -> FootprintDocument {
     );
     let mut e = FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
     for &(x, y) in positions {
-        e.state.add_pad_at(x, y);
+        e.gui.state.add_pad_at(x, y);
     }
     // `add_pad_at` selects the pad it adds; the fixture starts with none.
-    e.state.selected_pad = None;
-    e.state.selected_pads_extra.clear();
+    e.gui.state.selected_pad = None;
+    e.gui.state.selected_pads_extra.clear();
     e.set_dirty(false);
-    e.history.undo_steps_mut().clear();
+    e.draft.history.undo_steps_mut().clear();
     e
 }
 
 fn centres(e: &FootprintDocument) -> Vec<(f64, f64)> {
-    e.state.pads.iter().map(|p| p.position_mm).collect()
+    e.gui.state.pads.iter().map(|p| p.position_mm).collect()
 }
 
 fn select_all(e: &mut FootprintDocument) {
-    e.state.selected_pad = Some(0);
-    e.state.selected_pads_extra = (1..e.state.pads.len()).collect();
+    e.gui.state.selected_pad = Some(0);
+    e.gui.state.selected_pads_extra = (1..e.gui.state.pads.len()).collect();
 }
 
 #[test]
@@ -41,8 +41,11 @@ fn moving_named_pads_moves_only_them_in_one_undo_step() {
     assert!(move_pads(&mut e, &[2, 0, 0], 1.5, -0.5));
     assert_eq!(centres(&e), [(1.5, -0.5), (2.0, 1.0), (6.5, 4.5)]);
     assert!(e.is_dirty());
-    assert_eq!(e.history.undo_len(), 1);
-    assert_eq!(e.state.selected_pad, None, "the selection is not touched");
+    assert_eq!(e.draft.history.undo_len(), 1);
+    assert_eq!(
+        e.gui.state.selected_pad, None,
+        "the selection is not touched"
+    );
     assert!(e.undo());
     assert_eq!(centres(&e), [(0.0, 0.0), (2.0, 1.0), (5.0, 5.0)]);
 }
@@ -54,7 +57,7 @@ fn moving_no_pad_records_nothing() {
     assert!(!move_pads(&mut e, &[7], 1.0, 1.0));
     assert_eq!(centres(&e), [(0.0, 0.0)]);
     assert!(!e.is_dirty());
-    assert_eq!(e.history.undo_len(), 0);
+    assert_eq!(e.draft.history.undo_len(), 0);
 }
 
 /// Move Selection By's Move on a selection and the command's message on the
@@ -64,7 +67,7 @@ fn the_dialog_and_the_message_move_alike() {
     let positions = [(0.0, 0.0), (2.0, 1.0), (5.0, 5.0)];
     let mut dialog = editor_with(&positions);
     select_all(&mut dialog);
-    dialog.state.move_by_modal = Some(MoveByModal {
+    dialog.gui.state.move_by_modal = Some(MoveByModal {
         dx_buf: "0.5".into(),
         dy_buf: "-2".into(),
     });
@@ -80,10 +83,10 @@ fn the_dialog_and_the_message_move_alike() {
 
     assert_eq!(centres(&dialog), centres(&message));
     assert_eq!(centres(&message)[2], (5.5, 3.0));
-    assert_eq!(dialog.history.undo_len(), 1);
-    assert_eq!(message.history.undo_len(), 1, "one step, not two");
+    assert_eq!(dialog.draft.history.undo_len(), 1);
+    assert_eq!(message.draft.history.undo_len(), 1, "one step, not two");
     assert!(message.is_dirty());
-    assert!(dialog.state.move_by_modal.is_none());
+    assert!(dialog.gui.state.move_by_modal.is_none());
 }
 
 #[test]
@@ -99,7 +102,7 @@ fn align_skips_an_axis_the_pads_are_too_few_for() {
         Some(AlignOp::Top)
     ));
     assert_eq!(centres(&e), [(0.0, 0.0), (4.0, 0.0)]);
-    assert_eq!(e.history.undo_len(), 1);
+    assert_eq!(e.draft.history.undo_len(), 1);
     // One pad: nothing to align, nothing recorded.
     let mut one = editor_with(&[(0.0, 0.0), (4.0, 6.0)]);
     assert!(!align_pads_on_axes(
@@ -110,7 +113,7 @@ fn align_skips_an_axis_the_pads_are_too_few_for() {
     ));
     assert!(!align_pads_on_axes(&mut one, &[0, 1], None, None));
     assert!(!one.is_dirty());
-    assert_eq!(one.history.undo_len(), 0);
+    assert_eq!(one.draft.history.undo_len(), 0);
 }
 
 /// Align Selection's Align on a selection and the command's message on the
@@ -120,7 +123,7 @@ fn the_dialog_and_the_message_align_alike() {
     let positions = [(0.0, 0.0), (4.0, 6.0), (10.0, 2.0)];
     let mut dialog = editor_with(&positions);
     select_all(&mut dialog);
-    dialog.state.align_modal = Some(AlignModal {
+    dialog.gui.state.align_modal = Some(AlignModal {
         horizontal: Some(AlignOp::DistributeH),
         vertical: Some(AlignOp::CenterV),
     });
@@ -139,7 +142,10 @@ fn the_dialog_and_the_message_align_alike() {
         centres(&message),
         [(0.0, 8.0 / 3.0), (5.0, 8.0 / 3.0), (10.0, 8.0 / 3.0)]
     );
-    assert_eq!(dialog.history.undo_len(), 1);
-    assert_eq!(message.history.undo_len(), 1, "one step, not two");
-    assert!(message.state.selected_pad.is_none(), "no selection is made");
+    assert_eq!(dialog.draft.history.undo_len(), 1);
+    assert_eq!(message.draft.history.undo_len(), 1, "one step, not two");
+    assert!(
+        message.gui.state.selected_pad.is_none(),
+        "no selection is made"
+    );
 }

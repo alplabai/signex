@@ -237,7 +237,7 @@ impl Signex {
                         None,
                         |state| state.set_active_grid_step(step_mm),
                     );
-                    editor.canvas_cache.clear();
+                    editor.gui.canvas_cache.clear();
                 }
                 self.refresh_panel_ctx();
                 self.finish_update()
@@ -254,8 +254,8 @@ impl Signex {
                 // with the schematic + PCB canvases.
                 let disabled = !self.ui_state.snap_enabled;
                 for editor in self.document_state.footprint_editors.values_mut() {
-                    editor.state.global_snap_disabled = disabled;
-                    editor.canvas_cache.clear();
+                    editor.gui.state.global_snap_disabled = disabled;
+                    editor.gui.canvas_cache.clear();
                 }
                 Task::batch([save, self.finish_update()])
             }
@@ -388,7 +388,7 @@ impl Signex {
             SelectionFilterMsg::OpenCustom => {
                 let filter = self
                     .active_footprint_editor()
-                    .map(|editor| editor.state.selection_filter);
+                    .map(|editor| editor.gui.state.selection_filter);
                 if let (Some(filter), Some(target)) = (filter, self.footprint_dialog_target()) {
                     self.ui_state.selection_filter_custom = Some(Box::new(
                         crate::app::SelectionFilterCustomState::from_filter(filter, target),
@@ -449,9 +449,9 @@ impl Signex {
             ));
             return Task::none();
         };
-        editor.state.selection_filter = draft.to_filter();
-        editor.canvas_cache.clear();
-        let preset = capture_preset(&editor.state, name);
+        editor.gui.state.selection_filter = draft.to_filter();
+        editor.gui.canvas_cache.clear();
+        let preset = capture_preset(&editor.gui.state, name);
         let i18n = &self.ui_state.i18n;
         if let Some(twin) = existing_twin(&presets, &preset, typed) {
             crate::diagnostics::log_info(
@@ -485,7 +485,7 @@ impl Signex {
         let editor_snap = target
             .as_deref()
             .and_then(|target| self.footprint_editor_at(target))
-            .map(|e| e.state.snap_options);
+            .map(|e| e.gui.state.snap_options);
         tracing::debug!(
             target: "signex::ui",
             has_snap = editor_snap.is_some(),
@@ -635,7 +635,7 @@ impl Signex {
                         None,
                         |state| state.set_active_grid_style(step, Some(style)),
                     );
-                    editor.canvas_cache.clear();
+                    editor.gui.canvas_cache.clear();
                 } else if let Some(d) = &draft {
                     crate::diagnostics::log_warning(format!(
                         "Grid not applied: {} is no longer open for editing.",

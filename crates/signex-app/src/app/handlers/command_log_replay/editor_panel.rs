@@ -174,7 +174,7 @@ impl Signex {
             .document_state
             .footprint_editors
             .get(path)
-            .and_then(|editor| editor.state.pads.get(idx))
+            .and_then(|editor| editor.gui.state.pads.get(idx))
             .map(|pad| pad.position_mm)
         else {
             return (refused(no_change()), Task::none());

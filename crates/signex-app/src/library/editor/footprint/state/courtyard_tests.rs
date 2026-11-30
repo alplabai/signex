@@ -65,9 +65,9 @@ fn a_left_out_pad_is_reported_to_the_messages_panel() {
         FootprintFile::from_footprint(Footprint::empty("island")),
     );
     for (x, number) in [(0.0, "NEAR1"), (2.0, "NEAR2"), (40.0, "ISLAND_PAD")] {
-        let i = editor.state.add_pad_at(x, 0.0);
-        editor.state.pads[i].size_mm = (2.0, 2.0);
-        editor.state.pads[i].number = number.into();
+        let i = editor.gui.state.add_pad_at(x, 0.0);
+        editor.gui.state.pads[i].size_mm = (2.0, 2.0);
+        editor.gui.state.pads[i].number = number.into();
     }
     editor.set_dirty(false);
 

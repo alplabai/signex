@@ -102,8 +102,12 @@ impl Signex {
         let edit = optional_mm_edit(value);
         if let Some(editor) = self.active_footprint_editor_mut() {
             match edit {
-                Some(_) => editor.state.numeric_buffers.remove(&key),
-                None => editor.state.numeric_buffers.insert(key, value.to_owned()),
+                Some(_) => editor.gui.state.numeric_buffers.remove(&key),
+                None => editor
+                    .gui
+                    .state
+                    .numeric_buffers
+                    .insert(key, value.to_owned()),
             };
         }
         match edit {
@@ -131,10 +135,14 @@ impl Signex {
         };
         match refused {
             Some(text) => {
-                editor.state.numeric_buffers.insert(key, text.to_owned());
+                editor
+                    .gui
+                    .state
+                    .numeric_buffers
+                    .insert(key, text.to_owned());
             }
             None => {
-                editor.state.numeric_buffers.remove(&key);
+                editor.gui.state.numeric_buffers.remove(&key);
             }
         }
     }
@@ -154,10 +162,14 @@ impl Signex {
         let key = pad_field_buffer_key(idx, field);
         match refused {
             Some(text) => {
-                editor.state.numeric_buffers.insert(key, text.to_owned());
+                editor
+                    .gui
+                    .state
+                    .numeric_buffers
+                    .insert(key, text.to_owned());
             }
             None => {
-                editor.state.numeric_buffers.remove(&key);
+                editor.gui.state.numeric_buffers.remove(&key);
             }
         }
     }

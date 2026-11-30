@@ -283,7 +283,7 @@ mod tests {
             .footprint_editors
             .get_mut(&path)
             .expect("the footprint is open");
-        editor.state.snap_options.grid_step_mm = 0.5;
+        editor.gui.state.snap_options.grid_step_mm = 0.5;
         assert_ne!(app.ui_state.grid_size_mm, 0.5);
         assert_eq!(app.status_grid(window).size_mm, 0.5);
     }

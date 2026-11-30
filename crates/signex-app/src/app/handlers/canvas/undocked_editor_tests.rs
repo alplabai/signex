@@ -70,8 +70,8 @@ fn an_undocked_footprint_window_shows_the_footprint_editor() {
     let (mut app, window) = undocked(TabKind::FootprintEditor(path.clone()), &path);
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"));
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.view_px_per_mm *= 3.0;
-    editor.state.cursor_mm = Some((4.0, 5.0));
+    editor.gui.state.view_px_per_mm *= 3.0;
+    editor.gui.state.cursor_mm = Some((4.0, 5.0));
     app.document_state.footprint_editors.insert(path, editor);
 
     assert!(shows(&app, window, "3D"), "the footprint mode switcher");
@@ -136,7 +136,7 @@ fn an_undocked_footprints_own_align_menu_shows_in_its_window() {
     let a = PathBuf::from("a.snxfpt");
     let (mut app, window) = undocked(TabKind::FootprintEditor(a.clone()), &a);
     let mut own = footprint(&a);
-    own.state.active_bar_menu =
+    own.gui.state.active_bar_menu =
         Some(crate::library::editor::footprint::state::FpActiveBarMenu::Align);
     app.document_state.footprint_editors.insert(a, own);
     assert!(shows(&app, window, "Align Left"));
@@ -151,7 +151,7 @@ fn an_undocked_footprint_window_does_not_draw_another_footprints_active_bar() {
         .footprint_editors
         .insert(a.clone(), footprint(&a));
     let mut other = footprint(&b);
-    other.state.active_bar_menu =
+    other.gui.state.active_bar_menu =
         Some(crate::library::editor::footprint::state::FpActiveBarMenu::Align);
     app.document_state
         .footprint_editors
@@ -263,7 +263,7 @@ fn two_footprints(set: fn(&mut FootprintDocument)) -> (Signex, iced::window::Id)
 }
 
 fn open_context_menu(editor: &mut FootprintDocument) {
-    editor.state.context_menu = Some(
+    editor.gui.state.context_menu = Some(
         crate::library::editor::footprint::state::FootprintContextMenuState {
             x: 10.0,
             y: 10.0,
@@ -274,7 +274,7 @@ fn open_context_menu(editor: &mut FootprintDocument) {
 }
 
 fn open_move_by(editor: &mut FootprintDocument) {
-    editor.state.move_by_modal = Some(crate::library::editor::footprint::state::MoveByModal {
+    editor.gui.state.move_by_modal = Some(crate::library::editor::footprint::state::MoveByModal {
         dx_buf: String::new(),
         dy_buf: String::new(),
     });

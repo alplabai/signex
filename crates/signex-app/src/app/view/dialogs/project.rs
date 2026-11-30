@@ -21,7 +21,7 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 impl Signex {
     /// Custom Selection Filter modal: a 2-column grid of toggle tiles for
     /// the eight footprint kinds, All / None, a preset name, then Cancel /
-    /// Apply. Apply writes the draft into `editor.state.selection_filter`
+    /// Apply. Apply writes the draft into `editor.gui.state.selection_filter`
     /// and saves it as a preset under the typed name.
     pub(in crate::app::view) fn view_selection_filter_custom_dialog(&self) -> Element<'_, Message> {
         let dialog = self.view_selection_filter_custom_body();

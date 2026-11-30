@@ -117,7 +117,7 @@ impl Signex {
             let i18n = &self.ui_state.i18n;
             let label = crate::library::editor::footprint::sketch_mode::roles::role_label(
                 role,
-                editor.state.sketch_host(),
+                editor.gui.state.sketch_host(),
                 i18n,
             );
             crate::diagnostics::log_warning(
@@ -188,7 +188,11 @@ impl Signex {
         if let Some(editor) = self.active_footprint_editor_mut() {
             match edit {
                 Some(height) => {
-                    editor.state.numeric_buffers.remove(FOOTPRINT_HEIGHT_BUFFER);
+                    editor
+                        .gui
+                        .state
+                        .numeric_buffers
+                        .remove(FOOTPRINT_HEIGHT_BUFFER);
                     editor.record_edit(Some(("height", 0)), |editor| {
                         if editor.primitive().height_mm == height {
                             return false;
@@ -200,6 +204,7 @@ impl Signex {
                 }
                 None => {
                     editor
+                        .gui
                         .state
                         .numeric_buffers
                         .insert(FOOTPRINT_HEIGHT_BUFFER.to_owned(), v.to_owned());
@@ -218,7 +223,7 @@ impl Signex {
             editor.record_edit(Some(("name", 0)), |editor| {
                 editor.primitive_mut().name = name.to_string();
                 editor.mark_dirty();
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 true
             });
         }
@@ -231,8 +236,8 @@ impl Signex {
         kind: &crate::library::editor::footprint::state::SelectionFilterKind,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.selection_filter.toggle(*kind);
-            editor.canvas_cache.clear();
+            editor.gui.state.selection_filter.toggle(*kind);
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -271,15 +276,21 @@ mod height_tests {
         let mut app = app_on_a_footprint(&path);
         app.handle_fp_editor_set_footprint_height("0.9");
         let steps = app.document_state.footprint_editors[&path]
+            .draft
             .history
             .undo_len();
 
         app.handle_fp_editor_set_footprint_height("abc");
         let editor = &app.document_state.footprint_editors[&path];
         assert_eq!(editor.primitive().height_mm, Some(0.9));
-        assert_eq!(editor.history.undo_len(), steps, "a refusal is no step");
+        assert_eq!(
+            editor.draft.history.undo_len(),
+            steps,
+            "a refusal is no step"
+        );
         assert_eq!(
             editor
+                .gui
                 .state
                 .numeric_buffers
                 .get(FOOTPRINT_HEIGHT_BUFFER)
@@ -293,6 +304,7 @@ mod height_tests {
         assert_eq!(editor.primitive().height_mm, None);
         assert!(
             !editor
+                .gui
                 .state
                 .numeric_buffers
                 .contains_key(FOOTPRINT_HEIGHT_BUFFER)

@@ -177,6 +177,7 @@ fn open_footprint_shapes(app: &mut Signex) {
         .footprint_editors
         .get_mut(&path)
         .expect("the editor")
+        .gui
         .state
         .active_bar_menu = Some(FpActiveBarMenu::Shapes);
 }

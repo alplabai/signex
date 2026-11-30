@@ -94,6 +94,7 @@ fn read_bga_config(app: &Signex) -> (bool, char, u32) {
         })
         .expect("active tab is a footprint editor");
     let primitive = editor
+        .draft
         .file
         .footprints
         .first()

@@ -33,7 +33,7 @@ pub enum SketchSnapMsg {
 /// Flip the switch the row names. The menu stays open, like the other
 /// Snap ▾ switches; nothing on the board or in the sketch changes.
 pub(crate) fn apply(editor: &mut crate::app::FootprintDocument, msg: SketchSnapMsg) {
-    let opts = &mut editor.state.snap_options;
+    let opts = &mut editor.gui.state.snap_options;
     match msg {
         SketchSnapMsg::BoardFeaturesToggled => {
             opts.board_features.enabled = !opts.board_features.enabled;
@@ -42,7 +42,7 @@ pub(crate) fn apply(editor: &mut crate::app::FootprintDocument, msg: SketchSnapM
         SketchSnapMsg::MidpointsToggled => opts.snap_midpoints = !opts.snap_midpoints,
         SketchSnapMsg::CentresToggled => opts.snap_centres = !opts.snap_centres,
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// `entries` (the Snap ▾ rows both hosts share) with, in sketch mode, the

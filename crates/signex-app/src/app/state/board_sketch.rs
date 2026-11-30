@@ -73,9 +73,9 @@ impl BoardSketchSession {
             board_path.to_path_buf(),
             FootprintFile::from_footprint(host),
         );
-        editor.state.mode = EditorMode::Sketch;
-        editor.state.board_backdrop = Some(Arc::new(BoardBackdrop::from_board(board)));
-        debug_assert_eq!(editor.state.sketch_host(), SketchHost::Board);
+        editor.gui.state.mode = EditorMode::Sketch;
+        editor.gui.state.board_backdrop = Some(Arc::new(BoardBackdrop::from_board(board)));
+        debug_assert_eq!(editor.gui.state.sketch_host(), SketchHost::Board);
         editor.with_parts(|state, primitive| {
             apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
         });
@@ -96,7 +96,7 @@ impl BoardSketchSession {
 
     /// Follow the board's origin and whether its view hides the marker.
     pub fn follow_board_origin(&mut self, origin: BoardOrigin, hidden: bool) {
-        let Some(backdrop) = self.editor.state.board_backdrop.as_mut() else {
+        let Some(backdrop) = self.editor.gui.state.board_backdrop.as_mut() else {
             return;
         };
         if backdrop.origin == origin && backdrop.hides_origin_marker == hidden {
@@ -105,7 +105,7 @@ impl BoardSketchSession {
         let backdrop = Arc::make_mut(backdrop);
         backdrop.origin = origin;
         backdrop.hides_origin_marker = hidden;
-        self.editor.canvas_cache.clear();
+        self.editor.gui.canvas_cache.clear();
     }
 
     /// The sketch as the user has it now.
@@ -125,13 +125,13 @@ impl BoardSketchSession {
     /// never solves again; an unsolved sketch does not bake. The bake also
     /// goes to the canvas, which draws it (mockup row 190).
     pub fn refresh_preview(&mut self, board: Option<&PcbBoard>) {
-        let open = self.editor.state.sketch_exit.preview;
-        let drawn = self.editor.state.sketch_exit.board_result.is_some();
+        let open = self.editor.gui.state.sketch_exit.preview;
+        let drawn = self.editor.gui.state.sketch_exit.board_result.is_some();
         let editor = &self.editor;
         let sketch = editor.primitive().sketch.as_ref();
         // Outer `None`: closed; inner `None`: open but not solved.
         let bake = open.then(|| {
-            let solve = editor.state.last_solve.as_ref()?;
+            let solve = editor.gui.state.last_solve.as_ref()?;
             Some(signex_bake::board::bake_board_preview(
                 sketch?, solve, board,
             ))
@@ -144,7 +144,7 @@ impl BoardSketchSession {
                 ),
                 place: error.place(),
                 gap: matches!(error, BoardBakeError::OpenProfile { .. })
-                    .then(|| editor.state.gap_offer(sketch))
+                    .then(|| editor.gui.state.gap_offer(sketch))
                     .flatten(),
             }),
             None => BoardBakePreview::Refused(BoardBakeRefusal {
@@ -160,10 +160,10 @@ impl BoardSketchSession {
             Some(Ok(bake)) => (Some(Arc::new(bake.baked)), Some(Arc::new(bake.items))),
             _ => (None, None),
         };
-        self.editor.state.sketch_exit.board_result = baked;
-        self.editor.state.sketch_exit.board_items = items;
+        self.editor.gui.state.sketch_exit.board_result = baked;
+        self.editor.gui.state.sketch_exit.board_items = items;
         if open || drawn {
-            self.editor.canvas_cache.clear();
+            self.editor.gui.canvas_cache.clear();
         }
     }
 
@@ -174,6 +174,7 @@ impl BoardSketchSession {
         let editor = &self.editor;
         let sketch = editor.primitive().sketch.as_ref();
         let entity = editor
+            .gui
             .state
             .selected_sketch
             .and_then(|id| sketch?.entities.iter().find(|e| e.id == id));
@@ -181,7 +182,7 @@ impl BoardSketchSession {
             return BoardTargetProps::None;
         };
         if entity.board_slot.is_some() {
-            let size = editor.state.last_solve.as_ref().and_then(|solve| {
+            let size = editor.gui.state.last_solve.as_ref().and_then(|solve| {
                 signex_bake::board::slot_size(sketch, solve, entity.id)
                     .map(|slot| (slot.length, slot.width))
             });
@@ -224,17 +225,18 @@ impl BoardSketchSession {
     pub fn mark_committed(&mut self, stored: SketchData, board: &PcbBoard) {
         let hidden = self
             .editor
+            .gui
             .state
             .board_backdrop
             .as_ref()
             .is_some_and(|backdrop| backdrop.hides_origin_marker);
-        self.editor.state.board_backdrop = Some(Arc::new(BoardBackdrop {
+        self.editor.gui.state.board_backdrop = Some(Arc::new(BoardBackdrop {
             hides_origin_marker: hidden,
             ..BoardBackdrop::from_board(board)
         }));
         self.editor.primitive_mut().sketch = Some(stored.clone());
         self.editor.mark_saved();
-        self.editor.canvas_cache.clear();
+        self.editor.gui.canvas_cache.clear();
         self.start = stored;
         self.refusal = None;
         self.toast = None;

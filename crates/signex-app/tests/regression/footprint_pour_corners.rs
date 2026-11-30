@@ -120,7 +120,7 @@ fn size(app: &mut Signex, id: SketchEntityId, value: &str) {
 fn rounded_corners_shape_the_baked_pour_and_save_as_snxfpt_1_5() {
     let (footprint, id) = pour_footprint();
     let (mut app, path) = open_editor("pour-corners", footprint);
-    assert_eq!(editor(&app, &path).file.format_token(), "snxfpt/1.1");
+    assert_eq!(editor(&app, &path).draft.file.format_token(), "snxfpt/1.1");
 
     let corners = PourCorners::Rounded;
     subform(&mut app, FpSubformMsg::PourCornersPicked { id, corners });
@@ -132,14 +132,18 @@ fn rounded_corners_shape_the_baked_pour_and_save_as_snxfpt_1_5() {
         (PourCorners::Rounded, 0.5)
     );
     assert!(editor(&app, &path).is_dirty());
-    assert_eq!(editor(&app, &path).history.undo_len(), 2, "one step each");
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        2,
+        "one step each"
+    );
     let rounded = baked_outline(&app, &path);
     assert!(rounded.len() > 4, "the corners are arcs: {rounded:?}");
     let at_origin = |p: &[f64; 2]| p[0].abs() < 1e-6 && p[1].abs() < 1e-6;
     assert!(!rounded.iter().any(at_origin), "{rounded:?}");
-    assert_eq!(editor(&app, &path).file.format_token(), "snxfpt/1.5");
+    assert_eq!(editor(&app, &path).draft.file.format_token(), "snxfpt/1.5");
 
-    let text = editor(&app, &path).file.to_toml_string().unwrap();
+    let text = editor(&app, &path).draft.file.to_toml_string().unwrap();
     let back = FootprintFile::from_toml_str(&text).unwrap();
     assert_eq!(back.format_token(), "snxfpt/1.5");
 
@@ -148,7 +152,7 @@ fn rounded_corners_shape_the_baked_pour_and_save_as_snxfpt_1_5() {
     doc.undo();
     doc.undo();
     assert_eq!(pour(&app, &path, id).corners, PourCorners::Sharp);
-    assert_eq!(editor(&app, &path).file.format_token(), "snxfpt/1.1");
+    assert_eq!(editor(&app, &path).draft.file.format_token(), "snxfpt/1.1");
 }
 
 #[test]
@@ -181,14 +185,24 @@ fn a_size_that_is_no_number_or_negative_is_kept_refused() {
     for refused in ["-", "-0.5", "abc"] {
         size(&mut app, id, refused);
         assert_eq!(pour(&app, &path, id).corner_size, 0.0, "{refused}");
-        let typed = editor(&app, &path).state.numeric_buffers.get(&key);
+        let typed = editor(&app, &path).gui.state.numeric_buffers.get(&key);
         assert_eq!(typed.map(String::as_str), Some(refused));
     }
-    assert_eq!(editor(&app, &path).history.undo_len(), 1, "the pick only");
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        1,
+        "the pick only"
+    );
 
     size(&mut app, id, "0.25");
     assert_eq!(pour(&app, &path, id).corner_size, 0.25);
-    assert!(!editor(&app, &path).state.numeric_buffers.contains_key(&key));
+    assert!(
+        !editor(&app, &path)
+            .gui
+            .state
+            .numeric_buffers
+            .contains_key(&key)
+    );
 }
 
 #[test]
@@ -197,7 +211,7 @@ fn picking_the_corners_the_pour_has_records_no_step() {
     let (mut app, path) = open_editor("pour-same-corners", footprint);
     let corners = PourCorners::Sharp;
     subform(&mut app, FpSubformMsg::PourCornersPicked { id, corners });
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
 }
 
 /// A pour switched from Rounded back to Sharp drops its size too, so it
@@ -228,8 +242,8 @@ fn switching_back_to_sharp_drops_the_size_and_writes_no_corner_keys() {
 
     let attr = pour(&app, &path, id);
     assert_eq!((attr.corners, attr.corner_size), (PourCorners::Sharp, 0.0));
-    assert_eq!(editor(&app, &path).file.format_token(), "snxfpt/1.1");
-    let after = editor(&app, &path).file.to_toml_string().unwrap();
+    assert_eq!(editor(&app, &path).draft.file.format_token(), "snxfpt/1.1");
+    let after = editor(&app, &path).draft.file.to_toml_string().unwrap();
     assert!(!after.contains("corner_size"), "{after}");
     assert!(!after.contains("corners"), "{after}");
     assert_eq!(
@@ -238,6 +252,7 @@ fn switching_back_to_sharp_drops_the_size_and_writes_no_corner_keys() {
         "the control bakes"
     );
     let baked = editor(&control, &control_path)
+        .draft
         .file
         .to_toml_string()
         .unwrap();

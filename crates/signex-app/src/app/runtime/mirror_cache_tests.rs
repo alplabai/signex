@@ -79,11 +79,13 @@ fn a_rejected_edit_still_reaches_the_conflict_badge() {
         .get_mut(&PathBuf::from(FOOTPRINT))
         .expect("editor");
     editor
+        .gui
         .state
         .conflict
         .record_rejection(vec![ConstraintId::new()], vec![], vec![]);
     resize_and_hover(&mut app, main);
     let text = &app.document_state.footprint_editors[&PathBuf::from(FOOTPRINT)]
+        .gui
         .state
         .canvas_text;
     assert_eq!(text.conflict_count, 1);

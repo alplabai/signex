@@ -49,7 +49,7 @@ pub(in crate::library::editor::footprint::updates) fn apply(
         }
         changed
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 #[cfg(test)]
@@ -104,7 +104,7 @@ mod tests {
         fp.sketch = Some(sketch);
         let mut editor =
             FootprintDocument::new(PathBuf::from("t.snxfpt"), FootprintFile::from_footprint(fp));
-        editor.state.last_solve = Some(solve);
+        editor.gui.state.last_solve = Some(solve);
         (editor, p[0], p[4])
     }
 
@@ -119,6 +119,7 @@ mod tests {
     fn a_footprint_gap_within_the_tolerance_is_offered_and_closes_in_one_undo_step() {
         let (mut editor, a, b) = open_courtyard(0.03);
         let offer = editor
+            .gui
             .state
             .gap_offer(editor.primitive().sketch.as_ref())
             .expect("an open courtyard offers Close gap");
@@ -133,16 +134,17 @@ mod tests {
 
         let sketch = editor.primitive().sketch.as_ref().unwrap();
         assert!(sketch.entities.iter().all(|e| e.id != offer.merge));
-        assert_eq!(editor.state.gap_offer(Some(sketch)), None, "closed");
+        assert_eq!(editor.gui.state.gap_offer(Some(sketch)), None, "closed");
         assert!(editor.undo(), "one undo step");
         assert_eq!(editor.primitive().sketch, before);
-        assert!(!editor.history.can_undo(), "and only one");
+        assert!(!editor.draft.history.can_undo(), "and only one");
     }
 
     #[test]
     fn a_gap_wider_than_the_tolerance_is_offered_no_close_and_refused() {
         let (mut editor, a, b) = open_courtyard(0.2);
         let offer = editor
+            .gui
             .state
             .gap_offer(editor.primitive().sketch.as_ref())
             .expect("the gap is still named");
@@ -155,13 +157,14 @@ mod tests {
         close(&mut editor, a, b);
 
         assert_eq!(editor.primitive().sketch, before, "nothing joined");
-        assert!(!editor.history.can_undo(), "no undo step");
+        assert!(!editor.draft.history.can_undo(), "no undo step");
     }
 
     #[test]
     fn the_offer_names_the_gap_and_the_tolerance() {
         let (editor, _, _) = open_courtyard(0.03);
         let offer = editor
+            .gui
             .state
             .gap_offer(editor.primitive().sketch.as_ref())
             .unwrap();

@@ -78,6 +78,7 @@ fn press(app: &mut Signex, keys: &str) {
 
 fn selected_pads(app: &Signex) -> Vec<usize> {
     app.document_state.footprint_editors[&PathBuf::from(PATH)]
+        .gui
         .state
         .selected_pad_indices()
 }

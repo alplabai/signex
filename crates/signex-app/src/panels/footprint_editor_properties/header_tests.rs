@@ -221,6 +221,7 @@ fn click(app: &mut Signex, label: &str, pick: impl Fn(&PanelMsg) -> bool) {
 
 fn selected_pad_3(app: &Signex) -> &crate::library::editor::footprint::EditorPad {
     &app.document_state.footprint_editors[&PathBuf::from(PATH)]
+        .gui
         .state
         .pads[2]
 }
@@ -609,6 +610,7 @@ fn a_half_typed_next_pad_offset_or_tolerance_keeps_the_default() {
     let mut app = app_with_eight_pads();
     let defaults = |app: &Signex| {
         let d = &app.document_state.footprint_editors[&PathBuf::from(PATH)]
+            .gui
             .state
             .next_pad_defaults;
         (d.copper_offset_y_mm, d.hole_tolerance_minus_mm)
@@ -695,13 +697,13 @@ fn the_thermal_relief_rows_store_the_pads_own_values() {
         );
     }
     let editor = &app.document_state.footprint_editors[&PathBuf::from(PATH)];
-    let thermal = editor.state.pads[2].stack.thermal;
+    let thermal = editor.gui.state.pads[2].stack.thermal;
     assert_eq!(
         (thermal.air_gap, thermal.spoke_width, thermal.spokes),
         (Some(0.4), None, Some(2)),
         "9 spokes are refused; the width stays on the rule"
     );
-    let text = editor.file.to_toml_string().expect("saves");
+    let text = editor.draft.file.to_toml_string().expect("saves");
     assert!(text.starts_with("format = \"snxfpt/1.4\"\n"), "{text}");
     let back = FootprintFile::from_toml_str(&text).expect("reopens");
     assert_eq!(back.footprints[0].pads[2].thermal, thermal);

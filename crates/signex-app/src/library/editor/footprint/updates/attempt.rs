@@ -50,7 +50,7 @@ fn answers_centre_pick(editor: &FootprintDocument, msg: &FootprintEditorMsg) -> 
         FootprintEditorMsg::SketchToolClick { .. }
             | FootprintEditorMsg::SketchToolClickInferred { .. }
     ) && matches!(
-        editor.state.tool_pending,
+        editor.gui.state.tool_pending,
         ToolPending::RepickPolarCenter { .. }
     )
 }
@@ -78,9 +78,9 @@ impl EditAttempt {
         });
         Self {
             snapshot,
-            rejections_before: editor.state.conflict.rejections(),
+            rejections_before: editor.gui.state.conflict.rejections(),
             dirty_before: editor.is_dirty(),
-            point_before: editor.history.point(),
+            point_before: editor.draft.history.point(),
             is_drag_tick,
             may_be_refused: matches!(
                 msg,
@@ -111,11 +111,13 @@ impl EditAttempt {
         let Some(snapshot) = self.snapshot else {
             return (false, None);
         };
-        let rejected = editor.state.conflict.rejections() != self.rejections_before;
+        let rejected = editor.gui.state.conflict.rejections() != self.rejections_before;
         let no_op_allowed = rejected || self.is_drag_tick || self.may_be_refused;
         if no_op_allowed && editor.is_unchanged_since(&snapshot) {
             // Rows a failed cascade still owes keep the editor unsaved.
-            editor.give_back_rejected_edit(self.point_before, self.dirty_before);
+            editor
+                .draft
+                .give_back_rejected_edit(self.point_before, self.dirty_before);
             return (false, None);
         }
         (true, editor.commit_history(snapshot))
