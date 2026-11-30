@@ -116,6 +116,17 @@ impl Signex {
         path: &Path,
         disk: &crate::persist::DiskRead,
     ) -> bool {
+        self.alias_if_open(path, disk, true)
+    }
+
+    /// [`Self::focus_alias_if_open`]; with `front` false the document is
+    /// kept where it is, for an open behind the person's tab (#3044).
+    pub(crate) fn alias_if_open(
+        &mut self,
+        path: &Path,
+        disk: &crate::persist::DiskRead,
+        front: bool,
+    ) -> bool {
         let Some(real) = disk.real_path.as_deref() else {
             return false;
         };
@@ -137,7 +148,9 @@ impl Signex {
         if let Some(open) = self.ui_state.pending_sheet_opens.get_mut(path) {
             open.aliased(held.clone());
         }
-        self.activate_tab_for_path(&held);
+        if front {
+            self.activate_tab_for_path(&held);
+        }
         true
     }
 

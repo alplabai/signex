@@ -705,6 +705,22 @@ mod ring_order_tests {
             "the ring must be in strictly increasing id order"
         );
     }
+
+    /// A test that compares line counts reads its own thread's count, so
+    /// tests logging beside it in the same process cannot move it (#2544).
+    #[test]
+    fn another_threads_lines_leave_this_threads_count_alone() {
+        let before = said_on_this_thread();
+        if configured_level() < LevelFilter::Warn {
+            return;
+        }
+        std::thread::spawn(|| log_warning("said on another thread (#2544)"))
+            .join()
+            .expect("logging thread");
+        assert_eq!(said_on_this_thread(), before);
+        log_warning("said on this thread (#2544)");
+        assert_eq!(said_on_this_thread(), before + 1);
+    }
 }
 
 #[cfg(test)]

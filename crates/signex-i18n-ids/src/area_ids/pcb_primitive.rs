@@ -132,6 +132,7 @@ define_ids! {
     PCB_PRIM_PLACING_HINT = "pcb-prim-placing-hint";
     PCB_PRIM_PLACING_PAUSED = "pcb-prim-placing-paused";
     PCB_PRIM_NOT_POSITIVE = "pcb-prim-not-positive";
+    PCB_PRIM_OUT_OF_RANGE = "pcb-prim-out-of-range";
     PCB_PRIM_FILL_TITLE = "pcb-prim-fill-title";
     PCB_PRIM_REGION_TITLE = "pcb-prim-region-title";
     PCB_PRIM_POUR_TITLE = "pcb-prim-pour-title";

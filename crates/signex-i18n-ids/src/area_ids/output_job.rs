@@ -233,4 +233,6 @@ define_ids! {
     OUTPUT_JOB_PACKAGE_DELETE_FAILED = "output-job-package-delete-failed";
     OUTPUT_JOB_PACKAGE_ZIP_NO_NAME = "output-job-package-zip-no-name";
     OUTPUT_JOB_PACKAGE_UNFINISHED = "output-job-package-unfinished";
+    OUTPUT_JOB_PACKAGE_WRITTEN_LIST_UNREAD = "output-job-package-written-list-unread";
+    OUTPUT_JOB_PACKAGE_WRITTEN_LIST_UNSAVED = "output-job-package-written-list-unsaved";
 }

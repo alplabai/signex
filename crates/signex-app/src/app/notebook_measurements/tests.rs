@@ -235,3 +235,39 @@ fn the_design_values_leave_out_power_and_unannotated_parts() {
     assert_eq!(values.get("R?"), None);
     assert_eq!(values.get("#PWR01"), None);
 }
+
+/// #3080: an agent's copy is not written through an `attachments` folder
+/// linked out of the project, and the notebook gains no figure. The command
+/// names the project's sheet: an agent cannot name the project file itself,
+/// which would be refused before the copy is confined.
+#[cfg(unix)]
+#[test]
+fn an_agents_attachment_is_not_copied_through_a_link_out_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = project(&dir);
+    let sheet = dir.path().join("top.snxsch");
+    let outside = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("notebook/attachments")).unwrap();
+    let capture = source.path().join("ripple.csv");
+    std::fs::write(&capture, "t,v\n0,1\n").expect("the capture");
+    let path = format!("path={}", capture.display());
+    app.agent.serving = true;
+    let reason = refusal(run(
+        &mut app,
+        &sheet,
+        "attach_notebook_file",
+        &[path.as_str(), "part=C15"],
+    ));
+    assert!(reason.contains("outside the project"), "{reason}");
+    // The confined write refused it, with its own reason.
+    assert!(
+        reason.contains("is outside the project or behind a link, so it is not written"),
+        "{reason}"
+    );
+    let left: Vec<_> = std::fs::read_dir(outside.path()).unwrap().collect();
+    assert!(left.is_empty(), "the outside folder stays empty");
+    let notebook =
+        std::fs::read_to_string(dir.path().join("notebook/design.snxnbk")).expect("the notebook");
+    assert_eq!(notebook, NOTEBOOK, "no figure added");
+}
