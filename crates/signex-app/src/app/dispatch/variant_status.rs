@@ -61,7 +61,9 @@ impl Signex {
             .variant_popover
             .as_deref()
             .is_some_and(|popover| popover.window == window);
-        let project_id = self.window_variant_project(window).map(|project| project.id);
+        let project_id = self
+            .window_variant_project(window)
+            .map(|project| project.id);
         let Some(project_id) = project_id.filter(|_| !open_here) else {
             self.ui_state.variant_popover = None;
             return Task::none();

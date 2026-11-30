@@ -3,7 +3,7 @@
 //! added up and parts with no cached price are counted.
 
 use signex_bom::{PriceBook, PriceQuote};
-use signex_types::project::{RequirementEntry, VariantPart, VariantSettings};
+use signex_types::project::{MPN_PARAMETER, RequirementEntry, VariantPart, VariantSettings};
 use signex_types::schematic::{InstancePath, SchematicSheet, Symbol};
 use uuid::Uuid;
 
@@ -322,11 +322,7 @@ fn an_alternate_part_is_priced_by_its_own_part_number() {
         parts: vec![VariantPart {
             variant: "Lite".into(),
             designator: "R1".into(),
-            parameters: [(
-                signex_types::project::MPN_PARAMETER.to_string(),
-                "C".to_string(),
-            )]
-            .into(),
+            parameters: [(MPN_PARAMETER.to_string(), "C".to_string())].into(),
             ..VariantPart::default()
         }],
         ..VariantSettings::default()
