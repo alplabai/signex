@@ -201,7 +201,6 @@ impl Signex {
                     if !pad_to_sketch::remint_pad_geometry(pad, primitive) {
                         pad_to_sketch::warn_profile_pad_untransformed("Rotate", &pad.number);
                     }
-                    crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(state, primitive);
                 });
                 editor.mark_dirty();
                 editor.gui.canvas_cache.clear();
@@ -406,9 +405,9 @@ impl Signex {
 
     // v0.20 — Selected-pad editing handlers. Each one mutates a slice
     // of `state.pads[idx]` and dirty-marks the editor + clears the
-    // canvas cache so the new value renders. The `with_parts` block
-    // syncs the pad list back onto the underlying primitive so the
-    // saved file picks up the change.
+    // canvas cache so the new value renders. `record_edit` writes the
+    // pad list into the draft's footprint (#3314), so the saved file
+    // picks up the change.
     pub(in crate::app::handlers::dock::sch_library) fn with_selected_pad<F>(
         &mut self,
         idx: usize,
@@ -479,7 +478,6 @@ impl Signex {
                         // constraints on them — exactly where they are.
                         pad_to_sketch::mirror_move_pad_in_sketch(pad, primitive);
                     }
-                    crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(state, primitive);
                 });
                 editor.mark_dirty();
                 editor.gui.canvas_cache.clear();

@@ -19,6 +19,9 @@ use super::autosave::write_task;
 use crate::app::{FootprintDocument, Message, Signex, SymbolDocument};
 use crate::autosave::DocStamp;
 
+#[cfg(test)]
+mod draft_pads_tests;
+
 impl Signex {
     /// Does an open symbol or footprint editor at `path` hold edits that
     /// are not on disk? A save clears `dirty` when it starts, not when it
@@ -68,18 +71,13 @@ impl Signex {
                     .map_err(|e| e.to_string()),
             );
         }
+        // The draft already holds every pad edit (#3314).
         let editor = self.document_state.footprint_editors.get(path)?;
-        // `state.pads` is authoritative on the editor side; sync it into a
-        // copy, as a save does into the editor itself.
-        let mut file = editor.draft.file.clone();
-        if let Some(footprint) = file.footprints.get_mut(editor.draft.active_idx) {
-            crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(
-                &editor.gui.state,
-                footprint,
-            );
-        }
         Some(
-            file.to_toml_string()
+            editor
+                .draft
+                .file
+                .to_toml_string()
                 .map(String::into_bytes)
                 .map_err(|e| e.to_string()),
         )
