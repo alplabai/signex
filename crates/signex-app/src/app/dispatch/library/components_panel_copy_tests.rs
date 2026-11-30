@@ -46,8 +46,9 @@ fn row(internal_pn: &str, mpn: &str) -> ComponentRow {
     }
 }
 
-#[test]
-fn copy_part_number_takes_the_internal_part_number() {
+/// An app with one library open, listing one resistor row, and that row's
+/// key.
+fn app_listing_a_resistor() -> (crate::app::Signex, ComponentsPanelRowKey) {
     let root = PathBuf::from("/libs/copy/copy.snxlib");
     let listed = row("RES-0402-10K", "RC0402FR-0710KL");
     let row_id = RowId(listed.row_id);
@@ -73,10 +74,16 @@ fn copy_part_number_takes_the_internal_part_number() {
         provenance: Default::default(),
     });
     let key = ComponentsPanelRowKey {
-        library_path: root.clone(),
+        library_path: root,
         table: "resistors".into(),
         row_id,
     };
+    (app, key)
+}
+
+#[test]
+fn copy_part_number_takes_the_internal_part_number() {
+    let (app, key) = app_listing_a_resistor();
     assert_eq!(
         app.components_row_part_number(&key).as_deref(),
         Some("RES-0402-10K")
@@ -84,9 +91,57 @@ fn copy_part_number_takes_the_internal_part_number() {
 
     // A row no longer listed copies nothing.
     let gone = ComponentsPanelRowKey {
-        library_path: root,
-        table: "resistors".into(),
         row_id: RowId(Uuid::now_v7()),
+        ..key
     };
     assert_eq!(app.components_row_part_number(&gone), None);
+}
+
+/// The row menu open on `key`, as a right-click on the row leaves it.
+fn open_row_menu(app: &mut crate::app::Signex, key: &ComponentsPanelRowKey) {
+    app.library.components_panel.row_menu = Some(crate::library::state::ComponentsRowMenu {
+        key: key.clone(),
+        x: 0.0,
+        y: 0.0,
+        window: None,
+    });
+}
+
+/// The clipboard after Copy Part Number is picked from the row menu open on
+/// `key`, the task its arm returns run as the runtime runs it.
+fn clipboard_after_copy(
+    app: &mut crate::app::Signex,
+    key: &ComponentsPanelRowKey,
+) -> Option<String> {
+    open_row_menu(app, key);
+    let task = app.update(crate::app::Message::Library(
+        crate::library::messages::LibraryMessage::ComponentsPanelRowMenuPicked(
+            crate::library::state::ComponentsRowAction::CopyPartNumber,
+        ),
+    ));
+    let mut driver = crate::task_driver::TaskDriver::new();
+    driver.settle(app, task).expect("the copy task settled");
+    assert!(
+        app.library.components_panel.row_menu.is_none(),
+        "picking closes the menu"
+    );
+    driver.clipboard_text().map(str::to_owned)
+}
+
+/// Review of #3316: the Copy Part Number arm itself, not only the lookup it
+/// calls, puts the internal PN on the clipboard (#2828), and a row no longer
+/// listed puts nothing there.
+#[test]
+fn the_copy_part_number_row_puts_the_internal_part_number_on_the_clipboard() {
+    let (mut app, key) = app_listing_a_resistor();
+    assert_eq!(
+        clipboard_after_copy(&mut app, &key).as_deref(),
+        Some("RES-0402-10K")
+    );
+
+    let gone = ComponentsPanelRowKey {
+        row_id: RowId(Uuid::now_v7()),
+        ..key
+    };
+    assert_eq!(clipboard_after_copy(&mut app, &gone), None);
 }

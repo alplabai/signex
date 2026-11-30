@@ -28,7 +28,7 @@ const PREVIEW_FOLDED: f32 = 1200.0;
 const NARROWEST: f32 = super::MIN_BROWSER_W;
 const HEIGHT: f32 = 800.0;
 
-fn stock_file() -> PathBuf {
+pub(super) fn stock_file() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
@@ -37,9 +37,9 @@ fn stock_file() -> PathBuf {
         .join("Stock.snxlib")
 }
 
-/// An app with the stock library open in a Library Browser tab and its
-/// STOCK-R row selected, so the preview pane has a row to show.
-fn app_with_a_selected_row() -> Signex {
+/// An app with the stock library open, read-only, in a Library Browser tab
+/// and no row selected.
+pub(super) fn app_with_the_stock_open() -> Signex {
     let stock = stock_file();
     let (mut app, _boot) = Signex::new();
     app.library.pending_mounts.clear();
@@ -48,8 +48,16 @@ fn app_with_a_selected_row() -> Signex {
         .expect("mount read-only");
     settle(
         &mut app,
-        Message::Library(LibraryMessage::OpenLibraryBrowser(stock.clone())),
+        Message::Library(LibraryMessage::OpenLibraryBrowser(stock)),
     );
+    app
+}
+
+/// An app with the stock library open in a Library Browser tab and its
+/// STOCK-R row selected, so the preview pane has a row to show.
+pub(super) fn app_with_a_selected_row() -> Signex {
+    let stock = stock_file();
+    let mut app = app_with_the_stock_open();
     let lib = app.library.library_at(&stock).expect("mounted");
     let (table, row_id) = lib
         .tables
@@ -218,13 +226,16 @@ fn the_folded_previews_toggle_shows_the_pane_again() {
     );
 }
 
-/// `label` laid out whole inside the window.
-fn assert_inside(texts: &[LaidOutText], label: &str, id: ThemeId) {
+/// `label` laid out whole inside a window `width` wide.
+fn assert_inside(texts: &[LaidOutText], label: &str, id: ThemeId, width: f32) {
     let at = find(texts, label).bounds;
-    assert!(at.width > 0.0 && at.height > 0.0, "{id:?} {label}: {at:?}");
     assert!(
-        at.x >= 0.0 && at.x + at.width <= WIDE && at.y + at.height <= HEIGHT,
-        "{id:?} {label} off the window: {at:?}"
+        at.width > 0.0 && at.height > 0.0,
+        "{id:?} at {width}: {label}: {at:?}"
+    );
+    assert!(
+        at.x >= 0.0 && at.x + at.width <= width && at.y + at.height <= HEIGHT,
+        "{id:?} at {width}: {label} off the window: {at:?}"
     );
 }
 
@@ -236,29 +247,44 @@ fn assert_readable(what: &str, ink: iced::Color, fill: iced::Color) {
     );
 }
 
-/// The whole tab in Graphite Light and Graphite Dark: the header, sidebar,
-/// toolbar, grid header and preview labels lay out in the window, and the
-/// inks they are drawn in read on the fills under them.
+/// The whole tab in Graphite Light and Graphite Dark, at each fit (wide, the
+/// preview folded, the sidebar folded too): the header, sidebar, toolbar,
+/// grid header and preview labels that fit shows lay out in the window, and
+/// the inks they are drawn in read on the fills under them, the grid body's
+/// on the grid card's `paper` among them.
 #[test]
 fn the_whole_tab_lays_out_and_reads_in_light_and_dark() {
     let app = app_with_a_selected_row();
     let i18n = &app.ui_state.i18n;
-    let labels = [
-        t!(i18n, ids::LIBRARY_BROWSER_ADD_COMPONENT).to_string(),
-        t!(i18n, ids::LIBRARY_BROWSER_LIBRARIES).to_string(),
-        t!(i18n, ids::LIBRARY_BROWSER_TABLES).to_string(),
-        t!(i18n, ids::LIBRARY_BROWSER_LIFECYCLE).to_string(),
-        t!(i18n, ids::LIBRARY_BROWSER_EDIT_DETAILS).to_string(),
-    ];
+    let add = t!(i18n, ids::LIBRARY_BROWSER_ADD_COMPONENT).to_string();
+    let libraries = t!(i18n, ids::LIBRARY_BROWSER_LIBRARIES).to_string();
+    let tables = t!(i18n, ids::LIBRARY_BROWSER_TABLES).to_string();
+    let lifecycle = t!(i18n, ids::LIBRARY_BROWSER_LIFECYCLE).to_string();
+    let edit = t!(i18n, ids::LIBRARY_BROWSER_EDIT_DETAILS).to_string();
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let texts = laid_out(&app, WIDE, id);
-        for label in &labels {
-            assert_inside(&texts, label, id);
+        for width in [WIDE, PREVIEW_FOLDED, NARROWEST] {
+            let fit = Fit::at(width);
+            let mut labels = vec![&add, &lifecycle];
+            if !fit.sidebar_folded() {
+                labels.extend([&libraries, &tables]);
+            }
+            if !fit.preview_folded() {
+                labels.push(&edit);
+            }
+            let texts = laid_out(&app, width, id);
+            for label in labels {
+                assert_inside(&texts, label, id, width);
+            }
+            assert!(
+                texts.iter().any(|t| t.text.contains("shown")),
+                "{id:?} at {width}: the count line"
+            );
+            let part_numbers = texts
+                .iter()
+                .filter(|t| t.text.starts_with("STOCK-"))
+                .count();
+            assert!(part_numbers >= 2, "{id:?} at {width}: the grid body's rows");
         }
-        assert!(
-            texts.iter().any(|t| t.text.contains("shown")),
-            "{id:?}: the count line"
-        );
 
         let tokens = theme_tokens(id);
         let r = crate::styles::tokens::resolve(&tokens);
@@ -274,6 +300,18 @@ fn the_whole_tab_lays_out_and_reads_in_light_and_dark() {
             panel,
         );
         assert_readable(&format!("{id:?} captions"), r.ink4, panel);
+        // The grid body is drawn on the grid card's `paper`.
+        let paper = crate::styles::ti(tokens.paper);
+        assert_readable(
+            &format!("{id:?} grid text on paper"),
+            signex_widgets::theme_ext::text_primary(&tokens),
+            paper,
+        );
+        assert_readable(
+            &format!("{id:?} grid secondary text on paper"),
+            signex_widgets::theme_ext::text_secondary(&tokens),
+            paper,
+        );
         assert_readable(
             &format!("{id:?} column header"),
             look::header_ink(&tokens),

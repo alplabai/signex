@@ -29,6 +29,8 @@ mod columns;
 mod empty_state;
 mod fit;
 mod grid;
+#[cfg(test)]
+mod grid_scroll_tests;
 mod header;
 mod keyed;
 mod layout;
@@ -39,6 +41,8 @@ mod narrow_tests;
 mod preview;
 mod price;
 mod rails;
+#[cfg(test)]
+mod rails_tests;
 mod sidebar;
 mod size_sensor;
 mod sort;
@@ -69,9 +73,10 @@ const BROWSER_HEADER_SIZE: f32 = TS.caption;
 const MAX_PARAM_COLUMNS: usize = 4;
 
 /// The smallest supported tab width (decided 2026-11-29, #2701): the
-/// sidebar folded to icons, the grid's room and the folded preview's rail
-/// (see `fit.rs`). A narrower window scrolls the tab sideways inside its
-/// frame.
+/// sidebar folded to icons and the folded preview's rail, with the grid
+/// between them (see `fit.rs`). The grid may have less room there than its
+/// columns take; they keep their widths and scroll sideways. A narrower
+/// window scrolls the whole tab sideways inside its frame.
 pub(crate) const MIN_BROWSER_W: f32 = 900.0;
 
 /// How the preview pane draws a symbol: the schematic canvas colours and
@@ -197,7 +202,7 @@ pub(crate) fn view_at<'a>(
         search_w,
     );
     let sidebar = if fit.sidebar_folded() {
-        rails::sidebar_rail(library_path, library_state, lib, browser, tokens)
+        rails::sidebar_rail(library_path, library_state, lib, browser, tokens, i18n)
     } else {
         sidebar::view_sidebar(
             library_path,
@@ -222,9 +227,6 @@ pub(crate) fn view_at<'a>(
         .and_then(|selected| rows.iter().find(|r| RowId::from_uuid(r.row_id) == selected));
     let show_rail = picked.is_some() && fit.preview_folded();
     let show_pane = picked.is_some() && (!fit.preview_folded() || browser.preview_open);
-    let rail_w = if show_rail { fit::RAIL_W } else { 0.0 };
-    let pane_w = if show_pane { preview::PREVIEW_W } else { 0.0 };
-    let grid_room = width - fit.sidebar_w() - rail_w - pane_w;
 
     // The filtered + sorted rows and the derived columns come from the
     // cache `update` keeps current; a miss (a path that skipped the sync)
@@ -295,7 +297,6 @@ pub(crate) fn view_at<'a>(
         tokens,
         i18n,
         read_only,
-        grid_room,
     );
 
     // Range filters on the measurement columns (#1572, phase 4).

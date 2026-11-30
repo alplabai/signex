@@ -617,4 +617,5 @@ define_ids! {
     // library-browser-narrow
     LIBRARY_BROWSER_PREVIEW_SHOW = "library-browser-preview-show";
     LIBRARY_BROWSER_PREVIEW_HIDE = "library-browser-preview-hide";
+    LIBRARY_BROWSER_RAIL_READ_ONLY = "library-browser-rail-read-only";
 }
