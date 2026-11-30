@@ -154,7 +154,7 @@ fn cancel_drops_the_footprint_card_and_changes_nothing() {
     choose(&mut app, SketchDxfMsg::Cancelled);
     assert!(dialog_step(&app).is_none());
     assert_eq!(entity_count(&app), 0);
-    assert!(!editor(&app).history.can_undo());
+    assert!(!editor(&app).draft.history.can_undo());
     assert!(!editor(&app).is_dirty());
 }
 
@@ -171,7 +171,10 @@ fn the_open_card_blocks_undo_and_redo_of_the_footprint() {
     );
     let landed = entity_count(&app);
     assert!(landed > 0);
-    assert!(editor(&app).history.can_undo(), "the import is a step");
+    assert!(
+        editor(&app).draft.history.can_undo(),
+        "the import is a step"
+    );
 
     let target = UndoTarget::Document(DocumentKey::Footprint(tab_path()));
     assert_eq!(app.undo_availability(&target), (false, false));
@@ -188,10 +191,10 @@ fn the_open_card_blocks_undo_and_redo_of_the_footprint() {
 #[test]
 fn the_open_card_holds_the_footprint_sketch_still() {
     let mut app = with_dialog();
-    let before = editor(&app).state.active_tool;
+    let before = editor(&app).gui.state.active_tool;
     drop(send(
         &mut app,
         FootprintEditorMsg::ActiveBarSetSketchTool(SketchTool::Line),
     ));
-    assert_eq!(editor(&app).state.active_tool, before);
+    assert_eq!(editor(&app).gui.state.active_tool, before);
 }

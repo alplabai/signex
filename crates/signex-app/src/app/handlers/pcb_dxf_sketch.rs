@@ -270,31 +270,35 @@ impl Signex {
 
     /// The footprint tab's Heal and merge, or Import as is: the geometry
     /// joins its sketch as one undo step, which marks the footprint dirty.
+    /// The card holds the sketch, so it steps aside while its own import
+    /// lands through [`Self::footprint_editor_at_mut`], and comes back to
+    /// show what landed.
     fn confirm_footprint_sketch_dxf(
         &mut self,
         footprint: &Path,
         mode: DxfImportMode,
     ) -> Task<Message> {
-        if !self.editor_edit_allowed(footprint) {
-            return Task::none();
-        }
-        let Some(editor) = self.document_state.footprint_editors.get_mut(footprint) else {
-            return Task::none();
-        };
         let dialogs = &mut self.interaction_state.footprint_dxf_dialogs;
-        let Some(dialog) = dialogs.get_mut(footprint) else {
+        let Some(mut dialog) = dialogs.remove(footprint) else {
             return Task::none();
         };
-        let Some(landed) = land_dialog(editor, dialog, mode) else {
-            return Task::none();
-        };
-        if !landed {
-            dialogs.remove(footprint);
+        let landing = self.footprint_editor_at_mut(footprint).and_then(|editor| {
+            let landed = land_dialog(editor, dialog.as_mut(), mode)?;
+            let solve = dispatch_pending(editor, footprint).map(Message::Library);
+            let redundancy = dispatch_redundancy(editor, footprint).map(Message::Library);
+            Some((landed, Task::batch([solve, redundancy])))
+        });
+        // An import that landed nothing drops the card; else it comes back.
+        if landing.as_ref().is_none_or(|(landed, _)| *landed) {
+            self.interaction_state
+                .footprint_dxf_dialogs
+                .insert(footprint.to_path_buf(), dialog);
         }
-        let solve = dispatch_pending(editor, footprint).map(Message::Library);
-        let redundancy = dispatch_redundancy(editor, footprint).map(Message::Library);
+        let Some((_, tasks)) = landing else {
+            return Task::none();
+        };
         self.refresh_panel_ctx();
-        Task::batch([solve, redundancy])
+        tasks
     }
 }
 
