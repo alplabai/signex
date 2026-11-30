@@ -495,14 +495,20 @@ fn names_by_uuid(listing: &[signex_library::PrimitiveSummary]) -> HashMap<Uuid, 
 
 /// The part's stock, the largest any distributor reports (so In stock
 /// only keeps a part any distributor has, as the Change Part session does,
-/// #3236), and the first cached offer's quantity-1 price.
+/// #3236), and the quantity-1 price of the offer that gives that stock, so
+/// both describe one distributor's SKU (Caner, 2026-11-29, #3246). With no
+/// stock reported, the first cached offer's price.
 fn supply_facts(lib: &OpenLibrary, row: &ComponentRow) -> (Option<u64>, Option<f64>) {
     let Some(cached) = lib.pricing.get(&row.row_id) else {
         return (None, None);
     };
-    let stock = signex_library::best_stock(row, cached).map(u64::from);
-    let offers = signex_library::current_pricing(row, cached);
-    let price = offers.first().and_then(|(_, offer)| offer.unit_price_at(1));
+    let offer = signex_library::best_stock_offer(row, cached).or_else(|| {
+        signex_library::current_pricing(row, cached)
+            .first()
+            .map(|(_, offer)| *offer)
+    });
+    let stock = offer.and_then(|o| o.stock).map(u64::from);
+    let price = offer.and_then(|o| o.unit_price_at(1));
     (stock, price)
 }
 

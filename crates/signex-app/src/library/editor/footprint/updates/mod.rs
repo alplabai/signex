@@ -40,6 +40,7 @@ pub(crate) use custom_shape::hold_custom_shape_change;
 pub(crate) use pad_moves::pads_needed;
 pub(crate) use pad_reset::reset_overrides;
 pub(crate) use pad_scope::hold_patterned_pad_edit;
+pub(crate) use sketch::pattern_kind::drop_stale_centre_pick;
 pub(crate) use sketch::pattern_kind::kind_picked as pattern_kind_picked;
 pub(crate) use sketch::solved::settle_pending_inline;
 
@@ -394,6 +395,10 @@ pub(crate) fn apply_footprint_primitive_edit(
             });
     }
     crate::library::editor::footprint::sketch_mode::exit::settle_outcome(editor);
+    // An edit that deleted the pattern of an armed centre pick, or took it
+    // out of Polar, drops the pick so the next press reaches the tool
+    // (#3246).
+    sketch::pattern_kind::drop_stale_centre_pick(editor);
 }
 
 /// Route one footprint-editor message to the slice that owns it.

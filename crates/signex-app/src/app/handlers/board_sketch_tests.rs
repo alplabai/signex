@@ -44,7 +44,7 @@ pub(super) fn sketching() -> (Signex, tempfile::TempDir) {
 }
 
 /// [`sketching`] on the board as `adjust` leaves it.
-fn sketching_with(
+pub(super) fn sketching_with(
     adjust: impl FnOnce(&mut signex_types::pcb::PcbBoard),
 ) -> (Signex, tempfile::TempDir) {
     let tmp = tempfile::tempdir().expect("temp dir");

@@ -140,7 +140,7 @@ pub use param_edit::{
 pub use placed_value::VALUE_PARAM;
 pub use pricing::{
     CachedPricing, DroppedUpdate, PricingError, PricingUpdate, RowPricing, StoreOutcome, age_label,
-    best_stock, current_pricing, distributor_key, format_price,
+    best_stock, best_stock_offer, current_pricing, distributor_key, format_price,
 };
 pub use pricing_refresh::{
     ClientResult, ClientUnavailable, FailureKind, PricingRefreshReport, RowFailure,

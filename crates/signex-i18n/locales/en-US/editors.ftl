@@ -1329,6 +1329,10 @@ editors-role-pattern-kind-dropped-overrides = Pattern switched to { $kind }: the
 editors-role-pattern-kind-refused-missing = Pattern not switched to { $kind }: the pattern is no longer in the sketch.
 # Same, because the pattern already is that kind.
 editors-role-pattern-kind-refused-same = Pattern not switched to { $kind }: it already is one.
+# #3246 Messages panel: a click answered the Pattern form's Re-pick centre,
+# but the pattern is no longer a polar pattern (switched to another kind, or
+# no longer in the sketch), so the click changed nothing.
+editors-role-pattern-repick-dropped = Centre not re-picked: the pattern is no longer a polar pattern. The click changed nothing.
 # Messages panel (#3129): opening a symbol file removed a control character
 # that an older build had written into its pin table. $file is the file name,
 # $symbol the symbol's name, $pin the pin number, $column the pin table column

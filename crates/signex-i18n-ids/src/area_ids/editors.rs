@@ -579,6 +579,8 @@ define_ids! {
     // #3232
     EDITORS_ROLE_PATTERN_KIND_REFUSED_MISSING = "editors-role-pattern-kind-refused-missing";
     EDITORS_ROLE_PATTERN_KIND_REFUSED_SAME = "editors-role-pattern-kind-refused-same";
+    // #3246
+    EDITORS_ROLE_PATTERN_REPICK_DROPPED = "editors-role-pattern-repick-dropped";
     // pin-text-control-characters (#3129)
     EDITORS_SYMBOL_REPAIRED_ON_OPEN = "editors-symbol-repaired-on-open";
     EDITORS_SYMBOL_REPAIRED_MORE = "editors-symbol-repaired-more";

@@ -70,6 +70,14 @@ notice-project-add-library-unavailable = Adding a library to the project from th
 # $action is an internal tag of the change (such as "add" or "remove"), in
 # English; $error is the system's reason, in English.
 notice-global-libraries-not-saved = Could not save the global library list ({ $action }): { $error }
+# Remove from Signex could not take a removed library out of the global
+# library list; each such library's path and the system's reason are shown
+# under it. $count is how many.
+notice-global-libraries-still-listed =
+    { $count ->
+        [one] A removed library could not be taken out of the global library list, so it loads again at the next start.
+       *[other] { $count } removed libraries could not be taken out of the global library list, so they load again at the next start.
+    }
 # The Remove from Signex confirm; the library's path is shown under it.
 # $library is the library's name.
 notice-library-remove-detail = Remove “{ $library }” from { -brand-name }? It is no longer loaded for every project. Its files stay on disk, and you can add it again. Projects that list it keep their own reference to it.

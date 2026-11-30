@@ -719,6 +719,9 @@ impl Signex {
                 rebuild_sketch(editor);
                 true
             });
+            // A centre pick armed on the deleted pattern goes with it, so
+            // the next press reaches the tool (#3246).
+            crate::library::editor::footprint::drop_stale_centre_pick(editor);
         }
         self.refresh_panel_ctx();
         true
