@@ -266,7 +266,10 @@ impl Signex {
             self.library.components_panel.row_menu = None;
         }
         let dock = &mut self.document_view.dock;
-        if dock.tab_menu.is_some_and(|menu| menu.window == Some(window)) {
+        if dock
+            .tab_menu
+            .is_some_and(|menu| menu.window == Some(window))
+        {
             dock.tab_menu = None;
         }
         let interaction = &mut self.interaction_state;
