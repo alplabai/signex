@@ -186,7 +186,8 @@ impl RkmCode {
 
 impl fmt::Display for RkmCode {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} {}", self.value_code, self.tolerance_code)?;
+        // The tolerance letter follows the value directly: "4K7F" (#2901).
+        write!(formatter, "{}{}", self.value_code, self.tolerance_code)?;
         if let Some(temperature_coefficient) = self.temperature_coefficient {
             write!(formatter, "{}", temperature_coefficient.code())?;
         }
@@ -230,17 +231,33 @@ fn format_scaled_value(
     let separator_index = digits.len() as i16 + power;
     if separator_index > 0 {
         let separator_index = separator_index as usize;
-        return format!(
+        return short_form(format!(
             "{}{separator}{}",
             &digits[..separator_index],
             &digits[separator_index..]
-        );
+        ));
     }
 
     let mut result = separator.to_string();
     result.extend(std::iter::repeat_n('0', -separator_index as usize));
     result.push_str(&digits);
-    result
+    short_form(result)
+}
+
+/// The short RKM form of a code with digits after its letter: trailing
+/// zeros go, keeping two significant figures ("4K70" → "4K7",
+/// "1K00" → "1K0", "R100" → "R10"; #2901).
+fn short_form(mut code: String) -> String {
+    let mut digits = code
+        .chars()
+        .filter(char::is_ascii_digit)
+        .skip_while(|&d| d == '0')
+        .count();
+    while digits > 2 && code.ends_with('0') {
+        code.pop();
+        digits -= 1;
+    }
+    code
 }
 
 fn resistance_scale(decade: i16) -> (i16, char) {
