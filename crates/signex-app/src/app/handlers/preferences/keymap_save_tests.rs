@@ -76,7 +76,11 @@ fn save_hands_the_keymap_write_back_as_a_task_and_leaves_the_file_alone() {
 fn discard_and_reopen_while_the_write_runs_leaves_the_saved_page() {
     let _root = IsolatedConfigRoot::new();
     let mut app = app_with_a_keyboard_change();
-    let saved = app.ui_state.preferences_keymap_editor.clone().into_profiles();
+    let saved = app
+        .ui_state
+        .preferences_keymap_editor
+        .clone()
+        .into_profiles();
     let _ = send(&mut app, PrefMsg::Save);
     let _ = send(&mut app, PrefMsg::DiscardAndClose);
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
@@ -133,7 +137,11 @@ fn a_write_replaced_after_it_landed_is_not_reported_as_failed() {
     let _root = IsolatedConfigRoot::new();
     let mut app = app_with_a_keyboard_change();
     let base = app.ui_state.keymap_profiles.clone();
-    let set = app.ui_state.preferences_keymap_editor.clone().into_profiles();
+    let set = app
+        .ui_state
+        .preferences_keymap_editor
+        .clone()
+        .into_profiles();
     let _ = send(&mut app, PrefMsg::Save);
     let mut later = KeymapEditorModel::new(base.clone());
     later.create_custom_from_active("later", "Later").unwrap();
@@ -176,7 +184,11 @@ fn the_written_result_makes_the_page_the_live_keymap_and_clears_dirty() {
     );
     assert!(app.ui_state.preferences_keymap_writing.is_none());
     assert!(!app.ui_state.preferences_dirty);
-    assert!(app.ui_state.preferences_keymap_status.contains("shortcuts saved"));
+    assert!(
+        app.ui_state
+            .preferences_keymap_status
+            .contains("shortcuts saved")
+    );
 }
 
 /// The task Save hands back does the write and reports it, as the runtime
@@ -237,7 +249,9 @@ fn save_and_close_waits_for_the_keymap_write() {
     let _ = send(&mut app, PrefMsg::SaveAndClose);
     assert!(app.ui_state.preferences_open, "open while the write runs");
     assert_eq!(
-        app.ui_state.preferences_keymap_writing.map(|w| w.close_after),
+        app.ui_state
+            .preferences_keymap_writing
+            .map(|w| w.close_after),
         Some(true)
     );
     let _ = send(
@@ -249,7 +263,10 @@ fn save_and_close_waits_for_the_keymap_write() {
             outcome: Err(KeymapDraftNotWritten::WriteFailed("disk full".into())),
         })),
     );
-    assert!(app.ui_state.preferences_open, "a failed write keeps it open");
+    assert!(
+        app.ui_state.preferences_open,
+        "a failed write keeps it open"
+    );
     assert_eq!(app.ui_state.preferences_keymap_editor, page);
     assert!(app.ui_state.preferences_keymap_status.contains("disk full"));
 

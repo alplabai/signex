@@ -118,7 +118,9 @@ fn two_headless_runs_writing_at_once_both_keep_their_key() {
                     set(&BEFORE_WRITE, move || {
                         both_read.wait();
                     });
-                    set(&AFTER_CHECK, || std::thread::sleep(Duration::from_millis(300)));
+                    set(&AFTER_CHECK, || {
+                        std::thread::sleep(Duration::from_millis(300))
+                    });
                     matches!(
                         assign_headless(&path, command, keys),
                         CommandOutcome::Answered(_)

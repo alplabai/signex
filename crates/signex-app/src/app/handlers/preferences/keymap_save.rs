@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_i18n::{Translatable, shortcut_ids as sids};
 
-use super::keymap::{keymap_failure, keymap_path_status};
 use super::super::super::*;
+use super::keymap::{keymap_failure, keymap_path_status};
 use crate::keymap::{KeymapEditorModel, ProfileLoadError, ShortcutProfileSet};
 use crate::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg};
 
@@ -104,7 +104,9 @@ impl Signex {
             // The running write's result settles the page.
             return KeymapCommit::Writing(Task::none());
         }
-        let changed = ui.preferences_keymap_editor.differs_from(&ui.keymap_profiles);
+        let changed = ui
+            .preferences_keymap_editor
+            .differs_from(&ui.keymap_profiles);
         let back_up_first = ui.keymap_load_error.is_some();
         if !changed && !back_up_first {
             self.ui_state.preferences_keymap_recorder = None;

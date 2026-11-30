@@ -4,8 +4,8 @@
 
 use iced::Task;
 
-use super::keymap_save::KeymapCommit;
 use super::super::super::*;
+use super::keymap_save::KeymapCommit;
 
 impl Signex {
     pub(super) fn handle_preferences_save(&mut self) -> Task<Message> {
