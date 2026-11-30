@@ -77,15 +77,17 @@ fn board_legend<'a>() -> Element<'a, Message> {
     let palette = BoardPalette::new();
     let ground = palette.canvas;
     let label = theme::color(theme_tokens(ThemeId::GraphiteDark).text);
-    let chips = legend_entries(&palette).into_iter().map(|(name, top, bottom)| {
-        let mut pair = row![chip(top)].spacing(GAP / 4.0);
-        if let Some(bottom) = bottom {
-            pair = pair.push(chip(bottom));
-        }
-        column![pair, text(sample_text(name)).size(BODY).color(label)]
-            .spacing(GAP / 2.0)
-            .boxed()
-    });
+    let chips = legend_entries(&palette)
+        .into_iter()
+        .map(|(name, top, bottom)| {
+            let mut pair = row![chip(top)].spacing(GAP / 4.0);
+            if let Some(bottom) = bottom {
+                pair = pair.push(chip(bottom));
+            }
+            column![pair, text(sample_text(name)).size(BODY).color(label)]
+                .spacing(GAP / 2.0)
+                .boxed()
+        });
     container(row(chips).spacing(PAD).wrap())
         .padding(PAD)
         .width(Length::Fill)
@@ -159,4 +161,5 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), BoardSwatch::ALL.len(), "one name per swatch");
-    }}
+    }
+}

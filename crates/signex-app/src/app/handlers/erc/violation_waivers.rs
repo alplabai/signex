@@ -219,11 +219,15 @@ impl Signex {
         path: &std::path::Path,
         key: &signex_erc::waivers::violation::WaiverKey,
     ) -> Option<&signex_erc::Violation> {
-        self.ui_state.erc_violations_by_path.get(path)?.iter().find(|v| {
-            v.waiver_key
-                .as_ref()
-                .is_some_and(|k| k.rule_id == key.rule_id && k.objects == key.objects)
-        })
+        self.ui_state
+            .erc_violations_by_path
+            .get(path)?
+            .iter()
+            .find(|v| {
+                v.waiver_key
+                    .as_ref()
+                    .is_some_and(|k| k.rule_id == key.rule_id && k.objects == key.objects)
+            })
     }
 
     /// What the waived finding's Messages row selects with Show: the object

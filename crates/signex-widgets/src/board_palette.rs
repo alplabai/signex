@@ -41,7 +41,12 @@ pub fn board_layer_colour(layer: PcbLayer) -> Color {
 /// The colour through-hole pads and vias are drawn in: the multi-layer
 /// colour the canvas fills its slot with.
 pub fn multi_layer_colour() -> Color {
-    rgba(board_canvas_colors().board_layer_colors().multi_layer.to_rgba_f32())
+    rgba(
+        board_canvas_colors()
+            .board_layer_colors()
+            .multi_layer
+            .to_rgba_f32(),
+    )
 }
 
 /// One entry of the board palette legend, in the order it is listed.

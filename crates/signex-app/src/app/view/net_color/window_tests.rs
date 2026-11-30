@@ -118,7 +118,10 @@ fn assert_card(app: &mut Signex, rows: usize, labels: &[&str], window: Size) {
     // nearer the paper.
     let pixels = draw_pixels(app.view_dialog_window(id, ModalId::NetColorPalette), window);
     let (scrim, paper) = (backdrop(app), paper_of(app));
-    assert!(distance(scrim, paper) > 8, "the scrim shows against the card");
+    assert!(
+        distance(scrim, paper) > 8,
+        "the scrim shows against the card"
+    );
     let (mid_x, mid_y) = (bounds.center_x(), bounds.center_y());
     let outside = [
         (2.0, 2.0),
@@ -173,12 +176,7 @@ fn a_large_window_keeps_the_coloured_palette_a_centred_card() {
 fn a_large_window_keeps_the_empty_palette_a_centred_card() {
     let mut app = app_with_nets(&[], ThemeId::GraphiteDark);
     assert_eq!(app.palette_net_count(), 0);
-    assert_card(
-        &mut app,
-        0,
-        &["No net labels on the active sheet."],
-        LARGE,
-    );
+    assert_card(&mut app, 0, &["No net labels on the active sheet."], LARGE);
 }
 
 /// A window at the size the palette opens at is all card: no scrim at its

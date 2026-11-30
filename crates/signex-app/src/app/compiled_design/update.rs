@@ -145,9 +145,8 @@ impl Signex {
         };
         let none = std::collections::HashSet::new();
         let (folded, expanded) = if open {
-            let holds = |s: &signex_net::CompiledSheet| {
-                !s.components.is_empty() || !s.net_names.is_empty()
-            };
+            let holds =
+                |s: &signex_net::CompiledSheet| !s.components.is_empty() || !s.net_names.is_empty();
             (none, rows_where(holds))
         } else {
             (rows_where(|s| s.repeat.is_some()), none)

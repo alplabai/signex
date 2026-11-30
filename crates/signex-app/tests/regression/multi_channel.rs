@@ -363,7 +363,10 @@ fn pick_from_more_menu(app: &mut Signex, row: signex_app::dock::PanelTitleRow) {
     crate::settle_support::settle(app, Message::Dock(open));
     assert!(app.document_view.dock.tab_menu.is_some(), "the menu opened");
     crate::settle_support::settle(app, Message::Dock(DockMessage::TitleMenuRowPicked(row)));
-    assert!(app.document_view.dock.tab_menu.is_none(), "a pick closes it");
+    assert!(
+        app.document_view.dock.tab_menu.is_none(),
+        "a pick closes it"
+    );
 }
 
 /// Caner 2026-11-30, mockup row 154: the title bar's ⋯ menu compiles the

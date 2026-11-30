@@ -82,9 +82,10 @@ mod tests {
             ..Default::default()
         };
         let (mut app, _boot) = Signex::new();
-        app.document_state
-            .engines
-            .insert(path.clone(), signex_engine::Engine::new(sheet).expect("engine"));
+        app.document_state.engines.insert(
+            path.clone(),
+            signex_engine::Engine::new(sheet).expect("engine"),
+        );
 
         app.report_part_field_issues(&path);
 

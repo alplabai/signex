@@ -707,7 +707,10 @@ fn a_waived_part_finding_names_its_sheet_and_part_and_show_selects_it() {
         .into_iter()
         .find(|e| e.message.contains("R_LOOSE") && e.waiver_key.is_some())
         .expect("a waivable finding on R_LOOSE");
-    assert_eq!(entry.sheet_path, top_path, "the finding is filed under its sheet");
+    assert_eq!(
+        entry.sheet_path, top_path,
+        "the finding is filed under its sheet"
+    );
     let reason = format!("left open on purpose {}", loose.uuid);
     send(
         &mut app,
@@ -739,7 +742,9 @@ fn a_waived_part_finding_names_its_sheet_and_part_and_show_selects_it() {
         document: top_path,
         object: rows[0].object,
     };
-    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::MessagesView(show))));
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::MessagesView(
+        show,
+    ))));
     assert_eq!(app.interaction_state.active_canvas().selected, vec![part]);
     std::fs::remove_dir_all(&dir).ok();
 }

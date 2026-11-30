@@ -194,11 +194,8 @@ fn a_long_name_or_value_is_cut_and_named_in_full_on_hover() {
     let probes = crate::layout_probe::probe_points(cell(LONG), window, &[shown.center()]);
     let tips: Vec<String> = probes[0].tips.iter().map(|t| clean(t)).collect();
     assert_eq!(tips, [LONG]);
-    let empty = crate::layout_probe::probe_points(
-        cell(""),
-        window,
-        &[iced::Point::new(COLUMN / 2.0, 5.0)],
-    );
+    let empty =
+        crate::layout_probe::probe_points(cell(""), window, &[iced::Point::new(COLUMN / 2.0, 5.0)]);
     assert!(empty[0].tips.is_empty(), "{:?}", empty[0].tips);
 }
 

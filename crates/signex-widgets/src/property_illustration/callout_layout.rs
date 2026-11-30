@@ -461,7 +461,10 @@ mod tests {
         let line = (Point::new(0.0, 50.0), Point::new(100.0, 50.0));
         let above = Rectangle::new(Point::new(40.0, 0.0), Size::new(30.0, 14.0));
         let tether = callout_tether(line, above, Vector::new(0.0, -30.0), &metrics);
-        assert_eq!(tether, Some((Point::new(50.0, 50.0), Point::new(50.0, 14.0))));
+        assert_eq!(
+            tether,
+            Some((Point::new(50.0, 50.0), Point::new(50.0, 14.0)))
+        );
     }
 
     #[test]

@@ -437,11 +437,11 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "export_board_pdf" => Message::from(crate::app::BoardOutputMsg::PrintRequested),
         // #2923, mockup row 4: the Tools ▸ Reports rows on the same paths.
         "board_print" => Message::from(crate::app::BoardOutputMsg::PrintRequested),
-        "export_net_lengths_csv" => Message::from(
-            crate::app::BoardOutputMsg::KindCsvExportRequested(
+        "export_net_lengths_csv" => {
+            Message::from(crate::app::BoardOutputMsg::KindCsvExportRequested(
                 signex_output::BoardReportKind::NetLength,
-            ),
-        ),
+            ))
+        }
         // #1298, #2609: Export PDF on the sheet in view, as File > Export > PDF.
         "export_schematic_pdf" => Message::Export(crate::app::ExportMsg::PdfOpenDialog),
         // #2486: the assembly drawings as SVG; one drawing opens Board Print /

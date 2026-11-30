@@ -152,9 +152,8 @@ impl Signex {
             ),
             _ => return TitleMenuFacts::default(),
         };
-        let allowed = crate::keymap::AppCommandId::new(command).is_ok_and(|id| {
-            crate::app::command::is_enabled(&id, &self.command_context(None))
-        });
+        let allowed = crate::keymap::AppCommandId::new(command)
+            .is_ok_and(|id| crate::app::command::is_enabled(&id, &self.command_context(None)));
         TitleMenuFacts {
             command_live: applies && allowed,
             can_fold,

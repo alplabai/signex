@@ -95,7 +95,10 @@ mod tests {
     #[test]
     fn the_app_draws_with_the_moved_palette() {
         let canvas = crate::styles::board_canvas_colors();
-        assert_eq!(ti(canvas.board_area_color()), BoardPalette::new().board_area);
+        assert_eq!(
+            ti(canvas.board_area_color()),
+            BoardPalette::new().board_area
+        );
         assert_eq!(BoardSwatch::BoardEdge.layer(), BOARD_OUTLINE);
         let theme = signex_renderer::theme::ResolvedTheme::from_canvas_colors(canvas);
         let [r, g, b, a] = theme.color(signex_gfx::style::ColorSlot::MultiLayer);

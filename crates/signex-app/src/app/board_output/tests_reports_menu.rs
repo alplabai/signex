@@ -66,13 +66,13 @@ fn export_net_lengths_csv_exports_the_net_lengths_table() {
 fn export_net_lengths_csv_without_a_board_is_refused() {
     let (mut app, _task) = crate::app::Signex::new();
     let command = crate::keymap::AppCommandId::new("export_net_lengths_csv").unwrap();
-    let (outcome, _) = app.dispatch_command_reporting(
-        &command,
-        crate::app::command::CommandArgs::none(),
-        None,
-    );
+    let (outcome, _) =
+        app.dispatch_command_reporting(&command, crate::app::command::CommandArgs::none(), None);
     assert!(
-        matches!(outcome, crate::app::command::CommandOutcome::Disabled { .. }),
+        matches!(
+            outcome,
+            crate::app::command::CommandOutcome::Disabled { .. }
+        ),
         "{outcome:?}"
     );
 }
