@@ -434,7 +434,11 @@ fn deliver(
             corner_rule: Default::default(),
             drag_wiring: Default::default(),
             current_tool: signex_app::app::Tool::Select,
-            window_width: 1400.0,
+            active_bar_span: signex_app::active_bar::BarSpan {
+                x: 0.0,
+                width: 1400.0,
+                window_width: 1400.0,
+            },
             wire_color_overrides: &overrides,
             wire_class_styles: &class_styles,
             wire_class_revision: 0,

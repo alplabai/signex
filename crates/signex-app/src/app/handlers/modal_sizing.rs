@@ -262,7 +262,8 @@ impl Signex {
             );
             height += CALLOUT_HEIGHT + body_growth(column, &kept.to_string());
         }
-        if let Some(reason) = c.sheet_refs.discard_blocked_reason() {
+        let rows = c.dirty_rows.len();
+        if let Some(reason) = self.discard_all_blocked_note(&c.sheet_refs, &c.dirty_paths, rows) {
             height += CALLOUT_HEIGHT + body_growth(column, &reason);
         }
         height + self.read_only_note_height(&c.dirty_paths, c.dirty_rows.len(), column)

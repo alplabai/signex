@@ -18,15 +18,19 @@ def ground(at):
 
 
 STEPS = [
+    # The two ends first: a view fitted to them frames the whole build area,
+    # so every later step happens at a readable zoom (schematic-capture).
     (
-        "Place a two-pin connector from the stock library",
-        [part("STOCK-Conn_1x02", [101.6, 101.6], mirror="y")],
+        "Place a two-pin connector and a green LED from the stock library",
+        [
+            part("STOCK-Conn_1x02", [101.6, 101.6], mirror="y"),
+            part("STOCK-LED", [149.86, 100.33], rotation=90, value="Green"),
+        ],
     ),
     (
-        "Add a 470 R resistor; parts are numbered as they are placed",
+        "Add a 470 R resistor between them; parts are numbered as they are placed",
         [part("STOCK-R", [127.0, 100.33], rotation=90, value="470R")],
     ),
-    ("Add a green LED", [part("STOCK-LED", [149.86, 100.33], rotation=90, value="Green")]),
     ("Wire the connector to the resistor, pin to pin", [wire("J1.1", "R1.1")]),
     ("Wire the resistor to the LED", [wire("R1.2", "D1.2")]),
     (

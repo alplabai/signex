@@ -82,7 +82,7 @@ fn press_trigger(
     menu: FpActiveBarMenu,
 ) -> bool {
     let m = Metrics::GRAPHITE;
-    let bar = placed_on(app, app.footprint_bar_span(window), menu);
+    let bar = placed_on(app, app.active_bar_span(window), menu);
     let trigger = bar.trigger_x.expect("the trigger");
     assert!(bar.left >= 0.0, "{bar:?}");
     assert!(trigger + m.btn <= size.width, "{bar:?} leaves the window");
@@ -138,7 +138,7 @@ fn assert_inside(bar: PlacedBar, span: BarSpan) {
 #[test]
 fn at_1366_px_with_default_docks_the_bar_stays_on_the_canvas() {
     let (app, main) = app_in_sketch();
-    let span = app.footprint_bar_span(main);
+    let span = app.active_bar_span(main);
     assert_eq!(span.x, LEFT + DOCK_HANDLE);
     assert_eq!(span.width, WINDOW.width - 2.0 * DOCK_HANDLE - LEFT - RIGHT);
     let bar = placed(&app, span);
@@ -151,7 +151,7 @@ fn at_1366_px_with_default_docks_the_bar_stays_on_the_canvas() {
 #[test]
 fn a_click_at_the_anchored_snap_trigger_presses_it() {
     let (app, main) = app_in_sketch();
-    let bar = placed(&app, app.footprint_bar_span(main));
+    let bar = placed(&app, app.active_bar_span(main));
     let m = Metrics::GRAPHITE;
     let at = Point::new(
         bar.trigger_x.expect("Snap trigger") + m.btn / 2.0,
@@ -188,7 +188,7 @@ fn with_collapsed_docks_the_whole_bar_centres_between_the_rails() {
             .dock
             .update(crate::dock::DockMessage::ToggleCollapse(side));
     }
-    let span = app.footprint_bar_span(main);
+    let span = app.active_bar_span(main);
     let rail = span.x;
     assert!(rail < LEFT, "the left dock is a rail");
     assert_eq!(span.width, WINDOW.width - 2.0 * rail);
@@ -204,7 +204,7 @@ fn with_collapsed_docks_the_whole_bar_centres_between_the_rails() {
 fn snap_takes_a_press_in_a_408_px_tile() {
     let (mut app, main) = app_in_sketch();
     tile(&mut app, 2);
-    assert_eq!(app.footprint_bar_span(main).width, 408.0);
+    assert_eq!(app.active_bar_span(main).width, 408.0);
     assert!(press_trigger(&app, main, WINDOW, FpActiveBarMenu::Snap));
 }
 
@@ -221,7 +221,7 @@ fn shapes_takes_a_press_in_a_272_px_tile() {
         .state
         .mode = EditorMode::Normal;
     tile(&mut app, 3);
-    assert_eq!(app.footprint_bar_span(main).width, 272.0);
+    assert_eq!(app.active_bar_span(main).width, 272.0);
     assert!(press_trigger(&app, main, WINDOW, FpActiveBarMenu::Shapes));
 }
 
@@ -242,7 +242,7 @@ fn snap_takes_a_press_in_an_undocked_700_px_window() {
     app.ui_state
         .set_undocked_window_size(undocked, (OWN.width, OWN.height));
     assert_eq!(
-        app.footprint_bar_span(undocked).width,
+        app.active_bar_span(undocked).width,
         OWN.width - 2.0 * DOCK_HANDLE - LEFT - RIGHT
     );
     assert!(press_trigger(&app, undocked, OWN, FpActiveBarMenu::Snap));
@@ -263,7 +263,7 @@ fn an_undocked_window_fits_the_bar_to_its_own_canvas() {
     const OWN_WIDTH: f32 = 1100.0;
     app.ui_state
         .set_undocked_window_size(undocked, (OWN_WIDTH, WINDOW.height));
-    let span = app.footprint_bar_span(undocked);
+    let span = app.active_bar_span(undocked);
     assert_eq!(span.x, LEFT + DOCK_HANDLE);
     assert_eq!(span.width, OWN_WIDTH - 2.0 * DOCK_HANDLE - LEFT - RIGHT);
     assert_inside(placed(&app, span), span);

@@ -8,7 +8,8 @@ pub(in crate::preferences) mod grid_preview;
 use super::pages_view::PreviewKind;
 use super::pages_view::controls::{readout, segmented_choice, slider_style, toggle};
 use super::setting_row::{
-    SettingRow, help_text, page, page_heading, section_header, setting_row, tone_pill,
+    SettingRow, help_text, help_text_marked, page, page_heading, section_header, setting_row,
+    tone_pill,
 };
 use super::{PrefMsg, PrefsView};
 use crate::active_bar::ActiveBarSize;
@@ -432,13 +433,25 @@ fn selected_segment_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         t,
         PrefMsg::DraftSelectedSegment,
     );
-    row_with(
-        t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_LABEL),
-        Vec::new(),
-        t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_HELP),
-        control,
+    setting_row(
+        SettingRow {
+            label: t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_LABEL),
+            pills: Vec::new(),
+            help: Some(help_text_marked(selected_segment_help_runs(i18n), t)),
+            control,
+            error: None,
+        },
         t,
     )
+}
+
+/// The Selected option help cut into runs with the two looks in bold, as the
+/// segmented control names them (mockup row 144). A translation that words a
+/// look differently keeps that part plain.
+fn selected_segment_help_runs(i18n: &I18n) -> Vec<(Localized, bool)> {
+    let neutral = t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_NEUTRAL);
+    let accent = t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_ACCENT);
+    t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_HELP).runs_marking(&[&neutral, &accent])
 }
 
 /// The catalog name of an Active bar size.
@@ -589,6 +602,32 @@ mod tests {
         ] {
             assert!(help.contains(needle), "{needle:?} not in {help:?}");
         }
+    }
+
+    /// Mockup row 144: the Selected option help bolds the two looks it
+    /// explains and keeps the whole sentence.
+    #[test]
+    fn the_selected_option_help_bolds_the_two_looks() {
+        let i18n = I18n::en_us();
+        let runs: Vec<(String, bool)> = selected_segment_help_runs(&i18n)
+            .into_iter()
+            .map(|(run, is_mark)| (run.into_string(), is_mark))
+            .collect();
+        let joined: String = runs.iter().map(|(run, _)| run.as_str()).collect();
+        assert_eq!(
+            joined,
+            i18n.message_plain(ids::PREFERENCES_SELECTED_SEGMENT_HELP, &[])
+        );
+        let marked: Vec<&str> = runs
+            .iter()
+            .filter(|(_, is_mark)| *is_mark)
+            .map(|(run, _)| run.as_str())
+            .collect();
+        assert!(marked.starts_with(&["Neutral", "Accent"]), "{marked:?}");
+        assert!(
+            marked.iter().all(|run| ["Neutral", "Accent"].contains(run)),
+            "{marked:?}"
+        );
     }
 
     /// The settings under one section heading, in page order.

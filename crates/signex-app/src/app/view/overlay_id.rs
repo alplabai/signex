@@ -62,6 +62,8 @@ pub(crate) enum OverlayId {
     FootprintMoveBy,
     FootprintAlign,
     SymbolEditorActiveBar,
+    /// The board editor's Active Bar and its open dropdown (#2854).
+    PcbActiveBar,
     /// The symbol editor's Move Selection By dialog (#2602).
     SymbolMoveBy,
     TextEdit,
@@ -204,7 +206,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 94] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 95] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -218,6 +220,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 94] = [
     OverlayId::FootprintMoveBy,
     OverlayId::FootprintAlign,
     OverlayId::SymbolEditorActiveBar,
+    OverlayId::PcbActiveBar,
     OverlayId::SymbolMoveBy,
     OverlayId::TextEdit,
     OverlayId::ActiveBarMenu,
@@ -366,7 +369,8 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::AgentApproval
         | OverlayId::SchematicActiveBar
         | OverlayId::FootprintActiveBar
-        | OverlayId::SymbolEditorActiveBar => false,
+        | OverlayId::SymbolEditorActiveBar
+        | OverlayId::PcbActiveBar => false,
 
         // Everything else paints a surface over the canvas. Scrolling on
         // it — or past the end of its own scrollable — must not reach
@@ -610,6 +614,7 @@ impl Signex {
             OverlayId::SymbolEditorActiveBar => {
                 layers.extend(self.symbol_editor_active_bar_overlay(window_id))
             }
+            OverlayId::PcbActiveBar => layers.extend(self.pcb_active_bar_overlay(window_id)),
             OverlayId::SymbolMoveBy => layers.extend(self.symbol_move_by_overlay(window_id)),
             OverlayId::SymbolContextMenu => {
                 layers.extend(self.symbol_context_menu_overlay(window_id))
