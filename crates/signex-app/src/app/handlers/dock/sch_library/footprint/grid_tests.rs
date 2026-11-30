@@ -39,6 +39,7 @@ fn editor<'a>(app: &'a Signex, path: &Path) -> &'a FootprintDocument {
 
 fn names(app: &Signex, path: &Path) -> Vec<String> {
     editor(app, path)
+        .gui
         .state
         .grids
         .iter()
@@ -61,9 +62,9 @@ fn the_defaults_write_no_grid_key_and_the_old_token() {
     let path = PathBuf::from("defaults.snxfpt");
     let app = app_on_a_footprint(&path);
     let editor = editor(&app, &path);
-    assert!(editor.file.grids.is_empty());
-    assert_eq!(editor.file.format_token(), "snxfpt/1.1");
-    let text = editor.file.to_toml_string().expect("serialise");
+    assert!(editor.draft.file.grids.is_empty());
+    assert_eq!(editor.draft.file.format_token(), "snxfpt/1.1");
+    let text = editor.draft.file.to_toml_string().expect("serialise");
     // The fixture's footprint is named "grids": look for the table only.
     assert!(!text.contains("[[grids]]"), "{text}");
 }
@@ -74,21 +75,21 @@ fn dragging_a_row_reorders_the_priority_as_one_undo_step() {
     let mut app = app_with_four_grids(&path);
     let before = names(&app, &path);
     assert_eq!(before, ["Grid 4", "Grid 3", "Grid 2", "Global Snap Grid"]);
-    let steps = editor(&app, &path).history.undo_len();
+    let steps = editor(&app, &path).draft.history.undo_len();
 
     // A release off the rows ends the drag and moves nothing.
     send(&mut app, FpGridMsg::DragStarted(2));
-    assert_eq!(editor(&app, &path).state.grid_view.drag, Some(2));
+    assert_eq!(editor(&app, &path).gui.state.grid_view.drag, Some(2));
     send(&mut app, FpGridMsg::DragEnded);
-    assert_eq!(editor(&app, &path).state.grid_view.drag, None);
+    assert_eq!(editor(&app, &path).gui.state.grid_view.drag, None);
     assert_eq!(names(&app, &path), before);
-    assert_eq!(editor(&app, &path).history.undo_len(), steps);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), steps);
 
     // A drop on the base grid moves nothing either.
     send(&mut app, FpGridMsg::DragStarted(0));
     send(&mut app, FpGridMsg::Dropped { from: 0, to: 3 });
     assert_eq!(names(&app, &path), before);
-    assert_eq!(editor(&app, &path).history.undo_len(), steps);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), steps);
 
     send(&mut app, FpGridMsg::DragStarted(2));
     send(&mut app, FpGridMsg::Dropped { from: 2, to: 0 });
@@ -97,8 +98,8 @@ fn dragging_a_row_reorders_the_priority_as_one_undo_step() {
         ["Grid 2", "Grid 4", "Grid 3", "Global Snap Grid"]
     );
     let after = editor(&app, &path);
-    assert_eq!(after.state.grid_view.drag, None);
-    assert_eq!(after.history.undo_len(), steps + 1, "one undo step");
+    assert_eq!(after.gui.state.grid_view.drag, None);
+    assert_eq!(after.draft.history.undo_len(), steps + 1, "one undo step");
     assert!(after.is_dirty());
 
     let editor = app
@@ -116,13 +117,14 @@ fn a_changed_list_is_stored_as_snxfpt_1_10_and_undo_takes_it_back() {
     let mut app = app_on_a_footprint(&path);
     send(&mut app, FpGridMsg::Added);
 
-    let file = &editor(&app, &path).file;
+    let file = &editor(&app, &path).draft.file;
     assert_eq!(file.grids.len(), 2);
     assert_eq!(file.format_token(), "snxfpt/1.10");
     let text = file.to_toml_string().expect("serialise");
     let back = FootprintFile::from_toml_str(&text).expect("1.10 reads");
     let reopened = FootprintDocument::new(path.clone(), back);
     let list: Vec<_> = reopened
+        .gui
         .state
         .grids
         .iter()
@@ -136,44 +138,48 @@ fn a_changed_list_is_stored_as_snxfpt_1_10_and_undo_takes_it_back() {
         .get_mut(&path)
         .expect("the editor");
     assert!(editor.undo());
-    assert!(editor.file.grids.is_empty(), "back to the defaults");
-    assert_eq!(editor.state.grids.len(), 1);
-    assert_eq!(editor.file.format_token(), "snxfpt/1.1");
+    assert!(editor.draft.file.grids.is_empty(), "back to the defaults");
+    assert_eq!(editor.gui.state.grids.len(), 1);
+    assert_eq!(editor.draft.file.format_token(), "snxfpt/1.1");
 }
 
 #[test]
 fn color_origin_and_properties_edit_or_show_the_row() {
     let path = PathBuf::from("menu.snxfpt");
     let mut app = app_with_four_grids(&path);
-    let steps = editor(&app, &path).history.undo_len();
+    let steps = editor(&app, &path).draft.history.undo_len();
 
     send(&mut app, FpGridMsg::MenuToggled(0));
-    assert_eq!(editor(&app, &path).state.grid_view.menu, Some(0));
+    assert_eq!(editor(&app, &path).gui.state.grid_view.menu, Some(0));
     send(&mut app, FpGridMsg::ColorStepped(0));
     let e = editor(&app, &path);
-    assert_eq!(e.state.grids[0].color, MARK_COLORS[1]);
-    assert_eq!(e.state.grid_view.menu, None, "the menu closes");
-    assert_eq!(e.history.undo_len(), steps + 1);
+    assert_eq!(e.gui.state.grids[0].color, MARK_COLORS[1]);
+    assert_eq!(e.gui.state.grid_view.menu, None, "the menu closes");
+    assert_eq!(e.draft.history.undo_len(), steps + 1);
 
     send(&mut app, FpGridMsg::OriginToggled(0));
-    assert_eq!(editor(&app, &path).state.grid_view.origin_editing, Some(0));
+    assert_eq!(
+        editor(&app, &path).gui.state.grid_view.origin_editing,
+        Some(0)
+    );
     send(&mut app, FpGridMsg::OriginXTyped(0, "1.5".into()));
     send(&mut app, FpGridMsg::OriginXTyped(0, "1.25".into()));
     send(&mut app, FpGridMsg::OriginYTyped(0, "-2".into()));
     let e = editor(&app, &path);
-    assert_eq!(e.state.grids[0].origin, [1.25, -2.0]);
-    assert_eq!(e.history.undo_len(), steps + 3, "one step per field");
+    assert_eq!(e.gui.state.grids[0].origin, [1.25, -2.0]);
+    assert_eq!(e.draft.history.undo_len(), steps + 3, "one step per field");
 
     send(&mut app, FpGridMsg::OriginXTyped(0, "abc".into()));
     let e = editor(&app, &path);
     assert_eq!(
-        e.state.grids[0].origin,
+        e.gui.state.grids[0].origin,
         [1.25, -2.0],
         "text that is no number"
     );
-    assert_eq!(e.history.undo_len(), steps + 3, "is no step");
+    assert_eq!(e.draft.history.undo_len(), steps + 3, "is no step");
     assert_eq!(
-        e.state
+        e.gui
+            .state
             .numeric_buffers
             .get("grid.origin_x.0")
             .map(String::as_str),
@@ -183,7 +189,7 @@ fn color_origin_and_properties_edit_or_show_the_row() {
 
     send(&mut app, FpGridMsg::PropertiesToggled(1));
     assert_eq!(
-        editor(&app, &path).state.grid_view.properties_editing,
+        editor(&app, &path).gui.state.grid_view.properties_editing,
         Some(1)
     );
     send(&mut app, FpGridMsg::NameTyped(1, "Pads".into()));
@@ -195,12 +201,12 @@ fn the_base_grid_refuses_move_and_delete_messages() {
     let path = PathBuf::from("base.snxfpt");
     let mut app = app_with_four_grids(&path);
     let before = names(&app, &path);
-    let steps = editor(&app, &path).history.undo_len();
+    let steps = editor(&app, &path).draft.history.undo_len();
     send(&mut app, FpGridMsg::Deleted(3));
     send(&mut app, FpGridMsg::Moved { idx: 3, up: true });
     send(&mut app, FpGridMsg::Moved { idx: 2, up: false });
     assert_eq!(names(&app, &path), before);
-    assert_eq!(editor(&app, &path).history.undo_len(), steps);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), steps);
 
     send(&mut app, FpGridMsg::Moved { idx: 1, up: true });
     assert_eq!(

@@ -56,7 +56,7 @@ fn l_shaped_profile_pad() -> (FootprintDocument, SketchEntityId) {
     fp.sketch = Some(sketch);
     let mut editor =
         FootprintDocument::new(PathBuf::from("t.snxfpt"), FootprintFile::from_footprint(fp));
-    editor.state.last_solve = Some(solve);
+    editor.gui.state.last_solve = Some(solve);
     apply_footprint_primitive_edit(
         &mut editor,
         FootprintEditorMsg::SketchProfileRolePicked {
@@ -74,34 +74,43 @@ fn l_shaped_profile_pad() -> (FootprintDocument, SketchEntityId) {
         .find(|e| e.pad.is_some())
         .map(|e| e.id)
         .expect("the profile took the pad role");
-    editor.state.pads[0].sketch_entity_id = Some(centre);
+    editor.gui.state.pads[0].sketch_entity_id = Some(centre);
     (editor, centre)
 }
 
 #[test]
 fn a_shape_pick_on_a_profile_pad_waits_and_keep_leaves_the_outline() {
     let (mut editor, _) = l_shaped_profile_pad();
-    assert!(matches!(editor.state.pads[0].shape, LibPadShape::Custom(_)));
+    assert!(matches!(
+        editor.gui.state.pads[0].shape,
+        LibPadShape::Custom(_)
+    ));
     let before = editor.primitive().clone();
 
     let held = hold_custom_shape_change(Some(&mut editor), 0, &LibPadShape::Round);
 
     assert!(held, "the pick waits for the answer");
-    assert!(editor.state.custom_shape_change.is_some());
-    assert!(matches!(editor.state.pads[0].shape, LibPadShape::Custom(_)));
+    assert!(editor.gui.state.custom_shape_change.is_some());
+    assert!(matches!(
+        editor.gui.state.pads[0].shape,
+        LibPadShape::Custom(_)
+    ));
 
     apply(&mut editor, false);
 
-    assert!(editor.state.custom_shape_change.is_none());
+    assert!(editor.gui.state.custom_shape_change.is_none());
     assert_eq!(*editor.primitive(), before, "Keep changes nothing");
-    assert!(matches!(editor.state.pads[0].shape, LibPadShape::Custom(_)));
+    assert!(matches!(
+        editor.gui.state.pads[0].shape,
+        LibPadShape::Custom(_)
+    ));
 }
 
 #[test]
 fn replace_gives_the_pad_the_picked_shape_in_one_undo_step() {
     let (mut editor, centre) = l_shaped_profile_pad();
     let before = editor.primitive().sketch.clone();
-    let steps = editor.history.undo_len();
+    let steps = editor.draft.history.undo_len();
     assert!(hold_custom_shape_change(
         Some(&mut editor),
         0,
@@ -123,7 +132,7 @@ fn replace_gives_the_pad_the_picked_shape_in_one_undo_step() {
         PadShape::Custom(CustomPadShape::SketchProfile { .. })
     ));
     assert_eq!(editor.primitive().pads[0].shape, LibPadShape::Round);
-    assert_eq!(editor.history.undo_len(), steps + 1, "one undo step");
+    assert_eq!(editor.draft.history.undo_len(), steps + 1, "one undo step");
     assert!(editor.undo());
     assert_eq!(editor.primitive().sketch, before);
 }
@@ -177,9 +186,9 @@ fn replace_gives_the_shape_to_the_picked_pad_after_the_list_reorders() {
         0,
         &LibPadShape::Round
     ));
-    let mut ahead = editor.state.pads[0].clone();
+    let mut ahead = editor.gui.state.pads[0].clone();
     ahead.sketch_entity_id = None;
-    editor.state.pads.insert(0, ahead);
+    editor.gui.state.pads.insert(0, ahead);
 
     apply(&mut editor, true);
 
@@ -207,15 +216,15 @@ fn an_undo_between_the_pick_and_replace_drops_the_pick() {
         &LibPadShape::Round
     ));
     assert!(editor.undo(), "the role pick is undone: the pad is gone");
-    assert!(editor.state.pads.is_empty());
+    assert!(editor.gui.state.pads.is_empty());
     let sketch = editor.primitive().sketch.clone();
-    let steps = editor.history.undo_len();
+    let steps = editor.draft.history.undo_len();
 
     apply(&mut editor, true);
 
-    assert!(editor.state.custom_shape_change.is_none());
+    assert!(editor.gui.state.custom_shape_change.is_none());
     assert_eq!(editor.primitive().sketch, sketch, "nothing written");
-    assert_eq!(editor.history.undo_len(), steps, "nothing recorded");
+    assert_eq!(editor.draft.history.undo_len(), steps, "nothing recorded");
 }
 
 #[test]
@@ -233,5 +242,5 @@ fn a_pad_that_is_no_profile_pad_takes_a_shape_pick_at_once() {
         0,
         &LibPadShape::Oval
     ));
-    assert!(editor.state.custom_shape_change.is_none());
+    assert!(editor.gui.state.custom_shape_change.is_none());
 }

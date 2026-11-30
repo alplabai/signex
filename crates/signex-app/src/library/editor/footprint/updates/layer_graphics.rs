@@ -22,9 +22,9 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
 /// A click: these entries alone, with no pad or silk selected.
 fn select(editor: &mut crate::app::FootprintDocument, picked: Vec<usize>) {
     if !picked.is_empty() {
-        editor.state.selected_pad = None;
-        editor.state.selected_pads_extra.clear();
-        editor.state.selected_silk_f = None;
+        editor.gui.state.selected_pad = None;
+        editor.gui.state.selected_pads_extra.clear();
+        editor.gui.state.selected_silk_f = None;
     }
     set_selection(editor, picked);
 }
@@ -34,14 +34,14 @@ fn set_selection(editor: &mut crate::app::FootprintDocument, mut picked: Vec<usi
     picked.retain(|&i| i < count);
     picked.sort_unstable();
     picked.dedup();
-    editor.state.selected_layer_graphics = picked;
-    editor.canvas_cache.clear();
+    editor.gui.state.selected_layer_graphics = picked;
+    editor.gui.canvas_cache.clear();
 }
 
 /// Remove the selected entries, part of the Delete of the whole selection
 /// (one undo step with it). Whether any went.
 pub(super) fn delete_selected(editor: &mut crate::app::FootprintDocument) -> bool {
-    let mut victims = std::mem::take(&mut editor.state.selected_layer_graphics);
+    let mut victims = std::mem::take(&mut editor.gui.state.selected_layer_graphics);
     victims.sort_unstable_by(|a, b| b.cmp(a));
     victims.dedup();
     let graphics = &mut editor.primitive_mut().layer_graphics;
@@ -66,7 +66,7 @@ pub(super) fn toggle_layer(editor: &mut crate::app::FootprintDocument, id: &str)
     if !used {
         return false;
     }
-    let hidden = &mut editor.state.hidden_layer_ids;
+    let hidden = &mut editor.gui.state.hidden_layer_ids;
     match hidden.iter().position(|h| h == id) {
         Some(at) => {
             hidden.remove(at);
@@ -80,8 +80,9 @@ pub(super) fn toggle_layer(editor: &mut crate::app::FootprintDocument, id: &str)
         .iter()
         .map(|g| g.layer.0.clone())
         .collect();
-    let hidden = editor.state.hidden_layer_ids.clone();
+    let hidden = editor.gui.state.hidden_layer_ids.clone();
     editor
+        .gui
         .state
         .selected_layer_graphics
         .retain(|&i| primitive_layers.get(i).is_some_and(|l| !hidden.contains(l)));
@@ -101,6 +102,6 @@ pub(super) fn apply_preset(editor: &mut crate::app::FootprintDocument, top_side_
             }
         }
     }
-    editor.state.hidden_layer_ids = hidden;
-    editor.state.selected_layer_graphics.clear();
+    editor.gui.state.hidden_layer_ids = hidden;
+    editor.gui.state.selected_layer_graphics.clear();
 }

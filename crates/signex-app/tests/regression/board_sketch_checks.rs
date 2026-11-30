@@ -97,7 +97,7 @@ fn a_cutout_outside_fails_with_its_place_and_bake_still_applies() {
     // A click on the line selects its place.
     panel(&mut f, PanelMsg::FpEditorSelectSketchEntity { id: stray });
     let session = f.app.interaction_state.board_sketch.as_ref().unwrap();
-    assert_eq!(session.editor.state.selected_sketch, Some(stray));
+    assert_eq!(session.editor.gui.state.selected_sketch, Some(stray));
 
     // A failing check warns only (pending the router decision).
     sketch(&mut f, BoardSketchMsg::BakeRequested);
@@ -114,6 +114,7 @@ fn the_open_preview_hands_the_canvas_what_bake_writes() {
     let session = f.app.interaction_state.board_sketch.as_ref().unwrap();
     let baked = session
         .editor
+        .gui
         .state
         .sketch_exit
         .board_result
@@ -125,7 +126,7 @@ fn the_open_preview_hands_the_canvas_what_bake_writes() {
     sketch(&mut f, BoardSketchMsg::BakePreviewToggled);
     let session = f.app.interaction_state.board_sketch.as_ref().unwrap();
     assert!(
-        session.editor.state.sketch_exit.board_result.is_none(),
+        session.editor.gui.state.sketch_exit.board_result.is_none(),
         "Back to sketch drops the drawn result"
     );
 }

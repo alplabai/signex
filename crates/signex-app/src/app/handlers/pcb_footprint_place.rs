@@ -42,7 +42,12 @@ impl Signex {
         if editor.is_dirty() {
             return Err(Block::UnsavedEdits);
         }
-        let footprint = editor.file.footprints.get(idx).ok_or(Block::NotInLibrary)?;
+        let footprint = editor
+            .draft
+            .file
+            .footprints
+            .get(idx)
+            .ok_or(Block::NotInLibrary)?;
         if idx != 0 {
             return Err(Block::NotFirstInFile);
         }

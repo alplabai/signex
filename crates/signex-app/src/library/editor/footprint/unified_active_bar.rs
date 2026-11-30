@@ -33,7 +33,7 @@ pub fn bar_items(
     // Sketch mode shows the one sketch bar on both hosts (#2518): a board
     // sketch is always in sketch mode, and a footprint in sketch mode gets
     // the same tools, ending in its own Snap ▾.
-    if editor.state.mode == EditorMode::Sketch {
+    if editor.gui.state.mode == EditorMode::Sketch {
         return crate::library::editor::footprint::sketch_mode::active_bar::items(
             editor, theme_id, tokens, i18n,
         );
@@ -49,7 +49,7 @@ pub fn bar_items(
             TriggerGroup::Sketch => sketch.push(item),
         }
     }
-    let is_pads = editor.state.mode == EditorMode::Normal;
+    let is_pads = editor.gui.state.mode == EditorMode::Normal;
 
     // Selection: Filter, Snap, Move, Select, Align, then the Pads-mode
     // Select tool.
@@ -74,7 +74,7 @@ pub fn bar_items(
 /// The slots that scroll in a window too narrow for the bar: the sketch
 /// bar's constraint strip; no other bar has a run.
 pub fn scrolling_slots(editor: &FootprintDocument) -> std::ops::Range<usize> {
-    if editor.state.mode == EditorMode::Sketch {
+    if editor.gui.state.mode == EditorMode::Sketch {
         crate::library::editor::footprint::sketch_mode::active_bar::CONSTRAINT_SLOTS
     } else {
         0..0
@@ -258,11 +258,11 @@ pub fn dropdown_overlay<'a>(
     use iced::Widget as _;
     use iced::widget::{mouse_area, stack};
 
-    let menu = editor.state.active_bar_menu?;
+    let menu = editor.gui.state.active_bar_menu?;
 
     let entries = crate::library::editor::footprint::active_bar_dropdowns::entries(
         menu,
-        &editor.state,
+        &editor.gui.state,
         editor.path.clone(),
         theme_id,
         footprint_filter_presets,
@@ -339,7 +339,7 @@ fn dropdown_trigger_items(
     tid: ThemeId,
 ) -> Vec<(TriggerGroup, ActiveBarItem<LibraryMessage>)> {
     let path = editor.path.clone();
-    let active = editor.state.active_bar_menu;
+    let active = editor.gui.state.active_bar_menu;
 
     let dual = |label: &str,
                 icon: ActiveBarIcon,
@@ -466,7 +466,7 @@ mod tests {
         let file = FootprintFile::from_footprint(Footprint::empty("t"));
         let mut editor =
             crate::app::FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
-        editor.state.mode = mode;
+        editor.gui.state.mode = mode;
         editor
     }
 
@@ -535,7 +535,7 @@ mod tests {
         let pcb = signex_types::project::SetupProfile::Standard
             .pcb(2)
             .new_board();
-        board.state.board_backdrop = Some(std::sync::Arc::new(
+        board.gui.state.board_backdrop = Some(std::sync::Arc::new(
             crate::library::editor::footprint::BoardBackdrop::from_board(&pcb),
         ));
         let shape = |items: &[ActiveBarItem<LibraryMessage>]| -> Vec<String> {

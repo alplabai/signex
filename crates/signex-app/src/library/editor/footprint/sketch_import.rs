@@ -46,6 +46,6 @@ pub fn land_sketch_import(
         }
         changed
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     landed
 }

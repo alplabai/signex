@@ -18,7 +18,7 @@ impl Signex {
     /// Withdraw the offer for this tab. Nothing in the document changes.
     pub(crate) fn fp_editor_dismiss_pad_stack_offer(&mut self) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.legacy_pad_stack_offered = false;
+            editor.gui.state.legacy_pad_stack_offered = false;
         }
         self.refresh_panel_ctx();
         true

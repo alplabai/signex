@@ -66,9 +66,9 @@ fn sketch_editor() -> (FootprintDocument, SketchEntityId, SketchEntityId) {
         PathBuf::from("/tmp/mirror-card/t.snxfpt"),
         FootprintFile::from_footprint(fp),
     );
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.selected_sketch = Some(line);
-    editor.state.selected_sketch_secondary = Some(centerline);
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.selected_sketch = Some(line);
+    editor.gui.state.selected_sketch_secondary = Some(centerline);
     (editor, centerline, line)
 }
 
@@ -78,10 +78,10 @@ fn sketch_editor() -> (FootprintDocument, SketchEntityId, SketchEntityId) {
 #[test]
 fn arming_mirror_shows_the_card_with_the_selection_and_the_centerline() {
     let (mut editor, centerline, line) = sketch_editor();
-    editor.state.active_tool = SketchTool::Select;
+    editor.gui.state.active_tool = SketchTool::Select;
     assert_eq!(shown(&editor, None), None, "no card while Select is armed");
 
-    editor.state.active_tool = SketchTool::Mirror;
+    editor.gui.state.active_tool = SketchTool::Mirror;
     let card = shown(&editor, None).expect("the card shows while Mirror is armed");
     assert_eq!(card.objects, vec![MirrorObject::Entity(line)]);
     assert_eq!(card.line, Some(centerline));
@@ -117,8 +117,8 @@ fn add_row(editor: &mut FootprintDocument, source: SketchEntityId) -> ArrayId {
 fn the_card_takes_a_selected_pattern_in_place_of_its_source() {
     let (mut editor, centerline, line) = sketch_editor();
     let row = add_row(&mut editor, line);
-    editor.state.sketch_overlay.selected_pattern = Some(row);
-    editor.state.active_tool = SketchTool::Mirror;
+    editor.gui.state.sketch_overlay.selected_pattern = Some(row);
+    editor.gui.state.active_tool = SketchTool::Mirror;
 
     let card = MirrorCard::opened(&editor);
 
@@ -132,8 +132,8 @@ fn the_card_takes_a_selected_pattern_in_place_of_its_source() {
 fn the_card_leaves_out_the_source_of_a_pattern_it_holds() {
     let (mut editor, _, line) = sketch_editor();
     let row = add_row(&mut editor, line);
-    editor.state.selected_sketch = None;
-    editor.state.selected_sketch_secondary = None;
+    editor.gui.state.selected_sketch = None;
+    editor.gui.state.selected_sketch_secondary = None;
     let sketch = editor.primitive().sketch.clone().expect("sketch");
 
     let mut card = MirrorCard::opened(&editor);

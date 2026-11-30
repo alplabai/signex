@@ -105,10 +105,10 @@ fn editor_with_menu(
 ) -> FootprintDocument {
     let file = signex_library::FootprintFile::from_footprint(Footprint::empty("t"));
     let mut editor = FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
-    editor.state.add_pad_at(0.0, 0.0);
-    editor.state.add_pad_at(2.0, 0.0);
-    editor.state.selected_pad = Some(0);
-    editor.state.context_menu = Some(FootprintContextMenuState {
+    editor.gui.state.add_pad_at(0.0, 0.0);
+    editor.gui.state.add_pad_at(2.0, 0.0);
+    editor.gui.state.selected_pad = Some(0);
+    editor.gui.state.context_menu = Some(FootprintContextMenuState {
         x: 10.0,
         y: 10.0,
         target,

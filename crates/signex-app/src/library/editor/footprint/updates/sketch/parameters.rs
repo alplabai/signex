@@ -30,29 +30,29 @@ pub(in crate::library::editor::footprint::updates) fn apply(
     msg: SketchParametersMsg,
 ) {
     match msg {
-        SketchParametersMsg::TableToggled => table::toggle(&mut editor.state.parameters_table),
-        SketchParametersMsg::TableClosed => editor.state.parameters_table = None,
+        SketchParametersMsg::TableToggled => table::toggle(&mut editor.gui.state.parameters_table),
+        SketchParametersMsg::TableClosed => editor.gui.state.parameters_table = None,
         SketchParametersMsg::ExpressionEdited { name, expr } => edit_expression(editor, name, expr),
         SketchParametersMsg::AddClicked => add(editor),
         SketchParametersMsg::RowMenuToggled { name } => {
-            table::toggle_menu(&mut editor.state.parameters_table, name)
+            table::toggle_menu(&mut editor.gui.state.parameters_table, name)
         }
         SketchParametersMsg::RenameStarted { name } => {
-            table::start_rename(&mut editor.state.parameters_table, name)
+            table::start_rename(&mut editor.gui.state.parameters_table, name)
         }
         SketchParametersMsg::RenameDraftChanged(draft) => {
-            table::edit_rename(&mut editor.state.parameters_table, draft)
+            table::edit_rename(&mut editor.gui.state.parameters_table, draft)
         }
         SketchParametersMsg::RenameSubmitted => rename(editor),
         SketchParametersMsg::RenameCancelled => {
-            if let Some(t) = editor.state.parameters_table.as_deref_mut() {
+            if let Some(t) = editor.gui.state.parameters_table.as_deref_mut() {
                 t.rename = None;
             }
         }
         SketchParametersMsg::DeleteRequested { name } => request_delete(editor, name),
         SketchParametersMsg::DeleteConfirmed => confirm_delete(editor),
         SketchParametersMsg::DeleteCancelled => {
-            if let Some(t) = editor.state.parameters_table.as_deref_mut() {
+            if let Some(t) = editor.gui.state.parameters_table.as_deref_mut() {
                 t.delete_prompt = None;
             }
         }
@@ -64,6 +64,7 @@ pub(in crate::library::editor::footprint::updates) fn apply(
         }
         SketchParametersMsg::ImportRowToggled { name } => {
             if let Some(import) = editor
+                .gui
                 .state
                 .parameters_table
                 .as_deref_mut()
@@ -74,7 +75,7 @@ pub(in crate::library::editor::footprint::updates) fn apply(
         }
         SketchParametersMsg::ImportConfirmed => confirm_import(editor),
         SketchParametersMsg::ImportCancelled => {
-            if let Some(t) = editor.state.parameters_table.as_deref_mut() {
+            if let Some(t) = editor.gui.state.parameters_table.as_deref_mut() {
                 t.import = None;
             }
         }
@@ -86,7 +87,7 @@ pub(in crate::library::editor::footprint::updates) fn apply(
 /// the picker was up; then there is nothing to show them in.
 fn offer_import(editor: &mut FootprintDocument, source: String, parameters: Vec<(String, String)>) {
     let sketch = current_sketch(editor);
-    if let Some(t) = editor.state.parameters_table.as_deref_mut() {
+    if let Some(t) = editor.gui.state.parameters_table.as_deref_mut() {
         t.menu = None;
         t.rename = None;
         t.delete_prompt = None;
@@ -98,6 +99,7 @@ fn offer_import(editor: &mut FootprintDocument, source: String, parameters: Vec<
 /// opened is skipped, so nothing is overwritten.
 fn confirm_import(editor: &mut FootprintDocument) {
     let Some(import) = editor
+        .gui
         .state
         .parameters_table
         .as_deref_mut()
@@ -120,7 +122,7 @@ fn confirm_import(editor: &mut FootprintDocument) {
 
 /// The existing parameter edit, with the row focused for the autocomplete.
 fn edit_expression(editor: &mut FootprintDocument, name: String, expr: String) {
-    if let Some(t) = editor.state.parameters_table.as_deref_mut() {
+    if let Some(t) = editor.gui.state.parameters_table.as_deref_mut() {
         t.focus = Some(name.clone());
         t.menu = None;
     }
@@ -136,11 +138,12 @@ fn add(editor: &mut FootprintDocument) {
     let name = unique_name(&sketch.parameters, NEW_PARAMETER_STEM);
     sketch.parameters.insert(name.clone(), NEW_PARAMETER_VALUE);
     commit(editor, sketch);
-    table::open_focused(&mut editor.state.parameters_table, &name);
+    table::open_focused(&mut editor.gui.state.parameters_table, &name);
 }
 
 fn rename(editor: &mut FootprintDocument) {
     let Some(draft) = editor
+        .gui
         .state
         .parameters_table
         .as_deref()
@@ -152,6 +155,7 @@ fn rename(editor: &mut FootprintDocument) {
     let mut sketch = current_sketch(editor);
     if let Err(error) = rename_parameter(&mut sketch, &draft.from, &new) {
         if let Some(rename) = editor
+            .gui
             .state
             .parameters_table
             .as_deref_mut()
@@ -164,7 +168,7 @@ fn rename(editor: &mut FootprintDocument) {
     if new != draft.from {
         commit(editor, sketch);
     }
-    table::open_focused(&mut editor.state.parameters_table, &new);
+    table::open_focused(&mut editor.gui.state.parameters_table, &new);
 }
 
 /// Delete an unused parameter at once; ask first for a used one.
@@ -174,7 +178,7 @@ fn request_delete(editor: &mut FootprintDocument, name: String) {
         delete(editor, &name, DeletePolicy::Refuse);
         return;
     }
-    if let Some(t) = editor.state.parameters_table.as_deref_mut() {
+    if let Some(t) = editor.gui.state.parameters_table.as_deref_mut() {
         t.menu = None;
         t.rename = None;
         t.delete_prompt = Some(name);
@@ -185,6 +189,7 @@ fn request_delete(editor: &mut FootprintDocument, name: String) {
 /// one undo step.
 fn confirm_delete(editor: &mut FootprintDocument) {
     let Some(name) = editor
+        .gui
         .state
         .parameters_table
         .as_deref_mut()
@@ -203,7 +208,7 @@ fn delete(editor: &mut FootprintDocument, name: &str, policy: DeletePolicy) {
         // changed under it, and nothing is deleted.
         Err(DeleteParameterError::InUse(_) | DeleteParameterError::Missing(_)) => {}
     }
-    if let Some(t) = editor.state.parameters_table.as_deref_mut() {
+    if let Some(t) = editor.gui.state.parameters_table.as_deref_mut() {
         t.menu = None;
         if t.focus.as_deref() == Some(name) {
             t.focus = None;
@@ -218,6 +223,7 @@ fn delete(editor: &mut FootprintDocument, name: &str, policy: DeletePolicy) {
 fn make_parameter(editor: &mut FootprintDocument, constraint: signex_sketch::id::ConstraintId) {
     let mut sketch = current_sketch(editor);
     let mirrored = editor
+        .gui
         .state
         .board_backdrop
         .is_some()
@@ -232,7 +238,7 @@ fn make_parameter(editor: &mut FootprintDocument, constraint: signex_sketch::id:
             if editor.primitive().sketch.as_ref() != Some(&sketch) {
                 commit(editor, sketch);
             }
-            table::open_focused(&mut editor.state.parameters_table, &name);
+            table::open_focused(&mut editor.gui.state.parameters_table, &name);
         }
         Err(error) => crate::diagnostics::log_warning(format!("Make parameter: {error}")),
     }
@@ -254,7 +260,7 @@ fn commit(editor: &mut FootprintDocument, sketch: SketchData) {
                 report_solve_failure(state, &error);
             }
         });
-        ed.canvas_cache.clear();
+        ed.gui.canvas_cache.clear();
         let changed = ed.primitive().sketch != before;
         if changed {
             ed.mark_dirty();
@@ -270,7 +276,7 @@ fn remember_values(editor: &mut FootprintDocument) {
         .sketch
         .as_ref()
         .map(|s| resolve_rows(&s.parameters));
-    if let (Some(t), Some(rows)) = (editor.state.parameters_table.as_deref_mut(), rows) {
+    if let (Some(t), Some(rows)) = (editor.gui.state.parameters_table.as_deref_mut(), rows) {
         t.remember(&rows);
     }
 }

@@ -35,8 +35,8 @@ impl Signex {
     ) -> bool {
         if let Some(path) = self.active_footprint_editor_path() {
             if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-                let last = editor.file.footprints.len().saturating_sub(1);
-                editor.panel_selected_idx = Some((*idx).min(last));
+                let last = editor.draft.file.footprints.len().saturating_sub(1);
+                editor.gui.panel_selected_idx = Some((*idx).min(last));
             }
             self.refresh_panel_ctx();
         }
@@ -63,7 +63,7 @@ impl Signex {
                 // Mirror the panel selection onto the just-
                 // added sibling so Delete/Edit immediately
                 // operate on it.
-                editor.panel_selected_idx = Some(editor.active_idx);
+                editor.gui.panel_selected_idx = Some(editor.draft.active_idx);
             }
             self.refresh_panel_ctx();
         }
@@ -80,34 +80,35 @@ impl Signex {
     ) -> bool {
         if let Some(path) = self.active_footprint_editor_path() {
             if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-                let last = editor.file.footprints.len();
+                let last = editor.draft.file.footprints.len();
                 if last > 1 && *idx < last {
                     // The delete is its own undo step (#760): snapshot the
                     // whole envelope first so Undo restores the deleted
                     // footprint and leaves the previous edit alone.
                     editor.push_history();
-                    editor.file.footprints.remove(*idx);
-                    editor.file.updated = chrono::Utc::now();
+                    editor.draft.file.footprints.remove(*idx);
+                    editor.draft.file.updated = chrono::Utc::now();
                     // A sibling before the active one shifted it down a
                     // slot: follow it. Otherwise clamp into range.
-                    let active_moved = *idx <= editor.active_idx;
+                    let active_moved = *idx <= editor.draft.active_idx;
                     editor.clear_edit_coalescing();
-                    if *idx < editor.active_idx {
-                        editor.active_idx -= 1;
-                    } else if editor.active_idx >= editor.file.footprints.len() {
-                        editor.active_idx = editor.file.footprints.len().saturating_sub(1);
+                    if *idx < editor.draft.active_idx {
+                        editor.draft.active_idx -= 1;
+                    } else if editor.draft.active_idx >= editor.draft.file.footprints.len() {
+                        editor.draft.active_idx =
+                            editor.draft.file.footprints.len().saturating_sub(1);
                     }
                     // Re-derive canvas-side state only when the active
                     // primitive actually changed.
                     if active_moved {
-                        editor.state =
+                        editor.gui.state =
                             crate::library::editor::footprint::state::FootprintEditorState::switched_to(
                                 editor.primitive(),
-                                &editor.state,
+                                &editor.gui.state,
                             );
                     }
-                    editor.panel_selected_idx = None;
-                    editor.canvas_cache.clear();
+                    editor.gui.panel_selected_idx = None;
+                    editor.gui.canvas_cache.clear();
                     self.document_state.mark_document_dirty(&path);
                 } else if last == 1 {
                     crate::diagnostics::log_warning(format!(

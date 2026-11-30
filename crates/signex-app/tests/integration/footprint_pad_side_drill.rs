@@ -45,8 +45,8 @@ fn through_hole_editor(stem: &str) -> (Signex, PathBuf) {
         &canvas, &mut fp,
     );
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -121,7 +121,10 @@ fn multi_layer_to_top_removes_the_hole_from_model_save_and_bake() {
 
     set_side(&mut app, PadSide::Top);
 
-    assert_eq!(editor(&app, &path).state.pads[0].drill_diameter_mm, None);
+    assert_eq!(
+        editor(&app, &path).gui.state.pads[0].drill_diameter_mm,
+        None
+    );
     assert!(
         saved_and_reopened(&app, &path).pads[0].drill.is_none(),
         "the saved pad must not carry a hidden hole"
@@ -143,7 +146,7 @@ fn a_slot_goes_with_the_drill() {
         },
     );
     assert_eq!(
-        editor(&app, &path).state.pads[0]
+        editor(&app, &path).gui.state.pads[0]
             .passthrough
             .drill_slot_length_mm,
         Some(1.8),
@@ -153,7 +156,7 @@ fn a_slot_goes_with_the_drill() {
     set_side(&mut app, PadSide::Bottom);
     set_side(&mut app, PadSide::All);
 
-    let pad = &editor(&app, &path).state.pads[0];
+    let pad = &editor(&app, &path).gui.state.pads[0];
     assert_eq!(pad.passthrough.drill_slot_length_mm, None);
     assert_eq!(pad.drill_diameter_mm, Some(DEFAULT_THROUGH_HOLE_DRILL_MM));
 }
@@ -164,7 +167,7 @@ fn back_to_multi_layer_gets_a_default_drill() {
     set_side(&mut app, PadSide::Top);
     set_side(&mut app, PadSide::All);
 
-    let pad = &editor(&app, &path).state.pads[0];
+    let pad = &editor(&app, &path).gui.state.pads[0];
     assert_eq!(pad.drill_diameter_mm, Some(DEFAULT_THROUGH_HOLE_DRILL_MM));
     assert_eq!(
         saved_and_reopened(&app, &path).pads[0]
@@ -187,7 +190,7 @@ fn staying_multi_layer_keeps_the_authored_drill() {
     let (mut app, path) = through_hole_editor("side-drill-keep");
     set_side(&mut app, PadSide::All);
     assert_eq!(
-        editor(&app, &path).state.pads[0].drill_diameter_mm,
+        editor(&app, &path).gui.state.pads[0].drill_diameter_mm,
         Some(0.9)
     );
 }
@@ -196,11 +199,14 @@ fn staying_multi_layer_keeps_the_authored_drill() {
 fn one_undo_restores_the_hole() {
     let (mut app, path) = through_hole_editor("side-drill-undo");
     set_side(&mut app, PadSide::Top);
-    assert_eq!(editor(&app, &path).state.pads[0].drill_diameter_mm, None);
+    assert_eq!(
+        editor(&app, &path).gui.state.pads[0].drill_diameter_mm,
+        None
+    );
 
     let _ = app.update(Message::Edit(EditMsg::Undo));
 
-    let pad = &editor(&app, &path).state.pads[0];
+    let pad = &editor(&app, &path).gui.state.pads[0];
     assert_eq!(pad.drill_diameter_mm, Some(0.9));
     assert!(
         pad.layers.iter().any(|l| l.as_str() == "*.Cu"),
@@ -227,7 +233,7 @@ fn a_non_plated_hole_is_never_cleared_by_a_side_change() {
     );
     set_side(&mut app, PadSide::Top);
     assert_eq!(
-        editor(&app, &path).state.pads[0].drill_diameter_mm,
+        editor(&app, &path).gui.state.pads[0].drill_diameter_mm,
         Some(0.9)
     );
 }

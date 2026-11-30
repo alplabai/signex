@@ -24,7 +24,7 @@ pub fn overlay<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let Some(prompt) = editor.state.pad_scope.as_deref() else {
+    let Some(prompt) = editor.gui.state.pad_scope.as_deref() else {
         return Space::new().boxed();
     };
     let answer = |scope: PadScope| {

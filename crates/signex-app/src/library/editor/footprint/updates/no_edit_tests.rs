@@ -28,7 +28,7 @@ fn editor_on(footprint: Footprint) -> FootprintDocument {
 /// One redo step, so a test can see whether a message cleared it.
 fn with_a_redo_step(editor: &mut FootprintDocument) {
     let spare = editor.begin_edit();
-    editor.history.redo_steps_mut().push(spare);
+    editor.draft.history.redo_steps_mut().push(spare);
 }
 
 /// A sketch of courtyard lines through `corners`, left open, with its ends.
@@ -72,7 +72,7 @@ fn selection_leaves_undo_redo_and_the_save_point_alone() {
     );
     editor.mark_saved();
     with_a_redo_step(&mut editor);
-    let steps = editor.history.undo_len();
+    let steps = editor.draft.history.undo_len();
 
     for msg in [
         M::SelectPads(vec![0]),
@@ -107,8 +107,8 @@ fn selection_leaves_undo_redo_and_the_save_point_alone() {
     ] {
         let name = format!("{msg:?}");
         send(&mut editor, msg);
-        assert_eq!(editor.history.undo_len(), steps, "{name}");
-        assert_eq!(editor.history.redo_len(), 1, "{name}");
+        assert_eq!(editor.draft.history.undo_len(), steps, "{name}");
+        assert_eq!(editor.draft.history.redo_len(), 1, "{name}");
         assert!(!editor.is_dirty(), "{name}");
     }
 }
@@ -122,7 +122,7 @@ fn leaving_sketch_mode_without_an_edit_stays_clean() {
 
         send(&mut editor, leave);
 
-        assert_eq!(editor.state.mode, EditorMode::Normal);
+        assert_eq!(editor.gui.state.mode, EditorMode::Normal);
         assert!(!editor.is_dirty());
     }
 }
@@ -144,7 +144,7 @@ fn a_discard_after_a_save_inside_sketch_mode_is_unsaved() {
     send(&mut editor, M::SketchDiscardRequested);
     send(&mut editor, M::SketchDiscardConfirmed);
 
-    assert_eq!(editor.state.mode, EditorMode::Normal);
+    assert_eq!(editor.gui.state.mode, EditorMode::Normal);
     assert!(editor.is_dirty());
 }
 
@@ -158,24 +158,24 @@ fn an_open_profile_stops_the_bake_and_shows_its_ends() {
     footprint.sketch = Some(sketch);
     let mut editor = editor_on(footprint);
     send(&mut editor, M::SetMode(EditorMode::Sketch));
-    editor.state.last_solve = Some(solve);
+    editor.gui.state.last_solve = Some(solve);
     editor.mark_saved();
-    let steps = editor.history.undo_len();
+    let steps = editor.draft.history.undo_len();
 
     send(&mut editor, M::SketchBakeRequested);
 
-    assert_eq!(editor.state.mode, EditorMode::Sketch);
+    assert_eq!(editor.gui.state.mode, EditorMode::Sketch);
     assert!(
-        editor.state.sketch_exit.preview,
+        editor.gui.state.sketch_exit.preview,
         "the preview names the gap"
     );
     let shown = [
-        editor.state.selected_sketch,
-        editor.state.selected_sketch_secondary,
+        editor.gui.state.selected_sketch,
+        editor.gui.state.selected_sketch_secondary,
     ];
     assert!(shown.contains(&Some(points[0])), "{shown:?}");
     assert!(shown.contains(&Some(points[3])), "{shown:?}");
-    assert_eq!(editor.history.undo_len(), steps);
+    assert_eq!(editor.draft.history.undo_len(), steps);
     assert!(!editor.is_dirty());
 }
 
@@ -191,16 +191,16 @@ fn an_open_profile_stops_the_bake_with_no_solve() {
     footprint.sketch = Some(sketch);
     let mut editor = editor_on(footprint);
     send(&mut editor, M::SetMode(EditorMode::Sketch));
-    assert!(editor.state.last_solve.is_none(), "it cannot be solved");
+    assert!(editor.gui.state.last_solve.is_none(), "it cannot be solved");
     editor.mark_saved();
 
     send(&mut editor, M::SketchBakeRequested);
 
-    assert_eq!(editor.state.mode, EditorMode::Sketch);
-    assert!(editor.state.sketch_exit.preview);
+    assert_eq!(editor.gui.state.mode, EditorMode::Sketch);
+    assert!(editor.gui.state.sketch_exit.preview);
     let shown = [
-        editor.state.selected_sketch,
-        editor.state.selected_sketch_secondary,
+        editor.gui.state.selected_sketch,
+        editor.gui.state.selected_sketch_secondary,
     ];
     assert!(shown.contains(&Some(points[0])), "{shown:?}");
     assert!(shown.contains(&Some(points[2])), "{shown:?}");
@@ -239,13 +239,13 @@ fn a_sketch_that_cannot_be_solved_stops_the_bake_and_says_why() {
     footprint.sketch = Some(sketch);
     let mut editor = editor_on(footprint);
     send(&mut editor, M::SetMode(EditorMode::Sketch));
-    assert!(editor.state.last_solve.is_none(), "it cannot be solved");
+    assert!(editor.gui.state.last_solve.is_none(), "it cannot be solved");
     editor.mark_saved();
 
     send(&mut editor, M::SketchBakeRequested);
 
-    assert_eq!(editor.state.mode, EditorMode::Sketch);
-    assert!(editor.state.sketch_exit.preview);
+    assert_eq!(editor.gui.state.mode, EditorMode::Sketch);
+    assert!(editor.gui.state.sketch_exit.preview);
     assert!(
         matches!(
             BakePreview::of_footprint_editor(&editor),
@@ -256,7 +256,7 @@ fn a_sketch_that_cannot_be_solved_stops_the_bake_and_says_why() {
     );
     assert!(!editor.is_dirty());
 
-    editor.state.sketch_solve.supersede();
+    editor.gui.state.sketch_solve.supersede();
     assert!(
         matches!(
             BakePreview::of_footprint_editor(&editor),
@@ -310,9 +310,9 @@ fn a_refused_constraint_records_nothing_and_keeps_redo() {
     let mut editor = editor_on(footprint);
     send(&mut editor, M::SetMode(EditorMode::Sketch));
     editor.mark_saved();
-    editor.state.selected_sketch = Some(points[0]);
+    editor.gui.state.selected_sketch = Some(points[0]);
     with_a_redo_step(&mut editor);
-    let steps = editor.history.undo_len();
+    let steps = editor.draft.history.undo_len();
 
     send(
         &mut editor,
@@ -320,10 +320,10 @@ fn a_refused_constraint_records_nothing_and_keeps_redo() {
     );
 
     assert!(
-        !editor.state.solve_warnings.is_empty(),
+        !editor.gui.state.solve_warnings.is_empty(),
         "the refusal is said"
     );
-    assert_eq!(editor.history.undo_len(), steps);
-    assert_eq!(editor.history.redo_len(), 1);
+    assert_eq!(editor.draft.history.undo_len(), steps);
+    assert_eq!(editor.draft.history.redo_len(), 1);
     assert!(!editor.is_dirty());
 }
