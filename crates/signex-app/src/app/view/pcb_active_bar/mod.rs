@@ -35,6 +35,8 @@ mod groups;
 #[cfg(test)]
 mod extension_row_tests;
 #[cfg(test)]
+mod filter_anchor_tests;
+#[cfg(test)]
 mod group_tests;
 #[cfg(test)]
 mod size_tests;

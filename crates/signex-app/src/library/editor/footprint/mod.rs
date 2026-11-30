@@ -4,13 +4,21 @@
 //! editor in [`crate::library::editor::standalone`], which re-uses
 //! [`canvas`] / [`layers`] / [`state`] verbatim.
 //!
-//! `body3d` and `preview3d` remain on disk for the eventual standalone Body
-//! 3D side-pane. `step_attach` holds the STEP model flow that Tools ▸ Attach
-//! STEP Model… and the Properties panel's 3D model section drive (#3132).
+//! `step_attach` holds the STEP model flow that Tools ▸ Attach STEP Model…
+//! and the Properties panel's 3D model section drive (#3132).
+//!
+//! There is no Body 3D editing pane today (the unwired `body3d` view and its
+//! `EditorMsg::SetBody*` messages were deleted in #3268: nothing handled
+//! them). A future Body 3D pane edits the footprint through the footprint
+//! tab the way STEP attach does: it sends a `FootprintEditorMsg` (as
+//! `StepModelMsg` is sent, via `step_attach::step_model_msg`) in a
+//! `LibraryMessage::PrimitiveEditorEvent` for that tab's path, so the edit
+//! lands on the footprint document as an undo step, and the library
+//! delete guard covers it. It does not send `EditorMsg`: that is the
+//! Component Preview's row-edit stream, which holds no footprint.
 
 pub mod active_bar_dropdowns;
 pub mod align_modal;
-pub mod body3d;
 pub mod body3d_mint;
 pub mod canvas;
 pub mod context_menu;
@@ -117,6 +125,7 @@ pub use state::{
     InstanceOverrides, LinkedPad, MoveByModal, PadAttribute, PadThermalField, ScopeMargin,
     ScopeNumber, ScopeValue, ScopeValues,
 };
+pub(crate) use updates::drop_stale_centre_pick;
 pub(crate) use updates::hold_custom_shape_change;
 pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;

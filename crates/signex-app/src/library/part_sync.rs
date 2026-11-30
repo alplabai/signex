@@ -528,19 +528,24 @@ pub fn identity_fields(fields: &[(String, String)]) -> HashMap<String, String> {
         .collect()
 }
 
+/// What [`hold_back_locked`] returns: the stamps and syncs left, and the parts
+/// held back, each as (reference, its first held unit).
+pub type HeldBack<S> = (Vec<(Uuid, S)>, Vec<PartSync>, Vec<(String, Uuid)>);
+
 /// Drop the part syncs of locked parts, and the version stamps of the parts
 /// whose sync was dropped, so the lock-exempt library replace cannot restamp
 /// a part whose footprint / MPN the lock kept (that would hide the drift). A
 /// part is held whole: one locked unit holds back every unit's sync and
 /// stamp. A locked part with nothing to sync keeps its stamp, since nothing
 /// was held back; so does one whose sync only reports kept values (a
-/// conflict left on "Keep mine" changes nothing the lock protects). Returns the stamps and syncs left and the references held
-/// back.
+/// conflict left on "Keep mine" changes nothing the lock protects). Returns the stamps and syncs left and the parts held
+/// back, each once as (reference, its first held unit), for a Messages row
+/// that names the part (#2897).
 pub fn hold_back_locked<S>(
     engine: &signex_engine::Engine,
     stamps: Vec<(Uuid, S)>,
     part_syncs: Vec<PartSync>,
-) -> (Vec<(Uuid, S)>, Vec<PartSync>, Vec<String>) {
+) -> HeldBack<S> {
     let locked = engine.edit_locked_part_units();
     let (held, kept): (Vec<PartSync>, Vec<PartSync>) = part_syncs
         .into_iter()
@@ -553,10 +558,10 @@ pub fn hold_back_locked<S>(
         .into_iter()
         .filter(|(id, _)| !held_units.contains(id))
         .collect();
-    let mut references: Vec<String> = held.into_iter().map(|p| p.reference).collect();
-    references.sort();
-    references.dedup();
-    (stamps, kept, references)
+    let mut parts: Vec<_> = held.into_iter().map(|p| (p.reference, p.symbol)).collect();
+    parts.sort();
+    parts.dedup_by(|a, b| a.0 == b.0);
+    (stamps, kept, parts)
 }
 
 #[cfg(test)]
@@ -841,7 +846,7 @@ mod tests {
         let (stamps, syncs, held) = hold_back_locked(&engine, stamps, syncs);
 
         assert!(syncs.is_empty(), "neither unit changes");
-        assert_eq!(held, ["U1"]);
+        assert_eq!(held, [("U1".to_owned(), Uuid::from_u128(1))]);
         let stamped: Vec<Uuid> = stamps.into_iter().map(|(id, _)| id).collect();
         assert_eq!(
             stamped,

@@ -626,6 +626,10 @@ define_ids! {
     LIBRARY_STEP_TOO_LARGE = "library-step-too-large";
     LIBRARY_STEP_UNREADABLE = "library-step-unreadable";
     LIBRARY_STEP_FOOTPRINT_GONE = "library-step-footprint-gone";
+    LIBRARY_TABLE_RENAME_WHILE_SAVING = "library-table-rename-while-saving";
+    LIBRARY_ROW_SAVE_WHILE_TABLE_RENAMING = "library-row-save-while-table-renaming";
+    LIBRARY_DATASHEET_PIN_MISSING = "library-datasheet-pin-missing";
+    LIBRARY_DATASHEET_PIN_MISSING_KEPT = "library-datasheet-pin-missing-kept";
     // library-browser-narrow
     LIBRARY_BROWSER_PREVIEW_SHOW = "library-browser-preview-show";
     LIBRARY_BROWSER_PREVIEW_HIDE = "library-browser-preview-hide";

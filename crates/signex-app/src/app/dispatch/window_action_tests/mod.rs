@@ -827,3 +827,6 @@ mod board_tools;
 
 #[path = "menu_hit.rs"]
 mod menu_hit;
+
+#[path = "dock_menus.rs"]
+mod dock_menus;

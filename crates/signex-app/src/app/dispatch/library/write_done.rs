@@ -7,7 +7,7 @@ use iced::Task;
 use super::browser::SavedCell;
 use super::new_row::CreatedRow;
 use super::*;
-use crate::library::writes::{QUIT_WAIT, WriteDone, WriteKind};
+use crate::library::writes::{PreviewRowSave, QUIT_WAIT, WriteDone, WriteKind};
 
 impl Signex {
     /// A library write finished: apply its outcome to the Model.
@@ -17,8 +17,9 @@ impl Signex {
             kind,
             outcome,
             row,
+            cascaded_elsewhere,
         } = done;
-        let task = self.apply_write(library_path, kind, outcome, row);
+        let task = self.apply_write(library_path, kind, outcome, row, cascaded_elsewhere);
         // A library whose close waited for its writes goes now.
         self.close_libraries_whose_writes_are_done();
         task
@@ -30,6 +31,7 @@ impl Signex {
         kind: WriteKind,
         outcome: crate::library::writes::WriteOutcome,
         row: Option<Box<signex_library::ComponentRow>>,
+        cascaded_elsewhere: crate::library::writes::CascadedElsewhere,
     ) -> Task<Message> {
         match kind {
             WriteKind::RowDeleted { table, row_id } => {
@@ -83,7 +85,13 @@ impl Signex {
                 generation,
                 batch,
                 saved,
-            } => self.preview_row_saved(address, generation, batch, *saved, row, outcome),
+            } => {
+                let saved = PreviewRowSave {
+                    cascaded_elsewhere,
+                    ..*saved
+                };
+                self.preview_row_saved(address, generation, batch, saved, row, outcome)
+            }
         }
     }
 

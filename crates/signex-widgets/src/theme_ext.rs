@@ -92,6 +92,36 @@ pub fn accent_soft_ink(tokens: &ThemeTokens) -> Color {
         .map_or_else(|| text_primary(tokens), |c| to_color(&c))
 }
 
+/// The third text ink (marks, hints): the theme's `ink3`, else secondary
+/// text.
+pub fn ink3(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .ink3
+        .map_or_else(|| text_secondary(tokens), |c| to_color(&c))
+}
+
+/// The fourth text ink (guides, disabled text): the theme's `ink4`, else
+/// secondary text at half strength.
+pub fn ink4(tokens: &ThemeTokens) -> Color {
+    tokens.extended.ink4.map_or_else(
+        || {
+            let c = text_secondary(tokens);
+            Color { a: c.a * 0.5, ..c }
+        },
+        |c| to_color(&c),
+    )
+}
+
+/// Accent-coloured text (callouts, links): the theme's `accent_text`, else
+/// the accent.
+pub fn accent_text(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .accent_text
+        .map_or_else(|| accent(tokens), |c| to_color(&c))
+}
+
 /// Fill of a selected chip, row, tab or cell: the theme's `selected` (which
 /// the Selected-option preference sets), else the selection colour.
 pub fn selected(tokens: &ThemeTokens) -> Color {

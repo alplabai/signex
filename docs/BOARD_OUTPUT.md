@@ -72,6 +72,11 @@ file replaced only with `overwrite=true`. On the agent channel it must lie in
 the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
 The board must be open.
 
+Tools ▸ Reports ▸ Export Net Lengths (CSV)… (`export_net_lengths_csv`, #2923)
+writes the Net Lengths table as Export CSV writes it, whatever table Board
+Reports shows. Tools ▸ Reports ▸ Board Print… (`board_print`) opens Board Print
+/ PDF. Both are window-only; see [MENU_BAR.md](MENU_BAR.md#root-menus).
+
 ## Print and PDF
 
 On a board, File ▸ Print (Ctrl+P), File ▸ Export ▸ PDF and

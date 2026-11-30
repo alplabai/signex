@@ -2,7 +2,7 @@
 //! `keymap::shortcut_char`; Russian Ctrl+`с` (the C key) copies the pad.
 
 use super::FootprintCanvas;
-use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::library::editor::footprint::state::{BoardBackdrop, FootprintEditorState};
 use crate::library::messages::{EditorMsg, FootprintEditorMsg, LibraryMessage};
 use crate::library::state::EditorAddress;
 use iced::Color;
@@ -12,10 +12,18 @@ use iced::widget::canvas;
 /// The footprint editor message the canvas publishes for `logical` typed
 /// on physical `code` with the platform command key held.
 fn published(logical: &str, code: Code) -> Option<FootprintEditorMsg> {
-    let state = FootprintEditorState::empty();
+    published_on(&FootprintEditorState::empty(), logical, code)
+}
+
+/// [`published`] on the canvas drawing `state`.
+fn published_on(
+    state: &FootprintEditorState,
+    logical: &str,
+    code: Code,
+) -> Option<FootprintEditorMsg> {
     let cache = canvas::Cache::new();
     let fpc = FootprintCanvas {
-        state: &state,
+        state,
         address: EditorAddress::new(
             std::path::PathBuf::from("/tmp/lib.snxlib"),
             "footprints".to_string(),
@@ -75,4 +83,27 @@ fn a_latin_letter_keeps_its_logical_meaning() {
         Some(FootprintEditorMsg::CopyPad)
     ));
     assert!(published("j", Code::KeyC).is_none());
+}
+
+/// #3246: a board sketch has no pads, so its canvas sends no pad clipboard
+/// message and leaves Ctrl+X, Ctrl+C and Ctrl+V to the keymap, where they
+/// are grey while the sketch holds the board.
+#[test]
+fn the_board_sketch_canvas_leaves_the_clipboard_keys_to_the_keymap() {
+    let mut board = FootprintEditorState::empty();
+    board.board_backdrop = Some(std::sync::Arc::new(BoardBackdrop::default()));
+    for (letter, code) in [("x", Code::KeyX), ("c", Code::KeyC), ("v", Code::KeyV)] {
+        let sent = published_on(&board, letter, code);
+        assert!(
+            !matches!(
+                sent,
+                Some(
+                    FootprintEditorMsg::CutPad
+                        | FootprintEditorMsg::CopyPad
+                        | FootprintEditorMsg::PastePad
+                )
+            ),
+            "Ctrl+{letter} on a board sketch sent {sent:?}"
+        );
+    }
 }

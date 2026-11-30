@@ -538,7 +538,7 @@ fn an_empty_target_past_the_windows_path_limit_receives_the_library() {
 }
 
 /// Set `path`'s last change `by` ago (a folder or a file).
-fn age(path: &Path, by: Duration) {
+pub(super) fn age(path: &Path, by: Duration) {
     let mut options = std::fs::OpenOptions::new();
     #[cfg(unix)]
     options.read(true);
@@ -553,7 +553,7 @@ fn age(path: &Path, by: Duration) {
 }
 
 /// Two hours: past [`super::staging::STALE_AFTER`].
-const LONG_AGO: Duration = Duration::from_secs(2 * 3600);
+pub(super) const LONG_AGO: Duration = Duration::from_secs(2 * 3600);
 
 /// The cutoff a sweep started now uses.
 fn sweep_now(root: &Path) -> usize {
@@ -641,4 +641,33 @@ fn a_move_whose_preview_folder_is_gone_does_not_keep_the_preview() {
     );
     assert!(!failure.preview_kept, "nothing left to try again");
     assert!(!target.exists());
+}
+
+/// #3246: a target that changed after the preview, whose preview folder
+/// has gone as well, refuses the move without offering another try, and
+/// the preview's lock goes.
+#[test]
+fn a_changed_target_whose_preview_folder_is_gone_does_not_keep_the_preview() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Passives");
+    let staged = staged(&target);
+    std::fs::remove_dir_all(staged.dir()).unwrap();
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("mine.txt"), "keep").unwrap();
+    let failure = staged.move_into_place().unwrap_err();
+    assert_eq!(
+        failure.error,
+        ImportError::TargetChanged {
+            path: target.clone()
+        }
+    );
+    assert!(!failure.preview_kept, "nothing left to try again");
+    assert!(
+        !lock_path_for(staged.dir()).exists(),
+        "the lock goes with the preview"
+    );
+    assert_eq!(
+        std::fs::read_to_string(target.join("mine.txt")).unwrap(),
+        "keep"
+    );
 }

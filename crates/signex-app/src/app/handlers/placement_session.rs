@@ -195,13 +195,12 @@ impl Signex {
             return Task::none();
         }
         let reference = self.next_placement_reference(session);
-        if let (Some(typed), Some(used)) = (session.reference_override.as_deref(), &reference)
-            && typed != used
-        {
-            crate::diagnostics::log_warning(format!(
+        let renumbered = match (session.reference_override.as_deref(), &reference) {
+            (Some(typed), Some(used)) if typed != used => Some(format!(
                 "Designator {typed} is already used on this sheet; the part is placed as {used}."
-            ));
-        }
+            )),
+            _ => None,
+        };
         let target = session.target_sheet.clone();
         let payload = match &reference {
             Some(reference) => session
@@ -209,9 +208,20 @@ impl Signex {
                 .map_symbols(|s| s.reference = reference.clone()),
             None => self.paste_numbering(&target).apply(&session.payload),
         };
-        if let Err(detail) = self.place_part_at(&payload, Point::new(x, y)) {
-            self.report_place_failure(crate::app::state::untranslated(detail));
-            return Task::none();
+        let placed = match self.place_part_at(&payload, Point::new(x, y)) {
+            Ok(placed) => placed,
+            Err(detail) => {
+                self.report_place_failure(crate::app::state::untranslated(detail));
+                return Task::none();
+            }
+        };
+        // Said once the part is down, on a row whose Show selects one of the
+        // units placed (#2897).
+        if let Some(line) = renumbered {
+            match placed.iter().min() {
+                Some(part) => crate::diagnostics::log_part_warning(line, &target, *part),
+                None => crate::diagnostics::log_warning(line),
+            }
         }
         self.after_placement_commit(reference.as_deref());
         Task::none()

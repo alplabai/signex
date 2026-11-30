@@ -27,7 +27,7 @@ pub use side_width::{
     MIN_SIDE_DOCK_WIDTH,
 };
 pub use types::{
-    DockArea, DockMessage, DockTabAction, DockTabMenu, EditorContext, FloatingPanel, PanelPosition,
-    PanelSite,
+    DockArea, DockMenuRows, DockMessage, DockTabAction, DockTabMenu, EditorContext, FloatingPanel,
+    PanelPosition, PanelSite, PanelTitleRow,
 };
 pub(crate) use view::{extension_panel, title_actions};

@@ -47,19 +47,14 @@ pub(super) fn list(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let mut col: Column<Element<'_, PanelMsg>> = Column::new().width(Length::Fill);
     let mut any = false;
     for group in &v.groups {
+        any |= !group.rows.is_empty();
         if let Some(title) = &group.title {
-            col = col.push(
-                container(
-                    text(UserText::new(title.clone()))
-                        .size(TS.caption)
-                        .color(r.ink3),
-                )
-                .padding([SP.s, SP.m])
-                .boxed(),
-            );
+            col = col.push(group_title(ctx, group.sheet.clone(), title, group.folded));
+        }
+        if group.folded {
+            continue;
         }
         for union in &group.rows {
-            any = true;
             col = col.push(union_row(ctx, union));
         }
     }
@@ -75,6 +70,30 @@ pub(super) fn list(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         );
     }
     col.boxed()
+}
+
+/// A sheet's title in Project scope; its chevron folds the sheet's rows.
+fn group_title<'a>(
+    ctx: &'a PanelContext,
+    sheet: std::path::PathBuf,
+    title: &str,
+    folded: bool,
+) -> Element<'a, PanelMsg> {
+    let ink = resolve(&ctx.tokens).ink3;
+    let line = row![
+        signex_widgets::chevron::chevron(!folded, TS.caption, ink),
+        text(UserText::new(title.to_owned()))
+            .size(TS.caption)
+            .color(ink),
+    ]
+    .spacing(SP.xs)
+    .align_y(Alignment::Center);
+    signex_widgets::button(line)
+        .width(Length::Fill)
+        .padding([SP.s, SP.m])
+        .style(crate::styles::ghost_button(&ctx.tokens))
+        .on_press(um(UnionsMsg::GroupToggled(sheet)))
+        .boxed()
 }
 
 /// One row action: a quiet 14 px icon button with its tooltip.
