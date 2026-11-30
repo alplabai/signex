@@ -7010,6 +7010,7 @@ dependencies = [
  "iced_aw",
  "iced_vello_cpu",
  "signex-i18n",
+ "signex-renderer",
  "signex-types",
 ]
 

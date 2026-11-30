@@ -5,7 +5,7 @@
 use iced::Color;
 use signex_gfx::style::ColorSlot;
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
-use signex_renderer::pcb::{BoardPaint, LayerRow};
+use signex_renderer::pcb::LayerRow;
 use signex_renderer::theme::ResolvedTheme;
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
@@ -117,28 +117,11 @@ pub fn layer_colour(layer: PcbLayer, _tokens: &ThemeTokens) -> Color {
     board_layer_colour(layer)
 }
 
-/// The colour of `layer` in the board palette the canvas draws it in:
-/// `ResolvedTheme::board_layer_color`, the one lookup for both.
-pub fn board_layer_colour(layer: PcbLayer) -> Color {
-    let [r, g, b, a] = ResolvedTheme::from_canvas_colors(crate::styles::board_canvas_colors())
-        .board_layer_color(layer);
-    Color { r, g, b, a }
-}
-
-/// The colour of `layer` in a board view: the colour the view gave it
-/// (#2363), at the palette colour's alpha, else the palette's. The Layers
-/// panel chip and the board text layer read it; the scene takes the same
-/// override through `ResolvedTheme::with_paint`.
-pub fn painted_layer_colour(paint: &BoardPaint, layer: PcbLayer) -> Color {
-    let palette = board_layer_colour(layer);
-    match paint.colour(layer) {
-        Some([r, g, b]) => Color {
-            a: palette.a,
-            ..Color::from_rgb8(r, g, b)
-        },
-        None => palette,
-    }
-}
+// The palette colour of a layer, a layer the board view painted, and the
+// Multi-Layer row: one lookup with the board palette types (#2562).
+pub use signex_widgets::board_palette::{
+    board_layer_colour, multi_layer_colour, painted_layer_colour,
+};
 
 /// The colour the ratsnest (Connection Lines) is drawn in.
 pub fn ratsnest_colour() -> Color {
@@ -155,14 +138,6 @@ pub fn grid_colour() -> Color {
 /// The colour the board origin marker is drawn in.
 pub fn origin_marker_colour() -> Color {
     crate::render_config::to_iced(&crate::styles::board_canvas_colors().cursor)
-}
-
-/// The colour the Multi-Layer row is listed with: the slot vias and
-/// through-hole pads are drawn in.
-pub fn multi_layer_colour() -> Color {
-    let [r, g, b, a] = ResolvedTheme::from_canvas_colors(crate::styles::board_canvas_colors())
-        .color(ColorSlot::MultiLayer);
-    Color { r, g, b, a }
 }
 
 /// How strongly a selected part is washed in the selection colour in 3D.

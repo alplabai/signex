@@ -85,4 +85,5 @@ signex-sketch -> signex-expr
 signex-sketch -> signex-types
 signex-types -> signex-expr
 signex-widgets -> signex-i18n
+signex-widgets -> signex-renderer  # the board palette reads the canvas's layer colour lookup (#2562)
 signex-widgets -> signex-types
