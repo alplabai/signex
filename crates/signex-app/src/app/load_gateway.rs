@@ -86,6 +86,7 @@ impl Signex {
             // The new file is not what any sheet symbol places.
             self.document_view.tab_placements.forget(&old_path);
             self.rekey_undocked_windows(&old_path, &to);
+            self.rekey_message_links(&old_path, &to);
         }
         // Write back only a change `finish` made: a dirty mark re-written
         // here would count as one from outside the history and keep undo
@@ -223,6 +224,10 @@ impl Signex {
         report_unrecognized_sheet_size(&path, &sheet.paper_size);
         // Pins touching a wire with no dot are reported, never fixed on open.
         super::pin_junction_repair::report_bare_pin_taps(&path, &sheet);
+        // A variable named `pi` keeps its value and is said once (#2684).
+        let reserved =
+            super::reserved_variables::sheet_lines(&path, &sheet.variables, &self.ui_state.i18n);
+        super::reserved_variables::report(reserved);
         // A read-only sheet cannot be saved, so a repair to it stays a report.
         let repaired = super::sheet_repairs::log_sheet_repairs(&path, &sheet.take_load_repairs())
             && !sheet.is_read_only();
@@ -492,10 +497,15 @@ impl Signex {
         refresh_panel_ctx: bool,
     ) -> bool {
         let installed = match schematic {
-            Some(schematic) => logged_active_install(
-                self.document_state
-                    .sync_engine_from_schematic(Some(schematic)),
-            ),
+            Some(mut schematic) => {
+                // A 1.6 sheet whose project file is not where it says takes
+                // its bodies from the open project that owns it (#2212).
+                self.hydrate_from_owning_project(&mut schematic);
+                logged_active_install(
+                    self.document_state
+                        .sync_engine_from_schematic(Some(schematic)),
+                )
+            }
             None => false,
         };
         if !self.document_state.has_active_engine() {

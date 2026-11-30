@@ -127,7 +127,10 @@ each; picking a default stores the setting as left out.
 A layer id is the file's suffix without the copper layer's number:
 `copper-top`, `copper-bottom`, `copper-inner2` (and on), `legend-top`,
 `legend-bottom`, `soldermask-top`, `soldermask-bottom`, `paste-top`,
-`paste-bottom`, `profile` and `vscore`; `copper` takes every copper layer.
+`paste-bottom`, `profile`, `depthrout-top`, `depthrout-bottom` (the
+pockets cut from that side to a depth, #2595) and `vscore`; `copper` takes
+every copper layer. A list that leaves out a depthrout id writes no image of
+that side's pockets.
 An id the board has no layer for (a typo such as `soldermask-tp`, or
 `copper-inner2` on a two-layer board) stops the run and is named (#3247);
 an id of a layer with nothing drawn on it writes no image. The drill files

@@ -82,8 +82,9 @@ impl Signex {
     /// Set the variable `name` of the sheet an edit acts on to `value`, or
     /// remove it (`None`), as one undo step; then its variables that do not
     /// evaluate are reported. A new name must be an identifier (letters,
-    /// digits and `_`, not starting with a digit); removing names one the
-    /// sheet has. `Ok(changed)`, or why nothing was.
+    /// digits and `_`, not starting with a digit) and not a constant of
+    /// expressions (`pi`); removing names one the sheet has. `Ok(changed)`,
+    /// or why nothing was.
     pub(crate) fn set_sheet_variable(
         &mut self,
         name: &str,
@@ -103,6 +104,13 @@ impl Signex {
                 "`{name}` is not a variable name: a name is letters, digits and _, \
                  and does not start with a digit"
             ));
+        }
+        // A new `pi` would never be read (#2684); one the file has stays.
+        if !exists && signex_types::variables::is_reserved_variable_name(name) {
+            let id = signex_i18n::ids::PROPERTIES_SHEET_VARIABLE_NAME_RESERVED;
+            // A refusal and a Messages line: plain text, no isolation marks.
+            let name = signex_i18n::Arg::from(name.to_string());
+            return Err(self.ui_state.i18n.message_plain(id, &[("name", name)]));
         }
         let command = signex_engine::Command::SetSheetVariable {
             name: name.to_string(),

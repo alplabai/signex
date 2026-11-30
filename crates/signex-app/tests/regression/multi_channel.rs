@@ -140,6 +140,7 @@ fn write_project_file(
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),
         schematic_design: Default::default(),

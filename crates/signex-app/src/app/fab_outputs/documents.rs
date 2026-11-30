@@ -97,6 +97,9 @@ pub(crate) fn make_documents(
         if built.step.dropped_holes > 0 {
             notes.push(BoardNote::HolesLeftOut(built.step.dropped_holes));
         }
+        if built.step.pockets_left_out > 0 {
+            notes.push(BoardNote::PocketsLeftOut(built.step.pockets_left_out));
+        }
         notes.extend(
             built
                 .unread_models

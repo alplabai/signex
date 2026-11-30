@@ -149,7 +149,7 @@ impl Signex {
                         app.clear_pcb_selection();
                         Task::none()
                     });
-                    if self.is_annotation_pause_of_another(window) {
+                    if self.is_pause_of_another(window) {
                         return cleared;
                     }
                     let reset = self.update(Message::Tool(crate::app::ToolMessage::SelectTool(
@@ -236,6 +236,7 @@ impl Signex {
             .or(layers)
             .map(|msg| Message::Dock(crate::dock::DockMessage::Panel(msg)))
             .or_else(|| self.naming_menu_escape())
+            .or_else(|| self.part_menu_escape())
     }
 
     /// Stop a floating-panel drag in flight, leaving the panel floating.
@@ -437,10 +438,12 @@ impl Signex {
     /// window the Esc came from. Only the *visuals* are per-window, and
     /// `clear_transient_schematic_tool_state` sweeps all of them.
     fn escape_tool_reset(&mut self, window: Option<iced::window::Id>) -> Task<Message> {
-        if let Some(answered) = self.escape_annotation_pause(window) {
+        // A paused sheet tool, whatever the tool, answers only its own
+        // window's Esc, which resumes it there (#2842).
+        if let Some(answered) = self.escape_sheet_pause(window) {
             return answered;
         }
-        // The first Esc of a paused placement resumes it; the next one
+        // The first Esc of a paused board tool resumes it; the next one
         // leaves the tool (#2529).
         if self.interaction_state.active_canvas().placement_paused {
             return self.resume_placement_without_edits();

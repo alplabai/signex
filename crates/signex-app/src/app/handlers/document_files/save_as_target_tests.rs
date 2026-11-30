@@ -101,6 +101,72 @@ fn an_extensionless_save_as_never_overwrites_an_existing_snxsch() {
     assert_eq!(std::fs::read(&sheet).unwrap(), before);
 }
 
+/// #3301: Save As of a sheet still waiting for its project's bodies is
+/// refused with `BodiesNotLoaded` and a Messages line, and writes nothing:
+/// the copy would name a `.snxprj` that never gives it its bodies.
+#[test]
+fn save_as_of_a_sheet_waiting_for_its_bodies_is_refused_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: signex_types::schematic::LibSymbol = serde_json::from_value(serde_json::json!({
+        "id": "L:A",
+        "pin_name_offset": 0.5,
+    }))
+    .expect("lib symbol");
+    let mut sheet = signex_types::schematic::SchematicSheet::default();
+    let key = sheet.embed_body(body).expect("embed");
+    sheet.symbols.push(signex_types::schematic::Symbol {
+        uuid: uuid::Uuid::now_v7(),
+        lib_id: "L:A".into(),
+        body_ref: key,
+        reference: "U1".into(),
+        ..Default::default()
+    });
+    let mut table = signex_types::project::ProjectLibSymbols::default();
+    table
+        .hoist_sheets([("pending3301.snxsch", &sheet)])
+        .expect("hoist");
+    // Refs only, naming a project file that is not there.
+    let text = SnxSchematic::new(sheet)
+        .write_string_as(signex_types::format::BodyStorage::Project {
+            table: &table,
+            project_file: "Gone.snxprj",
+        })
+        .expect("encode");
+    let from = dir.path().join("pending3301.snxsch");
+    std::fs::write(&from, text).expect("write sheet");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["pending3301.snxsch"]);
+    app.open_or_focus_sheet_path(from.clone());
+    assert!(
+        app.document_state.engines[&from]
+            .document()
+            .unknown
+            .bodies_pending,
+        "the sheet waits for its bodies"
+    );
+    let copy = dir.path().join("elsewhere").join("copy.snxsch");
+    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+
+    let error = app
+        .save_active_document_as(&from, copy.clone())
+        .expect_err("refused");
+    assert!(
+        matches!(
+            error.downcast_ref::<signex_types::format::FormatError>(),
+            Some(signex_types::format::FormatError::BodiesNotLoaded)
+        ),
+        "{error:#}"
+    );
+    assert!(!copy.exists(), "nothing written");
+
+    let needle = "pending3301.snxsch: the sheet's library symbol bodies were not read";
+    let before = crate::diagnostics::logged_count(needle);
+    let task = app.handle_active_document_save_as_requested(from.clone(), copy.clone());
+    crate::app::path_ops::settle_task(&mut app, task);
+    assert!(!copy.exists(), "nothing written");
+    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(app.active_tab_path().as_deref(), Some(from.as_path()));
+}
+
 /// Symbol / footprint editor `from` in `dir`, beside a project whose
 /// `.snxprj` holds [`PROJECT_BYTES`].
 fn primitive_fixture(dir: &Path, ext: &str) -> (Signex, PathBuf, PathBuf) {

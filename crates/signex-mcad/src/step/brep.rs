@@ -591,6 +591,7 @@ fn face_label(names: &[FaceName]) -> String {
             FaceName::OutlineSide(n) => format!("Outline side {n}"),
             FaceName::HoleWall(n) => format!("Hole {n} wall"),
             FaceName::CutoutWall(n) => format!("Cut-out {n} wall"),
+            FaceName::PocketFloor(n) => format!("Pocket {n} floor"),
         })
         .collect();
     parts.join("; ")

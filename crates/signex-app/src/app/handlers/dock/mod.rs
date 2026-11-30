@@ -47,6 +47,9 @@ mod sheet_draft_save_all_tests;
 mod sheet_variables;
 #[cfg(test)]
 mod title_block_persist_tests;
+#[cfg(test)]
+mod zone_draft_persist_tests;
+mod zone_drafts;
 
 impl Signex {
     pub(crate) fn handle_dock_message(&mut self, msg: DockMessage) -> Task<Message> {

@@ -299,3 +299,94 @@ fn a_lone_file_inside_a_library_waits_for_that_librarys_write_lock() {
     assert_eq!(file.symbols[0].description, "edited here");
     assert_eq!(file.symbols[1].description, "written under the lock");
 }
+
+/// File ▸ Save As of the editor at `from` onto `to`, run to completion.
+fn save_as_onto(app: &mut Signex, from: &Path, to: &Path) {
+    crate::settle_support::settle(
+        app,
+        Message::File(FileMsg::SavePrimitiveAs {
+            from_path: from.to_path_buf(),
+            to_path: to.to_path_buf(),
+        }),
+    );
+}
+
+/// #2676: Save As of a symbol onto its own file is Ctrl+S. It merges into
+/// the file on disk, so another writer's change to the other symbol of the
+/// container survives, and the editor's own edit lands.
+#[test]
+fn symbol_save_as_onto_its_own_file_keeps_another_writers_sibling_change() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("pair.snxsym");
+    two_symbol_file(&path);
+    let mut window = window_editing(&path);
+    let mut theirs = on_disk(&path);
+    theirs.symbols[1].description = "written by another program".into();
+    std::fs::write(&path, theirs.to_toml_string().unwrap()).unwrap();
+
+    edit_symbol(&mut window, &path, 0, "edited here");
+    save_as_onto(&mut window, &path, &path);
+
+    let file = on_disk(&path);
+    assert_eq!(file.symbols[0].description, "edited here");
+    assert_eq!(file.symbols[1].description, "written by another program");
+    let ds = &window.document_state;
+    assert!(ds.symbol_editors.contains_key(&path), "no re-key");
+    assert_eq!(ds.tabs[0].path, path);
+    assert!(!ds.is_document_dirty(&path));
+}
+
+/// #2676: the footprint twin of the symbol case above.
+#[test]
+fn footprint_save_as_onto_its_own_file_keeps_another_writers_sibling_change() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("pair.snxfpt");
+    let mut file = FootprintFile::from_footprint(Footprint::empty("A"));
+    file.footprints.push(Footprint::empty("B"));
+    std::fs::write(&path, file.to_toml_string().unwrap()).unwrap();
+    let (mut window, _t) = Signex::new();
+    window.document_state.footprint_editors.insert(
+        path.clone(),
+        FootprintDocument::new(path.clone(), file.clone()),
+    );
+    open_tab(&mut window, &path, TabKind::FootprintEditor(path.clone()));
+    let mut theirs = file;
+    theirs.footprints[1].description = "written by another program".into();
+    std::fs::write(&path, theirs.to_toml_string().unwrap()).unwrap();
+
+    let editor = window
+        .document_state
+        .footprint_editors
+        .get_mut(&path)
+        .unwrap();
+    editor.draft.file.footprints[0].description = "edited here".into();
+    editor.mark_dirty();
+    save_as_onto(&mut window, &path, &path);
+
+    let written = FootprintFile::from_toml_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(written.footprints[0].description, "edited here");
+    assert_eq!(
+        written.footprints[1].description,
+        "written by another program"
+    );
+    assert!(window.document_state.footprint_editors.contains_key(&path));
+    assert!(!window.document_state.is_document_dirty(&path));
+}
+
+/// #2676: with the file on disk unchanged, Save As onto the same path still
+/// writes the edit.
+#[test]
+fn save_as_onto_its_own_unchanged_file_writes_the_edit() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("pair.snxsym");
+    two_symbol_file(&path);
+    let mut window = window_editing(&path);
+
+    edit_symbol(&mut window, &path, 1, "edited here");
+    save_as_onto(&mut window, &path, &path);
+
+    let file = on_disk(&path);
+    assert_eq!(file.symbols[0].name, "A");
+    assert_eq!(file.symbols[1].description, "edited here");
+    assert!(!window.document_state.is_document_dirty(&path));
+}

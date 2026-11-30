@@ -20,6 +20,9 @@ pub(super) enum ParameterNameProblem {
     Invalid,
     /// The key of a title-block field.
     TitleBlock,
+    /// A constant of expressions (`pi`), which no expression would read as
+    /// the variable (#2684).
+    Reserved,
     /// Another parameter has the name; names are case-sensitive.
     Taken,
 }
@@ -48,6 +51,9 @@ pub(super) fn checked_rename(
     }
     if super::is_title_block_key(name) {
         return Err(ParameterNameProblem::TitleBlock);
+    }
+    if signex_types::variables::is_reserved_variable_name(name) {
+        return Err(ParameterNameProblem::Reserved);
     }
     if parameters.contains_key(name) {
         return Err(ParameterNameProblem::Taken);
@@ -89,6 +95,9 @@ pub(super) fn problem_words(problem: ParameterNameProblem, typed: &str, i18n: &I
         ParameterNameProblem::TitleBlock => {
             t!(i18n, ids::PROJECT_PARAMETER_NAME_TITLE_BLOCK, "name" => name)
         }
+        ParameterNameProblem::Reserved => {
+            t!(i18n, ids::PROJECT_PARAMETER_NAME_RESERVED, "name" => name)
+        }
         ParameterNameProblem::Taken => t!(i18n, ids::PROJECT_PARAMETER_NAME_TAKEN, "name" => name),
     }
 }
@@ -110,7 +119,7 @@ impl Signex {
 
     /// Enter in a name box: rename the variable to what was typed, as one
     /// General undo step. A refused name changes nothing and stays in the
-    /// box with its reason.
+    /// box with its reason; a reserved one is said in Messages as well.
     pub(in crate::app::project_tab) fn submit_parameter_rename(&mut self, project_id: ProjectId) {
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return;
@@ -128,8 +137,16 @@ impl Signex {
             return;
         };
         let to = match outcome {
-            Err(_) => {
+            Err(problem) => {
                 tab.parameter_rename_refused = true;
+                // A name refused for being a constant is said in Messages
+                // too, as the Add row says it (#2684).
+                if problem == ParameterNameProblem::Reserved {
+                    // A Messages line: plain text, no bidi isolation marks.
+                    let words = problem_words(problem, &text, &self.ui_state.i18n);
+                    let plain = words.into_string().replace(['\u{2068}', '\u{2069}'], "");
+                    crate::diagnostics::log_warning(plain);
+                }
                 return;
             }
             Ok(to) => to,

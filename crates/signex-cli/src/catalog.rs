@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use signex_app::keymap::{CatalogTextExt, CommandMetadata, all_command_ids, metadata_for_str};
 
-use crate::capability::capability_of;
+use signex_app::keymap::capability::capability_of;
 
 fn entry(command: &CommandMetadata) -> Value {
     let operands: Vec<Value> = command

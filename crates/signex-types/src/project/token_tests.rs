@@ -93,18 +93,18 @@ fn snxprj_1_1_opens_read_only_in_a_build_that_knows_only_1() {
 fn a_newer_minor_opens_read_only_and_refuses_saves() {
     let dir = tempfile::tempdir().unwrap();
     let mut body = bare();
-    body["format"] = json!("snxprj/1.2");
+    body["format"] = json!("snxprj/1.5");
     body["future"] = json!(1);
     let path = write_raw(dir.path(), &body);
     let before = std::fs::read(&path).unwrap();
-    assert!(snxprj_opens_read_only("snxprj/1.2"));
+    assert!(snxprj_opens_read_only("snxprj/1.5"));
     let data = parse_project(&path).expect("a newer minor opens");
     assert!(data.is_from_newer_minor());
     assert!(data.refuse_save().is_err());
     assert!(encode_project(&data).is_err(), "no bytes for a save");
     match write_project(&path, &data) {
         Err(ProjectError::ReadOnly { source, .. }) => {
-            assert!(source.to_string().contains("snxprj/1.2"), "{source}");
+            assert!(source.to_string().contains("snxprj/1.5"), "{source}");
         }
         other => panic!("expected ReadOnly, got {other:?}"),
     }
@@ -129,4 +129,23 @@ fn a_missing_token_reads_as_1_and_a_newer_major_is_refused() {
         parse_project(&path),
         Err(ProjectError::UnsupportedFormat { .. })
     ));
+}
+
+/// `snxprj/1.2` is reserved for requirement waivers (#3066) and is none of
+/// this build's tokens: it sits below the current 1.3, so it is refused by
+/// name, never opened read-only as a newer minor or read as something it is
+/// not (`docs/FORMAT_VERSIONS.md`, "Numbers this build skips").
+#[test]
+fn the_reserved_snxprj_1_2_is_refused_by_name() {
+    use crate::format_version::FormatVersionError;
+    let err = SNXPRJ_VERSION
+        .read(Some("snxprj/1.2"))
+        .expect_err("1.2 is refused");
+    assert!(
+        matches!(err, FormatVersionError::Unsupported { .. }),
+        "{err:?}"
+    );
+    assert_eq!(err.found(), Some("snxprj/1.2"));
+    assert!(err.to_string().contains("snxprj/1.2"), "{err}");
+    assert!(!SNXPRJ_VERSION.is_newer_minor("snxprj/1.2"));
 }

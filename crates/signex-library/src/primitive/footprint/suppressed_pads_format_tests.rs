@@ -3,7 +3,8 @@
 //! makes the file `snxfpt/1.9` (`FootprintFile::needs_1_9`). A file without
 //! one keeps its lower token, byte for byte; a build that knows only 1.8
 //! refuses a 1.9 file by name, and this build reads it (1.10 is current
-//! since #3284 and 1.11 is refused: `grid_format_tests`).
+//! since #3284, 1.11 is pocket depth and 1.12 is refused:
+//! `grid_format_tests`).
 
 use chrono::{DateTime, Utc};
 use signex_sketch::SketchData;
@@ -125,7 +126,13 @@ fn a_1_8_build_refuses_close_up_by_name() {
     let message = refused.to_string();
     assert!(message.contains(SNXFPT_FORMAT_V1_9), "{message}");
     assert!(message.contains("newer Signex"), "{message}");
-    assert_eq!(FOOTPRINT_FILE_VERSION.current, SNXFPT_FORMAT_V1_10);
+    // 1.11 is pocket depth (#2595; Caner, 2026-11-29); 1.10 stays readable.
+    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.11");
+    assert!(
+        FOOTPRINT_FILE_VERSION
+            .readable
+            .contains(&SNXFPT_FORMAT_V1_10)
+    );
     assert_eq!(
         FOOTPRINT_FILE_VERSION
             .read(Some(SNXFPT_FORMAT_V1_9))

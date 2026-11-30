@@ -246,6 +246,10 @@ iced_wgpu = { git = "https://github.com/alplabai/iced", rev = "cc3924c4c0c210e14
 iced_widget = { git = "https://github.com/alplabai/iced", rev = "cc3924c4c0c210e14380915510d7aa9b3ddc0e53" }
 iced_winit = { git = "https://github.com/alplabai/iced", rev = "cc3924c4c0c210e14380915510d7aa9b3ddc0e53" }
 iced_debug = { git = "https://github.com/alplabai/iced", rev = "cc3924c4c0c210e14380915510d7aa9b3ddc0e53" }
+# The headless test harness (`iced_test::Simulator`) and the widget selectors
+# it finds by, for the stable widget id tests (#2426, docs/WIDGET_IDS.md).
+iced_selector = { git = "https://github.com/alplabai/iced", rev = "cc3924c4c0c210e14380915510d7aa9b3ddc0e53" }
+iced_test = { git = "https://github.com/alplabai/iced", rev = "cc3924c4c0c210e14380915510d7aa9b3ddc0e53" }
 
 # Local release builds keep cargo's parallel codegen defaults; shipped binaries
 # get lto = "thin" + codegen-units = 1 from env in .github/workflows/release.yml.

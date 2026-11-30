@@ -3,9 +3,11 @@
 //! The geometry is tessellated once, at the camera it was built at, over a
 //! clip rectangle larger than the viewport. A pan then moves it by a
 //! translation (see `canvas::surface`) instead of tessellating again. Rules
-//! in `docs/RENDERING_RULES.md`, "sch-pan-reuse".
+//! in `docs/RENDERING_RULES.md`, "sch-pan-reuse"; the rotated-text layer in
+//! "sch-rotated-text".
 
 use super::super::*;
+use super::scene::{ContentPass, ContentView};
 use crate::canvas::pan_reuse::{clip_margin, clip_rect, whole_pixel_shift};
 use crate::schematic_runtime::ScreenTransform;
 
@@ -27,6 +29,14 @@ pub(in crate::canvas) struct RetainedContent {
     /// Test-only: how often the geometry was tessellated.
     #[cfg(test)]
     rebuilds: std::cell::Cell<u32>,
+    /// Test-only: texts laid out as outlines (rotated, oversize), over every
+    /// build (#2128).
+    #[cfg(test)]
+    outline_texts: std::cell::Cell<u32>,
+    /// Test-only: runs of one text kind (atlas, outline) in the last build;
+    /// each run after the first is another renderer section.
+    #[cfg(test)]
+    text_runs: std::cell::Cell<u32>,
 }
 
 impl RetainedContent {
@@ -39,6 +49,25 @@ impl RetainedContent {
     #[cfg(test)]
     pub(in crate::canvas) fn rebuilds(&self) -> u32 {
         self.rebuilds.get()
+    }
+
+    #[cfg(test)]
+    pub(in crate::canvas) fn outline_texts(&self) -> u32 {
+        self.outline_texts.get()
+    }
+
+    #[cfg(test)]
+    pub(in crate::canvas) fn text_runs(&self) -> u32 {
+        self.text_runs.get()
+    }
+
+    /// Count a build: what it laid out of the texts (tests only).
+    #[cfg(test)]
+    fn record_build(&self, texts: crate::renderer_scene_canvas::rotated_text::TextPassCounts) {
+        self.rebuilds.set(self.rebuilds.get() + 1);
+        self.outline_texts
+            .set(self.outline_texts.get() + texts.outlines);
+        self.text_runs.set(texts.runs);
     }
 
     /// The translation that carries the retained geometry to `live`, `None`
@@ -70,6 +99,15 @@ pub(in crate::canvas) struct RetainedLayer {
     pub(in crate::canvas) shift: iced::Vector,
 }
 
+/// What a retained scene layer is drawn for.
+struct LayerRequest<'a> {
+    bounds: Rectangle,
+    snapshot: Option<&'a crate::schematic_runtime::SchematicRenderSnapshot>,
+    focus_set: Option<&'a std::collections::HashSet<uuid::Uuid>>,
+    transform: &'a ScreenTransform,
+    allow_shift: bool,
+}
+
 impl SchematicCanvas<'_> {
     /// The content geometry for `transform`. With `allow_shift` it may be one
     /// built at an earlier offset, to be drawn translated by `shift`; without
@@ -83,12 +121,65 @@ impl SchematicCanvas<'_> {
         transform: &ScreenTransform,
         allow_shift: bool,
     ) -> RetainedLayer {
-        let viewport = bounds.size();
         // A GPU-mounted sheet replays only its rotated and oversize texts here.
-        let mut retained = match self.mode {
-            ContentMode::Cpu => self.content_surface.borrow_mut(),
-            ContentMode::GpuOverlay => self.gpu_text_surface.borrow_mut(),
+        let (surface, pass) = match self.mode {
+            ContentMode::Cpu => (&self.content_surface, ContentPass::Body),
+            ContentMode::GpuOverlay => (&self.gpu_text_surface, ContentPass::OutlineTexts),
         };
+        let request = LayerRequest {
+            bounds,
+            snapshot,
+            focus_set,
+            transform,
+            allow_shift,
+        };
+        self.retained_scene_layer(surface, pass, renderer, request)
+    }
+
+    /// The rotated and oversize texts of a CPU-drawn sheet, retained on a
+    /// layer of their own above the content (#2128), by the rules of
+    /// [`Self::retained_content`].
+    pub(in crate::canvas) fn retained_outline_texts(
+        &self,
+        renderer: &Renderer,
+        bounds: Rectangle,
+        snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
+        focus_set: Option<&std::collections::HashSet<uuid::Uuid>>,
+        transform: &ScreenTransform,
+        allow_shift: bool,
+    ) -> RetainedLayer {
+        let request = LayerRequest {
+            bounds,
+            snapshot,
+            focus_set,
+            transform,
+            allow_shift,
+        };
+        self.retained_scene_layer(
+            &self.outline_text_surface,
+            ContentPass::OutlineTexts,
+            renderer,
+            request,
+        )
+    }
+
+    /// The `pass` part of the content scene, retained in `surface`.
+    fn retained_scene_layer(
+        &self,
+        surface: &std::cell::RefCell<RetainedContent>,
+        pass: ContentPass,
+        renderer: &Renderer,
+        request: LayerRequest<'_>,
+    ) -> RetainedLayer {
+        let LayerRequest {
+            bounds,
+            snapshot,
+            focus_set,
+            transform,
+            allow_shift,
+        } = request;
+        let viewport = bounds.size();
+        let mut retained = surface.borrow_mut();
         let mut shift = retained
             .shift_to(transform, viewport)
             .filter(|s| allow_shift || (s.x == 0.0 && s.y == 0.0));
@@ -115,18 +206,23 @@ impl SchematicCanvas<'_> {
         }
         let clip = clip_rect(viewport, transform.device_px_per_logical_px);
         let geometry = retained.cache.draw_with_bounds(renderer, clip, |frame| {
+            let texts = snapshot
+                .map(|snapshot| {
+                    let view = ContentView {
+                        snapshot,
+                        transform,
+                        bounds,
+                        focus_set,
+                    };
+                    self.render_content_scene(frame, clip.position(), view, pass)
+                })
+                .unwrap_or_default();
             #[cfg(test)]
-            retained.rebuilds.set(retained.rebuilds.get() + 1);
-            if let Some(snapshot) = snapshot {
-                self.render_content_scene(
-                    frame,
-                    clip.position(),
-                    snapshot,
-                    transform,
-                    bounds,
-                    focus_set,
-                );
-            }
+            retained.record_build(texts);
+            // `texts` is read only by the test build's layer counter.
+            #[cfg(not(test))]
+            // ast-grep-ignore: no-binding-silencer
+            let _ = texts;
         });
         if rebuild {
             retained.built = Some(BuiltAt {

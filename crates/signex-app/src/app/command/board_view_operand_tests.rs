@@ -349,3 +349,45 @@ fn a_kind_the_view_cannot_honour_is_refused() {
         );
     }
 }
+
+/// #2684: on a board that opens read-only `set_layer_color` answers
+/// disabled, as `reset_layer_colors` does, and the colours stay.
+#[test]
+fn set_layer_color_on_a_read_only_board_is_disabled() {
+    let (mut app, _boot) = Signex::new();
+    app.ui_state.first_run_tour_open = false;
+    let path = std::env::temp_dir().join("board-view-read-only.snxpcb");
+    let mut newer = board();
+    newer.unknown.newer_minor_source = Some("snxpcb/1.99".into());
+    let magenta = signex_types::theme::Color::new(255, 0, 255, 0xFF);
+    newer.options.set_layer_color(TOP, Some(magenta));
+    let _ = app.update(Message::File(FileMsg::PcbOpenFinished {
+        disk: None,
+        path: path.clone(),
+        title: "board-view-read-only".to_string(),
+        result: Ok(Box::new(newer)),
+    }));
+    assert!(app.document_state.pcb_board(&path).is_some());
+    let colours = |app: &Signex| {
+        let board = app.document_state.pcb_board(&path).expect("board");
+        board.options.layer_colors.clone()
+    };
+    let before = colours(&app);
+    for operands in [
+        vec!["layer=TopCopper", "color=#00ff00"],
+        vec!["layer=TopCopper"],
+    ] {
+        let outcome = run(&mut app, &path, "set_layer_color", &operands);
+        assert!(
+            matches!(outcome, CommandOutcome::Disabled { .. }),
+            "{operands:?}: {outcome:?}"
+        );
+    }
+    let outcome = run(&mut app, &path, "reset_layer_colors", &[]);
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(colours(&app), before, "the board's colours are unchanged");
+    assert!(!app.document_state.is_document_dirty(&path));
+}

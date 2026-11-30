@@ -15,11 +15,13 @@ pub mod body3d_mint;
 pub mod canvas;
 pub mod context_menu;
 pub(crate) mod custom_shape_prompt;
+pub mod cutout_depth;
 pub mod filter_presets;
 pub(crate) mod grid_store;
 pub mod layers;
 pub mod layers_panel;
 pub(crate) mod legacy_silk;
+pub mod length_literal;
 pub mod move_by_modal;
 pub(crate) mod pad_scope_prompt;
 pub(crate) mod pad_shape_warnings;
@@ -78,7 +80,9 @@ pub(crate) use canvas::{SketchInk, graphite_look_for};
 pub use state::{BoardBackdrop, EditorMode, FpActiveBarMenu, SketchTool, ToolPending};
 
 // What the app's Esc handling, placement pause and Custom Selection Filter
-// dialog name: the pad tool, the next-pad defaults and the filter kinds.
+// dialog name: the pad tool, the next-pad defaults and the filter kinds; and
+// the context menu rows the app dispatcher routes (clipboard, grid picker,
+// Properties; #2599).
 pub use state::{FootprintContextAction, NextPadDefaults, PadsTool, SelectionFilterKind};
 pub(crate) use updates::apply_footprint_primitive_edit;
 

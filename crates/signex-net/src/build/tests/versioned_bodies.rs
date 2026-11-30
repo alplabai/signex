@@ -85,3 +85,59 @@ fn a_body_ref_only_change_refreshes_the_pin_tips() {
     assert_eq!(base.derive(&cand), crate::net_signatures(&cand));
     assert_ne!(base.derive(&cand), base.derive(&before));
 }
+
+/// #2212: a sheet migrated into its project's body table (written
+/// `snxsch/1.6` refs only, read back and hydrated) connects exactly as it did
+/// with its bodies embedded.
+#[test]
+fn a_sheet_migrated_into_a_project_table_keeps_its_nets() {
+    use signex_types::format::{BodyStorage, SnxSchematic};
+    use signex_types::project::ProjectLibSymbols;
+
+    let mut sheet = empty_sheet();
+    let v1 = sheet
+        .embed_body(version(vec![lib_pin(
+            "1",
+            pt(0.0, 0.0),
+            PinDirection::Passive,
+        )]))
+        .unwrap();
+    let v2 = sheet
+        .embed_body(version(vec![lib_pin(
+            "A",
+            pt(5.0, 0.0),
+            PinDirection::Passive,
+        )]))
+        .unwrap();
+    sheet.symbols.push(placed_with(&v1, "R1", pt(0.0, 0.0)));
+    sheet.symbols.push(placed_with(&v2, "R2", pt(20.0, 0.0)));
+    sheet.wires.push(wire(pt(0.0, 0.0), pt(10.0, 0.0)));
+    sheet.wires.push(wire(pt(25.0, 0.0), pt(30.0, 0.0)));
+
+    let mut table = ProjectLibSymbols::default();
+    table.hoist_sheets([("a.snxsch", &sheet)]).unwrap();
+    let text = SnxSchematic::new(sheet.clone())
+        .write_string_as(BodyStorage::Project {
+            table: &table,
+            project_file: "Proj.snxprj",
+        })
+        .unwrap();
+    let mut migrated = SnxSchematic::parse(&text).unwrap().sheet;
+    table.hydrate(&mut migrated);
+
+    let terminals = |s: &signex_types::schematic::SchematicSheet| {
+        let mut t: Vec<(String, String)> = build_netlist(s)
+            .nets
+            .iter()
+            .flat_map(|n| n.terminals.iter())
+            .map(|t| (t.reference.clone(), t.pin.clone()))
+            .collect();
+        t.sort();
+        t
+    };
+    assert_eq!(terminals(&migrated), terminals(&sheet));
+    assert_eq!(
+        crate::net_signatures(&migrated),
+        crate::net_signatures(&sheet)
+    );
+}

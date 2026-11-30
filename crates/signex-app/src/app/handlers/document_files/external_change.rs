@@ -62,8 +62,9 @@ fn read_for_reload(path: &Path, kind: RestoreKind) -> Result<Box<ReloadedFile>, 
         let parsed = signex_types::format::SnxPcb::parse(&text).map_err(|e| parse_failed(&e))?;
         RestoreJobDocument::Pcb(Box::new(parsed.board))
     } else {
-        let parsed =
+        let mut parsed =
             signex_types::format::SnxSchematic::parse(&text).map_err(|e| parse_failed(&e))?;
+        crate::app::project_bodies::hydrate_from_disk(&mut parsed.sheet, path);
         RestoreJobDocument::Schematic(Box::new(parsed.sheet))
     };
     Ok(Box::new(ReloadedFile {
@@ -348,8 +349,10 @@ impl Signex {
         picked: FileMsg,
         same_on_disk: bool,
     ) -> Task<Message> {
+        // Links were resolved in the dialog Task (`same_on_disk`).
         let onto_conflicted = same_on_disk
-            || save_as_target(&picked).is_some_and(|to| self.names_one_file(&conflicted, to));
+            || save_as_target(&picked)
+                .is_some_and(|to| self.is_same_document_file(&conflicted, to));
         if !onto_conflicted {
             return Task::done(Message::File(picked));
         }
@@ -363,15 +366,6 @@ impl Signex {
                 Some(ErrorNotice::disk_changed(conflicted, DiskDrift::Changed));
         }
         Task::none()
-    }
-
-    /// Whether `a` and `b` name one file under the identity rule open and
-    /// Ctrl+S use (case, NFC / NFD, `.` and `..`). Links were resolved in the
-    /// dialog Task.
-    pub(super) fn names_one_file(&self, a: &Path, b: &Path) -> bool {
-        use crate::app::state::scope::path_key_with;
-        let fold = self.identity_fold_for(a);
-        path_key_with(a, fold) == path_key_with(b, fold)
     }
 
     /// The user chose Overwrite (or Re-create): save again without comparing.

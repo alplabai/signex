@@ -183,3 +183,42 @@ fn dismissing_the_offer_changes_nothing_in_the_document() {
         ["1"]
     );
 }
+
+/// #2597 — Fix applies the recommended values for both reported problems
+/// (the legacy stack and the missing paste) as one undo step; one undo
+/// brings both back.
+#[test]
+fn fix_resolves_every_reported_problem_in_one_undo_step() {
+    let (mut app, path) = open_editor(reopen(footprint_with_pads(&[
+        pre_1052_stack(),
+        pre_1052_stack(),
+    ])));
+    panel(&mut app, PanelMsg::FpEditorFixPadStack);
+
+    let ed = editor(&app, &path);
+    assert!(ed.is_dirty(), "the fix is an unsaved edit");
+    let defaults = PadStackOverrides::default();
+    for s in stacks(&app, &path) {
+        assert_eq!(s.paste_top_enabled, defaults.paste_top_enabled);
+        assert_eq!(s.paste_bottom_enabled, defaults.paste_bottom_enabled);
+        assert_eq!(s.thermal_relief, defaults.thermal_relief);
+    }
+    assert!(pad_stack_check::smd_pads_without_paste(&ed.gui.state.pads).is_empty());
+    assert!(
+        pad_stack_check::legacy_default_pads(ed.primitive().sketch.as_ref().unwrap()).is_empty()
+    );
+    assert_eq!(ed.draft.history.undo_len(), 1, "exactly one undo step");
+
+    app.document_state
+        .footprint_editors
+        .get_mut(&path)
+        .unwrap()
+        .undo();
+    let ed = editor(&app, &path);
+    assert!(stacks(&app, &path).iter().all(|s| *s == pre_1052_stack()));
+    assert_eq!(
+        pad_stack_check::smd_pads_without_paste(&ed.gui.state.pads),
+        ["1", "2"],
+        "one undo brings both problems back"
+    );
+}

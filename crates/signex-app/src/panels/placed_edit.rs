@@ -316,6 +316,19 @@ impl PlacedPanel {
         }
         taken
     }
+
+    /// A sheet was renamed or moved: its typed note and power port boxes,
+    /// selected and owed, follow it.
+    pub fn rekey_sheet(&mut self, old: &Path, new: &Path) {
+        let notes = self.note.iter_mut().chain(&mut self.notes_owed);
+        let note_sheets = notes.map(|d| &mut d.sheet);
+        let names = self.port_name.iter_mut().chain(&mut self.port_names_owed);
+        for sheet in note_sheets.chain(names.map(|d| &mut d.sheet)) {
+            if sheet.as_path() == old {
+                *sheet = new.to_path_buf();
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -431,6 +444,37 @@ mod tests {
         assert_eq!(panel.port_name_text(port(1), "+3V3"), "+3V3");
         assert_eq!(panel.take_typed_port_names(&|_| true, false).len(), 1);
         assert!(panel.take_typed_port_names(&|_| true, true).is_empty());
+    }
+
+    /// A renamed sheet keeps its typed boxes, selected and owed, so the
+    /// renamed sheet is where they are written (#3301).
+    #[test]
+    fn typed_boxes_follow_their_sheet_to_a_new_name() {
+        let new = Path::new("renamed.snxsch");
+        let b = Path::new("b.snxsch");
+        let mut panel = PlacedPanel::default();
+        panel.sync_note(Some((a(), note(1), "a")));
+        typed(&mut panel, 'x');
+        panel.sync_note(Some((a(), note(2), "b")));
+        typed(&mut panel, 'y');
+        panel.port_name = Some(PortNameDraft {
+            sheet: a().to_path_buf(),
+            item: port(3),
+            text: "+5V".into(),
+        });
+        panel.port_names_owed.push(PortNameDraft {
+            sheet: b.to_path_buf(),
+            item: port(4),
+            text: "GND".into(),
+        });
+        panel.rekey_sheet(a(), new);
+        let owed = panel.notes_owed.first().expect("note 1 owed");
+        assert_eq!(owed.sheet, new);
+        assert!(panel.note.as_ref().is_some_and(|d| d.is_of(new, note(2))));
+        assert!(panel.port_name.as_ref().is_some_and(|d| d.sheet == new));
+        assert_eq!(panel.port_names_owed[0].sheet, b, "another sheet's stays");
+        assert_eq!(panel.take_typed_notes(&|s| s == new).len(), 2);
+        assert!(panel.take_typed_notes(&|s| s == a()).is_empty());
     }
 
     #[test]

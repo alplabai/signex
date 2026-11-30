@@ -457,6 +457,7 @@ impl Signex {
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
         use routing::InWindowRoute as Route;
+        let window = self.command_window(&message, window);
         let facts = self.window_facts(window);
         match routing::in_window_route(message, window, facts) {
             Route::CanvasInWindow(window_id, event) => {

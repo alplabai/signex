@@ -48,6 +48,10 @@ pub(crate) enum OverlayId {
 
     // Editor-surface chrome.
     PlacementPaused,
+    /// The agent approval line above the status bar (#2274): not a modal,
+    /// painted last so an open dialog (Preferences, say) does not hide it
+    /// while the request waits. Only a blocking card does.
+    AgentApproval,
     SchematicActiveBar,
     /// The Graphite zoom pill over the schematic canvas.
     CanvasZoomPill,
@@ -200,7 +204,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 93] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 94] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -299,6 +303,8 @@ pub(crate) const PAINT_ORDER: [OverlayId; 93] = [
     OverlayId::HoverTooltip,
     OverlayId::LibraryUpdates,
     OverlayId::LibraryImport,
+    // Above every dialog: a request waits on it, so a dialog must not hide it.
+    OverlayId::AgentApproval,
 ];
 
 /// The overlays that can actually reach the screen right now.
@@ -357,6 +363,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         // canvas. The builders guard the bar, pill and dropdown themselves
         // (`overlays::scroll_guard`).
         OverlayId::PlacementPaused
+        | OverlayId::AgentApproval
         | OverlayId::SchematicActiveBar
         | OverlayId::FootprintActiveBar
         | OverlayId::SymbolEditorActiveBar => false,
@@ -580,6 +587,7 @@ impl Signex {
             OverlayId::BomPreview => layers.extend(self.bom_preview_overlay()),
             OverlayId::NetColorCustom => layers.extend(self.net_color_custom_overlay()),
             OverlayId::PlacementPaused => layers.extend(self.placement_paused_overlay(window_id)),
+            OverlayId::AgentApproval => layers.extend(self.agent_approval_overlay(window_id)),
             OverlayId::SchematicActiveBar => layers.extend(scoped_to_window(
                 self.schematic_active_bar_overlay(window_id),
                 self.overlay_owner(window_id),

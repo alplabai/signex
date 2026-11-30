@@ -38,6 +38,9 @@ pub struct BoardStep {
     /// Holes left out of the board body because each meets a hole cut
     /// before it, as in the 3D view.
     pub dropped_holes: usize,
+    /// Board sketch pockets the body does not cut (#2595), as in the 3D
+    /// view (`SlabOpenings::pockets_left_out`); never in `dropped_holes`.
+    pub pockets_left_out: usize,
 }
 
 /// The STEP file of `input.board`.
@@ -54,19 +57,40 @@ pub fn board_step(input: &BoardStepInput<'_>) -> Result<BoardStep, McadError> {
         operation: "board STEP",
         reason: "the board has no outline and no copper".to_owned(),
     })?;
-    let (openings, dropped_holes) = slab_openings(&every, &outline);
-    let holes: Vec<Hole> = openings
-        .iter()
-        .map(|opening| match opening {
-            Opening::Cutout(ring) => Hole::Polygon(ring.iter().map(|&p| xy(p)).collect()),
+    let slab = slab_openings(&every, &outline, thickness as f32);
+    let mut pockets_left_out = slab.pockets_left_out;
+    let mut holes: Vec<Hole> = Vec::with_capacity(slab.openings.len());
+    for opening in &slab.openings {
+        match opening {
+            Opening::Cutout(ring) => {
+                holes.push(Hole::Polygon(ring.iter().map(|&p| xy(p)).collect()))
+            }
+            // A blind cut to its depth (#2595); one the rounding puts at
+            // the far face is counted and left out rather than cut through.
+            Opening::Pocket {
+                ring,
+                depth,
+                from_bottom,
+            } => {
+                if mm(*depth) < thickness {
+                    holes.push(Hole::Pocket {
+                        outline: ring.iter().map(|&p| xy(p)).collect(),
+                        depth: mm(*depth),
+                        from_bottom: *from_bottom,
+                    });
+                } else {
+                    pockets_left_out += 1;
+                }
+            }
+            // Through the whole body, a pocket's floor included.
             Opening::Drill {
                 center, diameter, ..
-            } => Hole::Round {
+            } => holes.push(Hole::Round {
                 center: xy(*center),
                 diameter: mm(*diameter),
-            },
-        })
-        .collect();
+            }),
+        }
+    }
     let outline: Vec<[f64; 2]> = outline.iter().map(|&p| xy(p)).collect();
     let body = board_body(&outline, &holes, thickness)?;
     let meshes = part_meshes(board, input.models, thickness as f32);
@@ -84,7 +108,8 @@ pub fn board_step(input: &BoardStepInput<'_>) -> Result<BoardStep, McadError> {
     Ok(BoardStep {
         bytes,
         parts,
-        dropped_holes,
+        dropped_holes: slab.dropped,
+        pockets_left_out,
     })
 }
 

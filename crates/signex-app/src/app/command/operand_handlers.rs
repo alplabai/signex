@@ -718,9 +718,22 @@ pub(super) fn view_turn_degrees(args: &CommandArgs) -> f32 {
 }
 
 /// `view_rotate` from its operands: the message its menu row and Active Bar
-/// button send, so the board view turns the same way on every surface.
+/// button send, so the board view turns the same way on every surface. A
+/// named `document` turns the window that shows that board and answers its
+/// angle (#2550).
 fn view_rotate(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let turn = crate::app::ViewRotationMsg::TurnedBy(view_turn_degrees(args));
+    let degrees = view_turn_degrees(args);
+    if let Some(super::OperandValue::Document(target)) = args.operand("document") {
+        let entry = match app.resolve_document_target(target) {
+            Ok(entry) => entry,
+            Err(why) => return refused(why),
+        };
+        return match app.turn_board_view_of(&entry, degrees) {
+            Ok((answer, task)) => (CommandOutcome::Answered(answer), task),
+            Err(reason) => (CommandOutcome::Disabled { reason }, Task::none()),
+        };
+    }
+    let turn = crate::app::ViewRotationMsg::TurnedBy(degrees);
     let task = app.update(Message::Pcb(crate::app::PcbMsg::ViewRotation(turn)));
     (CommandOutcome::Ran, task)
 }

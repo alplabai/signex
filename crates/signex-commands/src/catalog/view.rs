@@ -107,8 +107,10 @@ pub(super) const VIEW: &[CommandMetadata] = &[
     },
     // #2316: turn the board view on screen. View state only (no undo step,
     // no dirty mark). No default keys: no free conventional chord exists.
-    // `view_rotate` takes `degrees` (90 when left out) from an agent or the
-    // CLI, so it is not GUI-only; it acts on the board canvas in view.
+    // GUI-only like its siblings (#2550, Caner 2026-11-27): a headless run has
+    // no view. It keeps `degrees` (90 when left out), and an attached agent
+    // names the board whose window turns (`document`, the agent channel's
+    // window-layout route).
     CommandMetadata {
         id: "view_rotate",
         category: "view",
@@ -116,7 +118,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_ROTATE),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::NONE,
+        flags: CommandFlags::GUI_ONLY,
         operands: super::operands::TURN,
         ..CommandMetadata::DEFAULT
     },

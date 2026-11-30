@@ -192,6 +192,10 @@ properties-color-reset = Reset to Default
 properties-unit-mm = mm
 # Unit toggle: thousandths of an inch.
 properties-unit-mils = mils
+# Unit toggle: inches.
+properties-unit-inch = inch
+# Unit toggle: micrometres.
+properties-unit-um = µm
 properties-visible-grid = Visible Grid
 properties-snap-grid = Snap Grid
 properties-snap-to-hotspots = Snap to Hotspots
@@ -237,6 +241,12 @@ properties-sheet-variable-remove = Remove
 properties-sheet-variable-shows = Shows { $value }
 # Why a variable's `=` expression does not evaluate. $error is the reason.
 properties-sheet-variable-error = Error: { $error }
+# Why a new sheet variable named after an expression constant is refused
+# (#2684); $name is the name, `pi`.
+properties-sheet-variable-name-reserved = `{ $name }` is a constant in expressions, so no expression would read this variable; choose another name
+# Said once when a sheet that already has such a variable opens (#2684);
+# $file is the sheet's file name.
+properties-sheet-variable-reserved-on-open = { $file }: the sheet variable `{ $name }` keeps its value, but expressions read the constant `{ $name }` instead; rename the variable to use its value
 # The read-only rows of Document Options, Parameters: special strings of the
 # sheet that nothing in the panel edits.
 properties-parameter-document-name = Document Name
@@ -498,6 +508,16 @@ properties-zones-h-short = H
 # Under the zone counts when a typed count was over the limit. $max is the
 # most zones a border has, $used the count stored instead.
 properties-zones-clamped = Out of range (0 to { $max }): { $used } is used.
+# A zone count typed without Enter is written with its sheet (save, close,
+# export); $text is what was typed, which is not a whole number. The reason
+# comes before the sheet's path: a Messages row is cut at 160 bytes, and a
+# long path would hide it.
+properties-zones-not-written = Properties: a typed zone count was not written, { $text } is not a whole number. The sheet keeps its zones: { $sheet }
+# A typed zone count written with its sheet (save, close, export) was over
+# the limit. $max is the most zones a border has, $used the count written.
+properties-zones-clamped-written = Properties: a typed zone count was out of range (0 to { $max }); { $used } was written on { $sheet }
+# A typed zone count could not be written because its sheet is no longer open.
+properties-zones-dropped = Properties: a typed zone count was dropped, its sheet is no longer open: { $sheet }
 # Short name of the paper width field.
 properties-paper-w-short = W
 # Short name of the paper height field.
@@ -553,6 +573,14 @@ properties-pre-placement-length-derived = Length is derived from Start and End
 # Card under Location of a tool with nothing else to set.
 properties-pre-placement-no-options = No other options
 properties-pre-placement-no-options-hint = Set the position above, or click on the sheet to place.
+# Messages lines when OK cannot place at the typed Location (#2640). The
+# form stays open with the typed fields.
+properties-pre-placement-field-not-length = Properties: a Location field is not a length; fix it or clear it to place
+properties-pre-placement-field-too-far = Properties: a Location field is too far out for the sheet to be saved; type a smaller coordinate to place
+properties-pre-placement-ends-meet = Properties: the wire's Start and End are the same point, so no wire was placed; change one of them to place
+properties-pre-placement-wire-not-placed = Properties: the typed wire was not placed; its Start and End are kept
+# Why a typed Position row was refused (#2640). $text is the text typed.
+properties-placed-coordinate-too-far = '{ $text }' is too far out for the sheet to be saved
 # The anchor the justification grid marks.
 properties-anchor-top-left = Top left
 properties-anchor-top = Top

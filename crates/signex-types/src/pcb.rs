@@ -692,6 +692,17 @@ impl PcbBoard {
     pub fn take_load_repairs(&mut self) -> Vec<crate::format::SheetLoadRepair> {
         std::mem::take(&mut self.unknown.load_repairs)
     }
+
+    /// The thickness the outputs build with, mm: `thickness` when it is
+    /// finite and above zero, else [`PCB_DEFAULT_THICKNESS_MM`]. The 3D
+    /// view, the STEP model and the fabrication files all read this one.
+    pub fn effective_thickness_mm(&self) -> f64 {
+        if self.thickness.is_finite() && self.thickness > 0.0 {
+            self.thickness
+        } else {
+            PCB_DEFAULT_THICKNESS_MM
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

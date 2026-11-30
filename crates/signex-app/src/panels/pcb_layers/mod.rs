@@ -119,6 +119,9 @@ pub struct PcbLayersPanel {
     pub layer_stack_reason: Option<signex_i18n::MessageId>,
     /// A board is open; without one the panel shows its empty state.
     pub board_open: bool,
+    /// The board was written by a newer version and opens read-only: its
+    /// colour chips open no card (#2684).
+    pub read_only: bool,
     /// The tab path of the board shown, so an open colour card can tell a
     /// switch of board from an edit of the same one.
     pub board: Option<PathBuf>,
@@ -149,6 +152,7 @@ impl Default for PcbLayersPanel {
             layer_stack_live: false,
             layer_stack_reason: None,
             board_open: false,
+            read_only: false,
             board: None,
             i18n: I18n::en_us(),
         }
@@ -191,6 +195,7 @@ impl PcbLayersPanel {
                 .collect(),
             layer_set: view.layer_set().map(|set| set.id.clone()),
             board_open: true,
+            read_only: board.unknown.newer_minor_source.is_some(),
             i18n,
             ..Self::default()
         }

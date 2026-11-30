@@ -614,7 +614,9 @@ fn use_label(site: &ParameterUse, i18n: &I18n) -> Localized {
                 | AttributeField::PourMinThickness
                 | AttributeField::ThermalGap
                 | AttributeField::ThermalSpokeWidth => ids::SKETCH_PARAMETERS_USE_POUR,
-                AttributeField::CutoutEdgeRadius => ids::SKETCH_PARAMETERS_USE_CUTOUT,
+                AttributeField::CutoutEdgeRadius | AttributeField::CutoutDepth => {
+                    ids::SKETCH_PARAMETERS_USE_CUTOUT
+                }
                 AttributeField::MountingHoleDrill => ids::SKETCH_PARAMETERS_USE_HOLE,
                 AttributeField::VScoreDepth | AttributeField::VScoreMinWeb => {
                     ids::SKETCH_PARAMETERS_USE_V_SCORE

@@ -448,6 +448,10 @@ them, so the rest is on the author.
   `crates/signex-app/src/app/command/bridge.rs`, a ratchet that only shrinks.
   Ids are public API: never renamed or removed without an alias. A command is
   not a `Message`.
+- **Widget ids** ([docs/WIDGET_IDS.md](docs/WIDGET_IDS.md)): a chrome widget
+  a test or an agent finds by name carries a stable id, `<surface>.<command
+  id>` for a command button, built by `widget_ids::command_widget_id` and
+  never written as an ad hoc string.
 - **Decided behaviour** ([docs/DECISIONS.md](docs/DECISIONS.md)): golden tests
   pin the menus, command catalog and built-in shortcuts; changing one needs a
   maintainer decision that names it.

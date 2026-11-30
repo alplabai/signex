@@ -142,6 +142,11 @@ impl Signex {
         state.active_custom_filter_tab = state.active_custom_filter_tab.min(last);
         state.editing_custom_filter =
             presets::edited_after_removal(state.editing_custom_filter, idx);
+        // A rename in SCH Filter follows its preset when Properties removes
+        // another one, and ends with its own (#2632).
+        state.filter_preset_rename = (state.filter_preset_rename.take()).and_then(|(at, text)| {
+            presets::edited_after_removal(Some(at), idx).map(|at| (at, text))
+        });
         self.sync_and_persist_custom_filter_presets()
     }
 

@@ -460,6 +460,28 @@ fn view_rotate_by_operands_is_the_view_row() {
     assert!(!board.expect("a board").can_undo());
 }
 
+/// #2550 (Caner, 2026-11-27): `view_rotate` is GUI-only like its siblings.
+/// A headless run has no view, so it is refused with their reason, its
+/// `degrees` given or not, and nothing turns. The operand form above stays
+/// the window's (the palette and the agent's window-layout route).
+#[test]
+fn view_rotate_headless_is_refused_like_its_siblings() {
+    let mut app = board_app();
+    for (name, operands) in [
+        ("view_rotate", &["degrees=-127"][..]),
+        ("view_rotate", &[][..]),
+        ("view_rotate_180", &[][..]),
+    ] {
+        let (outcome, _) = app.run_headless_command_in_test(&id(name), parse(name, operands));
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason }
+                if reason.render_en_us() == format!("`{name}` only works in a window")),
+            "{name}: {outcome:?}"
+        );
+    }
+    assert_eq!(app.interaction_state.pcb_canvas.view_rotation_deg(), 0.0);
+}
+
 /// Without a board in view the turn is refused, and says why.
 #[test]
 fn view_rotate_without_a_board_is_refused() {

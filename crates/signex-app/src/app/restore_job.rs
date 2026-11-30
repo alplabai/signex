@@ -140,7 +140,9 @@ pub(crate) fn read_back(
     match kind {
         RestoreKind::Schematic => {
             let text = std::fs::read_to_string(path).map_err(unreadable)?;
-            let parsed = signex_types::format::SnxSchematic::parse(&text).map_err(unparsable)?;
+            let mut parsed =
+                signex_types::format::SnxSchematic::parse(&text).map_err(unparsable)?;
+            crate::app::project_bodies::hydrate_from_disk(&mut parsed.sheet, path);
             Ok(RestoreJobDocument::Schematic(Box::new(parsed.sheet)))
         }
         RestoreKind::Pcb => {

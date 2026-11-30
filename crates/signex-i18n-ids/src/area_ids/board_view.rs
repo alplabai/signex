@@ -34,6 +34,7 @@ define_ids! {
     PCB_LAYERS_PAIR_BOTTOM = "pcb-layers-pair-bottom";
     PCB_LAYERS_PAIR = "pcb-layers-pair";
     PCB_LAYERS_COLOUR_TIP = "pcb-layers-colour-tip";
+    PCB_LAYERS_COLOUR_READ_ONLY = "pcb-layers-colour-read-only";
     PCB_LAYERS_PALETTE = "pcb-layers-palette";
     PCB_LAYERS_COLOUR = "pcb-layers-colour";
     PCB_LAYERS_HEX = "pcb-layers-hex";

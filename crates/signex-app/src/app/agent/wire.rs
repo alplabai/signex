@@ -5,8 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 
 use super::reply::{MessageLine, Status};
+use crate::keymap::permission::AgentPermissionMode;
 
 /// The longest request line, in bytes, newline excluded. A line over it is
 /// refused and the connection closed, as the bytes after it cannot be framed.
@@ -30,6 +32,10 @@ struct WireRequest {
     /// (#2495); the request is refused when it moved.
     #[serde(default)]
     if_revision: Option<u64>,
+    /// The permission mode the client runs under (#2274), e.g. a
+    /// `signex-cli --mode` run's. It can only make the app's mode stricter.
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 /// A request that is well formed; its token is not checked yet.
@@ -43,6 +49,8 @@ pub(super) struct Request {
     pub(super) client: Option<String>,
     pub(super) grants: Vec<String>,
     pub(super) if_revision: Option<u64>,
+    /// The client's own mode; the stricter of it and the person's applies.
+    pub(super) mode: Option<AgentPermissionMode>,
 }
 
 /// One input line: `{"token": "...", "id": "...", "args": {...}}`. Unknown
@@ -55,6 +63,14 @@ pub(super) fn parse_request(line: &str) -> Result<Request, String> {
         .iter()
         .map(|(name, value)| Ok((name.clone(), crate::headless::operand_text(name, value)?)))
         .collect::<Result<_, String>>()?;
+    let mode = match wire.mode.as_deref() {
+        None => None,
+        Some(name) => Some(AgentPermissionMode::from_name(name).ok_or_else(|| {
+            Translatable::new(ids::COMMAND_NEEDS_AGENT_BAD_MODE)
+                .arg("mode", name)
+                .render_en_us()
+        })?),
+    };
     Ok(Request {
         token: wire.token,
         id: wire.id,
@@ -62,6 +78,7 @@ pub(super) fn parse_request(line: &str) -> Result<Request, String> {
         client: wire.client,
         grants: wire.grants,
         if_revision: wire.if_revision,
+        mode,
     })
 }
 

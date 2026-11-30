@@ -4,16 +4,20 @@
 //! it was dispatched. A headless run takes the outcome by its ticket instead.
 //! A check (`check_erc`, `check_drc`) waits for its run the same way. See
 //! `command::edit_reads` and `docs/AGENT_EDITS.md`, "Edits that read the
-//! disk".
+//! disk". A request that waits for the person's approval (#2274,
+//! `permission.rs`) is answered on its ticket the same way.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 
 use super::reply::outcome_verdict;
 use super::{AgentReply, ChangeSnapshot};
 use crate::app::command::queries::CheckFinished;
-use crate::app::command::{CommandArgs, CommandOutcome, ReadsLoaded, RequestOutcome};
+use crate::app::command::{
+    AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, ReadsLoaded, RequestOutcome,
+    RequestSurface,
+};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -40,8 +44,9 @@ pub(crate) struct DeferredRequest {
 enum Waited {
     /// It ran, or was turned away at the gate.
     Ran(CommandOutcome),
-    /// Its `if_revision` no longer held: nothing ran.
-    Revision(RequestOutcome),
+    /// The request path answered it: its `if_revision` no longer held
+    /// (nothing ran), or a request the person allowed ran (#2274).
+    Request(RequestOutcome),
 }
 
 /// A command run with operands that waits on its own off-thread work (a file
@@ -189,6 +194,64 @@ impl Signex {
         task
     }
 
+    /// Answer the request parked on `ticket` for the person's approval
+    /// (#2274) with a refusal: denied, timed out or its connection closed.
+    pub(super) fn answer_parked(
+        &mut self,
+        ticket: u64,
+        id: &str,
+        reason: signex_i18n::Translatable,
+    ) {
+        let mark = crate::diagnostics::newest_entry_id();
+        let before = self.change_snapshot();
+        let outcome = Waited::Ran(CommandOutcome::Disabled { reason });
+        self.answer_waiting(ticket, id, mark, &before, outcome);
+    }
+
+    /// The person allowed the request parked on `ticket` (#2274): it meets
+    /// the gate again (connections on, the same token, its document open,
+    /// its `if_revision`), then runs as `origin` as it would have at once,
+    /// one undo step and journaled. An edit that now waits for its reads
+    /// moves its reply to that ticket. `project` is the named document's
+    /// project, whose journal a turned-away line goes to (`None`: every open
+    /// project's).
+    pub(super) fn run_after_approval(
+        &mut self,
+        ticket: u64,
+        request: CommandRequest,
+        project: Option<PathBuf>,
+        origin: super::Origin,
+    ) -> Task<Message> {
+        let mark = crate::diagnostics::newest_entry_id();
+        let before = self.change_snapshot();
+        let CommandRequest { command, args, .. } = request;
+        let id = command.as_str().to_string();
+        if let Some(reason) = self.agent_gate_closed(ticket, &command, &args) {
+            let (outcome, task) = self.turned_away_in(ticket, project, reason);
+            self.answer_waiting(ticket, &id, mark, &before, Waited::Ran(outcome));
+            return task;
+        }
+        let expected = self.agent.waiting.get(&ticket).and_then(|w| w.if_revision);
+        if let Some(expected) = expected
+            && let Some(refusal) = self.revision_refusal(&args, expected)
+        {
+            self.answer_waiting(ticket, &id, mark, &before, Waited::Request(refusal));
+            return Task::none();
+        }
+        let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
+        let (outcome, task) = self.with_origin(origin, |app| {
+            app.run_command_request(surface, CommandRequest::new(command, args))
+        });
+        if let RequestOutcome::Waiting { ticket: next } = outcome {
+            if let Some(waiting) = self.agent.waiting.remove(&ticket) {
+                self.agent.waiting.insert(next, waiting);
+            }
+            return task;
+        }
+        self.answer_waiting(ticket, &id, mark, &before, Waited::Request(outcome));
+        task
+    }
+
     /// The gate a waiting request meets again when its work lands: turned
     /// away when the gate closed meanwhile, refused when its `if_revision`
     /// no longer holds (as at request time: nothing runs and no journal line
@@ -213,7 +276,7 @@ impl Signex {
         if let Some(expected) = expected
             && let Some(refusal) = self.revision_refusal(args, expected)
         {
-            return (Waited::Revision(refusal), Task::none());
+            return (Waited::Request(refusal), Task::none());
         }
         let (outcome, task) = run(self);
         (Waited::Ran(outcome), task)
@@ -227,11 +290,21 @@ impl Signex {
         target: &Path,
         reason: String,
     ) -> (CommandOutcome, Task<Message>) {
-        let pid = self.agent.waiting.get(&ticket).and_then(|w| w.pid);
         let named = self
             .document_state
             .document_project(target)
             .map(|project| project.path.clone());
+        self.turned_away_in(ticket, named, reason)
+    }
+
+    /// [`Self::turned_away_waiting`] with the project already known.
+    fn turned_away_in(
+        &mut self,
+        ticket: u64,
+        named: Option<PathBuf>,
+        reason: String,
+    ) -> (CommandOutcome, Task<Message>) {
+        let pid = self.agent.waiting.get(&ticket).and_then(|w| w.pid);
         let refused = self.journal_turned_away(pid, Some(&reason), named);
         (CommandOutcome::disabled(reason), refused)
     }
@@ -250,7 +323,7 @@ impl Signex {
             Some(waiting) => {
                 let verdict = match outcome {
                     Waited::Ran(outcome) => outcome_verdict(id, outcome, None),
-                    Waited::Revision(refusal) => refusal.into_verdict(),
+                    Waited::Request(refusal) => refusal.into_verdict(),
                 };
                 self.send_agent_reply(
                     waiting.id.as_deref(),
@@ -262,7 +335,8 @@ impl Signex {
                 );
             }
             // A headless run's ticket. Only a socket request carries
-            // `if_revision`, so its outcome is never a revision refusal.
+            // `if_revision` or waits for the person, so its outcome is never
+            // one of the request path's.
             None => match outcome {
                 Waited::Ran(outcome) => {
                     self.document_state
@@ -270,8 +344,8 @@ impl Signex {
                         .finished
                         .insert(ticket, outcome);
                 }
-                Waited::Revision(_) => {
-                    tracing::warn!(ticket, "a revision refusal for a request nobody waits on");
+                Waited::Request(_) => {
+                    tracing::warn!(ticket, "a request outcome for a request nobody waits on");
                 }
             },
         }

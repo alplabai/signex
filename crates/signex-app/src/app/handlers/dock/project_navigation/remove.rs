@@ -96,7 +96,7 @@ impl Signex {
         if matches!(choice, RemoveChoice::DeleteFile)
             && let Some(library) = self
                 .library
-                .history_missing_library_under(&state.target_path)
+                .history_missing_library_touching(&state.target_path)
         {
             crate::diagnostics::log_warning(format!(
                 "[remove] refused: {library} is open read-only without its Git history"

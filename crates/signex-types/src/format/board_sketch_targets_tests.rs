@@ -84,6 +84,7 @@ fn a_slot_round_trips_and_writes_1_7() {
         e.board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         e.board_slot = Some(BoardSlotAttr::default());
     });
@@ -187,7 +188,8 @@ fn removing_the_last_target_lowers_the_token_again() {
 #[test]
 fn the_targets_token_is_read_and_current() {
     assert!(SNXPCB_VERSION.readable.contains(&"snxpcb/1.7"));
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_13);
+    assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_13));
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_POCKETS);
 }
 
 /// The rooms token (`snxpcb/1.6`) is this build's own: a board with rooms

@@ -101,4 +101,10 @@ impl DocumentState {
     pub(crate) fn agent_edit_running(&self) -> bool {
         self.agent_edits.target.is_some()
     }
+
+    /// A new ticket for an agent request that waits (#2274: an approval).
+    pub(crate) fn next_agent_ticket(&mut self) -> u64 {
+        self.agent_edits.tickets += 1;
+        self.agent_edits.tickets
+    }
 }
