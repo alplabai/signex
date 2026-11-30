@@ -86,8 +86,8 @@ pub(super) fn segment_label(readout: &VariantReadout, i18n: &I18n) -> Localized 
 }
 
 /// The Variant segment: the active variant's name and a chevron. A named
-/// variant is drawn in the soft accent, so the bar shows at a glance that
-/// the window is not on Base.
+/// variant sits on the neutral chip fill, so the bar shows at a glance that
+/// the window is not on Base (a status chip is never the copper wash, #3245).
 pub(super) fn segment<'a>(
     readout: &VariantReadout,
     tokens: &ThemeTokens,
@@ -96,7 +96,7 @@ pub(super) fn segment<'a>(
     let is_named = readout.active.is_some();
     let r = resolve(tokens);
     let ink = if is_named {
-        r.accent_soft_ink
+        r.chip_neutral_ink
     } else {
         ti(tokens.text)
     };
@@ -118,7 +118,7 @@ pub(super) fn segment<'a>(
         .boxed()
 }
 
-/// The segment's look: the soft accent fill for a named variant, none for
+/// The segment's look: the neutral chip fill for a named variant, none for
 /// Base; the hover fill on both.
 fn segment_style(
     tokens: &ThemeTokens,
@@ -126,7 +126,7 @@ fn segment_style(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (fill, ink) = if is_named {
-        (Some(Background::Color(r.accent_soft)), r.accent_soft_ink)
+        (Some(Background::Color(r.chip_neutral)), r.chip_neutral_ink)
     } else {
         (None, ti(tokens.text))
     };
