@@ -39,9 +39,47 @@ pub fn load_profile_set_at(path: &Path) -> Result<ShortcutProfileSet, ProfileLoa
     }
 
     let source = std::fs::read_to_string(path).map_err(ProfileLoadError::Io)?;
-    let config = TomlShortcutConfig::parse(&source)?;
-    config.apply_to(&mut set)?;
+    apply_source(&source, &mut set)?;
     Ok(set)
+}
+
+/// The user file's `source` laid over the built-ins in `set`.
+fn apply_source(source: &str, set: &mut ShortcutProfileSet) -> Result<(), ProfileLoadError> {
+    TomlShortcutConfig::parse(source)?.apply_to(set)
+}
+
+/// Whether the file at `path` still holds `base`, the set a writer started
+/// from: its bytes are what `base` exports to (this process wrote it), or it
+/// loads back as `base` (this process read it). A file that does not load
+/// any more does not hold it.
+fn file_holds(path: &Path, base: &ShortcutProfileSet) -> Result<bool, ProfileLoadError> {
+    let source = match std::fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(ShortcutProfileSet::built_ins()? == *base);
+        }
+        Err(error) => return Err(ProfileLoadError::Io(error)),
+    };
+    if source == export_custom_profiles(base)? {
+        return Ok(true);
+    }
+    let mut on_disk = ShortcutProfileSet::built_ins()?;
+    Ok(apply_source(&source, &mut on_disk).is_ok() && on_disk == *base)
+}
+
+/// [`save_profile_set_at`], but only over a file that still holds `base`
+/// (#3033): re-read just before the write, so an edit another writer made
+/// since `base` was read is refused with [`ProfileLoadError::ChangedOnDisk`]
+/// rather than lost. Blocking: call it from a task, or a headless command.
+pub fn save_profile_set_over_at(
+    path: &Path,
+    base: &ShortcutProfileSet,
+    set: &ShortcutProfileSet,
+) -> Result<(), ProfileLoadError> {
+    if !file_holds(path, base)? {
+        return Err(ProfileLoadError::ChangedOnDisk);
+    }
+    save_profile_set_at(path, set)
 }
 
 pub fn save_profile_set(set: &ShortcutProfileSet) -> Result<(), ProfileLoadError> {

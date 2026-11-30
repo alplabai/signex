@@ -59,7 +59,8 @@ pub use profile::{
     ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet, TomlShortcutProfile, config_path,
     config_path_for_dir, export_custom_profile, export_custom_profiles, import_custom_profile,
     load_profile_set, load_profile_set_at, read_backup_profiles_at, read_profile_file,
-    save_profile_set, save_profile_set_at, user_config_path, write_profile_file,
+    save_profile_set, save_profile_set_at, save_profile_set_over_at, user_config_path,
+    write_profile_file,
 };
 pub use signex_commands::{AppCommandId, Platform, capability, permission};
 
@@ -87,5 +88,7 @@ mod mod_migration_tests;
 mod mod_token_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod save_over_tests;
 #[cfg(test)]
 mod schematic_binding_tests;

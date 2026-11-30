@@ -1,0 +1,140 @@
+//! #3033: `save_profile_set_over_at` writes only over a file that still holds
+//! the set the writer read, so one writer never loses another's edit.
+
+use std::path::Path;
+
+use super::{
+    AppCommandId, KeymapEditorModel, ProfileLoadError, ShortcutBindingAction, ShortcutContext,
+    ShortcutProfileSet, ShortcutTrigger, export_custom_profiles, load_profile_set_at,
+    save_profile_set_at, save_profile_set_over_at,
+};
+
+/// A catalog command the standard profile gives no key.
+const UNBOUND: &str = "open_compiled_design";
+/// Another one.
+const ALSO_UNBOUND: &str = "open_net_classes";
+
+/// The built-ins and the custom profile `mine`, the standard one active.
+fn with_mine() -> ShortcutProfileSet {
+    let mut editor = KeymapEditorModel::built_ins().unwrap();
+    let active = editor.active_profile().id.clone();
+    editor.create_custom_from_active("mine", "Mine").unwrap();
+    editor.set_active_profile(active).unwrap();
+    editor.into_profiles()
+}
+
+/// `set` with `keys` added to `command` in `mine`.
+fn with_key(set: &ShortcutProfileSet, command: &str, keys: &str) -> ShortcutProfileSet {
+    let active = set.active_profile_id().to_string();
+    let mut editor = KeymapEditorModel::new(set.clone());
+    editor.set_active_profile("mine").unwrap();
+    editor
+        .assign_active_trigger(
+            AppCommandId::new(command).unwrap(),
+            ShortcutContext::Global,
+            ShortcutTrigger::parse(keys).unwrap(),
+        )
+        .unwrap();
+    editor.set_active_profile(active).unwrap();
+    editor.into_profiles()
+}
+
+fn keys_on_disk(path: &Path, command: &str) -> Vec<String> {
+    let set = load_profile_set_at(path).unwrap();
+    let mine = set.profiles().find(|p| p.id == "mine").expect("mine");
+    let command = AppCommandId::new(command).unwrap();
+    mine.bindings
+        .iter()
+        .filter(|binding| binding.action == ShortcutBindingAction::Command(command.clone()))
+        .flat_map(|binding| binding.triggers.iter().map(|t| t.config_text()))
+        .collect()
+}
+
+#[test]
+fn two_sets_read_from_one_file_never_lose_each_others_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keyboard_shortcuts.toml");
+    save_profile_set_at(&path, &with_mine()).unwrap();
+    let first_read = load_profile_set_at(&path).unwrap();
+    let second_read = load_profile_set_at(&path).unwrap();
+    let first = with_key(&first_read, UNBOUND, "Ctrl+Alt+Q");
+    let second = with_key(&second_read, ALSO_UNBOUND, "Ctrl+Alt+F11");
+
+    save_profile_set_over_at(&path, &first_read, &first).unwrap();
+    let refused = save_profile_set_over_at(&path, &second_read, &second);
+
+    assert!(
+        matches!(refused, Err(ProfileLoadError::ChangedOnDisk)),
+        "{refused:?}"
+    );
+    assert_eq!(keys_on_disk(&path, UNBOUND), ["Ctrl+Alt+Q"]);
+    assert!(!keys_on_disk(&path, ALSO_UNBOUND).contains(&"Ctrl+Alt+F11".to_string()));
+
+    // What a headless run does on the refusal: read again, edit again.
+    let read_again = load_profile_set_at(&path).unwrap();
+    let second = with_key(&read_again, ALSO_UNBOUND, "Ctrl+Alt+F11");
+    save_profile_set_over_at(&path, &read_again, &second).unwrap();
+
+    assert_eq!(keys_on_disk(&path, UNBOUND), ["Ctrl+Alt+Q"]);
+    assert!(keys_on_disk(&path, ALSO_UNBOUND).contains(&"Ctrl+Alt+F11".to_string()));
+}
+
+/// A file this process wrote holds the set's own bytes; one it read in
+/// another layout (a comment, a hand edit) loads back as the set. Both are
+/// written over.
+#[test]
+fn a_file_written_or_read_as_the_set_is_written_over() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keyboard_shortcuts.toml");
+    let base = with_mine();
+    save_profile_set_at(&path, &base).unwrap();
+    let next = with_key(&base, UNBOUND, "Ctrl+Alt+Q");
+    save_profile_set_over_at(&path, &base, &next).unwrap();
+    assert_eq!(keys_on_disk(&path, UNBOUND), ["Ctrl+Alt+Q"]);
+
+    let hand_edited = format!("# kept by hand\n{}", export_custom_profiles(&next).unwrap());
+    std::fs::write(&path, hand_edited).unwrap();
+    let read = load_profile_set_at(&path).unwrap();
+    let after = with_key(&read, ALSO_UNBOUND, "Ctrl+Alt+F11");
+    save_profile_set_over_at(&path, &read, &after).unwrap();
+    assert!(keys_on_disk(&path, ALSO_UNBOUND).contains(&"Ctrl+Alt+F11".to_string()));
+}
+
+/// No file holds the built-ins alone: a set with a custom profile is not
+/// written where its file went missing.
+#[test]
+fn a_missing_file_holds_only_the_built_ins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keyboard_shortcuts.toml");
+    let built_ins = ShortcutProfileSet::built_ins().unwrap();
+
+    let refused = save_profile_set_over_at(&path, &with_mine(), &with_mine());
+    assert!(
+        matches!(refused, Err(ProfileLoadError::ChangedOnDisk)),
+        "{refused:?}"
+    );
+    assert!(!path.exists());
+
+    save_profile_set_over_at(&path, &built_ins, &with_mine()).unwrap();
+    assert!(path.exists());
+}
+
+#[test]
+fn a_file_that_no_longer_loads_is_left_as_it_is() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keyboard_shortcuts.toml");
+    let base = with_mine();
+    save_profile_set_at(&path, &base).unwrap();
+    std::fs::write(&path, "this is [not a shortcuts file").unwrap();
+
+    let refused = save_profile_set_over_at(&path, &base, &with_key(&base, UNBOUND, "F9"));
+
+    assert!(
+        matches!(refused, Err(ProfileLoadError::ChangedOnDisk)),
+        "{refused:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "this is [not a shortcuts file"
+    );
+}
