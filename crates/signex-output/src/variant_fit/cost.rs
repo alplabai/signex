@@ -36,19 +36,20 @@ pub enum VariantCost {
 impl VariantCost {
     /// What one board costs more than one board of `base`, rounded to
     /// cents (below zero when it costs less); `None` unless both are priced
-    /// in one currency.
+    /// in full in one currency: a part left out for want of a price would
+    /// make the difference wrong.
     pub fn more_than(&self, base: &VariantCost) -> Option<f64> {
         match (self, base) {
             (
                 Self::Priced {
                     per_board,
                     currency,
-                    ..
+                    unpriced: 0,
                 },
                 Self::Priced {
                     per_board: base_per_board,
                     currency: base_currency,
-                    ..
+                    unpriced: 0,
                 },
             ) if currency.trim().eq_ignore_ascii_case(base_currency.trim()) => {
                 Some(round_cents(per_board - base_per_board))

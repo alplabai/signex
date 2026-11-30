@@ -349,3 +349,17 @@ fn the_difference_from_base_needs_one_currency_on_both_sides() {
     assert_eq!(lite.more_than(&VariantCost::Mixed { unpriced: 0 }), None);
     assert_eq!(VariantCost::Unpriced { unpriced: 1 }.more_than(&lite), None);
 }
+
+/// A side with a part left out for want of a price has no difference from
+/// Base: the sum it would be told against is not the whole board.
+#[test]
+fn a_side_with_an_unpriced_part_has_no_difference_from_base() {
+    let priced = |per_board: f64, unpriced: usize| VariantCost::Priced {
+        per_board,
+        currency: "EUR".into(),
+        unpriced,
+    };
+    assert_eq!(priced(1.20, 1).more_than(&priced(2.30, 0)), None);
+    assert_eq!(priced(1.20, 0).more_than(&priced(2.30, 2)), None);
+    assert!(priced(1.20, 0).more_than(&priced(2.30, 0)).is_some());
+}
