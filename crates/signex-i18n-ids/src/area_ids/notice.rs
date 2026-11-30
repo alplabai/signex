@@ -103,6 +103,7 @@ define_ids! {
     NOTICE_VCS_PAUSED = "notice-vcs-paused";
     NOTICE_NEW_PROJECT_FAILED = "notice-new-project-failed";
     NOTICE_RECENT_GONE = "notice-recent-gone";
+    NOTICE_SAVE_AS_SPELLING_MERGED = "notice-save-as-spelling-merged";
     NOTICE_RUN_REFUSED = "notice-run-refused";
     NOTICE_RUN_WOULD_SKIP = "notice-run-would-skip";
     NOTICE_RUN_SKIPPED_READ_ONLY = "notice-run-skipped-read-only";
