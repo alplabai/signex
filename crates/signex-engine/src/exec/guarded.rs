@@ -397,16 +397,15 @@ impl Engine {
                         | DocumentPatch::WIRES
                         | DocumentPatch::JUNCTIONS;
                 }
-                // Every contact plain, and a pin the guard would hold joins
+                // A pin the guard would hold, left plain in this round, joins
                 // another net through a wire end there, with no dot to leave
-                // out: the move is refused (Caner, 2026-11-27, #3198).
-                let all_plain = (contacts.tips.iter().map(crate::PinTip::old_key))
-                    .chain(contacts.wires.iter().map(crate::WirePoint::old_key))
-                    .all(|k| policy.plain.contains(&k));
+                // out: the move is refused, in any round, mixed ones included
+                // (Caner, 2026-11-27 and 2026-11-29, #3198).
+                let plain_held: Vec<usize> = (holdable.iter().copied())
+                    .filter(|&i| policy.plain.contains(&contacts.tips[i].old_key()))
+                    .collect();
                 let preview = self.preset_sheet.is_some();
-                if all_plain
-                    && let Some(i) = self.joined_through_wire_end(&holdable, &left_out, &tips_now)
-                {
+                if let Some(i) = self.joined_through_wire_end(&plain_held, &left_out, &tips_now) {
                     self.refuse_move(before, &contacts.tips[i], !preview);
                     return DocumentPatch::NONE;
                 }
@@ -607,17 +606,18 @@ impl Engine {
             .push(crate::EngineNotice::HeldPinsNotJoined { pins: names });
     }
 
-    /// The first of `holdable` (indices into the tips) whose new tip lies on
-    /// a wire end of the sheet in hand, joining it to that wire, where no
-    /// plain dot was left out (#3198).
+    /// The first of `plain_held` (indices into the tips: pins the guard would
+    /// hold, left plain) whose new tip lies on a wire end of the sheet in
+    /// hand, joining it to that wire, where no plain dot was left out
+    /// (#3198). A plain pin's own wire stays behind, so the end is another's.
     fn joined_through_wire_end(
         &self,
-        holdable: &[usize],
+        plain_held: &[usize],
         left_out: &HashSet<signex_net::uf::Key>,
         tips_now: &[Option<Point>],
     ) -> Option<usize> {
         use signex_net::pt_key;
-        holdable.iter().copied().find(|&i| {
+        plain_held.iter().copied().find(|&i| {
             tips_now[i].is_some_and(|p| {
                 let k = pt_key(&p);
                 !left_out.contains(&k)

@@ -12,7 +12,7 @@ use signex_types::format::SnxSchematic;
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem};
 
 use crate::rubber_band_tests::{
-    add_dot, add_resistor, add_wire, has, net_shape, segments, symbol_item,
+    add_dot, add_label, add_resistor, add_wire, has, net_shape, segments, symbol_item,
 };
 use crate::test_support::test_sheet;
 use crate::{Command, Engine, MovePreview};
@@ -341,4 +341,53 @@ fn moving_j1_onto_the_gnd_wire_end_is_refused() {
     assert!(plain.execute(move_j1(false)).expect("move").changed);
     let pin_1 = net_of_pin(plain.document(), j1, "1");
     assert_eq!(pin_1.as_deref(), Some("GND"));
+}
+
+/// #3198 in a mixed round (#3301; scope widened, Caner, 2026-11-29). R1 at
+/// (50, 50): pin 1 at (45, 50) on net A, its wire going left; pin 2 at
+/// (55, 50) on net B, its wire going right; a GND wire ends at (45, 65),
+/// where pin 1 lands after dy 15. Pin 1 starts plain and pin 2 follows: the
+/// move is refused, pin 1 stays off GND and a notice names the pin and GND.
+#[test]
+fn a_pin_left_plain_in_a_mixed_round_never_joins_gnd_through_a_wire_end() {
+    let mut sheet = test_sheet();
+    let r1 = add_resistor(&mut sheet, "R1", Point::new(50.0, 50.0));
+    add_wire(&mut sheet, (30.0, 50.0), (45.0, 50.0));
+    add_label(&mut sheet, "A", (30.0, 50.0));
+    add_wire(&mut sheet, (55.0, 50.0), (70.0, 50.0));
+    add_label(&mut sheet, "B", (70.0, 50.0));
+    add_wire(&mut sheet, (45.0, 65.0), (45.0, 80.0));
+    add_label(&mut sheet, "GND", (45.0, 80.0));
+    assert_eq!(net_of_pin(&sheet, r1, "1").as_deref(), Some("A"));
+    assert_eq!(net_of_pin(&sheet, r1, "2").as_deref(), Some("B"));
+    let pin_1_old = pt_key(&Point::new(45.0, 50.0));
+    let mut engine = Engine::new(sheet.clone()).expect("engine");
+    {
+        let _plain = crate::exec::guarded::plain_from_start([pin_1_old]);
+        engine
+            .execute(Command::MoveSelection {
+                items: vec![symbol_item(r1)],
+                dx: 0.0,
+                dy: 15.0,
+                keep_wires: true,
+                wiring: DragWiringMode::Auto,
+            })
+            .expect("move");
+    }
+    let _ = crate::exec::guarded::take_record();
+    let notices = engine.take_notices();
+    let after = engine.document();
+    let seen = format!(
+        "notices {notices:?}\nAFTER {}",
+        crate::rubber_band_tests::describe(after)
+    );
+    let pin_1 = net_of_pin(after, r1, "1");
+    assert_ne!(pin_1.as_deref(), Some("GND"), "pin 1 joined GND\n{seen}");
+    let refused = crate::EngineNotice::MoveRefused {
+        pin: "R1 pin 1".to_string(),
+        net: Some("GND".to_string()),
+    };
+    assert!(notices.contains(&refused), "{seen}");
+    assert_eq!(net_shape(after), net_shape(&sheet), "{seen}");
+    assert!(!engine.can_undo(), "an undo step\n{seen}");
 }

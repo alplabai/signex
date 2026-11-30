@@ -773,6 +773,8 @@ impl<'a> Guard<'a> {
     /// warned pin of [`Self::bare_when_plain`] must be alone on its net, with
     /// nothing else on it, moved or not (#2680); one of
     /// [`Self::may_be_bare`] may be alone instead of on its plain net (#3198).
+    /// One left plain that joins another net through a wire end passes here;
+    /// the commit refuses that move in any round (`exec::guarded`, #3198).
     pub(super) fn restate_warned(
         &self,
         candidate: &SchematicSheet,
