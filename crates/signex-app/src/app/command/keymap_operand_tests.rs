@@ -523,3 +523,46 @@ fn a_window_does_not_write_over_a_cli_edit_made_after_it_read_the_file() {
     assert!(!keys_of(&saved(), "mine", "find").contains(&"Ctrl+Alt+F12".to_string()));
     assert_eq!(window.ui_state.keymap_profiles, live, "nothing changed");
 }
+
+/// #3033: `update` does not wait on the file's lock. While another program
+/// holds it, a command run in a window is refused at once, nothing written.
+#[test]
+fn a_window_is_refused_at_once_while_another_program_holds_the_lock() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_saved_custom_profile();
+    let path = crate::keymap::config_path().unwrap();
+    let mut sidecar = path.file_name().unwrap().to_os_string();
+    sidecar.push(".lock");
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(path.with_file_name(sidecar))
+        .unwrap();
+    held.lock().unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let live = app.ui_state.keymap_profiles.clone();
+
+    let started = std::time::Instant::now();
+    let reason = refusal(run_in_window(
+        &mut app,
+        "keymap_assign",
+        &[
+            &format!("command={UNBOUND}"),
+            "keys=Ctrl+Alt+Q",
+            "profile=mine",
+        ],
+    ));
+
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "refused without waiting"
+    );
+    assert!(
+        reason.contains("another program is saving the keyboard shortcuts"),
+        "{reason}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before, "nothing written");
+    assert_eq!(app.ui_state.keymap_profiles, live);
+    drop(held);
+}

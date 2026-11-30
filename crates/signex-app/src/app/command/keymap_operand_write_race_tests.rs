@@ -5,7 +5,7 @@
 //! the rename.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Barrier};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use super::CommandOutcome;
@@ -99,6 +99,33 @@ fn a_headless_run_reads_again_when_the_file_changed_before_its_write() {
     assert!(keys_on_disk(&path, ALSO_UNBOUND).contains(&"Ctrl+Alt+F11".to_string()));
 }
 
+/// Threads meet here before going on; one that never arrives fails the test
+/// after a timeout instead of hanging it.
+#[derive(Default)]
+struct Rendezvous {
+    arrived: Mutex<usize>,
+    all_here: Condvar,
+}
+
+impl Rendezvous {
+    fn meet(&self, count: usize) {
+        let mut arrived = self.arrived.lock().unwrap();
+        *arrived += 1;
+        self.all_here.notify_all();
+        let (arrived, waited) = self
+            .all_here
+            .wait_timeout_while(arrived, Duration::from_secs(30), |arrived| {
+                *arrived < count
+            })
+            .unwrap();
+        assert!(
+            !waited.timed_out(),
+            "only {} of {count} runs reached their write",
+            *arrived
+        );
+    }
+}
+
 /// Two runs read the same file and write at once. Each pauses inside its
 /// checked write, after the check: without the lock the other run's check
 /// passes in that pause too, and the later rename drops the earlier key.
@@ -107,7 +134,7 @@ fn a_headless_run_reads_again_when_the_file_changed_before_its_write() {
 fn two_headless_runs_writing_at_once_both_keep_their_key() {
     let tmp = tempfile::tempdir().unwrap();
     let path = seeded_file(tmp.path());
-    let both_read = Arc::new(Barrier::new(2));
+    let both_read = Arc::new(Rendezvous::default());
     let runs: Vec<_> = [(UNBOUND, "Ctrl+Alt+Q"), (ALSO_UNBOUND, "Ctrl+Alt+F11")]
         .into_iter()
         .map(|(command, keys)| {
@@ -115,9 +142,7 @@ fn two_headless_runs_writing_at_once_both_keep_their_key() {
             std::thread::Builder::new()
                 .stack_size(32 * 1024 * 1024)
                 .spawn(move || {
-                    set(&BEFORE_WRITE, move || {
-                        both_read.wait();
-                    });
+                    set(&BEFORE_WRITE, move || both_read.meet(2));
                     set(&AFTER_CHECK, || {
                         std::thread::sleep(Duration::from_millis(300))
                     });

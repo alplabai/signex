@@ -67,32 +67,73 @@ fn file_holds(path: &Path, base: &ShortcutProfileSet) -> Result<bool, ProfileLoa
     Ok(apply_source(&source, &mut on_disk).is_ok() && on_disk == *base)
 }
 
-/// [`save_profile_set_at`], but only over a file that still holds `base`
-/// (#3033): re-read just before the write, so an edit another writer made
-/// since `base` was read is refused with [`ProfileLoadError::ChangedOnDisk`]
-/// rather than lost. The read, the check, the write and the rename all run
-/// under [`lock_profile_file`], so no other checked write lands in between.
-/// Blocking: call it from a task, or a headless command.
+/// How a writer takes the shortcuts file's lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockWait {
+    /// Wait while another writer holds it: a task or a headless run.
+    Blocking,
+    /// Refuse with [`ProfileLoadError::WriteBusy`] when it is held: a write
+    /// left on the UI thread, which must not wait on another program.
+    TryOnce,
+}
+
+/// [`save_profile_set_over_at_with`], waiting for the lock. Blocking: call
+/// it from a task, or a headless command.
 pub fn save_profile_set_over_at(
     path: &Path,
     base: &ShortcutProfileSet,
     set: &ShortcutProfileSet,
 ) -> Result<(), ProfileLoadError> {
-    let _lock = lock_profile_file(path)?;
-    if !file_holds(path, base)? {
-        return Err(ProfileLoadError::ChangedOnDisk);
-    }
-    #[cfg(test)]
-    crate::keymap::write_hooks::run(&crate::keymap::write_hooks::AFTER_CHECK);
-    save_profile_set_at(path, set)
+    save_profile_set_over_at_with(path, base, set, LockWait::Blocking)
+}
+
+/// [`save_profile_set_at`], but only over a file that still holds `base`
+/// (#3033): re-read just before the write, so an edit another writer made
+/// since `base` was read is refused with [`ProfileLoadError::ChangedOnDisk`]
+/// rather than lost. The read, the check, the write and the rename all run
+/// under [`with_profile_file_locked`], so no other locked write lands in
+/// between.
+pub fn save_profile_set_over_at_with(
+    path: &Path,
+    base: &ShortcutProfileSet,
+    set: &ShortcutProfileSet,
+    wait: LockWait,
+) -> Result<(), ProfileLoadError> {
+    with_profile_file_locked(path, wait, || {
+        if !file_holds(path, base)? {
+            return Err(ProfileLoadError::ChangedOnDisk);
+        }
+        #[cfg(test)]
+        crate::keymap::write_hooks::run(&crate::keymap::write_hooks::AFTER_CHECK);
+        save_profile_set_at(path, set)
+    })?
+}
+
+/// Run `body`, which writes the shortcuts file at `path`, under the file's
+/// lock: every writer of the file goes through here (the checked write, the
+/// copy-aside write of a file that failed to load, the Command-key move and
+/// the restore from backup), so none lands inside another's read and rename.
+/// `body` must not take the lock again: it is held through another handle.
+/// `Err` is the lock's own failure; nothing was written then.
+pub fn with_profile_file_locked<T>(
+    path: &Path,
+    wait: LockWait,
+    body: impl FnOnce() -> T,
+) -> Result<T, ProfileLoadError> {
+    let _lock = lock_profile_file(path, wait)?;
+    Ok(body())
 }
 
 /// An exclusive lock on the sidecar `<file>.lock` beside the shortcuts file,
 /// held until the returned handle drops; the OS releases it then, even after
-/// a crash, so the empty sidecar left behind blocks no later writer. Waits
-/// while another writer holds it. A failure is an error for the caller to
-/// report, never a panic.
-fn lock_profile_file(path: &Path) -> Result<std::fs::File, ProfileLoadError> {
+/// a crash, so the empty sidecar left behind blocks no later writer. A
+/// failure is an error for the caller to report, never a panic. On a file
+/// system without file locks the write goes ahead unlocked (`None`), with a
+/// warning, so saving keeps working there.
+fn lock_profile_file(
+    path: &Path,
+    wait: LockWait,
+) -> Result<Option<std::fs::File>, ProfileLoadError> {
     let mut name = path
         .file_name()
         .ok_or_else(|| {
@@ -113,8 +154,36 @@ fn lock_profile_file(path: &Path) -> Result<std::fs::File, ProfileLoadError> {
         .truncate(false)
         .open(&sidecar)
         .map_err(ProfileLoadError::Io)?;
-    file.lock().map_err(ProfileLoadError::Io)?;
-    Ok(file)
+    #[cfg(test)]
+    if crate::keymap::write_hooks::lock_unsupported() {
+        return unlocked_fallback(&sidecar);
+    }
+    let locked = match wait {
+        LockWait::Blocking => file.lock(),
+        LockWait::TryOnce => match file.try_lock() {
+            Ok(()) => Ok(()),
+            Err(std::fs::TryLockError::WouldBlock) => return Err(ProfileLoadError::WriteBusy),
+            Err(std::fs::TryLockError::Error(error)) => Err(error),
+        },
+    };
+    match locked {
+        Ok(()) => Ok(Some(file)),
+        Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
+            unlocked_fallback(&sidecar)
+        }
+        Err(error) => Err(ProfileLoadError::Io(error)),
+    }
+}
+
+/// No file locks on this file system: the write goes ahead with the content
+/// check alone, and says so in the log.
+fn unlocked_fallback(sidecar: &Path) -> Result<Option<std::fs::File>, ProfileLoadError> {
+    tracing::warn!(
+        target: "signex::keymap",
+        "file locks are not supported for {}; writing the shortcuts unlocked",
+        sidecar.display()
+    );
+    Ok(None)
 }
 
 pub fn save_profile_set(set: &ShortcutProfileSet) -> Result<(), ProfileLoadError> {
@@ -128,7 +197,8 @@ pub fn save_profile_set(set: &ShortcutProfileSet) -> Result<(), ProfileLoadError
 /// sibling, fsyncs it and renames over the destination, so a crash mid-save
 /// leaves the user's previously saved keymap profiles intact rather than a
 /// truncated file. It also creates the parent directory, so no separate
-/// `create_dir_all` here.
+/// `create_dir_all` here. Never takes the lock: the locked writers call it
+/// while they hold it through another handle.
 pub fn save_profile_set_at(path: &Path, set: &ShortcutProfileSet) -> Result<(), ProfileLoadError> {
     let source = export_custom_profiles(set)?;
     signex_types::atomic_io::atomic_write(path, source.as_bytes()).map_err(ProfileLoadError::Io)

@@ -57,12 +57,13 @@ pub use mod_migration::{
 };
 pub use physical::shortcut_char;
 pub use profile::{
-    BindingConflict, BuiltInProfile, CompiledKeymap, KeyLookup, ProfileLoadError, RestoredProfiles,
-    ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet, TomlShortcutProfile, config_path,
-    config_path_for_dir, export_custom_profile, export_custom_profiles, import_custom_profile,
-    load_profile_set, load_profile_set_at, read_backup_profiles_at, read_profile_file,
-    save_profile_set, save_profile_set_at, save_profile_set_over_at, user_config_path,
-    write_profile_file,
+    BindingConflict, BuiltInProfile, CompiledKeymap, KeyLookup, LockWait, ProfileLoadError,
+    RestoredProfiles, ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet,
+    TomlShortcutProfile, config_path, config_path_for_dir, export_custom_profile,
+    export_custom_profiles, import_custom_profile, load_profile_set, load_profile_set_at,
+    read_backup_profiles_at, read_profile_file, save_profile_set, save_profile_set_at,
+    save_profile_set_over_at, save_profile_set_over_at_with, user_config_path,
+    with_profile_file_locked, write_profile_file,
 };
 pub use signex_commands::{AppCommandId, Platform, capability, permission};
 

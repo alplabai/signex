@@ -138,3 +138,35 @@ fn a_file_that_no_longer_loads_is_left_as_it_is() {
         "this is [not a shortcuts file"
     );
 }
+
+/// On a file system without file locks (`ErrorKind::Unsupported`) the write
+/// goes ahead with the content check alone, so saving keeps working there.
+/// The lock is held elsewhere here: the write could only finish unlocked.
+#[test]
+fn without_file_locks_the_checked_write_goes_ahead_unlocked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keyboard_shortcuts.toml");
+    let base = with_mine();
+    save_profile_set_at(&path, &base).unwrap();
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(tmp.path().join("keyboard_shortcuts.toml.lock"))
+        .unwrap();
+    held.lock().unwrap();
+    super::write_hooks::set_lock_unsupported(true);
+
+    let written = save_profile_set_over_at(&path, &base, &with_key(&base, UNBOUND, "Ctrl+Alt+Q"));
+    // The content check still runs without the lock.
+    let refused = save_profile_set_over_at(&path, &base, &base);
+    super::write_hooks::set_lock_unsupported(false);
+
+    written.unwrap();
+    assert_eq!(keys_on_disk(&path, UNBOUND), ["Ctrl+Alt+Q"]);
+    assert!(
+        matches!(refused, Err(ProfileLoadError::ChangedOnDisk)),
+        "{refused:?}"
+    );
+    drop(held);
+}

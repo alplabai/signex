@@ -340,10 +340,15 @@ each command. The file is read again just before the write, and the write
 goes ahead only while it still holds what the command read; when another
 run changed it in between, the command reads it again and makes its edit
 again (up to three tries), so two runs at once both keep their key (#3033).
-Every checked write holds an exclusive lock on `keyboard_shortcuts.toml.lock`
-beside the file from the read to the rename, so no other checked write lands
-in between; the OS releases it when the writer ends, and the empty sidecar
-left behind blocks nothing.
+Every write of the file (these commands, a Preferences save, the move to the
+Command key and Restore from backup) holds an exclusive lock on
+`keyboard_shortcuts.toml.lock` beside the file from the read to the rename,
+so no other write lands in between; the OS releases it when the writer ends,
+and the empty sidecar left behind blocks nothing. A headless run waits for
+the lock. A command run in a window, and Restore from backup, do not wait:
+while another program holds the lock they are refused with "another program
+is saving the keyboard shortcuts; try again". On a file system without file
+locks the write goes ahead with the content check alone.
 A Signex window that is already open does not see the change: it keeps the
 keymap it read at start until it is restarted. It does not write over the
 change either. Preferences writes the file only when the Keyboard shortcuts

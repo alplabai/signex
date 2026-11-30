@@ -17,8 +17,8 @@ use signex_i18n_ids::Translatable;
 use super::{CommandArgs, CommandOutcome, queries::text_operand};
 use crate::app::{Message, Signex};
 use crate::keymap::{
-    AppCommandId, BindingConflict, KeymapEditorModel, ProfileLoadError, ShortcutContext,
-    ShortcutProfileSet, ShortcutTrigger, metadata_for,
+    AppCommandId, BindingConflict, KeymapEditorModel, LockWait, ProfileLoadError,
+    ShortcutContext, ShortcutProfileSet, ShortcutTrigger, metadata_for,
 };
 
 type Ran = (CommandOutcome, Task<Message>);
@@ -141,10 +141,10 @@ fn edit_profile<T>(
     profile: &str,
     edit: impl Fn(&mut KeymapEditorModel) -> Result<Edit<T>, Translatable>,
 ) -> Result<Edited<T>, Translatable> {
-    let attempts = if app.ui_state.keymap_command_file.is_some() {
-        HEADLESS_WRITE_ATTEMPTS
+    let (attempts, wait) = if app.ui_state.keymap_command_file.is_some() {
+        (HEADLESS_WRITE_ATTEMPTS, LockWait::Blocking)
     } else {
-        1
+        (1, LockWait::TryOnce)
     };
     let mut attempt = 1;
     loop {
@@ -161,7 +161,7 @@ fn edit_profile<T>(
         };
         #[cfg(test)]
         crate::keymap::write_hooks::run(&crate::keymap::write_hooks::BEFORE_WRITE);
-        match write(opened) {
+        match write(opened, wait) {
             Ok((set, path)) => {
                 commit(app, set);
                 return Ok(Edited {
@@ -232,8 +232,13 @@ fn open_profile(app: &Signex, profile: &str) -> Result<Opened, Translatable> {
 /// was read as ([`crate::keymap::save_profile_set_over_at`], the check the
 /// Preferences save makes too). Synchronous, unlike that save (#2969): a
 /// command answers at once whether the file was written, and a headless
-/// run has no later message to carry the answer.
-fn write(opened: Opened) -> Result<(ShortcutProfileSet, PathBuf), ProfileLoadError> {
+/// run has no later message to carry the answer. A window does not wait on
+/// the lock (`update` must not block): it is refused while another program
+/// holds it.
+fn write(
+    opened: Opened,
+    wait: LockWait,
+) -> Result<(ShortcutProfileSet, PathBuf), ProfileLoadError> {
     let Opened {
         mut editor,
         active,
@@ -242,7 +247,7 @@ fn write(opened: Opened) -> Result<(ShortcutProfileSet, PathBuf), ProfileLoadErr
     } = opened;
     editor.set_active_profile(active)?;
     let set = editor.into_profiles();
-    crate::keymap::save_profile_set_over_at(&path, &base, &set)?;
+    crate::keymap::save_profile_set_over_at_with(&path, &base, &set, wait)?;
     Ok((set, path))
 }
 

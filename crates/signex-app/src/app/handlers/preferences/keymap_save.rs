@@ -44,16 +44,23 @@ pub(super) fn write_keymap_draft(job: KeymapDraftJob) -> KeymapDraftWritten {
         error => KeymapDraftNotWritten::WriteFailed(error.to_string()),
     };
     let (backup, outcome) = if job.back_up_first {
-        match crate::keymap::back_up_profile_file_at(&job.path) {
-            Ok(backup) => (
-                backup,
-                crate::keymap::save_profile_set_at(&job.path, &job.set).map_err(not_written),
-            ),
-            Err(error) => (
-                None,
-                Err(KeymapDraftNotWritten::BackupFailed(error.to_string())),
-            ),
-        }
+        // The copy aside and the write under the file's lock, so no other
+        // writer lands between them (#3033).
+        let locked = crate::keymap::with_profile_file_locked(
+            &job.path,
+            crate::keymap::LockWait::Blocking,
+            || match crate::keymap::back_up_profile_file_at(&job.path) {
+                Ok(backup) => (
+                    backup,
+                    crate::keymap::save_profile_set_at(&job.path, &job.set).map_err(not_written),
+                ),
+                Err(error) => (
+                    None,
+                    Err(KeymapDraftNotWritten::BackupFailed(error.to_string())),
+                ),
+            },
+        );
+        locked.unwrap_or_else(|error| (None, Err(not_written(error))))
     } else {
         (
             None,
@@ -231,6 +238,8 @@ impl Signex {
                 );
                 (sids::PREF_KEYMAP_STATUS_BACKUP_FAILED, error)
             }
+            // Export… keeps the edits through a restart until Reload from
+            // disk exists (#3325).
             KeymapDraftNotWritten::ChangedOnDisk => {
                 tracing::error!(
                     target: "signex::keymap",

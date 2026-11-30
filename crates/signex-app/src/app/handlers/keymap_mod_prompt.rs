@@ -52,16 +52,28 @@ pub(in crate::app) fn keymap_mod_prompt_boot(
 }
 
 /// Back the file up, then write the moved set; the result comes back only
-/// once both succeeded. A failed backup refuses the write.
+/// once both succeeded. A failed backup refuses the write. Both run under
+/// the file's lock, so no other writer lands between them (#3033).
 fn write_migration(
     source: ShortcutProfileSet,
     moved: ModMigration,
 ) -> Result<KeymapModMigration, String> {
-    let backup = crate::keymap::back_up_profile_file().map_err(|error| {
+    let not_backed_up = |error: crate::keymap::ProfileLoadError| {
         format!("the file could not be backed up first, so it was left as is ({error})")
-    })?;
-    crate::keymap::save_profile_set(&moved.set)
-        .map_err(|error| format!("the file could not be written ({error})"))?;
+    };
+    let path = crate::keymap::config_path()
+        .ok_or_else(|| not_backed_up(crate::keymap::ProfileLoadError::NoConfigDir))?;
+    let backup = crate::keymap::with_profile_file_locked(
+        &path,
+        crate::keymap::LockWait::Blocking,
+        || -> Result<Option<std::path::PathBuf>, String> {
+            let backup = crate::keymap::back_up_profile_file_at(&path).map_err(not_backed_up)?;
+            crate::keymap::save_profile_set_at(&path, &moved.set)
+                .map_err(|error| format!("the file could not be written ({error})"))?;
+            Ok(backup)
+        },
+    )
+    .map_err(|error| format!("the file could not be locked, so it was left as is ({error})"))??;
     Ok(KeymapModMigration {
         source,
         set: moved.set,
