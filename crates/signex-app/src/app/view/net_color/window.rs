@@ -40,7 +40,7 @@ impl Signex {
                 background: Some(paper.into()),
                 ..container::Style::default()
             })
-            .into()
+            .boxed()
     }
 
     /// The palette card's size in layout units: the size its window opens
