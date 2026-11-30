@@ -159,6 +159,8 @@ fn edit_profile<T>(
             }
             Edit::Changed(value) => value,
         };
+        #[cfg(test)]
+        crate::keymap::write_hooks::run(&crate::keymap::write_hooks::BEFORE_WRITE);
         match write(opened) {
             Ok((set, path)) => {
                 commit(app, set);

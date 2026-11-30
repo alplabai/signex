@@ -70,16 +70,51 @@ fn file_holds(path: &Path, base: &ShortcutProfileSet) -> Result<bool, ProfileLoa
 /// [`save_profile_set_at`], but only over a file that still holds `base`
 /// (#3033): re-read just before the write, so an edit another writer made
 /// since `base` was read is refused with [`ProfileLoadError::ChangedOnDisk`]
-/// rather than lost. Blocking: call it from a task, or a headless command.
+/// rather than lost. The read, the check, the write and the rename all run
+/// under [`lock_profile_file`], so no other checked write lands in between.
+/// Blocking: call it from a task, or a headless command.
 pub fn save_profile_set_over_at(
     path: &Path,
     base: &ShortcutProfileSet,
     set: &ShortcutProfileSet,
 ) -> Result<(), ProfileLoadError> {
+    let _lock = lock_profile_file(path)?;
     if !file_holds(path, base)? {
         return Err(ProfileLoadError::ChangedOnDisk);
     }
+    #[cfg(test)]
+    crate::keymap::write_hooks::run(&crate::keymap::write_hooks::AFTER_CHECK);
     save_profile_set_at(path, set)
+}
+
+/// An exclusive lock on the sidecar `<file>.lock` beside the shortcuts file,
+/// held until the returned handle drops; the OS releases it then, even after
+/// a crash, so the empty sidecar left behind blocks no later writer. Waits
+/// while another writer holds it. A failure is an error for the caller to
+/// report, never a panic.
+fn lock_profile_file(path: &Path) -> Result<std::fs::File, ProfileLoadError> {
+    let mut name = path
+        .file_name()
+        .ok_or_else(|| {
+            ProfileLoadError::Io(std::io::Error::other(format!(
+                "the shortcuts file has no file name to lock: {}",
+                path.display()
+            )))
+        })?
+        .to_os_string();
+    name.push(".lock");
+    let sidecar = path.with_file_name(name);
+    if let Some(parent) = sidecar.parent() {
+        std::fs::create_dir_all(parent).map_err(ProfileLoadError::Io)?;
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&sidecar)
+        .map_err(ProfileLoadError::Io)?;
+    file.lock().map_err(ProfileLoadError::Io)?;
+    Ok(file)
 }
 
 pub fn save_profile_set(set: &ShortcutProfileSet) -> Result<(), ProfileLoadError> {

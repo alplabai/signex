@@ -13,6 +13,8 @@ mod extension_names;
 mod mod_migration;
 mod physical;
 mod profile;
+#[cfg(test)]
+pub(crate) mod write_hooks;
 
 pub use backup::{
     back_up_profile_file, back_up_profile_file_at, discard_profile_backup_at,
