@@ -38,7 +38,7 @@ fn sized_right_press_at(
     let filters = std::collections::HashSet::new();
     let mut prefs = test_prefs(&overrides, &filters);
     prefs.current_tool = tool;
-    prefs.window_width = WINDOW_WIDTH;
+    prefs.active_bar_span = crate::active_bar::BarSpan::window(WINDOW_WIDTH);
     prefs.active_bar_size = size;
     prefs.graphite = GraphiteCanvasInk::from_tokens(&signex_types::theme::theme_tokens(
         signex_types::theme::ThemeId::DEFAULT,

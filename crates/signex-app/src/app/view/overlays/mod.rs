@@ -235,9 +235,10 @@ impl Signex {
             + crate::active_bar::bar_height_for(&metrics)
             + ui.active_bar_size
                 .px(crate::active_bar::BAR_DROPDOWN_GAP_PX);
-        let (ww, _) = ui.size_of_window(window_id);
-        let adjusted_x =
-            x_off + crate::active_bar::bar_left_in_window(interaction.current_tool, ww, &metrics);
+        // Under the trigger of the bar as drawn: centred on the canvas.
+        let span = self.active_bar_span(window_id);
+        let bar_left = crate::active_bar::bar_left_in(interaction.current_tool, span, &metrics);
+        let adjusted_x = x_off + bar_left;
         Self::flyout_and_place(
             Message::ActiveBar(crate::active_bar::ActiveBarMsg::CloseMenus),
             Message::ActiveBar(crate::active_bar::ActiveBarMsg::FlyoutRightPressed),

@@ -21,22 +21,24 @@ fn first_view_row(size: ActiveBarSize) -> LaidOutText {
     let _ = app.update(bar_message(PcbBarMsg::MenuToggled(PcbBarMenu::View)));
     assert_eq!(app.interaction_state.pcb_bar_menu, Some(PcbBarMenu::View));
     let label = plain(&rows(&app, PcbBarMenu::View)[0].label);
-    let texts = lay_out_texts(app.pcb_active_bar(true), WINDOW);
+    let texts = lay_out_texts(app.pcb_active_bar(), WINDOW);
     texts
         .into_iter()
         .find(|text| plain(&text.text) == label)
         .unwrap_or_else(|| panic!("{size:?}: no {label:?} row laid out"))
 }
 
-/// The mounted bar is as tall as the metrics of the chosen size say.
+/// The mounted bar is as tall as the metrics of the chosen size say. The
+/// mount places the strip by `Translate` (#2854), so the strip itself is
+/// measured.
 #[test]
 fn the_board_bar_draws_at_every_active_bar_size() {
     let mut heights = Vec::new();
     for size in ActiveBarSize::ALL {
         let mut app = board_app();
         app.ui_state.active_bar_size = size;
-        let drawn = root_size(app.pcb_active_bar(true), WINDOW);
-        let bar = drawn.height - bar_top_margin();
+        let drawn = root_size(app.pcb_bar_strip().element, WINDOW);
+        let bar = drawn.height;
         assert!(
             (bar - size.metrics().bar_height()).abs() < 0.5,
             "{size:?}: {drawn:?}"
