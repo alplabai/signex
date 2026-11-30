@@ -601,6 +601,7 @@ define_ids! {
     LIBRARY_SUPPLY_NONE = "library-supply-none";
     LIBRARY_SUPPLY_LIFECYCLE_FETCHED = "library-supply-lifecycle-fetched";
     LIBRARY_UPDATE_PROJECT_DONE = "library-update-project-done";
+    LIBRARY_UPDATE_PROJECT_DONE_OWN_ONLY = "library-update-project-done-own-only";
     LIBRARY_UPDATE_PROJECT_BUSY = "library-update-project-busy";
     LIBRARY_UPDATE_PROJECT_READ_ONLY = "library-update-project-read-only";
     LIBRARY_UPDATE_PROJECT_NOT_LOADED = "library-update-project-not-loaded";

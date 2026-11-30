@@ -138,8 +138,9 @@ impl Signex {
     /// symbol with another body. `None` when there are none: the Update is
     /// the one sheet's, as before. A sheet, open or closed, that is
     /// read-only, or a closed one that could not be read, is left as it was,
-    /// with a Messages line; a read-only one still makes the Update the
-    /// project's, so it is not reported as the one sheet's (#3301).
+    /// with a Messages line. Either still makes the Update the project's, so
+    /// it is not reported as the one sheet's (#3301, #3320): an unreadable
+    /// sheet may draw the symbol, and nothing tells it does not.
     pub(super) fn project_followers(
         &self,
         sheet: &Path,
@@ -160,12 +161,12 @@ impl Signex {
             .map(|(path, engine)| (path, engine.document().is_read_only()))
             .collect();
         behind_open.sort();
-        let mut skipped_read_only = false;
+        let mut skipped = !closed.unreadable.is_empty();
         let mut open = Vec::new();
         for (path, read_only) in behind_open {
             if read_only {
                 self.log_project_update(ids::LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY, path);
-                skipped_read_only = true;
+                skipped = true;
             } else {
                 open.push(path.clone());
             }
@@ -177,7 +178,7 @@ impl Signex {
             }
             if doc.is_read_only() {
                 self.log_project_update(ids::LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY, path);
-                skipped_read_only = true;
+                skipped = true;
                 continue;
             }
             loaded.insert(path.clone(), doc.clone());
@@ -192,7 +193,7 @@ impl Signex {
             .into_string();
             crate::diagnostics::log_warning(text);
         }
-        (skipped_read_only || !open.is_empty() || !loaded.is_empty()).then_some(Followers {
+        (skipped || !open.is_empty() || !loaded.is_empty()).then_some(Followers {
             open,
             closed: loaded,
         })
@@ -214,6 +215,7 @@ impl Signex {
         if self.project_table_collides(sheet, &fresh) {
             return false;
         }
+        let own_only = followers.open.is_empty() && followers.closed.is_empty();
         let edits = self.project_update_edits(sheet, &fresh, stamps, &part_syncs, &followers);
         let write = SheetWrite {
             label: "Update from library",
@@ -239,12 +241,22 @@ impl Signex {
                     .library
                     .drift
                     .display_name(&fresh.id, &self.library.open_libraries);
-                let text = t!(
-                    self.ui_state.i18n,
-                    ids::LIBRARY_UPDATE_PROJECT_DONE,
-                    "name" => name,
-                    "sheets" => count
-                )
+                // Every follower was left as it was (read-only, or not
+                // read): only this sheet changed, and the line says so.
+                let text = if own_only {
+                    t!(
+                        self.ui_state.i18n,
+                        ids::LIBRARY_UPDATE_PROJECT_DONE_OWN_ONLY,
+                        "name" => name
+                    )
+                } else {
+                    t!(
+                        self.ui_state.i18n,
+                        ids::LIBRARY_UPDATE_PROJECT_DONE,
+                        "name" => name,
+                        "sheets" => count
+                    )
+                }
                 .into_string();
                 crate::diagnostics::log_info(text);
                 true
@@ -323,3 +335,7 @@ impl Signex {
         crate::diagnostics::log_warning(text);
     }
 }
+
+#[cfg(test)]
+#[path = "project_tests.rs"]
+mod tests;
