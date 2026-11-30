@@ -229,9 +229,19 @@ checked at the default 1.6 mm). A pocket with no depth, or a depth at or
 past the thickness (a parameter-driven depth, or a board made thinner
 after), is left off the depth-routing image, and the result names it by
 its cutout id with the reason (`FabNote::PocketSkipped`). The 3D view and
-the STEP model make the same check and do not cut it either. Footprint
-pockets do not reach a board yet: a footprint with cutouts is refused on
-placement.
+the STEP model make the same check and do not cut it either. They also
+leave out a pocket that crosses the board outline (an edge rebate) or
+meets a cutout or pocket before it (a top and a bottom pocket over the
+same area), and count it with the pockets left out, never with the holes
+(#3301). Footprint pockets do not reach a board yet: a footprint with
+cutouts is refused on placement, a pocket whose depth failed to bake
+included, since its sketch still marks it a pocket (#3301).
+
+An Export Job's Gerber layer list names the images it writes. A list
+saved before the `depthrout-top` / `depthrout-bottom` ids existed names
+neither, and the list does not record when it was saved, so a pocket
+image the list leaves out is not added back: the result says so instead,
+per side that has pockets (`FabNote::PocketImageNotListed`, #3301).
 
 ## Drill
 

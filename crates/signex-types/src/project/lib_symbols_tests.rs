@@ -166,6 +166,34 @@ fn migration_keeps_both_versions_and_guesses_no_current() {
     assert_eq!(table.current_ref("L:R"), Some(new.as_str()));
 }
 
+/// The real path hoists one sheet per save (#3301): the second version,
+/// hoisted by a later save, drops the current the first save set, and the
+/// written `.snxprj` names no current for the mixed library symbol.
+#[test]
+fn migration_across_separate_saves_guesses_no_current() {
+    let mut a = SchematicSheet::default();
+    let old = placed(&mut a, body("L:R", "old"), "R1");
+    placed(&mut a, body("L:C", "1"), "C1");
+    let mut b = SchematicSheet::default();
+    let new = placed(&mut b, body("L:R", "new"), "R2");
+    let mut table = ProjectLibSymbols::default();
+    table.hoist_sheets([("a.snxsch", &a)]).unwrap();
+    assert_eq!(table.current_ref("L:R"), Some(old.as_str()));
+    table.hoist_sheets([("b.snxsch", &b)]).unwrap();
+    assert!(table.is_mixed("L:R"));
+    assert_eq!(table.current_ref("L:R"), None);
+    assert!(table.current_ref("L:C").is_some(), "one version keeps it");
+    assert!(table.get(&old).is_some() && table.get(&new).is_some());
+    // Saving the first sheet again changes nothing.
+    assert_eq!(table.hoist_sheets([("a.snxsch", &a)]), Ok(0));
+    assert_eq!(table.current_ref("L:R"), None);
+
+    let mut data: ProjectData = serde_json::from_value(bare()).unwrap();
+    data.lib_symbols = table;
+    let saved: Value = serde_json::from_slice(&encode_project(&data).unwrap()).unwrap();
+    assert!(saved["lib_symbols"]["current"].get("L:R").is_none());
+}
+
 /// Two different bodies under one body ref are refused, naming both sheets,
 /// and nothing is hoisted.
 #[test]

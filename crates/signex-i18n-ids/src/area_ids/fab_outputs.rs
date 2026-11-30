@@ -62,6 +62,7 @@ define_ids! {
     FAB_OUTPUTS_NOTE_DRAWN_COPPER = "fab-outputs-note-drawn-copper";
     FAB_OUTPUTS_NOTE_UNNAMED_PARTS = "fab-outputs-note-unnamed-parts";
     FAB_OUTPUTS_NOTE_POCKET = "fab-outputs-note-pocket";
+    FAB_OUTPUTS_NOTE_POCKET_IMAGE = "fab-outputs-note-pocket-image";
     FAB_OUTPUTS_NOTE_HOLES = "fab-outputs-note-holes";
     FAB_OUTPUTS_NOTE_POCKETS = "fab-outputs-note-pockets";
     FAB_OUTPUTS_NOTE_MODEL_UNREAD = "fab-outputs-note-model-unread";

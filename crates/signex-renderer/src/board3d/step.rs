@@ -43,8 +43,8 @@ pub struct BoardStep {
     /// Holes left out of the board body because each meets a hole cut
     /// before it, as in the 3D view.
     pub dropped_holes: usize,
-    /// Board sketch pockets the body does not cut (#2595): no depth, or
-    /// one not inside the board's thickness, as in the 3D view.
+    /// Board sketch pockets the body does not cut (#2595), as in the 3D
+    /// view (`SlabOpenings::pockets_left_out`); never in `dropped_holes`.
     pub pockets_left_out: usize,
 }
 

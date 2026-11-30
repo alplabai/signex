@@ -73,6 +73,10 @@ pub(crate) struct PermissionState {
     /// The connections seen since they opened, each with the mode the person
     /// gave it for this session (`None`: the project's).
     pub(crate) peers: BTreeMap<AgentPeer, Option<AgentPermissionMode>>,
+    /// The name each client process gave on its first request (`None`: it
+    /// gave none), kept until its connections close (#3301): a later name, or
+    /// none, would key a new peer and drop the mode the person set.
+    client_names: BTreeMap<Option<u32>, Option<String>>,
     /// "Allow for this session": the classes a connection runs unasked.
     allowances: BTreeSet<(AgentPeer, PermissionClass)>,
     /// The requests waiting for the person's answer, by ticket (oldest
@@ -110,10 +114,20 @@ impl PermissionState {
         asked.map_or(mode, |asked| mode.stricter(asked))
     }
 
+    /// The name process `pid`'s requests go under: the one it gave first,
+    /// whatever `asked` says now.
+    pub(super) fn client_name(&mut self, pid: Option<u32>, asked: Option<&str>) -> Option<String> {
+        self.client_names
+            .entry(pid)
+            .or_insert_with(|| asked.map(str::to_string))
+            .clone()
+    }
+
     /// Every connection of process `pid` has closed: its session allowances
     /// and its own modes go. The tickets of its waiting requests are
     /// returned, taken out of the queue.
     pub(super) fn forget_pid(&mut self, pid: Option<u32>) -> Vec<(u64, PendingApproval)> {
+        self.client_names.remove(&pid);
         self.peers.retain(|(who, _), _| *who != pid);
         self.allowances.retain(|((who, _), _)| *who != pid);
         let gone: Vec<u64> = self

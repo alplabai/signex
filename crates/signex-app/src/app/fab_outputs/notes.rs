@@ -7,6 +7,7 @@ use signex_output::fab::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote};
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_sketch::PocketFault;
+use signex_types::sketch::attr::PocketSide;
 
 use super::{FabProblem, FabWritten};
 
@@ -103,6 +104,18 @@ pub(crate) fn note_text(note: FabNote, i18n: &I18n) -> Localized {
                 ids::FAB_OUTPUTS_NOTE_POCKET,
                 "id" => id.to_string(),
                 "fault" => fault
+            )
+        }
+        FabNote::PocketImageNotListed { side } => {
+            let (side, layer) = match side {
+                PocketSide::Top => ("top", "depthrout-top"),
+                PocketSide::Bottom => ("bottom", "depthrout-bottom"),
+            };
+            t!(
+                i18n,
+                ids::FAB_OUTPUTS_NOTE_POCKET_IMAGE,
+                "side" => side,
+                "layer" => layer
             )
         }
     }

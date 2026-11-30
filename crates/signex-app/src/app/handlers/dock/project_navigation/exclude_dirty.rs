@@ -311,9 +311,10 @@ impl Signex {
                 self.document_view
                     .drafts
                     .retain_sheets(|sheet| !path_is_under(sheet, &state.target_path, fold));
-                self.drop_note_drafts_where(&|sheet| {
-                    path_is_under(sheet, &state.target_path, fold)
-                });
+                let under =
+                    |sheet: &std::path::Path| path_is_under(sheet, &state.target_path, fold);
+                self.drop_note_drafts_where(&under);
+                self.drop_zone_drafts_where(&under);
                 let mut tasks: Vec<iced::Task<Message>> = docs
                     .iter()
                     .flat_map(|p| self.close_tabs_of_removed(p, false, fold))

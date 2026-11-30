@@ -115,16 +115,24 @@ fab-outputs-note-pocket = The pocket { $id } was left out of the fabrication fil
     [not-positive] its depth is not above zero.
    *[too-deep] its depth is not less than the board thickness.
 }
+# A depth-routing Gerber image with pockets that the Export Job's Gerber
+# layer list does not name (#3301). $side is top or bottom; $layer is the
+# id to add to the list.
+fab-outputs-note-pocket-image = The { $side ->
+    [top] top
+   *[bottom] bottom
+} pockets are left out of the Gerber files: the Gerber layer list does not name { $layer }. Add { $layer } to the list to write the pocket image.
 # What the STEP model leaves out (#2489).
 fab-outputs-note-holes = { $count ->
     [one] One hole meets a hole cut before it and is left out of the STEP board body.
    *[other] { $count } holes meet a hole cut before them and are left out of the STEP board body.
 }
-# Board sketch pockets the STEP board body does not cut (#2595): no depth,
-# or a depth not inside the board's thickness.
+# Board sketch pockets the STEP board body does not cut (#2595): no depth
+# inside the board's thickness, a ring crossing the board outline, or one
+# meeting a cutout or pocket cut before it.
 fab-outputs-note-pockets = { $count ->
-    [one] One pocket has no depth inside the board's thickness and is not cut in the STEP board body.
-   *[other] { $count } pockets have no depth inside the board's thickness and are not cut in the STEP board body.
+    [one] One pocket is not cut in the STEP board body: it has no depth inside the board's thickness, crosses the board outline, or meets a cutout or pocket cut before it.
+   *[other] { $count } pockets are not cut in the STEP board body: each has no depth inside the board's thickness, crosses the board outline, or meets a cutout or pocket cut before it.
 }
 fab-outputs-note-model-unread = The 3D model of { $source } could not be read ({ $why }); the STEP model holds its plain body.
 # Characters of the assembly PDF no bundled font covers.

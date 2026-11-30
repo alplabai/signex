@@ -781,7 +781,10 @@ impl Engine {
 
     /// [`Self::serialize_with_extents`] for a Save As (#2172): the copy being
     /// encoded carries `id` as its own document id, a new document's, while
-    /// this document keeps the id it has until the copy is written.
+    /// this document keeps the id it has until the copy is written. The copy
+    /// embeds its bodies (DECISIONS 2026-11-27, #2212): a sheet still waiting
+    /// for its project's bodies is refused with `BodiesNotLoaded`, since its
+    /// `body_table` would not lead to them from the copy's folder (#3301).
     pub fn serialize_as_copy_with_extents(
         &self,
         id: uuid::Uuid,
@@ -790,7 +793,7 @@ impl Engine {
         let mut sheet = self.document.clone();
         sheet.uuid = id;
         sheet.text_extents = sheet.text_extents.refreshed(&sheet, measure);
-        Self::encode(sheet)
+        Self::encode_as(sheet, Some(signex_types::format::BodyStorage::Embedded))
     }
 
     /// [`Self::save`] refreshing the stored text widths with `measure`; see

@@ -509,13 +509,15 @@ properties-zones-h-short = H
 # most zones a border has, $used the count stored instead.
 properties-zones-clamped = Out of range (0 to { $max }): { $used } is used.
 # A zone count typed without Enter is written with its sheet (save, close,
-# export); $text is what was typed, which is not a whole number.
-properties-zones-not-written = Properties: the zone count typed on { $sheet } was not written, { $text } is not a whole number. The sheet keeps its zones.
+# export); $text is what was typed, which is not a whole number. The reason
+# comes before the sheet's path: a Messages row is cut at 160 bytes, and a
+# long path would hide it.
+properties-zones-not-written = Properties: a typed zone count was not written, { $text } is not a whole number. The sheet keeps its zones: { $sheet }
 # A typed zone count written with its sheet (save, close, export) was over
 # the limit. $max is the most zones a border has, $used the count written.
-properties-zones-clamped-written = Properties: the zone count typed on { $sheet } was out of range (0 to { $max }); { $used } was written.
+properties-zones-clamped-written = Properties: a typed zone count was out of range (0 to { $max }); { $used } was written on { $sheet }
 # A typed zone count could not be written because its sheet is no longer open.
-properties-zones-dropped = Properties: the zone count typed on { $sheet } was dropped: the sheet is no longer open.
+properties-zones-dropped = Properties: a typed zone count was dropped, its sheet is no longer open: { $sheet }
 # Short name of the paper width field.
 properties-paper-w-short = W
 # Short name of the paper height field.

@@ -208,6 +208,44 @@ fn the_step_board_drills_a_hole_through_a_pocket_floor() {
     assert!(text.contains("Hole 1 wall"), "the hole is drilled");
 }
 
+/// `pocketed` with its bottom pocket moved to `(x..x + 4, y..y + 4)`.
+fn bottom_pocket_at(x: f64, y: f64) -> PcbBoard {
+    let mut board = pocketed();
+    if let Some(sketch) = board.sketch.as_mut() {
+        sketch.cutouts[2].boundary = vec![
+            Point::new(x, y),
+            Point::new(x + 4.0, y),
+            Point::new(x + 4.0, y + 4.0),
+            Point::new(x, y + 4.0),
+        ];
+    }
+    board
+}
+
+#[test]
+fn a_pocket_crossing_the_outline_is_counted_as_a_pocket_in_3d_and_step() {
+    // An edge rebate: the bottom pocket runs past x = 50.
+    let board = bottom_pocket_at(48.0, 10.0);
+    let scene = scene_of(&board);
+    assert_eq!(scene.pockets_left_out, 1);
+    assert_eq!(scene.dropped_holes, 0, "a pocket is not a hole");
+    let step = step_of(&board);
+    assert_eq!(step.pockets_left_out, 1);
+    assert_eq!(step.dropped_holes, 0, "a pocket is not a hole");
+}
+
+#[test]
+fn a_bottom_pocket_under_a_top_pocket_is_counted_as_a_pocket_not_a_hole() {
+    // Stacked under the top pocket at (14..18, 20..24).
+    let board = bottom_pocket_at(14.0, 20.0);
+    let scene = scene_of(&board);
+    assert_eq!(scene.pockets_left_out, 1);
+    assert_eq!(scene.dropped_holes, 0, "a pocket is not a hole");
+    let step = step_of(&board);
+    assert_eq!(step.pockets_left_out, 1);
+    assert_eq!(step.dropped_holes, 0, "a pocket is not a hole");
+}
+
 fn step_of(board: &PcbBoard) -> BoardStep {
     step_with_vias(board, true)
 }

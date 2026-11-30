@@ -39,7 +39,7 @@ pub use ast::{BinOp, ExprNode, Func, UnaryOp};
 pub use deps::{dependency_order, references};
 pub use dimension::{Dimension, MAX_DIM_EXPONENT};
 pub use eval::eval;
-pub use parse::{RESERVED_CONSTANTS, is_reserved_constant, parse, parse_with};
+pub use parse::{RESERVED_CONSTANTS, is_reserved_constant, parse, parse_with, parse_within};
 pub use rename::{
     inline_reference, is_identifier, reads_reference, referenced_names, rename_reference,
 };

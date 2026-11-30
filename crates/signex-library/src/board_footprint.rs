@@ -218,13 +218,10 @@ fn refuse_unheld_features(footprint: &Footprint) -> Result<(), FootprintResolveE
             format!("{:?}", footprint.anchor),
         ));
     }
-    // A pocket (#2595) is named apart from a through cutout: placing one on
-    // a board is follow-up #3201, so the refusal says so.
-    let pockets = footprint.cutouts.iter().filter(|c| c.has_pocket_data());
     let features = [
         ("footprint copper pours", footprint.pours.len()),
         ("footprint keepouts", footprint.keepouts.len()),
-        (POCKETS_NOT_PLACED, pockets.count()),
+        (POCKETS_NOT_PLACED, pocket_count(footprint)),
         ("footprint cutouts", footprint.cutouts.len()),
         ("footprint v-scores", footprint.v_scores.len()),
         ("footprint mask openings", footprint.mask_openings.len()),
@@ -235,6 +232,25 @@ fn refuse_unheld_features(footprint: &Footprint) -> Result<(), FootprintResolveE
         Some((what, count)) => Err(unconvertible(what, count.to_string())),
         None => Ok(()),
     }
+}
+
+/// The pockets (#2595) `footprint` would place, named apart from through
+/// cutouts since placing one is follow-up #3201. A pocket is a cutout not
+/// through the board, with or without a depth yet; a through cutout that
+/// kept a stale side or depth is a cutout. A sketch cutout marked as a
+/// pocket counts even when its bake left no cutout (a depth that failed to
+/// evaluate, #3301), so such a footprint is refused, not placed whole.
+fn pocket_count(footprint: &Footprint) -> usize {
+    let baked = footprint.cutouts.iter().filter(|c| !c.through).count();
+    let sketched = footprint.sketch.as_ref().is_some_and(|sketch| {
+        sketch
+            .entities
+            .iter()
+            .filter(|e| !e.bake_skipped())
+            .filter_map(|e| e.board_cutout.as_ref())
+            .any(|attr| !attr.through)
+    });
+    baked.max(usize::from(sketched))
 }
 
 fn point(xy: [f64; 2]) -> Point {
