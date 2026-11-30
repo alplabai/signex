@@ -228,7 +228,7 @@ pub(super) fn step_warnings(built: &BoardStepBuilt) -> Vec<String> {
     let dropped = built.step.dropped_holes;
     let holes = (dropped > 0).then(|| {
         format!(
-            "STEP export: {dropped} hole(s) left out of the board body, each meets a hole cut before it"
+            "STEP export: {dropped} hole(s) left out of the board body, each meets a hole cut before it or is a cutout crossing the board outline"
         )
     });
     let unread = built.unread_models.iter().map(|(source, why)| {

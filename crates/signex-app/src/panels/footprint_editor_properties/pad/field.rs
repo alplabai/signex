@@ -32,6 +32,8 @@ pub(in crate::panels::footprint_editor_properties) enum Refusal {
     SpokeCount,
     /// A pocket depth at or past the board's thickness (#2595).
     PocketTooDeep,
+    /// A pocket depth on a board whose thickness is not above zero (#3320).
+    PocketNoBoardThickness,
 }
 
 impl Refusal {
@@ -85,6 +87,7 @@ impl Refusal {
             Refusal::CornerRadiusRange => ids::EDITORS_FP_PAD_INVALID_CORNER_RADIUS,
             Refusal::SpokeCount => ids::EDITORS_FP_PAD_INVALID_SPOKES,
             Refusal::PocketTooDeep => ids::EDITORS_ROLE_CUTOUT_DEPTH_TOO_DEEP,
+            Refusal::PocketNoBoardThickness => ids::EDITORS_ROLE_CUTOUT_DEPTH_NO_THICKNESS,
         }
     }
 }

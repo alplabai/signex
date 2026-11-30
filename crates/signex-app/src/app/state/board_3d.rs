@@ -219,7 +219,7 @@ impl Board3dSession {
         };
         if scene.scene.dropped_holes > 0 {
             crate::diagnostics::log_debug(format!(
-                "[board-3d] {} left {} holes out of the board: each meets a hole cut before it",
+                "[board-3d] {} left {} holes out of the board: each meets a hole cut before it or is a cutout crossing the board outline",
                 self.board_path.display(),
                 scene.scene.dropped_holes
             ));

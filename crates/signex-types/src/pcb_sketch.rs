@@ -164,7 +164,8 @@ pub fn pocket_cut_depth(depth: Option<f64>, thickness_mm: f64) -> Result<f64, Po
     check_pocket_depth(depth, Some(thickness_mm)).map_err(|e| match e {
         PocketDepthError::NotFinite => PocketFault::NotFinite,
         PocketDepthError::NotPositive => PocketFault::NotPositive,
-        PocketDepthError::NotLessThanThickness { .. } => PocketFault::NotLessThanThickness,
+        PocketDepthError::NotLessThanThickness { .. }
+        | PocketDepthError::NoBoardThickness { .. } => PocketFault::NotLessThanThickness,
     })
 }
 
