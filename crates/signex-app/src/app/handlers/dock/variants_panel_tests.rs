@@ -101,7 +101,7 @@ fn the_open_panel_reads_the_parts_and_follows_the_active_variant() {
         variants: vec!["Lite".into()],
         rows: vec![row("R1", [true, true]), row("R2", [true, false])],
     };
-    let epoch = app.document_state.sheet_edit_epoch;
+    let epoch = app.document_state.sheet_content_epoch;
     let _ = app.update(Message::Project(ProjectMsg::Tab(
         ProjectTabMsg::VariantPartsRead {
             project_id: id,

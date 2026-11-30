@@ -300,6 +300,26 @@ fn read_holds(
         && tab.variant_parts_inputs.as_ref() == Some(&PartsReadInputs::of(project))
 }
 
+/// Whether the parts read `tab` keeps still holds for `project` at the
+/// sheet content count `sheet_epoch`, for readers outside the Variant
+/// Manager (the Variants panel, the status bar's popover): a read as
+/// [`read_holds`] decides; a failed one until the sheets or the project
+/// inputs change, so it is not retried in a loop. No read does not hold.
+pub(crate) fn parts_read_holds(
+    tab: &ProjectTabState,
+    project: &LoadedProject,
+    sheet_epoch: u64,
+) -> bool {
+    match tab.variant_parts.as_deref() {
+        None => false,
+        Some(Ok(matrix)) => read_holds(tab, matrix, project, sheet_epoch),
+        Some(Err(_)) => {
+            tab.variant_parts_epoch == sheet_epoch
+                && tab.variant_parts_inputs.as_ref() == Some(&PartsReadInputs::of(project))
+        }
+    }
+}
+
 /// Whether `matrix` was read for the names the project defines now.
 fn read_for(matrix: &VariantMatrix, definitions: &[String]) -> bool {
     matrix.variants.len() == definitions.len()

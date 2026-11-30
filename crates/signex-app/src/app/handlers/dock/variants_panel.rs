@@ -14,7 +14,8 @@ use signex_types::schematic::{ChannelOccurrence, SelectedItem, SelectedKind};
 
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::project_sheets::project_root_sheet_path;
-use crate::app::state::{LoadedProject, ProjectId};
+use crate::app::project_tab::parts_read_holds;
+use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectTabMsg, ProjectTabState, Signex};
 use crate::panels::PanelKind;
 use crate::panels::variants::{
@@ -171,10 +172,10 @@ impl Signex {
         if project.data.variant_definitions.is_empty() {
             return Task::none();
         }
-        let epoch = self.document_state.sheet_edit_epoch;
+        let epoch = self.document_state.sheet_content_epoch;
         let tab = self.document_view.project_tabs.get(&project_id);
         let settled = |tab: &ProjectTabState| {
-            tab.variant_parts_reading || read_is_current(tab, project, epoch)
+            tab.variant_parts_reading || parts_read_holds(tab, project, epoch)
         };
         if tab.is_some_and(settled) {
             return Task::none();
@@ -264,31 +265,4 @@ impl Signex {
             .or_else(|| link.sheet.is_root().then_some(root))?;
         Some((path, link.sheet.clone(), unit))
     }
-}
-
-/// Whether the parts read `tab` keeps still holds for `project` at the
-/// sheet edit count `epoch`: the same count, parameters and variant names.
-/// A failed read holds until the next edit, so it is not retried in a loop.
-// TODO(p23 integration): use the Variant Manager's `read_holds`
-// (`project_tab/variants/mod.rs`), which U1 moves to a sheet-only epoch for
-// #3135; this copy follows trunk's.
-fn read_is_current(tab: &ProjectTabState, project: &LoadedProject, epoch: u64) -> bool {
-    let Some(parts) = tab.variant_parts.as_deref() else {
-        return false;
-    };
-    let definitions = &project.data.variant_definitions;
-    let names_hold = match parts {
-        Ok(matrix) => {
-            matrix.variants.len() == definitions.len()
-                && matrix
-                    .variants
-                    .iter()
-                    .zip(definitions)
-                    .all(|(read, defined)| read.eq_ignore_ascii_case(defined))
-        }
-        Err(_) => true,
-    };
-    tab.variant_parts_epoch == epoch
-        && tab.variant_parts_parameters.as_ref() == Some(&project.data.parameters)
-        && names_hold
 }

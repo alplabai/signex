@@ -91,8 +91,9 @@ pub use row_drag::RowDragMsg;
 pub(crate) use sheets::sheet_thumbnail;
 pub use variants::VariantManagerMsg;
 pub(crate) use variants::{
-    alternate_parameters, project_duplicate_variant, project_set_variant_alternate,
-    project_set_variant_fit, project_set_variant_override, variant_parameters_command,
+    alternate_parameters, parts_read_holds, project_duplicate_variant,
+    project_set_variant_alternate, project_set_variant_fit, project_set_variant_override,
+    variant_parameters_command,
 };
 
 use crate::app::state::ProjectId;
