@@ -1040,3 +1040,30 @@ fn a_refused_bake_holds_a_named_save_with_the_reason() {
     );
     assert_eq!(std::fs::read(&path).expect("read"), disk, "nothing written");
 }
+
+/// #3320 (Caner, 2026-11-30): the Depth field checks a board sketch pocket
+/// against the thickness the outputs cut it in,
+/// `PcbBoard::effective_thickness_mm`, so a board stored with no thickness
+/// takes a depth inside the default rather than refusing every depth.
+#[test]
+fn the_depth_field_checks_against_the_thickness_the_outputs_use() {
+    use crate::library::editor::footprint::cutout_depth::{DepthEntry, DepthRefusal, read_depth};
+    let (app, _tmp) = sketching_with(|board| board.thickness = 0.0);
+    let session = app.board_sketch_in_view().expect("a board sketch");
+    let board = app
+        .document_state
+        .pcb_board(&session.board_path)
+        .expect("the board");
+    let thickness = app.pocket_board_thickness().expect("a board thickness");
+    assert_eq!(thickness, board.effective_thickness_mm());
+    assert!(thickness > 0.0, "{thickness}");
+    let half = format!("{}", thickness / 2.0);
+    assert_eq!(
+        read_depth(&half, Some(thickness)),
+        DepthEntry::Expr(half.clone())
+    );
+    assert_eq!(
+        read_depth(&format!("{thickness}"), Some(thickness)),
+        DepthEntry::Refused(DepthRefusal::TooDeep)
+    );
+}
