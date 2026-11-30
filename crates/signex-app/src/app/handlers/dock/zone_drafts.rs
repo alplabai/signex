@@ -76,7 +76,8 @@ impl Signex {
     /// close or a Discard All took the sheet, so a count left behind would
     /// be logged as dropped by a later Save All, or written into the sheet
     /// when it is opened again (#3320). A parked dirty sheet keeps its count.
-    pub(crate) fn drop_zone_drafts_of_closed_sheets(&mut self) {
+    /// Part of [`Self::drop_drafts_of_closed_sheets`].
+    pub(super) fn drop_zone_drafts_of_closed_sheets(&mut self) {
         let engines = &self.document_state.engines;
         let closed = |sheet: &Path| !engines.contains_key(sheet);
         let docs = &mut self.document_view;

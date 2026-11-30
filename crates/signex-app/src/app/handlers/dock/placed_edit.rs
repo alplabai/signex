@@ -151,6 +151,24 @@ impl Signex {
         self.document_state.rail_rename.drop_where(matches);
     }
 
+    /// Drop what is still typed or waiting on sheets no engine holds any
+    /// more (a tab close, Close Project's Discard All, a discarded draft):
+    /// zone counts, note and power port boxes, and rail renames. A parked
+    /// dirty sheet keeps them (#3320).
+    pub(crate) fn drop_drafts_of_closed_sheets(&mut self) {
+        self.drop_zone_drafts_of_closed_sheets();
+        let rails = &self.document_state.rail_rename;
+        let running = rails.running.as_ref().map(|r| r.rename.sheet.clone());
+        let closed: Vec<std::path::PathBuf> = (self.typed_note_sheets().into_iter())
+            .chain(rails.queue.iter().map(|r| r.sheet.clone()))
+            .chain(running)
+            .filter(|sheet| !self.document_state.engines.contains_key(sheet))
+            .collect();
+        if !closed.is_empty() {
+            self.drop_note_drafts_where(&|sheet| closed.iter().any(|c| c == sheet));
+        }
+    }
+
     /// The sheets with a typed note or power port box not applied yet, the
     /// owed and the selected ones, in the main window's Properties and every
     /// undocked window's: a scope (a project, an export) adds them to the

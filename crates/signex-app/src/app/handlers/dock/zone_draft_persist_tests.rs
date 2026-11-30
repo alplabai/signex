@@ -471,11 +471,101 @@ fn closing_the_tab_drops_zone_text_that_was_not_written() {
 fn only_a_sheet_no_engine_holds_loses_its_typed_count() {
     let (_dir, mut app, a, _b) = two_sheets();
     type_zone(&mut app, &TYPED.to_string());
-    app.drop_zone_drafts_of_closed_sheets();
+    seed_note_and_rail(&mut app, &a);
+    app.drop_drafts_of_closed_sheets();
     assert_eq!(app.zone_draft_sheets(), vec![a.clone()], "still open");
+    assert_note_and_rail_kept(&app, &a);
     app.document_state.remove_engine(&a);
-    app.drop_zone_drafts_of_closed_sheets();
+    app.drop_drafts_of_closed_sheets();
     assert!(app.zone_draft_sheets().is_empty());
+    assert_nothing_waits_on(&app, &a);
+}
+
+/// A typed note box owed to `sheet` and a rail rename typed on it, waiting
+/// on its reads.
+fn seed_note_and_rail(app: &mut Signex, sheet: &Path) {
+    use super::note_draft_persist_tests::note_item;
+    let draft = crate::panels::NoteDraft::new(sheet, note_item(), "typed, not applied");
+    app.document_view.panel_ctx.placed.notes_owed.push(draft);
+    let port = uuid::Uuid::from_u128(0x3320);
+    let rename =
+        crate::app::rail_rename::RailRename::new(sheet.into(), port, "+3V3".into(), "+5V".into());
+    app.document_state.rail_rename.queue.push_back(rename);
+}
+
+fn rail_sheets(app: &Signex) -> Vec<PathBuf> {
+    let rails = &app.document_state.rail_rename;
+    (rails.queue.iter().map(|r| r.sheet.clone()))
+        .chain(rails.running.as_ref().map(|r| r.rename.sheet.clone()))
+        .collect()
+}
+
+fn assert_note_and_rail_kept(app: &Signex, sheet: &Path) {
+    assert!(
+        app.typed_note_sheets().iter().any(|s| s == sheet),
+        "note kept"
+    );
+    assert!(rail_sheets(app).iter().any(|s| s == sheet), "rail kept");
+}
+
+fn assert_nothing_waits_on(app: &Signex, sheet: &Path) {
+    assert!(!app.typed_note_sheets().iter().any(|s| s == sheet), "note");
+    assert!(!rail_sheets(app).iter().any(|s| s == sheet), "rail rename");
+}
+
+/// #3320: Close Tab on a sheet that closes clean drops its typed note box and
+/// waiting rail rename with it; a parked dirty sheet keeps both.
+#[test]
+fn closing_the_tab_drops_the_sheets_note_box_and_rail_rename() {
+    let (_dir, mut app, a, _b) = two_sheets();
+    seed_note_and_rail(&mut app, &a);
+    let _close = app.close_tab_now(0);
+    assert!(!app.document_state.engines.contains_key(&a), "closed clean");
+    assert_nothing_waits_on(&app, &a);
+}
+
+#[test]
+fn closing_the_tab_of_a_dirty_sheet_keeps_its_note_box_and_rail_rename() {
+    let (_dir, mut app, a, _b) = two_sheets();
+    seed_note_and_rail(&mut app, &a);
+    app.document_state.mark_document_dirty(&a);
+    let _close = app.close_tab_now(0);
+    assert!(app.document_state.engines.contains_key(&a), "parked");
+    assert_note_and_rail_kept(&app, &a);
+}
+
+/// #3320: Discard All on the Close Project prompt drops the sheet's typed
+/// note box and waiting rail rename.
+#[test]
+fn discard_all_on_close_project_drops_the_note_box_and_rail_rename() {
+    use crate::app::{ContextMenuMsg, ProjectCloseChoice, ProjectMsg, ProjectTreeAction};
+    let (mut app, sheet, id) = project_with_typed_zones();
+    let _ = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+        ProjectTreeAction::CloseProject(vec![id.to_string()]),
+    )));
+    let result = app.resolve_sheet_refs_blocking();
+    let _ = app.update(Message::Project(ProjectMsg::CloseRefsResolved {
+        project_id: id,
+        result,
+    }));
+    assert!(app.ui_state.project_close_confirm.is_some());
+    seed_note_and_rail(&mut app, &sheet);
+    let _task = app.handle_project_close_confirm(ProjectCloseChoice::DiscardAll);
+    assert!(!app.document_state.engines.contains_key(&sheet));
+    assert_nothing_waits_on(&app, &sheet);
+}
+
+/// #3320: a discarded draft (the per-file step of every Discard All) takes
+/// the sheet's note box and rail rename, and leaves another sheet's alone.
+#[test]
+fn discarding_a_sheets_draft_drops_its_note_box_and_rail_rename() {
+    let (_dir, mut app, a, b) = two_sheets();
+    seed_note_and_rail(&mut app, &a);
+    seed_note_and_rail(&mut app, &b);
+    let _discard = app.discard_document_draft(&b);
+    assert!(!app.document_state.engines.contains_key(&b));
+    assert_nothing_waits_on(&app, &b);
+    assert_note_and_rail_kept(&app, &a);
 }
 
 /// Discard All on the Close Project prompt drops a count typed while the
