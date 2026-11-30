@@ -225,7 +225,8 @@ fn a_symbol_resolves_through_its_row_and_the_binding_its_valid_stamp_names() {
 
     let symbol = placed(&row, lib, Some(&alternate), "1.0.0");
     assert_eq!(chosen_footprint(&symbol), Some(alternate));
-    let resolved = resolve_symbol_footprint(&symbol, find, lookup(&library)).unwrap();
+    let resolved =
+        resolve_symbol_footprint(&symbol, find, lookup(&library), &mut UuidV7Ids).unwrap();
     assert_eq!(resolved.source.footprint, alternate.uuid);
 
     // A stamp taken at another version is not trusted: the row default.
@@ -236,7 +237,8 @@ fn a_symbol_resolves_through_its_row_and_the_binding_its_valid_stamp_names() {
         Some(alternate),
         "the stamp itself still records the binding"
     );
-    let resolved = resolve_symbol_footprint(&stale, find, lookup(&library)).unwrap();
+    let resolved =
+        resolve_symbol_footprint(&stale, find, lookup(&library), &mut UuidV7Ids).unwrap();
     assert_eq!(resolved.source.footprint, row.footprint_ref.unwrap().uuid);
 }
 
@@ -254,7 +256,8 @@ fn a_symbol_with_no_row_uses_the_footprint_it_names_else_has_none() {
         })
     );
     symbol.footprint = format!(" {}:{} ", alternate.library_id, alternate.uuid);
-    let named = resolve_symbol_footprint(&symbol, no_row, lookup(&library)).unwrap();
+    let named =
+        resolve_symbol_footprint(&symbol, no_row, lookup(&library), &mut UuidV7Ids).unwrap();
     assert_eq!(named.source.footprint, alternate.uuid);
     assert_eq!(named.pin_map.pad_for("1"), "1", "a named footprint is 1:1");
 
