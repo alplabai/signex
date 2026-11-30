@@ -179,3 +179,33 @@ fn suppressed_cells_leave_a_gap_in_a_bga_grid() {
     );
     assert_eq!(preview_of(&array, &sketch, 1, 1), ("B2".into(), true));
 }
+
+/// Review of #3316 (#3319 item 1): the depopulation mask is read for a
+/// listed cell too, so a cell both listed and masked previews as masked,
+/// and the Numbering Mask keeps it dropped when the list leaves it out.
+#[test]
+fn a_listed_cell_the_mask_also_drops_previews_as_masked() {
+    let (mut sketch, _) = grid_suppressing_row_2(increment(GridSweep::RowByRow));
+    let ArrayKind::Grid {
+        depopulation: Some(depopulation),
+        ..
+    } = &mut sketch.arrays[0].kind
+    else {
+        unreachable!("the fixture is a grid with a depopulation");
+    };
+    // The mask drops column 2 (i = 1); the list holds (1, 1) and (2, 1).
+    depopulation.mask_expr = "i != 1".into();
+    let array = sketch.arrays[0].clone();
+    let ArrayPreview::Instances(all) = preview_array(&array, &sketch, None, None, 100) else {
+        panic!("the grid previews");
+    };
+    let flags = |i: usize, j: usize| {
+        all.iter()
+            .find(|c| (c.i, c.j) == (i, j))
+            .map(|c| (c.is_skipped, c.is_masked))
+    };
+    assert_eq!(flags(1, 1), Some((true, true)), "listed and masked");
+    assert_eq!(flags(2, 1), Some((true, false)), "listed only");
+    assert_eq!(flags(1, 0), Some((true, true)), "masked only");
+    assert_eq!(flags(3, 1), Some((false, false)), "kept");
+}
