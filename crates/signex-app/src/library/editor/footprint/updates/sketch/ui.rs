@@ -30,45 +30,45 @@ fn select_many(
     ids: Vec<signex_sketch::id::SketchEntityId>,
 ) {
     if ids.is_empty() {
-        editor.state.selected_sketch = None;
-        editor.state.selected_sketch_secondary = None;
-        editor.state.selected_sketch_extra.clear();
+        editor.gui.state.selected_sketch = None;
+        editor.gui.state.selected_sketch_secondary = None;
+        editor.gui.state.selected_sketch_extra.clear();
     } else {
-        editor.state.selected_sketch = Some(ids[0]);
-        editor.state.selected_sketch_secondary = ids.get(1).copied();
-        editor.state.selected_sketch_extra = ids.iter().skip(2).copied().collect();
+        editor.gui.state.selected_sketch = Some(ids[0]);
+        editor.gui.state.selected_sketch_secondary = ids.get(1).copied();
+        editor.gui.state.selected_sketch_extra = ids.iter().skip(2).copied().collect();
         drop_selected_pattern(editor);
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 fn set_tool(
     editor: &mut crate::app::FootprintDocument,
     tool: crate::library::editor::footprint::state::SketchTool,
 ) {
-    editor.state.active_tool = tool;
-    editor.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
-    editor.canvas_cache.clear();
+    editor.gui.state.active_tool = tool;
+    editor.gui.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
+    editor.gui.canvas_cache.clear();
 }
 
 fn pick_linetype(
     editor: &mut crate::app::FootprintDocument,
     linetype: crate::library::editor::footprint::sketch_mode::SketchLinetype,
 ) {
-    linetype.apply_to(&mut editor.state);
-    editor.canvas_cache.clear();
+    linetype.apply_to(&mut editor.gui.state);
+    editor.gui.canvas_cache.clear();
 }
 
 fn tool_escape(editor: &mut crate::app::FootprintDocument) {
-    editor.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
+    editor.gui.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
     // v0.24 Track D — leaving the gesture also drops any
     // numeric buffer the user had been typing. Otherwise a
     // half-typed length would leak across to a freshly-started
     // tool gesture.
-    editor.state.placement_input = None;
+    editor.gui.state.placement_input = None;
     // v0.14-footprint — clear every stashed dimension field too.
-    editor.state.placement_input_others.clear();
-    editor.canvas_cache.clear();
+    editor.gui.state.placement_input_others.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 fn select(
@@ -88,36 +88,36 @@ fn select(
     // colour instead of the blue idle DOF colour — the
     // "unselected shape stays orange" bug. A single click is
     // always a fresh selection, so the extras never carry over.
-    editor.state.selected_sketch_extra.clear();
+    editor.gui.state.selected_sketch_extra.clear();
     match (id, shift) {
         (None, _) => {
-            editor.state.selected_sketch = None;
-            editor.state.selected_sketch_secondary = None;
+            editor.gui.state.selected_sketch = None;
+            editor.gui.state.selected_sketch_secondary = None;
         }
         (Some(new_id), false) => {
-            editor.state.selected_sketch = Some(new_id);
-            editor.state.selected_sketch_secondary = None;
+            editor.gui.state.selected_sketch = Some(new_id);
+            editor.gui.state.selected_sketch_secondary = None;
             drop_selected_pattern(editor);
         }
         (Some(new_id), true) => {
-            if editor.state.selected_sketch.is_none() {
-                editor.state.selected_sketch = Some(new_id);
-            } else if editor.state.selected_sketch != Some(new_id) {
-                editor.state.selected_sketch_secondary = Some(new_id);
+            if editor.gui.state.selected_sketch.is_none() {
+                editor.gui.state.selected_sketch = Some(new_id);
+            } else if editor.gui.state.selected_sketch != Some(new_id) {
+                editor.gui.state.selected_sketch_secondary = Some(new_id);
             }
             drop_selected_pattern(editor);
         }
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// Selecting an entity drops the selected pattern (#2859), so a tool armed
 /// next (Mirror, a pattern tool) never takes a pattern picked earlier. A
 /// glyph click selects its pattern after its source.
 fn drop_selected_pattern(editor: &mut crate::app::FootprintDocument) {
-    editor.state.sketch_overlay.selected_pattern = None;
+    editor.gui.state.sketch_overlay.selected_pattern = None;
 }
 
 fn dimension_input(editor: &mut crate::app::FootprintDocument, s: String) {
-    editor.state.dimension_input = s;
+    editor.gui.state.dimension_input = s;
 }

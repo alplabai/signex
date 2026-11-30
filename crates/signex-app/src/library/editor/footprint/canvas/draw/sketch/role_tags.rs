@@ -345,6 +345,7 @@ mod tests {
         let editor = &app.document_state.footprint_editors[&path];
         assert!(
             editor
+                .gui
                 .state
                 .canvas_text
                 .role_tag(SketchHost::Footprint, SketchRole::Courtyard)

@@ -753,7 +753,7 @@ impl Signex {
                 .document_state
                 .footprint_editors
                 .values()
-                .any(|editor| editor.state.grid_view.drag.is_some())
+                .any(|editor| editor.gui.state.grid_view.drag.is_some())
             || self.document_view.dock.tab_drag.is_some()
             || self.ui_state.modal_dragging.is_some()
             || self.ui_state.tab_dragging.is_some()

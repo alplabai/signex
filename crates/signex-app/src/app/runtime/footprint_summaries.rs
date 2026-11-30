@@ -131,13 +131,14 @@ pub(super) fn build_conflict_suggestion(
     use crate::library::editor::footprint::sketch_mode::constraint_menu::kind_name;
     let sketch = editor.primitive().sketch.as_ref()?;
     let over = editor
+        .gui
         .state
         .last_solve
         .as_ref()
         .map_or(&[][..], |s| s.over_constraints.as_slice());
     let candidates: Vec<_> = over
         .iter()
-        .chain(editor.state.conflict.constraints())
+        .chain(editor.gui.state.conflict.constraints())
         .filter_map(|id| sketch.constraints.iter().find(|c| c.id == *id))
         .collect();
     let pick = candidates
@@ -196,7 +197,7 @@ pub(super) fn build_sketch_entity_summary(
     let sketch = editor.primitive().sketch.as_ref()?;
     let entity = sketch.entities.iter().find(|e| e.id == id)?;
     let (kind_label, position_mm) = match entity.kind {
-        EntityKind::Point { x, y } => ("Point", Some(editor.state.shown_mm([x, y]))),
+        EntityKind::Point { x, y } => ("Point", Some(editor.gui.state.shown_mm([x, y]))),
         EntityKind::Line { .. } => ("Line", None),
         EntityKind::Arc { .. } => ("Arc", None),
         EntityKind::Circle { .. } => ("Circle", None),
@@ -211,6 +212,7 @@ pub(super) fn build_sketch_entity_summary(
     // other kinds inherit from their endpoints (caller decides whether
     // to render).
     let dof_state = editor
+        .gui
         .state
         .last_solve
         .as_ref()
@@ -234,14 +236,14 @@ pub(super) fn suppressed_constraint_summaries(
     let Some(sketch) = editor.primitive().sketch.as_ref() else {
         return Vec::new();
     };
-    let params = value_edit::resolved_params(sketch, &editor.state);
+    let params = value_edit::resolved_params(sketch, &editor.gui.state);
     sketch
         .constraints
         .iter()
         .filter(|c| c.suppressed)
         .map(|c| crate::panels::SuppressedConstraintSummary {
             constraint_id: c.id,
-            naming: constraint_naming(&c.kind, sketch, &params, &editor.state.canvas_text),
+            naming: constraint_naming(&c.kind, sketch, &params, &editor.gui.state.canvas_text),
         })
         .collect()
 }
@@ -611,7 +613,7 @@ mod tests {
             std::path::PathBuf::from("suggestion.snxfpt"),
             signex_library::FootprintFile::from_footprint(fp),
         );
-        editor.state = state;
+        editor.gui.state = state;
 
         assert_eq!(sketch_dof(&editor), Some(SketchDof::Over { conflicts: 1 }));
         let suggestion = build_conflict_suggestion(&editor).expect("a conflict to suggest");
@@ -624,7 +626,7 @@ mod tests {
 
         // With the conflict cleared the kept solve reads again: p2 still
         // turns about the fixed p1, so one free motion is left.
-        editor.state.conflict.clear();
+        editor.gui.state.conflict.clear();
         assert!(build_conflict_suggestion(&editor).is_none());
         assert_eq!(sketch_dof(&editor), Some(SketchDof::Under { dof: 1 }));
     }

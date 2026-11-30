@@ -371,7 +371,7 @@ fn an_open_footprint_editor_saves_and_commits_through_the_renamed_library() {
     let mut editor = FootprintDocument::new(fpt.clone(), file);
     // Trunk's saves write nothing for an unchanged footprint (#902), so make
     // a real edit for the save to commit.
-    editor.file.footprints[0].name.push_str(" edited");
+    editor.draft.file.footprints[0].name.push_str(" edited");
     editor.mark_dirty();
     f.app
         .document_state

@@ -34,7 +34,7 @@ fn settle_solves(app: &mut Signex, path: &Path) {
     use signex_app::library::editor::footprint::sketch_solve_task::{run_solve, snapshot_request};
     for _ in 0..4 {
         let editor = app.document_state.footprint_editors.get(path).unwrap();
-        if !editor.state.sketch_solve.is_solve_owed() {
+        if !editor.gui.state.sketch_solve.is_solve_owed() {
             return;
         }
         let request = snapshot_request(editor).expect("a sketch is being solved");
@@ -74,8 +74,8 @@ fn editor_with_minted_pad(stem: &str, mut pad: EditorPad) -> (Signex, PathBuf) {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -179,7 +179,7 @@ fn rotate_leaves_the_sketch_equal_to_a_fresh_mint_at_the_new_angle() {
     );
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert_eq!(pad.rotation_deg, 90.0, "pre-condition: the pad turned 90°");
     let sketch = editor
         .primitive()
@@ -231,7 +231,7 @@ fn flip_keeps_the_baked_shape_equal_to_the_editor_shape() {
     dispatch(&mut app, &path, FootprintEditorMsg::ActiveBarFlipSelection);
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     let PadShape::Chamfered {
         corners: editor_corners,
         ..
@@ -347,7 +347,7 @@ fn one_undo_after_a_rotate_restores_the_prior_sketch_geometry() {
     let _ = app.update(Message::Edit(EditMsg::Undo));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert_eq!(
         pad.rotation_deg, 0.0,
         "a single Ctrl+Z restores the pre-rotate angle"
@@ -389,7 +389,7 @@ fn properties_panel_rotation_regenerates_the_chamfer_anchor() {
     )));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert_eq!(pad.rotation_deg, 90.0, "pre-condition: the panel set 90°");
     let sketch = editor.primitive().sketch.as_ref().expect("sketch present");
 
@@ -422,7 +422,7 @@ fn resizing_a_chamfered_pad_regenerates_its_chamfer_anchor() {
     )));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert_eq!(pad.size_mm, (3.0, 1.0), "pre-condition: the panel set 3 mm");
     let sketch = editor.primitive().sketch.as_ref().expect("sketch present");
 
@@ -466,7 +466,7 @@ fn translating_a_chamfered_pad_carries_its_chamfer_anchor_with_it() {
     );
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert_eq!(
         pad.position_mm,
         (5.0, 3.0),
@@ -549,7 +549,7 @@ fn sketch_edge_drag_regenerates_the_chamfer_anchor() {
     );
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert_eq!(
         (pad.size_mm, pad.position_mm),
         ((2.0, 1.5), (0.0, -0.25)),
@@ -609,7 +609,7 @@ fn a_streamed_sketch_edge_drag_keeps_resizing_after_the_first_tick() {
     }
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert_eq!(
         (pad.size_mm, pad.position_mm),
         ((2.0, 1.5), (0.0, -0.25)),
@@ -635,7 +635,7 @@ fn sketch_corner_drag_regenerates_the_chamfer_anchor() {
     let (mut app, path) = editor_with_minted_pad("chamfer-corner-drag", chamfered_repro_pad());
     let ne_corner = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        editor.state.pads[0]
+        editor.gui.state.pads[0]
             .corner_entity_ids
             .expect("a Chamfered pad mints bbox corners")[0]
     };
@@ -653,7 +653,7 @@ fn sketch_corner_drag_regenerates_the_chamfer_anchor() {
     }
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert_eq!(
         (pad.size_mm, pad.position_mm),
         ((2.0, 1.5), (0.0, -0.25)),
@@ -692,7 +692,7 @@ fn sketch_centre_drag_carries_the_chamfer_anchor_with_it() {
     let (mut app, path) = editor_with_minted_pad("chamfer-centre-drag", chamfered_repro_pad());
     let centre = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        editor.state.pads[0]
+        editor.gui.state.pads[0]
             .sketch_entity_id
             .expect("the pad minted a centre Point")
     };
@@ -709,7 +709,7 @@ fn sketch_centre_drag_carries_the_chamfer_anchor_with_it() {
     settle_solves(&mut app, &path);
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     let sketch = editor.primitive().sketch.as_ref().expect("sketch present");
     // The centre Point, not `pad.position_mm`: this handler adds the
     // drag delta to `position_mm` on top of the value the solve+bake

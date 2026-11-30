@@ -423,10 +423,11 @@ pub fn footprint_overlay<'a>(
         path: editor.path.clone(),
         msg: PrimitiveEdit::Footprint(msg),
     };
-    let exit_state = &editor.state.sketch_exit;
+    let exit_state = &editor.gui.state.sketch_exit;
     // An open profile bakes nothing (mockup rows 190 and 219): the bar says
     // so; the canvas rings its ends and the preview card names them.
     let is_open = editor
+        .gui
         .state
         .first_open_end(editor.primitive().sketch.as_ref())
         .is_some();
@@ -481,7 +482,7 @@ impl FootprintBakeCard {
         if !Self::is_shown(editor) {
             return None;
         }
-        let state = &editor.state;
+        let state = &editor.gui.state;
         let sketch = editor.primitive().sketch.as_ref();
         let open_end = state.first_open_end(sketch);
         let warnings = state
@@ -512,7 +513,7 @@ impl FootprintBakeCard {
     /// Whether `editor` has a card: its footprint sketch has the bake
     /// preview open.
     pub fn is_shown(editor: &FootprintDocument) -> bool {
-        let state = &editor.state;
+        let state = &editor.gui.state;
         state.sketch_exit.preview
             && state.mode == EditorMode::Sketch
             && state.sketch_host() == SketchHost::Footprint
@@ -645,11 +646,11 @@ mod tests {
             std::path::PathBuf::from("t.snxfpt"),
             signex_library::FootprintFile::from_footprint(fp),
         );
-        editor.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
-        editor.state.pads[0].sketch_entity_id = Some(centre);
-        editor.state.selected_sketch = Some(centre);
+        editor.gui.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
+        editor.gui.state.pads[0].sketch_entity_id = Some(centre);
+        editor.gui.state.selected_sketch = Some(centre);
         assert!(
-            editor.state.pad_link_offer().is_some(),
+            editor.gui.state.pad_link_offer().is_some(),
             "the fixture offers a link"
         );
         editor
@@ -663,7 +664,7 @@ mod tests {
     fn the_mode_bar_carries_no_card_and_no_jump_to_pad() {
         let i18n = I18n::en_us();
         let mut editor = editor_offering_jump_to_pad();
-        editor.state.sketch_exit.preview = true;
+        editor.gui.state.sketch_exit.preview = true;
         assert!(
             FootprintBakeCard::of(&editor).is_some(),
             "Properties shows the card"

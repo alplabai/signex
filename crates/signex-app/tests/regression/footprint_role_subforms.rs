@@ -113,7 +113,11 @@ fn the_keepout_layer_is_written_dirties_the_tab_and_undoes() {
     assert_eq!(keepout.layer, bottom);
     assert_eq!(keepout.kinds, KeepoutKinds::NO_ROUTING, "the kinds stay");
     assert!(editor(&app, &path).is_dirty());
-    assert_eq!(editor(&app, &path).history.undo_len(), 1, "one undo step");
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        1,
+        "one undo step"
+    );
 
     app.document_state
         .footprint_editors
@@ -135,7 +139,7 @@ fn picking_the_keepout_layer_it_has_records_no_step() {
             layer: PcbLayer::Copper(CopperLayer::Top),
         },
     );
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
 }
 
 fn pad_footprint() -> (Footprint, SketchEntityId) {
@@ -235,10 +239,11 @@ fn half_typed_expansion_text_is_kept_without_touching_the_pad() {
         },
     );
     assert_eq!(stack(&app, &path, id).paste_top_expr, None);
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     let key = signex_app::panels::expansion_buffer_key(id, false, BoardSide::Top);
     assert_eq!(
         editor(&app, &path)
+            .gui
             .state
             .numeric_buffers
             .get(&key)
@@ -259,7 +264,13 @@ fn half_typed_expansion_text_is_kept_without_touching_the_pad() {
         stack(&app, &path, id).paste_top_expr.as_deref(),
         Some("-0.03mm")
     );
-    assert!(!editor(&app, &path).state.numeric_buffers.contains_key(&key));
+    assert!(
+        !editor(&app, &path)
+            .gui
+            .state
+            .numeric_buffers
+            .contains_key(&key)
+    );
 }
 
 fn pad_attr<'a>(app: &'a Signex, path: &PathBuf, id: SketchEntityId) -> &'a PadAttr {
@@ -299,8 +310,14 @@ fn half_typed_offset_or_tolerance_on_a_sketch_pad_keeps_the_value() {
     };
     let offset_key = sketch_pad_field_buffer_key(id, pad_field::COPPER_OFFSET_X);
     let tolerance_key = sketch_pad_field_buffer_key(id, pad_field::HOLE_TOLERANCE_PLUS);
-    let buffer =
-        |app: &Signex, key: &str| editor(app, &path).state.numeric_buffers.get(key).cloned();
+    let buffer = |app: &Signex, key: &str| {
+        editor(app, &path)
+            .gui
+            .state
+            .numeric_buffers
+            .get(key)
+            .cloned()
+    };
 
     panel(&mut app, offset_x("-"));
     panel(&mut app, tolerance_plus("0,0"));
@@ -313,13 +330,17 @@ fn half_typed_offset_or_tolerance_on_a_sketch_pad_keeps_the_value() {
     );
     assert_eq!(buffer(&app, &offset_key).as_deref(), Some("-"));
     assert_eq!(buffer(&app, &tolerance_key).as_deref(), Some("0,0"));
-    assert_eq!(editor(&app, &path).history.undo_len(), 0, "nothing written");
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        0,
+        "nothing written"
+    );
 
     // Empty text clears the tolerance and drops its typed text.
     panel(&mut app, tolerance_plus(""));
     assert_eq!(pad_attr(&app, &path, id).hole_tolerance_plus_mm, None);
     assert_eq!(buffer(&app, &tolerance_key), None);
-    assert_eq!(editor(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1);
 
     // A number typed key by key is stored in one undo step.
     panel(&mut app, offset_x("-0"));
@@ -328,7 +349,7 @@ fn half_typed_offset_or_tolerance_on_a_sketch_pad_keeps_the_value() {
     assert_eq!(buffer(&app, &offset_key), None);
     assert!(editor(&app, &path).is_dirty());
     assert_eq!(
-        editor(&app, &path).history.undo_len(),
+        editor(&app, &path).draft.history.undo_len(),
         2,
         "one step per field"
     );
@@ -417,7 +438,11 @@ fn a_pocket_depth_survives_save_and_reopen() {
     );
     assert_eq!(cutout(&app, &path, id).depth_expr.as_deref(), Some("0.6mm"));
     assert!(editor(&app, &path).is_dirty());
-    assert_eq!(editor(&app, &path).history.undo_len(), 1, "one undo step");
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        1,
+        "one undo step"
+    );
     panel(
         &mut app,
         PanelMsg::FpEditorSetCutoutSide {
@@ -463,7 +488,7 @@ fn a_refused_pocket_depth_leaves_the_cutout_as_it_was() {
         },
     );
     assert_eq!(cutout(&app, &path, id).depth_expr, None);
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert_eq!(
         editor(&app, &path)
             .state

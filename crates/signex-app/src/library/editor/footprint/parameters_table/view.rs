@@ -163,7 +163,7 @@ pub fn panel<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Option<Element<'a, LibraryMessage>> {
-    let table = editor.state.parameters_table.as_deref()?;
+    let table = editor.gui.state.parameters_table.as_deref()?;
     let send = Sender(editor.path.clone());
     let look = Look::of(tokens);
     let rows = rows_of(editor);

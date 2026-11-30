@@ -75,7 +75,7 @@ impl Signex {
             .footprint_editors
             .get_mut(path)
             .and_then(|editor| {
-                let session = editor.state.renumber.as_mut()?;
+                let session = editor.gui.state.renumber.as_mut()?;
                 session.land_pins(asked, pins).then_some(())
             });
         if landed.is_some() {
@@ -396,7 +396,7 @@ impl Signex {
                     // A menu row closes the menu; a key leaves it as it is.
                     let op = match &msg {
                         FootprintEditorMsg::ContextMenuAction(MenuAction::Clipboard(op)) => {
-                            editor.state.context_menu = None;
+                            editor.gui.state.context_menu = None;
                             op.message()
                         }
                         key => key.clone(),
@@ -443,7 +443,7 @@ impl Signex {
                 .footprint_editors
                 .iter()
                 .find_map(|(p, e)| {
-                    (e.state.sketch_solve.instance() == *instance).then(|| p.clone())
+                    (e.gui.state.sketch_solve.instance() == *instance).then(|| p.clone())
                 })
                 .unwrap_or(path),
             _ => path,
@@ -456,7 +456,7 @@ impl Signex {
             FootprintEditorMsg::Renumber(crate::library::editor::footprint::RenumberMsg::Started)
         );
         if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-            let move_by_was_open = editor.state.move_by_modal.is_some();
+            let move_by_was_open = editor.gui.state.move_by_modal.is_some();
             apply_footprint_primitive_edit(editor, msg);
             // The tool reads the symbol pins once, as it starts: off loaded
             // library state, else by a read on a worker (#3286).
@@ -466,7 +466,7 @@ impl Signex {
                 Task::none()
             };
             // The Move Selection By dialog opens with its X field focused.
-            let focus = if !move_by_was_open && editor.state.move_by_modal.is_some() {
+            let focus = if !move_by_was_open && editor.gui.state.move_by_modal.is_some() {
                 crate::library::editor::footprint::move_by_modal::focus_x_field()
             } else {
                 Task::none()
@@ -512,7 +512,7 @@ impl Signex {
             .document_state
             .footprint_editors
             .get(path)
-            .and_then(|editor| editor.state.context_menu.as_ref())
+            .and_then(|editor| editor.gui.state.context_menu.as_ref())
         else {
             return;
         };
@@ -561,7 +561,7 @@ impl Signex {
             editor.gui.canvas_cache.clear();
         }
         if let Some(editor) = self.document_state.footprint_editors.get_mut(path) {
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
     }
 

@@ -60,9 +60,9 @@ fn editor_ready_to_constrain(mm: &str) -> FootprintDocument {
         )
         .expect("the starting sketch is satisfiable");
     });
-    editor.state.selected_sketch = Some(p1);
-    editor.state.selected_sketch_secondary = Some(p2);
-    editor.state.dimension_input = mm.to_string();
+    editor.gui.state.selected_sketch = Some(p1);
+    editor.gui.state.selected_sketch_secondary = Some(p2);
+    editor.gui.state.dimension_input = mm.to_string();
     editor.set_dirty(false);
     editor
 }
@@ -82,22 +82,28 @@ fn a_rejected_edit_leaves_undo_redo_and_dirty_untouched() {
     for _ in 0..FootprintDocument::HISTORY_DEPTH {
         editor.push_history();
     }
-    editor.history.undo_steps_mut()[0].active_idx = 7;
+    editor.draft.history.undo_steps_mut()[0].active_idx = 7;
     let spare = editor.begin_edit();
-    editor.history.redo_steps_mut().push(spare);
+    editor.draft.history.redo_steps_mut().push(spare);
     editor.set_dirty(false);
 
     constrain_distance(&mut editor);
 
-    assert!(!editor.state.conflict.is_empty(), "the edit was rejected");
-    assert_eq!(editor.history.undo_len(), FootprintDocument::HISTORY_DEPTH);
+    assert!(
+        !editor.gui.state.conflict.is_empty(),
+        "the edit was rejected"
+    );
     assert_eq!(
-        editor.history.undo_steps()[0].active_idx,
+        editor.draft.history.undo_len(),
+        FootprintDocument::HISTORY_DEPTH
+    );
+    assert_eq!(
+        editor.draft.history.undo_steps()[0].active_idx,
         7,
         "the oldest undo step was not evicted"
     );
     assert_eq!(
-        editor.history.redo_len(),
+        editor.draft.history.redo_len(),
         1,
         "the redo stack was not cleared"
     );
@@ -119,7 +125,7 @@ fn opening_a_footprint_the_loader_repaired_marks_it_dirty_and_clears_the_record(
 
     assert!(editor.is_dirty(), "a save must persist the repair");
     assert!(
-        editor.file.footprints[0].load_repairs.is_empty(),
+        editor.draft.file.footprints[0].load_repairs.is_empty(),
         "reported once; history snapshots never carry the record"
     );
 }
@@ -141,13 +147,13 @@ fn a_kept_edit_records_history_clears_redo_and_marks_dirty() {
     // 5 mm again: consistent with the existing 5 mm distance.
     let mut editor = editor_ready_to_constrain("5");
     let spare = editor.begin_edit();
-    editor.history.redo_steps_mut().push(spare);
+    editor.draft.history.redo_steps_mut().push(spare);
 
     constrain_distance(&mut editor);
 
-    assert!(editor.state.conflict.is_empty(), "the edit solved");
-    assert_eq!(editor.history.undo_len(), 1);
-    assert!(!editor.history.can_redo());
+    assert!(editor.gui.state.conflict.is_empty(), "the edit solved");
+    assert_eq!(editor.draft.history.undo_len(), 1);
+    assert!(!editor.draft.history.can_redo());
     assert!(editor.is_dirty());
 }
 
@@ -162,7 +168,7 @@ fn opening_a_footprint_with_only_dangling_removals_marks_it_dirty() {
     );
 
     assert!(editor.is_dirty(), "a save must persist the heal");
-    assert!(editor.file.footprints[0].load_repairs.is_empty());
+    assert!(editor.draft.file.footprints[0].load_repairs.is_empty());
 }
 
 /// A rejected edit gives `dirty` back as it was, but rows a failed cascade
@@ -171,11 +177,14 @@ fn opening_a_footprint_with_only_dangling_removals_marks_it_dirty() {
 fn a_rejected_edit_does_not_clear_the_mark_of_owed_rows() {
     let mut editor = editor_ready_to_constrain("9");
     editor.set_dirty(false);
-    editor.cascade_owed = vec![uuid::Uuid::now_v7()];
+    editor.draft.cascade_owed = vec![uuid::Uuid::now_v7()];
 
     constrain_distance(&mut editor);
 
-    assert!(!editor.state.conflict.is_empty(), "the edit was rejected");
+    assert!(
+        !editor.gui.state.conflict.is_empty(),
+        "the edit was rejected"
+    );
     assert!(editor.is_dirty(), "the owed rows are still unsaved");
 }
 
@@ -200,10 +209,13 @@ fn a_rejected_edit_keeps_the_save_point() {
     editor.mark_saved();
     constrain_distance(&mut editor);
 
-    assert!(!editor.state.conflict.is_empty(), "the edit was rejected");
+    assert!(
+        !editor.gui.state.conflict.is_empty(),
+        "the edit was rejected"
+    );
     assert!(!editor.is_dirty());
     assert!(
-        !editor.history.is_dirty(),
+        !editor.draft.history.is_dirty(),
         "the document is still at the saved state"
     );
 }

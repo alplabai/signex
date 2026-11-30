@@ -155,8 +155,8 @@ impl Signex {
             }
             DocumentKey::Footprint(path) => {
                 if let Some(editor) = docs.footprint_editors.get_mut(path) {
-                    editor.file.file_uuid = id.as_uuid();
-                    editor.baseline.file_uuid = id.as_uuid();
+                    editor.draft.file.file_uuid = id.as_uuid();
+                    editor.draft.baseline.file_uuid = id.as_uuid();
                 }
             }
             DocumentKey::Project(project) => {

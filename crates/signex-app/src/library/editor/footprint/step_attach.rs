@@ -78,12 +78,18 @@ pub(crate) fn attach_to_editor(
     bytes: &[u8],
     filename: &str,
 ) -> Option<StepAttachment> {
-    if !editor.file.footprints.iter().any(|f| f.uuid == footprint) {
+    if !editor
+        .draft
+        .file
+        .footprints
+        .iter()
+        .any(|f| f.uuid == footprint)
+    {
         return None;
     }
     editor.push_history();
-    let attached = attach_step(&mut editor.file, footprint, bytes, filename);
-    editor.canvas_cache.clear();
+    let attached = attach_step(&mut editor.draft.file, footprint, bytes, filename);
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
     attached
 }
@@ -97,7 +103,7 @@ pub(crate) fn remove_from_editor(editor: &mut FootprintDocument) -> bool {
     }
     editor.push_history();
     editor.primitive_mut().step_attachment = None;
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
     true
 }

@@ -103,17 +103,17 @@ fn opening_a_rectangle_profile_stored_as_custom_changes_nothing() {
     let editor = opened(&text);
 
     assert!(
-        editor.state.last_solve.is_some(),
+        editor.gui.state.last_solve.is_some(),
         "the display solve landed"
     );
     assert!(!editor.is_dirty());
-    assert_eq!(editor.history.undo_len(), 0);
+    assert_eq!(editor.draft.history.undo_len(), 0);
     assert!(matches!(
         editor.primitive().pads[0].shape,
         LibPadShape::Custom(_)
     ));
     assert_eq!(
-        editor.file.to_toml_string().expect("serialises"),
+        editor.draft.file.to_toml_string().expect("serialises"),
         text,
         "the bytes are the ones read"
     );
@@ -127,7 +127,7 @@ fn an_open_profile_keeps_its_stored_pad_until_a_rebake_and_the_rebake_names_it()
     assert!(!editor.is_dirty());
     assert_eq!(editor.primitive().pads.len(), 1, "the stored pad stays");
     assert_eq!(
-        editor.file.to_toml_string().expect("serialises"),
+        editor.draft.file.to_toml_string().expect("serialises"),
         text,
         "opening writes nothing"
     );
@@ -136,12 +136,14 @@ fn an_open_profile_keeps_its_stored_pad_until_a_rebake_and_the_rebake_names_it()
 
     assert!(editor.primitive().pads.is_empty(), "the rebake drops it");
     assert!(
-        editor.state.solve_warnings.contains(&SketchWarning::Bake(
-            BakeWarning::CustomProfileOpen {
+        editor
+            .gui
+            .state
+            .solve_warnings
+            .contains(&SketchWarning::Bake(BakeWarning::CustomProfileOpen {
                 pad: "1 GND".into()
-            }
-        )),
+            })),
         "{:?}",
-        editor.state.solve_warnings
+        editor.gui.state.solve_warnings
     );
 }

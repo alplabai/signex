@@ -41,7 +41,7 @@ fn bake_leaves_sketch_mode_and_keeps_the_edits() {
     let drawn = entity_count(&editor);
     assert!(drawn > 0, "the point was drawn");
     apply_footprint_primitive_edit(&mut editor, M::SketchBakeRequested);
-    assert_eq!(editor.state.mode, EditorMode::Normal);
+    assert_eq!(editor.gui.state.mode, EditorMode::Normal);
     assert_eq!(entity_count(&editor), drawn);
 }
 
@@ -80,7 +80,7 @@ fn baked_with_pads(count: usize) -> FootprintDocument {
         },
     );
     apply_footprint_primitive_edit(&mut editor, M::SketchBakeRequested);
-    assert_eq!(editor.state.pads.len(), count, "the pads baked");
+    assert_eq!(editor.gui.state.pads.len(), count, "the pads baked");
     assert!(shown_outcome(&editor).is_some(), "the outcome shows");
     editor
 }
@@ -142,7 +142,7 @@ fn an_edit_that_keeps_the_counts_ends_the_outcome() {
     assert!(shown_outcome(&editor).is_none(), "a footprint field");
 
     let mut editor = baked_with_pads(1);
-    editor.state.pads[0].position_mm.0 += 1.0;
+    editor.gui.state.pads[0].position_mm.0 += 1.0;
     assert!(shown_outcome(&editor).is_none(), "a pad");
 }
 
@@ -183,10 +183,10 @@ fn bake_shows_its_outcome_until_the_selection_changes() {
     assert_eq!(outcome.pads, 1);
     assert!(outcome.written.contains(&(BakedKind::Pads, 1)));
 
-    editor.state.selected_silk_f = Some(0);
+    editor.gui.state.selected_silk_f = Some(0);
     assert!(shown_outcome(&editor).is_none(), "a new selection ends it");
     settle_outcome(&mut editor);
-    editor.state.selected_silk_f = None;
+    editor.gui.state.selected_silk_f = None;
     assert!(
         shown_outcome(&editor).is_none(),
         "and it does not come back"
@@ -204,8 +204,8 @@ fn a_bake_preview_records_no_outcome() {
 fn discard_without_edits_leaves_without_asking() {
     let mut editor = editor_in_sketch();
     apply_footprint_primitive_edit(&mut editor, M::SketchDiscardRequested);
-    assert_eq!(editor.state.mode, EditorMode::Normal);
-    assert!(!editor.state.sketch_exit.confirming_discard);
+    assert_eq!(editor.gui.state.mode, EditorMode::Normal);
+    assert!(!editor.gui.state.sketch_exit.confirming_discard);
 }
 
 #[test]
@@ -216,16 +216,16 @@ fn discard_with_edits_asks_then_restores_the_footprint_as_one_undo_step() {
     assert!(has_changes(&editor));
 
     apply_footprint_primitive_edit(&mut editor, M::SketchDiscardRequested);
-    assert_eq!(editor.state.mode, EditorMode::Sketch, "it asks first");
-    assert!(editor.state.sketch_exit.confirming_discard);
+    assert_eq!(editor.gui.state.mode, EditorMode::Sketch, "it asks first");
+    assert!(editor.gui.state.sketch_exit.confirming_discard);
 
     apply_footprint_primitive_edit(&mut editor, M::SketchDiscardCancelled);
-    assert!(!editor.state.sketch_exit.confirming_discard);
+    assert!(!editor.gui.state.sketch_exit.confirming_discard);
     assert!(has_changes(&editor), "Keep editing keeps the edits");
 
     apply_footprint_primitive_edit(&mut editor, M::SketchDiscardRequested);
     apply_footprint_primitive_edit(&mut editor, M::SketchDiscardConfirmed);
-    assert_eq!(editor.state.mode, EditorMode::Normal);
+    assert_eq!(editor.gui.state.mode, EditorMode::Normal);
     assert_eq!(
         editor.primitive().sketch,
         found.sketch,
@@ -239,12 +239,12 @@ fn discard_with_edits_asks_then_restores_the_footprint_as_one_undo_step() {
 #[test]
 fn the_preview_toggles_without_an_undo_step() {
     let mut editor = editor_in_sketch();
-    let steps = editor.history.undo_len();
+    let steps = editor.draft.history.undo_len();
     apply_footprint_primitive_edit(&mut editor, M::SketchBakePreviewToggled);
-    assert!(editor.state.sketch_exit.preview);
+    assert!(editor.gui.state.sketch_exit.preview);
     apply_footprint_primitive_edit(&mut editor, M::SketchBakePreviewToggled);
-    assert!(!editor.state.sketch_exit.preview);
-    assert_eq!(editor.history.undo_len(), steps);
+    assert!(!editor.gui.state.sketch_exit.preview);
+    assert_eq!(editor.draft.history.undo_len(), steps);
 }
 
 /// The preview counts exactly the targets the footprint host bakes.
@@ -283,10 +283,10 @@ fn esc_answers_the_discard_question_with_keep_editing() {
         draw_a_point(&mut editor);
         let drawn = entity_count(&editor);
         apply_footprint_primitive_edit(&mut editor, M::SketchDiscardRequested);
-        assert!(editor.state.sketch_exit.confirming_discard);
+        assert!(editor.gui.state.sketch_exit.confirming_discard);
         apply_footprint_primitive_edit(&mut editor, esc.clone());
-        assert!(!editor.state.sketch_exit.confirming_discard, "{esc:?}");
-        assert_eq!(editor.state.mode, EditorMode::Sketch, "{esc:?}");
+        assert!(!editor.gui.state.sketch_exit.confirming_discard, "{esc:?}");
+        assert_eq!(editor.gui.state.mode, EditorMode::Sketch, "{esc:?}");
         assert_eq!(entity_count(&editor), drawn, "{esc:?}: the edits stay");
     }
 }

@@ -124,7 +124,7 @@ fn angle_target(sketch: &SketchData, id: ConstraintId) -> DimTarget {
 fn solved_board_point(app: &Signex, id: SketchEntityId) -> (f64, f64) {
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
     let sketch = session.working_sketch();
-    point_pos(id, Some(&sketch), &session.editor.state).expect("the point")
+    point_pos(id, Some(&sketch), &session.editor.gui.state).expect("the point")
 }
 
 /// Stored -30 degrees reads 30 on a board: the parameter is 30 and the
@@ -147,7 +147,7 @@ fn make_parameter_keeps_a_board_angle_its_geometry_and_one_undo_step() {
 
     {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
-        let state = &session.editor.state;
+        let state = &session.editor.gui.state;
         let kind = &made
             .constraints
             .iter()
@@ -212,7 +212,7 @@ fn type_on(app: &mut Signex, path: &std::path::Path, id: ConstraintId, text: &st
 /// The angle's edit text and its value on the drawing.
 fn reads(app: &Signex, id: ConstraintId) -> (String, String) {
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    let state = &session.editor.state;
+    let state = &session.editor.gui.state;
     let data = session.working_sketch();
     let kind = &data
         .constraints
@@ -486,6 +486,7 @@ fn a_name_entered_on_a_mirrored_angle_stays_mirrored() {
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
     let stored = session
         .editor
+        .gui
         .state
         .stored_target(kind, DimTarget::Expr("angle_1".into()));
     assert_eq!(stored, DimTarget::Expr("-angle_1".into()));
@@ -511,7 +512,7 @@ fn make_parameter_on_a_footprint_angle_is_unchanged() {
 fn board_label(app: &Signex, id: ConstraintId) -> String {
     use crate::library::editor::footprint::sketch_mode::value_edit::dimension_label_text;
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    let state = &session.editor.state;
+    let state = &session.editor.gui.state;
     let data = session.working_sketch();
     let kind = &data
         .constraints
@@ -555,7 +556,7 @@ fn a_board_dimension_reads_name_and_value_once_bound() {
     // it, so it is toggled only if closed.
     let table_open = |app: &Signex| {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
-        session.editor.state.parameters_table.is_some()
+        session.editor.gui.state.parameters_table.is_some()
     };
     if !table_open(&app) {
         table(&mut app, SketchParametersMsg::TableToggled);
@@ -591,7 +592,7 @@ fn a_bound_board_value_edits_in_place_from_its_name() {
         SketchCanvasMsg::ValueEditOpened(ValueTarget::Constraint(sketch.angle)),
     );
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    let edit = session.editor.state.sketch_overlay.value_edit.as_ref();
+    let edit = session.editor.gui.state.sketch_overlay.value_edit.as_ref();
     assert_eq!(edit.map(|e| e.buffer.as_str()), Some("angle_1"));
 
     canvas(&mut app, SketchCanvasMsg::ValueEditCancelled);

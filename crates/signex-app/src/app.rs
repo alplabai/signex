@@ -154,8 +154,11 @@ pub(crate) use state::ModalId;
 pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
+mod footprint_draft;
 #[cfg(test)]
 mod footprint_selection_undo_tests;
+#[cfg(test)]
+mod footprint_split_tests;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;
@@ -211,15 +214,16 @@ pub use contracts::{
 pub(crate) use document::{Document, DocumentKey};
 pub use document_setup::{DocumentSetupMsg, DocumentSetupState, SetupKind, SheetChoice};
 pub use documents::{
-    ComponentEditorTab, FootprintDocument, FootprintHistorySnapshot, GraphicFillPicker,
-    LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView, SymbolViewRequest, TabInfo,
-    TabKind, Tool,
+    ComponentEditorTab, FootprintDocument, FootprintEditorView, FootprintHistorySnapshot,
+    GraphicFillPicker, LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView,
+    SymbolViewRequest, TabInfo, TabKind, Tool,
 };
 pub use fab_outputs::{BoardNote, FabOutput, FabOutputsMsg, FabOutputsState, FabProblem};
 // The Annotations panel's view model, for the panel's own layout tests.
 #[cfg(test)]
 pub(crate) use handlers::annotations::build_view as build_annotations_view;
 // A workspace with one project, for the Import Library dialog's tests.
+pub use footprint_draft::FootprintDraft;
 pub(crate) use handlers::document_files::is_pcb_path;
 #[cfg(test)]
 pub(crate) use handlers::menu::export::tests::app_workspace;

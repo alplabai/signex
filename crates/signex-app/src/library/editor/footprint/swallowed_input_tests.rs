@@ -110,7 +110,7 @@ mod tests {
             PathBuf::from("swallowed-fillet.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.state.active_tool = SketchTool::Fillet;
+        editor.gui.state.active_tool = SketchTool::Fillet;
         (editor, line_east, line_north)
     }
 
@@ -147,9 +147,9 @@ mod tests {
     #[test]
     fn distance_constraint_with_comma_decimal_is_reported_not_swallowed() {
         let (mut editor, start, end, _line) = line_editor();
-        editor.state.selected_sketch = Some(start);
-        editor.state.selected_sketch_secondary = Some(end);
-        editor.state.dimension_input = "1,5".into();
+        editor.gui.state.selected_sketch = Some(start);
+        editor.gui.state.selected_sketch_secondary = Some(end);
+        editor.gui.state.dimension_input = "1,5".into();
         let before = constraint_count(&editor);
 
         apply_footprint_primitive_edit(
@@ -163,7 +163,7 @@ mod tests {
             "an unreadable dimension must not mint a constraint"
         );
         assert!(
-            editor.state.solve_warnings.iter().any(|w| matches!(
+            editor.gui.state.solve_warnings.iter().any(|w| matches!(
                 w,
                 SketchWarning::Tool(ToolRefusal::ConstraintBadDimension {
                     constraint: SketchConstraintTag::DistancePtPt,
@@ -171,16 +171,16 @@ mod tests {
                 }) if value == "1,5"
             )),
             "the refused dimension must be named back to the user, got {:?}",
-            editor.state.solve_warnings
+            editor.gui.state.solve_warnings
         );
     }
 
     #[test]
     fn angle_constraint_with_unit_suffix_is_reported_not_swallowed() {
         let (mut editor, line_east, line_north) = corner_editor();
-        editor.state.selected_sketch = Some(line_east);
-        editor.state.selected_sketch_secondary = Some(line_north);
-        editor.state.dimension_input = "45deg".into();
+        editor.gui.state.selected_sketch = Some(line_east);
+        editor.gui.state.selected_sketch_secondary = Some(line_north);
+        editor.gui.state.dimension_input = "45deg".into();
 
         apply_footprint_primitive_edit(
             &mut editor,
@@ -189,7 +189,7 @@ mod tests {
 
         assert_eq!(constraint_count(&editor), 0);
         assert!(
-            editor.state.solve_warnings.iter().any(|w| matches!(
+            editor.gui.state.solve_warnings.iter().any(|w| matches!(
                 w,
                 SketchWarning::Tool(ToolRefusal::ConstraintBadDimension {
                     constraint: SketchConstraintTag::Angle,
@@ -197,16 +197,16 @@ mod tests {
                 }) if value == "45deg"
             )),
             "got {:?}",
-            editor.state.solve_warnings
+            editor.gui.state.solve_warnings
         );
     }
 
     #[test]
     fn distance_constraint_with_a_readable_dimension_still_applies() {
         let (mut editor, start, end, _line) = line_editor();
-        editor.state.selected_sketch = Some(start);
-        editor.state.selected_sketch_secondary = Some(end);
-        editor.state.dimension_input = "1.5".into();
+        editor.gui.state.selected_sketch = Some(start);
+        editor.gui.state.selected_sketch_secondary = Some(end);
+        editor.gui.state.dimension_input = "1.5".into();
 
         apply_footprint_primitive_edit(
             &mut editor,
@@ -228,9 +228,9 @@ mod tests {
     fn distance_constraint_with_a_non_finite_dimension_is_refused_and_reported() {
         for bad in ["nan", "NaN", "inf", "-inf", "infinity", "1e999"] {
             let (mut editor, start, end, _line) = line_editor();
-            editor.state.selected_sketch = Some(start);
-            editor.state.selected_sketch_secondary = Some(end);
-            editor.state.dimension_input = bad.into();
+            editor.gui.state.selected_sketch = Some(start);
+            editor.gui.state.selected_sketch_secondary = Some(end);
+            editor.gui.state.dimension_input = bad.into();
 
             apply_footprint_primitive_edit(
                 &mut editor,
@@ -245,7 +245,7 @@ mod tests {
                 "{bad:?} must not mint a constraint"
             );
             assert!(
-                editor.state.solve_warnings.iter().any(|w| matches!(
+                editor.gui.state.solve_warnings.iter().any(|w| matches!(
                     w,
                     SketchWarning::Tool(ToolRefusal::ConstraintBadDimension {
                         constraint: SketchConstraintTag::DistancePtPt,
@@ -253,7 +253,7 @@ mod tests {
                     }) if value == bad
                 )),
                 "{bad:?} must be named back to the user, got {:?}",
-                editor.state.solve_warnings
+                editor.gui.state.solve_warnings
             );
         }
     }
@@ -262,9 +262,9 @@ mod tests {
     fn angle_constraint_with_a_non_finite_dimension_is_refused_and_reported() {
         for bad in ["nan", "inf", "-inf"] {
             let (mut editor, line_east, line_north) = corner_editor();
-            editor.state.selected_sketch = Some(line_east);
-            editor.state.selected_sketch_secondary = Some(line_north);
-            editor.state.dimension_input = bad.into();
+            editor.gui.state.selected_sketch = Some(line_east);
+            editor.gui.state.selected_sketch_secondary = Some(line_north);
+            editor.gui.state.dimension_input = bad.into();
 
             apply_footprint_primitive_edit(
                 &mut editor,
@@ -277,7 +277,7 @@ mod tests {
                 "{bad:?} must not mint a constraint"
             );
             assert!(
-                editor.state.solve_warnings.iter().any(|w| matches!(
+                editor.gui.state.solve_warnings.iter().any(|w| matches!(
                     w,
                     SketchWarning::Tool(ToolRefusal::ConstraintBadDimension {
                         constraint: SketchConstraintTag::Angle,
@@ -285,7 +285,7 @@ mod tests {
                     }) if value == bad
                 )),
                 "got {:?}",
-                editor.state.solve_warnings
+                editor.gui.state.solve_warnings
             );
         }
     }
@@ -294,8 +294,8 @@ mod tests {
     fn constraint_that_does_not_match_the_selection_is_reported() {
         let (mut editor, start, _end, _line) = line_editor();
         // Parallel needs two Lines; one Point is not a match.
-        editor.state.selected_sketch = Some(start);
-        editor.state.selected_sketch_secondary = None;
+        editor.gui.state.selected_sketch = Some(start);
+        editor.gui.state.selected_sketch_secondary = None;
 
         apply_footprint_primitive_edit(
             &mut editor,
@@ -304,7 +304,7 @@ mod tests {
 
         assert_eq!(constraint_count(&editor), 0);
         assert!(
-            !editor.state.solve_warnings.is_empty(),
+            !editor.gui.state.solve_warnings.is_empty(),
             "a selection mismatch must not be a silent no-op"
         );
     }
@@ -316,9 +316,9 @@ mod tests {
     #[test]
     fn offset_with_an_unreadable_distance_creates_nothing() {
         let (mut editor, _start, _end, line) = line_editor();
-        editor.state.active_tool = SketchTool::Offset;
-        editor.state.selected_sketch = Some(line);
-        editor.state.dimension_input = "2,5".into();
+        editor.gui.state.active_tool = SketchTool::Offset;
+        editor.gui.state.selected_sketch = Some(line);
+        editor.gui.state.dimension_input = "2,5".into();
         let before = line_count(&editor);
 
         apply_footprint_primitive_edit(
@@ -336,7 +336,7 @@ mod tests {
             "an unreadable offset distance must not mint geometry at the default"
         );
         assert!(
-            editor.state.solve_warnings.iter().any(|w| matches!(
+            editor.gui.state.solve_warnings.iter().any(|w| matches!(
                 w,
                 SketchWarning::Tool(ToolRefusal::Dimension {
                     tool: DimensionTool::Offset,
@@ -344,16 +344,16 @@ mod tests {
                 }) if value == "2,5"
             )),
             "the refused distance must be named back to the user, got {:?}",
-            editor.state.solve_warnings
+            editor.gui.state.solve_warnings
         );
     }
 
     #[test]
     fn offset_with_an_empty_distance_still_uses_the_default() {
         let (mut editor, _start, _end, line) = line_editor();
-        editor.state.active_tool = SketchTool::Offset;
-        editor.state.selected_sketch = Some(line);
-        editor.state.dimension_input = String::new();
+        editor.gui.state.active_tool = SketchTool::Offset;
+        editor.gui.state.selected_sketch = Some(line);
+        editor.gui.state.dimension_input = String::new();
         let before = line_count(&editor);
 
         apply_footprint_primitive_edit(
@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn fillet_with_an_unreadable_radius_creates_nothing() {
         let (mut editor, _east, _north) = corner_editor();
-        editor.state.dimension_input = "1,5".into();
+        editor.gui.state.dimension_input = "1,5".into();
         let arcs_before = arc_count(&editor);
 
         // Click 1 picks the first Line, click 2 completes the gesture.
@@ -396,7 +396,7 @@ mod tests {
             "an unreadable fillet radius must not mint an arc at the default"
         );
         assert!(
-            editor.state.solve_warnings.iter().any(|w| matches!(
+            editor.gui.state.solve_warnings.iter().any(|w| matches!(
                 w,
                 SketchWarning::Tool(ToolRefusal::Dimension {
                     tool: DimensionTool::Fillet,
@@ -404,14 +404,14 @@ mod tests {
                 }) if value == "1,5"
             )),
             "the refused radius must be named back to the user, got {:?}",
-            editor.state.solve_warnings
+            editor.gui.state.solve_warnings
         );
     }
 
     #[test]
     fn fillet_with_an_empty_radius_still_uses_the_default() {
         let (mut editor, _east, _north) = corner_editor();
-        editor.state.dimension_input = String::new();
+        editor.gui.state.dimension_input = String::new();
         let arcs_before = arc_count(&editor);
 
         for (x_mm, y_mm) in [(5.0, 0.0), (0.0, 5.0)] {

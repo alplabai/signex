@@ -31,6 +31,7 @@ fn footprint_app() -> (Signex, PathBuf) {
 
 fn grid_step(app: &Signex, path: &PathBuf) -> f64 {
     app.document_state.footprint_editors[path]
+        .gui
         .state
         .snap_options
         .grid_step_mm
@@ -65,7 +66,12 @@ fn a_snap_reach_outside_its_range_is_refused_with_its_text_kept() {
     ];
     let (mut app, path) = footprint_app();
     for (msg, buffer, stored) in fields {
-        let state = |app: &Signex| app.document_state.footprint_editors[&path].state.clone();
+        let state = |app: &Signex| {
+            app.document_state.footprint_editors[&path]
+                .gui
+                .state
+                .clone()
+        };
         let before = stored(&state(&app).snap_options);
         for bad in ["0", "-1", "100.5", "abc"] {
             let _ = app.update(Message::Dock(DockMessage::Panel(msg(bad.into()))));

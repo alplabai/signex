@@ -53,3 +53,12 @@
 # The load wrapper exception (#2704, #2326 slice 3): same rule as above.
 /scripts/check_document_load_seam.sh             @hkngln @alpCaner
 /scripts/document-load-wrappers.txt              @hkngln @alpCaner
+
+# The outside-write count of the slice 4 field groups and the seam tab-read
+# count (#2326 D5, D11): a raised count, a new core or test path, or a field
+# moved between groups needs a maintainer.
+/scripts/check_core_outside_writes.sh            @hkngln @alpCaner
+/scripts/core-outside-writes.yml                 @hkngln @alpCaner
+/scripts/core-outside-writes.txt                 @hkngln @alpCaner
+/scripts/check_seam_tab_reads.sh                 @hkngln @alpCaner
+/scripts/seam-tab-reads-baseline.txt             @hkngln @alpCaner

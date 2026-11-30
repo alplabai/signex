@@ -39,7 +39,7 @@ fn tangent_arc_tool_first_click_sets_pending() {
     });
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.active_tool = SketchTool::TangentArc;
+    editor.gui.state.active_tool = SketchTool::TangentArc;
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -66,16 +66,17 @@ fn tangent_arc_tool_first_click_sets_pending() {
     // tool_pending must transition to TangentArcFirst.
     assert!(
         matches!(
-            editor.state.tool_pending,
+            editor.gui.state.tool_pending,
             ToolPending::TangentArcFirst { .. }
         ),
         "tool_pending = {:?}, expected TangentArcFirst",
-        editor.state.tool_pending
+        editor.gui.state.tool_pending
     );
 
     // The Point at the first click must be in the sketch — it's
     // referenced by `first` for the second click to resolve against.
     let sketch = editor
+        .draft
         .file
         .footprints
         .first()
@@ -135,10 +136,10 @@ fn tangent_arc_tool_second_click_mints_arc_and_tangent_constraint() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.active_tool = SketchTool::TangentArc;
+    editor.gui.state.active_tool = SketchTool::TangentArc;
     // Click 1 already happened — pre-seed the pending state with
     // first = B (the Line's end). The next click is click 2.
-    editor.state.tool_pending = ToolPending::TangentArcFirst { first: b_id };
+    editor.gui.state.tool_pending = ToolPending::TangentArcFirst { first: b_id };
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -150,7 +151,7 @@ fn tangent_arc_tool_second_click_mints_arc_and_tangent_constraint() {
     // implicitly reorder/auto-mint pad-backed Points in future).
     let (entities_before, constraints_before) = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let sketch = editor.file.footprints[0].sketch.as_ref().unwrap();
+        let sketch = editor.draft.file.footprints[0].sketch.as_ref().unwrap();
         (sketch.entities.len(), sketch.constraints.len())
     };
 
@@ -168,13 +169,13 @@ fn tangent_arc_tool_second_click_mints_arc_and_tangent_constraint() {
     }));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let sketch = editor.file.footprints[0].sketch.as_ref().unwrap();
+    let sketch = editor.draft.file.footprints[0].sketch.as_ref().unwrap();
 
     // Tool reset to Idle after commit.
     assert!(
-        matches!(editor.state.tool_pending, ToolPending::Idle),
+        matches!(editor.gui.state.tool_pending, ToolPending::Idle),
         "tool_pending = {:?}, expected Idle after click 2",
-        editor.state.tool_pending
+        editor.gui.state.tool_pending
     );
 
     // The dispatcher mints two new entities on click 2: the second
@@ -257,8 +258,8 @@ fn placement_input_line_length_pins_second_click_at_exact_distance() {
     let fp = Footprint::empty("track-d-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Line;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Line;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -283,7 +284,7 @@ fn placement_input_line_length_pins_second_click_at_exact_distance() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present after first click");
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "10".into(),
             kind: PlacementInputKind::LineLength,
         });
@@ -378,8 +379,8 @@ fn placement_input_clears_after_commit() {
     let fp = Footprint::empty("track-d-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Line;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Line;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -401,7 +402,7 @@ fn placement_input_clears_after_commit() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present after first click");
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "10".into(),
             kind: PlacementInputKind::LineLength,
         });
@@ -423,10 +424,10 @@ fn placement_input_clears_after_commit() {
         .get(&path)
         .expect("editor present after second click");
     assert!(
-        editor.state.placement_input.is_none(),
+        editor.gui.state.placement_input.is_none(),
         "placement_input must clear after the click that consumed it; \
          leaked buffer = {:?}",
-        editor.state.placement_input.as_ref().map(|p| &p.buffer)
+        editor.gui.state.placement_input.as_ref().map(|p| &p.buffer)
     );
 }
 
@@ -452,8 +453,8 @@ fn placement_input_char_append_validates_decimal_point() {
     let fp = Footprint::empty("track-d-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Line;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Line;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -487,6 +488,7 @@ fn placement_input_char_append_validates_decimal_point() {
         .get(&path)
         .expect("editor present after keypress sequence");
     let input = editor
+        .gui
         .state
         .placement_input
         .as_ref()
@@ -515,9 +517,9 @@ fn placement_input_escape_clears_buffer() {
     let fp = Footprint::empty("track-d-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Line;
-    editor.state.placement_input = Some(PlacementInput {
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Line;
+    editor.gui.state.placement_input = Some(PlacementInput {
         buffer: "42".into(),
         kind: PlacementInputKind::LineLength,
     });
@@ -536,9 +538,9 @@ fn placement_input_escape_clears_buffer() {
         .get(&path)
         .expect("editor present after Esc");
     assert!(
-        editor.state.placement_input.is_none(),
+        editor.gui.state.placement_input.is_none(),
         "Esc must clear placement_input; leaked = {:?}",
-        editor.state.placement_input.as_ref().map(|p| &p.buffer)
+        editor.gui.state.placement_input.as_ref().map(|p| &p.buffer)
     );
 }
 
@@ -591,11 +593,11 @@ fn v025_offset_placement_input_pins_typed_distance_over_cursor() {
     });
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Offset;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Offset;
     // Offset tool needs the source curve in `selected_sketch`.
-    editor.state.selected_sketch = Some(line_id);
-    editor.state.placement_input = Some(PlacementInput {
+    editor.gui.state.selected_sketch = Some(line_id);
+    editor.gui.state.placement_input = Some(PlacementInput {
         buffer: "2".into(),
         kind: PlacementInputKind::OffsetDistance,
     });
@@ -657,7 +659,7 @@ fn v025_offset_placement_input_pins_typed_distance_over_cursor() {
     );
     // Buffer must clear so the next Offset click doesn't reuse 2mm.
     assert!(
-        editor.state.placement_input.is_none(),
+        editor.gui.state.placement_input.is_none(),
         "placement_input must clear after the commit click consumes it"
     );
 }
@@ -710,8 +712,8 @@ fn v027_sketch_line_drag_resizes_rect_pad_bbox() {
         .expect("Rect pad mints a top construction line at y=ymin");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
     let (mut app, _initial_task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -739,7 +741,7 @@ fn v027_sketch_line_drag_resizes_rect_pad_bbox() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let pad_after = &editor.state.pads[0];
+    let pad_after = &editor.gui.state.pads[0];
     assert!(
         (pad_after.size_mm.1 - 0.8).abs() < 1e-6,
         "top-edge drag down by 0.2mm must shrink height 1.0 → 0.8; got {}",
@@ -789,8 +791,8 @@ fn placement_paused_suppresses_rounded_rect_commit_click() {
     let fp = Footprint::empty("pause-rrect-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::RoundedRectangle;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::RoundedRectangle;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -820,7 +822,7 @@ fn placement_paused_suppresses_rounded_rect_commit_click() {
         (
             n,
             matches!(
-                editor.state.tool_pending,
+                editor.gui.state.tool_pending,
                 ToolPending::RoundedRectangleFirst { .. }
             ),
         )
@@ -842,7 +844,7 @@ fn placement_paused_suppresses_rounded_rect_commit_click() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present");
-        editor.state.placement_paused = true;
+        editor.gui.state.placement_paused = true;
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -869,11 +871,11 @@ fn placement_paused_suppresses_rounded_rect_commit_click() {
     );
     assert!(
         matches!(
-            editor.state.tool_pending,
+            editor.gui.state.tool_pending,
             ToolPending::RoundedRectangleFirst { .. }
         ),
         "paused commit click must NOT advance tool_pending; got {:?}",
-        editor.state.tool_pending
+        editor.gui.state.tool_pending
     );
 }
 
@@ -896,8 +898,8 @@ fn placement_input_tab_swaps_line_length_and_angle() {
     let fp = Footprint::empty("line-tab-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Line;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Line;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -914,14 +916,14 @@ fn placement_input_tab_swaps_line_length_and_angle() {
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::LineFirst { .. }),
+            matches!(editor.gui.state.tool_pending, ToolPending::LineFirst { .. }),
             "sanity: first click arms LineFirst"
         );
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "10".into(),
             kind: PlacementInputKind::LineLength,
         });
-        editor.state.placement_input_others.clear();
+        editor.gui.state.placement_input_others.clear();
     }
     // First Tab — focus moves to a fresh empty angle field; length
     // "10" is stashed.
@@ -932,6 +934,7 @@ fn placement_input_tab_swaps_line_length_and_angle() {
     {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
         let focused = editor
+            .gui
             .state
             .placement_input
             .as_ref()
@@ -943,11 +946,11 @@ fn placement_input_tab_swaps_line_length_and_angle() {
         );
         assert_eq!(focused.buffer, "", "fresh angle field starts empty");
         assert_eq!(
-            editor.state.placement_input_others.len(),
+            editor.gui.state.placement_input_others.len(),
             1,
             "exactly one field parked while editing the other"
         );
-        let stashed = &editor.state.placement_input_others[0];
+        let stashed = &editor.gui.state.placement_input_others[0];
         assert_eq!(stashed.kind, PlacementInputKind::LineLength);
         assert_eq!(stashed.buffer, "10", "stashed length keeps its digits");
     }
@@ -965,6 +968,7 @@ fn placement_input_tab_swaps_line_length_and_angle() {
     {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
         let focused = editor
+            .gui
             .state
             .placement_input
             .as_ref()
@@ -979,11 +983,11 @@ fn placement_input_tab_swaps_line_length_and_angle() {
             "length digits survived the length→angle→length round-trip"
         );
         assert_eq!(
-            editor.state.placement_input_others.len(),
+            editor.gui.state.placement_input_others.len(),
             1,
             "exactly one field parked after the round-trip"
         );
-        let stashed = &editor.state.placement_input_others[0];
+        let stashed = &editor.gui.state.placement_input_others[0];
         assert_eq!(stashed.kind, PlacementInputKind::LineAngle);
         assert_eq!(
             stashed.buffer, "90",
@@ -1013,8 +1017,8 @@ fn placement_input_line_length_and_angle_commit_at_polar_offset() {
     let fp = Footprint::empty("line-polar-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Line;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Line;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -1031,11 +1035,11 @@ fn placement_input_line_length_and_angle_commit_at_polar_offset() {
     // reads each field from whichever slot holds it.
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "10".into(),
             kind: PlacementInputKind::LineLength,
         });
-        editor.state.placement_input_others = vec![PlacementInput {
+        editor.gui.state.placement_input_others = vec![PlacementInput {
             buffer: "90".into(),
             kind: PlacementInputKind::LineAngle,
         }];
@@ -1109,8 +1113,8 @@ fn placement_input_circle_radius_pins_typed_radius() {
     let fp = Footprint::empty("circle-r-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Circle;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Circle;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -1126,7 +1130,7 @@ fn placement_input_circle_radius_pins_typed_radius() {
     // Pin radius = 4.
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "4".into(),
             kind: PlacementInputKind::CircleRadius,
         });
@@ -1177,8 +1181,8 @@ fn placement_input_rectangle_commits_typed_width_height() {
     let fp = Footprint::empty("rect-wh-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Rectangle;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Rectangle;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -1194,11 +1198,11 @@ fn placement_input_rectangle_commits_typed_width_height() {
     // Pin width = 6 (focused) and height = 4 (parked).
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "6".into(),
             kind: PlacementInputKind::RectWidth,
         });
-        editor.state.placement_input_others = vec![PlacementInput {
+        editor.gui.state.placement_input_others = vec![PlacementInput {
             buffer: "4".into(),
             kind: PlacementInputKind::RectHeight,
         }];
@@ -1257,8 +1261,8 @@ fn placement_input_tab_cycles_rounded_rect_three_fields() {
     let fp = Footprint::empty("rrect-tab-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::RoundedRectangle;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::RoundedRectangle;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -1275,18 +1279,18 @@ fn placement_input_tab_cycles_rounded_rect_three_fields() {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         assert!(
             matches!(
-                editor.state.tool_pending,
+                editor.gui.state.tool_pending,
                 ToolPending::RoundedRectangleFirst { .. }
             ),
             "sanity: first click arms RoundedRectangleFirst"
         );
         // Focus = width "5", nothing parked yet (as if the user typed
         // a width before any Tab).
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "5".into(),
             kind: PlacementInputKind::RectWidth,
         });
-        editor.state.placement_input_others.clear();
+        editor.gui.state.placement_input_others.clear();
     }
     let tab = |app: &mut Signex| {
         let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
@@ -1296,6 +1300,7 @@ fn placement_input_tab_cycles_rounded_rect_three_fields() {
     };
     let focused_kind = |app: &Signex| {
         app.document_state.footprint_editors[&path]
+            .gui
             .state
             .placement_input
             .as_ref()
@@ -1315,7 +1320,7 @@ fn placement_input_tab_cycles_rounded_rect_three_fields() {
     );
     tab(&mut app);
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let focused = editor.state.placement_input.as_ref().unwrap();
+    let focused = editor.gui.state.placement_input.as_ref().unwrap();
     assert_eq!(
         focused.kind,
         PlacementInputKind::RectWidth,
@@ -1326,7 +1331,7 @@ fn placement_input_tab_cycles_rounded_rect_three_fields() {
         "width digits survived the w→h→r→w round-trip"
     );
     assert_eq!(
-        editor.state.placement_input_others.len(),
+        editor.gui.state.placement_input_others.len(),
         2,
         "the other two fields stay parked"
     );
@@ -1352,8 +1357,8 @@ fn placement_input_rounded_rect_commits_typed_size_and_radius() {
     let fp = Footprint::empty("rrect-commit-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::RoundedRectangle;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::RoundedRectangle;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -1369,11 +1374,11 @@ fn placement_input_rounded_rect_commits_typed_size_and_radius() {
     // Pin width=8 (focused), height=5 + radius=1.5 (parked).
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "8".into(),
             kind: PlacementInputKind::RectWidth,
         });
-        editor.state.placement_input_others = vec![
+        editor.gui.state.placement_input_others = vec![
             PlacementInput {
                 buffer: "5".into(),
                 kind: PlacementInputKind::RectHeight,
@@ -1470,8 +1475,8 @@ fn issue_180_sketch_placement_tab_advances_placement_input_kind() {
     let fp = Footprint::empty("issue-180-fixture");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Line;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Line;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -1487,14 +1492,14 @@ fn issue_180_sketch_placement_tab_advances_placement_input_kind() {
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::LineFirst { .. }),
+            matches!(editor.gui.state.tool_pending, ToolPending::LineFirst { .. }),
             "sanity: first click arms LineFirst"
         );
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "10".into(),
             kind: PlacementInputKind::LineLength,
         });
-        editor.state.placement_input_others.clear();
+        editor.gui.state.placement_input_others.clear();
     }
 
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
@@ -1503,6 +1508,7 @@ fn issue_180_sketch_placement_tab_advances_placement_input_kind() {
     }));
 
     let kind = app.document_state.footprint_editors[&path]
+        .gui
         .state
         .placement_input
         .as_ref()

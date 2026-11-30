@@ -764,6 +764,6 @@ mod initial_fit {
             msg,
         );
         assert_ne!(cstate.scale, super::super::DEFAULT_PX_PER_MM, "it did fit");
-        assert_eq!(editor.state.view_px_per_mm, cstate.scale);
+        assert_eq!(editor.gui.state.view_px_per_mm, cstate.scale);
     }
 }

@@ -105,10 +105,10 @@ fn editor_with_menu(
 ) -> FootprintDocument {
     let file = signex_library::FootprintFile::from_footprint(Footprint::empty("t"));
     let mut editor = FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
-    editor.state.add_pad_at(0.0, 0.0);
-    editor.state.add_pad_at(2.0, 0.0);
-    editor.state.selected_pad = Some(0);
-    editor.state.context_menu = Some(FootprintContextMenuState {
+    editor.gui.state.add_pad_at(0.0, 0.0);
+    editor.gui.state.add_pad_at(2.0, 0.0);
+    editor.gui.state.selected_pad = Some(0);
+    editor.gui.state.context_menu = Some(FootprintContextMenuState {
         x: 10.0,
         y: 10.0,
         target,
@@ -368,10 +368,10 @@ fn editor_for_rows(
     match target {
         FootprintContextTarget::Empty => {}
         FootprintContextTarget::Pad(_) => {
-            editor.state.add_pad_at(5.0333, 3.0777);
-            editor.state.snap_options.grid_step_mm = 1.0;
-            editor.state.selected_pad = Some(0);
-            editor.state.selected_pads_extra = vec![1, 2];
+            editor.gui.state.add_pad_at(5.0333, 3.0777);
+            editor.gui.state.snap_options.grid_step_mm = 1.0;
+            editor.gui.state.selected_pad = Some(0);
+            editor.gui.state.selected_pads_extra = vec![1, 2];
         }
         FootprintContextTarget::SilkF(_) => {
             editor.primitive_mut().silk_f = vec![FpGraphic::drawn(
@@ -382,8 +382,8 @@ fn editor_for_rows(
                 0.12,
                 false,
             )];
-            editor.state.selected_pad = None;
-            editor.state.selected_silk_f = Some(0);
+            editor.gui.state.selected_pad = None;
+            editor.gui.state.selected_silk_f = Some(0);
         }
     }
     editor
@@ -450,8 +450,8 @@ fn app_with_menu_open_on(
         .close_panel(crate::panels::PanelKind::Properties);
     let editor = editor_for_rows(target, None);
     app.document_view.pad_clipboard = match target {
-        FootprintContextTarget::Pad(_) => editor.state.pads.last().cloned(),
-        _ => editor.state.pads.first().cloned(),
+        FootprintContextTarget::Pad(_) => editor.gui.state.pads.last().cloned(),
+        _ => editor.gui.state.pads.first().cloned(),
     };
     app.document_state
         .footprint_editors
@@ -463,7 +463,7 @@ fn app_with_menu_open_on(
 /// not an effect (a row that only closed it was a dead row).
 fn effects(app: &crate::app::Signex, path: &Path) -> String {
     let editor = &app.document_state.footprint_editors[path];
-    let mut state = editor.state.clone();
+    let mut state = editor.gui.state.clone();
     state.context_menu = None;
     format!(
         "{state:?} {} {} {:?} {}",
@@ -535,7 +535,7 @@ fn every_row_acts_or_is_greyed_with_a_reason(target: FootprintContextTarget) {
             .map(|m| m.submenu);
         press(&mut app, &path, msg);
         let editor = &app.document_state.footprint_editors[&path];
-        let submenu_after = editor.state.context_menu.as_ref().map(|m| m.submenu);
+        let submenu_after = editor.gui.state.context_menu.as_ref().map(|m| m.submenu);
         let opened_submenu = submenu_after.flatten().is_some() && submenu_after != submenu_before;
         assert!(
             opened_submenu || effects(&app, &path) != before,
@@ -573,8 +573,8 @@ fn paste_from_the_menu_pastes_the_pad_and_closes_the_menu() {
     let paste = rows.iter().find(|i| i.label == "Paste").expect("row");
     press(&mut app, &path, footprint_msg(paste).expect("live"));
     let editor = &app.document_state.footprint_editors[&path];
-    assert_eq!(editor.state.pads.len(), 3);
-    assert!(editor.state.context_menu.is_none());
+    assert_eq!(editor.gui.state.pads.len(), 3);
+    assert!(editor.gui.state.context_menu.is_none());
 }
 
 /// #2599: only a menu row closes the menu; the paste key pastes and leaves
@@ -584,8 +584,8 @@ fn the_paste_key_pastes_without_closing_an_open_menu() {
     let (mut app, path) = app_with_menu_open();
     press(&mut app, &path, FootprintEditorMsg::PastePad);
     let editor = &app.document_state.footprint_editors[&path];
-    assert_eq!(editor.state.pads.len(), 3);
-    assert!(editor.state.context_menu.is_some());
+    assert_eq!(editor.gui.state.pads.len(), 3);
+    assert!(editor.gui.state.context_menu.is_some());
 }
 
 /// #2599: Properties on a pad shows the Properties panel and closes the
