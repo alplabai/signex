@@ -967,6 +967,8 @@ editors-role-cutout-side-top = Top
 editors-role-cutout-side-bottom = Bottom
 # A refused pocket depth: it would cut through the board.
 editors-role-cutout-depth-too-deep = Must be less than the board thickness
+# A refused pocket depth: the board's thickness is zero or below (#3320).
+editors-role-cutout-depth-no-thickness = The board has no thickness: set it before a pocket depth
 editors-role-pattern-title = Pattern
 editors-role-pattern-instances = { $count ->
     [one] { $count } instance
