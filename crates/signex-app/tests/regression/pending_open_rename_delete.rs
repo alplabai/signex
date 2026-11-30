@@ -82,6 +82,7 @@ fn rename_dialog(target: &Path, to: &str) -> RenameDialogState {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }
 }
 
@@ -274,6 +275,7 @@ fn renaming_a_project_folder_with_a_restore_still_running_is_refused() {
         is_project_rename: true,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
 
     let _ = app.update(Message::Rename(RenameMsg::Submit));

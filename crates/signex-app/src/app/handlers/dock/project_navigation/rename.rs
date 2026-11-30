@@ -41,6 +41,7 @@ impl Signex {
             is_project_rename: false,
             placing_symbols,
             name_clash: None,
+            placing_known: true,
             placing_known,
         }));
         rename_field_focus()

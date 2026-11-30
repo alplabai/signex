@@ -166,6 +166,7 @@ fn start_rename(app: &mut Signex, target: &Path) -> iced::Task<Message> {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     app.update(Message::Rename(RenameMsg::Submit))
 }

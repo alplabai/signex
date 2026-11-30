@@ -216,6 +216,7 @@ impl LibraryFolder {
             is_project_rename: false,
             placing_symbols: Vec::new(),
             name_clash: None,
+            placing_known: true,
         }));
         self.app.update(Message::Rename(RenameMsg::Submit))
     }
