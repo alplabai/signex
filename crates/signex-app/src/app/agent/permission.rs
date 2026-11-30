@@ -253,9 +253,7 @@ impl Signex {
     /// ticket's timer ([`Signex::approval_timers`]) refuses it after
     /// [`APPROVAL_TIMEOUT`].
     fn park_for_approval(&mut self, pending: PendingApproval) -> (Verdict, Task<Message>) {
-        let edits = &mut self.document_state.agent_edits;
-        edits.tickets += 1;
-        let ticket = edits.tickets;
+        let ticket = self.document_state.next_agent_ticket();
         let asked = t!(
             self.ui_state.i18n,
             ids::OVERLAY_AGENT_APPROVAL_ASKED,
