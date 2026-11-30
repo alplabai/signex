@@ -375,7 +375,7 @@ fn the_title_bar_more_menu_compiles_expands_and_collapses() {
     use signex_app::panels::compiled_design::CompiledRowKind;
     let mut f = fixture("Repeat(CH, 1, 2)", false);
     send(&mut f.app, CompiledDesignMsg::FindChanged(String::new()));
-    pick_from_more_menu(&mut f.app, PanelTitleRow::Recompile);
+    pick_from_more_menu(&mut f.app, PanelTitleRow::CompileProject);
     let rows = |app: &Signex| {
         let panel = &app.document_view.panel_ctx.compiled_design.panel;
         panel.rows.clone()

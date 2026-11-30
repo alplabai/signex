@@ -99,10 +99,10 @@ pub enum DockMenuRows {
 /// A row of a panel's title-bar ⋯ menu; the panel is the menu's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelTitleRow {
-    /// Compiled Design: `compile_project`.
-    Recompile,
-    /// Unions: `create_union`.
-    NewUnion,
+    /// Compiled Design: Compile Project (`compile_project`).
+    CompileProject,
+    /// Unions: Create Union… (`create_union`).
+    CreateUnion,
     ExpandAll,
     CollapseAll,
 }

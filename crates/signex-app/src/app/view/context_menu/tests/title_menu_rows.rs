@@ -62,8 +62,8 @@ fn each_menu_lists_its_command_then_expand_and_collapse_all() {
 #[test]
 fn each_live_row_sends_its_pick() {
     for (kind, command) in [
-        (PanelKind::CompiledDesign, PanelTitleRow::Recompile),
-        (PanelKind::Unions, PanelTitleRow::NewUnion),
+        (PanelKind::CompiledDesign, PanelTitleRow::CompileProject),
+        (PanelKind::Unions, PanelTitleRow::CreateUnion),
     ] {
         let rows = rows(kind, &live());
         let picks: Vec<Option<PanelTitleRow>> = items(&rows)

@@ -47,8 +47,8 @@ impl Signex {
     fn run_title_row(&mut self, kind: PanelKind, row: PanelTitleRow) -> Task<Message> {
         let unions = |msg| Message::Edit(EditMsg::Unions(msg));
         let message = match (kind, row) {
-            (_, PanelTitleRow::Recompile) => return self.run_title_command("compile_project"),
-            (_, PanelTitleRow::NewUnion) => return self.run_title_command("create_union"),
+            (_, PanelTitleRow::CompileProject) => return self.run_title_command("compile_project"),
+            (_, PanelTitleRow::CreateUnion) => return self.run_title_command("create_union"),
             (PanelKind::CompiledDesign, PanelTitleRow::ExpandAll) => {
                 Message::from(CompiledDesignMsg::AllRowsExpanded)
             }

@@ -79,12 +79,12 @@ pub(super) fn title_menu_entries(
     let (command, row, icon) = match kind {
         PanelKind::CompiledDesign => (
             "compile_project",
-            PanelTitleRow::Recompile,
+            PanelTitleRow::CompileProject,
             ic::icon_menu_sync(tid),
         ),
         PanelKind::Unions => (
             "create_union",
-            PanelTitleRow::NewUnion,
+            PanelTitleRow::CreateUnion,
             ic::icon_menu_plus(tid),
         ),
         _ => return Vec::new(),

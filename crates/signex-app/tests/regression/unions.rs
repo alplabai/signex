@@ -80,7 +80,7 @@ fn the_title_bar_more_menu_creates_a_union_from_the_selection() {
         PanelKind::Unions,
     )));
     let _ = app.update(Message::Dock(DockMessage::TitleMenuRowPicked(
-        PanelTitleRow::NewUnion,
+        PanelTitleRow::CreateUnion,
     )));
     assert!(app.document_view.dock.tab_menu.is_none(), "a pick closes it");
     let popover = app
