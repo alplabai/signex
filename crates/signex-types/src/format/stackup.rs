@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{FormatError, UnknownFields};
 use crate::pcb::{LayerDef, PcbBoard, PcbSetup};
-use crate::pcb_stack::{BoardFinish, LayerStack, StackLayer, clean_stack_name};
+use crate::pcb_stack::{BoardFinish, LayerStack, StackLayer, StackViaType, clean_stack_name};
 
 #[derive(Serialize)]
 pub(super) struct StackBlock<'a> {
@@ -41,8 +41,16 @@ pub(super) struct StackBlock<'a> {
     /// board with one writes `snxpcb/1.10`.
     #[serde(skip_serializing_if = "Option::is_none")]
     finish: Option<&'a BoardFinish>,
+    /// The stack's via types (#2576); a board with one writes
+    /// `snxpcb/1.15`.
+    #[serde(skip_serializing_if = "no_via_types")]
+    via_types: &'a [StackViaType],
     #[serde(flatten)]
     unknown: &'a UnknownFields,
+}
+
+fn no_via_types(types: &&[StackViaType]) -> bool {
+    types.is_empty()
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -69,6 +77,9 @@ pub(super) struct StackRaw {
     /// Absent in files saved before the Finish sub-tab.
     #[serde(default)]
     finish: Option<BoardFinish>,
+    /// Absent in files saved before stored via types (#2576).
+    #[serde(default)]
+    via_types: Vec<StackViaType>,
     /// Foreign keys inside `[stackup]`.
     #[serde(flatten)]
     unknown: UnknownFields,
@@ -97,6 +108,10 @@ pub(super) fn block(board: &PcbBoard) -> StackBlock<'_> {
         setup: board.setup.as_ref(),
         rows: board.stackup.as_ref().map(|s| s.layers.as_slice()),
         finish: board.stackup.as_ref().and_then(|s| s.finish.as_ref()),
+        via_types: board
+            .stackup
+            .as_ref()
+            .map_or(&[][..], |s| s.via_types.as_slice()),
         unknown: &board.unknown.stackup,
     }
 }
@@ -171,16 +186,19 @@ pub(super) fn read(s: StackRaw, thickness_mm: f64) -> Result<StackRead, FormatEr
         kept.insert_value(&token, value);
     }
     let name = s.stack_name.as_deref().and_then(clean_stack_name);
+    let via_types = s.via_types;
     let stackup = match (s.rows, name, s.finish) {
         (Some(rows), name, finish) => Some(LayerStack {
             name,
             layers: rows,
             finish,
+            via_types,
         }),
-        (None, None, None) => None,
+        (None, None, None) if via_types.is_empty() => None,
         (None, name, finish) => Some(LayerStack {
             name,
             finish,
+            via_types,
             ..LayerStack::derived(&layers, thickness_mm)
         }),
     };

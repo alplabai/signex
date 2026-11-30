@@ -573,11 +573,13 @@ pub const ASSEMBLY_DRAWING: &[Operand] = &[
     optional("monochrome", OperandKind::Bool),
 ];
 /// A board written as a STEP model (#2488): which board and the file;
-/// `schema` is `ap214` (the default) or `ap242`.
+/// `schema` is `ap214` (the default) or `ap242`; `vias=false` leaves the
+/// via drills out of the board body (#2498).
 pub const BOARD_STEP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("path", OperandKind::Path),
     optional("schema", OperandKind::Text),
+    optional("vias", OperandKind::Bool),
 ];
 /// The pages of a schematic's project as PNG files (#1299): which sheet, the
 /// folder, and `dpi`, whole dots per inch from 36 to 1200 (300 if absent).

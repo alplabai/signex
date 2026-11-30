@@ -280,3 +280,41 @@ fn a_project_sheet_with_a_curve_writes_1_6_and_keeps_the_curve() {
         .unwrap();
     assert_eq!(again, text, "byte for byte");
 }
+
+/// #2664: a project sheet whose Net Blanket asks for a board pour writes
+/// `snxsch/1.8` with refs only, names its holder, and reads back waiting for
+/// its bodies as a 1.6 sheet does.
+#[test]
+fn a_project_sheet_with_a_blanket_board_pour_writes_1_8_with_refs_only() {
+    use crate::schematic::{BlanketBoardPour, BlanketPour, Point, SchDirective};
+    let (mut sheet, key) = sheet_with_part();
+    sheet.directives.push(SchDirective::Blanket {
+        uuid: uuid::Uuid::from_u128(0x21),
+        start: Point::new(0.0, 0.0),
+        end: Point::new(25.4, 25.4),
+        net_class: None,
+        erc_exclusions: Vec::new(),
+        track_width: None,
+        pour: BlanketPour::Normal,
+        include_edge_nets: false,
+        board_pour: Some(BlanketBoardPour::of_net("GND")),
+    });
+    let table = table_of(&sheet);
+    let text = SnxSchematic::new(sheet.clone())
+        .write_string_as(project(&table))
+        .unwrap();
+    assert!(text.starts_with("format = \"snxsch/1.8\""), "{text}");
+    assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
+    assert!(text.contains(&format!("body_ref = \"{key}\"")), "{text}");
+    let read = SnxSchematic::parse(&text).unwrap();
+    assert!(!read.is_from_newer_minor(), "1.8 is this build's own");
+    assert!(read.sheet.unknown.bodies_pending);
+    assert_eq!(read.sheet.directives, sheet.directives);
+    assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
+    let mut hydrated = read.sheet.clone();
+    table.hydrate(&mut hydrated);
+    let again = SnxSchematic::new(hydrated)
+        .write_string_as(project(&table))
+        .unwrap();
+    assert_eq!(again, text, "byte for byte");
+}

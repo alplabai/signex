@@ -297,6 +297,32 @@ fn the_board_menu_lock_rows_follow_the_selected_tracks_and_vias() {
     assert!(row_message(&rows_locked, "Lock").is_none());
 }
 
+/// #2582: an arc, string, dimension, drawing or copper area selected with
+/// no track or via shows the Lock and Unlock rows too.
+#[test]
+fn the_board_menu_lock_rows_show_for_the_other_lockable_kinds() {
+    let rows_unlocked = rows(PcbTargets {
+        shown: true,
+        any: true,
+        lockable: true,
+        ..PcbTargets::default()
+    });
+    assert!(runs(
+        row_message(&rows_unlocked, "Lock"),
+        "lock_board_items"
+    ));
+    let rows_locked = rows(PcbTargets {
+        shown: true,
+        any: true,
+        unlockable: true,
+        ..PcbTargets::default()
+    });
+    assert!(runs(
+        row_message(&rows_locked, "Unlock"),
+        "unlock_board_items"
+    ));
+}
+
 /// #2405: the new rows run their commands with an unlocked footprint
 /// selected.
 #[test]

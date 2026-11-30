@@ -224,17 +224,9 @@ impl Signex {
             );
             return self.end_compare_job(job.waiting, &job.board, Err(why));
         }
-        let (eco, back) = report.ticks();
-        let edits = match self.back_annotate_edits(job.project, &back, &read.back) {
-            Ok(edits) => edits,
+        let (pending, to_check) = match self.plan_compare_apply(job.project, &report, &read) {
+            Ok(plan) => plan,
             Err(why) => return self.end_compare_job(job.waiting, &job.board, Err(why)),
-        };
-        let to_check = self.closed_sheets_to_check(&read.back, &edits);
-        let pending = PendingApply {
-            eco,
-            back,
-            edits,
-            checked: to_check.iter().map(|(file, _)| file.clone()).collect(),
         };
         job.report = Some(report);
         if to_check.is_empty() {
@@ -336,6 +328,11 @@ impl Signex {
             .iter()
             .map(|row| row.token())
             .collect();
+        let removed_from_schematic: Vec<String> = report
+            .schematic_deletions()
+            .iter()
+            .map(|row| row.token())
+            .collect();
         json!({
             "board": board.display().to_string(),
             "read_at": report.revision(),
@@ -343,6 +340,7 @@ impl Signex {
             "to_board": tokens(Direction::UpdatePcb),
             "to_schematic": tokens(Direction::UpdateSchematic),
             "removed_from_board": removed,
+            "removed_from_schematic": removed_from_schematic,
             "board_changes": applied.to_pcb,
             "schematic_changes": applied.to_schematic,
             "sheets": applied.sheets,

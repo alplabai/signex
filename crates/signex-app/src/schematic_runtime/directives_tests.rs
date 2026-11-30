@@ -15,6 +15,7 @@ fn blanket() -> SchDirective {
         track_width: None,
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }
 }
 
@@ -168,6 +169,7 @@ fn a_blanket_class_flag_sits_below_the_outline_clear_of_its_edge() {
         track_width,
         pour,
         include_edge_nets,
+        board_pour: None,
     };
     let f = flag(&classed).expect("a class flag");
     assert!(f.rect.min_y > 40.0, "below the outline: {f:?}");

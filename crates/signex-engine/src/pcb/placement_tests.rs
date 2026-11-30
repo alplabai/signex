@@ -287,6 +287,8 @@ fn board_with_via_arc() -> PcbBoard {
         width: 0.25,
         layer: "TopCopper".into(),
         net: 1,
+        locked: false,
+        end_cap: Default::default(),
     }];
     b
 }

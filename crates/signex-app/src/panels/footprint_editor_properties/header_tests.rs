@@ -509,10 +509,11 @@ fn pad_features_open_on_their_header() {
 /// outer rows are the copper layers' catalog names.
 #[test]
 fn the_per_side_rows_use_the_layer_catalog_names() {
-    use crate::pcb_canvas::layer_style::layer_name;
+    // A footprint has no stack: its copper keeps its role names (#2569).
+    use crate::pcb_canvas::layer_style::role_layer_name;
     use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer as T};
     let i18n = signex_i18n::I18n::en_us();
-    let name = |layer: T| layer_name(&i18n, PcbLayer::Technical(layer)).into_string();
+    let name = |layer: T| role_layer_name(&i18n, PcbLayer::Technical(layer)).into_string();
     let mask = |layer: T| format!("{} mask", name(layer));
 
     let mut app = app_with_eight_pads();
@@ -544,7 +545,7 @@ fn the_per_side_rows_use_the_layer_catalog_names() {
     );
 
     // Its copper table names the outer copper as the Layers panel does.
-    let copper = |layer| layer_name(&i18n, PcbLayer::Copper(layer)).into_string();
+    let copper = |layer| role_layer_name(&i18n, PcbLayer::Copper(layer)).into_string();
     let (top, bottom) = (copper(CopperLayer::Top), copper(CopperLayer::Bottom));
     panel(
         &mut app,

@@ -202,6 +202,7 @@ impl Signex {
             rotation: shared(fps, |fp| fp.rotation),
             locked: shared(fps, |fp| fp.locked),
             side: shared(fps, component::side_of),
+            copper: board.copper_order(),
             designator: shared(fps, |fp| fp.reference.clone()),
             designator_shown: text_shown(fps, FootprintTextField::Designator),
             comment: shared(fps, |fp| fp.value.clone()),

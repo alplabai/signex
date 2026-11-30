@@ -367,7 +367,10 @@ with one frame pixel for pixel.
 
 A solid line is stroked with round ends, so a track draws as the capsule the
 GPU line shader, hit-testing and DRC take it to be and a bend of any angle is
-filled (#2391; `pcb_canvas::tessellate::track_cap_tests`).
+filled (#2391; `pcb_canvas::tessellate::track_cap_tests`). A line with the
+`STYLE_FLAT_ENDS` bit, a piece of a Square or Flat track, arc or line
+(#2575), is cut at its points instead, on both mounts and in the SVG
+export; see `docs/PCB_TOOLS.md`, "End caps".
 
 The CPU PCB mount draws the board in a layer of its own,
 `pcb_canvas::BoardContentLayer`, stacked where the GPU mount has its shader:
@@ -693,8 +696,8 @@ Light and Dark, as the board palette does (DECISIONS, the 2026-11-19 board 3D
 view toolbar row).
 
 **Screenshot**: a click on the camera copies the view to the clipboard;
-the chevron's menu has Copy to clipboard, Save PNG… and Save with
-transparent backdrop…. The toolbar,
+the chevron's menu has Copy to clipboard, Save PNG… and a Transparent
+background tick box for both (#2624). The toolbar,
 popovers, toasts, status pill, hint and view cube hide, the next frame is
 captured from the main window (`iced::window::screenshot`) and cropped to
 the view in physical pixels, and the chrome shows again. Save PNG… asks for
@@ -703,14 +706,18 @@ the file first (the file-picker port) and writes the PNG atomically
 whether the copy or the save worked, and why one failed (the clipboard's
 reason, or the write error).
 
-**Transparent screenshot** (mockup row 175): Save with transparent
-backdrop… captures the view twice, on two frames with the chrome hidden,
+**Transparent screenshot** (mockup row 175, #2624): with Transparent
+background ticked, Copy (the camera, the menu row and its key) and Save
+PNG… capture the view twice, on two frames with the chrome hidden,
 first over flat black and then over flat white in place of the lighting
 backdrop. A pixel the same in both is opaque; where white came through, its
 share is the backdrop's, so the coverage is one less that share and the
-colour is the black pass divided by the coverage (straight alpha). The PNG
-is written like Save PNG…; when the view changed size between the passes
-nothing is written and Messages says why. The mesh pipeline draws without
+colour is the black pass divided by the coverage (straight alpha), so an
+edge laid over another picture has no dark or light fringe. The image is
+copied, with its alpha, or written like Save PNG…; when the view changed
+size between the passes nothing is copied or written and Messages says
+why. The option is off when the 3D view opens; off, a screenshot is one
+capture over the lighting backdrop, as before. The mesh pipeline draws without
 multisampling, so edges come out hard; only a translucent surface with the
 backdrop behind it comes out partly transparent. While a capture is
 under way, Flip, the next lighting preset, a new screenshot and a drag,

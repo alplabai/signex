@@ -3,7 +3,6 @@
 //! would be too narrow. Every row keeps its message and shows its label in
 //! a tooltip on hover; the loaded-libraries card is left out.
 
-use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{Space, column, container, scrollable, svg};
 use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
@@ -188,11 +187,11 @@ pub(super) fn view<'a>(
     }
     items = items.push(container(nav_divider(tokens)).padding([SP.m, 0.0]).boxed());
     items = items.push(strip_row(tokens, shortcuts));
-    // Scrolls in a window too short for every row. The thin bar floats in
-    // the right-hand padding, clear of the icons.
-    let bar = Scrollbar::new().width(SP.xs).scroller_width(SP.xs);
+    // Scrolls in a window too short for every row. The shared thin bar
+    // floats in the right-hand padding, clear of the icons.
     let rows = scrollable(container(items).padding([SP.l, ROW_PAD]))
-        .direction(Direction::Vertical(bar))
+        .direction(styles::thin_vertical())
+        .style(styles::scrollbar_style(tokens))
         .height(Length::Fill);
     container(rows)
         .width(STRIP_W)

@@ -68,6 +68,11 @@ entry carries nothing.
 A sheet without harness objects takes none of these steps: its netlist is the
 same as before harnesses existed.
 
+The incremental net derive a drag uses (`NetBase`) makes the same entry
+joins, from the same rule (`harness::entry_joins`), and derives a harness edit
+from its base rather than in full (#2657): `docs/INCREMENTAL_NETS.md`,
+"Signal harnesses".
+
 ## Net names
 
 A harness net no label names is called `<Type>.<Entry>` (`SPI_BUS.SCK`), a

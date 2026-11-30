@@ -82,6 +82,9 @@ pub(in crate::format) struct DimensionRaw {
     suffix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     trailing_zeros: Option<bool>,
+    /// The lock (#2582); absent when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    locked: bool,
 }
 
 fn point(x: i64, y: i64) -> Point {
@@ -126,6 +129,7 @@ pub(in crate::format) fn read(d: DimensionRaw) -> LinearDimension {
         precision: d.precision,
         style,
         text_at: manual,
+        locked: d.locked,
     };
     if dimension.style.text_position != DimensionTextPosition::Manual {
         dimension.text_at = dimension.above_text_at();
@@ -233,5 +237,6 @@ pub(in crate::format) fn write(d: &LinearDimension) -> Result<DimensionRaw, NonF
         prefix: changed(&s.prefix, &legacy.prefix),
         suffix: changed(&s.suffix, &legacy.suffix),
         trailing_zeros: changed(&s.trailing_zeros, &legacy.trailing_zeros),
+        locked: d.locked,
     })
 }

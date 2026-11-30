@@ -14,9 +14,8 @@ use signex_types::pcb_teardrop_rule::TeardropRule;
 use uuid::Uuid;
 
 use crate::copper::{layer_mask, pad_layers, via_layers};
-use crate::index::track_shape;
+use crate::index::track_line;
 use crate::obstacle::{NewCopper, copper_obstacles, keepout_areas, ring_clashes};
-use crate::shape::Shape;
 use crate::transform::{pad_shape, pad_world_center};
 use crate::units::{PointNm, mm_to_nm};
 
@@ -60,7 +59,7 @@ pub fn teardrops<F: Fn(u32, u32) -> i64>(
         if segment.net == 0 || layers == 0 || !wanted {
             continue;
         }
-        let Ok(Shape::Capsule { a, b, radius: half }) = track_shape(segment) else {
+        let Ok((a, b, half)) = track_line(segment) else {
             continue;
         };
         for (near, far) in [(a, b), (b, a)] {

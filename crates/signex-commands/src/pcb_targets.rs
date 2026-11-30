@@ -20,9 +20,10 @@ pub struct PcbTargets {
     pub part_in_hand: bool,
     /// A track run is being drawn, for Space and Shift+Space (#2373).
     pub routing: bool,
-    /// The selection holds an unlocked track or via (#2407).
+    /// The selection holds an unlocked track or via (#2407), arc, string,
+    /// dimension, drawing or copper area (#2582).
     pub lockable: bool,
-    /// The selection holds a locked track or via.
+    /// The selection holds a locked one of those.
     pub unlockable: bool,
     /// The board was written by a newer Signex and is shown for reading
     /// only: no editing command acts on it (#2405).
@@ -44,4 +45,7 @@ pub struct PcbTargets {
     /// The selection, else what is under the pointer, has a net: what
     /// Select Net and Highlight Net act on (2026-11-18).
     pub net: bool,
+    /// The board's sketch mode is on in this window: the selection is the
+    /// sketch's, which Delete takes; Cut and Paste are grey (#3246).
+    pub sketching: bool,
 }

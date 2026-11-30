@@ -47,6 +47,8 @@ fn arc(layer: &str, net: u32) -> TrackArc {
         width: 0.5,
         layer: layer.into(),
         net,
+        locked: false,
+        end_cap: Default::default(),
     }
 }
 
@@ -190,6 +192,7 @@ fn strings_and_dimensions_are_picked_on_what_they_draw() {
         layer: "TopSilkscreen".into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     });
     b.free.dimensions.push(LinearDimension::new(
         Uuid::from_u128(6),

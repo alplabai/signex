@@ -52,16 +52,28 @@ pub(in crate::app) fn keymap_mod_prompt_boot(
 }
 
 /// Back the file up, then write the moved set; the result comes back only
-/// once both succeeded. A failed backup refuses the write.
+/// once both succeeded. A failed backup refuses the write. Both run under
+/// the file's lock, so no other writer lands between them (#3033).
 fn write_migration(
     source: ShortcutProfileSet,
     moved: ModMigration,
 ) -> Result<KeymapModMigration, String> {
-    let backup = crate::keymap::back_up_profile_file().map_err(|error| {
+    let not_backed_up = |error: crate::keymap::ProfileLoadError| {
         format!("the file could not be backed up first, so it was left as is ({error})")
-    })?;
-    crate::keymap::save_profile_set(&moved.set)
-        .map_err(|error| format!("the file could not be written ({error})"))?;
+    };
+    let path = crate::keymap::config_path()
+        .ok_or_else(|| not_backed_up(crate::keymap::ProfileLoadError::NoConfigDir))?;
+    let backup = crate::keymap::with_profile_file_locked(
+        &path,
+        crate::keymap::LockWait::Blocking,
+        || -> Result<Option<std::path::PathBuf>, String> {
+            let backup = crate::keymap::back_up_profile_file_at(&path).map_err(not_backed_up)?;
+            crate::keymap::save_profile_set_at(&path, &moved.set)
+                .map_err(|error| format!("the file could not be written ({error})"))?;
+            Ok(backup)
+        },
+    )
+    .map_err(|error| format!("the file could not be locked, so it was left as is ({error})"))??;
     Ok(KeymapModMigration {
         source,
         set: moved.set,
@@ -71,9 +83,17 @@ fn write_migration(
 }
 
 /// Save the live profiles over the file: undoes a move that was not adopted.
-fn resave_live(live: &ShortcutProfileSet) -> Result<(), String> {
-    crate::keymap::save_profile_set(live)
-        .map_err(|error| format!("the file could not be written ({error})"))
+/// Only over the file the move wrote (`written`), under the write lock: an
+/// edit another writer made since is kept, not undone (#3033).
+fn resave_live(
+    path: &std::path::Path,
+    written: &ShortcutProfileSet,
+    live: &ShortcutProfileSet,
+) -> Result<(), String> {
+    crate::keymap::save_profile_set_over_at(path, written, live).map_err(|error| match error {
+        crate::keymap::ProfileLoadError::ChangedOnDisk => format!("{error}; it keeps that change"),
+        error => format!("the file could not be written ({error}); it holds older shortcuts"),
+    })
 }
 
 /// Persist that the question was answered. Off the update thread.
@@ -154,7 +174,8 @@ impl Signex {
     }
 
     /// The stale move's file was replaced by the live profiles again, or that
-    /// failed and the file still holds the older move.
+    /// failed (the file still holds the older move), or was refused because
+    /// another writer changed the file since (it keeps that change).
     pub(crate) fn handle_keymap_mod_stale_resaved(
         &mut self,
         result: Result<(), String>,
@@ -165,7 +186,7 @@ impl Signex {
             ),
             Err(error) => tracing::error!(
                 target: "signex::keymap",
-                "Stale move not undone: {error}; the file holds older shortcuts"
+                "Stale move not undone: {error}"
             ),
         }
         self.sync_diagnostics_panel_ctx();
@@ -193,9 +214,16 @@ impl Signex {
                 // The write already replaced the file with the move of the
                 // older set, so put the live profiles back over it.
                 let live = self.ui_state.keymap_profiles.clone();
+                let written = done.set;
+                // Resolved here: a test's config root is local to its thread.
+                let Some(path) = crate::keymap::config_path() else {
+                    return self.handle_keymap_mod_stale_resaved(Err(
+                        "there is no config directory to write to".to_string(),
+                    ));
+                };
                 Task::perform(
                     async move {
-                        tokio::task::spawn_blocking(move || resave_live(&live))
+                        tokio::task::spawn_blocking(move || resave_live(&path, &written, &live))
                             .await
                             .map_err(|error| format!("the write task failed ({error})"))
                             .and_then(|result| result)

@@ -307,10 +307,27 @@ pub fn current_pricing<'a>(
 /// this is above zero, as the Components table and the Change Part
 /// session's In stock filter both read it (#3236).
 pub fn best_stock(row: &crate::component::ComponentRow, cached: &RowPricing) -> Option<u32> {
-    current_pricing(row, cached)
-        .iter()
-        .filter_map(|(_, price)| price.stock)
-        .max()
+    best_stock_offer(row, cached).and_then(|price| price.stock)
+}
+
+/// The current offer of `row` that reports the largest stock ([`best_stock`]),
+/// the first in the row's distributor order on a tie; `None` when no offer
+/// reports a stock. The Components table shows this offer's price next to
+/// its stock, so both describe one distributor's SKU (#3246).
+pub fn best_stock_offer<'a>(
+    row: &crate::component::ComponentRow,
+    cached: &'a RowPricing,
+) -> Option<&'a CachedPricing> {
+    let mut best: Option<&CachedPricing> = None;
+    for (_, price) in current_pricing(row, cached) {
+        let Some(stock) = price.stock else {
+            continue;
+        };
+        if best.and_then(|b| b.stock).is_none_or(|top| stock > top) {
+            best = Some(price);
+        }
+    }
+    best
 }
 
 /// Drop the records of `cached` that no longer describe `row`, and keep only
@@ -706,5 +723,31 @@ mod tests {
             }
         }
         assert_eq!(best_stock(&row, &cached), None);
+    }
+
+    /// #3246: the offer behind the best stock is the one that reports it,
+    /// and on a tie the first in the row's distributor order.
+    #[test]
+    fn the_best_stock_offer_is_the_one_reporting_it() {
+        let row = row_listing(&[("Mouser", "M-1"), ("DigiKey", "D-1"), ("Arrow", "A-1")]);
+        let now = Utc::now();
+        let stocked = |sku: &str, stock| CachedPricing {
+            stock,
+            ..price(sku, now)
+        };
+        let mut cached = RowPricing::new();
+        for (name, sku, stock) in [
+            ("Mouser", "M-1", Some(0)),
+            ("DigiKey", "D-1", Some(5000)),
+            ("Arrow", "A-1", Some(5000)),
+        ] {
+            cached
+                .entry(name.into())
+                .or_default()
+                .insert(sku.into(), stocked(sku, stock));
+        }
+        let offer = best_stock_offer(&row, &cached).expect("an offer reports stock");
+        assert_eq!(offer.sku, "D-1", "the first of the tied offers");
+        assert_eq!(offer.stock, Some(5000));
     }
 }

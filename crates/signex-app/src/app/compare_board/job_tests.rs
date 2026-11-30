@@ -116,6 +116,11 @@ fn rig() -> Rig {
 
 /// [`rig`]; with `open_board` false the board stays closed on disk.
 fn rig_with(open_board: bool) -> Rig {
+    rig_on(board(), open_board)
+}
+
+/// [`rig_with`] on `board` instead of [`board`].
+fn rig_on(board: PcbBoard, open_board: bool) -> Rig {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("a temp dir");
     let root_sheet = SchematicSheet {
@@ -130,7 +135,7 @@ fn rig_with(open_board: bool) -> Rig {
         .expect("encode the sheet");
     std::fs::write(&root, text).expect("write the sheet");
     let board_path = dir.path().join("Proj.snxpcb");
-    let text = SnxPcb::new(board())
+    let text = SnxPcb::new(board.clone())
         .write_string()
         .expect("encode the board");
     std::fs::write(&board_path, text).expect("write the board");
@@ -164,7 +169,7 @@ fn rig_with(open_board: bool) -> Rig {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(root.clone());
     if open_board {
-        app.open_pcb_tab(board_path.clone(), "Proj".to_string(), board());
+        app.open_pcb_tab(board_path.clone(), "Proj".to_string(), board);
     }
     Rig {
         app,
@@ -375,11 +380,15 @@ fn apply_by_id_makes_what_the_dialogs_apply_makes() {
 
 #[test]
 fn a_refused_apply_changes_nothing() {
-    let mut rig = rig();
+    // TP3 carries R1's designator on the board: it cannot be added to the
+    // schematic, which has an R1 (#2691).
+    let mut on_board = board();
+    on_board.footprints[2].reference = "R1".into();
+    let mut rig = rig_on(on_board, true);
     let answer = check(&mut rig);
     let before = revisions(&rig);
     let board = document(&rig.board);
-    let tp3 = id_of(&answer, "extra_on_board", "TP3");
+    let tp3 = id_of(&answer, "extra_on_board", "R1");
 
     let unknown = refusal(run(
         &mut rig,
@@ -394,7 +403,7 @@ fn a_refused_apply_changes_nothing() {
         "apply_board_schematic_differences",
         &[&board, &blocked],
     ));
-    assert!(blocked.contains("not built yet"), "{blocked}");
+    assert!(blocked.contains("already R1"), "{blocked}");
 
     let to_board = format!("to_board={tp3}");
     let stale = refusal(run(
@@ -413,6 +422,71 @@ fn a_refused_apply_changes_nothing() {
 
     assert_eq!(revisions(&rig), before, "nothing applied");
     assert!(board_footprint(&rig, FP_TP3).is_some());
+}
+
+/// #2691: a board-only part named `to_schematic` is added to the root sheet
+/// off the page, as one schematic undo group; the board is not touched.
+#[test]
+fn a_board_only_part_named_to_schematic_is_added_to_the_root_sheet() {
+    let mut rig = rig();
+    let answer = check(&mut rig);
+    let tp3 = id_of(&answer, "extra_on_board", "TP3");
+    let row = answer["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == tp3.as_str())
+        .unwrap();
+    assert!(
+        row["fixes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["direction"] == "update_schematic" && f["action"] == "add_to_schematic"),
+        "{row}"
+    );
+    let board = document(&rig.board);
+    let to_schematic = format!("to_schematic={tp3}");
+    let applied = answered(run(
+        &mut rig,
+        "apply_board_schematic_differences",
+        &[&board, &to_schematic],
+    ));
+    assert_eq!(applied["schematic_changes"], 1, "{applied}");
+    assert_eq!(applied["board_changes"], 0, "{applied}");
+    assert_eq!(applied["sheets"], 1, "{applied}");
+    let sheet = rig.app.document_state.engines[&rig.root].document().clone();
+    let added = sheet
+        .symbols
+        .iter()
+        .find(|s| s.reference == "TP3")
+        .expect("TP3 is on the root sheet");
+    assert_eq!(added.value, "TestPoint");
+    assert!(added.position.x > sheet.paper_mm().0, "off the page");
+    assert!(
+        board_footprint(&rig, FP_TP3).is_some(),
+        "the board keeps it"
+    );
+    assert_eq!(board_undo_len(&rig), 0, "the board is not touched");
+
+    let index = rig
+        .app
+        .document_state
+        .tabs
+        .iter()
+        .position(|t| t.path == rig.root)
+        .unwrap();
+    let window = rig.app.ui_state.main_window_id.unwrap();
+    let _ = rig.app.update(Message::Tab {
+        window_id: window,
+        msg: crate::tab_bar::TabMessage::Select(index),
+    });
+    let _ = rig.app.update(Message::Edit(crate::app::EditMsg::Undo));
+    let sheet = rig.app.document_state.engines[&rig.root].document();
+    assert!(
+        sheet.symbols.iter().all(|s| s.reference != "TP3"),
+        "one undo takes it back"
+    );
 }
 
 #[test]

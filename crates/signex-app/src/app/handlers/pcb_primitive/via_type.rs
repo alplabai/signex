@@ -1,7 +1,9 @@
 //! The Via panel's own events (mockup row 96): picking a via type, a reset
-//! arrow and the shown layer. A pick or a reset is one board undo step built
-//! from the board's derived via types (`signex_engine::pcb::via_types`); the
-//! shown layer is panel state only.
+//! arrow, the shown layer, and the Protection rows (#2576). A pick, a reset
+//! or a protection edit is one board undo step built from the board's via
+//! types (`signex_engine::pcb::via_types`) and the via edits; the shown
+//! layer is panel state only, and the Via Types link opens the Layer Stack
+//! Manager.
 
 use pcb_geom::ItemRef;
 use signex_engine::pcb::BoardCommand;
@@ -49,7 +51,33 @@ impl Signex {
                 });
             }
             ViaMsg::ViewLayerPicked(layer) => panel.via_view_layer = Some(*layer),
+            ViaMsg::ProtectionTypePicked { target, class } => {
+                // II and Custom have no one set of settings: nothing to set.
+                if let Some(preset) = class.preset() {
+                    let edit = ViaEdit::Protection(preset);
+                    self.run_via_edit(target, ids::PCB_PRIM_PROTECTION, edit);
+                }
+            }
+            ViaMsg::FillPicked { target, fill } => {
+                self.run_via_edit(target, ids::PCB_PRIM_FILL, ViaEdit::Fill(*fill));
+            }
+            ViaMsg::PlugFromPicked { target, side } => {
+                self.run_via_edit(target, ids::PCB_PRIM_PLUG_FROM, ViaEdit::PlugFrom(*side));
+            }
+            ViaMsg::CapPicked { target, capped } => {
+                self.run_via_edit(target, ids::PCB_PRIM_CAP, ViaEdit::Capped(*capped));
+            }
+            ViaMsg::ViaTypesOpened => self.open_via_types_tab(),
         }
+    }
+
+    /// Set `edit` on the target's vias as one labelled step.
+    fn run_via_edit(&mut self, target: &PrimitiveTarget, what: MessageId, edit: ViaEdit) {
+        self.run_via_type_step(target, what, |board, items| {
+            Ok(via_edit_command(board, &via_ids(items), edit)?
+                .into_iter()
+                .collect())
+        });
     }
 
     /// Run the commands `build` makes for the target's vias as one labelled

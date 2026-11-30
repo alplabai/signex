@@ -65,6 +65,27 @@ The Via Types / Drill Pairs sub-tab lists what the board's vias make
 through the stack, smallest drill, aspect ratio and via count, and each type's
 drill, finished hole, pad, protection and use count. Neither table is stored.
 
+## Copper layer names {#copper-names}
+
+A board names its copper by place in the stack (#2569): the top copper is
+`L1 (Top)`, the inner layers `L2` ... `Ln-1` top to bottom, the bottom copper
+`Ln (Bottom)`; the Short and Medium tab names are `L1` ... `Ln`. The number
+is `CopperOrder::number` (`signex-types`, `pcb_copper_order.rs`): the
+layer's place among the copper the board's layer list names, top first
+(`board_copper_layers`). Every board surface reads it: the layer strip, the
+status pill and its dropdown, the Layers panel, the layer pickers and
+Properties, the DRC panel and popover, the Polygon Manager, the PCB panel,
+the board print page cards and the fabrication notes. Since `SetLayerStack`
+gives each copper row its token by place, an add, a removal or a reorder in
+the manager renames the layers at once, and the Gerber and drill files,
+numbered by the same place (`CopperStack`), follow.
+
+Only the names change: the file keeps each layer by its token (`TopCopper`,
+`Inner<n>Copper`, `BottomCopper`), and file names keep their role word
+(`copper-l2-inner1`). ODB++ and IPC-2581 keep the tokens as their layer
+names. A footprint has no stack, so the footprint editor and the baked
+footprint keep the role names (Top Layer, Mid-Layer n, Bottom Layer).
+
 ## Materials and finish {#materials}
 
 The Materials and Finish sub-tabs follow Stack and Via Types / Drill Pairs
@@ -102,8 +123,16 @@ Stack. A `SetLayerStack` sent without a finish (an agent's row list) keeps
 the board's. Board materials lists each set of dielectric and mask values
 the rows store, once.
 
-A board with a finish or any row Df writes `snxpcb/1.10`; a board without
-either keeps its lower token, byte for byte (`docs/FORMAT_VERSIONS.md`).
+Via plating (#2587) is the copper plated onto a via hole's wall, typed in
+the tab's unit and applied on Enter as one undo step; it is saved as
+`plating_thickness` in `[stackup.finish]` and must be positive. Empty, the
+field names the plating the board takes instead, the project's fab tier's
+(`docs/DRC_RULES.md`, "Fab profiles") or 0.025 mm, and Enter on an empty
+field clears the board's own.
+
+A board with a finish or any row Df writes `snxpcb/1.10`; one whose finish
+sets a via plating writes `snxpcb/1.15`; a board without either keeps its
+lower token, byte for byte (`docs/FORMAT_VERSIONS.md`).
 Sides are stored as fab data only: they do not add or remove stack rows.
 
 ## Per-layer sizes {#sizes}
@@ -148,21 +177,38 @@ micro via stays micro. DRC reads the span (`pcb_geom::via_layers`).
 
 ## Via types {#via-types}
 
-Until the Layer Stack Manager stores via types, the board's via types are
-derived from its vias (`signex_engine::pcb::via_types`): one type per kind,
-span and tenting the vias have, sized by the diameter and drill most of them
-share (on a tie the smaller), plus the through via the Via tool places
-(`PcbSetup::via_diameter`, `via_drill`) when no via is through. Through types
-come first, then by top layer; a type is named with the span name the panel
-shows ("Thru 1:4"). Picking a type in the Via panel sets the vias' kind,
-span, diameter, drill and tenting as one undo step. Diameter, Drill and
+The board's via types (`signex_engine::pcb::via_types`, #2576) are first the
+ones its layer stack stores (`LayerStack::via_types`, saved as
+`[[stackup.via_types]]` under `snxpcb/1.15`: kind, span ends as copper layer
+tokens, diameter, drill and IPC-4761 protection), in their stored order. A
+via that matches no stored type adds a type derived from the vias: one per
+kind, span and protection (tenting per side, fill, plug side, cap) the vias
+have, sized by the diameter and drill most of them share (on a tie the
+smaller), plus the through via the Via tool places
+(`PcbSetup::via_diameter`, `via_drill`) when no type is through. Derived
+types come through types first, then by top layer; a type is named with the
+span name the panel shows ("Thru 1:4"). Picking a type in the Via panel sets
+the vias' kind, span, diameter, drill and protection as one undo step.
+
+The Via Types / Drill Pairs sub-tab lists the stored types, then the derived
+ones, with a Source column. Store keeps a derived type with the stack; Remove
+takes a stored one away, and its vias keep what they have and read as a
+derived type. A stored type's Protection dropdown sets its IPC-4761 type and,
+in the same undo step, the protection of every via of that type that is not
+locked (`signex_engine::pcb::via_type_store`; the stack list goes to the
+board as one `SetViaTypes`). A stack edit keeps the stored types: an end on
+copper that moves place follows it, and a type with an end on removed copper
+goes with that layer. The Via panel's "Edit in Layer Stack…" links open this
+sub-tab. Diameter, Drill and
 Finished Hole are always editable. A via whose diameter or drill differs from
 its type's is an override: that size is in bold with a reset arrow, and its
 "from type" note goes. Which size differs is the engine's judgement alone
 (`via_types::overridden_fields`, sizes within 1e-7 mm are the same, #2735);
 the panel reads it and does not compare values itself. Typing the type's
-value clears the override. The finished hole is the drill less twice
-`VIA_PLATING_MM` (0.025 mm), and typing one sets the drill that leaves it.
+value clears the override. The finished hole is the drill less twice the
+board's via plating (`via_types::via_plating_mm`, #2587: the stack's, else
+the project's fab tier's, else `VIA_PLATING_MM`, 0.025 mm), here and in the
+Via types table, and typing one sets the drill that leaves it.
 
 A drill below the via's minimum shows a warning. The minimum is the one the
 design rule check holds that via to, a written `via` rule's `drill >=` for
@@ -177,16 +223,26 @@ share, so an override on most vias of a type moves the type's size with it.
 Five vias at 0.6/0.3 with three of them overridden to 0.8/0.4 make a 0.8/0.4
 type; the two untouched vias then read as overridden, and their reset arrows
 size them to 0.8/0.4. A type with a single via never reads as overridden:
-typing a new size on it changes the type's size. Stored via types (mockup row 105) end this; until then
+typing a new size on it changes the type's size.
 `via_types_tests::overriding_most_vias_of_a_derived_type_moves_the_type`
-pins it.
+pins it. A stored type keeps its own size whatever its vias do
+(`via_type_store_tests::a_stored_type_keeps_its_size_when_most_vias_override_it`):
+store a type to end the trap.
 
 The Protection section names the IPC-4761 type the via's fill, plug side, cap
 and per-side tenting make (`signex_types::pcb_via_protection`). A via stores
-only its tenting, so fill and cap read as none and the Type, Fill, Plug From
-and Cap rows are read-only; Tented Top and Bottom stay editable there until
-via types are stored. Type II is listed greyed: its second cover coat is not
-stored.
+all of them (`ViaAttributes`; the optional `via_fill`, `plug_from` and
+`capped` via columns, written only when set, under `snxpcb/1.15`). The Type
+dropdown sets them from an IPC-4761 type in one step; II and Custom name what
+the via has and set nothing, as neither has one set of settings the board
+stores. Fill, Plug From (shown while the fill is a plug), Cap and Tented Top
+and Bottom are each one undo step; a fill other than a plug puts the plug
+side back to the top. As a via's type includes its protection, a via edited
+here reads as a type of its own until a stored type matches it.
+
+The fabrication outputs carry a via's protection when it is a numbered
+IPC-4761 type: see [FABRICATION_OUTPUTS.md](FABRICATION_OUTPUTS.md), "Via
+protection".
 
 Free pads (a pad that belongs to no footprint) do not exist on a board yet,
 so a pad's lock is its footprint's and its layer is not edited here.

@@ -5,7 +5,9 @@
 //! [`BodyStorage`] its caller passes: nothing here reads project state.
 //! Format: `docs/architecture/snxprj-format.md`, "Library symbol bodies".
 
-use super::sch_token::{SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_VERSION, snxsch_token_for};
+use super::sch_token::{
+    SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_VERSION, snxsch_token_for,
+};
 use super::{FormatError, SheetExtras, SymbolExtras, UnknownFields};
 use crate::project::ProjectLibSymbols;
 use crate::schematic::{SchematicSheet, Symbol};
@@ -145,14 +147,16 @@ impl BodyWrite<'_> {
 /// for its project's bodies when a part of it has none in the file. A 1.6
 /// sheet with no such part needs nothing from its project and stays
 /// editable. A holder key in an older file is not ours and is kept as a
-/// foreign manifest key.
+/// foreign manifest key. A `snxsch/1.8` sheet naming a holder (a refs-only
+/// sheet with a Net Blanket board pour, #2664) is read as a 1.6 one.
 pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Option<String>) {
-    if format == SNXSCH_FORMAT_PROJECT_BODIES && !a_part_lacks_its_body(sheet) {
+    let own_refs = format == SNXSCH_FORMAT_PROJECT_BODIES
+        || (format == SNXSCH_FORMAT_BLANKET_POURS && body_table.is_some());
+    if own_refs && !a_part_lacks_its_body(sheet) {
         sheet.unknown.body_table = body_table;
         return;
     }
-    let refs_only = format == SNXSCH_FORMAT_PROJECT_BODIES
-        || (SNXSCH_VERSION.is_newer_minor(format) && body_table.is_some());
+    let refs_only = own_refs || (SNXSCH_VERSION.is_newer_minor(format) && body_table.is_some());
     if refs_only {
         sheet.unknown.bodies_pending = true;
         sheet.unknown.body_table = body_table;

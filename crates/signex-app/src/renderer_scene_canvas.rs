@@ -278,6 +278,11 @@ fn draw_line_bucket<F>(
 
         if let Some(pattern) = line.pattern_px() {
             draw_dashed_line(frame, p0, p1, width, color, pattern);
+        } else if line.is_flat_ended() {
+            // A Square or Flat track end (#2575): cut at the points.
+            let path = canvas::Path::line(p0, p1);
+            let stroke = solid_line_stroke(width, color).with_line_cap(canvas::LineCap::Butt);
+            frame.stroke(&path, stroke);
         } else {
             let path = canvas::Path::line(p0, p1);
             frame.stroke(&path, solid_line_stroke(width, color));

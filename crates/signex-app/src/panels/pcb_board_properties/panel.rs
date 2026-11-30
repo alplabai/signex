@@ -4,7 +4,7 @@
 //! Remove Panel. Each edit is one undo step through `set_board_panel`'s
 //! path. Rules: `docs/PANELISATION.md`.
 
-use iced::Element;
+use iced::{Element, Widget as _};
 use pcb_geom::panel::layout;
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_types::pcb::PcbBoard;
@@ -134,8 +134,15 @@ pub(super) fn section<'a>(
     let remove = form.t(ids::BOARD_PANEL_REMOVE);
     let button = form.action(remove.clone(), live(PcbBoardMsg::PanelRemoveClicked), why);
     rows.push(form.row(&[&title, &remove], button));
-    // Closed by default (#2523); Tools > Panelize Board opens it (#2902).
-    form.section_with(SECTION_KEY, ids::BOARD_PANEL_SECTION, Head::closed(), rows)
+    // Closed by default (#2523); Tools > Panelize Board opens it (#2902)
+    // and scrolls to it by this id.
+    let section = form.section_with(SECTION_KEY, ids::BOARD_PANEL_SECTION, Head::closed(), rows)?;
+    Some(
+        iced::widget::container(section)
+            .id(crate::panels::PANEL_SECTION_ID)
+            .width(iced::Length::Fill)
+            .boxed(),
+    )
 }
 
 /// Label | the setting's field, or its value when the board is read-only.

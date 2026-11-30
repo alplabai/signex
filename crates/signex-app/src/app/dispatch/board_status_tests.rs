@@ -687,7 +687,7 @@ fn the_layer_dropdown_is_one_two_column_card() {
     let texts = crate::layout_probe::lay_out_texts(card, iced::Size::new(1600.0, 900.0));
     let at = |label| crate::layout_probe::find(&texts, label).bounds;
     let (copper, sets) = (at("COPPER"), at("LAYER SETS"));
-    let (layer, all) = (at("Top Layer"), at("All Layers"));
+    let (layer, all) = (at("L1 (Top)"), at("All Layers"));
     assert!(
         sets.x > layer.x + layer.width,
         "the sets are right of the layers"

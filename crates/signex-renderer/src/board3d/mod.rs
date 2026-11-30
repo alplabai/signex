@@ -41,8 +41,8 @@ pub use explode::{Explode, Layer3d};
 pub use layers::mask_over_copper;
 pub use model_file::{read_model_file, read_step_bytes};
 pub use parts::model_point_on_footprint;
-pub use signex_mcad::{McadError, StepHeader, StepSchema};
-pub use step::{BoardStep, BoardStepInput, board_step};
+pub use signex_mcad::{BuildStage, BuildWatch, McadError, StepHeader, StepSchema, Unwatched};
+pub use step::{BoardStep, BoardStepInput, board_step, board_step_watched};
 
 /// One mesh of a component model: positions in the model's own frame
 /// (mm, z up), triangles into them, one colour.

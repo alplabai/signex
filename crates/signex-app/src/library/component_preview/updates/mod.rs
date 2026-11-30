@@ -6,10 +6,10 @@
 //! [`supply`], [`parameters`], or [`sim`]. Trivial component-level
 //! setters are handled inline.
 //!
-//! The long tail of variants belonging to the standalone symbol/footprint
-//! canvases is matched explicitly (rather than with a `_` wildcard) so a
-//! newly added [`EditorMsg`] variant is a compile error here until it is
-//! deliberately routed or ignored.
+//! The match is exhaustive (no `_` wildcard), so a newly added
+//! [`EditorMsg`] variant is a compile error here until it is routed. The
+//! few variants with no inline edit (those the dispatcher answers first,
+//! and footprint-canvas messages) are logged, never dropped silently.
 
 mod alternate_symbols;
 mod datasheet;
@@ -144,12 +144,11 @@ fn route_inline_edit(state: &mut RowEditorMut<'_>, msg: EditorMsg) {
             sim::set_pin_node(state, pin_number, value)
         }
 
-        // ── Owned by other surfaces ──────────────────────────────────
-        // These variants drive the standalone `.snxsym` / `.snxfpt`
-        // document tabs and the async save/review plumbing; they never
-        // reach the Component Preview inline surface but stay enumerated
-        // so this match is exhaustive over `EditorMsg`.
-        EditorMsg::CloseEditor
+        // ── Answered before this reducer ─────────────────────────────
+        // `handle_editor_event` (app/dispatch/library/component_preview.rs)
+        // handles each of these and returns before it calls
+        // `apply_inline_edit`, so one arriving here was misrouted.
+        msg @ (EditorMsg::CloseEditor
         | EditorMsg::ReloadRequested
         | EditorMsg::ReloadConfirmed
         | EditorMsg::ReloadCancelled
@@ -161,18 +160,24 @@ fn route_inline_edit(state: &mut RowEditorMut<'_>, msg: EditorMsg) {
         | EditorMsg::SubmitForReviewConfirm
         | EditorMsg::SubmitForReviewResult(_)
         | EditorMsg::OpenWhereUsedTab
-        | EditorMsg::SaveSymbol(_, _)
-        | EditorMsg::Footprint(_)
-        | EditorMsg::SaveFootprint(_, _)
-        | EditorMsg::SetBodyHeight(_)
-        | EditorMsg::SetBodyOffsetZ(_)
-        | EditorMsg::SetBodyTopColor(_)
-        | EditorMsg::SetBodySideColor(_)
-        | EditorMsg::SetBodyShape(_)
-        | EditorMsg::StepAttachDialog
-        | EditorMsg::StepAttachResult(_)
-        | EditorMsg::StepAttachRemove
-        | EditorMsg::SaveSim(_, _)
-        | EditorMsg::UnparsedFieldsPillPressed => {}
+        | EditorMsg::UnparsedFieldsPillPressed) => not_an_inline_edit(&msg),
+
+        // ── Footprint canvas ─────────────────────────────────────────
+        // The preview holds no footprint editor and builds no footprint
+        // canvas, so nothing it shows sends these. Only the standalone
+        // `.snxfpt` tab takes them, through `translate_footprint_canvas_msg`.
+        // Dropping them leaves the row untouched (pinned by
+        // `the_component_preview_reducer_drops_footprint_messages`).
+        msg @ EditorMsg::Footprint(_) => not_an_inline_edit(&msg),
     }
+}
+
+/// Log a message the inline reducer has no edit for, so a misrouted message
+/// is visible in the log rather than a silent no-op. The row is untouched.
+fn not_an_inline_edit(msg: &EditorMsg) {
+    tracing::warn!(
+        target: "signex::library",
+        ?msg,
+        "Component Preview: this message has no inline edit and was ignored"
+    );
 }

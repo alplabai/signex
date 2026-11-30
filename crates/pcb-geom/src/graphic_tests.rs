@@ -209,6 +209,8 @@ fn a_board_drawing_stays_where_it_is_saved() {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
     };
     let at = board_graphic_placement(&edge).unwrap().unwrap();
     let GraphicShape::Arc {
@@ -234,6 +236,7 @@ fn a_board_text_on_a_bottom_layer_is_mirrored() {
         layer: layer.into(),
         font_size: 1.5,
         rotation: 90.0,
+        locked: false,
     };
     let top = board_text_placement(&text("TopSilkscreen")).unwrap();
     assert_eq!(mm(top.anchor), (5.0, 6.0));

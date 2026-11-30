@@ -255,6 +255,8 @@ impl Signex {
         // A rename or delete of the library would be raced by the PDF write
         // (#859).
         self.refuse_while_path_op(&library_path, "saved")?;
+        // So would a rename of the row's table (#3260).
+        self.refuse_while_table_renames(address)?;
         // A typed number still in its edit buffer is part of this save;
         // the copy saved is the row as it is now.
         let Some(mut state) = row_editor_mut(

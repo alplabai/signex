@@ -1,21 +1,34 @@
-//! Apply: the confirmation when a chosen row deletes from the board, then
-//! the PCB side as one labelled board step through Update PCB's Execute path
-//! (refused, with nothing applied, once the board moved since the read),
-//! then the schematic side as one Back Annotate undo group. A closed sheet
+//! Apply: the confirmation when a chosen row deletes from the board or from
+//! the schematic, then the PCB side as one labelled board step through Update
+//! PCB's Execute path (refused, with nothing applied, once the board moved
+//! since the read), then the schematic side (Back Annotate's edits and the
+//! chosen takes of #2691) as one undo group across its sheets. A closed sheet
 //! the schematic side reaches is stated again off the update thread first,
 //! so nothing is applied when it changed on disk.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_engine::pcb::eco::{CompareReport, TakeRow, sheet_commands, take_commands};
 use signex_i18n::{ids, t};
+use signex_types::object_id::UuidV7Ids;
 
 use super::CompareBoardMsg;
 use super::read::CompareRead;
 use super::state::PendingApply;
-use crate::app::sheet_write::disk_changed;
+use crate::app::back_annotate::FileEdits;
+use crate::app::sheet_write::{SheetWrite, disk_changed};
+use crate::app::state::ProjectId;
 use crate::app::update_pcb::file_name;
-use crate::app::{Message, Signex};
+use crate::app::{Message, Signex, UndoGroupKind};
+use crate::library::closed_sheets::FileStamp;
+
+/// The log label of the schematic side's grouped write.
+const LABEL: &str = "Compare Board with Schematic";
+
+/// A closed sheet an Apply reaches, with the stamp it was read at.
+pub(crate) type SheetStamp = (PathBuf, Option<FileStamp>);
 
 /// What an Apply changed: the rows taken to the board and to the
 /// schematic, and the sheets the schematic side wrote.
@@ -24,6 +37,13 @@ pub(crate) struct AppliedCompare {
     pub(crate) to_pcb: usize,
     pub(crate) to_schematic: usize,
     pub(crate) sheets: usize,
+}
+
+/// What the schematic side writes to one sheet file.
+#[derive(Debug, Default)]
+struct SheetSide {
+    edits: Option<FileEdits>,
+    takes: Vec<TakeRow>,
 }
 
 impl Signex {
@@ -51,8 +71,8 @@ impl Signex {
             .then(|| t!(self.ui_state.i18n, ids::COMPARE_BOARD_STALE).into_string())
     }
 
-    /// Apply: with a chosen row that deletes from the board, the
-    /// confirmation listing the deletions opens first.
+    /// Apply: with a chosen row that deletes from the board or from the
+    /// schematic, the confirmation listing the deletions opens first.
     pub(super) fn request_compare_apply(&mut self) -> Task<Message> {
         let Some(state) = self.ui_state.compare_board.as_mut() else {
             return Task::none();
@@ -63,11 +83,51 @@ impl Signex {
         if report.counts().applied() == 0 {
             return Task::none();
         }
-        if !report.board_deletions().is_empty() {
+        if !report.board_deletions().is_empty() || !report.schematic_deletions().is_empty() {
             state.confirming = true;
             return Task::none();
         }
         self.start_compare_apply()
+    }
+
+    /// Plan an Apply of `report`, read as `read` for project `project`: both
+    /// lists ticked as its directions say, the Back Annotate edits and the
+    /// chosen takes by sheet file, and the closed sheets they reach with the
+    /// stamp each was read at. The dialog and
+    /// `apply_board_schematic_differences` both plan here.
+    pub(crate) fn plan_compare_apply(
+        &self,
+        project: ProjectId,
+        report: &CompareReport,
+        read: &CompareRead,
+    ) -> Result<(PendingApply, Vec<SheetStamp>), String> {
+        let (eco, back) = report.ticks();
+        let edits = self.back_annotate_edits(project, &back, &read.back)?;
+        let mut takes: BTreeMap<PathBuf, Vec<TakeRow>> = BTreeMap::new();
+        for take in report.chosen_takes() {
+            let Some(files) = read.take_files.get(&take.key).filter(|f| !f.is_empty()) else {
+                return Err(t!(self.ui_state.i18n, ids::BACK_ANNOTATE_NO_FILE).into_string());
+            };
+            // A Remove from schematic goes to every file holding one of the
+            // part's units, all in the one group write below.
+            for file in files {
+                takes.entry(file.clone()).or_default().push(take.clone());
+            }
+        }
+        let files: BTreeSet<&PathBuf> = edits.keys().chain(takes.keys()).collect();
+        let to_check: Vec<(PathBuf, Option<FileStamp>)> = files
+            .into_iter()
+            .filter(|file| !self.document_state.engines.contains_key(*file))
+            .map(|file| (file.clone(), read.back.stamps.get(file).copied().flatten()))
+            .collect();
+        let pending = PendingApply {
+            eco,
+            back,
+            edits,
+            takes,
+            checked: to_check.iter().map(|(file, _)| file.clone()).collect(),
+        };
+        Ok((pending, to_check))
     }
 
     /// Plan both sides from the directions now, state the closed sheets the
@@ -82,17 +142,9 @@ impl Signex {
         let (Some(report), Some(read)) = (state.ready_report(), state.read.clone()) else {
             return Task::none();
         };
-        let (eco, back) = report.ticks();
-        let edits = match self.back_annotate_edits(state.project, &back, &read.back) {
-            Ok(edits) => edits,
+        let (pending, to_check) = match self.plan_compare_apply(state.project, report, &read) {
+            Ok(plan) => plan,
             Err(why) => return self.refuse_compare_apply(why),
-        };
-        let to_check = self.closed_sheets_to_check(&read.back, &edits);
-        let pending = PendingApply {
-            eco,
-            back,
-            edits,
-            checked: to_check.iter().map(|(file, _)| file.clone()).collect(),
         };
         if to_check.is_empty() {
             return self.finish_compare_apply(pending);
@@ -165,10 +217,10 @@ impl Signex {
     }
 
     /// The PCB side of `pending` as one labelled board step, then its
-    /// schematic side as one Back Annotate undo group, and the line in
-    /// Messages: the dialog's Apply and `apply_board_schematic_differences`
-    /// both end here. A refused PCB side applies nothing; a refused
-    /// schematic side after the board changed says so.
+    /// schematic side as one undo group, and the line in Messages: the
+    /// dialog's Apply and `apply_board_schematic_differences` both end here.
+    /// A refused PCB side applies nothing; a refused schematic side after
+    /// the board changed says so.
     pub(crate) fn apply_compare_plan(
         &mut self,
         board: &Path,
@@ -181,14 +233,17 @@ impl Signex {
             .iter()
             .filter(|r| pending.eco.applies(r))
             .count();
-        let to_schematic = pending.back.rows.iter().filter(|r| r.applies()).count();
+        let taken: usize = pending.takes.values().map(Vec::len).sum();
+        let to_schematic = pending.back.rows.iter().filter(|r| r.applies()).count() + taken;
         if to_pcb > 0 {
             let label = t!(self.ui_state.i18n, ids::COMPARE_BOARD_TITLE).into_string();
             self.execute_eco_list(board, &pending.eco, &label)?;
         }
         let mut sheets = 0;
-        if !pending.edits.is_empty() {
-            match self.write_back_annotation(&read.back, pending.edits, &pending.checked) {
+        if !pending.edits.is_empty() || !pending.takes.is_empty() {
+            let written =
+                self.write_compare_schematic(read, pending.edits, pending.takes, &pending.checked);
+            match written {
                 Ok(written) => sheets = written,
                 Err(why) if to_pcb > 0 => {
                     return Err(t!(
@@ -216,6 +271,45 @@ impl Signex {
             to_schematic,
             sheets,
         })
+    }
+
+    /// Write the Back Annotate `edits` and the `takes` into their sheets as
+    /// ONE undo group. A sheet no engine holds is loaded from the copy the
+    /// read took; one not in `checked` (stated again since the read) refuses
+    /// the whole write. The number of sheets changed, or why nothing was.
+    fn write_compare_schematic(
+        &mut self,
+        read: &CompareRead,
+        edits: BTreeMap<PathBuf, FileEdits>,
+        takes: BTreeMap<PathBuf, Vec<TakeRow>>,
+        checked: &BTreeSet<PathBuf>,
+    ) -> Result<usize, String> {
+        let mut sides: BTreeMap<PathBuf, SheetSide> = BTreeMap::new();
+        for (file, edit) in edits {
+            sides.entry(file).or_default().edits = Some(edit);
+        }
+        for (file, rows) in takes {
+            sides.entry(file).or_default().takes = rows;
+        }
+        if let Some(why) = self.unchecked_closed_sheet(sides.keys(), checked) {
+            return Err(why);
+        }
+        let write = SheetWrite {
+            label: LABEL,
+            outcome: "updated from the board",
+            kind: UndoGroupKind::BackAnnotate,
+            loaded: &read.back.loaded,
+        };
+        let result = self.write_sheets_as_group(&write, sides, |document, side| {
+            let mut commands = side
+                .edits
+                .as_ref()
+                .map(|(single, edits)| sheet_commands(document, edits, *single))
+                .unwrap_or_default();
+            commands.extend(take_commands(document, &side.takes, &mut UuidV7Ids));
+            commands
+        });
+        result.map_err(|refusal| self.sheet_write_refusal_text(refusal))
     }
 
     /// Keep the dialog open with `why` shown; Messages gets it too.

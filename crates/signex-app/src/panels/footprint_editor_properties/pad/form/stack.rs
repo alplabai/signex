@@ -25,7 +25,7 @@ use super::{
     pad_size_y_msg, pad_trapezoid_delta_x_msg, pad_trapezoid_delta_y_msg,
 };
 use crate::library::editor::footprint::{PadSide, PadStackTab, pad_field};
-use crate::pcb_canvas::layer_style::copper_name;
+use crate::pcb_canvas::layer_style::role_copper_name;
 use crate::styles::Spacing;
 
 const SP: Spacing = Spacing::DEFAULT;
@@ -281,9 +281,9 @@ fn push_copper_table<'a>(
         ids::EDITORS_FP_PAD_LAYER_INNER
     };
     let rows = [
-        copper_name(form.i18n, CopperLayer::Top).into_string(),
+        role_copper_name(form.i18n, CopperLayer::Top).into_string(),
         t!(form.i18n, inner).into_string(),
-        copper_name(form.i18n, CopperLayer::Bottom).into_string(),
+        role_copper_name(form.i18n, CopperLayer::Bottom).into_string(),
     ];
     for (idx, label) in rows.into_iter().enumerate() {
         col = col.push(pad_copper_row(

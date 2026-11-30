@@ -69,13 +69,14 @@ impl Signex {
     }
 
     /// A new panel opens the Panel section of Properties and scrolls it into
-    /// view: it sits under Grid Manager and Guide Manager (mockup row 93).
+    /// view: it sits under Grid Manager and Guide Manager, above Other, so
+    /// the scroll stops at its header, not at the end (mockup row 93).
     fn reveal_panel_section(&mut self) -> Task<Message> {
         self.document_view
             .panel_ctx
             .collapsed_sections
             .insert(pcb_board_properties::panel_section_open_key());
-        crate::panels::snap_properties_to_end()
+        crate::panels::reveal_properties_section(crate::panels::PANEL_SECTION_ID)
     }
 
     /// The default panel on the board at `path`. A board that already has

@@ -10,6 +10,7 @@ use signex_engine::pcb::eco::{
     BackChangeList, BackInput, BackPart, EcoPart, design_eco_parts_named, diff_schematic,
 };
 use signex_types::pcb::PcbBoard;
+use signex_types::project::ChannelNaming;
 use signex_types::schematic::{InstancePath, SchematicSheet};
 use uuid::Uuid;
 
@@ -61,6 +62,17 @@ pub(crate) struct BackRequest {
 /// Read the design and diff it against the board. `Err` says why there is
 /// no list.
 pub(crate) fn compute(request: BackRequest) -> Result<BackRead, String> {
+    compute_with(request, |_, _, _, _| ((), Vec::new())).map(|(read, ())| read)
+}
+
+/// [`compute`], with `extra` read from the same design: Compare Board with
+/// Schematic reads its takes this way (#2691), so the design is read once.
+/// `extra` returns its result and the sheet files it writes, which the read
+/// loads (when closed) like a part's file.
+pub(crate) fn compute_with<T>(
+    request: BackRequest,
+    extra: impl FnOnce(&DesignGraph, &ChannelNaming, &[BackPart], &PcbBoard) -> (T, Vec<PathBuf>),
+) -> Result<(BackRead, T), String> {
     let (set, mut stamps) = request.plan.assemble_stamped();
     let design = DesignGraph::read(&set, &request.project_dir)?;
     let naming = request
@@ -108,11 +120,13 @@ pub(crate) fn compute(request: BackRequest) -> Result<BackRead, String> {
     if let Some(previous) = &request.previous {
         list.keep_choices_from(previous);
     }
+    let (more, extra_files) = extra(&design, naming, &parts, &request.board);
     let open: HashMap<PathBuf, u64> = request.open_revisions.into_iter().collect();
     let sheet_revisions = design.sheet_revisions(&open);
     let loaded: HashMap<PathBuf, SchematicSheet> = files
         .values()
         .map(|f: &PartFile| &f.file)
+        .chain(&extra_files)
         .filter(|file| !open.contains_key(*file))
         .filter_map(|file| Some((file.clone(), set.sheets.get(file)?.clone())))
         .collect();
@@ -120,14 +134,15 @@ pub(crate) fn compute(request: BackRequest) -> Result<BackRead, String> {
         .keys()
         .map(|path| (path.clone(), stamps.remove(path).flatten()))
         .collect();
-    Ok(BackRead {
+    let read = BackRead {
         list,
         files,
         sheet_revisions,
         loaded,
         stamps,
         library_errors: resolver.errors,
-    })
+    };
+    Ok((read, more))
 }
 
 /// The file of the placement that holds `part`'s first unit.

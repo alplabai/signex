@@ -10,6 +10,7 @@ use signex_i18n::{I18n, ids, t};
 use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::first_matching_class;
 use signex_types::pcb::{Pad, PadShape, PadType, PcbBoard, Segment, Via};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use crate::app::Signex;
@@ -60,6 +61,7 @@ impl Signex {
                 let lock = item_lock(tracks.iter().any(|s| s.locked));
                 let mut common = self.primitive_common(board, target, lock)?;
                 common.locked_count = mixed_lock(tracks.iter().map(|s| s.locked));
+                common.locked = shared(tracks.iter().map(|s| s.locked));
                 let mut facts = track_facts(board, common, &tracks, i18n);
                 // #2585: the pair the tracks belong to, by the board's classes.
                 facts.pair = super::pair::pair_facts(board, self.board_net_classes(path), &tracks);
@@ -77,8 +79,10 @@ impl Signex {
                 let lock = item_lock(vias.iter().any(|v| v.locked));
                 let mut common = self.primitive_common(board, target, lock)?;
                 common.locked_count = mixed_lock(vias.iter().map(|v| v.locked));
+                common.locked = shared(vias.iter().map(|v| v.locked));
                 let rules = self.via_panel_rules(path, board);
-                let mut facts = via_facts(board, common, &vias, rules.as_ref(), i18n);
+                let plating = self.board_via_plating(path, board);
+                let mut facts = via_facts(board, common, &vias, rules.as_ref(), plating, i18n);
                 // The shown layer is the panel's state (mockup row 96).
                 let panel = &self.interaction_state.pcb_primitive;
                 facts.view_layer = panel
@@ -132,6 +136,8 @@ impl Signex {
                 let net = shared(zones.iter().map(|z| z.net));
                 let fills = self.current_pour_fills(&target.board);
                 let common = self.primitive_common_on(board, target, Editability::Editable, net);
+                let locks: Vec<bool> = zones.iter().map(|z| z.locked).collect();
+                let common = with_locks(common, &locks);
                 let mut facts = super::zone::zone_facts(board, common, &zones, fills, i18n);
                 let panel = &self.interaction_state.pcb_primitive;
                 facts.menu_open = panel.pour_menu_open && panel.is_showing(&facts.common.target);
@@ -156,6 +162,8 @@ impl Signex {
                 }
                 // A drawing has no net: Net Information stays empty.
                 let common = self.primitive_common_on(board, target, Editability::Editable, None);
+                let locks: Vec<bool> = graphics.iter().map(|g| g.locked).collect();
+                let common = with_locks(common, &locks);
                 PcbPrimitiveFacts::Graphic(super::graphic::graphic_facts(
                     board, common, &graphics, i18n,
                 ))
@@ -286,6 +294,7 @@ impl Signex {
             },
             unstored_open: panel.unstored_open,
             locked_count: None,
+            locked: Some(false),
             show_more: panel.show_more,
             search: panel.search.clone(),
             target,
@@ -333,20 +342,16 @@ pub(super) fn track_facts(
 ) -> TrackFacts {
     // Coordinates are shown from the board origin, Y up (#2384).
     let origin = board.options.origin;
-    let layers: Vec<LayerChoice> = signex_renderer::pcb::board_copper_layers(&board.layers)
-        .into_iter()
-        .map(|layer| LayerChoice {
-            layer,
-            label: layer_style::copper_name(i18n, layer).into_string(),
-        })
+    let order = board.copper_order();
+    let layers: Vec<LayerChoice> = order
+        .layers()
+        .iter()
+        .map(|&layer| stack_facts::layer_choice(i18n, &order, layer))
         .collect();
     let layer = shared(tracks.iter().map(|s| s.layer.as_str()))
         .and_then(parse_pcb_layer)
         .and_then(PcbLayer::copper)
-        .map(|layer| LayerChoice {
-            layer,
-            label: layer_style::copper_name(i18n, layer).into_string(),
-        });
+        .map(|layer| stack_facts::layer_choice(i18n, &order, layer));
     TrackFacts {
         location: track_location(tracks.iter().copied()).map(|p| {
             let shown = origin.to_user(p);
@@ -355,6 +360,7 @@ pub(super) fn track_facts(
         layer,
         layers,
         width: shared(tracks.iter().map(|s| s.width)),
+        end_cap: shared(tracks.iter().map(|s| s.attributes.end_cap)),
         start: (
             shared(tracks.iter().map(|s| origin.user_x(s.start.x))),
             shared(tracks.iter().map(|s| origin.user_y(s.start.y))),
@@ -373,16 +379,19 @@ pub(super) fn track_facts(
 }
 
 /// `rules`: the board's design rules, when they compile, for the minimum
-/// drill the check holds the vias to (#2735).
+/// drill the check holds the vias to (#2735). `plating`: the board's via
+/// plating in mm, for the finished hole (#2587).
 pub(super) fn via_facts(
     board: &PcbBoard,
     common: PrimitiveCommon,
     vias: &[&Via],
     rules: Option<&signex_drc::DrcRules>,
+    plating: f64,
     i18n: &I18n,
 ) -> ViaFacts {
     let origin = board.options.origin;
     let stack = signex_renderer::pcb::board_copper_layers(&board.layers);
+    let order = board.copper_order();
     let span = shared(
         vias.iter()
             .map(|v| (v.via_type, pcb_geom::via_span(&stack, v))),
@@ -391,7 +400,8 @@ pub(super) fn via_facts(
     let ends = shared(vias.iter().map(|v| pcb_geom::via_span(&stack, v)))
         .flatten()
         .map(|(from, to)| (stack.get(from - 1).copied(), stack.get(to - 1).copied()));
-    let choice = |layer: Option<CopperLayer>| layer.map(|l| stack_facts::layer_choice(i18n, l));
+    let choice =
+        |layer: Option<CopperLayer>| layer.map(|l| stack_facts::layer_choice(i18n, &order, l));
     let mode = shared(
         vias.iter()
             .map(|v| stack_facts::mode_of(v.layer_sizes.as_ref())),
@@ -405,7 +415,7 @@ pub(super) fn via_facts(
         span_ends: ends.map_or((None, None), |(a, b)| (choice(a), choice(b))),
         layers: stack
             .iter()
-            .map(|&l| stack_facts::layer_choice(i18n, l))
+            .map(|&l| stack_facts::layer_choice(i18n, &order, l))
             .collect(),
         locked: shared(vias.iter().map(|v| v.locked)),
         layer_sizes: stack_facts::via_size_rows(i18n, mode, &stack, vias),
@@ -432,7 +442,7 @@ pub(super) fn via_facts(
         reaches: (true, true),
         view_layer: None,
     };
-    stack_facts::fill_via_type_facts(&mut facts, board, &stack, vias, rules, i18n);
+    stack_facts::fill_via_type_facts(&mut facts, board, &stack, vias, rules, plating, i18n);
     facts
 }
 
@@ -444,6 +454,7 @@ pub(super) fn pad_facts(
     i18n: &I18n,
 ) -> PadFacts {
     let only_pads: Vec<&Pad> = pads.iter().map(|(_, p)| *p).collect();
+    let order = CopperOrder::from_layers(copper.iter().copied());
     let mode = shared(
         only_pads
             .iter()
@@ -469,7 +480,7 @@ pub(super) fn pad_facts(
     };
     let layer = shared(pads.iter().map(|(fp, pad)| pad_layer(fp, pad))).map(|layer| match layer {
         Some(layer) => (
-            layer_style::layer_name(i18n, layer).into_string(),
+            layer_style::layer_name(i18n, &order, layer).into_string(),
             Some(layer),
         ),
         None => (t!(i18n, ids::PCB_LAYER_MULTI_LAYER).into_string(), None),
@@ -545,4 +556,16 @@ fn item_lock(any_locked: bool) -> Editability {
     } else {
         Editability::Editable
     }
+}
+
+/// `common` for items whose locks are `locks` (#2582): the shared lock, the
+/// count of a selection only partly locked, and an editable selection with
+/// a locked item taking no edit but its unlock. A read-only board stays so.
+pub(super) fn with_locks(mut common: PrimitiveCommon, locks: &[bool]) -> PrimitiveCommon {
+    common.locked = shared(locks.iter().copied());
+    common.locked_count = mixed_lock(locks.iter().copied());
+    if common.editability == Editability::Editable && locks.contains(&true) {
+        common.editability = Editability::ItemLocked;
+    }
+    common
 }

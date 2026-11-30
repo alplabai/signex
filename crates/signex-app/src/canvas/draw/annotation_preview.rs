@@ -64,7 +64,6 @@ const HINT_MARGIN_PX: f32 = 10.0;
 const HINT_PAD_PX: f32 = 8.0;
 const HINT_HEIGHT_PX: f32 = 26.0;
 const HINT_FONT_PX: f32 = 12.0;
-const HINT_CHAR_PX: f32 = 6.8;
 
 impl AnnotationDraft {
     /// The dimension the cursor at `cursor` would place, for a dimension
@@ -234,12 +233,37 @@ impl SchematicCanvas<'_> {
     }
 }
 
+fn hint_title_font() -> iced::Font {
+    iced::Font {
+        weight: iced::font::Weight::Bold,
+        ..signex_widgets::ui_font::regular()
+    }
+}
+
+/// The hint bar's horizontal layout, from the measured text widths, so the
+/// gap after the bold tool name is one pad whatever the name (#3165).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct HintBarLayout {
+    /// Bar width (px).
+    width: f32,
+    /// The caption's left edge, from the bar's left edge (px).
+    hint_x: f32,
+}
+
+fn hint_bar_layout(title: &str, hint: &str) -> HintBarLayout {
+    use crate::dock::measure::text_width_in;
+    let title_w = text_width_in(title, HINT_FONT_PX, hint_title_font());
+    let hint_w = text_width_in(hint, HINT_FONT_PX, signex_widgets::ui_font::regular());
+    HintBarLayout {
+        width: title_w + hint_w + 3.0 * HINT_PAD_PX,
+        hint_x: 2.0 * HINT_PAD_PX + title_w,
+    }
+}
+
 /// The bar at the canvas's bottom-left: the tool's name, then what the next
 /// click does.
 fn draw_hint_bar(frame: &mut canvas::Frame, bounds: Rectangle, draft: &AnnotationDraft) {
-    let title_w = draft.title.chars().count() as f32 * HINT_CHAR_PX;
-    let hint_w = draft.hint.chars().count() as f32 * HINT_CHAR_PX;
-    let width = title_w + hint_w + 3.0 * HINT_PAD_PX;
+    let HintBarLayout { width, hint_x } = hint_bar_layout(&draft.title, &draft.hint);
     let top_left = iced::Point::new(
         HINT_MARGIN_PX,
         bounds.height - HINT_MARGIN_PX - HINT_HEIGHT_PX,
@@ -262,20 +286,64 @@ fn draw_hint_bar(frame: &mut canvas::Frame, bounds: Rectangle, draft: &Annotatio
         position: iced::Point::new(top_left.x + HINT_PAD_PX, y),
         color: draft.ink.title,
         size: iced::Pixels(HINT_FONT_PX),
-        font: iced::Font {
-            weight: iced::font::Weight::Bold,
-            ..signex_widgets::ui_font::regular()
-        },
+        font: hint_title_font(),
         align_y: iced::alignment::Vertical::Center,
         ..canvas::Text::default()
     });
     frame.fill_text(canvas::Text {
         content: draft.hint.clone(),
-        position: iced::Point::new(top_left.x + 2.0 * HINT_PAD_PX + title_w, y),
+        position: iced::Point::new(top_left.x + hint_x, y),
         color: draft.ink.caption,
         size: iced::Pixels(HINT_FONT_PX),
         font: signex_widgets::ui_font::regular(),
         align_y: iced::alignment::Vertical::Center,
         ..canvas::Text::default()
     });
+}
+
+#[cfg(test)]
+mod hint_bar_tests {
+    use super::*;
+    use crate::dock::measure::text_width_in;
+
+    const HINT: &str = "click the second point · Esc cancels";
+
+    /// #3165: the caption starts one pad after the bold tool name as drawn,
+    /// for short and long names alike. The layout reads no theme colour, so
+    /// the gap is the same in Light and Dark.
+    #[test]
+    fn the_hint_starts_one_pad_after_the_bold_title() {
+        for title in [
+            "Linear dimension",
+            "Aligned dimension",
+            "Bezier",
+            "WWWWMMMM",
+            "iiii",
+        ] {
+            let layout = hint_bar_layout(title, HINT);
+            let title_end = HINT_PAD_PX + text_width_in(title, HINT_FONT_PX, hint_title_font());
+            let gap = layout.hint_x - title_end;
+            assert!((gap - HINT_PAD_PX).abs() < 0.01, "{title}: gap {gap}");
+            let hint_w = text_width_in(HINT, HINT_FONT_PX, signex_widgets::ui_font::regular());
+            let right_pad = layout.width - layout.hint_x - hint_w;
+            assert!(
+                (right_pad - HINT_PAD_PX).abs() < 0.01,
+                "{title}: right pad {right_pad}"
+            );
+        }
+    }
+
+    /// The title is measured in its bold face, which is wider than the
+    /// regular face the caption uses.
+    #[test]
+    fn the_title_is_measured_bold() {
+        let title = "Linear dimension";
+        let bold = text_width_in(title, HINT_FONT_PX, hint_title_font());
+        let regular = text_width_in(title, HINT_FONT_PX, signex_widgets::ui_font::regular());
+        assert!(bold > regular, "bold {bold} vs regular {regular}");
+        assert_eq!(
+            hint_bar_layout(title, HINT).hint_x,
+            2.0 * HINT_PAD_PX + bold
+        );
+    }
 }

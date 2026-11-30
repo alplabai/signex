@@ -157,7 +157,9 @@ fn sketch_pour_corners_win_over_the_shaped_zone_they_bake() {
         fill_mode: PourFillMode::Solid,
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     };
     board.zones.push(zone);
     assert!(board.zones[0].has_pour_shape());
