@@ -28,7 +28,7 @@ const PREVIEW_FOLDED: f32 = 1200.0;
 const NARROWEST: f32 = super::MIN_BROWSER_W;
 const HEIGHT: f32 = 800.0;
 
-fn stock_file() -> PathBuf {
+pub(super) fn stock_file() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
@@ -37,9 +37,9 @@ fn stock_file() -> PathBuf {
         .join("Stock.snxlib")
 }
 
-/// An app with the stock library open in a Library Browser tab and its
-/// STOCK-R row selected, so the preview pane has a row to show.
-fn app_with_a_selected_row() -> Signex {
+/// An app with the stock library open, read-only, in a Library Browser tab
+/// and no row selected.
+pub(super) fn app_with_the_stock_open() -> Signex {
     let stock = stock_file();
     let (mut app, _boot) = Signex::new();
     app.library.pending_mounts.clear();
@@ -48,8 +48,16 @@ fn app_with_a_selected_row() -> Signex {
         .expect("mount read-only");
     settle(
         &mut app,
-        Message::Library(LibraryMessage::OpenLibraryBrowser(stock.clone())),
+        Message::Library(LibraryMessage::OpenLibraryBrowser(stock)),
     );
+    app
+}
+
+/// An app with the stock library open in a Library Browser tab and its
+/// STOCK-R row selected, so the preview pane has a row to show.
+pub(super) fn app_with_a_selected_row() -> Signex {
+    let stock = stock_file();
+    let mut app = app_with_the_stock_open();
     let lib = app.library.library_at(&stock).expect("mounted");
     let (table, row_id) = lib
         .tables

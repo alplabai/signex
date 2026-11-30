@@ -29,6 +29,8 @@ mod columns;
 mod empty_state;
 mod fit;
 mod grid;
+#[cfg(test)]
+mod grid_scroll_tests;
 mod header;
 mod keyed;
 mod layout;
@@ -222,9 +224,6 @@ pub(crate) fn view_at<'a>(
         .and_then(|selected| rows.iter().find(|r| RowId::from_uuid(r.row_id) == selected));
     let show_rail = picked.is_some() && fit.preview_folded();
     let show_pane = picked.is_some() && (!fit.preview_folded() || browser.preview_open);
-    let rail_w = if show_rail { fit::RAIL_W } else { 0.0 };
-    let pane_w = if show_pane { preview::PREVIEW_W } else { 0.0 };
-    let grid_room = width - fit.sidebar_w() - rail_w - pane_w;
 
     // The filtered + sorted rows and the derived columns come from the
     // cache `update` keeps current; a miss (a path that skipped the sync)
@@ -295,7 +294,6 @@ pub(crate) fn view_at<'a>(
         tokens,
         i18n,
         read_only,
-        grid_room,
     );
 
     // Range filters on the measurement columns (#1572, phase 4).

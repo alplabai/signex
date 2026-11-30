@@ -64,6 +64,7 @@ impl Fit {
     }
 
     /// Width the left column takes: the sidebar or its rail.
+    #[cfg(test)]
     pub(super) fn sidebar_w(self) -> f32 {
         if self.sidebar_folded() {
             RAIL_W

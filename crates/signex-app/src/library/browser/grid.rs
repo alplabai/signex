@@ -55,7 +55,6 @@ pub(super) fn view_grid<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     read_only: bool,
-    room: f32,
 ) -> Element<'a, LibraryMessage> {
     let GridCaches {
         dangling,
@@ -528,9 +527,19 @@ pub(super) fn view_grid<'a>(
         }
     }
 
+    // The columns keep their width (#2701): the rows are at least as wide as
+    // the columns take, and fill a wider grid. A grid with less room scrolls
+    // sideways. One scrollable scrolls both ways at every width, so the
+    // widget tree keeps its shape (and its offsets) as the room changes, and
+    // the vertical scrollbar stays on the grid's right edge, not on the
+    // right of the scrolled-off columns.
+    let natural = columns_width(&slots, thumbs.is_some());
+    let col = col.width(Length::Fill.min(natural));
     let library_for_scroll = lib_pb.clone();
     let scroller = scrollable(col)
         .id(grid_scroll_id(&lib_pb))
+        .direction(crate::styles::thin_both())
+        .style(crate::styles::scrollbar_style(tokens))
         .on_scroll(move |scroll| LibraryMessage::BrowserGridScrolled {
             library_path: library_for_scroll.clone(),
             offset_y: scroll.viewport.absolute_offset().y,
@@ -554,23 +563,11 @@ pub(super) fn view_grid<'a>(
             },
         ),
     );
-    let card = container(scroller)
+    container(scroller)
         .padding([0, 0])
-        .height(Length::Fill)
-        .style(crate::styles::modal_card(tokens));
-    // The columns keep their width (#2701): a grid with less `room` than
-    // they take scrolls sideways instead of squeezing them.
-    let natural = columns_width(&slots, thumbs.is_some());
-    if natural <= room {
-        return card.width(Length::Fill).boxed();
-    }
-    scrollable(card.width(Length::Fixed(natural)))
-        .direction(iced::widget::scrollable::Direction::Horizontal(
-            crate::styles::thin_scrollbar(),
-        ))
-        .style(crate::styles::scrollbar_style(tokens))
         .width(Length::Fill)
         .height(Length::Fill)
+        .style(crate::styles::modal_card(tokens))
         .boxed()
 }
 
