@@ -35,6 +35,19 @@ fn app_with_a_custom_profile() -> Signex {
     app
 }
 
+/// [`app_with_a_custom_profile`] with its live set saved as the user's file,
+/// as a window holds it after a save: the commands write only over a file
+/// that still holds the set they read (#3033).
+fn app_with_a_saved_custom_profile() -> Signex {
+    let app = app_with_a_custom_profile();
+    crate::keymap::save_profile_set_at(
+        &crate::keymap::config_path().unwrap(),
+        &app.ui_state.keymap_profiles,
+    )
+    .unwrap();
+    app
+}
+
 /// The operand run in a window app (Preferences may be open), as an
 /// in-process request with operands runs it. A key or a menu row carries
 /// no operands; see `without_operands_a_key_or_the_palette_is_refused`.
@@ -88,7 +101,7 @@ const UNBOUND: &str = "open_compiled_design";
 #[test]
 fn assign_in_a_window_writes_the_custom_profile_and_runs_at_once() {
     let _root = IsolatedConfigRoot::new();
-    let mut app = app_with_a_custom_profile();
+    let mut app = app_with_a_saved_custom_profile();
     let _ = app.update(crate::app::Message::Preferences(
         crate::app::PreferencesMsg::Open,
     ));
@@ -140,7 +153,7 @@ fn assign_in_a_window_writes_the_custom_profile_and_runs_at_once() {
 #[test]
 fn assign_and_clear_headless_as_the_cli_runs_them() {
     let _root = IsolatedConfigRoot::new();
-    let mut app = app_with_a_custom_profile();
+    let mut app = app_with_a_saved_custom_profile();
 
     let assigned = answered(run_headless(
         &mut app,
@@ -168,7 +181,7 @@ fn assign_and_clear_headless_as_the_cli_runs_them() {
 #[test]
 fn clear_with_keys_takes_only_that_key() {
     let _root = IsolatedConfigRoot::new();
-    let mut app = app_with_a_custom_profile();
+    let mut app = app_with_a_saved_custom_profile();
     let wire = keys_of(&app.ui_state.keymap_profiles, "mine", "place_wire");
     assert!(wire.len() >= 2, "place_wire has several keys: {wire:?}");
     let gone = wire[0].clone();
@@ -281,7 +294,7 @@ fn nothing_is_written_over_a_file_that_failed_to_load() {
 #[test]
 fn an_installed_extension_command_is_assigned_and_a_kept_one_cleared() {
     let _root = IsolatedConfigRoot::new();
-    let mut app = app_with_a_custom_profile();
+    let mut app = app_with_a_saved_custom_profile();
     let hello = id("ext.sample.say_hello");
     app.ui_state.extension_commands.insert(
         hello.clone(),
@@ -412,7 +425,7 @@ fn a_typed_trigger_draft_refuses_both_commands() {
 #[test]
 fn assign_lists_the_conflicts_its_key_makes() {
     let _root = IsolatedConfigRoot::new();
-    let mut app = app_with_a_custom_profile();
+    let mut app = app_with_a_saved_custom_profile();
     let assign = |app: &mut Signex, command: &str| {
         answered(run_headless(
             app,
@@ -447,7 +460,7 @@ fn assign_lists_the_conflicts_its_key_makes() {
 #[test]
 fn assigning_a_key_the_command_already_has_is_answered_unchanged() {
     let _root = IsolatedConfigRoot::new();
-    let mut app = app_with_a_custom_profile();
+    let mut app = app_with_a_saved_custom_profile();
     let command = format!("command={UNBOUND}");
     let operands = [command.as_str(), "keys=Ctrl+Alt+Q", "profile=mine"];
     answered(run_headless(&mut app, "keymap_assign", &operands));
@@ -477,4 +490,79 @@ fn a_bad_context_is_refused_with_every_context_name() {
         let name = name.as_str().unwrap();
         assert!(reason.contains(name), "{name} missing: {reason}");
     }
+}
+
+/// #3033: a window reads its set once, at boot. After a `signex-cli` run
+/// edited the file, a command run in the window is refused rather than
+/// writing its older set over that edit.
+#[test]
+fn a_window_does_not_write_over_a_cli_edit_made_after_it_read_the_file() {
+    let _root = IsolatedConfigRoot::new();
+    let mut window = app_with_a_saved_custom_profile();
+    let (mut cli, _boot) = Signex::new();
+    cli.edit_user_shortcuts_at(crate::keymap::config_path().unwrap());
+    answered(run_headless(
+        &mut cli,
+        "keymap_assign",
+        &[
+            &format!("command={UNBOUND}"),
+            "keys=Ctrl+Alt+Q",
+            "profile=mine",
+        ],
+    ));
+    let live = window.ui_state.keymap_profiles.clone();
+
+    let reason = refusal(run_in_window(
+        &mut window,
+        "keymap_assign",
+        &["command=find", "keys=Ctrl+Alt+F12", "profile=mine"],
+    ));
+
+    assert!(reason.contains("changed elsewhere"), "{reason}");
+    assert_eq!(keys_of(&saved(), "mine", UNBOUND), ["Ctrl+Alt+Q"]);
+    assert!(!keys_of(&saved(), "mine", "find").contains(&"Ctrl+Alt+F12".to_string()));
+    assert_eq!(window.ui_state.keymap_profiles, live, "nothing changed");
+}
+
+/// #3033: `update` does not wait on the file's lock. While another program
+/// holds it, a command run in a window is refused at once, nothing written.
+#[test]
+fn a_window_is_refused_at_once_while_another_program_holds_the_lock() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_saved_custom_profile();
+    let path = crate::keymap::config_path().unwrap();
+    let mut sidecar = path.file_name().unwrap().to_os_string();
+    sidecar.push(".lock");
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(path.with_file_name(sidecar))
+        .unwrap();
+    held.lock().unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let live = app.ui_state.keymap_profiles.clone();
+
+    let started = std::time::Instant::now();
+    let reason = refusal(run_in_window(
+        &mut app,
+        "keymap_assign",
+        &[
+            &format!("command={UNBOUND}"),
+            "keys=Ctrl+Alt+Q",
+            "profile=mine",
+        ],
+    ));
+
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "refused without waiting"
+    );
+    assert!(
+        reason.contains("another program is saving the keyboard shortcuts"),
+        "{reason}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before, "nothing written");
+    assert_eq!(app.ui_state.keymap_profiles, live);
+    drop(held);
 }

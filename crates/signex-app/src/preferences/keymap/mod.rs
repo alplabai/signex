@@ -35,6 +35,31 @@ use table::shadow_note;
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
+/// What the page's save did, built off the update thread (#2969): the
+/// result of the write `Task` that Save starts.
+#[derive(Debug, Clone)]
+pub struct KeymapDraftWritten {
+    /// The live set when Save started; the file was written only while it
+    /// still held this set (#3033).
+    pub base: crate::keymap::ShortcutProfileSet,
+    /// The working copy that was written, or was to be.
+    pub set: crate::keymap::ShortcutProfileSet,
+    /// The copy kept first, when the file had failed to load at boot (#595).
+    pub backup: Option<std::path::PathBuf>,
+    pub outcome: Result<(), KeymapDraftNotWritten>,
+}
+
+/// Why the page's save left the file as it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeymapDraftNotWritten {
+    /// The copy aside could not be made, so the file was not written (#595).
+    BackupFailed(String),
+    /// Another writer changed the file since this window read it (#3033).
+    ChangedOnDisk,
+    /// The write itself failed.
+    WriteFailed(String),
+}
+
 /// What the Keyboard shortcuts page shows beyond the keymap itself: which
 /// context chip is on. View state only; it never marks the dialog dirty and
 /// is reset each time Preferences opens.

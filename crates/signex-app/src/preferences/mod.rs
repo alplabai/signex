@@ -54,7 +54,7 @@ pub use component_classes::{ClassesViewMsg, ClassesViewState};
 use distributors::content_library_distributors;
 use editing::content_editing;
 use keymap::content_keyboard_shortcuts;
-pub use keymap::{KeymapViewMsg, KeymapViewState};
+pub use keymap::{KeymapDraftNotWritten, KeymapDraftWritten, KeymapViewMsg, KeymapViewState};
 use language::content_language;
 pub use pages_state::PreferencesPagesState;
 pub use pages_view::{PagesViewMsg, PagesViewState};
@@ -392,6 +392,9 @@ pub enum PrefMsg {
     /// `preferences_keymap_status`, where the serialization failure at
     /// the same call site already reported.
     KeymapExportFinished(Result<std::path::PathBuf, String>),
+    /// Save's write of the keymap working copy finished (#2969). Boxed: it
+    /// carries two profile sets.
+    KeymapDraftWritten(Box<KeymapDraftWritten>),
     /// Open the chord recorder for a specific binding, or for a command
     /// with no key yet (`unassigned`), whose OK adds a binding.
     KeymapRecorderOpen {
@@ -507,6 +510,8 @@ pub struct PrefsView<'a> {
     pub profiles: &'a crate::app::rule_profile_ui::ProfileManager,
     /// A profile edit is still on its way to its file.
     pub profiles_saving: bool,
+    /// A Save's keyboard-shortcuts write is still running (#2969).
+    pub keymap_saving: bool,
     /// Why edits of `User Default` are not reaching its file, if they are not.
     pub machine_rules_issue: Option<crate::app::rule_profile_ui::MachineRulesIssue<'a>>,
     /// The profile new projects start from; `None` is automatic.
