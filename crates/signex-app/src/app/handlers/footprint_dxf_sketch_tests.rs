@@ -17,7 +17,7 @@ use crate::app::{
     BoardSketchMsg, DxfImportMsg, FootprintDocument, Message, PcbMsg, Signex, TabInfo, TabKind,
 };
 use crate::dock::DockMessage;
-use crate::library::editor::footprint::SketchTool;
+use crate::library::editor::footprint::{EditorMode, SketchTool};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::panels::PanelMsg;
 
@@ -44,13 +44,16 @@ fn app_with_footprint_tab() -> Signex {
     app_with_file(FootprintFile::from_footprint(Footprint::empty("LID")))
 }
 
-/// An app whose active tab edits `file`.
+/// An app whose active tab edits `file` in sketch mode, where its sketch bar
+/// offers Import DXF….
 fn app_with_file(file: FootprintFile) -> Signex {
     let (mut app, _boot) = Signex::new();
     let path = tab_path();
+    let mut editor = FootprintDocument::new(path.clone(), file);
+    editor.gui.state.mode = EditorMode::Sketch;
     app.document_state
         .footprint_editors
-        .insert(path.clone(), FootprintDocument::new(path.clone(), file));
+        .insert(path.clone(), editor);
     app.document_state.tabs.push(TabInfo {
         title: "LID".into(),
         path: path.clone(),
@@ -434,4 +437,48 @@ fn the_card_follows_a_rename() {
     let mut app = with_dialog();
     app.rekey_document(&tab_path(), &to);
     assert_the_card_followed(&mut app, &to);
+}
+
+/// The read of `file` answers for the footprint at [`tab_path`]: whether its
+/// card opened, and whether Messages named `file`.
+fn late_read(app: &mut Signex, file: &str) -> (bool, bool) {
+    let before = crate::diagnostics::logged_count(file);
+    let source = DxfSource::read(FILE).expect("the file reads");
+    drop(app.update(read_answer(file, source)));
+    let said = crate::diagnostics::logged_count(file) > before;
+    (dialog_step(app).is_some(), said)
+}
+
+fn read_answer(file: &str, source: DxfSource) -> Message {
+    dxf(DxfImportMsg::SketchRead {
+        target: DxfSketchTarget::Footprint(tab_path()),
+        path: PathBuf::from(file),
+        source: Ok(Arc::new(source)),
+    })
+}
+
+/// #3316 review nit: a read that answers after the tab was closed with
+/// unsaved edits (its editor parked) opens no card and says so.
+#[test]
+fn a_late_read_opens_no_card_on_a_parked_footprint() {
+    let mut app = app_with_footprint_tab();
+    editor_mut(&mut app).mark_dirty();
+    app.document_state.tabs.retain(|tab| tab.path != tab_path());
+    assert!(
+        app.document_state
+            .footprint_editors
+            .contains_key(&tab_path())
+    );
+    assert_eq!(late_read(&mut app, "parked-2818.dxf"), (false, true));
+}
+
+/// A read that answers after the tab left sketch mode opens no card and
+/// says so; back in sketch mode, a read opens it.
+#[test]
+fn a_late_read_opens_no_card_once_the_tab_left_sketch_mode() {
+    let mut app = app_with_footprint_tab();
+    editor_mut(&mut app).gui.state.mode = EditorMode::Normal;
+    assert_eq!(late_read(&mut app, "left-sketch-2818.dxf"), (false, true));
+    editor_mut(&mut app).gui.state.mode = EditorMode::Sketch;
+    assert_eq!(late_read(&mut app, "in-sketch-2818.dxf"), (true, false));
 }

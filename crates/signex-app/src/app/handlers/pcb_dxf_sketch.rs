@@ -131,7 +131,8 @@ impl Signex {
     }
 
     /// The file was read: open the dialog over its sketch, or say why it was
-    /// not imported. A sketch that ended meanwhile takes nothing.
+    /// not imported. A sketch that ended meanwhile takes nothing; a
+    /// footprint's says so in Messages.
     pub(super) fn open_sketch_dxf(
         &mut self,
         target: DxfSketchTarget,
@@ -151,18 +152,32 @@ impl Signex {
         match target {
             DxfSketchTarget::Board(board) => self.open_board_sketch_dxf(&board, file, source),
             DxfSketchTarget::Footprint(footprint) => {
-                if self
-                    .document_state
-                    .footprint_editors
-                    .contains_key(&footprint)
-                {
+                if self.footprint_takes_dxf(&footprint) {
                     let dialog = SketchDxfDialog::open_on_footprint(file, source);
                     self.interaction_state
                         .footprint_dxf_dialogs
                         .insert(footprint, Box::new(dialog));
+                } else {
+                    let line = Translatable::new(ids::BOARD_SKETCH_DXF_READ_DROPPED)
+                        .arg("file", file)
+                        .arg("footprint", file_label(&footprint));
+                    crate::diagnostics::log_warning(line.render_en_us());
                 }
             }
         }
+    }
+
+    /// Whether the footprint at `path` still takes a read DXF: its tab is
+    /// open, not parked with unsaved edits after a close, and in sketch mode.
+    fn footprint_takes_dxf(&self, path: &Path) -> bool {
+        use crate::library::editor::footprint::EditorMode;
+        let tabbed = self
+            .document_state
+            .tabs
+            .iter()
+            .any(|tab| tab.kind.as_footprint_editor().is_some_and(|p| p == path));
+        let editor = self.document_state.footprint_editors.get(path);
+        tabbed && editor.is_some_and(|e| e.gui.state.mode == EditorMode::Sketch)
     }
 
     fn open_board_sketch_dxf(&mut self, board: &Path, file: String, source: Arc<DxfSource>) {
