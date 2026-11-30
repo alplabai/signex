@@ -171,7 +171,10 @@ The reads are queries (the read capability, on the agent channel too).
 `mark_notebook_attachment_valid` and `attach_notebook_file` write the
 project and need the save capability. On the command line a path operand
 of a command that writes is confined to the allowed roots, so a file
-attached from outside the project needs `--allow-path`.
+attached from outside the project needs `--allow-path`. A headless or agent
+run reads the notebook files only inside the project (regular files,
+through no link out of it) and writes the attached copy only there: an
+`attachments` folder linked out of the project is refused (#3080).
 
 ## Not built yet
 

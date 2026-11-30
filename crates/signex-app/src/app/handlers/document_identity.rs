@@ -18,6 +18,17 @@ impl Signex {
         old_path: &std::path::Path,
         new_path: &std::path::Path,
     ) {
+        // A board already held at `new_path`: moving this one there would
+        // part it from its tab or lose one of the two, so nothing moves and
+        // the board stays whole at its old path (#2971).
+        if self.document_state.pcb_path_clash(old_path, new_path) {
+            crate::diagnostics::log_warning(format!(
+                "{} was not moved to {}: a board is already open there",
+                old_path.display(),
+                new_path.display()
+            ));
+            return;
+        }
         let new_title = new_path
             .file_stem()
             .and_then(|s| s.to_str())

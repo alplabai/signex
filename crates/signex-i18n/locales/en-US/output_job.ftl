@@ -261,3 +261,5 @@ output-job-package-list-failed = could not list { $path }: { $error }
 output-job-package-delete-failed = could not delete { $path }: { $error }
 output-job-package-zip-no-name = { $folder } has no name to give a zip
 output-job-package-unfinished = the write did not finish: { $error }
+output-job-package-written-list-unread = could not read the list of files this job wrote, { $path }: { $error }; Clear the folder deleted nothing
+output-job-package-written-list-unsaved = could not keep the list of files this job wrote, { $path }: { $error }; a later Clear the folder will not delete this run's files

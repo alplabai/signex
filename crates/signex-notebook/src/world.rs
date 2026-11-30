@@ -1,6 +1,6 @@
 //! The Typst world a notebook compiles in: the notebook's files from
 //! [`NotebookSources`], the bundled `@signex/notebook` package and the
-//! fonts that ship with Typst. Nothing is read from the disk, the network
+//! fonts in [`crate::fonts`]. Nothing is read from the disk, the network
 //! or the system fonts, so the same sources give the same pages on every
 //! machine.
 
@@ -52,8 +52,9 @@ struct FontSet {
 }
 
 static FONTS: LazyLock<FontSet> = LazyLock::new(|| {
-    let fonts: Vec<Font> = typst_assets::fonts()
-        .flat_map(|data| Font::iter(Bytes::new(data)))
+    let fonts: Vec<Font> = crate::fonts::BUNDLED_FONTS
+        .iter()
+        .flat_map(|font| Font::iter(Bytes::new(font.data)))
         .collect();
     FontSet {
         book: LazyHash::new(FontBook::from_fonts(&fonts)),

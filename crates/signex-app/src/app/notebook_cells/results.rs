@@ -89,6 +89,9 @@ fn cache_bytes(project_dir: &Path) -> Option<Vec<u8>> {
     if linked_cell_folder(project_dir).is_some() || is_link(&path) {
         return None;
     }
+    // A FIFO there would hang the read, a device or a huge file exhaust
+    // memory: only a regular file within the size cap is read (#3080).
+    crate::app::document_ids::confined_read(project_dir, &path).ok()?;
     std::fs::read(path).ok()
 }
 
@@ -195,6 +198,26 @@ mod tests {
         // Another project folder has no record of its own.
         let other = tempfile::tempdir().unwrap();
         assert!(read_record(data.path(), other.path()).is_none());
+    }
+
+    /// #3080: a results file that is no regular file (a FIFO would hang
+    /// the export's read) is not read.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the test makes a FIFO with mkfifo"
+    )]
+    #[cfg(unix)]
+    #[test]
+    fn a_results_file_that_is_a_fifo_is_not_read() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(project.path().join(".signex")).unwrap();
+        let fifo = project.path().join(CELL_CACHE_PATH);
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        assert!(cache_bytes(project.path()).is_none(), "returned, not hung");
     }
 
     /// Review of the 2026-11-28 rulings, M2 and M3: helper files that

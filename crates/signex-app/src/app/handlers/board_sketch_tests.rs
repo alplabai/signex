@@ -915,3 +915,128 @@ fn a_close_by_operand_held_by_a_refused_bake_is_refused_with_the_reason() {
     );
     assert_eq!(app.document_state.tabs.len(), tabs, "the tab stays open");
 }
+
+/// A board with no outline, in sketch mode, with a closed 20 x 10 mm
+/// rectangle drawn at (5, 5) and tagged as the outline: a change the bake
+/// takes and the board has not taken yet.
+fn sketching_a_closed_outline() -> (Signex, tempfile::TempDir) {
+    use crate::library::editor::footprint::SketchTool;
+    use crate::library::messages::FootprintEditorMsg;
+    use crate::panels::{BoardSketchAttrMsg, PanelMsg};
+    use signex_sketch::entity::EntityKind;
+
+    let lines = |app: &Signex| -> Vec<signex_sketch::id::SketchEntityId> {
+        board_sketch_data(app)
+            .entities
+            .iter()
+            .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+            .map(|e| e.id)
+            .collect()
+    };
+    let (mut app, tmp) = sketching_with(|board| board.outline.clear());
+    let path = app.active_tab_path().expect("the board tab");
+    let before = lines(&app);
+    sketch_edit(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchSetTool(SketchTool::Rectangle),
+    );
+    click(&mut app, &path, 5.0, 5.0);
+    click(&mut app, &path, 25.0, 15.0);
+    sketch_edit(&mut app, &path, FootprintEditorMsg::ToolEscape);
+    let first = lines(&app)
+        .into_iter()
+        .find(|id| !before.contains(id))
+        .expect("the rectangle's first edge");
+    send(
+        &mut app,
+        Message::Dock(crate::dock::DockMessage::Panel(PanelMsg::BoardSketch(
+            BoardSketchAttrMsg::OutlineToggled {
+                id: first,
+                on: true,
+            },
+        ))),
+    );
+    (app, tmp)
+}
+
+/// `save_document` naming the board, as an agent or the CLI runs it.
+fn save_by_operand(
+    app: &mut Signex,
+    path: &std::path::Path,
+) -> crate::app::command::CommandOutcome {
+    use crate::app::command::CommandArgs;
+    use crate::keymap::AppCommandId;
+
+    let command = AppCommandId::new("save_document").expect("id");
+    let operand = format!("document={}", path.display());
+    let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands");
+    let (outcome, task) = app.run_operands(&command, &args);
+    drive(app, task);
+    outcome
+}
+
+/// #2543: a save that names the board settles its sketch first, as Ctrl+S
+/// does, so both write the same board.
+#[test]
+fn a_named_save_writes_the_sketch_as_ctrl_s_does() {
+    use crate::app::command::CommandOutcome;
+
+    let written = |path: &std::path::Path| {
+        SnxPcb::parse(&std::fs::read_to_string(path).expect("read"))
+            .expect("parse")
+            .board
+    };
+    let (mut by_key, _key_tmp) = sketching_a_closed_outline();
+    let key_path = by_key.active_tab_path().expect("the board tab");
+    send(&mut by_key, Message::File(FileMsg::Save));
+
+    let (mut named, _named_tmp) = sketching_a_closed_outline();
+    let named_path = named.active_tab_path().expect("the board tab");
+    assert!(
+        named.board_sketch_owed().is_some(),
+        "the sketch has changes the board has not taken"
+    );
+    assert_eq!(
+        save_by_operand(&mut named, &named_path),
+        CommandOutcome::Ran
+    );
+
+    let (by_key, named) = (written(&key_path), written(&named_path));
+    assert!(named.sketch.is_some(), "the named save wrote the sketch");
+    assert_eq!(
+        named.sketch.is_some(),
+        by_key.sketch.is_some(),
+        "both saves write the sketch"
+    );
+    assert_eq!(named.outline, by_key.outline, "both write the same outline");
+}
+
+/// #2543: a refused bake holds a named save with the same notice as Ctrl+S,
+/// answers with the reason and writes nothing.
+#[test]
+fn a_refused_bake_holds_a_named_save_with_the_reason() {
+    use crate::app::command::CommandOutcome;
+
+    let (mut app, _tmp) = sketching();
+    let path = app.active_tab_path().expect("the board tab");
+    let disk = std::fs::read(&path).expect("read");
+    super::refusal_tests::open_outline(&mut app);
+    app.document_view.error_notice = None;
+
+    let outcome = save_by_operand(&mut app, &path);
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("a held save reported {outcome:?}");
+    };
+    let reason = signex_i18n::RenderTranslatable::render_en_us(&reason);
+    assert!(reason.contains("could not be applied"), "{reason}");
+    assert!(
+        app.document_view.error_notice.is_some(),
+        "the notice says why, as on Ctrl+S"
+    );
+    assert!(
+        app.interaction_state.board_sketch.is_some(),
+        "the mode stays"
+    );
+    assert_eq!(std::fs::read(&path).expect("read"), disk, "nothing written");
+}

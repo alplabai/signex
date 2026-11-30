@@ -79,6 +79,11 @@ impl DesignNet {
 pub struct DesignIndex {
     parts: Vec<DesignPart>,
     nets: Vec<DesignNet>,
+    /// How the project names a part of a repeated channel
+    /// (`${Channel}_${Designator}`), when known: what tells a rename's
+    /// channel apart (#3082).
+    #[serde(skip)]
+    channel_format: Option<String>,
 }
 
 impl DesignIndex {
@@ -95,7 +100,24 @@ impl DesignIndex {
             net.sheets.sort();
             net.sheets.dedup();
         }
-        Self { parts, nets }
+        Self {
+            parts,
+            nets,
+            channel_format: None,
+        }
+    }
+
+    /// The index with the project's channel designator format
+    /// (`ChannelNaming::designator_format`).
+    #[must_use]
+    pub fn with_channel_format(mut self, format: impl Into<String>) -> Self {
+        self.channel_format = Some(format.into());
+        self
+    }
+
+    /// The project's channel designator format, when known.
+    pub fn channel_format(&self) -> Option<&str> {
+        self.channel_format.as_deref()
     }
 
     /// Every part, by designator.

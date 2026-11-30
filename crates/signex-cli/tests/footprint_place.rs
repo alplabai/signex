@@ -64,7 +64,7 @@ fn a_footprint_is_moved_turned_and_flipped_by_id_and_a_locked_one_is_refused() {
             edit("set_footprint_position", json!({"id": R1, "at": "20,-15"})),
             edit(
                 "set_footprint_rotation",
-                json!({"designator": "R1", "rotation": 90}),
+                json!({"designator": "R1", "degrees": 90}),
             ),
             edit("set_footprint_side", json!({"id": R1, "side": "bottom"})),
             edit("set_footprint_position", json!({"id": U2, "at": "0,0"})),
