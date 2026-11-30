@@ -244,7 +244,7 @@ fn a_read_answered_during_a_library_delete_attaches_nothing_and_says_so() {
 
     let editor = &app.document_state.footprint_editors[&path];
     assert!(editor.primitive().step_attachment.is_none());
-    assert!(editor.file.models.is_empty());
+    assert!(editor.draft.file.models.is_empty());
     assert!(!editor.is_dirty());
     assert!(
         crate::diagnostics::recent_entries().iter().any(|e| {

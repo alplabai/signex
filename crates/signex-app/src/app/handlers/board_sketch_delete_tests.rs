@@ -118,7 +118,7 @@ fn select_a_sketch_point(app: &mut Signex) -> SketchEntityId {
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
     });
-    editor.state.selected_sketch = Some(point);
+    editor.gui.state.selected_sketch = Some(point);
     point
 }
 

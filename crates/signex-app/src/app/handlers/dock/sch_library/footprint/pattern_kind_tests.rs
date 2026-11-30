@@ -363,7 +363,7 @@ fn repick_armed_on_a_polar(path: &Path) -> (Signex, ArrayId) {
     ));
     app.fp_editor_begin_repick_polar_center(array_id);
     assert!(matches!(
-        editor(&app, path).state.tool_pending,
+        editor(&app, path).gui.state.tool_pending,
         ToolPending::RepickPolarCenter {
             array_id: id,
             is_kind_switch: false,
@@ -403,7 +403,7 @@ fn a_stale_repick_says_it_dropped_the_click() {
     let path = PathBuf::from("kind-repick-stale.snxfpt");
     let (mut app, array_id) = app_on_a_linear(&path);
     let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
-    doc.state.tool_pending = ToolPending::RepickPolarCenter {
+    doc.gui.state.tool_pending = ToolPending::RepickPolarCenter {
         array_id,
         is_kind_switch: false,
     };
@@ -414,7 +414,7 @@ fn a_stale_repick_says_it_dropped_the_click() {
 
     assert!(is_idle(&app, &path));
     assert_eq!(sketch(&app, &path).entities.len(), entities, "no Point");
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert!(!editor(&app, &path).is_dirty());
     assert_eq!(
         crate::diagnostics::said_on_this_thread(),

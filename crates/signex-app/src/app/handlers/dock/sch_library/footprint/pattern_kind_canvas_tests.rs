@@ -240,7 +240,7 @@ fn after_a_switch_away_from_polar_the_press_reaches_the_tool() {
     ));
     app.fp_editor_begin_repick_polar_center(array_id);
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::RepickPolarCenter {
             array_id: id,
             is_kind_switch: false,
