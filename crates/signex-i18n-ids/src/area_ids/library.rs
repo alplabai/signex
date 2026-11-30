@@ -525,6 +525,7 @@ define_ids! {
     LIBRARY_IMPORT_DIALOG_DONE_OF = "library-import-dialog-done-of";
     LIBRARY_IMPORT_DIALOG_PERCENT = "library-import-dialog-percent";
     LIBRARY_IMPORT_DIALOG_NOW = "library-import-dialog-now";
+    LIBRARY_IMPORT_DIALOG_ELAPSED = "library-import-dialog-elapsed";
     LIBRARY_IMPORT_DIALOG_SILENCE = "library-import-dialog-silence";
     LIBRARY_IMPORT_DIALOG_CANCEL_RULE = "library-import-dialog-cancel-rule";
     LIBRARY_IMPORT_DIALOG_CANCELLING = "library-import-dialog-cancelling";

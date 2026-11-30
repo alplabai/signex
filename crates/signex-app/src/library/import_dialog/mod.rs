@@ -35,6 +35,8 @@ pub mod source;
 mod view;
 
 #[cfg(test)]
+mod elapsed_tests;
+#[cfg(test)]
 mod notices_tests;
 #[cfg(test)]
 mod parts_tests;
@@ -201,6 +203,9 @@ pub struct ImportDialogState {
     /// A library import the dialog did not start is running; Next waits.
     pub other_run_active: bool,
     pub phases: Vec<progress::PhaseLine>,
+    /// When the import run started and the latest tick of the host's
+    /// clock; step 3's elapsed time is the difference (`progress`).
+    pub clock: progress::RunClock,
     pub import_end: Option<ImportEnd>,
     /// The finished import (or a stored report) step 3 ends on.
     pub result: Option<Box<result::ImportResult>>,
@@ -247,6 +252,7 @@ impl ImportDialogState {
             run_stopping: false,
             other_run_active: false,
             phases: Vec::new(),
+            clock: progress::RunClock::default(),
             import_end: None,
             result: None,
             result_tab: result::ResultTab::Result,
@@ -323,6 +329,9 @@ pub enum ImportDialogMsg {
     PartFootprintPicked(signex_library::primitive::PrimitiveRef),
     /// The footer's Cancel: closes steps 1 and 2, cancels a running import.
     CancelPressed,
+    /// The host's clock ticked while the import runs; step 3 shows the
+    /// time since it started.
+    ElapsedTicked(std::time::Instant),
     /// The header close, Esc or the window's close button.
     Closed,
     /// Result or Loss report was picked at the end of step 3.
