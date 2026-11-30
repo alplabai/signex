@@ -102,12 +102,11 @@ impl Signex {
         // next frame, no restart. Its write is one more background task.
         // Before the keymap below, which compiles its labels in it.
         writes.push(self.set_language(self.ui_state.preferences_pages.draft_language.clone()));
-        let keymap_writing = match self.commit_keymap_draft() {
-            KeymapCommit::Unchanged => false,
-            KeymapCommit::Writing(write) => {
-                writes.push(write);
-                true
-            }
+        // A keymap write in flight reads as saving, not unsaved, and settles
+        // the page when its result arrives (#2969).
+        match self.commit_keymap_draft() {
+            KeymapCommit::Unchanged => {}
+            KeymapCommit::Writing(write) => writes.push(write),
             KeymapCommit::Refused => {
                 // The prefs writes above are already started, so this early
                 // return still has to report a file that broke since the
@@ -115,7 +114,7 @@ impl Signex {
                 self.recompute_preferences_dirty();
                 return self.save_follow_up(writes, ui_scale_changed);
             }
-        };
+        }
         // Every prefs write in this arm has been started, and
         // `save_follow_up` asks the file whether they landed once they all
         // finish (#602, #1351). It is the only probe on the path a user takes
@@ -128,11 +127,6 @@ impl Signex {
         // file broken beyond use raises the banner through the probe.
         self.ui_state.preferences_dirty = false;
         self.ui_state.preferences_pages.dirty_pages.clear();
-        if keymap_writing {
-            // The keyboard page stays unsaved until its write lands (#2969).
-            self.ui_state.preferences_pages.dirty_pages = vec![crate::preferences::PrefNav::Keyboard];
-            self.ui_state.preferences_dirty = true;
-        }
         self.save_follow_up(writes, ui_scale_changed)
     }
 

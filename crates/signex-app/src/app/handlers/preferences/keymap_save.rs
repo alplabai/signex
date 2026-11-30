@@ -11,7 +11,7 @@ use signex_i18n::{Translatable, shortcut_ids as sids};
 
 use super::keymap::{keymap_failure, keymap_path_status};
 use super::super::super::*;
-use crate::keymap::{ProfileLoadError, ShortcutProfileSet};
+use crate::keymap::{KeymapEditorModel, ProfileLoadError, ShortcutProfileSet};
 use crate::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg};
 
 /// What Save did with the keymap working copy.
@@ -137,16 +137,18 @@ impl Signex {
 
     /// The write finished. Written: the working copy becomes the live set and
     /// the running keymap. Not written: the page keeps it, stays unsaved and
-    /// says why. Save and Close closes the dialog once nothing is left unsaved.
+    /// says why. A page discarded while the write ran is reseeded from the
+    /// live set either way. A close asked for meanwhile happens once nothing
+    /// is left unsaved.
     pub(super) fn handle_keymap_draft_written(
         &mut self,
         written: KeymapDraftWritten,
     ) -> Task<Message> {
-        let close_after = self
+        let writing = self
             .ui_state
             .preferences_keymap_writing
             .take()
-            .is_some_and(|writing| writing.close_after);
+            .unwrap_or_default();
         let KeymapDraftWritten {
             base,
             set,
@@ -157,22 +159,39 @@ impl Signex {
             self.ui_state.keymap_backup = Some(bak.display().to_string());
         }
         match outcome {
-            // Something else replaced the live set while the file was written
-            // (a restore from backup): it holds the file now, and the page
-            // keeps the edits.
+            // A later change (the move to the Command key, a command run in
+            // the window) replaced the live set after this write landed: the
+            // file holds that change now.
             Ok(()) if self.ui_state.keymap_profiles != base => {
-                self.report_keymap_not_saved(KeymapDraftNotWritten::WriteFailed(
-                    "the shortcuts were replaced while they were being saved".to_string(),
-                ));
+                crate::diagnostics::log_warning(
+                    "Keyboard shortcuts were saved, then replaced by a later change, which the \
+                     file now holds.",
+                );
+                self.sync_diagnostics_panel_ctx();
             }
-            Ok(()) => self.adopt_saved_keymap(set, backup.as_deref()),
+            Ok(()) => {
+                // A page that still shows the set the write started from
+                // (it was discarded and reopened) takes the written one, so
+                // a later Save cannot write the older set back.
+                let page = &self.ui_state.preferences_keymap_editor;
+                let stale = page.profile_set() == &base && !page.has_trigger_drafts();
+                if stale && !writing.discard_after {
+                    self.ui_state.preferences_keymap_recorder = None;
+                    self.ui_state.preferences_keymap_editor = KeymapEditorModel::new(set.clone());
+                }
+                self.adopt_saved_keymap(set, backup.as_deref());
+            }
             Err(failure) => self.report_keymap_not_saved(failure),
+        }
+        if writing.discard_after {
+            self.ui_state.preferences_keymap_editor =
+                KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
         }
         if !self.ui_state.preferences_open {
             return Task::none();
         }
         self.recompute_preferences_dirty();
-        if close_after && !self.ui_state.preferences_dirty {
+        if writing.close_after && !self.ui_state.preferences_dirty {
             return self.handle_preferences_close_requested();
         }
         Task::none()
@@ -213,12 +232,16 @@ impl Signex {
             KeymapDraftNotWritten::ChangedOnDisk => {
                 tracing::error!(
                     target: "signex::keymap",
-                    "Shortcuts not saved: the file changed outside this window. Your edits stay \
-                     in Preferences; restart Signex to load the file."
+                    "Shortcuts not saved: the file changed outside this window. Export\u{2026} \
+                     your profile to keep the edits, then restart Signex."
                 );
                 (
                     sids::PREF_KEYMAP_STATUS_SAVE_FAILED,
-                    ProfileLoadError::ChangedOnDisk.to_string(),
+                    format!(
+                        "{}. To keep these edits, use Export\u{2026} on each profile you changed, \
+                         restart Signex to load the file, then Import\u{2026} them",
+                        ProfileLoadError::ChangedOnDisk
+                    ),
                 )
             }
             KeymapDraftNotWritten::WriteFailed(error) => {

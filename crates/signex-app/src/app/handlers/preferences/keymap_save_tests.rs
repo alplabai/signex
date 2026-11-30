@@ -58,10 +58,103 @@ fn save_hands_the_keymap_write_back_as_a_task_and_leaves_the_file_alone() {
     assert!(task.units() >= 1, "the write is handed back as a Task");
     assert!(app.ui_state.preferences_keymap_writing.is_some());
     assert!(!has_profile(&app.ui_state.keymap_profiles, CREATED));
-    assert!(app.ui_state.preferences_dirty, "unsaved until the write lands");
-    assert_eq!(
-        app.ui_state.preferences_pages.dirty_pages,
-        [PrefNav::Keyboard]
+    assert!(
+        !app.ui_state.preferences_dirty,
+        "the page reads as saving, not as unsaved"
+    );
+    assert!(app.ui_state.preferences_pages.dirty_pages.is_empty());
+    assert!(
+        !app.ui_state.preferences_page_differs(PrefNav::Keyboard),
+        "the Keyboard page is not an unsaved change while it is written"
+    );
+}
+
+/// Review finding: Discard & Close while the write runs, then reopen. The
+/// page must not show the set the write started from, or the next OK would
+/// write it back over the saved one.
+#[test]
+fn discard_and_reopen_while_the_write_runs_leaves_the_saved_page() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_keyboard_change();
+    let saved = app.ui_state.preferences_keymap_editor.clone().into_profiles();
+    let _ = send(&mut app, PrefMsg::Save);
+    let _ = send(&mut app, PrefMsg::DiscardAndClose);
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+
+    finish_keymap_write(&mut app);
+
+    assert_eq!(app.ui_state.keymap_profiles, saved);
+    assert_eq!(app.ui_state.preferences_keymap_editor.profile_set(), &saved);
+    assert!(!app.ui_state.preferences_dirty, "the page is clean");
+    let _ = send(&mut app, PrefMsg::Save);
+    assert!(
+        app.ui_state.preferences_keymap_writing.is_none(),
+        "the next OK writes nothing"
+    );
+}
+
+/// Discard & Close while the write runs, and the write fails: the page is
+/// reseeded from the live set, as the Discard asked.
+#[test]
+fn a_discard_held_over_a_failed_write_reseeds_the_page_from_the_live_set() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_keyboard_change();
+    let live = app.ui_state.keymap_profiles.clone();
+    let _ = send(&mut app, PrefMsg::Save);
+    let _ = send(&mut app, PrefMsg::DiscardAndClose);
+    std::fs::create_dir_all(crate::keymap::config_path().unwrap()).unwrap();
+
+    finish_keymap_write(&mut app);
+
+    assert_eq!(app.ui_state.keymap_profiles, live);
+    assert_eq!(app.ui_state.preferences_keymap_editor.profile_set(), &live);
+}
+
+#[test]
+fn restore_from_backup_is_refused_while_the_write_runs() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_keyboard_change();
+    let _ = send(&mut app, PrefMsg::Save);
+
+    let _ = send(&mut app, PrefMsg::KeymapRestoreFromBackup);
+
+    assert!(
+        app.ui_state
+            .preferences_keymap_status
+            .contains("still being written"),
+    );
+    assert!(app.ui_state.preferences_keymap_writing.is_some());
+}
+
+/// A write that landed and was then replaced by a later change is not
+/// reported as unsaved, and the later change stays live.
+#[test]
+fn a_write_replaced_after_it_landed_is_not_reported_as_failed() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_keyboard_change();
+    let base = app.ui_state.keymap_profiles.clone();
+    let set = app.ui_state.preferences_keymap_editor.clone().into_profiles();
+    let _ = send(&mut app, PrefMsg::Save);
+    let mut later = KeymapEditorModel::new(base.clone());
+    later.create_custom_from_active("later", "Later").unwrap();
+    let later = later.into_profiles();
+    app.ui_state.set_keymap_profiles(later.clone());
+
+    let _ = send(
+        &mut app,
+        PrefMsg::KeymapDraftWritten(Box::new(KeymapDraftWritten {
+            base,
+            set,
+            backup: None,
+            outcome: Ok(()),
+        })),
+    );
+
+    assert_eq!(app.ui_state.keymap_profiles, later);
+    assert!(
+        !app.ui_state
+            .preferences_keymap_status
+            .contains("Could not save")
     );
 }
 

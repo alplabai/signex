@@ -147,6 +147,16 @@ impl Signex {
                 }
             }
             PrefMsg::KeymapRestoreFromBackup => {
+                // The restore moves the file aside and writes in place; it
+                // must not interleave with a save's write (#2969).
+                if self.ui_state.preferences_keymap_writing.is_some() {
+                    self.ui_state.preferences_keymap_status.set(keymap_failure(
+                        sids::PREF_KEYMAP_STATUS_RESTORE_UNREADABLE,
+                        "a save of the keyboard shortcuts is still being written; try again \
+                         when it finishes",
+                    ));
+                    return Task::none();
+                }
                 let Some(bak) =
                     self.displayed_keymap_backup(sids::PREF_KEYMAP_STATUS_NO_BACKUP_RESTORE)
                 else {

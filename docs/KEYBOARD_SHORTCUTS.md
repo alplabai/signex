@@ -272,9 +272,13 @@ The page (`preferences/keymap/`) reads top to bottom:
   the recorded keys, and Clear, Stop (Record once stopped), Cancel and OK.
   OK puts the new keys in the working copy; like every Preferences change
   they are saved by the dialog's Apply or OK. That save writes the file in
-  the background (#2969) and the keys take effect when the write lands; a
-  failed write keeps the working copy and says why on the page, and OK
-  leaves the dialog open then. Every keystroke while
+  the background (#2969) and the keys take effect when the write lands.
+  Meanwhile the page reads as saving, a close (OK, the X, Esc) waits for
+  the write, and Discard is held until it lands. A failed write of a page
+  with edits keeps them, says why on the page and leaves the dialog open;
+  when the page had no edits (the save only replaced a file that failed to
+  load) there is nothing to keep, and OK closes with the reason in
+  Messages. Every keystroke while
   recording is recorded, Esc included; only Cancel closes the recorder.
   OK with nothing recorded (after Clear) takes the row's key away.
 - **Commands with no key** (#2495, Caner 2026-11-25): the table also lists
@@ -334,12 +338,17 @@ each command. The file is read again just before the write, and the write
 goes ahead only while it still holds what the command read; when another
 run changed it in between, the command reads it again and makes its edit
 again (up to three tries), so two runs at once both keep their key (#3033).
+Every checked write holds an exclusive lock on `keyboard_shortcuts.toml.lock`
+beside the file from the read to the rename, so no other checked write lands
+in between; the OS releases it when the writer ends, and the empty sidecar
+left behind blocks nothing.
 A Signex window that is already open does not see the change: it keeps the
 keymap it read at start until it is restarted. It does not write over the
 change either. Preferences writes the file only when the Keyboard shortcuts
 page has a change, and refuses that write when the file changed since the
-window read it; the page keeps its edits and Messages says to restart
-Signex to load the file. Caner confirmed this carve-out on 2026-11-27 (#3036); the
+window read it. The page keeps its edits and says to use Export… on each
+changed profile, restart Signex to load the file, then Import… them; Messages
+says the same in short. Caner confirmed this carve-out on 2026-11-27 (#3036); the
 rows are in `docs/DECISIONS.md` (2026-11-26, `keymap_assign`). Import… and Export… of a profile file stay Preferences actions
 (`read_profile_file`, `write_profile_file`).
 

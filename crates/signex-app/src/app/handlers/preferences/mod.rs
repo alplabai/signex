@@ -83,6 +83,11 @@ impl Signex {
         }
         self.ui_state.preferences_open = true;
         self.seed_preferences_drafts_from_live();
+        // Reopened while a save's write runs: the page shows what is being
+        // written, so a Discard before the close no longer applies.
+        if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+            writing.discard_after = false;
+        }
         self.ui_state.preferences_keymap_search.clear();
         self.ui_state.preferences_nav_search.clear();
         // The pages' view state (search, open sections, ...) is per session.
@@ -114,6 +119,12 @@ impl Signex {
             crate::diagnostics::log_warning(
                 "Preferences has unsaved changes; Save or Discard & Close before closing",
             );
+            return Task::none();
+        }
+        // A keymap save is still being written: close when it lands, or stay
+        // open on its error with the page's edits (#2969).
+        if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+            writing.close_after = true;
             return Task::none();
         }
         self.ui_state.preferences_open = false;
@@ -177,9 +188,13 @@ impl Signex {
         // Mockup row 144a — the language in force, its preview and the system name.
         self.seed_language_draft();
         // Fresh working copy of the live profile set for the Keyboard
-        // Shortcuts pane; drop any stale recorder / status with it.
-        self.ui_state.preferences_keymap_editor =
-            crate::keymap::KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
+        // Shortcuts pane; drop any stale recorder / status with it. Not while
+        // a save's write runs: the live set is about to become what the page
+        // holds, and its result reseeds the page (#2969).
+        if self.ui_state.preferences_keymap_writing.is_none() {
+            self.ui_state.preferences_keymap_editor =
+                crate::keymap::KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
+        }
         self.ui_state.preferences_keymap_status.clear();
         self.ui_state.preferences_keymap_recorder = None;
         // The Rule Profiles status line is transient feedback about one
@@ -287,6 +302,11 @@ impl Signex {
     /// safe to call more than once.
     pub(crate) fn revert_preferences_drafts(&mut self) {
         self.seed_preferences_drafts_from_live();
+        // The keyboard page is held while a save's write runs; its result
+        // reseeds it from the live set (#2969).
+        if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+            writing.discard_after = true;
+        }
         // Revert the live-preview GPU flag to the saved value; the content
         // cache clear below repaints the PCB canvas so a discarded toggle
         // takes no effect.
@@ -348,12 +368,7 @@ impl Signex {
                 if held {
                     return saved;
                 }
-                // The keyboard shortcuts are still being written: close when
-                // that lands (#2969), or stay open on the error.
-                if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
-                    writing.close_after = true;
-                    return saved;
-                }
+                // With a keymap write running, the close waits for it.
                 return Task::batch([saved, self.handle_preferences_close_requested()]);
             }
             PrefMsg::Save => return self.handle_preferences_save(),
