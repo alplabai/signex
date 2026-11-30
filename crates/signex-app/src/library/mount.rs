@@ -280,14 +280,14 @@ impl LibraryState {
     /// is — a path already present wins and the prepared adapter is dropped.
     /// That is reachable: a synchronous open call site can mount the same
     /// path while this preparation was in flight.
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn mount_prepared(&mut self, prepared: PreparedMount) -> Result<(), LibraryError> {
         self.mount_prepared_among(prepared, &[])
     }
 
     /// [`Self::mount_prepared_among_with_drafts`] for a test with no open
     /// rows in a core map.
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn mount_prepared_among(
         &mut self,
         prepared: PreparedMount,

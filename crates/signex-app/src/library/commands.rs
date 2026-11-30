@@ -77,14 +77,14 @@ pub fn open_library_among_with_drafts(
 
 /// [`open_library_with_drafts`] for a test with no open rows in a core map:
 /// production always hands the map over.
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 pub fn open_library(state: &mut LibraryState, root: PathBuf) -> Result<(), LibraryError> {
     open_library_with_drafts(state, root, &mut RowDrafts::new())
 }
 
 /// [`open_library_among_with_drafts`] for a test with no open rows in a
 /// core map.
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 pub fn open_library_among(
     state: &mut LibraryState,
     root: PathBuf,

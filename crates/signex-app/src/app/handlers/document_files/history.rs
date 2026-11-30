@@ -11,7 +11,7 @@ use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile,
 };
 
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 impl Signex {
     /// Test seam: show the active tab's history as a finished load leaves it,
     /// then click Restore, so a test of the restore itself need not load a
