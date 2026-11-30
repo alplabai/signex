@@ -17,8 +17,8 @@ use signex_i18n_ids::Translatable;
 use super::{CommandArgs, CommandOutcome, queries::text_operand};
 use crate::app::{Message, Signex};
 use crate::keymap::{
-    AppCommandId, BindingConflict, KeymapEditorModel, LockWait, ProfileLoadError,
-    ShortcutContext, ShortcutProfileSet, ShortcutTrigger, metadata_for,
+    AppCommandId, BindingConflict, KeymapEditorModel, LockWait, ProfileLoadError, ShortcutContext,
+    ShortcutProfileSet, ShortcutTrigger, metadata_for,
 };
 
 type Ran = (CommandOutcome, Task<Message>);

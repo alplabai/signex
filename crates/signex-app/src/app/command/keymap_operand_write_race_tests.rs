@@ -114,9 +114,7 @@ impl Rendezvous {
         self.all_here.notify_all();
         let (arrived, waited) = self
             .all_here
-            .wait_timeout_while(arrived, Duration::from_secs(30), |arrived| {
-                *arrived < count
-            })
+            .wait_timeout_while(arrived, Duration::from_secs(30), |arrived| *arrived < count)
             .unwrap();
         assert!(
             !waited.timed_out(),
