@@ -117,6 +117,7 @@ fn is_unchanged_since_sees_a_placed_pad_and_its_undo() {
 
 /// A footprint switch, there and back: the view is rebuilt from the file
 /// each time, the solve is dropped, and no open solve is owed again.
+/// Refs #3343.
 #[test]
 fn a_footprint_switch_rebuilds_pads_from_the_file_and_drops_the_solve() {
     let dir = tempfile::tempdir().expect("tempdir");

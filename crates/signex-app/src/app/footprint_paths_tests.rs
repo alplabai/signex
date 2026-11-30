@@ -212,6 +212,7 @@ fn courtyard(app: &Signex, path: &Path) -> Option<(f64, f64, f64, f64)> {
 
 /// The auto-fit courtyard follows a placed pad; Undo gives the pads back
 /// but does not refit it, so it keeps the placed pad's box. Pinned as it is.
+/// Refs #3343.
 #[test]
 fn undo_keeps_the_courtyard_the_placed_pad_fitted() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -314,7 +315,9 @@ fn a_switch_drops_the_solve_warnings_and_the_last_good_solve() {
 const AFTER_REJECTION: (bool, bool) = (true, false);
 
 /// Sketch mode's Discard changes gives back the pads sketch mode found,
-/// in the view and in the file, after a drag moved a pad's centre.
+/// in the view and in the file, after a drag moved a pad's centre. The view
+/// comes back through the rebuild that leaving sketch mode runs, so the
+/// `state.pads = pads` in `restore_entry` is not what this sees. Refs #3342.
 #[test]
 fn discarding_sketch_changes_gives_back_the_pads_sketch_mode_found() {
     let dir = tempfile::tempdir().expect("tempdir");

@@ -307,6 +307,7 @@ fn a_minted_centre_goes_when_the_pattern_leaves_polar() {
 /// #3314: a footprint switch rebuilds the editor state, so leaving the
 /// footprint and coming back forgets that the Polar switch minted the
 /// centre: leaving Polar afterwards keeps it, as for a drawn centre.
+/// Refs #3343.
 #[test]
 fn a_switch_forgets_which_centres_a_polar_switch_minted() {
     let path = PathBuf::from("kind-minted-switch.snxfpt");
