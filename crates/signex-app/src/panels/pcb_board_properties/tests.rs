@@ -751,7 +751,10 @@ fn panelize_scrolls_to_the_panel_section_not_to_other() {
         "the Panel header at {header} is not at the scrolled-to top {top}"
     );
     let other = y_of("Pour Names");
-    assert!(other > header, "Other's Pour Names row {other} is above Panel {header}");
+    assert!(
+        other > header,
+        "Other's Pour Names row {other} is above Panel {header}"
+    );
 }
 
 /// #2523 (mockup row 93): Selection Filter, Snap Options and Guide Manager,

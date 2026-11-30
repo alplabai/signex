@@ -25,9 +25,7 @@ pub(crate) const PANEL_SECTION_ID: &str = "signex.properties.panel";
 /// Scrolls the Properties panel so the section laid out in the container
 /// `section` starts at its top, or as near as the content allows. Without
 /// that section on screen it scrolls to the end.
-pub(crate) fn reveal_properties_section<M: Send + 'static>(
-    section: &'static str,
-) -> iced::Task<M> {
+pub(crate) fn reveal_properties_section<M: Send + 'static>(section: &'static str) -> iced::Task<M> {
     iced::advanced::widget::operate(SectionTop::new(PROPERTIES_SCROLL_ID, section)).discard()
 }
 
@@ -77,7 +75,10 @@ impl Operation for SectionTop {
         let next: Box<dyn Operation> = match self.offset() {
             Some(y) => Box::new(operation::scrollable::scroll_to(
                 scroller,
-                AbsoluteOffset { x: None, y: Some(y) },
+                AbsoluteOffset {
+                    x: None,
+                    y: Some(y),
+                },
                 Animation::Instant,
             )),
             None => Box::new(operation::scrollable::snap_to(
@@ -190,12 +191,14 @@ mod tests {
         } else {
             iced::widget::Space::new().height(200).boxed()
         };
-        panel_scrollable(iced::widget::column![
-            iced::widget::Space::new().height(600).boxed(),
-            target,
-            iced::widget::Space::new().height(900).boxed()
-        ]
-        .boxed())
+        panel_scrollable(
+            iced::widget::column![
+                iced::widget::Space::new().height(600).boxed(),
+                target,
+                iced::widget::Space::new().height(900).boxed()
+            ]
+            .boxed(),
+        )
         .id(PROPERTIES_SCROLL_ID)
         .boxed()
     }

@@ -313,14 +313,23 @@ mod hint_bar_tests {
     /// the gap is the same in Light and Dark.
     #[test]
     fn the_hint_starts_one_pad_after_the_bold_title() {
-        for title in ["Linear dimension", "Aligned dimension", "Bezier", "WWWWMMMM", "iiii"] {
+        for title in [
+            "Linear dimension",
+            "Aligned dimension",
+            "Bezier",
+            "WWWWMMMM",
+            "iiii",
+        ] {
             let layout = hint_bar_layout(title, HINT);
             let title_end = HINT_PAD_PX + text_width_in(title, HINT_FONT_PX, hint_title_font());
             let gap = layout.hint_x - title_end;
             assert!((gap - HINT_PAD_PX).abs() < 0.01, "{title}: gap {gap}");
             let hint_w = text_width_in(HINT, HINT_FONT_PX, signex_widgets::ui_font::regular());
             let right_pad = layout.width - layout.hint_x - hint_w;
-            assert!((right_pad - HINT_PAD_PX).abs() < 0.01, "{title}: right pad {right_pad}");
+            assert!(
+                (right_pad - HINT_PAD_PX).abs() < 0.01,
+                "{title}: right pad {right_pad}"
+            );
         }
     }
 
@@ -332,6 +341,9 @@ mod hint_bar_tests {
         let bold = text_width_in(title, HINT_FONT_PX, hint_title_font());
         let regular = text_width_in(title, HINT_FONT_PX, signex_widgets::ui_font::regular());
         assert!(bold > regular, "bold {bold} vs regular {regular}");
-        assert_eq!(hint_bar_layout(title, HINT).hint_x, 2.0 * HINT_PAD_PX + bold);
+        assert_eq!(
+            hint_bar_layout(title, HINT).hint_x,
+            2.0 * HINT_PAD_PX + bold
+        );
     }
 }

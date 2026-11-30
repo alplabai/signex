@@ -48,13 +48,18 @@ fn set_docks(app: &mut Signex, window: Size, docks: Docks) {
     for side in [PanelPosition::Left, PanelPosition::Right] {
         match docks {
             Docks::Open => {}
-            Docks::Collapsed => app.document_view.dock.update(DockMessage::ToggleCollapse(side)),
+            Docks::Collapsed => app
+                .document_view
+                .dock
+                .update(DockMessage::ToggleCollapse(side)),
             Docks::Undocked => {
                 for _ in 0..32 {
                     if !app.document_view.dock.has_panels(side) {
                         break;
                     }
-                    app.document_view.dock.update(DockMessage::UndockPanel(side, 0));
+                    app.document_view
+                        .dock
+                        .update(DockMessage::UndockPanel(side, 0));
                 }
                 assert!(!app.document_view.dock.has_panels(side), "{side:?} emptied");
             }
@@ -99,15 +104,22 @@ fn assert_centred(left: f32, width: f32, span: BarSpan, docks: Docks) {
 fn assert_whole_in_window(left: f32, width: f32, span: BarSpan, window: Size) {
     assert!(width > span.width, "the canvas is too wide: {span:?}");
     assert!(left >= 0.0, "{left} leaves the window");
-    assert!(left + width <= window.width, "{left}+{width} leaves the window");
+    assert!(
+        left + width <= window.width,
+        "{left}+{width} leaves the window"
+    );
 }
 
 fn right_press() -> [iced::Event; 1] {
-    [iced::Event::Mouse(iced::mouse::Event::ButtonPressed(Button::Right))]
+    [iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
+        Button::Right,
+    ))]
 }
 
 fn left_press() -> [iced::Event; 1] {
-    [iced::Event::Mouse(iced::mouse::Event::ButtonPressed(Button::Left))]
+    [iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
+        Button::Left,
+    ))]
 }
 
 // ─── Schematic ───────────────────────────────────────────────
@@ -161,7 +173,12 @@ fn the_schematic_bar_centres_on_the_canvas_at_every_dock_state() {
         let tool = app.interaction_state.current_tool;
         let m = Metrics::GRAPHITE;
         let left = crate::active_bar::bar_left_in(tool, span, &m);
-        assert_centred(left, crate::active_bar::bar_width_for(tool, &m), span, docks);
+        assert_centred(
+            left,
+            crate::active_bar::bar_width_for(tool, &m),
+            span,
+            docks,
+        );
         for menu in [ActiveBarMenu::Filter, ActiveBarMenu::NetColor] {
             schematic_press_opens(&app, main, WINDOW, menu);
         }
@@ -177,7 +194,12 @@ fn the_schematic_bars_last_button_takes_a_press_in_a_narrow_window() {
     let tool = app.interaction_state.current_tool;
     let m = Metrics::GRAPHITE;
     let left = crate::active_bar::bar_left_in(tool, span, &m);
-    assert_whole_in_window(left, crate::active_bar::bar_width_for(tool, &m), span, NARROW);
+    assert_whole_in_window(
+        left,
+        crate::active_bar::bar_width_for(tool, &m),
+        span,
+        NARROW,
+    );
     schematic_press_opens(&app, main, NARROW, ActiveBarMenu::NetColor);
 }
 
@@ -207,7 +229,9 @@ fn a_canvas_right_press_on_the_last_drawn_button_opens_its_menu() {
     assert!(
         matches!(
             message,
-            Some(Message::ActiveBar(ActiveBarMsg::ToggleMenu(ActiveBarMenu::NetColor)))
+            Some(Message::ActiveBar(ActiveBarMsg::ToggleMenu(
+                ActiveBarMenu::NetColor
+            )))
         ),
         "{message:?}"
     );
@@ -536,5 +560,8 @@ fn the_board_dropdown_opens_under_the_drawn_bar() {
 #[test]
 fn another_window_mounts_no_board_bar() {
     let (app, _main) = board_app(WINDOW, Docks::Open);
-    assert!(app.pcb_active_bar_overlay(iced::window::Id::unique()).is_none());
+    assert!(
+        app.pcb_active_bar_overlay(iced::window::Id::unique())
+            .is_none()
+    );
 }

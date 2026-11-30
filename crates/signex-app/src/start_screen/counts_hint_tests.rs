@@ -37,13 +37,13 @@ fn the_projects_page_shows_each_projects_sheet_and_board_count() {
         .bounds;
     // #3308: the name line drops `.snxprj`; only the path line keeps it.
     let name = crate::layout_probe::find(&texts, "proj0").bounds;
-    let path_lines: Vec<_> = texts
-        .iter()
-        .filter(|t| t.text == "proj0.snxprj")
-        .collect();
+    let path_lines: Vec<_> = texts.iter().filter(|t| t.text == "proj0.snxprj").collect();
     assert_eq!(path_lines.len(), 1, "the path line only: {path_lines:#?}");
     let path = path_lines[0].bounds;
-    assert!(name.y + name.height <= path.y + 0.5, "name {name:?} above path {path:?}");
+    assert!(
+        name.y + name.height <= path.y + 0.5,
+        "name {name:?} above path {path:?}"
+    );
     // The counts follow the path, on its row.
     assert!(six.x >= path.x + path.width - 0.5);
     assert!((six.center_y() - path.center_y()).abs() < projects_row_height());
@@ -156,7 +156,10 @@ fn the_projects_page_names_a_project_and_shows_its_path_below() {
         .texts(MOCK_WINDOW);
     let name = crate::layout_probe::find(&texts, "dcdc").bounds;
     let path = crate::layout_probe::find(&texts, "/work/hw/dcdc/dcdc.snxprj").bounds;
-    assert!(name.y + name.height <= path.y + 0.5, "name {name:?} above path {path:?}");
+    assert!(
+        name.y + name.height <= path.y + 0.5,
+        "name {name:?} above path {path:?}"
+    );
     assert!(
         texts.iter().all(|t| t.text != "dcdc.snxprj"),
         "no row names the file: {texts:#?}"

@@ -368,7 +368,11 @@ pub(crate) fn drawn_trigger_centres_with(
     tid: ThemeId,
 ) -> Vec<(ActiveBarMenu, f32)> {
     let items = test_items(tool, tokens, tid);
-    trigger_centres(&items, super::BarSpan::window(window_width), &Metrics::GRAPHITE)
+    trigger_centres(
+        &items,
+        super::BarSpan::window(window_width),
+        &Metrics::GRAPHITE,
+    )
 }
 
 /// [`drawn_trigger_centres`] for the bar drawn at `size` (#2710).

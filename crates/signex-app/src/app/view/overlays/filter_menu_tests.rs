@@ -67,7 +67,10 @@ fn the_filter_card_stays_inside_a_window_narrower_than_the_bar() {
     // edge (#2854).
     let m = signex_widgets::active_bar::Metrics::GRAPHITE;
     let tool = app.interaction_state.current_tool;
-    assert!(bar_width_for(tool, &m) > window.width, "the window is too wide");
+    assert!(
+        bar_width_for(tool, &m) > window.width,
+        "the window is too wide"
+    );
     assert_eq!(
         trigger_left(&app, window),
         dropdown_x_offset(ActiveBarMenu::Filter, &m)

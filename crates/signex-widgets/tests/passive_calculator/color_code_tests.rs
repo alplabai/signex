@@ -261,10 +261,25 @@ fn rkm_codes_use_the_short_form() {
         (Resistor, component(100, 2, 2), Tolerance::Percent5, "100RJ"),
         (Resistor, component(120, 2, 0), Tolerance::Percent10, "1R2K"),
         (Resistor, component(100, 2, -1), Tolerance::Percent1, "R10F"),
-        (Resistor, component(499, 2, 3), Tolerance::Percent0_1, "4K99B"),
+        (
+            Resistor,
+            component(499, 2, 3),
+            Tolerance::Percent0_1,
+            "4K99B",
+        ),
         (Resistor, component(330, 2, 6), Tolerance::Percent2, "3M3G"),
-        (Capacitor, component(100, 2, -6), Tolerance::Percent10, "1u0K"),
-        (Inductor, component(220, 2, -6), Tolerance::Percent20, "2R2M"),
+        (
+            Capacitor,
+            component(100, 2, -6),
+            Tolerance::Percent10,
+            "1u0K",
+        ),
+        (
+            Inductor,
+            component(220, 2, -6),
+            Tolerance::Percent20,
+            "2R2M",
+        ),
     ] {
         let code = RkmCode::for_component(kind, value, tolerance);
         assert_eq!(code.to_string(), expected, "{kind:?} {value:?}");

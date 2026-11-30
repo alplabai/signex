@@ -217,7 +217,10 @@ fn the_pinned_section_shows_above_recent_only_when_something_is_pinned() {
         let count = texts.iter().filter(|t| t.text == line).count();
         assert_eq!(count, 1, "{line}: one name and one path line: {texts:#?}");
     }
-    let (name_line, path_line) = (find(&texts, "gone").bounds, find(&texts, "gone.snxprj").bounds);
+    let (name_line, path_line) = (
+        find(&texts, "gone").bounds,
+        find(&texts, "gone.snxprj").bounds,
+    );
     let mark = find(&texts, "Missing on disk").bounds;
     assert!(
         mark.x + 0.5 >= name_line.x + name_line.width,
