@@ -160,36 +160,35 @@ impl Signex {
             (project.id, project.path.clone())
         };
         let pointer = body_table_pointer(path, &project_path)?;
-        let state = &mut self.document_state;
-        let sheet = state.engines.get(path)?.document();
+        let sheet = self.document_state.engines.get(path)?.document();
         // A sheet with no body gains nothing from 1.6: it keeps its token.
         // One with a part drawn as a missing body embeds, so a 1.6 sheet
         // never names a body its project's table did not hold.
         if sheet.is_read_only() || sheet.lib_symbols.is_empty() || !every_part_has_a_body(sheet) {
             return None;
         }
-        let project = state.projects.iter_mut().find(|p| p.id == id)?;
         let name = file_name(path);
-        let table = &mut project.data.lib_symbols;
-        if let Err(collision) = table.hoist_sheets([(name.as_str(), sheet)]) {
-            let text = t!(
-                self.ui_state.i18n,
-                ids::PROJECT_BODIES_COLLISION,
-                "sheet" => name,
-                "ref" => collision.body_ref
-            )
-            .into_string();
-            crate::diagnostics::log_warning(text);
-            return None;
-        }
-        if table.on_disk_holds_every_body_of(sheet) {
-            return Some(RefsOnlySave {
+        match self.document_state.hoist_sheet_bodies(id, path, &name)? {
+            Err(collision) => {
+                let text = t!(
+                    self.ui_state.i18n,
+                    ids::PROJECT_BODIES_COLLISION,
+                    "sheet" => name,
+                    "ref" => collision.body_ref
+                )
+                .into_string();
+                crate::diagnostics::log_warning(text);
+                None
+            }
+            Ok(true) => Some(RefsOnlySave {
                 project: id,
                 pointer,
-            });
+            }),
+            Ok(false) => {
+                self.document_state.mark_document_dirty(&project_path);
+                None
+            }
         }
-        self.document_state.mark_document_dirty(&project_path);
-        None
     }
 
     /// Give a `snxsch/1.6` sheet about to open at the active path the bodies
@@ -240,11 +239,8 @@ impl Signex {
         if written.is_empty() {
             return;
         }
-        if let Some(project) = self.document_state.project_by_id_mut(id)
-            && project.path == path
-        {
-            project.data.lib_symbols.note_on_disk(written);
-        }
+        self.document_state
+            .note_project_bodies_on_disk(id, path, written);
     }
 
     /// Whether the table of the project that owns `sheet` holds a different
@@ -290,17 +286,12 @@ impl Signex {
         else {
             return;
         };
-        let Some(project) = self.document_state.project_by_id_mut(id) else {
+        let Some(adopted) = self.document_state.adopt_project_body(id, body) else {
             return;
         };
-        let data = &mut project.data;
-        if data.is_from_newer_minor() || data.has_unreadable_lib_symbols() {
-            return;
-        }
-        let before = data.lib_symbols.current_ref(&body.id).map(str::to_owned);
-        match data.lib_symbols.adopt(body.clone()) {
-            Ok(key) => {
-                if before.as_deref() != Some(key.as_str()) {
+        match adopted {
+            Ok(changed) => {
+                if changed {
                     self.document_state.mark_document_dirty(&project_path);
                 }
             }
