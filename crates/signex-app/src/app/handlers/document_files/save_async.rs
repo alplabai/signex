@@ -121,6 +121,11 @@ impl Signex {
             .expecting(expected);
         if check == DiskCheck::CompareWritingMissing {
             job = job.writing_a_missing_file();
+            // A twin spelling that is a separate file is not the sheet's
+            // own file to compare (#3301).
+            if let Some(own) = &save_as_from {
+                job = job.onto_a_spelling_of(own.clone());
+            }
         }
         let hold = self.document_state.autosave.hold_for_save();
         // Picked images the sheet places are copied into the target's

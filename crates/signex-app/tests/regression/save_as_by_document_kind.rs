@@ -401,3 +401,39 @@ fn save_as_onto_the_exact_path_of_a_changed_sheet_writes_nothing_and_asks() {
     assert!(disk_conflict_card_names(&app, "Exact2677.snxsch"));
     assert!(app.document_state.is_document_dirty(&own));
 }
+
+/// #3301: Save As onto an NFD spelling that the volume keeps as a separate
+/// file holding other content. The sheet's own file did not change, so no
+/// File Changed on Disk card names it (its Reload would drop the unsaved
+/// edit); the twin is not replaced, and Messages says why.
+#[test]
+fn save_as_onto_a_separate_nfd_twin_raises_no_card_for_the_unchanged_sheet() {
+    let _ = signex_app::diagnostics::init_logging();
+    let tmp = TempDir::new().unwrap();
+    let (mut app, _t) = Signex::new();
+    let own = open_edited_sheet(
+        &mut app,
+        tmp.path(),
+        "Caf\u{e9}3301.snxsch",
+        CaseProbeOutcome::Decided(false),
+    );
+    let ours = std::fs::read_to_string(&own).unwrap();
+    let twin = tmp.path().join("Cafe\u{301}3301.snxsch");
+    let theirs = sheet_text("A0");
+    written_by_another_program(&[twin.as_path()], &theirs);
+    if std::fs::read_to_string(&own).unwrap() != ours {
+        return; // This volume folds NFD into NFC: there is no separate twin.
+    }
+
+    crate::settle_support::settle(&mut app, schematic_save_as(&own, &twin));
+
+    assert_eq!(std::fs::read_to_string(&twin).unwrap(), theirs);
+    let notice = format!("{:?}", app.document_view.error_notice);
+    assert!(!notice.contains("DiskChanged"), "{notice}");
+    let ds = &app.document_state;
+    let held = ds.engines.get(&own).or_else(|| ds.engines.get(&twin));
+    let paper = held.expect("held").document().paper_size.clone();
+    assert_eq!(paper, "A3", "the unsaved edit is kept");
+    let written = std::fs::read_to_string(&own).unwrap() != ours;
+    assert!(written || logged(&tmp, "is a separate file from"));
+}
