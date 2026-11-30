@@ -47,9 +47,8 @@ pub trait Resolver {
     fn resolve_within(
         &self,
         name: &str,
-        frames_left: usize,
+        _frames_left: usize,
     ) -> Result<Option<Binding<'_>>, ExprError> {
-        let _ = frames_left;
         self.resolve(name)
     }
 }
