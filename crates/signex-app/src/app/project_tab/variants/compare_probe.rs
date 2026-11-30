@@ -5,7 +5,7 @@
 //! its own channel's, else the sheet's first. A part that cannot be found is
 //! said in Messages.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use iced::Task;
 use signex_i18n::{ids, t};
@@ -14,6 +14,7 @@ use signex_types::pcb::SymbolLink;
 use signex_types::schematic::{InstancePath, SelectedItem, SelectedKind};
 use uuid::Uuid;
 
+use crate::app::compiled_design::channel_tab_of;
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::project_sheets::{project_pages, project_root_sheet_path};
 use crate::app::state::ProjectId;
@@ -49,7 +50,8 @@ impl Signex {
             crate::diagnostics::log_info(line.into_string());
             return Task::none();
         };
-        let index = channel.and_then(|channel| self.channel_tab_of(&path, &channel.name));
+        let index =
+            channel.and_then(|channel| channel_tab_of(&self.sheet_channels(&path), &channel.name));
         let tabs = &mut self.ui_state.compiled_design.channel_tabs;
         let open = match index {
             Some(index) => {
@@ -93,18 +95,5 @@ impl Signex {
                     .then(|| project_root_sheet_path(project))
                     .flatten()
             })
-    }
-
-    /// The channel tab of the sheet at `path` named `channel` (the innermost
-    /// name of a nested channel, `A1/CH2`), else its first channel; `None`
-    /// when the sheet shows no channels.
-    fn channel_tab_of(&self, path: &Path, channel: &str) -> Option<u32> {
-        let channels = self.sheet_channels(path);
-        let innermost = channel.rsplit('/').next().unwrap_or(channel);
-        channels
-            .iter()
-            .find(|occurrence| occurrence.name == innermost)
-            .or_else(|| channels.first())
-            .map(|occurrence| occurrence.index)
     }
 }

@@ -8,7 +8,8 @@ use std::sync::Arc;
 use signex_output::{VariantMatrix, VariantRow};
 use signex_types::schematic::ChannelRepeat;
 
-use super::variants_panel::{channel_tab_of, project_tab_msg};
+use super::variants_panel::project_tab_msg;
+use crate::app::compiled_design::channel_tab_of;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};

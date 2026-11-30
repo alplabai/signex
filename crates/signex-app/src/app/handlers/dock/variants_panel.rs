@@ -10,8 +10,9 @@ use iced::Task;
 use signex_i18n::{ids, t};
 use signex_output::RowChannel;
 use signex_types::project::PartRef;
-use signex_types::schematic::{ChannelOccurrence, SelectedItem, SelectedKind};
+use signex_types::schematic::{SelectedItem, SelectedKind};
 
+use crate::app::compiled_design::channel_tab_of;
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::project_sheets::project_root_sheet_path;
 use crate::app::project_tab::parts_read_holds;
@@ -33,19 +34,6 @@ pub(super) fn project_tab_msg(msg: &VariantsPanelMsg) -> Option<ProjectTabMsg> {
         }
         _ => None,
     }
-}
-
-/// The channel tab (1-based index) that shows a copy in the channel
-/// `channel` (its last name for a channel inside another, `A1/CH2`): its
-/// own among `channels`, else the first; `None` when the sheet has none.
-// TODO(p23 integration): share with U1's channel_tab_of
-pub(super) fn channel_tab_of(channels: &[ChannelOccurrence], channel: &str) -> Option<u32> {
-    let own = channel.rsplit('/').next().unwrap_or(channel);
-    channels
-        .iter()
-        .find(|occurrence| occurrence.name == own)
-        .or_else(|| channels.first())
-        .map(|occurrence| occurrence.index)
 }
 
 impl Signex {

@@ -27,6 +27,7 @@ use std::sync::Arc;
 use signex_widgets::property_illustration::IllustrationMsg;
 use uuid::Uuid;
 
+pub(crate) use channels_of::channel_tab_of;
 pub(crate) use job::CompileOutcome;
 pub(crate) use naming::{DESIGNATOR_PRESETS, NET_PRESETS};
 pub use state::CompiledDesignUi;
