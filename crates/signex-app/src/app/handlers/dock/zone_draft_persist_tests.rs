@@ -484,13 +484,29 @@ fn only_a_sheet_no_engine_holds_loses_its_typed_count() {
 /// A typed note box owed to `sheet` and a rail rename typed on it, waiting
 /// on its reads.
 fn seed_note_and_rail(app: &mut Signex, sheet: &Path) {
+    seed_note_and_rail_named(app, sheet, "+3V3", "+5V");
+}
+
+/// [`seed_note_and_rail`] with the rail renamed from `old` to `new`.
+fn seed_note_and_rail_named(app: &mut Signex, sheet: &Path, old: &str, new: &str) {
     use super::note_draft_persist_tests::note_item;
     let draft = crate::panels::NoteDraft::new(sheet, note_item(), "typed, not applied");
     app.document_view.panel_ctx.placed.notes_owed.push(draft);
     let port = uuid::Uuid::from_u128(0x3320);
     let rename =
-        crate::app::rail_rename::RailRename::new(sheet.into(), port, "+3V3".into(), "+5V".into());
+        crate::app::rail_rename::RailRename::new(sheet.into(), port, old.into(), new.into());
     app.document_state.rail_rename.queue.push_back(rename);
+}
+
+/// How many Messages lines say the rename `old` → `new` on `sheet` was
+/// dropped, read without the bidi isolation marks around the arguments.
+fn dropped_lines(old: &str, new: &str, sheet: &str) -> usize {
+    let _ = crate::diagnostics::init_logging();
+    let line = format!("Rail rename {old} → {new} on {sheet} was dropped: the sheet closed");
+    crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|e| e.message.replace(['\u{2068}', '\u{2069}'], "") == line)
+        .count()
 }
 
 fn rail_sheets(app: &Signex) -> Vec<PathBuf> {
@@ -527,11 +543,34 @@ fn closing_the_tab_drops_the_sheets_note_box_and_rail_rename() {
 #[test]
 fn closing_the_tab_of_a_dirty_sheet_keeps_its_note_box_and_rail_rename() {
     let (_dir, mut app, a, _b) = two_sheets();
-    seed_note_and_rail(&mut app, &a);
+    let before = dropped_lines("+3V3_KEPT", "+5V_KEPT", "a.snxsch");
+    seed_note_and_rail_named(&mut app, &a, "+3V3_KEPT", "+5V_KEPT");
     app.document_state.mark_document_dirty(&a);
     let _close = app.close_tab_now(0);
     assert!(app.document_state.engines.contains_key(&a), "parked");
     assert_note_and_rail_kept(&app, &a);
+    assert_eq!(
+        dropped_lines("+3V3_KEPT", "+5V_KEPT", "a.snxsch"),
+        before,
+        "nothing was dropped, so nothing is said"
+    );
+}
+
+/// #3320 (Caner, 2026-11-30): a rail rename dropped with its closed sheet
+/// leaves exactly one Messages line naming both nets and the sheet.
+#[test]
+fn a_rail_rename_dropped_with_its_sheet_says_so_once() {
+    let (_dir, mut app, a, _b) = two_sheets();
+    let before = dropped_lines("+3V3_GONE", "+5V_GONE", "a.snxsch");
+    seed_note_and_rail_named(&mut app, &a, "+3V3_GONE", "+5V_GONE");
+    let _close = app.close_tab_now(0);
+    assert!(!app.document_state.engines.contains_key(&a), "closed clean");
+    // A later pass finds nothing left to drop, so says nothing more.
+    app.drop_drafts_of_closed_sheets();
+    assert_eq!(
+        dropped_lines("+3V3_GONE", "+5V_GONE", "a.snxsch"),
+        before + 1
+    );
 }
 
 /// #3320: Discard All on the Close Project prompt drops the sheet's typed
