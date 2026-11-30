@@ -642,8 +642,8 @@ impl Signex {
                 .with_rotation(pcb_canvas.view_rotation()))
                 .width(Length::Fill)
                 .height(Length::Fill);
-                let bar = self.pcb_active_bar(is_main);
-                let layers = stack![base, content_shader, texts, highlight, bar];
+                // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
+                let layers = stack![base, content_shader, texts, highlight];
                 pcb_strip::with_strip(layers.boxed(), strip)
             } else {
                 // The CPU mount: the board as its own layer where the GPU
@@ -652,8 +652,7 @@ impl Signex {
                     pcb_canvas,
                     self.ui_state.device_px_per_logical_px(window_id),
                 );
-                let bar = self.pcb_active_bar(is_main);
-                let layers = stack![base, content, texts, highlight, bar];
+                let layers = stack![base, content, texts, highlight];
                 pcb_strip::with_strip(layers.boxed(), strip)
             }
         } else {
@@ -765,6 +764,8 @@ impl Signex {
 
 #[cfg(test)]
 mod active_bar_dismiss_tests;
+#[cfg(test)]
+mod active_bar_span_tests;
 #[cfg(test)]
 mod canvas_wheel_tests;
 #[cfg(test)]

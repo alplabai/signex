@@ -91,10 +91,10 @@ pub(crate) fn bar_width_for(tool: Tool, m: &Metrics) -> f32 {
     offsets_for_widths(&widths, m).1
 }
 
-/// Window-space x of the bar's left edge: the bar is centred on the
-/// full window width (the overlay layer spans the window, not the canvas).
-pub(crate) fn bar_left_in_window(tool: Tool, window_width: f32, m: &Metrics) -> f32 {
-    (window_width - bar_width_for(tool, m)) / 2.0
+/// Window-space x of the bar's left edge: centred on the canvas `span`
+/// covers and kept inside the window (#2854).
+pub(crate) fn bar_left_in(tool: Tool, span: super::BarSpan, m: &Metrics) -> f32 {
+    span.bar_left(bar_width_for(tool, m))
 }
 
 /// Bar height under `m`: one button row plus the container padding

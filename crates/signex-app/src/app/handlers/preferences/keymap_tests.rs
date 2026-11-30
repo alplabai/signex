@@ -33,6 +33,14 @@ fn send(app: &mut Signex, msg: PrefMsg) {
     let _ = app.update(Message::Preferences(PreferencesMsg::Inner(msg)));
 }
 
+/// Save, then the keymap write it started and that write's result: Save
+/// writes the keymap in a task (#2969). The task itself is dropped with its
+/// `prefs.json` writes, which would race the tests that share that file.
+fn save_with_the_keymap_write(app: &mut Signex) {
+    send(app, PrefMsg::Save);
+    super::keymap_save_tests::finish_keymap_write(app);
+}
+
 #[test]
 fn switching_profile_closes_the_recorder() {
     let mut app = app_recording_a_custom_profile_row();
@@ -181,7 +189,7 @@ mod backup_row {
             Some(bak.display().to_string().as_str())
         );
 
-        send(&mut app, PrefMsg::Save);
+        save_with_the_keymap_write(&mut app);
 
         let second = slot(&live, ".bak.2");
         assert!(second.exists(), "Apply backed the broken file up");
@@ -345,7 +353,7 @@ mod recorder_flow {
             app.ui_state.preferences_dirty,
             "a new key is an unsaved change"
         );
-        send(&mut app, PrefMsg::Save);
+        save_with_the_keymap_write(&mut app);
         let path = crate::keymap::config_path().unwrap();
         let saved = crate::keymap::load_profile_set_at(&path).unwrap();
         let profile = saved.active_profile();

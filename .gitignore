@@ -177,3 +177,8 @@ CLAUDE.md
 
 # merge-tool backups (mergiraf solve, git mergetool)
 crates/**/*.orig
+
+# Raw demo captures kept for the edit pass (scripts/demo/edit_story.sh) and the
+# captionless cuts the reel takes its clips from (reel.sh); never commit
+docs/media/.raw/
+docs/media/.edit/

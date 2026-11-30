@@ -33,6 +33,7 @@ def run(ctx):
     ctx.step(
         "Highlight the top copper",
         lambda: ctx.ask("highlight_layer", document=board, layer="TopCopper"),
+        highlight=True,
     )
     ctx.step(
         "Then the bottom copper",

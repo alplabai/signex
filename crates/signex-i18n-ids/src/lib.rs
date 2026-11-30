@@ -790,6 +790,7 @@ define_ids! {
     PREFERENCES_SEARCH = "preferences-search";
     PREFERENCES_SUBTITLE = "preferences-subtitle";
     PREFERENCES_UNSAVED = "preferences-unsaved";
+    PREFERENCES_KEYMAP_SAVING = "preferences-keymap-saving";
     PREFERENCES_THEME_PREVIEW_HINT = "preferences-theme-preview-hint";
     PREFERENCES_PAGE_THEME = "preferences-page-theme";
     PREFERENCES_PAGE_KEYBOARD = "preferences-page-keyboard";
