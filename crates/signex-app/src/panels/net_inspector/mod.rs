@@ -262,7 +262,7 @@ pub(super) fn scrolled<'a>(list: Element<'a, PanelMsg>) -> Element<'a, PanelMsg>
 }
 
 /// The no-match card under the filter, with Clear filter; or, for an empty
-/// project with no filter, only the title.
+/// project with no filter, "No nets yet" on either tab (Caner 2026-11-30).
 pub(super) fn no_match<'a>(
     ctx: &'a PanelContext,
     title: signex_i18n::MessageId,
@@ -271,10 +271,15 @@ pub(super) fn no_match<'a>(
 ) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let filter = ctx.net_inspector.filter.trim();
-    let (body, actions) = if filter.is_empty() {
-        (t!(i18n, ids::PANELS_NET_INSPECTOR_EMPTY_NONE), Vec::new())
+    let (title, body, actions) = if filter.is_empty() {
+        (
+            t!(i18n, ids::PANELS_NET_INSPECTOR_EMPTY_TITLE),
+            t!(i18n, ids::PANELS_NET_INSPECTOR_EMPTY_NONE),
+            Vec::new(),
+        )
     } else {
         (
+            t!(i18n, title),
             t!(i18n, body, "filter" => filter.to_string(), "total" => total),
             vec![EmptyStateAction {
                 label: t!(i18n, ids::PANELS_NET_INSPECTOR_CLEAR_FILTER),
@@ -285,7 +290,7 @@ pub(super) fn no_match<'a>(
     };
     container(empty_state_card_with_actions(
         &ctx.tokens,
-        t!(i18n, title),
+        title,
         body,
         None,
         actions,

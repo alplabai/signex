@@ -34,6 +34,35 @@ fn filtered_out(tab: NetInspectorTab) -> PanelContext {
     })
 }
 
+/// Caner 2026-11-30: an empty project with no filter typed says "No nets
+/// yet" on either tab, with no Clear filter and no no-match title.
+#[test]
+fn an_empty_project_with_no_filter_says_no_nets_yet() {
+    for tab in [NetInspectorTab::ByNet, NetInspectorTab::ByComponent] {
+        let shown = texts(&context(NetInspectorView {
+            tab,
+            status: NetListStatus::Ready,
+            ..NetInspectorView::default()
+        }));
+        for want in ["No nets yet", "The project has nothing to list here yet."] {
+            assert!(
+                shown.iter().any(|t| t == want),
+                "{tab:?}: {want} in {shown:?}"
+            );
+        }
+        for gone in [
+            "No net matches the filter.",
+            "No part matches the filter.",
+            "Clear filter",
+        ] {
+            assert!(
+                !shown.iter().any(|t| t == gone),
+                "{tab:?}: {gone} in {shown:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn with_no_project_the_panel_draws_the_no_project_card() {
     let shown = texts(&context(NetInspectorView::default()));
@@ -57,6 +86,7 @@ fn a_filter_that_keeps_no_net_draws_the_no_match_card() {
     ] {
         assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
     }
+    assert!(!shown.iter().any(|t| t == "No nets yet"), "{shown:?}");
     let pressed = messages_on_click(view(&ctx), WINDOW, "Clear filter");
     assert!(
         matches!(
@@ -78,6 +108,7 @@ fn a_filter_that_keeps_no_part_draws_the_no_match_card() {
     ] {
         assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
     }
+    assert!(!shown.iter().any(|t| t == "No nets yet"), "{shown:?}");
     let pressed = messages_on_click(view(&ctx), WINDOW, "Clear filter");
     assert!(
         matches!(
