@@ -3,9 +3,10 @@
 //! iced draws a default scrollbar over the right edge of the content, so a
 //! row laid out at the full width ran under it: controls hidden, hints cut.
 //! Setting a spacing makes the bar embedded: the content is laid out in the
-//! width that is left, and long labels wrap or shrink inside it.
+//! width that is left, and long labels wrap or shrink inside it. The bar is
+//! the shared thin Graphite scrollbar (#2563).
 
-use iced::widget::scrollable::{Direction, Scrollbar};
+use iced::widget::scrollable::Direction;
 use iced::widget::{Scrollable, scrollable};
 use iced::{Element, Length};
 
@@ -27,7 +28,10 @@ pub(crate) fn snap_properties_to_end<M: Send + 'static>() -> iced::Task<M> {
 /// A panel body in a full-width vertical scroller with a scrollbar gutter.
 pub(crate) fn panel_scrollable<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Scrollable<'a, M> {
     scrollable(content.into())
-        .direction(Direction::Vertical(Scrollbar::new().spacing(SCROLLBAR_GAP)))
+        .direction(Direction::Vertical(
+            crate::styles::thin_scrollbar().spacing(SCROLLBAR_GAP),
+        ))
+        .style(super::form_look::scrollbar_style)
         .width(Length::Fill)
         .height(Length::Fill)
 }
