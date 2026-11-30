@@ -117,7 +117,7 @@ fn vs_base_words(i18n: &I18n, entry: Option<&VariantEntry>) -> Localized {
 /// The cost line's words: the amount and currency, "mixed" or "no price".
 pub(super) fn cost_words(i18n: &I18n, cost: &VariantCost) -> Localized {
     match cost {
-        VariantCost::Known {
+        VariantCost::Priced {
             currency,
             per_board,
             unpriced: 0,
@@ -127,7 +127,7 @@ pub(super) fn cost_words(i18n: &I18n, cost: &VariantCost) -> Localized {
             "amount" => money(*per_board),
             "currency" => currency.clone(),
         ),
-        VariantCost::Known {
+        VariantCost::Priced {
             currency,
             per_board,
             unpriced,
@@ -138,8 +138,8 @@ pub(super) fn cost_words(i18n: &I18n, cost: &VariantCost) -> Localized {
             "currency" => currency.clone(),
             "count" => *unpriced,
         ),
-        VariantCost::Mixed => t!(i18n, ids::PANELS_VARIANTS_COST_MIXED),
-        VariantCost::NoPrice => t!(i18n, ids::PANELS_VARIANTS_COST_NONE),
+        VariantCost::Mixed { .. } => t!(i18n, ids::PANELS_VARIANTS_COST_MIXED),
+        VariantCost::Unpriced { .. } => t!(i18n, ids::PANELS_VARIANTS_COST_NONE),
     }
 }
 

@@ -76,6 +76,7 @@ fn row(designator: &str, fitted: [bool; 2]) -> VariantRow {
         parameters: Vec::new(),
         overridden: vec![false; 2],
         channel: None,
+        library_row: None,
     }
 }
 

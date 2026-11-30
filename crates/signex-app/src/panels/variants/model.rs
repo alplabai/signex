@@ -7,8 +7,8 @@ use signex_output::{VariantMatrix, VariantRow};
 use signex_types::project::{
     PartRef, PlacedPart, VALUE_PARAMETER, VariantPart, VariantSettings, is_base_variant,
 };
+use signex_types::schematic::MPN_FIELDS;
 
-use super::cost::{VariantCost, part_number, variant_cost};
 use super::{ChangeRow, CostLine, PartChange, VariantEntry, VariantsFacts};
 use crate::app::ProjectId;
 
@@ -87,7 +87,9 @@ pub(crate) fn facts(source: &VariantsSource<'_>) -> VariantsFacts {
         active: active_index.map_or(0, |index| index + 1),
         total: shown.map(|matrix| matrix.rows.len()),
         read_failed: source.read_failed,
-        cost: shown.and_then(|matrix| cost_line(matrix, source, active)),
+        cost: source
+            .matrix
+            .and_then(|matrix| cost_line(matrix, source, active)),
         changes,
     }
 }
@@ -101,32 +103,22 @@ fn is_default(name: Option<&str>, default: Option<&str>) -> bool {
 }
 
 /// The active variant's cost, and how it differs from Base's when both are
-/// known in one currency.
+/// priced in one currency. `matrix` is the read as it came from the sheets:
+/// `VariantMatrix::cost` lays the settings over it.
 fn cost_line(
     matrix: &VariantMatrix,
     source: &VariantsSource<'_>,
     active: Option<&str>,
 ) -> Option<CostLine> {
     let price = |variant: Option<&str>| {
-        variant_cost(matrix, source.settings, variant, source.book, source.boards)
+        matrix
+            .cost(source.settings, variant, source.book, source.boards)
+            .ok()
     };
     let cost = price(active)?;
-    let vs_base = match (active, &cost, price(None)) {
-        (
-            Some(_),
-            VariantCost::Known {
-                currency,
-                per_board,
-                ..
-            },
-            Some(VariantCost::Known {
-                currency: base_currency,
-                per_board: base,
-                ..
-            }),
-        ) if *currency == base_currency => Some(per_board - base),
-        _ => None,
-    };
+    let vs_base = active
+        .and_then(|_| price(None))
+        .and_then(|base| cost.more_than(&base));
     Some(CostLine { cost, vs_base })
 }
 
@@ -167,7 +159,7 @@ fn change_rows(
 /// What a variant's own values change on `row`: an alternate part first,
 /// then the value.
 fn own_change(row: &VariantRow, own: &VariantPart) -> PartChange {
-    if let Some(mpn) = part_number(own.parameters.iter()) {
+    if let Some(mpn) = part_number(own) {
         return PartChange::Alternate(mpn.to_string());
     }
     let value = own.parameters.iter().find(|(name, value)| {
@@ -180,4 +172,15 @@ fn own_change(row: &VariantRow, own: &VariantPart) -> PartChange {
         },
         None => PartChange::Values,
     }
+}
+
+/// The part number a variant gives its part, by the BOM's MPN field names
+/// in their order; `None` when it sets none.
+fn part_number(own: &VariantPart) -> Option<&str> {
+    MPN_FIELDS.iter().find_map(|wanted| {
+        own.parameters
+            .iter()
+            .find(|(name, value)| name.eq_ignore_ascii_case(wanted) && !value.trim().is_empty())
+            .map(|(_, value)| value.trim())
+    })
 }

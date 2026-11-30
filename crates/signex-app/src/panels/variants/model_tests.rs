@@ -22,6 +22,7 @@ fn part(designator: &str, mpn: &str, fitted: [bool; 3]) -> VariantRow {
         parameters: vec![("MPN".to_string(), mpn.to_string())],
         overridden: vec![false; 3],
         channel: None,
+        library_row: None,
     }
 }
 
@@ -121,7 +122,7 @@ fn the_active_variant_is_marked_with_its_counts_and_changes() {
     );
     // Lite: R1 and R3 at 0.10 and U1's alternate at 1.00; Base: 3 × 0.10 + 2.00.
     let Some(CostLine {
-        cost: VariantCost::Known { per_board, .. },
+        cost: VariantCost::Priced { per_board, .. },
         vs_base: Some(vs_base),
     }) = facts.cost
     else {

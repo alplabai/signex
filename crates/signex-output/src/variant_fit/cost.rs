@@ -33,6 +33,31 @@ pub enum VariantCost {
     Unpriced { unpriced: usize },
 }
 
+impl VariantCost {
+    /// What one board costs more than one board of `base`, rounded to
+    /// cents (below zero when it costs less); `None` unless both are priced
+    /// in one currency.
+    pub fn more_than(&self, base: &VariantCost) -> Option<f64> {
+        match (self, base) {
+            (
+                Self::Priced {
+                    per_board,
+                    currency,
+                    ..
+                },
+                Self::Priced {
+                    per_board: base_per_board,
+                    currency: base_currency,
+                    ..
+                },
+            ) if currency.trim().eq_ignore_ascii_case(base_currency.trim()) => {
+                Some(round_cents(per_board - base_per_board))
+            }
+            _ => None,
+        }
+    }
+}
+
 impl VariantMatrix {
     /// What one board of `variant` (`None` or Base's name is Base) costs when
     /// `boards` boards are built (at least one), its parts read from this

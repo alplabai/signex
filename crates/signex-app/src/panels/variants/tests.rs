@@ -106,7 +106,7 @@ fn same_line(a: &LaidOutText, b: &LaidOutText) -> bool {
 
 #[test]
 fn the_panel_lists_the_variants_with_the_active_one_marked() {
-    let texts = texts(&lite(VariantCost::NoPrice));
+    let texts = texts(&lite(VariantCost::Unpriced { unpriced: 0 }));
     for name in ["Base", "Lite", "Pro"] {
         row_of(&texts, name);
     }
@@ -124,9 +124,9 @@ fn the_panel_lists_the_variants_with_the_active_one_marked() {
 
 #[test]
 fn the_cost_line_shows_one_currency() {
-    let texts = texts(&lite(VariantCost::Known {
-        currency: "EUR".into(),
+    let texts = texts(&lite(VariantCost::Priced {
         per_board: 3.71,
+        currency: "EUR".into(),
         unpriced: 0,
     }));
     assert!(has(&texts, "3.71 EUR"), "{texts:#?}");
@@ -134,23 +134,23 @@ fn the_cost_line_shows_one_currency() {
 
 #[test]
 fn the_cost_line_says_mixed_for_two_currencies() {
-    let texts = texts(&lite(VariantCost::Mixed));
+    let texts = texts(&lite(VariantCost::Mixed { unpriced: 0 }));
     assert!(has(&texts, "mixed"), "{texts:#?}");
     assert!(!texts.iter().any(|t| t.text.contains("EUR")), "{texts:#?}");
 }
 
 #[test]
 fn the_cost_line_says_no_price_without_one() {
-    let texts = texts(&lite(VariantCost::NoPrice));
+    let texts = texts(&lite(VariantCost::Unpriced { unpriced: 3 }));
     assert!(has(&texts, "no price"), "{texts:#?}");
 }
 
 /// Cheaper than Base: the difference follows the amount.
 #[test]
 fn the_cost_line_shows_the_difference_from_base() {
-    let mut facts = lite_facts(VariantCost::Known {
-        currency: "EUR".into(),
+    let mut facts = lite_facts(VariantCost::Priced {
         per_board: 3.71,
+        currency: "EUR".into(),
         unpriced: 0,
     });
     if let Some(line) = facts.cost.as_mut() {
@@ -189,7 +189,7 @@ fn only_base_shows_the_only_base_card() {
 /// change row goes to its part.
 #[test]
 fn a_click_on_a_row_sends_its_message() {
-    let ctx = lite(VariantCost::NoPrice);
+    let ctx = lite(VariantCost::Unpriced { unpriced: 0 });
     let texts = texts(&ctx);
     let click = |at: Point| -> Vec<VariantsPanelMsg> {
         messages_on_click_at(super::view(&ctx), WINDOW, None, at)

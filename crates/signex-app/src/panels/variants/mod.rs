@@ -8,9 +8,6 @@
 //! parts read; nothing here reads a sheet.
 
 mod active;
-mod cost;
-#[cfg(test)]
-mod cost_tests;
 mod list;
 mod model;
 #[cfg(test)]
@@ -18,13 +15,12 @@ mod model_tests;
 #[cfg(test)]
 mod tests;
 
-pub use cost::{VariantCost, variant_cost};
 pub(crate) use model::{VariantsPanelKey, VariantsSource, facts};
 
 use iced::widget::{column, container};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};
-use signex_output::RowChannel;
+use signex_output::{RowChannel, VariantCost};
 use signex_types::project::PartRef;
 
 use super::{EmptyStateAction, PanelContext, PanelMsg, empty_state_card_with_actions};
@@ -120,12 +116,15 @@ pub struct VariantEntry {
     pub changes: Option<usize>,
 }
 
-/// The cost line of the active variant.
+/// The cost line of the active variant: one board of it at the board
+/// quantity, priced as the Compare footer prices it
+/// (`VariantMatrix::cost`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CostLine {
     pub cost: VariantCost,
     /// The active variant's cost per board less Base's, when the active
-    /// variant is not Base and both are known in one currency.
+    /// variant is not Base and both are priced in one currency
+    /// (`VariantCost::more_than`).
     pub vs_base: Option<f64>,
 }
 

@@ -21,10 +21,6 @@ use crate::panels::variants::{
     VariantsPanelKey, VariantsPanelMsg, VariantsPanelView, VariantsSource, VariantsStatus, facts,
 };
 
-/// How many boards the cost line prices for.
-// TODO(p23 integration): read U1's board quantity (#3136); 1 until then.
-const BOARDS: u32 = 1;
-
 /// The Variant Manager message a panel message stands for, when it is one.
 pub(super) fn project_tab_msg(msg: &VariantsPanelMsg) -> Option<ProjectTabMsg> {
     match msg {
@@ -125,7 +121,7 @@ impl Signex {
                 priced,
                 self.library.refresh_generation_counter,
             ),
-            boards: BOARDS,
+            boards: signex_output::board_quantity(&data.requirements),
         })
     }
 
@@ -158,7 +154,7 @@ impl Signex {
             matrix,
             read_failed: parts.is_some_and(Result::is_err),
             book: &book,
-            boards: BOARDS,
+            boards: key.boards,
         };
         VariantsPanelView {
             status: VariantsStatus::Ready(Box::new(facts(&source))),
