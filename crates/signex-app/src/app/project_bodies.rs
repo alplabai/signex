@@ -8,7 +8,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use signex_i18n::{ids, t};
-use signex_types::project::ProjectLibSymbols;
+use signex_types::project::{ProjectData, ProjectLibSymbols};
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::{ProjectId, Signex};
@@ -133,7 +133,15 @@ fn read_table(path: &Path) -> Option<ProjectLibSymbols> {
     // A real project file on disk: a legacy marker asks the folder (#2431).
     let on_disk = signex_types::project::files_on_disk(path);
     let data = signex_types::project::parse_project_bytes(path, &bytes, on_disk).ok()?;
-    (!data.has_unreadable_lib_symbols()).then_some(data.lib_symbols)
+    gives_bodies(&data).then_some(data.lib_symbols)
+}
+
+/// Whether a project's table may give a sheet its bodies. Not an unreadable
+/// table, and not one read from a newer minor: a body keeps no unknown keys,
+/// so what this build read of it is short of the file, and the sheet would
+/// become editable and save that shortened body (#3301).
+fn gives_bodies(data: &ProjectData) -> bool {
+    !data.is_from_newer_minor() && !data.has_unreadable_lib_symbols()
 }
 
 /// A save of a project sheet that may leave its bodies out of the file.
@@ -204,14 +212,15 @@ impl Signex {
 
     /// Give a `snxsch/1.6` sheet read from `path` the bodies of the open
     /// project that owns `path`, from memory. `false` when it still waits for
-    /// them: no open project owns it, or its table lacks one.
+    /// them: no open project owns it, its table lacks one, or the project
+    /// was read from a newer minor.
     pub(crate) fn hydrate_from_project_of(&self, sheet: &mut SchematicSheet, path: &Path) -> bool {
         if !sheet.unknown.bodies_pending {
             return true;
         }
         self.document_state
             .document_project(path)
-            .filter(|project| !project.data.has_unreadable_lib_symbols())
+            .filter(|project| gives_bodies(&project.data))
             .is_some_and(|project| project.data.lib_symbols.hydrate(sheet))
     }
 
@@ -415,6 +424,36 @@ mod tests {
         .expect("project");
         signex_types::project::write_project(&dir.path().join("Other.snxprj"), &empty)
             .expect("write");
+        let sheet = parse_sheet(&text, &path).expect("parse").sheet;
+        assert!(sheet.is_read_only());
+        assert!(sheet.body_of(&sheet.symbols[0]).is_none());
+    }
+
+    /// A project file from a newer minor whose body has a key this build
+    /// does not know (#3301): the body read here is short of the file, so
+    /// it gives the sheet nothing and the sheet stays read-only.
+    #[test]
+    fn a_newer_minor_project_file_leaves_the_sheet_read_only() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (path, text) = project_with_a_refs_only_sheet(dir.path());
+        let project = dir.path().join("Proj.snxprj");
+        let mut raw: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&project).expect("read")).expect("json");
+        raw["format"] = serde_json::json!("snxprj/1.99");
+        let bodies = raw["lib_symbols"]["bodies"]
+            .as_object_mut()
+            .expect("bodies");
+        for body in bodies.values_mut() {
+            body["future_body_key"] = serde_json::json!(true);
+        }
+        std::fs::write(&project, raw.to_string()).expect("write");
+        let bytes = std::fs::read(&project).expect("read");
+        let on_disk = signex_types::project::files_on_disk(&project);
+        let data = signex_types::project::parse_project_bytes(&project, &bytes, on_disk)
+            .expect("a newer minor opens");
+        assert!(data.is_from_newer_minor());
+        assert_eq!(data.lib_symbols.refs().count(), 1, "the body reads");
+
         let sheet = parse_sheet(&text, &path).expect("parse").sheet;
         assert!(sheet.is_read_only());
         assert!(sheet.body_of(&sheet.symbols[0]).is_none());

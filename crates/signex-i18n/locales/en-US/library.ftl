@@ -1283,6 +1283,8 @@ library-update-project-not-loaded = Update from library changed nothing: { $path
 library-update-project-not-changed = Update from library changed nothing: { $path } refused the change.
 # $path is a sheet of the project the update could not read, $why the reason.
 library-update-project-unreadable = Update from library left { $path } as it was: it could not be read ({ $why }).
+# $path is a sheet of the project, open or closed, that is read-only; the update still changed the others.
+library-update-project-left-read-only = Update from library left { $path } as it was: it is read-only.
 # $ref is a library symbol body version id.
 library-update-project-collision = Update from library changed nothing: the project already holds a different body under { $ref }.
 # $path is a closed sheet of the project whose file changed after the update read it; nothing was changed.
