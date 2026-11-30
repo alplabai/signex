@@ -59,7 +59,7 @@ impl Signex {
             _ => HashSet::new(),
         };
         let changed = not_fitted != self.interaction_state.board_fits.not_fitted;
-        self.interaction_state.board_fits = BoardFits { key, not_fitted };
+        *self.interaction_state.board_fits = BoardFits { key, not_fitted };
         if changed && self.active_pcb().is_some() {
             self.sync_pcb_canvas_from_visible_board();
         }

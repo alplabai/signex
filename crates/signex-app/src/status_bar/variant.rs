@@ -258,7 +258,8 @@ fn variant_row<'a>(
                 .size(TS.caption)
                 .font(mono)
                 .color(resolve(tokens).ink4)
-                .wrapping(iced::widget::text::Wrapping::None),
+                .wrapping(iced::widget::text::Wrapping::None)
+                .boxed(),
         );
     }
     let row_button = button(line)

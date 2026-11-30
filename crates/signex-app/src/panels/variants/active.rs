@@ -180,9 +180,9 @@ fn cost_fact<'a>(ctx: &'a PanelContext, line: Option<&CostLine>) -> Element<'a, 
         } else {
             ti(ctx.tokens.error)
         };
-        value = value.push(text(words).size(TS.caption).color(ink));
+        value = value.push(text(words).size(TS.caption).color(ink).boxed());
     }
-    caption_row(ctx, t!(i18n, ids::PROJECT_VARIANTS_CARD_COST), value.into())
+    caption_row(ctx, t!(i18n, ids::PROJECT_VARIANTS_CARD_COST), value.boxed())
 }
 
 /// One caption / value line of the card.
@@ -196,7 +196,7 @@ fn value_text<'a>(ctx: &'a PanelContext, value: Localized) -> Element<'a, PanelM
         .font(mono())
         .color(ti(ctx.tokens.text))
         .wrapping(iced::widget::text::Wrapping::None)
-        .into()
+        .boxed()
 }
 
 fn caption_row<'a>(
@@ -213,7 +213,7 @@ fn caption_row<'a>(
     ]
     .spacing(SP.m)
     .align_y(Alignment::Center)
-    .into()
+    .boxed()
 }
 
 /// The chrome's mono face, for counts and amounts.

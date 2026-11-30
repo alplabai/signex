@@ -73,7 +73,7 @@ fn variant_row<'a>(
             PillTone::Neutral,
         ));
     }
-    line = line.push(Space::new().width(Length::Fill));
+    line = line.push(Space::new().width(Length::Fill).boxed());
     let trailing = match (&entry.name, entry.fitted, facts.total, entry.changes) {
         (None, Some(fitted), Some(total), _) => Some(t!(
             i18n,
@@ -92,7 +92,8 @@ fn variant_row<'a>(
                 .size(TS.caption)
                 .font(mono())
                 .color(quiet_ink)
-                .wrapping(iced::widget::text::Wrapping::None),
+                .wrapping(iced::widget::text::Wrapping::None)
+                .boxed(),
         );
     }
     button(line.boxed())

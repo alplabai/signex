@@ -34,9 +34,7 @@ pub use graphite::{
 pub use grid_popover::{GridPopoverEvent, GridSnapPopover, GridSnapSettings};
 pub(crate) use grid_popover::{HOTSPOTS_COMMAND, view as grid_popover_view};
 pub use variant::{VariantEvent, VariantPopover};
-pub(crate) use variant::{
-    VariantReadout, popover_view as variant_popover_view, shown_name as variant_shown_name,
-};
+pub(crate) use variant::{VariantReadout, popover_view as variant_popover_view};
 
 /// Height of the status bar: a fixed band from [`styles::ChromeMetrics`].
 /// A layout probe in `canvas_region` ties it to the laid-out bar.

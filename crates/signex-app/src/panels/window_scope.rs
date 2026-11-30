@@ -39,6 +39,7 @@ impl PanelMsg {
             | Self::NetClass { .. }
             | Self::NetInspector { .. }
             | Self::CompiledDesign { .. }
+            | Self::Variants { .. }
             | Self::Annotations { .. }
             // The project's Design Notebook references and badges (mockup
             // rows 196 and 197).
