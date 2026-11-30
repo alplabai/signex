@@ -157,6 +157,7 @@ impl Signex {
             dirty: ui.preferences_dirty,
             profiles: &ui.profile_manager,
             profiles_saving: !ui.profile_writes.is_idle(),
+            keymap_saving: ui.preferences_keymap_writing.is_some(),
             machine_rules_issue: self.machine_rules_issue(),
             default_profile: ui.default_rule_profile.as_deref(),
             distributor_settings: &self.library.settings,

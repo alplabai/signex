@@ -1,6 +1,7 @@
-//! The Via Types / Drill Pairs sub-tab (mockup row 105): both tables are
-//! read from the board's vias, so they follow every via and stack edit. A
-//! via's type is picked in the Via panel.
+//! The Via Types / Drill Pairs sub-tab (mockup row 105): the drill pairs
+//! are read from the board's vias, so they follow every via and stack edit;
+//! the via types are the stack's stored ones, then those read from the
+//! other vias (#2576, `via_types`). A via's type is picked in the Via panel.
 
 use iced::widget::{Column, Row, column, container, scrollable};
 use iced::{Element, Length, Widget as _};
@@ -8,7 +9,7 @@ use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::text;
 
 use super::page::heading;
-use super::{DrillPairRow, LayerStackFacts, SP, StackUnit, TS, ViaTypeRow};
+use super::{DrillPairRow, LayerStackFacts, SP, StackUnit, TS};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ti, tokens::resolve};
 
@@ -29,26 +30,11 @@ const PAIR_COLUMNS: [ColumnTitle; 8] = [
     (ids::PCB_STACK_COL_VIAS, false),
 ];
 
-const TYPE_COLUMNS: [ColumnTitle; 7] = [
-    (ids::PCB_STACK_COL_NAME, false),
-    (ids::PCB_STACK_COL_PAIR, false),
-    (ids::PCB_STACK_COL_DRILL, true),
-    (ids::PCB_STACK_COL_FINISHED, true),
-    (ids::PCB_STACK_COL_PAD, true),
-    (ids::PCB_STACK_COL_PROTECTION, false),
-    (ids::PCB_STACK_COL_USED, false),
-];
-
 pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, PanelMsg> {
     let pairs = facts
         .drill_pairs
         .iter()
         .map(|row| pair_cells(ctx, facts.unit, row))
-        .collect();
-    let types = facts
-        .via_types
-        .iter()
-        .map(|row| type_cells(facts.unit, row))
         .collect();
     scrollable(
         column![
@@ -59,7 +45,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
             ),
             table(ctx, facts.unit, &PAIR_COLUMNS, pairs),
             heading(ctx, ids::PCB_STACK_VIA_TYPES, ids::PCB_STACK_VIA_TYPES_HINT),
-            table(ctx, facts.unit, &TYPE_COLUMNS, types),
+            super::via_types::table(ctx, facts),
         ]
         .spacing(SP.m)
         .padding(SP.l)
@@ -92,18 +78,6 @@ fn pair_cells(ctx: &PanelContext, unit: StackUnit, row: &DrillPairRow) -> Vec<St
         length(row.min_drill_mm),
         aspect,
         row.vias.to_string(),
-    ]
-}
-
-fn type_cells(unit: StackUnit, row: &ViaTypeRow) -> Vec<String> {
-    vec![
-        row.name.clone(),
-        row.pair.clone(),
-        unit.show(row.drill_mm),
-        unit.show(row.finished_mm),
-        unit.show(row.pad_mm),
-        row.protection.clone(),
-        row.used.to_string(),
     ]
 }
 

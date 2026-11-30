@@ -104,3 +104,14 @@ fn a_field_a_drawing_lacks_or_an_odd_value_changes_nothing() {
         Err(PrimitiveEditRefusal::Gone)
     );
 }
+
+/// #2575: a line takes its end cap; a circle, with no Ends row, keeps none.
+#[test]
+fn only_a_line_takes_an_end_cap() {
+    use signex_types::pcb_end_cap::EndCap;
+    let b = board();
+    let square = GraphicEdit::EndCap(EndCap::Square);
+    assert_eq!(edited(&b, LINE, square.clone()).end_cap, EndCap::Square);
+    let circle = [Uuid::from_u128(CIRCLE)];
+    assert_eq!(graphic_edit_command(&b, &circle, &square), Ok(None));
+}

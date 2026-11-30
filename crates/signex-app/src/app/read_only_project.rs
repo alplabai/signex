@@ -161,6 +161,22 @@ impl Signex {
             .is_none_or(|offer| offer.saveable)
     }
 
+    /// Why the Close Project prompt listing `dirty` and `rows` withholds
+    /// Discard All; `None` when it offers it, and when the prompt has no
+    /// Discard All to withhold: a read-only project's prompt offers only
+    /// that project's discard (#2909).
+    pub(crate) fn discard_all_blocked_note(
+        &self,
+        refs: &super::state::sheet_refs::SheetRefs,
+        dirty: &[PathBuf],
+        rows: usize,
+    ) -> Option<String> {
+        if self.read_only_offer(dirty, rows).is_some() {
+            return None;
+        }
+        refs.discard_blocked_reason()
+    }
+
     /// The files of `dirty` a Save All writes: all but the read-only
     /// projects' `.snxprj`, which are never written. A skip is noted in
     /// Messages under `context`.

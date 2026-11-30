@@ -28,6 +28,7 @@ use signex_renderer::pcb::{
     plane_layers, used_layers,
 };
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::Label;
@@ -81,6 +82,9 @@ pub enum LayerSection {
 #[derive(Clone)]
 pub struct PcbLayersPanel {
     pub copper: Vec<CopperRow>,
+    /// The board's copper by stack place: the names of its copper layers
+    /// (#2569).
+    pub copper_order: CopperOrder,
     /// Every layer of the board, in its order: the Active Layer choices.
     pub board_layers: Vec<PcbLayer>,
     /// The layers the user hid (their eyes).
@@ -132,6 +136,7 @@ impl Default for PcbLayersPanel {
     fn default() -> Self {
         Self {
             copper: Vec::new(),
+            copper_order: CopperOrder::default(),
             board_layers: Vec::new(),
             hidden: HashSet::new(),
             active: None,
@@ -177,6 +182,7 @@ impl PcbLayersPanel {
             .collect();
         Self {
             copper,
+            copper_order: board.copper_order(),
             board_layers: board_layers(layers),
             hidden,
             active: view.shown_active(),

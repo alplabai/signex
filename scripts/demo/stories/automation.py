@@ -52,6 +52,7 @@ def run(ctx):
             lambda net=net, colour=colour: ctx.ask(
                 "color_net", document=doc, at=NET_POINTS[net], color=colour
             ),
+            highlight=net == "LED_A",
         )
     added = ctx.step(
         "It names the LED anode net",

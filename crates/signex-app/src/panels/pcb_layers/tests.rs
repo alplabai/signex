@@ -130,7 +130,7 @@ fn the_tabs_the_search_and_the_sections_are_listed() {
         "OTHER TECHNICAL LAYERS",
         "OTHER LAYERS",
         "SYSTEM COLORS",
-        "Bottom Layer",
+        "L2 (Bottom)",
         "Signal",
         "Plane",
         "Silkscreen",
@@ -274,12 +274,12 @@ fn a_section_eye_covers_only_the_listed_rows() {
 #[test]
 fn a_name_click_picks_the_layer_and_its_eye_toggles_it() {
     let ctx = context(&PcbLayerView::default());
-    let picked = messages_on_click(panel(&ctx), WINDOW, "Bottom Layer");
+    let picked = messages_on_click(panel(&ctx), WINDOW, "L2 (Bottom)");
     assert_eq!(
         shown(&picked),
         shown(&[PanelMsg::PcbLayers(PcbViewMsg::ActiveLayerPicked(BOTTOM))])
     );
-    let beside = shown(&left_of(&ctx, "Bottom Layer"));
+    let beside = shown(&left_of(&ctx, "L2 (Bottom)"));
     let eye = PanelMsg::PcbLayers(PcbViewMsg::LayerVisibilityToggled(BOTTOM));
     assert!(beside.contains(&format!("{eye:?}")), "{beside:?}");
     let chip = PanelMsg::LayersPanel(LayersPanelMsg::ColourChipToggled(BOTTOM));
@@ -366,10 +366,10 @@ fn an_open_chip_shows_the_colours_and_a_set_colour_is_drawn() {
 fn used_on_hides_the_empty_layers() {
     let mut view = PcbLayerView::default();
     let all = context(&view);
-    assert!(listed(&all, "Bottom Layer") && listed(&all, "Silkscreen"));
+    assert!(listed(&all, "L2 (Bottom)") && listed(&all, "Silkscreen"));
     view.set_used_only(true);
     let used = context(&view);
-    assert!(!listed(&used, "Bottom Layer"), "nothing is on Bottom");
+    assert!(!listed(&used, "L2 (Bottom)"), "nothing is on Bottom");
     assert!(!listed(&used, "Silkscreen"), "nothing is on a silkscreen");
     assert!(!listed(&used, "Coating"), "a row with no layer goes too");
     let sent = messages_on_click(panel(&used), WINDOW, "Used On");
@@ -387,7 +387,7 @@ fn the_search_keeps_the_rows_whose_name_holds_it() {
     };
     let ctx = context_with(&PcbLayerView::default(), ui);
     assert!(listed(&ctx, "Courtyard"));
-    assert!(!listed(&ctx, "Silkscreen") && !listed(&ctx, "Bottom Layer"));
+    assert!(!listed(&ctx, "Silkscreen") && !listed(&ctx, "L2 (Bottom)"));
     assert!(
         !texts(&ctx)
             .iter()
@@ -835,13 +835,13 @@ fn row_band(view: &PcbLayerView, label: &str) -> Vec<u8> {
 /// count.
 #[test]
 fn the_active_row_and_a_hidden_layer_are_drawn_differently() {
-    let plain = row_band(&PcbLayerView::default(), "Bottom Layer");
+    let plain = row_band(&PcbLayerView::default(), "L2 (Bottom)");
 
     let mut active = PcbLayerView::default();
     active.set_active(CopperLayer::Bottom);
     assert_ne!(
         plain,
-        row_band(&active, "Bottom Layer"),
+        row_band(&active, "L2 (Bottom)"),
         "the active row is tinted"
     );
 
@@ -849,7 +849,40 @@ fn the_active_row_and_a_hidden_layer_are_drawn_differently() {
     hidden.toggle_visibility(BOTTOM);
     assert_ne!(
         plain,
-        row_band(&hidden, "Bottom Layer"),
+        row_band(&hidden, "L2 (Bottom)"),
         "a hidden layer is struck and faint"
     );
+}
+
+/// #2569: the panel's rows name a 2-, 4- and 6-layer board's copper by
+/// stack place, L1 the top and Ln the bottom.
+#[test]
+fn the_rows_name_copper_by_stack_place() {
+    for count in [2u8, 4, 6] {
+        let mut board = board();
+        for n in (1..count - 1).rev() {
+            let def = signex_types::pcb::LayerDef {
+                id: n + 1,
+                name: format!("Inner{n}Copper"),
+                layer_type: "signal".into(),
+                display_name: String::new(),
+            };
+            board.layers.insert(1, def);
+        }
+        let (mut app, _boot) = Signex::new();
+        let view = PcbLayerView::default();
+        app.document_view.panel_ctx.pcb_layers =
+            PcbLayersPanel::new(&board, &view, app.ui_state.i18n.clone());
+        let ctx = app.document_view.panel_ctx.clone();
+        let shown = texts(&ctx);
+        let mut want = vec!["L1 (Top)".to_owned()];
+        want.extend((2..count).map(|n| format!("L{n}")));
+        want.push(format!("L{count} (Bottom)"));
+        for name in &want {
+            assert!(
+                shown.iter().any(|t| &t.text == name),
+                "{count} layers: no row {name}"
+            );
+        }
+    }
 }

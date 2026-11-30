@@ -3,7 +3,8 @@
 //! Height linked to the Outline rows), the Outline (X / Y, Width / Height),
 //! the Directive (net class, track width, how pours treat the nets) and the
 //! nets under the blanket; hovering a net row lights that net on the sheet.
-//! The ERC exclusions follow in `directive.rs`. Design note:
+//! The Board pour follows (`blanket_pour.rs`, #2664), then the ERC
+//! exclusions in `directive.rs`. Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`.
 
 use super::super::*;
@@ -197,7 +198,8 @@ pub(super) fn push_sections<'a>(
         )
         .boxed(),
     );
-    col.push(caption_row(t!(i18n, ids::PANELS_BLANKET_HOVER_HINT), ctx))
+    let col = col.push(caption_row(t!(i18n, ids::PANELS_BLANKET_HOVER_HINT), ctx));
+    super::blanket_pour::push_section(col, ctx, panel, st)
 }
 
 /// Normal / Keep short, a segmented control.

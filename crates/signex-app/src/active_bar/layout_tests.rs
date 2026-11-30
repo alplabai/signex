@@ -113,8 +113,8 @@ fn dropdown_anchor_matches_drawn_button_with_pill() {
         for window_width in [1400.0_f32, 1117.0] {
             for (menu, centre) in drawn_trigger_centres_with(Tool::Wire, window_width, &tokens, tid)
             {
-                let anchor =
-                    dropdown_x_offset(menu, &m) + bar_left_in_window(Tool::Wire, window_width, &m);
+                let anchor = dropdown_x_offset(menu, &m)
+                    + bar_left_in(Tool::Wire, BarSpan::window(window_width), &m);
                 assert_eq!(
                     anchor + m.btn / 2.0,
                     centre,

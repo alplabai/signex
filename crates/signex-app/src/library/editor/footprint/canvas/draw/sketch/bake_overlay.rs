@@ -8,6 +8,7 @@
 //! `docs/FOOTPRINT_SKETCH.md`, "Leaving sketch mode", and
 //! `docs/PCB_SKETCH.md`, "The way out".
 
+use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas::{self, LineDash, Path, Stroke};
 use iced::{Color, Point};
 use signex_gfx::style::ColorSlot;
@@ -261,7 +262,11 @@ fn outline_fill(edge: Color) -> Color {
 
 /// The board's bake in the board theme's slots, as the PCB canvas draws a
 /// board's features (`docs/PCB_SKETCH.md`, "Drawing the board").
-fn draw_board_bake(frame: &mut canvas::Frame, cstate: &FootprintCanvasState, baked: &BakedBoard) {
+fn draw_board_bake<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    cstate: &FootprintCanvasState,
+    baked: &BakedBoard,
+) {
     let theme = ResolvedTheme::from_canvas_colors(crate::styles::board_canvas_colors());
     let slot = |slot| {
         let [r, g, b, a] = theme.color(slot);
@@ -432,8 +437,8 @@ fn polygon_path(
 }
 
 /// A region in `colour`: filled at `fill_alpha`, outlined in full.
-fn draw_region(
-    frame: &mut canvas::Frame,
+fn draw_region<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
     cstate: &FootprintCanvasState,
     points: impl IntoIterator<Item = (f64, f64)>,
     colour: Color,
@@ -565,6 +570,8 @@ mod tests {
             points: Vec::new(),
             text: String::new(),
             font_size: 0.0,
+            locked: false,
+            end_cap: Default::default(),
         };
         let radius = circle_radius_mm(&circle).unwrap();
         assert!((radius - 5.0).abs() < 1e-9, "radius {radius}");
@@ -587,5 +594,48 @@ mod tests {
         assert_eq!((fill.r, fill.g, fill.b), (edge.r, edge.g, edge.b));
         let [.., area_alpha] = theme.color(ColorSlot::BoardArea);
         assert!(fill.a < area_alpha, "lighter than the board area");
+    }
+
+    /// #2909 (mockup row 179): the board bake's draw path fills the outline
+    /// with that faint tint, and never with the opaque board area.
+    #[test]
+    fn the_drawn_board_bake_fills_its_outline_with_the_faint_tint() {
+        use crate::canvas::grid_order_tests::MeshOnly;
+        use iced::advanced::graphics::Mesh;
+        use iced::advanced::graphics::color::pack;
+        let theme = ResolvedTheme::from_canvas_colors(crate::styles::board_canvas_colors());
+        let slot = |slot| {
+            let [r, g, b, a] = theme.color(slot);
+            Color { r, g, b, a }
+        };
+        let cstate = FootprintCanvasState::default();
+        let baked = BakedBoard {
+            outline: Some(vec![
+                Point::new(0.0, 0.0),
+                Point::new(30.0, 0.0),
+                Point::new(30.0, 20.0),
+                Point::new(0.0, 20.0),
+            ]),
+            ..BakedBoard::default()
+        };
+        let mut frame = canvas::Frame::<MeshOnly>::new(&MeshOnly, iced::Size::new(400.0, 300.0));
+        draw_board_bake(&mut frame, &cstate, &baked);
+        let iced_wgpu::Geometry::Live { sections } = frame.into_geometry() else {
+            panic!("a fresh frame is live geometry");
+        };
+        let drawn: Vec<[f32; 4]> = sections
+            .iter()
+            .flat_map(|section| section.meshes.iter())
+            .filter_map(|mesh| match mesh {
+                Mesh::Solid { buffers, .. } => Some(buffers.vertices.iter()),
+                Mesh::Gradient { .. } => None,
+            })
+            .flatten()
+            .map(|vertex| vertex.color.components())
+            .collect();
+        let tint = pack(outline_fill(slot(ColorSlot::BoardEdge))).components();
+        assert!(drawn.contains(&tint), "the outline fill: {drawn:?}");
+        let area = pack(slot(ColorSlot::BoardArea)).components();
+        assert!(!drawn.contains(&area), "the opaque board area: {drawn:?}");
     }
 }

@@ -506,6 +506,8 @@ pub struct UiState {
     /// strokes to the recorder instead of the live keymap resolver
     /// while it is open.
     pub preferences_keymap_recorder: Option<KeymapRecorderState>,
+    /// `Some` while a Preferences save's keymap write runs (#2969).
+    pub preferences_keymap_writing: Option<super::KeymapWriting>,
     pub preferences_dirty: bool,
     /// Rename-sheet modal state. Opened from the Projects-panel tree
     /// context menu; `None` when the modal is closed. Boxed: a closed dialog

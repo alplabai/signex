@@ -39,7 +39,7 @@ fn the_more_button_opens_the_menu_in_place() {
 fn a_click_outside_the_menu_closes_it_and_greyed_rows_do_nothing() {
     let ctx = menu_open(&PcbLayerView::default());
     // The left edge of a row under the card's column: outside the card.
-    let below = Point::new(1.0, row_text(&ctx, "Bottom Layer").center_y());
+    let below = Point::new(1.0, row_text(&ctx, "L2 (Bottom)").center_y());
     let sent = messages_on_click_at(panel(&ctx), WINDOW, None, below);
     assert_eq!(
         shown(&sent),
@@ -94,7 +94,7 @@ fn the_active_row_picks_the_active_layer_and_the_set() {
     let active_y = find(&texts, "ACTIVE").bounds.center_y();
     let named = texts
         .iter()
-        .find(|t| t.text == "Bottom Layer")
+        .find(|t| t.text == "L2 (Bottom)")
         .expect("the active layer's name");
     assert!(
         named.bounds.y <= active_y && active_y <= named.bounds.y + named.bounds.height,

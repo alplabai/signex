@@ -24,7 +24,7 @@ use signex_types::pcb_layer::BoardSide;
 
 pub(crate) use print::{print_text, set_label};
 pub use reports::{ReportSort, shown_rows};
-pub use step::BoardStepBuilt;
+pub use step::{BoardStepBuilt, StepExportRun};
 pub(crate) use step::{StepContext, make_step_of};
 
 pub(crate) use assembly::{board_assembly_drawing, export_assembly_svg, side_operand};
@@ -115,6 +115,12 @@ pub enum BoardOutputMsg {
         path: PathBuf,
         built: Result<Arc<BoardStepBuilt>, String>,
     },
+    /// The STEP export in flight reached `percent` (0 to 100) of its board
+    /// body and file (#2498). Display only.
+    StepProgressed(u8),
+    /// The status bar's STEP export segment was clicked: stop the export
+    /// in flight; nothing is written.
+    StepCancelRequested,
     /// The file of `export_board_report` or `export_board_pdf` run from its
     /// operands was written to `path`, or why not (#2470): the export's
     /// Messages lines, then the command answered with `answer` or refused.
@@ -236,6 +242,9 @@ pub struct BoardPrintState {
 pub struct BoardOutputState {
     pub dialog: Option<Box<BoardOutputDialog>>,
     pub print_options: BoardPrintOptions,
+    /// The board STEP export in flight (#2498), one at a time; the status
+    /// bar shows its progress and cancels it.
+    pub step_export: Option<StepExportRun>,
 }
 
 impl crate::app::Signex {
@@ -296,11 +305,14 @@ impl crate::app::Signex {
                     &board,
                     path,
                     signex_renderer::board3d::StepSchema::default(),
+                    true,
                 );
             }
             M::StepBuilt { board, path, built } => {
                 return self.write_board_step(&board, path, built);
             }
+            M::StepProgressed(percent) => self.step_export_progressed(percent),
+            M::StepCancelRequested => self.cancel_board_step(),
             M::CommandWritten(written) => return self.finish_command_export(*written),
         }
         iced::Task::none()

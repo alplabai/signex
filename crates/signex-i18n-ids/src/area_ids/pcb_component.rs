@@ -25,8 +25,6 @@ define_ids! {
     PCB_COMPONENT_LOCKED = "pcb-component-locked";
     PCB_COMPONENT_LOCKED_TIP = "pcb-component-locked-tip";
     PCB_COMPONENT_LAYER = "pcb-component-layer";
-    PCB_COMPONENT_LAYER_TOP = "pcb-component-layer-top";
-    PCB_COMPONENT_LAYER_BOTTOM = "pcb-component-layer-bottom";
     PCB_COMPONENT_COMMENT = "pcb-component-comment";
     PCB_COMPONENT_COMMENTS_DIFFER = "pcb-component-comments-differ";
     PCB_COMPONENT_ONE_AT_A_TIME_SHORT = "pcb-component-one-at-a-time-short";

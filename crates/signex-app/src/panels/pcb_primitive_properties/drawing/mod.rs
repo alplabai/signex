@@ -17,6 +17,7 @@ pub(super) mod zone;
 
 use iced::Point;
 use signex_i18n::{I18n, UserText, ids, t};
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_widgets::Label;
 use signex_widgets::property_illustration::{
@@ -133,9 +134,16 @@ pub(super) fn dashed(from: Point, to: Point, fields: &[FieldId]) -> Part {
 }
 
 /// The note in the lower right corner of a kind with an Ends row (a track,
-/// a track arc, a line): "{layer} · round ends".
-pub(super) fn layer_ends_note(i18n: &I18n, layer: &Label<'_>) -> Part {
-    let note = t!(i18n, ids::PCB_PRIM_DRAWING_LAYER_ENDS, "layer" => layer.as_str().to_string());
+/// a track arc, a line): "{layer} · round ends", naming the cap the
+/// selection shares (#2575), "mixed" when it shares none.
+pub(super) fn layer_ends_note(i18n: &I18n, layer: &Label<'_>, ends: Option<EndCap>) -> Part {
+    let ends = ends.map_or("mixed", EndCap::token);
+    let note = t!(
+        i18n,
+        ids::PCB_PRIM_DRAWING_LAYER_ENDS,
+        "layer" => layer.as_str().to_string(),
+        "ends" => ends
+    );
     label(
         at(VIEW_W - 6.0, VIEW_H - 8.0),
         note,
@@ -199,6 +207,7 @@ pub(super) mod fixture {
             hover: Default::default(),
             unstored_open: false,
             locked_count: None,
+            locked: Some(false),
         }
     }
 

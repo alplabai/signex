@@ -13,6 +13,8 @@
 //! - [`tessellate`] turns a solid into a triangle [`Mesh`] for the 3D view.
 //! - [`write_step`] writes solids (exact) and meshes (faceted) as a STEP
 //!   AP214 or AP242 file.
+//! - The long operations take a [`BuildWatch`] (#2498) that hears their
+//!   progress and can cancel them between kernel calls.
 //!
 //! The crate does no IO and starts no threads: data comes in as values and
 //! leaves as values, so it builds for `wasm32-unknown-unknown`. See
@@ -26,10 +28,15 @@ mod solid;
 mod step;
 mod tessellate;
 mod topology;
+mod triangle_tree;
+mod watch;
 
-pub use board::{Hole, board_body};
+pub use board::{Hole, board_body, board_body_watched};
 pub use error::McadError;
 pub use naming::{EdgeName, FaceName};
 pub use solid::{FaceInfo, Solid};
-pub use step::{StepHeader, StepMesh, StepModel, StepSchema, StepSolid, write_step};
+pub use step::{
+    StepHeader, StepMesh, StepModel, StepSchema, StepSolid, write_step, write_step_watched,
+};
 pub use tessellate::{Mesh, MeshFace, TessellationTolerance, tessellate};
+pub use watch::{BuildStage, BuildWatch, Unwatched};

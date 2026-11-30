@@ -422,8 +422,8 @@ impl Signex {
     }
 
     /// Queue `symbol` for the silent Personal-mode update, reading the
-    /// library's symbol once per `lib_id`. `false` when it was unreadable;
-    /// the Messages row then names `sheet` and the part.
+    /// library's symbol once per `lib_id`. `false` when it was unreadable,
+    /// said in Messages with Show for the part on `sheet`.
     fn collect_personal_update(
         &self,
         sheet: &std::path::Path,
@@ -627,6 +627,8 @@ impl Signex {
                     let (stamps, relinked) = self.stamps_still_linked(sheet, r.stamps);
                     let mut part_syncs = r.part_syncs;
                     part_syncs.retain(|sync| !relinked.contains(&sync.symbol));
+                    // Show on a held part's line selects the part's first
+                    // held unit, which `hold_back_locked` returns (#2909, #2897).
                     let (mut stamps, part_syncs, held) =
                         match self.document_state.engines.get(sheet) {
                             Some(engine) => crate::library::part_sync::hold_back_locked(

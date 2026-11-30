@@ -12,7 +12,7 @@ use iced::widget::{Column, Row, Space, container, row, scrollable, tooltip as ti
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Shadow, Theme, Vector};
 use signex_engine::pcb::eco::{
     CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareValue, Direction,
-    Unavailable,
+    TakeBlock, Unavailable,
 };
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -80,6 +80,32 @@ fn action_id(action: CompareAction) -> MessageId {
         A::TakeBoardValue => ids::COMPARE_BOARD_ACTION_TAKE_VALUE,
         A::SetDesignator => ids::COMPARE_BOARD_ACTION_SET_DESIGNATOR,
         A::TakeBoardDesignator => ids::COMPARE_BOARD_ACTION_TAKE_DESIGNATOR,
+        A::AddToSchematic => ids::COMPARE_BOARD_ACTION_ADD_TO_SCHEMATIC,
+        A::RemoveFromSchematic => ids::COMPARE_BOARD_ACTION_REMOVE_FROM_SCHEMATIC,
+    }
+}
+
+/// Why a take cannot be made (#2691), for the greyed Update schematic.
+fn take_block_text(i18n: &I18n, why: &TakeBlock) -> Localized {
+    use TakeBlock as B;
+    match why {
+        B::BoardNotAnnotated => t!(i18n, ids::COMPARE_BOARD_TAKE_BOARD_NOT_ANNOTATED),
+        B::DuplicateDesignator(designator) => t!(
+            i18n,
+            ids::COMPARE_BOARD_TAKE_DUPLICATE_DESIGNATOR,
+            "designator" => designator.clone()
+        ),
+        B::NoRootSheet => t!(i18n, ids::COMPARE_BOARD_TAKE_NO_ROOT_SHEET),
+        B::SharedSheet => t!(i18n, ids::COMPARE_BOARD_TAKE_SHARED_SHEET),
+        B::PartNotRead => t!(i18n, ids::COMPARE_BOARD_TAKE_PART_NOT_READ),
+        B::Locked => t!(i18n, ids::COMPARE_BOARD_TAKE_LOCKED),
+        B::PinNotFound => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_NOT_FOUND),
+        B::SeveralPins => t!(i18n, ids::COMPARE_BOARD_TAKE_SEVERAL_PINS),
+        B::PinHidden => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_HIDDEN),
+        B::PinWired => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_WIRED),
+        B::NetNotOnSheet(net) => {
+            t!(i18n, ids::COMPARE_BOARD_TAKE_NET_NOT_ON_SHEET, "net" => net.clone())
+        }
     }
 }
 
@@ -95,6 +121,7 @@ fn unavailable_text(i18n: &I18n, why: &Unavailable) -> Localized {
             t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_SCHEMATIC_CHANGE)
         }
         Unavailable::Schematic(block) => super::super::back_annotate::block_text(i18n, block),
+        Unavailable::Take(block) => take_block_text(i18n, block),
     }
 }
 

@@ -10,6 +10,7 @@ mod page;
 mod section;
 mod table;
 mod toolbar;
+mod via_types;
 
 pub use finish::{FinishFacts, FinishMsg};
 pub use materials::{
@@ -17,13 +18,16 @@ pub use materials::{
     UserLibrary,
 };
 pub use page::view;
+pub use via_types::{ProtectionChoice, ViaTypesMsg};
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 
+use signex_engine::pcb::via_types::ViaTypeKey;
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::pcb_stack::{LayerStack, StackLayerKind};
+use signex_types::pcb_via_protection::Ipc4761;
 
 use super::{PanelMsg, form_look};
 use crate::styles::{Spacing, TypeScale};
@@ -192,6 +196,8 @@ pub enum LayerStackMsg {
     Materials(MaterialsMsg),
     /// An event of the Finish sub-tab.
     Finish(FinishMsg),
+    /// An event of the Via types table (#2576).
+    ViaTypes(ViaTypesMsg),
 }
 
 /// One row of the Drill pairs table.
@@ -213,13 +219,23 @@ pub struct DrillPairRow {
 /// One row of the Via types table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ViaTypeRow {
+    /// What the row's Store, Remove and Protection events name it by.
+    pub key: ViaTypeKey,
     pub name: String,
     pub pair: String,
     pub drill_mm: f64,
     pub finished_mm: f64,
     pub pad_mm: f64,
+    /// Its IPC-4761 type, as the Protection cell names it.
     pub protection: String,
+    pub class: Ipc4761,
     pub used: usize,
+    /// Stored with the layer stack (#2576); `false` for a type read from
+    /// the board's vias.
+    pub stored: bool,
+    /// The types its Protection dropdown offers, each with its catalog
+    /// name; empty on a row that is not stored, whose cell is plain text.
+    pub classes: Vec<ProtectionChoice>,
 }
 
 /// What sits on the board layer of one copper row.
@@ -365,6 +381,7 @@ mod tests {
                 .map(signex_types::pcb_stack::StackLayer::new)
                 .collect(),
             finish: None,
+            via_types: Vec::new(),
         }
     }
 

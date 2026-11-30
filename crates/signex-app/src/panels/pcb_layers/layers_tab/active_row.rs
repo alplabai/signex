@@ -104,7 +104,8 @@ pub(super) fn view<'a>(panel: &'a PcbLayersPanel, ctx: &'a PanelContext) -> Elem
         .size(TS.caption)
         .color(r.ink4);
     let dot = dot_face(panel.active.map(|layer| panel.colour(layer)), false, ctx);
-    let label = move |layer: &PcbLayer| layer_style::layer_name(i18n, *layer).into_string();
+    let order = &panel.copper_order;
+    let label = move |layer: &PcbLayer| layer_style::layer_name(i18n, order, *layer).into_string();
     let active = pick_list(panel.active, panel.board_layers.clone(), label)
         .graphite()
         .placeholder_label(t!(i18n, ids::PCB_LAYERS_NO_ACTIVE))

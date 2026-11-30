@@ -21,7 +21,9 @@ mod pcb_layers;
 mod placed_edit;
 pub mod pre_placement;
 mod scroll;
-pub(crate) use scroll::{PROPERTIES_SCROLL_ID, panel_scrollable, snap_properties_to_end};
+pub(crate) use scroll::{
+    PANEL_SECTION_ID, PROPERTIES_SCROLL_ID, panel_scrollable, reveal_properties_section,
+};
 mod properties_parameters;
 mod symbol_editor_properties;
 

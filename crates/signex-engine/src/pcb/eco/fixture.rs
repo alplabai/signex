@@ -7,7 +7,7 @@ use signex_types::pcb::{Footprint, PcbBoard, Point, SymbolLink};
 use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
-use super::{EcoChangeList, EcoInput, EcoPart, Staging, diff_board};
+use super::{BlanketPourWant, EcoChangeList, EcoInput, EcoPart, Staging, diff_board};
 
 pub(super) const LIB: u128 = 0x11b;
 
@@ -168,6 +168,8 @@ pub(super) struct Design {
     pub parts: Vec<EcoPart>,
     pub netlist: Netlist,
     pub unreadable: Vec<InstancePath>,
+    /// The Net Blanket board pours the design asks for (#2664).
+    pub pours: Vec<BlanketPourWant>,
 }
 
 impl Design {
@@ -178,6 +180,7 @@ impl Design {
             parts,
             netlist,
             unreadable: Vec::new(),
+            pours: Vec::new(),
         }
     }
 
@@ -188,6 +191,7 @@ impl Design {
             parts: &self.parts,
             netlist: &self.netlist,
             unreadable: &self.unreadable,
+            pours: &self.pours,
             staging: Staging::DEFAULT,
         }
     }

@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use signex_types::schematic::{Point, SchematicSheet};
 use uuid::Uuid;
 
+use super::harness::{Joins, changed};
 use super::level1::{Cluster, Level1, derive_level1};
 use super::merge::{Merged, merge};
 use super::records::{Diff, diff, symbol_tips};
@@ -23,6 +24,8 @@ pub(super) struct Diffs {
     symbols: Diff,
     pins: Diff,
     cand_pins: Vec<(Uuid, Point)>,
+    /// The later sheet's signal harness joins.
+    pub(super) harness: Joins,
 }
 
 type Answer = (Vec<NetSignature>, Vec<(Key, Option<usize>)>);
@@ -89,6 +92,7 @@ impl NetBase {
             ),
             pins: diff(&self.sheet_pins, &cand_pins, |p| p.0, |g, p| *g == p.1),
             cand_pins,
+            harness: crate::harness::entry_joins(cand),
         }
     }
 
@@ -116,6 +120,7 @@ impl NetBase {
         }
         self.dirty_points(d, cand, &mut keys);
         self.dirty_symbols(d, cand, &mut keys);
+        keys.extend(changed(&self.harness, &d.harness));
         (keys, segments)
     }
 
@@ -301,9 +306,10 @@ impl NetBase {
         let inside = |key: Key| region.contains(&self.root_of(key));
         let Level1 {
             mut parent,
-            clusters,
+            mut clusters,
             index,
         } = derive_level1(&sub, &sub_pins, &inside);
+        self.tag_rebuilt(&d.harness, &region, &mut parent, &mut clusters);
         let mut all: Vec<(Key, &Cluster)> = self
             .clusters
             .iter()

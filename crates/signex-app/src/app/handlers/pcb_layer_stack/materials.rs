@@ -204,7 +204,45 @@ impl Signex {
                     self.submit_over_laminate(board, &text);
                 }
             }
+            FinishMsg::PlatingTyped { board, text } => {
+                panel.follow(board);
+                panel.plating_draft = Some(text.clone());
+            }
+            FinishMsg::PlatingSubmitted { board } => {
+                let typed = panel
+                    .is_for(board)
+                    .then(|| panel.plating_draft.take())
+                    .flatten();
+                if let Some(text) = typed {
+                    self.submit_via_plating(board, &text);
+                }
+            }
         }
+    }
+
+    /// The via plating typed in the tab's unit (#2587); empty clears the
+    /// board's own, so the fab profile's applies. A plating that is not
+    /// positive is refused by the stack edit.
+    fn submit_via_plating(&mut self, board: &Path, text: &str) {
+        let plating_mm = if text.trim().is_empty() {
+            None
+        } else {
+            let Some(value) = parse_number(text) else {
+                let why = t!(self.ui_state.i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
+                self.refuse_stack_edit(why.into_string());
+                return;
+            };
+            Some(self.interaction_state.pcb_layer_stack.unit.to_mm(value))
+        };
+        let Some(mut finish) = self
+            .document_state
+            .pcb_board(board)
+            .map(|b| shown_stack(b).shown_finish())
+        else {
+            return;
+        };
+        finish.plating_mm = plating_mm;
+        self.set_board_finish(board, finish);
     }
 
     fn submit_over_laminate(&mut self, board: &Path, text: &str) {

@@ -229,16 +229,17 @@ impl Signex {
         .boxed();
         let metrics = ui.active_bar_size.metrics();
         let x_off = crate::active_bar::dropdown_x_offset(ab_menu, &metrics);
-        // Bar bottom: MENU_BAR_HEIGHT + tabs + top margin + bar height,
-        // plus a small gap so the dropdown visually touches.
-        let ab_y: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens)
+        // Bar bottom: the canvas top (under a tiled pane's strip) + top
+        // margin + bar height, plus a small gap so the dropdown touches.
+        let ab_y: f32 = self.active_bar_canvas_top(window_id)
             + crate::active_bar::bar_top_margin()
             + crate::active_bar::bar_height_for(&metrics)
             + ui.active_bar_size
                 .px(crate::active_bar::BAR_DROPDOWN_GAP_PX);
-        let (ww, _) = ui.size_of_window(window_id);
-        let adjusted_x =
-            x_off + crate::active_bar::bar_left_in_window(interaction.current_tool, ww, &metrics);
+        // Under the trigger of the bar as drawn: centred on the canvas.
+        let span = self.active_bar_span(window_id);
+        let bar_left = crate::active_bar::bar_left_in(interaction.current_tool, span, &metrics);
+        let adjusted_x = x_off + bar_left;
         Self::flyout_and_place(
             Message::ActiveBar(crate::active_bar::ActiveBarMsg::CloseMenus),
             Message::ActiveBar(crate::active_bar::ActiveBarMsg::FlyoutRightPressed),

@@ -679,9 +679,10 @@ pub struct CanvasViewPrefs<'a> {
     /// Active tool; decides whether the Active Bar shows the draw-mode pill,
     /// which widens the bar the right-click hit-test must centre.
     pub current_tool: crate::app::Tool,
-    /// Full window width. The Active Bar is centred on the window, not on
-    /// this canvas, so docked side panels do not move it.
-    pub window_width: f32,
+    /// Where the Active Bar sits across the window: centred on the canvas
+    /// between the docks and kept inside the window (#2854). The overlay
+    /// draws the bar from the same span.
+    pub active_bar_span: crate::active_bar::BarSpan,
     /// The Active bar size, which sizes the bar the right-click hit-test
     /// measures.
     pub active_bar_size: crate::active_bar::ActiveBarSize,
@@ -1193,7 +1194,7 @@ mod tests {
             corner_rule: Default::default(),
             drag_wiring: Default::default(),
             current_tool: crate::app::Tool::Select,
-            window_width: 1400.0,
+            active_bar_span: crate::active_bar::BarSpan::window(1400.0),
             active_bar_size: crate::active_bar::ActiveBarSize::Small,
             swallow_right_release: false,
             wire_color_overrides: overrides,

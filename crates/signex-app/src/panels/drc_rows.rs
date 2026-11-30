@@ -96,12 +96,17 @@ pub(super) fn group<'a>(
 }
 
 /// The second line of a row: layer, position and object count.
-fn place<'a>(ctx: &'a PanelContext, item: &DrcRow, selected: bool) -> Element<'a, PanelMsg> {
+fn place<'a>(
+    ctx: &'a PanelContext,
+    drc: &DrcPanel,
+    item: &DrcRow,
+    selected: bool,
+) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let (_, detail) = super::erc_panel::erc_row_text(&ctx.tokens, selected);
     let (_, _, at) = super::drc::row_text(i18n, item);
     let objects = t!(i18n, ids::DRC_PANEL_OBJECTS, "count" => item.objects).into_string();
-    let words = match super::drc::layer_label(i18n, item.layer) {
+    let words = match super::drc::layer_label(i18n, drc, item.layer) {
         Some(layer) => t!(
             i18n, ids::DRC_PANEL_ROW_PLACE,
             "layer" => layer.into_string(), "place" => at.into_string(), "objects" => objects
@@ -163,7 +168,7 @@ fn violation<'a>(
         FindingRow {
             badge: severity_badge_of(ctx, item.severity, selected),
             message: detail.into(),
-            place: place(ctx, item, selected),
+            place: place(ctx, drc, item, selected),
             extra,
             actions,
             selected,

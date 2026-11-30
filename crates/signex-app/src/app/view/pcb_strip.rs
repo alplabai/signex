@@ -16,11 +16,10 @@ use iced::widget::scrollable::Direction;
 use iced::widget::{Row, Space, container, mouse_area, row, scrollable};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
-use signex_renderer::pcb::{
-    LayerSetId, PcbLayerView, board_copper_layers, panel_order_layers, used_layers,
-};
+use signex_renderer::pcb::{LayerSetId, PcbLayerView, panel_order_layers, used_layers};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, text};
@@ -53,9 +52,9 @@ const ACCENT_BAR: f32 = 2.0 * HAIRLINE;
 
 /// The number in front of a tab's name: a copper layer's place in the
 /// board's stack (1 is the top), a mechanical layer's index.
-fn layer_number(layer: PcbLayer, copper: &[signex_types::pcb_layer::CopperLayer]) -> Option<u32> {
+fn layer_number(layer: PcbLayer, copper: &CopperOrder) -> Option<u32> {
     match layer {
-        PcbLayer::Copper(c) => copper.iter().position(|&l| l == c).map(|i| i as u32 + 1),
+        PcbLayer::Copper(c) => Some(copper.number(c)),
         PcbLayer::Mechanical(m) => Some(u32::from(m.index())),
         PcbLayer::Technical(_) => None,
     }
@@ -67,9 +66,9 @@ fn tab_name(
     i18n: &I18n,
     layer: PcbLayer,
     prefs: &LayerStripPrefs,
-    copper: &[signex_types::pcb_layer::CopperLayer],
+    copper: &CopperOrder,
 ) -> Localized {
-    let name = layer_style::styled_layer_name(i18n, layer, prefs.name_style);
+    let name = layer_style::styled_layer_name(i18n, copper, layer, prefs.name_style);
     match layer_number(layer, copper).filter(|_| prefs.show_numbers) {
         Some(number) => t!(
             i18n,
@@ -100,7 +99,7 @@ fn describe(
     i18n: &I18n,
     board: &PcbBoard,
     layer: PcbLayer,
-    names: (&LayerStripPrefs, &[signex_types::pcb_layer::CopperLayer]),
+    names: (&LayerStripPrefs, &CopperOrder),
 ) -> Label<'static> {
     let user_name = board
         .layers
@@ -178,7 +177,7 @@ pub(super) fn layer_strip<'a>(
     }
     let (panel, line) = (ti(tokens.panel_bg), ti(tokens.border));
     let active = view.shown_active();
-    let copper = board_copper_layers(&board.layers);
+    let copper = board.copper_order();
     let paint = view.paint_of(board);
     let mut tabs: Row<Element<'a, Message>> = Row::new().height(Length::Fill);
     for layer in strip_layers(board, view) {
@@ -186,7 +185,7 @@ pub(super) fn layer_strip<'a>(
             press: Some(picked(window, layer)),
             menu: Some(menu_opened(window, layer)),
         };
-        let label = describe(i18n, board, layer, (prefs, copper.as_slice()));
+        let label = describe(i18n, board, layer, (prefs, &copper));
         // The colour the view gave the layer (Layer colour..., #2363).
         let swatch = layer_style::painted_layer_colour(&paint, layer);
         let selected = active == Some(layer);

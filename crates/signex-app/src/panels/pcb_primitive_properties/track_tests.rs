@@ -42,6 +42,7 @@ fn tracks(count: u128) -> TrackFacts {
         layer: None,
         layers: Vec::new(),
         width: Some(0.25),
+        end_cap: Some(signex_types::pcb_end_cap::EndCap::Round),
         start: at(1.25, 2.5),
         end: at(7.75, 2.5),
         length_mm: alone.then_some(6.5),

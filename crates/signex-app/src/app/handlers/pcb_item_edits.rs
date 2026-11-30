@@ -1,6 +1,8 @@
-//! Locks of tracks and vias (#2407) and the steps the agent commands share
-//! with the Properties rows: the lock, the via span and per-layer copper
-//! sizes (#2401). Each is one board undo step through `run_board_step`.
+//! Locks of tracks and vias (#2407), and of arcs, strings, dimensions,
+//! drawings and copper areas (#2582), and the steps the agent commands
+//! share with the Properties rows: the lock, the via span and per-layer
+//! copper sizes (#2401). Each is one board undo step through
+//! `run_board_step`.
 
 use std::path::Path;
 
@@ -13,37 +15,54 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 
-/// The tracks and vias of a board selection: what a lock acts on.
+/// The lockable items of a board selection: what a lock acts on.
 pub(crate) fn lockable_items(selection: &pcb_geom::Selection) -> Vec<BoardItemId> {
     lock_targets(&selection.items().collect::<Vec<_>>())
 }
 
-/// The tracks and vias among `items`.
+/// The tracks, vias, arcs, strings, dimensions, drawings and copper areas
+/// among `items`. A pad's lock is its footprint's; a free pad has none.
 pub(crate) fn lock_targets(items: &[ItemRef]) -> Vec<BoardItemId> {
     items
         .iter()
         .filter_map(|item| match *item {
             ItemRef::Track(id) => Some(BoardItemId::Segment(id)),
             ItemRef::Via(id) => Some(BoardItemId::Via(id)),
-            _ => None,
+            ItemRef::Zone { zone, .. } => Some(BoardItemId::Zone(zone)),
+            ItemRef::Text(id) => Some(BoardItemId::Text(id)),
+            ItemRef::Arc(id) => Some(BoardItemId::Arc(id)),
+            ItemRef::Dimension(id) => Some(BoardItemId::Dimension(id)),
+            ItemRef::Graphic { graphic, .. } => Some(BoardItemId::Graphic(graphic)),
+            ItemRef::Pad { .. }
+            | ItemRef::FreePad(_)
+            | ItemRef::Footprint(_)
+            | ItemRef::FootprintText { .. }
+            | ItemRef::Room(_) => None,
         })
         .collect()
 }
 
-/// The track or via with uuid `id` on `board`.
-pub(crate) fn track_or_via(board: &PcbBoard, id: Uuid) -> Option<BoardItemId> {
-    if board.segments.iter().any(|s| s.uuid == id) {
-        Some(BoardItemId::Segment(id))
-    } else if board.vias.iter().any(|v| v.uuid == id) {
-        Some(BoardItemId::Via(id))
-    } else {
-        None
-    }
+/// The lockable item with uuid `id` on `board`: a track, via, arc, string,
+/// dimension, drawing or copper area.
+pub(crate) fn lockable_item(board: &PcbBoard, id: Uuid) -> Option<BoardItemId> {
+    let free = &board.free;
+    [
+        (board.segments.iter().any(|s| s.uuid == id)).then_some(BoardItemId::Segment(id)),
+        (board.vias.iter().any(|v| v.uuid == id)).then_some(BoardItemId::Via(id)),
+        (board.zones.iter().any(|z| z.uuid == id)).then_some(BoardItemId::Zone(id)),
+        (board.texts.iter().any(|t| t.uuid == id)).then_some(BoardItemId::Text(id)),
+        (free.arcs.iter().any(|a| a.uuid == id)).then_some(BoardItemId::Arc(id)),
+        (free.dimensions.iter().any(|d| d.uuid == id)).then_some(BoardItemId::Dimension(id)),
+        (board.graphics.iter().any(|g| g.uuid == id)).then_some(BoardItemId::Graphic(id)),
+    ]
+    .into_iter()
+    .flatten()
+    .next()
 }
 
 impl Signex {
     /// `lock_board_items` / `unlock_board_items` from a menu, a key or the
-    /// palette: the tracks and vias selected on the board in view. Says why
+    /// palette: the lockable items selected on the board in view. Says why
     /// in Messages when there are none or the board refused.
     pub(crate) fn lock_pcb_selection(&mut self, locked: bool) {
         let Some(path) = self.active_tab_path() else {
@@ -63,7 +82,7 @@ impl Signex {
         self.sync_pcb_board_summary();
     }
 
-    /// Lock or unlock `items` (tracks and vias) on the board at `path` as one
+    /// Lock or unlock `items` ([`lock_targets`]) on the board at `path` as one
     /// undo step. Items already so are left out; with none left nothing is
     /// done.
     pub(crate) fn set_items_locked(
@@ -152,3 +171,7 @@ impl Signex {
 #[cfg(test)]
 #[path = "pcb_item_edits_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pcb_item_locks_tests.rs"]
+mod item_locks_tests;

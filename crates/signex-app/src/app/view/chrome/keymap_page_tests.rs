@@ -7,7 +7,7 @@ use signex_i18n::{LanguagePref, shortcut_ids as sids};
 
 use crate::app::{Message, PreferencesMsg, Signex, UiMsg};
 use crate::layout_probe::lay_out_texts;
-use crate::preferences::{PrefMsg, PrefNav};
+use crate::preferences::{KeymapDraftWritten, PrefMsg, PrefNav};
 
 const WINDOW: Size = Size::new(1000.0, 4000.0);
 
@@ -145,4 +145,41 @@ fn a_board_command_says_pcb_in_the_category_column() {
     );
     assert!(shown.iter().any(|t| t == "PCB"), "{shown:?}");
     assert!(!shown.iter().any(|t| t == "Pcb"), "{shown:?}");
+}
+
+/// #2969: while Save's keyboard-shortcuts write runs the footer says
+/// Saving… instead of Unsaved changes; the success result clears it and
+/// leaves the page clean.
+#[test]
+fn the_footer_says_saving_while_the_keymap_write_runs() {
+    let mut app = on_the_keyboard_page();
+    send(&mut app, PrefMsg::KeymapCreateCustomProfile);
+    let base = app.ui_state.keymap_profiles.clone();
+    let set = app
+        .ui_state
+        .preferences_keymap_editor
+        .clone()
+        .into_profiles();
+    send(&mut app, PrefMsg::Save);
+    assert!(app.ui_state.preferences_keymap_writing.is_some());
+
+    let shown = page_texts(&app);
+    assert!(shown.iter().any(|t| t == "Saving…"), "{shown:?}");
+    assert!(!shown.iter().any(|t| t == "Unsaved changes"), "{shown:?}");
+
+    // The write's result, as the task hands it back once the file is written.
+    send(
+        &mut app,
+        PrefMsg::KeymapDraftWritten(Box::new(KeymapDraftWritten {
+            base,
+            set,
+            backup: None,
+            outcome: Ok(()),
+        })),
+    );
+
+    let shown = page_texts(&app);
+    assert!(!shown.iter().any(|t| t == "Saving…"), "{shown:?}");
+    assert!(!shown.iter().any(|t| t == "Unsaved changes"), "{shown:?}");
+    assert!(!app.ui_state.preferences_dirty, "the page is clean");
 }

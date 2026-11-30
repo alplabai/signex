@@ -15,8 +15,8 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use super::board_paint::{BoardObject, BoardPaint};
 use super::emit::{
-    arc_traces, is_through_pad, layer_rank_index, pad_from_footprint, sort_zone_stack,
-    trace_from_segment, via_from_board_via, zone_from_board_zone,
+    arc_traces, is_through_pad, layer_rank_index, pad_from_footprint, segment_traces,
+    sort_zone_stack, via_from_board_via, zone_from_board_zone,
 };
 use super::footprint_text::footprint_texts;
 use super::graphics::{Drawings, board_drawings, footprint_drawings};
@@ -577,10 +577,11 @@ impl PcbSnapshot {
             let names = std::slice::from_ref(&segment.layer);
             if object(BoardObject::Tracks) && shown(names) {
                 let (how, ink) = classify(view, names, false);
-                let mut trace = trace_from_segment(segment);
-                trace.dimmed = how == Emphasis::Dimmed;
-                trace.ink = ink;
-                traces.push((how, trace));
+                for mut trace in segment_traces(segment) {
+                    trace.dimmed = how == Emphasis::Dimmed;
+                    trace.ink = ink;
+                    traces.push((how, trace));
+                }
             }
         }
         // A copper arc is drawn as copper along its chords (#2373).

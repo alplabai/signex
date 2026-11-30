@@ -242,7 +242,8 @@ fn screenshot_buttons<'a>(
         Board3dMsg::ScreenshotMenuToggled,
         look,
     );
-    let menu = anchored(menu, shot_menu(i18n, copy_key, look), open);
+    let shots = shot_menu(i18n, copy_key, session.shot_transparent, look);
+    let menu = anchored(menu, shots, open);
     let tip = keyed_tip(i18n, ids::PCB_3D_SHOT_TOOLTIP, copy_key);
     row![with_tip(copy, tip, look), menu]
         .align_y(Alignment::Center)

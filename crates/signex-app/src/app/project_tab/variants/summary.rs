@@ -1,7 +1,8 @@
 //! The Variant Manager's summary cards (#1293): per variant the parts it
 //! fits, the cost (no price source yet: "—") and its changes against Base;
 //! the active variant's card is highlighted. At most four cards to a row,
-//! each wide enough for its lines; a narrow pane wraps them.
+//! each wide enough for its lines; a narrow pane wraps them, and a pane
+//! narrower than one card narrows the card to the pane (mockup row 32).
 
 use iced::widget::{Column, Row, Space, column, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
@@ -22,14 +23,14 @@ const CARD_EMS: f32 = 13.5;
 const ACTIVE_FILL: f32 = 0.35;
 
 /// Every variant's card, at most four to a row and wrapping when the pane
-/// cannot hold them at their width.
+/// cannot hold them at their width; a card never runs past the pane.
 pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     let variants: Vec<Option<&str>> = m.variants().collect();
     let mut rows: Column<Element<'a, Message>> = Column::new().spacing(SP.m);
     for chunk in variants.chunks(PER_ROW) {
         let mut line: Row<Element<'a, Message>> = Row::new().spacing(SP.m).width(Length::Fill);
         for &variant in chunk {
-            line = line.push(card(m, variant, Length::Fixed(TS.body * CARD_EMS)));
+            line = line.push(card(m, variant, Length::Fill.max(TS.body * CARD_EMS)));
         }
         rows = rows.push(line.wrap().boxed());
     }
@@ -295,6 +296,38 @@ mod tests {
                                 b.bounds
                             );
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Mockup row 32: a pane narrower than one card narrows the cards to
+    /// the pane, one to a row, so no card text runs past the pane's right
+    /// edge or onto another text, in Graphite Light and Dark.
+    #[test]
+    fn a_pane_narrower_than_a_card_narrows_the_cards() {
+        let width = TS.body * CARD_EMS * 0.85;
+        for tid in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            for active in [None, Some(LONG_NAME)] {
+                let texts = laid_out(tid, active, width);
+                let case = format!("{tid:?}, active {active:?}, {width} wide");
+                assert_eq!(texts.len(), 4 * 7 + 2, "{case}: {texts:#?}");
+                for t in &texts {
+                    let b = t.bounds;
+                    assert!(
+                        b.x >= SP.m - 0.5 && b.x + b.width <= width - SP.m + 0.5,
+                        "{case}: {:?} leaves the pane: {b:?}",
+                        t.text
+                    );
+                }
+                for (i, a) in texts.iter().enumerate() {
+                    for b in &texts[i + 1..] {
+                        let overlap = a
+                            .bounds
+                            .intersection(&b.bounds)
+                            .map_or(0.0, |r: Rectangle| r.width * r.height);
+                        assert!(overlap < 0.5, "{case}: {:?} overlaps {:?}", a.text, b.text);
                     }
                 }
             }

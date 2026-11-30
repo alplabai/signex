@@ -6,7 +6,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::text::{back_block_text, back_note_text, object_text};
+use super::text::{back_block_text, back_note_text, object_text, take_block_text};
 use super::{
     CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareRowId,
     CompareValue, Direction, Unavailable,
@@ -61,6 +61,8 @@ impl CompareAction {
             Self::TakeBoardValue => "take_board_value",
             Self::SetDesignator => "set_designator",
             Self::TakeBoardDesignator => "take_board_designator",
+            Self::AddToSchematic => "add_to_schematic",
+            Self::RemoveFromSchematic => "remove_from_schematic",
         }
     }
 }
@@ -164,6 +166,8 @@ impl CompareReport {
             "default": row.direction.token(),
             "waits": self.waits(row),
             "removes_from_board": row.removes_from_board,
+            "removes_from_schematic": row.action(Direction::UpdateSchematic)
+                == Some(CompareAction::RemoveFromSchematic),
             "board_item": row.jump.footprint.map(|id| id.to_string()),
             "schematic_part": part,
             "schematic_net": row.jump.schematic_net,
@@ -190,6 +194,7 @@ pub fn unavailable_text(why: &Unavailable) -> String {
             "Back Annotate has no change for this difference; the notes say why".into()
         }
         Unavailable::Schematic(block) => back_block_text(block).into(),
+        Unavailable::Take(block) => take_block_text(block),
     }
 }
 
@@ -225,6 +230,9 @@ fn eco_key_text(key: &EcoKey) -> String {
         EcoKey::RemoveNet(number) => format!("remove_net {number}"),
         EcoKey::RenameNet(number) => format!("rename_net {number}"),
         EcoKey::PadNet { footprint, pad } => format!("pad_net {footprint} {pad}"),
+        EcoKey::AddPour { link, layer } => format!("add_pour {link} {layer}"),
+        EcoKey::ChangePour(id) => format!("change_pour {id}"),
+        EcoKey::RemovePour(id) => format!("remove_pour {id}"),
     }
 }
 

@@ -13,7 +13,7 @@ use signex_types::net_class::first_matching_class;
 use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{Label, button, text};
 
-use super::detail::{layer_text, length_value, pair_rules};
+use super::detail::{copper_of, layer_text, length_value, pair_rules};
 use super::model::{PcbDiffPairRow, PcbNetsSummary, PcbPanelMsg, PcbPourChip, PcbPourRow};
 use super::table::{chip_style, foot, note, page};
 use super::{SP, TS, board_classes, msg, separator};
@@ -277,7 +277,7 @@ fn pour_row<'a>(
     } else {
         (ids::PANELS_PCB_POURS_POURED, muted)
     };
-    let layer = layer_text(i18n, &pour.layer);
+    let layer = layer_text(i18n, &copper_of(ctx), &pour.layer);
     let placement = t!(
         i18n,
         ids::PANELS_PCB_POURS_DETAIL,

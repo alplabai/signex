@@ -130,6 +130,29 @@ fn a_locked_track_refuses_edits_but_its_unlock() {
     assert_eq!(b.segments[0].attributes.solder_mask, MaskExpansion::Rule);
 }
 
+/// #2575: an end cap is one replace whose inverse puts Round back; a
+/// locked track refuses it.
+#[test]
+fn a_track_end_cap_is_one_step_and_a_locked_track_refuses_it() {
+    use signex_types::pcb_end_cap::EndCap;
+    let mut b = board();
+    let track = [id(SEG_1)];
+    let command = track_edit_command(&b, &track, TrackEdit::EndCap(EndCap::Square))
+        .unwrap()
+        .expect("a change");
+    let applied = command.apply(&mut b).expect("applies");
+    assert_eq!(b.segments[0].attributes.end_cap, EndCap::Square);
+    assert_eq!(b.segments[1].attributes.end_cap, EndCap::Round, "one track");
+    applied.inverse.apply(&mut b).expect("undo applies");
+    assert_eq!(b.segments[0].attributes.end_cap, EndCap::Round);
+    let lock = track_edit_command(&b, &track, TrackEdit::Locked(true)).unwrap();
+    run(&mut b, lock);
+    assert_eq!(
+        track_edit_command(&b, &track, TrackEdit::EndCap(EndCap::Flat)),
+        Err(PrimitiveEditRefusal::ItemLocked)
+    );
+}
+
 #[test]
 fn via_tenting_and_masks_are_stored_and_a_nan_mask_is_refused() {
     use signex_types::pcb::MaskExpansion;
