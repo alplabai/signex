@@ -62,6 +62,39 @@ fn the_title_bar_plus_opens_the_create_popover_for_the_selection() {
     assert!(app.ui_state.unions.popover.is_some());
 }
 
+/// Caner 2026-11-30, mockup row 158: the title bar's ⋯ menu runs Create
+/// Union… for the selection, as the + does.
+#[test]
+fn the_title_bar_more_menu_creates_a_union_from_the_selection() {
+    use signex_app::dock::PanelTitleRow;
+    use signex_app::panels::PanelKind;
+    let mut app = app_with_sheet(populated_sheet());
+    open_unions_panel(&mut app);
+    select(&mut app, &[("R1", 1), ("R2", 1)], false);
+    panel(&mut app, UnionsMsg::FilterEdited(String::new()));
+    assert!(signex_app::panels::has_title_menu(
+        PanelKind::Unions,
+        &app.document_view.panel_ctx
+    ));
+    let _ = app.update(Message::Dock(DockMessage::TitleMenuRequested(
+        PanelKind::Unions,
+    )));
+    let _ = app.update(Message::Dock(DockMessage::TitleMenuRowPicked(
+        PanelTitleRow::CreateUnion,
+    )));
+    assert!(
+        app.document_view.dock.tab_menu.is_none(),
+        "a pick closes it"
+    );
+    let popover = app
+        .ui_state
+        .unions
+        .popover
+        .as_ref()
+        .expect("the popover opened");
+    assert_eq!(popover.members.len(), 2);
+}
+
 /// R1 and R2 grouped as "Input filter" through the popover.
 fn app_with_union() -> Signex {
     let mut app = app_with_sheet(populated_sheet());

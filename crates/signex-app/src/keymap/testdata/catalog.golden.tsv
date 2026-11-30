@@ -27,6 +27,8 @@ export_schematic_pdf	reports	Export the schematic's sheets to a PDF file	Schemat
 export_assembly_svg	reports	Write the board's top and bottom assembly drawings as SVG files	Assembly Drawings as SVG…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,sides:text?,mirror_bottom:bool?,monochrome:bool?
 board_assembly_drawing	pcb	Open Board Print / PDF for an assembly drawing	Assembly Drawing…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,side:text,mirror_bottom:bool?,monochrome:bool?
 export_board_step	reports	Export the board and its parts as a STEP 3D model	STEP 3D Model…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,schema:text?,vias:bool?
+board_print	reports	Open Board Print / PDF on the board in view	Board Print…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+export_net_lengths_csv	reports	Export the board's net lengths as a CSV file	Export Net Lengths (CSV)…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 export_sheet_png	reports	Export the schematic's pages as PNG images	-	Schematic	-	-	RequiresDocument(Schematic)	-	document:document,path:path,dpi:text?
 run_output_job	reports	Run an Export Job: write the outputs its file lists	-	General	-	-	Always	-	path:path,name:text?,profile:text?,selected:bool?
 new_output_job	file	New Export Job	-	General	-	-	Always	-	path:path?

@@ -153,4 +153,43 @@ mod tests {
         let deep = format!(r"C:\{}\Passives", "d".repeat(300));
         assert_eq!(extended(&deep), Some(format!(r"\\?\{deep}")));
     }
+
+    /// `source` with every whitespace character removed, so a reformat
+    /// does not move what the pins below look for.
+    fn squeezed(source: &str) -> String {
+        source.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    /// #3246: the import's own Windows calls that take a path pass it
+    /// through `wide`. Those calls compile only on Windows and the
+    /// end-to-end tests that reach them run in a job that does not block a
+    /// merge, so this pin reads their source and runs on every system.
+    #[test]
+    fn the_windows_calls_of_the_import_take_the_extended_length_form() {
+        let empty_dir = squeezed(include_str!("empty_dir.rs"));
+        assert!(
+            empty_dir.contains("letwide=crate::library_import::long_path::wide(path)?;"),
+            "empty_dir.rs makes its CreateFileW path with long_path::wide"
+        );
+        let opens = empty_dir.matches("CreateFileW(").count();
+        assert!(opens > 0, "empty_dir.rs still opens a folder by path");
+        assert_eq!(
+            empty_dir.matches("CreateFileW(wide.as_ptr(),").count(),
+            opens,
+            "every CreateFileW in empty_dir.rs takes the extended-length path"
+        );
+
+        let place = squeezed(include_str!("place.rs"));
+        assert!(place.contains("usecrate::library_import::long_path::wide;"));
+        assert!(place.contains("let(from,to)=(wide(from)?,wide(to)?);"));
+        let moves = place.matches("MoveFileExW(").count();
+        assert!(moves > 0, "place.rs still moves by path");
+        assert_eq!(
+            place
+                .matches("MoveFileExW(from.as_ptr(),to.as_ptr(),")
+                .count(),
+            moves,
+            "every MoveFileExW in place.rs takes the extended-length paths"
+        );
+    }
 }

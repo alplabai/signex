@@ -173,6 +173,17 @@ Project tree actions with no menu message or command id (add or remove a
 document, Enable Version Control, History, Validate Project) stay in the tree's
 context menu; the menu gets no stub for them.
 
+**Tools ▸ Reports, mockup row 4** (#2923, Caner 2026-11-30): the board rows
+gain two rows and keep every existing one. Board Print… (`board_print`) comes
+first after the separator and opens Board Print / PDF on the board in view,
+as `export_board_pdf` does in a window. Export Net Lengths (CSV)…
+(`export_net_lengths_csv`) follows Net Lengths… and asks where to save the
+Net Lengths table of the board a CSV export writes from, whatever table
+Board Reports shows; the file is written as Export Report as CSV… writes it.
+Both are greyed without a board in view and have no headless form (the
+headless forms are `export_board_pdf` and `export_board_report`). Mockup row
+4's Board Reports… row is not built: the report rows open Board Reports.
+
 ## Extension rows {#extension-rows}
 
 A binary built on `signex-app` can install extensions that add rows (#2495,

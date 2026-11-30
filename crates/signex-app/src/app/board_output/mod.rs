@@ -57,6 +57,9 @@ pub enum BoardOutputMsg {
     /// `export_board_report` or the dialog's Export CSV: the save dialog for
     /// the report in view.
     CsvExportRequested,
+    /// `export_net_lengths_csv` (#2923): the save dialog for table `kind`
+    /// of the board a CSV export writes from.
+    KindCsvExportRequested(BoardReportKind),
     /// The save dialog answered with `path` for report `kind` of `board`.
     CsvPathChosen {
         board: PathBuf,
@@ -257,7 +260,8 @@ impl crate::app::Signex {
             M::ReportSortPicked(column) => {
                 self.edit_board_report(|s| s.sort = Some(ReportSort::picked(s.sort, column)));
             }
-            M::CsvExportRequested => return self.request_board_report_csv(),
+            M::CsvExportRequested => return self.request_board_report_csv(None),
+            M::KindCsvExportRequested(kind) => return self.request_board_report_csv(Some(kind)),
             M::CsvPathChosen { board, kind, path } => {
                 return self.write_board_report_csv(&board, kind, path);
             }
@@ -349,5 +353,7 @@ mod tests_assembly;
 mod tests_dialogs;
 #[cfg(test)]
 mod tests_print;
+#[cfg(test)]
+mod tests_reports_menu;
 #[cfg(test)]
 mod tests_step;

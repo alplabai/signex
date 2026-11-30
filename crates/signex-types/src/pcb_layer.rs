@@ -225,6 +225,11 @@ pub enum PcbLayer {
     Mechanical(MechanicalLayer),
 }
 
+/// The Board Outline row: the layer whose visibility shows or hides the
+/// drawn board edge (`PcbBoard::outline` and the rims of its openings). The
+/// `.snxpcb` keeps the `EdgeCuts` token for it.
+pub const BOARD_OUTLINE: PcbLayer = PcbLayer::Technical(TechnicalLayer::EdgeCuts);
+
 impl From<CopperLayer> for PcbLayer {
     fn from(layer: CopperLayer) -> Self {
         Self::Copper(layer)

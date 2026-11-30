@@ -35,4 +35,4 @@ pub use group::{
     GroupNode, GroupPath, ViewLine, ViewNode, arrange_rows, group_paths, visible_lines,
 };
 pub use order::{compare_cells, sorted_rows};
-pub use setup::{ViewSetup, category_view, offered_columns};
+pub use setup::{SortEdit, ViewSetup, category_view, offered_columns};

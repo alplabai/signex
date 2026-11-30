@@ -8,6 +8,8 @@ use iced::Task;
 use signex_library::{Footprint, FootprintFile, MAX_MODEL_BYTES, StepFileRefusal};
 use uuid::Uuid;
 
+use crate::app::path_ops::PathOpKind;
+use crate::app::state::scope::CaseFold;
 use crate::app::{FootprintDocument, InputMsg, Message, Signex, TabInfo, TabKind};
 use crate::diagnostics::logged_count;
 use crate::library::editor::footprint::step_attach::{
@@ -19,8 +21,11 @@ fn tab_path() -> PathBuf {
 }
 
 fn app_with_footprint_tab() -> Signex {
+    app_with_footprint_tab_at(tab_path())
+}
+
+fn app_with_footprint_tab_at(path: PathBuf) -> Signex {
     let (mut app, _boot) = Signex::new();
-    let path = tab_path();
     let file = FootprintFile::from_footprint(Footprint::empty("R0603"));
     app.document_state
         .footprint_editors
@@ -207,6 +212,47 @@ fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
         logged_count(file),
         before + 1,
         "the closed tab's read says so"
+    );
+}
+
+/// A read that answers while the footprint's library is being deleted
+/// attaches nothing, and Messages names the library (#3268: this replaced
+/// the Component Preview's unreachable STEP attach refusal).
+#[test]
+fn a_read_answered_during_a_library_delete_attaches_nothing_and_says_so() {
+    let _ = crate::diagnostics::init_logging();
+    // Its own library: a refusal is logged once per run of identical lines.
+    let library = std::env::temp_dir().join("step_delete_3268.snxlib");
+    let path = library.join("footprints").join("r.snxfpt");
+    let mut app = app_with_footprint_tab_at(path.clone());
+    app.document_state.pending_path_ops.begin(
+        PathOpKind::Delete,
+        vec![library],
+        CaseFold::PRESERVE,
+    );
+    let footprint = app.document_state.footprint_editors[&path].primitive().uuid;
+    let since = crate::diagnostics::newest_entry_id();
+
+    drop(app.update(Message::Library(step_model_msg(
+        &path,
+        StepModelMsg::FileRead {
+            footprint,
+            file: std::env::temp_dir().join("during-delete-3268.step"),
+            read: bytes(b"ISO-10303-21;"),
+        },
+    ))));
+
+    let editor = &app.document_state.footprint_editors[&path];
+    assert!(editor.primitive().step_attachment.is_none());
+    assert!(editor.draft.file.models.is_empty());
+    assert!(!editor.is_dirty());
+    assert!(
+        crate::diagnostics::recent_entries().iter().any(|e| {
+            Some(e.id) > since
+                && e.message.contains("step_delete_3268.snxlib")
+                && e.message.contains("is being deleted")
+        }),
+        "Messages names the library being deleted"
     );
 }
 

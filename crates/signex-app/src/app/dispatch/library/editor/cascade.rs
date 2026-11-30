@@ -34,7 +34,7 @@
 
 use super::container_save::ContainerWrite;
 use crate::app::Signex;
-pub(super) use other_libraries::OtherLibrary;
+pub(in crate::app::dispatch::library) use other_libraries::{OtherLibrary, cascade_saved_model};
 use signex_library::adapters::local_git::LocalGitAdapter;
 use signex_library::{
     CascadeKind, CascadeReport, FootprintFile, LibraryError, PrimitiveSave, RowId, SymbolFile,
@@ -50,6 +50,8 @@ use uuid::Uuid;
 pub(super) enum SavedKind {
     Symbol,
     Footprint,
+    /// A SPICE model, saved with the row that points at it (#3271).
+    Sim,
 }
 
 impl SavedKind {
@@ -57,6 +59,7 @@ impl SavedKind {
         match self {
             Self::Symbol => CascadeKind::Symbol,
             Self::Footprint => CascadeKind::Footprint,
+            Self::Sim => CascadeKind::Sim,
         }
     }
 }

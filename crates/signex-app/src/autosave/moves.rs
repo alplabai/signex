@@ -145,6 +145,24 @@ impl AutosaveState {
         }
     }
 
+    /// Every document key [`Self::rekey`] would move: copies written, kept
+    /// or on offer, writes due or running (and where they now land),
+    /// restores, and the targets of moves owed or running. A folder rename
+    /// rekeys each one that lies under the folder (#2970).
+    pub fn document_keys(&self) -> impl Iterator<Item = &Path> {
+        self.written
+            .keys()
+            .chain(&self.deferred)
+            .chain(&self.due_write)
+            .chain(self.in_flight.keys())
+            .chain(self.forwarded.values())
+            .chain(self.restoring.values())
+            .chain(self.offers.iter().map(|o| &o.path))
+            .chain(self.moves.iter().map(|m| &m.new))
+            .chain(self.running_moves.iter().map(|m| &m.new))
+            .map(PathBuf::as_path)
+    }
+
     pub(super) fn release(removing: &mut HashMap<PathBuf, u32>, path: &Path) {
         if let Some(count) = removing.get_mut(path) {
             *count -= 1;

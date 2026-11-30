@@ -758,6 +758,11 @@ define_ids! {
         CMD_MENU_BOARD_ASSEMBLY_DRAWING = "cmd-menu-board-assembly-drawing";
         CMD_EXPORT_BOARD_STEP = "cmd-export-board-step";
         CMD_MENU_EXPORT_BOARD_STEP = "cmd-menu-export-board-step";
+        // #2923, mockup row 4: Tools ▸ Reports rows.
+        CMD_BOARD_PRINT = "cmd-board-print";
+        CMD_MENU_BOARD_PRINT = "cmd-menu-board-print";
+        CMD_EXPORT_NET_LENGTHS_CSV = "cmd-export-net-lengths-csv";
+        CMD_MENU_EXPORT_NET_LENGTHS_CSV = "cmd-menu-export-net-lengths-csv";
         CMD_EXPORT_SHEET_PNG = "cmd-export-sheet-png";
         CMD_RUN_OUTPUT_JOB = "cmd-run-output-job";
         CMD_NEW_OUTPUT_JOB = "cmd-new-output-job";

@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use signex_library::components_view::{ViewSetup, group_paths};
+use signex_library::components_view::{SortEdit, ViewSetup, group_paths};
 use signex_library::templates::ColumnKey;
 
 use super::state::{
@@ -49,7 +49,12 @@ impl ComponentsTable {
                     return self.apply(ComponentsTableMsg::ResizeEnded);
                 }
                 let nested = self.shift_held;
-                self.edit_setup(&mut fx, |s| s.click_sort(&column, nested));
+                let sort_edit = if nested {
+                    SortEdit::Additive
+                } else {
+                    SortEdit::Replacing
+                };
+                self.edit_setup_as(&mut fx, sort_edit, |s| s.click_sort(&column, nested));
             }
             ComponentsTableMsg::HeaderRightClicked(column) => {
                 self.popover = Some(TablePopover::HeaderMenu(column));
@@ -240,8 +245,20 @@ impl ComponentsTable {
     /// Change the category's setup and mark it saved per user (decision 1).
     /// The edit is made on the setup as shown; what the saved setup holds
     /// for columns not offered now (an unmounted library's) is kept
-    /// (#3236).
+    /// (#3236), sort keys included unless the edit replaces the sort.
     fn edit_setup(&mut self, fx: &mut TableEffects, edit: impl FnOnce(&mut ViewSetup)) {
+        self.edit_setup_as(fx, SortEdit::Additive, edit);
+    }
+
+    /// [`Self::edit_setup`] for an edit that adds to the sort or replaces
+    /// it (a plain header click, Sort ascending / descending), Caner,
+    /// 2026-11-29, #3246.
+    fn edit_setup_as(
+        &mut self,
+        fx: &mut TableEffects,
+        sort_edit: SortEdit,
+        edit: impl FnOnce(&mut ViewSetup),
+    ) {
         let mut setup = self.cache.setup.clone();
         edit(&mut setup);
         if setup == self.cache.setup {
@@ -249,11 +266,12 @@ impl ComponentsTable {
         }
         let key = self.category.pref_key().to_owned();
         let saved = match self.setups.get(&key) {
-            Some(saved) => {
-                setup
-                    .clone()
-                    .keeping_unoffered(saved, &self.cache.setup, &self.cache.offered)
-            }
+            Some(saved) => setup.clone().keeping_unoffered(
+                saved,
+                &self.cache.setup,
+                &self.cache.offered,
+                sort_edit,
+            ),
             None => setup.clone(),
         };
         self.cache.setup = setup;
@@ -308,8 +326,12 @@ impl ComponentsTable {
             return;
         };
         match action {
-            HeaderAction::SortAscending => self.edit_setup(fx, |s| s.sort_only(&column, false)),
-            HeaderAction::SortDescending => self.edit_setup(fx, |s| s.sort_only(&column, true)),
+            HeaderAction::SortAscending => {
+                self.edit_setup_as(fx, SortEdit::Replacing, |s| s.sort_only(&column, false));
+            }
+            HeaderAction::SortDescending => {
+                self.edit_setup_as(fx, SortEdit::Replacing, |s| s.sort_only(&column, true));
+            }
             HeaderAction::ToggleSort => self.edit_setup(fx, |s| s.toggle_in_sort(&column)),
             HeaderAction::ToggleGroup => self.edit_setup(fx, |s| s.toggle_group(&column)),
             HeaderAction::Hide => self.edit_setup(fx, |s| s.hide_column(&column)),

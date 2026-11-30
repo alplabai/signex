@@ -627,13 +627,8 @@ impl Signex {
                     let (stamps, relinked) = self.stamps_still_linked(sheet, r.stamps);
                     let mut part_syncs = r.part_syncs;
                     part_syncs.retain(|sync| !relinked.contains(&sync.symbol));
-                    // Show on a held part's line selects the unit its sync
-                    // names (#2909); the first sync of a designator wins.
-                    let unit_of: std::collections::HashMap<String, uuid::Uuid> = part_syncs
-                        .iter()
-                        .rev()
-                        .map(|sync| (sync.reference.clone(), sync.symbol))
-                        .collect();
+                    // Show on a held part's line selects the part's first
+                    // held unit, which `hold_back_locked` returns (#2909, #2897).
                     let (mut stamps, part_syncs, held) =
                         match self.document_state.engines.get(sheet) {
                             Some(engine) => crate::library::part_sync::hold_back_locked(
@@ -641,14 +636,11 @@ impl Signex {
                             ),
                             None => (stamps, part_syncs, Vec::new()),
                         };
-                    for reference in &held {
+                    for (reference, part) in &held {
                         let line = format!(
                             "{reference} is locked; its footprint/MPN was not updated from the library. Unlock it to apply."
                         );
-                        match unit_of.get(reference) {
-                            Some(&unit) => crate::diagnostics::log_part_warning(line, sheet, unit),
-                            None => crate::diagnostics::log_warning(line),
-                        }
+                        crate::diagnostics::log_part_warning(line, sheet, *part);
                         all_applied = false;
                     }
                     let part_syncs = self.revalidated_part_syncs(sheet, part_syncs, &mut stamps);

@@ -77,6 +77,16 @@ impl Color {
     pub fn to_hex(self) -> String {
         format!("#{:02x}{:02x}{:02x}{:02x}", self.r, self.g, self.b, self.a)
     }
+
+    /// This colour as RGBA in 0..1.
+    pub fn to_rgba_f32(self) -> [f32; 4] {
+        [
+            f32::from(self.r) / 255.0,
+            f32::from(self.g) / 255.0,
+            f32::from(self.b) / 255.0,
+            f32::from(self.a) / 255.0,
+        ]
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -163,7 +173,9 @@ impl<'de> Deserialize<'de> for ThemeId {
 // UI chrome tokens
 // ---------------------------------------------------------------------------
 
+mod board_layers;
 mod selected_segment;
+pub use board_layers::BoardLayerPalette;
 pub use selected_segment::SelectedSegmentLook;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
