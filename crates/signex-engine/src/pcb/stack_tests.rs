@@ -509,3 +509,38 @@ fn removing_an_inner_layer_drops_a_free_pads_sizes_and_undo_puts_them_back() {
     redo.inverse.apply(&mut b).unwrap();
     assert_eq!(snapshot(&b), after, "redo is exact");
 }
+
+/// #2576: a stack edit keeps the stored via types; an end on copper that
+/// moved place follows it, a type with an end on removed copper goes, and
+/// undo puts them back.
+#[test]
+fn a_stack_edit_keeps_the_via_types_on_the_copper_they_name() {
+    use signex_types::pcb::ViaType;
+    use signex_types::pcb_stack::StackViaType;
+    let blind = |to: &str| StackViaType {
+        kind: ViaType::Blind,
+        from: "TopCopper".into(),
+        to: to.into(),
+        diameter_mm: 0.3,
+        drill_mm: 0.15,
+        protection: Default::default(),
+    };
+    let mut b = board(4, "TopCopper");
+    BoardCommand::SetViaTypes {
+        types: vec![blind("Inner1Copper"), blind("Inner2Copper")],
+    }
+    .apply(&mut b)
+    .unwrap();
+    let before = snapshot(&b);
+    let mut stack = LayerStack::derived(&b.layers, b.thickness);
+    stack.layers.remove(copper_row(&stack, 1));
+    let applied = set(&mut b, stack).unwrap();
+    let types = &b.stackup.as_ref().unwrap().via_types;
+    assert_eq!(
+        *types,
+        vec![blind("Inner1Copper")],
+        "Inner 1's type is gone and Inner 2's moved up"
+    );
+    applied.inverse.apply(&mut b).unwrap();
+    assert_eq!(snapshot(&b), before, "undo is exact");
+}

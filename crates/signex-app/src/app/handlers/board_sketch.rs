@@ -100,7 +100,7 @@ impl Signex {
         self.board_sketch_in_view()
             .and_then(|session| {
                 let board = self.document_state.pcb_board(&session.board_path)?;
-                Some(session.target_props(board))
+                Some(session.target_props(board, &self.ui_state.i18n))
             })
             .unwrap_or_default()
     }
@@ -491,7 +491,8 @@ impl Signex {
         let state = &session.editor.gui.state;
         let sketch = |event| Some(Message::Pcb(PcbMsg::Sketch(event)));
         if session.dxf_dialog.is_some() {
-            return Some(super::pcb_dxf_sketch::dialog_cancelled());
+            let target = crate::app::state::DxfSketchTarget::Board(session.board_path.clone());
+            return Some(super::pcb_dxf_sketch::dialog_cancelled(target));
         }
         if state.sketch_exit.confirming_discard {
             return sketch(BoardSketchMsg::DiscardCancelled);

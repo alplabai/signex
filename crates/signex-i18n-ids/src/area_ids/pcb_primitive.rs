@@ -43,7 +43,6 @@ define_ids! {
     PCB_PRIM_ITEM_LOCKED = "pcb-prim-item-locked";
     PCB_PRIM_LOCK_NOTHING = "pcb-prim-lock-nothing";
     PCB_PRIM_PAD_LOCK_TIP = "pcb-prim-pad-lock-tip";
-    PCB_PRIM_AREA_LOCK_UNSUPPORTED = "pcb-prim-area-lock-unsupported";
     PCB_PRIM_LAYER = "pcb-prim-layer";
     PCB_PRIM_WIDTH = "pcb-prim-width";
     PCB_PRIM_START = "pcb-prim-start";
@@ -73,6 +72,7 @@ define_ids! {
     PCB_PRIM_PROPAGATION_DELAY = "pcb-prim-propagation-delay";
     PCB_PRIM_READ_ONLY = "pcb-prim-read-only";
     PCB_PRIM_ENTER_HINT = "pcb-prim-enter-hint";
+    PCB_PRIM_FRAME_TEXT_HINT = "pcb-prim-frame-text-hint";
     PCB_PRIM_VIA_NAME = "pcb-prim-via-name";
     PCB_PRIM_VIA_SPAN_THROUGH = "pcb-prim-via-span-through";
     PCB_PRIM_VIA_SPAN_BLIND = "pcb-prim-via-span-blind";
@@ -181,7 +181,6 @@ define_ids! {
     PCB_PRIM_UNIT_MM = "pcb-prim-unit-mm";
     PCB_PRIM_UNIT_DEGREES = "pcb-prim-unit-degrees";
     PCB_PRIM_LOCKED_COUNT = "pcb-prim-locked-count";
-    PCB_PRIM_LOCK_UNSUPPORTED = "pcb-prim-lock-unsupported";
     PCB_PRIM_UNLOCK = "pcb-prim-unlock";
     PCB_PRIM_SHELVED_PILL = "pcb-prim-shelved-pill";
     PCB_PRIM_PAD_PILL = "pcb-prim-pad-pill";
@@ -192,8 +191,7 @@ define_ids! {
     PCB_PRIM_ENDS_ROUND = "pcb-prim-ends-round";
     PCB_PRIM_ENDS_SQUARE = "pcb-prim-ends-square";
     PCB_PRIM_ENDS_FLAT = "pcb-prim-ends-flat";
-    PCB_PRIM_ENDS_COPPER_TIP = "pcb-prim-ends-copper-tip";
-    PCB_PRIM_ENDS_UNSTORED_TIP = "pcb-prim-ends-unstored-tip";
+    PCB_PRIM_ENDS_PLACING_TIP = "pcb-prim-ends-placing-tip";
     PCB_PRIM_POINT_START = "pcb-prim-point-start";
     PCB_PRIM_POINT_END = "pcb-prim-point-end";
     PCB_PRIM_CENTRE = "pcb-prim-centre";
@@ -217,7 +215,7 @@ define_ids! {
     PCB_PRIM_VIA_DRILL_PAIR = "pcb-prim-via-drill-pair";
     PCB_PRIM_EDIT_IN_LAYER_STACK = "pcb-prim-edit-in-layer-stack";
     PCB_PRIM_DEFINE_VIA_TYPES = "pcb-prim-define-via-types";
-    PCB_PRIM_LAYER_STACK_LATER = "pcb-prim-layer-stack-later";
+    PCB_PRIM_OPEN_VIA_TYPES_TIP = "pcb-prim-open-via-types-tip";
     PCB_PRIM_FROM_TYPE = "pcb-prim-from-type";
     PCB_PRIM_FROM_DRILL = "pcb-prim-from-drill";
     PCB_PRIM_SPAN = "pcb-prim-span";
@@ -258,7 +256,9 @@ define_ids! {
     PCB_PRIM_FILL_PLUG = "pcb-prim-fill-plug";
     PCB_PRIM_FILL_RESIN = "pcb-prim-fill-resin";
     PCB_PRIM_FILL_CONDUCTIVE = "pcb-prim-fill-conductive";
-    PCB_PRIM_FILL_CAP_UNSTORED = "pcb-prim-fill-cap-unstored";
+    PCB_PRIM_FILL_TIP = "pcb-prim-fill-tip";
+    PCB_PRIM_PLUG_FROM_TIP = "pcb-prim-plug-from-tip";
+    PCB_PRIM_CAP_TIP = "pcb-prim-cap-tip";
     PCB_PRIM_PLUG_FROM = "pcb-prim-plug-from";
     PCB_PRIM_BOTH = "pcb-prim-both";
     PCB_PRIM_CAP = "pcb-prim-cap";

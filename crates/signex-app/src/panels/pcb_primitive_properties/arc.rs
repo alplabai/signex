@@ -115,7 +115,7 @@ fn properties<'a>(look: Look<'a>, f: &'a ArcFacts) -> Option<Element<'a, PanelMs
             common,
             keys::ENDS,
             ids::PCB_PRIM_ENDS,
-            linked::ends(look, f.is_copper),
+            linked::ends(look, common, f.end_cap),
         ),
     );
     // The shape of an arc not placed yet is its clicks'.

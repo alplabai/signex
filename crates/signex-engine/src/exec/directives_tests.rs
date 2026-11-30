@@ -20,6 +20,7 @@ fn blanket(class: Option<&str>) -> SchDirective {
         track_width: None,
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }
 }
 
@@ -190,6 +191,7 @@ fn the_properties_rows_name_the_directive_and_its_parameters() {
         track_width: None,
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     });
     let details = engine
         .describe_single_selection(&[item()])

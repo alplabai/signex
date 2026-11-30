@@ -18,9 +18,15 @@ dialog-remove-exclude-inside = The file stays on disk, but the project no longer
 # The project folder is a Git repository.
 dialog-remove-exclude-inside-git = The file stays on disk and in Git, but the project no longer lists it.
 dialog-remove-delete = Delete file
-dialog-remove-delete-package = The library package is deleted whole, with everything inside it, and the library is closed.
-dialog-remove-delete-library = The library file is permanently deleted and the library closed. Its symbol, footprint, simulation and datasheet files are deleted too when the folder is the library's own; in a folder that also holds another library or a project or design file, only the library file goes. Other files are left.
-dialog-remove-delete-file = The file is removed from the project and permanently deleted.
+# In the three Delete cards, $bin is the platform's bin: dialog-recycle-bin-windows
+# or dialog-recycle-bin-other. Delete never removes a file permanently.
+dialog-remove-delete-package = The library package is moved to the { $bin } whole, with everything inside it, and the library is closed.
+dialog-remove-delete-library = The library file is moved to the { $bin } and the library closed. Its symbol, footprint, simulation and datasheet files go to the { $bin } too when the folder is the library's own; in a folder that also holds another library or a project or design file, only the library file goes. Other files are left.
+dialog-remove-delete-file = The file is removed from the project and moved to the { $bin }.
+# The bin Delete moves files to, as the platform names it: Windows, then
+# macOS and Linux.
+dialog-recycle-bin-windows = Recycle Bin
+dialog-recycle-bin-other = Trash
 # Footer buttons that carry out the selected card.
 dialog-remove-action-exclude = Exclude
 dialog-remove-action-delete = Delete file

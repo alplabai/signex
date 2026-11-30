@@ -55,11 +55,10 @@ pcb-prim-delay-unknown = The delay needs the dielectric of the board's stackup, 
 pcb-prim-x = X
 pcb-prim-y = Y
 pcb-prim-lock = Lock
-pcb-prim-lock-tip = A locked track or via stays where it is: move, delete and edits are refused until it is unlocked.
-pcb-prim-item-locked = This track or via is locked, so it cannot be changed. Clear Lock to edit it.
-pcb-prim-lock-nothing = Select a track or via to lock or unlock; a footprint is locked in its Component properties.
+pcb-prim-lock-tip = A locked item stays where it is: move, delete and edits are refused until it is unlocked.
+pcb-prim-item-locked = This item is locked, so it cannot be changed. Clear Lock to edit it.
+pcb-prim-lock-nothing = Select a track, via, arc, string, dimension, drawing or copper area to lock or unlock; a footprint is locked in its Component properties.
 pcb-prim-pad-lock-tip = A pad is locked with its footprint.
-pcb-prim-area-lock-unsupported = Fills, regions, pours and keepouts cannot be locked yet; the board does not store a lock for them.
 pcb-prim-layer = Layer
 pcb-prim-width = Width
 pcb-prim-start = Start (X/Y)
@@ -89,6 +88,7 @@ pcb-prim-template-unsupported = Templates are not supported yet.
 pcb-prim-propagation-delay = Propagation Delay
 pcb-prim-read-only = This board opened read-only (a newer format), so it cannot be edited.
 pcb-prim-enter-hint = Press Enter to apply a typed value.
+pcb-prim-frame-text-hint = Press Ctrl+Enter to apply the typed text.
 
 ## Via.
 pcb-prim-via-name = Name
@@ -242,7 +242,6 @@ pcb-prim-unit-mm = mm
 pcb-prim-unit-degrees = °
 # The header lock of a selection where only some items are locked.
 pcb-prim-locked-count = { $locked } of { $total } locked
-pcb-prim-lock-unsupported = Arcs, strings, dimensions and drawings cannot be locked yet; the board does not store a lock for them.
 pcb-prim-unlock = Unlock
 pcb-prim-shelved-pill = Shelved
 # The header pill of one pad: its component's designator and the pad's.
@@ -269,8 +268,8 @@ pcb-prim-ends = Ends
 pcb-prim-ends-round = Round
 pcb-prim-ends-square = Square
 pcb-prim-ends-flat = Flat
-pcb-prim-ends-copper-tip = Copper keeps round ends until square and flat ends are decided for copper (DRC and Gerber).
-pcb-prim-ends-unstored-tip = Not stored yet: the board stores no end cap for a drawing, so its ends are round.
+# While placing: the next item ends Round; the cap is set once it is placed.
+pcb-prim-ends-placing-tip = Placed with round ends. Select it after placing to make them square or flat.
 # Point rows; their two fields are marked X and Y.
 pcb-prim-point-start = Start
 pcb-prim-point-end = End
@@ -281,8 +280,14 @@ pcb-prim-angles = Angles
 # $value is already formatted.
 pcb-prim-drawing-width-value = Width { $value }
 pcb-prim-drawing-height = Height
-# $layer is the layer's name.
-pcb-prim-drawing-layer-ends = { $layer } · round ends
+# $layer is the layer's name; $ends is round, square, flat or mixed (a
+# selection whose ends differ).
+pcb-prim-drawing-layer-ends = { $layer } · { $ends ->
+    [square] square ends
+    [flat] flat ends
+    [mixed] mixed ends
+   *[round] round ends
+}
 # An inner copper layer named by its place in the stack: L1 is the top.
 pcb-prim-drawing-inner-layer = L{ $number }
 # The net of the track about to be placed.
@@ -290,10 +295,10 @@ pcb-prim-drawing-next = { $net } · next
 pcb-prim-drawing-cursor = cursor
 
 ## Via (mockup row 96): the via type a via picks, protection after IPC-4761.
-## The types are derived from the board's vias until the Layer Stack
-## Manager stores them.
+## The types the Layer Stack stores come first, then those read from the
+## board's other vias (#2576).
 pcb-prim-via-type = Via Type
-pcb-prim-via-type-tip = The board's via types, read from its vias until the Layer Stack stores them. Picking one sets the span, sizes and tenting in one step.
+pcb-prim-via-type-tip = The via types the Layer Stack stores, then those read from the board's other vias. Picking one sets the span, sizes and protection in one step.
 # A Via Type entry: its name ("Thru 1:4") and its spec.
 pcb-prim-via-type-entry = { $name } · { $spec }
 # "Through 1:4 · 0.6/0.3 · Type I-b"; $class is "Type I-b", "open" or "Custom".
@@ -305,7 +310,7 @@ pcb-prim-via-kind-micro = Micro
 pcb-prim-via-drill-pair = { $kind } { $from }–{ $to }
 pcb-prim-edit-in-layer-stack = Edit in Layer Stack…
 pcb-prim-define-via-types = Define blind/buried via types in Layer Stack…
-pcb-prim-layer-stack-later = Via types will be edited in the Layer Stack Manager, which is not available yet.
+pcb-prim-open-via-types-tip = Opens the Layer Stack Manager on its Via Types sub-tab, where via types are stored and their protection set.
 # A small tag after a value that comes from somewhere else.
 pcb-prim-from-type = from type
 pcb-prim-from-drill = from drill
@@ -328,7 +333,7 @@ pcb-prim-microvia-unstored = Not stored yet: the board does not store whether a 
 pcb-prim-min-drill-warn = Drill { $drill } is below the board's minimum via drill { $min }.
 pcb-prim-protection = Protection
 pcb-prim-protection-type = Type
-pcb-prim-protection-type-tip = Picks a via protection type and sets Fill, Cap and Tented in one step. Set by the via type here.
+pcb-prim-protection-type-tip = Picks an IPC-4761 type and sets Fill, Plug From, Cap and Tented in one step.
 # An IPC-4761 type in a via type's spec: $code is "I-b", "VII".
 pcb-prim-ipc-code = Type { $code }
 pcb-prim-ipc-short-open = open
@@ -349,14 +354,16 @@ pcb-prim-fill = Fill
 pcb-prim-fill-plug = Plug
 pcb-prim-fill-resin = Resin
 pcb-prim-fill-conductive = Cond.
-pcb-prim-fill-cap-unstored = The board does not store a via's fill or cap yet.
+pcb-prim-fill-tip = What fills the via's hole. Resin and conductive fill go through the hole; a plug fills it from one side or both.
+pcb-prim-plug-from-tip = The side the plug goes in from.
+pcb-prim-cap-tip = Copper plated over a filled hole (Type VII). A cap without resin or conductive fill makes no IPC-4761 type.
 pcb-prim-plug-from = Plug From
 pcb-prim-both = Both
 pcb-prim-cap = Cap
 pcb-prim-capped = Capped
 pcb-prim-no-mask-top = Top: this via does not reach Top Layer, so the side has no mask.
 pcb-prim-no-mask-bottom = Bottom: this via does not reach Bottom Layer, so the side has no mask.
-pcb-prim-protection-from-type = Protection comes from the via type.
+pcb-prim-protection-from-type = Protection comes from the via type. A via whose protection is changed here reads as a type of its own.
 pcb-prim-edit-via-types = Edit it in Layer Stack ▸ Via Types.
 pcb-prim-testpoint-summary = Fabrication · Assembly
 

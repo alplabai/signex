@@ -552,6 +552,19 @@ pub struct Zone {
     pub hatch_width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub hatch_gap: f64,
+    /// The Net Blanket Update PCB made this pour from (#2664). Not written
+    /// when `None`; a value this build cannot read is `None` here and kept
+    /// as a foreign key.
+    #[serde(
+        default,
+        deserialize_with = "crate::zone_blanket::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub blanket: Option<crate::zone_blanket::BlanketPourLink>,
+    /// A locked area refuses a move, a delete and an edit until it is
+    /// unlocked (#2582); a Repour still fills it. Not written when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
     /// Keys in this zone's `[[zones]]` table that this build does not
     /// recognise, kept so a save re-emits them: a zone field added by a
     /// later build (as `holes` was in #818) survives a re-save here (#883).
@@ -597,6 +610,14 @@ pub struct BoardGraphic {
     /// A text frame's text height in mm. Not written when 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub font_size: f64,
+    /// A locked drawing refuses a move, a delete and an edit until it is
+    /// unlocked (#2582). Not written when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+    /// A line's end cap (#2575); other kinds draw Round
+    /// ([`Self::drawn_end_cap`]). Not written when Round.
+    #[serde(default, skip_serializing_if = "crate::pcb_end_cap::EndCap::is_round")]
+    pub end_cap: crate::pcb_end_cap::EndCap,
 }
 
 fn is_zero(value: &f64) -> bool {
@@ -615,6 +636,10 @@ pub struct BoardText {
     pub font_size: f64,
     #[serde(default)]
     pub rotation: f64,
+    /// A locked string refuses a move, a delete and an edit until it is
+    /// unlocked (#2582). Not written when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 // ---------------------------------------------------------------------------

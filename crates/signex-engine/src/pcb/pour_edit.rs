@@ -5,7 +5,8 @@
 //! the edit is one undo step. Pour Cutout edits no pour: it places a cutout
 //! region (`draw::new_pour_cutout`, #2871) the fill leaves empty. Shelve
 //! all and Unshelve all (#2523) set every pour's `shelved` in one replace;
-//! Repour clears `unfilled` (#2506) in one replace.
+//! Repour clears `unfilled` (#2506) in one replace. A locked pour (#2582)
+//! is left out of Slice and Shelve all; Repour still fills it.
 
 use pcb_geom::{AreaShape, slice_area};
 use signex_types::format::parse_pcb_layer;
@@ -16,12 +17,13 @@ use uuid::Uuid;
 use super::{BoardCommand, BoardItem, BoardItemId};
 
 /// The command that shelves (`shelved`) or unshelves every polygon pour of
-/// `board` as one step; `None` when every pour already is.
+/// `board` but the locked ones as one step; `None` when every such pour
+/// already is.
 pub fn shelve_all_pours(board: &PcbBoard, shelved: bool) -> Option<BoardCommand> {
     let items: Vec<BoardItem> = board
         .zones
         .iter()
-        .filter(|zone| zone.is_pour() && zone.shelved != shelved)
+        .filter(|zone| zone.is_pour() && !zone.locked && zone.shelved != shelved)
         .map(|zone| {
             BoardItem::Zone(Zone {
                 shelved,
@@ -52,8 +54,9 @@ pub fn refill_pours(board: &PcbBoard, zones: Option<&[Uuid]>) -> Option<BoardCom
     (!items.is_empty()).then_some(BoardCommand::ReplaceItems { items })
 }
 
-/// The commands that slice every pour on `layer` the segment from `a` to
-/// `b` meets along the line through them; empty when none is cut in two.
+/// The commands that slice every unlocked pour on `layer` the segment from
+/// `a` to `b` meets along the line through them; empty when none is cut in
+/// two.
 /// `new_id` names each new piece.
 pub fn slice_pours(
     board: &PcbBoard,
@@ -77,7 +80,7 @@ fn rewrite(
     let pours = board
         .zones
         .iter()
-        .filter(|zone| zone.is_pour() && is_on(zone, layer));
+        .filter(|zone| zone.is_pour() && !zone.locked && is_on(zone, layer));
     for zone in pours {
         let Some(shapes) = shapes_of(zone) else {
             continue;
@@ -89,7 +92,13 @@ fn rewrite(
         };
         replaced.push(BoardItem::Zone(reshaped(zone, zone.uuid, first)));
         for shape in shapes {
-            added.push(BoardItem::Zone(reshaped(zone, new_id(), shape)));
+            // A new piece is the user's pour, not the Net Blanket's
+            // (#2664): only the piece that keeps the uuid follows it.
+            let piece = Zone {
+                blanket: None,
+                ..reshaped(zone, new_id(), shape)
+            };
+            added.push(BoardItem::Zone(piece));
         }
     }
     let mut commands = Vec::new();

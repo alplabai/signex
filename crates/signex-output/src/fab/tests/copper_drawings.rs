@@ -48,6 +48,8 @@ fn drawing(id: u128, kind: &str, layer: &str) -> BoardGraphic {
         points: Vec::new(),
         text: "LOGO".into(),
         font_size: 0.5,
+        locked: false,
+        end_cap: Default::default(),
     }
 }
 
@@ -63,6 +65,7 @@ fn with_drawings(layer: &str) -> PcbBoard {
         layer: layer.into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     });
     board
 }
@@ -120,6 +123,7 @@ fn with_good_and_bad(bad: bool) -> PcbBoard {
             layer: "TopCopper".into(),
             font_size: 1.0,
             rotation: f64::NAN,
+            locked: false,
         });
     }
     board
@@ -129,6 +133,7 @@ fn skipped(item: DrawnCopperItem, field: &'static str) -> FabNote {
     FabNote::DrawnCopperSkipped {
         item,
         layer: CopperLayer::Top,
+        number: 1,
         fault: DrawnCopperFault::Geometry(pcb_geom::GeomError::Unrepresentable(field)),
     }
 }
@@ -281,6 +286,7 @@ fn a_copper_polygon_missing_or_with_bad_points_is_left_out_and_named() {
             kind: None,
         },
         layer: CopperLayer::Top,
+        number: 1,
         fault,
     };
     for kind in ["poly", "polygon"] {

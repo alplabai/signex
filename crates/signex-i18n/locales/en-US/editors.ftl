@@ -835,8 +835,6 @@ editors-fp-pad-driven-pattern = { $kind ->
         [circular] Circular
        *[mirror] Mirror
     } pattern, instance { $place }
-editors-fp-pad-driven-size = Size
-editors-fp-pad-driven-size-value = { $x } × { $y } mm · from sketch
 # Kind pill of a non-plated hole.
 editors-fp-pad-pill-npth = NPTH
 editors-fp-pad-section-properties = Properties
@@ -1186,10 +1184,19 @@ editors-role-pattern-number-mask-hint = skip, e.g. 4,5 or B2,C4
 editors-role-pattern-number-mask-unknown = No pad { $number } in this pattern
 editors-role-pattern-number-mask-unresolved = The pattern's pads are not known yet
 editors-role-pattern-number-mask-source = Pad { $number } is the source pad and is not skipped
+# Under the Numbering Mask (#3280): a bare number is the drawn pad number; a suppressed pad, which
+# has no drawn number under Close up, is written by its place.
+editors-role-pattern-number-mask-places = Numbers are the pad numbers as drawn; write a suppressed pad by its place: c8 on a line or a ring, r2c3 on a grid or a pattern of a pattern
+editors-role-pattern-number-mask-no-place = No pad at { $place } in this pattern
+editors-role-pattern-number-mask-source-place = { $place } is the source pad and is not skipped
+# A column alone (c8) on a grid or a pattern of a pattern, whose places name their row too.
+editors-role-pattern-number-mask-place-needs-row = { $place } names no row; on a grid or a pattern of a pattern write a place as r2c3
 # The suppressed instances of a pattern as chips (mockup row 221); a click restores one.
 editors-role-pattern-suppressed = Suppressed
 editors-role-pattern-suppressed-chip-cell = R{ $row } C{ $col } ✕
 editors-role-pattern-suppressed-chip-number = No. { $number } ✕
+# Under Close up (#3280): the place the Numbering Mask writes, c8 or r2c3.
+editors-role-pattern-suppressed-chip-place = { $place } ✕
 editors-role-pattern-pin-hint = Pad numbers map to symbol pins by number.
 # What the numbering does with suppressed instances, and the two previews of it (mockup row 221).
 editors-role-pattern-suppressed-pads = Suppressed pads
@@ -1202,6 +1209,8 @@ editors-role-pattern-suppressed-changes =
         [one] { $count } pad changes number; pins mapped to it follow.
        *[other] { $count } pads change number; pins mapped to them follow.
     }
+# A pattern of a pattern is always numbered with the gaps, so Close up is not offered there.
+editors-role-pattern-suppressed-close-not-applicable = A pattern of a pattern keeps the gaps of its suppressed pads; Close up does not apply.
 # pin-table-tab
 ## The Pin table document tab of a symbol (mockup row 122b), opened by the
 ## Pins tab's Edit pins in table….

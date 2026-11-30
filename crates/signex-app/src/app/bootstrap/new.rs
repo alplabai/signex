@@ -779,6 +779,7 @@ impl Signex {
                     annotations: Default::default(),
                     notebook_badges: Default::default(),
                     pcb_board: None,
+                    pcb_frame_text: None,
                     layer_stack: None,
                     polygons: None,
                     length_matching: None,
@@ -896,6 +897,7 @@ impl Signex {
                 cross_select: Default::default(),
                 board_sketch: None,
                 board_sketch_hint_said: false,
+                footprint_dxf_dialogs: std::collections::HashMap::new(),
                 board_3d: None,
                 pcb_footprint_draft: None,
                 pcb_component: Default::default(),
@@ -1066,6 +1068,7 @@ impl Signex {
             app.check_pinned_projects(),
             app.check_recent_projects(),
             app.load_project_thumbnails(),
+            app.refresh_project_thumbnails(),
             app.prune_project_thumbnails(),
         ]);
         // The panel context above was seeded with Signex tokens; point it at the

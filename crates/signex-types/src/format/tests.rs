@@ -581,7 +581,9 @@ fn snxpcb_round_trip_with_data() {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     });
 
     let snx = SnxPcb::new(board.clone());
@@ -643,7 +645,9 @@ fn zone_without_holes_writes_no_holes_key() {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     });
     let text = SnxPcb::new(board).write_string().expect("serialise");
     assert!(!text.contains("holes"), "{text}");

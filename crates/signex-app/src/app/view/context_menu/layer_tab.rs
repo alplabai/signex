@@ -21,6 +21,7 @@ use iced::{Background, Border, Length, Padding, Theme, Widget as _};
 use signex_i18n::{Arg, I18n, Localized, MessageId, ids, t};
 use signex_renderer::pcb::{BoardPaint, LayerKind, PcbLayerView, kind_layers};
 use signex_types::pcb::LayerDef;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics, RowPaint};
@@ -40,6 +41,9 @@ pub(super) struct TabMenuState<'a> {
     /// command's own rule, the one the Design menu row greys by.
     pub layer_stack_live: bool,
     pub colours: TabColours,
+    /// The board's copper order: a copper layer's name is its stack place
+    /// (#2569).
+    pub copper: CopperOrder,
 }
 
 /// Which colours the board gives its layers, for the reset rows.
@@ -283,6 +287,7 @@ pub(super) fn layer_tab_menu_rows(
         submenu,
         layer_stack_live,
         colours,
+        ..
     } = *state;
     let TabMenuLook { theme, tokens } = look;
     // Layer stack... opens the layer stack manager (#2401) through its
@@ -293,7 +298,7 @@ pub(super) fn layer_tab_menu_rows(
         menu_msg(LayerTabMenuMsg::LayerStackPicked),
         layer_stack_live,
     );
-    let name = layer_name(i18n, layer).into_string();
+    let name = layer_name(i18n, &state.copper, layer).into_string();
     let with_layer = |id| i18n.message_plain(id, &[("layer", Arg::from(name.clone()))]);
     let mut rows = vec![
         dd_msg(
@@ -381,6 +386,7 @@ pub(super) fn layer_kind_entries(
         let group = PcbViewMsg::LayerKindVisibilitySet { kind, visible };
         dd_msg(None, &label, "", pick(group))
     };
+    let copper = CopperOrder::of_layers(layers);
     let mut rows = vec![
         DropdownEntry::Header(i18n.upper_for_display(&header)),
         kind_row(LayerKind::All),
@@ -393,7 +399,7 @@ pub(super) fn layer_kind_entries(
             .filter(|&layer| view.is_hidden(layer) == visible);
         for layer in changed {
             let one = PcbViewMsg::LayerVisibilitySet { layer, visible };
-            let name = layer_name(i18n, layer).into_string();
+            let name = layer_name(i18n, &copper, layer).into_string();
             rows.push(dd_msg(None, &name, "", pick(one)));
         }
     }
@@ -439,6 +445,7 @@ impl Signex {
             submenu: menu.submenu,
             layer_stack_live,
             colours,
+            copper: CopperOrder::of_layers(layers),
         };
         let i18n = &self.ui_state.i18n;
         let panel_ctx = &self.document_view.panel_ctx;

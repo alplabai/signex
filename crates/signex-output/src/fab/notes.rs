@@ -2,6 +2,7 @@
 //! over files that silently miss copper.
 
 use pcb_geom::DrawnCopperFault;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_sketch::PocketFault;
@@ -29,6 +30,9 @@ pub enum FabNote {
     DrawnCopperSkipped {
         item: DrawnCopperItem,
         layer: CopperLayer,
+        /// The layer's stack number, 1 for the top copper: the name the
+        /// note gives it (#2569).
+        number: u32,
         fault: DrawnCopperFault,
     },
     /// A board sketch pocket (#2595) left off its depth-routing image,
@@ -109,14 +113,20 @@ impl Tally {
         }
     }
 
-    /// Note that `item` on `layer` was left out of the copper for `fault`.
+    /// Note that `item` on `layer` of `copper` was left out of the copper
+    /// for `fault`.
     pub(crate) fn skip_drawn_copper(
         &mut self,
         item: DrawnCopperItem,
-        layer: CopperLayer,
+        (layer, copper): (CopperLayer, &CopperOrder),
         fault: DrawnCopperFault,
     ) {
-        self.note_drawn_copper(FabNote::DrawnCopperSkipped { item, layer, fault });
+        self.note_drawn_copper(FabNote::DrawnCopperSkipped {
+            item,
+            layer,
+            number: copper.number(layer),
+            fault,
+        });
     }
 
     /// Take the per-item notes (drawn copper, pockets) of another output's

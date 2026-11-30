@@ -9,9 +9,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use rstar::{AABB, RTree, RTreeObject};
 use signex_types::pcb::{PcbBoard, Point, Room, Segment, Via, Zone};
+use signex_types::pcb_end_cap::EndCap;
 use uuid::Uuid;
 
 use crate::body::footprint_body;
+use crate::end_cap::square_ended;
 use crate::free::{arc_is_copper, arc_shapes, dimension_shapes, free_pad_shape, text_shape};
 use crate::pick_filter::PickKind;
 use crate::rect::RectNm;
@@ -724,13 +726,25 @@ pub fn item_by_uuid(board: &PcbBoard, id: Uuid) -> Option<ItemRef> {
         })
 }
 
-/// A track's copper; a negative width counts as its magnitude.
+/// A track's copper; a negative width counts as its magnitude. A round
+/// track is a capsule, a Square or Flat one its rectangle (#2575).
 pub fn track_shape(segment: &Segment) -> Result<Shape, GeomError> {
-    Ok(Shape::Capsule {
-        a: PointNm::from_mm(segment.start, "track.start")?,
-        b: PointNm::from_mm(segment.end, "track.end")?,
-        radius: (mm_to_nm(segment.width, "track.width")? / 2).abs(),
+    let (a, b, radius) = track_line(segment)?;
+    Ok(match segment.attributes.end_cap {
+        EndCap::Round => Shape::Capsule { a, b, radius },
+        EndCap::Square => square_ended(a, b, radius, radius),
+        EndCap::Flat => square_ended(a, b, radius, 0),
     })
+}
+
+/// A track's centre line and half width in nm, whatever its cap; a negative
+/// width counts as its magnitude.
+pub fn track_line(segment: &Segment) -> Result<(PointNm, PointNm, i64), GeomError> {
+    Ok((
+        PointNm::from_mm(segment.start, "track.start")?,
+        PointNm::from_mm(segment.end, "track.end")?,
+        (mm_to_nm(segment.width, "track.width")? / 2).abs(),
+    ))
 }
 
 /// A via's copper; a negative diameter counts as its magnitude.

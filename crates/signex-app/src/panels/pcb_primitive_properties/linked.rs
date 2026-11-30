@@ -8,8 +8,9 @@
 use iced::widget::{Space, container, mouse_area, row};
 use iced::{Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{Localized, MessageId, ids};
+use signex_types::pcb_end_cap::EndCap;
 use signex_widgets::property_illustration::{
-    Cap, FieldId, Illustration, IllustrationMsg, property_illustration,
+    FieldId, Illustration, IllustrationMsg, property_illustration,
 };
 use signex_widgets::{FitRow, Label, button, text};
 
@@ -207,54 +208,65 @@ fn segment_row<'a>(cells: Vec<(Segment, bool)>) -> Element<'a, PanelMsg> {
         .boxed()
 }
 
-/// One end cap of the Ends row (#2523): the board stores no cap for a
-/// track, an arc or a drawing, so Round is chosen and Square and Flat are
-/// greyed until square and flat ends are decided for copper and stored.
+/// One end cap of the Ends row (#2575): copper and drawings alike take
+/// Round, Square and Flat, each stored on the item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EndChoice {
-    pub cap: Cap,
+    pub cap: EndCap,
     pub is_on: bool,
     pub is_enabled: bool,
 }
 
-/// The Ends row's choices, Round first.
-pub fn end_choices() -> [EndChoice; 3] {
-    [Cap::Round, Cap::Square, Cap::Flat].map(|cap| EndChoice {
+/// The Ends row's choices, Round first: `shown` is on (none for a
+/// selection whose caps differ) and every cap is live. While placing, the
+/// next item ends Round: Round is on and the others are greyed, set on the
+/// item once placed.
+pub fn end_choices(shown: Option<EndCap>, placing: bool) -> [EndChoice; 3] {
+    EndCap::ALL.map(|cap| EndChoice {
         cap,
-        is_on: cap == Cap::Round,
-        is_enabled: cap == Cap::Round,
+        is_on: if placing {
+            cap.is_round()
+        } else {
+            shown == Some(cap)
+        },
+        is_enabled: !placing || cap.is_round(),
     })
 }
 
-/// Why Square and Flat are greyed: on copper they wait for the copper
-/// decision, on a drawing for a stored cap.
-pub fn ends_tip(is_copper: bool) -> MessageId {
-    if is_copper {
-        ids::PCB_PRIM_ENDS_COPPER_TIP
-    } else {
-        ids::PCB_PRIM_ENDS_UNSTORED_TIP
-    }
-}
-
-/// The Ends row's segments, Square and Flat faded as disabled (mockup rows
-/// 95 and 98), with the reason they are greyed.
-pub(super) fn ends<'a>(look: Look<'a>, is_copper: bool) -> Element<'a, PanelMsg> {
-    let cells = end_choices()
+/// The Ends row's segments (mockup rows 95, 98 and 102): a press sets the
+/// selection's cap as one step. While placing, Square and Flat are faded
+/// as disabled, with the reason.
+pub(super) fn ends<'a>(
+    look: Look<'a>,
+    common: &'a PrimitiveCommon,
+    shown: Option<EndCap>,
+) -> Element<'a, PanelMsg> {
+    let placing = common.target.is_placement();
+    let cells = end_choices(shown, placing)
         .into_iter()
         .map(|choice| {
+            let msg = (!placing && common.is_editable()).then(|| PcbPrimitiveMsg::EndCapPicked {
+                target: common.target.clone(),
+                cap: choice.cap,
+            });
             let cell = Segment {
                 label: look.t(match choice.cap {
-                    Cap::Round => ids::PCB_PRIM_ENDS_ROUND,
-                    Cap::Square => ids::PCB_PRIM_ENDS_SQUARE,
-                    Cap::Flat => ids::PCB_PRIM_ENDS_FLAT,
+                    EndCap::Round => ids::PCB_PRIM_ENDS_ROUND,
+                    EndCap::Square => ids::PCB_PRIM_ENDS_SQUARE,
+                    EndCap::Flat => ids::PCB_PRIM_ENDS_FLAT,
                 }),
                 is_on: choice.is_on,
-                msg: None,
+                msg,
             };
             (cell, !choice.is_enabled)
         })
         .collect();
-    with_tip(look, segment_row(cells), ends_tip(is_copper))
+    let segmented = segment_row(cells);
+    if placing {
+        with_tip(look, segmented, ids::PCB_PRIM_ENDS_PLACING_TIP)
+    } else {
+        segmented
+    }
 }
 
 /// A field with a small prefix inside its frame ("X", "Start"), as the

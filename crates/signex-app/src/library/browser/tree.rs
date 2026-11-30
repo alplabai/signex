@@ -153,8 +153,9 @@ fn import_button<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, LibraryMe
         .boxed()
 }
 
-/// A library row's menu: View import report.
-fn library_menu<'a>(
+/// A library row's menu: View import report. The sidebar rail's library
+/// icons open the same menu (`rails.rs`).
+pub(super) fn library_menu<'a>(
     root: &std::path::Path,
     tokens: &ThemeTokens,
     i18n: &I18n,

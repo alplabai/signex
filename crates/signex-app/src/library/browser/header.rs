@@ -12,6 +12,10 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// Width of the search field (the mock's `flex: 0 1 420px`).
 pub(super) const SEARCH_W: f32 = 420.0;
+/// Width of the search field once the sidebar has folded to icons (#2701):
+/// the mock's field shrinks, so the header line still fits the smallest
+/// supported tab.
+pub(super) const SEARCH_NARROW_W: f32 = 240.0;
 /// Width of the lifecycle filter select.
 pub(super) const FILTER_W: f32 = 170.0;
 
@@ -31,7 +35,7 @@ pub(super) fn tinted_icon<'a>(
         .boxed()
 }
 
-/// The header line of the tab.
+/// The header line of the tab, its search field `search_w` wide.
 pub(super) fn view_header<'a>(
     library_path: &'a std::path::Path,
     lib: &'a OpenLibrary,
@@ -39,6 +43,7 @@ pub(super) fn view_header<'a>(
     tokens: &'a ThemeTokens,
     i18n: &'a I18n,
     read_only: bool,
+    search_w: f32,
 ) -> Element<'a, LibraryMessage> {
     let r = crate::styles::tokens::resolve(tokens);
     let metrics = crate::styles::ChromeMetrics::DEFAULT;
@@ -97,7 +102,7 @@ pub(super) fn view_header<'a>(
         ..iced::Padding::ZERO
     });
     let search_field = container(search_line)
-        .width(Length::Fixed(SEARCH_W))
+        .width(Length::Fixed(search_w))
         .height(Length::Fixed(metrics.field))
         .center_y(Length::Fixed(metrics.field))
         .style(crate::styles::field(tokens, false));

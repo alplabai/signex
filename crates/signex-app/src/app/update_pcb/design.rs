@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_engine::pcb::eco::{
-    EcoChangeList, EcoInput, EcoPart, Staging, design_eco_parts_named, diff_board,
+    BlanketPourWant, EcoChangeList, EcoInput, EcoPart, Staging, blanket_pour_wants,
+    design_eco_parts_named, diff_board,
 };
 use signex_types::net::Netlist;
 use signex_types::pcb::PcbBoard;
@@ -42,6 +43,8 @@ pub(crate) struct DesignSnapshot {
     /// The classes the Net Blanket and Net Parameters directives give, with
     /// their nets and rules, for the board's net-class table.
     pub schematic_classes: Vec<signex_engine::SchematicClass>,
+    /// The board pours the Net Blankets ask for (#2664).
+    pub pours: Vec<BlanketPourWant>,
 }
 
 impl DesignSnapshot {
@@ -52,6 +55,7 @@ impl DesignSnapshot {
             parts: &self.parts,
             netlist: &self.netlist,
             unreadable: &self.unreadable,
+            pours: &self.pours,
             staging: Staging::DEFAULT,
         }
     }
@@ -98,6 +102,7 @@ pub(crate) fn compute(request: DesignRequest) -> Result<Arc<Computed>, String> {
         sheets.iter().map(|(path, sheet)| (path, *sheet)),
         &netlist,
     );
+    let pours = blanket_pour_wants(&sheets);
     let snapshot = DesignSnapshot {
         board: request.board,
         revision: request.revision,
@@ -109,6 +114,7 @@ pub(crate) fn compute(request: DesignRequest) -> Result<Arc<Computed>, String> {
         schematic_rules,
         rule_problems,
         schematic_classes,
+        pours,
     };
     let mut list = diff_board(&snapshot.input());
     if let Some(previous) = &request.previous {

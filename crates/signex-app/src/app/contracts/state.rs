@@ -807,6 +807,9 @@ pub enum StatusBarRequest {
     /// Click on the "Importing …" segment cancels the running board
     /// import (#1123).
     CancelBoardImport,
+    /// Click on the "STEP export N%" segment cancels the running board
+    /// STEP export (#2498).
+    CancelStepExport,
     /// A click on a board counter (Routed, Unrouted, DRC, Selected) or the
     /// Dropdown switcher's layer pill, or a right-click on the layer pill or
     /// the Grid read-out, opens its popover

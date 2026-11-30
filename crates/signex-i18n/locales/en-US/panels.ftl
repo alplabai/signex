@@ -341,9 +341,9 @@ start-pin-check-failed = Could not check the pinned projects on disk: { $reason 
 # so keep it short.
 start-thumbnail-none = No preview yet
 # Tooltips of the project tile.
-start-thumbnail-board-hint = Board preview (cached on save)
+start-thumbnail-board-hint = Board preview (redrawn on save and at start-up)
 start-thumbnail-sheet-hint = Root sheet preview (no board yet)
-start-thumbnail-none-hint = Preview is written the next time the project is saved
+start-thumbnail-none-hint = Preview is drawn from the board or root sheet at start-up and on save
 start-thumbnail-missing-hint = Project file not found
 # Messages panel warning when a project preview could not be saved. $project
 # is the project file's path, $reason the error text.
@@ -351,6 +351,10 @@ start-thumbnail-write-failed = Could not save the preview of { $project }: { $re
 # Messages panel warning when the cached project previews could not be read
 # at start-up. $reason is the error text.
 start-thumbnail-read-failed = Could not read the cached project previews: { $reason }
+# Messages panel warning when the start-up refresh could not redraw a
+# project's preview from its board or root sheet. $project is the project
+# file's path, $reason the error text.
+start-thumbnail-refresh-failed = Could not redraw the preview of { $project }: { $reason }
 # Link at the right of RECENT PROJECTS that opens the Projects page.
 # $count is how many projects that page lists, a whole number.
 start-show-all = Show all { $count } ›
@@ -1369,6 +1373,13 @@ panels-blanket-include-edge = Include nets that only cross the edge
 panels-blanket-hover-hint = Hover a net row to highlight it on the sheet. Power nets (GND) are never caught.
 # Note under the illustration.
 panels-blanket-caught-note = accent = caught by the blanket
+# The Board pour section (#2664): the net, layers and priority of the pour
+# Update PCB keeps on the board for this blanket.
+panels-blanket-board-pour = Board pour
+panels-blanket-board-pour-net = Net
+panels-blanket-board-pour-none = None (no board pour)
+panels-blanket-board-pour-priority = Priority
+panels-blanket-board-pour-note = Update PCB keeps one pour of this net over the board outline on each ticked layer, follows later changes here, and removes the pour when the net is set to None.
 # Messages line: the Net Parameters tool was clicked away from a wire.
 panels-np-off-wire = Net Parameters sit on a wire: click on a wire. Nothing was placed.
 

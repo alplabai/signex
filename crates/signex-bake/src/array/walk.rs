@@ -29,6 +29,9 @@ pub(super) struct Instance {
     pub number: String,
     /// Dropped by the depopulation mask or the suppressed list.
     pub is_skipped: bool,
+    /// Dropped by the depopulation mask, whether or not the suppressed list
+    /// holds it too: such an instance stays dropped when the list changes.
+    pub is_masked: bool,
 }
 
 /// How a walk ended.
@@ -109,15 +112,17 @@ impl Walk<'_> {
         }
         for i in 0..count {
             ctx.array_index = Some((i, 0));
-            let is_skipped = is_suppressed(depopulation, i, 0)
-                || !mask_keeps(mask_ast.as_ref(), &ctx, warnings, |error| {
-                    BakeWarning::DepopulationFailed {
-                        label: ArrayLabel::Linear,
-                        source,
-                        slot: MaskSlot::Index(i),
-                        error,
-                    }
-                });
+            // The mask is read for a listed instance too, so it stays
+            // dropped when the list leaves it out.
+            let is_masked = !mask_keeps(mask_ast.as_ref(), &ctx, warnings, |error| {
+                BakeWarning::DepopulationFailed {
+                    label: ArrayLabel::Linear,
+                    source,
+                    slot: MaskSlot::Index(i),
+                    error,
+                }
+            });
+            let is_skipped = is_suppressed(depopulation, i, 0) || is_masked;
             let offset_mm = if is_skipped {
                 let dx = crate::params::eval_length_mm(&dx_ast, &ctx).ok();
                 let dy = crate::params::eval_length_mm(&dy_ast, &ctx).ok();
@@ -141,6 +146,7 @@ impl Walk<'_> {
                 offset_mm,
                 number,
                 is_skipped,
+                is_masked,
             };
             visit(instance, &ctx, warnings)?;
         }
@@ -203,16 +209,15 @@ impl Walk<'_> {
         for j in 0..ny {
             for i in 0..nx {
                 ctx.array_index = Some((i, j));
-                let listed = is_suppressed(depopulation, i, j);
-                let is_skipped = listed
-                    || !mask_keeps(mask_ast.as_ref(), &ctx, warnings, |error| {
-                        BakeWarning::DepopulationFailed {
-                            label: ArrayLabel::Grid,
-                            source,
-                            slot: MaskSlot::Cell(i, j),
-                            error,
-                        }
-                    });
+                let is_masked = !mask_keeps(mask_ast.as_ref(), &ctx, warnings, |error| {
+                    BakeWarning::DepopulationFailed {
+                        label: ArrayLabel::Grid,
+                        source,
+                        slot: MaskSlot::Cell(i, j),
+                        error,
+                    }
+                });
+                let is_skipped = is_suppressed(depopulation, i, j) || is_masked;
                 let offset_mm = if is_skipped {
                     let dx = crate::params::eval_length_mm(&dx_ast, &ctx).ok();
                     let dy = crate::params::eval_length_mm(&dy_ast, &ctx).ok();
@@ -247,6 +252,7 @@ impl Walk<'_> {
                     offset_mm,
                     number,
                     is_skipped,
+                    is_masked,
                 };
                 visit(instance, &ctx, warnings)?;
             }
@@ -306,19 +312,18 @@ impl Walk<'_> {
         let (dx_src, dy_src) = (sx - cx, sy - cy);
         for i in 0..count {
             // `j` is always 0 for a polar array.
-            let listed = is_suppressed(depopulation, i, 0);
-            let is_skipped = listed
-                || mask_ast.as_ref().is_some_and(|ast| {
-                    ctx.array_index = Some((i, 0));
-                    !mask_keeps(Some(ast), &ctx, warnings, |error| {
-                        BakeWarning::DepopulationFailed {
-                            label: ArrayLabel::Polar,
-                            source,
-                            slot: MaskSlot::Index(i),
-                            error,
-                        }
-                    })
-                });
+            let is_masked = mask_ast.as_ref().is_some_and(|ast| {
+                ctx.array_index = Some((i, 0));
+                !mask_keeps(Some(ast), &ctx, warnings, |error| {
+                    BakeWarning::DepopulationFailed {
+                        label: ArrayLabel::Polar,
+                        source,
+                        slot: MaskSlot::Index(i),
+                        error,
+                    }
+                })
+            });
+            let is_skipped = is_suppressed(depopulation, i, 0) || is_masked;
             let theta = (i as f64) * sweep_rad / denom;
             let (sin_t, cos_t) = theta.sin_cos();
             let rx = cx + dx_src * cos_t - dy_src * sin_t;
@@ -338,6 +343,7 @@ impl Walk<'_> {
                 offset_mm: Some([rx - sx, ry - sy]),
                 number,
                 is_skipped,
+                is_masked,
             };
             visit(instance, &ctx, warnings)?;
         }

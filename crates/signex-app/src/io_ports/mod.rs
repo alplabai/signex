@@ -4,15 +4,20 @@
 //! The GUI uses the native adapters in [`native`], the only module allowed to
 //! name `rfd` or `webbrowser` or start a launcher process
 //! (`scripts/check_io_ports.sh`). A headless run takes picker answers from
-//! plain arguments and refuses every launch, reporting why.
+//! plain arguments and refuses every launch, reporting why. Delete moves files
+//! to the OS bin through a third port, [`RecycleBin`] (#2652).
 
 mod clock;
 mod native;
 mod picker;
+mod recycle_bin;
 
 pub use clock::Clock;
 pub(crate) use picker::replace_refusal;
 pub use picker::{FileDialog, HeadlessAnswers, Picker};
+#[cfg(any(test, feature = "test-prefs-redirect"))]
+pub use recycle_bin::FakeBin;
+pub use recycle_bin::{BinRefusal, RecycleBin, bin_name, bin_name_for};
 
 use std::path::Path;
 
@@ -32,17 +37,21 @@ pub struct IoPorts {
     pub git: GitCommits,
     /// The wall clock the runtime reads (`Clock::System` but in a test).
     pub clock: Clock,
+    /// Where Delete moves files: the OS bin, a fake one in a test build.
+    pub bin: RecycleBin,
 }
 
 impl IoPorts {
     /// A headless run: dialogs answered from `answers` (replaced per command,
-    /// see [`HeadlessAnswers::replace_all`]), launches refused, no git.
+    /// see [`HeadlessAnswers::replace_all`]), launches refused, no git. A
+    /// delete still goes to the bin, never permanently.
     pub fn headless(answers: HeadlessAnswers) -> Self {
         Self {
             picker: Picker::Headless(answers),
             opener: Opener::Refuse,
             git: GitCommits::Skip,
             clock: Clock::System,
+            bin: RecycleBin::default(),
         }
     }
 }

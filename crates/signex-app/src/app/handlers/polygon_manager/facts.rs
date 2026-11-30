@@ -7,7 +7,8 @@ use pcb_geom::ZoneFills;
 use signex_i18n::{I18n, ids, t};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, Zone};
-use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::pcb_copper_order::CopperOrder;
+use signex_types::pcb_layer::PcbLayer;
 
 use crate::panels::pcb_primitive_properties::unfilled_reason;
 use crate::panels::polygons::{PourRow, PourState};
@@ -17,7 +18,7 @@ use crate::pcb_canvas::layer_style;
 /// pour order on each layer, its shelved pours last. `fills` are the
 /// board's fills when they are of its current revision.
 pub(super) fn pour_rows(board: &PcbBoard, fills: Option<&ZoneFills>, i18n: &I18n) -> Vec<PourRow> {
-    let copper = signex_types::pcb_stack::board_copper_layers(&board.layers);
+    let copper = board.copper_order();
     let places = fill_places(board);
     let mut rows: Vec<PourRow> = board
         .zones
@@ -56,7 +57,7 @@ fn fill_places(board: &PcbBoard) -> BTreeMap<usize, usize> {
 /// is read.
 fn pour_row(
     board: &PcbBoard,
-    copper: &[CopperLayer],
+    copper: &CopperOrder,
     zone: &Zone,
     number: usize,
     i18n: &I18n,
@@ -64,14 +65,14 @@ fn pour_row(
     let layer = parse_pcb_layer(&zone.layer);
     let layer_name = layer.map_or_else(
         || zone.layer.clone(),
-        |layer| layer_style::layer_name(i18n, layer).into_string(),
+        |layer| layer_style::layer_name(i18n, copper, layer).into_string(),
     );
     // A pour off the copper layers groups after them.
     let layer_place = match layer {
-        Some(PcbLayer::Copper(c)) => copper.iter().position(|l| *l == c),
+        Some(PcbLayer::Copper(c)) => copper.layers().iter().position(|l| *l == c),
         _ => None,
     }
-    .map_or(copper.len() + 1, |at| at + 1);
+    .map_or(copper.count() + 1, |at| at + 1);
     let net = zone.net_name.clone();
     let named_net = if net.is_empty() {
         t!(i18n, ids::PCB_PRIM_NO_NET).into_string()

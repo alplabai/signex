@@ -3,13 +3,13 @@
 //! dock. The track panel has no Position row, track and arc lengths read
 //! to three decimals (the track's mask Expansion too) and arc angles to
 //! one, Square and Flat ends are faded
-//! as disabled, No Class sits where the class link would, and Show More
+//! as disabled while placing, No Class sits where the class link would, and Show More
 //! carries the net's counts on its line.
 
 use iced::{Size, Theme, Widget as _};
 use pcb_geom::ItemRef;
 use signex_i18n::{UserText, ids};
-use signex_widgets::property_illustration::Cap;
+use signex_types::pcb_end_cap::EndCap;
 use signex_widgets::text;
 use uuid::Uuid;
 
@@ -102,6 +102,7 @@ fn track() -> TrackFacts {
         layer: None,
         layers: Vec::new(),
         width: Some(0.2),
+        end_cap: Some(EndCap::Round),
         start: (Some(1.0), Some(2.0)),
         end: (Some(13.704), Some(2.0)),
         length_mm: Some(12.704),
@@ -198,6 +199,7 @@ fn arc() -> ArcFacts {
         start_angle: Some(0.0),
         end_angle: Some(90.0),
         width: Some(0.5),
+        end_cap: Some(EndCap::Round),
         length_mm: Some(std::f64::consts::PI),
         mode: None,
     }
@@ -223,15 +225,16 @@ fn a_value_that_rounds_to_zero_reads_without_a_minus_sign() {
     assert_eq!(fixed_degrees(-0.01), "0.0");
 }
 
+/// While placing (#2575; before it, always) Square and Flat are faded.
 #[test]
 fn square_and_flat_ends_are_faded_as_disabled_controls() {
     use iced::widget::button::Status;
-    let disabled: Vec<Cap> = end_choices()
+    let disabled: Vec<EndCap> = end_choices(None, true)
         .into_iter()
         .filter(|c| !c.is_enabled)
         .map(|c| c.cap)
         .collect();
-    assert_eq!(disabled, [Cap::Square, Cap::Flat]);
+    assert_eq!(disabled, [EndCap::Square, EndCap::Flat]);
     for theme in [Theme::Dark, Theme::Light] {
         let faded = segment_style(&theme, false, false, true, Status::Active);
         let inert = segment_style(&theme, false, false, false, Status::Active);

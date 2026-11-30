@@ -24,6 +24,20 @@ pub struct InstancePreview {
     pub number: String,
     /// Dropped by the depopulation mask or the suppressed list.
     pub is_skipped: bool,
+    /// Dropped by the depopulation mask, whether or not the suppressed list
+    /// holds it too: it stays dropped whatever the list says (#3280).
+    pub is_masked: bool,
+    /// The number the instance's own override gives it, which the bake
+    /// draws in place of `number` (`overrides::bake_instances`). Only a
+    /// plain pattern's instances carry one here.
+    pub override_number: Option<String>,
+}
+
+impl InstancePreview {
+    /// The number the pad is drawn with: its override's, else `number`.
+    pub fn drawn_number(&self) -> &str {
+        self.override_number.as_deref().unwrap_or(&self.number)
+    }
 }
 
 /// What a preview can show of an array.
@@ -67,6 +81,13 @@ pub fn preview_array(
         .collect();
     let mut instances = Vec::new();
     let mut is_complete = true;
+    // A pattern of a pattern keys its overrides by outer slot and inner
+    // instance, not by the slots previewed here.
+    let is_plain = sketch.pattern_input(array.id).is_none();
+    let override_number = |i: usize, j: usize| {
+        let (i, j) = (u32::try_from(i).ok()?, u32::try_from(j).ok()?);
+        sketch.override_for(array.id, i, j)?.number.clone()
+    };
     let mut collect =
         |instance: Instance, _: &EvalContext, _: &mut Vec<crate::warning::BakeWarning>| {
             match instance.offset_mm {
@@ -74,8 +95,12 @@ pub fn preview_array(
                     i: instance.i,
                     j: instance.j,
                     offset_mm,
+                    override_number: is_plain
+                        .then(|| override_number(instance.i, instance.j))
+                        .flatten(),
                     number: instance.number,
                     is_skipped: instance.is_skipped,
+                    is_masked: instance.is_masked,
                 }),
                 None => is_complete = false,
             }

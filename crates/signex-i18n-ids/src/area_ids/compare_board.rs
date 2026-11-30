@@ -51,6 +51,19 @@ define_ids! {
     COMPARE_BOARD_ACTION_TAKE_VALUE = "compare-board-action-take-value";
     COMPARE_BOARD_ACTION_SET_DESIGNATOR = "compare-board-action-set-designator";
     COMPARE_BOARD_ACTION_TAKE_DESIGNATOR = "compare-board-action-take-designator";
+    COMPARE_BOARD_ACTION_ADD_TO_SCHEMATIC = "compare-board-action-add-to-schematic";
+    COMPARE_BOARD_ACTION_REMOVE_FROM_SCHEMATIC = "compare-board-action-remove-from-schematic";
+    COMPARE_BOARD_TAKE_BOARD_NOT_ANNOTATED = "compare-board-take-board-not-annotated";
+    COMPARE_BOARD_TAKE_DUPLICATE_DESIGNATOR = "compare-board-take-duplicate-designator";
+    COMPARE_BOARD_TAKE_NO_ROOT_SHEET = "compare-board-take-no-root-sheet";
+    COMPARE_BOARD_TAKE_SHARED_SHEET = "compare-board-take-shared-sheet";
+    COMPARE_BOARD_TAKE_PART_NOT_READ = "compare-board-take-part-not-read";
+    COMPARE_BOARD_TAKE_LOCKED = "compare-board-take-locked";
+    COMPARE_BOARD_TAKE_PIN_NOT_FOUND = "compare-board-take-pin-not-found";
+    COMPARE_BOARD_TAKE_SEVERAL_PINS = "compare-board-take-several-pins";
+    COMPARE_BOARD_TAKE_PIN_HIDDEN = "compare-board-take-pin-hidden";
+    COMPARE_BOARD_TAKE_PIN_WIRED = "compare-board-take-pin-wired";
+    COMPARE_BOARD_TAKE_NET_NOT_ON_SHEET = "compare-board-take-net-not-on-sheet";
     COMPARE_BOARD_ACTION_SKIP = "compare-board-action-skip";
     COMPARE_BOARD_ACTION_WAITS = "compare-board-action-waits";
     COMPARE_BOARD_UNAVAILABLE_NO_BOARD_CHANGE = "compare-board-unavailable-no-board-change";
@@ -73,6 +86,7 @@ define_ids! {
     COMPARE_BOARD_CONFIRM_TITLE = "compare-board-confirm-title";
     COMPARE_BOARD_CONFIRM_REMOVES = "compare-board-confirm-removes";
     COMPARE_BOARD_CONFIRM_REMOVES_NET = "compare-board-confirm-removes-net";
+    COMPARE_BOARD_CONFIRM_REMOVES_FROM_SCHEMATIC = "compare-board-confirm-removes-from-schematic";
     COMPARE_BOARD_CONFIRM_CANCEL = "compare-board-confirm-cancel";
     COMPARE_BOARD_CONFIRM_APPLY = "compare-board-confirm-apply";
     COMPARE_BOARD_NOT_IN_PROJECT = "compare-board-not-in-project";

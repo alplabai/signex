@@ -119,3 +119,133 @@ fn the_cli_refuses_an_unknown_schema() {
     );
     assert_eq!(task.units(), 0);
 }
+
+/// #2498: the board body is the first half of the bar, the file's faces
+/// the second.
+#[test]
+fn the_export_percent_runs_through_the_body_then_the_file() {
+    use super::step::overall_percent;
+    use signex_renderer::board3d::BuildStage::{Body, StepFaces};
+    assert_eq!(overall_percent(Body, 0, 10), 0);
+    assert_eq!(overall_percent(Body, 5, 10), 25);
+    assert_eq!(overall_percent(Body, 10, 10), 50);
+    assert_eq!(overall_percent(StepFaces, 0, 40), 50);
+    assert_eq!(overall_percent(StepFaces, 40, 40), 100);
+    assert_eq!(overall_percent(StepFaces, 0, 0), 100, "nothing to write");
+    assert_eq!(overall_percent(Body, 12, 10), 50, "never past its half");
+}
+
+/// #2498: a started export is tracked for the status bar until its model
+/// comes back, and the bar's progress follows it.
+#[test]
+fn a_running_export_is_tracked_until_its_model_comes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("board.step");
+    let task = output(
+        &mut app,
+        BoardOutputMsg::StepPathChosen {
+            board,
+            path: file.clone(),
+        },
+    );
+    let run = app
+        .ui_state
+        .board_output
+        .step_export
+        .clone()
+        .expect("running");
+    assert_eq!((run.path.as_path(), run.percent), (file.as_path(), 0));
+    let _ = output(&mut app, BoardOutputMsg::StepProgressed(40));
+    assert_eq!(
+        app.ui_state
+            .board_output
+            .step_export
+            .as_ref()
+            .map(|r| r.percent),
+        Some(40)
+    );
+    settle(&mut app, task);
+    assert!(app.ui_state.board_output.step_export.is_none(), "it ended");
+    assert!(file.exists());
+}
+
+/// #2498: a second export waits for the first; the CLI is refused.
+#[test]
+fn a_second_export_is_refused_while_one_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let first = output(
+        &mut app,
+        BoardOutputMsg::StepPathChosen {
+            board: board.clone(),
+            path: dir.path().join("a.step"),
+        },
+    );
+    let second = output(
+        &mut app,
+        BoardOutputMsg::StepPathChosen {
+            board: board.clone(),
+            path: dir.path().join("b.step"),
+        },
+    );
+    assert_eq!(second.units(), 0, "nothing started");
+    let document = format!("document={}", board.display());
+    let path = format!("path={}", dir.path().join("c.step").display());
+    let (outcome, task) = headless(&mut app, &[document.as_str(), path.as_str()]);
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(task.units(), 0);
+    settle(&mut app, first);
+    assert!(dir.path().join("a.step").exists());
+    assert!(!dir.path().join("b.step").exists());
+}
+
+/// #2498: the status bar's cancel stops the export; nothing is written and
+/// no error is shown.
+#[test]
+fn a_cancelled_export_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("board.step");
+    let task = output(
+        &mut app,
+        BoardOutputMsg::StepPathChosen {
+            board,
+            path: file.clone(),
+        },
+    );
+    let _ = app.update(Message::Ui(crate::app::UiMsg::StatusBar(
+        crate::app::StatusBarRequest::CancelStepExport,
+    )));
+    let run = app
+        .ui_state
+        .board_output
+        .step_export
+        .clone()
+        .expect("running");
+    assert!(run.is_cancelled());
+    settle(&mut app, task);
+    assert!(app.ui_state.board_output.step_export.is_none());
+    assert!(!file.exists(), "nothing written");
+    assert!(app.document_view.error_notice.is_none(), "no error");
+}
+
+/// #2498: `vias=false` leaves the vias out and says so in the answer.
+#[test]
+fn the_cli_can_leave_the_vias_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("no-vias.step");
+    let document = format!("document={}", board.display());
+    let path = format!("path={}", file.display());
+    let (outcome, task) = headless(&mut app, &[&document, &path, "vias=false"]);
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(answer["vias"], false);
+    settle(&mut app, task);
+    assert!(read_step(&file).contains("=MANIFOLD_SOLID_BREP('Board'"));
+}

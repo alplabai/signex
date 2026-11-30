@@ -66,8 +66,12 @@ pub fn circle_near(
 }
 
 /// `dimension` put back on the circle it measures on `board`; `None` when
-/// it is not radial, its circle is not on `board`, or it already sits on it.
+/// it is not radial, its circle is not on `board`, it already sits on it,
+/// or it is locked (#2582: a locked dimension does not move).
 pub fn refit_on(dimension: &LinearDimension, board: &PcbBoard) -> Option<LinearDimension> {
+    if dimension.locked {
+        return None;
+    }
     let circle = circle_by_id(board, dimension.measures?)?;
     dimension.refit_to(&circle)
 }

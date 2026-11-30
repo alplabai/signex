@@ -757,6 +757,12 @@ impl Signex {
                 }
                 Task::none()
             }
+            LibraryMessage::BrowserPreviewToggled { library_path } => {
+                if let Some(browser) = self.library.library_browsers.get_mut(&library_path) {
+                    browser.preview_open = !browser.preview_open;
+                }
+                Task::none()
+            }
         }
     }
 }

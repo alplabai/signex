@@ -166,5 +166,6 @@ impl Signex {
                 .keep_only(board, target);
         }
         self.document_view.panel_ctx.pcb_board = summary.map(Box::new);
+        self.sync_pcb_frame_text();
     }
 }

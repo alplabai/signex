@@ -72,7 +72,7 @@ fn kind_glyph(kind: AnnotationKind) -> &'static [u8] {
 }
 
 /// A soft line under a block: a border with only its bottom edge drawn.
-fn bottom_line(color: Color) -> Border {
+pub(super) fn bottom_line(color: Color) -> Border {
     Border {
         width: 0.0,
         bottom: iced::border::Side::default().width(1.0).color(color),

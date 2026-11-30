@@ -519,18 +519,25 @@ pub enum DeleteIo {
     Orphan,
     /// The target is outside the project or a shared library; not deleted.
     Refused,
+    /// Moved to the OS bin (#2652), a file or a `.snxlib` package whole.
     Deleted,
-    /// A library manifest was deleted. `cleaned` is the folder whose known
-    /// library folders were cleared (`None`: the folder is shared or the
-    /// project's, so they were kept); `left` are the files that were not
-    /// library artifacts (or could not be removed) and are still on disk.
+    /// A library manifest was moved to the bin. `cleaned` is the folder whose
+    /// known library folders were cleared into the bin (`None`: the folder is
+    /// shared or the project's, so they were kept); `left` are the files that
+    /// were not library artifacts (or could not be moved) and are still on
+    /// disk.
     DeletedLibrary {
         cleaned: Option<PathBuf>,
         left: Vec<PathBuf>,
     },
-    /// `remove_file` / `remove_dir_all` failed with this OS text.
+    /// The bin refused the target and nothing was deleted: there is no
+    /// permanent fallback (#2652). The saved project still lists it.
+    NotBinned(crate::io_ports::BinRefusal),
+    /// The project file could not be written, or the worker failed, with
+    /// this text; nothing was deleted.
     Failed(String),
-    /// As `Failed`, and the saved project no longer lists the file either: its
+    /// The bin refused the target (nothing was deleted), and the saved project
+    /// no longer lists the file either: its
     /// entry was removed first and could not be put back (#1849). The in-memory
     /// project still lists it, so a project save writes the entry back.
     FailedProjectStale(String),

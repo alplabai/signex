@@ -6,8 +6,9 @@
 //! 210 px sidebar (libraries, tables), the grid with its toolbar row (its
 //! row-style switch is the Library panel's one preference), and
 //! the 300 px preview pane of the selected row, whose ⋯ menu holds Delete
-//! Selected. `app/view/library_tab.rs` keeps the tab at least
-//! [`MIN_BROWSER_W`] wide, scrolling it sideways in a narrower window.
+//! Selected. As the tab narrows the preview pane, then the sidebar, fold
+//! into rails (`fit.rs`, #2701); `app/view/library_tab.rs` keeps the tab at
+//! least [`MIN_BROWSER_W`] wide, scrolling it sideways in a narrower window.
 
 use std::collections::BTreeMap;
 
@@ -26,14 +27,22 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 mod columns;
 mod empty_state;
+mod fit;
 mod grid;
+#[cfg(test)]
+mod grid_scroll_tests;
 mod header;
 mod keyed;
 mod layout;
 mod look;
 mod names;
+#[cfg(test)]
+mod narrow_tests;
 mod preview;
 mod price;
+mod rails;
+#[cfg(test)]
+mod rails_tests;
 mod sidebar;
 mod size_sensor;
 mod sort;
@@ -63,9 +72,12 @@ const BROWSER_TEXT_SIZE: f32 = TS.body;
 const BROWSER_HEADER_SIZE: f32 = TS.caption;
 const MAX_PARAM_COLUMNS: usize = 4;
 
-/// Narrowest the tab lays out: the sidebar, a usable grid and the preview
-/// pane. A narrower window scrolls the tab sideways inside its frame.
-pub(crate) const MIN_BROWSER_W: f32 = 1040.0;
+/// The smallest supported tab width (decided 2026-11-29, #2701): the
+/// sidebar folded to icons and the folded preview's rail, with the grid
+/// between them (see `fit.rs`). The grid may have less room there than its
+/// columns take; they keep their widths and scroll sideways. A narrower
+/// window scrolls the whole tab sideways inside its frame.
+pub(crate) const MIN_BROWSER_W: f32 = 900.0;
 
 /// How the preview pane draws a symbol: the schematic canvas colours and
 /// grid, and the window's pixel scale.
@@ -94,10 +106,34 @@ impl PreviewLook {
     }
 }
 
-/// Render the Library Browser tab body. Returns an empty-state panel
+/// The tab with room for every pane: [`view_at`] on an unbounded width, for
+/// tests that do not look at the narrow fits.
+#[cfg(test)]
+pub(crate) fn view<'a>(
+    library_path: &'a std::path::Path,
+    library_state: &'a LibraryState,
+    browser: &'a LibraryBrowserState,
+    tokens: &'a ThemeTokens,
+    i18n: &'a I18n,
+    look: PreviewLook,
+) -> Element<'a, LibraryMessage> {
+    view_at(
+        f32::INFINITY,
+        library_path,
+        library_state,
+        browser,
+        tokens,
+        i18n,
+        look,
+    )
+}
+
+/// Render the Library Browser tab body laid out `width` wide: the panes
+/// that do not fit fold into rails (`fit.rs`). Returns an empty-state panel
 /// when the library isn't currently mounted (e.g. mount failed) so the
 /// tab still renders without panicking.
-pub(crate) fn view<'a>(
+pub(crate) fn view_at<'a>(
+    width: f32,
     library_path: &'a std::path::Path,
     library_state: &'a LibraryState,
     browser: &'a LibraryBrowserState,
@@ -150,22 +186,47 @@ pub(crate) fn view<'a>(
         .boxed();
     }
 
-    let header = view_header(library_path, lib, browser, tokens, i18n, read_only);
-    let sidebar = sidebar::view_sidebar(
+    let fit = fit::Fit::at(width);
+    let search_w = if fit.sidebar_folded() {
+        header::SEARCH_NARROW_W
+    } else {
+        header::SEARCH_W
+    };
+    let header = view_header(
         library_path,
-        library_state,
         lib,
         browser,
         tokens,
         i18n,
         read_only,
+        search_w,
     );
+    let sidebar = if fit.sidebar_folded() {
+        rails::sidebar_rail(library_path, library_state, lib, browser, tokens, i18n)
+    } else {
+        sidebar::view_sidebar(
+            library_path,
+            library_state,
+            lib,
+            browser,
+            tokens,
+            i18n,
+            read_only,
+        )
+    };
     let active_table = active_table(lib, browser);
     let rows: &[ComponentRow] = lib
         .tables
         .get(active_table)
         .map(|v| v.as_slice())
         .unwrap_or(&[]);
+    // The selected row's preview: the pane, or on a narrow tab its rail and,
+    // while the rail's toggle has it open, the pane after the rail.
+    let picked = browser
+        .selected_row
+        .and_then(|selected| rows.iter().find(|r| RowId::from_uuid(r.row_id) == selected));
+    let show_rail = picked.is_some() && fit.preview_folded();
+    let show_pane = picked.is_some() && (!fit.preview_folded() || browser.preview_open);
 
     // The filtered + sorted rows and the derived columns come from the
     // cache `update` keeps current; a miss (a path that skipped the sync)
@@ -269,9 +330,15 @@ pub(crate) fn view<'a>(
     // the grid then renders empty.
     let mut body: iced::widget::Row<Element<'a, LibraryMessage>> =
         row![sidebar, grid_area.boxed()].spacing(0);
-    if let Some(selected) = browser.selected_row
-        && let Some(picked) = rows.iter().find(|r| RowId::from_uuid(r.row_id) == selected)
-    {
+    if show_rail {
+        body = body.push(rails::preview_rail(
+            library_path,
+            browser.preview_open,
+            tokens,
+            i18n,
+        ));
+    }
+    if show_pane && let Some(picked) = picked {
         let names = names::PrimitiveNames::of(lib);
         body = body.push(preview::view_preview(
             picked,

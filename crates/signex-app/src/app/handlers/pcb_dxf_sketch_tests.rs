@@ -9,7 +9,7 @@ use signex_engine::pcb::dxf::DxfSource;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use crate::app::state::{DxfImportMode, SketchDxfMsg, SketchDxfStep};
+use crate::app::state::{DxfImportMode, DxfSketchTarget, SketchDxfMsg, SketchDxfStep};
 use crate::app::{BoardSketchMsg, DxfImportMsg, Message, PcbMsg, Signex};
 use crate::library::editor::footprint::SketchTool;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
@@ -61,7 +61,7 @@ fn with_dialog() -> (Signex, PathBuf) {
 fn read_into_dialog(app: &mut Signex, path: &Path, file: &str) {
     let source = DxfSource::read(file).expect("the file reads");
     let _ = app.update(dxf(DxfImportMsg::SketchRead {
-        board: path.to_path_buf(),
+        target: DxfSketchTarget::Board(path.to_path_buf()),
         path: PathBuf::from("lid.dxf"),
         source: Ok(Arc::new(source)),
     }));
@@ -108,8 +108,11 @@ fn entity_count(app: &Signex) -> usize {
     session.working_sketch().entities.len()
 }
 
+/// `event` in the card over the board in sketch mode.
 fn choose(app: &mut Signex, event: SketchDxfMsg) {
-    let _ = app.update(dxf(DxfImportMsg::SketchDialog(event)));
+    let session = app.interaction_state.board_sketch.as_ref().expect("on");
+    let target = DxfSketchTarget::Board(session.board_path.clone());
+    let _ = app.update(dxf(DxfImportMsg::SketchDialog { target, event }));
 }
 
 /// Next, then Heal and merge on the check.
@@ -150,12 +153,13 @@ fn cancel_drops_the_dialog_and_leaves_no_undo_step() {
 
 #[test]
 fn esc_answers_the_dialog_first() {
-    let (app, _path) = with_dialog();
+    let (app, path) = with_dialog();
     assert!(matches!(
         app.board_sketch_escape(),
-        Some(Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::SketchDialog(
-            SketchDxfMsg::Cancelled
-        ))))
+        Some(Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::SketchDialog {
+            target: DxfSketchTarget::Board(board),
+            event: SketchDxfMsg::Cancelled,
+        }))) if board == path
     ));
 }
 
@@ -344,9 +348,12 @@ fn esc_on_the_result_keeps_what_landed() {
     heal_and_merge(&mut app);
     assert!(matches!(
         app.board_sketch_escape(),
-        Some(Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::SketchDialog(
-            SketchDxfMsg::Cancelled
-        ))))
+        Some(Message::Pcb(PcbMsg::DxfImport(
+            DxfImportMsg::SketchDialog {
+                event: SketchDxfMsg::Cancelled,
+                ..
+            }
+        )))
     ));
     choose(&mut app, SketchDxfMsg::Cancelled);
     assert!(!dialog_open(&app));

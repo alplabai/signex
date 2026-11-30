@@ -14,7 +14,7 @@ use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::overlay;
 use super::preview::{layer_caption, marks};
-use crate::app::state::{DxfImportMode, SketchDxfDialog, SketchDxfMsg};
+use crate::app::state::{DxfImportMode, DxfSketchTarget, SketchDxfDialog, SketchDxfMsg};
 use crate::app::{DxfImportMsg, Message, PcbMsg};
 use crate::layout_probe::{lay_out_inputs, lay_out_texts, messages_on_click};
 
@@ -53,26 +53,63 @@ fn checking() -> SketchDxfDialog {
     dialog
 }
 
+/// The board the card in these tests sits over.
+fn board() -> DxfSketchTarget {
+    DxfSketchTarget::Board("enclosure.snxpcb".into())
+}
+
 /// Every laid-out text of the card, without the isolation marks.
 fn texts(dialog: &SketchDxfDialog) -> Vec<String> {
     let tokens = theme_tokens(ThemeId::GraphiteDark);
     let i18n = I18n::en_us();
-    lay_out_texts(overlay(dialog, &tokens, &i18n), WINDOW)
+    lay_out_texts(overlay(&board(), dialog, &tokens, &i18n), WINDOW)
         .into_iter()
         .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
         .collect()
 }
 
-fn click(dialog: &SketchDxfDialog, label: &str) -> Vec<Message> {
+fn click_over(target: &DxfSketchTarget, dialog: &SketchDxfDialog, label: &str) -> Vec<Message> {
     let tokens = theme_tokens(ThemeId::GraphiteDark);
     let i18n = I18n::en_us();
-    messages_on_click(overlay(dialog, &tokens, &i18n), WINDOW, label)
+    messages_on_click(overlay(target, dialog, &tokens, &i18n), WINDOW, label)
 }
 
+fn click(dialog: &SketchDxfDialog, label: &str) -> Vec<Message> {
+    click_over(&board(), dialog, label)
+}
+
+/// Whether `event` was sent to [`board`]'s card.
 fn sent(messages: &[Message], event: &SketchDxfMsg) -> bool {
+    sent_to(messages, &board(), event)
+}
+
+fn sent_to(messages: &[Message], target: &DxfSketchTarget, event: &SketchDxfMsg) -> bool {
     messages.iter().any(|m| {
-        matches!(m, Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::SketchDialog(e))) if e == event)
+        matches!(
+            m,
+            Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::SketchDialog { target: t, event: e }))
+                if t == target && e == event
+        )
     })
+}
+
+/// #3316 review: the card's every button names the sketch it sits over, so
+/// a footprint's card acts on that footprint from any window.
+#[test]
+fn every_button_names_the_sketch_the_card_sits_over() {
+    let footprint = DxfSketchTarget::Footprint("lid.snxfpt".into());
+    let dialog = lid();
+    let next = click_over(&footprint, &dialog, "Next: check profiles");
+    assert!(sent_to(&next, &footprint, &SketchDxfMsg::CheckRequested));
+    assert!(
+        !sent(&next, &SketchDxfMsg::CheckRequested),
+        "not the board's"
+    );
+    let cancel = click_over(&footprint, &dialog, "Cancel");
+    assert!(sent_to(&cancel, &footprint, &SketchDxfMsg::Cancelled));
+    let heal = click_over(&footprint, &checking(), "Heal and merge");
+    let confirmed = SketchDxfMsg::Confirmed(DxfImportMode::HealAndMerge);
+    assert!(sent_to(&heal, &footprint, &confirmed));
 }
 
 #[test]
@@ -109,7 +146,7 @@ fn heal_under_shows_the_one_heal_tolerance() {
     let tokens = theme_tokens(ThemeId::GraphiteDark);
     let i18n = I18n::en_us();
     let dialog = checking();
-    let inputs = lay_out_inputs(overlay(&dialog, &tokens, &i18n), WINDOW);
+    let inputs = lay_out_inputs(overlay(&board(), &dialog, &tokens, &i18n), WINDOW);
     assert!(inputs.iter().any(|i| i.text == "0.05"), "{inputs:?}");
 }
 
