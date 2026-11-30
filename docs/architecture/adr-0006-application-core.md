@@ -4,6 +4,7 @@
 - **Amended 2026-11-27** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928), Hakan): the section "Core and adapter state" (H1–H9, S1–S4 and the classification test), the core closure guard under "Enforcement", the reading of "private to the core" in slice 4, and four Stage C items under "Safety net before the high-risk slices". Each changed place carries an "Amended 2026-11-27" note.
 - **Amended 2026-11-29** (Hakan): a "Views" section under "Decision" with the hexagon (`app-core-hexagon.svg`) and the C4 context and container views; the clock leaves the driven ports (it is an argument, S3; timers stay in the front end); the row-draft item under "Safety net" records the 2026-11-28 decision. Each changed place carries an "amended 2026-11-29" note.
 - **Decides on merge:** epic #2326 decisions D0 (this record and the ADR-0001 notes), D1, D2, D3, D5, D7 and D11. Already decided: D10 (web, [maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348)) and D12 (no event bus, 2026-11-13). The i18n placement below is Caner's decision of 2026-11-15 (`docs/DECISIONS.md`).
+- **Amended (proposed 2026-11-30, needs both maintainers):** the section "Testing through the ports" (test tiers, drivers, the test state ratchet; the open choices are tick boxes in that section, tracked in #2966).
 - **Amended (proposed):** [ADR-0007](adr-0007-cloud-boundary.md), not yet accepted, would amend the `wasm32` gate and domain-crate lint bullets under "Enforcement", slice S-IO and "A web front end (epic D10)". Each place carries a "proposed" pointer; they are removed if ADR-0007 is not accepted.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids` and `signex-workspace` (`signex-workspace` planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
@@ -430,6 +431,67 @@ The application core and the crates it uses get the treatment ADR-0001 D5 gives 
   - If a web front end is ever scheduled, a wasm32 build of the core and the crates below it would keep OS-bound dependencies (git2, tokio's IO and multi-thread runtime) out.
   - That build alone would not catch `std::fs` or `std::thread`: they compile there and fail only at run time. The lint above is what keeps them out either way.
 - **Stack frames (recommendation, open).** Run Clippy `large_stack_frames` on the core, against the stack overflow of #2325. This comes from the research note (§7.6), not from an epic decision.
+
+## Testing through the ports
+
+*Proposed 2026-11-30; it takes effect when both maintainers approve the choices at the end of this section (#2966).*
+
+A test is a driving adapter (Cockburn): it reaches the application through the same port as the GUI, the CLI and an agent, and it checks what a person or a second driver can observe. A test that sets the model's fields by hand checks a state no front end can produce, and it breaks when the fields move, which every slice of this record does.
+
+### Where the tests are today
+
+Measured on trunk `3b795bfab` with ast-grep, no build; the method and the steps to repeat it are in #2966. A test counts as **forged** when it, or a helper it calls (two levels, resolved by name), writes `interaction_state`, `document_state`, `ui_state`, `document_view` or an editor's `gui.state` (assignment, `&mut` borrow or a writing method), or calls a `&mut self` `Signex` method other than a front door (`update`, `dispatch_command*`, `run_operands*`, `settle_*`, `*_settled`, `*_blocking`, `*_in_test`).
+
+| Area | Domain crates | Core, through `signex-cli` | Core behaviour | GUI behaviour | Pure logic inside `signex-app` | Forged (share of app tests) |
+|---|---|---|---|---|---|---|
+| Schematic | 1 748 | 6 | 918 | 374 | 598 | 1 037 (55 %) |
+| PCB | 2 652 | 11 | 854 | 696 | 539 | 1 175 (56 %) |
+| Footprint | 32 | 2 | 457 | 170 | 563 | 527 (44 %) |
+| Symbol | 120 | 0 | 171 | 180 | 315 | 198 (30 %) |
+| Library | 1 665 | 22 | 757 | 472 | 1 022 | 849 (38 %) |
+| App shell | 3 541 | 185 | 3 456 | 2 566 | 2 921 | 4 439 (50 %) |
+| **All** | **9 758** | **226** | **6 613** | **4 458** | **5 958** | **8 225 (48 %)** |
+
+27 013 test functions in all (nextest lists 26 719; the rest are compiled out on this platform), 17 029 of them in `signex-app`, `signex-widgets` and `chrome-catalog`. The columns are the tier a test should live in, judged by what it checks; areas come from the file path.
+
+- **One suite, not two.** Only 90 tests reach the app through the test adapter (`test_adapter/`, slice C); about 6 200 drive `Signex::update` or `dispatch_command`. GUI tests and core tests are not two suites drifting apart: there is one suite, driven through `Signex`, and the core behaviour in it is tested by setting GUI-side state by hand.
+- **How the forging is done.** 7 673 of the 8 225 write fields, 3 694 call internal methods (a test can do both), and 4 630 do it only through a helper (for example `fixture` in `tests/library_rename.rs`, which writes `document_state` and `ui_state.rename_dialog`).
+- **What moves when the core exists.** 5 741 forged tests check core behaviour and name no GUI type; 415 of them are forged only by internal calls, so a front-door name for that call is all they need. 2 484 forged tests check GUI behaviour and stay in the GUI tier.
+- **Worst files** (forged / tests in the file): `tests/library_rename.rs` 48/48, `app/handlers/find_replace/tests.rs` 46/49, `tests/regression/autosave.rs` 43/44, `app/command/wire_run_tests.rs` 43/43, `tests/regression/project.rs` 40/57, `app/handlers/canvas/child_sheet_create_tests.rs` 40/40.
+
+### The tiers
+
+1. **Domain.** Pure crates, plain inputs and outputs. The push-down rule (Fowler and Vocke) applies: when a higher tier catches a defect that no lower test catches, a lower test is added. The 5 958 tests of logic without GUI types inside `signex-app` move to their domain crate when someone edits them.
+2. **Core.** Behaviour a second driver also needs: documents, history, save, checks, commands. Through the driving port: the test adapter today (`TestAdapter::execute`, `query`, `deliver`), the core with the in-memory test host after the lift. No iced type, no window. This is the subcutaneous tier (Fowler): it sits just under the GUI, so view logic stays the GUI tier's job.
+3. **GUI adapter.** Window arrangement, input translated to `Message`, the view projection, held keys. Drives `Signex::update` with the messages a person's input produces and asserts on what the view shows.
+
+### Rules
+
+- **New behaviour tests go through a driver.** The start state comes from commands or messages, never from field writes. Field names appear only in read helpers; `app/footprint_content_tests.rs` (#3314) is the reference.
+- **Two layers** (Farley): a scenario DSL in domain words, and below it one driver per tier. The core driver binds to the test adapter now and to the core after the lift, so a test written today moves by swapping the driver, not by rewriting it.
+- **No bulk rewrite.** Each slice moves the tests of the state it lifts; a PR that edits a forged test rewrites that test through a driver. Deleting or weakening a test is still a behaviour change.
+- **Production writes and test writes are counted apart.** The outside-write count above leaves test code out because a fixture sets state up; the ratchet below is its counterpart for tests.
+
+### The ratchet
+
+The shape of the command-id lock (`scripts/check_catalog_ids.sh`): an ast-grep rule kept outside `ast-grep/rules` prints `<file>:<fn>` for every test function and test helper that forges, a list holds one key per line sorted with `LC_ALL=C`, and the gate compares both ways. A forging function not on the list fails, a listed function with nothing left to forge fails, and a key listed twice fails. The list only shrinks; no count is kept, so two PRs that each fix a test merge without a wrong total. Test scope is decided by structure (`#[test]`, `#[cfg(test)]`, `#[cfg(all(test, …))]`), not only by file name (#2708). A trial on trunk (`interaction_state` only) listed 261 functions in 121 files, ran in about 6 s, and all five controls (a planted write, a stale entry, a duplicate, a write through a shared-borrow alias, two forging functions with one name) failed it.
+
+### Open choices (Caner and Hakan)
+
+1. **Record:** [ ] this section in ADR-0006 · [ ] a `docs/DECISIONS.md` row only · [ ] neither
+2. **GUI-tier driver** (`test_gui`, not on trunk yet): [ ] short-lived, folded into the core driver after the lift · [ ] permanent, the GUI adapter's own driver
+3. **`test_adapter`:** [ ] stays the core-tier driver until the lift, then becomes the core's test driver · [ ] replaced at the lift. Either way #2956 (the `test-prefs-redirect` feature makes it public) is settled first.
+4. **Ratchet scope:** [ ] `interaction_state` only · [ ] every root above plus internal calls (8 225 keys at first)
+5. **Ratchet mode:** [ ] reports only during the pilot, blocks after it · [ ] blocks from the pilot · [ ] none
+6. **Test (e) from #2558:** [ ] rebuilt on the undocked-schematic route · [ ] deleted (a behaviour change with its own issue)
+7. **Pilot:** [ ] footprint, on the #3314 path · [ ] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig, one `app_with_sheet` family) · [ ] smaller
+
+### Sources
+
+- Cockburn, [Hexagonal Architecture](https://alistair.cockburn.us/hexagonal-architecture/): tests drive the application through its ports, like any other driving actor.
+- Fowler and Vocke, [The Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html): the push-down rule; test observable behaviour. Fowler, [Subcutaneous Test](https://martinfowler.com/bliki/SubcutaneousTest.html): a tier just under the UI, and what it leaves out.
+- Farley, [Acceptance testing for continuous delivery](https://edinburgh.bcs.org/events/2015/acceptance_testing_for_continuous_delivery.pdf): a domain-language layer over protocol drivers.
+- [Software Engineering at Google, ch. 12](https://abseil.io/resources/swe-book/html/ch12.html): "the ideal test is unchanging"; test through public APIs.
 
 ## Alternatives considered
 
