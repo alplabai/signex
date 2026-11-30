@@ -8,9 +8,9 @@
 //! real bin.
 
 use std::path::Path;
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 use std::path::PathBuf;
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 use std::sync::{Arc, Mutex};
 
 use signex_i18n::{MessageId, ids};
@@ -41,12 +41,12 @@ pub enum RecycleBin {
     /// The platform's Recycle Bin (Windows) or Trash (macOS, Linux).
     Native,
     /// A stand-in for tests: the real bin is never touched.
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     Fake(FakeBin),
 }
 
 /// The platform's bin.
-#[cfg(not(any(test, feature = "test-prefs-redirect")))]
+#[cfg(not(any(test, feature = "__internal_tests")))]
 impl Default for RecycleBin {
     fn default() -> Self {
         Self::Native
@@ -55,7 +55,7 @@ impl Default for RecycleBin {
 
 /// A test build's default is a [`FakeBin`], so that a test deleting a file
 /// never fills the real bin.
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 impl Default for RecycleBin {
     fn default() -> Self {
         Self::Fake(FakeBin::default())
@@ -67,7 +67,7 @@ impl RecycleBin {
     pub fn move_to_bin(&self, path: &Path) -> Result<(), BinRefusal> {
         match self {
             Self::Native => super::native::move_to_trash(path),
-            #[cfg(any(test, feature = "test-prefs-redirect"))]
+            #[cfg(any(test, feature = "__internal_tests"))]
             Self::Fake(fake) => fake.move_to_bin(path),
         }
     }
@@ -92,7 +92,7 @@ pub fn bin_name() -> MessageId {
 /// item is moved into that folder (under a numbered sub-folder, so two items
 /// with one name do not collide), else it is removed. With `refuse` set every
 /// move fails with it and nothing is touched.
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 #[derive(Debug, Clone, Default)]
 pub struct FakeBin {
     pub moved: Arc<Mutex<Vec<PathBuf>>>,
@@ -100,7 +100,7 @@ pub struct FakeBin {
     pub refuse: Option<BinRefusal>,
 }
 
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 impl FakeBin {
     /// A bin that keeps what it is given under `store`.
     pub fn storing(store: &Path) -> Self {

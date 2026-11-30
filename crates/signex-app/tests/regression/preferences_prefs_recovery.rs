@@ -11,7 +11,7 @@
 //! `app/handlers/preferences.rs`.
 //!
 //! **Sharing the prefs path, safely.** Integration tests run under the
-//! `test-prefs-redirect` feature, so `config_root()` is ONE per-process
+//! `__internal_tests` feature, so `config_root()` is ONE per-process
 //! tempdir shared by every test in this binary, and `prefs_path()` caches
 //! it in a `OnceLock`. Two tests here have to seed a broken file at that
 //! shared path, because "the flag gets SET" is the direction that can

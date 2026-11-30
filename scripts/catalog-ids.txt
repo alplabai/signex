@@ -49,6 +49,7 @@ block_unlink
 board_assembly_drawing
 board_layer_stack
 board_panel
+board_print
 board_report_bom
 board_report_components
 board_report_net_length
@@ -151,6 +152,7 @@ export_block_diagram
 export_board_pdf
 export_board_report
 export_board_step
+export_net_lengths_csv
 export_notebook_pdf
 export_notebook_timeline
 export_parameters

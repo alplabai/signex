@@ -177,7 +177,7 @@ impl LibraryState {
 
     /// [`Self::relocate_library_with_drafts`] for a test with no open rows
     /// in a core map: production always hands the map over.
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
         self.relocate_library_with_drafts(old, new, &mut RowDrafts::new())
     }

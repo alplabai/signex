@@ -156,6 +156,10 @@ board_layer_stack	refusal_needs	Pcb	gui	active document	routing
 board_layer_stack	headless_refusal	headless_refusal	gui	none	routing
 board_panel	query	run_query	core	origin	handler
 board_panel	headless_missing_operand	needs `document`	core	none	routing
+board_print	bridge	Pcb(Output(PrintRequested))	gui	active document	gate
+board_print	in_window_rewrite	document_window	gui	window	routing
+board_print	refusal_needs	Pcb	gui	active document	routing
+board_print	headless_refusal	headless_refusal	gui	none	routing
 board_report_bom	bridge	Pcb(Output(ReportRequested(Bom)))	gui	active document	gate
 board_report_bom	operand_handler	run_operands: named document	core	origin	handler
 board_report_bom	in_window_rewrite	document_window	gui	window	routing
@@ -534,6 +538,10 @@ export_board_step	operand_handler	run_operands: named document	core	origin	handl
 export_board_step	in_window_rewrite	document_window	gui	window	routing
 export_board_step	refusal_needs	Pcb	gui	active document	routing
 export_board_step	headless_missing_operand	needs `document`	core	none	routing
+export_net_lengths_csv	bridge	Pcb(Output(KindCsvExportRequested(NetLength)))	gui	active document	gate
+export_net_lengths_csv	in_window_rewrite	document_window	gui	window	routing
+export_net_lengths_csv	refusal_needs	Pcb	gui	active document	routing
+export_net_lengths_csv	headless_refusal	headless_refusal	gui	none	routing
 export_notebook_pdf	bridge	Project(Notebook(ExportPdfRequested { project: None }))	gui	active document	handler
 export_notebook_pdf	operand_handler	run_operands: named document	core	origin	handler
 export_notebook_pdf	in_window_rewrite	document_window	gui	window	routing

@@ -1,4 +1,4 @@
-use crate::dock::{DockMessage, DockTabMenu, PanelPosition, drop_target};
+use crate::dock::{DockMenuRows, DockMessage, DockTabMenu, PanelPosition, drop_target};
 
 use super::super::super::*;
 
@@ -49,10 +49,11 @@ impl Signex {
                     .get(*index)
                     .copied();
                 self.document_view.dock.tab_menu = kind.map(|kind| DockTabMenu {
-                    position: *position,
                     kind,
                     x,
                     y,
+                    rows: DockMenuRows::Tab(*position),
+                    window: None,
                 });
                 true
             }

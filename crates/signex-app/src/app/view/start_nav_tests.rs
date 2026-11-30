@@ -120,3 +120,42 @@ fn the_projects_row_opens_the_projects_page_through_update() {
         "Clear filter clears the text only"
     );
 }
+
+/// Caner 2026-11-30 (#2926; the 2026-11-08 dock-free Start screen holds):
+/// the Start screen draws no dock, so no Navigator card; a sheet opened with
+/// no project brings the docks, and the docked Navigator shows its No
+/// project card.
+#[test]
+fn the_navigator_card_shows_docked_with_no_project_and_never_on_the_start_screen() {
+    let (mut app, window) = start_screen_app();
+    app.document_view
+        .dock
+        .show_panel(crate::panels::PanelKind::Navigator);
+    let card = app
+        .ui_state
+        .i18n
+        .message_plain(signex_i18n::ids::PANELS_NAVIGATOR_NO_PROJECT_BODY, &[]);
+    let shown = |app: &Signex| {
+        lay_out_texts(app.view(window), WIDE)
+            .iter()
+            .any(|t| t.text == card)
+    };
+    assert!(!shown(&app), "the Start screen has no dock");
+
+    let path = std::path::PathBuf::from("loose.snxsch");
+    let sheet = signex_types::schematic::SchematicSheet::default();
+    let engine = signex_engine::Engine::new(sheet).expect("engine");
+    app.document_state.engines.insert(path.clone(), engine);
+    app.document_state.tabs.push(crate::app::TabInfo {
+        title: "loose".to_string(),
+        path: path.clone(),
+        project_id: None,
+        kind: crate::app::TabKind::Schematic,
+    });
+    app.document_state.active_tab = 0;
+    app.document_state.active_path = Some(path);
+    app.refresh_panel_ctx();
+    assert!(app.document_state.projects.is_empty());
+    assert!(!app.start_screen_shown());
+    assert!(shown(&app), "the docked Navigator says no project is open");
+}

@@ -93,3 +93,11 @@ step), the member pills and wire count, Add selection, Remove selection and
 Break union. The name field keeps what is typed, a trailing space or an
 empty field included, while the union takes the trimmed text; an empty field
 renames nothing. A locked union's name field is read-only.
+
+The title bar holds the + (Create Union…) and a ⋯ menu (Caner 2026-11-30,
+mockup row 158): Create Union… (`create_union`, greyed as the + is), then
+Expand All and Collapse All. In Project scope with more than one sheet the
+rows are grouped under each sheet's name, and the name's chevron folds its
+group; Expand All and Collapse All fold or unfold every group, and are greyed
+when the list has no groups. Folding is a view setting of the session, never
+saved. A detached panel window has no ⋯ menu; its + stays.
