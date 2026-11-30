@@ -329,6 +329,8 @@ impl Signex {
             }
             self.cancel_placement_session_if_sheet_gone();
         }
+        // A parked engine swept above takes its typed zone count (#3320).
+        self.drop_zone_drafts_of_closed_sheets();
 
         // Forget that this project was noted, so reopening it says it again.
         if let Some(closed) = self
@@ -770,6 +772,8 @@ impl Signex {
         self.document_state.document_saves.forget_disk_records(path);
         self.document_state.remove_engine(path);
         self.document_state.clear_document_dirty(path);
+        // A zone count typed while the prompt was up goes with the edits.
+        self.drop_zone_drafts_of_closed_sheets();
         self.discard_generated_report_at(path);
         let notebook = self.discard_notebook_at(path);
         Task::batch([notebook, self.discard_primitive_editor(path)])

@@ -447,3 +447,62 @@ fn a_rename_keeps_the_count_typed_in_the_sheets_window() {
     app.commit_title_block_drafts_where(|sheet| sheet == new.as_path());
     assert_eq!(zones(&app, &new), TYPED);
 }
+
+/// Close Tab on a sheet whose zone field holds text that is not a count:
+/// the sheet closes clean and the text goes with it, so a later Save All
+/// does not log it and a reopened sheet does not show it (#3320).
+#[test]
+fn closing_the_tab_drops_zone_text_that_was_not_written() {
+    let (_dir, mut app, a, _b) = two_sheets();
+    type_zone(&mut app, "3x");
+    assert_eq!(app.zone_draft_sheets(), vec![a.clone()]);
+    let window_id = app.ui_state.main_window_id.expect("main window");
+    let msg = crate::tab_bar::TabMessage::CloseClicked(0);
+    let _ = app.update(Message::Tab { window_id, msg });
+    assert!(!app.document_state.engines.contains_key(&a), "closed clean");
+    assert!(app.zone_draft_sheets().is_empty());
+    let main = &app.document_view.panel_ctx.document_options;
+    assert_eq!(main.zone_draft, None);
+}
+
+/// A sheet still held by an engine (a parked dirty one) keeps its typed
+/// count; once its engine goes the count goes too (#3320).
+#[test]
+fn only_a_sheet_no_engine_holds_loses_its_typed_count() {
+    let (_dir, mut app, a, _b) = two_sheets();
+    type_zone(&mut app, &TYPED.to_string());
+    app.drop_zone_drafts_of_closed_sheets();
+    assert_eq!(app.zone_draft_sheets(), vec![a.clone()], "still open");
+    app.document_state.remove_engine(&a);
+    app.drop_zone_drafts_of_closed_sheets();
+    assert!(app.zone_draft_sheets().is_empty());
+}
+
+/// Discard All on the Close Project prompt drops a count typed while the
+/// prompt was up, with the sheet's other edits (#3320).
+#[test]
+fn discard_all_on_close_project_drops_a_count_typed_at_the_prompt() {
+    use crate::app::{ContextMenuMsg, ProjectCloseChoice, ProjectMsg, ProjectTreeAction};
+    let (mut app, sheet, id) = project_with_typed_zones();
+    let _ = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+        ProjectTreeAction::CloseProject(vec![id.to_string()]),
+    )));
+    let result = app.resolve_sheet_refs_blocking();
+    let _ = app.update(Message::Project(ProjectMsg::CloseRefsResolved {
+        project_id: id,
+        result,
+    }));
+    assert!(app.ui_state.project_close_confirm.is_some());
+    type_zone(&mut app, &(TYPED + 1).to_string());
+    assert_eq!(
+        app.zone_draft_sheets(),
+        vec![sheet.clone()],
+        "typed at the prompt"
+    );
+    let _task = app.handle_project_close_confirm(ProjectCloseChoice::DiscardAll);
+    assert!(
+        !app.document_state.engines.contains_key(&sheet),
+        "discarded"
+    );
+    assert!(app.zone_draft_sheets().is_empty());
+}
