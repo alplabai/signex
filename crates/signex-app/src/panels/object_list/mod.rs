@@ -202,23 +202,17 @@ fn object_row<'a>(
         },
         ..container::Style::default()
     });
-    let name: Element<'a, PanelMsg> = match &r.name {
-        RowName::Text(s) => text(UserText::new(s.as_str()))
-            .size(TS.body)
-            .font(mono)
-            .color(ink)
-            .boxed(),
-        RowName::Noun(noun) => text(t!(i18n, noun_id(*noun)))
-            .size(TS.body)
-            .font(mono)
-            .color(ink)
-            .boxed(),
+    let name: signex_widgets::Label<'a> = match &r.name {
+        RowName::Text(s) => UserText::new(s.as_str()).into(),
+        RowName::Noun(noun) => t!(i18n, noun_id(*noun)).into(),
     };
-    let value = text(value_label(i18n, &r.value, ctx.unit))
-        .size(TS.body)
-        .color(ink)
-        .wrapping(iced::widget::text::Wrapping::None)
-        .boxed();
+    let name = cut_cell(
+        ctx,
+        text(name.clone()).size(TS.body).font(mono).color(ink),
+        name,
+    );
+    let value = value_label(i18n, &r.value, ctx.unit);
+    let value = cut_cell(ctx, text(value.clone()).size(TS.body).color(ink), value);
     let sheet = sheet_cell(ctx, r.sheet.as_str(), muted);
     let cells = row![
         mark,
@@ -286,6 +280,28 @@ fn sheet_cell<'a>(ctx: &PanelContext, sheet: &'a str, muted: iced::Color) -> Ele
     )
     .gap(SP.xs)
     .boxed()
+}
+
+/// A Name or Value cell's text (#2926, as the Sheet cell): one line cut with
+/// an ellipsis at the column's edge, the full text in a tooltip.
+fn cut_cell<'a>(
+    ctx: &PanelContext,
+    shown: iced::widget::Text<'a>,
+    full: signex_widgets::Label<'a>,
+) -> Element<'a, PanelMsg> {
+    let shown = shown
+        .width(Length::Fill)
+        .wrapping(iced::widget::text::Wrapping::None)
+        .ellipsis(iced::widget::text::Ellipsis::End);
+    if full.as_str().is_empty() {
+        return shown.boxed();
+    }
+    let tip = container(text(full).size(TS.caption))
+        .padding([SP.xs, SP.s])
+        .style(crate::styles::context_menu(&ctx.tokens));
+    signex_widgets::tooltip(shown, tip, iced::widget::tooltip::Position::Top)
+        .gap(SP.xs)
+        .boxed()
 }
 
 /// A Name or Value cell: its editor while it is open, else `content`, which

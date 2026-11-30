@@ -182,9 +182,22 @@ impl Signex {
         }
     }
 
-    /// The save dialog for [`Self::board_csv_source`].
-    pub(super) fn request_board_report_csv(&mut self) -> Task<Message> {
-        let Some((board, kind)) = self.board_csv_source() else {
+    /// [`Self::board_csv_source`], with table `kind` of that board when one
+    /// is named (`export_net_lengths_csv`, #2923).
+    pub(crate) fn board_csv_target(
+        &self,
+        kind: Option<BoardReportKind>,
+    ) -> Option<(PathBuf, BoardReportKind)> {
+        self.board_csv_source()
+            .map(|(board, shown)| (board, kind.unwrap_or(shown)))
+    }
+
+    /// The save dialog for [`Self::board_csv_target`].
+    pub(super) fn request_board_report_csv(
+        &mut self,
+        kind: Option<BoardReportKind>,
+    ) -> Task<Message> {
+        let Some((board, kind)) = self.board_csv_target(kind) else {
             self.explain_no_board();
             return Task::none();
         };

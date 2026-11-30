@@ -27,7 +27,7 @@ use std::sync::{Mutex, OnceLock};
 
 /// True when the test/dev redirect gate is active for this build:
 /// signex-app's own unit-test build (`cfg(test)`) or the
-/// `test-prefs-redirect` feature (activated for every crate that links
+/// `__internal_tests` feature (activated for every crate that links
 /// signex-app as a dev-dependency — see `Cargo.toml`). Written once here
 /// so no call site re-derives the predicate. [`config_root`] uses it
 /// directly; [`crate::fonts`] also uses it to decide whether its
@@ -35,7 +35,7 @@ use std::sync::{Mutex, OnceLock};
 /// must not touch the developer's real config directory during a test
 /// run (issue #437).
 pub(crate) fn is_test_redirect_active() -> bool {
-    cfg!(test) || cfg!(feature = "test-prefs-redirect")
+    cfg!(test) || cfg!(feature = "__internal_tests")
 }
 
 /// Resolve the directory signex's per-user config files live under.
@@ -70,7 +70,7 @@ pub fn config_root() -> Option<PathBuf> {
 /// The root a test run's override must leave alone: the per-process test
 /// redirect. Test builds only, so production code cannot bypass an override.
 /// Does not count as a config read.
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 pub fn default_config_root() -> Option<PathBuf> {
     unoverridden_root()
 }

@@ -37,8 +37,9 @@ core crates/signex-app/src/app/state/document_load/
 
 # what: the test adapter, the harness that drives the app in tests.
 # evidence: crates/signex-app/src/lib.rs mounts it as
-#   `#[cfg(any(test, feature = "test-prefs-redirect"))] pub mod test_adapter;`;
-#   the feature is enabled only by the crate's own dev-dependency (#3304).
+#   `#[cfg(any(test, feature = "__internal_tests"))] pub mod test_adapter;`;
+#   the feature is test-only and enabled only by the crate's own
+#   dev-dependency (#3304, #2956).
 # principle: the count is of production writes; a test fixture sets state up.
 test crates/signex-app/src/test_adapter/
 # what: the sheet-hierarchy test fixture.

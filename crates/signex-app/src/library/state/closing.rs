@@ -142,7 +142,7 @@ impl LibraryState {
 
     /// [`Self::close_library_with_drafts`] for a test with no open rows in
     /// a core map: production always hands the map over.
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn close_library(&mut self, root: &Path) {
         self.close_library_with_drafts(root, &mut RowDrafts::new());
     }
