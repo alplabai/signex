@@ -15,6 +15,7 @@ use crate::panels::command_log::{CommandLogMsg, LogOutcome, LogSource};
 
 mod board_replay;
 mod fixtures;
+mod variant_fit_replay;
 use fixtures::*;
 
 #[test]

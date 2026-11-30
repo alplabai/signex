@@ -30,6 +30,8 @@ mod tab_menu;
 mod variant_fit;
 #[cfg(test)]
 mod variant_fit_tests;
+#[cfg(test)]
+mod variant_fit_plain_tests;
 
 #[cfg(test)]
 mod catalog_agreement_tests;

@@ -721,6 +721,20 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         operands: variant_operands::PROJECT_DUPLICATE_VARIANT,
         ..CommandMetadata::DEFAULT
     },
+    // #3137: the parts selected on a sheet toggled between fitted and not
+    // fitted in the active variant, one General step of their project.
+    // `Shift+N` in Signex Standard only; Classic keeps the key for
+    // `previous_grid`.
+    CommandMetadata {
+        id: "toggle_part_fit",
+        category: "design",
+        label: command_ids::CMD_TOGGLE_PART_FIT,
+        menu_label: None,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresSelection,
+        flags: CommandFlags::GUI_MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "project_move_library",
         category: "design",

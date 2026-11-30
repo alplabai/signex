@@ -3,7 +3,8 @@
 //! picker, and Edit value for this variant… a popover on the part. Both
 //! apply through the section commands of `project_set_variant_alternate`
 //! and `project_set_variant_override` (`project_tab::variants`), one step of
-//! the General history each. The canvas marks a part with an alternate
+//! the General history each; Fitted and Not fitted set the part's fit the
+//! same way (`fit`, #3137). The canvas marks a part with an alternate
 //! (`alt`) or a value of its own (`Δ`) in the active variant (`markers`).
 //! See `docs/PROJECT_TAB.md`, "Alternate part and variant value on the
 //! canvas".
@@ -13,6 +14,7 @@ mod alternate_done_tests;
 mod candidates;
 #[cfg(test)]
 mod candidates_tests;
+mod fit;
 mod markers;
 #[cfg(test)]
 mod markers_tests;

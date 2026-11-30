@@ -577,6 +577,7 @@ toggle_layers_panel
 toggle_live_erc
 toggle_notebook_badges
 toggle_origin_marker
+toggle_part_fit
 toggle_properties_panel
 toggle_ratsnest
 toggle_schematic_filter_panel
