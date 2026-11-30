@@ -167,7 +167,7 @@ mod tests {
             "ext.sample.Say",
             "ext.sample.say-hello",
             "ext.sample..say_hello",
-            // Orchestrator decision 2026-11-25: one segment after the name.
+            // One segment after the name: docs/DECISIONS.md, 2026-11-25 "Extension ids".
             "ext.sample.say.hello",
             "ext.s2.a.b_c",
             "other.sample.say_hello",

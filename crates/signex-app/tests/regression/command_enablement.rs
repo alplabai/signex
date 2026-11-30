@@ -43,6 +43,7 @@ fn ctrl_z_still_undoes_in_a_footprint_editor_tab() {
 
     assert!(
         !app.document_state.footprint_editors[&path]
+            .draft
             .history
             .can_undo(),
         "Ctrl+Z must still reach the footprint editor's own history"

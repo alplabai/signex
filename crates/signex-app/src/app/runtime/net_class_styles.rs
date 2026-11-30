@@ -104,6 +104,8 @@ fn resolve_project(open: &OpenSheets, job: ProjectJob) -> ResolvedProject {
         nets: Default::default(),
         placed_styles: Default::default(),
         placed_nets: Default::default(),
+        label_nets: Default::default(),
+        placed_label_nets: Default::default(),
         warnings: Vec::new(),
     };
     if resolved.key.classes.is_empty() {
@@ -131,6 +133,10 @@ fn resolve_project(open: &OpenSheets, job: ProjectJob) -> ResolvedProject {
     if let Some(index) = &stitched.index {
         resolved.placed_styles = signex_net::placement_class_styles(index, &resolved.key.classes);
         resolved.placed_nets = signex_net::placement_net_names(index);
+        // The label picker reads each label's net from this same stitch, so
+        // it never stitches on the UI thread (#2888).
+        resolved.label_nets = signex_net::label_net_names(index, &resolved.key.classes);
+        resolved.placed_label_nets = signex_net::placement_label_nets(index);
     }
     resolved
 }

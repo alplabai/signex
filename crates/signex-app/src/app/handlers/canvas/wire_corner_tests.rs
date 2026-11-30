@@ -338,3 +338,22 @@ fn the_routing_preview_joins_its_corners_like_a_placed_segment() {
         }
     }
 }
+
+/// #2632: the 90° / 45° / Any pill takes the one corner path a key takes:
+/// the flip is kept and the preview is drawn again at once.
+#[test]
+fn the_corner_pill_mid_wire_redraws_the_preview() {
+    let mut app = app_with_tool(Tool::Wire);
+    click(&mut app, at(grid(0.0, 0.0)));
+    flip(&mut app);
+    let before = app.interaction_state.active_canvas().overlay_cache_clears;
+    let picked = crate::active_bar::ActiveBarMsg::CornerModePicked(CornerMode::Angle45Start);
+    let _ = app.update(Message::ActiveBar(picked));
+    let rule = app.interaction_state.corner_rule;
+    assert_eq!(rule.mode, CornerMode::Angle45Start);
+    assert!(rule.is_flipped, "the flip is kept");
+    let after = app.interaction_state.active_canvas().overlay_cache_clears;
+    assert!(after > before, "the preview is drawn again at once");
+    let engine = app.document_state.active_engine().expect("engine");
+    assert!(!engine.can_undo(), "a mode change is not an edit");
+}

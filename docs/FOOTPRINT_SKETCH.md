@@ -626,7 +626,9 @@ sketch with one as `snxpcb/1.13` (`docs/FORMAT_VERSIONS.md`). The pattern form's
 Numbering Mask (mockup row 126, #2845) edits the same list by pad number
 (`4,5`, `A2,B4`; commas or spaces): it shows the numbers of the suppressed
 instances, and a typed list replaces the list in one undo step
-(`signex_bake::array::instances_numbered`, `ArrayKind::set_suppressed_instances`).
+(`signex_bake::array::NumberMask`, `ArrayKind::set_suppressed_instances`).
+A number is the drawn one; under Close up a suppressed instance is written by
+its place (see "Suppressed pads in a pattern's numbering", #3280).
 A number the pattern does not have is refused and the text stays in the field.
 The source's own slot is
 not offered: it is the source pad. The canvas draws no ring on it, and the
@@ -984,8 +986,14 @@ pattern") above the table gives back every one, each one undo step
 (`pad_reset::reset_overrides`, through the override store above; the stack
 is stored whole, so a reset puts back only its own parts of it). X and Y
 stay read-only on a patterned pad: the pattern places it. The canvas draws a
-small dot at the top-right corner of a pad whose instance holds an override
-(plain patterns). The pad form ends with "Pad numbers map to symbol pins by
+small dot at the top-right corner of a pad whose instance holds an override,
+whatever pattern places it: a plain array, a pattern of a pattern or a mirror
+(#3279). It finds the pad through `signex_bake::instance_position`, the
+inverse of `instance_at`: the place an override key's pad bakes at (a
+profile pad that bakes as a rectangle or a slot at its profile's centre
+shifted by the instance's offset, as the bake places it). The canvas takes
+every override's place from `signex_bake::instance_positions`, which walks
+each pattern holding an override once per redraw. The pad form ends with "Pad numbers map to symbol pins by
 number."
 
 ## Suppressed pads in a pattern's numbering {#suppressed-pads}
@@ -1006,6 +1014,35 @@ follow." A per-instance number override still wins. The suppressed
 instances are listed as chips by row and column (a line or a ring by pad
 number); a click on a chip restores one, and so does a right-click on its
 ring on the sketch canvas (a left click toggles it too).
+
+The Numbering Mask reads and writes the numbers as drawn (#3280,
+`signex_bake::array::NumberMask`). A bare number is always the number a pad
+is drawn with: a per-instance number override first, as the bake draws it
+(`InstancePreview::drawn_number`), so with instance 4 drawn as 20, "20"
+names it and "4" names no pad. Otherwise, under Skip that is the slot
+number, as before. Under Close up a bare number is the closed-up number, and a
+suppressed instance, which has no drawn number there, is written by its
+place: `c8` on a line or a ring (the 1-based instance along it), `r2c3` on a
+grid (1-based row and column); the field shows the suppressed instances that
+way and takes the places typed back, in either case and mixed with numbers.
+A pattern of a pattern is always drawn with the gaps, so the mask, the chips
+and the form read it under Skip whatever it stores
+(`signex_bake::array::drawn_suppressed_pads`), and its form does not offer
+Close up but says why; a place typed there is still read, as `r2c3`. The numbers of a text are read in the numbering
+its own places leave (exactly those instances suppressed, the depopulation
+mask's dropped ones kept dropped, a listed one too: the preview carries the
+mask's drop apart from the list's, `InstancePreview::is_masked`), so the text means the same after it is
+applied and typing a number of more than one digit is not cut short. An
+entry that is a pad number of the pattern is read as a number first. A place
+outside the pattern or at the source is refused like an unknown number, and
+a column alone (`c8`) on a grid or a pattern of a pattern is refused because
+it names no row. A line under the field says what a number and a place are,
+and which place form belongs to which pattern (`c8` on a line or a ring,
+`r2c3` on a grid or a pattern of a pattern). Under Close up the Suppressed
+chips name their pads by the same place (`NumberMask::written`), a listed
+instance the preview does not hold (the count lowered, or more instances
+than it walks) too, so the chips and the field never disagree; under Skip
+they keep "No. N".
 
 ## Reference dimensions in the file
 

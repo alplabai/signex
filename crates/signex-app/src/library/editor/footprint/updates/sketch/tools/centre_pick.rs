@@ -30,11 +30,11 @@ pub(super) fn try_answer(
     let ToolPending::RepickPolarCenter {
         array_id,
         is_kind_switch,
-    } = editor.state.tool_pending
+    } = editor.gui.state.tool_pending
     else {
         return false;
     };
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
     let Some(sketch) = editor.primitive().sketch.as_ref() else {
         return true;
     };
@@ -58,7 +58,7 @@ pub(super) fn try_answer(
         // The centre the click minted goes again when the pattern leaves
         // Polar.
         if picked.is_none() {
-            editor.state.switch_minted_centres.insert(centre);
+            editor.gui.state.switch_minted_centres.insert(centre);
         }
         pattern_kind::switch_kind(editor, array_id, KindTarget::Polar { centre });
         return true;
@@ -82,8 +82,8 @@ fn mint_centre(editor: &mut FootprintDocument, (x, y): (f64, f64)) -> SketchEnti
     let plane = super::resolve_sketch_plane(editor);
     let id = SketchEntityId::new();
     let mut entity = Entity::new(id, plane, EntityKind::Point { x, y });
-    entity.construction = editor.state.construction_mode;
-    entity.centerline = editor.state.centerline_mode;
+    entity.construction = editor.gui.state.construction_mode;
+    entity.centerline = editor.gui.state.centerline_mode;
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
     });

@@ -612,7 +612,8 @@ mod tests {
     }
 
     /// The one convention (#1923): every descriptor names operands from the
-    /// shared table with that name's one kind, and a `gui_only` row has none.
+    /// shared table with that name's one kind, and a `gui_only` row has none
+    /// unless the agent channel runs it in a window (`view_rotate`, #2550).
     #[test]
     fn every_descriptor_follows_the_one_convention() {
         let mut filled = 0;
@@ -620,7 +621,7 @@ mod tests {
             let meta: &CommandMetadata = metadata_for_str(id).unwrap();
             filled += usize::from(!meta.operands.is_empty());
             assert!(
-                !(meta.flags.gui_only && !meta.operands.is_empty()),
+                !(meta.flags.gui_only && !meta.operands.is_empty() && id != "view_rotate"),
                 "{id} is gui_only but has an operand form"
             );
             let mut seen = Vec::new();

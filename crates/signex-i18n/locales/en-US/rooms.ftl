@@ -118,4 +118,5 @@ rooms-bad-sheet = `sheet` is a sheet placement written /<uuid>/.., not { $sheet 
 rooms-bad-corners = `corners` is three or more points <x>,<y>;<x>,<y>;.. in mm, not { $corners }.
 rooms-outline-needed = Give the room's outline as `start` and `end`, or as `corners`, not both.
 rooms-no-area = The room's outline has no area.
+rooms-out-of-range = The room's outline lies outside what the board file can store.
 rooms-bad-weights = The weights were not read: { $why }

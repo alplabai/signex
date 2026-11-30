@@ -223,16 +223,16 @@ pub(crate) fn apply_footprint_clipboard_op(
 
     match msg {
         FootprintEditorMsg::CopyPad => {
-            let Some(idx) = editor.state.selected_pad else {
+            let Some(idx) = editor.gui.state.selected_pad else {
                 return;
             };
-            let Some(pad) = editor.state.pads.get(idx) else {
+            let Some(pad) = editor.gui.state.pads.get(idx) else {
                 return;
             };
             *clipboard = Some(pad.clone());
         }
         FootprintEditorMsg::CutPad => {
-            let Some(idx) = editor.state.selected_pad else {
+            let Some(idx) = editor.gui.state.selected_pad else {
                 return;
             };
             // Snapshot history BEFORE the mutation so undo restores
@@ -249,7 +249,7 @@ pub(crate) fn apply_footprint_clipboard_op(
                 true
             });
             if did_delete {
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 editor.mark_dirty();
             }
         }
@@ -260,13 +260,14 @@ pub(crate) fn apply_footprint_clipboard_op(
             // Paste position: prefer the cursor; fall back to the
             // template''s original + a tiny diagonal offset so the
             // user sees the new pad rather than overlap.
-            let (px, py) = match editor.state.cursor_mm {
+            let (px, py) = match editor.gui.state.cursor_mm {
                 Some((cx, cy)) => (cx, cy),
                 None => (template.position_mm.0 + 1.0, template.position_mm.1 + 1.0),
             };
             // Pick a designator: max-existing + 1, falling back to
             // the template''s number when nothing parses.
             let next_num = editor
+                .gui
                 .state
                 .pads
                 .iter()
@@ -305,7 +306,7 @@ pub(crate) fn apply_footprint_clipboard_op(
                 state.recompute_courtyard();
                 FootprintEditorState::sync_pads_to_primitive(state, primitive);
             });
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
             editor.mark_dirty();
         }
         _ => {}
@@ -339,7 +340,7 @@ pub(crate) fn apply_footprint_primitive_edit(
         crate::library::editor::footprint::state::FootprintContextAction::OnSelection(pick),
     ) = msg
     {
-        editor.state.context_menu = None;
+        editor.gui.state.context_menu = None;
         return apply_footprint_primitive_edit(editor, context_menu::selection_message(pick));
     }
 
@@ -355,26 +356,31 @@ pub(crate) fn apply_footprint_primitive_edit(
     // be kept: a conflicting sketch edit is rejected and reverted, and must
     // leave no undo step, redo clear or dirty flag behind.
     let attempt = attempt::EditAttempt::begin(editor, &msg);
-    let generation_before = editor.state.sketch_solve.generation();
+    let generation_before = editor.gui.state.sketch_solve.generation();
     let dirty_before = attempt.dirty_before();
     let point_before = attempt.point_before();
     route_primitive_edit(editor, msg);
     // A drag tick that left a solve owed also leaves an undo step, the
     // dirty flag and a cleared redo stack; park what a rejection must give
     // back before the settle below clears it.
-    let tick_pending = editor.state.sketch_solve.tick_pending(generation_before);
+    let tick_pending = editor
+        .gui
+        .state
+        .sketch_solve
+        .tick_pending(generation_before);
     let redo = if tick_pending {
-        std::mem::take(editor.history.redo_steps_mut())
+        std::mem::take(editor.draft.history.redo_steps_mut())
     } else {
         Vec::new()
     };
     let (kept, evicted) = attempt.settle(editor);
-    if editor.state.sketch_solve.has_unsolved() {
-        let history_len = editor.history.undo_len();
-        let step = (tick_pending && kept && editor.state.sketch_solve.awaiting_first_step())
-            .then(|| editor.history.undo_steps().last().cloned())
+    if editor.gui.state.sketch_solve.has_unsolved() {
+        let history_len = editor.draft.history.undo_len();
+        let step = (tick_pending && kept && editor.gui.state.sketch_solve.awaiting_first_step())
+            .then(|| editor.draft.history.undo_steps().last().cloned())
             .flatten();
         editor
+            .gui
             .state
             .sketch_solve
             .note_settled(sketch_solve_task::SettledTick {
@@ -401,19 +407,19 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         // Esc answers an open "Discard changes?" with Keep editing, as on a
         // board (`board_sketch_escape`, #2518).
         FootprintEditorMsg::ToolEscape | FootprintEditorMsg::SketchToolEscape
-            if editor.state.sketch_exit.confirming_discard =>
+            if editor.gui.state.sketch_exit.confirming_discard =>
         {
             use crate::library::editor::footprint::sketch_mode::exit;
             exit::apply(editor, &FootprintEditorMsg::SketchDiscardCancelled);
         }
         // Esc answers an open "This pad / All pads" with Cancel (mockup row 192, item D1).
-        FootprintEditorMsg::ToolEscape if editor.state.pad_scope.is_some() => {
+        FootprintEditorMsg::ToolEscape if editor.gui.state.pad_scope.is_some() => {
             use crate::library::editor::footprint::state::pad_scope::PadScope;
             pad_scope::apply(editor, PadScope::Cancel);
         }
         FootprintEditorMsg::PadScopeAnswered(scope) => pad_scope::apply(editor, scope),
         // Esc answers an open "Replace outline / Keep outline" with Keep.
-        FootprintEditorMsg::ToolEscape if editor.state.custom_shape_change.is_some() => {
+        FootprintEditorMsg::ToolEscape if editor.gui.state.custom_shape_change.is_some() => {
             custom_shape::apply(editor, false)
         }
         FootprintEditorMsg::CustomShapeChangeAnswered(replace) => {
@@ -534,7 +540,6 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         | FootprintEditorMsg::ContextMenuAction(..) => context_menu::apply(editor, msg),
         FootprintEditorMsg::ToggleActiveBarMenu(..)
         | FootprintEditorMsg::CloseActiveBarMenu
-        | FootprintEditorMsg::ActiveBarStub(..)
         | FootprintEditorMsg::ApplyFilterPreset(..)
         | FootprintEditorMsg::ToggleAllFilters
         | FootprintEditorMsg::CaptureFilterPreset
@@ -567,8 +572,8 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         }
         FootprintEditorMsg::PadLink(msg) => {
             let sketch = editor.primitive().sketch.clone();
-            editor.state.apply_pad_link(msg, sketch.as_ref());
-            editor.canvas_cache.clear();
+            editor.gui.state.apply_pad_link(msg, sketch.as_ref());
+            editor.gui.canvas_cache.clear();
         }
         FootprintEditorMsg::SketchCloseGapRequested { keep, merge } => {
             sketch::close_gap::apply(editor, keep, merge)
@@ -577,8 +582,8 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         FootprintEditorMsg::SketchProfileRolePicked { seed, role } => {
             sketch::profile_roles::apply(editor, seed, role)
         }
-        // The board host answers it before this router; a footprint has no
-        // such button.
+        // Either host answers it before this router (`pcb_dxf_sketch.rs`):
+        // the file dialog and read are IO, the card is app state.
         FootprintEditorMsg::SketchImportDxfRequested => {}
         // The tab's host answers it (`dispatch/library/step_model.rs`): the
         // file dialog and read are IO, the refusals need the catalog.
@@ -602,7 +607,7 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
 /// share it, and `footprint_move_pads` runs the same edit
 /// ([`pad_moves::move_pads`]).
 fn footprint_nudge_selection(editor: &mut crate::app::FootprintDocument, dx: f64, dy: f64) {
-    let indices = editor.state.selected_pad_indices();
+    let indices = editor.gui.state.selected_pad_indices();
     pad_moves::move_pads(editor, &indices, dx, dy);
 }
 
@@ -651,7 +656,6 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         | ToolEscape
         | ToggleActiveBarMenu(_)
         | CloseActiveBarMenu
-        | ActiveBarStub(_)
         | ActiveBarToggleSnap(_)
         | ActiveBarSetSnappingMode(_)
         | ActiveBarSetSnapSubTab(_)

@@ -79,7 +79,10 @@ Two optional request fields name the client for the agent journals (#2253,
 `docs/AGENT_JOURNALS.md`): `"client"` (a program name, `signex-cli`) and
 `"grants"` (a list of what it may do: `read`, `edit`, `save`,
 `allow-path:<dir>`). The app records them, never trusts them: its own checks
-apply on top. The client name is also the `client` of the origin.
+apply on top. The client name is also the `client` of the origin. A third,
+`"mode"`, names the client's own permission mode; it can only make the
+person's stricter ("Permission modes" below), and a name that is no mode is
+refused.
 
 One optional field is a precondition (#2495): `"if_revision"`, a whole number.
 The request runs only while the document its `document` argument names is
@@ -99,6 +102,69 @@ reports when it first reports them or changes them. Each request that reaches
 the handler of a command that changes a document (or writes or closes one) is
 a line in the edit journal; read queries are not logged one by one.
 The session token is never written. See `docs/AGENT_JOURNALS.md`.
+
+## Permission modes
+
+The person decides what an agent may do without asking them (#2274, decided
+by Caner on 2026-11-27). Four modes:
+
+| Mode | Edits in a document (in memory, one undo step each) | Writes to disk (save, export, library writes, removals) | Reads and queries |
+|---|---|---|---|
+| Plan | refused | refused | allowed |
+| Manual (the default) | each call asks the person | each call asks | allowed |
+| Auto-edit | allowed | asks, with "Allow for this session" | allowed |
+| Full auto | allowed | allowed, inside the project | allowed |
+
+- **Where it is set.** Preferences ▸ General, "Agent permission mode",
+  beside "Allow agent connections", for the project in view. It is kept in
+  the person's `prefs.json` (`agent_permission_modes`, the project file's
+  path to the mode name), never in the project, which may be shared through
+  git. A project with no entry is Manual. Under it, "Connected agents" lists
+  each connection (its client name, or its pid) with a mode of its own for
+  as long as it lasts; Project follows the project's mode. The name is the
+  one the client process gave on its first request (none if it gave none),
+  kept until its connections close: a later name, or a request with none,
+  stays on the same row and mode (#3301). Nothing an agent sends changes
+  either: no catalog command sets a mode.
+- **How a request is classed.** By its command's capability, the one
+  helper `signex_commands::capability::capability_of` that `signex-cli`
+  grants by too: `read` is a read, `edit` an edit, `save`, `export`,
+  `library-write` and `delete` a write. The table itself is
+  `signex_commands::permission::verdict`.
+- **Where it is enforced.** In the app, where the request runs
+  (`agent/handler.rs`, `run_agent_command`), after the allowlist and the
+  document gate and before the request path. A request may carry
+  `"mode": "plan" | "manual" | "auto-edit" | "full-auto"` (a `signex-cli
+  --mode` run sends its own); the app applies the stricter of it and the
+  person's, so a client can only lower its rights. Plan's refusal names the
+  mode and is an access event.
+- **Asking.** A request the mode asks about waits with nothing changed. The
+  window shows one line above the status bar, "Agent <client> wants to
+  <command> <document>", with Allow, Allow for this session and Deny, and
+  Messages says the same once. It is never a dialog and never takes the
+  person's focus; later requests queue behind it ("+N waiting"). It paints
+  above every open dialog (Preferences included), so it can be answered
+  while one is up; only a blocking card (an error notice, Print Preview)
+  hides it, and the 60 s still run then. A request naming a document with
+  no file of its own (a component row) is asked about too. Allow runs
+  the request as it would have run at once (one undo step, journaled) after
+  the gate is checked again (connections on, the same token, the document
+  still open, its `if_revision`); Allow for this session also lets the
+  connection's next requests of the same class (edit, or write) run unasked
+  until it closes; Deny refuses it ("The person denied ..."). A request
+  nobody answers is refused after 60 s ("No answer from the person within
+  60 s"), and one whose connection closes is refused then; a closed
+  connection's session allowances and its own mode go with it.
+- **Journal.** Each ask, answer, timeout and mode change is a line of the
+  project's `agent-access.jsonl`: `event` is `approval_asked`, `approved`,
+  `approved_for_session`, `denied`, `approval_timed_out` or `mode`, with the
+  connection's `pid` and `client`, and `reason` the command and the
+  document's name (for `mode`, the new mode's name, or `project` when a
+  connection goes back to the project's).
+- **Headless.** A headless run has nobody to ask: `signex-cli --mode`
+  (default `auto-edit`, the `read,edit` it always held) decides alone, and a
+  Manual run refuses its edits and writes ([CLI.md](CLI.md), "Permission
+  modes").
 
 ## Allowlist
 
@@ -296,7 +362,17 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   collapses or expands the region it is docked in, answering
   `{"panel", "open", "place", "collapsed"}` (`place` is `left`, `right`,
   `bottom`, `floating`, `window` or null). Both change what the person sees;
-  neither changes the active tab. `signex-cli run --attach` lets these
+  neither changes the active tab. `view_rotate document=<board>
+  [degrees=<angle>]` (#2550, Caner 2026-11-27) is GUI-only like its siblings
+  and reaches agents only through this route: it names the board whose view
+  turns (the document gate checks it as for any command), turns it by
+  `degrees` (90 when left out, clockwise positive) in the window that shows
+  that board (the main window first, else an undocked one) as the View row
+  turns it there, and answers `{"document", "name", "view_rotation_deg"}`.
+  A board no window shows is refused ("No window shows ..."), and so is a
+  document that is not a board; nothing turns. A headless run refuses it
+  ("only works in a window"), and its `document_info` answers
+  `view_rotation_deg: null`. `signex-cli run --attach` lets these
   window-layout commands through though they only work in a window.
   The board writers `export_board_report`, `export_board_pdf` and
   `fabrication_outputs` (#2470) take a `path`, which on this channel must

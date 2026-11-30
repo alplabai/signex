@@ -87,7 +87,7 @@ fn ctx_in_mode(
     let mut footprint = Footprint::empty("roles");
     footprint.sketch = Some(sketch);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(footprint));
-    editor.state.mode = mode;
+    editor.gui.state.mode = mode;
     let (mut app, _task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -176,6 +176,85 @@ fn the_pocket_switch_sends_the_inverse_of_through() {
     assert!(value, "no pocket means through the board");
 }
 
+/// The panel context of a cutout line, a pocket when `through` is false.
+fn cutout_ctx(through: bool) -> (FootprintEditorPanelContext, SketchEntityId) {
+    let mut id = None;
+    let sketch = sketch(|plane, s| {
+        let line = line(plane, s);
+        s.entities
+            .iter_mut()
+            .find(|e| e.id == line)
+            .unwrap()
+            .board_cutout = Some(BoardCutoutAttr {
+            through,
+            ..BoardCutoutAttr::default()
+        });
+        id = Some(line);
+    });
+    let id = id.unwrap();
+    (ctx_with(sketch, id), id)
+}
+
+/// #2595 — the Depth and Cut from fields sit under the pocket header,
+/// greyed (inert) while the cutout goes through the board.
+#[test]
+fn the_depth_field_is_greyed_while_the_pocket_is_off() {
+    let (ctx, _) = cutout_ctx(true);
+    let texts = form_texts(&ctx).0;
+    assert!(
+        texts.iter().any(|t| t == "Limit depth (pocket)"),
+        "{texts:#?}"
+    );
+    assert!(!texts.iter().any(|t| t == "Depth"), "{texts:#?}");
+    assert!(!texts.iter().any(|t| t == "Cut from"), "{texts:#?}");
+
+    let (ctx, _) = cutout_ctx(false);
+    let texts = form_texts(&ctx).0;
+    for label in ["Depth", "Cut from", "Top", "Bottom"] {
+        assert!(texts.iter().any(|t| t == label), "{label}: {texts:#?}");
+    }
+}
+
+/// #2595 — a refused depth shows its text and the reason under the field.
+#[test]
+fn an_out_of_range_depth_is_a_field_error() {
+    use crate::library::editor::footprint::cutout_depth::depth_buffer_key;
+    let (mut ctx, id) = cutout_ctx(false);
+    let reason = "Must be greater than 0";
+    assert!(!form_texts(&ctx).0.iter().any(|t| t == reason));
+    ctx.numeric_buffers
+        .insert(depth_buffer_key(id), "-1".into());
+    assert!(form_texts(&ctx).0.iter().any(|t| t == reason));
+
+    // On a board, a depth at its thickness says why.
+    let summary = ctx.selected_cutout.as_mut().expect("a cutout");
+    summary.board_thickness_mm = Some(1.6);
+    ctx.numeric_buffers
+        .insert(depth_buffer_key(id), "1.6".into());
+    let texts = form_texts(&ctx).0;
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "Must be less than the board thickness"),
+        "{texts:#?}"
+    );
+}
+
+/// #2595 — what the Depth field and the Cut from cells send.
+#[test]
+fn the_depth_field_sends_the_typed_depth() {
+    let (ctx, id) = cutout_ctx(false);
+    let cutout = ctx.selected_cutout.as_ref().expect("a cutout");
+    let shown = cutout::depth_shown(&ctx, cutout, id);
+    assert_eq!(shown.text, "", "no depth yet");
+    assert!(shown.refusal.is_none());
+    let PanelMsg::FpEditorSetCutoutDepth { value, .. } = cutout::depth_edited(id, "0.6mm".into())
+    else {
+        panic!("the Depth field edits the cutout depth");
+    };
+    assert_eq!(value, "0.6mm");
+}
+
 #[test]
 fn a_cutout_line_gets_the_cutout_form() {
     let mut id = None;
@@ -188,6 +267,7 @@ fn a_cutout_line_gets_the_cutout_form() {
             .board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         id = Some(line);
     });
@@ -492,6 +572,242 @@ fn a_refused_number_mask_says_why_under_the_field() {
         texts.iter().any(|t| t == "No pad A1 in this pattern"),
         "{texts:#?}"
     );
+    // A grid's place names its row: "c2" is refused for that, not as an
+    // unknown pad (review of #3316).
+    ctx.numeric_buffers
+        .insert(crate::panels::number_mask_buffer_key(array_id), "c2".into());
+    let texts = pattern_form_texts(&ctx, source);
+    assert!(
+        texts.iter().any(|t| t.starts_with("c2 names no row")),
+        "{texts:#?}"
+    );
+}
+
+/// A line of 12 pads numbered 1 to 12 whose 6th and 7th instances are
+/// suppressed, under `mode` (#3280); returns the context and the source.
+fn line_ctx(
+    mode: signex_sketch::array::SuppressedPads,
+) -> (FootprintEditorPanelContext, SketchEntityId) {
+    let mut source = None;
+    let sketch = sketch(|plane, s| {
+        let id = pad_point(plane, s, None);
+        s.arrays.push(Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Linear {
+                source: id,
+                count_expr: "12".into(),
+                dx_expr: "1mm".into(),
+                dy_expr: "0mm".into(),
+                depopulation: Some(GridDepopulation {
+                    mask_expr: String::new(),
+                    suppressed_instances: vec![(5, 0), (6, 0)],
+                }),
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: mode,
+        });
+        source = Some(id);
+    });
+    let source = source.unwrap();
+    (ctx_with(sketch, source), source)
+}
+
+/// #3280: under Skip the drawn number is the slot number, so the mask
+/// shows and reads numbers, as before.
+#[test]
+fn under_skip_the_number_mask_shows_and_reads_slot_numbers() {
+    use signex_sketch::array::SuppressedPads;
+    let (ctx, _) = line_ctx(SuppressedPads::Skip);
+    let pattern = ctx.selected_array.as_ref().expect("a pattern");
+    assert_eq!(
+        pattern::shown_number_mask(pattern, None),
+        ("6, 7".into(), None)
+    );
+    let typed = |text: &str| pattern::shown_number_mask(pattern, Some(&text.to_owned()));
+    assert_eq!(typed("6, 7"), ("6, 7".into(), None), "the text holds");
+}
+
+/// #3280: under Close up the suppressed pads have no drawn number, so the
+/// mask shows them by place; the places typed back hold, a number is the
+/// drawn one (1 to 10 here), and a place outside the line or at the source
+/// is refused.
+#[test]
+fn under_close_up_the_number_mask_shows_suppressed_pads_by_place() {
+    use signex_bake::array::NumberMaskRefusal;
+    use signex_sketch::array::SuppressedPads;
+    let (ctx, _) = line_ctx(SuppressedPads::CloseUp);
+    let pattern = ctx.selected_array.as_ref().expect("a pattern");
+    assert_eq!(
+        pattern::shown_number_mask(pattern, None),
+        ("c6, c7".into(), None)
+    );
+    let typed = |text: &str| pattern::shown_number_mask(pattern, Some(&text.to_owned()));
+    assert_eq!(typed("C6 c7"), ("C6 c7".into(), None), "the places hold");
+    assert_eq!(
+        typed("c6, c7, 8"),
+        ("c6, c7".into(), None),
+        "8 is another pad, not yet suppressed"
+    );
+    assert_eq!(
+        typed("c6, c7, 11"),
+        (
+            "c6, c7, 11".into(),
+            Some(NumberMaskRefusal::NotInPattern("11".into()))
+        )
+    );
+    assert_eq!(
+        typed("c13"),
+        (
+            "c13".into(),
+            Some(NumberMaskRefusal::PlaceNotInPattern("c13".into()))
+        )
+    );
+    assert_eq!(
+        typed("c1"),
+        (
+            "c1".into(),
+            Some(NumberMaskRefusal::PlaceIsSource("c1".into()))
+        )
+    );
+}
+
+/// #3280: the line under the Numbering Mask says what a number and a place
+/// mean, and a refused place says why.
+#[test]
+fn the_number_mask_explains_numbers_and_places_under_the_field() {
+    use signex_sketch::array::SuppressedPads;
+    let (mut ctx, source) = line_ctx(SuppressedPads::CloseUp);
+    let array_id = ctx.selected_array.as_ref().expect("a pattern").array_id;
+    ctx.numeric_buffers.insert(
+        crate::panels::number_mask_buffer_key(array_id),
+        "c13".into(),
+    );
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let palette = PanelPalette::from_tokens(&tokens);
+    let collapsed = CollapsedSections::default();
+    let i18n = signex_i18n::I18n::en_us();
+    let form = view_role_subform(&ctx, source, palette, &tokens, &collapsed, &i18n)
+        .expect("a pattern form");
+    let texts: Vec<String> =
+        crate::layout_probe::lay_out_texts(form, iced::Size::new(260.0, 4000.0))
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect();
+    let joined = texts.join(" ");
+    assert!(joined.contains("c8 on a line or a ring"), "{texts:#?}");
+    assert!(
+        joined.contains("r2c3 on a grid or a pattern of a pattern"),
+        "{texts:#?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "No pad at c13 in this pattern"),
+        "{texts:#?}"
+    );
+}
+
+/// The texts the pattern form of `ctx` lays out, isolation marks dropped.
+fn pattern_form_texts(ctx: &FootprintEditorPanelContext, source: SketchEntityId) -> Vec<String> {
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let palette = PanelPalette::from_tokens(&tokens);
+    let collapsed = CollapsedSections::default();
+    let i18n = signex_i18n::I18n::en_us();
+    let form = view_role_subform(ctx, source, palette, &tokens, &collapsed, &i18n)
+        .expect("a pattern form");
+    crate::layout_probe::lay_out_texts(form, iced::Size::new(260.0, 4000.0))
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// #3280: under Close up a Suppressed chip names its pad by the place the
+/// Numbering Mask writes, so the two agree; under Skip it keeps "No. N".
+#[test]
+fn the_suppressed_chips_show_places_under_close_up_and_numbers_under_skip() {
+    use signex_sketch::array::SuppressedPads;
+    let (ctx, source) = line_ctx(SuppressedPads::CloseUp);
+    let texts = pattern_form_texts(&ctx, source);
+    for chip in ["c6 ✕", "c7 ✕"] {
+        assert!(texts.iter().any(|t| t == chip), "{chip} in {texts:#?}");
+    }
+    assert!(!texts.iter().any(|t| t.starts_with("No. ")), "{texts:#?}");
+    let (ctx, source) = line_ctx(SuppressedPads::Skip);
+    let texts = pattern_form_texts(&ctx, source);
+    for chip in ["No. 6 ✕", "No. 7 ✕"] {
+        assert!(texts.iter().any(|t| t == chip), "{chip} in {texts:#?}");
+    }
+}
+
+/// [`line_ctx`]'s line under Close up, made to repeat a two-pad pattern of
+/// the same pad: a pattern of a pattern.
+fn pattern_of_a_line_ctx() -> (FootprintEditorPanelContext, SketchEntityId) {
+    use signex_sketch::array::SuppressedPads;
+    let mut source = None;
+    let sketch = sketch(|plane, s| {
+        let id = pad_point(plane, s, None);
+        let outer = ArrayId::new();
+        s.arrays.push(Array {
+            id: outer,
+            kind: ArrayKind::Linear {
+                source: id,
+                count_expr: "12".into(),
+                dx_expr: "1mm".into(),
+                dy_expr: "0mm".into(),
+                depopulation: Some(GridDepopulation {
+                    mask_expr: String::new(),
+                    suppressed_instances: vec![(5, 0), (6, 0)],
+                }),
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: SuppressedPads::CloseUp,
+        });
+        let inner = ArrayId::new();
+        s.arrays.push(Array {
+            id: inner,
+            kind: ArrayKind::Linear {
+                source: id,
+                count_expr: "2".into(),
+                dx_expr: "0mm".into(),
+                dy_expr: "1mm".into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: SuppressedPads::Skip,
+        });
+        s.set_pattern_source(outer, inner).expect("no loop");
+        source = Some(id);
+    });
+    let source = source.unwrap();
+    (ctx_with(sketch, source), source)
+}
+
+/// Review of #3316: the bake draws a pattern of a pattern with the gaps
+/// whatever it stores, so its form follows Skip: the mask and the chips
+/// show numbers, Close up is not offered and a note says why.
+#[test]
+fn a_pattern_of_a_pattern_is_shown_with_the_gaps_under_a_stored_close_up() {
+    use signex_sketch::array::SuppressedPads;
+    let (ctx, source) = pattern_of_a_line_ctx();
+    let pattern = ctx.selected_array.as_ref().expect("a pattern");
+    assert!(pattern.is_pattern_of_pattern);
+    assert_eq!(pattern.suppressed_pads, SuppressedPads::Skip);
+    assert_eq!(
+        pattern::shown_number_mask(pattern, None),
+        ("6, 7".into(), None)
+    );
+    let texts = pattern_form_texts(&ctx, source);
+    for chip in ["No. 6 ✕", "No. 7 ✕"] {
+        assert!(texts.iter().any(|t| t == chip), "{chip} in {texts:#?}");
+    }
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with("A pattern of a pattern keeps the gaps")),
+        "{texts:#?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == "Skip (gap)"),
+        "no previews: {texts:#?}"
+    );
 }
 
 #[test]
@@ -646,7 +962,8 @@ fn board_hole_grid_ctx(dx: &str, dy: &str) -> FootprintEditorPanelContext {
     ctx
 }
 
-/// The texts and the input values of the selected entity's sub-forms.
+/// The texts and the input values of the selected entity's sub-forms;
+/// inert (greyed) fields are not among the texts.
 fn form_texts(ctx: &FootprintEditorPanelContext) -> (Vec<String>, Vec<String>) {
     let id = ctx.selected_sketch_entity_id.expect("a selection");
     let tokens = theme_tokens(ThemeId::GraphiteLight);

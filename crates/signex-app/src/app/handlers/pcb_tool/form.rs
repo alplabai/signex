@@ -15,7 +15,7 @@ use signex_engine::pcb::primitive_edit::{
     PrimitiveEditRefusal, ZoneEdit, apply_zone_edit, zone_layer_allowed,
 };
 use signex_i18n::{MessageId, ids, t};
-use signex_types::format::pcb_layer_token;
+use signex_types::format::{mm_as_stored_nm, pcb_layer_token};
 use signex_types::pcb::{PadShape, PcbBoard, Point, Segment, Via, Zone};
 use signex_types::pcb_dimension_style::DimensionStyle;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -390,6 +390,12 @@ impl Signex {
         };
         if size.is_some_and(|v| v <= 0.0) {
             let why = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_POSITIVE).into_string();
+            self.refuse_primitive_edit(what, why);
+            return;
+        }
+        // A size the board file cannot store would make every Save fail (#3044).
+        if size.is_some_and(|v| mm_as_stored_nm(v).is_none()) {
+            let why = t!(self.ui_state.i18n, ids::PCB_PRIM_OUT_OF_RANGE).into_string();
             self.refuse_primitive_edit(what, why);
             return;
         }

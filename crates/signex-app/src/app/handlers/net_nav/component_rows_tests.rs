@@ -197,3 +197,50 @@ fn the_filter_matches_designator_value_or_footprint() {
     );
     assert_eq!(data.index.component_count(), 2);
 }
+
+/// U1 with pin 8 carried by every unit and wired on two units, the second
+/// unit's pin 8 on `second_net` (the first on `VCC`).
+fn u1_sharing_pin_8(data: &ProjectNetData, second_net: &str) -> ComponentReport {
+    let mut part = data.index.components().remove(1);
+    let mut first = part.pins[0].clone();
+    first.pin = "8".into();
+    first.name = "VIN".into();
+    first.net_name = "VCC".into();
+    first.anchor.pin = Some("8".into());
+    let mut second = first.clone();
+    second.net_name = second_net.into();
+    second.anchor.id = uuid::Uuid::from_u128(0x2632);
+    part.pins.extend([first, second]);
+    part.unconnected.retain(|pin| pin.pin != "8");
+    part
+}
+
+/// #2632: a pin two units wire to one net is one row, so the rows, the
+/// header count and "+ N more" agree; on two nets it is a row per net.
+#[test]
+fn a_pin_two_units_wire_to_one_net_is_one_row() {
+    let data = data();
+    let same = u1_sharing_pin_8(&data, "VCC");
+    let rows = pin_rows(&data, &same);
+    let eights: Vec<Option<&str>> = (rows.iter())
+        .filter(|row| row.pin == "8")
+        .map(|row| row.net.as_deref())
+        .collect();
+    assert_eq!(eights, [Some("VCC")]);
+    assert_eq!(
+        rows.len(),
+        same.pin_count(),
+        "the header counts each pin once"
+    );
+    let (shown, more) = preview(rows, false);
+    assert_eq!(shown.len() + more, same.pin_count());
+
+    let split = u1_sharing_pin_8(&data, "GND");
+    let rows = pin_rows(&data, &split);
+    let eights: Vec<Option<&str>> = (rows.iter())
+        .filter(|row| row.pin == "8")
+        .map(|row| row.net.as_deref())
+        .collect();
+    assert_eq!(eights, [Some("GND"), Some("VCC")], "a row per net");
+    assert_eq!(split.pin_count(), same.pin_count());
+}

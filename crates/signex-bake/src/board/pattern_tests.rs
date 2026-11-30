@@ -139,6 +139,7 @@ fn cutout() -> BoardCutoutAttr {
     BoardCutoutAttr {
         edge_radius_expr: Some("0.5mm".into()),
         through: true,
+        ..BoardCutoutAttr::default()
     }
 }
 
@@ -805,6 +806,7 @@ fn slot(s: &mut Sketch, x: f64, y: f64) -> SketchEntityId {
     s.get(bottom).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
     s.get(bottom).board_slot = Some(BoardSlotAttr::default());
     bottom

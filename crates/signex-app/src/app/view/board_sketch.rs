@@ -60,7 +60,9 @@ impl Signex {
         let mut layers = stack![docked];
         // Over everything: the sketch waits for Import or Cancel (mockup row 179c).
         if let Some(dialog) = session.dxf_dialog.as_deref() {
+            let target = crate::app::state::DxfSketchTarget::Board(session.board_path.clone());
             layers = layers.push(super::board_sketch_dxf::overlay(
+                &target,
                 dialog,
                 tokens,
                 &self.ui_state.i18n,
@@ -90,7 +92,7 @@ impl Signex {
         };
         // The bake preview is the Properties Bake panel (mockup row 179), not
         // a card over the canvas; this bar's Bake preview button closes it.
-        let exit = &session.editor.state.sketch_exit;
+        let exit = &session.editor.gui.state.sketch_exit;
         let mut layers = column![].spacing(SP.m);
         if let Some(toast) = session.toast.as_ref() {
             layers = layers.push(toast::refusal_toast(toast, tokens, i18n));

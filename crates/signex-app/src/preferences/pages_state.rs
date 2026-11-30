@@ -29,6 +29,9 @@ pub struct PreferencesPagesState {
     pub keymap_view: KeymapViewState,
     /// View state of the Component Classes page. Reset on open.
     pub classes_view: ClassesViewState,
+    /// Draft of the agent permission mode of the project in view (#2274);
+    /// `None` while no project is. Seeded when the dialog opens.
+    pub agent_mode: Option<crate::app::agent::AgentModeDraft>,
 }
 
 impl PreferencesPagesState {
@@ -42,6 +45,7 @@ impl PreferencesPagesState {
             pages_view: PagesViewState::default(),
             keymap_view: KeymapViewState::default(),
             classes_view: ClassesViewState::default(),
+            agent_mode: None,
         }
     }
 }

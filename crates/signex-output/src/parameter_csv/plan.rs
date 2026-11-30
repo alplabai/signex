@@ -1,6 +1,6 @@
 //! What importing a parameter table file changes on the listed sheets.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
@@ -60,18 +60,34 @@ impl ImportPlan {
     }
 }
 
-/// Every listed part, with the index of its sheet, sheet by sheet.
+/// Every listed part, with the index of its sheet, sheet by sheet, and the
+/// parts each uuid and each designator names, in that order. The indexes
+/// keep a plan linear in lines plus parts: the preview plans on every view
+/// (#2964).
 struct Listed<'p, 'a> {
     sheets: &'p [ListedSheet<'a>],
     parts: Vec<(usize, &'p ListedPart<'a>)>,
+    by_id: HashMap<Uuid, Vec<usize>>,
+    by_reference: HashMap<&'p str, Vec<usize>>,
 }
 
 impl<'p, 'a> Listed<'p, 'a> {
     fn new(sheets: &'p [ListedSheet<'a>]) -> Self {
-        let parts = (sheets.iter().enumerate())
+        let parts: Vec<(usize, &'p ListedPart<'a>)> = (sheets.iter().enumerate())
             .flat_map(|(i, sheet)| sheet.parts.iter().map(move |part| (i, part)))
             .collect();
-        Self { sheets, parts }
+        let mut by_id: HashMap<Uuid, Vec<usize>> = HashMap::new();
+        let mut by_reference: HashMap<&'p str, Vec<usize>> = HashMap::new();
+        for (at, &(_, part)) in parts.iter().enumerate() {
+            by_id.entry(part.symbol.uuid).or_default().push(at);
+            by_reference.entry(&*part.reference).or_default().push(at);
+        }
+        Self {
+            sheets,
+            parts,
+            by_id,
+            by_reference,
+        }
     }
 
     /// Whether `row` may go to a part of the sheet at `index`: a line with a
@@ -85,12 +101,47 @@ impl<'p, 'a> Listed<'p, 'a> {
     /// cell) names none, so no line is written to a guessed sheet.
     fn named_by_id(&self, row: &CsvPart) -> Option<usize> {
         let id = Uuid::parse_str(&row.unique_id).ok()?;
-        let mut hits = (self.parts.iter().enumerate())
-            .filter(|(_, (sheet, part))| part.symbol.uuid == id && self.on_sheet(row, *sheet))
-            .map(|(at, _)| at);
+        let mut hits = (self.by_id.get(&id)?.iter().copied())
+            .filter(|&at| self.on_sheet(row, self.parts[at].0));
         let first = hits.next()?;
         hits.next().is_none().then_some(first)
     }
+
+    /// The next part `row`'s reference names that it may go to, that no
+    /// unique id named and no line took, looked for from where the last line
+    /// with this reference and Sheet cell stopped.
+    fn next_by_reference<'r>(
+        &self,
+        row: &'r CsvPart,
+        named: &HashSet<usize>,
+        taken: &HashSet<usize>,
+        cursors: &mut ReferenceCursors<'r>,
+    ) -> Option<usize> {
+        let candidates = self.by_reference.get(row.reference.as_str())?;
+        let cursor = (cursors.next)
+            .entry((row.reference.as_str(), row.sheet.as_str()))
+            .or_default();
+        while let Some(&at) = candidates.get(*cursor) {
+            *cursor += 1;
+            cursors.visits += 1;
+            if self.on_sheet(row, self.parts[at].0) && !named.contains(&at) && !taken.contains(&at)
+            {
+                return Some(at);
+            }
+        }
+        None
+    }
+}
+
+/// Where matching by reference resumes for each reference and Sheet cell.
+/// Every part before it is taken, named by a unique id or on another sheet,
+/// and stays so, so no line looks at it again: many parts sharing one
+/// reference (an unannotated design) still plan in linear time (#2964).
+#[derive(Default)]
+struct ReferenceCursors<'r> {
+    next: HashMap<(&'r str, &'r str), usize>,
+    /// How many listed parts the matching looked at.
+    visits: usize,
 }
 
 /// What `csv` changes on the parts of `sheets` (the listed sheets, each with
@@ -108,6 +159,15 @@ impl<'p, 'a> Listed<'p, 'a> {
 /// has and adds none; a missing cell, a line with no key and a parameter the
 /// file has no column for are left alone. Nothing is ever removed.
 pub fn plan_import(sheets: &[ListedSheet<'_>], csv: &ParameterCsv) -> ImportPlan {
+    plan_counting_visits(sheets, csv).0
+}
+
+/// [`plan_import`], with how many listed parts matching by reference looked
+/// at: each part at most once per Sheet cell its reference is read with.
+pub(super) fn plan_counting_visits(
+    sheets: &[ListedSheet<'_>],
+    csv: &ParameterCsv,
+) -> (ImportPlan, usize) {
     let listed = Listed::new(sheets);
     let named: HashSet<usize> = (csv.rows.iter())
         .filter(|row| !row.unique_id.is_empty())
@@ -115,19 +175,14 @@ pub fn plan_import(sheets: &[ListedSheet<'_>], csv: &ParameterCsv) -> ImportPlan
         .collect();
     let mut plan = ImportPlan::default();
     let mut taken: HashSet<usize> = HashSet::new();
+    let mut unmatched: HashSet<&str> = HashSet::new();
+    let mut cursors = ReferenceCursors::default();
     for row in &csv.rows {
         let at = if row.unique_id.is_empty() {
             if row.reference.is_empty() {
                 continue;
             }
-            (listed.parts.iter().enumerate())
-                .find(|(at, (sheet, part))| {
-                    part.reference == row.reference
-                        && listed.on_sheet(row, *sheet)
-                        && !named.contains(at)
-                        && !taken.contains(at)
-                })
-                .map(|(at, _)| at)
+            listed.next_by_reference(row, &named, &taken, &mut cursors)
         } else {
             listed.named_by_id(row)
         };
@@ -136,21 +191,23 @@ pub fn plan_import(sheets: &[ListedSheet<'_>], csv: &ParameterCsv) -> ImportPlan
                 let (sheet, part) = listed.parts[at];
                 plan_line(&mut plan, sheet, part, csv, row);
             }
-            None => plan.note_unmatched(row),
+            None => plan.note_unmatched(row, &mut unmatched),
         }
     }
-    plan
+    (plan, cursors.visits)
 }
 
 impl ImportPlan {
-    fn note_unmatched(&mut self, row: &CsvPart) {
+    /// Count `row` as unmatched and name it once; `named` holds the labels
+    /// already in [`Self::unmatched`].
+    fn note_unmatched<'r>(&mut self, row: &'r CsvPart, named: &mut HashSet<&'r str>) {
         self.unmatched_lines += 1;
         let label = if row.reference.is_empty() {
             &row.unique_id
         } else {
             &row.reference
         };
-        if !self.unmatched.contains(label) {
+        if named.insert(label) {
             self.unmatched.push(label.clone());
         }
     }

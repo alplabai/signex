@@ -121,8 +121,8 @@ pub struct AnnotationPanelState {
     pub source_missing: bool,
     /// The armed dimension tool's form; it takes Properties while set.
     pub dimension_tool: Option<Box<DimensionToolForm>>,
-    /// A dimension or Bezier is paused in another window: the tool's form
-    /// here is read-only.
+    /// A sheet tool is paused in another window: the tool's form here is
+    /// read-only (#2842).
     pub is_tool_paused_elsewhere: bool,
     /// No placement tool is armed: the stored pre-placement form keeps its
     /// values for the next placement and does not take Properties.
@@ -164,6 +164,10 @@ pub struct DimensionToolForm {
     pub is_to_following: bool,
     /// Tab paused the tool: the Override box takes typing while it is off.
     pub is_paused: bool,
+    /// Another window holds the dimension under way: this form's Override
+    /// box is read-only, with the look it has during a pause elsewhere
+    /// (#2842).
+    pub is_held_elsewhere: bool,
 }
 
 /// The armed dimension tool's form, scrolling in the panel.

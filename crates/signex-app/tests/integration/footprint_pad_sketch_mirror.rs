@@ -391,7 +391,7 @@ fn app_with_footprint_pads(stem: &str, count: usize) -> (signex_app::app::Signex
     let file = FootprintFile::from_footprint(Footprint::empty(stem));
     let mut editor = FootprintDocument::new(path.clone(), file);
     for i in 0..count {
-        editor.state.pads.push(EditorPad::new_default(
+        editor.gui.state.pads.push(EditorPad::new_default(
             (i + 1).to_string(),
             (i as f64 * 2.0, 0.0),
         ));
@@ -425,19 +425,19 @@ fn v026e_paste_does_not_alias_template_shape_params() {
     // a populated `shape_params` ledger.
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.pads[0].shape = PadShape::RoundRect { radius_ratio: 0.25 };
+        editor.gui.state.pads[0].shape = PadShape::RoundRect { radius_ratio: 0.25 };
         editor.with_parts(|state, primitive| {
             pad_to_sketch::mirror_add_pad_to_sketch(&mut state.pads[0], primitive);
         });
-        editor.state.selected_pad = Some(0);
+        editor.gui.state.selected_pad = Some(0);
     }
     let template = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
         assert!(
-            !editor.state.pads[0].shape_params.is_empty(),
+            !editor.gui.state.pads[0].shape_params.is_empty(),
             "RoundRect mint must populate shape_params"
         );
-        editor.state.pads[0].clone()
+        editor.gui.state.pads[0].clone()
     };
 
     for msg in [FootprintEditorMsg::CopyPad, FootprintEditorMsg::PastePad] {
@@ -448,7 +448,7 @@ fn v026e_paste_does_not_alias_template_shape_params() {
     }
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pasted = editor.state.pads.last().unwrap();
+    let pasted = editor.gui.state.pads.last().unwrap();
     assert_ne!(
         pasted.sketch_entity_id, template.sketch_entity_id,
         "the paste must own a distinct centre entity"

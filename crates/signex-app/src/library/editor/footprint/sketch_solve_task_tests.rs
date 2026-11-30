@@ -57,26 +57,26 @@ fn a_superseded_solve_keeps_the_slot_until_its_stale_answer_lands() {
 
     // An undo (or any inline solve) makes the running solve stale, but the
     // task still occupies the blocking pool.
-    editor.state.sketch_solve.supersede();
+    editor.gui.state.sketch_solve.supersede();
     assert!(
-        editor.state.sketch_solve.is_in_flight(),
+        editor.gui.state.sketch_solve.is_in_flight(),
         "the slot is held until the stale answer arrives"
     );
     apply_footprint_primitive_edit(&mut editor, tick);
     let _none = dispatch_pending(&mut editor, &path);
     assert!(
-        editor.state.sketch_solve.is_solve_owed(),
+        editor.gui.state.sketch_solve.is_solve_owed(),
         "the new tick waits for the slot instead of starting a second solve"
     );
 
     apply_footprint_primitive_edit(&mut editor, running);
     assert!(
-        !editor.state.sketch_solve.is_in_flight(),
+        !editor.gui.state.sketch_solve.is_in_flight(),
         "the stale answer frees the slot"
     );
     let _follow_up = dispatch_pending(&mut editor, &path);
     assert!(
-        editor.state.sketch_solve.is_in_flight(),
+        editor.gui.state.sketch_solve.is_in_flight(),
         "the wanted follow-up starts on the newest sketch"
     );
 }
@@ -109,30 +109,30 @@ fn a_panicking_solve_becomes_a_reported_failure_and_frees_the_slot() {
 
     apply_footprint_primitive_edit(&mut editor, tick());
     let _task = dispatch_pending(&mut editor, &path);
-    assert!(editor.state.sketch_solve.is_in_flight());
+    assert!(editor.gui.state.sketch_solve.is_in_flight());
 
     let request = snapshot_request(&editor).expect("a sketch");
     let message = run_solve_with(request, |_, _| panic!("injected solver fault"));
     apply_footprint_primitive_edit(&mut editor, message);
 
     assert!(
-        !editor.state.sketch_solve.is_in_flight(),
+        !editor.gui.state.sketch_solve.is_in_flight(),
         "the slot must be free for the next solve"
     );
     assert!(
-        editor.state.solve_warnings.iter().any(|w| matches!(
+        editor.gui.state.solve_warnings.iter().any(|w| matches!(
             w,
             SketchWarning::EditFailed(e)
                 if e.contains("solver panicked") && e.contains("injected solver fault")
         )),
         "the failure reaches the Properties strip: {:?}",
-        editor.state.solve_warnings
+        editor.gui.state.solve_warnings
     );
 
     apply_footprint_primitive_edit(&mut editor, tick());
     let _again = dispatch_pending(&mut editor, &path);
     assert!(
-        editor.state.sketch_solve.is_in_flight(),
+        editor.gui.state.sketch_solve.is_in_flight(),
         "a later drag tick starts a new solve"
     );
 }
@@ -144,23 +144,23 @@ fn the_open_solve_is_shown_without_baking_or_dirtying() {
     use super::sketch_solve_task::{run_solve_inline, snapshot_display_request};
     let (mut editor, path, _) = point_editor("open-solve");
     assert!(
-        editor.state.last_solve.is_none(),
+        editor.gui.state.last_solve.is_none(),
         "nothing solves in update"
     );
-    let file_before = editor.file.clone();
+    let file_before = editor.draft.file.clone();
     let _task = super::sketch_solve_task::dispatch_open_solve(&mut editor, &path);
     assert!(
-        !editor.state.sketch_solve.take_open_solve(),
+        !editor.gui.state.sketch_solve.take_open_solve(),
         "the open solve is started once"
     );
     let answer = run_solve_inline(snapshot_display_request(&editor).expect("a sketch"));
     apply_footprint_primitive_edit(&mut editor, answer);
-    assert!(editor.state.last_solve.is_some(), "the solve is shown");
+    assert!(editor.gui.state.last_solve.is_some(), "the solve is shown");
     assert!(
         !editor.is_dirty(),
         "showing a solve leaves the document clean"
     );
-    assert_eq!(editor.file, file_before, "nothing is baked");
+    assert_eq!(editor.draft.file, file_before, "nothing is baked");
 }
 
 /// #2468 — an open solve that lands after an edit moved the sketch is stale
@@ -172,13 +172,13 @@ fn a_stale_open_solve_is_ignored() {
     let answer = run_solve_inline(snapshot_display_request(&editor).expect("a sketch"));
     // The user drags before the open solve lands: the generation moves.
     apply_footprint_primitive_edit(&mut editor, tick);
-    let after_edit = editor.file.clone();
+    let after_edit = editor.draft.file.clone();
     let dirty = editor.is_dirty();
     apply_footprint_primitive_edit(&mut editor, answer);
     assert!(
-        editor.state.last_solve.is_none(),
+        editor.gui.state.last_solve.is_none(),
         "a stale answer is not shown"
     );
-    assert_eq!(editor.file, after_edit, "nor baked");
+    assert_eq!(editor.draft.file, after_edit, "nor baked");
     assert_eq!(editor.is_dirty(), dirty, "nor does it touch the dirty flag");
 }

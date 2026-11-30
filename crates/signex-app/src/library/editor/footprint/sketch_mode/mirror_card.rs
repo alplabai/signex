@@ -78,7 +78,8 @@ pub enum MirrorCardMsg {
 
 /// Whether `editor` shows the card: Mirror armed in sketch mode.
 pub fn is_armed(editor: &FootprintDocument) -> bool {
-    editor.state.mode == EditorMode::Sketch && editor.state.active_tool == SketchTool::Mirror
+    editor.gui.state.mode == EditorMode::Sketch
+        && editor.gui.state.active_tool == SketchTool::Mirror
 }
 
 /// The card `editor` shows: its open `card`, or the one the next message
@@ -108,7 +109,7 @@ impl MirrorCard {
             keep_linked: true,
             field: MirrorField::Objects,
         };
-        let state = &editor.state;
+        let state = &editor.gui.state;
         if let Some(sketch) = editor.primitive().sketch.as_ref() {
             let selected = state
                 .selected_sketch
@@ -243,7 +244,7 @@ pub fn route(
         .or_insert_with(|| MirrorCard::opened(editor));
     // The canvas draws the card's picks and copies (`mirror_ghost`). The
     // cache is iced's own bookkeeping, cleared through a shared reference.
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     match msg {
         FootprintEditorMsg::SketchMirrorCard(answer) => match answer {
             MirrorCardMsg::FieldFocused(field) => {

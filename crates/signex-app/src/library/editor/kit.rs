@@ -169,19 +169,21 @@ pub(crate) fn card<'a, M: 'a>(content: Element<'a, M>, tokens: &ThemeTokens) -> 
 
 /// A surface that keeps at least `min_width`: on a narrower window it
 /// scrolls sideways inside its own frame instead of squeezing or clipping
-/// (mockup rows 118 and 128). `build` is called per layout.
+/// (mockup rows 118 and 128). `build` is called per layout with the width
+/// the surface is laid out at: the frame's own, or `min_width` while it
+/// scrolls.
 pub(crate) fn sideways_frame<'a, M: 'a>(
     min_width: f32,
     tokens: &ThemeTokens,
-    build: impl Fn() -> Element<'a, M> + 'a,
+    build: impl Fn(f32) -> Element<'a, M> + 'a,
 ) -> Element<'a, M> {
     let tokens = *tokens;
     iced::widget::responsive(move |size: iced::Size| -> Element<'a, M> {
         if size.width >= min_width {
-            return build();
+            return build(size.width);
         }
         iced::widget::scrollable(
-            container(build())
+            container(build(min_width))
                 .width(Length::Fixed(min_width))
                 .height(Length::Fixed(size.height)),
         )

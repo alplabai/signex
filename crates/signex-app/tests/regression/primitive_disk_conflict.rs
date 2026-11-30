@@ -70,7 +70,7 @@ fn edit_symbol(app: &mut Signex, path: &Path, index: usize, description: &str) {
 
 fn edit_footprint(app: &mut Signex, path: &Path, index: usize, description: &str) {
     let editor = app.document_state.footprint_editors.get_mut(path).unwrap();
-    editor.file.footprints[index].description = description.into();
+    editor.draft.file.footprints[index].description = description.into();
     editor.mark_dirty();
 }
 
@@ -225,6 +225,48 @@ fn save_as_onto_its_own_file_spelled_otherwise_writes_nothing_and_shows_the_card
             app.document_state.symbol_editors.contains_key(&path),
             "{spelling}: no re-key"
         );
+    }
+}
+
+/// Caner (2026-11-29): every spelling of the editor's own file counts as it,
+/// on any volume, decided or not: a `.` segment, a `..` back out of a
+/// subfolder, and the NFD spelling of an NFC name. Each Save As over a symbol
+/// another program also changed writes nothing and shows the card naming it.
+#[test]
+fn save_as_onto_any_spelling_of_its_own_file_over_a_changed_symbol_shows_the_card() {
+    let nfc = "Par\u{e9}.snxsym";
+    let nfd = "Pare\u{301}.snxsym";
+    for (name, spelling) in [
+        ("pair.snxsym", "./pair.snxsym"),
+        ("pair.snxsym", "sub/../pair.snxsym"),
+        (nfc, nfd),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        std::fs::create_dir(tmp.path().join("sub")).unwrap();
+        let path = tmp.path().join(name);
+        two_symbol_file(&path);
+        let (mut app, _t) = Signex::new();
+        open_symbol(&mut app, &path);
+        let theirs = another_program_changes_symbols(&path, &[0]);
+        edit_symbol(&mut app, &path, 0, "edited here");
+
+        save_as_onto(&mut app, &path, &tmp.path().join(spelling));
+
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            theirs,
+            "{spelling}: nothing was written"
+        );
+        assert!(
+            conflict_card(&app).is_some_and(|card| card.contains("Amp3197")),
+            "{spelling}: the card names the symbol"
+        );
+        let ds = &app.document_state;
+        assert!(
+            ds.symbol_editors.contains_key(&path),
+            "{spelling}: no re-key"
+        );
+        assert!(ds.is_document_dirty(&path), "{spelling}: still modified");
     }
 }
 
@@ -451,10 +493,10 @@ fn reload_takes_the_footprint_file_into_the_editor_and_leaves_the_disk_alone() {
     assert_eq!(std::fs::read(&path).unwrap(), theirs);
     let editor = &app.document_state.footprint_editors[&path];
     assert_eq!(
-        editor.file.footprints[0].description,
+        editor.draft.file.footprints[0].description,
         "written by another program"
     );
-    assert_eq!(editor.history.undo_len(), 0, "a fresh history");
+    assert_eq!(editor.draft.history.undo_len(), 0, "a fresh history");
     assert!(!app.document_state.is_document_dirty(&path));
 }
 

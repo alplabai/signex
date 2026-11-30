@@ -42,6 +42,13 @@ pub fn parse_length_field_mm(text: &str, unit: Unit) -> Option<f64> {
     mm.is_finite().then_some(mm)
 }
 
+/// `mm` as a coordinate the file can store, `None` past the range of its
+/// integer nanometres (about ±9.2e12 mm). A sheet holding such a value
+/// could not be saved, so a typed coordinate is refused instead (#2640).
+pub fn storable_coordinate_mm(mm: f64) -> Option<f64> {
+    crate::format::mm_as_stored_nm(mm).map(|_| mm)
+}
+
 /// The offset between two points, in millimetres.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Measurement {
@@ -102,6 +109,17 @@ mod tests {
         for bad in ["", "abc", "inf", "NaN", "1e999"] {
             assert_eq!(parse_length_field_mm(bad, Unit::Mm), None, "{bad:?}");
         }
+    }
+
+    /// #2640: a coordinate the nm columns cannot hold is refused; one they
+    /// can is kept as typed.
+    #[test]
+    fn a_coordinate_past_the_files_range_is_refused() {
+        assert_eq!(storable_coordinate_mm(200.0), Some(200.0));
+        assert_eq!(storable_coordinate_mm(-1.0e9), Some(-1.0e9));
+        assert_eq!(storable_coordinate_mm(1.0e13), None);
+        assert_eq!(storable_coordinate_mm(-1.0e13), None);
+        assert_eq!(storable_coordinate_mm(f64::NAN), None);
     }
 
     #[test]

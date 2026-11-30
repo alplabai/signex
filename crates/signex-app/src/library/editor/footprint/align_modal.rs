@@ -72,7 +72,7 @@ pub fn view_align_modal<'a>(
 ) -> Option<Element<'a, LibraryMessage>> {
     let ts = TypeScale::default();
     let sp = Spacing::default();
-    let modal = editor.state.align_modal.as_ref()?;
+    let modal = editor.gui.state.align_modal.as_ref()?;
     let path = editor.path.clone();
     let text_muted = ti(tokens.text_secondary);
     let style = segment_style(tokens, ts.body);
@@ -231,7 +231,7 @@ mod tests {
         let file =
             signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("F"));
         let mut editor = crate::app::FootprintDocument::new(path, file);
-        editor.state.align_modal = Some(AlignModal {
+        editor.gui.state.align_modal = Some(AlignModal {
             horizontal: Some(AlignOp::CenterH),
             vertical: None,
         });

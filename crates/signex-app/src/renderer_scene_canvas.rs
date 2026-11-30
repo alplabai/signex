@@ -1,6 +1,4 @@
 use crate::polygon_path::polygon_path_and_fill;
-use iced::advanced::text as advanced_text;
-use iced::alignment;
 use iced::widget::canvas;
 use iced::{Color, Point};
 use signex_gfx::primitive::arc::Arc;
@@ -8,8 +6,16 @@ use signex_gfx::primitive::circle::Circle;
 use signex_gfx::primitive::line::LineSegment;
 use signex_gfx::primitive::ordered::OrderedItem;
 use signex_gfx::primitive::polygon::GpuPolygon;
-use signex_gfx::primitive::text::{TextHAlign, TextItem, TextRaster, TextVAlign};
+use signex_gfx::primitive::text::{TextItem, TextRaster};
 use signex_gfx::scene::{CPU_SCHEMATIC_DRAW_ORDER, Scene, SceneBucket};
+
+pub(crate) mod rotated_text;
+#[cfg(test)]
+pub(crate) use rotated_text::cpu_draws_beside_gpu;
+pub use rotated_text::draw_canvas_texts;
+use rotated_text::{TextPass, TextPassCounts, draw_text_bucket};
+#[cfg(test)]
+use rotated_text::{canvas_font, gpu_stages_text, rotated_text_transform, text_draw_order};
 
 /// The largest text, in logical pixels, iced draws from the glyph atlas; past
 /// it iced draws vector outlines. The one atlas limit: signex reads iced's.
@@ -490,188 +496,6 @@ where
     (path, width)
 }
 
-fn to_text_h_align(align: TextHAlign) -> advanced_text::Alignment {
-    match align {
-        TextHAlign::Left => advanced_text::Alignment::Left,
-        TextHAlign::Center => advanced_text::Alignment::Center,
-        TextHAlign::Right => advanced_text::Alignment::Right,
-    }
-}
-
-fn to_text_v_align(align: TextVAlign) -> alignment::Vertical {
-    match align {
-        TextVAlign::Top => alignment::Vertical::Top,
-        TextVAlign::Center => alignment::Vertical::Center,
-        TextVAlign::Bottom => alignment::Vertical::Bottom,
-    }
-}
-
-/// The canvas face for one item. `bold` used to be ignored here while the GPU
-/// pipeline honoured it, so the same item rendered at two weights (#645).
-/// `italic` maps the same way on both sides; it needs the italic Iosevka
-/// faces in `fonts::bundled`, or the request leaves the family (#654).
-fn canvas_font(text: &TextItem) -> iced::Font {
-    // `family_or` is the same call the GPU pipeline's `attrs_for_item` makes,
-    // so an item's own family reaches both replays through one rule.
-    let family = text.family_or(crate::render_config::CANVAS_FONT_FAMILY);
-    let mut font = if family == crate::render_config::CANVAS_FONT_FAMILY {
-        crate::render_config::IOSEVKA
-    } else {
-        crate::fonts::iced_font_for_family(family)
-    };
-    if text.bold {
-        font.weight = iced::font::Weight::Bold;
-    }
-    if text.italic {
-        font.style = iced::font::Style::Italic;
-    }
-    font
-}
-
-/// Translate-then-rotate placement for a rotated label: the text is drawn at
-/// the local origin so its h/v alignment pivots around the anchor. `None` for
-/// axis-aligned items, which are placed directly.
-fn rotated_text_transform(
-    text: &TextItem,
-    position: Point,
-) -> Option<(iced::Vector, iced::Radians)> {
-    (!text.is_axis_aligned()).then(|| {
-        (
-            iced::Vector::new(position.x, position.y),
-            iced::Radians(text.rotation),
-        )
-    })
-}
-
-fn draw_text_bucket<F>(
-    frame: &mut canvas::Frame,
-    texts: &[TextItem],
-    world_to_screen: F,
-    options: SceneDrawOptions,
-) where
-    F: Fn([f32; 2]) -> Point + Copy,
-{
-    draw_text_items(
-        frame,
-        text_draw_order(texts, options).into_iter(),
-        world_to_screen,
-        options,
-    );
-}
-
-/// `texts` with the atlas-drawn ones first and the outline-drawn ones (rotated,
-/// oversize) after, each group in scene order. iced opens a new layer at every
-/// switch between the two, cache hit or not (#2128); the GPU mount draws them
-/// in this order too.
-fn text_draw_order(texts: &[TextItem], options: SceneDrawOptions) -> Vec<&TextItem> {
-    let (atlas, outline): (Vec<&TextItem>, Vec<&TextItem>) = texts
-        .iter()
-        .partition(|text| gpu_stages_text(text, options));
-    atlas.into_iter().chain(outline).collect()
-}
-
-/// Canvas pass for a scene whose atlas text draws on the GPU: paints only what
-/// the glyph atlas cannot, the rotated and the oversize texts
-/// ([`cpu_draws_beside_gpu`]), through the same path as the full replay so
-/// they match it pixel for pixel.
-pub fn draw_canvas_texts<F>(
-    frame: &mut canvas::Frame,
-    scene: &Scene,
-    world_to_screen: F,
-    options: SceneDrawOptions,
-) where
-    F: Fn([f32; 2]) -> Point + Copy,
-{
-    // Past the atlas ceiling only the canvas draws text (iced turns it into
-    // vector outlines), so a GPU-mounted sheet hands it to this overlay too.
-    let cpu_texts = scene
-        .texts
-        .iter()
-        .filter(|text| cpu_draws_beside_gpu(text, options));
-    draw_text_items(frame, cpu_texts, world_to_screen, options);
-}
-
-/// Whether signex's GPU glyph pipeline stages `text`: axis-aligned (the atlas
-/// cannot rotate) and within the atlas limit.
-pub(crate) fn gpu_stages_text(text: &TextItem, options: SceneDrawOptions) -> bool {
-    let dpr = options.device_px_per_logical_px;
-    text.gpu_stages(
-        options.text_px(text.size_mm, text.family.as_deref()) * dpr,
-        ATLAS_TEXT_LIMIT_PX * dpr,
-    )
-}
-
-/// Whether the canvas draws `text` of a GPU-mounted scene: everything that is
-/// drawn at all and not staged on the GPU, so each text is drawn exactly once.
-pub(crate) fn cpu_draws_beside_gpu(text: &TextItem, options: SceneDrawOptions) -> bool {
-    options.text_raster(text) != TextRaster::Skip && !gpu_stages_text(text, options)
-}
-
-fn draw_text_items<'a, F>(
-    frame: &mut canvas::Frame,
-    texts: impl Iterator<Item = &'a TextItem>,
-    world_to_screen: F,
-    options: SceneDrawOptions,
-) where
-    F: Fn([f32; 2]) -> Point + Copy,
-{
-    let texts: Vec<&TextItem> = texts.filter(|text| !text.content.is_empty()).collect();
-    // iced draws oversize text as outlines past its own atlas limit; nothing
-    // reaches it that cannot be seen, and what does is bounded, the viewport
-    // ahead of the pan margin (#2084). Drawing stays in document order.
-    let oversize: Vec<_> = texts
-        .iter()
-        .map(|text| {
-            if options.text_raster(text) != TextRaster::Oversize {
-                return None;
-            }
-            let size_px = options.text_px(text.size_mm, text.family.as_deref());
-            let position = world_to_screen(text.position);
-            let reach = crate::oversize_text::reach(frame, options, text, position, size_px)?;
-            Some((text.content.as_str(), reach))
-        })
-        .collect();
-    let admitted = crate::oversize_text::OversizeBudget::default().admit_all(&oversize);
-    for (text, admitted) in texts.into_iter().zip(admitted) {
-        let size_px = options.text_px(text.size_mm, text.family.as_deref());
-        let position = world_to_screen(text.position);
-        let content = match options.text_raster(text) {
-            TextRaster::Skip => continue,
-            TextRaster::Oversize => match admitted {
-                Some(content) => content.to_string(),
-                None => continue,
-            },
-            TextRaster::Bitmap => text.content.clone(),
-        };
-        let draw_text = canvas::Text {
-            content,
-            position: Point::ORIGIN,
-            color: color_from_rgba(text.color),
-            size: iced::Pixels(size_px),
-            line_height: iced::widget::text::LineHeight::Relative(
-                signex_gfx::primitive::text::LINE_HEIGHT_EM,
-            ),
-            font: canvas_font(text),
-            align_x: to_text_h_align(text.h_align),
-            align_y: to_text_v_align(text.v_align),
-            ..canvas::Text::default()
-        };
-
-        match rotated_text_transform(text, position) {
-            None => {
-                let mut placed = draw_text;
-                placed.position = position;
-                frame.fill_text(placed);
-            }
-            Some((translation, angle)) => frame.with_save(|inner| {
-                inner.translate(translation);
-                inner.rotate(angle);
-                inner.fill_text(draw_text);
-            }),
-        }
-    }
-}
-
 pub fn draw_scene_with_world_to_screen<F>(
     frame: &mut canvas::Frame,
     scene: &Scene,
@@ -680,6 +504,22 @@ pub fn draw_scene_with_world_to_screen<F>(
 ) where
     F: Fn([f32; 2]) -> Point + Copy,
 {
+    draw_scene_pass(frame, scene, world_to_screen, options, TextPass::All);
+}
+
+/// [`draw_scene_with_world_to_screen`] with the texts of `pass` only, and what
+/// it laid out of them.
+pub(crate) fn draw_scene_pass<F>(
+    frame: &mut canvas::Frame,
+    scene: &Scene,
+    world_to_screen: F,
+    options: SceneDrawOptions,
+    pass: TextPass,
+) -> TextPassCounts
+where
+    F: Fn([f32; 2]) -> Point + Copy,
+{
+    let mut counts = TextPassCounts::default();
     // Walk the shared `CPU_SCHEMATIC_DRAW_ORDER` so this replay and the GPU
     // `scene_shader` cannot silently drift apart — the `scene::order` parity
     // tests diff the orders. This sequence used to be hardcoded here, which is
@@ -704,7 +544,9 @@ pub fn draw_scene_with_world_to_screen<F>(
             SceneBucket::TopPolygons => {
                 draw_polygon_bucket(frame, &scene.top_polygons, world_to_screen, options);
             }
-            SceneBucket::Texts => draw_text_bucket(frame, &scene.texts, world_to_screen, options),
+            SceneBucket::Texts => {
+                counts = draw_text_bucket(frame, &scene.texts, world_to_screen, options, pass);
+            }
             SceneBucket::OverlayLines => {
                 draw_line_bucket(frame, &scene.overlay_lines, world_to_screen, options);
             }
@@ -725,6 +567,7 @@ pub fn draw_scene_with_world_to_screen<F>(
             }
         }
     }
+    counts
 }
 
 #[cfg(test)]

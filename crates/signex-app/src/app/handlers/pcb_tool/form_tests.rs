@@ -171,6 +171,20 @@ fn a_size_that_is_not_above_zero_is_refused() {
     assert_eq!(diameters(&app, &path), [0.8]);
 }
 
+/// #3044: 1e13 mm is past what the board file stores as nm; a via that
+/// size would make every Save fail, so the value is refused.
+#[test]
+fn a_size_the_board_file_cannot_store_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    run(&mut app, "place_board_via");
+    tab(&mut app);
+    typed(&mut app, &path, PrimitiveField::Diameter, "1e13");
+    enter(&mut app, &path, PrimitiveField::Diameter);
+    click(&mut app, 7.4, 6.2);
+    assert_eq!(diameters(&app, &path), [0.8]);
+}
+
 #[test]
 fn the_track_tool_shows_its_width_and_places_with_the_edited_one() {
     let dir = tempfile::tempdir().unwrap();

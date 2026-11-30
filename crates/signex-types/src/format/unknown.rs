@@ -107,6 +107,15 @@ pub struct SheetUnknown {
     /// unsaved document takes it as the save's disk baseline (#2760).
     #[serde(skip)]
     pub source_hash: Option<Box<[u8; 32]>>,
+    /// Read as `snxsch/1.6` (#2212): the project's table holds the library
+    /// symbol bodies. True until `ProjectLibSymbols::hydrate` gives the
+    /// sheet its bodies; the sheet is read-only meanwhile. Never written.
+    #[serde(skip)]
+    pub bodies_pending: bool,
+    /// The `.snxprj` a `snxsch/1.6` sheet names as the holder of its bodies,
+    /// relative to the sheet's folder (`body_table` in the manifest).
+    #[serde(skip)]
+    pub body_table: Option<String>,
     /// Entries of `[extras.sheet.note_formats]` whose value this build does
     /// not know, by note uuid (#1114). The note reads as plain and the entry
     /// is written back while the note exists and stays plain.

@@ -44,6 +44,7 @@ fn write_symbol_file(app: &Signex, path: &Path) {
 
 fn write_footprint_file(app: &Signex, path: &Path) {
     let text = app.document_state.footprint_editors[path]
+        .draft
         .file
         .to_toml_string()
         .expect("serialise");

@@ -64,41 +64,45 @@ pub(crate) struct AnnotationTool {
     /// The Esc press that resumed from the Override box is still down, so
     /// its repeats are not new presses.
     pub is_resume_esc_held: bool,
-    /// The window of a dimension's or curve's first point; `None` is main.
-    /// Read through `held_points_window`, which ends with the points.
+    /// The window of a dimension's, Bezier's or curve's first point; `None`
+    /// is main. Read through `held_points_window`, which ends with the
+    /// points.
     pub(super) first_point_window: Option<iced::window::Id>,
 }
 
 impl crate::app::state::InteractionState {
-    /// The window owning the held dimension or curve points: `None` when
-    /// neither is under way, `Some(None)` for main.
+    /// The window owning the held dimension, Bezier or curve points: `None`
+    /// when none is under way, `Some(None)` for main.
     pub(crate) fn held_points_window(&self) -> Option<Option<iced::window::Id>> {
         let tool = self.current_tool;
-        let is_window_owned = matches!(tool, Tool::LinearDimension | Tool::AlignedDimension)
-            || super::curve_tool_of(tool).is_some();
+        let is_window_owned = matches!(
+            tool,
+            Tool::LinearDimension | Tool::AlignedDimension | Tool::Bezier
+        ) || super::curve_tool_of(tool).is_some();
         let state = &self.annotation_tool;
         (is_window_owned && !state.points.is_empty()).then_some(state.first_point_window)
     }
 
-    /// Whether the held dimension or curve points belong to another window.
+    /// Whether the held dimension, Bezier or curve points belong to another
+    /// window.
     pub(crate) fn are_points_held_elsewhere(&self) -> bool {
         self.held_points_window()
             .is_some_and(|owner| owner != self.acting_window)
     }
 
-    /// The window owning the held dimension points: `None` when no dimension
-    /// is under way, `Some(None)` for main.
-    pub(crate) fn dimension_points_window(&self) -> Option<Option<iced::window::Id>> {
-        let is_dimension = matches!(
+    /// The window owning the held dimension or Bezier points: `None` when
+    /// neither is under way, `Some(None)` for main.
+    pub(crate) fn annotation_points_window(&self) -> Option<Option<iced::window::Id>> {
+        let is_annotation = matches!(
             self.current_tool,
-            Tool::LinearDimension | Tool::AlignedDimension
+            Tool::LinearDimension | Tool::AlignedDimension | Tool::Bezier
         );
-        self.held_points_window().filter(|_| is_dimension)
+        self.held_points_window().filter(|_| is_annotation)
     }
 
-    /// Whether the held dimension points belong to another window.
-    pub(crate) fn is_dimension_held_elsewhere(&self) -> bool {
-        self.dimension_points_window()
+    /// Whether the held dimension or Bezier points belong to another window.
+    pub(crate) fn is_annotation_held_elsewhere(&self) -> bool {
+        self.annotation_points_window()
             .is_some_and(|owner| owner != self.acting_window)
     }
 }
@@ -145,13 +149,7 @@ impl Signex {
         if self.interaction_state.is_sheet_pause_elsewhere() {
             return;
         }
-        self.drop_dimension_of_another_window();
-        let acting_window = self.interaction_state.acting_window;
-        let state = &mut self.interaction_state.annotation_tool;
-        if state.points.is_empty() {
-            state.first_point_window = acting_window;
-        }
-        state.points.push(p);
+        let state = self.take_annotation_point(p);
         let style = state.dimension.clone();
         let clicked = if state.points.len() >= 3 {
             state.dimension.end_dimension();
@@ -183,13 +181,26 @@ impl Signex {
         )
     }
 
-    /// A dimension belongs to the window of its first point: a click from
-    /// another one ends it, so the click starts a new one there. Main's own
-    /// slot is out of reach while a window acts: `end_main_canvas_work`
-    /// clears it.
-    fn drop_dimension_of_another_window(&mut self) {
+    /// Add the click `p` to the dimension or Bezier under way, dropping one
+    /// begun in another window first, and note the window of a first point.
+    pub(super) fn take_annotation_point(&mut self, p: Point) -> &mut AnnotationTool {
+        self.drop_annotation_of_another_window();
+        let acting_window = self.interaction_state.acting_window;
+        let state = &mut self.interaction_state.annotation_tool;
+        if state.points.is_empty() {
+            state.first_point_window = acting_window;
+        }
+        state.points.push(p);
+        state
+    }
+
+    /// A dimension or Bezier belongs to the window of its first point: a
+    /// click from another one ends it, so the click starts a new one there
+    /// (#2842 for the Bezier). Main's own slot is out of reach while a
+    /// window acts: `end_main_canvas_work` clears it.
+    fn drop_annotation_of_another_window(&mut self) {
         let state = &mut self.interaction_state;
-        if !state.is_dimension_held_elsewhere() {
+        if !state.is_annotation_held_elsewhere() {
             return;
         }
         let owner = state.annotation_tool.first_point_window;

@@ -16,6 +16,22 @@ use std::path::{Path, PathBuf};
 const NOT_PROJECT_LOCAL: &str = "Only libraries stored inside the project can be renamed from the \
      project tree. Shared and global libraries are referenced by path.";
 
+/// Why a library rename is refused: the dialog's reason, plus the notice
+/// raised beside it when the refusal has one.
+struct LibraryRenameRefusal {
+    reason: String,
+    notice: Option<ErrorNotice>,
+}
+
+impl From<String> for LibraryRenameRefusal {
+    fn from(reason: String) -> Self {
+        Self {
+            reason,
+            notice: None,
+        }
+    }
+}
+
 impl Signex {
     /// The `.snxlib` the dialog targets, when it is one of its owning
     /// project's library entries (matched relative to the project dir or
@@ -45,9 +61,12 @@ impl Signex {
         new_path: PathBuf,
     ) -> iced::Task<Message> {
         let old_path = state.target_path.clone();
-        if let Some(reason) = self.library_rename_refusal(state, &old_path) {
-            self.set_rename_error(&reason);
-            crate::diagnostics::log_warning(format!("[rename] refused: {reason}"));
+        if let Some(refusal) = self.library_rename_refusal(state, &old_path) {
+            self.set_rename_error(&refusal.reason);
+            crate::diagnostics::log_warning(format!("[rename] refused: {}", refusal.reason));
+            if let Some(notice) = refusal.notice {
+                self.document_view.error_notice = Some(notice);
+            }
             return iced::Task::none();
         }
         let Some((project, project_path)) = state
@@ -368,9 +387,9 @@ impl Signex {
         &self,
         state: &crate::app::RenameDialogState,
         old_path: &Path,
-    ) -> Option<String> {
+    ) -> Option<LibraryRenameRefusal> {
         if self.project_library_kind(state) != Some(LibraryEntryKind::ProjectLocal) {
-            return Some(NOT_PROJECT_LOCAL.to_string());
+            return Some(NOT_PROJECT_LOCAL.to_string().into());
         }
         let owner_idx = state.tree_path.first().copied();
         let also_listed_by = self
@@ -386,10 +405,13 @@ impl Signex {
                         .any(|e| p.data.resolve_library_path(e) == old_path)
             });
         if let Some((_, other)) = also_listed_by {
-            return Some(format!(
-                "This library is also used by project \"{}\"; renaming it would break that project.",
-                other.data.name
-            ));
+            return Some(
+                format!(
+                    "This library is also used by project \"{}\"; renaming it would break that project.",
+                    other.data.name
+                )
+                .into(),
+            );
         }
         let registered = self
             .library
@@ -405,22 +427,31 @@ impl Signex {
             return Some(
                 "This library is also registered globally; renaming it would leave that \
                  registration pointing at a missing file."
-                    .to_string(),
+                    .to_string()
+                    .into(),
             );
         }
         // No writes while it is open read-only for want of its Git history
         // (mockup row 138): moving its files is one.
-        if let Some(library) = self.library.history_missing_library_under(old_path) {
-            return Some(self.history_missing_reason(&library));
+        if let Some(library) = self.library.history_missing_library_touching(old_path) {
+            return Some(LibraryRenameRefusal {
+                reason: self.history_missing_reason(&library),
+                notice: Some(ErrorNotice::history_missing(&library)),
+            });
         }
         if self.library.writes.pending(old_path) > 0 {
             return Some(
                 "A library edit is still being written; rename the library once it has finished."
-                    .to_string(),
+                    .to_string()
+                    .into(),
             );
         }
         if self.library.pending_mounts.contains_key(old_path) {
-            return Some("This library is still opening. Try again in a moment.".to_string());
+            return Some(
+                "This library is still opening. Try again in a moment."
+                    .to_string()
+                    .into(),
+            );
         }
         None
     }
@@ -612,7 +643,13 @@ impl Signex {
             .file_stem()
             .and_then(|s| s.to_str())
             .map(str::to_string);
+        // A board under the library whose new path another board holds
+        // stays whole at its old path, tabs and dirty mark included (#2971).
+        let stays = self.boards_clashing_under(old_path, new_path);
         for tab in self.document_state.tabs.iter_mut() {
+            if stays.contains(&tab.path) {
+                continue;
+            }
             if let Some(moved) = rebase_path(&tab.path, old_path, new_path) {
                 let is_library_tab = tab.path == old_path;
                 tab.path = moved;
@@ -638,13 +675,39 @@ impl Signex {
         // row, not by its synthetic file name): `rekey_document` finds no tab
         // left at the old path and moves every other record. A path spelled
         // like the library's own key rebases as the mount did, so a row's
-        // recovery copy lands on the key of its moved draft.
+        // recovery copy lands on the key of its moved draft. A board that
+        // stays (#2971) keeps every record at its old path.
         for from in keyed {
+            if stays.contains(&from) {
+                continue;
+            }
             let to = rebase_path(&from, old_path, new_path).unwrap_or_else(|| {
                 crate::app::state::scope::rebase_under(&from, old_path, new_path)
             });
             self.rekey_document(&from, &to);
         }
+    }
+
+    /// The open boards under `old_path` whose path under `new_path` another
+    /// board already holds, each named in Messages (#2971).
+    fn boards_clashing_under(&self, old_path: &Path, new_path: &Path) -> Vec<PathBuf> {
+        let docs = &self.document_state;
+        let clashing: Vec<PathBuf> = docs
+            .boards
+            .keys()
+            .filter(|from| {
+                rebase_path(from, old_path, new_path)
+                    .is_some_and(|to| docs.pcb_path_clash(from, &to))
+            })
+            .cloned()
+            .collect();
+        for from in &clashing {
+            crate::diagnostics::log_warning(format!(
+                "{} was not moved with its library: a board is already open at its new path",
+                from.display()
+            ));
+        }
+        clashing
     }
 }
 

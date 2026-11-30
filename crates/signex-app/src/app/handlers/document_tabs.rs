@@ -482,10 +482,14 @@ impl Signex {
             .tabs
             .iter()
             .any(|tab| tab.path == closing_path);
-        // A Mirror card is session state of the tab's editor (#2859).
+        // A Mirror card is session state of the tab's editor (#2859), and so
+        // is its Import DXF card (#2818).
         if no_tab_left {
             self.library.mirror_cards.remove(&closing_path);
             self.library.footprint_origins.remove(&closing_path);
+            self.interaction_state
+                .footprint_dxf_dialogs
+                .remove(&closing_path);
         }
         // Nothing of the document is left: its save failure or queued save
         // must not name a later document at the same path.

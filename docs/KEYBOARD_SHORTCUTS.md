@@ -322,7 +322,8 @@ an open recorder closes, since the rows it pointed at may have moved.
 In a headless `signex-cli` run, which otherwise works under a throwaway
 config root, these two commands read and write the user's own
 `keyboard_shortcuts.toml` (the one carve-out, `docs/CLI.md`), read fresh for
-each command. Import… and Export… of a profile file stay Preferences actions
+each command. Caner confirmed this carve-out on 2026-11-27 (#3036); the
+rows are in `docs/DECISIONS.md` (2026-11-26, `keymap_assign`). Import… and Export… of a profile file stay Preferences actions
 (`read_profile_file`, `write_profile_file`).
 
 The editor is backed by `KeymapEditorModel`, which exposes rows with:

@@ -122,6 +122,20 @@ fn every_properties_message_that_writes_the_shown_sheet_or_its_context_is_scoped
         )),
         P::SelectionForm(crate::panels::SelectionFormMsg::SheetFileBrowseClicked(id)),
         P::SelectionForm(crate::panels::SelectionFormMsg::SheetFileBrowsed(id, None)),
+        // #2638: Open Sheet / Create Sheet… read the window's selection, and
+        // the selection form's own state is the window's.
+        P::CommandButtonPressed("open_child_sheet"),
+        P::CommandButtonPressed("create_sheet_from_sheet_symbol"),
+        P::SelectionForm(crate::panels::SelectionFormMsg::AllRulesUnticked(id)),
+        P::SelectionForm(crate::panels::SelectionFormMsg::RuleQueryChanged(
+            String::new(),
+        )),
+        P::SelectionForm(crate::panels::SelectionFormMsg::KindChipPicked(None)),
+        P::SelectionForm(crate::panels::SelectionFormMsg::IllustrationHovered(
+            signex_widgets::property_illustration::IllustrationMsg::FieldLeft(
+                signex_widgets::property_illustration::FieldId::new("x"),
+            ),
+        )),
         // The ⋯ menu toggle and the illustration hover are window state.
         P::Part(crate::panels::PartPanelMsg::MenuToggled(id)),
         P::Illustration(
@@ -169,6 +183,107 @@ fn every_properties_message_that_writes_the_shown_sheet_or_its_context_is_scoped
     // A Navigator row click opens a sheet: it stays on the main window.
     let click = typed_in_window(&f, P::Navigator(TreeMsg::Select(vec!["x".into()])));
     assert!(!is_scoped(&click, f.window));
+}
+
+/// The main window's sheet of [`descent_fixture`] given a sheet symbol of
+/// its own, filed as `filename` and selected on the main canvas: what the
+/// buttons would act on if they ran on the main window.
+fn select_a_main_window_symbol(d: &mut Descent, filename: &str) {
+    let main_sheet = d.app.document_state.active_path.clone();
+    let main_sheet = main_sheet.expect("main shows a sheet");
+    let symbol = uuid::Uuid::from_u128(900);
+    let on_main = signex_types::schematic::ChildSheet {
+        filename: filename.into(),
+        ..child_sheet(symbol)
+    };
+    let engine = d.app.document_state.engines.get_mut(&main_sheet).unwrap();
+    let place = signex_engine::Command::PlaceChildSheet {
+        child_sheet: on_main,
+    };
+    engine.execute(place).unwrap();
+    let selected = SelectedItem::new(symbol, SelectedKind::ChildSheet);
+    d.app.interaction_state.canvas.selected = vec![selected];
+    d.app.refresh_panel_ctx();
+}
+
+fn pressed_in_window(d: &mut Descent, command: &'static str) {
+    let message = crate::panels::PanelMsg::CommandButtonPressed(command);
+    let pressed = d.app.scope_dock_message(d.window, dock(message));
+    assert!(is_scoped(&pressed, d.window), "{command} runs on main");
+    let task = d.app.update(pressed);
+    crate::app::path_ops::settle_task(&mut d.app, task);
+}
+
+/// #2638: Open Sheet in a window's Properties descends through the sheet
+/// symbol selected in that window, while the main window has another one
+/// selected.
+#[test]
+fn open_sheet_pressed_in_a_window_descends_through_the_windows_symbol() {
+    use crate::app::handlers::menu::export::tests::current_placement::PLACEMENT_A;
+    let mut d = descent_fixture(true);
+    select_a_main_window_symbol(&mut d, "child.snxsch");
+    let parent = signex_types::schematic::InstancePath::root().child(uuid::Uuid::from_u128(500));
+    d.app
+        .document_view
+        .tab_placements
+        .record(&d.top, Some(parent.clone()));
+
+    pressed_in_window(&mut d, "open_child_sheet");
+
+    window_still_shows_top(&d);
+    assert_eq!(d.app.document_state.active_path, Some(d.child.clone()));
+    let through_window = parent.child(uuid::Uuid::from_u128(PLACEMENT_A));
+    assert_eq!(
+        d.app.document_view.tab_placements.get(&d.child),
+        Some(&through_window),
+        "the child is shown through the window's sheet symbol"
+    );
+}
+
+/// #2638: Create Sheet… in a window's Properties acts on the window's
+/// sheet symbol: the window cannot create a file inside its swap, so it
+/// names the window's missing file, and no dialog opens for the symbol
+/// selected in the main window.
+#[test]
+fn create_sheet_pressed_in_a_window_acts_on_the_windows_symbol() {
+    let _ = crate::diagnostics::init_logging();
+    let mut d = descent_fixture(false);
+    std::fs::remove_file(&d.child).unwrap();
+    select_a_main_window_symbol(&mut d, "missing-from-main.snxsch");
+
+    pressed_in_window(&mut d, "create_sheet_from_sheet_symbol");
+
+    assert!(
+        d.app.ui_state.create_child_sheet_confirm.is_none(),
+        "a Create Sheet dialog opened for the main window's symbol"
+    );
+    assert!(said(&format!("The sheet {} is missing", d.child.display())));
+    window_still_shows_top(&d);
+}
+
+/// #2638: the selection form's own state, changed in a window, is that
+/// window's; the main window's form is left as it was.
+#[test]
+fn selection_form_state_changed_in_a_window_stays_in_that_window() {
+    use crate::panels::{MultiKind, PanelMsg as P, SelectionFormMsg as S};
+    let mut f = fixture();
+    f.app.refresh_panel_ctx();
+    let main_before = f.app.document_view.panel_ctx.selection_form.clone();
+    let id = uuid::Uuid::from_u128(11);
+    for message in [
+        S::AllRulesUnticked(id),
+        S::RuleQueryChanged("bus".into()),
+        S::KindChipPicked(Some(MultiKind::Labels)),
+    ] {
+        let scoped = typed_in_window(&f, P::SelectionForm(message.clone()));
+        assert!(is_scoped(&scoped, f.window), "{message:?} runs on main");
+        let _ = f.app.update(scoped);
+    }
+    let window = &f.app.document_view.window_panel_ctx[&f.window].selection_form;
+    assert_eq!(window.picking_rules_of, Some(id));
+    assert_eq!(window.rule_query, "bus");
+    assert_eq!(window.kind_filter, Some(MultiKind::Labels));
+    assert_eq!(f.app.document_view.panel_ctx.selection_form, main_before);
 }
 
 #[test]

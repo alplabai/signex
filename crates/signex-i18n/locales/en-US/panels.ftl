@@ -341,9 +341,9 @@ start-pin-check-failed = Could not check the pinned projects on disk: { $reason 
 # so keep it short.
 start-thumbnail-none = No preview yet
 # Tooltips of the project tile.
-start-thumbnail-board-hint = Board preview (cached on save)
+start-thumbnail-board-hint = Board preview (redrawn on save and at start-up)
 start-thumbnail-sheet-hint = Root sheet preview (no board yet)
-start-thumbnail-none-hint = Preview is written the next time the project is saved
+start-thumbnail-none-hint = Preview is drawn from the board or root sheet at start-up and on save
 start-thumbnail-missing-hint = Project file not found
 # Messages panel warning when a project preview could not be saved. $project
 # is the project file's path, $reason the error text.
@@ -351,6 +351,10 @@ start-thumbnail-write-failed = Could not save the preview of { $project }: { $re
 # Messages panel warning when the cached project previews could not be read
 # at start-up. $reason is the error text.
 start-thumbnail-read-failed = Could not read the cached project previews: { $reason }
+# Messages panel warning when the start-up refresh could not redraw a
+# project's preview from its board or root sheet. $project is the project
+# file's path, $reason the error text.
+start-thumbnail-refresh-failed = Could not redraw the preview of { $project }: { $reason }
 # Link at the right of RECENT PROJECTS that opens the Projects page.
 # $count is how many projects that page lists, a whole number.
 start-show-all = Show all { $count } ›
@@ -1168,6 +1172,17 @@ panels-messages-pin-dot-refused-one = could not join { $pin } to the wires it en
 panels-messages-pin-dot-refused-many = could not join { $count } pins to wires of two nets they end on: { $names }
 # One entry of that list: a pin and the two nets.
 panels-messages-pin-dot-refused-entry = { $pin } ({ $through }, { $other })
+# "Keep wires" left a pin as a plain move where it would have joined another
+# net, and left it on no net instead. $other is the net it would have
+# joined, $net the net the pin was on before the move.
+panels-messages-pin-left-bare-one = left { $pin } unconnected instead of joining { $other }; it was on { $net }
+# The same for several pins; each entry of $names is "C1 pin 1 (GND, was +5V)".
+panels-messages-pin-left-bare-many = left { $count } pins unconnected instead of joining other nets: { $names }
+# One entry of that list: a pin, the net it would have joined and its old net.
+panels-messages-pin-left-bare-entry = { $pin } ({ $other }, was { $net })
+# A "keep wires" move was refused and changed nothing: left as a plain move,
+# $pin would join $net through the end of one of its wires.
+panels-messages-move-refused = { $pin } would join { $net }; move refused
 # "Keep wires" left a connected pin as a plain move: keeping it connected
 # would cross another net.
 panels-messages-pins-not-kept-one = could not keep { $name } connected without crossing another net

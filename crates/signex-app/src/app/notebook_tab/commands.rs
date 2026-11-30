@@ -52,7 +52,9 @@ pub(super) enum CompileSource {
         sources: NotebookSources,
         unsaved: bool,
     },
-    Disk,
+    /// The file; with `confine` (the project folder, for a headless or
+    /// agent run) read only inside it (#3080).
+    Disk { confine: Option<PathBuf> },
 }
 
 /// `notebook_compile {document}`.
@@ -69,7 +71,13 @@ pub(crate) fn notebook_compile(app: &mut Signex, args: &CommandArgs) -> Ran {
             sources: doc.compile_sources(),
             unsaved: doc.is_unsaved(),
         },
-        _ => CompileSource::Disk,
+        _ => {
+            let confined = app.headless_answers().is_some() || app.agent.serving;
+            let confine = (app.document_state.project_by_id(id))
+                .filter(|_| confined)
+                .map(|project| project.dir().to_path_buf());
+            CompileSource::Disk { confine }
+        }
     };
     let command = match AppCommandId::new("notebook_compile") {
         Ok(command) => command,
@@ -109,9 +117,10 @@ pub(super) fn compile_answer(
 ) -> Result<Value, Translatable> {
     let (sources, unsaved) = match source {
         CompileSource::Held { sources, unsaved } => (sources, unsaved),
-        CompileSource::Disk => {
+        CompileSource::Disk { confine } => {
             let folder = path.parent().map_or_else(PathBuf::new, PathBuf::from);
-            let NotebookRead { text, sources, .. } = read_notebook(&folder).map_err(because)?;
+            let NotebookRead { text, sources, .. } =
+                read_notebook(&folder, confine.as_deref()).map_err(because)?;
             if text.is_none() {
                 return Ok(json!({
                     "notebook": path.display().to_string(),

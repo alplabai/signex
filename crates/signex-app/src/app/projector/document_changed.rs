@@ -68,7 +68,8 @@ impl Signex {
 
     /// The active sheet's paper changed (a Page Options edit, or its undo or
     /// redo, active or by path): the panel context and the drawn page follow
-    /// the document (#2645).
+    /// the document (#2645). The windows and tile panes on the sheet take
+    /// their page in `refresh_slots_from_engine` (#2915).
     fn follow_active_paper(&mut self, patch: DocumentPatch) {
         if patch.intersects(DocumentPatch::PAPER)
             && let Some(token) = self

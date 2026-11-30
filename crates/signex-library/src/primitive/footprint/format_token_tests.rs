@@ -486,3 +486,39 @@ fn a_1_4_build_refuses_a_linear_suppression_by_name() {
         "this build reads it"
     );
 }
+
+/// A footprint with a linear suppression (1.5 content) and a pocket writes
+/// `snxfpt/1.11`: the pocket wins, and both round-trip, byte for byte.
+#[test]
+fn a_pocket_beside_a_linear_suppression_writes_1_11() {
+    let f = fixture();
+    let mut sketch = with_linear_suppressed(&f);
+    let line = sketch
+        .entities
+        .iter_mut()
+        .find(|e| e.id == f.line)
+        .expect("the mirror line");
+    line.board_cutout = Some(signex_sketch::attr::BoardCutoutAttr {
+        through: false,
+        depth_expr: Some("0.6mm".into()),
+        side: PocketSide::Bottom,
+        ..signex_sketch::attr::BoardCutoutAttr::default()
+    });
+    assert!(sketch.has_linear_suppression(), "1.5 content is present");
+    let mut file = file_of(sketch);
+    let cutout = FpCutout {
+        boundary: Polygon::new(vec![[0.0, 0.0], [3.0, 0.0], [3.0, 3.0], [0.0, 3.0]]),
+        edge_radius_mm: 0.0,
+        through: false,
+        depth_mm: Some(0.6),
+        side: PocketSide::Bottom,
+    };
+    file.footprints[0].cutouts.push(cutout.clone());
+    assert_eq!(file.format_token(), "snxfpt/1.11");
+    let text = file.to_toml_string().expect("serialise");
+    assert!(text.starts_with("format = \"snxfpt/1.11\"\n"), "{text}");
+    let back = FootprintFile::from_toml_str(&text).expect("reads back");
+    assert_eq!(back.footprints[0].cutouts, vec![cutout]);
+    assert_eq!(back.footprints[0].sketch, file.footprints[0].sketch);
+    assert_eq!(back.to_toml_string().expect("serialise"), text);
+}

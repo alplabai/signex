@@ -44,10 +44,11 @@ impl Signex {
                     return self.finish_update();
                 }
                 // A pause belongs to the window it began in: Tab elsewhere
-                // neither takes it over nor resumes it, and a dimension's
-                // held point is not another window's to pause over.
+                // neither takes it over nor resumes it, and a dimension's,
+                // Bezier's or curve's held point is not another window's to
+                // pause over.
                 if self.interaction_state.is_sheet_pause_elsewhere()
-                    || self.interaction_state.is_dimension_held_elsewhere()
+                    || self.interaction_state.are_points_held_elsewhere()
                 {
                     return self.finish_update();
                 }
@@ -68,140 +69,10 @@ impl Signex {
                 if self.interaction_state.current_tool != Tool::Select {
                     use crate::panels::PrePlacementKind;
                     let session_form = self.placement_form();
-                    use signex_types::schematic::LabelType;
-                    // Figure out the exact placement flavor so the form
-                    // shows fields relevant to what's being dropped. A
-                    // Tool::Label with `pending_port` = Global is NOT the
-                    // same as a plain net label; a Tool::Component with
-                    // `pending_power` is a power port, not a regular part.
+                    // The exact placement flavor, so the form shows the
+                    // fields of what is being dropped.
                     let (kind, tool_name, default_label_text, default_designator) =
-                        match self.interaction_state.current_tool {
-                            Tool::Wire => (
-                                PrePlacementKind::Wire,
-                                "Wire".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::Bus => (
-                                PrePlacementKind::Bus,
-                                "Bus".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::BusEntry => (
-                                PrePlacementKind::BusEntry,
-                                "Bus Entry".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::NoConnect => (
-                                PrePlacementKind::NoConnect,
-                                "No Connect".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::Junction => (
-                                PrePlacementKind::Other,
-                                "Junction".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::NoErcDirective => (
-                                PrePlacementKind::Other,
-                                "No ERC".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::Text => (
-                                PrePlacementKind::TextNote,
-                                "Text".to_string(),
-                                "Text".to_string(),
-                                String::new(),
-                            ),
-                            Tool::Component => {
-                                // Power port — armed via Active Bar — lives under
-                                // Tool::Component but has `pending_power` set.
-                                if let Some((net, _)) =
-                                    self.interaction_state.pending_power.as_ref().cloned()
-                                {
-                                    (
-                                        PrePlacementKind::PowerPort,
-                                        format!("Power Port ({})", net),
-                                        net,
-                                        String::new(),
-                                    )
-                                } else {
-                                    // A part on the cursor is the truth for its
-                                    // own form.
-                                    let (label, designator) = session_form
-                                        .as_ref()
-                                        .map(|f| (f.value.clone(), f.designator.clone()))
-                                        .unwrap_or_else(|| ("NET".to_string(), String::new()));
-                                    (
-                                        PrePlacementKind::Component,
-                                        "Component".to_string(),
-                                        label,
-                                        designator,
-                                    )
-                                }
-                            }
-                            Tool::Label => match self.interaction_state.pending_port.as_ref() {
-                                Some((LabelType::Global, _)) => (
-                                    PrePlacementKind::GlobalPort,
-                                    "Global Port".to_string(),
-                                    "PORT".to_string(),
-                                    String::new(),
-                                ),
-                                Some((LabelType::Hierarchical, _)) => (
-                                    PrePlacementKind::HierPort,
-                                    "Hierarchical Port".to_string(),
-                                    "SHEET".to_string(),
-                                    String::new(),
-                                ),
-                                _ => (
-                                    PrePlacementKind::NetLabel,
-                                    "Net Label".to_string(),
-                                    "NET".to_string(),
-                                    String::new(),
-                                ),
-                            },
-                            Tool::Line => (
-                                PrePlacementKind::Line,
-                                "Line".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::Rectangle => (
-                                PrePlacementKind::Rectangle,
-                                "Rectangle".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::Circle => (
-                                PrePlacementKind::Circle,
-                                "Full Circle".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::Arc => (
-                                PrePlacementKind::Arc,
-                                "Arc".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            Tool::Polyline => (
-                                PrePlacementKind::Polygon,
-                                "Polygon".to_string(),
-                                String::new(),
-                                String::new(),
-                            ),
-                            _ => (
-                                PrePlacementKind::Other,
-                                format!("{}", self.interaction_state.current_tool),
-                                String::new(),
-                                String::new(),
-                            ),
-                        };
+                        self.tab_form_fields(session_form.as_ref());
                     // The session's own values win over a form left from an
                     // earlier Tab: Space / X / Y and the form edits all live
                     // in the session.
@@ -426,7 +297,7 @@ impl Signex {
                 // Re-selecting the active tool mid-gesture keeps the gesture
                 // on purpose: only a switch to a different tool drops the buffers.
                 if tool != self.interaction_state.current_tool {
-                    self.end_annotation_pause();
+                    self.end_sheet_pause();
                     self.clear_drawing_buffers();
                     self.leave_dimension_tool();
                 }
@@ -507,6 +378,143 @@ impl Signex {
                 }
                 self.finish_update()
             }
+        }
+    }
+
+    /// What a Tab builds the form for with the armed tool: the form's kind,
+    /// the tool's name, and the default label text and designator. A
+    /// Tool::Label with `pending_port` = Global is NOT the same as a plain
+    /// net label; a Tool::Component with `pending_power` is a power port, not
+    /// a regular part. `session_form` is the part on the cursor's own form.
+    pub(in crate::app) fn tab_form_fields(
+        &self,
+        session_form: Option<&crate::app::handlers::placement_session::PlacementForm>,
+    ) -> (crate::panels::PrePlacementKind, String, String, String) {
+        use crate::panels::PrePlacementKind;
+        use signex_types::schematic::LabelType;
+        match self.interaction_state.current_tool {
+            Tool::Wire => (
+                PrePlacementKind::Wire,
+                "Wire".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::Bus => (
+                PrePlacementKind::Bus,
+                "Bus".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::BusEntry => (
+                PrePlacementKind::BusEntry,
+                "Bus Entry".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::NoConnect => (
+                PrePlacementKind::NoConnect,
+                "No Connect".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::Junction => (
+                PrePlacementKind::Other,
+                "Junction".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::NoErcDirective => (
+                PrePlacementKind::Other,
+                "No ERC".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::Text => (
+                PrePlacementKind::TextNote,
+                "Text".to_string(),
+                "Text".to_string(),
+                String::new(),
+            ),
+            Tool::Component => {
+                // Power port — armed via Active Bar — lives under
+                // Tool::Component but has `pending_power` set.
+                if let Some((net, _)) = self.interaction_state.pending_power.as_ref().cloned() {
+                    (
+                        PrePlacementKind::PowerPort,
+                        format!("Power Port ({})", net),
+                        net,
+                        String::new(),
+                    )
+                } else {
+                    // A part on the cursor is the truth for its
+                    // own form.
+                    let (label, designator) = session_form
+                        .map(|f| (f.value.clone(), f.designator.clone()))
+                        .unwrap_or_else(|| ("NET".to_string(), String::new()));
+                    (
+                        PrePlacementKind::Component,
+                        "Component".to_string(),
+                        label,
+                        designator,
+                    )
+                }
+            }
+            Tool::Label => match self.interaction_state.pending_port.as_ref() {
+                Some((LabelType::Global, _)) => (
+                    PrePlacementKind::GlobalPort,
+                    "Global Port".to_string(),
+                    "PORT".to_string(),
+                    String::new(),
+                ),
+                Some((LabelType::Hierarchical, _)) => (
+                    PrePlacementKind::HierPort,
+                    "Hierarchical Port".to_string(),
+                    "SHEET".to_string(),
+                    String::new(),
+                ),
+                _ => (
+                    PrePlacementKind::NetLabel,
+                    "Net Label".to_string(),
+                    "NET".to_string(),
+                    String::new(),
+                ),
+            },
+            Tool::Line => (
+                PrePlacementKind::Line,
+                "Line".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::Rectangle => (
+                PrePlacementKind::Rectangle,
+                "Rectangle".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::Circle => (
+                PrePlacementKind::Circle,
+                "Full Circle".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::Arc => (
+                PrePlacementKind::Arc,
+                "Arc".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            Tool::Polyline => (
+                PrePlacementKind::Polygon,
+                "Polygon".to_string(),
+                String::new(),
+                String::new(),
+            ),
+            _ => (
+                PrePlacementKind::Other,
+                format!("{}", self.interaction_state.current_tool),
+                String::new(),
+                String::new(),
+            ),
         }
     }
 

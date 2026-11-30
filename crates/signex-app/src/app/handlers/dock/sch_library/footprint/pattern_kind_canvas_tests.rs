@@ -40,9 +40,9 @@ fn sketching_with(path: &Path, tool: SketchTool) -> (Signex, ArrayId, SketchEnti
         EntityKind::Point { x: 3.0, y: 4.0 },
     ));
     let doc = app.document_state.footprint_editors.get_mut(path).unwrap();
-    doc.state.mode = EditorMode::Sketch;
-    doc.state.active_tool = tool;
-    doc.state.fit_pending = false;
+    doc.gui.state.mode = EditorMode::Sketch;
+    doc.gui.state.active_tool = tool;
+    doc.gui.state.fit_pending = false;
     (app, array_id, drawn)
 }
 
@@ -94,7 +94,7 @@ fn deliver(
         let doc = editor(app, path);
         let cache = canvas::Cache::new();
         let fpc = FootprintCanvas {
-            state: &doc.state,
+            state: &doc.gui.state,
             address: EditorAddress::new(
                 path.to_path_buf(),
                 String::new(),
@@ -151,7 +151,7 @@ fn the_pick_takes_a_click_on_a_point(tool: SketchTool, name: &str) {
         "{name}: the pick adds no Point"
     );
     assert!(is_idle(&app, &path), "{name}: the pick is answered");
-    assert_eq!(editor(&app, &path).history.undo_len(), 1, "{name}");
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1, "{name}");
 }
 
 #[test]
@@ -197,7 +197,11 @@ fn an_undo_drops_an_armed_pick() {
     );
     assert_eq!(editor(&app, &path).is_dirty(), dirty);
     assert!(!dirty, "back at the saved state");
-    assert_eq!(editor(&app, &path).history.undo_len(), 0, "no undo step");
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        0,
+        "no undo step"
+    );
 }
 
 /// A pick whose pattern is gone mints no centre and records no step.
@@ -217,7 +221,7 @@ fn a_pick_for_a_pattern_that_is_gone_changes_nothing() {
         entities,
         "no stray Point"
     );
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert!(!editor(&app, &path).is_dirty());
 }
 

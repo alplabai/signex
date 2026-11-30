@@ -36,8 +36,8 @@ impl Signex {
             editor.draft.history.undo_len().hash(&mut hasher);
         }
         if let Some(editor) = ds.footprint_editors.get(path) {
-            feed(&mut hasher, &editor.file);
-            editor.history.undo_len().hash(&mut hasher);
+            feed(&mut hasher, &editor.draft.file);
+            editor.draft.history.undo_len().hash(&mut hasher);
         }
         let at_path = (0..ds.tabs.len()).filter(|&idx| ds.tabs[idx].path == path);
         for engine in at_path.filter_map(|idx| ds.tab_board_engine(idx)) {

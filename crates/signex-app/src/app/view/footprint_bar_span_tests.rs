@@ -44,7 +44,7 @@ fn app_in_sketch() -> (Signex, iced::window::Id) {
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"));
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
+    editor.gui.state.mode = EditorMode::Sketch;
     app.document_state.footprint_editors.insert(path, editor);
     (app, main)
 }
@@ -217,6 +217,7 @@ fn shapes_takes_a_press_in_a_272_px_tile() {
         .footprint_editors
         .get_mut(&path)
         .expect("the editor")
+        .gui
         .state
         .mode = EditorMode::Normal;
     tile(&mut app, 3);

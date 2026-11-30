@@ -1,6 +1,7 @@
 //! The suppressed instances of a pattern as chips, and the pin hint (mockup
 //! row 221). A chip names the instance by row and column (a line or a ring
-//! by its pad number); clicking it restores the instance.
+//! by its pad number), or under Close up by the place the Numbering Mask
+//! writes (#3280); clicking it restores the instance.
 
 use iced::widget::{Column, Row};
 use iced::{Element, Length, Theme, Widget as _};
@@ -11,7 +12,7 @@ use signex_widgets::{button, text};
 
 use super::super::super::{ArraySummary, PanelMsg, form_look};
 use super::helpers::{SP, Segment, TS, field_row, ghost_action, note, segmented};
-use super::pattern::{PatternKind, kind_of, suppressed_cells};
+use super::pattern::{PatternKind, kind_of, number_mask, suppressed_cells};
 
 /// The most instances the two side-by-side previews write out.
 const MAX_PREVIEW_INSTANCES: usize = 64;
@@ -19,8 +20,20 @@ const MAX_PREVIEW_INSTANCES: usize = 64;
 /// Chips on one line of the Suppressed row.
 const CHIPS_PER_LINE: usize = 3;
 
-/// The chip's text: "R2 C3" on a grid, "No. 6" on a line or a ring.
+/// The chip's text: under Close up the place the Numbering Mask writes
+/// ("c8", "r2c3"; #3280), so the chip and the field never disagree; under
+/// Skip "R2 C3" on a grid, "No. 6" on a line or a ring.
 fn chip_label(pattern: &ArraySummary, (i, j): (u32, u32), i18n: &I18n) -> Localized {
+    if pattern.suppressed_pads == SuppressedPads::CloseUp {
+        let suppressed = suppressed_cells(pattern);
+        if let Some(place) = number_mask(pattern, &suppressed).written((i, j)) {
+            return t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_PLACE,
+                "place" => place.as_str()
+            );
+        }
+    }
     if kind_of(pattern) == PatternKind::Grid {
         return t!(
             i18n,
@@ -146,7 +159,8 @@ fn preview_card<'a>(
 
 /// The Suppressed pads choice, its two previews side by side and, under
 /// Close up, the pins warning (mockup row 221). Nothing while the pattern
-/// does not resolve.
+/// does not resolve. A pattern of a pattern is always drawn with the gaps,
+/// so there Close up is not offered and a note says why, with no previews.
 pub(super) fn suppressed_pads_rows<'a>(
     pattern: &ArraySummary,
     tokens: &ThemeTokens,
@@ -156,10 +170,12 @@ pub(super) fn suppressed_pads_rows<'a>(
         return Vec::new();
     };
     let array_id = pattern.array_id;
-    let option = |mode, name| Segment {
+    let can_close_up = !pattern.is_pattern_of_pattern;
+    let option = |mode: SuppressedPads, name| Segment {
         label: t!(i18n, name),
         active: pattern.suppressed_pads == mode,
-        msg: Some(PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode }),
+        msg: (mode == SuppressedPads::Skip || can_close_up)
+            .then_some(PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode }),
     };
     let mut rows = vec![field_row(
         t!(i18n, ids::EDITORS_ROLE_PATTERN_SUPPRESSED_PADS),
@@ -175,6 +191,16 @@ pub(super) fn suppressed_pads_rows<'a>(
         ]),
         tokens,
     )];
+    if !can_close_up {
+        rows.push(note(
+            t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_SUPPRESSED_CLOSE_NOT_APPLICABLE
+            ),
+            tokens,
+        ));
+        return rows;
+    }
     if all.len() <= MAX_PREVIEW_INSTANCES {
         rows.push(
             Row::<Element<'a, PanelMsg>>::new()

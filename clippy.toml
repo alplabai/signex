@@ -48,6 +48,8 @@ disallowed-methods = [
     { path = "webbrowser::open", reason = "open links through crate::io_ports::Opener (#1931)" },
     { path = "webbrowser::open_browser", reason = "open links through crate::io_ports::Opener (#1931)" },
     { path = "webbrowser::open_browser_with_options", reason = "open links through crate::io_ports::Opener (#1931)" },
+    { path = "trash::delete", reason = "move to the bin through crate::io_ports::RecycleBin, which tests replace with a fake (#2652)", allow-invalid = true },
+    { path = "trash::delete_all", reason = "move to the bin through crate::io_ports::RecycleBin, which tests replace with a fake (#2652)", allow-invalid = true },
 ]
 # `text!` formats straight into an iced Text, past the house widgets (#2193).
 disallowed-macros = [

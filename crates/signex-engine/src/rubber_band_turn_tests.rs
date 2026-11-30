@@ -2,9 +2,9 @@
 //! after a turn too, so wires on the turned pins follow them.
 
 use crate::rubber_band_tests::{
-    Case, Lcg, add_resistor, add_wire, assert_clean, check_closure_oracle, describe, lib_pin,
-    lib_symbol, moved_pin_items, net_shape, place, random_case, segments, series_fixture,
-    symbol_item, warned_items,
+    Case, Item, Lcg, add_dot, add_label, add_resistor, add_wire, assert_clean,
+    check_closure_oracle, describe, lib_pin, lib_symbol, moved_pin_items, net_shape, place,
+    random_case, segments, series_fixture, symbol_item, warned_items,
 };
 use crate::test_support::test_sheet;
 use crate::{Command, Engine, MirrorAxis, SelectionTransform};
@@ -121,12 +121,46 @@ fn a_transform_of_the_selection_keeps_the_nets_to_stationary_parts() {
     assert_eq!(net_shape(engine.document()), before);
 }
 
+/// Mirroring R1 swaps its pins across the two wires: no path keeps both nets,
+/// and the plain mirror would put each pin on the end of the other net's
+/// wire, joining the two nets, so the mirror is refused and changes nothing
+/// (Caner, 2026-11-27, #3198).
+#[test]
+fn a_mirror_that_would_cross_nets_onto_wire_ends_is_refused() {
+    let (mut engine, r1, _) = series_fixture();
+    let text = engine.serialize().expect("serialize");
+    mirror(
+        &mut engine,
+        vec![symbol_item(r1)],
+        MirrorAxis::Horizontal,
+        true,
+    );
+    assert_eq!(engine.serialize().expect("serialize"), text);
+    assert!(!engine.can_undo());
+    assert!(engine.take_warnings().is_empty());
+    let notices = engine.take_notices();
+    let refused = |n: &crate::EngineNotice| match n {
+        crate::EngineNotice::MoveRefused { pin, .. } => pin.starts_with("R1 pin"),
+        _ => false,
+    };
+    assert!(notices.iter().any(refused), "{notices:?}");
+}
+
+/// The mirror fallback where no wire end waits for a pin: R1 pin 1 joins
+/// net A through a dot on a vertical wire, pin 2 is free. Mirrored, pin 1
+/// lands on free ground, and its one path back along the row is blocked by
+/// another wire's end at (50, 50), so the guard leaves the plain mirror and
+/// says so; pin 2 lands on the dot, which is no wire end.
 #[test]
 fn a_mirror_that_would_cross_nets_falls_back_to_the_plain_turn_and_warns() {
-    // Mirroring R1 swaps its pins across the two wires: no path keeps both
-    // nets, so the guard leaves the plain mirror and says so.
-    let (mut engine, r1, _) = series_fixture();
-    let plain_wires = series_fixture().0.document().wires.len();
+    let mut sheet = test_sheet();
+    let r1 = add_resistor(&mut sheet, "R1", Point::new(50.0, 50.0));
+    add_wire(&mut sheet, (45.0, 40.0), (45.0, 60.0));
+    add_dot(&mut sheet, (45.0, 50.0), false);
+    add_label(&mut sheet, "A", (45.0, 40.0));
+    add_wire(&mut sheet, (50.0, 40.0), (50.0, 50.0));
+    let plain_wires = sheet.wires.len();
+    let mut engine = Engine::new(sheet).expect("engine");
     mirror(
         &mut engine,
         vec![symbol_item(r1)],
@@ -140,6 +174,9 @@ fn a_mirror_that_would_cross_nets_falls_back_to_the_plain_turn_and_warns() {
             .any(|w| w.pins_not_kept().iter().any(|p| p.contains("R1"))),
         "{warnings:?}"
     );
+    let notices = engine.take_notices();
+    let refused = |n: &crate::EngineNotice| matches!(n, crate::EngineNotice::MoveRefused { .. });
+    assert!(!notices.iter().any(refused), "{notices:?}");
     assert_eq!(engine.document().wires.len(), plain_wires);
 }
 
@@ -152,6 +189,51 @@ fn keep_wires_off_turns_alone() {
     let before = segments(&engine);
     rotate(&mut engine, vec![symbol_item(r1)], false);
     assert_eq!(segments(&engine), before);
+}
+
+/// The warned pins of a turn, less those the engine reports left bare inside
+/// a wire of another net (`PinsLeftBare`): those are not where the plain turn
+/// put them (Caner, 2026-11-27, #2680), and each must be on no net instead.
+fn warned_but_left_bare(
+    engine: &mut Engine,
+    sheet: &signex_types::schematic::SchematicSheet,
+    unkept: &[String],
+    tips: &[crate::PinTip],
+) -> std::collections::BTreeSet<Item> {
+    let left_bare: Vec<String> = (engine.take_notices().into_iter())
+        .filter_map(|n| match n {
+            crate::EngineNotice::PinsLeftBare { pins } => Some(pins),
+            _ => None,
+        })
+        .flatten()
+        .map(|pin| pin.pin)
+        .collect();
+    let mut warned = warned_items(sheet, unkept);
+    if left_bare.is_empty() {
+        return warned;
+    }
+    let nets = signex_net::net_signatures(engine.document());
+    let reported = |t: &&crate::PinTip| left_bare.iter().any(|l| l == t.label());
+    for tip in tips.iter().filter(reported) {
+        let item = moved_pin_items(std::slice::from_ref(tip))
+            .pop_first()
+            .expect("one pin");
+        let on = |net: &signex_net::NetSignature| match tip.ident() {
+            crate::PinIdent::Terminal(s, p) => net.terminals.contains(&(*s, p.clone())),
+            crate::PinIdent::SheetPin(u) => net.sheet_pins.contains(u),
+        };
+        let alone = (nets.iter()).find(|net| on(net)).is_none_or(|net| {
+            net.labels.is_empty() && net.terminals.len() + net.sheet_pins.len() == 1
+        });
+        assert!(
+            alone,
+            "{} is reported left bare but is on a net\nAFTER {}",
+            tip.label(),
+            describe(engine.document())
+        );
+        warned.remove(&item);
+    }
+    warned
 }
 
 #[test]
@@ -201,6 +283,7 @@ fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
             let _warnings = engine.take_warnings();
             let unkept = engine.take_unkept_pins();
             let tips = crate::moved_pin_tips(&sheet, &items);
+            let warned = warned_but_left_bare(&mut engine, &sheet, &unkept, &tips);
             exercised += 1;
             rerouted += usize::from(engine.document().wires.len() != sheet.wires.len());
             for w in &engine.document().wires {
@@ -215,7 +298,7 @@ fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
                 &sheet,
                 plain.document(),
                 engine.document(),
-                &warned_items(&sheet, &unkept),
+                &warned,
                 &moved_pin_items(&tips),
                 &[],
             ) {

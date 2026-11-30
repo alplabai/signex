@@ -147,6 +147,7 @@ fn closed_profile_seed_attrs_stay_on_line_a_only() {
         e.board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
     }
 

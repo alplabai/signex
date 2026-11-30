@@ -306,7 +306,7 @@ fn summary(preview: &SheetSyncPreview) -> String {
 }
 
 /// `problem` in English, for the Messages panel.
-fn english(problem: &SheetSyncProblem) -> String {
+pub(super) fn english(problem: &SheetSyncProblem) -> String {
     match problem {
         SheetSyncProblem::ReadFailed(why) => format!("the sheet could not be read ({why})"),
         SheetSyncProblem::Stale => {

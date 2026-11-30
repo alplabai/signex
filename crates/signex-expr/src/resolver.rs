@@ -38,6 +38,19 @@ pub enum Binding<'a> {
 /// an `Err` is a host-specific refusal (a sketch's `i` outside an array).
 pub trait Resolver {
     fn resolve(&self, name: &str) -> Result<Option<Binding<'_>>, ExprError>;
+
+    /// [`Resolver::resolve`] as the evaluator calls it, with `frames_left`
+    /// levels of [`crate::MAX_EVAL_DEPTH`] unspent. A host that parses a
+    /// stored body itself, instead of handing it over as [`Binding::Text`],
+    /// charges that parse ([`crate::parse::parse_within`]) and any walk over
+    /// the tree to `frames_left` (#2682, #3301). A wrapper forwards it.
+    fn resolve_within(
+        &self,
+        name: &str,
+        _frames_left: usize,
+    ) -> Result<Option<Binding<'_>>, ExprError> {
+        self.resolve(name)
+    }
 }
 
 /// A resolver that knows no names.
@@ -91,6 +104,19 @@ impl Resolver for Layered<'_> {
     fn resolve(&self, name: &str) -> Result<Option<Binding<'_>>, ExprError> {
         for layer in &self.layers {
             if let Some(binding) = layer.resolve(name)? {
+                return Ok(Some(binding));
+            }
+        }
+        Ok(None)
+    }
+
+    fn resolve_within(
+        &self,
+        name: &str,
+        frames_left: usize,
+    ) -> Result<Option<Binding<'_>>, ExprError> {
+        for layer in &self.layers {
+            if let Some(binding) = layer.resolve_within(name, frames_left)? {
                 return Ok(Some(binding));
             }
         }

@@ -54,14 +54,19 @@ fn attaching_on_the_tab_is_one_undo_step_and_dirties_it() {
         attach_to_editor(&mut editor, uuid, b"ISO-10303-21;", "R0603.step").expect("attached");
     assert!(editor.is_dirty());
     assert_eq!(editor.primitive().step_attachment.as_ref(), Some(&att));
-    let model = editor.file.models.get(&att.content_hash).expect("embedded");
+    let model = editor
+        .draft
+        .file
+        .models
+        .get(&att.content_hash)
+        .expect("embedded");
     assert_eq!(model.filename, "R0603.step");
 
     assert!(editor.undo());
     assert_eq!(editor.primitive().step_attachment, None);
     // Models are content-addressed and kept through undo (#3107); the one
     // nothing attaches no longer is not written.
-    let saved = editor.file.to_toml_string().unwrap();
+    let saved = editor.draft.file.to_toml_string().unwrap();
     assert!(!saved.contains("[[models]]"), "{saved}");
     assert!(!editor.is_dirty(), "back at the opened file");
     assert!(editor.redo());
@@ -72,16 +77,16 @@ fn attaching_on_the_tab_is_one_undo_step_and_dirties_it() {
 fn a_footprint_no_longer_in_the_file_takes_nothing_and_records_no_step() {
     let mut editor = editor();
     assert!(attach_to_editor(&mut editor, Uuid::nil(), b"x", "X.step").is_none());
-    assert!(editor.file.models.is_empty());
+    assert!(editor.draft.file.models.is_empty());
     assert!(!editor.is_dirty());
-    assert!(!editor.history.can_undo());
+    assert!(!editor.draft.history.can_undo());
 }
 
 #[test]
 fn remove_is_one_undo_step_and_nothing_without_a_model() {
     let mut editor = editor();
     assert!(!remove_from_editor(&mut editor), "no model, no step");
-    assert!(!editor.history.can_undo());
+    assert!(!editor.draft.history.can_undo());
 
     let uuid = editor.primitive().uuid;
     attach_to_editor(&mut editor, uuid, b"x", "X.step").expect("attached");

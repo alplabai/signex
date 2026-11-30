@@ -107,6 +107,9 @@ pub(crate) struct AgentState {
         crate::app::ProjectId,
         Option<Arc<crate::panels::annotations::NotebookScan>>,
     )>,
+    /// The person's permission modes, the session allowances and the
+    /// requests waiting for the person's answer (#2274).
+    pub(crate) permission: super::permission::PermissionState,
 }
 
 impl AgentState {
@@ -149,6 +152,18 @@ impl AgentState {
             deferred: None,
             waiting: std::collections::HashMap::new(),
             notebook_read: None,
+            permission: super::permission::PermissionState::default(),
+        }
+    }
+
+    /// [`Self::new`] with the person's permission mode per project, as
+    /// `prefs.json` keeps them (#2274).
+    pub(crate) fn with_permission_modes(
+        modes: std::collections::BTreeMap<PathBuf, crate::keymap::permission::AgentPermissionMode>,
+    ) -> Self {
+        Self {
+            permission: super::permission::PermissionState::with_project_modes(modes),
+            ..Self::new()
         }
     }
 

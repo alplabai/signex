@@ -226,6 +226,9 @@ pub struct LibraryBrowserState {
     /// Columns turned on or off in the chooser, by sort key; any other
     /// column keeps its default, see [`COLUMNS_HIDDEN_BY_DEFAULT`].
     pub column_choice: std::collections::BTreeMap<String, bool>,
+    /// On a tab too narrow for the preview pane, its rail's toggle shows the
+    /// pane again (#2701). A wide tab always shows it.
+    pub preview_open: bool,
 }
 
 /// Sort keys of the grid columns the chooser starts with off: Rev and Tags
@@ -266,6 +269,7 @@ impl LibraryBrowserState {
             more_menu_open: false,
             columns_menu_open: false,
             column_choice: std::collections::BTreeMap::new(),
+            preview_open: false,
         }
     }
 

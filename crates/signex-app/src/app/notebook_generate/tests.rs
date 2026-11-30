@@ -188,6 +188,7 @@ fn signex_notebook_facts() -> signex_notebook::generate::ProjectFacts {
         requirement_check: none(),
         erc: none(),
         drc: none(),
+        has_board: true,
         bom: none(),
         simulation: none(),
         outputs: none(),

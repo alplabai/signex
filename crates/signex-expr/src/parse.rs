@@ -42,7 +42,7 @@ use crate::ast::{BinOp, ExprNode, Func, UnaryOp};
 use crate::lex::{Lexer, Spanned, Token};
 use crate::symbols::LiteralContext;
 use crate::unit::{Quantity, parse_quantity_with};
-use crate::{MAX_EXPR_CHAIN, MAX_EXPR_DEPTH, MAX_EXPR_LEN};
+use crate::{MAX_EVAL_DEPTH, MAX_EXPR_CHAIN, MAX_EXPR_DEPTH, MAX_EXPR_LEN, PARSE_FRAME_WEIGHT};
 
 /// The name of the constant π.
 const PI_NAME: &str = "pi";
@@ -74,10 +74,14 @@ struct Parser<'a> {
     links: usize,
     /// How a literal's bare `m` reads.
     context: LiteralContext,
+    /// Evaluator levels left when the evaluator parses a referenced body;
+    /// each nesting level costs [`PARSE_FRAME_WEIGHT`] of them. `usize::MAX`
+    /// for a parse outside an evaluation.
+    frames_left: usize,
 }
 
 impl<'a> Parser<'a> {
-    fn new(src: &'a str, context: LiteralContext) -> Result<Self, ExprError> {
+    fn new(src: &'a str, context: LiteralContext, frames_left: usize) -> Result<Self, ExprError> {
         let mut lexer = Lexer::new(src);
         let peek = lexer.next_token()?;
         Ok(Self {
@@ -86,11 +90,13 @@ impl<'a> Parser<'a> {
             depth: 0,
             links: 0,
             context,
+            frames_left,
         })
     }
 
     /// Run `body` one nesting level deeper, failing with
-    /// [`ExprError::TooDeep`] instead of recursing past the cap.
+    /// [`ExprError::TooDeep`] instead of recursing past the cap or past the
+    /// evaluation budget left.
     fn nested<T>(
         &mut self,
         body: impl FnOnce(&mut Self) -> Result<T, ExprError>,
@@ -98,6 +104,11 @@ impl<'a> Parser<'a> {
         if self.depth >= MAX_EXPR_DEPTH {
             return Err(ExprError::TooDeep {
                 max: MAX_EXPR_DEPTH,
+            });
+        }
+        if (self.depth + 1).saturating_mul(PARSE_FRAME_WEIGHT) > self.frames_left {
+            return Err(ExprError::TooDeep {
+                max: MAX_EVAL_DEPTH,
             });
         }
         self.depth += 1;
@@ -422,6 +433,23 @@ pub fn parse(src: &str) -> Result<ExprNode, ExprError> {
 /// [`LiteralContext::Length`] where the whole value must be a length, so a
 /// bare `10m` reads as metres (see [`crate::symbols::bare_m_meaning`]).
 pub fn parse_with(src: &str, context: LiteralContext) -> Result<ExprNode, ExprError> {
+    parse_bounded(src, context, usize::MAX)
+}
+
+/// [`parse`] for a body the evaluator reaches through a reference, with
+/// `frames_left` evaluator levels of [`MAX_EVAL_DEPTH`] still unspent. A
+/// nesting the budget cannot hold is [`ExprError::TooDeep`] with
+/// `max: MAX_EVAL_DEPTH`. A [`crate::Resolver`] that parses a body itself
+/// calls it with the budget of [`crate::Resolver::resolve_within`].
+pub fn parse_within(src: &str, frames_left: usize) -> Result<ExprNode, ExprError> {
+    parse_bounded(src, LiteralContext::General, frames_left)
+}
+
+fn parse_bounded(
+    src: &str,
+    context: LiteralContext,
+    frames_left: usize,
+) -> Result<ExprNode, ExprError> {
     // A long flat chain (`1+1+1+...`) builds an equally deep left-nested
     // tree that the evaluator and `Drop` walk recursively, so bound the
     // source length as well as the parser's own recursion.
@@ -431,7 +459,7 @@ pub fn parse_with(src: &str, context: LiteralContext) -> Result<ExprNode, ExprEr
             len: src.len(),
         });
     }
-    let mut p = Parser::new(src, context)?;
+    let mut p = Parser::new(src, context, frames_left)?;
     let node = p.parse_expr()?;
     if !matches!(p.peek.tok, Token::Eof) {
         return Err(ExprError::Parse {

@@ -146,6 +146,40 @@ fn a_path_escaping_the_sheets_folder_is_refused() {
     assert!(!app.document_state.is_document_dirty(&path));
 }
 
+/// #2640: a symbol may not point at the sheet it sits on, typed or picked
+/// with Browse…: the edit is refused with a visible notice.
+#[test]
+fn the_sheet_the_symbol_sits_on_is_refused_typed_or_browsed() {
+    use signex_app::panels::SelectionFormMsg;
+    let tmp = TempDir::new().expect("tempdir");
+    let (mut app, id, path) = app_with_one_sheet(&tmp);
+
+    for typed in ["root.snxsch", "./root.snxsch", "sub/../root.snxsch"] {
+        app.document_view.error_notice = None;
+        type_and_commit_file(&mut app, id, typed);
+        let notice = app
+            .document_view
+            .error_notice
+            .as_ref()
+            .unwrap_or_else(|| panic!("'{typed}' must raise a visible notice"));
+        assert!(
+            notice.detail.render_en_us().contains("placed on"),
+            "{notice:?}"
+        );
+        assert_eq!(identity(&app), original(), "'{typed}' must not apply");
+    }
+
+    app.document_view.error_notice = None;
+    panel(
+        &mut app,
+        PanelMsg::SelectionForm(SelectionFormMsg::SheetFileBrowsed(id, Some(path.clone()))),
+    );
+    let notice = app.document_view.error_notice.as_ref();
+    assert!(notice.is_some(), "Browse… of the sheet itself is refused");
+    assert_eq!(identity(&app), original());
+    assert!(!app.document_state.is_document_dirty(&path));
+}
+
 #[test]
 fn committing_without_typing_changes_nothing() {
     let tmp = TempDir::new().expect("tempdir");
@@ -235,6 +269,7 @@ fn a_file_another_sheet_of_the_project_references_is_refused() {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),

@@ -27,7 +27,7 @@ pub(crate) fn hold_custom_shape_change(
     let Some(editor) = editor else {
         return false;
     };
-    let Some(pad) = editor.state.pads.get(idx) else {
+    let Some(pad) = editor.gui.state.pads.get(idx) else {
         return false;
     };
     if pad.shape == *shape || !is_sketch_profile_pad(pad, editor.primitive()) {
@@ -37,20 +37,20 @@ pub(crate) fn hold_custom_shape_change(
     let Some(pad_entity) = pad.sketch_entity_id else {
         return false;
     };
-    editor.state.custom_shape_change = Some(Box::new(CustomShapeChange {
+    editor.gui.state.custom_shape_change = Some(Box::new(CustomShapeChange {
         pad_entity,
         shape: shape.clone(),
     }));
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     true
 }
 
 /// Carry out the answer to the open question.
 pub(super) fn apply(editor: &mut FootprintDocument, replace: bool) {
-    let Some(held) = editor.state.custom_shape_change.take() else {
+    let Some(held) = editor.gui.state.custom_shape_change.take() else {
         return;
     };
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     if !replace {
         return;
     }
@@ -58,6 +58,7 @@ pub(super) fn apply(editor: &mut FootprintDocument, replace: bool) {
     // removed it since the pick; a pad that is gone drops the pick.
     let centre = held.pad_entity;
     let Some(mut pad) = editor
+        .gui
         .state
         .pads
         .iter()
@@ -87,7 +88,7 @@ pub(super) fn apply(editor: &mut FootprintDocument, replace: bool) {
             })
         });
         if let Err(error) = &solved {
-            report_solve_failure(&mut editor.state, error);
+            report_solve_failure(&mut editor.gui.state, error);
         }
         let changed = editor.primitive().sketch != before;
         if changed {

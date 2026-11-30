@@ -102,14 +102,14 @@ fn footprint_edit(msg: &FootprintEditorMsg) -> Option<(&'static str, EditFamily,
 
 /// The selection of the footprint editor `editor`, as recorded.
 pub(super) fn footprint_targets(editor: &FootprintDocument) -> EditorTargets {
-    let state = &editor.state;
+    let state = &editor.gui.state;
     let pads = state
         .selected_pad_indices()
         .into_iter()
         .map(|i| (i, state.pads[i].number.clone()))
         .collect();
     EditorTargets::Footprint {
-        footprint: editor.active_idx,
+        footprint: editor.draft.active_idx,
         primary: state.selected_pad,
         extra: state.selected_pads_extra.clone(),
         pads,
@@ -171,7 +171,7 @@ fn footprint_input(
             y_mm,
             with_selection,
         } => {
-            let pad = editor.state.pads.get(*idx)?;
+            let pad = editor.gui.state.pads.get(*idx)?;
             if let EditorTargets::Footprint { pads, .. } = &mut targets
                 && !pads.iter().any(|(i, _)| i == idx)
             {
@@ -187,7 +187,7 @@ fn footprint_input(
             });
         }
         M::MoveByConfirm => {
-            let modal = editor.state.move_by_modal.as_ref()?;
+            let modal = editor.gui.state.move_by_modal.as_ref()?;
             vec![
                 M::MoveByOpen,
                 M::MoveBySetX(modal.dx_buf.clone()),
@@ -240,7 +240,10 @@ impl Signex {
             return None;
         }
         Some(EditorEditProbe {
-            history: (editor.history.position() as u64, editor.history.undo_len()),
+            history: (
+                editor.draft.history.position() as u64,
+                editor.draft.history.undo_len(),
+            ),
             input: footprint_input(path, editor, targets, msg)?,
             family,
             row,
@@ -371,7 +374,7 @@ impl Signex {
                 ..
             } => {
                 let editor = self.document_state.footprint_editors.get(path)?;
-                let same = editor.active_idx == *footprint;
+                let same = editor.draft.active_idx == *footprint;
                 let mut gone = gone_pads(editor, same, pads);
                 let shape = editor.primitive();
                 if let Some((index, count)) = silk
@@ -426,7 +429,12 @@ impl Signex {
         let docs = &self.document_state;
         docs.footprint_editors
             .get(path)
-            .map(|e| (e.history.position() as u64, e.history.undo_len()))
+            .map(|e| {
+                (
+                    e.draft.history.position() as u64,
+                    e.draft.history.undo_len(),
+                )
+            })
             .or_else(|| {
                 docs.symbol_editors
                     .get(path)
@@ -449,7 +457,12 @@ impl Signex {
                 sketch_extra,
                 ..
             } => {
-                let state = &mut self.document_state.footprint_editors.get_mut(path)?.state;
+                let state = &mut self
+                    .document_state
+                    .footprint_editors
+                    .get_mut(path)?
+                    .gui
+                    .state;
                 let held = HeldEditor::Footprint {
                     primary: state.selected_pad,
                     primary_number: state.selected_pad.and_then(|i| pad_number(&state.pads, i)),
@@ -501,7 +514,7 @@ impl Signex {
                 let Some(editor) = self.document_state.footprint_editors.get_mut(path) else {
                     return;
                 };
-                let state = &mut editor.state;
+                let state = &mut editor.gui.state;
                 state.selected_pad = primary
                     .zip(primary_number)
                     .and_then(|(i, number)| find_pad(&state.pads, i, &number));
@@ -532,7 +545,7 @@ impl Signex {
 
 /// The recorded pads no longer at their index with their number.
 fn gone_pads(editor: &FootprintDocument, same: bool, pads: &[(usize, String)]) -> Vec<String> {
-    let all = &editor.state.pads;
+    let all = &editor.gui.state.pads;
     pads.iter()
         .filter(|(i, number)| !same || all.get(*i).is_none_or(|pad| pad.number != *number))
         .map(|(_, number)| format!("Pad {number}"))

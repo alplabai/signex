@@ -1,10 +1,11 @@
-//! The Import DXF dialog of a board sketch (#2794, mockup row 179c): the file
-//! as read, with the units, scale and layer targets the user picks, then the
-//! profile check, then what landed. Nothing here touches the sketch: Heal and
-//! merge or Import as is builds the geometry from these choices and Cancel
-//! drops them.
+//! The Import DXF dialog of a sketch (#2794, mockup row 179c; on a footprint
+//! sketch too, mockup row 219, #2818): the file as read, with the units,
+//! scale and layer targets the user picks, then the profile check, then what
+//! landed. Nothing here touches the sketch: Heal and merge or Import as is
+//! builds the geometry from these choices and Cancel drops them.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_engine::pcb::dxf::{
@@ -17,17 +18,35 @@ use signex_sketch::import::{
 use signex_sketch::plane::PlaneId;
 use signex_types::pcb::Point;
 use signex_types::pcb_origin::BoardOrigin;
-use signex_types::sketch::SketchRole;
+use signex_types::sketch::{SketchHost, SketchRole};
+
+/// The sketch an Import DXF goes into: the board in sketch mode, or the
+/// footprint tab, by its file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DxfSketchTarget {
+    Board(PathBuf),
+    Footprint(PathBuf),
+}
 
 /// What a DXF layer becomes; `None` is Skip.
 pub type DxfLayerTarget = Option<SketchRole>;
 
-/// The targets a layer can take, in the order the dialog lists them.
+/// The targets a layer can take on a board, in the order the dialog lists
+/// them.
 pub static DXF_LAYER_TARGETS: [DxfLayerTarget; 6] = [
     Some(SketchRole::BoardOutline),
     Some(SketchRole::Cutout),
     Some(SketchRole::Keepout),
     Some(SketchRole::MountingHole),
+    Some(SketchRole::Unassigned),
+    None,
+];
+
+/// The targets of [`DXF_LAYER_TARGETS`] a footprint sketch takes: it has no
+/// board outline and no mounting holes.
+pub static FOOTPRINT_DXF_LAYER_TARGETS: [DxfLayerTarget; 4] = [
+    Some(SketchRole::Cutout),
+    Some(SketchRole::Keepout),
     Some(SketchRole::Unassigned),
     None,
 ];
@@ -117,20 +136,46 @@ pub struct SketchDxfDialog {
     /// The profile check of `pieces` as drawn.
     pub report: ProfileReport,
     pub origin: BoardOrigin,
+    /// The kind of sketch the geometry goes into, which sets the targets a
+    /// layer can take.
+    pub host: SketchHost,
     source: Arc<DxfSource>,
 }
 
 impl SketchDxfDialog {
-    /// The dialog for `source`. `has_outline`: the sketch already has an
-    /// outline, so no layer starts as a second one.
+    /// The dialog for `source` over a board sketch. `has_outline`: the
+    /// sketch already has an outline, so no layer starts as a second one.
     pub fn open(
         file: String,
         source: Arc<DxfSource>,
         origin: BoardOrigin,
         has_outline: bool,
     ) -> Self {
+        Self::open_on(SketchHost::Board, file, source, origin, has_outline)
+    }
+
+    /// The dialog for `source` over a footprint sketch (mockup row 219):
+    /// every drawn layer starts as plain sketch geometry, at the footprint
+    /// origin.
+    pub fn open_on_footprint(file: String, source: Arc<DxfSource>) -> Self {
+        Self::open_on(
+            SketchHost::Footprint,
+            file,
+            source,
+            BoardOrigin::default(),
+            true,
+        )
+    }
+
+    fn open_on(
+        host: SketchHost,
+        file: String,
+        source: Arc<DxfSource>,
+        origin: BoardOrigin,
+        has_outline: bool,
+    ) -> Self {
         let rows = dxf_layer_rows(&source.drawing);
-        let targets = default_targets(&rows, has_outline);
+        let targets = default_targets(&rows, host, has_outline);
         let mut dialog = Self {
             file,
             units: DxfUnits::FromFile,
@@ -143,10 +188,19 @@ impl SketchDxfDialog {
             pieces: Vec::new(),
             report: ProfileReport::default(),
             origin,
+            host,
             source,
         };
         dialog.refresh_check();
         dialog
+    }
+
+    /// The targets a layer can take on this dialog's sketch, in list order.
+    pub fn target_choices(&self) -> &'static [DxfLayerTarget] {
+        match self.host {
+            SketchHost::Board => &DXF_LAYER_TARGETS,
+            SketchHost::Footprint => &FOOTPRINT_DXF_LAYER_TARGETS,
+        }
     }
 
     /// Apply a choice. Mapping choices apply only while mapping; Next moves
@@ -160,7 +214,8 @@ impl SketchDxfDialog {
             SketchDxfMsg::UnitsPicked(units) => self.units = units,
             SketchDxfMsg::ScaleEdited(scale) => self.scale = scale,
             SketchDxfMsg::TargetPicked { row, target } => {
-                if let Some(slot) = self.targets.get_mut(row) {
+                let offered = self.target_choices().contains(&target);
+                if let Some(slot) = self.targets.get_mut(row).filter(|_| offered) {
                     *slot = target;
                 }
             }
@@ -304,14 +359,19 @@ fn role_tag(role: SketchRole) -> usize {
 
 /// A layer of circles starts as mounting holes, the first other drawn layer
 /// as the outline (unless the sketch has one), the rest as plain geometry;
-/// a layer with nothing to draw starts on Skip.
-fn default_targets(rows: &[DxfLayerRow], has_outline: bool) -> Vec<DxfLayerTarget> {
+/// a layer with nothing to draw starts on Skip. A footprint sketch has no
+/// holes, so a layer of circles there starts as plain geometry.
+fn default_targets(
+    rows: &[DxfLayerRow],
+    host: SketchHost,
+    has_outline: bool,
+) -> Vec<DxfLayerTarget> {
     let mut outline_free = !has_outline;
     rows.iter()
         .map(|row| {
             if row.drawable == 0 {
                 None
-            } else if row.circles == row.drawable {
+            } else if row.circles == row.drawable && host == SketchHost::Board {
                 Some(SketchRole::MountingHole)
             } else if std::mem::take(&mut outline_free) {
                 Some(SketchRole::BoardOutline)
@@ -377,6 +437,32 @@ mod tests {
         );
         let check = d.check.expect("it can import");
         assert_eq!((check.lines, check.circles, check.open_ends), (4, 1, 0));
+    }
+
+    /// Mockup row 219 (#2818): a footprint sketch has no outline or holes,
+    /// so its layers start as plain geometry and cannot be picked as either.
+    #[test]
+    fn a_footprint_dialog_offers_no_outline_or_holes() {
+        let source = Arc::new(DxfSource::read(FILE).expect("the file reads"));
+        let mut d = SketchDxfDialog::open_on_footprint("lid.dxf".into(), source);
+        assert_eq!(
+            d.targets,
+            [
+                Some(SketchRole::Unassigned),
+                Some(SketchRole::Unassigned),
+                None
+            ]
+        );
+        d.apply(SketchDxfMsg::TargetPicked {
+            row: 0,
+            target: Some(SketchRole::BoardOutline),
+        });
+        assert_eq!(d.targets[0], Some(SketchRole::Unassigned));
+        d.apply(SketchDxfMsg::TargetPicked {
+            row: 0,
+            target: Some(SketchRole::Keepout),
+        });
+        assert_eq!(d.targets[0], Some(SketchRole::Keepout));
     }
 
     #[test]

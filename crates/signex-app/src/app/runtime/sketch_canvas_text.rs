@@ -102,11 +102,11 @@ fn count_conflicts(state: &crate::library::editor::footprint::FootprintEditorSta
 /// update that touched no sketch (a resize, a hover) only compares them.
 /// Returns whether the words changed.
 pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -> bool {
-    let relanguaged = !editor.state.canvas_text.is_rendered_for(i18n.locale());
+    let relanguaged = !editor.gui.state.canvas_text.is_rendered_for(i18n.locale());
     if relanguaged {
-        editor.state.canvas_text = render_sketch_canvas_text(i18n);
+        editor.gui.state.canvas_text = render_sketch_canvas_text(i18n);
     }
-    let state = &editor.state;
+    let state = &editor.gui.state;
     let solved = state
         .last_solve
         .as_ref()
@@ -119,14 +119,14 @@ pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -
             solved: solved.to_vec(),
             rejected: rejected.to_vec(),
         };
-        let count = count_conflicts(&editor.state);
-        let text = &mut editor.state.canvas_text;
+        let count = count_conflicts(&editor.gui.state);
+        let text = &mut editor.gui.state.canvas_text;
         text.conflict_sources = sources;
         text.set_conflict_count(i18n, count)
     };
     let changed = relanguaged || recounted;
     if changed {
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
     }
     changed
 }
@@ -227,6 +227,6 @@ mod tests {
         let i18n = en_us();
         assert!(refresh_canvas_text(&mut editor, &i18n), "first render");
         assert!(!refresh_canvas_text(&mut editor, &i18n), "same language");
-        assert_eq!(editor.state.canvas_text.unit_mm, "mm");
+        assert_eq!(editor.gui.state.canvas_text.unit_mm, "mm");
     }
 }

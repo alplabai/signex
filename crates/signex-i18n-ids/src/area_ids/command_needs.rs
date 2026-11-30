@@ -48,4 +48,13 @@ define_ids! {
     COMMAND_NEEDS_UNSAVED_WORK = "command-needs-unsaved-work";
     // board-3d-keys-screenshot
     COMMAND_NEEDS_BOARD_3D_VIEW = "command-needs-board-3d-view";
+    COMMAND_NEEDS_AGENT_PLAN_MODE = "command-needs-agent-plan-mode";
+    COMMAND_NEEDS_AGENT_APPROVAL_WAITING = "command-needs-agent-approval-waiting";
+    COMMAND_NEEDS_AGENT_APPROVAL_DENIED = "command-needs-agent-approval-denied";
+    COMMAND_NEEDS_AGENT_APPROVAL_TIMED_OUT = "command-needs-agent-approval-timed-out";
+    COMMAND_NEEDS_AGENT_APPROVAL_NO_DOCUMENT = "command-needs-agent-approval-no-document";
+    COMMAND_NEEDS_AGENT_APPROVAL_CLOSED = "command-needs-agent-approval-closed";
+    COMMAND_NEEDS_AGENT_BAD_MODE = "command-needs-agent-bad-mode";
+    COMMAND_NEEDS_BOARD_VIEW_NOT_SHOWN = "command-needs-board-view-not-shown";
+    COMMAND_NEEDS_BOARD_VIEW_NOT_A_BOARD = "command-needs-board-view-not-a-board";
 }

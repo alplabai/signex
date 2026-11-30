@@ -365,3 +365,25 @@ fn discard_on_the_exclude_prompt_drops_the_typed_note() {
     );
     assert_eq!(crate::diagnostics::logged_count(gone), gone_before);
 }
+
+/// A renamed sheet keeps the note text typed on it: a Save of the renamed
+/// sheet writes it, instead of the box being owed to the old name (#3301).
+#[test]
+fn a_rename_keeps_the_typed_note() {
+    let (dir, mut app, a, _b) = two_sheets();
+    let recorder = Arc::new(Recorder::default());
+    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    type_into_note(&mut app, '!');
+    let new = dir.path().join("renamed.snxsch");
+    app.rekey_document(&a, &new);
+    let draft = app.document_view.panel_ctx.placed.note.as_ref();
+    assert!(draft.is_some_and(|d| d.sheet == new && d.edited));
+    let task = app.update(Message::Menu(MenuMessage::command("save_document")));
+    settle(&mut app, task);
+    let written = recorder.0.lock().unwrap().last().cloned().expect("a write");
+    let sheet = signex_types::format::SnxSchematic::parse(&written)
+        .expect("reopens")
+        .sheet;
+    assert_eq!(sheet.text_notes[0].text, "note!");
+    assert_eq!(note_text(&app, &new), "note!");
+}

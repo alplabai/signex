@@ -110,8 +110,9 @@ impl Signex {
         }
     }
 
-    /// A tool paused in `window`, or a dimension or curve begun there, ends with the
-    /// closing window: those points must not go on to the sheet main shows.
+    /// A tool paused in `window`, or a dimension, Bezier or curve begun
+    /// there, ends with the closing window: those points must not go on to
+    /// the sheet main shows.
     pub(crate) fn end_pause_of_window(&mut self, window: iced::window::Id) {
         let state = &mut self.interaction_state;
         let is_paused_here = matches!(

@@ -1,11 +1,16 @@
-//! The capability groups a run may use (#1923): every catalog command needs
-//! exactly one, and a run holds `read,edit` unless it names more.
+//! The capability groups a command needs (#1923): every catalog command needs
+//! exactly one. `signex-cli` grants them to a run (`read,edit` unless it names
+//! more) and the app's agent channel reads the same group to class a request
+//! for its permission mode (#2274, `crate::permission`): one decision, one
+//! helper.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 use serde::Serialize;
-use signex_app::keymap::CommandMetadata;
+
+use crate::catalog::CommandMetadata;
+use crate::permission::PermissionClass;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -61,6 +66,20 @@ impl Capability {
             self,
             Self::Save | Self::Export | Self::Delete | Self::LibraryWrite
         )
+    }
+
+    /// The class a permission mode decides on (#2274): a read, an edit in
+    /// memory, or a write to disk (every group that writes or removes files).
+    /// Running cells writes their output under the project (#2977), so it
+    /// is a write too, though its path operand is only read.
+    pub const fn permission_class(self) -> PermissionClass {
+        match self {
+            Self::Read => PermissionClass::Read,
+            Self::Edit => PermissionClass::Edit,
+            Self::Save | Self::Export | Self::Delete | Self::LibraryWrite | Self::RunCells => {
+                PermissionClass::DiskWrite
+            }
+        }
     }
 }
 
@@ -196,7 +215,7 @@ pub fn capability_of(command: &CommandMetadata) -> Capability {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use signex_app::keymap::{all_command_ids, metadata_for_str};
+    use crate::catalog::{all_command_ids, metadata_for_str};
 
     fn cap(id: &str) -> Capability {
         capability_of(metadata_for_str(id).expect("a catalog command"))
@@ -230,6 +249,38 @@ mod tests {
             assert_eq!(parse_list(found.name()).unwrap(), BTreeSet::from([*found]));
         }
         assert!(seen.contains(&Capability::Read) && seen.contains(&Capability::Edit));
+    }
+
+    /// #2274: a permission mode reads a capability as a read, an edit in
+    /// memory or a write to disk; every group that writes files is a write.
+    #[test]
+    fn each_capability_has_one_permission_class() {
+        for capability in Capability::ALL {
+            let want = match capability {
+                Capability::Read => PermissionClass::Read,
+                Capability::Edit => PermissionClass::Edit,
+                _ => PermissionClass::DiskWrite,
+            };
+            assert_eq!(capability.permission_class(), want, "{capability}");
+            // Running cells writes its output, but its path operand (the
+            // notebook) is read (#2977).
+            let writes_path =
+                want == PermissionClass::DiskWrite && capability != Capability::RunCells;
+            assert_eq!(capability.writes_files(), writes_path, "{capability}");
+        }
+        assert_eq!(
+            Capability::RunCells.permission_class(),
+            PermissionClass::DiskWrite
+        );
+        assert_eq!(
+            cap("save_document").permission_class(),
+            PermissionClass::DiskWrite
+        );
+        assert_eq!(cap("color_net").permission_class(), PermissionClass::Edit);
+        assert_eq!(
+            cap("list_documents").permission_class(),
+            PermissionClass::Read
+        );
     }
 
     /// An agent's edit list and its revert change a document in memory only:

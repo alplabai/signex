@@ -52,6 +52,29 @@ impl Signex {
         self.held_spelling(&path).unwrap_or(path)
     }
 
+    /// Whether `to` names the file the document at `from` already is, under
+    /// the identity rule open and Ctrl+S use (case, NFC / NFD, `.` and `..`).
+    /// Folds while the directory's rule is undecided, as open does.
+    pub(crate) fn is_same_document_file(&self, from: &Path, to: &Path) -> bool {
+        let fold = self.identity_fold_for(from);
+        path_key_with(from, fold) == path_key_with(to, fold)
+    }
+
+    /// Whether File ▸ Save As of the document at `from` onto `to` is a save
+    /// onto its own file (#2676 / #2677): every spelling of `from` counts,
+    /// `.` / `..` segments, NFC / NFD and letter case alike, on any volume,
+    /// decided or not (Caner, 2026-11-29). Such a save is the compared save
+    /// or the #3197 merge, never the replacing write, so another spelling of
+    /// the file can never replace another program's change to it.
+    pub(crate) fn is_save_as_onto_own_file(&self, from: &Path, to: &Path) -> bool {
+        let every_spelling = crate::app::state::scope::CaseFold {
+            fold_case: true,
+            normalize_unicode: true,
+            ..crate::app::state::scope::CaseFold::host_default()
+        };
+        from == to || path_key_with(from, every_spelling) == path_key_with(to, every_spelling)
+    }
+
     /// Settle an open request against the documents already held. A path that
     /// collides with a held spelling only under the stand-in fold, in a
     /// directory whose rule is still unknown, cannot be decided yet: it is

@@ -30,7 +30,7 @@ impl Signex {
             BoardSketchMsg::ModeToggled
                 if self
                     .board_sketch_in_view()
-                    .is_some_and(|s| s.editor.state.sketch_exit.confirming_discard) =>
+                    .is_some_and(|s| s.editor.gui.state.sketch_exit.confirming_discard) =>
             {
                 return self.handle_board_sketch(BoardSketchMsg::DiscardCancelled);
             }
@@ -43,7 +43,7 @@ impl Signex {
             }
             BoardSketchMsg::BakePreviewToggled => {
                 if let Some(session) = self.interaction_state.board_sketch.as_mut() {
-                    let exit = &mut session.editor.state.sketch_exit;
+                    let exit = &mut session.editor.gui.state.sketch_exit;
                     exit.preview = !exit.preview;
                 }
                 self.refresh_board_sketch_preview();
@@ -52,7 +52,7 @@ impl Signex {
             BoardSketchMsg::DiscardConfirmed => self.close_board_sketch_session(),
             BoardSketchMsg::DiscardCancelled => {
                 if let Some(session) = self.interaction_state.board_sketch.as_mut() {
-                    session.editor.state.sketch_exit.confirming_discard = false;
+                    session.editor.gui.state.sketch_exit.confirming_discard = false;
                 }
             }
             BoardSketchMsg::RefusalGapClicked => self.frame_board_sketch_refusal_gap(),
@@ -77,7 +77,7 @@ impl Signex {
             return;
         };
         if session.has_changes() {
-            session.editor.state.sketch_exit.confirming_discard = true;
+            session.editor.gui.state.sketch_exit.confirming_discard = true;
         } else {
             self.close_board_sketch_session();
         }
@@ -127,7 +127,7 @@ impl Signex {
             .and_then(|project| project.data.rules.as_ref())
             .and_then(|rules| rules.min_slot());
         if let Some(session) = self.interaction_state.board_sketch.as_mut() {
-            let exit = &mut session.editor.state.sketch_exit;
+            let exit = &mut session.editor.gui.state.sketch_exit;
             exit.router_tool_diameter = diameter;
             exit.min_slot = min_slot;
         }
@@ -462,7 +462,7 @@ impl Signex {
         match msg {
             FootprintEditorMsg::SketchSolved { instance, .. }
             | FootprintEditorMsg::RedundancyChecked { instance, .. } => {
-                session.editor.state.sketch_solve.instance() == *instance
+                session.editor.gui.state.sketch_solve.instance() == *instance
             }
             _ => session.board_path == path,
         }
@@ -507,10 +507,11 @@ impl Signex {
     /// the board (#2518).
     pub(crate) fn board_sketch_escape(&self) -> Option<Message> {
         let session = self.board_sketch_in_view()?;
-        let state = &session.editor.state;
+        let state = &session.editor.gui.state;
         let sketch = |event| Some(Message::Pcb(PcbMsg::Sketch(event)));
         if session.dxf_dialog.is_some() {
-            return Some(super::pcb_dxf_sketch::dialog_cancelled());
+            let target = crate::app::state::DxfSketchTarget::Board(session.board_path.clone());
+            return Some(super::pcb_dxf_sketch::dialog_cancelled(target));
         }
         if state.sketch_exit.confirming_discard {
             return sketch(BoardSketchMsg::DiscardCancelled);
@@ -535,7 +536,7 @@ impl Signex {
     /// mode is left. Neither while the Import DXF card holds the sketch.
     pub(crate) fn board_sketch_history(&self, path: &Path) -> Option<(bool, bool)> {
         let session = self.interaction_state.board_sketch.as_ref()?;
-        let history = &session.editor.history;
+        let history = &session.editor.draft.history;
         let free = session.dxf_dialog.is_none();
         (session.board_path == path)
             .then(|| (free && history.can_undo(), free && history.can_redo()))
@@ -559,7 +560,7 @@ impl Signex {
             session.editor.redo()
         };
         if moved {
-            session.editor.canvas_cache.clear();
+            session.editor.gui.canvas_cache.clear();
             self.refresh_board_sketch_preview();
             self.refresh_panel_ctx();
         }

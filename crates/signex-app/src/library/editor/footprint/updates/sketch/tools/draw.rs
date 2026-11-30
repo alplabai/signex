@@ -39,13 +39,13 @@ pub(super) fn apply(
 
 fn select_or_point(editor: &mut crate::app::FootprintDocument) {
     // Select: ignore (no add). Point: already added above.
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
 }
 
 fn line(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
-    match editor.state.tool_pending {
+    match editor.gui.state.tool_pending {
         ToolPending::Idle => {
-            editor.state.tool_pending = ToolPending::LineFirst {
+            editor.gui.state.tool_pending = ToolPending::LineFirst {
                 first: ctx.resolved_id,
             };
         }
@@ -70,12 +70,12 @@ fn line(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             // and use this click's endpoint as the next
             // segment's anchor. Esc / right-click cancel
             // back to Select. Matches Fusion 2D sketch.
-            editor.state.tool_pending = ToolPending::LineFirst {
+            editor.gui.state.tool_pending = ToolPending::LineFirst {
                 first: ctx.resolved_id,
             };
         }
         _ => {
-            editor.state.tool_pending = ToolPending::LineFirst {
+            editor.gui.state.tool_pending = ToolPending::LineFirst {
                 first: ctx.resolved_id,
             };
         }
@@ -83,9 +83,9 @@ fn line(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
 }
 
 fn circle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
-    match editor.state.tool_pending {
+    match editor.gui.state.tool_pending {
         ToolPending::Idle => {
-            editor.state.tool_pending = ToolPending::CircleCenter {
+            editor.gui.state.tool_pending = ToolPending::CircleCenter {
                 center: ctx.resolved_id,
             };
         }
@@ -124,10 +124,10 @@ fn circle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             editor.with_parts(|state, primitive| {
                 apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(circle));
             });
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
         }
         _ => {
-            editor.state.tool_pending = ToolPending::CircleCenter {
+            editor.gui.state.tool_pending = ToolPending::CircleCenter {
                 center: ctx.resolved_id,
             };
         }
@@ -135,9 +135,9 @@ fn circle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
 }
 
 fn rounded_rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
-    match editor.state.tool_pending {
+    match editor.gui.state.tool_pending {
         ToolPending::Idle => {
-            editor.state.tool_pending = ToolPending::RoundedRectangleFirst {
+            editor.gui.state.tool_pending = ToolPending::RoundedRectangleFirst {
                 first: ctx.resolved_id,
             };
         }
@@ -178,13 +178,13 @@ fn rounded_rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClick
                 // prefer a typed RRectRadius (the third Tab
                 // field), then the legacy `dimension_input`
                 // text, else 0.5 mm. Clamp to [0.05, half_min].
-                let r_input = std::iter::once(editor.state.placement_input.as_ref())
-                    .chain(editor.state.placement_input_others.iter().map(Some))
+                let r_input = std::iter::once(editor.gui.state.placement_input.as_ref())
+                    .chain(editor.gui.state.placement_input_others.iter().map(Some))
                     .flatten()
                     .find(|p| p.kind == PlacementInputKind::RRectRadius)
                     .and_then(|p| crate::numeric_field::parse_field_f64(&p.buffer))
                     .or_else(|| {
-                        crate::numeric_field::parse_field_f64(&editor.state.dimension_input)
+                        crate::numeric_field::parse_field_f64(&editor.gui.state.dimension_input)
                     })
                     .unwrap_or(0.5);
                 let r_max = half_w.min(half_h).max(0.05);
@@ -276,10 +276,10 @@ fn rounded_rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClick
                     });
                 }
             }
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
         }
         _ => {
-            editor.state.tool_pending = ToolPending::RoundedRectangleFirst {
+            editor.gui.state.tool_pending = ToolPending::RoundedRectangleFirst {
                 first: ctx.resolved_id,
             };
         }
@@ -287,9 +287,9 @@ fn rounded_rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClick
 }
 
 fn rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
-    match editor.state.tool_pending {
+    match editor.gui.state.tool_pending {
         ToolPending::Idle => {
-            editor.state.tool_pending = ToolPending::RectangleFirst {
+            editor.gui.state.tool_pending = ToolPending::RectangleFirst {
                 first: ctx.resolved_id,
             };
         }
@@ -370,10 +370,10 @@ fn rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     });
                 }
             }
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
         }
         _ => {
-            editor.state.tool_pending = ToolPending::RectangleFirst {
+            editor.gui.state.tool_pending = ToolPending::RectangleFirst {
                 first: ctx.resolved_id,
             };
         }
@@ -381,14 +381,14 @@ fn rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
 }
 
 fn arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
-    match editor.state.tool_pending {
+    match editor.gui.state.tool_pending {
         ToolPending::Idle => {
-            editor.state.tool_pending = ToolPending::ArcCenter {
+            editor.gui.state.tool_pending = ToolPending::ArcCenter {
                 center: ctx.resolved_id,
             };
         }
         ToolPending::ArcCenter { center } => {
-            editor.state.tool_pending = ToolPending::ArcStart {
+            editor.gui.state.tool_pending = ToolPending::ArcStart {
                 center,
                 start: ctx.resolved_id,
             };
@@ -402,16 +402,16 @@ fn arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     center,
                     start,
                     end: ctx.resolved_id,
-                    sweep_ccw: editor.state.arc_tool_sweeps_ccw(),
+                    sweep_ccw: editor.gui.state.arc_tool_sweeps_ccw(),
                 },
             ));
             editor.with_parts(|state, primitive| {
                 apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(arc));
             });
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
         }
         _ => {
-            editor.state.tool_pending = ToolPending::ArcCenter {
+            editor.gui.state.tool_pending = ToolPending::ArcCenter {
                 center: ctx.resolved_id,
             };
         }
@@ -424,14 +424,14 @@ fn arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
 // reusing the shared solver (#461/#483) instead of re-deriving the
 // geometry here.
 fn edge_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
-    match editor.state.tool_pending {
+    match editor.gui.state.tool_pending {
         ToolPending::Idle => {
-            editor.state.tool_pending = ToolPending::EdgeArcStart {
+            editor.gui.state.tool_pending = ToolPending::EdgeArcStart {
                 start: ctx.resolved_id,
             };
         }
         ToolPending::EdgeArcStart { start } => {
-            editor.state.tool_pending = ToolPending::EdgeArcEnd {
+            editor.gui.state.tool_pending = ToolPending::EdgeArcEnd {
                 start,
                 end: ctx.resolved_id,
             };
@@ -453,7 +453,7 @@ fn edge_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             };
             let positions = (pos_of(start), pos_of(end), pos_of(ctx.resolved_id));
             let (Some(start_pos), Some(end_pos), Some(mid_pos)) = positions else {
-                editor.state.tool_pending = ToolPending::Idle;
+                editor.gui.state.tool_pending = ToolPending::Idle;
                 return;
             };
 
@@ -507,15 +507,16 @@ fn edge_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                 }
                 None => {
                     editor
+                        .gui
                         .state
                         .solve_warnings
                         .push(ToolRefusal::EdgeArcCollinear.into());
                 }
             }
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
         }
         _ => {
-            editor.state.tool_pending = ToolPending::EdgeArcStart {
+            editor.gui.state.tool_pending = ToolPending::EdgeArcStart {
                 start: ctx.resolved_id,
             };
         }
@@ -544,7 +545,7 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
     use signex_sketch::constraint::{Constraint, ConstraintKind};
     use signex_sketch::id::ConstraintId;
 
-    match editor.state.tool_pending {
+    match editor.gui.state.tool_pending {
         ToolPending::TangentArcFirst { first } => {
             // Look up the first endpoint position +
             // any Line ending at `first`.
@@ -552,7 +553,7 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                 let sketch_ref = match editor.primitive().sketch.as_ref() {
                     Some(s) => s,
                     None => {
-                        editor.state.tool_pending = ToolPending::Idle;
+                        editor.gui.state.tool_pending = ToolPending::Idle;
                         return;
                     }
                 };
@@ -569,14 +570,14 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                 let first_p = match pos_of(first) {
                     Some(p) => p,
                     None => {
-                        editor.state.tool_pending = ToolPending::Idle;
+                        editor.gui.state.tool_pending = ToolPending::Idle;
                         return;
                     }
                 };
                 let end_p = match pos_of(ctx.resolved_id) {
                     Some(p) => p,
                     None => {
-                        editor.state.tool_pending = ToolPending::Idle;
+                        editor.gui.state.tool_pending = ToolPending::Idle;
                         return;
                     }
                 };
@@ -672,6 +673,7 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     // arc). The user will typically
                     // re-constrain manually.
                     editor
+                        .gui
                         .state
                         .solve_warnings
                         .push(ToolRefusal::TangentArcPlaceholder.into());
@@ -750,12 +752,12 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                 });
             }
 
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
         }
         _ => {
             // First click — stash the endpoint and
             // wait for click 2.
-            editor.state.tool_pending = ToolPending::TangentArcFirst {
+            editor.gui.state.tool_pending = ToolPending::TangentArcFirst {
                 first: ctx.resolved_id,
             };
         }

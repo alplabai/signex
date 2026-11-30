@@ -113,6 +113,8 @@ fn resolved(
         nets,
         placed_styles: Default::default(),
         placed_nets: Default::default(),
+        label_nets: Default::default(),
+        placed_label_nets: Default::default(),
         warnings: Vec::new(),
     }
 }
@@ -521,6 +523,7 @@ fn project_with(classes: Vec<NetClass>) -> LoadedProject {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),

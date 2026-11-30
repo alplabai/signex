@@ -137,6 +137,16 @@ impl Signex {
                 {
                     return self.update(dismiss);
                 }
+                // An undocked footprint's Import DXF card is this window's to
+                // close, whatever the main window shows (mockup row 219). It
+                // goes before the overlay ladder, which reads the main
+                // window's overlays (a board sketch's own card among them).
+                if let Some(footprint) = window.and_then(|id| self.footprint_dxf_in_window(id)) {
+                    let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
+                    return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
+                        target,
+                    ));
+                }
                 if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message() {
                     return self.update(overlay_msg);
                 }
@@ -149,7 +159,7 @@ impl Signex {
                         app.clear_pcb_selection();
                         Task::none()
                     });
-                    if self.is_annotation_pause_of_another(window) {
+                    if self.is_pause_of_another(window) {
                         return cleared;
                     }
                     let reset = self.update(Message::Tool(crate::app::ToolMessage::SelectTool(
@@ -236,6 +246,7 @@ impl Signex {
             .or(layers)
             .map(|msg| Message::Dock(crate::dock::DockMessage::Panel(msg)))
             .or_else(|| self.naming_menu_escape())
+            .or_else(|| self.part_menu_escape())
     }
 
     /// Stop a floating-panel drag in flight, leaving the panel floating.
@@ -353,6 +364,13 @@ impl Signex {
         if let Some(msg) = self.board_sketch_escape() {
             return self.update(msg);
         }
+        // A footprint's Import DXF card answers Esc first (mockup row 219).
+        if let Some(footprint) = self.footprint_dxf_in_view() {
+            let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
+            return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
+                target,
+            ));
+        }
         let footprint_path = self
             .document_state
             .tabs
@@ -366,11 +384,12 @@ impl Signex {
             // selected pad. Any other footprint Esc keeps the tool-reset
             // behaviour.
             let editor = self.document_state.footprint_editors.get(&path);
-            let align_open = editor.is_some_and(|ed| ed.state.align_modal.is_some());
+            let align_open = editor.is_some_and(|ed| ed.gui.state.align_modal.is_some());
             // A paused placement goes back to placing, after an open menu
             // has closed (#2529).
-            let paused = editor
-                .is_some_and(|ed| ed.state.placement_paused && ed.state.context_menu.is_none());
+            let paused = editor.is_some_and(|ed| {
+                ed.gui.state.placement_paused && ed.gui.state.context_menu.is_none()
+            });
             if !align_open && paused {
                 return self.resume_placement_without_edits();
             }
@@ -436,10 +455,12 @@ impl Signex {
     /// window the Esc came from. Only the *visuals* are per-window, and
     /// `clear_transient_schematic_tool_state` sweeps all of them.
     fn escape_tool_reset(&mut self, window: Option<iced::window::Id>) -> Task<Message> {
-        if let Some(answered) = self.escape_annotation_pause(window) {
+        // A paused sheet tool, whatever the tool, answers only its own
+        // window's Esc, which resumes it there (#2842).
+        if let Some(answered) = self.escape_sheet_pause(window) {
             return answered;
         }
-        // The first Esc of a paused placement resumes it; the next one
+        // The first Esc of a paused board tool resumes it; the next one
         // leaves the tool (#2529).
         if self.interaction_state.active_canvas().placement_paused {
             return self.resume_placement_without_edits();
@@ -459,9 +480,9 @@ impl Signex {
             return;
         };
         self.interaction_state.placement_pause =
-            (!editor.state.placement_paused).then(|| SheetPlacementPause::Footprint {
+            (!editor.gui.state.placement_paused).then(|| SheetPlacementPause::Footprint {
                 path: path.to_path_buf(),
-                pad_defaults: Box::new(editor.state.next_pad_defaults.clone()),
+                pad_defaults: Box::new(editor.gui.state.next_pad_defaults.clone()),
             });
     }
 
@@ -487,7 +508,7 @@ impl Signex {
             }
             Some(SheetPlacementPause::Footprint { path, pad_defaults }) => {
                 if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-                    editor.state.next_pad_defaults = *pad_defaults;
+                    editor.gui.state.next_pad_defaults = *pad_defaults;
                 }
                 Task::none()
             }
@@ -1295,7 +1316,7 @@ mod tests {
         let file =
             signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("fp"));
         let mut editor = crate::app::FootprintDocument::new(path.clone(), file);
-        editor.state.pads_tool = crate::library::editor::footprint::PadsTool::PlacePad;
+        editor.gui.state.pads_tool = crate::library::editor::footprint::PadsTool::PlacePad;
         app.document_state
             .footprint_editors
             .insert(path.clone(), editor);
@@ -1314,12 +1335,14 @@ mod tests {
         use crate::library::editor::footprint::PadsTool;
         let (mut app, path) = app_with_footprint_editor();
         let size_before = app.document_state.footprint_editors[&path]
+            .gui
             .state
             .next_pad_defaults
             .size_x_mm;
         tool(&mut app, crate::app::ToolMessage::PrePlacementTab);
         assert!(
             app.document_state.footprint_editors[&path]
+                .gui
                 .state
                 .placement_paused
         );
@@ -1328,6 +1351,7 @@ mod tests {
             .footprint_editors
             .get_mut(&path)
             .unwrap()
+            .gui
             .state
             .next_pad_defaults
             .size_x_mm = size_before + 1.0;
@@ -1335,22 +1359,25 @@ mod tests {
         esc(&mut app);
         let editor = &app.document_state.footprint_editors[&path];
         assert!(
-            !editor.state.placement_paused,
+            !editor.gui.state.placement_paused,
             "the first Esc ends the pause"
         );
         assert_eq!(
-            editor.state.pads_tool,
+            editor.gui.state.pads_tool,
             PadsTool::PlacePad,
             "and keeps the tool"
         );
         assert_eq!(
-            editor.state.next_pad_defaults.size_x_mm, size_before,
+            editor.gui.state.next_pad_defaults.size_x_mm, size_before,
             "the edit made while paused is dropped"
         );
 
         esc(&mut app);
         assert_eq!(
-            app.document_state.footprint_editors[&path].state.pads_tool,
+            app.document_state.footprint_editors[&path]
+                .gui
+                .state
+                .pads_tool,
             PadsTool::Select,
             "the second Esc leaves the tool"
         );

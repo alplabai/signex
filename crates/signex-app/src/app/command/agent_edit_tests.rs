@@ -14,6 +14,9 @@ use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::keymap::AppCommandId;
 
+// #2877: the drawing order and `delete_selection` in a list.
+mod list_order_tests;
+
 const A: u128 = 100;
 const B: u128 = 101;
 

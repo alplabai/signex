@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::*;
 
 mod layer_stack;
+mod pockets;
 
 const U1: Uuid = Uuid::from_u128(1);
 const U2: Uuid = Uuid::from_u128(2);

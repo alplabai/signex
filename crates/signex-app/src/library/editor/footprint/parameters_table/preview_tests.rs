@@ -82,11 +82,11 @@ fn editor_on(host: SketchHost, sketch: SketchData) -> FootprintDocument {
         FootprintFile::from_footprint(fp),
     );
     if host == SketchHost::Board {
-        editor.state.board_backdrop = Some(Arc::new(BoardBackdrop::default()));
+        editor.gui.state.board_backdrop = Some(Arc::new(BoardBackdrop::default()));
     }
     apply_footprint_primitive_edit(&mut editor, M::SetMode(EditorMode::Sketch));
     send(&mut editor, SketchParametersMsg::TableToggled);
-    assert_eq!(editor.state.sketch_host(), host);
+    assert_eq!(editor.gui.state.sketch_host(), host);
     editor
 }
 
@@ -556,7 +556,7 @@ fn live_checks_lists_the_error_line_before_the_overlaps_on_both_hosts() {
             pad
         };
         let pads = vec![pad("1"), pad("2")];
-        let table = editor.state.parameters_table.as_deref().expect("open");
+        let table = editor.gui.state.parameters_table.as_deref().expect("open");
         let error = problems_of(&editor, table, &i18n)
             .into_iter()
             .map(|line| line.into_string())
@@ -636,7 +636,7 @@ fn a_failed_solve_keeps_the_last_good_preview_dimmed_until_a_solve_succeeds() {
     drag_free_end(&mut editor);
     answer_owed_solve(&mut editor, did_not_converge());
     assert!(
-        editor.state.last_solve.is_none(),
+        editor.gui.state.last_solve.is_none(),
         "the canvas shows it unsolved"
     );
 
@@ -669,7 +669,7 @@ fn a_failed_solve_keeps_the_last_good_preview_dimmed_until_a_solve_succeeds() {
     assert!(!preview.is_unsolved, "a successful solve replaces it");
     assert!((drawn_length(&preview) - 3.0).abs() < EPS);
     assert!(
-        editor.state.last_good_solve.is_none(),
+        editor.gui.state.last_good_solve.is_none(),
         "and drops the cache"
     );
     assert!(!card_texts(&editor).iter().any(|t| t == UNSOLVED));
@@ -738,7 +738,7 @@ fn pads_of_an_owed_solve_are_drawn_greyed_and_tagged_while_units_match() {
             dy: 1.0,
         },
     );
-    assert!(editor.state.sketch_solve.is_solve_owed());
+    assert!(editor.gui.state.sketch_solve.is_solve_owed());
     let owed = of_editor(&editor).expect("the last solve is drawn");
     assert_eq!(owed.pads.len(), 3, "the units match: the pads are drawn");
     assert_eq!(owed.pads_hidden, None);
@@ -748,11 +748,14 @@ fn pads_of_an_owed_solve_are_drawn_greyed_and_tagged_while_units_match() {
 
     let path = PathBuf::from("preview.snxfpt");
     let _task = dispatch_pending(&mut editor, &path);
-    assert!(editor.state.sketch_solve.is_solve_owed(), "still running");
+    assert!(
+        editor.gui.state.sketch_solve.is_solve_owed(),
+        "still running"
+    );
     assert_eq!(of_editor(&editor).expect("drawn").pads.len(), 3);
     let answer = run_solve(snapshot_request(&editor).expect("a sketch"));
     apply_footprint_primitive_edit(&mut editor, answer);
-    assert!(!editor.state.sketch_solve.is_solve_owed());
+    assert!(!editor.gui.state.sketch_solve.is_solve_owed());
     let landed = of_editor(&editor).expect("solved");
     assert_eq!(landed.pads.len(), 3, "the solve landed");
     assert_eq!(landed.pads_hidden, None);
@@ -792,7 +795,7 @@ fn the_older_solve_tag_shows_while_a_solve_is_owed_without_pads() {
     let mut editor = editor_on(SketchHost::Footprint, line_sketch());
     assert!(!card_texts(&editor).iter().any(|t| t == OLDER));
     drag_free_end(&mut editor);
-    assert!(editor.state.sketch_solve.is_solve_owed());
+    assert!(editor.gui.state.sketch_solve.is_solve_owed());
     let owed = of_editor(&editor).expect("the last solve is drawn");
     assert!(owed.pads.is_empty() && owed.is_older_solve);
     assert!(card_texts(&editor).iter().any(|t| t == OLDER));

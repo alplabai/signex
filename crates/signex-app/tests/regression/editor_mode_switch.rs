@@ -43,12 +43,12 @@ impl Rig {
     }
 
     fn mode(&self) -> EditorMode {
-        self.editor().state.mode
+        self.editor().gui.state.mode
     }
 
     /// The switch as the editor bar draws it now.
     fn switch(&self) -> ModeSwitch {
-        let state = &self.editor().state;
+        let state = &self.editor().gui.state;
         ModeSwitch::of(state.mode, state.mode_before_3d)
     }
 
@@ -100,11 +100,11 @@ fn clicking_sketch_enters_sketch_mode_and_footprint_leaves_it() {
     // Leaving through the switch keeps the exit behaviour: the bake
     // preview open in sketch mode closes.
     rig.send(FootprintEditorMsg::SketchBakePreviewToggled);
-    assert!(rig.editor().state.sketch_exit.preview);
+    assert!(rig.editor().gui.state.sketch_exit.preview);
     rig.click_segment(EditorMode::Normal);
     assert_eq!(rig.mode(), EditorMode::Normal);
     assert!(rig.switch().is_lit(EditorMode::Normal));
-    assert!(!rig.editor().state.sketch_exit.preview);
+    assert!(!rig.editor().gui.state.sketch_exit.preview);
 }
 
 #[test]

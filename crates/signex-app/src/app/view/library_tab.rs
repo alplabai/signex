@@ -2,7 +2,7 @@
 //! editors, Library Browser) for one tab, so the main window's active tab,
 //! an undocked window and an unfocused tile pane (#2249) draw them alike.
 
-use iced::widget::{column, container};
+use iced::widget::{column, container, stack};
 use iced::{Element, Length, Widget as _};
 
 use crate::app::{Message, Signex, TabInfo};
@@ -92,19 +92,28 @@ impl Signex {
         if let Some(path) = tab.kind.as_footprint_editor()
             && let Some(editor) = self.document_state.footprint_editors.get(path)
         {
-            return Some(
-                crate::library::editor::standalone::view_footprint(
-                    editor,
-                    tokens,
-                    self.ui_state.active_bar_size,
-                    &self.ui_state.i18n,
-                    self.shows_footprint_layer_strip(window_id),
-                    &self.document_view.panel_ctx.ui_font_name,
-                    self.library.mirror_cards.get(path),
-                )
-                .map(Message::Library)
-                .boxed(),
-            );
+            let surface = crate::library::editor::standalone::view_footprint(
+                editor,
+                tokens,
+                self.ui_state.active_bar_size,
+                &self.ui_state.i18n,
+                self.shows_footprint_layer_strip(window_id),
+                &self.document_view.panel_ctx.ui_font_name,
+                self.library.mirror_cards.get(path),
+            )
+            .map(Message::Library)
+            .boxed();
+            // Over everything: the sketch waits for Import or Cancel of its
+            // Import DXF card (mockup row 219, #2818).
+            let Some(dialog) = self.interaction_state.footprint_dxf_dialogs.get(path) else {
+                return Some(surface);
+            };
+            // Its buttons name this footprint, so they act on it in an
+            // undocked window too, whatever the main window shows.
+            let target = crate::app::state::DxfSketchTarget::Footprint(path.clone());
+            let card =
+                super::board_sketch_dxf::overlay(&target, dialog, tokens, &self.ui_state.i18n);
+            return Some(stack![surface, card].boxed());
         }
         let path = tab.kind.as_library_browser()?;
         Some(match self.library.library_browsers.get(path) {
@@ -115,13 +124,16 @@ impl Signex {
                     device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window_id),
                 };
                 let (library, i18n) = (&self.library, &self.ui_state.i18n);
-                // A narrow window scrolls the tab sideways inside its frame,
-                // so the header, grid and preview stay whole (mockup row 118).
+                // As the tab narrows the preview, then the sidebar, give way
+                // (#2701); under the smallest supported width the tab scrolls
+                // sideways inside its frame (mockup row 118).
                 crate::library::editor::kit::sideways_frame(
                     crate::library::browser::MIN_BROWSER_W,
                     tokens,
-                    move || {
-                        crate::library::browser::view(path, library, browser, tokens, i18n, look)
+                    move |width| {
+                        crate::library::browser::view_at(
+                            width, path, library, browser, tokens, i18n, look,
+                        )
                     },
                 )
                 .map(Message::Library)

@@ -98,6 +98,9 @@ output-job-form-gerber-layer-soldermask-bottom = Bottom solder mask
 output-job-form-gerber-layer-paste-top = Top paste
 output-job-form-gerber-layer-paste-bottom = Bottom paste
 output-job-form-gerber-layer-profile = Board outline
+# The depth-routing image of the pockets cut from one side (#2595).
+output-job-form-gerber-layer-depthrout-top = Top pockets (depth routing)
+output-job-form-gerber-layer-depthrout-bottom = Bottom pockets (depth routing)
 output-job-form-gerber-layer-vscore = V-score lines
 output-job-form-gerber-layers-note = An inner copper layer alone is named copper-inner2, copper-inner3 and so on, from the command line.
 output-job-form-gerber-apertures = Apertures
@@ -261,3 +264,5 @@ output-job-package-list-failed = could not list { $path }: { $error }
 output-job-package-delete-failed = could not delete { $path }: { $error }
 output-job-package-zip-no-name = { $folder } has no name to give a zip
 output-job-package-unfinished = the write did not finish: { $error }
+output-job-package-written-list-unread = could not read the list of files this job wrote, { $path }: { $error }; Clear the folder deleted nothing
+output-job-package-written-list-unsaved = could not keep the list of files this job wrote, { $path }: { $error }; a later Clear the folder will not delete this run's files

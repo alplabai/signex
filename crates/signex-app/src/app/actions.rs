@@ -193,9 +193,9 @@ impl Signex {
         self.clear_drawing_buffers_keeping(false, false);
     }
 
-    /// Main's tab changed: its buffers and its Tab pause go. A wire or
-    /// dimension or curve begun, or a tool paused, in an undocked window belongs to
-    /// that window's sheet and stays.
+    /// Main's sheet changed: its buffers and its Tab pause go. A wire,
+    /// dimension, Bezier or curve begun, or any tool paused, in an undocked
+    /// window belongs to that window's sheet and stays (#2842).
     pub(crate) fn clear_drawing_buffers_of_main(&mut self) {
         let wire_in_a_window =
             self.interaction_state.wire_drawing && self.interaction_state.wire_window.is_some();

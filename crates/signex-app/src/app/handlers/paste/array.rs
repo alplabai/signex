@@ -77,8 +77,8 @@ impl Signex {
                 PasteArrayMsg::PreviewExpandToggled => {
                     state.preview_expanded = !state.preview_expanded;
                 }
-                PasteArrayMsg::PreviewCopyGrabbed { at, scale } => state.grab_copy_two(at, scale),
-                PasteArrayMsg::PreviewCopyDragged(at) => state.drag_copy_two(at),
+                PasteArrayMsg::PreviewCopyGrabbed { at, scale } => state.grab_first_copy(at, scale),
+                PasteArrayMsg::PreviewCopyDragged(at) => state.drag_first_copy(at),
                 PasteArrayMsg::PreviewCopyDropped => state.preview_drag = None,
                 PasteArrayMsg::PreviewValueClicked(field) => {
                     state.start_preview_edit(field);
@@ -246,9 +246,9 @@ mod tests {
             .expect("the dialog is open")
     }
 
-    /// Mockup row 69: a drag of copy 2 on the preview sets the spacing.
+    /// Mockup row 69: a drag of copy 1 on the preview sets the spacing.
     #[test]
-    fn dragging_copy_two_sets_the_spacing() {
+    fn dragging_first_copy_sets_the_spacing() {
         let mut app = open_dialog();
         // Pressed at 10 px per mm, moved 2.7 mm right and 2.54 mm down.
         send(
@@ -279,7 +279,7 @@ mod tests {
         send(&mut app, PasteArrayMsg::CountChanged("6".into()));
         assert_eq!(dialog(&app).count, "6");
         send(&mut app, PasteArrayMsg::EscapePressed);
-        assert_eq!(dialog(&app).count, "2");
+        assert_eq!(dialog(&app).count, "1");
         assert!(dialog(&app).preview_edit.is_none());
         send(&mut app, PasteArrayMsg::EscapePressed);
         assert!(app.ui_state.paste_array.is_none());

@@ -48,3 +48,18 @@ command-needs-unsaved-work = Nothing is unsaved
 
 # board-3d-keys-screenshot
 command-needs-board-3d-view = This needs the board's 3D view
+
+# Agent permission modes (#2274): why an agent's request is refused or waits,
+# in its reply. $command is the command id, $document the document's name.
+command-needs-agent-plan-mode = `{ $command }` is refused: the agent permission mode here is Plan, so an agent only reads and proposes. The person can change the mode in Preferences.
+command-needs-agent-approval-waiting = Waiting for the person's approval
+command-needs-agent-approval-denied = The person denied `{ $command }` on { $document }. Nothing changed.
+command-needs-agent-approval-timed-out = No answer from the person within { $seconds } s, so `{ $command }` did not run. Nothing changed.
+command-needs-agent-approval-no-document = `{ $command }` needs the person's approval and names no document to ask about.
+command-needs-agent-approval-closed = The connection closed before the person answered, so `{ $command }` did not run. Nothing changed.
+# A request whose `mode` field names no permission mode.
+command-needs-agent-bad-mode = `mode` is `{ $mode }`, which is not a permission mode (plan, manual, auto-edit or full-auto).
+# `view_rotate` on the agent channel (#2550): the named board must be in a
+# window.
+command-needs-board-view-not-shown = No window shows { $document }; open it in a window first.
+command-needs-board-view-not-a-board = { $document } is not a board; `view_rotate` turns a board view.

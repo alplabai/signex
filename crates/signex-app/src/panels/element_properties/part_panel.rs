@@ -42,7 +42,7 @@ pub(crate) const PART_SECTION_KEYS: [&str; 5] = [
 pub enum PartPanelMsg {
     /// The ⋯ button of the part was pressed.
     MenuToggled(uuid::Uuid),
-    /// A press outside the open ⋯ menu closed it.
+    /// A press outside the open ⋯ menu, or Esc, closed it.
     MenuDismissed,
     /// A part action was picked from the ⋯ menu.
     MenuActionPicked(PlacedPartAction),
@@ -91,6 +91,16 @@ impl PartPanelState {
                 self.hover.update(hover);
                 PartPanelEffect::None
             }
+        }
+    }
+
+    /// The selection is now `selected`: the ⋯ menu stays open only while
+    /// its part is the one selected, so a part selected again opens with
+    /// the menu closed (#2640).
+    pub fn follow_selection(&mut self, selected: &[signex_types::schematic::SelectedItem]) {
+        let still_selected = matches!(selected, [one] if self.menu_for == Some(one.uuid));
+        if !still_selected {
+            self.menu_for = None;
         }
     }
 

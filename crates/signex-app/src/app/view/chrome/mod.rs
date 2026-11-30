@@ -131,6 +131,8 @@ impl Signex {
             window_controls_restart_note: self.window_controls_needs_restart(),
             draft_autosave_enabled: ui.preferences_draft_autosave_enabled,
             draft_agent_connections_enabled: ui.preferences_draft_agent_connections_enabled,
+            agent_mode: ui.preferences_pages.agent_mode.as_ref(),
+            agent_peers: &self.agent.permission.peers,
             i18n: &ui.i18n,
             draft_language: &ui.preferences_pages.draft_language,
             // The preview is built when the dialog opens; until then the
@@ -580,11 +582,12 @@ mod layout_tests {
             .collect()
     }
 
-    /// Restore defaults has no backend, so no Preferences page draws it
-    /// (mockup row 143): the footer's buttons are Cancel, Apply and OK, with
-    /// Close in place of Cancel on Rule Profiles (mockup row 148).
+    /// #2627: every page with a draft draws Restore defaults in its footer
+    /// except Keyboard; Keyboard, Rule Profiles and Distributor APIs draw
+    /// none. The footer's other buttons are Cancel, Apply and OK, with Close
+    /// in place of Cancel on Rule Profiles (mockup row 148).
     #[test]
-    fn no_preferences_page_draws_restore_defaults() {
+    fn restore_defaults_is_drawn_on_every_draft_page_but_keyboard() {
         use crate::preferences::PrefNav;
         let (mut app, _task) = Signex::new();
         for nav in PrefNav::ALL.iter().copied() {
@@ -603,12 +606,23 @@ mod layout_tests {
                     "{nav:?}: no {button} in the footer"
                 );
             }
-            assert!(
-                !texts
-                    .iter()
-                    .any(|t| t.to_lowercase().contains("restore default")),
-                "{nav:?} draws Restore defaults"
+            let offered = !matches!(
+                nav,
+                PrefNav::Keyboard | PrefNav::RuleProfiles | PrefNav::LibraryDistributors
             );
+            if offered {
+                assert!(
+                    texts.iter().any(|t| t == "Restore defaults"),
+                    "{nav:?}: no Restore defaults in the footer"
+                );
+            } else {
+                assert!(
+                    !texts
+                        .iter()
+                        .any(|t| t.to_lowercase().contains("restore default")),
+                    "{nav:?} draws Restore defaults"
+                );
+            }
         }
     }
 

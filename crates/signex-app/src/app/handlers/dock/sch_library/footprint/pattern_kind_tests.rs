@@ -91,7 +91,7 @@ pub(super) fn kind<'a>(app: &'a Signex, path: &Path, array_id: ArrayId) -> &'a A
 }
 
 pub(super) fn is_idle(app: &Signex, path: &Path) -> bool {
-    matches!(editor(app, path).state.tool_pending, ToolPending::Idle)
+    matches!(editor(app, path).gui.state.tool_pending, ToolPending::Idle)
 }
 
 pub(super) fn send(app: &mut Signex, path: &Path, msg: FootprintEditorMsg) {
@@ -121,12 +121,12 @@ fn linear_to_grid_and_back_are_one_undo_step_each() {
         depopulation.as_ref().unwrap().suppressed_instances,
         vec![(2, 0)]
     );
-    assert_eq!(editor(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1);
     assert!(editor(&app, &path).is_dirty());
 
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Linear);
     assert_eq!(kind(&app, &path, array_id), &start);
-    assert_eq!(editor(&app, &path).history.undo_len(), 2);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 2);
 
     let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
     assert!(doc.undo());
@@ -149,14 +149,14 @@ fn polar_waits_for_a_centre_and_the_click_switches_it() {
     let entities = sketch(&app, &path).entities.len();
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Polar);
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::RepickPolarCenter {
             array_id: id,
             is_kind_switch: true,
         } if id == array_id
     ));
     assert_eq!(kind(&app, &path, array_id), &start, "nothing switches yet");
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
 
     send(
         &mut app,
@@ -188,7 +188,7 @@ fn polar_waits_for_a_centre_and_the_click_switches_it() {
     );
     assert_eq!(depopulation.unwrap().suppressed_instances, vec![(2, 0)]);
     assert!(is_idle(&app, &path));
-    assert_eq!(editor(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1);
 
     let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
     assert!(doc.undo());
@@ -210,7 +210,7 @@ fn esc_cancels_the_switch_to_polar() {
     send(&mut app, &path, FootprintEditorMsg::ToolEscape);
     assert!(is_idle(&app, &path));
     assert_eq!(kind(&app, &path, array_id), &start);
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert!(!editor(&app, &path).is_dirty());
 
     // A click after the cancel switches nothing.
@@ -239,7 +239,7 @@ fn the_current_kind_cancels_a_waiting_centre_pick() {
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Linear);
     assert!(is_idle(&app, &path));
     assert_eq!(kind(&app, &path, array_id), &start);
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
 }
 
 pub(super) fn click(app: &mut Signex, path: &Path, snap_id: Option<SketchEntityId>) {
@@ -283,7 +283,7 @@ fn a_minted_centre_goes_when_the_pattern_leaves_polar() {
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Grid);
     assert!(!has_entity(&app, &path, centre));
     assert_eq!(sketch(&app, &path).entities.len(), entities);
-    assert_eq!(editor(&app, &path).history.undo_len(), 2);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 2);
     let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
     assert!(doc.undo());
     assert_eq!(polar_centre(&app, &path, array_id), centre);

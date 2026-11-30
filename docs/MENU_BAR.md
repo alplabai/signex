@@ -768,9 +768,10 @@ annotation blocks of the project's `notebook/*.snxnbk` files; see
 A toggle row (`toggle_notebook_badges`, mockup row 197) after AutoFocus: it
 shows or hides the Notebook badges on every sheet and is checked while they
 show, which they do by default. It is greyed with no sheet in view, as the
-Design Notebook rows table above says; the catalog gives the command the
-same rule (`RequiresDocument(Schematic)`), so the command palette greys it
-too. B in the Signex Standard
+Design Notebook rows table above says. The menu and the command palette
+both grey it through the one command-needs table (`Needs::Schematic` in
+`app/command/needs.rs`); the catalog's `RequiresDocument(Schematic)` is
+metadata that says the same. B in the Signex Standard
 profile, on a schematic; Classic keeps B for Place Bus. See
 [NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md), "Notebook badges".
 
@@ -787,7 +788,11 @@ holds such touches never changes it: Messages says "N pins touch a wire without
 a junction", and that row has a Repair Pin Junctions link. The link carries the
 sheet the row names (`diagnostics::MessageLink`): it brings that sheet's tab to
 the front and repairs it, whatever sheet is in view; a sheet closed since is
-refused with a notice (`panels::messages_row::row_action`).
+refused with a notice (`panels::messages_row::row_action`). After a rename or
+a Save As the link follows the sheet to its new name (#2684). The menu row and
+the command run one repair (`Signex::repair_pin_junctions_on_target`): a
+read-only sheet is refused before anything is computed, and both say in
+Messages what they added.
 
 ## Tools ▸ Attach STEP Model… {#tools-attach-step-model}
 

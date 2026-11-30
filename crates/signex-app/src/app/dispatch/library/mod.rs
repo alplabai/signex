@@ -309,6 +309,9 @@ impl Signex {
             LibraryMessage::LibraryUpdateSymbolsRead(read) => {
                 self.handle_library_update_symbols_read(*read)
             }
+            LibraryMessage::LibraryUpdateClosedSheetsChecked(checked) => {
+                self.handle_library_update_closed_sheets_checked(*checked)
+            }
             LibraryMessage::BoardPartResolved {
                 board,
                 window,
@@ -751,6 +754,12 @@ impl Signex {
             } => {
                 if let Some(browser) = self.library.library_browsers.get_mut(&library_path) {
                     browser.toggle_column(column_key);
+                }
+                Task::none()
+            }
+            LibraryMessage::BrowserPreviewToggled { library_path } => {
+                if let Some(browser) = self.library.library_browsers.get_mut(&library_path) {
+                    browser.preview_open = !browser.preview_open;
                 }
                 Task::none()
             }

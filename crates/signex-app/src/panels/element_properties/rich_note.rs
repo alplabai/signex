@@ -68,7 +68,7 @@ pub(super) fn push_sections<'a>(
                 .push(segmented_row(
                     t!(i18n, ids::PROPERTIES_NOTE_FRAME),
                     frames,
-                    layout.frame,
+                    Some(layout.frame),
                     move |frame| picked(RichNoteLayout { frame, ..layout }),
                     st,
                     read_only,
@@ -96,7 +96,7 @@ pub(super) fn push_sections<'a>(
                 .push(segmented_row(
                     t!(i18n, ids::PROPERTIES_NOTE_SIZE),
                     sizes,
-                    layout.size,
+                    Some(layout.size),
                     move |size| picked(RichNoteLayout { size, ..layout }),
                     st,
                     read_only,

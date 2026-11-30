@@ -76,7 +76,7 @@ impl Signex {
             .footprint_editors
             .get_mut(path)
             .and_then(|editor| {
-                let session = editor.state.renumber.as_mut()?;
+                let session = editor.gui.state.renumber.as_mut()?;
                 session.land_pins(asked, pins).then_some(())
             });
         if landed.is_some() {
@@ -373,6 +373,27 @@ impl Signex {
         if on_board {
             return self.apply_board_sketch_edit(msg);
         }
+        // Import DXF… in the sketch bar needs the file dialog and a read, as
+        // on a board (mockup row 219, #2818).
+        if matches!(msg, FootprintEditorMsg::SketchImportDxfRequested) {
+            return self.request_footprint_sketch_dxf_file(path);
+        }
+        // The Import DXF card holds the sketch; only the answer of work
+        // already running still lands: a solve, or that solve would never
+        // finish, and a STEP model's picked file and read, which attach a
+        // model and leave the sketch alone (#2818).
+        use crate::library::editor::footprint::step_attach::StepModelMsg;
+        let answer = matches!(
+            msg,
+            FootprintEditorMsg::SketchSolved { .. }
+                | FootprintEditorMsg::RedundancyChecked { .. }
+                | FootprintEditorMsg::StepModel(
+                    StepModelMsg::FilePicked { .. } | StepModelMsg::FileRead { .. }
+                )
+        );
+        if !answer && self.footprint_dxf_holds(&path) {
+            return Task::none();
+        }
         // The STEP model flow needs the file dialog, a read and the catalog.
         let msg = match msg {
             FootprintEditorMsg::StepModel(step) => {
@@ -380,17 +401,29 @@ impl Signex {
             }
             other => other,
         };
+        use crate::library::editor::footprint::FootprintContextAction as MenuAction;
+        // What the dispatcher answers beside the editor's own edit.
+        let mut answered = Task::none();
         // v0.26-E — clipboard ops need both `pad_clipboard` and the
         // editor mutable simultaneously, so split-borrow at the call
         // site instead of routing through `apply_footprint_primitive_edit`.
         match &msg {
             FootprintEditorMsg::CopyPad
             | FootprintEditorMsg::CutPad
-            | FootprintEditorMsg::PastePad => {
+            | FootprintEditorMsg::PastePad
+            | FootprintEditorMsg::ContextMenuAction(MenuAction::Clipboard(_)) => {
                 let footprint_editors = &mut self.document_state.footprint_editors;
                 let pad_clipboard = &mut self.document_view.pad_clipboard;
                 if let Some(editor) = footprint_editors.get_mut(&path) {
-                    apply_footprint_clipboard_op(editor, pad_clipboard, &msg);
+                    // A menu row closes the menu; a key leaves it as it is.
+                    let op = match &msg {
+                        FootprintEditorMsg::ContextMenuAction(MenuAction::Clipboard(op)) => {
+                            editor.gui.state.context_menu = None;
+                            op.message()
+                        }
+                        key => key.clone(),
+                    };
+                    apply_footprint_clipboard_op(editor, pad_clipboard, &op);
                 }
                 self.refresh_panel_ctx();
                 return Task::none();
@@ -410,6 +443,15 @@ impl Signex {
             FootprintEditorMsg::CaptureFilterPreset => {
                 return self.capture_footprint_filter_preset(&path);
             }
+            FootprintEditorMsg::ContextMenuAction(MenuAction::OpenGridPicker) => {
+                self.open_grid_picker_from_context_menu(&path);
+            }
+            // The Properties row (#2599): the panel the selection is edited
+            // in, as the board menu's Properties row shows it.
+            FootprintEditorMsg::ContextMenuAction(MenuAction::OpenProperties) => {
+                answered =
+                    self.handle_menu_message(crate::menu_bar::MenuMessage::OpenPropertiesPanel);
+            }
             _ => {}
         }
 
@@ -423,7 +465,7 @@ impl Signex {
                 .footprint_editors
                 .iter()
                 .find_map(|(p, e)| {
-                    (e.state.sketch_solve.instance() == *instance).then(|| p.clone())
+                    (e.gui.state.sketch_solve.instance() == *instance).then(|| p.clone())
                 })
                 .unwrap_or(path),
             _ => path,
@@ -436,7 +478,7 @@ impl Signex {
             FootprintEditorMsg::Renumber(crate::library::editor::footprint::RenumberMsg::Started)
         );
         if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-            let move_by_was_open = editor.state.move_by_modal.is_some();
+            let move_by_was_open = editor.gui.state.move_by_modal.is_some();
             apply_footprint_primitive_edit(editor, msg);
             // The tool reads the symbol pins once, as it starts: off loaded
             // library state, else by a read on a worker (#3286).
@@ -446,7 +488,7 @@ impl Signex {
                 Task::none()
             };
             // The Move Selection By dialog opens with its X field focused.
-            let focus = if !move_by_was_open && editor.state.move_by_modal.is_some() {
+            let focus = if !move_by_was_open && editor.gui.state.move_by_modal.is_some() {
                 crate::library::editor::footprint::move_by_modal::focus_x_field()
             } else {
                 Task::none()
@@ -458,7 +500,7 @@ impl Signex {
             let redundancy = dispatch_redundancy(editor, &path).map(Message::Library);
             self.refresh_panel_ctx();
             self.finish_editor_edit(&path, replay_probe);
-            return Task::batch([solve, redundancy, focus, pins]);
+            return Task::batch([answered, solve, redundancy, focus, pins]);
         }
 
         // A solve that lands after its tab's editor is gone has nothing to
@@ -481,6 +523,30 @@ impl Signex {
             "primitive editor event: no matching tab state",
         );
         Task::none()
+    }
+
+    /// The right-click menu's Grid ▸ (#2599): the grid step list opens on
+    /// the editor at `path`, where its menu stood, owned by the window the
+    /// row was clicked in, as `UiMsg::GridPickerOpen` owns it. The editor
+    /// then closes the menu.
+    fn open_grid_picker_from_context_menu(&mut self, path: &std::path::Path) {
+        let Some(menu) = self
+            .document_state
+            .footprint_editors
+            .get(path)
+            .and_then(|editor| editor.gui.state.context_menu.as_ref())
+        else {
+            return;
+        };
+        let (x, y) = (menu.x, menu.y);
+        self.interaction_state.grid_picker = Some(crate::app::GridPickerState {
+            x,
+            y,
+            target: path.to_path_buf(),
+            owner: self.interaction_state.acting_window,
+            hovered_step_mm: None,
+            opens_upward: false,
+        });
     }
 
     /// Task 6 / #1639 — capture the editor's current selection filter as a
@@ -517,7 +583,7 @@ impl Signex {
             editor.gui.canvas_cache.clear();
         }
         if let Some(editor) = self.document_state.footprint_editors.get_mut(path) {
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
     }
 

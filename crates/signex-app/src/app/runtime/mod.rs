@@ -103,9 +103,9 @@ impl Signex {
             editor.gui.wheel_mode = wheel_mode;
         }
         for editor in self.document_state.footprint_editors.values_mut() {
-            editor.zoom_step = zoom_step;
-            editor.trackpad_pan = trackpad_pan;
-            editor.wheel_mode = wheel_mode;
+            editor.gui.zoom_step = zoom_step;
+            editor.gui.trackpad_pan = trackpad_pan;
+            editor.gui.wheel_mode = wheel_mode;
         }
     }
 
@@ -307,6 +307,8 @@ impl Signex {
         self.sync_focused_pin(clicked_pin.clone());
         let folds = self.pin_focus_folds(clicked_pin.as_ref().map(|(symbol, _)| *symbol));
         self.sync_pin_focus_sections(folds);
+        (self.document_view.panel_ctx.part_panel)
+            .follow_selection(&self.interaction_state.active_canvas().selected);
         self.sync_placed_panel();
         self.refresh_directive_panel();
         self.sync_sheet_symbol_repeat_view();
@@ -712,7 +714,7 @@ impl Signex {
             editor.gui.canvas_cache.clear();
         }
         for editor in self.document_state.footprint_editors.values_mut() {
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         for canvas in self.interaction_state.all_schematic_canvases_mut() {
             // The paper and grid live in the background layer, so a new

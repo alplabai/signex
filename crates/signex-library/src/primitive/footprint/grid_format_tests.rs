@@ -2,7 +2,7 @@
 //! only while it differs from the defaults, and makes the file `snxfpt/1.10`
 //! (`FootprintFile::needs_1_10`). A file that never changed its grids keeps
 //! its lower token, byte for byte; 1.10 compares above 1.9 as a number, and
-//! this build refuses 1.11.
+//! this build refuses 1.12 (1.11 is pocket depth, #2595).
 
 use chrono::{DateTime, Utc};
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
@@ -114,9 +114,10 @@ fn a_colour_that_is_not_hex_is_refused() {
 }
 
 /// 1.10 is minor ten, above minor nine: a build that knows 1.9 refuses it by
-/// name, this build reads 1.9 and 1.10 and refuses 1.11.
+/// name, this build reads 1.9 and 1.10 and refuses 1.12. Its current token
+/// is 1.11, pocket depth (#2595; Caner, 2026-11-29).
 #[test]
-fn snxfpt_1_10_sorts_above_1_9_and_1_11_is_refused() {
+fn snxfpt_1_10_sorts_above_1_9_and_1_12_is_refused() {
     const SNXFPT_1_9_ONLY: FormatVersion = FormatVersion {
         current: "snxfpt/1.9",
         readable: &[
@@ -141,7 +142,7 @@ fn snxfpt_1_10_sorts_above_1_9_and_1_11_is_refused() {
     assert_eq!(refused.found(), Some(SNXFPT_FORMAT_V1_10));
     assert!(refused.to_string().contains("newer Signex"), "{refused}");
 
-    assert_eq!(FOOTPRINT_FILE_VERSION.current, SNXFPT_FORMAT_V1_10);
+    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.11");
     for token in [SNXFPT_FORMAT_V1_9, SNXFPT_FORMAT_V1_10] {
         assert_eq!(
             FOOTPRINT_FILE_VERSION.read(Some(token)).as_deref(),
@@ -149,8 +150,8 @@ fn snxfpt_1_10_sorts_above_1_9_and_1_11_is_refused() {
         );
     }
     let refused = FOOTPRINT_FILE_VERSION
-        .read(Some("snxfpt/1.11"))
-        .expect_err("1.11 is newer than this build");
-    assert_eq!(refused.found(), Some("snxfpt/1.11"));
-    assert!(refused.to_string().contains("snxfpt/1.11"));
+        .read(Some("snxfpt/1.12"))
+        .expect_err("1.12 is newer than this build");
+    assert_eq!(refused.found(), Some("snxfpt/1.12"));
+    assert!(refused.to_string().contains("snxfpt/1.12"));
 }
