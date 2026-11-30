@@ -149,12 +149,13 @@ impl Signex {
     fn layer_list(&self, path: &Path, board: &PcbBoard) -> LayerList {
         let view = self.pcb_layer_view(path);
         let i18n = &self.ui_state.i18n;
+        let order = board.copper_order();
         let rows = board_layers(&board.layers)
             .into_iter()
             .filter(|layer| !view.is_hidden(*layer))
             .map(|layer| LayerChoice {
                 layer,
-                name: crate::pcb_canvas::layer_style::layer_name(i18n, layer),
+                name: crate::pcb_canvas::layer_style::layer_name(i18n, &order, layer),
                 colour: crate::pcb_canvas::layer_style::painted_layer_colour(view.paint(), layer),
                 active: view.active() == layer,
             })
@@ -172,11 +173,12 @@ impl Signex {
         let view = self.pcb_layer_view(path);
         let i18n = &self.ui_state.i18n;
         let active = view.shown_active();
+        let order = board.copper_order();
         let rows = crate::app::view::pcb_strip::strip_layers(board, &view)
             .into_iter()
             .map(|layer| LayerChoice {
                 layer,
-                name: crate::pcb_canvas::layer_style::layer_name(i18n, layer),
+                name: crate::pcb_canvas::layer_style::layer_name(i18n, &order, layer),
                 colour: crate::pcb_canvas::layer_style::painted_layer_colour(view.paint(), layer),
                 active: active == Some(layer),
             })
@@ -240,11 +242,10 @@ impl Signex {
                 running,
                 rows: Vec::new(),
                 more: 0,
+                copper: board.copper_order(),
             };
         };
-        let time = chrono::DateTime::<chrono::Local>::from(done.finished_at)
-            .format("%H:%M:%S")
-            .to_string();
+        let time = done.finished_time();
         let edits = done.edits_since(self.board_revision(path));
         let mut rows = self.pcb_drc_panel_for(path, board).rows;
         let total = done.report.violations.len();
@@ -254,6 +255,7 @@ impl Signex {
             running,
             more: total.saturating_sub(rows.len()),
             rows,
+            copper: board.copper_order(),
         }
     }
 

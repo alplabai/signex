@@ -172,6 +172,31 @@ fn design_eco_parts_reads_value_and_on_board_from_the_first_unit_and_ignores_dnp
     assert_eq!(summary, [("R1", "v1", true), ("R2", "v2", false)]);
 }
 
+/// Root pages share the empty path: a part on the second root page is read
+/// from that page, not marked unread because the first page lacks it.
+#[test]
+fn a_part_on_a_second_root_page_is_read() {
+    use signex_types::schematic::{SchematicSheet, Symbol};
+    let page = |n: u128, reference: &str| {
+        let mut sheet = SchematicSheet::default();
+        sheet.symbols.push(Symbol {
+            uuid: u(n),
+            lib_id: "Device:R".into(),
+            reference: reference.into(),
+            value: format!("v{n}"),
+            ..Symbol::default()
+        });
+        sheet
+    };
+    let (first, second) = (page(0x1, "R1"), page(0x2, "R2"));
+    let parts = design_eco_parts(&[(root(), &first), (root(), &second)], |_, _| Ok(r0603()));
+    let summary: Vec<(&str, &str, bool)> = parts
+        .iter()
+        .map(|p| (p.part.designator.as_str(), p.value.as_str(), p.read))
+        .collect();
+    assert_eq!(summary, [("R1", "v1", true), ("R2", "v2", true)]);
+}
+
 #[test]
 fn a_different_footprint_is_changed_and_a_newer_version_is_listed_unticked() {
     let mut design = synced();

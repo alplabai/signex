@@ -49,6 +49,11 @@ impl Signex {
             &document_view.panel_ctx.tokens,
             document.inflight_git_commits.len(),
             board_import_name.as_deref(),
+            self.ui_state
+                .board_output
+                .step_export
+                .as_ref()
+                .map(|run| run.percent),
             activity.as_ref(),
             SurfaceReadout {
                 active_layer: self.status_layer(window_id),

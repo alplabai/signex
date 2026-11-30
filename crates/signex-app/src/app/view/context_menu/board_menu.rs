@@ -246,8 +246,9 @@ fn selection_rows(
         v.push(row(None, "change_footprint"));
         v.extend(swap_rows(i18n, board, sc));
     }
-    if board.routes {
-        // Lock or unlock the selected tracks and vias (#2407).
+    if board.routes || board.lockable || board.unlockable {
+        // Lock or unlock the selected tracks and vias (#2407), arcs,
+        // strings, dimensions, drawings and copper areas (#2582).
         v.push(gated_row("lock_board_items", board.lockable));
         v.push(gated_row("unlock_board_items", board.unlockable));
     }

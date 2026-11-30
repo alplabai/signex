@@ -6,6 +6,7 @@ mod bus_members;
 mod connected_items;
 mod directives;
 mod incremental;
+mod incremental_harness;
 mod index_equivalence;
 mod multiple_names;
 mod pin_contact_and_power;

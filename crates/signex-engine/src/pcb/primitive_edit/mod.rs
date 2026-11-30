@@ -63,8 +63,9 @@ pub enum PrimitiveEditRefusal {
     NotWhole,
     #[error("the area cannot be on that layer")]
     LayerNotAllowed,
-    /// A selected track or via is locked and the edit is not its unlock.
-    #[error("a selected track or via is locked")]
+    /// A selected item is locked and the edit is not its unlock (#2378,
+    /// #2582).
+    #[error("a selected item is locked")]
     ItemLocked,
     /// An arc edit that leaves no arc: a zero radius or turn (#2373).
     #[error("the arc would have no radius or turn")]

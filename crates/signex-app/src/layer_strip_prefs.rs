@@ -8,11 +8,11 @@ use signex_types::pcb_layer::PcbLayer;
 /// How a layer tab names its layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LayerNameStyle {
-    /// `TL`, `BL`, `M1`, `TO`.
+    /// `L1`, `L2`, `TO`: copper by stack place (#2569).
     Short,
-    /// `Top`, `Bottom`, `Mid 1`.
+    /// `L1`, `L2`, `Mech 1`.
     Medium,
-    /// The Layers panel's names: `Top Layer`, `Top Silkscreen`.
+    /// The Layers panel's names: `L1 (Top)`, `Top Silkscreen`.
     #[default]
     Long,
 }

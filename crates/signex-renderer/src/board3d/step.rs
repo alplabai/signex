@@ -8,7 +8,8 @@ use std::collections::HashMap;
 
 use signex_gfx::scene3d::Scene3d;
 use signex_mcad::{
-    Hole, McadError, StepHeader, StepMesh, StepModel, StepSchema, StepSolid, board_body, write_step,
+    BuildWatch, Hole, McadError, StepHeader, StepMesh, StepModel, StepSchema, StepSolid, Unwatched,
+    board_body_watched, write_step_watched,
 };
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
@@ -27,6 +28,10 @@ pub struct BoardStepInput<'a> {
     pub header: StepHeader,
     /// The product's name, e.g. the board's file stem.
     pub product: String,
+    /// Whether the via drills are cut into the board body (#2498). A
+    /// mechanical model is often wanted without them; pad drills and
+    /// mounting holes are cut either way.
+    pub include_vias: bool,
 }
 
 /// A board STEP file and what went into it.
@@ -50,13 +55,32 @@ pub struct BoardStep {
 /// [`McadError::InvalidInput`] when the board has no outline and no copper
 /// to frame; any [`McadError`] the board body or the writer gives.
 pub fn board_step(input: &BoardStepInput<'_>) -> Result<BoardStep, McadError> {
+    board_step_watched(input, &mut Unwatched)
+}
+
+/// [`board_step`], telling `watch` how far the board body and the file
+/// are and stopping when it asks to.
+///
+/// # Errors
+///
+/// Those of [`board_step`]; [`McadError::Cancelled`] when `watch` asks to
+/// stop.
+pub fn board_step_watched(
+    input: &BoardStepInput<'_>,
+    watch: &mut dyn BuildWatch,
+) -> Result<BoardStep, McadError> {
     let board = input.board;
     let thickness = board_thickness_mm(board);
-    let every = PcbSnapshot::from_board(board);
+    let mut every = PcbSnapshot::from_board(board);
+    // The outline first: with no board outline, the vias still frame the
+    // copper box.
     let outline = slab_outline(&every).ok_or_else(|| McadError::InvalidInput {
         operation: "board STEP",
         reason: "the board has no outline and no copper".to_owned(),
     })?;
+    if !input.include_vias {
+        every.vias.clear();
+    }
     let slab = slab_openings(&every, &outline, thickness as f32);
     let mut pockets_left_out = slab.pockets_left_out;
     let mut holes: Vec<Hole> = Vec::with_capacity(slab.openings.len());
@@ -92,10 +116,10 @@ pub fn board_step(input: &BoardStepInput<'_>) -> Result<BoardStep, McadError> {
         }
     }
     let outline: Vec<[f64; 2]> = outline.iter().map(|&p| xy(p)).collect();
-    let body = board_body(&outline, &holes, thickness)?;
+    let body = board_body_watched(&outline, &holes, thickness, watch)?;
     let meshes = part_meshes(board, input.models, thickness as f32);
     let parts = meshes.len();
-    let bytes = write_step(&StepModel {
+    let model = StepModel {
         schema: input.schema,
         header: input.header.clone(),
         product: input.product.clone(),
@@ -104,7 +128,8 @@ pub fn board_step(input: &BoardStepInput<'_>) -> Result<BoardStep, McadError> {
             solid: &body,
         }],
         meshes,
-    })?;
+    };
+    let bytes = write_step_watched(&model, watch)?;
     Ok(BoardStep {
         bytes,
         parts,

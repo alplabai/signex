@@ -34,6 +34,12 @@ pub struct FinishFacts {
     pub stored: bool,
     /// The mask thickness over laminate as typed, until Enter.
     pub draft: Option<String>,
+    /// The via plating thickness as typed, until Enter (#2587).
+    pub plating_draft: Option<String>,
+    /// The via plating a board without its own takes, mm: the fab
+    /// profile's when `plating_from_profile`, else the default.
+    pub plating_fallback_mm: f64,
+    pub plating_from_profile: bool,
 }
 
 /// An event of the Finish sub-tab.
@@ -50,6 +56,16 @@ pub enum FinishMsg {
     },
     /// Enter in the thickness over laminate: its draft is applied.
     OverLaminateSubmitted {
+        board: PathBuf,
+    },
+    /// The via plating thickness typed (#2587).
+    PlatingTyped {
+        board: PathBuf,
+        text: String,
+    },
+    /// Enter in the via plating: its draft is applied; an empty one clears
+    /// the board's own, so the fab profile's applies.
+    PlatingSubmitted {
         board: PathBuf,
     },
 }
@@ -152,6 +168,9 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         silkscreen(ctx, facts),
         section_title(ctx, ids::PCB_STACK_FINISH_SURFACE),
         surface(ctx, facts),
+        section_title(ctx, ids::PCB_STACK_FINISH_PLATING_TITLE),
+        plating(ctx, facts),
+        note(ids::PCB_STACK_FINISH_PLATING_NOTE),
     ]
     .spacing(SP.s)
     .padding(SP.l)
@@ -361,6 +380,49 @@ fn over_laminate<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Eleme
     }
     let unit_name = unit.label(&ctx.i18n).into_string();
     let label = t!(ctx.i18n, ids::PCB_STACK_FINISH_OVER_LAMINATE, "unit" => unit_name);
+    setting(ctx, label, input.boxed())
+}
+
+/// The via plating thickness (#2587), typed and applied with Enter. Empty,
+/// it names the plating the board takes instead: the fab profile's, else
+/// the default.
+fn plating<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, PanelMsg> {
+    let unit = facts.unit;
+    let finish = &facts.finish;
+    let unit_name = unit.label(&ctx.i18n).into_string();
+    let stored = finish.finish.plating_mm.map(|mm| unit.show(mm));
+    let shown = finish.plating_draft.clone().or(stored).unwrap_or_default();
+    let fallback = if finish.plating_from_profile {
+        ids::PCB_STACK_FINISH_PLATING_PROFILE
+    } else {
+        ids::PCB_STACK_FINISH_PLATING_DEFAULT
+    };
+    let placeholder = t!(
+        ctx.i18n,
+        fallback,
+        "value" => unit.show(finish.plating_fallback_mm),
+        "unit" => unit_name.clone()
+    );
+    let mut input = text_input(Label::from(placeholder), shown)
+        .size(TS.dense)
+        .padding(SP.xs)
+        .style(form_look::text_input_style)
+        .width(Length::Fixed(TS.body * CONTROL_EMS));
+    if !facts.read_only {
+        let board = facts.board.clone();
+        let submitted = msg(LayerStackMsg::Finish(FinishMsg::PlatingSubmitted {
+            board: board.clone(),
+        }));
+        input = input
+            .on_input(move |text| {
+                msg(LayerStackMsg::Finish(FinishMsg::PlatingTyped {
+                    board: board.clone(),
+                    text,
+                }))
+            })
+            .on_submit(submitted);
+    }
+    let label = t!(ctx.i18n, ids::PCB_STACK_FINISH_PLATING, "unit" => unit_name);
     setting(ctx, label, input.boxed())
 }
 

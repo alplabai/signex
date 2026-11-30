@@ -14,7 +14,7 @@ use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 
-use super::copper::{ROUND_SEGMENTS, capsule, circle};
+use super::copper::{ROUND_SEGMENTS, bar, capsule, circle};
 use super::drawings::{graphic_polygons, text_polygons};
 use super::region::{in_view_frame, polygon};
 use super::stack::StackHeights;
@@ -294,7 +294,12 @@ fn copper_by_layer(input: &ArtInput<'_>) -> BTreeMap<CopperLayer, Vec<Polygon>> 
         if let CopperInk::Layer(layer) = trace.ink
             && let Some(slot) = out.get_mut(&layer)
         {
-            let ring = capsule(board_xy(trace.p0), board_xy(trace.p1), trace.width_mm * 0.5);
+            let (a, b) = (board_xy(trace.p0), board_xy(trace.p1));
+            let ring = if trace.flat_ends {
+                bar(a, b, trace.width_mm * 0.5)
+            } else {
+                capsule(a, b, trace.width_mm * 0.5)
+            };
             slot.extend(polygon(&ring, &[]));
         }
     }

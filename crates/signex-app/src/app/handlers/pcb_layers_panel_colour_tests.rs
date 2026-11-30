@@ -286,7 +286,7 @@ fn a_read_only_boards_colour_chip_is_inert() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _path) = app_with_board(dir.path());
     assert!(
-        opens_a_card(&left_of_row(&app, "Bottom Layer")),
+        opens_a_card(&left_of_row(&app, "L2 (Bottom)")),
         "an editable board's chip opens its card"
     );
 
@@ -296,7 +296,7 @@ fn a_read_only_boards_colour_chip_is_inert() {
     app.open_pcb_tab(read_only.clone(), "newer".into(), newer);
     assert_eq!(app.active_tab_path(), Some(read_only.clone()));
     assert!(app.document_view.panel_ctx.pcb_layers.read_only);
-    let sent = left_of_row(&app, "Bottom Layer");
+    let sent = left_of_row(&app, "L2 (Bottom)");
     assert!(!opens_a_card(&sent), "{sent:?}");
 
     layers(&mut app, LayersPanelMsg::ColourChipToggled(BOTTOM));

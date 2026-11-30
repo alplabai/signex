@@ -19,6 +19,7 @@ use signex_types::pcb_layer::{CopperLayer, MechanicalLayer, PcbLayer, TechnicalL
 use uuid::Uuid;
 
 use super::PrimitiveEdit;
+use super::facts::with_locks;
 use crate::app::Signex;
 use crate::app::handlers::pcb_tool::precision_of;
 use crate::panels::pcb_primitive_properties::{
@@ -53,21 +54,23 @@ fn layer_choices(
     } else {
         listed
     };
+    let order = board.copper_order();
     layers
         .into_iter()
         .filter(|l| keep(*l))
         .map(|layer| AreaLayerChoice {
             layer,
-            label: layer_style::layer_name(i18n, layer).into_string(),
+            label: layer_style::layer_name(i18n, &order, layer).into_string(),
         })
         .collect()
 }
 
-fn layer_choice(token: Option<&str>, i18n: &I18n) -> Option<AreaLayerChoice> {
+/// The layer `token` names on `board`, as a choice.
+fn layer_choice(board: &PcbBoard, token: Option<&str>, i18n: &I18n) -> Option<AreaLayerChoice> {
     let layer = parse_pcb_layer(token?)?;
     Some(AreaLayerChoice {
         layer,
-        label: layer_style::layer_name(i18n, layer).into_string(),
+        label: layer_style::layer_name(i18n, &board.copper_order(), layer).into_string(),
     })
 }
 
@@ -91,7 +94,7 @@ pub(super) fn arc_facts(
         |f: &dyn Fn(&ArcSpan) -> f64| shared(spans.iter().map(|s| s.as_ref().map(f))).flatten();
     ArcFacts {
         is_copper: arcs.iter().all(|a| pcb_geom::arc_is_copper(a)),
-        layer: layer_choice(shared(arcs.iter().map(|a| a.layer.as_str())), i18n),
+        layer: layer_choice(board, shared(arcs.iter().map(|a| a.layer.as_str())), i18n),
         layers: layer_choices(board, i18n, |_| true),
         center: (
             span(&|s: &ArcSpan| origin.user_x(s.center.x)),
@@ -101,6 +104,7 @@ pub(super) fn arc_facts(
         start_angle: span(&|s: &ArcSpan| user_angle(s.to_deg)),
         end_angle: span(&|s: &ArcSpan| user_angle(s.from_deg)),
         width: shared(arcs.iter().map(|a| a.width)),
+        end_cap: shared(arcs.iter().map(|a| a.end_cap)),
         length_mm: Some(arcs.iter().map(|a| a.length_mm()).sum()),
         mode,
         common,
@@ -120,7 +124,7 @@ pub(super) fn text_facts(
         y: shared(texts.iter().map(|t| origin.user_y(t.position.y))),
         height: shared(texts.iter().map(|t| t.font_size)),
         rotation: shared(texts.iter().map(|t| t.rotation)),
-        layer: layer_choice(shared(texts.iter().map(|t| t.layer.as_str())), i18n),
+        layer: layer_choice(board, shared(texts.iter().map(|t| t.layer.as_str())), i18n),
         layers: layer_choices(board, i18n, PcbLayer::takes_text),
         common,
     }
@@ -148,7 +152,11 @@ pub(super) fn dimension_facts(
         text_height: shared(dimensions.iter().map(|d| d.text_height)),
         precision: shared(dimensions.iter().map(|d| d.precision)),
         value: shared(dimensions.iter().map(|d| d.value_text())),
-        layer: layer_choice(shared(dimensions.iter().map(|d| d.layer.as_str())), i18n),
+        layer: layer_choice(
+            board,
+            shared(dimensions.iter().map(|d| d.layer.as_str())),
+            i18n,
+        ),
         // Any layer, copper included (Caner, 2026-11-21).
         layers: layer_choices(board, i18n, |_| true),
         style: super::dimension_style::style_facts(dimensions),
@@ -178,6 +186,8 @@ impl Signex {
                     })
                     .collect();
                 let common = self.primitive_common(board, target, editable)?;
+                let locks: Vec<bool> = arcs.iter().map(|a| a.locked).collect();
+                let common = with_locks(common, &locks);
                 PcbPrimitiveFacts::Arc(arc_facts(board, common, &arcs, i18n, None))
             }
             ItemRef::Text(_) => {
@@ -190,6 +200,8 @@ impl Signex {
                     })
                     .collect();
                 let common = self.primitive_common(board, target, editable)?;
+                let locks: Vec<bool> = texts.iter().map(|t| t.locked).collect();
+                let common = with_locks(common, &locks);
                 PcbPrimitiveFacts::Text(text_facts(board, common, &texts, i18n))
             }
             ItemRef::Dimension(_) => {
@@ -204,6 +216,8 @@ impl Signex {
                     })
                     .collect();
                 let common = self.primitive_common(board, target, editable)?;
+                let locks: Vec<bool> = dimensions.iter().map(|d| d.locked).collect();
+                let common = with_locks(common, &locks);
                 PcbPrimitiveFacts::Dimension(dimension_facts(board, common, &dimensions, i18n))
             }
             ItemRef::FreePad(_) => {
@@ -304,6 +318,7 @@ fn arc_edit(edit: &PrimitiveEdit) -> Option<ArcEdit> {
         PrimitiveEdit::AreaLayer(layer) => ArcEdit::Layer(layer),
         PrimitiveEdit::Layer(layer) => ArcEdit::Layer(PcbLayer::Copper(layer)),
         PrimitiveEdit::Net(net) => ArcEdit::Net(net),
+        PrimitiveEdit::EndCap(cap) => ArcEdit::EndCap(cap),
         _ => return None,
     })
 }

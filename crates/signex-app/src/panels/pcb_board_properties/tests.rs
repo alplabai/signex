@@ -955,3 +955,23 @@ fn the_health_check_tab_has_a_card_per_check() {
         "{sent:?}"
     );
 }
+
+/// #2583: the Design rules card says Never run before the board's first
+/// check, and the time of the latest run once one has finished.
+#[test]
+fn the_design_rules_card_shows_when_drc_last_ran() {
+    let mut ctx = context(0);
+    if let Some(board) = ctx.pcb_board.as_mut() {
+        board.view.tab = BoardTab::HealthCheck;
+    }
+    let shown = texts(&ctx);
+    assert!(shown.iter().any(|t| t == "Never run"), "{shown:?}");
+    ctx.pcb_drc = Some(crate::panels::DrcPanel {
+        ran: true,
+        last_run: Some("14:02:19".into()),
+        ..crate::panels::DrcPanel::default()
+    });
+    let shown = texts(&ctx);
+    assert!(shown.iter().any(|t| t == "Last run 14:02:19"), "{shown:?}");
+    assert!(!shown.iter().any(|t| t == "Never run"), "{shown:?}");
+}

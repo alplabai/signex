@@ -15,6 +15,7 @@ fn trace(net: u32) -> TraceInput {
         dimmed: false,
         ink: CopperInk::Unknown,
         object: BoardObject::Tracks,
+        flat_ends: false,
     }
 }
 

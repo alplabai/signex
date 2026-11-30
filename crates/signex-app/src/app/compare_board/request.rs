@@ -68,12 +68,22 @@ impl Signex {
     }
 
     /// The report of both reads for project `owner`, with the default
-    /// directions, before its net rows are computed
-    /// ([`CompareReport::refresh_nets`]).
+    /// directions and its takes, before its net rows are computed
+    /// ([`CompareReport::refresh_nets`]). A take whose sheet file another
+    /// open project reaches is blocked, as a value row is (#1224).
     pub(crate) fn compare_report_of(&self, owner: ProjectId, read: &CompareRead) -> CompareReport {
         let mut back = read.back.list.clone();
         self.block_values_shared_elsewhere(owner, &read.back, &mut back);
+        let mut takes = read.takes.clone();
+        takes.block_shared(|row| {
+            read.take_files.get(&row.key).is_some_and(|files| {
+                files
+                    .iter()
+                    .any(|file| self.shared_with_project_other_than(owner, file))
+            })
+        });
         let mut report = compare(&read.pcb.list, &back);
+        report.attach_takes(takes);
         let snapshot = &read.pcb.snapshot;
         report.compared = Compared {
             parts: snapshot.parts.len(),

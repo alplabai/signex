@@ -103,6 +103,21 @@ fn describe(change: &EcoChange) -> String {
             net(to),
             if *locked { " (locked)" } else { "" }
         ),
+        EcoChange::AddPour { zone } => format!(
+            "Add pour {} on {} (priority {})",
+            zone.net_name, zone.layer, zone.priority
+        ),
+        EcoChange::ChangePour {
+            layer,
+            from_net,
+            to_net,
+            from_priority,
+            to_priority,
+            ..
+        } => format!(
+            "Pour on {layer}: {from_net} (priority {from_priority}) -> {to_net} (priority {to_priority})"
+        ),
+        EcoChange::RemovePour { net, layer, .. } => format!("Remove pour {net} on {layer}"),
     }
 }
 
@@ -117,6 +132,11 @@ pub fn blocked_text(why: &EcoBlock) -> String {
         }
         EcoBlock::Unplaceable(e) => format!("cannot be placed: {e}"),
         EcoBlock::PartNotRead => "the part could not be read back from its sheet".into(),
+        EcoBlock::PourNetMissing(net) => {
+            format!("net {net} is not on the board and this update does not add it")
+        }
+        EcoBlock::NoBoardOutline => "the board has no outline for the pour to cover".into(),
+        EcoBlock::PourLocked => "the pour is locked; unlock it to change or remove it".into(),
     }
 }
 

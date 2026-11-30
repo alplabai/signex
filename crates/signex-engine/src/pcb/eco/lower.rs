@@ -11,12 +11,67 @@ use crate::pcb::{BatchRefusal, BoardCommand, BoardEngine, BoardItem, BoardItemId
 /// The commands the ticked rows of `list` make on `board`, in a fixed order:
 /// one delete of every removed footprint, the footprint replacements, the
 /// designator and value texts, the links, one add of every new footprint,
-/// and one net edit. Empty when nothing is ticked. Execute them as one
+/// one net edit, then the Net Blanket pours (#2664): one delete, one
+/// replace and one add. Empty when nothing is ticked. Execute them as one
 /// labelled step at `list.revision`.
 pub fn lower(list: &EcoChangeList, board: &PcbBoard) -> Vec<BoardCommand> {
     let mut commands = footprint_commands(list, board);
     if let Some(nets) = net_edit(list, board) {
         commands.push(BoardCommand::SetNets(nets));
+    }
+    commands.extend(pour_commands(list, board));
+    commands
+}
+
+/// The pour commands of the ticked pour rows. A pour takes its net's number
+/// in the table the net edit leaves; a row whose net is not there is left
+/// out (its needs keep that from happening).
+fn pour_commands(list: &EcoChangeList, board: &PcbBoard) -> Vec<BoardCommand> {
+    let (table, _) = net_table(list, board);
+    let number_of = |name: &str| {
+        table
+            .iter()
+            .find(|(_, n)| n.as_str() == name)
+            .map(|(number, _)| *number)
+    };
+    let (mut removed, mut replaced, mut added) = (Vec::new(), Vec::new(), Vec::new());
+    for row in list.rows.iter().filter(|r| list.applies(r)) {
+        match &row.change {
+            EcoChange::RemovePour { zone, .. } => removed.push(BoardItemId::Zone(*zone)),
+            EcoChange::ChangePour {
+                zone,
+                to_net,
+                to_priority,
+                ..
+            } => {
+                let old = board.zones.iter().find(|z| z.uuid == *zone);
+                let (Some(old), Some(net)) = (old, number_of(to_net)) else {
+                    continue;
+                };
+                let mut zone = old.clone();
+                (zone.net, zone.net_name, zone.priority) = (net, to_net.clone(), *to_priority);
+                replaced.push(BoardItem::Zone(zone));
+            }
+            EcoChange::AddPour { zone } => {
+                let Some(net) = number_of(&zone.net_name) else {
+                    continue;
+                };
+                let mut zone = (**zone).clone();
+                zone.net = net;
+                added.push(BoardItem::Zone(zone));
+            }
+            _ => {}
+        }
+    }
+    let mut commands = Vec::new();
+    if !removed.is_empty() {
+        commands.push(BoardCommand::DeleteItems { items: removed });
+    }
+    if !replaced.is_empty() {
+        commands.push(BoardCommand::ReplaceItems { items: replaced });
+    }
+    if !added.is_empty() {
+        commands.push(BoardCommand::AddItems { items: added });
     }
     commands
 }
@@ -129,32 +184,43 @@ pub(super) fn footprint_commands(list: &EcoChangeList, board: &PcbBoard) -> Vec<
     commands
 }
 
-/// The net edit of the ticked net rows, or `None` when none applies. The
-/// table starts from the board's own and takes each ticked add, remove and
-/// rename; a rename also renames the zones on that net. The pad locks that
-/// go with the applied rows join the pad changes.
-fn net_edit(list: &EcoChangeList, board: &PcbBoard) -> Option<BoardNetEdit> {
+/// The board's net table after the ticked net rows: the board's own with
+/// each ticked add, remove and rename taken, and whether any was.
+fn net_table(list: &EcoChangeList, board: &PcbBoard) -> (BTreeMap<u32, String>, bool) {
     let mut table: BTreeMap<u32, String> = board
         .nets
         .iter()
         .map(|n| (n.number, n.name.clone()))
         .collect();
-    let mut table_changed = false;
-    let mut pads = Vec::new();
-    let mut zones = Vec::new();
+    let mut changed = false;
     for row in list.rows.iter().filter(|r| list.applies(r)) {
         match &row.change {
             EcoChange::AddNet { number, name } => {
                 table.insert(*number, name.clone());
-                table_changed = true;
             }
             EcoChange::RemoveNet { number, .. } => {
                 table.remove(number);
-                table_changed = true;
             }
             EcoChange::RenameNet { number, to, .. } => {
                 table.insert(*number, to.clone());
-                table_changed = true;
+            }
+            _ => continue,
+        }
+        changed = true;
+    }
+    (table, changed)
+}
+
+/// The net edit of the ticked net rows, or `None` when none applies. The
+/// table is [`net_table`]'s; a rename also renames the zones on that net.
+/// The pad locks that go with the applied rows join the pad changes.
+fn net_edit(list: &EcoChangeList, board: &PcbBoard) -> Option<BoardNetEdit> {
+    let (table, table_changed) = net_table(list, board);
+    let mut pads = Vec::new();
+    let mut zones = Vec::new();
+    for row in list.rows.iter().filter(|r| list.applies(r)) {
+        match &row.change {
+            EcoChange::RenameNet { number, to, .. } => {
                 zones.extend(board.zones.iter().filter(|z| z.net == *number).map(|z| {
                     ZoneNetName {
                         zone: z.uuid,

@@ -10,6 +10,7 @@
 
 use pcb_geom::{GraphicShape, PlacedGraphic, PointNm, TextPlacement, nm_to_mm};
 use signex_gfx::primitive::circle::Circle;
+use signex_gfx::primitive::line::LineSegment;
 use signex_gfx::primitive::polygon::GpuPolygon;
 use signex_gfx::scene::Scene;
 use signex_types::format::parse_pcb_layer;
@@ -19,9 +20,10 @@ use signex_types::pcb::{
 };
 use signex_types::pcb_dimension::LinearDimension;
 use signex_types::pcb_dimension_style::GLYPH_ADVANCE;
+use signex_types::pcb_end_cap::{EndCap, stroke_pieces};
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::PcbLayer;
-use signex_types::schematic::HAlign;
+use signex_types::schematic::{HAlign, Point};
 
 use super::board_features::{line, push_loop};
 use super::board_paint::BoardObject;
@@ -69,6 +71,9 @@ pub struct GraphicInput {
     pub filled: bool,
     /// On a copper layer off the active one, drawn faint.
     pub dimmed: bool,
+    /// A line cut square at its points instead of round past them: a
+    /// Square or Flat end (#2575), its square reach already in the points.
+    pub flat_ends: bool,
 }
 
 /// What a set of drawings lowers to: strokes and areas for the scene, texts
@@ -135,7 +140,9 @@ pub(super) fn board_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out:
             continue;
         }
         if let Ok(Some(placed)) = pcb_geom::board_graphic_placement(graphic) {
-            out.graphics.extend(graphic_input(&placed, layer, dimmed));
+            let input = graphic_input(&placed, layer, dimmed);
+            out.graphics
+                .extend(input.map(|input| capped_line(graphic.drawn_end_cap(), input)));
         }
         out.texts.extend(frame_lines(graphic, layer));
     }
@@ -163,6 +170,25 @@ fn free_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out: &mut Drawin
         else {
             continue;
         };
+        let width_mm = mm_with_floor(arc.width, PCB_DEFAULT_GRAPHIC_WIDTH_MM, 0.0);
+        // A Square or Flat arc (#2575) is drawn as its pieces.
+        if !arc.end_cap.is_round() {
+            let points = arc.points(pcb_geom::ARC_CHORD_ERROR_MM);
+            let pieces = stroke_pieces(&points, f64::from(width_mm), arc.end_cap);
+            out.graphics
+                .extend(pieces.into_iter().map(|piece| GraphicInput {
+                    shape: GraphicShapeInput::Line {
+                        p0: point_to_xy(piece.a),
+                        p1: point_to_xy(piece.b),
+                    },
+                    layer,
+                    width_mm,
+                    filled: false,
+                    dimmed,
+                    flat_ends: !piece.is_round,
+                }));
+            continue;
+        }
         out.graphics.push(GraphicInput {
             shape: GraphicShapeInput::Arc {
                 center: point_to_xy(sweep.center),
@@ -171,9 +197,10 @@ fn free_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out: &mut Drawin
                 sweep_deg: sweep.sweep.to_degrees() as f32,
             },
             layer,
-            width_mm: mm_with_floor(arc.width, PCB_DEFAULT_GRAPHIC_WIDTH_MM, 0.0),
+            width_mm,
             filled: false,
             dimmed,
+            flat_ends: false,
         });
     }
     let dimensions = shows(view, BoardObject::Dimensions);
@@ -195,6 +222,7 @@ fn free_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out: &mut Drawin
                 width_mm: width(dimension.stroke_width(index)),
                 filled: false,
                 dimmed,
+                flat_ends: false,
             }));
         // #2868: a filled arrowhead is a closed triangle.
         let arrows = drawing.filled_arrows.iter();
@@ -206,6 +234,7 @@ fn free_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out: &mut Drawin
             width_mm: width(dimension.line_width),
             filled: true,
             dimmed,
+            flat_ends: false,
         }));
         out.texts.push(FootprintTextInput {
             content: dimension.value_text(),
@@ -275,7 +304,32 @@ fn graphic_input(placed: &PlacedGraphic, layer: PcbLayer, dimmed: bool) -> Optio
         width_mm: mm_with_floor(nm_to_mm(placed.width), PCB_DEFAULT_GRAPHIC_WIDTH_MM, 0.0),
         filled: placed.filled,
         dimmed,
+        flat_ends: false,
     })
+}
+
+/// `input`, a board drawing, with its line's `cap` (#2575): a Square or
+/// Flat line is carried on by its reach and cut square. Any other drawing,
+/// or a Round line, is `input` itself.
+fn capped_line(cap: EndCap, input: GraphicInput) -> GraphicInput {
+    let GraphicShapeInput::Line { p0, p1 } = input.shape else {
+        return input;
+    };
+    if cap.is_round() {
+        return input;
+    }
+    let mm = |p: [f32; 2]| Point::new(f64::from(p[0]), f64::from(p[1]));
+    let pieces = stroke_pieces(&[mm(p0), mm(p1)], f64::from(input.width_mm), cap);
+    let (p0, p1) = match pieces.first() {
+        Some(piece) => (point_to_xy(piece.a), point_to_xy(piece.b)),
+        // A Flat line of no length has nothing to draw: no width either.
+        None => (p0, p1),
+    };
+    GraphicInput {
+        shape: GraphicShapeInput::Line { p0, p1 },
+        flat_ends: true,
+        ..input
+    }
 }
 
 fn text_size_mm(size: f64) -> f32 {
@@ -355,7 +409,11 @@ pub(super) fn emit(graphics: &[GraphicInput], theme: &ResolvedTheme, scene: &mut
         let width = graphic.width_mm;
         match &graphic.shape {
             GraphicShapeInput::Line { p0, p1 } => {
-                scene.overlay_lines.push(line(*p0, *p1, color, width));
+                let mut stroke = line(*p0, *p1, color, width);
+                if graphic.flat_ends {
+                    stroke.style = LineSegment::STYLE_FLAT_ENDS;
+                }
+                scene.overlay_lines.push(stroke);
             }
             GraphicShapeInput::Arc {
                 center,

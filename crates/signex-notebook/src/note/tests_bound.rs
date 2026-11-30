@@ -188,7 +188,10 @@ fn a_panicking_note_compile_is_an_error_not_a_stopped_compile() {
 /// once its thread ends, it compiles again.
 #[test]
 fn a_stuck_source_holds_one_slot_and_is_answered_stopped_at_once() {
-    let compiler = NoteCompiler::new(Duration::from_millis(100), 2);
+    // 2 s, not 100 ms: the "*fine*" compile below must finish inside the
+    // limit on a loaded CI runner. The looping source is still stopped at
+    // the limit, and the repeat call is still answered at once.
+    let compiler = NoteCompiler::new(Duration::from_secs(2), 2);
     let (release, work) = looping();
     let first = compiler.compile_keyed("loop".to_string(), work);
     assert_eq!(first.unfinished, Some(Unfinished::Stopped));

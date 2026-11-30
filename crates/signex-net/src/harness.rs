@@ -330,12 +330,14 @@ fn by_path(leaves: Vec<(Vec<String>, Key)>) -> BTreeMap<String, Vec<Key>> {
     out
 }
 
-/// Join, in the net union-find `parent`, the nets wired to same-path entries
-/// of every bundle of `sheet`. A sheet without harness objects is left as it
-/// is. The one call [`crate::build`]'s per-sheet derivation makes.
-pub(crate) fn join_entry_nets(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) {
+/// Every leaf entry point of `sheet`'s bundles, mapped to the least entry
+/// point it is joined to: same-path entries of one bundle are one set, and
+/// sets sharing a point are one. Empty for a sheet without connectors. The
+/// one rule [`join_entry_nets`] and the incremental derive (#2657) read.
+pub(crate) fn entry_joins(sheet: &SchematicSheet) -> HashMap<Key, Key> {
+    let mut joins: HashMap<Key, Key> = HashMap::new();
     if sheet.harness.connectors.is_empty() {
-        return;
+        return joins;
     }
     let mut topo = Topology::new(sheet);
     for class in topo.top_classes() {
@@ -344,11 +346,22 @@ pub(crate) fn join_entry_nets(sheet: &SchematicSheet, parent: &mut HashMap<Key, 
             let Some((&first, rest)) = keys.split_first() else {
                 continue;
             };
-            find(parent, first);
+            find(&mut joins, first);
             for &k in rest {
-                union(parent, first, k);
+                union(&mut joins, first, k);
             }
         }
+    }
+    let keys: Vec<Key> = joins.keys().copied().collect();
+    keys.into_iter().map(|k| (k, find(&mut joins, k))).collect()
+}
+
+/// Join, in the net union-find `parent`, the nets wired to same-path entries
+/// of every bundle of `sheet`. A sheet without harness objects is left as it
+/// is. The one call [`crate::build`]'s per-sheet derivation makes.
+pub(crate) fn join_entry_nets(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) {
+    for (key, join) in entry_joins(sheet) {
+        union(parent, key, join);
     }
 }
 

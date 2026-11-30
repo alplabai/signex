@@ -125,3 +125,13 @@ annotations-jump-net-open-sheet = Open a sheet of this project, then click { $na
 
 # annotations-panel
 annotations-new-needs-notebook = New annotation · open a notebook first
+
+## Notes placed on sheets and boards (#2679): the kind marker of a row, its
+## tooltip, an empty note's title, and the Messages lines of a go-to.
+annotations-placed-sheet-note = Sheet note
+annotations-placed-board-note = Board note
+annotations-placed-go-to = Go to this note
+annotations-placed-empty = Empty note
+# $file is the board's file name.
+annotations-placed-gone = The note is no longer on { $file }. Refresh the Annotations panel.
+annotations-placed-hidden = The note on { $file } is on a hidden layer, so it was not selected. Show the Notes layer to select it.

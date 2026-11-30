@@ -376,6 +376,7 @@ mod tests {
             layer: "TopCopper".into(),
             font_size: 1.0,
             rotation: 0.0,
+            locked: false,
         });
         let ids = |items: Vec<CopperItem>| {
             let mut ids: Vec<ItemRef> = items.into_iter().map(|c| c.item).collect();

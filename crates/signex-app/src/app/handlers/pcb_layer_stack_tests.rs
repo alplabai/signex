@@ -160,6 +160,87 @@ fn two_inner_layers_join_the_layer_tabs_and_the_total() {
     assert_eq!(board_of(&app, &path).thickness, 1.6);
 }
 
+/// The stack names of the copper rows, top to bottom.
+fn copper_names(facts: &LayerStackFacts) -> Vec<String> {
+    facts
+        .stack
+        .layers
+        .iter()
+        .zip(&facts.names)
+        .filter(|(row, _)| row.kind.is_copper())
+        .map(|(_, name)| name.clone())
+        .collect()
+}
+
+/// The name a board surface gives the layer of the track at 7.
+fn track_layer_name(app: &Signex, path: &Path) -> String {
+    let board = board_of(app, path);
+    let track = board.segments.iter().find(|s| s.uuid == Uuid::from_u128(7));
+    let layer = track
+        .and_then(|t| signex_types::format::parse_pcb_layer(&t.layer))
+        .expect("the track's layer");
+    let i18n = signex_i18n::I18n::en_us();
+    crate::pcb_canvas::layer_style::layer_name(&i18n, &board.copper_order(), layer).into_string()
+}
+
+fn select_row(app: &mut Signex, path: &Path, row: usize) {
+    send(
+        app,
+        LayerStackMsg::RowSelected {
+            board: path.to_path_buf(),
+            row,
+        },
+    );
+}
+
+/// #2569: copper is named by stack place, and a reorder renames at once: a
+/// new inner layer moved above the one with the track makes that one L3,
+/// and the track's name follows.
+#[test]
+fn moving_a_copper_row_renames_the_layers_by_their_new_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), true);
+    assert_eq!(
+        copper_names(&facts(&app)),
+        ["L1 (Top)", "L2", "L3 (Bottom)"]
+    );
+    assert_eq!(track_layer_name(&app, &path), "L2");
+    // A new signal layer under the track's layer: the board has four.
+    let inner = row_of(&facts(&app), StackLayerKind::Signal, 1);
+    select_row(&mut app, &path, inner);
+    send(
+        &mut app,
+        LayerStackMsg::LayerAdded {
+            board: path.clone(),
+            kind: StackLayerKind::Signal,
+        },
+    );
+    let four = ["L1 (Top)", "L2", "L3", "L4 (Bottom)"];
+    assert_eq!(copper_names(&facts(&app)), four);
+    assert_eq!(track_layer_name(&app, &path), "L2");
+    // Up past the dielectric between them, then past the track's layer.
+    let added = row_of(&facts(&app), StackLayerKind::Signal, 2);
+    select_row(&mut app, &path, added);
+    for _ in 0..2 {
+        send(
+            &mut app,
+            LayerStackMsg::RowMoved {
+                board: path.clone(),
+                up: true,
+            },
+        );
+    }
+    assert_eq!(copper_names(&facts(&app)), four);
+    assert_eq!(
+        track_layer_name(&app, &path),
+        "L3",
+        "the track's layer is third from the top now"
+    );
+    undo(&mut app);
+    undo(&mut app);
+    assert_eq!(track_layer_name(&app, &path), "L2", "undo names it back");
+}
+
 #[test]
 fn a_typed_thickness_applies_on_enter_as_one_step() {
     let dir = tempfile::tempdir().unwrap();
@@ -1041,3 +1122,6 @@ fn the_mask_thickness_over_laminate_applies_on_enter_in_the_tab_unit() {
     assert!((mm - 0.03).abs() < 1e-12, "{mm}");
     assert_eq!(facts(&app).finish.draft, None);
 }
+
+#[path = "pcb_layer_stack_plating_tests.rs"]
+mod plating;

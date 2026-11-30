@@ -99,9 +99,11 @@ fn the_cards_follow_the_page_plan() {
     );
     let top_copper = crate::pcb_canvas::layer_style::layer_name(
         &i18n,
+        &board.copper_order(),
         signex_types::pcb_layer::PcbLayer::Copper(signex_types::pcb_layer::CopperLayer::Top),
     )
     .into_string();
+    assert_eq!(top_copper, "L1 (Top)", "#2569: the stack name");
     assert!(cards[0].layers.contains(&top_copper), "{:?}", cards[0]);
     assert!(
         unticked_sets(&options, &i18n).is_some(),
