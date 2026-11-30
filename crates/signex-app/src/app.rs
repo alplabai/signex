@@ -157,8 +157,11 @@ mod draft_save_point_tests;
 #[cfg(test)]
 mod footprint_content_tests;
 mod footprint_draft;
+mod footprint_history;
+pub(crate) mod footprint_pad;
 #[cfg(test)]
 mod footprint_selection_undo_tests;
+pub(crate) mod footprint_solve;
 #[cfg(test)]
 mod footprint_split_tests;
 pub(crate) mod stitched_netlist;
