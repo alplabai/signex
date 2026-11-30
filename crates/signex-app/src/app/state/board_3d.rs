@@ -226,7 +226,7 @@ impl Board3dSession {
         }
         if scene.scene.pockets_left_out > 0 {
             crate::diagnostics::log_warning(format!(
-                "[board-3d] {} left {} pocket(s) uncut: no depth, or one not inside the board thickness",
+                "[board-3d] {} left {} pocket(s) uncut: no depth inside the board thickness, crossing the board outline, or meeting a cutout or pocket cut before it",
                 self.board_path.display(),
                 scene.scene.pockets_left_out
             ));

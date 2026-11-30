@@ -142,8 +142,9 @@ pub struct BoardScene3d {
     /// Holes left out of the slab because they meet a hole cut before
     /// them (`signex_gfx::ring_fill::disjoint_holes`).
     pub dropped_holes: usize,
-    /// Board sketch pockets not cut (#2595): no depth, or one not inside
-    /// the board's thickness. The fabrication files name each.
+    /// Board sketch pockets not cut (#2595): no depth inside the board's
+    /// thickness, a ring crossing the outline, or one meeting an opening
+    /// cut before it. Never counted in `dropped_holes`.
     pub pockets_left_out: usize,
     /// The slice of the board each of `scene.vertices` belongs to, in the
     /// same order, for [`Self::exploded`]. A vertex with no entry is core

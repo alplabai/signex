@@ -2,6 +2,7 @@
 //! the profile; it is on its side's depth-routing image with its depth, in
 //! the Gerber set, the IPC-2581 file and the ODB++ job.
 
+use signex_types::output_job::GERBER_ALL_COPPER;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_sketch::{BoardSketch, PcbCutout, PocketFault};
 use signex_types::sketch::attr::PocketSide;
@@ -200,6 +201,59 @@ fn a_pocket_on_a_board_with_no_thickness_is_checked_at_the_default() {
     board.thickness = 0.0;
     let set = generated(&board);
     assert!(file(&set, "fab-depthrout-top.gbr").is_none(), "1.7 >= 1.6");
+}
+
+/// The set `pocketed` makes with Gerber only, writing the layers `listed`.
+fn gerber_listing(listed: &[&str]) -> crate::fab::FabSet {
+    let mut options = FabOptions::all("fab");
+    options.drill = false;
+    options.centroid = false;
+    options.test_netlist = false;
+    options.ipc2581 = false;
+    options.odb = None;
+    options.gerber_settings.layers = Some(listed.iter().map(|id| id.to_string()).collect());
+    generate(&pocketed(), &FabExtras::default(), &options).expect("generates")
+}
+
+#[test]
+fn a_layer_list_without_the_pocket_ids_names_each_pocket_image_left_out() {
+    // A list saved before the depthrout ids existed (#3301).
+    let set = gerber_listing(&[GERBER_ALL_COPPER, "profile"]);
+    assert!(set.files.iter().all(|f| !f.name.contains("depthrout")));
+    assert_eq!(
+        set.notes,
+        vec![
+            FabNote::PocketImageNotListed {
+                side: PocketSide::Top
+            },
+            FabNote::PocketImageNotListed {
+                side: PocketSide::Bottom
+            },
+        ]
+    );
+    // A list naming the top image notes only the bottom one.
+    let set = gerber_listing(&[GERBER_ALL_COPPER, "profile", "depthrout-top"]);
+    assert!(file(&set, "fab-depthrout-top.gbr").is_some());
+    assert_eq!(
+        set.notes,
+        vec![FabNote::PocketImageNotListed {
+            side: PocketSide::Bottom
+        }]
+    );
+}
+
+#[test]
+fn a_layer_list_leaving_out_an_empty_pocket_image_says_nothing() {
+    let mut options = FabOptions::all("fab");
+    options.gerber_settings.layers = Some(vec![GERBER_ALL_COPPER.to_string()]);
+    let set = generate(&fixture_board(), &FabExtras::default(), &options).expect("generates");
+    assert!(
+        !set.notes
+            .iter()
+            .any(|n| matches!(n, FabNote::PocketImageNotListed { .. })),
+        "{:?}",
+        set.notes
+    );
 }
 
 #[test]
