@@ -220,6 +220,23 @@ fn exclude_with_a_typed_zone_count_asks_and_save_writes_it() {
     assert_eq!(written_zones(&on_disk), TYPED);
 }
 
+/// Discard on the Exclude prompt drops the typed count with the sheet's
+/// edits, so no later Save All logs it as dropped and a reopened sheet's
+/// save does not write it (#3301).
+#[test]
+fn discard_on_the_exclude_prompt_drops_the_typed_zone_count() {
+    use crate::app::{ExcludeDirtyChoice, RemoveChoice, RemoveMsg};
+    let (mut app, sheet, _dir) = remove_dialog_on_typed_zones();
+    let _ = app.handle_remove_confirm(RemoveChoice::ExcludeFromProject);
+    let discard = Message::Remove(RemoveMsg::ExcludeDirty(ExcludeDirtyChoice::Discard));
+    let task = app.update(discard);
+    settle(&mut app, task);
+    let main = &app.document_view.panel_ctx.document_options;
+    assert_eq!(main.zone_draft, None, "the typed count went with the edits");
+    assert!(app.zone_draft_sheets().is_empty());
+    assert!(!app.document_state.is_document_dirty(&sheet));
+}
+
 /// Show `sheet` in a new undocked window and build its context.
 fn undock(app: &mut Signex, sheet: &Path) -> iced::window::Id {
     let window = iced::window::Id::unique();
@@ -384,4 +401,49 @@ fn only_a_writable_zone_count_makes_its_sheet_unsaved() {
     assert!(app.unsaved_documents(&a, fold).is_empty());
     type_zone(&mut app, &TYPED.to_string());
     assert_eq!(app.unsaved_documents(&a, fold), vec![a.clone()]);
+}
+
+/// A discard of the sheet drops the count typed in its undocked window's
+/// Properties too, and leaves another sheet's alone (#3301).
+#[test]
+fn a_discard_drops_the_count_typed_in_the_sheets_window() {
+    let (_dir, mut app, a, window) = typed_in_undocked_window(&TYPED.to_string());
+    app.drop_zone_drafts_where(&|sheet| sheet != a.as_path());
+    assert_eq!(app.zone_draft_sheets(), vec![a.clone()], "another sheet's");
+    app.drop_zone_drafts_where(&|sheet| sheet == a.as_path());
+    let ui = &app.document_view.window_panel_ctx[&window].document_options;
+    assert_eq!(ui.zone_draft, None);
+    assert_ne!(zones(&app, &a), TYPED, "nothing was written");
+}
+
+/// A renamed sheet keeps the count typed on it: a Save of the renamed sheet
+/// writes it, and nothing is left under the old name (#3301).
+#[test]
+fn a_rename_keeps_the_typed_zone_count() {
+    let (dir, mut app, a, _b) = two_sheets();
+    let recorder = Arc::new(Recorder::default());
+    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    type_zone(&mut app, &TYPED.to_string());
+    let new = dir.path().join("renamed.snxsch");
+    app.rekey_document(&a, &new);
+    let main = &app.document_view.panel_ctx.document_options;
+    assert_eq!(main.zone_draft_sheet(), Some(new.as_path()));
+    let task = app.update(Message::Menu(MenuMessage::command("save_document")));
+    settle(&mut app, task);
+    let written = recorder.0.lock().unwrap().last().cloned().expect("a write");
+    assert_eq!(written_zones(&written), TYPED);
+    assert_eq!(zones(&app, &new), TYPED);
+    assert!(app.zone_draft_sheets().is_empty());
+}
+
+/// A count typed in an undocked window follows its sheet's rename too.
+#[test]
+fn a_rename_keeps_the_count_typed_in_the_sheets_window() {
+    let (dir, mut app, a, window) = typed_in_undocked_window(&TYPED.to_string());
+    let new = dir.path().join("renamed.snxsch");
+    app.rekey_document(&a, &new);
+    let ui = &app.document_view.window_panel_ctx[&window].document_options;
+    assert_eq!(ui.zone_draft_sheet(), Some(new.as_path()));
+    app.commit_title_block_drafts_where(|sheet| sheet == new.as_path());
+    assert_eq!(zones(&app, &new), TYPED);
 }

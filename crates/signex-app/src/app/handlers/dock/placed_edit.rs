@@ -133,6 +133,15 @@ impl Signex {
         }
     }
 
+    /// A sheet was renamed or moved: its typed note and power port boxes in
+    /// every window's Properties follow it, so they are written there.
+    pub(crate) fn rekey_note_drafts(&mut self, old: &Path, new: &Path) {
+        let docs = &mut self.document_view;
+        std::iter::once(&mut docs.panel_ctx.placed)
+            .chain(docs.window_panel_ctx.values_mut().map(|c| &mut c.placed))
+            .for_each(|placed| placed.rekey_sheet(old, new));
+    }
+
     /// Drop the typed note and power port boxes of the sheets `matches`
     /// picks, unapplied: a discard throws them away with the sheet's other
     /// edits, along with a rail rename still waiting on its reads.

@@ -53,6 +53,33 @@ impl Signex {
             .collect()
     }
 
+    /// The Document Options of the main window's Properties and every
+    /// undocked window's.
+    fn zone_options_mut(&mut self) -> impl Iterator<Item = &mut DocumentOptionsUi> {
+        let docs = &mut self.document_view;
+        std::iter::once(&mut docs.panel_ctx.document_options).chain(
+            docs.window_panel_ctx
+                .values_mut()
+                .map(|c| &mut c.document_options),
+        )
+    }
+
+    /// Drop the zone counts typed on the sheets `matches` picks, unwritten:
+    /// a discard throws them away with the sheet's other edits (#3301).
+    pub(crate) fn drop_zone_drafts_where(&mut self, matches: &dyn Fn(&Path) -> bool) {
+        for options in self.zone_options_mut() {
+            options.drop_zone_draft(matches);
+        }
+    }
+
+    /// A sheet was renamed or moved: the counts typed on it follow, so its
+    /// save writes them (#3301).
+    pub(crate) fn rekey_zone_drafts(&mut self, old: &Path, new: &Path) {
+        for options in self.zone_options_mut() {
+            options.rekey_zone_sheet(old, new);
+        }
+    }
+
     /// Write the zone count typed in the Properties of `window`, whose
     /// context is going away (the window closed or was put back).
     pub(crate) fn commit_zone_draft_of_window(&mut self, window: iced::window::Id) {
