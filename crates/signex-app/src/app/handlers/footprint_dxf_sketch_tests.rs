@@ -404,6 +404,28 @@ fn the_card_follows_save_as() {
     assert_the_card_followed(&mut app, &to);
 }
 
+/// #3316 review: a STEP model read that answers while the card is open still
+/// attaches the model, which leaves the sketch alone; the card stays open.
+#[test]
+fn a_step_read_landing_under_the_open_card_attaches_the_model() {
+    use crate::library::editor::footprint::step_attach::{StepModelBytes, StepModelMsg};
+    let mut app = with_dialog();
+    let footprint = editor(&app).primitive().uuid;
+    let read = StepModelMsg::FileRead {
+        footprint,
+        file: std::env::temp_dir().join("lid-2818.step"),
+        read: Ok(StepModelBytes(Arc::from(&b"ISO-10303-21;"[..]))),
+    };
+    drop(send(&mut app, FootprintEditorMsg::StepModel(read)));
+    let attached = editor(&app).primitive().step_attachment.clone();
+    assert_eq!(
+        attached.expect("the model is attached").filename,
+        "lid-2818.step"
+    );
+    assert_eq!(dialog_step(&app), Some(SketchDxfStep::Mapping));
+    assert_eq!(entity_count(&app), 0, "the sketch is untouched");
+}
+
 /// A rename with the card open moves the card to the new name.
 #[test]
 fn the_card_follows_a_rename() {
