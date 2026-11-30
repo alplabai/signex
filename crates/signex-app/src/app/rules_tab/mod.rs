@@ -40,7 +40,7 @@ pub(crate) use analysis::RulesAnalysis;
 pub(crate) use commands::{rules_add, rules_enable, rules_remove, rules_set};
 pub(crate) use grid::RulesGrid;
 pub(crate) use matrix::rules_matrix_set;
-pub(crate) use presets::{rules_preset_apply, tier_in_force, tier_name};
+pub(crate) use presets::rules_preset_apply;
 pub(crate) use sets::{rules_set_apply, rules_set_create, rules_set_edit};
 pub(crate) use source::{RulesOrigin, TEXT_UNAPPLIED};
 

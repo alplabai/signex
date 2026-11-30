@@ -7,9 +7,11 @@
 use serde_json::{Value, json};
 use signex_drc::{DrcRuleSection, adopt_profile_drc, diff_drc_against_profile};
 use signex_drc_dsl::table::presets::{
-    RowChange, RowChangeKind, diff_rows, tier_from_id, tier_id, with_tier,
+    RowChange, RowChangeKind, diff_rows, tier_from_id, tier_id, tier_in_force, with_tier,
 };
-use signex_types::project::{DrcRuleSet, FabTemplate, ProjectRules, RuleProfile, SetupProfile};
+use signex_types::project::{
+    DrcRuleSet, FabTemplate, ProjectData, ProjectRules, RuleProfile, SetupProfile,
+};
 
 use super::PresetPreview;
 use super::commands::{Ran, answered, refused, text};
@@ -71,19 +73,6 @@ pub(crate) fn change_values(change: &RowChange) -> (Option<String>, Option<Strin
     (limits(&change.from), limits(&change.to))
 }
 
-/// The fab tier whose `fab_*` rules are all in force in `drc`: merging it
-/// again would change no rule. A Presets tier, a tier seeded for a new
-/// board and New Project's tier leave theirs in force; limits edited or
-/// replaced since name none.
-pub(crate) fn tier_in_force(drc: &DrcRuleSet) -> Option<FabTemplate> {
-    let current = drc.dsl.as_deref().unwrap_or_default();
-    FabTemplate::ALL.into_iter().find(|&tier| {
-        with_tier(drc, tier).is_ok_and(|merged| {
-            diff_rows(current, merged.dsl.as_deref().unwrap_or_default()).is_empty()
-        })
-    })
-}
-
 /// The name the New Project cards give `tier`.
 pub(crate) fn tier_name(i18n: &signex_i18n::I18n, tier: FabTemplate) -> String {
     let card = match tier {
@@ -95,6 +84,23 @@ pub(crate) fn tier_name(i18n: &signex_i18n::I18n, tier: FabTemplate) -> String {
 }
 
 impl Signex {
+    /// The fab profile whose limits the project `data` holds, the one rule
+    /// the board sketch and the Layer Stack name it by (#2909): a fab tier
+    /// whose rules are in force (`tier_in_force`), as a Presets tier leaves
+    /// them, whatever profile the project names; else `otherwise`, the
+    /// caller's own name for it.
+    pub(crate) fn fab_profile_in_force(
+        &self,
+        data: &ProjectData,
+        otherwise: impl FnOnce() -> Option<String>,
+    ) -> Option<String> {
+        let drc = data.rules.as_ref().map(|rules| &rules.drc);
+        match drc.and_then(tier_in_force) {
+            Some(tier) => Some(tier_name(&self.ui_state.i18n, tier)),
+            None => otherwise(),
+        }
+    }
+
     /// The rule profiles that hold DRC rules, as read last; `None` while
     /// the library was never read.
     pub(crate) fn preset_profiles(&self) -> Option<Vec<&RuleProfile>> {

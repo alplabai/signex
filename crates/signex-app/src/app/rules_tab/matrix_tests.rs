@@ -560,9 +560,11 @@ fn an_applied_tier_preset_is_the_tier_in_force() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, id) = app_with_board(&dir);
     open(&mut app);
+    // The shared helper the board sketch and the Layer Stack name it by,
+    // with no name of the project's own to fall back on.
     let in_force = |app: &Signex| {
-        let drc = app.rules_drc_of(id).expect("the project's rules");
-        super::presets::tier_in_force(&drc)
+        let project = app.document_state.project_by_id(id).expect("the project");
+        app.fab_profile_in_force(&project.data, || None)
     };
     assert_eq!(in_force(&app), None, "no fab rules yet");
     send(
@@ -573,11 +575,7 @@ fn an_applied_tier_preset_is_the_tier_in_force() {
         },
     );
     send(&mut app, RulesTabMsg::PresetApplied { project_id: id });
-    assert_eq!(in_force(&app), Some(FabTemplate::Hdi));
-    assert_eq!(
-        super::presets::tier_name(&app.ui_state.i18n, FabTemplate::Hdi),
-        "HDI"
-    );
+    assert_eq!(in_force(&app).as_deref(), Some("HDI"));
     command(&mut app, "undo");
     assert_eq!(in_force(&app), None);
 }

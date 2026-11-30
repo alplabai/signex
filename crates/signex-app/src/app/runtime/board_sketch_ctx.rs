@@ -78,12 +78,10 @@ impl crate::app::Signex {
         let project = ds
             .document_project(path)
             .or_else(|| ds.project_for_path(path))?;
-        let rules = project.data.rules.as_ref()?;
-        if let Some(tier) = crate::app::rules_tab::tier_in_force(&rules.drc) {
-            return Some(crate::app::rules_tab::tier_name(&self.ui_state.i18n, tier));
-        }
-        let name = &rules.profile.as_ref()?.name;
-        (!name.is_empty()).then(|| name.clone())
+        self.fab_profile_in_force(&project.data, || {
+            let name = &project.data.rules.as_ref()?.profile.as_ref()?.name;
+            (!name.is_empty()).then(|| name.clone())
+        })
     }
 }
 
