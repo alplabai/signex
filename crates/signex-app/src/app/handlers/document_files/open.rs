@@ -67,8 +67,7 @@ impl Signex {
         let task = self
             .open_document_path(path.clone())
             .map_err(|error| self.report_refused_open(&error))?;
-        if active_project.is_some() && self.document_state.active_project != active_project {
-            self.document_state.active_project = active_project;
+        if self.document_state.restore_active_project(active_project) {
             self.refresh_panel_ctx();
         }
         if behind {
@@ -585,7 +584,7 @@ impl Signex {
         }
         // This open meets one started behind the person's tab: they asked
         // for the board, so it comes to the front when the read lands (#3044).
-        self.document_state.pending_opens.clear_behind(path);
+        self.document_state.bring_pending_open_forward(path);
         true
     }
 

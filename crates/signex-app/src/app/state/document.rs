@@ -201,6 +201,40 @@ impl DocumentState {
         self.note_sheet_edit();
     }
 
+    /// The block diagram at `path` is held now: it gets its first-seen
+    /// order, so a copy opened later yields the id to it (#3053).
+    pub(crate) fn note_block_diagram_seen(&mut self, path: &std::path::Path) {
+        self.document_ids.diagram_seen_order(path);
+    }
+
+    /// Give the held block diagram at `path` the new id `id` (the id
+    /// repair, #3053).
+    pub(crate) fn reassign_block_diagram_id(
+        &mut self,
+        path: &std::path::Path,
+        id: signex_types::document_id::DocumentId,
+    ) {
+        if let Some(editor) = self.block_diagrams.editors.get_mut(path) {
+            editor.reassign_id(id);
+        }
+    }
+
+    /// The open in flight at `path`, started behind the person's tab, is
+    /// theirs now: it comes to the front when its read lands (#3044).
+    pub(crate) fn bring_pending_open_forward(&mut self, path: &std::path::Path) {
+        self.pending_opens.clear_behind(path);
+    }
+
+    /// Make `project` the active project again after an open behind the
+    /// person's tab took it (#3044). Whether it changed.
+    pub(crate) fn restore_active_project(&mut self, project: Option<ProjectId>) -> bool {
+        if project.is_none() || self.active_project == project {
+            return false;
+        }
+        self.active_project = project;
+        true
+    }
+
     pub fn active_engine(&self) -> Option<&signex_engine::Engine> {
         self.engines.get(self.active_path.as_ref()?)
     }

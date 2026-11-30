@@ -161,11 +161,7 @@ impl Signex {
                 self.give_new_id(&key, id);
                 repaired.push(key);
             }
-            Held::BlockDiagram(path) => {
-                if let Some(editor) = self.document_state.block_diagrams.editors.get_mut(&path) {
-                    editor.reassign_id(id);
-                }
-            }
+            Held::BlockDiagram(path) => self.document_state.reassign_block_diagram_id(&path, id),
         }
     }
 

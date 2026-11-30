@@ -102,7 +102,7 @@ impl Signex {
         }
         editors.insert(path.to_path_buf(), BlockDiagramEditor::opened(file.read));
         // Seen now, tab or not: a copy opened later yields to it.
-        self.document_state.document_ids.diagram_seen_order(path);
+        self.document_state.note_block_diagram_seen(path);
         super::view_of(&mut self.document_view.block_diagrams, path);
         self.document_state
             .document_saves
