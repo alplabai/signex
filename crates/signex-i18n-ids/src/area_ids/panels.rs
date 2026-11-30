@@ -222,6 +222,7 @@ define_ids! {
     START_THUMBNAIL_MISSING_HINT = "start-thumbnail-missing-hint";
     START_THUMBNAIL_WRITE_FAILED = "start-thumbnail-write-failed";
     START_THUMBNAIL_READ_FAILED = "start-thumbnail-read-failed";
+    START_THUMBNAIL_REFRESH_FAILED = "start-thumbnail-refresh-failed";
     START_SHOW_ALL = "start-show-all";
     START_SOON = "start-soon";
     START_ROW_KEY = "start-row-key";

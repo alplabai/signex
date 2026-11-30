@@ -476,6 +476,11 @@ pub(super) enum RowMark {
 /// Alpha of the selection fill on a highlighted, not active, row.
 const HIGHLIGHT_ALPHA: f32 = 0.4;
 
+/// Widest a compact row's name grows before it is cut: about twenty mono
+/// characters, so an unusually long part number still leaves the caption
+/// room in a narrow panel.
+pub(super) const NAME_MAX_W: f32 = 12.0 * TS.body;
+
 /// A list row's text: its mono name and the caption at its right end, and
 /// what its thumbnail tile draws.
 pub(super) struct RowText<'a> {
@@ -509,15 +514,13 @@ pub(super) fn list_row<'a>(
     };
     let selection = r.selected;
     let hover = overlay(tokens, Overlay::Hover);
-    let name: Element<'a, DockMessage> = text(UserText::new(name))
+    let name: iced::widget::Text<'a, Theme> = text(UserText::new(name))
         .size(TS.body)
         .font(mono())
         .color(ink)
         .wrapping(Wrapping::None)
-        .ellipsis(Ellipsis::End)
-        .width(Length::Fill)
-        .boxed();
-    let caption: Option<Element<'a, DockMessage>> = caption
+        .ellipsis(Ellipsis::End);
+    let caption: Option<iced::widget::Text<'a, Theme>> = caption
         .filter(|c| !c.as_str().trim().is_empty())
         .map(|label| {
             text(label)
@@ -525,24 +528,33 @@ pub(super) fn list_row<'a>(
                 .color(faint)
                 .wrapping(Wrapping::None)
                 .ellipsis(Ellipsis::End)
-                .boxed()
         });
     let (line, height): (Row<Element<'a, DockMessage>>, f32) = match look {
+        // The name keeps its own width, up to NAME_MAX_W, and the caption
+        // takes the rest at the right end, so a narrow panel cuts the
+        // caption rather than the part number (#2850).
         RowLook::Compact => {
             let mut line = Row::new()
                 .spacing(SP.m)
                 .align_y(Alignment::Center)
-                .push(name);
+                .push(name.width(Length::Fit.max(NAME_MAX_W)).boxed());
             if let Some(caption) = caption {
-                line = line.push(caption);
+                line = line.push(
+                    container(caption)
+                        .width(Length::Fill)
+                        .align_x(iced::alignment::Horizontal::Right)
+                        .boxed(),
+                );
             }
             (line, ROW_H)
         }
         RowLook::Thumbnail(tile_look) => {
             let mut lines: iced::widget::Column<Element<'a, DockMessage>> =
-                iced::widget::Column::new().width(Length::Fill).push(name);
+                iced::widget::Column::new()
+                    .width(Length::Fill)
+                    .push(name.width(Length::Fill).boxed());
             if let Some(caption) = caption {
-                lines = lines.push(caption);
+                lines = lines.push(caption.boxed());
             }
             let line = Row::new()
                 .spacing(SP.m)

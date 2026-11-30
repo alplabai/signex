@@ -19,7 +19,7 @@
 # ast-grep rules cover the rest (no-raw-literal-widget, no-raw-alias).
 #
 # Known limits: the count is per call site, so a helper that wraps `raw` once
-# and is called many times counts once (crates/chrome-catalog/src/bom_modal.rs
+# and is called many times counts once (crates/chrome-catalog/src/chips.rs
 # does this); an alias or `raw` passed as a value is refused by the ast-grep
 # rule no-raw-alias, except `f(raw)` on a plain function. The macro check sees
 # literals only: a `const LABEL: &str` or a `let` bound to a literal and then

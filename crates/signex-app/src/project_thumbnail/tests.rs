@@ -28,7 +28,7 @@ fn luminance(c: Color) -> f32 {
 /// A 40 x 30 mm board: its outline, a top and a bottom track, a via, a top
 /// part (one surface pad, one silkscreen line), a bottom part (one surface
 /// pad, one bottom silkscreen line) and a through-hole part.
-fn small_board() -> PcbBoard {
+pub(crate) fn small_board() -> PcbBoard {
     serde_json::from_str(
         r#"{
           "uuid": "0b7d6f52-7f5e-4d4f-9a7e-1a2b3c4d5e01",

@@ -112,6 +112,10 @@ anyhow = "1"
 # File dialogs
 rfd = "0.17.2"
 
+# The OS Recycle Bin / Trash: every Delete moves files there, never removes
+# them permanently (#2652). MIT. Named only in signex-app's io_ports/native.rs.
+trash = "5"
+
 # DSL parser
 chumsky = "0.12"
 regex = "1"

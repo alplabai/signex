@@ -14,6 +14,8 @@ define_ids! {
     DIALOG_REMOVE_DELETE_PACKAGE = "dialog-remove-delete-package";
     DIALOG_REMOVE_DELETE_LIBRARY = "dialog-remove-delete-library";
     DIALOG_REMOVE_DELETE_FILE = "dialog-remove-delete-file";
+    DIALOG_RECYCLE_BIN_WINDOWS = "dialog-recycle-bin-windows";
+    DIALOG_RECYCLE_BIN_OTHER = "dialog-recycle-bin-other";
     DIALOG_REMOVE_QUESTION = "dialog-remove-question";
     DIALOG_REMOVE_QUESTION_DETAIL = "dialog-remove-question-detail";
     DIALOG_REMOVE_PLACED_BY = "dialog-remove-placed-by";
