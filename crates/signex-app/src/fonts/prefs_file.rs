@@ -268,7 +268,7 @@ pub fn prefs_file_path() -> PathBuf {
 /// atomic rename. A test that seeds or restores the whole file with a plain
 /// write could land inside another test's background write (which then
 /// writes the old content back over the seed) or be read half-written.
-#[cfg(feature = "test-prefs-redirect")]
+#[cfg(feature = "__internal_tests")]
 pub fn replace_prefs_file_for_test(bytes: Option<&[u8]>) -> std::io::Result<()> {
     let path = prefs_file_path();
     let _io = prefs_io_lock();

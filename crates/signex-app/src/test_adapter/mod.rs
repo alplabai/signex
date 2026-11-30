@@ -7,8 +7,9 @@
 //! [`TestAdapter::query`], [`TestAdapter::deliver`] and the three gestures
 //! (`open_from_tree`, `restore`, `drag`, in paths and mm). Later slices swap
 //! the inside, never the API. Raw `Message`s stay outside it. It lives behind
-//! the crate's self-dev-dependency feature (Cargo.toml `test-prefs-redirect`)
-//! so the tests under `tests/` reach it; the slice that lands `AppCore`
+//! the crate's self-dev-dependency feature (Cargo.toml `__internal_tests`,
+//! test-only: not a public feature, #2956) so the tests under `tests/` reach
+//! it; the slice that lands `AppCore`
 //! removes it (ADR-0006, "Consequences").
 
 mod board;
