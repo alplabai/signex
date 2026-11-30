@@ -319,12 +319,9 @@ fn the_last_opened_time_reads_today_yesterday_a_date_or_a_dash() {
         .iter()
         .find(|t| plain(&t.text).starts_with("today "))
         .expect("the time column");
-    let path = texts
-        .iter()
-        .filter(|t| t.text == "proj0.snxprj")
-        .nth(1)
-        .expect("the path line")
-        .bounds;
+    // #3308: the name line is "proj0"; the path line is the one text that
+    // keeps `.snxprj`.
+    let path = find(&texts, "proj0.snxprj").bounds;
     assert!(when.bounds.x >= path.x + path.width - 0.5);
 }
 
@@ -586,7 +583,7 @@ fn a_pinned_row_shows_the_pin_mark_after_its_name() {
     let recent = paths(1);
     let after_name = |fx: &Fixture| {
         let texts = fx.texts(MOCK_WINDOW);
-        let name = find(&texts, &recent_label(&recent[0])).bounds;
+        let name = find(&texts, &project_name(&recent[0])).bounds;
         iced::Rectangle {
             x: name.x + name.width + 1.0,
             width: 2.0 * BASE,
