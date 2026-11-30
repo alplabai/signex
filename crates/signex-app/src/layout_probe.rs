@@ -54,6 +54,50 @@ pub(crate) fn lay_out_inputs<M>(
     collect.0
 }
 
+/// Every container of `element` that carries an id, laid out in a window of
+/// `window`, in tree order: its id and its bounds in window coordinates
+/// (outside any scrolled content).
+pub(crate) fn lay_out_containers<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+) -> Vec<(Id, Rectangle)> {
+    let mut collect = CollectContainers(Vec::new());
+    operate_laid_out(element, window, &mut collect);
+    collect.0
+}
+
+/// The texts of the overlays `element` shows laid out in a window of
+/// `window` with no cursor over it: an open drop-down's list, not a
+/// tooltip, which opens only on hover.
+pub(crate) fn lay_out_overlay_texts<M>(
+    mut element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+) -> Vec<LaidOutText> {
+    let renderer = headless_renderer();
+    let mut tree = Tree::new(&element);
+    tree.diff(&mut element);
+    element.layout(
+        &mut tree,
+        &renderer,
+        &layout::Limits::new(Size::ZERO, window),
+    );
+    let viewport = Rectangle::with_size(window);
+    let mut texts = CollectTexts(Vec::new());
+    let layout = Layout::new(tree.size);
+    let overlays = element.overlay(
+        &mut tree,
+        layout,
+        &renderer,
+        &viewport,
+        iced::Vector::ZERO,
+        window,
+    );
+    for mut overlay in overlays {
+        overlay.as_overlay_mut().operate(&renderer, &mut texts);
+    }
+    texts.0
+}
+
 /// Lay `element` out in a window of `window` and run `operation` over it.
 fn operate_laid_out<M>(
     mut element: Element<'_, M, Theme, iced::Renderer>,
@@ -463,6 +507,20 @@ impl<T> Operation<T> for CollectTexts {
             text: text.text().into_owned(),
             bounds,
         });
+    }
+}
+
+struct CollectContainers(Vec<(Id, Rectangle)>);
+
+impl<T> Operation<T> for CollectContainers {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle, _viewport: &Rectangle) {
+        if let Some(id) = id {
+            self.0.push((id.clone(), bounds));
+        }
     }
 }
 

@@ -1273,3 +1273,6 @@ library-step-footprint-gone = { $file } was not attached: its footprint is no lo
 # preview pane into (#2701).
 library-browser-preview-show = Show preview
 library-browser-preview-hide = Hide preview
+# Tooltip of a read-only library's icon on the rail a narrow Library Browser
+# folds its sidebar into (#2701). $name is the library's name.
+library-browser-rail-read-only = { $name } · read-only

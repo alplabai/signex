@@ -41,6 +41,8 @@ mod narrow_tests;
 mod preview;
 mod price;
 mod rails;
+#[cfg(test)]
+mod rails_tests;
 mod sidebar;
 mod size_sensor;
 mod sort;
@@ -199,7 +201,7 @@ pub(crate) fn view_at<'a>(
         search_w,
     );
     let sidebar = if fit.sidebar_folded() {
-        rails::sidebar_rail(library_path, library_state, lib, browser, tokens)
+        rails::sidebar_rail(library_path, library_state, lib, browser, tokens, i18n)
     } else {
         sidebar::view_sidebar(
             library_path,
