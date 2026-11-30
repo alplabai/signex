@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use signex_i18n::I18n;
+use signex_i18n::{I18n, menu_ids};
 use signex_types::pcb::SymbolLink;
 use signex_types::project::PartRef;
 use signex_types::schematic::{
@@ -279,10 +279,12 @@ fn a_plain_sheet_has_no_channel_rows() {
     assert_eq!(app.canvas_menu_channel_copies(window), None);
 }
 
-/// A project whose top sheet repeats `a.snxsch` as CH1 to CH3, Lite active;
-/// `a.snxsch` (R5 selected) shows in an undocked window while the main
-/// window shows the top sheet, so no channel strip describes it.
-fn undocked_repeated_app() -> (Signex, iced::window::Id, tempfile::TempDir) {
+/// A project with Lite active whose `a.snxsch` (R5 selected) shows in an
+/// undocked window with its own canvas, while the main window shows the top
+/// sheet, so no channel strip describes `a.snxsch`. With `repeated` the top
+/// sheet repeats `a.snxsch` as CH1 to CH3; without it nothing places it
+/// more than once.
+fn undocked_app(repeated: bool) -> (Signex, iced::window::Id, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch", "a.snxsch"]);
     let repeat = ChildSheet {
@@ -301,7 +303,7 @@ fn undocked_repeated_app() -> (Signex, iced::window::Id, tempfile::TempDir) {
     };
     let top = dir.path().join("top.snxsch");
     let top_sheet = SchematicSheet {
-        child_sheets: vec![repeat],
+        child_sheets: if repeated { vec![repeat] } else { Vec::new() },
         ..Default::default()
     };
     open_with(&mut app.document_state, &top, top_sheet);
@@ -327,19 +329,24 @@ fn undocked_repeated_app() -> (Signex, iced::window::Id, tempfile::TempDir) {
         title: "a".to_string(),
     };
     app.ui_state.windows.insert(window, undocked);
-    app.interaction_state.canvas_for_window_mut(window).selected =
-        vec![SelectedItem::new(R5, SelectedKind::Symbol)];
+    // The window's own canvas: no fallback to the main window's.
+    let mut slot = crate::canvas::CanvasSlot::new();
+    slot.selected = vec![SelectedItem::new(R5, SelectedKind::Symbol)];
+    app.interaction_state.canvases.insert(window, slot);
     app.document_view.panel_ctx.compiled_design.strip = None;
     (app, window, dir)
 }
 
 /// Review of #3137: a repeated sheet in an undocked window is still a
 /// repeated sheet. The strip describes only the main window's sheet, so its
-/// fit rows are greyed and the key changes nothing, rather than setting one
-/// placement as on a plain sheet.
+/// fit rows are greyed saying to open it there, and the key changes nothing
+/// and says the same in Messages, rather than setting one placement as on a
+/// plain sheet.
 #[test]
 fn an_undocked_repeated_sheet_greys_the_rows_and_the_key_changes_nothing() {
-    let (mut app, window, _dir) = undocked_repeated_app();
+    let (mut app, window, _dir) = undocked_app(true);
+    let i18n = I18n::en_us_ref();
+    let reason = i18n.message_plain(menu_ids::CTX_IN_VARIANT_MAIN_WINDOW, &[]);
     let copies = app
         .canvas_menu_channel_copies(window)
         .expect("the sheet is repeated");
@@ -348,12 +355,14 @@ fn an_undocked_repeated_sheet_greys_the_rows_and_the_key_changes_nothing() {
         project_id: app.document_state.projects[0].id,
         name: "Lite".to_string(),
     };
-    let i18n = I18n::en_us_ref();
     let rows = in_variant_entries(i18n, &variant, Some("R5"), Some(&copies), "Shift+N");
     for label in ["Fitted · All channels", "Not fitted · All channels"] {
         let greyed = row(&rows, label);
         assert!(greyed.disabled && greyed.on_press.is_none(), "{label}");
+        assert_eq!(greyed.tooltip.as_deref(), Some(reason.as_str()), "{label}");
     }
+    let _ = crate::diagnostics::init_logging();
+    let mark = crate::diagnostics::newest_entry_id();
     let _ = app.toggle_selected_parts_fit(Some(window));
     let _ = app.fit_selected_part(false, Some(window));
     assert!(
@@ -363,4 +372,23 @@ fn an_undocked_repeated_sheet_greys_the_rows_and_the_key_changes_nothing() {
             .is_empty(),
         "neither the key nor a plain row sets the part"
     );
+    let said = crate::diagnostics::entries_since(mark)
+        .entries
+        .into_iter()
+        .filter(|entry| entry.message.contains(reason.as_str()))
+        .count();
+    assert_eq!(said, 2, "the key and the row each say why in Messages");
+}
+
+/// The control: the same undocked window on a sheet nothing repeats is a
+/// plain sheet, and the key sets its part.
+#[test]
+fn an_undocked_plain_sheet_lets_the_key_set_its_part() {
+    let (mut app, window, _dir) = undocked_app(false);
+    assert_eq!(app.canvas_menu_channel_copies(window), None, "a plain sheet");
+    let _ = app.toggle_selected_parts_fit(Some(window));
+    let settings = &app.document_state.projects[0].data.variant_settings;
+    assert_eq!(settings.parts.len(), 1, "{settings:?}");
+    assert_eq!(settings.parts[0].designator, "R5");
+    assert_eq!(settings.parts[0].fitted, Some(false), "R5 leaves Lite");
 }
