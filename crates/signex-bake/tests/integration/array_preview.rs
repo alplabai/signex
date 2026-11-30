@@ -179,3 +179,50 @@ fn a_depopulated_linear_pattern_previews_the_baked_pads() {
     let numbers: Vec<&str> = kept.iter().map(|(n, ..)| n.as_str()).collect();
     assert_eq!(numbers, vec!["1", "3", "4"]);
 }
+
+/// Review of #3316: Linear 12 under Close up, instance 3 on the suppressed
+/// list and dropped by the mask too. The preview says the mask drops it, so
+/// the Numbering Mask "8" names the pad the bake draws as 8 (the ninth
+/// instance), not the eighth.
+#[test]
+fn a_listed_instance_the_mask_drops_too_is_previewed_as_masked() {
+    use signex_bake::array::{MaskPlaces, NumberMask, SuppressedPads};
+    use signex_sketch::array::GridSweep;
+    let at = (0.0, 0.0);
+    let mut data = sketch_with(at, NumberingScheme::default(), |source| ArrayKind::Linear {
+        source,
+        count_expr: "12".into(),
+        dx_expr: "1mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: Some(GridDepopulation {
+            mask_expr: "i != 2".into(),
+            suppressed_instances: vec![(2, 0)],
+        }),
+    });
+    data.arrays[0].suppressed_pads = SuppressedPads::CloseUp;
+    let preview = preview_array(&data.arrays[0], &data, Some([at.0, at.1]), None, 256);
+    let ArrayPreview::Instances(all) = &preview else {
+        panic!("the array resolves");
+    };
+    let third = all.iter().find(|c| (c.i, c.j) == (2, 0)).expect("previewed");
+    assert!(third.is_skipped && third.is_masked);
+    assert!(all.iter().filter(|c| c.i != 2).all(|c| !c.is_masked));
+    let listed = [(2, 0)];
+    let mask = NumberMask {
+        preview: &preview,
+        suppressed: &listed,
+        mode: SuppressedPads::CloseUp,
+        sweep: GridSweep::default(),
+        places: MaskPlaces::Column,
+    };
+    assert_eq!(mask.shown(), ["c3"]);
+    assert_eq!(mask.instances("8"), Ok(vec![(8, 0)]));
+    let solve = Solver::default()
+        .solve(&data, &ResolvedParams::new())
+        .expect("the fixture solves");
+    let mut baked = Vec::new();
+    let mut warnings = Vec::new();
+    bake_arrays(&data, &solve, &HashMap::new(), &mut baked, &mut warnings).expect("bake ok");
+    let eight = baked.iter().find(|p| p.number == "8").expect("a pad 8");
+    assert!((eight.position[0] - 8.0).abs() < 1e-9, "{:?}", eight.position);
+}

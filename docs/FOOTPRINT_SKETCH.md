@@ -1020,7 +1020,8 @@ grid or a pattern of a pattern (1-based row and column); the field shows the
 suppressed instances that way and takes the places typed back, in either
 case and mixed with numbers. The numbers of a text are read in the numbering
 its own places leave (exactly those instances suppressed, the depopulation
-mask's dropped ones kept dropped), so the text means the same after it is
+mask's dropped ones kept dropped, a listed one too: the preview carries the
+mask's drop apart from the list's, `InstancePreview::is_masked`), so the text means the same after it is
 applied and typing a number of more than one digit is not cut short. An
 entry that is a pad number of the pattern is read as a number first. A place
 outside the pattern or at the source is refused like an unknown number. A

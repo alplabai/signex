@@ -104,6 +104,7 @@ mod tests {
                     offset_mm: [i as f64, j as f64],
                     number: (j * 4 + i + 1).to_string(),
                     is_skipped: j == 1 && (i == 1 || i == 2),
+                    is_masked: false,
                 });
             }
         }

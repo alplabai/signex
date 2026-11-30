@@ -16,7 +16,23 @@ fn instance(i: usize, j: usize, number: &str, is_skipped: bool) -> InstancePrevi
         offset_mm: [i as f64, j as f64],
         number: number.into(),
         is_skipped,
+        is_masked: false,
     }
+}
+
+/// `preview` with the instances at `cells` (0-based `(i, j)`) dropped by the
+/// depopulation mask as well.
+fn masked(preview: ArrayPreview, cells: &[(usize, usize)]) -> ArrayPreview {
+    let ArrayPreview::Instances(mut all) = preview else {
+        return preview;
+    };
+    for c in &mut all {
+        if cells.contains(&(c.i, c.j)) {
+            c.is_skipped = true;
+            c.is_masked = true;
+        }
+    }
+    ArrayPreview::Instances(all)
 }
 
 /// A line of `n` instances numbered 1 to `n`; the instances at `skipped`
@@ -249,12 +265,26 @@ fn a_place_outside_the_pattern_or_at_the_source_is_refused() {
 /// close up, whatever the text lists.
 #[test]
 fn under_close_up_a_masked_instance_draws_no_number() {
-    let preview = line(6, &[2]);
+    let preview = masked(line(6, &[]), &[(2, 0)]);
     // Drawn 1, 2, (masked), 3, 4, 5: "4" is the fifth instance.
     assert_eq!(
         close_up(&preview, &[], Column).instances("4"),
         Ok(vec![(4, 0)])
     );
+}
+
+/// Review of #3316: instance 3 is on the suppressed list and the
+/// depopulation mask drops it too. The field shows it as `c3`; replacing
+/// that with "8" means the pad drawn as 8, the ninth instance, as the
+/// masked third stays dropped whatever the text lists.
+#[test]
+fn under_close_up_a_listed_and_masked_instance_stays_dropped() {
+    let preview = masked(line(12, &[]), &[(2, 0)]);
+    let listed = [(2, 0)];
+    let closed = close_up(&preview, &listed, Column);
+    assert_eq!(closed.shown(), ["c3"]);
+    assert_eq!(closed.instances("8"), Ok(vec![(8, 0)]));
+    assert_eq!(closed.instances("c3, 8"), Ok(vec![(2, 0), (8, 0)]));
 }
 
 /// A place that is also a pad number of the pattern would read back as the

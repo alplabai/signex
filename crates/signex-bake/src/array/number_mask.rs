@@ -64,7 +64,8 @@ pub fn number_mask_entries(text: &str) -> Vec<&str> {
 #[derive(Debug, Clone, Copy)]
 pub struct NumberMask<'a> {
     /// The pattern's instances from [`super::preview_array`]: the scheme's
-    /// number of every slot, suppressed and masked ones flagged.
+    /// number of every slot, suppressed and masked ones flagged (a masked
+    /// one by `is_masked` even when the list holds it too).
     pub preview: &'a ArrayPreview,
     /// The instances on the pattern's suppressed list, `(i, j)`.
     pub suppressed: &'a [(u32, u32)],
@@ -182,20 +183,18 @@ impl NumberMask<'_> {
     }
 
     /// The instances numbered as they are drawn when exactly `placed` are
-    /// suppressed (the instances the depopulation mask drops stay dropped).
+    /// suppressed. Every instance the depopulation mask drops stays dropped,
+    /// a listed one too: the text leaving out its place does not bring it
+    /// back.
     fn drawn_with(&self, all: &[InstancePreview], placed: &[(u32, u32)]) -> Vec<InstancePreview> {
         if self.mode == SuppressedPads::Skip {
             return all.to_vec();
         }
         let dropped = all
             .iter()
-            .map(|c| {
-                let cell = cell_of(c);
-                let is_masked = c.is_skipped && !self.suppressed.contains(&cell);
-                InstancePreview {
-                    is_skipped: is_masked || placed.contains(&cell),
-                    ..c.clone()
-                }
+            .map(|c| InstancePreview {
+                is_skipped: c.is_masked || placed.contains(&cell_of(c)),
+                ..c.clone()
             })
             .collect();
         match numbered_by(self.mode, &ArrayPreview::Instances(dropped), self.sweep) {

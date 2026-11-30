@@ -24,6 +24,9 @@ pub struct InstancePreview {
     pub number: String,
     /// Dropped by the depopulation mask or the suppressed list.
     pub is_skipped: bool,
+    /// Dropped by the depopulation mask, whether or not the suppressed list
+    /// holds it too: it stays dropped whatever the list says (#3280).
+    pub is_masked: bool,
 }
 
 /// What a preview can show of an array.
@@ -76,6 +79,7 @@ pub fn preview_array(
                     offset_mm,
                     number: instance.number,
                     is_skipped: instance.is_skipped,
+                    is_masked: instance.is_masked,
                 }),
                 None => is_complete = false,
             }
