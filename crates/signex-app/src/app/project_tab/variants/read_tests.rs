@@ -8,7 +8,7 @@
 use signex_types::project::VALUE_PARAMETER;
 
 use super::manager::VariantManagerMsg;
-use super::manager_tests::{app, cell, data, manage, open_manager};
+use super::manager_tests::{app, cell, data, manage, open_manager, settle};
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 
@@ -103,23 +103,44 @@ fn a_new_root_sheet_makes_the_read_stale() {
     assert!(is_stale(&app, id));
 }
 
+/// Switch the active variant to Lite, as the Variant Manager's select does.
+fn pick_lite(app: &mut Signex, id: ProjectId) -> iced::Task<Message> {
+    app.update(Message::Project(ProjectMsg::Tab(
+        ProjectTabMsg::ActiveVariantPicked {
+            project_id: id,
+            name: Some("Lite".into()),
+        },
+    )))
+}
+
 /// Review of #3135: a value may evaluate the `active_variant` variable, so
-/// switching the active variant always makes the read not current and a
-/// new read starts (whether or not a value uses the variable).
+/// switching the active variant always makes the read not current, and the
+/// switch itself starts the new read (whether or not a value uses the
+/// variable).
 #[test]
 fn switching_the_active_variant_reads_the_parts_again() {
     let (mut app, id, _dir) = app();
     open_manager(&mut app, id);
     let before = generation(&app, id);
-    let _ = app.update(Message::Project(ProjectMsg::Tab(
-        ProjectTabMsg::ActiveVariantPicked {
-            project_id: id,
-            name: Some("Lite".into()),
-        },
-    )));
+    let _ = pick_lite(&mut app, id);
     assert_eq!(data(&app).active_variant.as_deref(), Some("Lite"));
-    let _ = app.read_variant_parts(id, false);
-    assert!(generation(&app, id) > before, "a new read started");
+    let tab = &app.document_view.project_tabs[&id];
+    assert!(
+        tab.variant_parts_generation > before || tab.variant_parts_reading,
+        "the switch started a read"
+    );
+}
+
+/// Once the read the switch started lands, the Variant Manager offers no
+/// Read again: no sheet changed.
+#[test]
+fn after_switching_the_active_variant_the_landed_read_is_current() {
+    let (mut app, id, _dir) = app();
+    open_manager(&mut app, id);
+    let task = pick_lite(&mut app, id);
+    settle(&mut app, task);
+    assert!(!app.document_view.project_tabs[&id].variant_parts_reading);
+    assert!(!is_stale(&app, id), "no Read again after the switch");
 }
 
 #[test]
