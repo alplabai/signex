@@ -37,7 +37,7 @@ fn scan_against(
     inputs: &ScanInputs,
     set: Option<&ProjectSheetSet>,
 ) -> Result<NotebookScan, String> {
-    let (scan, texts) = read_notebook_texts(&inputs.project_dir)?;
+    let (scan, texts) = read_notebook_texts(&inputs.project_dir, inputs.confine.as_deref())?;
     let parts = inputs
         .design
         .as_ref()
@@ -45,10 +45,15 @@ fn scan_against(
         .and_then(|(design, set)| part_index(design, set));
     // Only a design read whole resolves references: a part on a sheet that
     // could not be read would wrongly read as deleted.
+    let channel_format = (inputs.design.as_ref()).and_then(|design| design.channel_format.clone());
     let design = parts
         .as_ref()
         .and(set)
         .and_then(|set| notebook_references::read_design(set, &inputs.project_dir))
+        .map(|design| match channel_format {
+            Some(format) => design.with_channel_format(format),
+            None => design,
+        })
         .map(Arc::new);
     let references = design
         .as_deref()
@@ -65,14 +70,23 @@ fn scan_against(
 /// Read every `.snxnbk` file under the project's `notebook/` folder, its
 /// chapter subfolders included (mockup row 195: one notebook that includes
 /// chapter files), sorted by path. No parts are looked up. Blocking: runs
-/// on a worker, for the panel and for `list_annotations`.
-pub(crate) fn read_notebook_files(project_dir: &Path) -> Result<NotebookScan, String> {
-    read_notebook_texts(project_dir).map(|(scan, _texts)| scan)
+/// on a worker, for the panel and for `list_annotations`. With `confine`
+/// (the project folder, for a headless or agent run) a file is read only
+/// when it is a regular file inside it, reached through no link out of it,
+/// and no larger than the headless cap (#3080).
+pub(crate) fn read_notebook_files(
+    project_dir: &Path,
+    confine: Option<&Path>,
+) -> Result<NotebookScan, String> {
+    read_notebook_texts(project_dir, confine).map(|(scan, _texts)| scan)
 }
 
 /// [`read_notebook_files`] and the text of each file, `None` where it
 /// could not be read.
-fn read_notebook_texts(project_dir: &Path) -> Result<(NotebookScan, Vec<Option<String>>), String> {
+fn read_notebook_texts(
+    project_dir: &Path,
+    confine: Option<&Path>,
+) -> Result<(NotebookScan, Vec<Option<String>>), String> {
     let folder = project_dir.join(NOTEBOOK_DIR);
     let entries = match std::fs::read_dir(&folder) {
         Ok(entries) => entries,
@@ -119,7 +133,7 @@ fn read_notebook_texts(project_dir: &Path) -> Result<(NotebookScan, Vec<Option<S
     paths.sort();
     let (files, texts): (Vec<NotebookFile>, Vec<Option<String>>) = paths
         .into_iter()
-        .map(|path| read_notebook(&folder, path))
+        .map(|path| read_notebook(&folder, path, confine))
         .unzip();
     let scan = NotebookScan {
         folder_found: true,
@@ -130,7 +144,11 @@ fn read_notebook_texts(project_dir: &Path) -> Result<(NotebookScan, Vec<Option<S
     Ok((scan, texts))
 }
 
-fn read_notebook(folder: &Path, path: PathBuf) -> (NotebookFile, Option<String>) {
+fn read_notebook(
+    folder: &Path,
+    path: PathBuf,
+    confine: Option<&Path>,
+) -> (NotebookFile, Option<String>) {
     let inside: Vec<String> = path
         .strip_prefix(folder)
         .unwrap_or(&path)
@@ -138,7 +156,7 @@ fn read_notebook(folder: &Path, path: PathBuf) -> (NotebookFile, Option<String>)
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
         .collect();
     let label = format!("{NOTEBOOK_DIR}/{}", inside.join("/"));
-    let text = std::fs::read(&path)
+    let text = crate::app::notebook_project::read_notebook_file(confine, &path)
         .map_err(|e| FileReadError::Io(e.to_string()))
         .and_then(|bytes| String::from_utf8(bytes).map_err(|_| FileReadError::NotUtf8));
     let (annotations, problems, read_error, text) = match text {

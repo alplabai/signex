@@ -322,7 +322,7 @@ fn the_chapters_in_subfolders_of_the_notebook_are_read() {
     std::fs::write(folder.join("chapters/power.snxnbk"), chapter).unwrap();
     std::fs::write(folder.join("chapters/deep/x.snxnbk"), "Plain.\n").unwrap();
     std::fs::write(folder.join("chapters/scope.csv"), "t,v\n").unwrap();
-    let scan = read_notebook_files(dir.path()).expect("read");
+    let scan = read_notebook_files(dir.path(), None).expect("read");
     assert!(scan.folder_found);
     let labels: Vec<&str> = scan.files.iter().map(|f| f.label.as_str()).collect();
     assert_eq!(
@@ -349,7 +349,7 @@ fn the_generated_reports_copies_are_not_read_again() {
     let decision = "#decision(id: \"DEC-001\", target: component(\"R7\"))[A]\n";
     std::fs::write(folder.join("design.snxnbk"), decision).unwrap();
     std::fs::write(folder.join("generated/design-report.snxnbk"), decision).unwrap();
-    let scan = read_notebook_files(dir.path()).expect("read");
+    let scan = read_notebook_files(dir.path(), None).expect("read");
     let labels: Vec<&str> = scan.files.iter().map(|f| f.label.as_str()).collect();
     assert_eq!(labels, ["notebook/design.snxnbk"]);
 }
@@ -357,7 +357,31 @@ fn the_generated_reports_copies_are_not_read_again() {
 #[test]
 fn a_project_without_a_notebook_folder_reads_as_none() {
     let dir = tempfile::tempdir().unwrap();
-    let scan = read_notebook_files(dir.path()).expect("read");
+    let scan = read_notebook_files(dir.path(), None).expect("read");
     assert!(!scan.folder_found);
     assert!(scan.files.is_empty());
+}
+
+/// #3080: a headless read does not follow a notebook file linked to a
+/// file outside the project; the file is listed as unreadable.
+#[cfg(unix)]
+#[test]
+fn a_confined_read_does_not_follow_a_link_out_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("secret.snxnbk");
+    std::fs::write(&secret, "#note(id: \"NOTE-009\")[outside]\n").unwrap();
+    let folder = dir.path().join(NOTEBOOK_DIR);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink(&secret, folder.join("x.snxnbk")).unwrap();
+    let scan = read_notebook_files(dir.path(), Some(dir.path())).expect("read");
+    assert_eq!(scan.files.len(), 1);
+    assert!(scan.files[0].annotations.is_empty(), "nothing read");
+    assert!(scan.files[0].read_error.is_some(), "said why");
+    let person = read_notebook_files(dir.path(), None).expect("read");
+    assert_eq!(
+        person.files[0].annotations.len(),
+        1,
+        "a person's read follows it"
+    );
 }

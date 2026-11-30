@@ -73,6 +73,10 @@ pub struct Checks {
     /// `None` (null) when ERC was not run or read.
     pub erc: Option<CheckCounts>,
     pub drc: Option<CheckCounts>,
+    /// The project has no board, so DRC does not apply and `--fail-on
+    /// checks` leaves it out (#3082); written only when true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub drc_does_not_apply: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -146,6 +150,7 @@ impl GenerateSummary {
             checks: Checks {
                 erc: facts.erc.value().map(CheckCounts::of),
                 drc: facts.drc.value().map(CheckCounts::of),
+                drc_does_not_apply: !facts.has_board,
             },
             open_items: open_issue_labels(facts),
             stale_references: facts.stale_references,
@@ -250,8 +255,11 @@ impl FailOn {
 
     fn holds(self, summary: &GenerateSummary) -> bool {
         // A check that was never run or read cannot show the design passes
-        // it: `checks` fails closed (#3021).
-        let unread = summary.checks.erc.is_none() || summary.checks.drc.is_none();
+        // it: `checks` fails closed (#3021). DRC without a board does not
+        // apply and is left out (#3082); a board's unread DRC still fails.
+        let checks = &summary.checks;
+        let drc_unread = checks.drc.is_none() && !checks.drc_does_not_apply;
+        let unread = checks.erc.is_none() || drc_unread;
         if self == FailOn::Checks && unread {
             return true;
         }

@@ -51,16 +51,28 @@ impl Signex {
 
     /// Open the board at `path` behind the person's tab (#2984): a run from
     /// operands that needs a closed board leaves the tab in front and the
-    /// text being typed alone. A refusal is reported as
+    /// text being typed alone. The board's project loads without taking
+    /// the person's active project (#3044). A refusal is reported as
     /// [`Self::open_path_reported`] does.
     pub(crate) fn open_board_behind(
         &mut self,
         path: PathBuf,
     ) -> Result<iced::Task<Message>, String> {
+        let active_project = self.document_state.active_project;
+        // A claim the person already holds on the path stays theirs and
+        // comes to the front; a new claim, or an earlier behind one, is
+        // behind.
+        let pending = &self.document_state.pending_opens;
+        let behind = !pending.contains(&path) || pending.is_behind(&path);
         let task = self
             .open_document_path(path.clone())
             .map_err(|error| self.report_refused_open(&error))?;
-        self.document_state.pending_opens.mark_behind(&path);
+        if self.document_state.restore_active_project(active_project) {
+            self.refresh_panel_ctx();
+        }
+        if behind {
+            self.document_state.pending_opens.mark_behind(&path);
+        }
         Ok(task)
     }
 
@@ -574,7 +586,13 @@ impl Signex {
             ));
             return true;
         }
-        self.document_state.pending_opens.contains(path)
+        if !self.document_state.pending_opens.contains(path) {
+            return false;
+        }
+        // This open meets one started behind the person's tab: they asked
+        // for the board, so it comes to the front when the read lands (#3044).
+        self.document_state.bring_pending_open_forward(path);
+        true
     }
 
     /// Is the companion `.snxprj` being moved or rewritten? Then this sheet

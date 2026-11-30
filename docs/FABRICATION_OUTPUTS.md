@@ -7,7 +7,11 @@ the output folder (default: a `fabrication` folder beside the board). Nothing
 is written until Generate. Generate copies the board as it is in memory
 (unsaved edits included), builds the files on a worker with
 `signex_output::fab::generate`, and writes each file with the crash-safe
-atomic write. A file of the same name in the folder is replaced. The dialog
+atomic write. A file of the same name in the folder is replaced. A
+symbolic link inside the folder on a file's way, a folder link or a link
+left in place of one output file, refuses the whole set before anything is
+written (#2983); a link swapped in between that check and the write is not
+caught. The dialog
 stays open with what was written, or why nothing was, and the same line goes
 to Messages. When the set leaves something out (see "Not drawn yet") the
 Messages line carries every note and is a warning, not an info line, so a

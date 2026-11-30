@@ -36,7 +36,8 @@ fn engine(app: &mut Signex, path: &Path, dirty: bool, with_tab: bool) {
 fn pcb(app: &mut Signex, path: &Path, dirty: bool) {
     let engine = signex_engine::pcb::BoardEngine::new(super::save_routing::board(), 1);
     app.document_state
-        .push_pcb_tab("t".into(), path.to_path_buf(), None, engine);
+        .push_pcb_tab("t".into(), path.to_path_buf(), None, engine)
+        .expect("the path holds no board");
     if dirty {
         app.document_state.mark_document_dirty(path);
     }

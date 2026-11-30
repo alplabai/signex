@@ -93,10 +93,11 @@
 # taking the outcome alone drops the task its handler left (a sheet read, a
 # deferred answer). The gate flags, in production lines, a tuple binding
 # that discards the second half (`let (x, _) = translator::run(...)`, `_x`
-# too) and a `.0` taken from a call on one line
-# (`translator::run(...).0`). Blind spots: a `.0` on a later line of a
-# wrapped call, and a `task` bound and then dropped (`let _ = task;` is the
-# first check's business only when the call is a `handle_*`).
+# too), also in rustfmt's wrapped form (`let (x, _) =` with
+# `translator::run(` on the next line, #3045), and a `.0` taken from a call
+# on one line (`translator::run(...).0`). Blind spots: a `.0` on a later
+# line of a wrapped call, and a `task` bound and then dropped (`let _ =
+# task;` is the first check's business only when the call is a `handle_*`).
 #
 # Test exemption (for the `let _ =` check only): production line count is what matters here, same
 # convention as scripts/check_file_size.sh — everything up to a trailing
@@ -165,17 +166,6 @@ prod_cutoff() {
 # `$1` (lines 1..cutoff) — both `let _ = <recv>.handle_...(...)` on a single
 # line, and rustfmt's wrapped `let _ =` / `<recv>.handle_...(...)` two-line
 # form, reporting the line the `self.handle_` call itself sits on.
-# Emits one line number per `translator::run` whose task is discarded, in
-# the production-only prefix of `$1` — see the translator paragraph above.
-find_translator_discards() {
-  local f="$1" cutoff="$2"
-  awk -v cutoff="$cutoff" '
-    NR > cutoff { exit }
-    /\([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*,[ \t]*_[A-Za-z0-9_]*[ \t]*\)[ \t]*=[ \t]*translator::run/ { print NR; next }
-    /translator::run\(.*\)\.0([^0-9]|$)/ { print NR }
-  ' "$f"
-}
-
 find_discards() {
   local f="$1" cutoff="$2"
   awk -v cutoff="$cutoff" '
@@ -190,6 +180,29 @@ find_discards() {
         print NR
       }
       prev_bare = (trimmed == "let _ =")
+    }
+  ' "$f"
+}
+
+# Emits one line number per `translator::run` whose task is discarded, in
+# the production-only prefix of `$1` — see the translator paragraph above.
+# The wrapped form reports the line the `translator::run` call sits on.
+find_translator_discards() {
+  local f="$1" cutoff="$2"
+  awk -v cutoff="$cutoff" '
+    NR > cutoff { exit }
+    {
+      trimmed = $0
+      gsub(/^[ \t]+/, "", trimmed)
+      gsub(/[ \t]+$/, "", trimmed)
+      if ($0 ~ /\([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*,[ \t]*_[A-Za-z0-9_]*[ \t]*\)[ \t]*=[ \t]*translator::run/) {
+        print NR
+      } else if (prev_tuple && trimmed ~ /^translator::run/) {
+        print NR
+      } else if ($0 ~ /translator::run\(.*\)\.0([^0-9]|$)/) {
+        print NR
+      }
+      prev_tuple = (trimmed ~ /^let[ \t]+\([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*,[ \t]*_[A-Za-z0-9_]*[ \t]*\)[ \t]*=$/)
     }
   ' "$f"
 }

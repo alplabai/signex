@@ -570,8 +570,14 @@ impl Signex {
             .file_stem()
             .and_then(|s| s.to_str())
             .map(str::to_string);
+        // A board under the library whose new path another board holds
+        // stays whole at its old path, tabs and dirty mark included (#2971).
+        let stays = self.boards_clashing_under(old_path, new_path);
         let mut moved_boards = Vec::new();
         for tab in self.document_state.tabs.iter_mut() {
+            if stays.contains(&tab.path) {
+                continue;
+            }
             if let Some(moved) = rebase_path(&tab.path, old_path, new_path) {
                 let is_library_tab = tab.path == old_path;
                 if matches!(tab.kind, crate::app::TabKind::Pcb) {
@@ -604,6 +610,7 @@ impl Signex {
             .document_state
             .dirty_document_paths()
             .into_iter()
+            .filter(|p| !stays.contains(p))
             .filter_map(|p| rebase_path(&p, old_path, new_path).map(|m| (p, m)))
             .collect();
         for (from, to) in moved_dirty {
@@ -611,11 +618,34 @@ impl Signex {
         }
         for kind in self.ui_state.windows.values_mut() {
             if let crate::app::state::WindowKind::UndockedTab { path, .. } = kind
+                && !stays.contains(path)
                 && let Some(moved) = rebase_path(path, old_path, new_path)
             {
                 *path = moved;
             }
         }
+    }
+
+    /// The open boards under `old_path` whose path under `new_path` another
+    /// board already holds, each named in Messages (#2971).
+    fn boards_clashing_under(&self, old_path: &Path, new_path: &Path) -> Vec<PathBuf> {
+        let docs = &self.document_state;
+        let clashing: Vec<PathBuf> = docs
+            .boards
+            .keys()
+            .filter(|from| {
+                rebase_path(from, old_path, new_path)
+                    .is_some_and(|to| docs.pcb_path_clash(from, &to))
+            })
+            .cloned()
+            .collect();
+        for from in &clashing {
+            crate::diagnostics::log_warning(format!(
+                "{} was not moved with its library: a board is already open at its new path",
+                from.display()
+            ));
+        }
+        clashing
     }
 }
 

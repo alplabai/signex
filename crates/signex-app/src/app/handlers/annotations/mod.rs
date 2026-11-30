@@ -40,6 +40,9 @@ const SECONDS_PER_DAY: u64 = 86_400;
 /// What a scan reads, captured in `update`.
 pub(crate) struct ScanInputs {
     project_dir: PathBuf,
+    /// For a headless or agent run, the project folder every notebook file
+    /// read must stay inside (#3080).
+    confine: Option<PathBuf>,
     /// The design to find the referenced parts in; `None` without a sheet.
     design: Option<DesignInputs>,
     /// The project's board, for its notes.
@@ -51,6 +54,9 @@ struct DesignInputs {
     pages: Vec<PathBuf>,
     root: PathBuf,
     fold: CaseFold,
+    /// The project's channel designator format, which tells the channel of
+    /// a renamed part (#3082).
+    channel_format: Option<String>,
 }
 
 impl Signex {
@@ -159,7 +165,12 @@ impl Signex {
             pages,
             root,
             fold: crate::app::state::project_case::fold_of(project),
+            channel_format: project.map(|project| {
+                let naming = &project.data.schematic_design.channel_naming;
+                naming.designator_format.clone()
+            }),
         });
+        let confined = self.headless_answers().is_some() || self.agent.serving;
         let board = project
             .and_then(|p| p.data.pcb_file.as_deref())
             .map(str::trim)
@@ -167,6 +178,7 @@ impl Signex {
             .map(|file| dir.join(file));
         ScanInputs {
             project_dir: dir.to_path_buf(),
+            confine: confined.then(|| dir.to_path_buf()),
             design,
             boards: self.capture_board_input(board),
         }

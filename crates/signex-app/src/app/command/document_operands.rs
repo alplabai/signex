@@ -268,6 +268,11 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
             entry.name
         ));
     };
+    // A board in sketch mode takes its sketch first, as Ctrl+S does; a
+    // refused bake holds the save with the same notice (#2543).
+    if matches!(key, DocumentKey::Pcb(_)) && !app.settle_board_sketch_of(Some(path.as_path())) {
+        return refused(app.board_sketch_held_reason(&path));
+    }
     let started = match key {
         DocumentKey::Pcb(_) => app
             .begin_pcb_save(path)

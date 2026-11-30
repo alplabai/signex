@@ -155,6 +155,7 @@ pcb-prim-no-net-there = There is no netted copper there; the net was not changed
 pcb-prim-tune-length = Tune Net To
 pcb-prim-tune-one-track = select one track to tune
 pcb-prim-not-positive = the value must be above zero
+pcb-prim-out-of-range = the value is larger than the board file can store
 
 ## While a placement tool is armed (#2393): the object about to be placed.
 pcb-prim-placing = Next to place

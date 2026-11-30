@@ -223,6 +223,17 @@ fn bookmarks_count_attachment_figures_and_only_the_pages_exported() {
     assert_eq!((part.sections, part.figures), (1, 0));
 }
 
+/// #3083: a captioned bench `#measurement` prints as a numbered table, so
+/// it counts as a table bookmark.
+#[test]
+fn a_captioned_bench_measurement_counts_as_a_table_bookmark() {
+    let sources = report_notebook(&format!("= Bench\n{}", crate::tests_measurement::MEAS_009));
+    let counts = export(&sources, &ExportOptions::default())
+        .summary
+        .bookmarks;
+    assert_eq!(counts.tables, 1, "{counts:?}");
+}
+
 /// #3020: a compile that never ends is stopped at its limit and reported,
 /// so the preview and the command line go on.
 #[test]
