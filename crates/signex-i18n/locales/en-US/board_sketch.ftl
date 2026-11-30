@@ -124,6 +124,9 @@ board-sketch-dxf-import = Import
 board-sketch-dxf-cancel = Cancel
 board-sketch-dxf-imported = Imported { $edges } edges from { $file } into the sketch: { $healed } gaps healed, { $open } open ends.
 board-sketch-dxf-rejected = { $file } was not imported: the sketch could not solve with it.
+# A footprint's Import DXF card holds its sketch (mockup row 219); $footprint
+# is the .snxfpt file name.
+board-sketch-dxf-held-delete = No footprint was deleted from { $footprint }: its Import DXF card is open. Import or cancel it first.
 # The Properties Bake panel of a board sketch while the bake preview is open
 # (mockup row 179). $board is the board's name.
 board-sketch-bake-title = Bake preview

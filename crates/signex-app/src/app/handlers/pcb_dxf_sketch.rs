@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_engine::pcb::dxf::DxfSource;
-use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
+use signex_i18n::{MessageId, RenderTranslatable as _, Translatable, ids, t};
 use signex_sketch::import::ImportCheck;
 use signex_sketch::plane::PlaneId;
 
@@ -326,6 +326,13 @@ impl Signex {
         self.refresh_panel_ctx();
         tasks
     }
+}
+
+/// A Messages line `id` about the footprint at `footprint`, by its file
+/// name; Messages stays en-US whatever the UI language.
+pub(crate) fn log_footprint_line(id: MessageId, footprint: &Path) {
+    let line = Translatable::new(id).arg("footprint", file_label(footprint));
+    crate::diagnostics::log_warning(line.render_en_us());
 }
 
 /// Messages stays en-US whatever the UI language.

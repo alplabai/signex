@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_engine::pcb::dxf::DxfSource;
-use signex_library::{Footprint, FootprintFile};
+use signex_library::{Footprint, FootprintFile, Pad};
 
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -16,8 +16,10 @@ use crate::app::state::{DxfImportMode, DxfSketchTarget, SketchDxfMsg, SketchDxfS
 use crate::app::{
     BoardSketchMsg, DxfImportMsg, FootprintDocument, Message, PcbMsg, Signex, TabInfo, TabKind,
 };
+use crate::dock::DockMessage;
 use crate::library::editor::footprint::SketchTool;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
+use crate::panels::PanelMsg;
 
 /// A 10 x 10 mm square on OUTLINE and a circle on HOLES.
 const FILE: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
@@ -39,9 +41,13 @@ fn dxf(event: DxfImportMsg) -> Message {
 
 /// An app whose active tab edits an empty footprint.
 fn app_with_footprint_tab() -> Signex {
+    app_with_file(FootprintFile::from_footprint(Footprint::empty("LID")))
+}
+
+/// An app whose active tab edits `file`.
+fn app_with_file(file: FootprintFile) -> Signex {
     let (mut app, _boot) = Signex::new();
     let path = tab_path();
-    let file = FootprintFile::from_footprint(Footprint::empty("LID"));
     app.document_state
         .footprint_editors
         .insert(path.clone(), FootprintDocument::new(path.clone(), file));
@@ -58,13 +64,18 @@ fn app_with_footprint_tab() -> Signex {
 /// [`app_with_footprint_tab`] with the card open on [`FILE`].
 fn with_dialog() -> Signex {
     let mut app = app_with_footprint_tab();
+    open_card(&mut app);
+    app
+}
+
+/// Open the card on [`FILE`] over the footprint at [`tab_path`].
+fn open_card(app: &mut Signex) {
     let source = DxfSource::read(FILE).expect("the file reads");
     drop(app.update(dxf(DxfImportMsg::SketchRead {
         target: DxfSketchTarget::Footprint(tab_path()),
         path: PathBuf::from("lid.dxf"),
         source: Ok(Arc::new(source)),
     })));
-    app
 }
 
 fn send(app: &mut Signex, msg: FootprintEditorMsg) -> Task<Message> {
@@ -293,4 +304,69 @@ fn esc_in_an_undocked_footprint_window_closes_its_card() {
     assert!(dialog_step(&app).is_none(), "the window's card closes");
     assert_eq!(entity_count(&app), 0);
     assert_eq!(board_card_step(&app), Some(SketchDxfStep::Mapping));
+}
+
+fn panel(app: &mut Signex, msg: PanelMsg) {
+    drop(app.update(Message::Dock(DockMessage::Panel(msg))));
+}
+
+/// #3316 review: the card holds the sketch against the Properties panel
+/// too. A pad edit there lands nothing and records no step until it closes.
+#[test]
+fn a_properties_edit_under_the_open_card_lands_nothing() {
+    let mut footprint = Footprint::empty("LID");
+    footprint.pads.push(Pad {
+        number: "1".into(),
+        size: [1.0, 1.0],
+        ..Pad::default()
+    });
+    let mut app = app_with_file(FootprintFile::from_footprint(footprint));
+    open_card(&mut app);
+    let rename = || PanelMsg::FpEditorSetSelectedPadDesignator {
+        idx: 0,
+        value: "9".into(),
+    };
+    panel(&mut app, rename());
+    assert_eq!(editor(&app).gui.state.pads[0].number, "1");
+    assert!(!editor(&app).draft.history.can_undo(), "no step recorded");
+    assert!(!editor(&app).is_dirty());
+    assert!(app.active_footprint_editor_mut().is_none());
+    assert!(app.footprint_editor_at_mut(&tab_path()).is_none());
+
+    choose(&mut app, SketchDxfMsg::Cancelled);
+    panel(&mut app, rename());
+    assert_eq!(editor(&app).gui.state.pads[0].number, "9", "edits are back");
+}
+
+/// Deleting the active footprint's row in the Footprint Library panel under
+/// the open card is refused, so Heal and merge still lands in the footprint
+/// the card was opened over.
+#[test]
+fn deleting_the_held_footprint_row_is_refused() {
+    let mut file = FootprintFile::from_footprint(Footprint::empty("LID"));
+    file.footprints.push(Footprint::empty("BASE"));
+    let mut app = app_with_file(file);
+    open_card(&mut app);
+    panel(&mut app, PanelMsg::FpLibraryDeleteInternal(0));
+    assert_eq!(
+        editor(&app).draft.file.footprints.len(),
+        2,
+        "nothing deleted"
+    );
+    assert_eq!(editor(&app).draft.active_idx, 0);
+    assert!(!editor(&app).draft.history.can_undo());
+
+    choose(&mut app, SketchDxfMsg::CheckRequested);
+    choose(
+        &mut app,
+        SketchDxfMsg::Confirmed(DxfImportMode::HealAndMerge),
+    );
+    let lid = &editor(&app).draft.file.footprints[0];
+    assert_eq!(lid.name, "LID");
+    assert!(
+        lid.sketch.as_ref().is_some_and(|s| !s.entities.is_empty()),
+        "the import lands in the footprint the card was opened over"
+    );
+    let base = &editor(&app).draft.file.footprints[1];
+    assert!(base.sketch.as_ref().is_none_or(|s| s.entities.is_empty()));
 }
