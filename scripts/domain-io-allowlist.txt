@@ -33,7 +33,6 @@ crates/signex-library/src/adapters/local_git/symbol_index.rs 1  # local-git adap
 crates/signex-library/src/adapters/local_git/tree_path.rs 1  # local-git adapter: symlink check on a tree path
 crates/signex-library/src/adapters/local_git/uncommitted.rs 3  # local-git adapter: uncommitted file probe
 crates/signex-library/src/adapters/local_git/write_lock.rs 9  # local-git adapter: write lock file and its wait clock
-crates/signex-library/src/board_footprint.rs 2  # mints ids for a board footprint copy (#2429)
 crates/signex-library/src/check/mod.rs 4  # library check reads the library folder
 crates/signex-library/src/check/primitives.rs 4  # library check reads primitive files
 crates/signex-library/src/distributors/cache.rs 6  # distributor response cache on disk and its age check

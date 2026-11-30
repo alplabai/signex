@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use signex_types::object_id::UuidV7Ids;
 use signex_types::part::FootprintResolveError;
 use uuid::Uuid;
 
@@ -57,7 +58,7 @@ fn lookup(
 fn the_default_binding_uses_the_row_pin_map_and_records_its_source() {
     let (row, _, library) = fixture();
     let default = row.footprint_ref.unwrap();
-    let resolved = resolve_part_footprint(&row, None, lookup(&library)).unwrap();
+    let resolved = resolve_part_footprint(&row, None, lookup(&library), &mut UuidV7Ids).unwrap();
     let source = FootprintSourceRef {
         library: default.library_id,
         footprint: default.uuid,
@@ -69,7 +70,8 @@ fn the_default_binding_uses_the_row_pin_map_and_records_its_source() {
     assert_eq!(resolved.pin_map.pad_for("1"), "A1");
     assert_eq!(resolved.pin_map.pad_for("2"), "B1");
     assert_eq!(resolved.pin_map.pad_for("3"), "3", "unlisted pins are 1:1");
-    let named = resolve_part_footprint(&row, Some(&default), lookup(&library)).unwrap();
+    let named =
+        resolve_part_footprint(&row, Some(&default), lookup(&library), &mut UuidV7Ids).unwrap();
     assert_eq!(
         named.source, resolved.source,
         "naming the default is the default"
@@ -79,7 +81,8 @@ fn the_default_binding_uses_the_row_pin_map_and_records_its_source() {
 #[test]
 fn an_alternate_pin_map_takes_priority_over_the_row_pin_map() {
     let (row, alternate, library) = fixture();
-    let resolved = resolve_part_footprint(&row, Some(&alternate), lookup(&library)).unwrap();
+    let resolved =
+        resolve_part_footprint(&row, Some(&alternate), lookup(&library), &mut UuidV7Ids).unwrap();
     assert_eq!(resolved.footprint.footprint_id, "R0805-THT");
     assert_eq!(resolved.source.footprint, alternate.uuid);
     assert_eq!(resolved.source.version, "2.0.0");
@@ -99,12 +102,12 @@ fn the_pinned_version_reaches_the_lookup_and_a_mismatch_is_refused() {
         asked.borrow_mut().push(version.to_string());
         library.get(address).cloned()
     };
-    resolve_part_footprint(&row, Some(&alternate), recording).unwrap();
+    resolve_part_footprint(&row, Some(&alternate), recording, &mut UuidV7Ids).unwrap();
     assert_eq!(*asked.borrow(), ["2.0.0"]);
 
     library.get_mut(&alternate).unwrap().version = "2.1.0".into();
     assert_eq!(
-        resolve_part_footprint(&row, Some(&alternate), lookup(&library)),
+        resolve_part_footprint(&row, Some(&alternate), lookup(&library), &mut UuidV7Ids),
         Err(FootprintResolveError::VersionMismatch {
             wanted: "2.0.0".into(),
             found: "2.1.0".into()
@@ -117,14 +120,14 @@ fn a_row_without_a_footprint_an_unoffered_one_and_a_missing_one_are_refused() {
     let (mut row, alternate, library) = fixture();
     let stranger = PrimitiveRef::new(Uuid::now_v7(), Uuid::now_v7());
     assert_eq!(
-        resolve_part_footprint(&row, Some(&stranger), lookup(&library)),
+        resolve_part_footprint(&row, Some(&stranger), lookup(&library), &mut UuidV7Ids),
         Err(FootprintResolveError::NotOffered {
             library: stranger.library_id,
             footprint: stranger.uuid
         })
     );
     assert_eq!(
-        resolve_part_footprint(&row, Some(&alternate), |_, _| None),
+        resolve_part_footprint(&row, Some(&alternate), |_, _| None, &mut UuidV7Ids),
         Err(FootprintResolveError::NotFound {
             library: alternate.library_id,
             footprint: alternate.uuid,
@@ -134,7 +137,7 @@ fn a_row_without_a_footprint_an_unoffered_one_and_a_missing_one_are_refused() {
     row.footprint_ref = None;
     row.alternate_footprints.clear();
     assert_eq!(
-        resolve_part_footprint(&row, None, lookup(&library)),
+        resolve_part_footprint(&row, None, lookup(&library), &mut UuidV7Ids),
         Err(FootprintResolveError::NoFootprint)
     );
 }
@@ -154,7 +157,7 @@ fn a_footprint_with_a_3d_model_resolves_and_keeps_its_library_ref() {
         offset_xyz: [0.0; 3],
         rotation_xyz: [0.0, 0.0, 90.0],
     });
-    let resolved = resolve_part_footprint(&row, None, lookup(&library)).unwrap();
+    let resolved = resolve_part_footprint(&row, None, lookup(&library), &mut UuidV7Ids).unwrap();
     let source = FootprintSourceRef {
         library: default.library_id,
         footprint: default.uuid,
@@ -170,7 +173,7 @@ fn a_library_footprint_with_an_empty_version_is_refused() {
     let default = row.footprint_ref.unwrap();
     library.get_mut(&default).unwrap().version = String::new();
     assert_eq!(
-        resolve_part_footprint(&row, None, lookup(&library)),
+        resolve_part_footprint(&row, None, lookup(&library), &mut UuidV7Ids),
         Err(FootprintResolveError::Unconvertible {
             what: "library footprint identity",
             value: format!("{}:{}@", default.library_id, default.uuid),
@@ -184,7 +187,7 @@ fn a_footprint_the_board_cannot_hold_is_refused_through_the_resolver() {
     let default = row.footprint_ref.unwrap();
     library.get_mut(&default).unwrap().pads[0].layers = vec![LayerId::new("Dwgs.User")];
     assert_eq!(
-        resolve_part_footprint(&row, None, lookup(&library)),
+        resolve_part_footprint(&row, None, lookup(&library), &mut UuidV7Ids),
         Err(FootprintResolveError::Unconvertible {
             what: "footprint layer",
             value: "Dwgs.User".into()
@@ -244,7 +247,7 @@ fn a_symbol_with_no_row_uses_the_footprint_it_names_else_has_none() {
 
     let mut symbol = placed(&row, Uuid::now_v7(), None, "1.0.0");
     assert_eq!(
-        resolve_symbol_footprint(&symbol, no_row, lookup(&library)),
+        resolve_symbol_footprint(&symbol, no_row, lookup(&library), &mut UuidV7Ids),
         Err(FootprintResolveError::RowNotFound {
             library: symbol.library_id.unwrap(),
             row: row.row_id,
@@ -257,7 +260,7 @@ fn a_symbol_with_no_row_uses_the_footprint_it_names_else_has_none() {
 
     let bare = signex_types::schematic::Symbol::default();
     assert_eq!(
-        resolve_symbol_footprint(&bare, no_row, lookup(&library)),
+        resolve_symbol_footprint(&bare, no_row, lookup(&library), &mut UuidV7Ids),
         Err(FootprintResolveError::NoFootprint)
     );
 }
