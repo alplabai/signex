@@ -5,7 +5,7 @@
 //! the accent for a selection (#3245).
 
 use iced::widget::{Column, Row, container};
-use iced::{Element, Length, Widget as _};
+use iced::{Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -213,6 +213,35 @@ fn choice_pair<'a, V: Copy + PartialEq>(
     )
 }
 
+/// Choices one per line on the segmented frame, each with its full label
+/// wrapping inside the field column, so a long label is never cut off.
+fn choice_stack<'a, V: Copy + PartialEq>(
+    current: V,
+    options: Vec<(V, Localized)>,
+    pick: impl Fn(V) -> RenumberMsg,
+) -> Element<'a, PanelMsg> {
+    let mut stack = Column::<Element<'a, PanelMsg>>::new().spacing(SP.xs);
+    for (value, label) in options {
+        let active = current == value;
+        stack = stack.push(
+            button(text(label).size(TS.caption).width(Length::Fill))
+                .padding([SP.xs, SP.s])
+                .width(Length::Fill)
+                .on_press(msg(pick(value)))
+                .style(move |theme: &Theme, status: button::Status| {
+                    let hovered = matches!(status, button::Status::Hovered);
+                    form_look::segment_cell(theme, active, hovered && !active)
+                })
+                .boxed(),
+        );
+    }
+    container(stack)
+        .padding(SP.xs)
+        .width(Length::Fill)
+        .style(form_look::segmented_frame)
+        .boxed()
+}
+
 fn reenumerate_rows<'a>(
     parts: &mut Vec<Element<'a, PanelMsg>>,
     panel: &'a RenumberPanel,
@@ -224,11 +253,11 @@ fn reenumerate_rows<'a>(
         tokens,
         i18n,
     ));
-    let direction = Column::<Element<'a, PanelMsg>>::new()
-        .spacing(SP.xs)
-        .push(choice_pair(
+    parts.push(field_row(
+        t!(i18n, ids::EDITORS_RENUMBER_DIRECTION),
+        choice_stack(
             panel.order,
-            [
+            vec![
                 (
                     EnumerateOrder::RowByRow,
                     t!(i18n, ids::EDITORS_RENUMBER_ORDER_ROW),
@@ -237,12 +266,6 @@ fn reenumerate_rows<'a>(
                     EnumerateOrder::ColumnByColumn,
                     t!(i18n, ids::EDITORS_RENUMBER_ORDER_COLUMN),
                 ),
-            ],
-            RenumberMsg::OrderPicked,
-        ))
-        .push(choice_pair(
-            panel.order,
-            [
                 (
                     EnumerateOrder::CounterClockwise,
                     t!(i18n, ids::EDITORS_RENUMBER_ORDER_CCW),
@@ -253,10 +276,7 @@ fn reenumerate_rows<'a>(
                 ),
             ],
             RenumberMsg::OrderPicked,
-        ));
-    parts.push(field_row(
-        t!(i18n, ids::EDITORS_RENUMBER_DIRECTION),
-        direction.boxed(),
+        ),
         tokens,
     ));
     let corner = Column::<Element<'a, PanelMsg>>::new()
@@ -331,10 +351,7 @@ fn reenumerate_rows<'a>(
         }
         parts.extend(change_notes(panel, tokens, i18n));
     }
-    parts.push(caption(
-        t!(i18n, ids::EDITORS_RENUMBER_ONE_UNDO_STEP),
-        tokens,
-    ));
+    parts.push(note(t!(i18n, ids::EDITORS_RENUMBER_ONE_UNDO_STEP), tokens));
     parts.push(buttons(vec![
         (
             t!(i18n, ids::EDITORS_RENUMBER_CANCEL),
