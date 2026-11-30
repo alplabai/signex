@@ -295,3 +295,29 @@ fn the_vertical_scrollbar_stays_in_view_while_the_grid_scrolls_sideways() {
         );
     }
 }
+
+/// Caner (2026-11-29, #2701): at the smallest supported width both rails
+/// show, the grid gets the room left between them, and its columns keep
+/// their widths and scroll sideways.
+#[test]
+fn at_the_smallest_width_the_grid_sits_between_the_rails_and_scrolls_sideways() {
+    let width = super::MIN_BROWSER_W;
+    let fit = fit::Fit::at(width);
+    assert!(fit.sidebar_folded() && fit.preview_folded());
+    let mut live = Live::new(super::narrow_tests::app_with_a_selected_row(), width);
+    live.redraw();
+    let seen = live.redraw();
+    let grid = seen.grid();
+    assert!(
+        (grid.bounds.x - fit::RAIL_W).abs() < 0.5,
+        "the grid starts after the sidebar's rail: {grid:?}"
+    );
+    assert!(
+        (grid.bounds.x + grid.bounds.width - (width - fit::RAIL_W)).abs() < 0.5,
+        "the grid ends at the preview's rail: {grid:?}"
+    );
+    assert!(
+        grid.content.width > grid.bounds.width,
+        "the columns keep their widths and scroll sideways: {grid:?}"
+    );
+}

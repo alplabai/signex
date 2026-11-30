@@ -80,16 +80,18 @@ mod tests {
 
     /// The breakpoints come from the panes' own widths, in order: the
     /// preview folds before the sidebar, and the smallest supported width
-    /// still leaves the grid its room between the two rails.
+    /// is past both folds. There (Caner, 2026-11-29) the grid gets the room
+    /// left between the two rails, and its columns keep their widths and
+    /// scroll sideways; `grid_scroll_tests` lays that out.
     #[test]
     #[expect(
         clippy::assertions_on_constants,
         reason = "the breakpoints are derived constants; this pins their order if a pane width changes"
     )]
-    fn the_preview_folds_before_the_sidebar_and_the_smallest_width_keeps_the_grid() {
+    fn the_preview_folds_before_the_sidebar_and_the_smallest_width_folds_both() {
         assert!(PREVIEW_FOLD_W > SIDEBAR_FOLD_W);
         assert!(SIDEBAR_FOLD_W > super::super::MIN_BROWSER_W);
-        assert!(super::super::MIN_BROWSER_W >= RAIL_W + GRID_MIN_W + RAIL_W);
+        assert!(super::super::MIN_BROWSER_W > RAIL_W + RAIL_W);
         assert_eq!(Fit::at(PREVIEW_FOLD_W), Fit::Full);
         assert_eq!(Fit::at(PREVIEW_FOLD_W - 1.0), Fit::PreviewFolded);
         assert_eq!(Fit::at(SIDEBAR_FOLD_W), Fit::PreviewFolded);
