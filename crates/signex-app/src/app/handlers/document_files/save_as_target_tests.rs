@@ -134,7 +134,7 @@ fn save_as_of_a_sheet_waiting_for_its_bodies_is_refused_and_writes_nothing() {
         .expect("encode");
     let from = dir.path().join("pending3301.snxsch");
     std::fs::write(&from, text).expect("write sheet");
-    let mut app = app_workspace(&dir.to_string_lossy(), &["pending3301.snxsch"]);
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["pending3301.snxsch"]);
     app.open_or_focus_sheet_path(from.clone());
     assert!(
         app.document_state.engines[&from]

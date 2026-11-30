@@ -491,6 +491,7 @@ fn a_refused_pocket_depth_leaves_the_cutout_as_it_was() {
     assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert_eq!(
         editor(&app, &path)
+            .gui
             .state
             .numeric_buffers
             .get(&depth_buffer_key(id))
