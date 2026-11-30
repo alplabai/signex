@@ -157,8 +157,14 @@ fn the_cost_line_shows_the_difference_from_base() {
         line.vs_base = Some(-1.15);
     }
     let texts = texts(&context(VariantsStatus::Ready(Box::new(facts))));
-    let amount = texts.iter().find(|t| t.text == "3.71 EUR").expect("the cost");
-    let delta = texts.iter().find(|t| t.text == "−1.15").expect("the difference");
+    let amount = texts
+        .iter()
+        .find(|t| t.text == "3.71 EUR")
+        .expect("the cost");
+    let delta = texts
+        .iter()
+        .find(|t| t.text == "−1.15")
+        .expect("the difference");
     assert!(same_line(amount, delta), "{texts:#?}");
 }
 

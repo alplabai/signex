@@ -149,9 +149,15 @@ pub(super) fn vs_base_cost(i18n: &I18n, line: &CostLine) -> Option<(Localized, b
     let delta = line.vs_base.filter(|delta| delta.abs() >= CENT)?;
     let amount = money(delta.abs());
     Some(if delta < 0.0 {
-        (t!(i18n, ids::PANELS_VARIANTS_COST_LESS, "amount" => amount), true)
+        (
+            t!(i18n, ids::PANELS_VARIANTS_COST_LESS, "amount" => amount),
+            true,
+        )
     } else {
-        (t!(i18n, ids::PANELS_VARIANTS_COST_MORE, "amount" => amount), false)
+        (
+            t!(i18n, ids::PANELS_VARIANTS_COST_MORE, "amount" => amount),
+            false,
+        )
     })
 }
 

@@ -173,7 +173,10 @@ impl Signex {
         if tab.is_some_and(settled) {
             return Task::none();
         }
-        self.document_view.project_tabs.entry(project_id).or_default();
+        self.document_view
+            .project_tabs
+            .entry(project_id)
+            .or_default();
         self.dispatch_project_tab_message(ProjectTabMsg::VariantPartsReadRequested { project_id })
     }
 

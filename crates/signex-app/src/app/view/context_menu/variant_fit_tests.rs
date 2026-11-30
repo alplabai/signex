@@ -385,7 +385,11 @@ fn an_undocked_repeated_sheet_greys_the_rows_and_the_key_changes_nothing() {
 #[test]
 fn an_undocked_plain_sheet_lets_the_key_set_its_part() {
     let (mut app, window, _dir) = undocked_app(false);
-    assert_eq!(app.canvas_menu_channel_copies(window), None, "a plain sheet");
+    assert_eq!(
+        app.canvas_menu_channel_copies(window),
+        None,
+        "a plain sheet"
+    );
     let _ = app.toggle_selected_parts_fit(Some(window));
     let settings = &app.document_state.projects[0].data.variant_settings;
     assert_eq!(settings.parts.len(), 1, "{settings:?}");

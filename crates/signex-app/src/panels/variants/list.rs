@@ -23,7 +23,11 @@ pub(super) fn variants<'a>(
         rows = rows.push(variant_row(ctx, facts, entry, index == facts.active));
     }
     column![
-        section_label(t!(ctx.i18n, ids::PANELS_VARIANTS_LIST), &ctx.tokens, &ctx.i18n),
+        section_label(
+            t!(ctx.i18n, ids::PANELS_VARIANTS_LIST),
+            &ctx.tokens,
+            &ctx.i18n
+        ),
         rows,
     ]
     .width(Length::Fill)
@@ -56,10 +60,18 @@ fn variant_row<'a>(
     .spacing(SP.s)
     .align_y(Alignment::Center);
     if entry.is_default {
-        line = line.push(pill(ctx, t!(i18n, ids::VARIANT_MANAGER_DEFAULT), PillTone::Neutral));
+        line = line.push(pill(
+            ctx,
+            t!(i18n, ids::VARIANT_MANAGER_DEFAULT),
+            PillTone::Neutral,
+        ));
     }
     if is_active {
-        line = line.push(pill(ctx, t!(i18n, ids::PROJECT_VARIANTS_ACTIVE), PillTone::Neutral));
+        line = line.push(pill(
+            ctx,
+            t!(i18n, ids::PROJECT_VARIANTS_ACTIVE),
+            PillTone::Neutral,
+        ));
     }
     line = line.push(Space::new().width(Length::Fill));
     let trailing = match (&entry.name, entry.fitted, facts.total, entry.changes) {

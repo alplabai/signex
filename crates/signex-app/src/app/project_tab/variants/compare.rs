@@ -245,9 +245,12 @@ fn lines<'a>(
             rows = rows.push(difference(m, part, change, index == 0));
         }
     }
-    column![scrollable(rows).height(Length::Fill), footer(m, compared, costs)]
-        .spacing(SP.m)
-        .boxed()
+    column![
+        scrollable(rows).height(Length::Fill),
+        footer(m, compared, costs)
+    ]
+    .spacing(SP.m)
+    .boxed()
 }
 
 /// Three columns: the part, then the two sides at equal widths.

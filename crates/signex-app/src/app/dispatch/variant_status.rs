@@ -91,7 +91,8 @@ impl Signex {
     /// The project of the window the open popover belongs to.
     fn variant_popover_project(&self) -> Option<ProjectId> {
         let window = self.ui_state.variant_popover.as_deref()?.window;
-        self.window_variant_project(window).map(|project| project.id)
+        self.window_variant_project(window)
+            .map(|project| project.id)
     }
 
     /// Compare variants…: the project's Variant Manager opens on the

@@ -221,9 +221,12 @@ pub fn variant_matrix_in_channels(
                     .collect(),
                 parameters: part_parameters(&units),
                 overridden: vec![false; columns.len()],
-                library_row: units[0].library_id.zip(units[0].row_id).map(|(library, row)| {
-                    signex_bom::library_row_key(&library.to_string(), &row.to_string())
-                }),
+                library_row: units[0]
+                    .library_id
+                    .zip(units[0].row_id)
+                    .map(|(library, row)| {
+                        signex_bom::library_row_key(&library.to_string(), &row.to_string())
+                    }),
             }
         })
         .collect();

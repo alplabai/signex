@@ -344,7 +344,10 @@ fn the_difference_from_base_needs_one_currency_on_both_sides() {
     };
     let lite = priced(1.20, "EUR");
     let difference = lite.more_than(&priced(2.30, "eur"));
-    assert!(difference.is_some_and(|d| close(d, -1.10)), "{difference:?}");
+    assert!(
+        difference.is_some_and(|d| close(d, -1.10)),
+        "{difference:?}"
+    );
     assert_eq!(lite.more_than(&priced(2.30, "USD")), None);
     assert_eq!(lite.more_than(&VariantCost::Mixed { unpriced: 0 }), None);
     assert_eq!(VariantCost::Unpriced { unpriced: 1 }.more_than(&lite), None);

@@ -167,7 +167,10 @@ fn a_line_click_selects_its_part_on_its_sheet() {
         (r2, probe_message(&m, line))
     };
     let _ = app.update(click);
-    assert_eq!(app.document_state.active_path.as_deref(), Some(sheet.as_path()));
+    assert_eq!(
+        app.document_state.active_path.as_deref(),
+        Some(sheet.as_path())
+    );
     assert_eq!(selected_symbols(&app), [r2]);
 }
 
@@ -333,6 +336,9 @@ fn a_variants_panel_row_selects_its_part_on_its_sheet() {
         channel: None,
     };
     let _ = app.update(panel_row_pressed(clicked));
-    assert_eq!(app.document_state.active_path.as_deref(), Some(sheet.as_path()));
+    assert_eq!(
+        app.document_state.active_path.as_deref(),
+        Some(sheet.as_path())
+    );
     assert_eq!(selected_symbols(&app), [r2]);
 }

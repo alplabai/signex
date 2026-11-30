@@ -100,7 +100,14 @@ pub(super) fn channel_fit_rows(
             menu_ids::CTX_IN_VARIANT_ALL_CHANNELS,
             &[("fit", fit.into())],
         );
-        rows.push(fit_row(i18n, label, copies.all.clone(), fitted, key, reason));
+        rows.push(fit_row(
+            i18n,
+            label,
+            copies.all.clone(),
+            fitted,
+            key,
+            reason,
+        ));
     }
     rows
 }

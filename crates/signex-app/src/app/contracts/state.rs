@@ -49,7 +49,9 @@ pub enum ContextAction {
     /// In variant ▸ Fitted / Not fitted on a sheet that is not repeated
     /// (#3137): the part selected in the window fitted or not in its
     /// project's active variant, one General undo step.
-    SelectedPartFit { fitted: bool },
+    SelectedPartFit {
+        fitted: bool,
+    },
     /// `toggle_part_fit` (#3137): every part selected in the window toggled
     /// between fitted and not fitted in the active variant, one General
     /// undo step.
