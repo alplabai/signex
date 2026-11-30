@@ -395,6 +395,9 @@ In short:
   PR that touches only prose skips the Rust jobs and still gets a green
   `ci · required` from the lint job. The `cargo-deny` sources/advisories steps
   stay informational and don't block.
+- The macOS test jobs run on trunk, nightly and on PRs labelled `ci:macos`
+  (`check · macos-latest` runs on every PR). Add the label when a PR touches
+  platform code: window chrome, keymaps, file paths, `cfg(target_os)` code.
 - PRs merge through the **merge queue**, which squashes: one logical change,
   one commit.
 
