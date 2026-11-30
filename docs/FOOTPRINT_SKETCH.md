@@ -1012,8 +1012,11 @@ number); a click on a chip restores one, and so does a right-click on its
 ring on the sketch canvas (a left click toggles it too).
 
 The Numbering Mask reads and writes the numbers as drawn (#3280,
-`signex_bake::array::NumberMask`). Under Skip that is the slot number, as
-before. Under Close up a bare number is the closed-up number, and a
+`signex_bake::array::NumberMask`). A bare number is always the number a pad
+is drawn with: a per-instance number override first, as the bake draws it
+(`InstancePreview::drawn_number`), so with instance 4 drawn as 20, "20"
+names it and "4" names no pad. Otherwise, under Skip that is the slot
+number, as before. Under Close up a bare number is the closed-up number, and a
 suppressed instance, which has no drawn number there, is written by its
 place: `c8` on a line or a ring (the 1-based instance along it), `r2c3` on a
 grid (1-based row and column); the field shows the suppressed instances that

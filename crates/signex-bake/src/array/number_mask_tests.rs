@@ -17,6 +17,7 @@ fn instance(i: usize, j: usize, number: &str, is_skipped: bool) -> InstancePrevi
         number: number.into(),
         is_skipped,
         is_masked: false,
+        override_number: None,
     }
 }
 
@@ -285,6 +286,29 @@ fn under_close_up_a_listed_and_masked_instance_stays_dropped() {
     assert_eq!(closed.shown(), ["c3"]);
     assert_eq!(closed.instances("8"), Ok(vec![(8, 0)]));
     assert_eq!(closed.instances("c3, 8"), Ok(vec![(2, 0), (8, 0)]));
+}
+
+/// Review of #3316: a bare number is always the drawn number, a per-instance
+/// number override included. With instance 4 drawn as 20, "20" names it and
+/// "4" names no pad, under Skip and under Close up.
+#[test]
+fn a_number_override_is_the_drawn_number() {
+    let ArrayPreview::Instances(mut all) = line(12, &[]) else {
+        unreachable!()
+    };
+    all[3].override_number = Some("20".into());
+    let preview = ArrayPreview::Instances(all);
+    for mode in [SuppressedPads::Skip, SuppressedPads::CloseUp] {
+        let none = mask(mode, &preview, &[], Column);
+        assert_eq!(none.instances("20"), Ok(vec![(3, 0)]), "{mode:?}");
+        assert_eq!(
+            none.instances("4"),
+            Err(NumberMaskRefusal::NotInPattern("4".into())),
+            "{mode:?}"
+        );
+    }
+    let listed = [(3, 0)];
+    assert_eq!(skip(&preview, &listed, Column).shown(), ["20"]);
 }
 
 /// A place that is also a pad number of the pattern would read back as the

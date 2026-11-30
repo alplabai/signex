@@ -127,6 +127,7 @@ mod tests {
                     number: (j * 4 + i + 1).to_string(),
                     is_skipped: j == 1 && (i == 1 || i == 2),
                     is_masked: false,
+                    override_number: None,
                 });
             }
         }

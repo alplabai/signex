@@ -436,6 +436,36 @@ mod tests {
         );
     }
 
+    /// Review of #3316: a bare number is always the drawn number. Instance
+    /// 4 overridden to 20 is drawn as 20, so "20" suppresses it and "4"
+    /// names no pad.
+    #[test]
+    fn a_number_override_is_the_number_the_mask_reads() {
+        use signex_sketch::sketch::PadAttrOverride;
+        let path = PathBuf::from("number-mask-override.snxfpt");
+        let (mut app, array_id) = app_on(&path, line_of, SuppressedPads::Skip);
+        {
+            let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+            let sketch = editor.primitive_mut().sketch.as_mut().expect("a sketch");
+            let twenty = PadAttrOverride {
+                number: Some("20".into()),
+                ..PadAttrOverride::default()
+            };
+            sketch.set_override(array_id, 3, 0, twenty);
+        }
+        app.fp_editor_set_array_number_mask(array_id, "4".into());
+        assert_eq!(
+            suppressed(&app, &path, array_id),
+            vec![(5, 0), (6, 0)],
+            "no pad is drawn as 4"
+        );
+        app.fp_editor_set_array_number_mask(array_id, "6, 7, 20".into());
+        assert_eq!(
+            suppressed(&app, &path, array_id),
+            vec![(5, 0), (6, 0), (3, 0)]
+        );
+    }
+
     /// #3280: a grid writes a place as row and column; under Close up a
     /// number is read in the numbering the text's places leave.
     #[test]

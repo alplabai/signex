@@ -1,6 +1,7 @@
 //! A pattern's Numbering Mask (mockup row 126, #3280): the text that lists
 //! the instances the pattern suppresses. A bare number is the number the pad
-//! is drawn with; under Close up that is the closed-up number. A suppressed
+//! is drawn with: its per-instance number override if it has one, else the
+//! scheme's number, under Close up the closed-up one. A suppressed
 //! instance has no drawn number under Close up, so the mask writes it by its
 //! place: `c8` on a line or a ring (the 1-based instance along it), `r2c3` on
 //! a grid or a pattern of a pattern (1-based row and column). See
@@ -93,7 +94,10 @@ impl NumberMask<'_> {
         let ArrayPreview::Instances(all) = self.preview else {
             return Err(NumberMaskRefusal::Unresolved);
         };
-        let is_number = |entry: &str| all.iter().any(|c| c.number.eq_ignore_ascii_case(entry));
+        let is_number = |entry: &str| {
+            all.iter()
+                .any(|c| c.drawn_number().eq_ignore_ascii_case(entry))
+        };
         let mut placed = Vec::new();
         for &entry in &entries {
             if is_number(entry) {
@@ -115,7 +119,7 @@ impl NumberMask<'_> {
             let found: Vec<(u32, u32)> = if is_number(entry) {
                 drawn
                     .iter()
-                    .filter(|c| c.number.eq_ignore_ascii_case(entry))
+                    .filter(|c| c.drawn_number().eq_ignore_ascii_case(entry))
                     .filter(|c| self.mode == SuppressedPads::Skip || !c.is_skipped)
                     .map(cell_of)
                     .collect()
@@ -166,7 +170,7 @@ impl NumberMask<'_> {
 
     fn written_of(&self, all: &[InstancePreview], c: &InstancePreview) -> String {
         match self.mode {
-            SuppressedPads::Skip => c.number.clone(),
+            SuppressedPads::Skip => c.drawn_number().to_owned(),
             SuppressedPads::CloseUp => self.place_text(all, c),
         }
     }
@@ -175,7 +179,9 @@ impl NumberMask<'_> {
     /// pattern would read back as that number, so it is written `r1c8`.
     fn place_text(&self, all: &[InstancePreview], c: &InstancePreview) -> String {
         let column = format!("c{}", c.i + 1);
-        let is_number = all.iter().any(|x| x.number.eq_ignore_ascii_case(&column));
+        let is_number = all
+            .iter()
+            .any(|x| x.drawn_number().eq_ignore_ascii_case(&column));
         if self.places == MaskPlaces::Column && !is_number {
             return column;
         }
