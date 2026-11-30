@@ -71,7 +71,13 @@ pub(super) fn is_dirty(app: &Signex, id: ProjectId) -> bool {
 }
 
 fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
-    let document = format!("document={}", app.document_state.projects[0].path.display());
+    let project = app.document_state.projects[0].path.clone();
+    run_on(app, &project, id, operands)
+}
+
+/// [`run`] with `document` naming `named`, not the project file.
+fn run_on(app: &mut Signex, named: &Path, id: &str, operands: &[&str]) -> CommandOutcome {
+    let document = format!("document={}", named.display());
     let mut all = vec![document.as_str()];
     all.extend_from_slice(operands);
     let command = AppCommandId::new(id).expect("a catalog id");
@@ -84,7 +90,11 @@ fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
 }
 
 pub(super) fn answer(app: &mut Signex, id: &str, operands: &[&str]) -> Value {
-    match run(app, id, operands) {
+    answered(id, run(app, id, operands))
+}
+
+fn answered(id: &str, outcome: CommandOutcome) -> Value {
+    match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("{id} did not answer: {other:?}"),
     }
@@ -400,7 +410,9 @@ fn notebook_view_picks_the_view_and_the_panel_and_answers_with_them() {
 }
 
 /// #3080: an agent's `notebook_compile` does not read a chapter linked out
-/// of the project; a person's compile still follows it.
+/// of the project; a person's compile still follows it. The command names
+/// the project's sheet: an agent cannot name the project file itself, which
+/// would be refused before the read is confined.
 #[cfg(unix)]
 #[test]
 fn an_agents_notebook_compile_does_not_read_a_chapter_linked_out_of_the_project() {
@@ -415,9 +427,30 @@ fn an_agents_notebook_compile_does_not_read_a_chapter_linked_out_of_the_project(
     let chapter = path.parent().unwrap().join("chapters/k.snxnbk");
     std::os::unix::fs::symlink(&secret, chapter).unwrap();
     let (mut app, _id) = app_in(dir.path());
-    let person = answer(&mut app, "notebook_compile", &[]);
+    let sheet = dir.path().join("top.snxsch");
+    let compile = |app: &mut Signex| {
+        answered(
+            "notebook_compile",
+            run_on(app, &sheet, "notebook_compile", &[]),
+        )
+    };
+    let person = compile(&mut app);
     assert!(person.to_string().contains("Outside secret"), "{person}");
     app.agent.serving = true;
-    let agent = answer(&mut app, "notebook_compile", &[]);
+    let agent = compile(&mut app);
     assert!(!agent.to_string().contains("Outside secret"), "{agent}");
+    // The confined read the agent's compile makes is what refused the
+    // chapter, with its own reason.
+    let read = super::open::read_notebook(path.parent().unwrap(), Some(dir.path()))
+        .expect("the notebook reads");
+    let refused = read.problems.iter().find(|p| p.path == "chapters/k.snxnbk");
+    assert!(
+        matches!(
+            refused.map(|p| &p.kind),
+            Some(signex_notebook::LoadProblemKind::Unreadable { reason })
+                if reason.contains("outside the project folder (or a link out of it)")
+        ),
+        "{:?}",
+        read.problems
+    );
 }
