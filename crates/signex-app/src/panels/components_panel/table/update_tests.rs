@@ -537,6 +537,61 @@ fn stock_and_in_stock_only_read_every_distributor() {
     assert_eq!(drawn_parts(&state), ["C1"]);
 }
 
+/// #3246 (Caner, 2026-11-29): the price next to the stock is the price of
+/// the offer that gives that stock. [Mouser 0 @ 0.10, DigiKey 5000 @ 0.12]
+/// shows Stock 5000 and Price 0.12, not the first offer's 0.10.
+#[test]
+fn the_price_comes_from_the_offer_that_gives_the_stock() {
+    use signex_library::distributor::PriceBreak;
+    use std::collections::BTreeMap;
+    let mut state = parts();
+    let lib = &mut state.open_libraries[0];
+    let rows = lib.tables.values_mut().next().expect("one table");
+    let c1 = rows
+        .iter_mut()
+        .find(|r| r.internal_pn.as_str() == "C1")
+        .expect("C1");
+    c1.supply = vec![
+        signex_library::DistributorListing::new("Mouser", "M-1"),
+        signex_library::DistributorListing::new("DigiKey", "D-1"),
+    ];
+    let row_id = c1.row_id;
+    let offer = |sku: &str, stock, price| signex_library::CachedPricing {
+        sku: sku.into(),
+        currency: "USD".into(),
+        stock: Some(stock),
+        breaks: vec![PriceBreak {
+            qty: 1,
+            unit_price: price,
+        }],
+        fetched_at: chrono::Utc::now(),
+    };
+    lib.pricing.insert(
+        row_id,
+        BTreeMap::from([
+            (
+                "Mouser".to_string(),
+                BTreeMap::from([("M-1".to_string(), offer("M-1", 0, 0.10))]),
+            ),
+            (
+                "DigiKey".to_string(),
+                BTreeMap::from([("D-1".to_string(), offer("D-1", 5000, 0.12))]),
+            ),
+        ]),
+    );
+    show(&mut state, "capacitor");
+    let c1 = state
+        .components_panel
+        .table
+        .cache
+        .base
+        .iter()
+        .find(|r| r.row(&state.open_libraries).unwrap().internal_pn.as_str() == "C1")
+        .expect("C1 listed");
+    assert_eq!(c1.facts.stock, Some(5000));
+    assert_eq!(c1.facts.price, Some(0.12));
+}
+
 /// The popovers toggle and only one is open.
 #[test]
 fn one_popover_at_a_time() {

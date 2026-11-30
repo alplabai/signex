@@ -268,9 +268,10 @@ fn a_global_library_leaves_the_saved_list_on_a_worker() {
     assert!(app.ui_state.start_screen.removing_libraries.is_empty());
 
     drop(
-        app.update(message(StartScreenMsg::GlobalLibraryUnregistered(Err(
-            "disk full".into(),
-        )))),
+        app.update(message(StartScreenMsg::GlobalLibraryUnregistered {
+            saved: None,
+            failed: vec![(file.clone(), "disk full".into())],
+        })),
     );
     assert_eq!(app.library.global_libraries, vec![entry]);
     assert!(
@@ -279,11 +280,49 @@ fn a_global_library_leaves_the_saved_list_on_a_worker() {
     );
 
     drop(
-        app.update(message(StartScreenMsg::GlobalLibraryUnregistered(Ok(
-            Vec::new(),
-        )))),
+        app.update(message(StartScreenMsg::GlobalLibraryUnregistered {
+            saved: Some(Vec::new()),
+            failed: Vec::new(),
+        })),
     );
     assert!(app.library.global_libraries.is_empty());
+}
+
+/// #3246: of two Global libraries removed together, the first left
+/// `global_libraries.toml` and the second's write failed. The list the first
+/// write saved replaces the in-memory one, so the first leaves it, and the
+/// notice names the second, which loads again at the next start.
+#[test]
+fn a_partly_failed_global_unregister_applies_the_saved_list_and_names_the_failed_library() {
+    use crate::panels::components_panel::global_prefs::GlobalLibraryEntry;
+    let (mut app, _startup) = Signex::new();
+    let entry = |name: &str| GlobalLibraryEntry {
+        path: PathBuf::from(name).join(format!("{name}.snxlib")),
+        remote: None,
+        auto_pull: None,
+    };
+    let (first, second) = (entry("First"), entry("Second"));
+    app.library.global_libraries = vec![first, second.clone()];
+
+    drop(
+        app.update(message(StartScreenMsg::GlobalLibraryUnregistered {
+            saved: Some(vec![second.clone()]),
+            failed: vec![(second.path.clone(), "disk full".into())],
+        })),
+    );
+
+    assert_eq!(
+        app.library.global_libraries,
+        vec![second.clone()],
+        "the library whose write landed leaves the list"
+    );
+    let notice = app.document_view.error_notice.as_ref().expect("told");
+    let line = notice.detail_line_en_us();
+    assert!(
+        line.contains(&second.path.display().to_string()) && line.contains("disk full"),
+        "the notice names the library still listed: {line}"
+    );
+    assert!(!line.contains("First.snxlib"), "{line}");
 }
 
 /// A library on disk that is not mounted: what Add library… picks.

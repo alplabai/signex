@@ -68,6 +68,7 @@ pub(super) fn variants() -> Vec<MenuContext<'static>> {
                 routes: false,
                 hovered: false,
                 net: false,
+                sketching: false,
             },
             ..base
         }),

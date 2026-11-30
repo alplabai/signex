@@ -44,9 +44,13 @@ Signex. Stock and a project's own libraries have no ⋯ button.
    with it.
 3. Once the library is unmounted (`close_tabs_of_unmounted_libraries`), it
    leaves the session's Installed list, and a Global library's entry leaves
-   `global_libraries.toml` on a worker (`global_prefs::remove_path`). A
-   failed write keeps the entry, so the library loads again at the next
-   start, and the save-failure notice says so. Several removals can wait at
+   `global_libraries.toml` on a worker (`global_prefs::remove_path_at`,
+   against the prefs file the update resolved, one locked write per
+   library). The list saved by the last write that landed replaces the
+   in-memory one, so a library whose write landed leaves the list even when
+   another one's failed (#3246). A failed write keeps that library's entry,
+   so it loads again at the next start, and the notice says so and names
+   each such library with the reason. Several removals can wait at
    once (one library's close waits for its writes while another is removed):
    each library leaves the registry when its own close finishes (#3235).
 

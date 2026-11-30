@@ -1028,10 +1028,10 @@ pub struct DocumentOptionsModalState {
 
 /// State for the New Library dialog that pops up between the
 /// Save-As dialog (where the user picked the `.snxlib` filename) and
-/// the actual `LocalGitAdapter::init` call. Carries the project the
-/// library should attach to + the chosen `.snxlib` path so the
-/// dispatcher can finalise `commands::create_library_at` once the user
-/// confirms.
+/// the pending registration. Carries the project the library should
+/// attach to + the chosen `.snxlib` path so the dispatcher can register
+/// it pending (`commands::register_pending_library`) once the user
+/// confirms; the project save creates it on disk.
 ///
 /// Two user-facing toggles: `enable_git` (opt-in to version control
 /// — default off, fresh libraries land as plain files) and `use_lfs`

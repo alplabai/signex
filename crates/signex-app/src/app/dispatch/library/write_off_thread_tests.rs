@@ -903,8 +903,14 @@ mod close_ownership_tests;
 #[path = "nested_unmounted_tests.rs"]
 mod nested_unmounted_tests;
 
+#[path = "library_rename_recovery_tests.rs"]
+mod library_rename_recovery_tests;
+
 #[path = "spice_model_save_tests.rs"]
 mod spice_model_save_tests;
+
+#[path = "spice_model_cascade_tests.rs"]
+mod spice_model_cascade_tests;
 
 #[path = "row_draft_lifecycle_tests.rs"]
 mod row_draft_lifecycle_tests;
@@ -914,6 +920,9 @@ mod row_draft_rekey_tests;
 
 #[path = "row_draft_save_entry_tests.rs"]
 mod row_draft_save_entry_tests;
+
+#[path = "datasheet_pin_guard_tests.rs"]
+mod datasheet_pin_guard_tests;
 
 // Unix only: the test makes its unreadable file with `chmod 000`.
 #[cfg(unix)]

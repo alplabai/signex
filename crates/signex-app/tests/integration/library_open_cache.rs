@@ -329,11 +329,15 @@ fn commands_open_library_refreshes_an_already_mounted_library() {
 /// freshly created library is mounted with its caches already primed, and
 /// they are empty because the library is empty.
 ///
-/// If `create_library_at` ever stops priming, or starts creating seeded
-/// content, this fails and the dropped `refresh_components` has to come
-/// back.
+/// It takes New Library's own path: the library is registered pending,
+/// created at the project save by `create_pending_library`, then mounted
+/// from a prepared mount the way the save's `MountFinished` does. If that
+/// path ever stops priming, or starts creating seeded content, this fails
+/// and the dropped `refresh_components` has to come back.
 #[test]
-fn create_library_at_mounts_with_primed_empty_caches() {
+fn a_created_pending_library_mounts_with_primed_empty_caches() {
+    use signex_app::library::commands::{create_pending_library, register_pending_library};
+
     let tmp = tempfile::Builder::new()
         .prefix("signex-create-empty-")
         .tempdir()
@@ -341,17 +345,14 @@ fn create_library_at_mounts_with_primed_empty_caches() {
     let lib_path = tmp.path().join("fresh.snxlib");
 
     let mut state = LibraryState::default();
-    let mut project = project_referencing(tmp.path(), &[]);
-    signex_app::library::commands::create_library_at(
-        &mut state,
-        &mut project,
-        lib_path.clone(),
-        false,
-        false,
-        signex_app::app::CaseFold::default(),
-        &mut Default::default(),
-    )
-    .expect("create_library_at");
+    let (library_id, spec) =
+        register_pending_library(lib_path.clone(), false, false).expect("register");
+    create_pending_library(library_id, &spec, &state.new_library_defaults)
+        .expect("create_pending_library");
+    let prepared = signex_app::library::mount::prepare_mount(&lib_path).expect("prepare_mount");
+    state
+        .mount_prepared_among_with_drafts(prepared, &[], &mut Default::default())
+        .expect("mount");
 
     let lib = state
         .library_at(&lib_path)
