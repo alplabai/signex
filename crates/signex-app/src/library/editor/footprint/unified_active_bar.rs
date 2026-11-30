@@ -86,52 +86,10 @@ pub fn bar_max_width(canvas_width: f32, m: &Metrics) -> f32 {
     canvas_width - 2.0 * m.padding
 }
 
-/// Gap kept between a dropdown panel and the canvas's right edge.
-const PANEL_EDGE_MARGIN: f32 = 4.0;
-
-/// The horizontal run of the canvas between the docks, in window
-/// coordinates, and the window it sits in. The bar centres on the canvas;
-/// one wider than the canvas stays whole and is kept inside the window.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct BarSpan {
-    pub x: f32,
-    pub width: f32,
-    pub window_width: f32,
-}
-
-impl BarSpan {
-    /// Window x of a bar `bar_width` wide: centred on the canvas, then
-    /// moved as little as keeps it inside the window.
-    fn bar_left(self, bar_width: f32) -> f32 {
-        let centred = self.x + (self.width - bar_width) / 2.0;
-        centred.min(self.window_width - bar_width).max(0.0)
-    }
-
-    /// This span grown to cover `bar`, so a dropdown of a bar wider than
-    /// the canvas can stay under its trigger.
-    fn covering(self, bar: &PlacedBar) -> Self {
-        let left = self.x.min(bar.left);
-        let right = (self.x + self.width).max(bar.left + bar.width);
-        Self {
-            x: left,
-            width: right - left,
-            ..self
-        }
-    }
-
-    /// Window x of a dropdown panel under a trigger at `trigger_x`, moved
-    /// left when it would pass the span's right edge, and kept in the window.
-    fn panel_x(self, trigger_x: f32, panel_width: f32) -> f32 {
-        let right = self.x + self.width;
-        let x = if trigger_x + panel_width + PANEL_EDGE_MARGIN > right {
-            (right - panel_width - PANEL_EDGE_MARGIN).max(self.x)
-        } else {
-            trigger_x
-        };
-        x.min(self.window_width - panel_width - PANEL_EDGE_MARGIN)
-            .max(0.0)
-    }
-}
+// The canvas placement every Active Bar shares (#2854).
+#[cfg(test)]
+use crate::active_bar::PANEL_EDGE_MARGIN;
+pub use crate::active_bar::{BarSpan, PlacedBar};
 
 /// Window x of the bar `items` draw in `span` under `m`, with the slots of
 /// `run` scrolling when it does not fit the canvas.
@@ -144,15 +102,6 @@ pub fn bar_left_in(
     let max_width = bar_max_width(span.width, m);
     let (_, width) = signex_widgets::active_bar::slot_offsets_within(items, run, max_width, m);
     span.bar_left(width)
-}
-
-/// The bar as drawn in a [`BarSpan`], in window coordinates.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PlacedBar {
-    pub left: f32,
-    pub width: f32,
-    /// Window x of the menu's trigger; `None` when the bar has none.
-    pub trigger_x: Option<f32>,
 }
 
 /// Where the bar drawn under `m` and `menu`'s trigger land in `span`, with

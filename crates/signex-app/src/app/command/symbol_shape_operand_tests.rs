@@ -199,6 +199,7 @@ fn drawn_by_hand(case: &Case) -> (Signex, PathBuf) {
             ThemeId::GraphiteDark,
             &tokens,
             0,
+            crate::active_bar::BarSpan::window(900.0),
             &i18n,
             crate::active_bar::ActiveBarSize::Small,
         )

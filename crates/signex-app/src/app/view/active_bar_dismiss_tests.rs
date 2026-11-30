@@ -49,7 +49,7 @@ fn outside(app: &Signex) -> Point {
 fn trigger_centre(app: &Signex, menu: ActiveBarMenu) -> Point {
     let tool = app.interaction_state.current_tool;
     let tid = app.ui_state.effective_theme_id();
-    let x = crate::active_bar::drawn_trigger_centres_for(tool, WINDOW.width, tid)
+    let x = crate::active_bar::drawn_trigger_centres_in(tool, app.active_bar_span_in(None), tid)
         .into_iter()
         .find_map(|(m, centre)| (m == menu).then_some(centre))
         .unwrap_or_else(|| panic!("no drawn button opens {menu:?}"));
@@ -587,7 +587,7 @@ fn a_right_click_on_the_corner_pill_leaves_the_wire() {
     drawing_a_wire(&mut app);
     let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
     let tool = app.interaction_state.current_tool;
-    let bar_right = crate::active_bar::bar_left_in_window(tool, WINDOW.width, &metrics)
+    let bar_right = crate::active_bar::bar_left_in(tool, app.active_bar_span(main), &metrics)
         + crate::active_bar::bar_width_for(tool, &metrics);
     let pill = Point::new(bar_right - metrics.padding - 48.0, bar_row_y(&app));
     let mut ev = EventLoop::new();
