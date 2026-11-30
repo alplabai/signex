@@ -102,6 +102,7 @@ pub(crate) fn pad_part(n: u128, at: (f64, f64), size: f64, net: u32) -> Footprin
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

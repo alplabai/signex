@@ -213,6 +213,7 @@ fn netted_board() -> PcbBoard {
         pads: vec![pad],
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [R1])),
         library_ref: None,
         component: Default::default(),

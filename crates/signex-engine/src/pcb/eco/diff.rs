@@ -305,7 +305,7 @@ fn change_row(
 ) -> EcoRow {
     let mut with = resolved.footprint.clone();
     with.library_ref = Some(resolved.source.clone());
-    remint_pads(&mut with, fp.uuid, &resolved.source);
+    remint_pads_and_cutouts(&mut with, fp.uuid, &resolved.source);
     for pad in unmatched_pads(fp, &with) {
         if pad.net_locked {
             list.notes.push(EcoNote::PadLosesLock {
@@ -416,7 +416,7 @@ fn add_row(part: &EcoPart, duplicates: &HashSet<String>) -> EcoRow {
     fp.position = Point { x: 0.0, y: 0.0 };
     fp.rotation = 0.0;
     let owner = fp.uuid;
-    remint_pads(&mut fp, owner, &resolved.source);
+    remint_pads_and_cutouts(&mut fp, owner, &resolved.source);
     let row = EcoRow::new(
         key,
         EcoGroup::AddFootprints,
@@ -511,9 +511,14 @@ fn new_footprint_uuid(key: &EcoKey) -> uuid::Uuid {
     }
 }
 
-/// Give `fp`'s pads uuids that depend only on the board footprint they are
-/// for, the library footprint they come from and their place in it.
-pub(crate) fn remint_pads(fp: &mut Footprint, owner: uuid::Uuid, source: &FootprintSourceRef) {
+/// Give `fp`'s pads, cutouts and pockets (#3201) uuids that depend only on
+/// the board footprint they are for, the library footprint they come from
+/// and their place in it.
+pub(crate) fn remint_pads_and_cutouts(
+    fp: &mut Footprint,
+    owner: uuid::Uuid,
+    source: &FootprintSourceRef,
+) {
     let source = source.to_string();
     for (i, pad) in fp.pads.iter_mut().enumerate() {
         pad.uuid = stable_uuid(&[
@@ -524,6 +529,14 @@ pub(crate) fn remint_pads(fp: &mut Footprint, owner: uuid::Uuid, source: &Footpr
         ]);
         pad.net = None;
         pad.net_locked = false;
+    }
+    for (i, cutout) in fp.cutouts.iter_mut().enumerate() {
+        cutout.uuid = stable_uuid(&[
+            b"eco-cutout",
+            owner.as_bytes(),
+            source.as_bytes(),
+            &(i as u64).to_le_bytes(),
+        ]);
     }
 }
 
@@ -540,6 +553,7 @@ fn empty_footprint() -> Footprint {
         pads: Vec::new(),
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

@@ -166,6 +166,33 @@ fn a_depth_on_the_sketch_attribute_alone_writes_1_14() {
     );
 }
 
+/// As in the footprint file (#3320): a through cutout that kept
+/// a stale bottom side, baked or on its sketch attribute, is no pocket. It
+/// keeps the older token, and the side is cleared when written, so the file
+/// is the one a plain through cutout writes.
+#[test]
+fn a_through_cutout_with_a_stale_side_keeps_the_older_token_and_loses_the_side() {
+    let (attr, cutout) = through();
+    let plain = save(&board_with(attr.clone(), cutout.clone()));
+    let stale = board_with(
+        BoardCutoutAttr {
+            side: PocketSide::Bottom,
+            ..attr
+        },
+        PcbCutout {
+            side: PocketSide::Bottom,
+            ..cutout
+        },
+    );
+    assert!(!stale.sketch.as_ref().unwrap().cutouts[0].has_pocket_data());
+    assert_ne!(snxpcb_token(&stale), SNXPCB_FORMAT_POCKETS);
+    let text = save(&stale);
+    assert!(!text.contains("side ="), "{text}");
+    assert_eq!(text, plain, "written as a plain through cutout");
+    let back = SnxPcb::parse(&text).unwrap();
+    assert_eq!(back.board.sketch.unwrap().cutouts[0].side, PocketSide::Top);
+}
+
 /// A board with no depth writes no key and keeps its token; clearing the
 /// last depth writes the bytes it had before.
 #[test]

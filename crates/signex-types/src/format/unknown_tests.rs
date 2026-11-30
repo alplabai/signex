@@ -234,6 +234,7 @@ pub(super) fn plain_board() -> PcbBoard {
         thermal: Default::default(),
     };
     let footprint = Footprint {
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

@@ -401,38 +401,52 @@ fn a_framed_text_and_a_feature_the_board_cannot_hold_are_refused() {
         depth_mm: None,
         side: Default::default(),
     }];
+    // #3201: a cutout is carried, but one with no outline is refused.
     assert_eq!(
         board_footprint(&fp),
         Err(FootprintResolveError::Unconvertible {
-            what: "footprint cutouts",
-            value: "1".into()
+            what: "footprint cutout with fewer than three corners",
+            value: "0".into()
         })
     );
 }
 
-/// #2595 / #3201: a footprint with a pocket is refused on a board with a
-/// reason that names the pocket and the follow-up, before a through cutout
-/// beside it.
+fn rectangle() -> Polygon {
+    Polygon::new(vec![[-1.0, -0.5], [1.0, -0.5], [1.0, 0.5], [-1.0, 0.5]])
+}
+
+/// #3201 (footprint-owned, Caner 2026-11-30): a footprint's pockets and
+/// plain cutouts come onto the board footprint in its own frame, each with
+/// its depth, side and edge radius, so they move with the part.
 #[test]
-fn a_footprint_pocket_is_refused_on_a_board_naming_its_follow_up() {
-    let cutout = |depth_mm: Option<f64>| FpCutout {
-        boundary: Polygon::default(),
-        edge_radius_mm: 0.0,
+fn a_footprint_pocket_and_cutout_are_carried_in_the_footprint_frame() {
+    let cutout = |depth_mm: Option<f64>, side| FpCutout {
+        boundary: rectangle(),
+        edge_radius_mm: 0.2,
         through: depth_mm.is_none(),
         depth_mm,
-        side: Default::default(),
+        side,
     };
     let mut fp = library(Vec::new());
-    fp.cutouts = vec![cutout(None), cutout(Some(0.5))];
-    let error = board_footprint(&fp).unwrap_err();
+    fp.cutouts = vec![
+        cutout(None, PocketSide::Top),
+        cutout(Some(0.5), PocketSide::Bottom),
+    ];
+    let board = board_footprint(&fp).unwrap();
+    assert_eq!(board.cutouts.len(), 2);
+    let corners: Vec<[f64; 2]> = board.cutouts[1]
+        .boundary
+        .iter()
+        .map(|p| [p.x, p.y])
+        .collect();
+    assert_eq!(corners, rectangle().points, "the footprint frame, as drawn");
+    let kept = |c: &PcbCutout| (c.through, c.depth, c.side, c.edge_radius);
+    assert_eq!(kept(&board.cutouts[0]), (true, None, PocketSide::Top, 0.2));
     assert_eq!(
-        error,
-        FootprintResolveError::Unconvertible {
-            what: POCKETS_NOT_PLACED,
-            value: "1".into()
-        }
+        kept(&board.cutouts[1]),
+        (false, Some(0.5), PocketSide::Bottom, 0.2)
     );
-    assert!(error.to_string().contains("#3201"), "{error}");
+    assert_ne!(board.cutouts[0].uuid, board.cutouts[1].uuid);
 }
 
 /// A footprint whose sketch holds one Line tagged as a cutout with `attr`,
@@ -483,7 +497,7 @@ fn a_sketch_pocket_whose_depth_failed_to_bake_is_still_refused() {
     assert_eq!(
         board_footprint(&fp),
         Err(FootprintResolveError::Unconvertible {
-            what: POCKETS_NOT_PLACED,
+            what: POCKET_NOT_BAKED,
             value: "1".into()
         })
     );
@@ -494,39 +508,53 @@ fn a_through_sketch_cutout_alone_is_not_a_pocket() {
     let fp = sketched_cutout(signex_sketch::attr::BoardCutoutAttr::default());
     let refused_as_pocket = matches!(
         board_footprint(&fp),
-        Err(FootprintResolveError::Unconvertible { what, .. }) if what == POCKETS_NOT_PLACED
+        Err(FootprintResolveError::Unconvertible { what, .. }) if what == POCKET_NOT_BAKED
     );
     assert!(!refused_as_pocket);
 }
 
-/// #3301 nits: a pocket with no depth yet is refused as a pocket, and a
-/// through cutout that kept a bottom side as a cutout.
+/// #3301 nits, now that cutouts are placed (#3201): a pocket with no depth
+/// yet is carried as a pocket with no depth (every output names it and
+/// leaves it out), and a through cutout that kept a bottom side or a depth
+/// is carried as a plain through cutout.
 #[test]
 fn a_cutout_is_a_pocket_by_not_being_through() {
-    let cutout = |through: bool, side| FpCutout {
-        boundary: Polygon::default(),
+    let cutout = |through: bool, depth_mm, side| FpCutout {
+        boundary: rectangle(),
         edge_radius_mm: 0.0,
         through,
-        depth_mm: None,
+        depth_mm,
         side,
     };
     let mut fp = library(Vec::new());
-    fp.cutouts = vec![cutout(false, Default::default())];
-    assert_eq!(
+    fp.cutouts = vec![
+        cutout(false, None, PocketSide::Top),
+        cutout(true, Some(0.4), PocketSide::Bottom),
+    ];
+    let board = board_footprint(&fp).unwrap();
+    let kept = |c: &PcbCutout| (c.through, c.depth, c.side);
+    assert_eq!(kept(&board.cutouts[0]), (false, None, PocketSide::Top));
+    assert_eq!(kept(&board.cutouts[1]), (true, None, PocketSide::Top));
+}
+
+/// A cutout corner or depth that is not a number is refused, not placed.
+#[test]
+fn a_cutout_value_that_is_not_a_number_is_refused() {
+    let mut fp = library(Vec::new());
+    fp.cutouts = vec![FpCutout {
+        boundary: Polygon::new(vec![[0.0, 0.0], [f64::NAN, 0.0], [1.0, 1.0]]),
+        edge_radius_mm: 0.0,
+        through: true,
+        depth_mm: None,
+        side: PocketSide::Top,
+    }];
+    assert!(matches!(
         board_footprint(&fp),
         Err(FootprintResolveError::Unconvertible {
-            what: POCKETS_NOT_PLACED,
-            value: "1".into()
+            what: "footprint cutout value that is not a number",
+            ..
         })
-    );
-    fp.cutouts = vec![cutout(true, signex_sketch::attr::PocketSide::Bottom)];
-    assert_eq!(
-        board_footprint(&fp),
-        Err(FootprintResolveError::Unconvertible {
-            what: "footprint cutouts",
-            value: "1".into()
-        })
-    );
+    ));
 }
 
 #[test]

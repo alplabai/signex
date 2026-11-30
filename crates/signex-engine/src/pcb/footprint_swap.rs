@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::command::BoardCommand;
 use super::component::ComponentRefusal;
-use super::eco::remint_pads;
+use super::eco::remint_pads_and_cutouts;
 use super::footprint_content::{carry_would_lose, unmatched_pads};
 use super::placement;
 
@@ -39,8 +39,8 @@ pub struct FootprintSwap {
 }
 
 /// Swap every footprint of `ids` for `template`, a library footprint in its
-/// top-side board form. Each footprint gets its own pad uuids, which follow
-/// from it and the library footprint. Refused when a footprint is gone or
+/// top-side board form. Each footprint gets its own pad and cutout uuids,
+/// which follow from it and the library footprint. Refused when a footprint is gone or
 /// locked, or when the new footprint has fewer pads of a number and an old
 /// pad past that count holds a net or a lock. A template the board cannot
 /// hold (not top-side, a pad not at a finite place) is refused when the
@@ -65,7 +65,7 @@ pub fn swap_commands(
     };
     for old in footprints {
         let mut with = template.clone();
-        remint_pads(&mut with, old.uuid, &source);
+        remint_pads_and_cutouts(&mut with, old.uuid, &source);
         if let Some(lost) = carry_would_lose(old, &with) {
             return Err(lost.into());
         }

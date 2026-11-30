@@ -126,9 +126,12 @@ pub struct PcbCutout {
 }
 
 impl PcbCutout {
-    /// Whether the cutout holds pocket data a 1.12 build would drop.
+    /// Whether the cutout holds pocket data a 1.12 build would drop. A
+    /// through cutout has none: a stale depth or side on it is read by no
+    /// output, so it keeps the older token, as in the footprint file
+    /// (#3320).
     pub fn has_pocket_data(&self) -> bool {
-        self.depth.is_some() || !self.side.is_top()
+        !self.through && (self.depth.is_some() || !self.side.is_top())
     }
 
     /// The depth a pocket is cut to in a board `thickness_mm` thick

@@ -193,12 +193,8 @@ fn profile(xml: &mut Xml, board: &PcbBoard, frame: FabFrame, skipped: &mut usize
         return;
     };
     let mut cutouts = Vec::new();
-    let through = board
-        .sketch
-        .iter()
-        .flat_map(|s| s.cutouts.iter())
-        .filter(|c| c.through);
-    for cutout in through {
+    let every = board.cutouts();
+    for cutout in every.iter().filter(|c| c.through) {
         match ring(&cutout.boundary) {
             Ok(points) => cutouts.push(points),
             Err(_) => *skipped += 1,

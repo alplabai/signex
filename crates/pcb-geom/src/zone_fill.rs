@@ -170,15 +170,14 @@ pub fn zone_area(zone: &Zone) -> Option<Polygon> {
     Some(Polygon::new(outer, holes))
 }
 
-/// The area the board outline encloses less the sketch's through cutouts;
-/// `None` for a board with no outline (or one the geometry cannot hold),
-/// whose pours are not clipped.
+/// The area the board outline encloses less the through cutouts, the
+/// sketch's and the placed parts' (#3201); `None` for a board with no
+/// outline (or one the geometry cannot hold), whose pours are not clipped.
 fn board_area(board: &PcbBoard) -> Option<Vec<Polygon>> {
     let outline = ring_nm(&board.outline).filter(|r| r.len() >= 3)?;
     let cutouts: Vec<Polygon> = board
-        .sketch
+        .cutouts()
         .iter()
-        .flat_map(|sketch| &sketch.cutouts)
         .filter(|cutout| cutout.through)
         .filter_map(|cutout| ring_nm(&cutout.boundary).filter(|r| r.len() >= 3))
         .map(|ring| Polygon::new(ring, Vec::new()))
