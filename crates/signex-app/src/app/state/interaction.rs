@@ -64,7 +64,7 @@ pub struct InteractionState {
     pub pcb_ratsnest: super::pcb_ratsnest::PcbRatsnest,
     /// The active board's footprints not fitted in the active variant, with
     /// what they were decided from (#3152). Boxed: it is rarely read.
-    pub board_fits: Box<crate::app::runtime::board_not_fitted::BoardFits>,
+    pub(crate) board_fits: Box<crate::app::runtime::board_not_fitted::BoardFits>,
     /// The board check the Messages panel lists (#2222).
     pub pcb_drc: super::pcb_drc::PcbDrc,
     /// The board Net Classes panel's draft and notice (#2400).

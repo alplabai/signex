@@ -182,7 +182,11 @@ fn cost_fact<'a>(ctx: &'a PanelContext, line: Option<&CostLine>) -> Element<'a, 
         };
         value = value.push(text(words).size(TS.caption).color(ink).boxed());
     }
-    caption_row(ctx, t!(i18n, ids::PROJECT_VARIANTS_CARD_COST), value.boxed())
+    caption_row(
+        ctx,
+        t!(i18n, ids::PROJECT_VARIANTS_CARD_COST),
+        value.boxed(),
+    )
 }
 
 /// One caption / value line of the card.
