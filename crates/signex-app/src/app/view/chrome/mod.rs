@@ -365,6 +365,14 @@ impl Signex {
         collapsed: bool,
         size: f32,
     ) -> Element<'_, Message> {
+        // A region drawn with no panels (the bare Start screen) lays out
+        // nothing: a zero-width container does not clip its content.
+        if !has_panels {
+            return iced::widget::Space::new()
+                .width(0.0)
+                .height(Length::Fill)
+                .boxed();
+        }
         let panel = self
             .document_view
             .dock
@@ -376,13 +384,7 @@ impl Signex {
                 self.sheet_grid(),
             )
             .map(move |msg| self.scope_dock_message(window_id, Message::Dock(msg)));
-        let width = if !has_panels {
-            0.0
-        } else if collapsed {
-            28.0
-        } else {
-            size
-        };
+        let width = if collapsed { 28.0 } else { size };
         container(panel)
             .width(width)
             .height(Length::Fill)
@@ -400,6 +402,12 @@ impl Signex {
         collapsed: bool,
         size: f32,
     ) -> Element<'_, Message> {
+        if !has_panels {
+            return iced::widget::Space::new()
+                .width(Length::Fill)
+                .height(0.0)
+                .boxed();
+        }
         let panel = self
             .document_view
             .dock
@@ -411,13 +419,7 @@ impl Signex {
                 self.sheet_grid(),
             )
             .map(move |msg| self.scope_dock_message(window_id, Message::Dock(msg)));
-        let height = if !has_panels {
-            0.0
-        } else if collapsed {
-            28.0
-        } else {
-            size
-        };
+        let height = if collapsed { 28.0 } else { size };
         container(panel)
             .width(Length::Fill)
             .height(height)
