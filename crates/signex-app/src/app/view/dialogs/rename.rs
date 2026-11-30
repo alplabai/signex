@@ -178,7 +178,8 @@ impl Signex {
     }
 
     /// The info callouts under the field: a project rename whose folder keeps
-    /// its name says so (mockup row 23); a sheet names the symbols that follow.
+    /// its name says so (mockup row 23); a sheet of a project names the
+    /// symbols that follow, or says none place it.
     pub(in crate::app::view) fn rename_info_notes(
         &self,
         st: &crate::app::RenameDialogState,
@@ -190,6 +191,8 @@ impl Signex {
         }
         if !st.placing_symbols.is_empty() {
             notes.push(placed_by_line(i18n, &st.placing_symbols));
+        } else if st.says_no_symbols_place_it() {
+            notes.push(t!(i18n, ids::DIALOG_RENAME_PLACED_BY_NONE));
         }
         notes
     }
@@ -446,5 +449,51 @@ mod tests {
 
         let file = rename_texts("/w/a", false);
         assert!(!file.iter().any(|s| s == NOTE), "{file:?}");
+    }
+
+    /// Mockup row 23: renaming a project's sheet that no symbol places says
+    /// so, from the catalog, and the window grows to hold the line. A sheet
+    /// of no known project, a project rename and a file other than a sheet
+    /// do not say it.
+    #[test]
+    fn a_sheet_nobody_places_says_no_sheet_symbols_place_it() {
+        use crate::app::state::ModalId;
+        use crate::layout_probe::root_size;
+        const NONE: &str = "No sheet symbols place this file.";
+        let texts = |app: &crate::app::Signex| -> Vec<String> {
+            crate::layout_probe::lay_out_texts(app.view_rename_dialog_body(), WINDOW)
+                .into_iter()
+                .map(|t| t.text)
+                .collect()
+        };
+        let unowned = rename_app("/w/a", false);
+        let mut owned = rename_app("/w/a", false);
+        let id = owned.document_state.projects[0].id;
+        let dialog = owned.ui_state.rename_dialog.as_mut().expect("dialog");
+        dialog.project_id = Some(id);
+        let shown = texts(&owned);
+        assert!(shown.iter().any(|s| s == NONE), "{shown:?}");
+        assert!(!texts(&unowned).iter().any(|s| s == NONE));
+
+        let drawn = root_size(owned.view_rename_dialog_body(), WINDOW).height
+            - root_size(unowned.view_rename_dialog_body(), WINDOW).height;
+        assert!(drawn > 0.0, "the line takes room");
+        let window = (owned.modal_window_size(ModalId::RenameDialog).height
+            - unowned.modal_window_size(ModalId::RenameDialog).height)
+            / owned.ui_state.ui_scale;
+        assert!(
+            window + 2.0 >= drawn,
+            "the window grows {window} for {drawn} of content"
+        );
+
+        let mut project = rename_app("/w/a", true);
+        let dialog = project.ui_state.rename_dialog.as_mut().expect("dialog");
+        dialog.project_id = Some(id);
+        assert!(!texts(&project).iter().any(|s| s == NONE));
+        let mut board = rename_app("/w/a", false);
+        let dialog = board.ui_state.rename_dialog.as_mut().expect("dialog");
+        dialog.project_id = Some(id);
+        dialog.target_path = "/w/a/board.snxpcb".into();
+        assert!(!texts(&board).iter().any(|s| s == NONE));
     }
 }

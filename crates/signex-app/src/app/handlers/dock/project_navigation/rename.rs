@@ -549,6 +549,17 @@ impl Signex {
     }
 }
 
+impl crate::app::RenameDialogState {
+    /// A sheet of a project that no symbol of it places: the dialog says so
+    /// (mockup row 23), as it names the ones that do.
+    pub(crate) fn says_no_symbols_place_it(&self) -> bool {
+        !self.is_project_rename
+            && self.project_id.is_some()
+            && self.placing_symbols.is_empty()
+            && crate::app::file_extension::has_extension(&self.target_path, "snxsch")
+    }
+}
+
 /// Focus the Rename name field and select its text. The field holds only
 /// the stem (the extension is a fixed suffix), so the stem is selected.
 pub(super) fn rename_field_focus() -> iced::Task<Message> {
@@ -563,3 +574,7 @@ pub(super) fn rename_field_focus() -> iced::Task<Message> {
 #[cfg(test)]
 #[path = "rename_dialog_tests.rs"]
 mod rename_dialog_tests;
+
+#[cfg(test)]
+#[path = "rename_selection_tests.rs"]
+mod rename_selection_tests;

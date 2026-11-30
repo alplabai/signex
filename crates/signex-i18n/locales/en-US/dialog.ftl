@@ -597,3 +597,4 @@ dialog-nb-generate-done = Design report generated: { $pages ->
     }, unsaved. Save writes { $path }.
 # $why says why nothing was generated.
 dialog-nb-generate-failed = The design report was not generated: { $why }
+dialog-rename-placed-by-none = No sheet symbols place this file.

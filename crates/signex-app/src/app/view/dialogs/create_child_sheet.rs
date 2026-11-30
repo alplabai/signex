@@ -93,20 +93,33 @@ impl Signex {
         } else {
             Length::Shrink
         };
-        container(
-            column![
-                header,
-                dialog_body(body),
-                dialog_footer_split(
-                    vec![dialog_caption(
-                        t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT),
-                        tokens
-                    )],
-                    footer_buttons(confirm, later, i18n, tokens),
-                ),
-            ]
+        let hint = dialog_caption(t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT), tokens);
+        let buttons = footer_buttons(confirm, later, i18n, tokens);
+        // Three buttons and the hint do not share one line at the design
+        // width (mockup row 27): the hint goes above the buttons.
+        let footer = if confirm.exists {
+            container(
+                column![
+                    hint,
+                    row![
+                        Space::new().width(Length::Fill),
+                        iced::widget::row(buttons)
+                            .spacing(SP.s)
+                            .align_y(iced::Alignment::Center),
+                    ],
+                ]
+                .spacing(SP.m),
+            )
+            .padding(SP.l)
             .width(Length::Fill)
-            .height(height),
+            .boxed()
+        } else {
+            dialog_footer_split(vec![hint], buttons)
+        };
+        container(
+            column![header, dialog_body(body), footer]
+                .width(Length::Fill)
+                .height(height),
         )
         .width(width)
         .height(height)
@@ -232,4 +245,107 @@ fn callout<'a>(
     tokens: &signex_types::theme::ThemeTokens,
 ) -> Element<'a, Message> {
     dialog_callout(tone, text(message).size(TS.body).boxed(), tokens)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::Signex;
+    use crate::app::state::ModalId;
+    use crate::layout_probe::{LaidOutText, find, lay_out_texts, root_size};
+    use iced::{Rectangle, Size};
+
+    const ERROR: &str = "A file with that name already exists. Use it, or pick another name.";
+    const HINT: &str = "Later keeps the symbol without a file";
+    const BUTTONS: [&str; 3] = ["Later", "Use existing file", "Create"];
+
+    /// The dialog in its typed-name-exists state, with its error.
+    fn exists_app(detached: bool) -> (Signex, iced::window::Id) {
+        let (mut app, _boot) = Signex::new();
+        let main = iced::window::Id::unique();
+        app.ui_state.main_window_id = Some(main);
+        app.ui_state.main_window_opened = detached;
+        app.ui_state.first_run_tour_open = false;
+        app.ui_state.create_child_sheet_confirm =
+            Some(crate::app::contracts::CreateChildSheetConfirmState {
+                symbol: uuid::Uuid::from_u128(1),
+                name: "Power".to_string(),
+                parent: "proj/top.snxsch".into(),
+                project_dir: "proj".into(),
+                path_text: "power.snxsch".to_string(),
+                error: Some(signex_i18n::ids::DIALOG_CREATE_CHILD_SHEET_FILE_EXISTS.into()),
+                exists: true,
+                reuse_warning: None,
+            });
+        (app, main)
+    }
+
+    fn texts_of(texts: &[LaidOutText]) -> Vec<(&'static str, Rectangle)> {
+        [ERROR, HINT]
+            .into_iter()
+            .chain(BUTTONS)
+            .map(|label| (label, find(texts, label).bounds))
+            .collect()
+    }
+
+    /// No two of the error, the hint and the button labels touch (with a
+    /// small margin, so a label is not crowded against another), and each
+    /// lies inside `dialog`.
+    fn assert_apart_and_inside(texts: &[LaidOutText], dialog: Rectangle) {
+        let placed = texts_of(texts);
+        for (label, b) in &placed {
+            assert!(
+                b.x >= dialog.x
+                    && b.y >= dialog.y
+                    && b.x + b.width <= dialog.x + dialog.width
+                    && b.y + b.height <= dialog.y + dialog.height,
+                "{label:?} leaves the dialog {dialog:?}: {b:?}"
+            );
+        }
+        for (i, (a, ab)) in placed.iter().enumerate() {
+            for (b, bb) in &placed[i + 1..] {
+                let grown = ab.expand(4.0);
+                assert!(
+                    grown.intersection(bb).is_none(),
+                    "{a:?} {ab:?} crowds {b:?} {bb:?}"
+                );
+            }
+        }
+    }
+
+    /// Mockup row 27: with a typed name that exists, the error sits under
+    /// the field and the footer buttons have their own room, in the dialog's
+    /// own window at the size it opens at.
+    #[test]
+    fn the_exists_error_the_hint_and_the_buttons_do_not_crowd_in_its_window() {
+        let (mut app, _main) = exists_app(true);
+        let _ = app.sync_detached_modals();
+        let window = app
+            .detached_window_of(ModalId::CreateChildSheet)
+            .expect("Create Sheet has its own window");
+        let size = app.dialog_window_size(
+            ModalId::CreateChildSheet,
+            app.dialog_window_is_borderless(window),
+        );
+        let texts = lay_out_texts(app.view(window), size);
+        assert_apart_and_inside(&texts, Rectangle::with_size(size));
+        let field = find(&texts, "Browse...").bounds;
+        let error = find(&texts, ERROR).bounds;
+        assert!(
+            error.y >= field.y + field.height,
+            "the error is under the field"
+        );
+    }
+
+    /// The same at the card's design width in the main window.
+    #[test]
+    fn the_exists_error_the_hint_and_the_buttons_do_not_crowd_on_the_card() {
+        let (app, _main) = exists_app(false);
+        let roomy = Size::new(1200.0, 900.0);
+        let card = Size::new(
+            super::super::sizes::CREATE_CHILD_SHEET.0,
+            root_size(app.view_create_child_sheet_body(), roomy).height,
+        );
+        let texts = lay_out_texts(app.view_create_child_sheet_body(), roomy);
+        assert_apart_and_inside(&texts, Rectangle::with_size(card));
+    }
 }
