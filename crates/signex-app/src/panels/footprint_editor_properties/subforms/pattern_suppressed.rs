@@ -159,7 +159,8 @@ fn preview_card<'a>(
 
 /// The Suppressed pads choice, its two previews side by side and, under
 /// Close up, the pins warning (mockup row 221). Nothing while the pattern
-/// does not resolve.
+/// does not resolve. A pattern of a pattern is always drawn with the gaps,
+/// so there Close up is not offered and a note says why, with no previews.
 pub(super) fn suppressed_pads_rows<'a>(
     pattern: &ArraySummary,
     tokens: &ThemeTokens,
@@ -169,10 +170,12 @@ pub(super) fn suppressed_pads_rows<'a>(
         return Vec::new();
     };
     let array_id = pattern.array_id;
-    let option = |mode, name| Segment {
+    let can_close_up = !pattern.is_pattern_of_pattern;
+    let option = |mode: SuppressedPads, name| Segment {
         label: t!(i18n, name),
         active: pattern.suppressed_pads == mode,
-        msg: Some(PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode }),
+        msg: (mode == SuppressedPads::Skip || can_close_up)
+            .then_some(PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode }),
     };
     let mut rows = vec![field_row(
         t!(i18n, ids::EDITORS_ROLE_PATTERN_SUPPRESSED_PADS),
@@ -188,6 +191,13 @@ pub(super) fn suppressed_pads_rows<'a>(
         ]),
         tokens,
     )];
+    if !can_close_up {
+        rows.push(note(
+            t!(i18n, ids::EDITORS_ROLE_PATTERN_SUPPRESSED_CLOSE_NOT_APPLICABLE),
+            tokens,
+        ));
+        return rows;
+    }
     if all.len() <= MAX_PREVIEW_INSTANCES {
         rows.push(
             Row::<Element<'a, PanelMsg>>::new()

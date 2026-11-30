@@ -644,6 +644,79 @@ fn the_suppressed_chips_show_places_under_close_up_and_numbers_under_skip() {
     }
 }
 
+/// [`line_ctx`]'s line under Close up, made to repeat a two-pad pattern of
+/// the same pad: a pattern of a pattern.
+fn pattern_of_a_line_ctx() -> (FootprintEditorPanelContext, SketchEntityId) {
+    use signex_sketch::array::SuppressedPads;
+    let mut source = None;
+    let sketch = sketch(|plane, s| {
+        let id = pad_point(plane, s, None);
+        let outer = ArrayId::new();
+        s.arrays.push(Array {
+            id: outer,
+            kind: ArrayKind::Linear {
+                source: id,
+                count_expr: "12".into(),
+                dx_expr: "1mm".into(),
+                dy_expr: "0mm".into(),
+                depopulation: Some(GridDepopulation {
+                    mask_expr: String::new(),
+                    suppressed_instances: vec![(5, 0), (6, 0)],
+                }),
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: SuppressedPads::CloseUp,
+        });
+        let inner = ArrayId::new();
+        s.arrays.push(Array {
+            id: inner,
+            kind: ArrayKind::Linear {
+                source: id,
+                count_expr: "2".into(),
+                dx_expr: "0mm".into(),
+                dy_expr: "1mm".into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: SuppressedPads::Skip,
+        });
+        s.set_pattern_source(outer, inner).expect("no loop");
+        source = Some(id);
+    });
+    let source = source.unwrap();
+    (ctx_with(sketch, source), source)
+}
+
+/// Review of #3316: the bake draws a pattern of a pattern with the gaps
+/// whatever it stores, so its form follows Skip: the mask and the chips
+/// show numbers, Close up is not offered and a note says why.
+#[test]
+fn a_pattern_of_a_pattern_is_shown_with_the_gaps_under_a_stored_close_up() {
+    use signex_sketch::array::SuppressedPads;
+    let (ctx, source) = pattern_of_a_line_ctx();
+    let pattern = ctx.selected_array.as_ref().expect("a pattern");
+    assert!(pattern.is_pattern_of_pattern);
+    assert_eq!(pattern.suppressed_pads, SuppressedPads::Skip);
+    assert_eq!(
+        pattern::shown_number_mask(pattern, None),
+        ("6, 7".into(), None)
+    );
+    let texts = pattern_form_texts(&ctx, source);
+    for chip in ["No. 6 ✕", "No. 7 ✕"] {
+        assert!(texts.iter().any(|t| t == chip), "{chip} in {texts:#?}");
+    }
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with("A pattern of a pattern keeps the gaps")),
+        "{texts:#?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == "Skip (gap)"),
+        "no previews: {texts:#?}"
+    );
+}
+
 #[test]
 fn a_count_that_does_not_evaluate_draws_the_source_only() {
     let ctx = grid_ctx_with(NumberingScheme::default(), "missing_parameter", None);

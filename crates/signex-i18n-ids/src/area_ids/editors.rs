@@ -507,6 +507,7 @@ define_ids! {
     EDITORS_ROLE_PATTERN_SUPPRESSED_PREVIEW_SKIP = "editors-role-pattern-suppressed-preview-skip";
     EDITORS_ROLE_PATTERN_SUPPRESSED_PREVIEW_CLOSE = "editors-role-pattern-suppressed-preview-close";
     EDITORS_ROLE_PATTERN_SUPPRESSED_CHANGES = "editors-role-pattern-suppressed-changes";
+    EDITORS_ROLE_PATTERN_SUPPRESSED_CLOSE_NOT_APPLICABLE = "editors-role-pattern-suppressed-close-not-applicable";
     // pin-table-tab
     EDITORS_PIN_TABLE_PAGE = "editors-pin-table-page";
     EDITORS_PIN_TABLE_TAB_TITLE = "editors-pin-table-tab-title";

@@ -1016,9 +1016,12 @@ The Numbering Mask reads and writes the numbers as drawn (#3280,
 before. Under Close up a bare number is the closed-up number, and a
 suppressed instance, which has no drawn number there, is written by its
 place: `c8` on a line or a ring (the 1-based instance along it), `r2c3` on a
-grid or a pattern of a pattern (1-based row and column); the field shows the
-suppressed instances that way and takes the places typed back, in either
-case and mixed with numbers. The numbers of a text are read in the numbering
+grid (1-based row and column); the field shows the suppressed instances that
+way and takes the places typed back, in either case and mixed with numbers.
+A pattern of a pattern is always drawn with the gaps, so the mask, the chips
+and the form read it under Skip whatever it stores
+(`signex_bake::array::drawn_suppressed_pads`), and its form does not offer
+Close up but says why; a place typed there is still read, as `r2c3`. The numbers of a text are read in the numbering
 its own places leave (exactly those instances suppressed, the depopulation
 mask's dropped ones kept dropped, a listed one too: the preview carries the
 mask's drop apart from the list's, `InstancePreview::is_masked`), so the text means the same after it is

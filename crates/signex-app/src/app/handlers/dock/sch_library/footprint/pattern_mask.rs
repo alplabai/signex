@@ -4,7 +4,10 @@
 //! instances in one undo step; text naming a pad the pattern does not have
 //! stays in the field and changes nothing.
 
-use signex_bake::array::{ArrayPreview, MaskPlaces, NumberMask, NumberMaskRefusal, preview_array};
+use signex_bake::array::{
+    ArrayPreview, MaskPlaces, NumberMask, NumberMaskRefusal, drawn_suppressed_pads,
+    is_pattern_of_pattern, preview_array,
+};
 use signex_sketch::array::{Array, ArrayId, ArrayKind, GridSweep, NumberingScheme};
 use signex_sketch::entity::EntityKind;
 use signex_sketch::sketch::SketchData;
@@ -57,17 +60,16 @@ fn masked_instances(
         NumberingScheme::LinearIncrement { sweep, .. } => *sweep,
         _ => GridSweep::default(),
     };
-    let is_pattern_of_pattern = sketch
-        .pattern_source_of(array.id)
-        .is_some_and(|inner| sketch.is_pattern(inner));
+    // The numbering the canvas draws: a pattern of a pattern keeps the gaps
+    // whatever it stores.
     NumberMask {
         preview: &preview,
         suppressed: &suppressed,
-        mode: array.suppressed_pads,
+        mode: drawn_suppressed_pads(sketch, array),
         sweep,
         places: MaskPlaces::of(
             matches!(array.kind, ArrayKind::Grid { .. }),
-            is_pattern_of_pattern,
+            is_pattern_of_pattern(sketch, array.id),
         ),
     }
     .instances(mask)
@@ -396,7 +398,42 @@ mod tests {
             );
         }
         let editor = &app.document_state.footprint_editors[&path];
-        assert_eq!(editor.history.undo_len(), 0);
+        assert_eq!(editor.draft.history.undo_len(), 0);
+    }
+
+    /// Review of #3316: the bake numbers a pattern of a pattern with the
+    /// gaps whatever it stores, so the mask reads its numbers as slot
+    /// numbers even with Close up stored: "8" is the eighth outer slot, not
+    /// the tenth.
+    #[test]
+    fn a_pattern_of_a_pattern_reads_slot_numbers_under_a_stored_close_up() {
+        let path = PathBuf::from("number-mask-pattern-of-pattern.snxfpt");
+        let (mut app, array_id) = app_on(&path, line_of, SuppressedPads::CloseUp);
+        {
+            let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+            let sketch = editor.primitive_mut().sketch.as_mut().expect("a sketch");
+            let source = sketch.arrays[0].kind.source();
+            let inner = Array {
+                id: ArrayId::new(),
+                kind: ArrayKind::Linear {
+                    source,
+                    count_expr: "2".into(),
+                    dx_expr: "0mm".into(),
+                    dy_expr: "1mm".into(),
+                    depopulation: None,
+                },
+                numbering: NumberingScheme::default(),
+                suppressed_pads: SuppressedPads::Skip,
+            };
+            let inner_id = inner.id;
+            sketch.arrays.push(inner);
+            sketch.set_pattern_source(array_id, inner_id).expect("no loop");
+        }
+        app.fp_editor_set_array_number_mask(array_id, "6, 7, 8".into());
+        assert_eq!(
+            suppressed(&app, &path, array_id),
+            vec![(5, 0), (6, 0), (7, 0)]
+        );
     }
 
     /// #3280: a grid writes a place as row and column; under Close up a

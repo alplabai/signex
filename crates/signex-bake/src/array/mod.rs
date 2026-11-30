@@ -68,7 +68,10 @@ pub(crate) use placements::{
 };
 pub use preview::{ArrayPreview, InstancePreview, preview_array};
 pub use slots::{PatternSlot, pattern_slots};
-pub use suppressed_pads::{SuppressedPads, number_indices, numbered_by, pads_changing_number};
+pub use suppressed_pads::{
+    SuppressedPads, drawn_suppressed_pads, is_pattern_of_pattern, number_indices, numbered_by,
+    pads_changing_number,
+};
 
 /// How a bake warning names a pattern source: its kind and where it sits,
 /// not its id (mockup row 179e, #2772).

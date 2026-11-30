@@ -366,10 +366,13 @@ pub struct ArraySummary {
     /// suppressed instance. The form shows it as `suppressed_pads` numbers it
     /// (`signex_bake::array::numbered_by`).
     pub preview: signex_bake::array::ArrayPreview,
-    /// What the numbering does with suppressed instances (#3257).
+    /// What the numbering does with suppressed instances as the bake draws
+    /// them (#3257, `signex_bake::array::drawn_suppressed_pads`): Skip for a
+    /// pattern of a pattern, whatever it stores.
     pub suppressed_pads: signex_sketch::array::SuppressedPads,
     /// The pattern repeats another pattern, so the Numbering Mask writes a
-    /// suppressed instance by row and column (#3280).
+    /// suppressed instance by row and column (#3280) and Close up does not
+    /// apply.
     pub is_pattern_of_pattern: bool,
     /// Number of the source pad (`PadAttr::number`); empty when the source
     /// carries no pad.

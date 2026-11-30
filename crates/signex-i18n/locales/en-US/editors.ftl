@@ -1198,6 +1198,8 @@ editors-role-pattern-suppressed-changes =
         [one] { $count } pad changes number; pins mapped to it follow.
        *[other] { $count } pads change number; pins mapped to them follow.
     }
+# A pattern of a pattern is always numbered with the gaps, so Close up is not offered there.
+editors-role-pattern-suppressed-close-not-applicable = A pattern of a pattern keeps the gaps of its suppressed pads; Close up does not apply.
 # pin-table-tab
 ## The Pin table document tab of a symbol (mockup row 122b), opened by the
 ## Pins tab's Edit pins in table….
