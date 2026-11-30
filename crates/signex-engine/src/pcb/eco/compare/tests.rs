@@ -503,17 +503,63 @@ fn update_schematic_on_a_footprint_mismatch_is_never_staged_and_names_assign_foo
     assert!(why.contains("Assign Footprints"), "{why}");
 }
 
-/// #3240 (mockup row 162): only value and designator rows offer Update
-/// schematic; the kinds that cannot be taken into the schematic yet offer
-/// no dead choice. A value row Back Annotate has nothing for says so,
-/// rather than "not built".
+/// The takes the dialog attaches to `sample()` (#2691): C6 removed from
+/// the schematic, TP3 added to it.
+fn sample_takes() -> crate::pcb::eco::TakeList {
+    use crate::pcb::eco::{TakeChange, TakeKey, TakeRow};
+    let remove_c6 = TakeRow {
+        key: TakeKey::RemovePart {
+            sheet: root(),
+            part: u(0x301),
+        },
+        change: TakeChange::RemovePart {
+            sheet: root(),
+            units: vec![u(0x301)],
+            designator: "C6".into(),
+        },
+        blocked: None,
+    };
+    let add_tp3 = TakeRow {
+        key: TakeKey::AddPart(u(0xa4)),
+        change: TakeChange::AddPart {
+            footprint: u(0xa4),
+            sheet: root(),
+            unit: None,
+            reference: "TP3".into(),
+            value: "TP".into(),
+            footprint_name: "TP_1mm".into(),
+            pads: vec!["1".into()],
+        },
+        blocked: None,
+    };
+    crate::pcb::eco::TakeList {
+        rows: vec![remove_c6, add_tp3],
+    }
+}
+
+/// #3240 (mockup row 162), retargeted for #2691 (Caner, 2026-11-29): with
+/// its takes attached, as the dialog always does, value rows and the
+/// Missing and Extra on board rows offer Update schematic; link, net-table
+/// and footprint rows offer no dead choice. Without a take a Missing or
+/// Extra row reads "not built yet" (`SchematicLater`), never a silent
+/// fallback. A value row Back Annotate has nothing for says so, rather
+/// than "not built".
 #[test]
-fn only_value_rows_offer_update_schematic() {
-    let report = sample();
+fn with_its_takes_value_missing_and_extra_rows_offer_update_schematic() {
+    let mut report = sample();
+    let extra = by_pcb(&report, &remove_tp3().key);
+    assert_eq!(
+        extra.unavailable(Direction::UpdateSchematic),
+        Some(Unavailable::SchematicLater),
+        "no take attached"
+    );
+    report.attach_takes(sample_takes());
+    let taken = [add_c6().key, remove_tp3().key];
     for row in &report.rows {
+        let has_take = row.pcb.as_ref().is_some_and(|k| taken.contains(k));
         assert_eq!(
             row.offers(Direction::UpdateSchematic),
-            row.kind == CompareKind::ValueChange,
+            row.kind == CompareKind::ValueChange || has_take,
             "{:?} {:?}",
             row.kind,
             row.object
@@ -522,6 +568,10 @@ fn only_value_rows_offer_update_schematic() {
     }
     let value = by_pcb(&report, &value_r4().key);
     assert!(value.allows(Direction::UpdateSchematic), "wired");
+    for key in &taken {
+        let row = by_pcb(&report, key);
+        assert!(row.allows(Direction::UpdateSchematic), "{key:?}");
+    }
 
     let unpaired = compare(&eco_list(vec![value_r4()]), &back_list(Vec::new()));
     assert_eq!(

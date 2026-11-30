@@ -153,9 +153,8 @@ hovering a row lights its callout and the other way round. Net Information
 is open: the net (with the layer's colour) and class as links, a Selected /
 Total table of Length and Delay (greyed: the board records no dielectric),
 and Show More, which adds the net's track, via and pad counts on one line.
-Properties holds Net (with the pick button), Layer, Width, Ends (Round;
-Square and Flat greyed until square and flat ends are decided for copper,
-for DRC and Gerber; the board stores no cap), Position (the selection's
+Properties holds Net (with the pick button), Layer, Width, Ends (Round,
+Square or Flat, stored on the track: see [End caps](#end-caps)), Position (the selection's
 corner as one X / Y row: typing it moves every selected track), Start and
 End as one X / Y row each, Length (read-only) and Tune Net To (read-only
 "select one track to tune" while several are selected). The paste and
@@ -163,6 +162,47 @@ solder mask sections follow. Lock is the header icon. While placing, Net
 Information and the
 geometry rows are left out. A value the selected tracks do not share reads
 "Mixed".
+
+## End caps {#end-caps}
+
+A track, an arc (copper or drawing) and a board line end in one of three
+caps (#2575), set by the Ends row of their Properties panel; each pick is
+one undo step, and a locked track refuses it:
+
+- **Round**: a half circle of the width past each end point. Every item
+  ends Round unless set, and every item is placed Round: while a tool is
+  armed the row shows Round with Square and Flat greyed.
+- **Square**: cut square, half the width past each end point.
+- **Flat**: cut square at the end points.
+
+A selection whose caps differ shows no cap chosen, and the illustration
+note says "mixed ends". A drawn arc, circle, rectangle or text frame has no
+Ends row and always draws Round.
+
+One geometry, `signex_types::pcb_end_cap::stroke_pieces`, gives what every
+reader draws: a Round stroke is its round pieces as before; any other cap
+is a square-ended piece per straight part (the first moved back and the
+last carried on by the reach) with a round dot at each inner bend of an
+arc, so a bend stays filled.
+
+- **Canvas**: a square-ended piece is a line cut at its points (the
+  `STYLE_FLAT_ENDS` line bit, read by the GPU shader and the CPU path); the
+  3D view cuts it square too.
+- **Design rule check**: a Square or Flat track is a turned rectangle
+  (`Shape::Rect`), an arc its pieces, a line drawn on copper or silkscreen
+  its rectangle; clearances, the mask expansion and the pour fill measure
+  that shape. Teardrops read the track's centre line whatever its cap.
+- **Fabrication**: a square-ended piece is a filled rectangle of the item's
+  net (a Gerber region, an ODB++ surface, an IPC-2581 contour); a bend dot
+  and every Round stroke keep the round pen. The board outline keeps its
+  router pen whatever the line's cap.
+- **PDF**: a Square stroke prints with PDF's projecting cap, a Flat one with
+  the butt cap, for that stroke alone; the board print also draws free arcs.
+
+The router does not push a Square or Flat track; it routes around it as
+copper of its true shape. A line's pick area and the 3D view's mask
+openings stay round-ended. Saved in `snxpcb/1.15` (see
+`docs/FORMAT_VERSIONS.md`).
 
 ## Interactive Routing
 
@@ -849,13 +889,13 @@ copper: the ratsnest joins them, and DRC reports one finding per pair of
 items, the worst of their chords'. On any other layer it is a drawing
 with no net. Width follows `PcbSetup::trace_width` unless the form sets it.
 
-The Arc panel (#2523) opens with the shared header (its lock greyed: the
-board stores no lock for an arc) and an illustration of the arc with its
+The Arc panel (#2523) opens with the shared header (its lock live, as a
+track's: see "Locks" below) and an illustration of the arc with its
 Radius and Width callouts and its Start and End rays, no rotation arrow.
 Net Information (copper only) is closed, its header naming the net and its
 class. Properties holds Net (copper only), Layer (any board layer; moving
-off copper drops the net), Width, Ends (Round; Square and Flat greyed, as
-for tracks), Centre as one X / Y row, Radius, Angles as one Start / End row
+off copper drops the net), Width, Ends (Round, Square or Flat, as for
+tracks: [End caps](#end-caps)), Centre as one X / Y row, Radius, Angles as one Start / End row
 (read from the board origin with Y up, counter-clockwise from start to end)
 and the length; each edit is one undo step (`primitive_edit::ArcEdit`,
 `BoardCommand::ReplaceItems`). While the Arc tool is armed, a Placement row
@@ -1053,17 +1093,24 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
 - **Placed drawings.** A drawing is picked on its stroke (a text frame also
   inside its box) under the selection filter's Other kind (Texts for a text
   frame); Properties edits its layer, width, corners (line, rectangle, text
-  frame) or centre and radius (arc, circle), and a text frame's text, where
-  `\n` is a line break, and text height, one undo step per field
+  frame) or centre and radius (arc, circle), and a text frame's text and
+  text height, one undo step per field
   (`signex_engine::pcb::primitive_edit::GraphicEdit`). Delete removes it.
+  The Text box takes several lines (#2586): Enter breaks the line,
+  Ctrl+Enter (⌘Enter on macOS) applies the text, as does a press outside
+  the box on a placed frame; while placing, the text waits for Ctrl+Enter
+  or for placing to go on. It grows to six lines, then scrolls. A typed
+  `\n` still reads as a line break. The frame keeps its line breaks, and
+  the canvas, Board Print and the fabrication outputs break the lines there
+  (`pcb_geom::text_frame_lines`).
 - **Panel (#2523).** The header names the kind (Line, Arc, Full Circle,
   Rectangle, Text Frame; "Drawings" for a mix) with a "1 Drawing" pill and a
   greyed lock (the board stores none). An illustration follows for one
   kind: a line with its Width and ends, a circle or arc with its Radius and
   Width, a rectangle or text frame with its Width and Height (and a frame's
   Text Height); hovering a row lights its callout. Properties holds Layer,
-  Width and, for a line, Ends (Round; Square and Flat greyed: the board
-  stores no cap for a drawing). Location holds Start and End (lines,
+  Width and, for a line, Ends (Round, Square or Flat: [End
+  caps](#end-caps)). Location holds Start and End (lines,
   rectangles, text frames) or Centre and Radius (arcs, circles), each point
   one X / Y row. A text frame's Text section has the text across the row,
   the hint and Text Height.
@@ -1292,9 +1339,27 @@ dragged track or via moves alone and nothing stretches.
 
 The preview draws the dragged track with the stretched tracks where the drop
 puts them, and the drop moves them all as one undo step
-(`handlers::pcb_item_move`). A locked track or via does not move: the press
-carries nothing and Messages says it is locked
-(`Move: track <id> is locked; nothing changed`).
+(`handlers::pcb_item_move`). A locked track, via, arc, string, dimension,
+drawing or copper area does not move: the press carries nothing and
+Messages says it is locked (`Move: track <id> is locked; nothing changed`).
+
+### Locks
+
+Tracks and vias (#2407), arcs, strings, dimensions, board drawings and
+copper areas (fills, solid regions, polygon pours, keepouts and pour
+cutouts, #2582) each store a lock. The header lock of their Properties
+panel is live (filled while locked, a dash with "1 of 2 locked" for a
+selection partly locked); a press locks or unlocks the selection as one
+undo step, as do the board menu's Lock and Unlock rows and
+`lock_board_items` / `unlock_board_items`. A pad's lock is its
+footprint's; a free pad has none. A locked item refuses every edit but its
+unlock (`lock::check_unlock_only`), a move or drag and a delete
+(`lock::locked_names`), and its panel shows a warn callout with Unlock.
+A locked pour still fills: Repour and Unfill reach it, while Shelve all
+and Slice Pour leave it as it is. A locked radial dimension stays where it
+is when its arc or circle moves. A board sketch re-bake keeps the lock of
+the pours and drawings it bakes again. Stored as `locked = true` (only when
+on), which writes `snxpcb/1.15` (docs/FORMAT_VERSIONS.md).
 
 A stretched track stays at 0°, 45° or 90°, as a routed one does (Caner,
 2026-11-25). When its moved end is still on one of those lines from its
@@ -1376,10 +1441,11 @@ whether or not a row has an icon:
   Drill symbols... and Layer drawing order... are greyed with the reason as
   their hover text: neither editor exists yet.
 - A TAB NAMES header over one switch, Short | Medium | Long, lined up with
-  the labels; a click on a cell sets the style and closes the menu. Short
-  names are `TL`, `BL`, `M1` (Mid-Layer 1), `TO` (Top Silkscreen), `TS` (Top
-  Solder) and so on; Medium names are `Top`, `Bottom`, `Mid 1`, and a
-  technical layer keeps its long name.
+  the labels; a click on a cell sets the style and closes the menu. Copper
+  is named by its place in the stack (#2569): Long `L1 (Top)`, `L2`, ...,
+  `Ln (Bottom)`, Short and Medium `L1` ... `Ln`. Other Short names are
+  `TO` (Top Silkscreen), `TS` (Top Solder) and so on; a Medium mechanical
+  layer is `Mech n`, and a technical layer keeps its long name.
 - Show layer numbers, a checkbox in the icon column; a click anywhere on the
   row turns the numbers on or off and closes the menu. A number goes in
   front: a copper layer's place in the stack (1 is the top), a mechanical

@@ -182,12 +182,12 @@ impl Signex {
         if !shows_own_board {
             return None;
         }
-        let (path, _) = self.pcb_view_target(Some(window))?;
+        let (path, board) = self.pcb_view_target(Some(window))?;
         let layer = self.pcb_layer_view(&path).shown_active()?;
         let i18n = &self.ui_state.i18n;
         Some((
             t!(i18n, ids::PCB_STATUS_LAYER),
-            layer_style::layer_name(i18n, layer),
+            layer_style::layer_name(i18n, &board.copper_order(), layer),
         ))
     }
 

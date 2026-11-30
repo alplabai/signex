@@ -13,6 +13,7 @@ use super::{
 };
 use crate::pcb::eco::back::{BackBlock, BackChange, BackChangeList, BackKey, BackRow};
 use crate::pcb::eco::change::{EcoChange, EcoChangeList, EcoKey, EcoRow};
+use crate::pcb::eco::take::{TakeChange, TakeKey, TakeList};
 
 /// The report of `eco` and `back`, read from the same board and design,
 /// with the default directions.
@@ -22,7 +23,7 @@ pub fn compare(eco: &EcoChangeList, back: &BackChangeList) -> CompareReport {
         .rows
         .iter()
         .filter(|row| !only_locks_pad(row, &needed) && !reads_same(row, &needed))
-        .map(eco_row)
+        .filter_map(eco_row)
         .collect();
     for back_row in &back.rows {
         let paired = rows
@@ -44,6 +45,7 @@ pub fn compare(eco: &EcoChangeList, back: &BackChangeList) -> CompareReport {
         compared: Compared::default(),
         eco,
         back: back.clone(),
+        takes: TakeList::default(),
     };
     for (mut row, starts_on) in rows {
         row.direction = default_direction(&row, starts_on);
@@ -171,7 +173,9 @@ fn designator(s: &str) -> CompareObject {
 }
 
 /// A row from one Update PCB row, and whether that row starts ticked.
-fn eco_row(eco: &EcoRow) -> (CompareRow, bool) {
+/// `None` for a Net Blanket pour row (#2664): a pour is not a part or a net
+/// the two documents disagree on, so the report leaves it to Update PCB.
+fn eco_row(eco: &EcoRow) -> Option<(CompareRow, bool)> {
     let mut row = CompareRow {
         kind: CompareKind::ValueChange,
         object: CompareObject::Designator(String::new()),
@@ -181,6 +185,8 @@ fn eco_row(eco: &EcoRow) -> (CompareRow, bool) {
         back: None,
         pcb_blocked: eco.blocked.clone(),
         back_blocked: None,
+        take: None,
+        take_blocked: None,
         pcb_action: None,
         schematic_action: None,
         direction: Direction::Skip,
@@ -305,10 +311,13 @@ fn eco_row(eco: &EcoRow) -> (CompareRow, bool) {
             };
             (CompareKind::NetDifference, action)
         }
+        EcoChange::AddPour { .. } | EcoChange::ChangePour { .. } | EcoChange::RemovePour { .. } => {
+            return None;
+        }
     };
     row.kind = kind;
     row.pcb_action = Some(action);
-    (row, eco.default_on)
+    Some((row, eco.default_on))
 }
 
 /// Add the Back Annotate row `key` to `row`, its pair.
@@ -379,6 +388,8 @@ fn back_only_row(back: &BackRow) -> CompareRow {
         back: None,
         pcb_blocked: None,
         back_blocked: None,
+        take: None,
+        take_blocked: None,
         pcb_action: None,
         schematic_action: None,
         direction: Direction::Skip,
@@ -390,4 +401,43 @@ fn back_only_row(back: &BackRow) -> CompareRow {
     };
     pair(&mut row, &back.change, back.key, &back.blocked);
     row
+}
+
+/// The take that would be `row`'s Update schematic: a footprint with no
+/// part, a part with no footprint, a pad on another net (#2691). A link row
+/// and a net-table row have none.
+fn take_key(row: &CompareRow) -> Option<TakeKey> {
+    match row.pcb.as_ref()? {
+        EcoKey::RemoveFootprint(id) => Some(TakeKey::AddPart(*id)),
+        EcoKey::AddFootprint { sheet, part } => Some(TakeKey::RemovePart {
+            sheet: sheet.clone(),
+            part: *part,
+        }),
+        EcoKey::PadNet { pad, .. } => Some(TakeKey::PadNet(*pad)),
+        _ => None,
+    }
+}
+
+/// Pair `row` with its take in `takes`, if there is one, with what Update
+/// schematic does to it.
+pub(super) fn pair_take(row: &mut CompareRow, takes: &TakeList) {
+    let take = take_key(row).and_then(|key| takes.row(&key));
+    row.take = take.map(|t| t.key.clone());
+    row.take_blocked = take.and_then(|t| t.blocked.clone());
+    let Some(take) = take else {
+        if row.back.is_none() {
+            row.schematic_action = None;
+        }
+        return;
+    };
+    row.schematic_action = Some(match &take.change {
+        TakeChange::AddPart { .. } => CompareAction::AddToSchematic,
+        TakeChange::RemovePart { .. } => CompareAction::RemoveFromSchematic,
+        // The board's side wins: a pad on no net there disconnects the pin.
+        TakeChange::PadNet(_) => match (&row.board, &row.schematic) {
+            (Some(CompareValue::NoNet), _) => CompareAction::DisconnectPin,
+            (_, Some(CompareValue::NoNet)) => CompareAction::ConnectPin,
+            _ => CompareAction::MovePin,
+        },
+    });
 }

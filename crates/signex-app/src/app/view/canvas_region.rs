@@ -242,6 +242,7 @@ mod tests {
             0,
             None,
             None,
+            None,
             Default::default(),
             &signex_i18n::I18n::en_us(),
         );

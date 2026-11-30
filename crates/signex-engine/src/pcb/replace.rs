@@ -33,8 +33,9 @@ pub(super) enum Values {
 /// Put each item over the board item with its id. Refused whole, before any
 /// write, for a footprint (it has its own commands) or an id named twice or
 /// not on the board, and, for [`Values::Checked`], a number that is not
-/// finite or a changed value the board cannot hold (see [`check_segment`]
-/// and [`check_via`]). The inverse restores what was replaced.
+/// finite, a changed value the board cannot hold (see [`check_segment`]
+/// and [`check_via`]) or a change to a locked item other than its unlock
+/// (`lock::check_unlock_only`). The inverse restores what was replaced.
 pub(super) fn replace(
     board: &mut PcbBoard,
     items: Vec<BoardItem>,
@@ -54,6 +55,7 @@ pub(super) fn replace(
         let index = items::position(board, id).ok_or(BoardCommandError::ItemNotFound(id))?;
         if values == Values::Checked {
             items::check_finite(item)?;
+            super::lock::check_unlock_only(board, index, item)?;
             match item {
                 BoardItem::Segment(new) => check_segment(board, &board.segments[index], new)?,
                 BoardItem::Via(new) => check_via(board, &board.vias[index], new)?,

@@ -12,6 +12,7 @@ use signex_types::pcb_dimension::LinearDimension;
 use signex_types::pcb_dimension_style::GLYPH_ADVANCE;
 use signex_types::pcb_free::free_pad_frame;
 
+use crate::end_cap::piece_shape;
 use crate::shape::Shape;
 use crate::transform::pad_shape;
 use crate::units::{GeomError, PointNm, mm_to_nm};
@@ -31,9 +32,18 @@ pub fn arc_is_copper(arc: &TrackArc) -> bool {
 }
 
 /// An arc as capsules of its width along its chords
-/// ([`ARC_CHORD_ERROR_MM`]); a negative width counts as its magnitude.
+/// ([`ARC_CHORD_ERROR_MM`]); a negative width counts as its magnitude. An
+/// arc that ends other than Round is its square-ended pieces, round dots
+/// at the inner chord ends (#2575).
 pub fn arc_shapes(arc: &TrackArc) -> Result<Vec<Shape>, GeomError> {
     let radius = (mm_to_nm(arc.width, "arc.width")? / 2).abs();
+    if !arc.end_cap.is_round() {
+        return arc
+            .stroke_pieces(ARC_CHORD_ERROR_MM)
+            .iter()
+            .map(|piece| piece_shape(piece, radius, "arc"))
+            .collect();
+    }
     let points = arc
         .points(ARC_CHORD_ERROR_MM)
         .into_iter()

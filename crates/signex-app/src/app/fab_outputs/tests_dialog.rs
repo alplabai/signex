@@ -100,6 +100,18 @@ fn the_odb_folder_box_waits_for_odb() {
     );
 }
 
+/// #2498: the box that leaves the vias out of the STEP model waits for
+/// STEP.
+#[test]
+fn the_step_vias_box_waits_for_step() {
+    let mut app = app_with_dialog(mockup_kinds());
+    let _ = send(&mut app, FabOutputsMsg::StepViasToggled);
+    assert!(!shown(&app).step_without_vias, "greyed while STEP is off");
+    let _ = send(&mut app, FabOutputsMsg::OutputToggled(FabOutput::Step));
+    let _ = send(&mut app, FabOutputsMsg::StepViasToggled);
+    assert!(shown(&app).step_without_vias, "live once STEP is ticked");
+}
+
 #[test]
 fn a_finished_run_is_timed_in_update_and_an_edit_clears_it() {
     let mut app = app_with_dialog(mockup_kinds());

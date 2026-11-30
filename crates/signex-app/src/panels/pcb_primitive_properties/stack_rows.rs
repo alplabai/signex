@@ -116,19 +116,6 @@ pub(super) fn caption<'a>(look: Look<'a>, words: impl Into<Label<'a>>) -> Elemen
     .boxed()
 }
 
-/// A link that cannot be followed yet: the disabled ink, with `tip`.
-pub(super) fn later_link<'a>(
-    look: Look<'a>,
-    label: Localized,
-    tip: MessageId,
-) -> Element<'a, PanelMsg> {
-    let link = text(label)
-        .size(TS.dense)
-        .color(resolve(look.tokens()).ink4)
-        .wrapping(iced::widget::text::Wrapping::Word);
-    with_tip(look, link.boxed(), tip)
-}
-
 /// A warn callout: the warn tint behind `words`, with an optional action
 /// button before them.
 pub(super) fn warn_callout<'a>(

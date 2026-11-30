@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::{mm_as_stored_nm, parse_pcb_layer, pcb_layer_token};
 use crate::pcb::{LayerDef, PCB_DEFAULT_THICKNESS_MM};
 use crate::pcb_layer::{CopperLayer, InnerCopper, PcbLayer};
+pub use crate::pcb_stack_via_types::StackViaType;
 
 /// Thickness of a copper row a derived stack starts with: 1 oz copper.
 pub const DEFAULT_COPPER_MM: f64 = 0.035;
@@ -148,6 +149,11 @@ pub struct LayerStack {
     /// first edited. Saved as `[stackup.finish]`, under `snxpcb/1.10`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish: Option<BoardFinish>,
+    /// The via types the stack stores (#2576), in the order the Via Types
+    /// sub-tab lists them. Saved as `[[stackup.via_types]]`, under
+    /// `snxpcb/1.15`. Set only by the board engine's `SetViaTypes`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub via_types: Vec<StackViaType>,
 }
 
 /// A typed stackup name as stored: trimmed, `None` when nothing is left.
@@ -228,6 +234,7 @@ impl LayerStack {
             name: None,
             layers: rows,
             finish: None,
+            via_types: Vec::new(),
         }
     }
 
@@ -237,10 +244,25 @@ impl LayerStack {
         self.finish.is_some() || self.layers.iter().any(|l| l.loss_tangent != 0.0)
     }
 
+    /// Whether the stack stores via types (#2576): data a build before
+    /// `snxpcb/1.15` would drop on save.
+    pub fn has_via_types(&self) -> bool {
+        !self.via_types.is_empty()
+    }
+
     /// The finish the Finish sub-tab shows: the stored one, else the
     /// default.
     pub fn shown_finish(&self) -> BoardFinish {
         self.finish.clone().unwrap_or_default()
+    }
+
+    /// The via plating thickness the stack sets, mm (#2587); `None` when
+    /// it sets none or a number a hole cannot use.
+    pub fn plating_mm(&self) -> Option<f64> {
+        self.finish
+            .as_ref()
+            .and_then(|f| f.plating_mm)
+            .filter(|mm| is_usable_plating(*mm))
     }
 }
 
@@ -460,6 +482,17 @@ impl Default for SilkscreenFinish {
 pub struct BoardFinish {
     #[serde(default)]
     pub surface: SurfaceFinish,
+    /// The copper plated onto a drilled via hole's wall, mm (#2587): the
+    /// finished hole is the drill less twice this. `None` until set; the
+    /// board then takes the fab profile's, else the default. Saved as
+    /// `plating_thickness`, under `snxpcb/1.15`; ahead of the tables below,
+    /// as a TOML value must be.
+    #[serde(
+        default,
+        rename = "plating_thickness",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub plating_mm: Option<f64>,
     #[serde(default)]
     pub mask: MaskFinish,
     #[serde(default)]
@@ -467,11 +500,17 @@ pub struct BoardFinish {
 }
 
 impl BoardFinish {
-    /// Every number is finite and not negative.
+    /// Every number is finite and not negative; a plating thickness is
+    /// positive.
     pub fn numbers_valid(&self) -> bool {
         let mm = self.mask.over_laminate_mm;
-        mm.is_finite() && mm >= 0.0
+        mm.is_finite() && mm >= 0.0 && self.plating_mm.is_none_or(is_usable_plating)
     }
+}
+
+/// A plating thickness a finished hole can use: finite and positive.
+pub fn is_usable_plating(mm: f64) -> bool {
+    mm.is_finite() && mm > 0.0
 }
 
 // ---------------------------------------------------------------------------

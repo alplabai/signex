@@ -222,11 +222,11 @@ define_ids! {
     PCB_LAYER_TAB_FLIP = "pcb-layer-tab-flip";
     PCB_LAYER_TAB_NUMBERED = "pcb-layer-tab-numbered";
     PCB_LAYER_SHORT = "pcb-layer-short";
-    PCB_LAYER_SHORT_INNER = "pcb-layer-short-inner";
     PCB_LAYER_SHORT_MECHANICAL = "pcb-layer-short-mechanical";
-    PCB_LAYER_MEDIUM_TOP = "pcb-layer-medium-top";
-    PCB_LAYER_MEDIUM_BOTTOM = "pcb-layer-medium-bottom";
-    PCB_LAYER_MEDIUM_INNER = "pcb-layer-medium-inner";
+    PCB_LAYER_COPPER_SHORT = "pcb-layer-copper-short";
+    PCB_LAYER_COPPER_TOP = "pcb-layer-copper-top";
+    PCB_LAYER_COPPER_INNER = "pcb-layer-copper-inner";
+    PCB_LAYER_COPPER_BOTTOM = "pcb-layer-copper-bottom";
     PCB_LAYER_MEDIUM_MECHANICAL = "pcb-layer-medium-mechanical";
     PCB_LAYER_SET_TOOLTIP = "pcb-layer-set-tooltip";
     PCB_LAYER_SET_SHORT = "pcb-layer-set-short";
@@ -263,7 +263,7 @@ define_ids! {
     PCB_REUSE_BLOCKS_UNREAD = "pcb-reuse-blocks-unread";
     PCB_REUSE_BLOCK_PLACE_ROW = "pcb-reuse-block-place-row";
     // board-3d-keys-screenshot
-    PCB_3D_SHOT_SAVE_TRANSPARENT = "pcb-3d-shot-save-transparent";
+    PCB_3D_SHOT_TRANSPARENT = "pcb-3d-shot-transparent";
     PCB_3D_SHOT_MATTE_RESIZED = "pcb-3d-shot-matte-resized";
     PCB_3D_SHOT_BUSY = "pcb-3d-shot-busy";
     PCB_3D_SHOT_INTERRUPTED = "pcb-3d-shot-interrupted";

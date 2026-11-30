@@ -143,11 +143,15 @@ fn header<'a>(
         )));
     row![
         dot_face(Some(current), false, ctx),
-        text(layer_style::layer_name(&panel.i18n, layer))
-            .size(TS.body)
-            .font(medium())
-            .color(ti(ctx.tokens.text))
-            .width(Length::Fill),
+        text(layer_style::layer_name(
+            &panel.i18n,
+            &panel.copper_order,
+            layer
+        ))
+        .size(TS.body)
+        .font(medium())
+        .color(ti(ctx.tokens.text))
+        .width(Length::Fill),
         close,
     ]
     .spacing(ROW_GAP)

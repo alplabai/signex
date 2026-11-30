@@ -234,7 +234,7 @@ fn choice_label(i18n: &I18n, drc: &DrcPanel, choice: &DrcFilterChoice) -> String
             .find(|row| row.rule == *rule)
             .map_or_else(|| rule.clone(), |row| rule_label(i18n, row)),
         DrcFilterChoice::Layer(None) => t!(i18n, ids::DRC_PANEL_FILTER_ALL_LAYERS).into_string(),
-        DrcFilterChoice::Layer(layer) => layer_label(i18n, *layer)
+        DrcFilterChoice::Layer(layer) => layer_label(i18n, drc, *layer)
             .map(Localized::into_string)
             .unwrap_or_default(),
         DrcFilterChoice::Severity(None) => {

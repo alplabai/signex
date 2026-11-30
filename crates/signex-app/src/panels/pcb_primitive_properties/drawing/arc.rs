@@ -104,6 +104,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     drawing.part(layer_ends_note(
         i18n,
         &layer_label(i18n, layer, place, name),
+        f.end_cap,
     ))
 }
 
@@ -203,6 +204,7 @@ mod tests {
             start_angle: Some(0.0),
             end_angle: Some(90.0),
             width: Some(0.5),
+            end_cap: Some(signex_types::pcb_end_cap::EndCap::Round),
             length_mm: None,
             mode: None,
         }

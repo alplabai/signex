@@ -53,6 +53,8 @@ pub(crate) struct Readout<'r> {
     pub pending_git_commits: usize,
     /// The file a running board import reads, shown as "Importing …".
     pub board_import: Option<&'r str>,
+    /// How far a running board STEP export is, 0 to 100 (#2498).
+    pub step_export: Option<u8>,
     pub activity: Option<&'r Activity>,
     pub surface: SurfaceReadout,
 }
@@ -196,7 +198,7 @@ fn selection_kinds(selected: &[SelectedItem], i18n: &signex_i18n::I18n) -> Optio
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "15 arguments: the status bar reads fifteen independent slices of app state and owns none of them"
+    reason = "16 arguments: the status bar reads sixteen independent slices of app state and owns none of them"
 )]
 pub(crate) fn view<'a>(
     x: f64,
@@ -211,6 +213,7 @@ pub(crate) fn view<'a>(
     tokens: &ThemeTokens,
     pending_git_commits: usize,
     board_import: Option<&str>,
+    step_export: Option<u8>,
     activity: Option<&Activity>,
     surface: SurfaceReadout,
     i18n: &signex_i18n::I18n,
@@ -228,6 +231,7 @@ pub(crate) fn view<'a>(
             selection: selection_summary(selected, surface.focused_pin.as_deref(), i18n),
             pending_git_commits,
             board_import,
+            step_export,
             activity,
             surface,
         },

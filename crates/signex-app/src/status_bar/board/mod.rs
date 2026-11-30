@@ -318,6 +318,8 @@ pub(crate) struct DrcList {
     pub rows: Vec<crate::panels::DrcRow>,
     /// Violations past the rows listed.
     pub more: usize,
+    /// The board's copper by stack place: the rows' layer names (#2569).
+    pub copper: signex_types::pcb_copper_order::CopperOrder,
 }
 
 /// The selected objects.

@@ -261,7 +261,9 @@ fn sketch_pour_zones_and_mechanical_graphics_round_trip_as_board_rows() {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: UnknownFields::default(),
+        locked: false,
     });
     board.graphics.push(BoardGraphic {
         uuid: drawing_entity,
@@ -275,6 +277,8 @@ fn sketch_pour_zones_and_mechanical_graphics_round_trip_as_board_rows() {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
     });
     let text = write(&board);
     let back = read(&text);

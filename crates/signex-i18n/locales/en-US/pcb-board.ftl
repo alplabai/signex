@@ -234,6 +234,9 @@ pcb-board-health-erc-source = From the project's schematic check
 pcb-board-health-run-drc = Run DRC
 pcb-board-health-show-results = Show results
 pcb-board-health-not-run = Not run
+# The Design rules card's last run. $time is the local time, HH:MM:SS.
+pcb-board-health-last-run = Last run { $time }
+pcb-board-health-never-run = Never run
 pcb-board-health-findings = { $count ->
     [0] No findings
     [one] 1 finding

@@ -6,6 +6,7 @@
 
 use signex_drc::ViolationKind;
 use signex_i18n::{I18n, Localized, ids, t};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::violation::Severity;
 
@@ -49,6 +50,9 @@ pub struct DrcPanel {
     pub running: bool,
     /// A report exists for this board.
     pub ran: bool,
+    /// When that report's check finished, local time as the status bar
+    /// shows it (#2583); `None` before the first run.
+    pub last_run: Option<String>,
     /// The board changed after that report.
     pub stale: bool,
     /// The minimum clearance in mm, when the board set none and the default
@@ -86,12 +90,22 @@ pub struct DrcPanel {
     pub written_base_rules: Vec<super::BaseRule>,
     /// The waiver being written there.
     pub waive_draft: Option<super::DrcWaiveDraft>,
+    /// The board's copper by stack place: the names of its layers (#2569).
+    pub copper: CopperOrder,
 }
 
-/// The name of a copper layer, from the shared layer-name function the
-/// Layers panel uses.
-pub(super) fn layer_label(i18n: &I18n, layer: Option<CopperLayer>) -> Option<Localized> {
-    Some(crate::pcb_canvas::layer_style::copper_name(i18n, layer?))
+/// The name of a copper layer of `drc`'s board, from the shared layer-name
+/// function the Layers panel uses.
+pub(super) fn layer_label(
+    i18n: &I18n,
+    drc: &DrcPanel,
+    layer: Option<CopperLayer>,
+) -> Option<Localized> {
+    Some(crate::pcb_canvas::layer_style::copper_name(
+        i18n,
+        &drc.copper,
+        layer?,
+    ))
 }
 
 pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Localized) {
@@ -306,16 +320,34 @@ mod tests {
     #[test]
     fn an_inner_layer_row_uses_the_layers_panel_name() {
         let i18n = I18n::en_us();
-        let inner = CopperLayer::Inner(signex_types::pcb_layer::InnerCopper::new(2).expect("2"));
-        let label = layer_label(&i18n, Some(inner))
+        let inner =
+            |n| CopperLayer::Inner(signex_types::pcb_layer::InnerCopper::new(n).expect("n"));
+        let drc = DrcPanel {
+            copper: CopperOrder::from_layers([
+                CopperLayer::Top,
+                inner(1),
+                inner(2),
+                CopperLayer::Bottom,
+            ]),
+            ..DrcPanel::default()
+        };
+        let label = layer_label(&i18n, &drc, Some(inner(2)))
             .expect("label")
             .into_string();
-        let panel = crate::pcb_canvas::layer_style::copper_name(&i18n, inner).into_string();
+        let panel =
+            crate::pcb_canvas::layer_style::copper_name(&i18n, &drc.copper, inner(2)).into_string();
         assert_eq!(label, panel);
+        // #2569: the stack name, L3 on a 4-layer board.
+        assert_eq!(label, "L3");
         assert_eq!(
-            layer_label(&i18n, Some(CopperLayer::Top)).map(Localized::into_string),
+            layer_label(&i18n, &drc, Some(CopperLayer::Bottom)).map(Localized::into_string),
+            Some("L4 (Bottom)".to_owned())
+        );
+        assert_eq!(
+            layer_label(&i18n, &drc, Some(CopperLayer::Top)).map(Localized::into_string),
             Some(
-                crate::pcb_canvas::layer_style::copper_name(&i18n, CopperLayer::Top).into_string()
+                crate::pcb_canvas::layer_style::copper_name(&i18n, &drc.copper, CopperLayer::Top)
+                    .into_string()
             )
         );
     }

@@ -286,14 +286,15 @@ fn highlight_dims_every_other_layer_and_toggles_off() {
     );
 }
 
+/// #2569: the short name of copper is its stack name, L1 the top.
 #[test]
-fn short_names_show_tl_and_bl_and_numbers_go_in_front() {
+fn short_names_show_the_stack_names_and_numbers_go_in_front() {
     let (mut app, _path, main) = open();
     let setting = |s| Message::Pcb(PcbMsg::LayerTabMenu(LayerTabMenuMsg::SettingPicked(s)));
     let _ = app.update(setting(LayerStripMsg::NameStyleSet(LayerNameStyle::Short)));
     assert_eq!(app.ui_state.layer_strip.name_style, LayerNameStyle::Short);
     let shown = texts(&app, main);
-    for name in ["TL", "TO", "BL"] {
+    for name in ["L1", "TO", "L2"] {
         assert!(
             shown.iter().any(|t| t == name),
             "{name} on a tab: {shown:?}"
@@ -302,8 +303,8 @@ fn short_names_show_tl_and_bl_and_numbers_go_in_front() {
 
     let _ = app.update(setting(LayerStripMsg::LayerNumbersToggled));
     let shown = texts(&app, main);
-    assert!(shown.iter().any(|t| t == "1 TL"), "{shown:?}");
-    assert!(shown.iter().any(|t| t == "2 BL"), "{shown:?}");
+    assert!(shown.iter().any(|t| t == "1 L1"), "{shown:?}");
+    assert!(shown.iter().any(|t| t == "2 L2"), "{shown:?}");
     assert!(
         shown.iter().any(|t| t == "TO"),
         "a silkscreen has no number"

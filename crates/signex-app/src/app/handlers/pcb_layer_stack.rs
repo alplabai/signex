@@ -12,15 +12,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_engine::pcb::drill_pairs::{drill_pairs, via_type_counts};
+use signex_engine::pcb::drill_pairs::drill_pairs;
 use signex_engine::pcb::stack_edit::{StackEdit, edit_stack};
-use signex_engine::pcb::via_types::{ViaTypeDef, via_types};
+use signex_engine::pcb::via_types::{VIA_PLATING_MM, via_plating_mm};
 use signex_engine::pcb::{BoardCommand, items_on_layer};
 use signex_i18n::{I18n, ids, t};
-use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, ViaType};
-use signex_types::pcb_stack::{LayerStack, clean_stack_name};
-use signex_types::project::{ProfileRef, resolve_profile};
+use signex_types::pcb_stack::{LayerStack, clean_stack_name, copper_at};
+use signex_types::project::{FabTemplate, ProfileRef, resolve_profile};
 
 use crate::app::new_project::profile_name_id;
 use crate::app::state::ProjectId;
@@ -28,15 +27,17 @@ use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex, TabKind};
 use crate::panels::layer_stack::{
     CopperUse, DrillPairRow, FinishFacts, MaterialDraft, MaterialPick, StackSubTab, StackUnit,
-    UserLibrary, ViaTypeRow, kind_label,
+    UserLibrary, kind_label,
 };
 use crate::panels::pcb_primitive_properties::parse_number;
 use crate::panels::{LayerStackFacts, LayerStackMsg, StackField};
 use crate::pcb_canvas::layer_style;
 
 mod materials;
+mod via_type_table;
 
 use materials::materials_facts;
+use via_type_table::via_type_rows;
 
 /// The manager's own state: the selected row, unapplied cell text and the
 /// sub-tab, for the board they were made on, and the unit lengths read in.
@@ -58,6 +59,8 @@ pub struct LayerStackPanel {
     pub material_draft: MaterialDraft,
     /// The mask thickness over laminate as typed, until Enter.
     pub finish_draft: Option<String>,
+    /// The via plating thickness as typed, until Enter (#2587).
+    pub plating_draft: Option<String>,
 }
 
 /// Writes of the user library, one at a time: an edit made while one is
@@ -99,6 +102,10 @@ impl Signex {
             LayerStackMsg::Materials(m) => self.handle_stack_materials(m),
             LayerStackMsg::Finish(f) => {
                 self.handle_stack_finish(f);
+                Task::none()
+            }
+            LayerStackMsg::ViaTypes(m) => {
+                self.handle_stack_via_types(m);
                 Task::none()
             }
             table => {
@@ -188,6 +195,7 @@ impl Signex {
                     .drafts
                     .retain(|(_, field), _| *field != StackField::Thickness);
                 panel.finish_draft = None;
+                panel.plating_draft = None;
             }
             M::SubTabPicked { board, tab } => {
                 let panel = &mut self.interaction_state.pcb_layer_stack;
@@ -195,7 +203,7 @@ impl Signex {
                 panel.sub_tab = *tab;
             }
             // Routed by `handle_layer_stack`.
-            M::Materials(_) | M::Finish(_) => {}
+            M::Materials(_) | M::Finish(_) | M::ViaTypes(_) => {}
         }
     }
 
@@ -350,6 +358,8 @@ impl Signex {
         let names = row_names(i18n, &stack);
         let panel = &self.interaction_state.pcb_layer_stack;
         let ours = panel.board.as_deref() == Some(path.as_path());
+        let fab = self.board_fab_tier(&path);
+        let fallback = fab.map_or(VIA_PLATING_MM, |tier| tier.capabilities().via_plating);
         Some(LayerStackFacts {
             stored: board.stackup.is_some(),
             read_only: board.unknown.newer_minor_source.is_some(),
@@ -369,7 +379,7 @@ impl Signex {
                 StackSubTab::default()
             },
             drill_pairs: drill_pair_rows(i18n, board, &stack, &names),
-            via_types: via_type_rows(i18n, board),
+            via_types: via_type_rows(i18n, board, via_plating_mm(board, fab)),
             has_project: tab.project_id.is_some(),
             copper_use: copper_use(board, &stack),
             fab_profile: tab.project_id.and_then(|id| self.fab_profile_name(id)),
@@ -378,6 +388,9 @@ impl Signex {
                 finish: stack.shown_finish(),
                 stored: stack.finish.is_some(),
                 draft: panel.finish_draft.clone().filter(|_| ours),
+                plating_draft: panel.plating_draft.clone().filter(|_| ours),
+                plating_fallback_mm: fallback,
+                plating_from_profile: fab.is_some(),
             },
             names,
             stack,
@@ -398,6 +411,26 @@ impl Signex {
             ProfileRef::User(profile) => profile.name.clone(),
         };
         Some(name)
+    }
+
+    /// The fab tier of the project that owns the board at `path` (#2587):
+    /// a built-in tier, as shipped or edited. `None` for a saved profile of
+    /// the user's, a project that names none, or no project.
+    pub(crate) fn board_fab_tier(&self, path: &Path) -> Option<FabTemplate> {
+        let project = self.owning_project(path)?;
+        let token = project.data.project_defaults.profile.as_deref()?;
+        match resolve_profile(token, &self.document_state.setup_profiles)? {
+            ProfileRef::BuiltIn(tier) | ProfileRef::Edited { profile: tier, .. } => {
+                tier.fab_template()
+            }
+            ProfileRef::User(_) => None,
+        }
+    }
+
+    /// The via plating of `board`, at `path`, in mm (#2587): its stack's,
+    /// else its project's tier's, else the default.
+    pub(crate) fn board_via_plating(&self, path: &Path, board: &PcbBoard) -> f64 {
+        via_plating_mm(board, self.board_fab_tier(path))
     }
 }
 
@@ -427,21 +460,32 @@ fn copper_use(board: &PcbBoard, stack: &LayerStack) -> Vec<Option<CopperUse>> {
         .collect()
 }
 
-/// The name each row shows: its own, else its copper layer's or kind's.
+/// The name each row shows: its own, else a copper row's stack name by its
+/// place among the copper rows (#2569: L1 the top), else its kind's.
 fn row_names(i18n: &I18n, stack: &LayerStack) -> Vec<String> {
+    let count = stack.copper_count();
+    let mut place = 0;
     stack
         .layers
         .iter()
         .map(|layer| {
+            let copper = layer
+                .kind
+                .is_copper()
+                .then(|| {
+                    place += 1;
+                    copper_at(place - 1, count)
+                })
+                .flatten();
             if !layer.name.is_empty() {
                 return layer.name.clone();
             }
-            let copper = parse_pcb_layer(&layer.layer).and_then(|l| l.copper());
             match copper {
-                Some(c) if layer.kind.is_copper() => {
-                    layer_style::copper_name(i18n, c).into_string()
+                Some(c) => {
+                    let number = u32::try_from(place).unwrap_or(u32::MAX);
+                    layer_style::numbered_copper_name(i18n, c, number).into_string()
                 }
-                _ => kind_label(i18n, layer.kind).into_string(),
+                None => kind_label(i18n, layer.kind).into_string(),
             }
         })
         .collect()
@@ -494,37 +538,6 @@ fn drill_pair_rows(
             min_drill_mm: pair.min_drill,
             aspect_ratio: pair.aspect_ratio(),
             vias: pair.vias,
-        })
-        .collect()
-}
-
-/// The Via types table, from the types the Via panel picks.
-fn via_type_rows(i18n: &I18n, board: &PcbBoard) -> Vec<ViaTypeRow> {
-    let types = via_types(board);
-    let counts = via_type_counts(board, &types);
-    types
-        .iter()
-        .zip(counts)
-        .map(|(def, used)| {
-            let protection = def.protection.class().code().map_or_else(
-                || t!(i18n, ids::PCB_STACK_NONE).into_string(),
-                str::to_string,
-            );
-            let (from, to) = def.span;
-            let span = match def.kind {
-                ViaType::Through => ids::PCB_PRIM_VIA_SPAN_THROUGH,
-                ViaType::Blind => ids::PCB_PRIM_VIA_SPAN_BLIND,
-                ViaType::Micro => ids::PCB_PRIM_VIA_SPAN_MICRO,
-            };
-            ViaTypeRow {
-                name: t!(i18n, span, "from" => from, "to" => to).into_string(),
-                pair: pair_name(i18n, def.kind, def.span),
-                drill_mm: def.drill,
-                finished_mm: ViaTypeDef::finished_hole(def.drill),
-                pad_mm: def.diameter,
-                protection,
-                used,
-            }
         })
         .collect()
 }

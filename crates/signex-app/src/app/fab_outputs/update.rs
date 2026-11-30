@@ -33,6 +33,18 @@ impl Signex {
             M::WholePanelToggled => self.with_fab_outputs(|s| {
                 s.whole_panel = s.panel.is_some() && !s.whole_panel;
             }),
+            // Greyed and deaf while STEP is unticked; this guard is the
+            // backstop.
+            M::StepViasToggled => {
+                let step = self
+                    .ui_state
+                    .fab_outputs
+                    .as_deref()
+                    .is_some_and(|s| self.fab_output_kinds(s).step);
+                if step {
+                    self.with_fab_outputs(|s| s.step_without_vias = !s.step_without_vias);
+                }
+            }
             M::NameEdited(name) => self.with_fab_outputs(|s| s.name = name),
             M::FolderEdited(folder) => self.with_fab_outputs(|s| s.folder = folder),
             M::FolderPicked(Some(folder)) => {
@@ -194,6 +206,7 @@ impl Signex {
                 name.clone(),
                 StepSchema::default(),
             )
+            .with_vias(!state.step_without_vias)
         });
         GenerateJob {
             board,

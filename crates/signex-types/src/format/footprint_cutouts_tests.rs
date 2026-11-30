@@ -2,16 +2,17 @@
 //! `[extras.footprints.<uuid>]` table only when it has any, read back as
 //! saved, and a board with one writes `snxpcb/1.16`, which a build that
 //! knows only 1.14 opens read-only. A board without one keeps its token,
-//! byte for byte. `snxpcb/1.15` is a branch not yet on trunk (#3323): this
-//! build does not read it until that branch lands.
+//! byte for byte. `snxpcb/1.15` is #3323's token (the P1 batch); 1.16
+//! follows it.
 
 use uuid::Uuid;
 
 use super::tests::empty_board;
 use super::*;
-use crate::format_version::{FormatVersion, FormatVersionError};
+use crate::format_version::FormatVersion;
 use crate::pcb::{Footprint, PcbBoard, Point};
 use crate::pcb_sketch::PcbCutout;
+use crate::pcb_stack::{BoardFinish, LayerStack};
 use crate::sketch::attr::PocketSide;
 
 const PCB_ID: &str = "pcb_id = \"00000000-0000-0000-0000-000000000000\"\n";
@@ -193,19 +194,28 @@ fn a_newer_snxpcb_token_is_refused_by_name() {
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_16));
 }
 
-/// The 1.15 gap (#3323 not yet on trunk): this build does not claim to
-/// read 1.15, so such a file is refused by name rather than opened as its
-/// own. Rebasing onto #3323 adds 1.15 to the readable list and turns this
-/// test around.
+/// A 1.15 board (a via plating, #3323's P1 content) opens for editing and
+/// keeps 1.15 on save while its parts carry no cutout; a footprint cutout
+/// raises it to 1.16, and taking the cutout away writes the 1.15 bytes
+/// again.
 #[test]
-fn snxpcb_1_15_is_not_read_until_its_branch_lands() {
-    assert!(!SNXPCB_VERSION.readable.contains(&"snxpcb/1.15"));
-    let err = snxpcb_read(Some("snxpcb/1.15")).unwrap_err();
-    assert!(
-        matches!(err, FormatVersionError::Unsupported { .. }),
-        "{err:?}"
-    );
-    assert!(err.to_string().contains("snxpcb/1.15"), "{err}");
+fn a_1_15_board_keeps_1_15_until_a_footprint_cutout_raises_it_to_1_16() {
+    let mut board = board_with(Vec::new());
+    let mut stack = LayerStack::derived(&[], 1.6);
+    stack.finish = Some(BoardFinish {
+        plating_mm: Some(0.03),
+        ..BoardFinish::default()
+    });
+    board.stackup = Some(stack);
+    let text = save(&board);
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_V1_15, "{text}");
+    let file = SnxPcb::parse(&text).unwrap();
+    assert!(!file.is_from_newer_minor(), "this build edits 1.15");
+    assert_eq!(token_of(&file.write_string().unwrap()), SNXPCB_FORMAT_V1_15);
+    board.footprints[0].cutouts.push(pocket(PocketSide::Top));
+    assert_eq!(token_of(&save(&board)), SNXPCB_FORMAT_V1_16);
+    board.footprints[0].cutouts.clear();
+    assert_eq!(save(&board), text, "the file is what it was");
 }
 
 /// A bottom-side part stores its pocket's side as the board face; the

@@ -6,8 +6,33 @@ use std::ops::Range;
 
 use pcb_geom::PointNm;
 
+use signex_types::pcb_via_protection::Ipc4761;
+
 use super::text::{cw_degrees, mm, um};
 use crate::fab::marks::{ApertureShape, Function, Mark, Shape, Step, doubled_area};
+
+/// A via's IPC-4761 protection type (#2576), on a drill layer's holes: an
+/// option user attribute whose options are the standard's numbered types,
+/// declared in `misc/userattr`.
+const IPC_4761: &str = "ipc_4761";
+
+/// The numbered IPC-4761 types, in the order the attribute's options list
+/// them.
+fn ipc_4761_options() -> impl Iterator<Item = (Ipc4761, &'static str)> {
+    Ipc4761::ALL
+        .into_iter()
+        .filter_map(|class| class.code().map(|code| (class, code)))
+}
+
+/// The `misc/userattr` declaration of [`IPC_4761`].
+pub(crate) fn ipc_4761_userattr() -> String {
+    let options: Vec<&str> = ipc_4761_options().map(|(_, code)| code).collect();
+    format!(
+        "OPTION {{\nNAME={IPC_4761}\nPROMPT=IPC-4761 via protection\nENTITY=FEATURE\n\
+         OPTIONS={}\nDEF=0\n}}\n",
+        options.join(";")
+    )
+}
 
 /// The `.smd` attribute: a copper pad for surface mounting.
 const SMD: &str = ".smd";
@@ -46,7 +71,7 @@ impl Features {
                 let smd = (*function == Function::SmdPad).then(|| self.attribute(SMD));
                 let (standard, udeg) = Shape::of(shape);
                 match shape_symbol(&standard) {
-                    Some(symbol) => self.pad(*at, symbol, udeg, smd),
+                    Some(symbol) => self.pad(*at, symbol, udeg, smd.map(|a| a.to_string())),
                     // A polygon pad has no standard symbol: its copper is
                     // a surface of its corners, with the pad's attribute.
                     None => {
@@ -81,8 +106,25 @@ impl Features {
         first..self.records.len()
     }
 
-    /// A pad of `symbol` at `at`, turned `udeg` counter-clockwise.
-    pub(crate) fn pad(&mut self, at: PointNm, symbol: String, udeg: i64, attribute: Option<usize>) {
+    /// A drill hole of `symbol` at `at`, with its via's IPC-4761 type
+    /// (#2576) when it has a numbered one.
+    pub(crate) fn hole(&mut self, at: PointNm, symbol: String, protection: Option<Ipc4761>) {
+        let value = protection.and_then(|class| {
+            let option = ipc_4761_options().position(|(c, _)| c == class)?;
+            Some(format!("{}={option}", self.attribute(IPC_4761)))
+        });
+        self.pad(at, symbol, 0, value);
+    }
+
+    /// A pad of `symbol` at `at`, turned `udeg` counter-clockwise; its
+    /// attribute is the number of a flag (`0`) or a valued one (`1=3`).
+    pub(crate) fn pad(
+        &mut self,
+        at: PointNm,
+        symbol: String,
+        udeg: i64,
+        attribute: Option<String>,
+    ) {
         let symbol = self.symbol(symbol);
         let orient = if udeg.rem_euclid(360_000_000) == 0 {
             "0".to_string()

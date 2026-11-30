@@ -6,7 +6,7 @@ use pcb_geom::{
 };
 
 use super::board_xy;
-use super::copper::{capsule, circle};
+use super::copper::{bar, capsule, circle};
 use super::region::polygon;
 use crate::pcb::{FootprintTextInput, GraphicInput, GraphicShapeInput, arc_points};
 
@@ -23,6 +23,12 @@ fn stroke(a: [f32; 2], b: [f32; 2], radius: f32) -> Option<Polygon> {
 pub(super) fn graphic_polygons(graphic: &GraphicInput) -> Vec<Polygon> {
     let half = graphic.width_mm.max(MIN_STROKE_MM) * 0.5;
     match &graphic.shape {
+        // A Square or Flat line (#2575) is cut at its points.
+        GraphicShapeInput::Line { p0, p1 } if graphic.flat_ends => {
+            polygon(&bar(board_xy(*p0), board_xy(*p1), half), &[])
+                .into_iter()
+                .collect()
+        }
         GraphicShapeInput::Line { p0, p1 } => stroke(*p0, *p1, half).into_iter().collect(),
         GraphicShapeInput::Arc {
             center,

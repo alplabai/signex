@@ -8,10 +8,11 @@ use std::sync::Arc;
 
 use signex_bake::BoardBakeError;
 use signex_bake::board::BoardPreviewBake;
+use signex_i18n::I18n;
 use signex_library::{Footprint, FootprintFile};
 use signex_sketch::SketchData;
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_layer::{CopperLayer, MechanicalLayer, PcbLayer};
+use signex_types::pcb_layer::{MechanicalLayer, PcbLayer};
 use signex_types::pcb_origin::BoardOrigin;
 use signex_types::sketch::SketchHost;
 
@@ -169,7 +170,7 @@ impl BoardSketchSession {
     /// The board target rows of the selected entity (decision 2), with the
     /// choices `board` offers: its copper and mechanical layers and its
     /// placed components.
-    pub fn target_props(&self, board: &PcbBoard) -> BoardTargetProps {
+    pub fn target_props(&self, board: &PcbBoard, i18n: &I18n) -> BoardTargetProps {
         let editor = &self.editor;
         let sketch = editor.primitive().sketch.as_ref();
         let entity = editor
@@ -190,7 +191,7 @@ impl BoardSketchSession {
         if let Some(pour) = entity.pour.as_ref() {
             return BoardTargetProps::Pour {
                 layer: pour.layer,
-                layers: copper_choices(board),
+                layers: copper_choices(board, i18n),
             };
         }
         if let Some(drawing) = entity.mechanical {
@@ -341,31 +342,17 @@ fn outline_extent(points: &[Point]) -> BakedOutline {
     BakedOutline::Size(hi.0 - lo.0, hi.1 - lo.1)
 }
 
-/// The copper layers a board pour may take: the board's own, by its names,
-/// or top and bottom for a board without a layer list.
-fn copper_choices(board: &PcbBoard) -> Vec<LayerChoice> {
-    let listed: Vec<LayerChoice> = board
-        .layers
+/// The copper layers a board pour may take, top to bottom: the board's own,
+/// or top and bottom for a board without a layer list, each by its stack
+/// name (#2569).
+fn copper_choices(board: &PcbBoard, i18n: &I18n) -> Vec<LayerChoice> {
+    let order = board.copper_order();
+    order
+        .layers()
         .iter()
-        .filter_map(|def| {
-            let layer = def.pcb_layer().filter(|layer| layer.is_copper())?;
-            Some(LayerChoice {
-                layer,
-                name: def.display_label().to_string(),
-            })
-        })
-        .collect();
-    if !listed.is_empty() {
-        return listed;
-    }
-    [CopperLayer::Top, CopperLayer::Bottom]
-        .into_iter()
-        .map(|copper| {
-            let layer = PcbLayer::Copper(copper);
-            LayerChoice {
-                layer,
-                name: signex_types::format::pcb_layer_token(layer),
-            }
+        .map(|&copper| LayerChoice {
+            layer: PcbLayer::Copper(copper),
+            name: crate::pcb_canvas::layer_style::copper_name(i18n, &order, copper).into_string(),
         })
         .collect()
 }

@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
-use crate::app::handlers::pcb_item_edits::track_or_via;
+use crate::app::handlers::pcb_item_edits::lockable_item;
 use crate::app::{Message, Signex};
 use crate::panels::pcb_primitive_properties::parse_number;
 
@@ -126,9 +126,14 @@ fn lock(app: &mut Signex, args: &CommandArgs, locked: bool) -> Ran {
     };
     let mut items = Vec::with_capacity(targets.len());
     for id in &targets {
-        match track_or_via(b, *id) {
+        match lockable_item(b, *id) {
             Some(item) => items.push(item),
-            None => return refused(format!("{id} is not a track or via on the board")),
+            None => {
+                return refused(format!(
+                    "{id} is not a track, via, arc, string, dimension, drawing or copper area \
+                     on the board"
+                ));
+            }
         }
     }
     match app.set_items_locked(&path, &items, locked) {

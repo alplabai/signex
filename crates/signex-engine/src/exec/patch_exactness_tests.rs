@@ -195,6 +195,7 @@ fn blanket(n: u128, class: &str) -> SchDirective {
         track_width: None,
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }
 }
 

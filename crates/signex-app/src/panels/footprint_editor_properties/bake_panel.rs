@@ -278,7 +278,7 @@ fn keepout_value(keepout: &BakedKeepout, i18n: &I18n) -> String {
     let layers: Vec<String> = keepout
         .layers
         .iter()
-        .map(|&layer| crate::pcb_canvas::layer_style::layer_name(i18n, layer).into_string())
+        .map(|&layer| crate::pcb_canvas::layer_style::role_layer_name(i18n, layer).into_string())
         .collect();
     let layers = layers.join(", ");
     let forbids = keepout.forbids;

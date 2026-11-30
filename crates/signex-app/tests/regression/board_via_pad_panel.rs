@@ -1,5 +1,6 @@
 //! Mockup rows 96 and 97: the Via panel picks one of the board's via types
-//! (derived from its vias until the Layer Stack Manager stores them),
+//! (those the Layer Stack stores, then those derived from its vias, #2576),
+//! edits a via's IPC-4761 protection,
 //! a value typed away from the type's is that via's own, and a surface pad's
 //! stack is its one copper layer. Driven through `Signex::update` with the
 //! panel's messages.
@@ -420,6 +421,75 @@ fn a_reset_arrow_puts_one_size_back_in_one_step() {
         );
     });
     assert_eq!(via_on(&edited, V4).diameter, 0.6);
+}
+
+/// #2576: Fill, Plug From and Cap are stored per via, a pick is one step,
+/// and the panel shows the IPC-4761 type they make.
+#[test]
+fn fill_plug_and_cap_are_stored_per_via_and_a_pick_is_one_step() {
+    use signex_types::pcb_via_protection::{Ipc4761, PlugSide, ViaFill, ViaProtection};
+    let mut f = open_board();
+    let t = select_via(&mut f, 40.0, V1);
+    let fill = |fill| {
+        via_panel(ViaMsg::FillPicked {
+            target: t.clone(),
+            fill,
+        })
+    };
+    let plugged = assert_one_step(&mut f, |f| send(&mut f.app, fill(ViaFill::Plugged)));
+    assert_eq!(via_on(&plugged, V1).attributes.fill, ViaFill::Plugged);
+
+    send(&mut f.app, fill(ViaFill::Plugged));
+    let side = via_panel(ViaMsg::PlugFromPicked {
+        target: t.clone(),
+        side: PlugSide::Both,
+    });
+    send(&mut f.app, side);
+    let board = live(&f.app);
+    assert_eq!(
+        ViaProtection::of_via(via_on(&board, V1)).class(),
+        Ipc4761::IIIB
+    );
+    let PcbPrimitiveFacts::Via(shown) = facts(&f.app) else {
+        panic!("the via panel shows");
+    };
+    assert_eq!(shown.protection.map(|p| p.class()), Some(Ipc4761::IIIB));
+
+    send(&mut f.app, fill(ViaFill::Conductive));
+    let cap = via_panel(ViaMsg::CapPicked {
+        target: t.clone(),
+        capped: true,
+    });
+    send(&mut f.app, cap);
+    let board = live(&f.app);
+    let v = via_on(&board, V1);
+    assert_eq!(ViaProtection::of_via(v).class(), Ipc4761::VII);
+    assert_eq!(v.attributes.plug_from, PlugSide::Top, "no stale plug side");
+}
+
+/// #2576: the Protection Type dropdown sets fill, plug side, cap and
+/// tenting from the IPC-4761 type in one step; II and Custom set nothing.
+#[test]
+fn a_protection_type_sets_its_settings_in_one_step() {
+    use signex_types::pcb_via_protection::{Ipc4761, ViaProtection};
+    let mut f = open_board();
+    let t = select_via(&mut f, 40.0, V1);
+    let pick = |class| {
+        via_panel(ViaMsg::ProtectionTypePicked {
+            target: t.clone(),
+            class,
+        })
+    };
+    let edited = assert_one_step(&mut f, |f| send(&mut f.app, pick(Ipc4761::VIA)));
+    assert_eq!(
+        ViaProtection::of_via(via_on(&edited, V1)),
+        Ipc4761::VIA.preset().unwrap()
+    );
+    let before = snapshot(&f.app);
+    for class in [Ipc4761::II, Ipc4761::Custom] {
+        send(&mut f.app, pick(class));
+    }
+    assert_eq!(snapshot(&f.app), before, "no settings, no step");
 }
 
 #[test]

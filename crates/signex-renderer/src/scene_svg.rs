@@ -101,9 +101,11 @@ impl Writer<'_> {
         } else {
             String::new()
         };
+        // A Square or Flat track end (#2575) is cut at the points.
+        let cap = if l.is_flat_ended() { "butt" } else { "round" };
         let _ = writeln!(
             self.out,
-            "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\"{}{dash}/>",
+            "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke-width=\"{}\" stroke-linecap=\"{cap}\"{}{dash}/>",
             num(l.p0[0]),
             num(l.p0[1]),
             num(l.p1[0]),

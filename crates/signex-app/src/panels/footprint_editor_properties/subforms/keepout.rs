@@ -21,7 +21,7 @@ use super::helpers::{
     SP, caption, check, check_grid, field_row, form, header, illustration, is_open, note,
     section_header,
 };
-use crate::pcb_canvas::layer_style::layer_name;
+use crate::pcb_canvas::layer_style::role_layer_name;
 use crate::styles::board_palette::{BoardPalette, BoardSwatch};
 
 pub(super) const LAYER: FieldId = FieldId::new("keepout.layer");
@@ -96,7 +96,7 @@ pub(super) fn view<'a>(
     collapsed: &'a CollapsedSections,
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
-    let layer = layer_name(i18n, keepout.layer);
+    let layer = role_layer_name(i18n, keepout.layer);
     let region_caption = t!(
         i18n,
         ids::EDITORS_ROLE_REGION_CAPTION,
@@ -114,7 +114,7 @@ pub(super) fn view<'a>(
     let options = layer_options(keepout.layer);
     let labels: Vec<(PcbLayer, String)> = options
         .iter()
-        .map(|&option| (option, layer_name(i18n, option).into_string()))
+        .map(|&option| (option, role_layer_name(i18n, option).into_string()))
         .collect();
     let picker = pick_list(Some(keepout.layer), options, move |option: &PcbLayer| {
         labels
@@ -199,5 +199,5 @@ pub(super) fn drawing(keepout: &KeepoutSummary, i18n: &I18n) -> Illustration {
                 .linked(FieldId::new(field)),
         );
     }
-    drawing.part(corner_note(layer_name(i18n, keepout.layer)).linked(LAYER))
+    drawing.part(corner_note(role_layer_name(i18n, keepout.layer)).linked(LAYER))
 }

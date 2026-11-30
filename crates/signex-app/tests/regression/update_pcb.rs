@@ -934,3 +934,6 @@ mod e2e;
 
 #[path = "update_pcb_placed_component.rs"]
 mod placed_component;
+
+#[path = "update_pcb_blanket_pours.rs"]
+mod blanket_pours;

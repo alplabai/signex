@@ -105,6 +105,9 @@ pub struct Board3dSession {
     pub lighting_toast: Option<u64>,
     /// The screenshot menu is open.
     pub shot_menu_open: bool,
+    /// The screenshot menu's Transparent background option (#2624): Copy
+    /// and Save capture the view over no backdrop. Off when the view opens.
+    pub shot_transparent: bool,
     /// Parts whose model could not be read since the toast was dismissed:
     /// the source, as text, and why.
     pub unread: Vec<(String, String)>,
@@ -148,6 +151,7 @@ impl Board3dSession {
             lighting: LightingPreset::default(),
             lighting_toast: None,
             shot_menu_open: false,
+            shot_transparent: false,
             unread: Vec::new(),
             toast_generation: 0,
             flip: None,
@@ -324,10 +328,10 @@ impl Board3dSession {
     }
 
     /// Start a screenshot with a transparent backdrop, written to `save_to`
-    /// (mockup row 175): like [`Self::begin_capture`], over black and then
-    /// over white.
-    pub fn begin_transparent_capture(&mut self, save_to: PathBuf) {
-        self.begin_capture(Some(save_to));
+    /// or copied when `None` (#2624): like [`Self::begin_capture`], over
+    /// black and then over white.
+    pub fn begin_transparent_capture(&mut self, save_to: Option<PathBuf>) {
+        self.begin_capture(save_to);
         if let Some(capture) = self.capture.as_mut() {
             capture.transparent = true;
         }

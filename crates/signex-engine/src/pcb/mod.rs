@@ -62,6 +62,7 @@ mod snap_curves;
 mod snap_points;
 mod stack;
 pub mod stack_edit;
+pub mod via_type_store;
 pub mod via_types;
 
 #[cfg(test)]

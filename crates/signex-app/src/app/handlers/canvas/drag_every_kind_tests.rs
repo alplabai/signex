@@ -636,6 +636,7 @@ fn every_directive_drags() {
                 track_width: None,
                 pour: BlanketPour::Normal,
                 include_edge_nets: false,
+                board_pour: None,
             },
             edge,
         ),

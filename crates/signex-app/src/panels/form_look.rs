@@ -147,6 +147,40 @@ pub(crate) fn text_input_style(theme: &Theme, status: text_input::Status) -> tex
     }
 }
 
+/// A multi-line box drawn as a form field (mockup row 47): the ground and
+/// hairline of [`text_input_style`], the accent border while focused. A
+/// disabled box takes the read-only look (`sunken_value`): the sunken
+/// fill, no border, the value in ink3. A text note's Text and a board text
+/// frame's Text (#2586) share it.
+pub(crate) fn text_editor_style(
+    theme: &Theme,
+    status: iced::widget::text_editor::Status,
+) -> iced::widget::text_editor::Style {
+    use iced::widget::text_editor::{Status as Editor, Style};
+    use iced::widget::text_input::Status as Field;
+    let as_field = match status {
+        Editor::Active => Field::Active,
+        Editor::Hovered => Field::Hovered,
+        Editor::Focused { is_hovered } => Field::Focused { is_hovered },
+        Editor::Disabled => Field::Disabled,
+    };
+    let field = text_input_style(theme, as_field);
+    let mut style = Style {
+        background: field.background,
+        border: field.border,
+        placeholder: field.placeholder,
+        value: field.value,
+        selection: field.selection,
+    };
+    if matches!(status, Editor::Disabled) {
+        let look = FormLook::of(theme);
+        style.background = Background::Color(look.sunken);
+        style.border.width = 0.0;
+        style.value = look.ink3;
+    }
+    style
+}
+
 /// [`text_input_style`] for a value that reads inline in a list: no fill or
 /// outline until the box is hovered or focused.
 pub(crate) fn inline_value_input_style(
