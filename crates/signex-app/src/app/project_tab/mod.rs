@@ -204,11 +204,12 @@ pub struct ProjectTabState {
     /// The parts by variants matrix last read, or why it could not be read.
     pub variant_parts:
         Option<std::sync::Arc<Result<signex_output::VariantMatrix, variants::PartsReadError>>>,
-    /// `DocumentState::sheet_edit_epoch` when `variant_parts` was read.
+    /// `DocumentState::sheet_content_epoch` when `variant_parts` was read.
     pub variant_parts_epoch: u64,
-    /// The project parameters the newest parts read evaluates values with
-    /// (#1986); other parameters make the read not current.
-    pub variant_parts_parameters: Option<std::collections::BTreeMap<String, String>>,
+    /// The project inputs the newest parts read was read with (parameters,
+    /// #1986; sheet list, root, channel naming, #3135); other inputs make
+    /// the read not current.
+    pub variant_parts_inputs: Option<variants::PartsReadInputs>,
     /// The newest parts read started; an older one's result is dropped.
     pub variant_parts_generation: u64,
     /// A parts read is running.

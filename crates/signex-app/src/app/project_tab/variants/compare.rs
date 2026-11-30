@@ -2,14 +2,19 @@
 //! Manager in place of its cards and matrix: a select for each side with a
 //! swap button between them, one line per difference (the part, its left
 //! side, its right side as a pill), and a footer with the count of
-//! differences, the fitted parts on each side and Close. The rows come from
-//! `signex_output::VariantMatrix::compare` over the parts read, with the
-//! project's variant settings over them, as the matrix shows them.
+//! differences, the fitted parts and the cost of a board on each side, and
+//! Close. The rows come from `signex_output::VariantMatrix::compare` over the
+//! parts read, with the project's variant settings over them, as the matrix
+//! shows them; a line's click selects and zooms to its part (#3136,
+//! `compare_probe`). The costs come from `VariantMatrix::cost`, priced from
+//! the open libraries' cached prices at the project's board quantity.
 
 use iced::widget::{Column, Row, column, container, pick_list, row, scrollable};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
-use signex_output::{ComparedPart, PartChange, PartInVariant, VariantComparison};
+use signex_output::{
+    ComparedPart, PartChange, PartInVariant, VariantComparison, VariantCost, VariantMatrix,
+};
 use signex_types::project::{VALUE_PARAMETER, is_base_variant};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text};
@@ -30,15 +35,14 @@ const SELECT_EMS: f32 = 128.0 / 12.0;
 
 /// The comparison of `sides`, or where the parts read stands.
 pub(super) fn view<'a>(m: &Manager<'_>, sides: &CompareSides) -> Element<'a, Message> {
-    let compared = match m.parts {
+    let matrix = match m.parts {
         Parts::Reading => return note(t!(m.i18n, ids::PROJECT_VARIANTS_READING), m.tokens),
         Parts::Failed(why) => return problem(super::read_failed(m.i18n, why), m.tokens),
-        Parts::Read(matrix) => {
-            matrix.compare(m.settings, sides.from.as_deref(), sides.to.as_deref())
-        }
+        Parts::Read(matrix) => matrix,
     };
+    let compared = matrix.compare(m.settings, sides.from.as_deref(), sides.to.as_deref());
     let body: Element<'a, Message> = match compared {
-        Ok(compared) => lines(m, &compared),
+        Ok(compared) => lines(m, &compared, &side_costs(m, matrix, sides)),
         Err(why) => {
             let reason = why.to_string();
             problem(
@@ -60,6 +64,85 @@ fn manager_message(m: &Manager<'_>, msg: VariantManagerMsg) -> Message {
         project_id: m.project_id,
         msg,
     })
+}
+
+/// What a board of each side costs, at the board quantity `boards`; `None`
+/// for a side the parts were not read for.
+pub(super) struct SideCosts {
+    pub boards: u32,
+    pub from: Option<VariantCost>,
+    pub to: Option<VariantCost>,
+}
+
+/// The cost of each of `sides` over the parts read `matrix`, priced from the
+/// open libraries' cached prices at the project's board quantity (Caner,
+/// 2026-11-30).
+pub(super) fn side_costs(
+    m: &Manager<'_>,
+    matrix: &VariantMatrix,
+    sides: &CompareSides,
+) -> SideCosts {
+    let book = crate::library::bom_prices::price_book(m.library);
+    let boards = signex_output::board_quantity(m.requirements);
+    let cost = |side: Option<&str>| matrix.cost(m.settings, side, &book, boards).ok();
+    SideCosts {
+        boards,
+        from: cost(sides.from.as_deref()),
+        to: cost(sides.to.as_deref()),
+    }
+}
+
+/// One side's cost as the footer says it: the amount and its currency, the
+/// parts left out for want of a price, "mixed" for several currencies (not
+/// added up), or that no price is cached.
+pub(super) fn cost_words(m: &Manager<'_>, cost: Option<&VariantCost>) -> String {
+    match cost {
+        Some(VariantCost::Priced {
+            per_board,
+            currency,
+            unpriced: 0,
+        }) => amount(*per_board, currency),
+        Some(VariantCost::Priced {
+            per_board,
+            currency,
+            unpriced,
+        }) => t!(
+            m.i18n,
+            ids::VARIANT_MANAGER_COST_PART_UNPRICED,
+            "cost" => amount(*per_board, currency),
+            "count" => *unpriced
+        )
+        .into_string(),
+        Some(VariantCost::Mixed { .. }) => {
+            t!(m.i18n, ids::VARIANT_MANAGER_COST_MIXED).into_string()
+        }
+        Some(VariantCost::Unpriced { unpriced }) if *unpriced > 0 => {
+            t!(m.i18n, ids::VARIANT_MANAGER_COST_UNPRICED).into_string()
+        }
+        _ => t!(m.i18n, ids::PROJECT_VARIANTS_NO_VALUE).into_string(),
+    }
+}
+
+/// An amount and its currency code, written the same in every language as
+/// the BOM's totals are.
+fn amount(per_board: f64, currency: &str) -> String {
+    format!("{} {currency}", signex_output::bom::money(per_board))
+}
+
+/// What a line's click sends: the part `designator` names, with the placed
+/// part and channel the parts read gives it.
+pub(super) fn probe_message(m: &Manager<'_>, designator: &str) -> Message {
+    let row = m
+        .matrix()
+        .and_then(|matrix| matrix.rows.iter().find(|row| row.designator == designator));
+    manager_message(
+        m,
+        VariantManagerMsg::ComparedPartClicked {
+            designator: designator.to_string(),
+            link: row.and_then(|row| row.link.clone()),
+            channel: row.and_then(|row| row.channel.clone()),
+        },
+    )
 }
 
 /// The two side selects with the swap button between them.
@@ -127,7 +210,11 @@ fn side_picker<'a>(m: &Manager<'_>, picked: Option<&str>, from: bool) -> Element
 }
 
 /// The column captions, a line per difference and the footer.
-fn lines<'a>(m: &Manager<'_>, compared: &VariantComparison) -> Element<'a, Message> {
+fn lines<'a>(
+    m: &Manager<'_>,
+    compared: &VariantComparison,
+    costs: &SideCosts,
+) -> Element<'a, Message> {
     let r = resolve(m.tokens);
     let caption = |words: String| {
         text(UserText::new(words))
@@ -160,7 +247,7 @@ fn lines<'a>(m: &Manager<'_>, compared: &VariantComparison) -> Element<'a, Messa
             rows = rows.push(difference(m, part, change, index == 0));
         }
     }
-    column![scrollable(rows).height(Length::Fill), footer(m, compared)]
+    column![scrollable(rows).height(Length::Fill), footer(m, compared, costs)]
         .spacing(SP.m)
         .boxed()
 }
@@ -181,7 +268,8 @@ fn three<'a>(
     line.align_y(Alignment::Center).boxed()
 }
 
-/// One difference of `part`: its designator on its first line only.
+/// One difference of `part`: its designator on its first line only. A click
+/// selects and zooms to the part on its sheet (#3136).
 fn difference<'a>(
     m: &Manager<'_>,
     part: &ComparedPart,
@@ -210,7 +298,12 @@ fn difference<'a>(
         ),
     };
     let from = text(UserText::new(from)).size(TS.body).color(ink).boxed();
-    three(designator, from, value_pill(to, tone, m))
+    button(three(designator, from, value_pill(to, tone, m)))
+        .padding(0.0)
+        .width(Length::Fill)
+        .style(crate::styles::ghost_button(m.tokens))
+        .on_press(probe_message(m, &part.designator))
+        .boxed()
 }
 
 fn fit_words(m: &Manager<'_>, side: &PartInVariant) -> String {
@@ -265,18 +358,18 @@ fn value_pill<'a>(words: String, tone: PillTone, m: &Manager<'_>) -> Element<'a,
         .boxed()
 }
 
-/// The count of differences, the fitted parts on each side, and Close.
-fn footer<'a>(m: &Manager<'_>, compared: &VariantComparison) -> Element<'a, Message> {
-    let differences: usize = compared.parts.iter().map(|part| part.changes.len()).sum();
-    let words = t!(
-        m.i18n,
-        ids::VARIANT_MANAGER_COMPARE_FOOTER,
-        "differences" => differences,
-        "from" => compared.from_fitted,
-        "to" => compared.to_fitted
-    );
+/// The count of differences, the fitted parts and the cost of a board on
+/// each side, and Close.
+fn footer<'a>(
+    m: &Manager<'_>,
+    compared: &VariantComparison,
+    costs: &SideCosts,
+) -> Element<'a, Message> {
+    let words = text(UserText::new(footer_words(m, compared, costs)))
+        .size(TS.caption)
+        .color(resolve(m.tokens).ink3);
     row![
-        container(text(words).size(TS.caption).color(resolve(m.tokens).ink3)).width(Length::Fill),
+        container(words).width(Length::Fill),
         text_button(
             None,
             t!(m.i18n, ids::VARIANT_MANAGER_COMPARE_CLOSE),
@@ -288,4 +381,36 @@ fn footer<'a>(m: &Manager<'_>, compared: &VariantComparison) -> Element<'a, Mess
     .spacing(SP.m)
     .align_y(Alignment::Center)
     .boxed()
+}
+
+/// The footer's words: "8 differences · parts 48 → 42 · cost 4.86 EUR →
+/// 3.71 EUR" (mockup row 59, view d), the cost per board at the board
+/// quantity when it is more than one.
+pub(super) fn footer_words(
+    m: &Manager<'_>,
+    compared: &VariantComparison,
+    costs: &SideCosts,
+) -> String {
+    let differences: usize = compared.parts.iter().map(|part| part.changes.len()).sum();
+    let summary = t!(
+        m.i18n,
+        ids::VARIANT_MANAGER_COMPARE_FOOTER,
+        "differences" => differences,
+        "from" => compared.from_fitted,
+        "to" => compared.to_fitted
+    );
+    let cost = t!(
+        m.i18n,
+        ids::VARIANT_MANAGER_COMPARE_COST,
+        "boards" => costs.boards,
+        "from" => cost_words(m, costs.from.as_ref()),
+        "to" => cost_words(m, costs.to.as_ref())
+    );
+    t!(
+        m.i18n,
+        ids::VARIANT_MANAGER_COMPARE_FOOTER_COST,
+        "summary" => summary.into_string(),
+        "cost" => cost.into_string()
+    )
+    .into_string()
 }

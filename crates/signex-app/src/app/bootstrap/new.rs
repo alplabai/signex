@@ -662,6 +662,7 @@ impl Signex {
                 instance_note_due: false,
                 recovery_check_due: Vec::new(),
                 sheet_edit_epoch: 0,
+                sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
                 undo_depth,
                 dirty_docs: Default::default(),
