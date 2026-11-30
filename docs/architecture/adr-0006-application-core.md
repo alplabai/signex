@@ -465,6 +465,17 @@ Measured on trunk `3b795bfab` with ast-grep, no build; the method and the steps 
 2. **Core.** Behaviour a second driver also needs: documents, history, save, checks, commands. Through the driving port: the test adapter today (`TestAdapter::execute`, `query`, `deliver`), the core with the in-memory test host after the lift. No iced type, no window. This is the subcutaneous tier (Fowler): it sits just under the GUI, so view logic stays the GUI tier's job.
 3. **GUI adapter.** Window arrangement, input translated to `Message`, the view projection, held keys. Drives `Signex::update` with the messages a person's input produces and asserts on what the view shows.
 
+### What a behaviour test is
+
+A behaviour test states what the application does for whoever drives it, in the words of the domain, and checks only what that driver can observe.
+
+- **Given, when, then, in domain words.** *Given* a start state reached the way a person or a second driver reaches it (open a sheet, place a part, select it), *when* one action happens (rotate, undo, save), *then* the observable result holds (the part's orientation, the file on the test host, the message the person sees). The steps are visible in the test body, not hidden in a per-file fixture.
+- **Observable, not structural.** A test checks a query result, a returned effect, an event or what the view shows, never which field or private method holds the answer. It survives a refactor that keeps the behaviour (Beck's "structure-insensitive"; "the ideal test is unchanging"), which is exactly what every slice of this record does to the fields. Internal state is an implementation detail: a test may read it through a read helper while no query exists, but never sets it.
+- **One behaviour per test, named for it.** The name is the rule being pinned (`undo_after_rotate_restores_the_selection`), so a failure reads as a broken behaviour, not a broken function.
+- **No Gherkin.** The scenarios are plain Rust over the DSL. Studies of BDD frameworks show the benefit is shared vocabulary, not more defects found, and `cucumber-rs` does not run under nextest.
+
+For example, rather than writing `app.interaction_state.active_canvas_mut().selected = vec![id]` and then calling the rotate handler, a test says: open a sheet with one resistor, select it, press Rotate, and expect the resistor turned 90° and one undo step recorded.
+
 ### Rules
 
 - **New behaviour tests go through a driver.** The start state comes from commands or messages, never from field writes. Field names appear only in read helpers; `app/footprint_content_tests.rs` (#3314) is the reference.
