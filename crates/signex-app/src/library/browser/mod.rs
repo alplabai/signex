@@ -72,9 +72,9 @@ const MAX_PARAM_COLUMNS: usize = 4;
 
 /// The smallest supported tab width (decided 2026-11-29, #2701): the
 /// sidebar folded to icons, the grid's room and the folded preview's rail
-/// (see `fit.rs`). A narrower window scrolls the tab sideways inside its
-/// frame.
-pub(crate) const MIN_BROWSER_W: f32 = 900.0;
+/// (see `fit.rs`), 944 px, rounded up. A narrower window scrolls the tab
+/// sideways inside its frame.
+pub(crate) const MIN_BROWSER_W: f32 = 950.0;
 
 /// How the preview pane draws a symbol: the schematic canvas colours and
 /// grid, and the window's pixel scale.

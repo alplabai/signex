@@ -139,12 +139,8 @@ impl Live {
                 super::PreviewLook::for_tests(),
             );
             let cache = std::mem::take(&mut self.cache);
-            let mut ui = UserInterface::build(
-                view,
-                Size::new(self.width, HEIGHT),
-                cache,
-                &mut renderer,
-            );
+            let mut ui =
+                UserInterface::build(view, Size::new(self.width, HEIGHT), cache, &mut renderer);
             let _ = ui.update(
                 &iced::window::Headless,
                 &Waker::noop(),
@@ -239,13 +235,63 @@ fn picking_a_row_that_opens_the_preview_keeps_the_grids_place() {
             "at {width}: the grid jumped from {offset} to {}",
             grid.translation.y
         );
+        let window_at = live.app.library.library_browsers[&stock]
+            .grid_scroll
+            .offset_y;
         assert!(
-            (live.app.library.library_browsers[&stock].grid_scroll.offset_y - offset).abs() < 0.5,
-            "at {width}: the row window follows the offset the grid shows"
+            (window_at - offset).abs() < 0.5,
+            "at {width}: the row window ({window_at}) follows the offset the grid shows"
+        );
+        let in_view = after.part_numbers_in_view();
+        assert!(
+            in_view.iter().any(|(text, _)| *text == pn),
+            "at {width}: {pn} left the view: {in_view:?}"
+        );
+    }
+}
+
+/// Review of #3316: from 1310 to 1373 px with a row picked, the grid scrolls
+/// sideways. Its vertical scrollbar, drawn on the right edge of the grid's
+/// scrollable, stays inside the room the grid has, left of the preview, not
+/// on the right of the columns scrolled out of view.
+#[test]
+fn the_vertical_scrollbar_stays_in_view_while_the_grid_scrolls_sideways() {
+    for width in [1310.0, 1340.0, 1373.0] {
+        let mut app = super::narrow_tests::app_with_a_selected_row();
+        let stock = stock_file();
+        // A folded preview is held open, so the pane shows at every width.
+        app.library
+            .library_browsers
+            .get_mut(&stock)
+            .expect("browser")
+            .preview_open = true;
+        let mut live = Live::new(app, width);
+        live.redraw();
+        let seen = live.redraw();
+        let grid = seen.grid();
+
+        let fit = fit::Fit::at(width);
+        let rail = if fit.preview_folded() {
+            fit::RAIL_W
+        } else {
+            0.0
+        };
+        let room_right = width - super::preview::PREVIEW_W - rail;
+        assert!(
+            grid.content.width > grid.bounds.width,
+            "at {width}: the grid scrolls sideways: {grid:?}"
         );
         assert!(
-            after.part_numbers_in_view().iter().any(|(text, _)| *text == pn),
-            "at {width}: {pn} left the view"
+            grid.content.height > grid.bounds.height,
+            "at {width}: the grid scrolls up and down, so it shows its scrollbar: {grid:?}"
+        );
+        assert!(
+            grid.bounds.x >= fit.sidebar_w() - 0.5,
+            "at {width}: {grid:?}"
+        );
+        assert!(
+            grid.bounds.x + grid.bounds.width <= room_right + 0.5,
+            "at {width}: the vertical scrollbar is past the grid's room ({room_right}): {grid:?}"
         );
     }
 }
