@@ -79,7 +79,10 @@ that is deep to parse at the end of a long chain is `TooDeep` as well.
 A resolver that parses a body itself (`PartFields`, which qualifies a
 part's own-field names) does so in `Resolver::resolve_within`, with
 `parse_within` and the levels left; its walk over the parsed tree costs
-one level per tree level (#3301). Wrappers such as `Layered` forward it.
+one level per tree level (#3301). That walk keeps its own stack instead of
+recursing: it runs on top of the evaluator's frames, and a recursive walk
+of a full-chain body there overflowed a 1 MiB thread. Wrappers such as
+`Layered` forward it.
 
 ### Parse weight
 
