@@ -9,7 +9,7 @@ use signex_drc::{DrcRuleSection, adopt_profile_drc, diff_drc_against_profile};
 use signex_drc_dsl::table::presets::{
     RowChange, RowChangeKind, diff_rows, tier_from_id, tier_id, with_tier,
 };
-use signex_types::project::{DrcRuleSet, FabTemplate, ProjectRules, RuleProfile};
+use signex_types::project::{DrcRuleSet, FabTemplate, ProjectRules, RuleProfile, SetupProfile};
 
 use super::PresetPreview;
 use super::commands::{Ran, answered, refused, text};
@@ -69,6 +69,29 @@ pub(crate) fn change_values(change: &RowChange) -> (Option<String>, Option<Strin
         (!values.is_empty()).then(|| values.join(", "))
     };
     (limits(&change.from), limits(&change.to))
+}
+
+/// The fab tier whose `fab_*` rules are all in force in `drc`: merging it
+/// again would change no rule. A Presets tier, a tier seeded for a new
+/// board and New Project's tier leave theirs in force; limits edited or
+/// replaced since name none.
+pub(crate) fn tier_in_force(drc: &DrcRuleSet) -> Option<FabTemplate> {
+    let current = drc.dsl.as_deref().unwrap_or_default();
+    FabTemplate::ALL.into_iter().find(|&tier| {
+        with_tier(drc, tier).is_ok_and(|merged| {
+            diff_rows(current, merged.dsl.as_deref().unwrap_or_default()).is_empty()
+        })
+    })
+}
+
+/// The name the New Project cards give `tier`.
+pub(crate) fn tier_name(i18n: &signex_i18n::I18n, tier: FabTemplate) -> String {
+    let card = match tier {
+        FabTemplate::Standard => SetupProfile::Standard,
+        FabTemplate::Advanced => SetupProfile::Advanced,
+        FabTemplate::Hdi => SetupProfile::Hdi,
+    };
+    signex_i18n::t!(i18n, crate::app::new_project::profile_name_id(card)).into_string()
 }
 
 impl Signex {

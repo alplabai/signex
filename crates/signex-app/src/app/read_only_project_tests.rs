@@ -85,6 +85,34 @@ fn only_a_read_only_project_with_unsaved_settings_withholds_save_all() {
     assert!(app.read_only_dirty_projects(&[path]).is_empty());
 }
 
+/// #2909: with an unreadable sheet, the Close Project prompt of a read-only
+/// project says nothing about Discard All, which it does not offer; a
+/// writable project's prompt still says why Discard All is off.
+#[test]
+fn a_read_only_close_prompt_has_no_discard_all_note() {
+    use crate::app::state::sheet_refs::{SheetRefs, UnreadableSheet};
+    let (mut app, _, path) = read_only_workspace();
+    let refs = SheetRefs {
+        unreadable: vec![UnreadableSheet {
+            path: PathBuf::from("/ro/broken.snxsch"),
+            reason: String::new(),
+            whole_path: false,
+        }],
+        ..SheetRefs::default()
+    };
+    let dirty = [path.clone()];
+    assert_eq!(app.discard_all_blocked_note(&refs, &dirty, 0), None);
+
+    app.document_state.projects[0]
+        .data
+        .unknown
+        .newer_minor_source = None;
+    let note = app
+        .discard_all_blocked_note(&refs, &dirty, 0)
+        .expect("a writable project's prompt withholds Discard All");
+    assert!(note.contains("Discard All"), "{note}");
+}
+
 /// The note says what Save All and the discard do, never Discard All
 /// (Caner, 2026-11-25); with nothing else to save it says Save All is not
 /// offered.

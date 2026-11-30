@@ -22,13 +22,11 @@ impl Signex {
                 continue;
             };
             let doc = engine.document();
-            for reference in doc.mixed_version_parts_among(ids) {
+            for (reference, first_unit) in doc.mixed_version_part_units_among(ids) {
                 let text = mixed_version_text(&reference, path);
-                // Show selects the part's first unit (mockup row 86).
-                match doc.symbols.iter().find(|s| s.reference.trim() == reference) {
-                    Some(unit) => crate::diagnostics::log_part_warning(text, path, unit.uuid),
-                    None => crate::diagnostics::log_warning(text),
-                }
+                // Show selects the part's own first unit (mockup row 86), not
+                // the first symbol that shares its designator (#2909).
+                crate::diagnostics::log_part_warning(text, path, first_unit);
             }
         }
     }
