@@ -187,10 +187,12 @@ fn eco_parts_of(
     parts
         .into_iter()
         .map(|part| {
+            // Root pages share the empty path: look on every sheet placed
+            // at the part's path, not only the first.
             let first = sheets
                 .iter()
-                .find(|(path, _)| *path == part.sheet)
-                .and_then(|(_, sheet)| {
+                .filter(|(path, _)| *path == part.sheet)
+                .find_map(|(_, sheet)| {
                     sheet
                         .symbols
                         .iter()
