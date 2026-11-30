@@ -503,7 +503,7 @@ So the proposal keeps what Gherkin is for, scenarios in domain words with visibl
 
 ### Rules
 
-- **New behaviour tests go through a driver.** The start state comes from commands or messages, never from field writes. Field names appear only in read helpers; `app/footprint_content_tests.rs` (#3314) is the reference.
+- **New behaviour tests go through a driver.** The start state comes from commands or messages, never from field writes. Field names appear only in read helpers; `app/footprint_content_tests.rs` (#3314, landing with #3345) is the reference.
 - **Two layers** (Farley): a scenario DSL in domain words, and below it one driver per tier. The core driver binds to the test adapter now and to the core after the lift, so a test written today moves by swapping the driver, not by rewriting it.
 - **No bulk rewrite.** Each slice moves the tests of the state it lifts; a PR that edits a forged test rewrites that test through a driver. Deleting or weakening a test is still a behaviour change.
 - **Production writes and test writes are counted apart.** The outside-write count above leaves test code out because a fixture sets state up; the ratchet below is its counterpart for tests.
@@ -516,7 +516,7 @@ The shape of the command-id lock (`scripts/check_catalog_ids.sh`): an ast-grep r
 
 1. **Record:** [ ] this section in ADR-0006 · [ ] a `docs/DECISIONS.md` row only · [ ] neither
 2. **GUI-tier driver** (`test_gui`, not on trunk yet): [ ] short-lived, folded into the core driver after the lift · [ ] permanent, the GUI adapter's own driver
-3. **`test_adapter`:** [ ] stays the core-tier driver until the lift, then becomes the core's test driver · [ ] replaced at the lift. Either way #2956 (the `test-prefs-redirect` feature makes it public) is settled first.
+3. **`test_adapter`:** [ ] stays the core-tier driver until the lift, then becomes the core's test driver · [ ] replaced at the lift. Either way the #2956 ruling (2026-11-30) lands first: the `test-prefs-redirect` feature, which made it public, becomes `__internal_tests`, documented as test-only in `Cargo.toml`.
 4. **Ratchet scope:** [ ] `interaction_state` only · [ ] every root above plus internal calls (8 225 keys at first)
 5. **Ratchet mode:** [ ] reports only during the pilot, blocks after it · [ ] blocks from the pilot · [ ] none
 6. **Test (e) from #2558:** [ ] rebuilt on the undocked-schematic route · [ ] deleted (a behaviour change with its own issue)
