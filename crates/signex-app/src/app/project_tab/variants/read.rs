@@ -29,7 +29,8 @@ use crate::app::{Message, Signex};
 
 /// What a parts read depends on besides the sheets' content: a project edit
 /// that changes any of it makes the read not current, while a variant
-/// setting edit (Set as default, a fit pick) leaves it current (#3135).
+/// setting edit (Set as default, a fit pick, an override) leaves it current
+/// (#3135). Everything the read takes from the project is here.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartsReadInputs {
     parameters: BTreeMap<String, String>,
@@ -37,17 +38,26 @@ pub struct PartsReadInputs {
     pages: Vec<PathBuf>,
     root: Option<PathBuf>,
     naming: SavedChannelNaming,
+    /// What a value's `active_variant` evaluates to (the read's metadata):
+    /// switching the active variant makes the read not current.
+    active_variant: Option<String>,
+    /// How the read folds sheet names: a case-probe answer that changes it
+    /// makes the read not current.
+    fold: CaseFold,
 }
 
 impl PartsReadInputs {
     /// The inputs `project` gives a parts read now.
     pub(super) fn of(project: &LoadedProject) -> Self {
+        let metadata = export_metadata_with(Some(project), &HashMap::new());
         Self {
             parameters: project.data.parameters.clone(),
             name: project.data.name.clone(),
             pages: project_pages(Some(project)),
             root: project_root_sheet_path(project),
             naming: SavedChannelNaming::of(&project.data),
+            active_variant: metadata.custom_fields.get("active_variant").cloned(),
+            fold: crate::app::state::project_case::fold_of(Some(project)),
         }
     }
 }

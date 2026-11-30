@@ -5,10 +5,12 @@
 //! so they leave it current and offer no Read again. ERC's count still
 //! moves for them (laptop call, 2026-11-30).
 
+use signex_types::project::VALUE_PARAMETER;
+
 use super::manager::VariantManagerMsg;
 use super::manager_tests::{app, cell, data, manage, open_manager};
-use crate::app::Signex;
 use crate::app::state::ProjectId;
+use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 
 /// Whether the Variant Manager, as its view builds it, says the read is
 /// stale (Read again in the bar, the stale line in the footer).
@@ -99,4 +101,65 @@ fn a_new_root_sheet_makes_the_read_stale() {
     app.document_state.projects[0].data.schematic_root = Some("b.snxsch".into());
     assert_eq!(app.document_state.sheet_content_epoch, epoch);
     assert!(is_stale(&app, id));
+}
+
+/// Review of #3135: a value may evaluate the `active_variant` variable, so
+/// switching the active variant always makes the read not current and a
+/// new read starts (whether or not a value uses the variable).
+#[test]
+fn switching_the_active_variant_reads_the_parts_again() {
+    let (mut app, id, _dir) = app();
+    open_manager(&mut app, id);
+    let before = generation(&app, id);
+    let _ = app.update(Message::Project(ProjectMsg::Tab(
+        ProjectTabMsg::ActiveVariantPicked {
+            project_id: id,
+            name: Some("Lite".into()),
+        },
+    )));
+    assert_eq!(data(&app).active_variant.as_deref(), Some("Lite"));
+    let _ = app.read_variant_parts(id, false);
+    assert!(generation(&app, id) > before, "a new read started");
+}
+
+#[test]
+fn an_override_and_its_undo_leave_the_read_current() {
+    let (mut app, id, _dir) = app();
+    open_manager(&mut app, id);
+    let r1 = cell(Some("Lite"), "R1");
+    let _ = manage(&mut app, id, VariantManagerMsg::CellSelected(r1.clone()));
+    let _ = manage(
+        &mut app,
+        id,
+        VariantManagerMsg::OverrideEdited {
+            parameter: VALUE_PARAMETER.into(),
+            text: "4k7".into(),
+        },
+    );
+    let _ = manage(
+        &mut app,
+        id,
+        VariantManagerMsg::OverrideSubmitted { cell: r1 },
+    );
+    assert!(!data(&app).variant_settings.is_empty(), "the value is set");
+    assert_current(&mut app, id, "an override");
+    assert!(app.step_project_tab_history(id, true));
+    assert!(data(&app).variant_settings.is_empty(), "the undo took it");
+    assert_current(&mut app, id, "undoing an override");
+}
+
+#[test]
+fn undoing_set_as_default_leaves_the_read_current() {
+    let (mut app, id, _dir) = app();
+    open_manager(&mut app, id);
+    let _ = manage(
+        &mut app,
+        id,
+        VariantManagerMsg::DefaultPicked {
+            name: Some("Lite".into()),
+        },
+    );
+    assert!(app.step_project_tab_history(id, true));
+    assert_eq!(data(&app).default_variant(), None);
+    assert_current(&mut app, id, "undoing Set as default");
 }
