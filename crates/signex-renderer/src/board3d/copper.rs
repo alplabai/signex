@@ -137,7 +137,8 @@ pub(super) struct SlabOpenings {
     /// Holes left out because each meets a hole cut before it.
     pub dropped: usize,
     /// Pockets not cut (#2595): no depth, a depth not inside the board's
-    /// thickness, or fewer than three points.
+    /// thickness, fewer than three points, a ring crossing the outline, or
+    /// one meeting an opening cut before it.
     pub pockets_left_out: usize,
 }
 
@@ -199,9 +200,10 @@ pub(super) fn slab_outline(every: &PcbSnapshot) -> Option<Vec<[f32; 2]>> {
 /// inside `outline`. A cutout or pocket that meets one before it is left
 /// out (`disjoint_holes`), as is a drill that meets a cutout or a drill
 /// before it or crosses a pocket's edge; a drill wholly inside a pocket is
-/// drilled through its floor. A pocket whose
-/// `PocketInput::fault` is set, or whose
-/// depth the `f32` rounding puts at `thickness`, is not cut and is counted.
+/// drilled through its floor. A pocket whose `PocketInput::fault` is set,
+/// whose depth the `f32` rounding puts at `thickness`, that crosses the
+/// outline or that meets an opening before it is not cut and is counted in
+/// `pockets_left_out`, never in `dropped`.
 pub(super) fn slab_openings(
     every: &PcbSnapshot,
     outline: &[[f32; 2]],
@@ -256,8 +258,17 @@ pub(super) fn slab_openings(
             in_pocket: None,
         })
         .collect();
-    let (mut openings, mut dropped) =
-        keep_disjoint(keep_inside(outline, cutouts.chain(pockets).collect()));
+    // A pocket that crosses the outline (an edge rebate) or meets an
+    // opening before it (a top and a bottom pocket stacked) is a pocket
+    // left out, not a hole.
+    let shaped: Vec<Opening> = cutouts.chain(pockets).collect();
+    let pockets_shaped = pocket_count(&shaped);
+    let inside = keep_inside(outline, shaped);
+    let pockets_inside = pocket_count(&inside);
+    let (mut openings, mut dropped) = keep_disjoint(inside);
+    let pockets_met = pockets_inside - pocket_count(&openings);
+    dropped = dropped.saturating_sub(pockets_met);
+    pockets_left_out += pockets_shaped - pockets_inside + pockets_met;
     // The drills against the cutouts and each other; the pockets apart.
     let through: Vec<Opening> = openings
         .iter()
@@ -308,6 +319,14 @@ fn pocket_of(openings: &[Opening], drill: &Opening) -> Result<Option<usize>, ()>
         }
     }
     Ok(None)
+}
+
+/// How many of `openings` are pockets.
+fn pocket_count(openings: &[Opening]) -> usize {
+    openings
+        .iter()
+        .filter(|o| matches!(o, Opening::Pocket { .. }))
+        .count()
 }
 
 /// `openings` less each whose ring is not wholly inside `outline`.

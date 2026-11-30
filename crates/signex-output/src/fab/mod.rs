@@ -405,6 +405,13 @@ fn gerber_files(
     for (layer, marks) in &images {
         // An Export Job may write only some layers (#1299).
         if !settings.writes_layer(&layer_id(*layer), layer.is_copper()) {
+            // A pocket image left out is said (#3301): no other Gerber
+            // image carries the pockets.
+            if let FabLayer::DepthRout(face) = layer
+                && !marks.is_empty()
+            {
+                tally.pocket_image_not_listed(pockets::pocket_side(*face));
+            }
             continue;
         }
         files.push(FabFile {

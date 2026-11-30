@@ -435,6 +435,100 @@ fn a_footprint_pocket_is_refused_on_a_board_naming_its_follow_up() {
     assert!(error.to_string().contains("#3201"), "{error}");
 }
 
+/// A footprint whose sketch holds one Line tagged as a cutout with `attr`,
+/// and no baked cutout: the bake skipped it.
+fn sketched_cutout(attr: signex_sketch::attr::BoardCutoutAttr) -> Footprint {
+    use signex_sketch::SketchData;
+    use signex_sketch::entity::{Entity, EntityKind};
+    use signex_sketch::id::SketchEntityId;
+    use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
+    let plane = PlaneId::new();
+    let mut sketch = SketchData {
+        planes: vec![Plane {
+            id: plane,
+            kind: PlaneKind::BoardTop,
+        }],
+        ..SketchData::default()
+    };
+    let (a, b) = (SketchEntityId::new(), SketchEntityId::new());
+    sketch
+        .entities
+        .push(Entity::new(a, plane, EntityKind::Point { x: 0.0, y: 0.0 }));
+    sketch
+        .entities
+        .push(Entity::new(b, plane, EntityKind::Point { x: 3.0, y: 0.0 }));
+    let mut line = Entity::new(
+        SketchEntityId::new(),
+        plane,
+        EntityKind::Line { start: a, end: b },
+    );
+    line.board_cutout = Some(attr);
+    sketch.entities.push(line);
+    let mut fp = library(Vec::new());
+    fp.sketch = Some(sketch);
+    fp
+}
+
+/// #3301: a pocket whose depth failed to bake leaves no cutout, but the
+/// sketch still marks it a pocket, so the footprint is refused as one
+/// rather than placed with no pocket and no message.
+#[test]
+fn a_sketch_pocket_whose_depth_failed_to_bake_is_still_refused() {
+    let fp = sketched_cutout(signex_sketch::attr::BoardCutoutAttr {
+        through: false,
+        depth_expr: Some("missing_param".into()),
+        ..Default::default()
+    });
+    assert!(fp.cutouts.is_empty(), "the bake left no cutout");
+    assert_eq!(
+        board_footprint(&fp),
+        Err(FootprintResolveError::Unconvertible {
+            what: POCKETS_NOT_PLACED,
+            value: "1".into()
+        })
+    );
+}
+
+#[test]
+fn a_through_sketch_cutout_alone_is_not_a_pocket() {
+    let fp = sketched_cutout(signex_sketch::attr::BoardCutoutAttr::default());
+    let refused_as_pocket = matches!(
+        board_footprint(&fp),
+        Err(FootprintResolveError::Unconvertible { what, .. }) if what == POCKETS_NOT_PLACED
+    );
+    assert!(!refused_as_pocket);
+}
+
+/// #3301 nits: a pocket with no depth yet is refused as a pocket, and a
+/// through cutout that kept a bottom side as a cutout.
+#[test]
+fn a_cutout_is_a_pocket_by_not_being_through() {
+    let cutout = |through: bool, side| FpCutout {
+        boundary: Polygon::default(),
+        edge_radius_mm: 0.0,
+        through,
+        depth_mm: None,
+        side,
+    };
+    let mut fp = library(Vec::new());
+    fp.cutouts = vec![cutout(false, Default::default())];
+    assert_eq!(
+        board_footprint(&fp),
+        Err(FootprintResolveError::Unconvertible {
+            what: POCKETS_NOT_PLACED,
+            value: "1".into()
+        })
+    );
+    fp.cutouts = vec![cutout(true, signex_sketch::attr::PocketSide::Bottom)];
+    assert_eq!(
+        board_footprint(&fp),
+        Err(FootprintResolveError::Unconvertible {
+            what: "footprint cutouts",
+            value: "1".into()
+        })
+    );
+}
+
 #[test]
 fn the_board_footprint_is_top_side_at_the_origin_with_empty_texts() {
     let lib = library(vec![pad("1", PadKind::Smd, PadShape::Rect, &["F.Cu"])]);

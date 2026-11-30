@@ -26,6 +26,14 @@ pub(crate) fn pocket_faces(images: &Images) -> Vec<Face> {
         .collect()
 }
 
+/// The side a depth-routing image of `face` holds the pockets of.
+pub(crate) fn pocket_side(face: Face) -> PocketSide {
+    match face {
+        Face::Top => PocketSide::Top,
+        Face::Bottom => PocketSide::Bottom,
+    }
+}
+
 /// The depth-routing image of the side a pocket is cut from.
 pub(crate) fn pocket_image(side: PocketSide) -> FabLayer {
     FabLayer::DepthRout(match side {
