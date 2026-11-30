@@ -932,6 +932,8 @@ panels-net-inspector-empty-parts-body = Nothing named { $filter } in { $total ->
 panels-net-inspector-clear-filter = Clear filter
 # Under a no-match title while the filter is empty: the project lists nothing.
 panels-net-inspector-empty-none = The project has nothing to list here yet.
+# Title of the empty card while no filter is typed (both tabs).
+panels-net-inspector-empty-title = No nets yet
 
 ## Components panel rows, chips, Recently placed and empty states (#2535)
 
@@ -1685,3 +1687,5 @@ panels-components-recent-category = Recently placed
 # A Columns picker entry for a column only a library's own class template
 # offers: $column is its caption, $library the library.
 panels-components-column-from = { $column } ({ $library } template)
+# Tooltip of the ⋯ button at the end of a panel's title bar (Compiled Design, Unions).
+panels-title-more = More actions

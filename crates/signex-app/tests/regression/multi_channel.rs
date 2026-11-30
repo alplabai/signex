@@ -357,6 +357,53 @@ fn the_title_bar_recompile_compiles_the_project() {
     );
 }
 
+/// Opens the Compiled Design title bar's ⋯ menu and picks `row`.
+fn pick_from_more_menu(app: &mut Signex, row: signex_app::dock::PanelTitleRow) {
+    let open = DockMessage::TitleMenuRequested(PanelKind::CompiledDesign);
+    crate::settle_support::settle(app, Message::Dock(open));
+    assert!(app.document_view.dock.tab_menu.is_some(), "the menu opened");
+    crate::settle_support::settle(app, Message::Dock(DockMessage::TitleMenuRowPicked(row)));
+    assert!(app.document_view.dock.tab_menu.is_none(), "a pick closes it");
+}
+
+/// Caner 2026-11-30, mockup row 154: the title bar's ⋯ menu compiles the
+/// project, then Expand All opens every row that holds something and
+/// Collapse All closes them all, the repeated row's channels included.
+#[test]
+fn the_title_bar_more_menu_compiles_expands_and_collapses() {
+    use signex_app::dock::PanelTitleRow;
+    use signex_app::panels::compiled_design::CompiledRowKind;
+    let mut f = fixture("Repeat(CH, 1, 2)", false);
+    send(&mut f.app, CompiledDesignMsg::FindChanged(String::new()));
+    pick_from_more_menu(&mut f.app, PanelTitleRow::CompileProject);
+    let rows = |app: &Signex| {
+        let panel = &app.document_view.panel_ctx.compiled_design.panel;
+        panel.rows.clone()
+    };
+    let names = |rows: &[signex_app::panels::compiled_design::CompiledRow]| {
+        rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        f.app.document_view.panel_ctx.compiled_design.panel.status,
+        CompiledStatus::Ready
+    );
+
+    pick_from_more_menu(&mut f.app, PanelTitleRow::ExpandAll);
+    let open = rows(&f.app);
+    assert_eq!(names(&open), ["root", "child", "CH1", "CH2"]);
+    assert!(
+        open.iter().all(|r| r.is_expanded == r.has_children),
+        "{open:?}"
+    );
+    assert!(open.iter().any(|r| r.is_expanded), "a channel holds R5");
+
+    pick_from_more_menu(&mut f.app, PanelTitleRow::CollapseAll);
+    let shut = rows(&f.app);
+    assert_eq!(names(&shut), ["root", "child"], "the channels fold away");
+    assert!(shut.iter().all(|r| !r.is_expanded), "{shut:?}");
+    assert_eq!(shut[1].kind, CompiledRowKind::Repeated { open: false });
+}
+
 /// The compile of one project refreshes that project's contents tables and
 /// never another open project's (#1300 review).
 #[test]
