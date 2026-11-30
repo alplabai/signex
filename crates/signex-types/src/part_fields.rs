@@ -284,6 +284,9 @@ pub fn evaluated_value(
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartFieldIssue {
     pub part: String,
+    /// The unit the part is reported on (its first unit on the sheet): what
+    /// a Messages row's Show selects.
+    pub symbol: uuid::Uuid,
     pub field: String,
     pub error: ExprError,
 }
@@ -329,6 +332,7 @@ pub fn part_field_issues(
             if let Some(Err(error)) = value {
                 out.push(PartFieldIssue {
                     part: part.clone(),
+                    symbol: symbol.uuid,
                     field,
                     error,
                 });

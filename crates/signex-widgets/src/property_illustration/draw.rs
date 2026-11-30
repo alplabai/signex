@@ -4,6 +4,7 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::widget::canvas::{self, Frame, LineCap, LineDash, LineJoin, Path};
 use iced::{Color, Font, Pixels, Point, Vector, font};
 
+use super::callout_layout::{callout_tether, label_box};
 use super::geometry::{Baseline, Fit, Head, LabelPlacement, callout_geometry, leader_label};
 use super::illustration::Part;
 use super::metrics::Metrics;
@@ -32,7 +33,8 @@ pub(super) fn label_placement(label: &TextLabel, fit: &Fit) -> LabelPlacement {
 
 impl Painter<'_> {
     /// Draws `part`, its label moved by `label_shift` (a leader's line follows
-    /// its label; the dimension line of a callout stays on the object).
+    /// its label; the dimension line of a callout stays on the object, and a
+    /// thin tether ties a label moved off it back to it).
     pub fn part(&self, frame: &mut Frame, part: &Part, is_highlighted: bool, label_shift: Vector) {
         match &part.primitive {
             Primitive::Band { points, width, cap } => {
@@ -53,7 +55,13 @@ impl Painter<'_> {
                 }
                 if let (Some(text), Some(placement)) = (&callout.label, geometry.label) {
                     let placement = placement.shifted(label_shift);
-                    self.text(frame, text.as_str(), placement, TextRole::Caption, color);
+                    let role = TextRole::Caption;
+                    let label = label_box(placement, text.as_str(), role, &self.metrics);
+                    let tether = callout_tether(geometry.line, label, label_shift, &self.metrics);
+                    if let Some((from, to)) = tether {
+                        frame.stroke(&Path::line(from, to), self.line(color, Weight::Thin, None));
+                    }
+                    self.text(frame, text.as_str(), placement, role, color);
                 }
             }
             Primitive::Leader(leader) => {

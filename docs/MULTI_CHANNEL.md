@@ -226,6 +226,12 @@ list opens it, docked on the left as a tab beside Projects.
   Recompile. Recompile is never automatic.
 - Before the first compile the panel shows "Not compiled yet" with a Compile
   project button; the mode switch and search are disabled.
+- The title bar's ⋯ menu (Caner 2026-11-30, mockup row 154) lists Compile
+  Project (`compile_project`, greyed as the title bar's compile icon is),
+  then Expand All and Collapse All, live once a compile is shown. Expand
+  All opens every repeated row and every sheet or channel row that has
+  parts or nets; Collapse All closes them all, the repeated rows included.
+  A detached panel window has no ⋯ menu; its compile icon stays.
 
 ## Per-channel variant state
 

@@ -121,6 +121,7 @@ define_ids! {
     PANELS_NET_INSPECTOR_EMPTY_PARTS = "panels-net-inspector-empty-parts";
     PANELS_NET_INSPECTOR_EMPTY_PARTS_BODY = "panels-net-inspector-empty-parts-body";
     PANELS_NET_INSPECTOR_CLEAR_FILTER = "panels-net-inspector-clear-filter";
+    PANELS_NET_INSPECTOR_EMPTY_TITLE = "panels-net-inspector-empty-title";
     PANELS_COMPONENTS_NOTHING_MOUNTED_BODY = "panels-components-nothing-mounted-body";
     PANELS_COMPONENTS_ADD_LIBRARY = "panels-components-add-library";
     PANELS_COMPONENTS_OPEN_PROJECT = "panels-components-open-project";
@@ -646,4 +647,5 @@ define_ids! {
     PANELS_COMPONENTS_OUT_OF_STOCK = "panels-components-out-of-stock";
     PANELS_COMPONENTS_RECENT_CATEGORY = "panels-components-recent-category";
     PANELS_COMPONENTS_COLUMN_FROM = "panels-components-column-from";
+    PANELS_TITLE_MORE = "panels-title-more";
 }

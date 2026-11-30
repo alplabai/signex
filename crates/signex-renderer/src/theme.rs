@@ -169,12 +169,7 @@ fn load_builtin_theme() -> ResolvedTheme {
 }
 
 pub(crate) fn to_rgba(color: Color) -> [f32; 4] {
-    [
-        f32::from(color.r) / 255.0,
-        f32::from(color.g) / 255.0,
-        f32::from(color.b) / 255.0,
-        f32::from(color.a) / 255.0,
-    ]
+    color.to_rgba_f32()
 }
 
 #[cfg(test)]
