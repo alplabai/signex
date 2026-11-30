@@ -14,9 +14,7 @@ on:
     branches: [main, trunk]
     # The default three, plus ready_for_review: marking a draft ready is what
     # starts its first full build (drafts skip the Rust jobs, see `changes`).
-    # labeled: adding `ci:macos` starts a run with the macOS tests (#3352).
-    # Any other label starts a run that skips every job (see `required`).
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
   # Nightly on the default branch: the macOS tests, which PRs skip unless
@@ -24,12 +22,11 @@ on:
   schedule:
     - cron: "30 2 * * *"
 
-# A label-only run gets its own group, so it never cancels the PR's real run.
 # The schedule gets its own group, so it never cancels a trunk push run. Trunk
 # runs are not cancelled in progress, so each finishes and saves rust-cache; a
 # newer pending one still replaces an older pending one, and tests the tip.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:macos') && format('-label-{0}', github.run_id) || '' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/trunk' }}
 
 env:
@@ -52,27 +49,21 @@ env:
 jobs:
   # Decides whether this run needs the Rust jobs (compile, clippy, test,
   # postgres). A draft PR skips them, and so does a PR that only touches
-  # prose; the lint job and the `ci · required` aggregator always run (bar a
-  # label-only event, see `required`). Push, merge-queue, scheduled and
-  # manual runs always build, so trunk is never merged
-  # untested, and a draft cannot be merged at all. The decision and its
+  # prose; the lint job and the `ci · required` aggregator always run. Push,
+  # merge-queue, scheduled and manual runs always build, so trunk is never
+  # merged untested, and a draft cannot be merged at all. The decision and its
   # controls: scripts/ci_build_needed.sh.
   changes:
     name: changes · build needed?
-    # A label other than `ci:macos` changes nothing to build or test.
-    if: github.event.action != 'labeled' || github.event.label.name == 'ci:macos'
     runs-on: ubuntu-latest
-    # pull-requests: read for the live draft lookup below.
+    # pull-requests: read for the live draft and label lookups below.
     permissions:
       contents: read
       pull-requests: read
     outputs:
       build: ${{ steps.decide.outputs.build }}
-      # The OSes of `test-os-build` / `test-os` (#3352). macOS has 5 runners
-      # org-wide, so its tests run on trunk pushes, the nightly schedule, manual
-      # runs and PRs labelled `ci:macos`; `check · macos-latest` still runs on
-      # every PR. Label it when a PR touches platform code.
-      test_os: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/trunk') || contains(github.event.pull_request.labels.*.name, 'ci:macos')) && '["windows-latest","macos-latest"]' || '["windows-latest"]' }}
+      test_build_os: ${{ steps.decide.outputs.test_build_os }}
+      test_parts: ${{ steps.decide.outputs.test_parts }}
       library_server: ${{ steps.decide.outputs.library_server }}
       routing_corpus: ${{ steps.decide.outputs.routing_corpus }}
     steps:
@@ -84,6 +75,7 @@ jobs:
         id: decide
         env:
           CI_EVENT: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -136,6 +128,31 @@ jobs:
           echo "routing_corpus=$routing_corpus" >> "$GITHUB_OUTPUT"
           echo "Routing corpus fetched and load-checked: $routing_corpus"
           echo "Postgres job needed: $library_server"
+          # The macOS tests (#3352): macOS has 5 runners org-wide, so they run
+          # on trunk pushes, the nightly schedule, manual runs and PRs
+          # labelled `ci:macos`, as one part; Windows always runs three. The
+          # label is read live, because a re-run reuses the old payload. A
+          # failed lookup leaves macOS out; its tests are not required.
+          macos=false
+          if [ "$CI_EVENT" = schedule ] || [ "$CI_EVENT" = workflow_dispatch ]; then
+            macos=true
+          elif [ "$CI_EVENT" = push ] && [ "$CI_REF" = refs/heads/trunk ]; then
+            macos=true
+          elif [ -n "$PR_NUMBER" ]; then
+            labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || labels=""
+            if printf '%s\n' "$labels" | grep -qxF 'ci:macos'; then
+              macos=true
+            fi
+          fi
+          build_os='"windows-latest"'
+          parts='{"os":"windows-latest","part":1,"of":3},{"os":"windows-latest","part":2,"of":3},{"os":"windows-latest","part":3,"of":3}'
+          if [ "$macos" = true ]; then
+            build_os="$build_os"',"macos-latest"'
+            parts="$parts"',{"os":"macos-latest","part":1,"of":1}'
+          fi
+          echo "test_build_os=[$build_os]" >> "$GITHUB_OUTPUT"
+          echo "test_parts=[$parts]" >> "$GITHUB_OUTPUT"
+          echo "macOS tests: $macos"
 
   check:
     name: check · ${{ matrix.os }}
@@ -350,9 +367,10 @@ jobs:
   # Build once, run in parts: compiling the workspace's test binaries took
   # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build`
   # compiles once per OS into a nextest archive; `test-os` runs that archive
-  # in three partitions in parallel. Line tables only, instead of full debug
-  # info, cuts compile and link time; panics and backtraces keep file:line.
-  # The macOS leg runs only where `changes.outputs.test_os` lists it (#3352).
+  # in partitions in parallel: three on Windows, one on macOS (#3352). Line
+  # tables only, instead of full debug info, cuts compile and link time;
+  # panics and backtraces keep file:line. The macOS legs run only when
+  # `changes` lists them (see its Decide step).
   test-os-build:
     name: test build · ${{ matrix.os }}
     needs: changes
@@ -364,7 +382,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.test_os) }}
+        os: ${{ fromJSON(needs.changes.outputs.test_build_os) }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -394,15 +412,14 @@ jobs:
         run: cargo test --workspace --doc
 
   test-os:
-    name: test · ${{ matrix.os }} · ${{ matrix.part }}/3
+    name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
     needs: [changes, test-os-build]
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.test_os) }}
-        part: [1, 2, 3]
+        include: ${{ fromJSON(needs.changes.outputs.test_parts) }}
     steps:
       # Tests read fixtures from the source tree; the archive holds only binaries.
       - uses: actions/checkout@v5
@@ -421,8 +438,8 @@ jobs:
       # an absolute path baked in at build time. Extracting the archive into
       # this checkout puts `target/` at that same path (the build job checked
       # out to the same directory on the same runner image).
-      - name: Test (part ${{ matrix.part }} of 3)
-        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/3
+      - name: Test (part ${{ matrix.part }} of ${{ matrix.of }})
+        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/${{ matrix.of }}
 
   # Library-server Postgres integration test (#113). Non-required: the
   # default `cargo test --workspace` stays hermetic (SQLite); this job
@@ -579,8 +596,6 @@ jobs:
   # just the first.
   lint:
     name: lint · repo gates
-    # Skipped on a label-only event, like `changes`.
-    if: github.event.action != 'labeled' || github.event.label.name == 'ci:macos'
     runs-on: ubuntu-latest
     # pull-requests: read for the live PR-title lookup in the fragment gate.
     permissions:
@@ -1008,12 +1023,8 @@ jobs:
   # Adding, renaming or path-gating a job here never needs a ruleset edit:
   # list it under `needs` and this job decides. A Rust job counts as passed
   # when it succeeded, or when `changes` succeeded and skipped it on purpose.
-  #
-  # A label-only event (any label but `ci:macos`) skips every other job. This
-  # job then runs under another name: a skipped or green `ci · required` on
-  # the same head would hide the result of the PR's real run (#3352).
   required:
-    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:macos') && 'ci · label event, nothing run' || 'ci · required' }}
+    name: ci · required
     if: always()
     # test-os and library-server-pg stay out on purpose: neither has ever
     # been a required check.
@@ -1024,12 +1035,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           BUILD: ${{ needs.changes.outputs.build }}
-          LABEL_ONLY: ${{ github.event.action == 'labeled' && github.event.label.name != 'ci:macos' }}
         run: |
-          if [ "$LABEL_ONLY" = true ]; then
-            echo "Label-only event: nothing to check."
-            exit 0
-          fi
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           bad=$(echo "$NEEDS" | jq -r --arg build "$BUILD" '
             to_entries[]
