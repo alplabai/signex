@@ -177,8 +177,9 @@ impl Signex {
         }
         let epoch = self.document_state.sheet_edit_epoch;
         let tab = self.document_view.project_tabs.get(&project_id);
-        let settled =
-            |tab: &ProjectTabState| tab.variant_parts_reading || read_is_current(tab, project, epoch);
+        let settled = |tab: &ProjectTabState| {
+            tab.variant_parts_reading || read_is_current(tab, project, epoch)
+        };
         if tab.is_some_and(settled) {
             return Task::none();
         }
