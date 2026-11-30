@@ -391,8 +391,12 @@ jobs:
         with:
           name: nextest-${{ matrix.os }}
 
+      # Tests that spawn a workspace binary use `env!("CARGO_BIN_EXE_…")`,
+      # an absolute path baked in at build time. Extracting the archive into
+      # this checkout puts `target/` at that same path (the build job checked
+      # out to the same directory on the same runner image).
       - name: Test (part ${{ matrix.part }} of 3)
-        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --profile ci --partition hash:${{ matrix.part }}/3
+        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/3
 
   # Library-server Postgres integration test (#113). Non-required: the
   # default `cargo test --workspace` stays hermetic (SQLite); this job
