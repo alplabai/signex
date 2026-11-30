@@ -647,7 +647,10 @@ impl Signex {
         // stays whole at its old path, tabs and dirty mark included (#2971).
         let stays = self.boards_clashing_under(old_path, new_path);
         for tab in self.document_state.tabs.iter_mut() {
-            if stays.contains(&tab.path) {
+            // A board's tab is left to `rekey_document` below, which moves
+            // it with its board: moved here first, it would read as another
+            // board already at the new path, and the board would stay behind.
+            if stays.contains(&tab.path) || matches!(tab.kind, crate::app::TabKind::Pcb) {
                 continue;
             }
             if let Some(moved) = rebase_path(&tab.path, old_path, new_path) {
