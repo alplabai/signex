@@ -578,6 +578,9 @@ impl Signex {
                     ContextAction::VariantPartEdit(kind) => {
                         self.open_variant_part_edit(kind, anchor, menu_window)
                     }
+                    ContextAction::SelectedPartFit { fitted } => {
+                        self.fit_selected_part(fitted, menu_window)
+                    }
                 }
             }
         }

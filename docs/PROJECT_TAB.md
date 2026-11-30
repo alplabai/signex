@@ -438,6 +438,18 @@ Not built: the toast with Undo after Apply, which waits for the shared
 toast surface of #3002 (Messages says what changed meanwhile), and the stock
 and lifecycle of a manufacturer alternate (the library keeps them per row).
 
+Fitted and Not fitted (#3137, mockup rows 208 and 209) set the selected
+part's fit in the active variant on a sheet that is not repeated: the
+section command `SetVariantPartFit`, the Variant Manager's fit cell's, one
+step of the General history (`variant_part_edit/fit.rs`). Not fitted is the
+catalog command `set_part_not_fitted`, `Shift+N` in Signex Standard on a
+sheet; Classic keeps `Shift+N` for Previous Grid and gives it no key, and
+Fitted has none in either. The row shows the key the active profile binds.
+In Base or without one part selected the rows are greyed with the reason;
+there, and off a project, the key changes nothing and says why in Messages. On a
+repeated sheet the key sets what the first Not fitted row of the flyout
+sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state").
+
 ## Commands
 
 `project_settings document=<project or any of its documents>` answers every

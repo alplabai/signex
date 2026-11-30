@@ -46,6 +46,10 @@ pub enum ContextAction {
     /// In variant ▸ Alternate… / Edit value for this variant… (mockup rows
     /// 208, 209): the picker or the popover opens for the selected part.
     VariantPartEdit(crate::app::variant_part_edit::VariantEditKind),
+    /// In variant ▸ Fitted / Not fitted on a sheet that is not repeated, and
+    /// `set_part_not_fitted` (#3137): the part selected in the window fitted
+    /// or not in its project's active variant, one General undo step.
+    SelectedPartFit { fitted: bool },
 }
 
 /// Which click-to-open submenu is currently expanded inside the right-

@@ -180,6 +180,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "open_child_sheet" => context_action(ContextAction::OpenChildSheet),
         "create_sheet_from_sheet_symbol" => context_action(ContextAction::CreateChildSheet),
         "sync_sheet_pins" => context_action(ContextAction::SyncSheetPins),
+        // #3137: In variant ▸ Not fitted, and its key, on the selected part.
+        "set_part_not_fitted" => context_action(ContextAction::SelectedPartFit { fitted: false }),
         // #1276: bottom-up hierarchy.
         "create_sheet_symbol_from_sheet" => {
             Message::from(crate::app::SheetSyncMsg::CreateSymbolRequested)

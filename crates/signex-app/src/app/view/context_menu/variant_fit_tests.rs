@@ -87,7 +87,7 @@ fn a_channel_tab_offers_this_channel_and_all_channels() {
     let copies = strip(PathBuf::from("a.snxsch"), Some(2)).copies_of(R5);
     assert_eq!(copies.shown, Some(("CH2".to_string(), copy(2))));
     assert_eq!(copies.all, [copy(1), copy(2), copy(3)]);
-    let rows = channel_fit_rows(I18n::en_us_ref(), &copies, false);
+    let rows = channel_fit_rows(I18n::en_us_ref(), &copies, false, "Shift+N");
     assert_eq!(
         labels(&rows),
         [
@@ -101,23 +101,38 @@ fn a_channel_tab_offers_this_channel_and_all_channels() {
         DropdownEntry::Item(item) => !item.disabled && item.on_press.is_some(),
         _ => true,
     }));
+    // #3137: the Not fitted key sets the shown channel's copy, and only that
+    // row shows it.
+    assert_eq!(keys(&rows), [None, None, Some("Shift+N"), None]);
+}
+
+/// Each row's right-hand key.
+fn keys(rows: &[DropdownEntry<Message>]) -> Vec<Option<&str>> {
+    rows.iter()
+        .filter_map(|row| match row {
+            DropdownEntry::Item(item) => Some(item.shortcut.as_deref()),
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
 fn editor_offers_all_channels_only_and_base_or_no_compile_grey_the_rows() {
     let editor = strip(PathBuf::from("a.snxsch"), None).copies_of(R5);
-    let rows = channel_fit_rows(I18n::en_us_ref(), &editor, false);
+    let rows = channel_fit_rows(I18n::en_us_ref(), &editor, false, "Shift+N");
     assert_eq!(
         labels(&rows),
         ["Fitted · All channels", "Not fitted · All channels"]
     );
+    // On Editor the key sets every copy.
+    assert_eq!(keys(&rows), [None, Some("Shift+N")]);
 
-    let in_base = channel_fit_rows(I18n::en_us_ref(), &editor, true);
+    let in_base = channel_fit_rows(I18n::en_us_ref(), &editor, true, "");
     let greyed = row(&in_base, "Not fitted · All channels");
     assert!(greyed.disabled && greyed.on_press.is_none());
 
     let uncompiled = ChannelCopies::default();
-    let rows = channel_fit_rows(I18n::en_us_ref(), &uncompiled, false);
+    let rows = channel_fit_rows(I18n::en_us_ref(), &uncompiled, false, "");
     let greyed = row(&rows, "Fitted · All channels");
     assert!(greyed.disabled && greyed.on_press.is_none());
 }
@@ -166,7 +181,8 @@ fn flyout(app: &Signex, id: ProjectId) -> Vec<DropdownEntry<Message>> {
         project_id: id,
         name: "Lite".to_string(),
     };
-    in_variant_entries(I18n::en_us_ref(), &variant, Some("R5"), copies.as_ref())
+    let i18n = I18n::en_us_ref();
+    in_variant_entries(i18n, &variant, Some("R5"), copies.as_ref(), "")
 }
 
 #[test]
@@ -217,7 +233,32 @@ fn all_channels_sets_every_copy_as_one_step() {
     );
 }
 
-/// A plain sheet keeps the greyed rows: no strip names its sheet.
+/// #3137: `Shift+N` in Signex Standard on a channel tab sets what the
+/// first Not fitted row sets, the shown channel's copy, as one step.
+#[test]
+fn shift_n_on_a_channel_tab_leaves_the_shown_channels_copy_out() {
+    let (mut app, id, _dir) = app();
+    app.ui_state.first_run_tour_open = false;
+    app.ui_state
+        .keymap_profiles
+        .set_active_profile("signex_standard")
+        .expect("signex_standard profile");
+    app.ui_state.active_keymap = app.ui_state.keymap_profiles.compile_active().into();
+    let stroke = "Shift+N"
+        .parse::<crate::keymap::KeyStroke>()
+        .expect("a key stroke");
+    let _ = app.update(Message::Ui(crate::app::UiMsg::KeymapStroke {
+        window: None,
+        stroke,
+    }));
+    let settings = &app.document_state.projects[0].data.variant_settings;
+    assert_eq!(settings.parts.len(), 1);
+    let own = settings.part(Some("Lite"), copy(2).placed());
+    assert_eq!(own.and_then(|own| own.fitted), Some(false));
+    assert!(app.step_project_tab_history(id, true), "one undo step");
+}
+
+/// A plain sheet has no channel rows: no strip names its sheet.
 #[test]
 fn a_plain_sheet_has_no_channel_rows() {
     let (mut app, _id, _dir) = app();

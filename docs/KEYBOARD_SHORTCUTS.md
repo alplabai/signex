@@ -184,6 +184,12 @@ profiles bind `F` there to Flip (`flip_board_3d`), and `F` stays Change
 Footprint on a flat board. Its rows show under the PCB chip in Preferences
 and the PCB scope of the shortcuts sheet.
 
+On a sheet (the `schematic` context) Signex Standard binds `Shift+N` to
+Not fitted (`set_part_not_fitted`, #3137): the selected part leaves the
+active variant. Classic keeps `Shift+N` as its global Previous Grid and
+leaves Not fitted unbound; Fitted has no key in either. The In variant
+flyout shows whichever key the active profile binds (2026-11-30).
+
 ### One-time macOS prompt for a custom profile
 
 On macOS, when the active profile is a custom one that still binds standard-set

@@ -166,20 +166,12 @@ impl Signex {
                         None => (first, None, channels, copies.all),
                     }
                 }
-                None => {
-                    let designator = symbol.designator_in(&placement).trim().to_string();
-                    let lib_id = normalized_lib_id(&symbol.lib_id);
-                    let units = sheet
-                        .symbols
-                        .iter()
-                        .filter(|unit| {
-                            unit.designator_in(&placement).trim() == designator
-                                && normalized_lib_id(&unit.lib_id) == lib_id
-                        })
-                        .map(|unit| unit.uuid);
-                    let link = SymbolLink::new(placement.clone(), units);
-                    (PartRef::new(designator, Some(link)), None, None, Vec::new())
-                }
+                None => (
+                    placed_part_ref(sheet, symbol, &placement),
+                    None,
+                    None,
+                    Vec::new(),
+                ),
             };
         Some(EditedPart {
             project: project.id,
@@ -289,6 +281,29 @@ pub(super) fn file_name(path: &std::path::Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+/// The part `symbol` belongs to on a sheet that is not repeated: its
+/// designator at `placement`, linked by every unit of it on `sheet` (the
+/// same designator and library part). The part the In variant edits and the
+/// fit name there.
+pub(super) fn placed_part_ref(
+    sheet: &SchematicSheet,
+    symbol: &Symbol,
+    placement: &InstancePath,
+) -> PartRef {
+    let designator = symbol.designator_in(placement).trim().to_string();
+    let lib_id = normalized_lib_id(&symbol.lib_id);
+    let units = sheet
+        .symbols
+        .iter()
+        .filter(|unit| {
+            unit.designator_in(placement).trim() == designator
+                && normalized_lib_id(&unit.lib_id) == lib_id
+        })
+        .map(|unit| unit.uuid);
+    let link = SymbolLink::new(placement.clone(), units);
+    PartRef::new(designator, Some(link))
 }
 
 /// Whether the sheets fit the part `symbol` belongs to in `variant`: its

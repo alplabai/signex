@@ -721,6 +721,20 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         operands: variant_operands::PROJECT_DUPLICATE_VARIANT,
         ..CommandMetadata::DEFAULT
     },
+    // #3137: the canvas's In variant ▸ Not fitted, the part selected on a
+    // sheet left out of the active variant, one General step of its
+    // project. `Shift+N` in Signex Standard only; Classic keeps the key for
+    // `previous_grid`.
+    CommandMetadata {
+        id: "set_part_not_fitted",
+        category: "design",
+        label: command_ids::CMD_SET_PART_NOT_FITTED,
+        menu_label: Some(command_ids::CMD_MENU_SET_PART_NOT_FITTED),
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresSelection,
+        flags: CommandFlags::GUI_MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "project_move_library",
         category: "design",

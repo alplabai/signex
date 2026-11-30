@@ -1877,6 +1877,9 @@ set_pad_thermal_relief	operand_handler	run_operands: named document	core	origin	
 set_pad_thermal_relief	refusal_needs	Pcb	core	active document	routing
 set_pad_thermal_relief	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pad_thermal_relief	headless_missing_operand	needs `document`	core	none	routing
+set_part_not_fitted	bridge	ContextMenu(Action(SelectedPartFit { fitted: false }))	core	active document,selection	handler
+set_part_not_fitted	in_window_rewrite	document_window	gui	window	routing
+set_part_not_fitted	headless_refusal	headless_refusal	core	none	routing
 set_pour_corners	operand_handler	run_operands: named document	core	origin	handler
 set_pour_corners	refusal_needs	Pcb	core	active document	routing
 set_pour_corners	refusal_needs_operands	needs_operands_reason	gui	none	routing

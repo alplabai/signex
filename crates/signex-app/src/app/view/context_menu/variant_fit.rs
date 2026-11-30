@@ -5,10 +5,17 @@
 //! strip lists for the selected part, as the cards do: one undo step of the
 //! General history. Before a compile the strip lists no copies and the rows
 //! say to compile; in Base they say to pick a variant.
+//!
+//! On a sheet that is not repeated (#3137, mockup rows 208 and 209) the two
+//! rows set the selected part in the active variant. Not fitted is the
+//! catalog command `set_part_not_fitted` and shows the key the active
+//! profile gives it (`Shift+N` in Signex Standard); on a repeated sheet that
+//! key sits on the row the key sets, the shown channel's copy or, on Editor,
+//! every copy. Fitted has no command and no key.
 
 use super::*;
 
-use super::items::{dd_disabled, dd_kb, text};
+use super::items::{dd_cmd_disabled, dd_command, dd_disabled, dd_kb, text};
 use crate::panels::compiled_design::ChannelCopies;
 use signex_i18n::{I18n, MessageId, menu_ids};
 use signex_types::project::PartRef;
@@ -42,12 +49,17 @@ impl Signex {
     }
 }
 
+/// The catalog command of Not fitted (#3137).
+pub(super) const NOT_FITTED_COMMAND: &str = "set_part_not_fitted";
+
 /// The Fitted and Not fitted rows for `copies` in the active variant
-/// (`is_base` while Base is active).
+/// (`is_base` while Base is active). `not_fitted_key` is the active
+/// profile's key for [`NOT_FITTED_COMMAND`], shown on the row it sets.
 pub(super) fn channel_fit_rows(
     i18n: &I18n,
     copies: &ChannelCopies,
     is_base: bool,
+    not_fitted_key: &str,
 ) -> Vec<DropdownEntry<Message>> {
     let reason = match (is_base, copies.all.is_empty()) {
         (true, _) => Some(menu_ids::CTX_IN_VARIANT_IN_BASE),
@@ -60,6 +72,8 @@ pub(super) fn channel_fit_rows(
         (signex_i18n::ids::PROJECT_VARIANTS_NOT_FITTED, false),
     ] {
         let fit = text(i18n, fit);
+        // The key sets the first row of its fit.
+        let mut key = if fitted { "" } else { not_fitted_key };
         if let Some((channel, part)) = &copies.shown {
             let label = i18n.message_plain(
                 menu_ids::CTX_IN_VARIANT_THIS_CHANNEL,
@@ -68,32 +82,82 @@ pub(super) fn channel_fit_rows(
                     ("channel", channel.clone().into()),
                 ],
             );
-            rows.push(fit_row(i18n, label, vec![part.clone()], fitted, reason));
+            let parts = vec![part.clone()];
+            rows.push(fit_row(i18n, label, parts, fitted, key, reason));
+            key = "";
         }
         let label = i18n.message_plain(
             menu_ids::CTX_IN_VARIANT_ALL_CHANNELS,
             &[("fit", fit.into())],
         );
-        rows.push(fit_row(i18n, label, copies.all.clone(), fitted, reason));
+        rows.push(fit_row(i18n, label, copies.all.clone(), fitted, key, reason));
     }
     rows
 }
 
-/// A live row that sets `parts`, or a greyed one saying `reason`.
+/// A live row that sets `parts`, or a greyed one saying `reason`; `key`
+/// shows in the right-hand column of either.
 fn fit_row(
     i18n: &I18n,
     label: String,
     parts: Vec<PartRef>,
     fitted: bool,
+    key: &str,
     reason: Option<MessageId>,
 ) -> DropdownEntry<Message> {
     let Some(reason) = reason else {
         let action = ContextAction::VariantFit { parts, fitted };
-        return dd_kb(None, &label, "", action);
+        return dd_kb(None, &label, key, action);
     };
-    match dd_disabled(None, &label, None) {
-        DropdownEntry::Item(item) => DropdownEntry::Item(item.tooltip(text(i18n, reason))),
-        other => other,
+    let right = (!key.is_empty()).then_some(key);
+    because(i18n, dd_disabled(None, &label, right), Some(reason))
+}
+
+/// Fitted and Not fitted for the part selected on a sheet that is not
+/// repeated (#3137): live for one part in a variant, greyed in Base or
+/// without one part, each saying why. Not fitted runs
+/// [`NOT_FITTED_COMMAND`] and shows `not_fitted_key`.
+pub(super) fn plain_fit_rows(
+    i18n: &I18n,
+    is_base: bool,
+    has_part: bool,
+    not_fitted_key: &str,
+) -> [DropdownEntry<Message>; 2] {
+    let reason = if is_base {
+        Some(menu_ids::CTX_IN_VARIANT_IN_BASE)
+    } else if !has_part {
+        Some(menu_ids::CTX_IN_VARIANT_ONE_PART)
+    } else {
+        None
+    };
+    let label = text(i18n, signex_i18n::ids::PROJECT_VARIANTS_FITTED);
+    let fitted = match reason {
+        None => dd_kb(
+            None,
+            &label,
+            "",
+            ContextAction::SelectedPartFit { fitted: true },
+        ),
+        Some(_) => dd_disabled(None, &label, None),
+    };
+    let not_fitted = match reason {
+        None => dd_command(i18n, None, NOT_FITTED_COMMAND, not_fitted_key, None),
+        Some(_) => dd_cmd_disabled(i18n, None, NOT_FITTED_COMMAND, not_fitted_key),
+    };
+    [fitted, not_fitted].map(|row| because(i18n, row, reason))
+}
+
+/// `entry` with `reason` as its tooltip, when there is one.
+fn because(
+    i18n: &I18n,
+    entry: DropdownEntry<Message>,
+    reason: Option<MessageId>,
+) -> DropdownEntry<Message> {
+    match (entry, reason) {
+        (DropdownEntry::Item(item), Some(reason)) => {
+            DropdownEntry::Item(item.tooltip(text(i18n, reason)))
+        }
+        (entry, _) => entry,
     }
 }
 

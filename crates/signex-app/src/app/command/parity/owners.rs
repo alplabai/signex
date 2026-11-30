@@ -386,6 +386,7 @@ const MENU_DOCUMENT: &[&str] = &[
     "save_all",
     "save_document",
     "send_to_back",
+    "set_part_not_fitted",
     "snap_board_origin_to_corner",
     "stitch_vias",
     "sync_sheet_pins",

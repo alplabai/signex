@@ -42,6 +42,8 @@ const SHEET_ROWS: &[&str] = &[
     "send_drawings_to_back",
     "bring_drawings_forward",
     "send_drawings_backward",
+    // #3137: In variant ▸ Not fitted names the part the window selects.
+    "set_part_not_fitted",
 ];
 
 /// The board menu's rows (and its Place flyout) that act on the shown board.

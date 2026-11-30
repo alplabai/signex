@@ -1185,7 +1185,12 @@ In variant: <name> (mockup row 62) names the project's active variant, Base
 when none is, and shows only when the project defines a variant. Its flyout is
 headed "<part> in <variant>" for one selected part. On a repeated sheet Fitted
 and Not fitted set this channel's copy or every channel's (#2662); on a sheet
-that is not repeated they are greyed with a "Planned" tooltip. Alternate…
+that is not repeated they set the selected part in the active variant, one
+undo step of the project's General history, and are greyed with the reason in
+Base or without one part selected (#3137). Not fitted is the catalog command
+`set_part_not_fitted` and shows the key the active profile binds: `Shift+N` in
+Signex Standard, none in Classic, whose `Shift+N` stays Previous Grid. Fitted
+has no key. Alternate…
 opens the Alternate part picker and Edit value for this variant… a popover on
 the part (mockup rows 208, 209; `docs/PROJECT_TAB.md`, "Alternate part and
 variant value on the canvas"); both are greyed in Base, without one part

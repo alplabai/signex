@@ -732,6 +732,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &[Selection],
     ),
     (&["autoplace_fields"], Bridge, &[ActiveDocument, Selection]),
+    // #3137: the selected part, set in its project's active variant.
+    (&["set_part_not_fitted"], Bridge, &[ActiveDocument, Selection]),
     (&["clear_all_net_colors"], ActiveBar, &[ActiveDocument]),
     (&["clear_net_color", "color_net"], ActiveBar, &[Selection]),
     // #2585: without `net` it widens the selected pair tracks.

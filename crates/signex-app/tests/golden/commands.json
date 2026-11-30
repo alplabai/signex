@@ -2590,6 +2590,11 @@
     "category": "modify"
   },
   {
+    "id": "set_part_not_fitted",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
     "id": "set_pour_corners",
     "group": "Pcb",
     "category": "modify"

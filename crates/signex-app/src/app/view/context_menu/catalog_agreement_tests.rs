@@ -67,12 +67,13 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("Comment...", "planned, no behaviour"),
     ("Pin Mapping...", "planned, no behaviour"),
     ("Supplier Links...", "planned, no behaviour"),
-    // Canvas: the In variant flyout (mockup row 62). The fit off a repeated
-    // sheet is not built; Alternate… and Edit value open the picker and the
-    // popover of the selected part (mockup rows 208, 209), and the last two
-    // open the project's Variant Manager, none of which the palette can name.
-    ("Fitted", "planned, no behaviour"),
-    ("Not fitted", "planned, no behaviour"),
+    // Canvas: the In variant flyout (mockup row 62). Fitted sets the selected
+    // part in the active variant and has no command; Not fitted is
+    // `set_part_not_fitted` (#3137). Alternate… and Edit value open the
+    // picker and the popover of the selected part (mockup rows 208, 209), and
+    // the last two open the project's Variant Manager, none of which the
+    // palette can name.
+    ("Fitted", "part-addressed fit, no command (#3137)"),
     ("Alternate…", "part-addressed dialog"),
     ("Edit value for this variant…", "part-addressed popover"),
     ("Show in Variant Manager", "project-addressed"),
@@ -368,6 +369,7 @@ fn command_rows_read_label_and_shortcut_from_the_catalog() {
             // The Part Actions and Sheet Actions flyouts (#2419).
             let i18n = signex_i18n::I18n::en_us_ref();
             let hint = |id: &str| app.keymap_shortcut_label(id);
+            let not_fitted_key = hint(super::variant_fit::NOT_FITTED_COMMAND);
             let flyouts = [
                 ("part actions", part_actions_entries(i18n, selection, &hint)),
                 (
@@ -379,7 +381,7 @@ fn command_rows_read_label_and_shortcut_from_the_catalog() {
                 // Mockup row 62: the In variant flyout.
                 (
                     "in variant",
-                    in_variant_entries(i18n, &variant, Some("R1"), None),
+                    in_variant_entries(i18n, &variant, Some("R1"), None, &not_fitted_key),
                 ),
             ];
             for (name, rows) in flyouts {

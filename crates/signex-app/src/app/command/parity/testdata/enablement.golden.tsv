@@ -517,6 +517,7 @@ set_object_visible	Pcb	119d310e454dd5e4
 set_pad_shape	Pcb	119d310e454dd5e4
 set_pad_teardrop	Pcb	119d310e454dd5e4
 set_pad_thermal_relief	Pcb	119d310e454dd5e4
+set_part_not_fitted	-	f2929686b07ef725
 set_pour_corners	Pcb	119d310e454dd5e4
 set_pour_fill	Pcb	119d310e454dd5e4
 set_pour_properties	Pcb	119d310e454dd5e4
