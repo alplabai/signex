@@ -5,11 +5,11 @@
 //!
 //! Each command builds its edit with the engine function its GUI surface
 //! uses, and runs it as one board undo step: a position moves as a drag
-//! moves the footprint (the track ends on its pads follow, bent at the
-//! session's corner rule); a rotation and a side are what the Component
-//! view's Rotation and Layer rows set. A locked footprint refuses the whole
-//! edit with the reason, and nothing changes. The answer is each footprint
-//! as it is after the edit.
+//! moves the footprint (the track ends on its pads follow, bent by the
+//! `corner` operand, 90 when left out); a rotation and a side are what the
+//! Component view's Rotation and Layer rows set. A locked footprint refuses
+//! the whole edit with the reason, and nothing changes. The answer is each
+//! footprint as it is after the edit.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -265,12 +265,13 @@ pub(super) fn set_footprint_position(app: &mut Signex, args: &CommandArgs) -> Ra
     )
 }
 
-/// `set_footprint_rotation document=<board> id=<uuid> rotation=<deg>`: the
+/// `set_footprint_rotation document=<board> id=<uuid> degrees=<deg>`: the
 /// rotation the Component view's Rotation row sets, each footprint turning
-/// about its own origin.
+/// about its own origin. Any angle within ±360 is taken and stored in
+/// 0..360, as the row stores it (#3027).
 pub(super) fn set_footprint_rotation(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let Some(OperandValue::Angle(degrees)) = args.operand("rotation").cloned() else {
-        return refused("`set_footprint_rotation` needs the operand `rotation`");
+    let Some(OperandValue::Angle(degrees)) = args.operand("degrees").cloned() else {
+        return refused("`set_footprint_rotation` needs the operand `degrees`");
     };
     run(app, args, ids::PCB_COMPONENT_ROTATION, |_, board, ids| {
         component::location_commands(board, &id_set(ids), LocationField::Rotation, degrees)

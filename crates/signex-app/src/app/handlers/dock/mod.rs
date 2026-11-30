@@ -42,6 +42,8 @@ pub(crate) mod project_navigation;
 mod property_editor;
 mod sch_library;
 mod search_prefs_persist;
+#[cfg(test)]
+mod sheet_draft_save_all_tests;
 mod sheet_variables;
 #[cfg(test)]
 mod title_block_persist_tests;

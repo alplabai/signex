@@ -202,6 +202,8 @@ impl Signex {
                 groups,
                 zip: packaging.zip,
                 clear: packaging.clear_folder,
+                job: job_path.clone(),
+                written_lists: super::written::lists_dir(),
             },
             work: build.work.into_iter().map(Some).collect(),
             built: Vec::new(),

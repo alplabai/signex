@@ -10,6 +10,7 @@ mod package;
 mod stages;
 mod start;
 mod validate;
+mod written;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -89,6 +90,10 @@ pub(crate) struct Layout {
     pub groups: Option<BTreeMap<String, OutputGroup>>,
     pub zip: bool,
     pub clear: bool,
+    /// The job file, whose list of written files Clear reads (#3275).
+    pub job: PathBuf,
+    /// Where the lists of written files live (`written::lists_dir`).
+    pub written_lists: Option<PathBuf>,
 }
 
 /// One run, from its start until the next run of the same job replaces it.

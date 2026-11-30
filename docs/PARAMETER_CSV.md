@@ -21,7 +21,10 @@ limit the export.
 - The first line holds the column titles: `Unique Id`, `Reference`, `Sheet`
   (only with All sheets), `Value`, `Footprint`, then one column per
   parameter any listed part carries, sorted by name. An Active sheet export
-  has no `Sheet` column, as before.
+  has no `Sheet` column, as before. A parameter whose name would read as one
+  of the five fixed titles (a parameter named `Sheet` or `unique id`), or
+  that starts with `Parameter: ` itself, is titled with `Parameter: ` in
+  front (`Parameter: Sheet`), so every exported file imports again (#2964).
 - One line per listed part, keyed by its `Unique Id`: the part's uuid, which
   re-annotation does not change. `Reference` is the designator the table
   and the canvas show: on a child sheet placed more than once, the
@@ -51,7 +54,9 @@ the window is open; a listed sheet closed since takes no line.
 - The titles `Unique Id`, `Reference`, `Sheet`, `Value` and `Footprint`
   match in any case, with spaces around them. Every other title with text is
   a parameter, matched as written. A column with a blank title is skipped.
-  (So a parameter named `Sheet` cannot be imported.)
+  A title starting with `Parameter: ` is the parameter named by the rest of
+  it, so `Parameter: Sheet` imports a parameter named `Sheet`, while a bare
+  `Sheet` title is always the sheet column.
 - A line with a `Sheet` cell goes only to a part of the listed sheet of that
   name; a line without one, or a file without the column, to a part of any
   listed sheet. A sheet name no listed sheet has leaves its line unmatched.

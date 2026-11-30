@@ -24,7 +24,7 @@ fn sketch(event: BoardSketchMsg) -> Message {
 
 /// A 10 mm line from (60, 60) tagged as the board outline: an outline that
 /// does not close. Returns the line.
-fn open_outline(app: &mut Signex) -> SketchEntityId {
+pub(super) fn open_outline(app: &mut Signex) -> SketchEntityId {
     let path = app.active_tab_path().expect("the board tab");
     sketch_edit(
         app,

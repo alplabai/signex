@@ -167,6 +167,9 @@ fn a_blocking_notice_hides_the_pane_menu() {
 #[test]
 fn esc_in_an_undocked_tab_window_leaves_mains_pane_menu_open() {
     let mut app = split_app();
+    // The first-run tour sits above the pane menu on the ladder: open, it
+    // would take the Esc and the test would pass for that reason (#3275).
+    app.ui_state.first_run_tour_open = false;
     app.ui_state.workspace_layouts.panes.menu = Some(0);
     let undocked = iced::window::Id::unique();
     app.ui_state.windows.insert(

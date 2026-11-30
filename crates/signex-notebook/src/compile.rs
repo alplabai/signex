@@ -133,6 +133,10 @@ pub fn compile_with_inputs(
     compile_within(sources, options, inputs, COMPILE_TIME_LIMIT)
 }
 
+/// What a notebook compile that panicked reports, at once rather than as
+/// a compile stopped at its limit (#3080).
+pub(crate) const PANICKED_NOTEBOOK: &str = "the notebook compiler failed with an internal error";
+
 /// [`compile_with_inputs`] with its time limit. The compile runs on a
 /// thread of its own; one still running at `limit` is reported as an
 /// error and left behind, since Typst cannot be interrupted: the caller
@@ -152,6 +156,17 @@ pub fn compile_within(
         Bounded::Done(compilation) => compilation,
         // Without slots a run is never refused as busy.
         Bounded::NoThread | Bounded::Busy => compile_now(sources, options, inputs),
+        Bounded::Panicked => Compilation {
+            notebook: None,
+            diagnostics: vec![Diagnostic {
+                severity: DiagnosticSeverity::Error,
+                file: String::new(),
+                line: 0,
+                column: 0,
+                message: PANICKED_NOTEBOOK.to_string(),
+                hints: Vec::new(),
+            }],
+        },
         Bounded::Stopped => Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {

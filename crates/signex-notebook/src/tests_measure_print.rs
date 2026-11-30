@@ -55,6 +55,29 @@ fn the_block_prints_its_rows_and_the_crates_verdicts() {
     assert!(text.contains("Table 1"), "numbered: {text}");
 }
 
+/// #3083: the package's warn band is the crate's: inside the limit but
+/// closer to it than 1 % of the reference prints Warn, as `verdict_of`
+/// says; a reading further in prints Pass.
+#[test]
+fn a_reading_just_inside_its_limit_prints_warn_as_the_crate_says() {
+    use crate::record::{Limits, Verdict, verdict_of};
+    let near = r#"#measurement(id: "MEAS-020", target: net("+3V3"), quantity: "ripple",
+  value: 29.9, unit: "mV", limit: (max: 30), timestamp: "2026-10-02")
+"#;
+    let clear = near.replace("29.9", "27.0").replace("MEAS-020", "MEAS-021");
+    let limits = Limits {
+        min: None,
+        max: Some(30.0),
+    };
+    assert_eq!(verdict_of(29.9, limits), Verdict::Warn);
+    assert_eq!(verdict_of(27.0, limits), Verdict::Pass);
+    let text = compiled(&notebook(near)).text();
+    assert!(text.contains("Warn"), "29.9 mV against 30 mV: {text}");
+    let text = compiled(&notebook(&clear)).text();
+    assert!(!text.contains("Warn"), "27 mV against 30 mV: {text}");
+    assert!(text.contains("Pass"), "{text}");
+}
+
 #[test]
 fn a_reading_on_its_own_prints_its_result() {
     let text = compiled(&notebook(EARLIER)).text();

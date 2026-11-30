@@ -139,9 +139,12 @@ pub fn worst_tone(blocks: &[BlockMention]) -> BadgeTone {
 /// `#pin("U1", "3")`) counts once. Sorted by target.
 pub fn badges<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Annotation])>) -> Vec<Badge> {
     let mut found: Vec<(BadgeTarget, Vec<BlockMention>)> = Vec::new();
-    // The typed ids each badge already counts: a block copied under the
-    // same id (a generated report's decisions) counts once (#3021).
-    let mut counted: Vec<(BadgeTarget, crate::BlockId)> = Vec::new();
+    // The typed ids each badge already counts, with where the mention is
+    // kept: a block copied under the same id (a generated report's
+    // decisions) counts once (#3021), but a worse copy (a failing
+    // measurement behind a passing one) takes its place (#3082).
+    type Key = (BadgeTarget, crate::BlockId);
+    let mut counted: Vec<(Key, (usize, usize))> = Vec::new();
     for (file, annotations) in files {
         for annotation in annotations {
             let mut targets: Vec<BadgeTarget> = Vec::new();
@@ -151,17 +154,29 @@ pub fn badges<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Annotation])>) 
                 }
             }
             for target in targets {
-                if let Some(id) = &annotation.id {
-                    let key = (target.clone(), id.clone());
-                    if counted.contains(&key) {
-                        continue;
-                    }
-                    counted.push(key);
-                }
                 let mention = BlockMention::of(annotation, file);
-                match found.iter_mut().find(|(t, _)| *t == target) {
-                    Some((_, blocks)) => blocks.push(mention),
-                    None => found.push((target, vec![mention])),
+                let key = (annotation.id.as_ref()).map(|id| (target.clone(), id.clone()));
+                if let Some(key) = &key
+                    && let Some(&(_, (at, block))) = counted.iter().find(|(k, _)| k == key)
+                {
+                    let kept = &mut found[at].1[block];
+                    if mention.tone() > kept.tone() {
+                        *kept = mention;
+                    }
+                    continue;
+                }
+                let at = match found.iter().position(|(t, _)| *t == target) {
+                    Some(at) => {
+                        found[at].1.push(mention);
+                        at
+                    }
+                    None => {
+                        found.push((target, vec![mention]));
+                        found.len() - 1
+                    }
+                };
+                if let Some(key) = key {
+                    counted.push((key, (at, found[at].1.len() - 1)));
                 }
             }
         }
