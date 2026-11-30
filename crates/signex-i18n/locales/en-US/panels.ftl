@@ -1685,3 +1685,5 @@ panels-components-recent-category = Recently placed
 # A Columns picker entry for a column only a library's own class template
 # offers: $column is its caption, $library the library.
 panels-components-column-from = { $column } ({ $library } template)
+# Tooltip of the ⋯ button at the end of a panel's title bar (Compiled Design, Unions).
+panels-title-more = More actions

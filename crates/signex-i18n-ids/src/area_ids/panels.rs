@@ -640,4 +640,5 @@ define_ids! {
     PANELS_COMPONENTS_OUT_OF_STOCK = "panels-components-out-of-stock";
     PANELS_COMPONENTS_RECENT_CATEGORY = "panels-components-recent-category";
     PANELS_COMPONENTS_COLUMN_FROM = "panels-components-column-from";
+    PANELS_TITLE_MORE = "panels-title-more";
 }

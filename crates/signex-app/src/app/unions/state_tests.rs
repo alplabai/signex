@@ -101,6 +101,43 @@ fn project_scope_groups_the_rows_by_sheet() {
     );
 }
 
+/// Caner 2026-11-30 (mockup row 158): a folded sheet group keeps its title
+/// and its rows in the view, marked folded; only a titled group folds.
+#[test]
+fn a_folded_sheet_group_is_marked_folded_in_project_scope_only() {
+    let a = sheet(&[(100, "Input filter", &[], &[1])]);
+    let b = sheet(&[(200, "Bulk caps", &[], &[2])]);
+    let (pa, pb) = (PathBuf::from("/p/a.snxsch"), PathBuf::from("/p/b.snxsch"));
+    let sheets = [
+        ScopeSheet {
+            path: &pa,
+            name: "a.snxsch".into(),
+            sheet: &a,
+        },
+        ScopeSheet {
+            path: &pb,
+            name: "b.snxsch".into(),
+            sheet: &b,
+        },
+    ];
+    let mut state = UnionsState {
+        scope: UnionScope::Project,
+        ..UnionsState::default()
+    };
+    state.folded.insert(pb.clone());
+    let view = panel_view(&state, &sheets, Some(pa.as_path()), &[]);
+    let folded: Vec<(PathBuf, bool)> = view
+        .groups
+        .iter()
+        .map(|g| (g.sheet.clone(), g.folded))
+        .collect();
+    assert_eq!(folded, [(pa.clone(), false), (pb.clone(), true)]);
+    assert_eq!(names(&view), ["Input filter", "Bulk caps"]);
+    state.scope = UnionScope::ThisSheet;
+    let view = panel_view(&state, &sheets[1..], Some(pb.as_path()), &[]);
+    assert!(view.groups.iter().all(|g| !g.folded && g.title.is_none()));
+}
+
 #[test]
 fn the_selected_union_is_picked_and_its_foot_counts_the_members() {
     let a = sheet(&[(100, "Input filter", &[], &[1, 2])]);

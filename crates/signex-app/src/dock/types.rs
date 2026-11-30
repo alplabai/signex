@@ -48,6 +48,10 @@ pub enum DockMessage {
     TabMenuDismissed,
     /// A row of the open dock tab context menu was picked.
     TabMenuActionPicked(DockTabAction),
+    /// The ⋯ of a panel's title bar was pressed: open its menu at the cursor.
+    TitleMenuRequested(PanelKind),
+    /// A row of the open title-bar ⋯ menu was picked.
+    TitleMenuRowPicked(PanelTitleRow),
     Panel(PanelMsg),
     /// A dock message sent from an undocked document window; it runs against
     /// the sheet that window shows (#1966).
@@ -72,15 +76,35 @@ pub enum DockTabAction {
     MoveTo(PanelPosition),
 }
 
-/// The open dock tab context menu: which tab it is for and where it opened.
+/// The open dock panel menu: which panel it is for, which rows it lists
+/// and where it opened.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DockTabMenu {
-    /// Region the tab was in when the menu opened.
-    pub position: PanelPosition,
     /// The panel the menu acts on; its tab index is resolved at pick time.
     pub kind: PanelKind,
     pub x: f32,
     pub y: f32,
+    pub rows: DockMenuRows,
+}
+
+/// What a dock panel menu lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DockMenuRows {
+    /// The tab's right-click rows, for a tab in this region.
+    Tab(PanelPosition),
+    /// The panel's title-bar ⋯ rows (mockup rows 154 and 158).
+    Title,
+}
+
+/// A row of a panel's title-bar ⋯ menu; the panel is the menu's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelTitleRow {
+    /// Compiled Design: `compile_project`.
+    Recompile,
+    /// Unions: `create_union`.
+    NewUnion,
+    ExpandAll,
+    CollapseAll,
 }
 
 /// Where a panel kind currently lives inside the dock.
