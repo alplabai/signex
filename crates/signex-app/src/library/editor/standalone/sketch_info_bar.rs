@@ -303,7 +303,7 @@ mod tests {
         let file =
             signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("bar"));
         let mut editor = FootprintDocument::new(path.clone(), file);
-        editor.state.mode = EditorMode::Sketch;
+        editor.gui.state.mode = EditorMode::Sketch;
         let tokens = theme_tokens(ThemeId::GraphiteDark);
         let i18n = signex_i18n::I18n::en_us();
         let bar = super::editor_bar_items(&editor, &tokens, &i18n).expect("in sketch mode");
