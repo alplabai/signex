@@ -194,7 +194,8 @@ mod tests {
             iced::widget::Space::new().height(600).boxed(),
             target,
             iced::widget::Space::new().height(900).boxed()
-        ])
+        ]
+        .boxed())
         .id(PROPERTIES_SCROLL_ID)
         .boxed()
     }
