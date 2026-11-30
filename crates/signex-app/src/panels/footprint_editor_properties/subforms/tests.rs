@@ -492,6 +492,15 @@ fn a_refused_number_mask_says_why_under_the_field() {
         texts.iter().any(|t| t == "No pad A1 in this pattern"),
         "{texts:#?}"
     );
+    // A grid's place names its row: "c2" is refused for that, not as an
+    // unknown pad (review of #3316).
+    ctx.numeric_buffers
+        .insert(crate::panels::number_mask_buffer_key(array_id), "c2".into());
+    let texts = pattern_form_texts(&ctx, source);
+    assert!(
+        texts.iter().any(|t| t.starts_with("c2 names no row")),
+        "{texts:#?}"
+    );
 }
 
 /// A line of 12 pads numbered 1 to 12 whose 6th and 7th instances are
@@ -605,7 +614,11 @@ fn the_number_mask_explains_numbers_and_places_under_the_field() {
             .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
             .collect();
     let joined = texts.join(" ");
-    assert!(joined.contains("c8 or r2c3"), "{texts:#?}");
+    assert!(joined.contains("c8 on a line or a ring"), "{texts:#?}");
+    assert!(
+        joined.contains("r2c3 on a grid or a pattern of a pattern"),
+        "{texts:#?}"
+    );
     assert!(
         texts.iter().any(|t| t == "No pad at c13 in this pattern"),
         "{texts:#?}"

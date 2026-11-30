@@ -1030,10 +1030,15 @@ mask's dropped ones kept dropped, a listed one too: the preview carries the
 mask's drop apart from the list's, `InstancePreview::is_masked`), so the text means the same after it is
 applied and typing a number of more than one digit is not cut short. An
 entry that is a pad number of the pattern is read as a number first. A place
-outside the pattern or at the source is refused like an unknown number. A
-line under the field says what a number and a place are. Under Close up the
-Suppressed chips name their pads by the same place (`NumberMask::written`),
-so the chips and the field never disagree; under Skip they keep "No. N".
+outside the pattern or at the source is refused like an unknown number, and
+a column alone (`c8`) on a grid or a pattern of a pattern is refused because
+it names no row. A line under the field says what a number and a place are,
+and which place form belongs to which pattern (`c8` on a line or a ring,
+`r2c3` on a grid or a pattern of a pattern). Under Close up the Suppressed
+chips name their pads by the same place (`NumberMask::written`), a listed
+instance the preview does not hold (the count lowered, or more instances
+than it walks) too, so the chips and the field never disagree; under Skip
+they keep "No. N".
 
 ## Reference dimensions in the file
 

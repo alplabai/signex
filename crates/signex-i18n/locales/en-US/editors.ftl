@@ -1177,9 +1177,11 @@ editors-role-pattern-number-mask-unresolved = The pattern's pads are not known y
 editors-role-pattern-number-mask-source = Pad { $number } is the source pad and is not skipped
 # Under the Numbering Mask (#3280): a bare number is the drawn pad number; a suppressed pad, which
 # has no drawn number under Close up, is written by its place.
-editors-role-pattern-number-mask-places = Numbers are the pad numbers as drawn; write a suppressed pad by its place, as c8 or r2c3
+editors-role-pattern-number-mask-places = Numbers are the pad numbers as drawn; write a suppressed pad by its place: c8 on a line or a ring, r2c3 on a grid or a pattern of a pattern
 editors-role-pattern-number-mask-no-place = No pad at { $place } in this pattern
 editors-role-pattern-number-mask-source-place = { $place } is the source pad and is not skipped
+# A column alone (c8) on a grid or a pattern of a pattern, whose places name their row too.
+editors-role-pattern-number-mask-place-needs-row = { $place } names no row; on a grid or a pattern of a pattern write a place as r2c3
 # The suppressed instances of a pattern as chips (mockup row 221); a click restores one.
 editors-role-pattern-suppressed = Suppressed
 editors-role-pattern-suppressed-chip-cell = R{ $row } C{ $col } ✕

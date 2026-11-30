@@ -27,6 +27,9 @@ pub enum NumberMaskRefusal {
     PlaceNotInPattern(String),
     /// The place is the source pad's own.
     PlaceIsSource(String),
+    /// A column alone (`c8`) on a grid or a pattern of a pattern, whose
+    /// places are written with their row (`r2c3`).
+    PlaceNeedsRow(String),
 }
 
 /// How the mask writes the place of an instance.
@@ -103,6 +106,9 @@ impl NumberMask<'_> {
             if is_number(entry) {
                 continue;
             }
+            if self.places == MaskPlaces::RowColumn && is_column_place(entry) {
+                return Err(NumberMaskRefusal::PlaceNeedsRow(entry.to_owned()));
+            }
             let Some(at) = parse_place(entry, self.places) else {
                 continue;
             };
@@ -146,46 +152,68 @@ impl NumberMask<'_> {
 
     /// What the mask shows for the suppressed list, in the pattern's order:
     /// under Skip each instance's number (the gap), under Close up its place,
-    /// as it has no drawn number there.
+    /// as it has no drawn number there. Under Close up a listed instance the
+    /// preview does not hold (the count was lowered, or there are more than
+    /// it walks) follows, by place, as its chip names it ([`Self::written`]).
     pub fn shown(&self) -> Vec<String> {
-        let ArrayPreview::Instances(all) = self.preview else {
-            return Vec::new();
-        };
-        all.iter()
+        let all = self.instances_known();
+        let mut shown: Vec<String> = all
+            .iter()
             .filter(|c| self.suppressed.contains(&cell_of(c)))
             .map(|c| self.written_of(all, c))
-            .collect()
+            .collect();
+        if self.mode == SuppressedPads::CloseUp {
+            let mut outside: Vec<(u32, u32)> = self
+                .suppressed
+                .iter()
+                .copied()
+                .filter(|&cell| !all.iter().any(|c| cell_of(c) == cell))
+                .collect();
+            outside.sort_unstable_by_key(|&(i, j)| (j, i));
+            shown.extend(outside.into_iter().map(|cell| self.place_text(all, cell)));
+        }
+        shown
     }
 
     /// What the mask writes for instance `cell`, as [`Self::shown`] does:
-    /// its number under Skip, its place under Close up. `None` when the
-    /// instances are not known or `cell` is not one of them.
+    /// its number under Skip, its place under Close up (also for an instance
+    /// the preview does not hold, so a chip and the field agree). `None`
+    /// under Skip when the preview does not hold `cell`.
     pub fn written(&self, cell: (u32, u32)) -> Option<String> {
-        let ArrayPreview::Instances(all) = self.preview else {
-            return None;
-        };
-        let c = all.iter().find(|c| cell_of(c) == cell)?;
-        Some(self.written_of(all, c))
+        let all = self.instances_known();
+        match all.iter().find(|c| cell_of(c) == cell) {
+            Some(c) => Some(self.written_of(all, c)),
+            None => (self.mode == SuppressedPads::CloseUp).then(|| self.place_text(all, cell)),
+        }
+    }
+
+    /// The instances the preview holds; none when it is not resolved.
+    fn instances_known(&self) -> &[InstancePreview] {
+        match self.preview {
+            ArrayPreview::Instances(all) => all,
+            ArrayPreview::Unresolved | ArrayPreview::TooMany(_) => &[],
+        }
     }
 
     fn written_of(&self, all: &[InstancePreview], c: &InstancePreview) -> String {
         match self.mode {
             SuppressedPads::Skip => c.drawn_number().to_owned(),
-            SuppressedPads::CloseUp => self.place_text(all, c),
+            SuppressedPads::CloseUp => self.place_text(all, cell_of(c)),
         }
     }
 
-    /// `c` written by its place. A `c8` that is also a pad number of the
-    /// pattern would read back as that number, so it is written `r1c8`.
-    fn place_text(&self, all: &[InstancePreview], c: &InstancePreview) -> String {
-        let column = format!("c{}", c.i + 1);
+    /// Instance `(i, j)` written by its place. A `c8` that is also a pad
+    /// number of the pattern would read back as that number, so it is
+    /// written `r1c8`.
+    fn place_text(&self, all: &[InstancePreview], (i, j): (u32, u32)) -> String {
+        let column = format!("c{}", u64::from(i) + 1);
         let is_number = all
             .iter()
             .any(|x| x.drawn_number().eq_ignore_ascii_case(&column));
         if self.places == MaskPlaces::Column && !is_number {
             return column;
         }
-        format!("r{}c{}", c.j + 1, c.i + 1)
+        format!("r{}c{}", u64::from(j) + 1, u64::from(i) + 1)
     }
 
     /// The instances numbered as they are drawn when exactly `placed` are
@@ -234,6 +262,14 @@ fn parse_place(entry: &str, places: MaskPlaces) -> Option<(u64, u64)> {
         return None;
     }
     Some((1, digits(column)?))
+}
+
+/// Whether `entry` is a column alone, `c8` in either case.
+fn is_column_place(entry: &str) -> bool {
+    entry
+        .strip_prefix(['c', 'C'])
+        .and_then(digits)
+        .is_some()
 }
 
 fn digits(text: &str) -> Option<u64> {

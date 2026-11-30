@@ -221,9 +221,31 @@ fn under_close_up_a_grid_writes_row_and_column() {
     );
     assert_eq!(
         closed.instances("c3"),
-        Err(NumberMaskRefusal::NotInPattern("c3".into())),
+        Err(NumberMaskRefusal::PlaceNeedsRow("c3".into())),
         "a grid's place names its row"
     );
+    assert_eq!(
+        closed.instances("r2c2, C8"),
+        Err(NumberMaskRefusal::PlaceNeedsRow("C8".into())),
+        "refused with a place reason, not as an unknown pad"
+    );
+}
+
+/// Review of #3316: under Close up a listed instance the preview does not
+/// hold (the count was lowered) is written by its place, in the field as on
+/// its chip.
+#[test]
+fn under_close_up_a_listed_instance_outside_the_preview_is_written_by_place() {
+    let preview = line(6, &[2]);
+    let listed = [(2, 0), (8, 0)];
+    let closed = close_up(&preview, &listed, Column);
+    assert_eq!(closed.shown(), ["c3", "c9"]);
+    assert_eq!(closed.written((8, 0)).as_deref(), Some("c9"));
+    let too_many = ArrayPreview::TooMany(900);
+    let closed = close_up(&too_many, &listed, Column);
+    assert_eq!(closed.shown(), ["c3", "c9"]);
+    assert_eq!(closed.written((2, 0)).as_deref(), Some("c3"));
+    assert_eq!(skip(&too_many, &listed, Column).written((2, 0)), None);
 }
 
 #[test]

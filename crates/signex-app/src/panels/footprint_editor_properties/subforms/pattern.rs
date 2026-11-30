@@ -643,6 +643,11 @@ fn number_mask_row<'a>(
                 ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE_PLACE,
                 "place" => place.as_str()
             ),
+            NumberMaskRefusal::PlaceNeedsRow(place) => t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_PLACE_NEEDS_ROW,
+                "place" => place.as_str()
+            ),
             NumberMaskRefusal::Unresolved => {
                 t!(i18n, ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_UNRESOLVED)
             }
