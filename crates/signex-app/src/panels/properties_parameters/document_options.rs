@@ -171,6 +171,29 @@ impl DocumentOptionsUi {
         Some(Ok((sheet, edit, clamped)))
     }
 
+    /// Drop the zone count typed on a sheet `matches` picks, unwritten, and
+    /// its clamp note: a discard throws it away with the sheet's edits.
+    pub fn drop_zone_draft(&mut self, matches: &dyn Fn(&std::path::Path) -> bool) {
+        if self.zone_draft_sheet().is_some_and(matches) {
+            self.zone_draft = None;
+        }
+        let clamped = self.zone_clamp.as_ref().and_then(|c| c.sheet.as_deref());
+        if clamped.is_some_and(matches) {
+            self.zone_clamp = None;
+        }
+    }
+
+    /// A sheet was renamed or moved: its typed count and clamp note follow.
+    pub fn rekey_zone_sheet(&mut self, old: &std::path::Path, new: &std::path::Path) {
+        let draft = self.zone_draft.as_mut().map(|d| &mut d.sheet);
+        let clamp = self.zone_clamp.as_mut().map(|c| &mut c.sheet);
+        for sheet in draft.into_iter().chain(clamp).flatten() {
+            if sheet.as_path() == old {
+                *sheet = new.to_path_buf();
+            }
+        }
+    }
+
     /// The text a zone field shows: its draft on `sheet`, else `stored`.
     pub fn zone_text(&self, sheet: Option<&std::path::Path>, axis: ZoneAxis, stored: u8) -> String {
         match &self.zone_draft {
@@ -359,6 +382,51 @@ mod tests {
             )))
         );
         assert_eq!(ui.zone_clamped_to(Some(sheet.as_path())), Some(max));
+    }
+
+    /// A discard drops the count typed on its sheet only, with the clamp
+    /// note; another sheet's stays (#3301).
+    #[test]
+    fn a_discard_drops_the_zone_count_typed_on_its_sheet_only() {
+        let a = PathBuf::from("a.snxsch");
+        let b = PathBuf::from("b.snxsch");
+        let mut ui = DocumentOptionsUi::default();
+        let typed = DocumentOptionsMsg::ZoneCountTyped(ZoneAxis::Vertical, "7".into());
+        let _ = ui.apply(typed, Some(a.clone()));
+        ui.zone_clamp = Some(ZoneClamp {
+            sheet: Some(a.clone()),
+            used: 3,
+        });
+        ui.drop_zone_draft(&|sheet| sheet == b.as_path());
+        assert_eq!(ui.zone_draft_sheet(), Some(a.as_path()), "b's discard");
+        assert_eq!(ui.zone_clamped_to(Some(a.as_path())), Some(3));
+        ui.drop_zone_draft(&|sheet| sheet == a.as_path());
+        assert_eq!(ui.zone_draft, None);
+        assert_eq!(ui.zone_clamp, None);
+    }
+
+    /// A renamed sheet keeps its typed count and clamp note (#3301).
+    #[test]
+    fn a_typed_zone_count_follows_its_sheet_to_a_new_name() {
+        let old = PathBuf::from("a.snxsch");
+        let new = PathBuf::from("renamed.snxsch");
+        let mut ui = DocumentOptionsUi::default();
+        let typed = DocumentOptionsMsg::ZoneCountTyped(ZoneAxis::Vertical, "7".into());
+        let _ = ui.apply(typed, Some(old.clone()));
+        ui.zone_clamp = Some(ZoneClamp {
+            sheet: Some(old.clone()),
+            used: 3,
+        });
+        ui.rekey_zone_sheet(std::path::Path::new("other.snxsch"), &new);
+        assert_eq!(ui.zone_draft_sheet(), Some(old.as_path()), "not its sheet");
+        ui.rekey_zone_sheet(&old, &new);
+        assert_eq!(ui.zone_draft_sheet(), Some(new.as_path()));
+        assert_eq!(
+            ui.zone_text(Some(new.as_path()), ZoneAxis::Vertical, 4),
+            "7"
+        );
+        assert_eq!(ui.zone_clamped_to(Some(new.as_path())), Some(3));
+        assert_eq!(ui.zone_clamped_to(Some(old.as_path())), None);
     }
 
     /// A count over the limit is clamped and says so, on its own sheet only.
