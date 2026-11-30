@@ -3,18 +3,22 @@
 //! file, newest first, filtered by kind, part, status, date and text. A row
 //! shows the block's typed id, and expanded its review record (mockup row
 //! 198, `fields`). A reference chip goes to its part or net. A pure view
-//! over [`AnnotationsView`], which `app/handlers/annotations.rs` builds from
+//! over [`AnnotationsView`], which `app/handlers/annotations/` builds from
 //! the last scan and the filters; the grammar the scan reads is in
 //! `docs/NOTEBOOK_ANNOTATIONS.md`.
 
 mod badges;
 mod fields;
 mod filters;
+mod placed;
 mod rows;
 
 pub(crate) use badges::notebook_badges;
 pub(crate) use fields::record_fields;
 pub use fields::{FieldLabel, RowField, RowValue};
+pub use placed::{
+    DesignNote, DesignNoteKind, PlacedDocument, PlacedGroup, PlacedKey, PlacedRead, PlacedRow,
+};
 pub use signex_notebook::Badge;
 
 use std::collections::HashMap;
@@ -77,6 +81,14 @@ pub enum AnnotationsMsg {
     ReferenceClicked(Reference),
     /// The title bar's Refresh: read the notebook files again.
     RefreshRequested,
+    /// The notes placed on the design's sheets and boards were read, with
+    /// the scan of the same `generation` (#2679).
+    PlacedRead {
+        generation: u64,
+        read: Arc<PlacedRead>,
+    },
+    /// A placed note's row was clicked: go to it on its sheet or board.
+    PlacedNoteClicked(PlacedKey),
 }
 
 /// What a scan read: each notebook file of the project and where each part
@@ -175,6 +187,14 @@ pub struct AnnotationsState {
     /// The project whose Close Project is resolving its sheets: a change of
     /// the project in view does not read its notebook meanwhile.
     pub closing: Option<crate::app::ProjectId>,
+    /// The notes placed on the design's sheets and boards (#2679): the last
+    /// read, with the open documents' notes as they are now.
+    pub placed: Arc<Vec<PlacedDocument>>,
+    /// The revision of each open document [`Self::placed`] last took its
+    /// notes from; a change reads them again.
+    pub placed_revisions: Vec<(PathBuf, u64)>,
+    /// A board note to show once its board, being opened, is in view.
+    pub pending_board_note: Option<PlacedKey>,
 }
 
 /// A kind chip: its count over every annotation and whether it is shown.
@@ -246,6 +266,12 @@ pub struct AnnotationsView {
     pub total: usize,
     /// Notebook files read.
     pub files: usize,
+    /// The notes placed on sheets and boards the filters keep, one group
+    /// per sheet or board, listed above the notebook's files (#2679).
+    pub placed: Vec<PlacedGroup>,
+    /// Placed notes shown, of every placed note.
+    pub placed_shown: usize,
+    pub placed_total: usize,
 }
 
 pub(super) fn msg(m: AnnotationsMsg) -> PanelMsg {
@@ -290,12 +316,14 @@ pub(crate) fn status_label(i18n: &I18n, status: Status) -> Localized {
 /// Render the panel.
 pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let view = &*ctx.annotations;
+    // Notes placed on sheets and boards are listed without a notebook too.
+    let placed = view.placed_total > 0;
     match view.status {
         ListStatus::NoProject => note(ctx, ids::ANNOTATIONS_NO_PROJECT),
         ListStatus::Reading => note(ctx, ids::ANNOTATIONS_READING),
-        ListStatus::Unavailable => note(ctx, ids::ANNOTATIONS_UNAVAILABLE),
-        ListStatus::NoNotebook => empty_card(ctx),
-        ListStatus::Ready => column![
+        ListStatus::Unavailable if !placed => note(ctx, ids::ANNOTATIONS_UNAVAILABLE),
+        ListStatus::NoNotebook if !placed => empty_card(ctx),
+        ListStatus::Ready | ListStatus::Unavailable | ListStatus::NoNotebook => column![
             filters::tools(ctx, view),
             body(ctx, view),
             rule(ti(ctx.tokens.border)),
@@ -309,8 +337,8 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 
 /// The groups in a scrollable list, or why there is none.
 fn body<'a>(ctx: &'a PanelContext, view: &'a AnnotationsView) -> Element<'a, PanelMsg> {
-    if view.groups.is_empty() {
-        let id = if view.total == 0 {
+    if view.groups.is_empty() && view.placed.is_empty() {
+        let id = if view.total + view.placed_total == 0 {
             ids::ANNOTATIONS_NONE_YET
         } else {
             ids::ANNOTATIONS_NO_MATCH
@@ -321,6 +349,12 @@ fn body<'a>(ctx: &'a PanelContext, view: &'a AnnotationsView) -> Element<'a, Pan
             .boxed();
     }
     let mut list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
+    for group in &view.placed {
+        list = list.push(placed::group_header(ctx, group));
+        for item in &group.rows {
+            list = list.push(placed::placed_row(ctx, item));
+        }
+    }
     for group in &view.groups {
         list = list.push(rows::file_header(ctx, group));
         for item in &group.rows {
@@ -341,7 +375,7 @@ fn footer<'a>(ctx: &'a PanelContext, view: &AnnotationsView) -> Element<'a, Pane
     let fill = ti(ctx.tokens.statusbar_bg);
     let shown = t!(
         i18n, ids::ANNOTATIONS_FOOTER_SHOWN,
-        "shown" => view.shown, "total" => view.total
+        "shown" => view.shown + view.placed_shown, "total" => view.total + view.placed_total
     );
     let files = t!(i18n, ids::ANNOTATIONS_FOOTER_FILES, "count" => view.files);
     container(

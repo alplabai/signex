@@ -66,6 +66,8 @@ mod dimension_defaults_tests;
 #[cfg(test)]
 mod form_tests;
 #[cfg(test)]
+mod frame_text_tests;
+#[cfg(test)]
 mod free_tests;
 #[cfg(test)]
 mod graphic_copper_tests;

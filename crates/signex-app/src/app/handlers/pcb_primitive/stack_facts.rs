@@ -9,6 +9,7 @@ use signex_engine::pcb::via_types::{
 };
 use signex_i18n::{I18n, ids, t};
 use signex_types::pcb::{Pad, PcbBoard, Point, Via, ViaType};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::{CopperLayer, InnerCopper};
 use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::ViaProtection;
@@ -77,13 +78,15 @@ fn type_choice(i18n: &I18n, def: &ViaTypeDef) -> ViaTypeChoice {
 /// board's types, the one the vias share, which sizes override its own,
 /// the drill pair, protection, finished hole, the minimum drill and the
 /// sides the vias reach. `rules` are the board's design rules, when they
-/// compile: the minimum drill is the one the check holds the vias to.
+/// compile: the minimum drill is the one the check holds the vias to. The
+/// finished hole is after `plating` mm (#2587).
 pub(super) fn fill_via_type_facts(
     facts: &mut ViaFacts,
     board: &PcbBoard,
     stack: &[CopperLayer],
     vias: &[&Via],
     rules: Option<&DrcRules>,
+    plating: f64,
     i18n: &I18n,
 ) {
     let defs = via_types(board);
@@ -102,7 +105,9 @@ pub(super) fn fill_via_type_facts(
         vias.iter().map(|v| pcb_geom::via_span(stack, v)).collect();
     facts.drill_pair = shared(vias.iter().map(|v| v.via_type).zip(spans.iter().copied()))
         .and_then(|(kind, span)| Some(drill_pair(i18n, kind, span?)));
-    facts.finished_hole = facts.hole.map(ViaTypeDef::finished_hole);
+    facts.finished_hole = facts
+        .hole
+        .map(|drill| ViaTypeDef::finished_hole(drill, plating));
     facts.min_drill = min_drill(board, vias, rules);
     let last = stack.len();
     facts.reaches = (
@@ -119,10 +124,11 @@ fn min_drill(board: &PcbBoard, vias: &[&Via], rules: Option<&DrcRules>) -> Optio
         .reduce(f64::max)
 }
 
-pub(super) fn layer_choice(i18n: &I18n, layer: CopperLayer) -> LayerChoice {
+/// `layer` as a choice, named by its place in `order` (#2569).
+pub(super) fn layer_choice(i18n: &I18n, order: &CopperOrder, layer: CopperLayer) -> LayerChoice {
     LayerChoice {
         layer,
-        label: layer_style::copper_name(i18n, layer).into_string(),
+        label: layer_style::copper_name(i18n, order, layer).into_string(),
     }
 }
 
@@ -147,10 +153,13 @@ fn row_layers(i18n: &I18n, mode: StackMode, copper: &[CopperLayer]) -> Vec<(Copp
             ));
             rows
         }
-        StackMode::Full => copper
-            .iter()
-            .map(|&l| (l, layer_style::copper_name(i18n, l).into_string()))
-            .collect(),
+        StackMode::Full => {
+            let order = CopperOrder::from_layers(copper.iter().copied());
+            copper
+                .iter()
+                .map(|&l| (l, layer_style::copper_name(i18n, &order, l).into_string()))
+                .collect()
+        }
     }
 }
 

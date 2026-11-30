@@ -247,3 +247,15 @@ fn message_plain_leaves_no_isolation_marks() {
         "{isolated:?}"
     );
 }
+
+/// #2569: a name such as a copper layer's `L2` stays one plain name.
+#[test]
+fn name_plain_is_the_plain_text_as_a_localized_name() {
+    let en = i18n("en-US");
+    let args: &[(&str, Arg)] = &[("title", "a.snxsch".into())];
+    assert_eq!(
+        en.name_plain(crate::menu_ids::CTX_TAB_CLOSE, args)
+            .into_string(),
+        en.message_plain(crate::menu_ids::CTX_TAB_CLOSE, args)
+    );
+}

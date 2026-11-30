@@ -95,8 +95,8 @@ fn the_strip_lays_out_every_visible_tab_inside_its_scrollable() {
     let window = Size::new(400.0, 600.0);
     let laid_out = lay_out_texts(strip(&board, &view, false, &tokens), window);
     for name in [
-        "Top Layer",
-        "Bottom Layer",
+        "L1 (Top)",
+        "L2 (Bottom)",
         "Top Silkscreen",
         "Bottom Silkscreen",
         "Top Solder",
@@ -137,7 +137,7 @@ fn the_strip_keeps_a_lane_for_the_scrollbar_under_the_tabs() {
         let texts = lay_out_texts(strip(&board, &view, false, &tokens), window);
         let tab = texts
             .iter()
-            .find(|t| t.text == "Top Layer")
+            .find(|t| t.text == "L1 (Top)")
             .expect("the first tab");
         assert!(
             tab.bounds.center_y() <= STRIP_HEIGHT / 2.0 - SCROLLBAR_GAP / 2.0,
@@ -162,8 +162,8 @@ fn the_selected_tab_keeps_the_width_of_its_name() {
         texts.iter().find(|t| t.text == name).expect(name).bounds
     };
     let top = PcbLayer::Copper(CopperLayer::Top);
-    assert_eq!(at(top, "Bottom Layer"), at(BOTTOM, "Bottom Layer"));
-    assert_eq!(at(top, "Top Layer"), at(BOTTOM, "Top Layer"));
+    assert_eq!(at(top, "L2 (Bottom)"), at(BOTTOM, "L2 (Bottom)"));
+    assert_eq!(at(top, "L1 (Top)"), at(BOTTOM, "L1 (Top)"));
 }
 
 /// A line divides two neighbouring tabs, in both Graphite themes.
@@ -176,7 +176,7 @@ fn a_visible_line_divides_neighbouring_tabs() {
         let tokens = theme_tokens(theme);
         let texts = lay_out_texts(strip(&board, &view, false, &tokens), window);
         let at = |name: &str| texts.iter().find(|t| t.text == name).expect(name).bounds;
-        let (left, right) = (at("Bottom Layer"), at("Top Paste"));
+        let (left, right) = (at("L2 (Bottom)"), at("Top Paste"));
         let pixels = draw_pixels(strip(&board, &view, false, &tokens), window);
         let row = 3 * window.width as usize * 4;
         let pixel = |x: usize| &pixels[row + x * 4..row + x * 4 + 3];
@@ -186,6 +186,32 @@ fn a_visible_line_divides_neighbouring_tabs() {
             (from..right.x.floor() as usize).any(|x| pixel(x) != ground.as_slice()),
             "{theme:?}: no divider between the tabs"
         );
+    }
+}
+
+/// #2569: the tabs name a 2-, 4- and 6-layer board's copper L1 .. Ln, the
+/// top and bottom with their side.
+#[test]
+fn the_tabs_name_copper_by_stack_place() {
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let window = Size::new(2400.0, STRIP_HEIGHT);
+    for count in [2usize, 4, 6] {
+        let mut tokens_of_board = vec!["TopCopper".to_owned()];
+        tokens_of_board.extend((1..count - 1).map(|n| format!("Inner{n}Copper")));
+        tokens_of_board.push("BottomCopper".to_owned());
+        let refs: Vec<&str> = tokens_of_board.iter().map(String::as_str).collect();
+        let board = board(&refs);
+        let shown = names(
+            strip(&board, &PcbLayerView::default(), false, &tokens),
+            window,
+        );
+        let mut want = vec!["L1 (Top)".to_owned()];
+        want.extend((2..count).map(|n| format!("L{n}")));
+        want.push(format!("L{count} (Bottom)"));
+        for name in &want {
+            assert!(shown.contains(name), "{count} layers: {name} in {shown:?}");
+        }
+        assert!(!shown.iter().any(|t| t.starts_with("Mid")), "{shown:?}");
     }
 }
 
@@ -200,12 +226,12 @@ fn a_hidden_layer_has_no_tab_until_it_is_shown() {
     let mut view = PcbLayerView::default();
     view.hide(BOTTOM);
     let shown = names(strip(&board, &view, false, &tokens), window);
-    assert!(!shown.iter().any(|t| t == "Bottom Layer"), "{shown:?}");
-    assert!(shown.iter().any(|t| t == "Top Layer"), "{shown:?}");
+    assert!(!shown.iter().any(|t| t == "L2 (Bottom)"), "{shown:?}");
+    assert!(shown.iter().any(|t| t == "L1 (Top)"), "{shown:?}");
     assert!(!shown.iter().any(|t| t == "Nowhere"), "{shown:?}");
     view.show_all();
     let shown = names(strip(&board, &view, false, &tokens), window);
-    assert!(shown.iter().any(|t| t == "Bottom Layer"), "{shown:?}");
+    assert!(shown.iter().any(|t| t == "L2 (Bottom)"), "{shown:?}");
     assert!(!shown.iter().any(|t| t == "Nowhere"), "{shown:?}");
 }
 

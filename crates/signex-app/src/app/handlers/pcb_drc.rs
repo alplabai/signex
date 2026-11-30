@@ -218,6 +218,7 @@ impl Signex {
             filter: drc.filter.clone(),
             view: self.ui_state.validation_panels.drc.clone(),
             waive_draft: drc.waive_draft.clone(),
+            copper: pcb.copper_order(),
             ..Default::default()
         };
         let Some(done) = drc.done_for(&path) else {
@@ -232,6 +233,7 @@ impl Signex {
             .unwrap_or(0);
         let report = &done.report;
         panel.ran = true;
+        panel.last_run = Some(done.finished_time());
         panel.stale = done.is_stale(revision, self.board_net_classes(&path));
         if report.rules.from_default {
             panel.default_clearance_mm =

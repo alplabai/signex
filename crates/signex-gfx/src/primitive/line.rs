@@ -54,6 +54,17 @@ impl LineSegment {
     pub const DASH_GAP_PX: f32 = 5.0;
     pub const DOT_PX: f32 = 2.0;
     pub const DOT_GAP_PX: f32 = 4.0;
+
+    /// `style` bit that ends the segment square at `p0` and `p1` instead of
+    /// with a half circle past each: a Square or Flat track end (#2575),
+    /// whose square reach the emitter adds to the points. `line.wgsl`
+    /// repeats the bit as `STYLE_FLAT_ENDS`.
+    pub const STYLE_FLAT_ENDS: u32 = 4;
+
+    /// Whether this segment ends square at its points.
+    pub fn is_flat_ended(&self) -> bool {
+        (self.style & Self::STYLE_FLAT_ENDS) == Self::STYLE_FLAT_ENDS
+    }
 }
 
 #[cfg(test)]
@@ -115,5 +126,22 @@ mod tests {
     #[test]
     fn net_bits_above_the_low_byte_do_not_select_a_pattern() {
         assert_eq!(with_style(7 << 8).pattern_px(), None);
+    }
+
+    #[test]
+    fn the_flat_ends_bit_is_its_own_and_matches_the_shader() {
+        let flat = with_style(LineSegment::STYLE_FLAT_ENDS);
+        assert!(flat.is_flat_ended());
+        assert_eq!(flat.pattern_px(), None, "a flat end is still solid");
+        assert!(!with_style(LineSegment::STYLE_DASHED).is_flat_ended());
+        assert!(!with_style(7 << 8).is_flat_ended());
+        let wgsl = crate::shader::LINE_WGSL;
+        assert!(
+            wgsl.contains(&format!(
+                "const STYLE_FLAT_ENDS: u32 = {}u;",
+                LineSegment::STYLE_FLAT_ENDS
+            )),
+            "line.wgsl repeats the bit"
+        );
     }
 }

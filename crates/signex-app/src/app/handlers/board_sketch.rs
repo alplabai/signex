@@ -100,7 +100,7 @@ impl Signex {
         self.board_sketch_in_view()
             .and_then(|session| {
                 let board = self.document_state.pcb_board(&session.board_path)?;
-                Some(session.target_props(board))
+                Some(session.target_props(board, &self.ui_state.i18n))
             })
             .unwrap_or_default()
     }

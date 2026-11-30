@@ -31,6 +31,8 @@ pub use gate::ConnectedPoints;
 mod pin_contacts;
 use gate::touching_port_conflicts;
 pub use pin_contacts::SheetPinContacts;
+mod pin_detach;
+pub use pin_detach::{PinDetach, pin_detach};
 mod segment_index;
 pub use segment_index::SegmentIndex;
 mod wire_intent;

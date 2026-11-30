@@ -67,6 +67,8 @@ pub use directive::BlanketEdit;
 pub use image::{ImagePanelField, ImagePanelState};
 // #1281, #1489: the Net Parameters and Net Blanket surfaces.
 mod blanket;
+// #2664: a Net Blanket's board pour.
+mod blanket_pour;
 #[cfg(test)]
 mod net_directive_tests;
 mod net_parameters;

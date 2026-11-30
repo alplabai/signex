@@ -14,6 +14,7 @@ fn blanket(exclusions: &[&str]) -> SchDirective {
         track_width: None,
         pour: BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }
 }
 
@@ -109,6 +110,25 @@ fn pair_halves_match_every_suffix_style_only_when_asked() {
     assert_eq!(halves("CLK+", false), None);
     assert_eq!(halves("+", true), None);
     assert_eq!(halves("VBUS", true), None);
+}
+
+/// #2664: only a Net Blanket asking for a board pour needs `snxsch/1.8`; a
+/// blank net names none.
+#[test]
+fn a_blanket_board_pour_is_read_and_needs_its_own_format() {
+    let mut b = blanket(&[]);
+    assert_eq!(b.board_pour(), None);
+    assert!(!b.needs_board_pour_format());
+    if let SchDirective::Blanket { board_pour, .. } = &mut b {
+        *board_pour = Some(super::BlanketBoardPour::of_net(" GND "));
+    }
+    let pour = b.board_pour().expect("a pour");
+    assert_eq!(pour.layers, [super::BlanketBoardPour::DEFAULT_LAYER]);
+    assert_eq!(pour.net_name(), Some("GND"));
+    assert!(b.needs_board_pour_format());
+    assert!(!b.needs_format_1_3(), "1.8 carries it, not 1.3");
+    assert_eq!(super::BlanketBoardPour::of_net("  ").net_name(), None);
+    assert!(!net_parameters().needs_board_pour_format());
 }
 
 #[test]

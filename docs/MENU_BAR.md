@@ -759,8 +759,10 @@ A panel row (`MenuMessage::OpenAnnotationsPanel`, mockup row 165) right under
 Navigator: it opens (or reveals) the Annotations panel, docked on the right
 by default, and is checked while the panel is open anywhere. Always
 available, like the other panel rows; without a project in view the panel
-says so. It has no command id and no default key. The panel lists the
-annotation blocks of the project's `notebook/*.snxnbk` files; see
+says so. It has no command id and no default key; `set_dock_panel
+panel=annotations state=open` opens the panel from the command line or an
+agent. The panel lists the annotation blocks of the project's
+`notebook/*.snxnbk` files and the notes placed on its sheets and board (#2679); see
 [NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md).
 
 ## View ▸ Notebook Badges {#view-notebook-badges}

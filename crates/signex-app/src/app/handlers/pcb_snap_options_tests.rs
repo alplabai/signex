@@ -96,6 +96,8 @@ fn board(grid_mm: f64) -> PcbBoard {
         width: 0.25,
         layer: "TopCopper".into(),
         net: 2,
+        locked: false,
+        end_cap: Default::default(),
     });
     board
 }

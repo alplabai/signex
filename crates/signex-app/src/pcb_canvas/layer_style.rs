@@ -8,25 +8,52 @@ use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_renderer::pcb::{BoardPaint, LayerRow};
 use signex_renderer::theme::ResolvedTheme;
 use signex_types::format::pcb_layer_token;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::Label;
 
 use crate::layer_strip_prefs::LayerNameStyle;
 
-/// The catalog name of `layer`.
-pub fn layer_name(i18n: &I18n, layer: PcbLayer) -> Localized {
+/// The name of `layer` on a board whose copper is `order` (#2569): copper
+/// by its place in the stack, L1 the top, every other layer by its catalog
+/// name.
+pub fn layer_name(i18n: &I18n, order: &CopperOrder, layer: PcbLayer) -> Localized {
     match layer {
-        PcbLayer::Copper(copper) => copper_name(i18n, copper),
-        PcbLayer::Technical(technical) => i18n.message(technical_id(technical), &[]),
-        PcbLayer::Mechanical(m) => {
-            t!(i18n, ids::PCB_LAYER_MECHANICAL, "index" => u32::from(m.index()))
-        }
+        PcbLayer::Copper(copper) => copper_name(i18n, order, copper),
+        other => non_copper_name(i18n, other),
     }
 }
 
-/// The catalog name of a copper layer.
-pub fn copper_name(i18n: &I18n, layer: CopperLayer) -> Localized {
+/// The name of a board's copper layer by its place in `order` (#2569):
+/// `L1 (Top)`, `L2`, ..., `Ln (Bottom)`. Plain text, so a search, a test or
+/// a tab width reads one name.
+pub fn copper_name(i18n: &I18n, order: &CopperOrder, layer: CopperLayer) -> Localized {
+    numbered_copper_name(i18n, layer, order.number(layer))
+}
+
+/// [`copper_name`] of `layer` whose stack number, `number`, is known
+/// already (a fabrication note carries it).
+pub fn numbered_copper_name(i18n: &I18n, layer: CopperLayer, number: u32) -> Localized {
+    let id = match layer {
+        CopperLayer::Top => ids::PCB_LAYER_COPPER_TOP,
+        CopperLayer::Bottom => ids::PCB_LAYER_COPPER_BOTTOM,
+        CopperLayer::Inner(_) => ids::PCB_LAYER_COPPER_INNER,
+    };
+    i18n.name_plain(id, &[("number", number.into())])
+}
+
+/// The name of `layer` where there is no board stack, in a footprint: copper
+/// by its role (Top Layer, Mid-Layer n, Bottom Layer).
+pub fn role_layer_name(i18n: &I18n, layer: PcbLayer) -> Localized {
+    match layer {
+        PcbLayer::Copper(copper) => role_copper_name(i18n, copper),
+        other => non_copper_name(i18n, other),
+    }
+}
+
+/// The role name of a footprint's copper layer.
+pub fn role_copper_name(i18n: &I18n, layer: CopperLayer) -> Localized {
     match layer {
         CopperLayer::Top => t!(i18n, ids::PCB_LAYER_TOP_COPPER),
         CopperLayer::Bottom => t!(i18n, ids::PCB_LAYER_BOTTOM_COPPER),
@@ -36,14 +63,31 @@ pub fn copper_name(i18n: &I18n, layer: CopperLayer) -> Localized {
     }
 }
 
-/// The name of `layer` in `style` (#2394): the short and medium names come
-/// from the catalog; a technical layer has no medium name and keeps its
+/// The catalog name of a technical or mechanical layer.
+fn non_copper_name(i18n: &I18n, layer: PcbLayer) -> Localized {
+    match layer {
+        PcbLayer::Copper(copper) => role_copper_name(i18n, copper),
+        PcbLayer::Technical(technical) => i18n.message(technical_id(technical), &[]),
+        PcbLayer::Mechanical(m) => {
+            t!(i18n, ids::PCB_LAYER_MECHANICAL, "index" => u32::from(m.index()))
+        }
+    }
+}
+
+/// The name of `layer` in `style` (#2394): copper is `L<n>` in the short and
+/// medium names (#2569); a technical layer has no medium name and keeps its
 /// long one.
-pub fn styled_layer_name(i18n: &I18n, layer: PcbLayer, style: LayerNameStyle) -> Localized {
+pub fn styled_layer_name(
+    i18n: &I18n,
+    order: &CopperOrder,
+    layer: PcbLayer,
+    style: LayerNameStyle,
+) -> Localized {
     match (style, layer) {
-        (LayerNameStyle::Long, _) => layer_name(i18n, layer),
-        (LayerNameStyle::Short, PcbLayer::Copper(CopperLayer::Inner(n))) => {
-            t!(i18n, ids::PCB_LAYER_SHORT_INNER, "index" => u32::from(n.index()))
+        (LayerNameStyle::Long, _) => layer_name(i18n, order, layer),
+        (LayerNameStyle::Short | LayerNameStyle::Medium, PcbLayer::Copper(copper)) => {
+            let number = order.number(copper);
+            i18n.name_plain(ids::PCB_LAYER_COPPER_SHORT, &[("number", number.into())])
         }
         (LayerNameStyle::Short, PcbLayer::Mechanical(m)) => {
             t!(i18n, ids::PCB_LAYER_SHORT_MECHANICAL, "index" => u32::from(m.index()))
@@ -51,28 +95,19 @@ pub fn styled_layer_name(i18n: &I18n, layer: PcbLayer, style: LayerNameStyle) ->
         (LayerNameStyle::Short, _) => {
             t!(i18n, ids::PCB_LAYER_SHORT, "layer" => pcb_layer_token(layer))
         }
-        (LayerNameStyle::Medium, PcbLayer::Copper(CopperLayer::Top)) => {
-            t!(i18n, ids::PCB_LAYER_MEDIUM_TOP)
-        }
-        (LayerNameStyle::Medium, PcbLayer::Copper(CopperLayer::Bottom)) => {
-            t!(i18n, ids::PCB_LAYER_MEDIUM_BOTTOM)
-        }
-        (LayerNameStyle::Medium, PcbLayer::Copper(CopperLayer::Inner(n))) => {
-            t!(i18n, ids::PCB_LAYER_MEDIUM_INNER, "index" => u32::from(n.index()))
-        }
         (LayerNameStyle::Medium, PcbLayer::Mechanical(m)) => {
             t!(i18n, ids::PCB_LAYER_MEDIUM_MECHANICAL, "index" => u32::from(m.index()))
         }
-        (LayerNameStyle::Medium, PcbLayer::Technical(_)) => layer_name(i18n, layer),
+        (LayerNameStyle::Medium, PcbLayer::Technical(_)) => layer_name(i18n, order, layer),
     }
 }
 
 /// The name a Layers panel row shows: the user's name for a mechanical
-/// layer they named, else the catalog name.
-pub fn row_label(i18n: &I18n, row: &LayerRow) -> Label<'static> {
+/// layer they named, else the board name.
+pub fn row_label(i18n: &I18n, order: &CopperOrder, row: &LayerRow) -> Label<'static> {
     match &row.user_name {
         Some(name) => signex_i18n::UserText::new(name.clone()).into(),
-        None => layer_name(i18n, row.layer).into(),
+        None => layer_name(i18n, order, row.layer).into(),
     }
 }
 
@@ -228,14 +263,72 @@ mod tests {
     #[test]
     fn every_layer_has_a_catalog_name() {
         let i18n = I18n::en_us();
+        let order = CopperOrder::default();
         for layer in PcbLayer::all() {
-            let name = layer_name(&i18n, layer).into_string();
+            let name = role_layer_name(&i18n, layer).into_string();
+            assert!(!name.starts_with("pcb-layer-"), "{layer:?}: {name}");
+            let name = layer_name(&i18n, &order, layer).into_string();
             assert!(!name.starts_with("pcb-layer-"), "{layer:?}: {name}");
         }
         assert_eq!(
-            copper_name(&i18n, CopperLayer::Top).into_string(),
+            role_copper_name(&i18n, CopperLayer::Top).into_string(),
             "Top Layer"
         );
+    }
+
+    fn board_order(count: u8) -> CopperOrder {
+        use signex_types::pcb_layer::InnerCopper;
+        let inner = (1..count - 1)
+            .filter_map(InnerCopper::new)
+            .map(CopperLayer::Inner);
+        CopperOrder::from_layers(
+            std::iter::once(CopperLayer::Top)
+                .chain(inner)
+                .chain(std::iter::once(CopperLayer::Bottom)),
+        )
+    }
+
+    /// #2569: a board's copper is named by stack place, L1 the top and Ln
+    /// the bottom, for 2, 4 and 6 layers, in each tab name style.
+    #[test]
+    fn board_copper_is_named_l1_to_ln_by_stack_place() {
+        let i18n = I18n::en_us();
+        for count in [2u8, 4, 6] {
+            let order = board_order(count);
+            let names: Vec<String> = order
+                .layers()
+                .iter()
+                .map(|&c| copper_name(&i18n, &order, c).into_string())
+                .collect();
+            let mut want = vec!["L1 (Top)".to_owned()];
+            want.extend((2..count).map(|n| format!("L{n}")));
+            want.push(format!("L{count} (Bottom)"));
+            assert_eq!(names, want, "{count} layers");
+            for (i, &c) in order.layers().iter().enumerate() {
+                let short = format!("L{}", i + 1);
+                for style in [LayerNameStyle::Short, LayerNameStyle::Medium] {
+                    let name = styled_layer_name(&i18n, &order, PcbLayer::Copper(c), style);
+                    assert_eq!(name.into_string(), short, "{count} layers, {style:?}");
+                }
+                let long = LayerNameStyle::Long;
+                let long = styled_layer_name(&i18n, &order, PcbLayer::Copper(c), long);
+                assert_eq!(long.into_string(), want[i]);
+            }
+        }
+    }
+
+    /// #2569: a layer that is not copper keeps its catalog name on a board.
+    #[test]
+    fn a_board_names_other_layers_as_a_footprint_does() {
+        let i18n = I18n::en_us();
+        let order = board_order(4);
+        for layer in PcbLayer::all().filter(|l| !l.is_copper()) {
+            assert_eq!(
+                layer_name(&i18n, &order, layer).into_string(),
+                role_layer_name(&i18n, layer).into_string(),
+                "{layer:?}"
+            );
+        }
     }
 
     /// The house name of every layer kind (decided 2026-11-10; Silkscreen
@@ -289,7 +382,7 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for layer in PcbLayer::all() {
             // Fluent wraps a placeable ($index) in bidi isolation marks.
-            let name: String = layer_name(&i18n, layer)
+            let name: String = role_layer_name(&i18n, layer)
                 .into_string()
                 .chars()
                 .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
@@ -298,7 +391,7 @@ mod tests {
             assert!(seen.insert(name.clone()), "two layers named {name}");
         }
         assert_eq!(
-            layer_name(&i18n, BOARD_OUTLINE).into_string(),
+            role_layer_name(&i18n, BOARD_OUTLINE).into_string(),
             "Board Outline"
         );
     }
@@ -363,6 +456,7 @@ mod tests {
                 dimmed: false,
                 ink: CopperInk::Layer(CopperLayer::Top),
                 object: signex_renderer::pcb::BoardObject::Tracks,
+                flat_ends: false,
             }],
             pads: vec![pad(CopperLayer::Top), pad(CopperLayer::Bottom)],
             ..PcbSnapshot::default()

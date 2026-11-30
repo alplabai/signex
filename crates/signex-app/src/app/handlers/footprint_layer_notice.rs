@@ -28,9 +28,10 @@ impl Signex {
             return;
         }
         let i18n = &self.ui_state.i18n;
+        let order = open.copper_order();
         let layers: Vec<String> = missing
             .into_iter()
-            .map(|m| layer_style::layer_name(i18n, PcbLayer::Mechanical(m)).into_string())
+            .map(|m| layer_style::layer_name(i18n, &order, PcbLayer::Mechanical(m)).into_string())
             .collect();
         crate::diagnostics::log_warning(
             t!(

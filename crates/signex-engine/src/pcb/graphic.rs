@@ -49,6 +49,8 @@ fn blank(id: Uuid, kind: BoardGraphicKind, style: GraphicStyle) -> Option<BoardG
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
     })
 }
 

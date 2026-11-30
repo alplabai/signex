@@ -2,9 +2,10 @@
 //!
 //! The rules are the netlist's (`merge_named_labels` and `merge_power_ports`):
 //! same-text `Net` / `Global` / `Power` labels join, and `Global` / `Power`
-//! labels join the power ports of the same value. The name of a net is the
-//! best of its labels and port values; a net with no label takes the value of
-//! the first port in sheet order.
+//! labels join the power ports of the same value, and same-path signal harness
+//! entries join (`join_entry_nets`). The name of a net is the best of its
+//! labels and port values; a net with no label takes the value of the first
+//! port in sheet order.
 
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
@@ -74,10 +75,18 @@ fn first_port<'a>(
         .map(|(_, value)| *value)
 }
 
-/// A name that joins clusters: `power` false for the label namespace (`Net`,
-/// `Global` and `Power` labels of one text), true for the power namespace
-/// (`Global` / `Power` labels and power ports of one value).
-pub(super) type GroupKey = (bool, String);
+/// What joins clusters into one net.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) enum GroupKey {
+    /// The label namespace: `Net`, `Global` and `Power` labels of one text.
+    Label(String),
+    /// The power namespace: `Global` / `Power` labels and power ports of one
+    /// value.
+    Power(String),
+    /// Same-path entries of signal harness bundles, by the join's least
+    /// entry point (`crate::harness::entry_joins`, #2657).
+    Harness(Key),
+}
 
 /// Every group `cluster` belongs to; the one place the joining rules live.
 pub(super) fn name_groups(cluster: &Cluster) -> Vec<GroupKey> {
@@ -90,17 +99,18 @@ pub(super) fn name_groups(cluster: &Cluster) -> Vec<GroupKey> {
             label.kind,
             LabelType::Global | LabelType::Power | LabelType::Net
         ) {
-            groups.push((false, label.text.clone()));
+            groups.push(GroupKey::Label(label.text.clone()));
         }
         if matches!(label.kind, LabelType::Global | LabelType::Power) {
-            groups.push((true, label.text.clone()));
+            groups.push(GroupKey::Power(label.text.clone()));
         }
     }
     for (_, value) in &cluster.ports {
         if !value.is_empty() {
-            groups.push((true, value.clone()));
+            groups.push(GroupKey::Power(value.clone()));
         }
     }
+    groups.extend(cluster.harness.iter().copied().map(GroupKey::Harness));
     groups
 }
 

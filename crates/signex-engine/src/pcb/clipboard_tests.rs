@@ -79,6 +79,42 @@ fn nothing_carried_is_none_and_a_missing_item_is_refused() {
     );
 }
 
+/// #2664: Copy carries no pour, so Paste and Duplicate never make a second
+/// pour following one Net Blanket: with a blanket pour selected beside a
+/// track, only the track is carried.
+#[test]
+fn a_blanket_pour_is_not_carried_so_a_paste_cannot_copy_its_link() {
+    let mut source = board();
+    let mut pour: signex_types::pcb::Zone = serde_json::from_value(serde_json::json!({
+        "uuid": id(40), "net": 1, "net_name": "GND", "layer": "TopCopper",
+        "fill_type": "pour"
+    }))
+    .unwrap();
+    pour.blanket = Some(signex_types::zone_blanket::BlanketPourLink::new(
+        InstancePath::default(),
+        id(41),
+    ));
+    source.zones.push(pour);
+    let items = [BoardItemId::Zone(id(40)), BoardItemId::Segment(id(20))];
+    let copy = BoardClipboard::copy(&source, &items, 1.0)
+        .unwrap()
+        .expect("the track is carried");
+    assert_eq!(copy.len(), 1, "the pour is left out");
+    let (command, pasted) =
+        copy.paste_command(&source, Point::new(0.0, 5.0), &mut ids_from(100), &mut keep);
+    assert_eq!(pasted.len(), 1);
+    assert!(matches!(pasted[0], BoardItemId::Segment(_)));
+    let mut engine = BoardEngine::new(source, 1);
+    engine.execute(command).expect("applies");
+    let links = engine
+        .board()
+        .zones
+        .iter()
+        .filter(|z| z.is_blanket_pour())
+        .count();
+    assert_eq!(links, 1, "one pour follows the blanket");
+}
+
 #[test]
 fn a_paste_lands_at_the_point_with_new_ids_and_is_one_undo_step() {
     let source = board();

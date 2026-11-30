@@ -17,6 +17,7 @@ use super::{
     ComponentField, LAYER_FIELD, PcbComponentFacts, PcbComponentMsg, PcbFootprintFacts, Shared,
 };
 use crate::panels::{PanelContext, PanelMsg, form_look};
+use crate::pcb_canvas::layer_style::copper_name;
 use crate::styles::board_palette::BoardPalette;
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Spacing, TypeScale};
@@ -308,12 +309,13 @@ fn description<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Option<Elem
     Some(rows::row(form, label, control))
 }
 
-/// Top Layer and Bottom Layer as a segmented control; the side the
-/// components sit on is raised with its copper colour, neither when they
-/// differ. Picking the other side flips them.
+/// The outer copper layers, by their stack names (#2569: `L1 (Top)`,
+/// `Ln (Bottom)`), as a segmented control; the side the components sit on
+/// is raised with its copper colour, neither when they differ. Picking the
+/// other side flips them.
 fn layer_picker<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Element<'a, PanelMsg> {
     let palette = BoardPalette::new();
-    let cell = |side: BoardSide, copper: CopperLayer, label: MessageId| {
+    let cell = |side: BoardSide, copper: CopperLayer| {
         let active = facts.side == Shared::Same(side);
         let mut content = Row::<Element<'a, PanelMsg>>::new()
             .spacing(SP.xs)
@@ -321,7 +323,8 @@ fn layer_picker<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Element<'a
         if active {
             content = content.push(dot(palette.layer(PcbLayer::Copper(copper))));
         }
-        content = content.push_boxed(text(t!(form.ctx.i18n, label)).size(TS.caption));
+        let label = copper_name(&form.ctx.i18n, &facts.copper, copper);
+        content = content.push_boxed(text(label).size(TS.caption));
         let picked = (facts.is_editable() && !active).then(|| {
             PanelMsg::PcbComponent(PcbComponentMsg::SidePicked {
                 board: facts.board.clone(),
@@ -340,16 +343,8 @@ fn layer_picker<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Element<'a
     };
     container(
         signex_widgets::FitRow::new(vec![
-            cell(
-                BoardSide::Top,
-                CopperLayer::Top,
-                ids::PCB_COMPONENT_LAYER_TOP,
-            ),
-            cell(
-                BoardSide::Bottom,
-                CopperLayer::Bottom,
-                ids::PCB_COMPONENT_LAYER_BOTTOM,
-            ),
+            cell(BoardSide::Top, CopperLayer::Top),
+            cell(BoardSide::Bottom, CopperLayer::Bottom),
         ])
         .spacing(SP.xs)
         .fill(true),

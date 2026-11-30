@@ -141,6 +141,8 @@ define_ids! {
     PCB_BOARD_HEALTH_RUN_DRC = "pcb-board-health-run-drc";
     PCB_BOARD_HEALTH_SHOW_RESULTS = "pcb-board-health-show-results";
     PCB_BOARD_HEALTH_NOT_RUN = "pcb-board-health-not-run";
+    PCB_BOARD_HEALTH_LAST_RUN = "pcb-board-health-last-run";
+    PCB_BOARD_HEALTH_NEVER_RUN = "pcb-board-health-never-run";
     PCB_BOARD_HEALTH_FINDINGS = "pcb-board-health-findings";
     PCB_BOARD_POINT = "pcb-board-point";
     PCB_BOARD_SWATCH_TIP = "pcb-board-swatch-tip";

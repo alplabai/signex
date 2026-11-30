@@ -15,7 +15,8 @@ use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::{LayerDef, PcbBoard, Point};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::{
-    LayerSizes, LayerStack, MAX_COPPER_LAYERS, board_copper_layers, clean_stack_name, copper_at,
+    LayerSizes, LayerStack, MAX_COPPER_LAYERS, StackViaType, board_copper_layers, clean_stack_name,
+    copper_at,
 };
 use uuid::Uuid;
 
@@ -74,6 +75,8 @@ pub(super) fn set(
     if stack.finish.is_none() {
         stack.finish = board.stackup.as_ref().and_then(|s| s.finish.clone());
     }
+    // The via types have their own command too; they follow their copper.
+    stack.via_types = carried_via_types(board, &renames, &removed);
     let layers = copper_defs(&board.layers, &stack, &origins)?;
     let snapshot = StackSnapshot {
         stackup: board.stackup.clone(),
@@ -114,6 +117,66 @@ pub(super) fn set_name(
     stack.name = name.as_deref().and_then(clean_stack_name);
     board.stackup = (stack != derived).then_some(stack);
     Ok(applied(snapshot))
+}
+
+/// Replace the via types the stack stores (#2576). Refused, before any
+/// write, for a type whose sizes are not valid or whose ends are not two
+/// different copper layers of the board. Like [`set_name`], a board without
+/// a stored stack stores the one it shows, and a stack that is then just the
+/// derived one is stored no longer.
+pub(super) fn set_via_types(
+    board: &mut PcbBoard,
+    types: Vec<StackViaType>,
+) -> Result<Applied, BoardCommandError> {
+    let copper = board_copper_layers(&board.layers);
+    for (index, t) in types.iter().enumerate() {
+        let ends_ok = t
+            .ends()
+            .is_some_and(|(a, b)| a != b && copper.contains(&a) && copper.contains(&b));
+        if !(ends_ok && t.numbers_valid()) {
+            return Err(BoardCommandError::ViaTypeInvalid { index });
+        }
+    }
+    let snapshot = StackSnapshot {
+        stackup: board.stackup.clone(),
+        layers: board.layers.clone(),
+        thickness: board.thickness,
+        renames: Vec::new(),
+        sizes: Vec::new(),
+    };
+    let derived = LayerStack::derived(&board.layers, board.thickness);
+    let mut stack = board.stackup.take().unwrap_or_else(|| derived.clone());
+    stack.via_types = types;
+    board.stackup = (stack != derived).then_some(stack);
+    Ok(applied(snapshot))
+}
+
+/// The board's stored via types after a stack edit: an end on copper that
+/// moved place follows it, and a type with an end on removed copper goes.
+fn carried_via_types(
+    board: &PcbBoard,
+    renames: &[(String, String)],
+    removed: &[String],
+) -> Vec<StackViaType> {
+    let Some(stored) = board.stackup.as_ref() else {
+        return Vec::new();
+    };
+    let renamed = |token: &str| {
+        renames
+            .iter()
+            .find(|(from, _)| from == token)
+            .map_or_else(|| token.to_string(), |(_, to)| to.clone())
+    };
+    stored
+        .via_types
+        .iter()
+        .filter(|t| !removed.contains(&t.from) && !removed.contains(&t.to))
+        .map(|t| StackViaType {
+            from: renamed(&t.from),
+            to: renamed(&t.to),
+            ..t.clone()
+        })
+        .collect()
 }
 
 /// Put back what [`set`] replaced. The values were on the board before, so
