@@ -528,6 +528,10 @@ pub fn identity_fields(fields: &[(String, String)]) -> HashMap<String, String> {
         .collect()
 }
 
+/// What [`hold_back_locked`] returns: the stamps and syncs left, and the parts
+/// held back, each as (reference, its first held unit).
+pub type HeldBack<S> = (Vec<(Uuid, S)>, Vec<PartSync>, Vec<(String, Uuid)>);
+
 /// Drop the part syncs of locked parts, and the version stamps of the parts
 /// whose sync was dropped, so the lock-exempt library replace cannot restamp
 /// a part whose footprint / MPN the lock kept (that would hide the drift). A
@@ -541,7 +545,7 @@ pub fn hold_back_locked<S>(
     engine: &signex_engine::Engine,
     stamps: Vec<(Uuid, S)>,
     part_syncs: Vec<PartSync>,
-) -> (Vec<(Uuid, S)>, Vec<PartSync>, Vec<(String, Uuid)>) {
+) -> HeldBack<S> {
     let locked = engine.edit_locked_part_units();
     let (held, kept): (Vec<PartSync>, Vec<PartSync>) = part_syncs
         .into_iter()
