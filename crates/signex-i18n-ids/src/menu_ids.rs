@@ -265,6 +265,7 @@ define_ids! {
         CTX_IN_VARIANT_FIT_REFUSED = "ctx-in-variant-fit-refused";
         CTX_IN_VARIANT_NO_PROJECT = "ctx-in-variant-no-project";
         CTX_IN_VARIANT_NO_PART = "ctx-in-variant-no-part";
+        CTX_IN_VARIANT_MAIN_WINDOW = "ctx-in-variant-main-window";
         // project-tree-history-rows
         CTX_TREE_SHOW_HISTORY = "ctx-tree-show-history";
     }

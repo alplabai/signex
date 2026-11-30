@@ -403,6 +403,10 @@ ctx-in-variant-fit-refused = Fit not changed: { $why }
 ctx-in-variant-no-project = Open the sheet in a project to set its parts' fit in a variant.
 # The reason when the fit toggle key finds no part selected.
 ctx-in-variant-no-part = Select a part to change its fit in this variant.
+# Tooltip of the fit rows, and the reason the fit toggle key gives, for a
+# repeated sheet shown outside the main window (an undocked window or
+# another pane): only the main window's sheet lists its channels' copies.
+ctx-in-variant-main-window = Open this sheet in the main window to set a channel's copy.
 # project-tree-history-rows
 # A document leaf's row that opens the History panel filtered to the file.
 ctx-tree-show-history = Show History

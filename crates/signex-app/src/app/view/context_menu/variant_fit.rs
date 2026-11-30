@@ -42,7 +42,10 @@ impl Signex {
             .filter(|strip| strip.sheet == *path);
         let Some(strip) = strip else {
             let is_repeated = !self.sheet_channels(path).is_empty();
-            return is_repeated.then(ChannelCopies::default);
+            return is_repeated.then(|| ChannelCopies {
+                elsewhere: true,
+                ..ChannelCopies::default()
+            });
         };
         let engine = self
             .document_state
@@ -67,10 +70,11 @@ pub(super) fn channel_fit_rows(
     is_base: bool,
     not_fitted_key: &str,
 ) -> Vec<DropdownEntry<Message>> {
-    let reason = match (is_base, copies.all.is_empty()) {
-        (true, _) => Some(menu_ids::CTX_IN_VARIANT_IN_BASE),
-        (false, true) => Some(menu_ids::CTX_IN_VARIANT_COMPILE_FIRST),
-        (false, false) => None,
+    let reason = match (is_base, copies.all.is_empty(), copies.elsewhere) {
+        (true, _, _) => Some(menu_ids::CTX_IN_VARIANT_IN_BASE),
+        (false, true, true) => Some(menu_ids::CTX_IN_VARIANT_MAIN_WINDOW),
+        (false, true, false) => Some(menu_ids::CTX_IN_VARIANT_COMPILE_FIRST),
+        (false, false, _) => None,
     };
     let mut rows = Vec::with_capacity(4);
     for (fit, fitted) in [

@@ -13,7 +13,7 @@
 //! In Base, off a project, without a part selected or before a compile on a
 //! repeated sheet nothing changes and Messages says why.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_engine::ProjectSectionCommand;
@@ -113,7 +113,7 @@ impl Signex {
         // These rows set a plain sheet's part; a repeated sheet's copies are
         // set through its channel rows.
         if !self.sheet_channels(&target.path).is_empty() {
-            return Err(self.said(menu_ids::CTX_IN_VARIANT_COMPILE_FIRST));
+            return Err(self.copies_not_listed(&target.path));
         }
         let placement = self
             .shown_placement(&target.path)
@@ -166,7 +166,7 @@ impl Signex {
     /// the part on the sheet.
     fn selected_part_fits(&self, target: &FitTarget) -> Result<Vec<(PartRef, bool)>, String> {
         let no_part = || self.said(menu_ids::CTX_IN_VARIANT_NO_PART);
-        let compile_first = || self.said(menu_ids::CTX_IN_VARIANT_COMPILE_FIRST);
+        let not_listed = || self.copies_not_listed(&target.path);
         let project = self
             .document_state
             .project_by_id(target.project)
@@ -213,7 +213,7 @@ impl Signex {
                     Some(vec![fit])
                 }
             };
-            for (part, is_fitted) in found.ok_or_else(compile_first)? {
+            for (part, is_fitted) in found.ok_or_else(not_listed)? {
                 if !fits.iter().any(|(known, _)| *known == part) {
                     fits.push((part, is_fitted));
                 }
@@ -223,6 +223,19 @@ impl Signex {
             return Err(no_part());
         }
         Ok(fits)
+    }
+
+    /// Why no copy of the repeated sheet at `path` can be set: before a
+    /// compile when the main window's channel strip describes the sheet,
+    /// else because only that strip lists the copies (an undocked window or
+    /// another pane).
+    fn copies_not_listed(&self, path: &Path) -> String {
+        let strip = self.document_view.panel_ctx.compiled_design.strip.as_ref();
+        if strip.is_some_and(|strip| strip.sheet == path) {
+            self.said(menu_ids::CTX_IN_VARIANT_COMPILE_FIRST)
+        } else {
+            self.said(menu_ids::CTX_IN_VARIANT_MAIN_WINDOW)
+        }
     }
 }
 
