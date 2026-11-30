@@ -203,20 +203,20 @@ fn the_schematic_bars_last_button_takes_a_press_in_a_narrow_window() {
     schematic_press_opens(&app, main, NARROW, ActiveBarMenu::NetColor);
 }
 
-/// The canvas right-click hit-test reads the bar where the overlay draws it.
-#[test]
-fn a_canvas_right_press_on_the_last_drawn_button_opens_its_menu() {
+/// A right press on the main window's schematic canvas, at the drawn centre
+/// of `menu`'s button: what the canvas right-click hit-test publishes.
+fn canvas_right_press(
+    app: &Signex,
+    main: iced::window::Id,
+    menu: ActiveBarMenu,
+) -> Option<Message> {
     use iced::widget::canvas::Program as _;
-    let (app, main) = schematic_app(WINDOW, Docks::Open);
     let prefs = app.canvas_view_prefs(main);
     assert_eq!(prefs.active_bar_span, app.active_bar_span(main));
     let slot = crate::canvas::CanvasSlot::new();
     let view = crate::canvas::SchematicCanvas::new(&slot, prefs);
     let bounds = app.canvas_bounds();
-    let at = Point::new(
-        schematic_trigger(&app, main, ActiveBarMenu::NetColor),
-        schematic_bar_y(&app),
-    );
+    let at = Point::new(schematic_trigger(app, main, menu), schematic_bar_y(app));
     let action = view
         .update(
             &mut crate::canvas::CanvasState::default(),
@@ -226,12 +226,67 @@ fn a_canvas_right_press_on_the_last_drawn_button_opens_its_menu() {
         )
         .expect("an action");
     let (message, _, _) = action.into_inner();
+    message
+}
+
+/// The canvas right-click hit-test reads the bar where the overlay draws it.
+#[test]
+fn a_canvas_right_press_on_the_last_drawn_button_opens_its_menu() {
+    let (app, main) = schematic_app(WINDOW, Docks::Open);
+    let message = canvas_right_press(&app, main, ActiveBarMenu::NetColor);
     assert!(
         matches!(
             message,
             Some(Message::ActiveBar(ActiveBarMsg::ToggleMenu(
                 ActiveBarMenu::NetColor
             )))
+        ),
+        "{message:?}"
+    );
+}
+
+/// One more document tiled left of the shown one in the main window, so the
+/// shown one is the focused right pane, under its own tab strip.
+fn tile_beside(app: &mut Signex) {
+    let filler = PathBuf::from("tile-filler.snxfpt");
+    app.document_state.tabs.insert(
+        0,
+        TabInfo {
+            title: "t".into(),
+            path: filler.clone(),
+            project_id: None,
+            kind: TabKind::FootprintEditor(filler),
+        },
+    );
+    app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    app.ui_state.document_tiling = Some(crate::app::TileLayout::SideBySide);
+}
+
+/// The bar of a tiled main window floats over its focused pane's canvas,
+/// below the pane's tab strip, where the canvas right-click band is.
+fn assert_on_the_right_panes_canvas(app: &Signex, main: iced::window::Id, untiled_top: f32) {
+    let canvas = app.canvas_bounds();
+    assert!(canvas.y > untiled_top, "the pane's tab strip is above its canvas");
+    assert!(canvas.x > WINDOW.width / 2.0 - LEFT, "the right pane: {canvas:?}");
+    assert_eq!(app.active_bar_canvas_top(main), canvas.y);
+    assert_eq!(app.active_bar_span(main).x, canvas.x);
+}
+
+/// In a tiled window the schematic bar sits on its pane's canvas: its first
+/// button takes a press there, through the overlay and through the canvas
+/// right-click band.
+#[test]
+fn in_a_tiled_window_the_schematic_bar_sits_on_its_panes_canvas() {
+    let (mut app, main) = schematic_app(WINDOW, Docks::Open);
+    let untiled_top = app.canvas_bounds().y;
+    tile_beside(&mut app);
+    assert_on_the_right_panes_canvas(&app, main, untiled_top);
+    schematic_press_opens(&app, main, WINDOW, ActiveBarMenu::Filter);
+    let message = canvas_right_press(&app, main, ActiveBarMenu::Filter);
+    assert!(
+        matches!(
+            message,
+            Some(Message::ActiveBar(ActiveBarMsg::ToggleMenu(ActiveBarMenu::Filter)))
         ),
         "{message:?}"
     );
@@ -368,23 +423,39 @@ fn the_symbol_bar_centres_on_the_canvas_at_every_dock_state() {
         assert_span(span, WINDOW, docks);
         let (left, width, _) = symbol_bar(&app, main);
         assert_centred(left, width, span, docks);
-        let at = symbol_slot_centre(&app, main, 0);
-        let layers = app.symbol_editor_active_bar_overlay(main);
-        let pressed = messages_for_events(
-            iced::widget::Stack::with_children(layers).boxed(),
-            WINDOW,
-            at,
-            &right_press(),
-        );
-        assert!(
-            symbol_msgs(&pressed).iter().any(|msg| matches!(
-                msg,
-                SymbolEditorMsg::ToggleActiveBarMenu(SymActiveBarMenu::Filter)
-            )),
-            "{docks:?}: Filter at {at:?}: {pressed:?}"
-        );
+        assert_symbol_filter_takes_a_press(&app, main);
         assert_place_pin_takes_a_press(&app, main, WINDOW);
     }
+}
+
+/// A right press on the symbol bar's first button opens the Filter menu.
+fn assert_symbol_filter_takes_a_press(app: &Signex, main: iced::window::Id) {
+    let at = symbol_slot_centre(app, main, 0);
+    let layers = app.symbol_editor_active_bar_overlay(main);
+    let pressed = messages_for_events(
+        iced::widget::Stack::with_children(layers).boxed(),
+        WINDOW,
+        at,
+        &right_press(),
+    );
+    assert!(
+        symbol_msgs(&pressed).iter().any(|msg| matches!(
+            msg,
+            SymbolEditorMsg::ToggleActiveBarMenu(SymActiveBarMenu::Filter)
+        )),
+        "Filter at {at:?}: {pressed:?}"
+    );
+}
+
+/// In a tiled window the symbol bar sits on its pane's canvas, and its
+/// first button takes a press there.
+#[test]
+fn in_a_tiled_window_the_symbol_bar_sits_on_its_panes_canvas() {
+    let (mut app, main) = symbol_app(WINDOW, Docks::Open);
+    let untiled_top = app.canvas_bounds().y;
+    tile_beside(&mut app);
+    assert_on_the_right_panes_canvas(&app, main, untiled_top);
+    assert_symbol_filter_takes_a_press(&app, main);
 }
 
 /// In a window too narrow for the bar beside the docks, the symbol bar
@@ -554,6 +625,18 @@ fn the_board_dropdown_opens_under_the_drawn_bar() {
             left + width
         );
     }
+}
+
+/// In a tiled window the board bar sits on its pane's canvas, and its first
+/// button takes a click there.
+#[test]
+fn in_a_tiled_window_the_board_bar_sits_on_its_panes_canvas() {
+    let (mut app, main) = board_app(WINDOW, Docks::Open);
+    let untiled_top = app.canvas_bounds().y;
+    tile_beside(&mut app);
+    assert_on_the_right_panes_canvas(&app, main, untiled_top);
+    let first = board_click(&app, main, WINDOW, 0);
+    assert!(opens_the_filter(&first), "{first:?}");
 }
 
 /// Only the main window mounts the board bar.

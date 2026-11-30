@@ -25,8 +25,8 @@ pub(crate) use action::{DIRECTIVES_DEFAULT_ACTION, action_enabled};
 use bar::bar_items;
 #[cfg(test)]
 pub(crate) use bar::{
-    drawn_trigger_centres, drawn_trigger_centres_for, drawn_trigger_centres_in,
-    drawn_trigger_centres_sized, drawn_trigger_centres_with,
+    drawn_trigger_centres_for, drawn_trigger_centres_in, drawn_trigger_centres_sized,
+    drawn_trigger_centres_with,
 };
 pub use filter::SelectionFilter;
 

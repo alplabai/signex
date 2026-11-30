@@ -375,7 +375,7 @@ pub(crate) fn drawn_trigger_centres_with(
     )
 }
 
-/// [`drawn_trigger_centres`] for the bar drawn at `size` (#2710).
+/// [`drawn_trigger_centres_for`] for the bar drawn at `size` (#2710).
 #[cfg(test)]
 pub(crate) fn drawn_trigger_centres_sized(
     tool: Tool,
@@ -422,14 +422,6 @@ fn trigger_centres(
             _ => None,
         })
         .collect()
-}
-
-/// [`drawn_trigger_centres_with`] under the Graphite metrics, which the
-/// canvas hit-test tests (Graphite prefs) use.
-#[cfg(test)]
-pub(crate) fn drawn_trigger_centres(tool: Tool, window_width: f32) -> Vec<(ActiveBarMenu, f32)> {
-    let tokens = signex_types::theme::theme_tokens(ThemeId::DEFAULT);
-    drawn_trigger_centres_with(tool, window_width, &tokens, ThemeId::DEFAULT)
 }
 
 #[cfg(test)]
