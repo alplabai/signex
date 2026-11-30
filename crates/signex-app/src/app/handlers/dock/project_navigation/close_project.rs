@@ -329,6 +329,9 @@ impl Signex {
             }
             self.cancel_placement_session_if_sheet_gone();
         }
+        // A parked engine swept above takes its typed drafts and waiting rail
+        // renames (#3320).
+        self.drop_drafts_of_closed_sheets();
 
         // Forget that this project was noted, so reopening it says it again.
         if let Some(closed) = self
@@ -770,6 +773,8 @@ impl Signex {
         self.document_state.document_saves.forget_disk_records(path);
         self.document_state.remove_engine(path);
         self.document_state.clear_document_dirty(path);
+        // What was typed while the prompt was up goes with the edits.
+        self.drop_drafts_of_closed_sheets();
         self.discard_generated_report_at(path);
         let notebook = self.discard_notebook_at(path);
         Task::batch([notebook, self.discard_primitive_editor(path)])

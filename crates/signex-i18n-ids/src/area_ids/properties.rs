@@ -66,6 +66,7 @@ define_ids! {
     PROPERTIES_RAIL_RENAMED = "properties-rail-renamed";
     PROPERTIES_RAIL_RENAME_WAITS = "properties-rail-rename-waits";
     PROPERTIES_RAIL_RENAME_REFUSED = "properties-rail-rename-refused";
+    PROPERTIES_RAIL_RENAME_DROPPED = "properties-rail-rename-dropped";
     PROPERTIES_RAIL_WHY_EMPTY = "properties-rail-why-empty";
     PROPERTIES_RAIL_WHY_PORT_GONE = "properties-rail-why-port-gone";
     PROPERTIES_RAIL_WHY_STALE = "properties-rail-why-stale";

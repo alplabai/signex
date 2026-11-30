@@ -72,6 +72,21 @@ impl Signex {
         }
     }
 
+    /// Drop the zone counts typed on sheets no engine holds any more: a tab
+    /// close or a Discard All took the sheet, so a count left behind would
+    /// be logged as dropped by a later Save All, or written into the sheet
+    /// when it is opened again (#3320). A parked dirty sheet keeps its count.
+    /// Part of [`Self::drop_drafts_of_closed_sheets`].
+    pub(super) fn drop_zone_drafts_of_closed_sheets(&mut self) {
+        let engines = &self.document_state.engines;
+        let closed = |sheet: &Path| !engines.contains_key(sheet);
+        let docs = &mut self.document_view;
+        let windows = docs.window_panel_ctx.values_mut();
+        std::iter::once(&mut docs.panel_ctx.document_options)
+            .chain(windows.map(|ctx| &mut ctx.document_options))
+            .for_each(|options| options.drop_zone_draft(&closed));
+    }
+
     /// A sheet was renamed or moved: the counts typed on it follow, so its
     /// save writes them (#3301).
     pub(crate) fn rekey_zone_drafts(&mut self, old: &Path, new: &Path) {

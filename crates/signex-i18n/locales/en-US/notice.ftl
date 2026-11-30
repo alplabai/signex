@@ -239,6 +239,11 @@ notice-vcs-paused = Version control is paused for { $path }: { $reason }
 notice-new-project-failed = Failed to create new project: { $error }
 # $path is the project file that is gone.
 notice-recent-gone = { $path } no longer exists. It has been removed from File > Open Recent.
+# A symbol or footprint Save As whose picked name spells the editor's own
+# file another way (letter case, or accents encoded another way) saves that
+# file instead (#2676, #3320). $picked is the name picked; $file is the
+# file that was saved.
+notice-save-as-spelling-merged = { $picked } was not written: it spells { $file } another way (letter case or accents), so Save As saved { $file }.
 
 ## Annotate, Replace and other project-wide passes. $label is the name of
 ## the pass (such as "Annotate"), in English.
