@@ -534,6 +534,8 @@ impl DigiKeyAdapter {
             "Limit": 25,
             "Offset": 0,
         });
+        // Blocking HTTP in a domain crate: allowlisted in
+        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
         let resp = self.execute(self.http.get()?.post(&url).json(&body))?;
         let raw: DigiKeyResponse = resp
             .json()
@@ -548,6 +550,8 @@ impl DigiKeyAdapter {
             self.api_base,
             super::price::encode_path_segment(sku)
         );
+        // Blocking HTTP in a domain crate: allowlisted in
+        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
         let resp = self.execute(self.http.get()?.get(&url))?;
         let raw: DigiKeyDetailsResponse = resp
             .json()

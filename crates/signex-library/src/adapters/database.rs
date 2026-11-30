@@ -331,6 +331,7 @@ impl DatabaseAdapter {
         self.row_schema
             .check_primitives(&self.client, &self.url("/version"))?;
         let coll = Self::encode_segment(collection);
+        // Blocking HTTP in a domain crate: allowlisted (#3220).
         let resp = self
             .auth(
                 self.client
@@ -380,6 +381,7 @@ impl DatabaseAdapter {
             library_id: self.manifest.library.library_id,
             primitive: body,
         };
+        // Blocking HTTP in a domain crate: allowlisted (#3220).
         let req = match base {
             Some(_) => {
                 with_base_revision(self.client.put(self.url(&format!("/{coll}/{uuid}"))), base)
@@ -449,6 +451,7 @@ impl DatabaseAdapter {
                 self.library_id_query(),
                 all.len()
             ));
+            // Blocking HTTP in a domain crate: allowlisted (#3220).
             let resp = self
                 .auth(self.client.get(url))
                 .send()
@@ -567,6 +570,7 @@ impl LibraryAdapter for DatabaseAdapter {
 
     fn list_tables(&self) -> Result<Vec<String>, LibraryError> {
         let url = self.url(&format!("/tables?{}", self.library_id_query()));
+        // Blocking HTTP in a domain crate: allowlisted (#3220).
         let resp = self
             .auth(self.client.get(url))
             .send()
@@ -611,6 +615,7 @@ impl LibraryAdapter for DatabaseAdapter {
             "/tables/{t}/rows/{row_id}?{}",
             self.library_id_query()
         ));
+        // Blocking HTTP in a domain crate: allowlisted (#3220).
         let resp = self
             .auth(self.client.get(url))
             .send()
@@ -657,6 +662,7 @@ impl LibraryAdapter for DatabaseAdapter {
         );
         let t = Self::encode_segment(table);
         let url = self.url(&format!("/tables/{t}/rows?{}", self.library_id_query()));
+        // Blocking HTTP in a domain crate: allowlisted (#3220).
         let resp = self
             .auth(
                 self.client

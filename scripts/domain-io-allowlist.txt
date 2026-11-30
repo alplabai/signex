@@ -1,6 +1,6 @@
 # Domain IO allowlist for scripts/check_domain_io.sh (#2431): this list may only shrink, never grow.
 # `<file> <hits>  # reason`; <hits> is how many disallowed calls clippy finds in the file's production code.
-# Each entry is IO, a clock or id minting not yet moved behind a host port (ADR-0006); blank lines and `#` comments are ignored.
+# Each entry is IO (file or blocking network, #3220), a clock or id minting not yet moved behind a host port (ADR-0006); blank lines and `#` comments are ignored.
 
 # signex-3d-model-importer: reads model files and keeps the on-disk model cache.
 crates/signex-3d-model-importer/src/cache.rs 10  # on-disk model cache: read, prune, mtime
@@ -14,7 +14,8 @@ crates/signex-engine/src/lib.rs 1  # Engine::open reads a .snxsch from disk
 
 # signex-library: the library adapters (LibraryAdapter, DistributorAdapter) and the writer are its disk side (#893).
 crates/signex-library/src/adapter.rs 11  # file-system LibraryAdapter: reads and lists the library folder; commit time fallback
-crates/signex-library/src/adapters/database_row_schema.rs 2  # times the schema probe of a database row adapter
+crates/signex-library/src/adapters/database.rs 6  # library-server adapter: blocking HTTP requests (#3220)
+crates/signex-library/src/adapters/database_row_schema.rs 3  # times the schema probe of a database row adapter; its blocking HTTP /version request (#3220)
 crates/signex-library/src/adapters/local_git/adapter.rs 1  # local-git adapter: repo probe
 crates/signex-library/src/adapters/local_git/branch_switch.rs 13  # local-git adapter: branch switch rewrites the work tree
 crates/signex-library/src/adapters/local_git/commit_lock.rs 5  # local-git adapter: commit lock file and its wait clock
@@ -36,10 +37,10 @@ crates/signex-library/src/board_footprint.rs 2  # mints ids for a board footprin
 crates/signex-library/src/check/mod.rs 4  # library check reads the library folder
 crates/signex-library/src/check/primitives.rs 4  # library check reads primitive files
 crates/signex-library/src/distributors/cache.rs 6  # distributor response cache on disk and its age check
-crates/signex-library/src/distributors/digikey.rs 3  # distributor token expiry clock; quote timestamp of a DigiKey price
-crates/signex-library/src/distributors/jlcpcb.rs 1  # quote timestamp of a JLCPCB price for the distributor price cache
-crates/signex-library/src/distributors/lcsc.rs 1  # quote timestamp of an LCSC price for the distributor price cache
-crates/signex-library/src/distributors/mouser.rs 1  # quote timestamp of a Mouser price for the distributor price cache
+crates/signex-library/src/distributors/digikey.rs 5  # distributor token expiry clock; quote timestamp of a DigiKey price; blocking HTTP search and details requests (#3220)
+crates/signex-library/src/distributors/jlcpcb.rs 2  # quote timestamp of a JLCPCB price for the distributor price cache; blocking HTTP search request (#3220)
+crates/signex-library/src/distributors/lcsc.rs 2  # quote timestamp of an LCSC price for the distributor price cache; blocking HTTP search request (#3220)
+crates/signex-library/src/distributors/mouser.rs 2  # quote timestamp of a Mouser price for the distributor price cache; blocking HTTP search request (#3220)
 crates/signex-library/src/distributors/price.rs 1  # quote timestamp of a price snapshot for the distributor price cache
 crates/signex-library/src/cascade.rs 1  # stamps the update time of a row a cascade bumps
 crates/signex-library/src/pricing_refresh.rs 1  # timestamp of a pricing refresh
