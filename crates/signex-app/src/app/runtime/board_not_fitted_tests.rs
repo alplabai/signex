@@ -1,7 +1,7 @@
 //! #3152, laptop call Q6: the board follows the active variant. A footprint
 //! whose part the active variant leaves out draws faint under a cross, as
-//! the sheet greys and crosses the part out; Base, and the preference off,
-//! draw it as before.
+//! the sheet greys and crosses the part out; Base crosses out only a part
+//! marked DNP, and the preference off draws every footprint as before.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -143,4 +143,48 @@ fn a_board_in_no_project_crosses_out_nothing() {
     let elsewhere = tempfile::tempdir().expect("a folder");
     let loose = elsewhere.path().join("loose.snxpcb");
     assert!(app.board_not_fitted(&loose, &board).is_empty());
+}
+
+/// Caner (2026-11-30): with Base active, a footprint linked to a part marked
+/// DNP on its sheet is crossed out, as the sheet crosses the part out; the
+/// footprint of an ordinary part is not.
+#[test]
+fn base_crosses_out_the_footprint_of_a_dnp_part_and_no_other() {
+    let (mut app, path, mut board, dir) = app();
+    let r1_unit = board.footprints[0]
+        .schematic_link
+        .as_ref()
+        .and_then(|link| link.units.first().copied())
+        .expect("R1's footprint is linked");
+    let r2_unit = Uuid::now_v7();
+    let part = |uuid: Uuid, reference: &str, dnp: bool| Symbol {
+        uuid,
+        lib_id: "Device:R".to_string(),
+        reference: reference.to_string(),
+        value: "10k".to_string(),
+        dnp,
+        ..Default::default()
+    };
+    open_with(
+        &mut app.document_state,
+        &dir.path().join("a.snxsch"),
+        SchematicSheet {
+            symbols: vec![part(r1_unit, "R1", true), part(r2_unit, "R2", false)],
+            ..Default::default()
+        },
+    );
+    board.footprints[1].schematic_link = Some(SymbolLink::new(InstancePath::root(), [r2_unit]));
+    set_active(&mut app, None);
+    let r1 = board.footprints[0].uuid;
+    assert_eq!(
+        app.board_not_fitted(&path, &board),
+        std::collections::HashSet::from([r1])
+    );
+    let snapshot = app.pcb_snapshot_for(&path, &board);
+    assert_eq!(snapshot.not_fitted.len(), 1, "one cross, over R1");
+    assert_eq!(
+        snapshot.pads.iter().filter(|pad| pad.dimmed).count(),
+        1,
+        "R1's pad draws faint, R2's does not"
+    );
 }
