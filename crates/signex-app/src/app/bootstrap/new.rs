@@ -894,6 +894,7 @@ impl Signex {
                 pcb_arrange_box: None,
                 pcb_room_corner_drag: None,
                 pcb_ratsnest: Default::default(),
+                board_fits: Default::default(),
                 pcb_drc: Default::default(),
                 board_net_classes: Default::default(),
                 cross_select: Default::default(),
