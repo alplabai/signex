@@ -89,6 +89,20 @@ mod tests {
         }
     }
 
+    /// With no extended inks set, line art and the resolved tokens take the
+    /// same fallbacks.
+    #[test]
+    fn line_art_and_resolved_tokens_share_their_fallbacks() {
+        let mut tokens = theme_tokens(ThemeId::GraphiteDark);
+        tokens.extended = Default::default();
+        let art = LineArtPalette::from_tokens(&tokens);
+        let resolved = tokens::resolve(&tokens);
+        assert_eq!(art.ink3, resolved.ink3);
+        assert_eq!(art.ink4, resolved.ink4);
+        assert_eq!(art.callout, resolved.accent_text);
+        assert_eq!(art.ink4, tokens::disabled_text(&tokens));
+    }
+
     /// The board canvas colours, the board layer lookup and the multi-layer
     /// colour the app draws with are the moved palette's, so the catalog and
     /// the canvas cannot drift (#2562).
