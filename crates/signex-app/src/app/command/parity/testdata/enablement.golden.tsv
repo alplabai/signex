@@ -47,6 +47,7 @@ block_unlink	-	f2929686b07ef725
 board_assembly_drawing	Pcb	119d310e454dd5e4
 board_layer_stack	Pcb	119d310e454dd5e4
 board_panel	-	f2929686b07ef725
+board_print	Pcb	119d310e454dd5e4
 board_report_bom	Pcb	119d310e454dd5e4
 board_report_components	Pcb	119d310e454dd5e4
 board_report_net_length	Pcb	119d310e454dd5e4
@@ -149,6 +150,7 @@ export_block_diagram	-	f2929686b07ef725
 export_board_pdf	Pcb	119d310e454dd5e4
 export_board_report	Pcb	119d310e454dd5e4
 export_board_step	Pcb	119d310e454dd5e4
+export_net_lengths_csv	Pcb	119d310e454dd5e4
 export_notebook_pdf	OpenProject	ee0317ecaf5bfb5b
 export_notebook_timeline	-	f2929686b07ef725
 export_parameters	Schematic	f8bd7a5cb84e915b
