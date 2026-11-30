@@ -2509,7 +2509,9 @@ fn the_oracle_reports_a_kept_pin_shorted_to_its_plain_landing_net() {
     );
 }
 
-/// One notice for the lot, not a line per pin.
+/// One notice for the lot, not a line per pin. Every route for pin 1 is
+/// blocked, but pin 1 lands on no wire end, so the move is not refused
+/// (#3198, DECISIONS row 320) and the pins are left plain with one notice.
 #[test]
 fn many_pins_that_cannot_be_kept_make_one_notice() {
     let mut sheet = test_sheet();
@@ -2522,9 +2524,10 @@ fn many_pins_that_cannot_be_kept_make_one_notice() {
             Point::new(50.0, y),
         ));
         add_wire(&mut sheet, (30.0, y), (45.0, y));
-        // A named foreign wire ends where pin 1 lands after a move of +10 in y.
-        add_wire(&mut sheet, (45.0, y + 10.0), (40.0, y + 10.0));
-        add_label(&mut sheet, &format!("F{n}"), (40.0, y + 10.0));
+        // Blockers across every route pin 1 could take after a move of +10
+        // in y; none of them ends where pin 1 lands.
+        add_wire(&mut sheet, (45.0, y + 5.0), (45.0, y + 8.0));
+        add_wire(&mut sheet, (30.0, y + 5.0), (30.0, y + 8.0));
     }
     let mut e = Engine::new(sheet).unwrap();
     mv(
@@ -2540,6 +2543,54 @@ fn many_pins_that_cannot_be_kept_make_one_notice() {
     // (`engine_notices::notice_line`).
     assert_eq!(notices[0].pins_not_kept().len(), 5, "{notices:?}");
     assert_eq!(e.take_unkept_pins().len(), 5);
+}
+
+/// The same move where each pin 1 would land on the end of a named foreign
+/// wire: a pin left plain would join that net through the wire end, so the
+/// whole move is refused (#3198, DECISIONS row 320).
+#[test]
+fn many_pins_landing_on_foreign_wire_ends_refuse_the_move() {
+    let mut sheet = test_sheet();
+    let mut moved = Vec::new();
+    for n in 0..5 {
+        let y = 20.0 + 20.0 * f64::from(n);
+        moved.push(add_resistor(
+            &mut sheet,
+            &format!("R{}", n + 1),
+            Point::new(50.0, y),
+        ));
+        add_wire(&mut sheet, (30.0, y), (45.0, y));
+        // A named foreign wire ends where pin 1 lands after a move of +10 in y.
+        add_wire(&mut sheet, (45.0, y + 10.0), (40.0, y + 10.0));
+        add_label(&mut sheet, &format!("F{n}"), (40.0, y + 10.0));
+    }
+    let before = sheet.clone();
+    let mut e = Engine::new(sheet).unwrap();
+    mv(
+        &mut e,
+        moved.iter().map(|id| symbol_item(*id)).collect(),
+        0.0,
+        10.0,
+        true,
+    );
+    let warnings = e.take_warnings();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let notices = e.take_notices();
+    let refused: Vec<_> = notices
+        .iter()
+        .filter_map(|n| match n {
+            crate::EngineNotice::MoveRefused { pin, net } => Some((pin.clone(), net.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(refused.len(), 1, "{notices:?}");
+    let (pin, net) = &refused[0];
+    let k = (1..=5)
+        .find(|k| pin == &format!("R{k} pin 1"))
+        .unwrap_or_else(|| panic!("a pin 1 is named: {notices:?}"));
+    assert_eq!(net.as_deref(), Some(format!("F{}", k - 1).as_str()));
+    assert_eq!(net_shape(e.document()), net_shape(&before));
+    assert!(!e.can_undo(), "the refused move left an undo step");
 }
 
 /// Diagnostic for any case of `random_rubber_band_moves_never_change_the_netlist`:
