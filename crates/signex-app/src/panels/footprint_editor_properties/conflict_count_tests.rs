@@ -263,3 +263,6 @@ fn the_footprint_solve_section_and_its_fixes_show_without_scrolling() {
         assert_eq!(solves, 1, "{theme:?}: {shown:#?}");
     }
 }
+
+#[path = "conflict_count_steps_tests.rs"]
+mod steps;
