@@ -350,14 +350,8 @@ impl Signex {
             // pads of the previous solve, and the dirty flag cleared under
             // it: finish it first, rejection included.
             editor.settle_pending_solve();
-            // `state.pads` is authoritative on the editor side; without
-            // this sync, in-editor pad edits would not persist.
-            {
-                let (state, primitive) = editor.parts_mut();
-                crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(
-                    state, primitive,
-                );
-            }
+            // The draft already holds every pad edit (#3314): the save
+            // writes `draft.file` as it is.
             // Only the changed footprints are merged into the file on
             // disk, as for symbols (#902).
             let changed = editor.draft.file.changed_since(&editor.draft.baseline);

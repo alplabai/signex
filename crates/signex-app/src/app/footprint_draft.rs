@@ -4,10 +4,11 @@
 //! and Redo because a step also gives back the view's selection. Nothing here
 //! may name an iced or canvas type (`scripts/check_uifree_state.sh`).
 //!
-//! Not yet the whole content: the authoritative pad list is the view's
-//! `state.pads`, so `file` can be stale until `sync_pads_to_primitive` runs
-//! (before every save and autosave). The pads and the solve state move here
-//! under #3314.
+//! `file` is always current (#3314): every edit writes the view's pads into
+//! it before the edit settles (`FootprintDocument::write_pads_into_draft`),
+//! so a save, autosave or Save As writes `file` as it is, and the view's
+//! `state.pads` is its projection. The sketch solve is derived from the
+//! file's sketch and never saved, so it stays with the view.
 
 use signex_library::{Footprint, FootprintFile};
 

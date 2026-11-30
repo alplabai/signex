@@ -136,18 +136,8 @@ impl Signex {
             return Ok(Some(text.into_bytes()));
         }
         if let Some(editor) = docs.footprint_editors.get(path) {
+            // The draft already holds every pad edit (#3314).
             let mut file = editor.draft.file.clone();
-            // The canvas pads are authoritative, as in the editor's save.
-            let active = editor
-                .draft
-                .active_idx
-                .min(file.footprints.len().saturating_sub(1));
-            if let Some(footprint) = file.footprints.get_mut(active) {
-                crate::library::editor::footprint::FootprintEditorState::sync_pads_to_primitive(
-                    &editor.gui.state,
-                    footprint,
-                );
-            }
             let changed = file.changed_since(&editor.draft.baseline);
             for footprint in &mut file.footprints {
                 if changed.contains(&footprint.uuid) {

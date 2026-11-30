@@ -6,9 +6,10 @@
 //! [`FootprintEditorState::sync_pads_to_primitive`] so the dispatcher
 //! keeps the primitive authoritative.
 //!
-//! Dispatcher convention: every mutating op edits the canvas state,
-//! then calls `sync_pads_to_primitive(&canvas_state, &mut footprint)`
-//! to write the new pad list back onto the primitive.
+//! The draft's file is always current (#3314): an edit changes the canvas
+//! pads, and the document writes them into the active footprint before the
+//! edit settles (`FootprintDocument::write_pads_into_draft`). The pads here
+//! are the file's projection plus the editor-side sketch links.
 //!
 //! Submodules:
 //! - [`pad`] — `EditorPad`, `PadStackUi`, `NextPadDefaults`, `PadSide`,
@@ -777,19 +778,16 @@ impl FootprintEditorState {
         }
     }
 
-    /// Write the canvas-side pad list back onto the primitive. Called
-    /// after every mutation so the saved row sees the current pad
-    /// layout. Other Footprint fields (graphics, body_3d, etc.) are
-    /// left untouched — they're edited by their own panes.
+    /// Write the canvas-side pad list back onto the primitive. Other
+    /// Footprint fields (graphics, body_3d, etc.) are left untouched —
+    /// they're edited by their own panes. The document runs it after every
+    /// edit that leaves the pads unwritten
+    /// (`FootprintDocument::write_pads_into_draft`, #3314), so the draft's
+    /// file is always current and these pads are its projection.
     pub fn sync_pads_to_primitive(canvas: &Self, fp: &mut Footprint) {
         fp.pads = canvas.pads.iter().map(EditorPad::to_pad).collect();
         if let Some(c) = canvas.courtyard_mm {
-            fp.courtyard = signex_library::Polygon::new(vec![
-                [c.min_x, c.min_y],
-                [c.max_x, c.min_y],
-                [c.max_x, c.max_y],
-                [c.min_x, c.max_y],
-            ]);
+            fp.courtyard = courtyard_polygon(c);
         }
         // v0.22 Phase D1 — Pads-mode → Sketch attribute mirror. The
         // mapping itself is `pad_to_sketch` policy and lives there.
@@ -798,6 +796,33 @@ impl FootprintEditorState {
         }
         signex_bake::bake_generated(fp);
     }
+
+    /// Does `fp` already hold this pad list, and the fitted courtyard when
+    /// there is one? Then [`Self::sync_pads_to_primitive`] has nothing to
+    /// write. A sketch-side pad edit the next bake has not reached yet leaves
+    /// both lists as they were, so it is never written over.
+    pub fn pads_written_in(&self, fp: &Footprint) -> bool {
+        let courtyard_written = self
+            .courtyard_mm
+            .is_none_or(|c| fp.courtyard == courtyard_polygon(c));
+        courtyard_written
+            && self.pads.len() == fp.pads.len()
+            && self
+                .pads
+                .iter()
+                .zip(&fp.pads)
+                .all(|(pad, written)| pad.to_pad() == *written)
+    }
+}
+
+/// The fitted courtyard rectangle as the file stores it.
+fn courtyard_polygon(c: CourtyardRect) -> signex_library::Polygon {
+    signex_library::Polygon::new(vec![
+        [c.min_x, c.min_y],
+        [c.max_x, c.min_y],
+        [c.max_x, c.max_y],
+        [c.min_x, c.max_y],
+    ])
 }
 
 /// HI-25 helper: when an item is removed at `removed_idx` from a Vec,
