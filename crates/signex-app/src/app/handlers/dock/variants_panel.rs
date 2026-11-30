@@ -50,12 +50,20 @@ impl Signex {
     }
 
     /// Build the Variants panel's view while it is open, and start a parts
-    /// read when the last one no longer holds. Inside a window's event the
-    /// main slot holds that window's context: the next main update fills it.
+    /// read when the last one no longer holds, for the panel and for the
+    /// status bar's open variant list. Inside a window's event the main slot
+    /// holds that window's context: the next main update fills it.
     pub(crate) fn sync_variants_panel(&mut self) -> Task<Message> {
         if self.interaction_state.acting_window.is_some() {
             return Task::none();
         }
+        let popover = self.read_variant_parts_for_popover();
+        let panel = self.sync_variants_panel_view();
+        Task::batch([popover, panel])
+    }
+
+    /// The Variants panel's half of [`Self::sync_variants_panel`].
+    fn sync_variants_panel_view(&mut self) -> Task<Message> {
         if !self.is_panel_open(PanelKind::Variants) {
             let view = &mut self.document_view.panel_ctx.variants;
             if view.built_from.is_some() || view.status != VariantsStatus::NoProject {

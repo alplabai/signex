@@ -318,3 +318,26 @@ fn the_list_shows_no_count_without_a_current_read() {
         assert!(texts.iter().any(|t| t == name), "{name}: {texts:?}");
     }
 }
+
+/// While the list is open, an update after a sheet edit reads the parts
+/// again, so the counts come back once the new read lands.
+#[test]
+fn the_open_list_reads_again_after_a_sheet_edit_and_counts_again() {
+    let (mut app, window, _dir) = app();
+    send(
+        &mut app,
+        window,
+        VariantEvent::SegmentClicked { window: None },
+    );
+    land_parts_read(&mut app);
+    let project_id = app.document_state.projects[0].id;
+    let first = app.document_view.project_tabs[&project_id].variant_parts_generation;
+    app.document_state.note_sheet_edit();
+    let _ = app.finish_update();
+    let tab = &app.document_view.project_tabs[&project_id];
+    assert!(tab.variant_parts_generation > first, "a new read started");
+    land_parts_read(&mut app);
+    let texts = popover_texts(&app, window);
+    let at = |wanted: &str| texts.iter().position(|t| t == wanted).expect("drawn");
+    assert_eq!(texts[at("Lite") + 1], "1/2", "{texts:?}");
+}

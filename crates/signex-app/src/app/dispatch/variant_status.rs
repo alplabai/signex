@@ -78,6 +78,16 @@ impl Signex {
         self.read_variant_parts_unless_current(project_id)
     }
 
+    /// While the Variant popover is open, start its project's parts read
+    /// when the last one no longer holds (after a sheet edit), so its
+    /// counts come back once the new read lands. `finish_update` calls it.
+    pub(crate) fn read_variant_parts_for_popover(&mut self) -> Task<Message> {
+        match self.variant_popover_project() {
+            Some(project_id) => self.read_variant_parts_unless_current(project_id),
+            None => Task::none(),
+        }
+    }
+
     /// The project of the window the open popover belongs to.
     fn variant_popover_project(&self) -> Option<ProjectId> {
         let window = self.ui_state.variant_popover.as_deref()?.window;
