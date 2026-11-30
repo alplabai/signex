@@ -26,26 +26,26 @@ pub(super) fn apply(editor: &mut FootprintDocument, msg: RenumberMsg) {
         RenumberMsg::LastClickUndone => undo_last_click(editor),
         setting => edit_setting(editor, setting),
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// Leave the tool; the numbers stay as they are.
 pub(super) fn end(editor: &mut FootprintDocument) {
-    editor.state.renumber = None;
-    editor.canvas_cache.clear();
+    editor.gui.state.renumber = None;
+    editor.gui.canvas_cache.clear();
 }
 
 fn start(editor: &mut FootprintDocument) {
-    if editor.state.mode != EditorMode::Normal {
+    if editor.gui.state.mode != EditorMode::Normal {
         return;
     }
-    editor.state.pads_tool = PadsTool::Select;
-    editor.state.context_menu = None;
-    editor.state.renumber = Some(Box::new(RenumberSession::default()));
+    editor.gui.state.pads_tool = PadsTool::Select;
+    editor.gui.state.context_menu = None;
+    editor.gui.state.renumber = Some(Box::new(RenumberSession::default()));
 }
 
 fn edit_setting(editor: &mut FootprintDocument, msg: RenumberMsg) {
-    let Some(session) = editor.state.renumber.as_mut() else {
+    let Some(session) = editor.gui.state.renumber.as_mut() else {
         return;
     };
     match msg {
@@ -63,10 +63,10 @@ fn edit_setting(editor: &mut FootprintDocument, msg: RenumberMsg) {
 }
 
 fn click_pad(editor: &mut FootprintDocument, idx: usize) {
-    let Some(session) = editor.state.renumber.as_ref() else {
+    let Some(session) = editor.gui.state.renumber.as_ref() else {
         return;
     };
-    let (Some(label), Some(pad)) = (session.next_label(), editor.state.pads.get(idx)) else {
+    let (Some(label), Some(pad)) = (session.next_label(), editor.gui.state.pads.get(idx)) else {
         return;
     };
     let at_mm = pad.position_mm;
@@ -74,14 +74,14 @@ fn click_pad(editor: &mut FootprintDocument, idx: usize) {
         return;
     }
     let changed = apply_numbers(editor, &[(idx, label)]);
-    let undo_depth = changed.then(|| editor.history.undo_len());
-    if let Some(session) = editor.state.renumber.as_mut() {
+    let undo_depth = changed.then(|| editor.draft.history.undo_len());
+    if let Some(session) = editor.gui.state.renumber.as_mut() {
         session.done.push(DoneClick { at_mm, undo_depth });
     }
 }
 
 fn undo_last_click(editor: &mut FootprintDocument) {
-    let Some(session) = editor.state.renumber.as_mut() else {
+    let Some(session) = editor.gui.state.renumber.as_mut() else {
         return;
     };
     if session.mode != RenumberMode::Click {
@@ -92,20 +92,20 @@ fn undo_last_click(editor: &mut FootprintDocument) {
     };
     // Only the click's own step is undone; if anything was recorded since,
     // the click stays and the tool forgets it.
-    if done.undo_depth == Some(editor.history.undo_len()) {
+    if done.undo_depth == Some(editor.draft.history.undo_len()) {
         editor.undo();
     }
 }
 
 fn apply_reenumeration(editor: &mut FootprintDocument) {
-    let Some(session) = editor.state.renumber.as_ref() else {
+    let Some(session) = editor.gui.state.renumber.as_ref() else {
         return;
     };
     if session.mode != RenumberMode::Reenumerate {
         return;
     }
-    let selected = editor.state.selected_pad_indices();
-    let preview = session.preview(&editor.state.pads, &selected);
+    let selected = editor.gui.state.selected_pad_indices();
+    let preview = session.preview(&editor.gui.state.pads, &selected);
     if !preview.is_valid {
         return;
     }
@@ -115,7 +115,7 @@ fn apply_reenumeration(editor: &mut FootprintDocument) {
         .map(|row| (row.pad, row.after.clone()))
         .collect();
     apply_numbers(editor, &changes);
-    editor.state.renumber = None;
+    editor.gui.state.renumber = None;
 }
 
 /// Give each pad of `changes` its number as one undo step. Returns whether
@@ -124,7 +124,7 @@ fn apply_numbers(editor: &mut FootprintDocument, changes: &[(usize, String)]) ->
     let mut direct: Vec<(usize, String)> = Vec::new();
     let mut instances: Vec<(InstanceKey, String)> = Vec::new();
     for (idx, number) in changes {
-        let Some(pad) = editor.state.pads.get(*idx) else {
+        let Some(pad) = editor.gui.state.pads.get(*idx) else {
             continue;
         };
         if pad.number == *number {
@@ -166,11 +166,11 @@ fn apply_numbers(editor: &mut FootprintDocument, changes: &[(usize, String)]) ->
                 })
             });
             if let Err(error) = &result {
-                report_solve_failure(&mut editor.state, error);
+                report_solve_failure(&mut editor.gui.state, error);
             }
         }
         editor.mark_dirty();
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         true
     })
 }

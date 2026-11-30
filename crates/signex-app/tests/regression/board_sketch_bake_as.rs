@@ -79,7 +79,12 @@ fn board_props(f: &Fixture) -> BoardSketchProps {
 
 fn undo_len(f: &Fixture) -> usize {
     let session = f.app.interaction_state.board_sketch.as_ref();
-    session.expect("sketch mode").editor.history.undo_len()
+    session
+        .expect("sketch mode")
+        .editor
+        .draft
+        .history
+        .undo_len()
 }
 
 /// Whether each of `edges` carries a keepout, in the working sketch.
@@ -148,7 +153,12 @@ fn selecting_a_slot_edge_fills_the_slot_size_and_keeps_the_selection() {
             },
         );
         let session = f.app.interaction_state.board_sketch.as_ref();
-        let selected = session.expect("sketch mode").editor.state.selected_sketch;
+        let selected = session
+            .expect("sketch mode")
+            .editor
+            .gui
+            .state
+            .selected_sketch;
         assert_eq!(selected, Some(edge), "the selection stays the edge");
         let (length, width) = board_props(&f)
             .selected_slot

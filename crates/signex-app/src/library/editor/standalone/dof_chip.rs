@@ -26,10 +26,10 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// canvas (#2855). `None` with no sketch or no solve yet.
 pub(crate) fn sketch_dof(editor: &FootprintDocument) -> Option<SketchDof> {
     editor.primitive().sketch.as_ref()?;
-    let solve = editor.state.last_solve.as_ref()?;
+    let solve = editor.gui.state.last_solve.as_ref()?;
     Some(SketchDof::of(
         solve.over_constraints.len(),
-        !editor.state.conflict.is_empty(),
+        !editor.gui.state.conflict.is_empty(),
         solve.free_motions.dof,
     ))
 }
@@ -130,14 +130,14 @@ fn chips<'a>(
     let dof = pill(t!(i18n, label).into(), dot, fill, ink, line);
 
     // A board sketch has no pads: its pill names the board only (#2234).
-    let info: Label<'static> = if editor.state.sketch_host() == SketchHost::Board {
+    let info: Label<'static> = if editor.gui.state.sketch_host() == SketchHost::Board {
         UserText::new(editor.primitive().name.as_str()).into()
     } else {
         t!(
             i18n,
             ids::EDITORS_FOOTPRINT_NAME_PADS,
             "name" => editor.primitive().name.as_str(),
-            "pads" => editor.state.pads.len()
+            "pads" => editor.gui.state.pads.len()
         )
         .into()
     };
@@ -167,7 +167,7 @@ pub fn zoom_pill_overlay<'a>(
     };
     let pill = crate::canvas::zoom_pill::view(
         tokens,
-        editor.state.zoom_percent(),
+        editor.gui.state.zoom_percent(),
         fp(FootprintEditorMsg::ZoomPillStepped {
             factor: 1.0 / ZOOM_PILL_STEP,
         }),

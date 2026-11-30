@@ -6,7 +6,7 @@ use super::super::*;
 impl Signex {
     pub(crate) fn fp_editor_set_next_pad_template_library(&mut self, value: String) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.template_library = value;
+            editor.gui.state.next_pad_defaults.template_library = value;
         }
         self.refresh_panel_ctx();
         true

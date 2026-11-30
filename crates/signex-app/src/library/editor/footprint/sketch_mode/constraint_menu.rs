@@ -453,12 +453,13 @@ pub fn overlay<'a>(
     ui_family: &str,
 ) -> Element<'a, LibraryMessage> {
     let open = editor
+        .gui
         .state
         .sketch_overlay
         .menu
         .zip(editor.primitive().sketch.as_ref())
         .and_then(|(menu, sketch)| {
-            entries(&editor.state, sketch, editor.path.clone(), i18n).map(|e| (menu, e))
+            entries(&editor.gui.state, sketch, editor.path.clone(), i18n).map(|e| (menu, e))
         });
     let Some((menu, entries)) = open else {
         return Space::new().boxed();

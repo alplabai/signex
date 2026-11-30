@@ -39,13 +39,14 @@ pub(crate) fn hold_patterned_pad_edit<'f>(
     let Some(editor) = editor else {
         return Some(Box::new(edit));
     };
-    let Some(current) = editor.state.pads.get(idx).cloned() else {
+    let Some(current) = editor.gui.state.pads.get(idx).cloned() else {
         return Some(Box::new(edit));
     };
     // A question still open on this pad, as it was held, gathers the next
     // edit; one open on another pad, or on a pad that has moved on since,
     // is answered Cancel (dropped: the pad list never held its value).
     let prior = editor
+        .gui
         .state
         .pad_scope
         .take()
@@ -67,24 +68,25 @@ pub(crate) fn hold_patterned_pad_edit<'f>(
         // A size or a position, or typed back to where it was: no question.
         return Some(Box::new(move |pad: &mut EditorPad| *pad = after));
     }
-    editor.state.pad_scope = Some(Box::new(PadScopePrompt {
+    editor.gui.state.pad_scope = Some(Box::new(PadScopePrompt {
         pad_idx: idx,
         instance,
         before,
         after,
     }));
     // A remembered answer (the scope switch, mockup row 221) answers it now.
-    if let Some(scope @ (PadScope::ThisPad | PadScope::AllPads)) = editor.state.pad_scope_switch {
+    if let Some(scope @ (PadScope::ThisPad | PadScope::AllPads)) = editor.gui.state.pad_scope_switch
+    {
         apply(editor, scope);
         return None;
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     None
 }
 
 /// Carry out the answer to the open question.
 pub(super) fn apply(editor: &mut FootprintDocument, scope: PadScope) {
-    let Some(prompt) = editor.state.pad_scope.take() else {
+    let Some(prompt) = editor.gui.state.pad_scope.take() else {
         return;
     };
     let delta = attr_delta(editor, prompt.instance, &prompt.before, &prompt.after)
@@ -117,7 +119,7 @@ pub(super) fn apply(editor: &mut FootprintDocument, scope: PadScope) {
             });
         }
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// The pattern instance `pad` is, when it is one other than a source pad.
@@ -125,7 +127,7 @@ pub(super) fn patterned_instance(
     editor: &FootprintDocument,
     pad: &EditorPad,
 ) -> Option<InstanceKey> {
-    if editor.state.sketch_host() != SketchHost::Footprint {
+    if editor.gui.state.sketch_host() != SketchHost::Footprint {
         return None;
     }
     let sketch = editor.primitive().sketch.as_ref()?;
@@ -133,11 +135,11 @@ pub(super) fn patterned_instance(
         return None;
     }
     let fresh;
-    let solve = match editor.state.last_solve.as_ref() {
+    let solve = match editor.gui.state.last_solve.as_ref() {
         Some(solve) => solve,
         None => {
             let params = signex_sketch::parameter::resolve(&sketch.parameters).ok()?;
-            fresh = editor.state.sketch_solver.solve(sketch, &params).ok()?;
+            fresh = editor.gui.state.sketch_solver.solve(sketch, &params).ok()?;
             &fresh
         }
     };
@@ -192,7 +194,7 @@ pub(super) fn record_sketch_step(
             })
         });
         if let Err(error) = &result {
-            report_solve_failure(&mut editor.state, error);
+            report_solve_failure(&mut editor.gui.state, error);
         }
         let changed = editor.primitive().sketch != before;
         if changed {

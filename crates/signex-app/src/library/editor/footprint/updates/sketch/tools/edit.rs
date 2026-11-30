@@ -64,7 +64,7 @@ fn fillet(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
         }
     };
 
-    match editor.state.tool_pending {
+    match editor.gui.state.tool_pending {
         ToolPending::FilletFirst { line: first_line } => {
             fillet_second_click(editor, ctx, click_xy, first_line, radius_mm)
         }
@@ -77,20 +77,21 @@ fn fillet_first_click(editor: &mut crate::app::FootprintDocument, click_xy: (f64
     let sketch_ref = match editor.primitive().sketch.as_ref() {
         Some(s) => s,
         None => {
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
     match pick_line_at(sketch_ref, click_xy.0, click_xy.1) {
         Some(id) => {
-            editor.state.tool_pending = ToolPending::FilletFirst { line: id };
+            editor.gui.state.tool_pending = ToolPending::FilletFirst { line: id };
         }
         None => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::FilletMissed.into());
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
         }
     }
 }
@@ -107,7 +108,7 @@ fn fillet_second_click(
     let sketch_ref = match editor.primitive().sketch.as_ref() {
         Some(s) => s,
         None => {
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
@@ -115,10 +116,11 @@ fn fillet_second_click(
         Some(id) if id != first_line => id,
         _ => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::FilletSecondMissed.into());
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
@@ -146,14 +148,14 @@ fn fillet_second_click(
     let (a_s, a_e) = match line_endpoints(first_line) {
         Some(p) => p,
         None => {
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
     let (b_s, b_e) = match line_endpoints(second_line) {
         Some(p) => p,
         None => {
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
@@ -164,10 +166,11 @@ fn fillet_second_click(
         a_e
     } else {
         editor
+            .gui
             .state
             .solve_warnings
             .push(ToolRefusal::FilletNoSharedEndpoint.into());
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return;
     };
     // Identify the "outer" endpoint of each line.
@@ -176,21 +179,21 @@ fn fillet_second_click(
     let (cx, cy) = match pos_of(corner_id) {
         Some(p) => p,
         None => {
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
     let (ax, ay) = match pos_of(a_other) {
         Some(p) => p,
         None => {
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
     let (bx, by) = match pos_of(b_other) {
         Some(p) => p,
         None => {
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
@@ -202,7 +205,7 @@ fn fillet_second_click(
     let alen = (dax * dax + day * day).sqrt();
     let blen = (dbx * dbx + dby * dby).sqrt();
     if alen <= 1e-9 || blen <= 1e-9 {
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return;
     }
     let aux = dax / alen;
@@ -214,10 +217,11 @@ fn fillet_second_click(
     let theta = cos_theta.acos();
     if theta < 1e-3 || (std::f64::consts::PI - theta) < 1e-3 {
         editor
+            .gui
             .state
             .solve_warnings
             .push(ToolRefusal::FilletColinear.into());
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return;
     }
     let half = theta * 0.5;
@@ -226,10 +230,11 @@ fn fillet_second_click(
     let cap = trim.min(alen * 0.999).min(blen * 0.999);
     if cap < radius_mm * 0.05 {
         editor
+            .gui
             .state
             .solve_warnings
             .push(ToolRefusal::FilletRadiusTooLarge.into());
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return;
     }
     let r_used = cap * half.tan();
@@ -328,7 +333,7 @@ fn fillet_second_click(
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
     });
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
 }
 
 // v0.27 — EDA Trim. Single click on a Line: find its self-intersections
@@ -398,10 +403,11 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
     };
     let Some(target_line) = target_line else {
         editor
+            .gui
             .state
             .solve_warnings
             .push(ToolRefusal::TrimMissed.into());
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return;
     };
     // Compute intersections of `target_line` with every
@@ -554,7 +560,7 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                 None
             };
             let Some(orig_end) = orig_end else {
-                editor.state.tool_pending = ToolPending::Idle;
+                editor.gui.state.tool_pending = ToolPending::Idle;
                 return;
             };
             for ent in [
@@ -601,7 +607,7 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
         });
     }
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
 }
 
 // #372 — Break Track. Single click on a sketch Line: hit-test the click
@@ -680,10 +686,11 @@ fn break_track(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
     };
     let Some((line_id, t)) = pick else {
         editor
+            .gui
             .state
             .solve_warnings
             .push(ToolRefusal::BreakMissed.into());
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return;
     };
 
@@ -705,9 +712,9 @@ fn break_track(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             // the double-emit `split_line` guards against (see
             // its doc). Clear the secondary / extra selection
             // so the split's `line_a` is the sole selection.
-            editor.state.selected_sketch = Some(result.line_a);
-            editor.state.selected_sketch_secondary = None;
-            editor.state.selected_sketch_extra.clear();
+            editor.gui.state.selected_sketch = Some(result.line_a);
+            editor.gui.state.selected_sketch_secondary = None;
+            editor.gui.state.selected_sketch_extra.clear();
             // Re-solve + bake so the two halves materialise in
             // the footprint output — the same trailing rebuild
             // the Trim arm runs.
@@ -721,6 +728,7 @@ fn break_track(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             // constraint (its midpoint belongs to neither half).
             if !result.dropped_constraints.is_empty() {
                 editor
+                    .gui
                     .state
                     .solve_warnings
                     .push(ToolRefusal::BreakMidpointDropped.into());
@@ -728,11 +736,12 @@ fn break_track(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
         }
         Some(Err(e)) => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::BreakFailed(e).into());
         }
         None => {}
     }
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
 }

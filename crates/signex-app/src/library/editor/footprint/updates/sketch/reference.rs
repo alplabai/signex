@@ -20,13 +20,13 @@ pub(in crate::library::editor::footprint::updates) fn apply(
     editor: &mut FootprintDocument,
     msg: SketchReferenceMsg,
 ) {
-    editor.state.sketch_overlay.menu = None;
+    editor.gui.state.sketch_overlay.menu = None;
     match msg {
         SketchReferenceMsg::ReferenceConverted(id) => set_driven(editor, id, true),
         SketchReferenceMsg::DrivingRestored(id) => set_driven(editor, id, false),
         SketchReferenceMsg::MirrorDeleted(id) => delete_mirror(editor, id),
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// Whether making dimension `id` driven (or driving) would change it.
@@ -46,7 +46,7 @@ fn set_driven(editor: &mut FootprintDocument, id: ConstraintId, driven: bool) {
     if !would_change(editor, id, driven) {
         return;
     }
-    let overlay = &mut editor.state.sketch_overlay;
+    let overlay = &mut editor.gui.state.sketch_overlay;
     if overlay.is_editing(ValueTarget::Constraint(id)) {
         overlay.value_edit = None;
     }
@@ -62,7 +62,7 @@ fn set_driven(editor: &mut FootprintDocument, id: ConstraintId, driven: bool) {
 /// Delete mirror: the mirrored pattern object goes; the pattern it mirrors
 /// and the mirror line stay.
 fn delete_mirror(editor: &mut FootprintDocument, id: ArrayId) {
-    let overlay = &mut editor.state.sketch_overlay;
+    let overlay = &mut editor.gui.state.sketch_overlay;
     if overlay.selected_pattern == Some(id) {
         overlay.selected_pattern = None;
     }
@@ -190,16 +190,16 @@ mod tests {
     #[test]
     fn convert_and_make_driving_are_one_undo_step_each() {
         let (mut editor, first, _) = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
 
         send(&mut editor, SketchReferenceMsg::ReferenceConverted(first));
         assert!(driven(&editor, first));
-        assert_eq!(editor.history.undo_len(), undo_before + 1);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 1);
         assert!(editor.is_dirty());
 
         send(&mut editor, SketchReferenceMsg::DrivingRestored(first));
         assert!(!driven(&editor, first));
-        assert_eq!(editor.history.undo_len(), undo_before + 2);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 2);
 
         assert!(editor.undo(), "the step undoes");
         assert!(driven(&editor, first), "undo brings the reference back");
@@ -208,11 +208,11 @@ mod tests {
     #[test]
     fn a_relation_or_a_repeat_records_nothing() {
         let (mut editor, first, second) = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
         send(&mut editor, SketchReferenceMsg::ReferenceConverted(second));
         send(&mut editor, SketchReferenceMsg::DrivingRestored(first));
         assert!(!driven(&editor, second));
-        assert_eq!(editor.history.undo_len(), undo_before);
+        assert_eq!(editor.draft.history.undo_len(), undo_before);
         assert!(!editor.is_dirty());
     }
 
@@ -228,6 +228,6 @@ mod tests {
                 ),
             ),
         );
-        assert!(editor.state.sketch_overlay.value_edit.is_none());
+        assert!(editor.gui.state.sketch_overlay.value_edit.is_none());
     }
 }

@@ -70,7 +70,7 @@ fn edit_symbol(app: &mut Signex, path: &Path, index: usize, description: &str) {
 
 fn edit_footprint(app: &mut Signex, path: &Path, index: usize, description: &str) {
     let editor = app.document_state.footprint_editors.get_mut(path).unwrap();
-    editor.file.footprints[index].description = description.into();
+    editor.draft.file.footprints[index].description = description.into();
     editor.mark_dirty();
 }
 
@@ -451,10 +451,10 @@ fn reload_takes_the_footprint_file_into_the_editor_and_leaves_the_disk_alone() {
     assert_eq!(std::fs::read(&path).unwrap(), theirs);
     let editor = &app.document_state.footprint_editors[&path];
     assert_eq!(
-        editor.file.footprints[0].description,
+        editor.draft.file.footprints[0].description,
         "written by another program"
     );
-    assert_eq!(editor.history.undo_len(), 0, "a fresh history");
+    assert_eq!(editor.draft.history.undo_len(), 0, "a fresh history");
     assert!(!app.document_state.is_document_dirty(&path));
 }
 

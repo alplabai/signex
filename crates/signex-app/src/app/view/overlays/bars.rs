@@ -295,7 +295,7 @@ impl Signex {
             return Vec::new();
         };
         let tokens = &document.panel_ctx.tokens;
-        let Some(menu_state) = editor.state.context_menu.as_ref() else {
+        let Some(menu_state) = editor.gui.state.context_menu.as_ref() else {
             return Vec::new();
         };
         let Some(card) = crate::library::editor::footprint::context_menu::view_context_menu(

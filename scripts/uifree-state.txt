@@ -35,6 +35,12 @@ struct crates/signex-app/src/app/symbol_draft.rs SymbolDraft
 # The container stays scanned so a core field added to it later is counted (#2326).
 struct crates/signex-app/src/app/documents.rs SymbolDocument
 struct crates/signex-app/src/app/symbol_history.rs SymbolHistorySnapshot
+# The footprint draft is split the same way (#2326, slice 4a); the container
+# stays scanned. Its view half, FootprintEditorView, is not scanned, but it
+# still holds core-bound fields (the authoritative `pads` and the sketch solve
+# state) until #3314 moves them into the draft, so this ratchet does not see
+# them yet.
+struct crates/signex-app/src/app/footprint_draft.rs FootprintDraft
 struct crates/signex-app/src/app/documents.rs FootprintDocument
 struct crates/signex-app/src/app/documents.rs FootprintHistorySnapshot
 # The component row draft (slice 4a, R1/R2b/R2c): the core half of a

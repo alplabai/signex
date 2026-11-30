@@ -526,7 +526,7 @@ fn editors() -> Editors {
         crate::app::FootprintDocument::new(path, file)
     };
     let mut footprint = footprint_doc("menu");
-    footprint.state.active_bar_menu = Some(FpActiveBarMenu::Filter);
+    footprint.gui.state.active_bar_menu = Some(FpActiveBarMenu::Filter);
     let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("menu"));
     let mut symbol = crate::app::SymbolDocument::new("menu.snxsym".into(), file);
     symbol.gui.active_bar_menu = Some(crate::library::editor::symbol::SymActiveBarMenu::Filter);
@@ -545,7 +545,7 @@ fn editors() -> Editors {
         }],
         ..signex_sketch::SketchData::default()
     });
-    sketch.state.sketch_overlay.menu = Some(CanvasMenu {
+    sketch.gui.state.sketch_overlay.menu = Some(CanvasMenu {
         target: MenuTarget::Constraint(id),
         x: 100.0,
         y: 100.0,

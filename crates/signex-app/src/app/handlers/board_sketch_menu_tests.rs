@@ -112,6 +112,7 @@ fn footprint_state<'a>(app: &'a Signex, path: &std::path::Path) -> &'a Footprint
         .footprint_editors
         .get(path)
         .expect("the editor")
+        .gui
         .state
 }
 
@@ -195,11 +196,11 @@ fn the_board_sketch_menu_greys_show_conflicts_and_says_why_suppress_is_off() {
     let (mut app, _tmp, path, body) = on_board();
     open_menu(&mut app, &path, body.plain);
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    assert!(session.editor.state.sketch_overlay.menu.is_some());
+    assert!(session.editor.gui.state.sketch_overlay.menu.is_some());
     assert_menu_shows_both_rows(&mut app);
 
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    let (state, sketch) = (&session.editor.state, session.working_sketch());
+    let (state, sketch) = (&session.editor.gui.state, session.working_sketch());
     let show = menu_item(state, &sketch, &path, "Show conflicts");
     assert!(show.disabled);
     assert_eq!(show.tooltip.as_deref(), Some("No conflicts"));
@@ -290,5 +291,5 @@ fn a_bound_dimension_names_its_parameter_on_both_hosts() {
     let (mut app, _tmp, path, body) = on_board();
     open_menu(&mut app, &path, body.plain);
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    check(&session.editor.state, &session.working_sketch(), &body);
+    check(&session.editor.gui.state, &session.working_sketch(), &body);
 }

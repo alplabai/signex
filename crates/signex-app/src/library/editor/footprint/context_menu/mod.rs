@@ -16,7 +16,7 @@
 //! key runs shows none.
 //!
 //! Mounting: `app/view/overlays/bars.rs` (`footprint_context_menu_overlay`)
-//! places the card at `editor.state.context_menu.x/y`, window-absolute
+//! places the card at `editor.gui.state.context_menu.x/y`, window-absolute
 //! coordinates computed by the canvas on the right-button release.
 
 use std::path::PathBuf;
@@ -74,7 +74,7 @@ pub(super) fn menu_entries(
     keymap: &CompiledKeymap,
     i18n: &I18n,
 ) -> Option<Vec<DropdownEntry<LibraryMessage>>> {
-    let state = editor.state.context_menu.as_ref()?;
+    let state = editor.gui.state.context_menu.as_ref()?;
     let mut menu = Menu {
         path: path.to_path_buf(),
         i18n,
@@ -85,7 +85,7 @@ pub(super) fn menu_entries(
     match state.target {
         FootprintContextTarget::Empty => empty_canvas_rows(&mut menu, has_clipboard),
         FootprintContextTarget::Pad(idx) => {
-            let header = editor.state.pads.get(idx).map_or_else(
+            let header = editor.gui.state.pads.get(idx).map_or_else(
                 || indexed_header(i18n, menu_ids::CTX_FP_PAD_HEADER, "number", idx),
                 |p| {
                     i18n.message_plain(

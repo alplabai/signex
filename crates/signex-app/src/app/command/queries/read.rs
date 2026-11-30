@@ -242,6 +242,7 @@ impl Signex {
                     .footprint_editors
                     .get(path)
                     .ok_or("the footprint file is not loaded")?
+                    .draft
                     .file;
                 (
                     serde_json::to_value(file).map_err(|e| e.to_string())?,

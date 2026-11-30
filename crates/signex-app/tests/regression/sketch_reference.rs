@@ -124,6 +124,7 @@ impl Rig {
         )));
         while self
             .editor()
+            .gui
             .state
             .sketch_overlay
             .value_edit
@@ -142,7 +143,7 @@ impl Rig {
     fn reject_an_edit(&mut self) {
         self.write_value(self.second, "7");
         assert!(
-            !self.editor().state.conflict.is_empty(),
+            !self.editor().gui.state.conflict.is_empty(),
             "the clash is named"
         );
         assert!(!self.sketch().is_driven(self.second));
@@ -165,7 +166,7 @@ impl Rig {
     }
 
     fn undo_steps(&self) -> usize {
-        self.editor().history.undo_len()
+        self.editor().draft.history.undo_len()
     }
 
     fn target(&self, id: ConstraintId) -> DimTarget {
@@ -178,14 +179,20 @@ impl Rig {
     /// What dimension `id` measures at the last solve.
     fn measured(&self, id: ConstraintId) -> Option<f64> {
         let c = self.sketch().constraints.iter().find(|c| c.id == id)?;
-        let solve = self.editor().state.last_solve.as_ref().map(|s| &s.result);
+        let solve = self
+            .editor()
+            .gui
+            .state
+            .last_solve
+            .as_ref()
+            .map(|s| &s.result);
         measured_value(self.sketch(), solve, c)
     }
 
     /// How far the drawing puts `b` from the origin: where the last applied
     /// solve put it. A solve never writes into the point as authored.
     fn b_distance(&self) -> f64 {
-        let solve = self.editor().state.last_solve.as_ref().expect("solved");
+        let solve = self.editor().gui.state.last_solve.as_ref().expect("solved");
         let (state, index) = (&solve.result.state, &solve.result.index);
         let (x, y) = point_xy(self.b, state, index, self.sketch()).expect("b");
         x.hypot(y)
@@ -207,11 +214,12 @@ fn convert_to_reference_clears_the_conflict_as_one_undo_step() {
     assert!(rig.sketch().is_driven(rig.second));
     assert_eq!(rig.sketch().driven_dimensions, [rig.second]);
     assert!(
-        rig.editor().state.conflict.is_empty(),
+        rig.editor().gui.state.conflict.is_empty(),
         "the conflict clears"
     );
     assert!(
         rig.editor()
+            .gui
             .state
             .last_solve
             .as_ref()
@@ -252,7 +260,7 @@ fn make_driving_that_over_constrains_is_refused_and_records_nothing() {
     assert!(rig.sketch().is_driven(rig.second), "still a reference");
     assert_eq!(rig.undo_steps(), before, "no step");
     assert!(
-        !rig.editor().state.conflict.is_empty(),
+        !rig.editor().gui.state.conflict.is_empty(),
         "the conflict is named"
     );
     assert!(close(rig.b_distance(), 7.0), "the geometry stays");
@@ -283,7 +291,7 @@ fn the_properties_conflict_convert_does_what_the_menu_does() {
 
     assert!(rig.sketch().is_driven(rig.second));
     assert!(
-        rig.editor().state.conflict.is_empty(),
+        rig.editor().gui.state.conflict.is_empty(),
         "the conflict clears"
     );
     assert_eq!(rig.undo_steps(), before + 1, "one undo step");
@@ -309,5 +317,5 @@ fn a_reference_value_does_not_open_for_editing() {
     rig.canvas(SketchCanvasMsg::ValueEditOpened(ValueTarget::Constraint(
         rig.second,
     )));
-    assert!(rig.editor().state.sketch_overlay.value_edit.is_none());
+    assert!(rig.editor().gui.state.sketch_overlay.value_edit.is_none());
 }

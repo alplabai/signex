@@ -70,8 +70,8 @@ fn open(stem: &str, sketch: Sketch, tool: SketchTool) -> (Signex, PathBuf) {
     let mut fp = Footprint::empty(stem);
     fp.sketch = Some(sketch.data);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = tool;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = tool;
     let (mut app, _initial_task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -123,7 +123,7 @@ fn sketch<'a>(app: &'a Signex, path: &PathBuf) -> &'a SketchData {
 }
 
 fn undo_steps(app: &Signex, path: &PathBuf) -> usize {
-    editor(app, path).history.undo_len()
+    editor(app, path).draft.history.undo_len()
 }
 
 fn constraints(app: &Signex, path: &PathBuf) -> Vec<ConstraintKind> {
@@ -136,7 +136,7 @@ fn constraints(app: &Signex, path: &PathBuf) -> Vec<ConstraintKind> {
 
 /// The Point the Line tool's pending chain starts from.
 fn line_anchor(app: &Signex, path: &PathBuf) -> SketchEntityId {
-    match editor(app, path).state.tool_pending {
+    match editor(app, path).gui.state.tool_pending {
         ToolPending::LineFirst { first } => first,
         ref other => panic!("not a pending Line: {other:?}"),
     }
@@ -197,7 +197,7 @@ fn a_slot_is_two_arcs_two_lines_and_two_dimensions_in_one_undo_step_and_bakes() 
     click(&mut app, &path, (0.0, 0.0));
     click(&mut app, &path, (10.0, 0.0));
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::SlotSecond { .. }
     ));
     let before = undo_steps(&app, &path);
@@ -213,8 +213,8 @@ fn a_slot_is_two_arcs_two_lines_and_two_dimensions_in_one_undo_step_and_bakes() 
         .count();
     assert_eq!(dimensions, 2, "centre distance and width");
     let ed = editor(&app, &path);
-    assert_eq!(ed.state.conflict.rejections(), 0, "the slot solves");
-    assert!(matches!(ed.state.tool_pending, ToolPending::Idle));
+    assert_eq!(ed.gui.state.conflict.rejections(), 0, "the slot solves");
+    assert!(matches!(ed.gui.state.tool_pending, ToolPending::Idle));
 
     let side = sketch(&app, &path)
         .entities
@@ -237,7 +237,7 @@ fn a_typed_dimension_is_the_slot_centre_distance_and_esc_cancels() {
     );
     click(&mut app, &path, (0.0, 0.0));
     click(&mut app, &path, (3.0, 0.0));
-    let ToolPending::SlotSecond { a, b } = editor(&app, &path).state.tool_pending else {
+    let ToolPending::SlotSecond { a, b } = editor(&app, &path).gui.state.tool_pending else {
         panic!("both centres placed");
     };
     let (pa, pb) = (xy(sketch(&app, &path), a), xy(sketch(&app, &path), b));
@@ -245,7 +245,7 @@ fn a_typed_dimension_is_the_slot_centre_distance_and_esc_cancels() {
 
     edit(&mut app, &path, FootprintEditorMsg::SketchToolEscape);
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::Idle
     ));
 }
@@ -281,7 +281,7 @@ fn a_polygon_with_five_sides_is_five_equal_lines_and_a_bad_count_refuses() {
     assert_eq!(lengths.len(), 5);
     assert!(lengths.iter().all(|l| (l - lengths[0]).abs() < 1e-6));
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::Idle
     ));
 
@@ -301,15 +301,15 @@ fn a_polygon_with_five_sides_is_five_equal_lines_and_a_bad_count_refuses() {
     );
     let ed = editor(&app, &path);
     assert!(
-        ed.state.solve_warnings.iter().any(|w| matches!(
+        ed.gui.state.solve_warnings.iter().any(|w| matches!(
             w,
             SketchWarning::Tool(ToolRefusal::PolygonBadSides { .. } | ToolRefusal::PolygonNoSize)
         )),
         "{:?}",
-        ed.state.solve_warnings
+        ed.gui.state.solve_warnings
     );
     assert!(matches!(
-        ed.state.tool_pending,
+        ed.gui.state.tool_pending,
         ToolPending::PolygonCentre { .. }
     ));
 }

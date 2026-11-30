@@ -66,10 +66,10 @@ impl Signex {
         let Some(gap) = session.toast.as_ref().and_then(|toast| toast.gap) else {
             return;
         };
-        let state = &mut session.editor.state;
+        let state = &mut session.editor.gui.state;
         state.sketch_overlay.frame_mm = Some(gap.frame());
         state.fit_pending = true;
-        session.editor.canvas_cache.clear();
+        session.editor.gui.canvas_cache.clear();
     }
 
     /// The toast was dismissed; the refusal stays for a held save's card.
@@ -91,7 +91,7 @@ fn open_profile_refusal(
         return None;
     };
     let sketch = session.working_sketch();
-    let end = session.editor.state.open_end_through(&sketch, *edge)?;
+    let end = session.editor.gui.state.open_end_through(&sketch, *edge)?;
     let at = end.at?;
     let outline = matches!(kind, BakedKind::BoardOutline);
     let (line, sentence) = open_ids(outline);

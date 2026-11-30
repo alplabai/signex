@@ -23,10 +23,11 @@ pub fn overlay<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let Some(held) = editor.state.custom_shape_change.as_deref() else {
+    let Some(held) = editor.gui.state.custom_shape_change.as_deref() else {
         return Space::new().boxed();
     };
     let designator = editor
+        .gui
         .state
         .pads
         .iter()

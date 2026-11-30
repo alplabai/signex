@@ -156,7 +156,7 @@ pub fn mode_switcher_bar<'a>(
     }
 
     let sp = Spacing::default();
-    let switch = ModeSwitch::of(editor.state.mode, editor.state.mode_before_3d);
+    let switch = ModeSwitch::of(editor.gui.state.mode, editor.gui.state.mode_before_3d);
     let send = |mode: EditorMode| LibraryMessage::PrimitiveEditorEvent {
         path: editor.path.clone(),
         msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SetMode(mode)),
@@ -214,7 +214,7 @@ fn tool_button(
         icon,
         tooltip: tooltip.to_string(),
         enabled: true,
-        selected: editor.state.pads_tool == tool,
+        selected: editor.gui.state.pads_tool == tool,
         on_press: Some(LibraryMessage::PrimitiveEditorEvent {
             path: editor.path.clone(),
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SetPadsTool(tool)),

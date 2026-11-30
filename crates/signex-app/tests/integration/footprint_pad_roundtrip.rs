@@ -138,6 +138,7 @@ fn properties_panel_silk_edit_is_undoable() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .gui
         .state
         .selected_silk_f = Some(0);
 
@@ -166,7 +167,7 @@ fn typing_into_one_field_is_one_undo_step() {
             PanelMsg::FpEditorSetFootprintDescription(typed.into()),
         );
     }
-    assert_eq!(editor_of(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor_of(&app, &path).draft.history.undo_len(), 1);
 
     drop(app.update(Message::Edit(EditMsg::Undo)));
 
@@ -184,6 +185,7 @@ fn same_field_on_two_footprints_is_two_undo_steps() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .draft
         .file
         .footprints
         .push(Footprint::empty("b"));
@@ -196,6 +198,7 @@ fn same_field_on_two_footprints_is_two_undo_steps() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .draft
         .active_idx = 1;
     panel(
         &mut app,
@@ -203,7 +206,7 @@ fn same_field_on_two_footprints_is_two_undo_steps() {
     );
 
     assert_eq!(
-        editor_of(&app, &path).history.undo_len(),
+        editor_of(&app, &path).draft.history.undo_len(),
         2,
         "editing B's description must not merge into A's undo step"
     );
@@ -218,11 +221,11 @@ fn rejected_panel_input_keeps_the_redo_stack() {
     );
     drop(app.update(Message::Edit(EditMsg::Undo)));
     assert_eq!(
-        editor_of(&app, &path).history.redo_len(),
+        editor_of(&app, &path).draft.history.redo_len(),
         1,
         "pre-condition"
     );
-    let history_before = editor_of(&app, &path).history.undo_len();
+    let history_before = editor_of(&app, &path).draft.history.undo_len();
 
     // Names a sketch entity that does not exist, and an unparsable
     // priority: neither changes anything, so neither may cost the redo.
@@ -243,12 +246,12 @@ fn rejected_panel_input_keeps_the_redo_stack() {
 
     let editor = editor_of(&app, &path);
     assert_eq!(
-        editor.history.redo_len(),
+        editor.draft.history.redo_len(),
         1,
         "a no-op edit must not clear Redo"
     );
     assert_eq!(
-        editor.history.undo_len(),
+        editor.draft.history.undo_len(),
         history_before,
         "no phantom undo step"
     );

@@ -5,18 +5,18 @@ use crate::panels::RenumberPanel;
 
 /// The tool's panel while it runs; `None` otherwise.
 pub(super) fn renumber_panel(editor: &FootprintDocument) -> Option<RenumberPanel> {
-    let session = editor.state.renumber.as_deref()?;
-    let selected = editor.state.selected_pad_indices();
-    let preview = session.preview(&editor.state.pads, &selected);
+    let session = editor.gui.state.renumber.as_deref()?;
+    let selected = editor.gui.state.selected_pad_indices();
+    let preview = session.preview(&editor.gui.state.pads, &selected);
     let left_out_numbers = preview
         .left_out
         .iter()
-        .filter_map(|&i| editor.state.pads.get(i))
+        .filter_map(|&i| editor.gui.state.pads.get(i))
         .map(|pad| pad.number.clone())
         .collect();
     Some(RenumberPanel {
         mode: session.mode,
-        pad_count: editor.state.pads.len(),
+        pad_count: editor.gui.state.pads.len(),
         done_count: session.done.len(),
         selected_count: selected.len(),
         start: session.start.clone(),
@@ -26,7 +26,7 @@ pub(super) fn renumber_panel(editor: &FootprintDocument) -> Option<RenumberPanel
         is_start_valid: session.start_label().is_some(),
         is_step_valid: session.step_value().is_some(),
         next: session.next_label(),
-        next_is_taken: session.next_is_taken(&editor.state.pads),
+        next_is_taken: session.next_is_taken(&editor.gui.state.pads),
         order: session.order,
         corner: session.corner,
         bga_rows: session.bga_rows,

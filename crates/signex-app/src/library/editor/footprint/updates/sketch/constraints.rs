@@ -29,7 +29,7 @@ fn edit_parameter(editor: &mut crate::app::FootprintDocument, name: String, expr
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::EditParameter { name, expr });
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -43,11 +43,11 @@ fn add_constraint_for_selection(
     use signex_sketch::constraint::{Constraint, ConstraintKind, DimTarget, parse_dimension_input};
     use signex_sketch::id::ConstraintId;
 
-    let primary = editor.state.selected_sketch;
-    let secondary = editor.state.selected_sketch_secondary;
+    let primary = editor.gui.state.selected_sketch;
+    let secondary = editor.gui.state.selected_sketch_secondary;
     // The domain parser rejects NaN / inf; a refused value surfaces
     // through `dim_input_error` below when no constraint comes out.
-    let dim_target = parse_dimension_input(&editor.state.dimension_input)
+    let dim_target = parse_dimension_input(&editor.gui.state.dimension_input)
         .ok()
         .map(DimTarget::Literal);
 
@@ -73,13 +73,13 @@ fn add_constraint_for_selection(
     let s_kind = secondary.and_then(kind_of);
     // v0.15 — third entity for the 3-entity Symmetric
     // constraints comes from the rubber-band extra slot.
-    let extra = editor.state.selected_sketch_extra.first().copied();
+    let extra = editor.gui.state.selected_sketch_extra.first().copied();
     let extra_kind = extra.and_then(kind_of);
     // Angle's DimTarget is stored in radians (canonical unit);
     // the dim-input field is degrees, so convert here.
-    let angle_target = parse_dimension_input(&editor.state.dimension_input)
+    let angle_target = parse_dimension_input(&editor.gui.state.dimension_input)
         .ok()
-        .map(|deg| DimTarget::Literal(editor.state.angle_deg_mirrored(deg).to_radians()));
+        .map(|deg| DimTarget::Literal(editor.gui.state.angle_deg_mirrored(deg).to_radians()));
 
     let new_kind: Option<ConstraintKind> = match (tag, p_kind, s_kind, primary, secondary) {
         (SketchConstraintTag::Fixed, Some("Point"), _, Some(p), _) => {
@@ -226,7 +226,7 @@ fn add_constraint_for_selection(
         // so even the redraw was byte-identical. The commonest cause is
         // a dimension the field cannot read — `1,5` typed on a
         // comma-decimal keyboard, or `1.5mm` with the unit spelled out.
-        let bad_dimension = dim_input_error(&editor.state.dimension_input);
+        let bad_dimension = dim_input_error(&editor.gui.state.dimension_input);
         report_constraint_not_added(editor, tag, bad_dimension);
         return;
     };
@@ -239,7 +239,7 @@ fn add_constraint_for_selection(
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));
     });
     editor.mark_dirty();
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// The `dimension_input` text when it is present but unreadable as a
@@ -292,6 +292,6 @@ fn report_constraint_not_added(
             ToolRefusal::ConstraintSelectionMismatch { constraint: tag }
         }
     };
-    editor.state.solve_warnings.push(warning.into());
-    editor.canvas_cache.clear();
+    editor.gui.state.solve_warnings.push(warning.into());
+    editor.gui.canvas_cache.clear();
 }
