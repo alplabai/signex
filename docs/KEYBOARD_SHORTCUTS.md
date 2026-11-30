@@ -273,7 +273,9 @@ The page (`preferences/keymap/`) reads top to bottom:
   OK puts the new keys in the working copy; like every Preferences change
   they are saved by the dialog's Apply or OK. That save writes the file in
   the background (#2969) and the keys take effect when the write lands.
-  Meanwhile the page reads as saving, a close (OK, the X, Esc) waits for
+  Meanwhile the page has no unsaved dot, the dialog's footer says
+  "Saving…" instead of "Unsaved changes" (it clears when the write lands;
+  a failure shows its error as before), a close (OK, the X, Esc) waits for
   the write, and Discard is held until it lands. A failed write of a page
   with edits keeps them, says why on the page and leaves the dialog open;
   when the page had no edits (the save only replaced a file that failed to

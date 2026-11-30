@@ -510,6 +510,8 @@ pub struct PrefsView<'a> {
     pub profiles: &'a crate::app::rule_profile_ui::ProfileManager,
     /// A profile edit is still on its way to its file.
     pub profiles_saving: bool,
+    /// A Save's keyboard-shortcuts write is still running (#2969).
+    pub keymap_saving: bool,
     /// Why edits of `User Default` are not reaching its file, if they are not.
     pub machine_rules_issue: Option<crate::app::rule_profile_ui::MachineRulesIssue<'a>>,
     /// The profile new projects start from; `None` is automatic.
