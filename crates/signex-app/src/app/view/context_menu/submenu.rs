@@ -649,7 +649,7 @@ impl Signex {
                         _ => None,
                     };
                     let copies = self.canvas_menu_channel_copies(window_id);
-                    let key = hint(super::variant_fit::NOT_FITTED_COMMAND);
+                    let key = hint(super::variant_fit::FIT_TOGGLE_COMMAND);
                     in_variant_entries(i18n, &variant, part.as_deref(), copies.as_ref(), &key)
                 }
                 None => Vec::new(),

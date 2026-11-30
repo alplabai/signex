@@ -519,7 +519,6 @@ set_object_visible
 set_pad_shape
 set_pad_teardrop
 set_pad_thermal_relief
-set_part_not_fitted
 set_pour_corners
 set_pour_fill
 set_pour_properties
@@ -578,6 +577,7 @@ toggle_layers_panel
 toggle_live_erc
 toggle_notebook_badges
 toggle_origin_marker
+toggle_part_fit
 toggle_properties_panel
 toggle_ratsnest
 toggle_schematic_filter_panel

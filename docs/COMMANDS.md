@@ -516,7 +516,6 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_object_position` | Set the position of a placed object (a wire's or bus's start) | edit | — | — |
 | `set_object_rotation` | Set the rotation of a placed part or label | edit | — | — |
 | `set_object_text` | Set a part's designator or value, a label's name or a text note's text | edit | — | — |
-| `set_part_not_fitted` | Leave the selected part out of the active variant | design | `Shift+N` | — |
 | `set_selection_filters` | Set the schematic selection filter | select | — | — |
 | `set_sheet_symbol_size` | Set the size of a sheet symbol | edit | — | — |
 | `set_sheet_variable` | Set a sheet variable | edit | — | — |
@@ -532,6 +531,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `sync_sheet_entries` | Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview | design | — | — |
 | `sync_sheet_pins` | Sync the selected sheet symbol's pins with its child sheet | design | — | — |
 | `toggle_notebook_badges` | Show or hide the Notebook badges on the schematic | view | `B` | — |
+| `toggle_part_fit` | Toggle the selected parts between fitted and not fitted in the active variant | design | `Shift+N` | — |
 | `tool_select` | Tool select | select | — | — |
 | `update_pcb_from_schematic` | Update PCB from schematic | pcb_sync | — | — |
 | `wrap_rich_note_selection` | Wrap the selection of a rich text note in Typst markup | edit | — | — |

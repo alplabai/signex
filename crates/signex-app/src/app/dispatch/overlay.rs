@@ -581,6 +581,9 @@ impl Signex {
                     ContextAction::SelectedPartFit { fitted } => {
                         self.fit_selected_part(fitted, menu_window)
                     }
+                    ContextAction::ToggleSelectedPartsFit => {
+                        self.toggle_selected_parts_fit(menu_window)
+                    }
                 }
             }
         }

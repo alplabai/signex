@@ -2590,11 +2590,6 @@
     "category": "modify"
   },
   {
-    "id": "set_part_not_fitted",
-    "group": "Schematic",
-    "category": "design"
-  },
-  {
     "id": "set_pour_corners",
     "group": "Pcb",
     "category": "modify"
@@ -2883,6 +2878,11 @@
     "id": "toggle_origin_marker",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "toggle_part_fit",
+    "group": "Schematic",
+    "category": "design"
   },
   {
     "id": "toggle_properties_panel",

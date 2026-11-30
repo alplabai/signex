@@ -1877,9 +1877,6 @@ set_pad_thermal_relief	operand_handler	run_operands: named document	core	origin	
 set_pad_thermal_relief	refusal_needs	Pcb	core	active document	routing
 set_pad_thermal_relief	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pad_thermal_relief	headless_missing_operand	needs `document`	core	none	routing
-set_part_not_fitted	bridge	ContextMenu(Action(SelectedPartFit { fitted: false }))	core	active document,selection	handler
-set_part_not_fitted	in_window_rewrite	document_window	gui	window	routing
-set_part_not_fitted	headless_refusal	headless_refusal	core	none	routing
 set_pour_corners	operand_handler	run_operands: named document	core	origin	handler
 set_pour_corners	refusal_needs	Pcb	core	active document	routing
 set_pour_corners	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -2101,6 +2098,9 @@ toggle_origin_marker	bridge	Pcb(View(OriginMarkerVisibilityToggled))	gui	active 
 toggle_origin_marker	in_window_rewrite	board_view_in_window|document_window	gui	window	routing
 toggle_origin_marker	refusal_needs	Pcb	gui	active document	routing
 toggle_origin_marker	headless_refusal	headless_refusal	gui	none	routing
+toggle_part_fit	bridge	ContextMenu(Action(ToggleSelectedPartsFit))	core	active document,selection	handler
+toggle_part_fit	in_window_rewrite	document_window	gui	window	routing
+toggle_part_fit	headless_refusal	headless_refusal	core	none	routing
 toggle_properties_panel	bridge	Overlay(PanelToggled(Properties))	gui	window	handler
 toggle_properties_panel	in_window_rewrite	document_window	gui	window	routing
 toggle_properties_panel	headless_refusal	headless_refusal	gui	none	routing

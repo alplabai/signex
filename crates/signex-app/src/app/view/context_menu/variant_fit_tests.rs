@@ -233,10 +233,10 @@ fn all_channels_sets_every_copy_as_one_step() {
     );
 }
 
-/// #3137: `Shift+N` in Signex Standard on a channel tab sets what the
-/// first Not fitted row sets, the shown channel's copy, as one step.
+/// #3137: `Shift+N` in Signex Standard on a channel tab toggles what the
+/// first Not fitted row sets, the shown channel's copy, one step each way.
 #[test]
-fn shift_n_on_a_channel_tab_leaves_the_shown_channels_copy_out() {
+fn shift_n_on_a_channel_tab_toggles_the_shown_channels_copy() {
     let (mut app, id, _dir) = app();
     app.ui_state.first_run_tour_open = false;
     app.ui_state
@@ -244,18 +244,28 @@ fn shift_n_on_a_channel_tab_leaves_the_shown_channels_copy_out() {
         .set_active_profile("signex_standard")
         .expect("signex_standard profile");
     app.ui_state.active_keymap = app.ui_state.keymap_profiles.compile_active().into();
-    let stroke = "Shift+N"
-        .parse::<crate::keymap::KeyStroke>()
-        .expect("a key stroke");
-    let _ = app.update(Message::Ui(crate::app::UiMsg::KeymapStroke {
-        window: None,
-        stroke,
-    }));
-    let settings = &app.document_state.projects[0].data.variant_settings;
-    assert_eq!(settings.parts.len(), 1);
-    let own = settings.part(Some("Lite"), copy(2).placed());
-    assert_eq!(own.and_then(|own| own.fitted), Some(false));
-    assert!(app.step_project_tab_history(id, true), "one undo step");
+    let shift_n = |app: &mut Signex| {
+        let stroke = "Shift+N"
+            .parse::<crate::keymap::KeyStroke>()
+            .expect("a key stroke");
+        let _ = app.update(Message::Ui(crate::app::UiMsg::KeymapStroke {
+            window: None,
+            stroke,
+        }));
+    };
+    let fit_of = |app: &Signex, i: u32| {
+        let settings = &app.document_state.projects[0].data.variant_settings;
+        settings
+            .part(Some("Lite"), copy(i).placed())
+            .and_then(|own| own.fitted)
+    };
+    shift_n(&mut app);
+    assert_eq!(fit_of(&app, 2), Some(false), "the shown copy goes out");
+    assert_eq!(fit_of(&app, 1), None, "CH1 is untouched");
+    shift_n(&mut app);
+    assert_eq!(fit_of(&app, 2), Some(true), "and comes back");
+    assert!(app.step_project_tab_history(id, true), "one step each");
+    assert_eq!(fit_of(&app, 2), Some(false));
 }
 
 /// A plain sheet has no channel rows: no strip names its sheet.

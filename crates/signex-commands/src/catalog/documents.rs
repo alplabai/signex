@@ -721,15 +721,15 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         operands: variant_operands::PROJECT_DUPLICATE_VARIANT,
         ..CommandMetadata::DEFAULT
     },
-    // #3137: the canvas's In variant ▸ Not fitted, the part selected on a
-    // sheet left out of the active variant, one General step of its
-    // project. `Shift+N` in Signex Standard only; Classic keeps the key for
+    // #3137: the parts selected on a sheet toggled between fitted and not
+    // fitted in the active variant, one General step of their project.
+    // `Shift+N` in Signex Standard only; Classic keeps the key for
     // `previous_grid`.
     CommandMetadata {
-        id: "set_part_not_fitted",
+        id: "toggle_part_fit",
         category: "design",
-        label: command_ids::CMD_SET_PART_NOT_FITTED,
-        menu_label: Some(command_ids::CMD_MENU_SET_PART_NOT_FITTED),
+        label: command_ids::CMD_TOGGLE_PART_FIT,
+        menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::GUI_MUTATES,

@@ -441,14 +441,17 @@ and lifecycle of a manufacturer alternate (the library keeps them per row).
 Fitted and Not fitted (#3137, mockup rows 208 and 209) set the selected
 part's fit in the active variant on a sheet that is not repeated: the
 section command `SetVariantPartFit`, the Variant Manager's fit cell's, one
-step of the General history (`variant_part_edit/fit.rs`). Not fitted is the
-catalog command `set_part_not_fitted`, `Shift+N` in Signex Standard on a
-sheet; Classic keeps `Shift+N` for Previous Grid and gives it no key, and
-Fitted has none in either. The row shows the key the active profile binds.
-In Base or without one part selected the rows are greyed with the reason;
-there, and off a project, the key changes nothing and says why in Messages. On a
-repeated sheet the key sets what the first Not fitted row of the flyout
-sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state").
+step of the General history (`variant_part_edit/fit.rs`). The rows only set
+one part. The catalog command `toggle_part_fit` (`Shift+N` in Signex
+Standard on a sheet; Classic keeps `Shift+N` for Previous Grid and binds no
+fit key) toggles every selected part with `SetVariantPartsFit`, one step:
+fitted or mixed, all leave the variant; all not fitted, all come back
+(Caner, 2026-11-30). The Not fitted row shows the key the active profile
+binds; Fitted has none. In Base or without one part selected the rows are
+greyed with the reason; there, off a project or with no part selected, the
+key changes nothing and says why in Messages. On a repeated sheet the key
+toggles, for each selected part, what the first Not fitted row of the
+flyout sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state").
 
 ## Commands
 

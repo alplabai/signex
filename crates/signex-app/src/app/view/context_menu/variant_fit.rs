@@ -7,17 +7,17 @@
 //! say to compile; in Base they say to pick a variant.
 //!
 //! On a sheet that is not repeated (#3137, mockup rows 208 and 209) the two
-//! rows set the selected part in the active variant. Not fitted is the
-//! catalog command `set_part_not_fitted` and shows the key the active
-//! profile gives it (`Shift+N` in Signex Standard); on a repeated sheet that
-//! key sits on the row the key sets, the shown channel's copy or, on Editor,
-//! every copy. Fitted has no command and no key.
+//! rows set the selected part in the active variant. Not fitted shows the
+//! key the active profile gives `toggle_part_fit` (`Shift+N` in Signex
+//! Standard), which toggles the selected parts; on a repeated sheet that key
+//! sits on the row whose copies it sets, the shown channel's or, on Editor,
+//! every channel's. The rows themselves only set; Fitted shows no key.
 
 use super::*;
 
-use super::items::{dd_cmd_disabled, dd_command, dd_disabled, dd_kb, text};
+use super::items::{dd_disabled, dd_kb, text};
 use crate::panels::compiled_design::ChannelCopies;
-use signex_i18n::{I18n, MessageId, menu_ids};
+use signex_i18n::{I18n, MessageId, ids, menu_ids};
 use signex_types::project::PartRef;
 use signex_widgets::active_bar_dropdown::DropdownEntry;
 
@@ -49,12 +49,14 @@ impl Signex {
     }
 }
 
-/// The catalog command of Not fitted (#3137).
-pub(super) const NOT_FITTED_COMMAND: &str = "set_part_not_fitted";
+/// The catalog command whose key toggles the selected parts' fit (#3137);
+/// the Not fitted rows show that key.
+pub(super) const FIT_TOGGLE_COMMAND: &str = "toggle_part_fit";
 
 /// The Fitted and Not fitted rows for `copies` in the active variant
 /// (`is_base` while Base is active). `not_fitted_key` is the active
-/// profile's key for [`NOT_FITTED_COMMAND`], shown on the row it sets.
+/// profile's key for [`FIT_TOGGLE_COMMAND`], shown on the row whose copies
+/// it sets.
 pub(super) fn channel_fit_rows(
     i18n: &I18n,
     copies: &ChannelCopies,
@@ -114,9 +116,9 @@ fn fit_row(
 }
 
 /// Fitted and Not fitted for the part selected on a sheet that is not
-/// repeated (#3137): live for one part in a variant, greyed in Base or
-/// without one part, each saying why. Not fitted runs
-/// [`NOT_FITTED_COMMAND`] and shows `not_fitted_key`.
+/// repeated (#3137): each sets that one part, live for one part in a
+/// variant, greyed in Base or without one part, each saying why. Not fitted
+/// shows `not_fitted_key`, the key of [`FIT_TOGGLE_COMMAND`].
 pub(super) fn plain_fit_rows(
     i18n: &I18n,
     is_base: bool,
@@ -130,21 +132,19 @@ pub(super) fn plain_fit_rows(
     } else {
         None
     };
-    let label = text(i18n, signex_i18n::ids::PROJECT_VARIANTS_FITTED);
-    let fitted = match reason {
-        None => dd_kb(
-            None,
-            &label,
-            "",
-            ContextAction::SelectedPartFit { fitted: true },
-        ),
-        Some(_) => dd_disabled(None, &label, None),
-    };
-    let not_fitted = match reason {
-        None => dd_command(i18n, None, NOT_FITTED_COMMAND, not_fitted_key, None),
-        Some(_) => dd_cmd_disabled(i18n, None, NOT_FITTED_COMMAND, not_fitted_key),
-    };
-    [fitted, not_fitted].map(|row| because(i18n, row, reason))
+    [
+        (ids::PROJECT_VARIANTS_FITTED, true, ""),
+        (ids::PROJECT_VARIANTS_NOT_FITTED, false, not_fitted_key),
+    ]
+    .map(|(label, fitted, key)| {
+        let label = text(i18n, label);
+        let action = ContextAction::SelectedPartFit { fitted };
+        let row = match reason {
+            None => dd_kb(None, &label, key, action),
+            Some(_) => dd_disabled(None, &label, (!key.is_empty()).then_some(key)),
+        };
+        because(i18n, row, reason)
+    })
 }
 
 /// `entry` with `reason` as its tooltip, when there is one.

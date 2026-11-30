@@ -198,6 +198,7 @@ fn command_reads_shown_sheet(message: &Message) -> bool {
                 | ContextAction::CreateChildSheet
                 | ContextAction::SyncSheetPins
                 | ContextAction::SelectedPartFit { .. }
+                | ContextAction::ToggleSelectedPartsFit
         ),
         Message::Project(ProjectMsg::SheetNumbering(SheetNumberingMsg::Requested)) => true,
         Message::Edit(EditMsg::SheetSync(

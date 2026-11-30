@@ -517,7 +517,6 @@ set_object_visible	Pcb	119d310e454dd5e4
 set_pad_shape	Pcb	119d310e454dd5e4
 set_pad_teardrop	Pcb	119d310e454dd5e4
 set_pad_thermal_relief	Pcb	119d310e454dd5e4
-set_part_not_fitted	-	f2929686b07ef725
 set_pour_corners	Pcb	119d310e454dd5e4
 set_pour_fill	Pcb	119d310e454dd5e4
 set_pour_properties	Pcb	119d310e454dd5e4
@@ -576,6 +575,7 @@ toggle_layers_panel	-	f2929686b07ef725
 toggle_live_erc	-	f2929686b07ef725
 toggle_notebook_badges	Schematic	f8bd7a5cb84e915b
 toggle_origin_marker	Pcb	119d310e454dd5e4
+toggle_part_fit	-	f2929686b07ef725
 toggle_properties_panel	-	f2929686b07ef725
 toggle_ratsnest	Pcb	119d310e454dd5e4
 toggle_schematic_filter_panel	-	f2929686b07ef725

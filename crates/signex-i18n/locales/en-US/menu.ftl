@@ -396,11 +396,13 @@ ctx-in-variant-in-base = Base fits every part as the sheets say. Switch to a var
 ctx-in-variant-edit-in-base = Base keeps each part as placed. Switch to a variant first.
 ctx-in-variant-one-part = Select one part to change it in this variant.
 ctx-in-variant-edit-compile-first = Compile the project to change this part per channel. The Variant Manager changes it today.
-# Messages line when Fitted or Not fitted (or its key, #3137) changes
-# nothing; $why is the reason.
+# Messages line when Fitted, Not fitted or the fit toggle key (#3137)
+# changes nothing; $why is the reason.
 ctx-in-variant-fit-refused = Fit not changed: { $why }
 # The reason when the sheet in view belongs to no project.
 ctx-in-variant-no-project = Open the sheet in a project to set its parts' fit in a variant.
+# The reason when the fit toggle key finds no part selected.
+ctx-in-variant-no-part = Select a part to change its fit in this variant.
 # project-tree-history-rows
 # A document leaf's row that opens the History panel filtered to the file.
 ctx-tree-show-history = Show History
