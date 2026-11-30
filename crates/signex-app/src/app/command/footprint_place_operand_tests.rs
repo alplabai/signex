@@ -223,7 +223,7 @@ fn a_rotation_by_id_is_the_rotation_row_of_the_component_view() {
     let answer = answered(headless(
         &mut app,
         "set_footprint_rotation",
-        &[&document, "designator=R1", "rotation=90"],
+        &[&document, "designator=R1", "degrees=90"],
     ));
     assert_eq!(answer["rotation"], 90.0);
     assert_eq!(footprint(&board(&app, &path), R1), footprint(&by_row, R1));
@@ -231,9 +231,21 @@ fn a_rotation_by_id_is_the_rotation_row_of_the_component_view() {
     let again = answered(headless(
         &mut app,
         "set_footprint_rotation",
-        &[&document, "designator=R1", "rotation=90"],
+        &[&document, "designator=R1", "degrees=90"],
     ));
     assert_eq!(again["changed"], false);
+}
+
+/// #3027: the free angle is `degrees`; a script still passing the old
+/// `rotation` operand is refused by name.
+#[test]
+fn the_old_rotation_operand_is_refused() {
+    let command = AppCommandId::new("set_footprint_rotation").unwrap();
+    let err = CommandArgs::parse_operands(&command, &["designator=R1", "rotation=90"]).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "`set_footprint_rotation` takes no operand `rotation`"
+    );
 }
 
 #[test]
@@ -274,7 +286,7 @@ fn a_locked_footprint_is_refused_with_the_reason_and_nothing_changes() {
     let id = format!("id={U2}");
     for (command, value) in [
         ("set_footprint_position", "at=0,0"),
-        ("set_footprint_rotation", "rotation=90"),
+        ("set_footprint_rotation", "degrees=90"),
         ("set_footprint_side", "side=bottom"),
     ] {
         let why = refusal(headless(&mut app, command, &[&document, &id, value]));
@@ -314,4 +326,68 @@ fn a_footprint_named_twice_or_not_at_all_is_refused() {
         &[&document, &id, "side=left"],
     ));
     assert!(side.contains("`top` or `bottom`"), "{side}");
+}
+
+/// R1 moved to (12, 15) by `set_footprint_position` with `extra` operands,
+/// on a fresh board whose window corner rule is `window`; the board after.
+fn moved_with(window: signex_types::corner::CornerMode, extra: &[&str]) -> PcbBoard {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    app.interaction_state.corner_rule = signex_types::corner::CornerRule {
+        mode: window,
+        is_flipped: false,
+    };
+    let origin = board(&app, &path).options.origin;
+    let to = origin.to_user(Point::new(12.0, 15.0));
+    let document = format!("document={}", path.display());
+    let at = format!("at={},{}", to.x, to.y);
+    let id = format!("id={R1}");
+    let mut operands = vec![document.as_str(), id.as_str(), at.as_str()];
+    operands.extend_from_slice(extra);
+    answered(headless(&mut app, "set_footprint_position", &operands));
+    board(&app, &path)
+}
+
+/// #2987: `corner` bends the stretched track as the route commands' rule
+/// does; left out it is 90, never the window's corner rule, and a value it
+/// does not know is refused with nothing moved.
+#[test]
+fn the_corner_operand_bends_the_track_and_its_default_is_not_the_windows_rule() {
+    use signex_types::corner::CornerMode;
+    let default = moved_with(CornerMode::Ortho90, &[]);
+    for named in ["corner=90", "corner=45_end", "corner=free"] {
+        let bent = moved_with(CornerMode::Ortho90, &[named]);
+        assert!(
+            same_tracks(&bent, &default),
+            "{named}: {:?} vs {:?}",
+            tracks(&bent),
+            tracks(&default)
+        );
+    }
+    let start = moved_with(CornerMode::Ortho90, &["corner=45_start"]);
+    assert!(
+        !same_tracks(&start, &default),
+        "45_start bends the other way: {:?}",
+        tracks(&start)
+    );
+    let window_45 = moved_with(CornerMode::Angle45Start, &[]);
+    assert!(
+        same_tracks(&window_45, &default),
+        "the window's 45 rule is not read: {:?} vs {:?}",
+        tracks(&window_45),
+        tracks(&default)
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let before = board(&app, &path);
+    let document = format!("document={}", path.display());
+    let id = format!("id={R1}");
+    let why = refusal(headless(
+        &mut app,
+        "set_footprint_position",
+        &[&document, &id, "at=0,0", "corner=60"],
+    ));
+    assert!(why.contains("`corner` is one of"), "{why}");
+    assert_eq!(board(&app, &path).footprints, before.footprints);
 }

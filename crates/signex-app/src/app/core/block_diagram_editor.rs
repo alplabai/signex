@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use signex_types::block_diagram::{BlockDiagram, ReadBlockDiagram, SNXBLK_VERSION};
+use signex_types::document_id::DocumentId;
 use uuid::Uuid;
 
 /// Every open block diagram, and the paths being read or written.
@@ -84,6 +85,20 @@ impl BlockDiagramEditor {
     /// Holds edits the file does not.
     pub fn is_dirty(&self) -> bool {
         self.saved.as_ref() != Some(&self.diagram)
+    }
+
+    /// Give the diagram the document id `id` (a copied file's repair,
+    /// #3053). Not an edit: the saved copy and every undo and redo state
+    /// take it too, so the diagram stays clean and no step brings the old
+    /// id back. The next save writes it.
+    pub fn reassign_id(&mut self, id: DocumentId) {
+        let states = std::iter::once(&mut self.diagram)
+            .chain(self.saved.as_mut())
+            .chain(self.undo.iter_mut())
+            .chain(self.redo.iter_mut());
+        for state in states {
+            state.id = id;
+        }
     }
 
     /// Keep `before` as an undo step, at most `depth` of them, and drop the

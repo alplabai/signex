@@ -84,6 +84,9 @@ pub struct ProjectFacts {
     pub requirement_check: Fact<CheckReport>,
     pub erc: Fact<CheckReport>,
     pub drc: Fact<CheckReport>,
+    /// Whether the project has a board. Without one DRC does not apply, so
+    /// `--fail-on checks` leaves it out (#3082).
+    pub has_board: bool,
     pub bom: Fact<BomFacts>,
     pub simulation: Fact<Vec<SimulationRun>>,
     pub outputs: Fact<Vec<OutputFile>>,

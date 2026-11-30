@@ -301,13 +301,20 @@ impl Signex {
         }
         let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
         let engine = self.document_state.new_board_engine(&path, board);
+        // A board already open at `path` is kept and no second tab aliases
+        // it; the copy just read is dropped (no path reaches it, #2971).
+        if self
+            .document_state
+            .push_pcb_tab(title, path.clone(), project_id, engine)
+            .is_err()
+        {
+            return;
+        }
         // An earlier run's recovery copy of this board (#1185): hold
         // autosave back and let `update` start the check, as for a sheet.
         self.document_state.autosave.begin_check(&path);
         self.document_state.recovery_check_due.push(path.clone());
-        let dirty_path = path.clone();
-        self.document_state
-            .push_pcb_tab(title, path, project_id, engine);
+        let dirty_path = path;
         if front {
             self.document_state.active_tab = self.document_state.tabs.len() - 1;
             self.apply_loaded_pcb_document(true, true);

@@ -26,6 +26,11 @@
 # for scripts/test_check_engine_ids.sh)
 set -euo pipefail
 
+# A run that stops before its verdict (an awk that rejects the program, a
+# failed pipe) is a failure, never a silent pass (#3209).
+verdict=""
+trap 'rc=$?; if [[ -z "$verdict" ]]; then echo "Engine id gate: FAIL — the gate stopped before its verdict (exit $rc)."; exit $(( rc == 0 ? 2 : rc )); fi' EXIT
+
 ROOT="${ENGINE_IDS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 SRC="crates/signex-engine/src"
 ALLOWLIST="scripts/engine-ids-allowlist.txt"
@@ -33,6 +38,7 @@ ALLOWLIST="scripts/engine-ids-allowlist.txt"
 cd "$ROOT"
 if [[ ! -d "$SRC" ]]; then
   echo "Engine id gate: FAIL — no $SRC under $ROOT."
+  verdict=fail
   exit 2
 fi
 
@@ -79,8 +85,13 @@ name_uses() {
   files="$(mktemp)"
   list_files > "$files"
   # The file list is read inside awk, so no command line grows with the tree.
-  awk -v names="$names" -v list="$files" '
+  # Values reach awk through ENVIRON, not `-v`: BSD awk rejects a newline in a
+  # `-v` string (#3209).
+  local status=0
+  ENGINE_IDS_NAMES="$names" ENGINE_IDS_LIST="$files" awk '
     BEGIN {
+      names = ENVIRON["ENGINE_IDS_NAMES"]
+      list = ENVIRON["ENGINE_IDS_LIST"]
       count = split(names, ns, " ")
       for (i = 1; i <= count; i++) n[ns[i]] = 0
       while ((getline f < list) > 0) ARGV[ARGC++] = f
@@ -104,8 +115,9 @@ name_uses() {
       }
     }
     END { for (i = 1; i <= count; i++) print ns[i], n[ns[i]] }
-  '
+  ' || status=$?
   rm -f "$files"
+  return "$status"
 }
 
 # Prints `<entry> <listed uses> <found uses>` for every listed helper whose
@@ -115,10 +127,10 @@ use_drift() {
   names="$(allowed | awk '{ sub(/^.*:/, "", $1); print $1 }' | sort -u | tr '\n' ' ')"
   [[ -z "${names// /}" ]] && return 0
   local uses
-  uses="$(name_uses "$names")"
-  allowed | awk -v uses="$uses" '
+  uses="$(name_uses "$names")" || return $?
+  allowed | ENGINE_IDS_USES="$uses" awk '
     BEGIN {
-      lines = split(uses, rows, "\n")
+      lines = split(ENVIRON["ENGINE_IDS_USES"], rows, "\n")
       for (i = 1; i <= lines; i++) { split(rows[i], kv, " "); found[kv[1]] = kv[2] }
     }
     NF >= 1 {
@@ -168,4 +180,5 @@ fi
 if [[ $status -eq 0 ]]; then
   echo "Engine id gate: OK — engine minting only at the $(printf '%s\n' "$listed" | grep -vc '^$' || true) allowlisted sites."
 fi
+verdict=done
 exit $status

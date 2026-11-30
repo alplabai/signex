@@ -108,7 +108,11 @@ slots taken waits for one while a holder is still within its limit, and is
 refused as busy at once when both holders are past it. So a looping note
 holds at most two cores, however often the editor's typing pauses, and
 Export PDF, Print Preview and a headless run still finish (#3248, the note
-side of #3020). The app and the exports share the two slots.
+side of #3020). The app and the exports share the two slots. A source whose
+stopped compile still runs is answered as stopped at once, with no thread,
+until that thread ends, so one looping note holds one slot and the notes of
+other sheets still compile (#3275). A compile that panics is an error at
+once, not a stopped compile (#3080).
 
 A stopped compile is cached like an error until the text changes. A busy
 refusal says nothing about the note, so it is not cached and the note is not

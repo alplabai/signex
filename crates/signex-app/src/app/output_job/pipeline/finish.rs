@@ -100,6 +100,17 @@ impl Signex {
         // The reason is kept in the run's history as text, in the language
         // of the run.
         let result = result.map_err(|why| why.render(&self.ui_state.i18n));
+        let warnings: Vec<String> = result.as_ref().map_or_else(
+            |_| Vec::new(),
+            |packaged| {
+                let i18n = &self.ui_state.i18n;
+                packaged
+                    .warnings
+                    .iter()
+                    .map(|why| why.render(i18n))
+                    .collect()
+            },
+        );
         let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
             return Task::none();
         };
@@ -114,6 +125,7 @@ impl Signex {
                 job.report.zip = packaged.zip;
                 job.report.removed = packaged.removed;
                 job.viewable = packaged.viewable;
+                job.report.warnings.extend(warnings);
             }
             Err(reason) => {
                 job.package = NodeState::Failed;

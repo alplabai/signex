@@ -117,12 +117,26 @@ impl Signex {
     /// Every sheet a draft is pending on: a title-block field, a sheet
     /// variable, typed note text or a drawing value still being typed.
     pub(crate) fn sheets_with_pending_drafts(&self) -> Vec<std::path::PathBuf> {
+        (self.sheets_with_typed_drafts().into_iter())
+            .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
+            .collect()
+    }
+
+    /// Every sheet a typed draft waits on: a title-block field, a sheet
+    /// variable or note text typed without Enter.
+    fn sheets_with_typed_drafts(&self) -> Vec<std::path::PathBuf> {
         let drafts = &self.document_view.drafts;
         (drafts.title_block_sheets().into_iter())
             .chain(drafts.sheet_variable_sheets())
             .chain(self.typed_note_sheets())
-            .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
             .collect()
+    }
+
+    /// Whether a typed draft waits on an open sheet: unsaved work that
+    /// File ▸ Save All commits and writes (#3222).
+    pub(crate) fn has_typed_sheet_draft(&self) -> bool {
+        (self.sheets_with_typed_drafts().iter())
+            .any(|sheet| self.document_state.engines.contains_key(sheet))
     }
 
     /// Commit the pending drafts (title-block fields, sheet variables, typed

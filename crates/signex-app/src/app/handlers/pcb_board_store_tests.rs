@@ -144,8 +144,8 @@ fn a_rename_moves_an_open_board_to_its_new_path() {
 }
 
 /// The store never overwrites a board stored at a path: a second push keeps
-/// the stored board, and a rekey onto a stored board leaves both keys as they
-/// were. This pins the store only; the callers' pre-check is #2971.
+/// the stored board, pushes no tab and hands the engine back (#2971), and a
+/// rekey onto a stored board leaves both keys as they were.
 #[test]
 fn an_open_board_is_never_replaced_at_its_path() {
     let dir = tempfile::tempdir().unwrap();
@@ -154,13 +154,18 @@ fn an_open_board_is_never_replaced_at_its_path() {
     let first = uuid_at(&app, &path);
 
     let other = empty_board();
-    assert_ne!(other.uuid, first);
-    app.document_state.push_pcb_tab(
+    let other_uuid = other.uuid;
+    assert_ne!(other_uuid, first);
+    let tabs = app.document_state.tabs.len();
+    let pushed = app.document_state.push_pcb_tab(
         "again".into(),
         path.clone(),
         None,
         signex_engine::pcb::BoardEngine::new(other, 1),
     );
+    let back = pushed.expect_err("a board is already open there");
+    assert_eq!(back.board().uuid, other_uuid, "the engine comes back");
+    assert_eq!(app.document_state.tabs.len(), tabs, "no second tab");
     assert_eq!(uuid_at(&app, &path), first, "the open board was kept");
 
     let second = dir.path().join("second.snxpcb");
@@ -191,4 +196,86 @@ fn a_rename_moves_a_parked_board_to_its_new_path() {
         "nothing is left at the old path"
     );
     assert!(!docs.holds_pcb(&path));
+}
+
+/// #2971: a rename onto a path another open board holds moves nothing: each
+/// board keeps its path and its tab.
+#[test]
+fn a_rename_onto_an_open_board_moves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let second = dir.path().join("second.snxpcb");
+    app.open_pcb_tab(second.clone(), "second".into(), empty_board());
+    let uuid_at = |app: &Signex, path: &Path| app.document_state.boards[path].board().uuid;
+    let (first_uuid, second_uuid) = (uuid_at(&app, &path), uuid_at(&app, &second));
+    app.document_state.mark_document_dirty(&second);
+    let tab_paths = |app: &Signex| -> Vec<PathBuf> {
+        app.document_state
+            .tabs
+            .iter()
+            .map(|tab| tab.path.clone())
+            .collect()
+    };
+    let before = tab_paths(&app);
+
+    assert!(app.document_state.pcb_path_clash(&second, &path));
+    app.rekey_document(&second, &path);
+
+    assert_eq!(tab_paths(&app), before, "no tab moved");
+    assert_eq!(uuid_at(&app, &path), first_uuid);
+    assert_eq!(uuid_at(&app, &second), second_uuid);
+    assert!(
+        app.document_state.is_document_dirty(&second),
+        "the dirty mark stays with its board"
+    );
+}
+
+/// #2971: a parked board is never moved onto a path another board holds,
+/// and a rename of it there is refused whole.
+#[test]
+fn a_parked_board_is_never_moved_onto_a_held_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    park(&mut app, &path);
+    let second = dir.path().join("second.snxpcb");
+    app.open_pcb_tab(second.clone(), "second".into(), empty_board());
+
+    app.document_state.rekey_parked_pcb_board(&path, &second);
+    assert!(app.document_state.parked_pcb_boards.contains_key(&path));
+    assert!(app.document_state.boards.contains_key(&second));
+
+    assert!(app.document_state.pcb_path_clash(&path, &second));
+    app.rekey_document(&path, &second);
+    assert!(
+        app.document_state.parked_pcb_boards.contains_key(&path),
+        "the parked board stays at its path"
+    );
+    assert!(app.document_state.is_document_dirty(&path));
+}
+
+/// #2971: reattaching a parked board at a path whose board is open keeps the
+/// parked engine (it may hold unsaved edits) and opens no second tab.
+#[test]
+fn a_parked_board_meeting_an_open_one_stays_parked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let open_uuid = app.document_state.boards[&path].board().uuid;
+    let parked = empty_board();
+    let parked_uuid = parked.uuid;
+    app.document_state.park_pcb_board(
+        path.clone(),
+        signex_engine::pcb::BoardEngine::new(parked, 1),
+    );
+    let tabs = app.document_state.tabs.len();
+
+    assert!(app.attach_parked_pcb_tab(path.clone(), "again".into()));
+
+    assert_eq!(app.document_state.tabs.len(), tabs, "no second tab");
+    assert_eq!(app.document_state.boards[&path].board().uuid, open_uuid);
+    let kept = app
+        .document_state
+        .parked_pcb_boards
+        .get(&path)
+        .expect("the parked board is kept");
+    assert_eq!(kept.board().uuid, parked_uuid);
 }

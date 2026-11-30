@@ -331,6 +331,11 @@ jobs:
           tar tzf "signex-linux-${{ matrix.arch_suffix }}-${V}.tar.gz" > tar-contents.txt
           grep -q 'licenses/fonts/OFL-Roboto.md' tar-contents.txt \
             || { echo "::error::the tarball carries no font licenses"; exit 1; }
+          # The Design Notebook's font licences ship too (#3081).
+          grep -q 'usr/share/doc/signex/fonts/OFL-LibertinusSerif.md' deb-contents.txt \
+            || { echo "::error::the .deb carries no notebook font licenses"; exit 1; }
+          grep -q 'licenses/fonts/OFL-LibertinusSerif.md' tar-contents.txt \
+            || { echo "::error::the tarball carries no notebook font licenses"; exit 1; }
           # The NOTICE and third-party notices ship too (Apache-2.0 §4(d), #2487).
           grep -q 'usr/share/doc/signex/THIRD_PARTY_NOTICES.md' deb-contents.txt \
             || { echo "::error::the .deb carries no third-party notices"; exit 1; }
@@ -460,6 +465,11 @@ jobs:
           Copy-Item bin/signex.exe staging/
           New-Item -ItemType Directory -Force staging/licenses/fonts | Out-Null
           Copy-Item crates/signex-app/assets/fonts/OFL-*.md staging/licenses/fonts/
+          # The typst-assets fonts the Design Notebook embeds (#3023, #3081).
+          Copy-Item crates/signex-notebook/fonts/*.md staging/licenses/fonts/
+          if (-not (Test-Path staging/licenses/fonts/OFL-LibertinusSerif.md)) {
+            throw 'the ZIP carries no notebook font licences'
+          }
           # Licence, NOTICE and third-party notices (Apache-2.0 §4(d), #2487).
           Copy-Item LICENSE, LICENSES/Apache-2.0.txt, NOTICE, THIRD_PARTY_NOTICES.md staging/licenses/
           Compress-Archive -Path staging/* -DestinationPath "signex-windows-${{ matrix.arch_suffix }}-$env:VERSION.zip"
@@ -478,6 +488,10 @@ jobs:
             -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$dir`"" `
             -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
+          # The app's and the Design Notebook's font licences install too (#3081).
+          foreach ($f in 'OFL-Roboto.md', 'OFL-LibertinusSerif.md') {
+            if (-not (Test-Path (Join-Path $dir "licenses/fonts/$f"))) { throw "the installer carries no $f" }
+          }
           # signex.exe is a console-subsystem binary, so stdout is capturable.
           $exe = ($dir -replace '\\', '/') + "/signex.exe"
           bash scripts/smoke_release_artifact.sh $v $exe
@@ -626,6 +640,7 @@ jobs:
           # The bundled fonts' licenses ship with every package (#1179).
           licenses=yes
           test -f "$MNT/Signex.app/Contents/Resources/licenses/fonts/OFL-Roboto.md" || licenses=no
+          test -f "$MNT/Signex.app/Contents/Resources/licenses/fonts/OFL-LibertinusSerif.md" || licenses=no
           test -f "$MNT/Signex.app/Contents/Resources/licenses/THIRD_PARTY_NOTICES.md" || licenses=no
           hdiutil detach "$MNT"
           [[ "$licenses" == yes ]] || { echo "::error::$DMG carries no font licenses or third-party notices"; exit 1; }
