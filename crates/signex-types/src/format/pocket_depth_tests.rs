@@ -173,17 +173,20 @@ fn a_depth_on_the_sketch_attribute_alone_writes_1_14() {
 #[test]
 fn a_through_cutout_with_a_stale_side_keeps_the_older_token_and_loses_the_side() {
     let (attr, cutout) = through();
-    let plain = save(&board_with(attr.clone(), cutout.clone()));
-    let stale = board_with(
-        BoardCutoutAttr {
-            side: PocketSide::Bottom,
-            ..attr
-        },
-        PcbCutout {
-            side: PocketSide::Bottom,
-            ..cutout
-        },
-    );
+    let plain_board = board_with(attr, cutout);
+    let plain = save(&plain_board);
+    // The same board, ids and all, with only the two sides gone stale, so
+    // the bytes can be compared whole.
+    let mut stale = plain_board.clone();
+    let sketch = stale.sketch.as_mut().unwrap();
+    sketch.cutouts[0].side = PocketSide::Bottom;
+    let tagged = sketch
+        .sketch
+        .entities
+        .iter_mut()
+        .find_map(|entity| entity.board_cutout.as_mut())
+        .expect("the tagged cutout edge");
+    tagged.side = PocketSide::Bottom;
     assert!(!stale.sketch.as_ref().unwrap().cutouts[0].has_pocket_data());
     assert_ne!(snxpcb_token(&stale), SNXPCB_FORMAT_POCKETS);
     let text = save(&stale);
