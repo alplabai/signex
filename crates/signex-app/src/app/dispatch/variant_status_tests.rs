@@ -3,8 +3,12 @@
 //! switches the active variant as the Variant Manager's select does, and the
 //! canvas corner tag shows only while a variant other than Base is active.
 
+use std::sync::Arc;
+
+use signex_output::{VariantMatrix, VariantRow};
+
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
-use crate::app::{Message, Signex, StatusBarRequest};
+use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex, StatusBarRequest};
 use crate::status_bar::VariantEvent;
 
 /// A project with the open sheet `a.snxsch` in the main window and the
@@ -232,4 +236,85 @@ fn the_corner_tag_shows_only_while_a_variant_other_than_base_is_active() {
     assert_eq!(tag_texts(&app, window), ["Lite"]);
     app.document_state.projects[0].data.active_variant = None;
     assert!(tag_texts(&app, window).is_empty());
+}
+
+fn row(designator: &str, fitted: [bool; 3]) -> VariantRow {
+    VariantRow {
+        designator: designator.into(),
+        link: None,
+        value: "10k".into(),
+        source_value: "10k".into(),
+        footprint: "R_0603".into(),
+        fitted: fitted.to_vec(),
+        parameters: Vec::new(),
+        overridden: vec![false; 3],
+        channel: None,
+        library_row: None,
+    }
+}
+
+/// Land the parts read the open popover started: R1 fitted everywhere, R2
+/// left out of Lite.
+fn land_parts_read(app: &mut Signex) {
+    let project_id = app.document_state.projects[0].id;
+    let tab = &app.document_view.project_tabs[&project_id];
+    assert!(tab.variant_parts_reading, "opening the list starts a read");
+    let generation = tab.variant_parts_generation;
+    let matrix = VariantMatrix {
+        variants: vec!["Lite".into(), "Pro".into()],
+        rows: vec![
+            row("R1", [true, true, true]),
+            row("R2", [true, false, true]),
+        ],
+    };
+    let epoch = app.document_state.sheet_content_epoch;
+    let _ = app.update(Message::Project(ProjectMsg::Tab(
+        ProjectTabMsg::VariantPartsRead {
+            project_id,
+            generation,
+            epoch,
+            parts: Arc::new(Ok(matrix)),
+        },
+    )));
+}
+
+/// Caner (2026-11-30), mockup row 59 a: while the Variant Manager's parts
+/// read holds, each variant in the list says how many parts it fits.
+#[test]
+fn the_list_counts_each_variants_fitted_parts_while_the_read_holds() {
+    let (mut app, window, _dir) = app();
+    send(
+        &mut app,
+        window,
+        VariantEvent::SegmentClicked { window: None },
+    );
+    land_parts_read(&mut app);
+    let texts = popover_texts(&app, window);
+    let at = |wanted: &str| texts.iter().position(|t| t == wanted).expect("drawn");
+    assert_eq!(texts[at("Base") + 1], "2/2", "{texts:?}");
+    assert_eq!(texts[at("Lite") + 1], "1/2", "{texts:?}");
+    assert_eq!(texts[at("Pro") + 1], "2/2", "{texts:?}");
+}
+
+/// Caner (2026-11-30): a read that no longer holds shows no count, never a
+/// stale one; none shows before a read lands either.
+#[test]
+fn the_list_shows_no_count_without_a_current_read() {
+    let (mut app, window, _dir) = app();
+    send(
+        &mut app,
+        window,
+        VariantEvent::SegmentClicked { window: None },
+    );
+    let counted = |texts: &[String]| texts.iter().any(|t| t.contains('/'));
+    let texts = popover_texts(&app, window);
+    assert!(!counted(&texts), "no read has landed: {texts:?}");
+    land_parts_read(&mut app);
+    assert!(counted(&popover_texts(&app, window)));
+    app.document_state.note_sheet_edit();
+    let texts = popover_texts(&app, window);
+    assert!(!counted(&texts), "a sheet edit since the read: {texts:?}");
+    for name in ["Base", "Lite", "Pro"] {
+        assert!(texts.iter().any(|t| t == name), "{name}: {texts:?}");
+    }
 }

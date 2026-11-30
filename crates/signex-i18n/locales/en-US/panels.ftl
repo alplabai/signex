@@ -685,6 +685,9 @@ panels-status-bar-variant-heading = Active variant
 # The popover rows under the list: the comparison and the Variant Manager.
 panels-status-bar-variant-compare = Compare variants…
 panels-status-bar-variant-manage = Manage variants…
+# After a variant in the list: $fitted parts it fits out of $total parts
+# placed, as in mockup row 59 a ("42/48").
+panels-status-bar-variant-fitted = { $fitted }/{ $total }
 # The Grid & Snap popover a right-click on the Grid read-out opens.
 panels-grid-snap-title = Grid & Snap
 # The label of a grid's spacing field.

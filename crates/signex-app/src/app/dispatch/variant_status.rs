@@ -13,10 +13,10 @@ impl Signex {
     pub(super) fn variant_status_event(&mut self, event: VariantEvent) -> Task<Message> {
         match event {
             VariantEvent::SegmentClicked { window } => {
-                if let Some(window) = window.or(self.ui_state.main_window_id) {
-                    self.toggle_variant_popover(window);
+                match window.or(self.ui_state.main_window_id) {
+                    Some(window) => self.toggle_variant_popover(window),
+                    None => Task::none(),
                 }
-                Task::none()
             }
             VariantEvent::Picked(name) => {
                 let Some(project_id) = self.variant_popover_project() else {
@@ -52,17 +52,20 @@ impl Signex {
     }
 
     /// Open the Variant popover over `window`, under the pointer, or close
-    /// it when it is open there. One status-bar popup at a time.
-    fn toggle_variant_popover(&mut self, window: iced::window::Id) {
+    /// it when it is open there. One status-bar popup at a time. Opening it
+    /// starts the Variant Manager's parts read when none holds, for the
+    /// fitted counts its rows show once the read lands.
+    fn toggle_variant_popover(&mut self, window: iced::window::Id) -> Task<Message> {
         let open_here = self
             .ui_state
             .variant_popover
             .as_deref()
             .is_some_and(|popover| popover.window == window);
-        if open_here || self.window_variant_project(window).is_none() {
+        let project_id = self.window_variant_project(window).map(|project| project.id);
+        let Some(project_id) = project_id.filter(|_| !open_here) else {
             self.ui_state.variant_popover = None;
-            return;
-        }
+            return Task::none();
+        };
         let (width, _) = self.ui_state.size_of_window(window);
         let pointer_x = self.interaction_state.last_mouse_pos.0;
         self.ui_state.variant_popover =
@@ -70,6 +73,7 @@ impl Signex {
         self.ui_state.grid_snap_popover = None;
         self.ui_state.board_status.popover = None;
         self.ui_state.panel_list_open = false;
+        self.read_variant_parts_unless_current(project_id)
     }
 
     /// The project of the window the open popover belongs to.

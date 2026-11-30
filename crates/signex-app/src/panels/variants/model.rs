@@ -62,14 +62,19 @@ pub(crate) fn facts(source: &VariantsSource<'_>) -> VariantsFacts {
         .matrix
         .map(|matrix| matrix.with_settings(source.settings));
     let shown = shown.as_ref();
+    // The status bar's variant list counts with the same call.
+    let counts = shown.map(|matrix| matrix.fitted_counts(definitions));
     let variants = std::iter::once(None)
         .chain(definitions.iter().map(|name| Some(name.as_str())))
-        .map(|name| {
+        .enumerate()
+        .map(|(at, name)| {
             let column = shown.and_then(|matrix| matrix.column(name).map(|c| (matrix, c)));
             VariantEntry {
                 name: name.map(str::to_string),
                 is_default: is_default(name, source.default),
-                fitted: column.map(|(matrix, c)| matrix.fitted_count(c)),
+                fitted: counts
+                    .as_ref()
+                    .and_then(|counts| counts.fitted.get(at).copied().flatten()),
                 changes: column.map(|(matrix, c)| matrix.changes(c)),
             }
         })
@@ -85,7 +90,7 @@ pub(crate) fn facts(source: &VariantsSource<'_>) -> VariantsFacts {
         project_id: source.project_id,
         variants,
         active: active_index.map_or(0, |index| index + 1),
-        total: shown.map(|matrix| matrix.rows.len()),
+        total: counts.map(|counts| counts.placed),
         read_failed: source.read_failed,
         cost: source
             .matrix

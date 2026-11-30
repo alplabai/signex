@@ -76,7 +76,7 @@ impl Signex {
             *self.document_view.panel_ctx.variants = VariantsPanelView::default();
             return Task::none();
         };
-        let read = self.read_parts_for_variants_panel(project_id);
+        let read = self.read_variant_parts_unless_current(project_id);
         let Some(key) = self.variants_panel_key(project_id) else {
             return read;
         };
@@ -152,8 +152,12 @@ impl Signex {
     }
 
     /// Start the Variant Manager's parts read of `project_id` when it has
-    /// variants and the last read no longer holds; none while one runs.
-    fn read_parts_for_variants_panel(&mut self, project_id: ProjectId) -> Task<Message> {
+    /// variants and the last read no longer holds; none while one runs. The
+    /// open Variants panel and the status bar's variant list call it.
+    pub(crate) fn read_variant_parts_unless_current(
+        &mut self,
+        project_id: ProjectId,
+    ) -> Task<Message> {
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return Task::none();
         };

@@ -85,9 +85,12 @@ impl Signex {
         };
         let tokens = &self.document_view.panel_ctx.tokens;
         let active = self.window_named_variant(window_id);
+        // Counted only while the parts read holds: never a stale count.
+        let counts = self.current_fitted_counts(project.id);
         let card = crate::status_bar::variant_popover_view(
             &project.data.variant_definitions,
             active,
+            counts.as_ref(),
             tokens,
             &self.ui_state.i18n,
         )

@@ -48,7 +48,9 @@ pub(crate) use fields::{
     is_fit_state_field, merge_fit_states, resolve_active_variant_fitted,
     resolve_base_variant_fitted,
 };
-pub use matrix::{VariantMatrix, VariantRow, variant_matrix, variant_matrix_in_channels};
+pub use matrix::{
+    FittedCounts, VariantMatrix, VariantRow, variant_matrix, variant_matrix_in_channels,
+};
 pub(crate) use settings::apply_parameters;
 pub use settings::{part_link, placed_part_fitted, project_fit};
 

@@ -7,6 +7,7 @@
 use iced::widget::{Column, Widget, container, row, svg};
 use iced::{Background, Border, Element, Length, Theme};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
+use signex_output::FittedCounts;
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
 
@@ -145,27 +146,43 @@ fn segment_style(
 }
 
 /// The popover card: the "Active variant" caption, Base and each variant
-/// (the active one checked), a rule, then Compare variants… (only with a
-/// variant besides Base to compare) and Manage variants….
+/// (the active one checked, each with its fitted parts out of all when
+/// `counts` is given), a rule, then Compare variants… (only with a variant
+/// besides Base to compare) and Manage variants…. `counts` is given only
+/// while the Variant Manager's parts read holds (Caner, 2026-11-30).
 pub(crate) fn popover_view<'a>(
     definitions: &[String],
     active: Option<&str>,
+    counts: Option<&FittedCounts>,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, VariantEvent> {
+    // Row `at` (Base is 0) as "42/48"; none without a current parts read.
+    let count = |at: usize| {
+        let counts = counts?;
+        let fitted = counts.fitted.get(at).copied().flatten()?;
+        Some(t!(
+            i18n,
+            ids::PANELS_STATUS_BAR_VARIANT_FITTED,
+            "fitted" => fitted,
+            "total" => counts.placed,
+        ))
+    };
     let mut list: Column<Element<'a, VariantEvent>> = Column::new().spacing(0);
     list = list.push(caption(i18n, tokens));
     list = list.push(variant_row(
         shown_name(i18n, None),
         None,
+        count(0),
         active.is_none(),
         tokens,
     ));
-    for name in definitions {
+    for (at, name) in definitions.iter().enumerate() {
         let is_active = active.is_some_and(|active| active.eq_ignore_ascii_case(name));
         list = list.push(variant_row(
             shown_name(i18n, Some(name)),
             Some(name.clone()),
+            count(at + 1),
             is_active,
             tokens,
         ));
@@ -202,11 +219,12 @@ fn caption<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, VariantEvent> {
     .boxed()
 }
 
-/// One variant: the check when it is the active one, then its name. A press
-/// picks it.
+/// One variant: the check when it is the active one, its name, then how
+/// many parts it fits when that is known. A press picks it.
 fn variant_row<'a>(
     name: String,
     variant: Option<String>,
+    count: Option<Localized>,
     is_active: bool,
     tokens: &ThemeTokens,
 ) -> Element<'a, VariantEvent> {
@@ -223,7 +241,7 @@ fn variant_row<'a>(
     } else {
         iced::widget::Space::new().boxed()
     };
-    let line = row![
+    let mut line = row![
         container(check).width(CHECK_COLUMN),
         text(UserText::new(name))
             .size(TS.body)
@@ -233,6 +251,16 @@ fn variant_row<'a>(
     ]
     .spacing(SP.m)
     .align_y(iced::Alignment::Center);
+    if let Some(count) = count {
+        let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+        line = line.push(
+            text(count)
+                .size(TS.caption)
+                .font(mono)
+                .color(resolve(tokens).ink4)
+                .wrapping(iced::widget::text::Wrapping::None),
+        );
+    }
     let row_button = button(line)
         .width(Length::Fill)
         .padding([0.0, SP.m])
@@ -329,7 +357,8 @@ mod tests {
         let i18n = I18n::en_us();
         let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
         let definitions = ["Lite".to_string(), "Pro".to_string()];
-        let texts = drawn(popover_view(&definitions, Some("Lite"), &tokens, &i18n));
+        let card = popover_view(&definitions, Some("Lite"), None, &tokens, &i18n);
+        let texts = drawn(card);
         for wanted in [
             "ACTIVE VARIANT",
             "Base",
@@ -343,6 +372,25 @@ mod tests {
         let at = |wanted: &str| texts.iter().position(|t| t == wanted).expect("drawn");
         assert!(at("Base") < at("Lite") && at("Lite") < at("Pro"));
         assert!(at("Pro") < at("Compare variants…"));
+    }
+
+    /// Mockup row 59 a: with counts each row says how many parts its
+    /// variant fits, "42/48"; a variant with no count shows none.
+    #[test]
+    fn a_row_shows_its_variants_fitted_parts_out_of_all() {
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let definitions = ["Lite".to_string(), "Pro".to_string()];
+        let counts = FittedCounts {
+            placed: 48,
+            fitted: vec![Some(48), Some(42), None],
+        };
+        let card = popover_view(&definitions, Some("Lite"), Some(&counts), &tokens, &i18n);
+        let texts = drawn(card);
+        let at = |wanted: &str| texts.iter().position(|t| t == wanted).expect("drawn");
+        assert_eq!(texts[at("Base") + 1], "48/48", "{texts:?}");
+        assert_eq!(texts[at("Lite") + 1], "42/48", "{texts:?}");
+        assert_eq!(texts[at("Pro") + 1], "Compare variants…", "{texts:?}");
     }
 
     /// A popover opened by a click near the right edge stays in the window.

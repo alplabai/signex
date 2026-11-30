@@ -51,6 +51,16 @@ pub struct VariantRow {
     pub library_row: Option<String>,
 }
 
+/// How many parts Base and each variant fit ([`VariantMatrix::fitted_counts`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FittedCounts {
+    /// The parts read.
+    pub placed: usize,
+    /// Base's count first, then one per variant asked for; `None` for a
+    /// variant the matrix was not read for.
+    pub fitted: Vec<Option<usize>>,
+}
+
 impl VariantRow {
     /// Whether Base fits the part.
     pub fn base_fitted(&self) -> bool {
@@ -121,6 +131,21 @@ impl VariantMatrix {
             .iter()
             .filter(|row| row.fitted.get(column).copied().unwrap_or(false))
             .count()
+    }
+
+    /// How many parts Base and each of `variants` fit, out of the parts
+    /// read: the counts the Variants panel and the status bar's variant list
+    /// show (mockup row 59). Ask it of the matrix with the variant settings
+    /// laid over it ([`Self::with_settings`]), as the Variant Manager shows it.
+    pub fn fitted_counts(&self, variants: &[String]) -> FittedCounts {
+        let fitted = std::iter::once(None)
+            .chain(variants.iter().map(|name| Some(name.as_str())))
+            .map(|name| self.column(name).map(|column| self.fitted_count(column)))
+            .collect();
+        FittedCounts {
+            placed: self.rows.len(),
+            fitted,
+        }
     }
 
     /// How many parts the variant in `column` fits differently from Base.

@@ -35,6 +35,7 @@ mod compare_tests;
 mod detail;
 mod edits;
 mod empty;
+mod fitted_counts;
 #[cfg(test)]
 mod layout_tests;
 mod list;
