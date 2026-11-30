@@ -3,8 +3,8 @@
 //! the kept instances one after another. This is the one place that decides
 //! it; the Properties previews and the Renumber Pads tool (#3256) read it.
 
-use signex_sketch::array::{Array, ArrayId, GridSweep};
 pub use signex_sketch::array::SuppressedPads;
+use signex_sketch::array::{Array, ArrayId, GridSweep};
 use signex_sketch::sketch::SketchData;
 
 use super::preview::ArrayPreview;

@@ -138,7 +138,9 @@ fn library_entry<'a>(
         UserText::new(open.display_name.clone()).into()
     };
     let menu_toggle = import_dialog::msg(ImportDialogMsg::LibraryMenuToggled(open.root.clone()));
-    let icon = mouse_area(grid::with_tooltip(icon, tip, tokens)).on_right_press(menu_toggle);
+    let icon: Element<'a, LibraryMessage> = mouse_area(grid::with_tooltip(icon, tip, tokens))
+        .on_right_press(menu_toggle)
+        .boxed();
     let menu_open = library_state.import_menu.as_deref() == Some(open.root.as_path());
     DropDown::new(
         icon,

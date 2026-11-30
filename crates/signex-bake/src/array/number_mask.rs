@@ -266,10 +266,7 @@ fn parse_place(entry: &str, places: MaskPlaces) -> Option<(u64, u64)> {
 
 /// Whether `entry` is a column alone, `c8` in either case.
 fn is_column_place(entry: &str) -> bool {
-    entry
-        .strip_prefix(['c', 'C'])
-        .and_then(digits)
-        .is_some()
+    entry.strip_prefix(['c', 'C']).and_then(digits).is_some()
 }
 
 fn digits(text: &str) -> Option<u64> {

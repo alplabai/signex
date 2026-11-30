@@ -427,7 +427,9 @@ mod tests {
             };
             let inner_id = inner.id;
             sketch.arrays.push(inner);
-            sketch.set_pattern_source(array_id, inner_id).expect("no loop");
+            sketch
+                .set_pattern_source(array_id, inner_id)
+                .expect("no loop");
         }
         app.fp_editor_set_array_number_mask(array_id, "6, 7, 8".into());
         assert_eq!(

@@ -34,10 +34,15 @@ pub fn instance_at(
     solve: &FullSolveOutput,
     position: (f64, f64),
 ) -> Option<InstanceKey> {
-    find_instance(sketch, solve, |_| true, |key, (x, y)| {
-        ((x - position.0).abs() < SAME_PLACE_MM && (y - position.1).abs() < SAME_PLACE_MM)
-            .then_some(key)
-    })
+    find_instance(
+        sketch,
+        solve,
+        |_| true,
+        |key, (x, y)| {
+            ((x - position.0).abs() < SAME_PLACE_MM && (y - position.1).abs() < SAME_PLACE_MM)
+                .then_some(key)
+        },
+    )
 }
 
 /// Where the pad of instance `key` bakes, mm: the inverse of

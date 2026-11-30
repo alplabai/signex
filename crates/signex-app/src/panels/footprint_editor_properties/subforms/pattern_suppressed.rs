@@ -193,7 +193,10 @@ pub(super) fn suppressed_pads_rows<'a>(
     )];
     if !can_close_up {
         rows.push(note(
-            t!(i18n, ids::EDITORS_ROLE_PATTERN_SUPPRESSED_CLOSE_NOT_APPLICABLE),
+            t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_SUPPRESSED_CLOSE_NOT_APPLICABLE
+            ),
             tokens,
         ));
         return rows;

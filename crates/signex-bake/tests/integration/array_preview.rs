@@ -204,7 +204,10 @@ fn a_listed_instance_the_mask_drops_too_is_previewed_as_masked() {
     let ArrayPreview::Instances(all) = &preview else {
         panic!("the array resolves");
     };
-    let third = all.iter().find(|c| (c.i, c.j) == (2, 0)).expect("previewed");
+    let third = all
+        .iter()
+        .find(|c| (c.i, c.j) == (2, 0))
+        .expect("previewed");
     assert!(third.is_skipped && third.is_masked);
     assert!(all.iter().filter(|c| c.i != 2).all(|c| !c.is_masked));
     let listed = [(2, 0)];
@@ -224,5 +227,9 @@ fn a_listed_instance_the_mask_drops_too_is_previewed_as_masked() {
     let mut warnings = Vec::new();
     bake_arrays(&data, &solve, &HashMap::new(), &mut baked, &mut warnings).expect("bake ok");
     let eight = baked.iter().find(|p| p.number == "8").expect("a pad 8");
-    assert!((eight.position[0] - 8.0).abs() < 1e-9, "{:?}", eight.position);
+    assert!(
+        (eight.position[0] - 8.0).abs() < 1e-9,
+        "{:?}",
+        eight.position
+    );
 }
