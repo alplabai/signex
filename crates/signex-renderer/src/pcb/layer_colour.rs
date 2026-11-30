@@ -47,33 +47,51 @@ impl ResolvedTheme {
 
 #[cfg(test)]
 mod tests {
+    use signex_types::pcb_layer::{BOARD_OUTLINE, CopperLayer, TechnicalLayer};
     use signex_types::theme::{ThemeId, canvas_colors};
 
     use super::*;
 
-    /// The renderer draws every layer in the colour the signex-types lookup
-    /// gives for the same canvas colours (#2562).
+    const EDGE: [f32; 4] = [0.1, 0.2, 0.3, 1.0];
+    const KEEPOUT: [f32; 4] = [0.4, 0.5, 0.6, 1.0];
+
+    /// The Board Outline and keep-out layers take the theme's BoardEdge and
+    /// Keepout slots, not the canvas colours, as the built-in theme's do;
+    /// copper takes the layer table, whatever its slot holds (#2562).
     #[test]
-    fn every_layer_is_drawn_in_the_shared_lookup_colour() {
-        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-            let canvas = canvas_colors(id);
-            let theme = ResolvedTheme::from_canvas_colors(canvas);
-            let shared = BoardLayerPalette::from_canvas(&canvas);
-            for layer in PcbLayer::all() {
-                assert_eq!(
-                    theme.board_layer_color(layer),
-                    shared.layer_rgba(layer),
-                    "{id:?} {layer:?}"
-                );
-            }
-        }
+    fn edge_and_keepout_come_from_the_slots_and_copper_from_the_table() {
+        let canvas = canvas_colors(ThemeId::GraphiteDark);
+        let theme = ResolvedTheme::from_canvas_colors(canvas)
+            .with_slot(ColorSlot::BoardEdge, EDGE)
+            .with_slot(ColorSlot::Keepout, KEEPOUT)
+            .with_slot(ColorSlot::TopCopper, [0.0, 0.0, 0.0, 1.0]);
+        assert_ne!(EDGE, canvas.board_edge_color().to_rgba_f32());
+        assert_ne!(KEEPOUT, canvas.keepout_color().to_rgba_f32());
+        assert_eq!(theme.board_layer_color(BOARD_OUTLINE), EDGE);
+        let keepout = |t| theme.board_layer_color(PcbLayer::Technical(t));
+        assert_eq!(keepout(TechnicalLayer::KeepoutTop), KEEPOUT);
+        let [r, g, b, a] = KEEPOUT;
+        assert_eq!(
+            keepout(TechnicalLayer::KeepoutBottom),
+            [r * 0.8, g * 0.8, b * 0.8, a]
+        );
+        let top = theme.board_layer_color(PcbLayer::Copper(CopperLayer::Top));
+        assert_eq!(top, canvas.board_layer_colors().top_copper.to_rgba_f32());
+    }
+
+    /// The built-in theme draws the Board Outline in its own edge slot.
+    #[test]
+    fn the_builtin_theme_keeps_its_own_edge_ink() {
+        let theme = ResolvedTheme::builtin_default();
+        let edge = theme.color(ColorSlot::BoardEdge);
+        assert_eq!(theme.board_layer_color(BOARD_OUTLINE), edge);
     }
 
     /// Copper takes the colour of the slot copper geometry is drawn in.
     #[test]
     fn copper_matches_its_copper_slot() {
         let theme = ResolvedTheme::from_theme_id(ThemeId::GraphiteDark);
-        for copper in signex_types::pcb_layer::CopperLayer::all() {
+        for copper in CopperLayer::all() {
             assert_eq!(
                 theme.board_layer_color(PcbLayer::Copper(copper)),
                 theme.color(super::super::copper_slot(copper)),

@@ -16,11 +16,10 @@
 use iced::Color;
 use signex_types::pcb_layer::{BOARD_OUTLINE, CopperLayer, InnerCopper, PcbLayer, TechnicalLayer};
 use signex_types::theme::{
-    BoardLayerPalette, CanvasColors, Color as SxColor, ThemeId, ThemeTokens, canvas_colors,
-    theme_tokens,
+    BoardLayerPalette, CanvasColors, ThemeId, ThemeTokens, canvas_colors, theme_tokens,
 };
 
-use crate::theme_ext::to_color;
+use crate::theme_ext::{self, to_color};
 
 /// The canvas colours every board view draws with: Graphite Dark's, in both
 /// chrome themes.
@@ -227,24 +226,15 @@ pub struct LineArtPalette {
 }
 
 impl LineArtPalette {
-    /// The line-art inks of the chrome `tokens`. An extended ink the theme
-    /// leaves unset takes the app's resolved fallback: secondary text for
-    /// `ink3`, secondary text at half strength for `ink4`, the accent for the
-    /// callout.
+    /// The line-art inks of the chrome `tokens`, through the same ink
+    /// helpers (and fallbacks) the app's resolved tokens use.
     pub fn from_tokens(tokens: &ThemeTokens) -> Self {
-        let e = &tokens.extended;
-        let secondary = to_color(&tokens.text_secondary);
-        let half_secondary = Color {
-            a: secondary.a * 0.5,
-            ..secondary
-        };
-        let pick = |set: Option<SxColor>, fallback: Color| set.map_or(fallback, |c| to_color(&c));
         Self {
-            ink: to_color(&tokens.text),
-            ink2: secondary,
-            ink3: pick(e.ink3, secondary),
-            ink4: pick(e.ink4, half_secondary),
-            callout: pick(e.accent_text, to_color(&tokens.accent)),
+            ink: theme_ext::text_primary(tokens),
+            ink2: theme_ext::text_secondary(tokens),
+            ink3: theme_ext::ink3(tokens),
+            ink4: theme_ext::ink4(tokens),
+            callout: theme_ext::accent_text(tokens),
         }
     }
 
@@ -333,6 +323,24 @@ mod tests {
                 BoardSwatch::SolderMask | BoardSwatch::Paste | BoardSwatch::KeepOut => {}
             }
         }
+    }
+
+    /// A theme that sets no extended inks falls back to secondary text for
+    /// marks, secondary text at half strength for guides, and the accent for
+    /// callouts.
+    #[test]
+    fn line_art_falls_back_to_the_base_tokens() {
+        let mut tokens = theme_tokens(ThemeId::GraphiteLight);
+        tokens.extended = Default::default();
+        let art = LineArtPalette::from_tokens(&tokens);
+        let secondary = to_color(&tokens.text_secondary);
+        assert_eq!(art.ink3, secondary);
+        let half = Color {
+            a: secondary.a * 0.5,
+            ..secondary
+        };
+        assert_eq!(art.ink4, half);
+        assert_eq!(art.callout, to_color(&tokens.accent));
     }
 
     /// Line art changes with the theme; the board palette does not.
