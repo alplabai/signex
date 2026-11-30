@@ -33,6 +33,14 @@ impl UiState {
         self.preferences_fast_grid_status.clear();
     }
 
+    /// Show the default fast grids in their Preferences fields (Restore
+    /// defaults, #2627); the saved grids stay until Save.
+    pub(crate) fn restore_fast_grid_draft_defaults(&mut self) {
+        self.preferences_draft_fast_grids =
+            crate::fonts::read_fast_grids_mm_pref_from(None).map(fast_grid_field_text);
+        self.preferences_fast_grid_status.clear();
+    }
+
     /// Whether a fast-grid field holds something other than its saved grid.
     /// A refused text counts, so the dialog stays dirty until it is fixed.
     pub(crate) fn fast_grid_drafts_differ(&self) -> bool {

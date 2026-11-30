@@ -74,6 +74,12 @@ define_ids! {
     NOTICE_PROJECT_STILL_SAVING = "notice-project-still-saving";
     NOTICE_DELETE_OUTSIDE_PROJECT = "notice-delete-outside-project";
     NOTICE_DELETE_FAILED = "notice-delete-failed";
+    NOTICE_DELETE_NOT_BINNED = "notice-delete-not-binned";
+    NOTICE_DELETE_NO_BIN = "notice-delete-no-bin";
+    NOTICE_DELETE_MOVED_TO_BIN = "notice-delete-moved-to-bin";
+    NOTICE_DELETE_LIBRARY_MOVED_TO_BIN = "notice-delete-library-moved-to-bin";
+    NOTICE_DELETE_SIDECAR_LEFT = "notice-delete-sidecar-left";
+    NOTICE_DELETE_SIDECAR_NOT_A_FILE = "notice-delete-sidecar-not-a-file";
     NOTICE_DELETE_STILL_OPENING = "notice-delete-still-opening";
     NOTICE_DELETE_STILL_RESTORING = "notice-delete-still-restoring";
     NOTICE_QUIT_HELD_REWRITE = "notice-quit-held-rewrite";
