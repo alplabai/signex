@@ -636,6 +636,30 @@ fn the_fab_profile_names_the_tier_whose_limits_are_in_force() {
     );
 }
 
+/// #2909: a project that names no New Project profile still shows the tier
+/// a Presets tier left in force, as the board sketch does.
+#[test]
+fn a_project_without_a_profile_names_the_tier_in_force() {
+    use signex_drc_dsl::table::presets::with_tier;
+    use signex_types::project::{DrcRuleSet, FabTemplate, ProjectRules};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    app.open_pcb_tab(dir.path().join("board.snxpcb"), "board".into(), board(false));
+    let project = app.document_state.projects[0].id;
+    let at = app.document_state.active_tab;
+    app.document_state.tabs[at].project_id = Some(project);
+    app.document_state.projects[0].data.project_defaults.profile = None;
+    let rules = ProjectRules {
+        drc: with_tier(&DrcRuleSet::default(), FabTemplate::Advanced)
+            .expect("the Advanced tier merges"),
+        ..ProjectRules::default()
+    };
+    app.document_state.projects[0].data.rules = Some(rules);
+
+    let shown = app.layer_stack_facts().expect("the manager's facts");
+    assert_eq!(shown.fab_profile.as_deref(), Some("Advanced"));
+}
+
 #[test]
 fn a_thickness_edit_keeps_the_layer_tab_order() {
     let dir = tempfile::tempdir().unwrap();
