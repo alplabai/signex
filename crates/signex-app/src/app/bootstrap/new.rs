@@ -896,6 +896,7 @@ impl Signex {
                 cross_select: Default::default(),
                 board_sketch: None,
                 board_sketch_hint_said: false,
+                footprint_dxf_dialogs: std::collections::HashMap::new(),
                 board_3d: None,
                 pcb_footprint_draft: None,
                 pcb_component: Default::default(),

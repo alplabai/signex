@@ -86,7 +86,7 @@ pub(crate) fn view<'a>(
     i18n: &'a I18n,
 ) -> Element<'a, LibraryMessage> {
     let canvas_colors = *canvas_colors;
-    kit::sideways_frame(MIN_EDITOR_W, tokens, move || {
+    kit::sideways_frame(MIN_EDITOR_W, tokens, move |_width| {
         let read_only = library_state.is_read_only(&address.library_path);
         let header = header::view(state, tokens, i18n, address.clone());
         let tabs = view_tabs(state, library_state, tokens, i18n, address.clone());

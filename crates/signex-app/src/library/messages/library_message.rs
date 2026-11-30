@@ -722,6 +722,11 @@ pub enum LibraryMessage {
         library_path: PathBuf,
         column_key: String,
     },
+    /// The toggle on the folded preview's rail was pressed: the pane shows
+    /// again, or folds back (#2701).
+    BrowserPreviewToggled {
+        library_path: PathBuf,
+    },
 }
 
 /// The drawing a placed symbol is switched to, read off-thread: the
