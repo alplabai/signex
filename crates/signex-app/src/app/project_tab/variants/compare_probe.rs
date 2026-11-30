@@ -38,7 +38,8 @@ impl Signex {
             ids::VARIANT_MANAGER_COMPARE_PART_GONE,
             "designator" => designator
         );
-        crate::diagnostics::log_info(line.into_string());
+        // A warning, as the Variants panel's: the click did nothing.
+        crate::diagnostics::log_warning(line.into_string());
         Task::none()
     }
 
