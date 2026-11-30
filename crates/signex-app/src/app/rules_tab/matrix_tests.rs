@@ -553,6 +553,35 @@ fn a_tier_preset_shows_its_diff_then_applies_as_one_undo_step() {
     assert_eq!(dsl(&app), TEXT);
 }
 
+/// #2909: the fab profile name follows the limits; a Presets tier leaves
+/// its tier in force, and an undo takes it out again.
+#[test]
+fn an_applied_tier_preset_is_the_tier_in_force() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_board(&dir);
+    open(&mut app);
+    let in_force = |app: &Signex| {
+        let drc = app.rules_drc_of(id).expect("the project's rules");
+        super::presets::tier_in_force(&drc)
+    };
+    assert_eq!(in_force(&app), None, "no fab rules yet");
+    send(
+        &mut app,
+        RulesTabMsg::PresetPicked {
+            project_id: id,
+            preset: "tier:hdi".into(),
+        },
+    );
+    send(&mut app, RulesTabMsg::PresetApplied { project_id: id });
+    assert_eq!(in_force(&app), Some(FabTemplate::Hdi));
+    assert_eq!(
+        super::presets::tier_name(&app.ui_state.i18n, FabTemplate::Hdi),
+        "HDI"
+    );
+    command(&mut app, "undo");
+    assert_eq!(in_force(&app), None);
+}
+
 #[test]
 fn a_preview_of_rules_that_moved_since_is_refused() {
     let dir = tempfile::tempdir().unwrap();

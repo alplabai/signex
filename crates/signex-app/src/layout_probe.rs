@@ -55,7 +55,7 @@ pub(crate) fn lay_out_inputs<M>(
 }
 
 /// Lay `element` out in a window of `window` and run `operation` over it.
-fn operate_laid_out<M>(
+pub(crate) fn operate_laid_out<M>(
     mut element: Element<'_, M, Theme, iced::Renderer>,
     window: Size,
     operation: &mut dyn Operation,

@@ -184,7 +184,8 @@ impl Signex {
         }
 
         if !scan.mine.is_empty() || !scan.mine_rows.is_empty() {
-            if let Some(reason) = sheet_refs.discard_blocked_reason() {
+            let rows = scan.mine_rows.len();
+            if let Some(reason) = self.discard_all_blocked_note(&sheet_refs, &scan.mine, rows) {
                 crate::diagnostics::log_warning(format!(
                     "Close Project '{project_name}': {reason}"
                 ));
