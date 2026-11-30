@@ -10,7 +10,8 @@ use signex_types::designator::DesignatorStandard;
 use signex_types::variables::{Resolver, TextTable};
 
 impl Signex {
-    /// Write the part-field issues of the open sheet at `path` to Messages.
+    /// Write the part-field issues of the open sheet at `path` to Messages,
+    /// each row naming the sheet and the part, for Show (#2897).
     pub(crate) fn report_part_field_issues(&self, path: &std::path::Path) {
         let document_state = &self.document_state;
         let Some(engine) = document_state.engines.get(path) else {
@@ -29,7 +30,8 @@ impl Signex {
         let issues =
             signex_types::part_fields::part_field_issues(&sheet.symbols, &variables, signed);
         for issue in issues {
-            crate::diagnostics::log_warning(format!("{}: {issue}", path.display()));
+            let line = format!("{}: {issue}", path.display());
+            crate::diagnostics::log_part_warning(line, path, issue.symbol);
         }
     }
 
@@ -55,5 +57,46 @@ impl Signex {
         for path in paths {
             self.report_part_field_issues(path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind, Symbol};
+
+    /// #2897 (mockup row 86): a part field that does not evaluate is
+    /// reported on a Messages row that names its sheet and the part.
+    #[test]
+    fn a_field_issue_row_names_its_sheet_and_part() {
+        let _ = crate::diagnostics::init_logging();
+        let part = Symbol {
+            uuid: uuid::Uuid::now_v7(),
+            reference: "R1".into(),
+            value: "= R9.Value".into(),
+            ..Default::default()
+        };
+        let path = std::path::PathBuf::from(format!("/w/p/fields-{}.snxsch", part.uuid));
+        let sheet = SchematicSheet {
+            symbols: vec![part.clone()],
+            ..Default::default()
+        };
+        let (mut app, _boot) = Signex::new();
+        app.document_state
+            .engines
+            .insert(path.clone(), signex_engine::Engine::new(sheet).expect("engine"));
+
+        app.report_part_field_issues(&path);
+
+        let needle = path.display().to_string();
+        let rows: Vec<_> = crate::diagnostics::recent_entries()
+            .into_iter()
+            .filter(|e| e.message.contains(&needle))
+            .collect();
+        assert_eq!(rows.len(), 1, "one row for R1: {rows:?}");
+        assert!(rows[0].message.contains("R1 field 'Value'"), "{rows:?}");
+        assert_eq!(rows[0].document.as_deref(), Some(path.as_path()));
+        let item = SelectedItem::new(part.uuid, SelectedKind::Symbol);
+        assert_eq!(rows[0].object, Some(item));
     }
 }

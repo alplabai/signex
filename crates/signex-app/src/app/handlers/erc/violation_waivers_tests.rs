@@ -665,3 +665,81 @@ fn the_identity_fills_an_empty_author_when_it_lands() {
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// #2897 (mockup row 86): waiving an ERC finding on a part writes a Messages
+/// row that names the finding's sheet and the part, and the row's Show
+/// selects the part on that sheet.
+#[test]
+fn a_waived_part_finding_names_its_sheet_and_part_and_show_selects_it() {
+    use crate::app::Message;
+    use crate::dock::DockMessage;
+    use crate::panels::{MessagesPanelMsg, PanelMsg};
+    use signex_types::schematic::{Point, SelectedItem, SelectedKind};
+
+    let _ = crate::diagnostics::init_logging();
+    let dir = std::env::temp_dir().join(format!("signex-erc-vwaiver-part-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).expect("tempdir");
+    let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch"]);
+    let top_path = dir.join("top.snxsch");
+    let mut top = sheet_with_net("R_T", "NET_T", &[]);
+    // A second resistor away from the wire: its pin is left unconnected.
+    let mut loose = top.symbols[0].clone();
+    loose.uuid = Uuid::now_v7();
+    loose.reference = "R_LOOSE".into();
+    loose.position = Point::new(50.8, 50.8);
+    top.symbols.push(loose.clone());
+    open_with(&mut app.document_state, &top_path, top);
+    app.document_state.tabs.push(crate::app::TabInfo {
+        title: "top".to_owned(),
+        path: top_path.clone(),
+        project_id: None,
+        kind: crate::app::TabKind::Schematic,
+    });
+    app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    app.document_state.active_path = Some(top_path.clone());
+    app.ui_state.first_run_tour_open = false;
+    app.ui_state.erc_severity_override.clear();
+    app.ui_state.pin_matrix_overrides.clear();
+    app.run_erc_blocking();
+
+    let entry = app
+        .build_erc_diagnostic_entries()
+        .into_iter()
+        .find(|e| e.message.contains("R_LOOSE") && e.waiver_key.is_some())
+        .expect("a waivable finding on R_LOOSE");
+    assert_eq!(entry.sheet_path, top_path, "the finding is filed under its sheet");
+    let reason = format!("left open on purpose {}", loose.uuid);
+    send(
+        &mut app,
+        ErcWaiverMsg::Started {
+            key: entry.waiver_key.expect("waivable"),
+            message: entry.message,
+            sheet: entry.sheet_path,
+        },
+    );
+    send(&mut app, typed_reason(reason.clone()));
+    app.handle_waiver_identity_resolved(Some("A. Designer".into()));
+    send(&mut app, ErcWaiverMsg::Confirmed);
+
+    let rows: Vec<_> = crate::diagnostics::recent_entries()
+        .into_iter()
+        .filter(|e| e.message.contains(&reason))
+        .collect();
+    assert_eq!(rows.len(), 1, "one waived line: {rows:?}");
+    let part = SelectedItem::new(loose.uuid, SelectedKind::Symbol);
+    assert_eq!(rows[0].document.as_deref(), Some(top_path.as_path()));
+    assert_eq!(rows[0].object, Some(part));
+    assert_eq!(
+        crate::panels::MessageSource::of_code(&rows[0].code),
+        crate::panels::MessageSource::Erc
+    );
+
+    app.interaction_state.active_canvas_mut().selected.clear();
+    let show = MessagesPanelMsg::ShowPressed {
+        document: top_path,
+        object: rows[0].object,
+    };
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::MessagesView(show))));
+    assert_eq!(app.interaction_state.active_canvas().selected, vec![part]);
+    std::fs::remove_dir_all(&dir).ok();
+}

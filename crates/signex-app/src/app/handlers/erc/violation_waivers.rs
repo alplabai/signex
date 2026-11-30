@@ -168,12 +168,14 @@ impl Signex {
         };
         rules.erc_waivers = signex_erc::waivers::violation::with_waiver(&rules.erc_waivers, waiver);
         self.ui_state.erc_waive_draft = None;
-        crate::diagnostics::log_info(format!(
+        let line = format!(
             "ERC: waived {} ({}): {}",
             draft.key.rule_id,
             draft.message,
             reason.trim()
-        ));
+        );
+        let object = self.waived_object(&draft.sheet, &draft.key);
+        crate::diagnostics::log_info_at(module_path!(), line, draft.sheet.clone(), object);
         self.replace_project_rules(Some(rules), true);
         self.handle_run_erc()
     }
@@ -192,15 +194,7 @@ impl Signex {
         let same = |k: &signex_erc::waivers::violation::WaiverKey| {
             k.rule_id == key.rule_id && k.objects == key.objects
         };
-        let violation = self
-            .ui_state
-            .erc_violations_by_path
-            .get(path)
-            .and_then(|list| {
-                list.iter()
-                    .find(|v| v.waiver_key.as_ref().is_some_and(same))
-            });
-        let Some(violation) = violation else {
+        let Some(violation) = self.reported_finding(path, key) else {
             return Err("the finding is no longer reported; run ERC again".to_string());
         };
         let Some(engine) = self.document_state.engines.get(path) else {
@@ -216,6 +210,32 @@ impl Signex {
             return Err("the sheet changed since the last ERC run; re-run ERC".to_string());
         }
         Ok(fresh)
+    }
+
+    /// The finding the newest run filed under `path` with `key`'s rule and
+    /// objects.
+    fn reported_finding(
+        &self,
+        path: &std::path::Path,
+        key: &signex_erc::waivers::violation::WaiverKey,
+    ) -> Option<&signex_erc::Violation> {
+        self.ui_state.erc_violations_by_path.get(path)?.iter().find(|v| {
+            v.waiver_key
+                .as_ref()
+                .is_some_and(|k| k.rule_id == key.rule_id && k.objects == key.objects)
+        })
+    }
+
+    /// What the waived finding's Messages row selects with Show: the object
+    /// it names on its own sheet (#2897).
+    fn waived_object(
+        &self,
+        path: &std::path::Path,
+        key: &signex_erc::waivers::violation::WaiverKey,
+    ) -> Option<signex_types::schematic::SelectedItem> {
+        self.reported_finding(path, key)
+            .filter(|v| v.location_space == signex_erc::LocationSpace::ThisSheet)
+            .and_then(|v| v.primary)
     }
 
     fn remove_erc_waiver(&mut self, rule_id: &str, objects: &[String]) -> Task<Message> {
