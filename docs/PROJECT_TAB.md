@@ -535,3 +535,31 @@ A refused edit changes nothing and says why. The edits are on the agent
 channel and refused inside `apply_edits`: they write the project file, which
 no sheet's undo step covers. From the palette or a key, without operands,
 they point to the Project tab.
+
+## Variants panel (#3153)
+
+View ▸ Panels ▸ Variants is the slim dock panel of mockup row 59, beside
+the Variant Manager tab rather than in its place. It follows the project in
+view (the active document's project, else the active project, as Compiled
+Design does). At the top a card holds the Active select and, for a project
+with variants, the active variant's fitted parts, its cost per board and its
+changes against Base. Below it the variant list shows Base and each
+definition (Base with its fitted count, a variant with its changes, the
+default and active pills); a click on a row, like the select, makes that
+variant active through the Variant Manager's own switch. The active
+variant's changes follow, one row per part (Not fitted, Fitted, the
+alternate part number, or the value as `from → to`); a click opens the
+part's sheet through its placement and selects it. Open Variant Manager
+closes the panel's foot. A project with Base only shows the Only Base card
+with New variant… and Open Variant Manager; no project in view shows the
+no-project card.
+
+The counts and changes come from the Variant Manager's parts read: while
+the panel is open it starts that read when the last one no longer holds,
+and shows the variants without counts until it lands. The cost line prices
+the fitted parts from the BOM's price book at the board quantity (each part
+number bought for the whole build at that quantity's break, the sum divided
+over the boards); parts in more than one currency read "mixed" and are not
+added up, no cached price reads "no price", and parts with no price are
+counted after the sum. Code: `panels/variants/` (the view and its facts)
+and `app/handlers/dock/variants_panel.rs` (the feed and the messages).

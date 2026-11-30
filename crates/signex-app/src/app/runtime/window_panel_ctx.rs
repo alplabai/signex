@@ -60,6 +60,9 @@ impl PanelContext {
         if self.net_inspector != main.net_inspector {
             self.net_inspector.clone_from(&main.net_inspector);
         }
+        if self.variants != main.variants {
+            self.variants.clone_from(&main.variants);
+        }
         if !std::sync::Arc::ptr_eq(&self.annotations, &main.annotations) {
             self.annotations = std::sync::Arc::clone(&main.annotations);
         }

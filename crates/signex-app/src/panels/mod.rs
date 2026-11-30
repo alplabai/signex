@@ -141,6 +141,7 @@ pub use selection_filter::{
 pub(crate) mod rotation_steps;
 mod symbol_context;
 pub(crate) mod unions;
+pub mod variants;
 mod widgets;
 mod window_scope;
 mod wire_style_rows;
@@ -284,6 +285,7 @@ pub(super) use widgets::{
     collapsible_section_header, form_edit_row_f64, is_section_collapsed, part_tree_row,
     prop_kv_row, property_label, shape_fill_row, view_stub,
 };
+pub use variants::{VariantsPanelMsg, VariantsPanelView};
 pub use wire_style_rows::{WireColorPicker, wire_color_row, wire_width_row};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -623,7 +625,7 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         // its section frame (#2416, #2417).
         PanelKind::NetClasses if ctx.net_classes.board.is_some() => board_net_classes::view(ctx),
         PanelKind::NetClasses => net_class_panel::view_panel(ctx),
-        PanelKind::Variants => view_stub(ids::PANELS_KIND_VARIANTS, ids::PANELS_STUB_VARIANTS, ctx),
+        PanelKind::Variants => variants::view(ctx),
         // Opens as the Export Job document tab (mockup row 114); never docked.
         PanelKind::OutputJobs => iced::widget::Space::new().boxed(),
         PanelKind::ObjectList => return object_list::view(ctx),
