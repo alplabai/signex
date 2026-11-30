@@ -487,14 +487,19 @@ placement. `ProjectData.lib_symbols` (`ProjectLibSymbols`) is that table:
   for undo.
 - `current`: the version new placements and Update use, per library symbol.
   Absent for a library symbol that holds several versions no Update has
-  brought together yet (migration).
+  brought together yet (migration). A save hoists one sheet, so a second
+  version a later save hoists drops the current an earlier save set
+  (#3301; Caner, 2026-11-29).
 - The key is written only while a body is held, and the file is then
   `snxprj/1.3`; a project without one stays as it was, byte for byte. A
   value this build cannot read is kept as written, the file stays `1.3`, and
   nothing is added to it; its 1.6 sheets stay read-only. While a held body
   has a shape with an explicit No fill (#2511) the file is `snxprj/1.4`
   instead: a body graphic keeps no unknown keys, so a build that reads up
-  to 1.3 would drop the No fill on save (Caner, 2026-11-29).
+  to 1.3 would drop the No fill on save (Caner, 2026-11-29). For the same
+  reason a project file from a newer minor gives its 1.6 sheets no bodies:
+  they stay read-only, since what this build read of a body may be short of
+  the file (#3301).
 
 **Sheets.** A sheet saved as part of its project (`format::BodyStorage::Project`)
 writes `snxsch/1.6`: no body under `[extras.sheet.lib_symbols]` (the

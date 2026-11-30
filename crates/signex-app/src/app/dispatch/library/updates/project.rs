@@ -136,8 +136,10 @@ impl Signex {
 
     /// The other sheets of `sheet`'s project still drawing `fresh`'s library
     /// symbol with another body. `None` when there are none: the Update is
-    /// the one sheet's, as before. A closed sheet that could not be read or
-    /// is read-only is left as it was, with a Messages line.
+    /// the one sheet's, as before. A sheet, open or closed, that is
+    /// read-only, or a closed one that could not be read, is left as it was,
+    /// with a Messages line; a read-only one still makes the Update the
+    /// project's, so it is not reported as the one sheet's (#3301).
     pub(super) fn project_followers(
         &self,
         sheet: &Path,
@@ -147,24 +149,35 @@ impl Signex {
         let state = &self.document_state;
         let owner = state.document_project(sheet)?.id;
         let fresh_ref = fresh.body_ref();
-        let open: Vec<PathBuf> = state
+        let mut behind_open: Vec<(&PathBuf, bool)> = state
             .engines
             .iter()
             .filter(|(path, engine)| {
                 path.as_path() != sheet
                     && state.document_project(path).map(|p| p.id) == Some(owner)
-                    && !engine.document().is_read_only()
                     && behind(engine.document(), fresh, &fresh_ref)
             })
-            .map(|(path, _)| path.clone())
+            .map(|(path, engine)| (path, engine.document().is_read_only()))
             .collect();
+        behind_open.sort();
+        let mut skipped_read_only = false;
+        let mut open = Vec::new();
+        for (path, read_only) in behind_open {
+            if read_only {
+                self.log_project_update(ids::LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY, path);
+                skipped_read_only = true;
+            } else {
+                open.push(path.clone());
+            }
+        }
         let mut loaded = HashMap::new();
         for (path, doc) in &closed.sheets {
             if state.engines.contains_key(path) || !behind(doc, fresh, &fresh_ref) {
                 continue;
             }
             if doc.is_read_only() {
-                self.log_project_update(ids::LIBRARY_UPDATE_PROJECT_READ_ONLY, path);
+                self.log_project_update(ids::LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY, path);
+                skipped_read_only = true;
                 continue;
             }
             loaded.insert(path.clone(), doc.clone());
@@ -179,7 +192,7 @@ impl Signex {
             .into_string();
             crate::diagnostics::log_warning(text);
         }
-        (!open.is_empty() || !loaded.is_empty()).then_some(Followers {
+        (skipped_read_only || !open.is_empty() || !loaded.is_empty()).then_some(Followers {
             open,
             closed: loaded,
         })

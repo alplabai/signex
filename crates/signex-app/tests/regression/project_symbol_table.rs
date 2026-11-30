@@ -280,6 +280,56 @@ fn a_child_sheet_placed_twice_is_updated_once() {
     assert_eq!(buf.lib_symbols.len(), 1, "the old body is gone from it");
 }
 
+fn logged(needle: &str) -> usize {
+    signex_app::diagnostics::recent_entries()
+        .iter()
+        .filter(|e| {
+            e.message
+                .replace(['\u{2068}', '\u{2069}'], "")
+                .contains(needle)
+        })
+        .count()
+}
+
+/// #3301: an open read-only sheet behind the library is left as it was with
+/// a Messages line, as a closed one is; when it is the only other sheet
+/// behind, the Update is still the project's, not reported as one sheet's.
+#[test]
+fn an_open_read_only_sheet_is_reported_and_the_update_stays_the_projects() {
+    let mut rig = rig();
+    // buf no longer places the part: amp is the only other sheet behind.
+    let empty = SnxSchematic::new(SchematicSheet::default())
+        .write_string()
+        .unwrap();
+    std::fs::write(&rig.buf, empty).unwrap();
+    let engine = rig.app.document_state.engines.get_mut(&rig.amp).unwrap();
+    let mut read_only = engine.document().clone();
+    read_only.unknown.newer_minor_source = Some("snxsch/1.99".into());
+    engine.set_document(read_only);
+    let old = body_ref(&rig.app, &rig.amp).unwrap();
+    let left = format!("left {} as it was: it is read-only", rig.amp.display());
+    let done = "changed on 1 sheet of the project";
+    let (left_before, done_before) = (logged(&left), logged(done));
+
+    update_from_library(&mut rig);
+
+    assert_ne!(body_ref(&rig.app, &rig.root).unwrap(), old, "root moved");
+    assert_eq!(body_ref(&rig.app, &rig.amp).as_deref(), Some(old.as_str()));
+    assert_eq!(
+        logged(&left),
+        left_before + 1,
+        "the read-only sheet is named"
+    );
+    assert!(
+        logged(done) > done_before,
+        "reported as the project's Update"
+    );
+    let lib_id = doc(&rig.app).symbols[0].lib_id.clone();
+    let new = body_ref(&rig.app, &rig.root).unwrap();
+    let table = &rig.app.document_state.projects[0].data.lib_symbols;
+    assert_eq!(table.current_ref(&lib_id), Some(new.as_str()));
+}
+
 /// The existing out-of-order rule: a sheet edited after the Update holds the
 /// grouped undo back, and nothing moves.
 #[test]

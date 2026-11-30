@@ -606,6 +606,7 @@ define_ids! {
     LIBRARY_UPDATE_PROJECT_NOT_LOADED = "library-update-project-not-loaded";
     LIBRARY_UPDATE_PROJECT_NOT_CHANGED = "library-update-project-not-changed";
     LIBRARY_UPDATE_PROJECT_UNREADABLE = "library-update-project-unreadable";
+    LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY = "library-update-project-left-read-only";
     LIBRARY_UPDATE_PROJECT_COLLISION = "library-update-project-collision";
     LIBRARY_UPDATE_PROJECT_DISK_CHANGED = "library-update-project-disk-changed";
     LIBRARY_UPDATE_PROJECT_CHECK_FAILED = "library-update-project-check-failed";

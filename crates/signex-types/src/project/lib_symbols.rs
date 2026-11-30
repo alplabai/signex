@@ -191,8 +191,10 @@ impl ProjectLibSymbols {
     /// Hold every body of `sheets` (`(name, sheet)`), deduplicated by body
     /// ref: the migration of `snxsch/1.1`..`1.4` sheets into the table. All
     /// or nothing: a collision names both sheets and hoists nothing. A
-    /// library symbol left with several versions keeps them all and no
-    /// current is guessed for it. Returns how many bodies were new.
+    /// library symbol left with several versions keeps them all and has no
+    /// current, even one an earlier hoist or an Update set: a new version
+    /// hoisted here is one no Update brought together. Returns how many
+    /// bodies were new.
     pub fn hoist_sheets<'a>(
         &mut self,
         sheets: impl IntoIterator<Item = (&'a str, &'a SchematicSheet)>,
@@ -227,10 +229,10 @@ impl ProjectLibSymbols {
             .keys()
             .map(|k| lib_id_of_body_ref(k).to_owned())
             .collect();
+        // A save hoists one sheet, so a version brought by a later hoist
+        // drops the current an earlier one set: no current is guessed
+        // across separate saves either.
         for lib_id in lib_ids {
-            if work.current.contains_key(&lib_id) {
-                continue;
-            }
             let versions: Vec<String> = work
                 .versions_of(&lib_id)
                 .take(2)
@@ -239,6 +241,8 @@ impl ProjectLibSymbols {
             if let [only] = versions.as_slice() {
                 let only = only.clone();
                 work.current.insert(lib_id, only);
+            } else {
+                work.current.remove(&lib_id);
             }
         }
         *self = work;
