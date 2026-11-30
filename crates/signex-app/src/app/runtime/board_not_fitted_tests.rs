@@ -1,0 +1,146 @@
+//! #3152, laptop call Q6: the board follows the active variant. A footprint
+//! whose part the active variant leaves out draws faint under a cross, as
+//! the sheet greys and crosses the part out; Base, and the preference off,
+//! draw it as before.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use signex_types::pcb::{PcbBoard, SymbolLink};
+use signex_types::project::{VariantPart, VariantSettings};
+use signex_types::schematic::{InstancePath, SchematicSheet, Symbol};
+use uuid::Uuid;
+
+use crate::app::Signex;
+use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
+
+/// A board with R1, linked to the part R1 of `a.snxsch`, and R2, linked to
+/// nothing.
+fn board(r1_unit: Uuid) -> PcbBoard {
+    let footprint = |uuid: &str, reference: &str, x: f64| {
+        format!(
+            r#"{{
+              "uuid": "{uuid}", "reference": "{reference}", "value": "",
+              "footprint_id": "", "position": {{"x": {x}, "y": 10.0}}, "rotation": 0.0,
+              "layer": "TopCopper", "locked": false,
+              "pads": [{{
+                "uuid": "{uuid}", "number": "1", "pad_type": "smd", "shape": "rect",
+                "position": {{"x": 0.0, "y": 0.0}}, "size": {{"x": 1.0, "y": 1.0}},
+                "drill": null, "layers": ["TopCopper"], "net": null, "roundrect_ratio": 0.0
+              }}],
+              "graphics": [], "properties": []
+            }}"#
+        )
+    };
+    let mut board = crate::app::handlers::document_files::save_async_tests::empty_board();
+    board.footprints = serde_json::from_str(&format!(
+        "[{}, {}]",
+        footprint("8e98ba95-1d0f-4d9f-84e0-27ddf90e10c1", "R1", 0.0),
+        footprint("8e98ba95-1d0f-4d9f-84e0-27ddf90e10c2", "R2", 20.0),
+    ))
+    .expect("two footprints");
+    board.footprints[0].schematic_link = Some(SymbolLink::new(InstancePath::root(), [r1_unit]));
+    board
+}
+
+/// A project with the open sheet `a.snxsch` (R1) and the board
+/// `board.snxpcb`; the variant Lite leaves R1 out. The folder lives as long
+/// as the guard.
+fn app() -> (Signex, PathBuf, PcbBoard, tempfile::TempDir) {
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
+    let r1 = Symbol {
+        uuid: Uuid::now_v7(),
+        lib_id: "Device:R".to_string(),
+        reference: "R1".to_string(),
+        value: "10k".to_string(),
+        ..Default::default()
+    };
+    let unit = r1.uuid;
+    let sheet = dir.path().join("a.snxsch");
+    open_with(
+        &mut app.document_state,
+        &sheet,
+        SchematicSheet {
+            symbols: vec![r1],
+            ..Default::default()
+        },
+    );
+    app.document_state.active_path = Some(sheet);
+    let data = &mut app.document_state.projects[0].data;
+    data.pcb_file = Some("board.snxpcb".to_string());
+    data.variant_definitions = vec!["Lite".to_string()];
+    data.variant_settings = VariantSettings {
+        parts: vec![VariantPart {
+            variant: "Lite".into(),
+            designator: "R1".into(),
+            fitted: Some(false),
+            parameters: BTreeMap::new(),
+            ..VariantPart::default()
+        }],
+        ..VariantSettings::default()
+    };
+    app.ui_state.cross_out_not_fitted = true;
+    let path = dir.path().join("board.snxpcb");
+    (app, path, board(unit), dir)
+}
+
+fn set_active(app: &mut Signex, variant: Option<&str>) {
+    app.document_state.projects[0].data.active_variant = variant.map(str::to_string);
+}
+
+#[test]
+fn base_crosses_out_no_footprint() {
+    let (app, path, board, _dir) = app();
+    assert!(app.board_not_fitted(&path, &board).is_empty());
+    assert!(app.pcb_snapshot_for(&path, &board).not_fitted.is_empty());
+}
+
+#[test]
+fn the_active_variant_crosses_out_the_footprint_of_the_part_it_leaves_out() {
+    let (mut app, path, board, _dir) = app();
+    set_active(&mut app, Some("Lite"));
+    let r1 = board.footprints[0].uuid;
+    assert_eq!(
+        app.board_not_fitted(&path, &board),
+        std::collections::HashSet::from([r1])
+    );
+    let snapshot = app.pcb_snapshot_for(&path, &board);
+    assert_eq!(snapshot.not_fitted.len(), 1, "one cross, over R1");
+    assert_eq!(
+        snapshot.pads.iter().filter(|pad| pad.dimmed).count(),
+        1,
+        "R1's pad draws faint, R2's does not"
+    );
+}
+
+/// A footprint with no link to its part is found by its designator in the
+/// project's variant settings.
+#[test]
+fn a_footprint_without_a_link_is_found_by_its_designator() {
+    let (mut app, path, mut board, _dir) = app();
+    set_active(&mut app, Some("Lite"));
+    board.footprints[0].schematic_link = None;
+    let r1 = board.footprints[0].uuid;
+    assert!(app.board_not_fitted(&path, &board).contains(&r1));
+}
+
+/// "Cross out not-fitted parts" off draws every footprint as before, on the
+/// board as on the sheet.
+#[test]
+fn the_preference_off_crosses_out_nothing() {
+    let (mut app, path, board, _dir) = app();
+    set_active(&mut app, Some("Lite"));
+    app.ui_state.cross_out_not_fitted = false;
+    assert!(app.board_not_fitted(&path, &board).is_empty());
+}
+
+/// A board in no project draws every footprint as before.
+#[test]
+fn a_board_in_no_project_crosses_out_nothing() {
+    let (mut app, _path, board, _dir) = app();
+    set_active(&mut app, Some("Lite"));
+    let elsewhere = tempfile::tempdir().expect("a folder");
+    let loose = elsewhere.path().join("loose.snxpcb");
+    assert!(app.board_not_fitted(&loose, &board).is_empty());
+}

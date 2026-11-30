@@ -26,6 +26,9 @@ mod prefs_async_tests;
 mod text_edit;
 mod tool;
 mod ui;
+mod variant_status;
+#[cfg(test)]
+mod variant_status_tests;
 pub(in crate::app) mod window_action;
 mod window_surfaces;
 

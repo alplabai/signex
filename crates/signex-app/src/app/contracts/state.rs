@@ -844,4 +844,6 @@ pub enum StatusBarRequest {
     GridCaretClicked {
         window: Option<iced::window::Id>,
     },
+    /// The Variant segment or its popover (#3152, mockup row 59 a).
+    Variant(crate::status_bar::VariantEvent),
 }

@@ -677,6 +677,14 @@ panels-status-bar-move-without-wires = Moving without wires ({ $key }: drag with
 # Measure tool prompts.
 panels-status-bar-measure-first = Click the first point
 panels-status-bar-measure-second = Click the second point
+# The Variant segment (mockup row 59 a): $name is the active variant of the
+# project in view, Base's name when no other variant is active.
+panels-status-bar-variant = Variant: { $name }
+# The caption over the variant list its click opens.
+panels-status-bar-variant-heading = Active variant
+# The popover rows under the list: the comparison and the Variant Manager.
+panels-status-bar-variant-compare = Compare variants…
+panels-status-bar-variant-manage = Manage variants…
 # The Grid & Snap popover a right-click on the Grid read-out opens.
 panels-grid-snap-title = Grid & Snap
 # The label of a grid's spacing field.

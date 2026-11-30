@@ -1,0 +1,102 @@
+//! The status bar's Variant segment and its popover (#3152, mockup row 59
+//! a). A pick switches the active variant through the Variant Manager's own
+//! Active variant message, so it is the same General step and every open
+//! sheet and the board follow it as they follow that select.
+
+use iced::Task;
+
+use super::super::*;
+use crate::status_bar::{VariantEvent, VariantPopover};
+
+impl Signex {
+    /// An event of the Variant segment or of its popover.
+    pub(super) fn variant_status_event(&mut self, event: VariantEvent) -> Task<Message> {
+        match event {
+            VariantEvent::SegmentClicked { window } => {
+                if let Some(window) = window.or(self.ui_state.main_window_id) {
+                    self.toggle_variant_popover(window);
+                }
+                Task::none()
+            }
+            VariantEvent::Picked(name) => {
+                let Some(project_id) = self.variant_popover_project() else {
+                    self.ui_state.variant_popover = None;
+                    return Task::none();
+                };
+                self.ui_state.variant_popover = None;
+                self.update(Message::Project(ProjectMsg::Tab(
+                    ProjectTabMsg::ActiveVariantPicked { project_id, name },
+                )))
+            }
+            VariantEvent::CompareRequested => {
+                let Some(project_id) = self.variant_popover_project() else {
+                    self.ui_state.variant_popover = None;
+                    return Task::none();
+                };
+                self.ui_state.variant_popover = None;
+                self.compare_active_variant(project_id)
+            }
+            VariantEvent::ManageRequested => {
+                let Some(project_id) = self.variant_popover_project() else {
+                    self.ui_state.variant_popover = None;
+                    return Task::none();
+                };
+                self.ui_state.variant_popover = None;
+                self.open_variant_manager_of(project_id, false)
+            }
+            VariantEvent::Dismissed => {
+                self.ui_state.variant_popover = None;
+                Task::none()
+            }
+        }
+    }
+
+    /// Open the Variant popover over `window`, under the pointer, or close
+    /// it when it is open there. One status-bar popup at a time.
+    fn toggle_variant_popover(&mut self, window: iced::window::Id) {
+        let open_here = self
+            .ui_state
+            .variant_popover
+            .as_deref()
+            .is_some_and(|popover| popover.window == window);
+        if open_here || self.window_variant_project(window).is_none() {
+            self.ui_state.variant_popover = None;
+            return;
+        }
+        let (width, _) = self.ui_state.size_of_window(window);
+        let pointer_x = self.interaction_state.last_mouse_pos.0;
+        self.ui_state.variant_popover =
+            Some(Box::new(VariantPopover::new(window, pointer_x, width)));
+        self.ui_state.grid_snap_popover = None;
+        self.ui_state.board_status.popover = None;
+        self.ui_state.panel_list_open = false;
+    }
+
+    /// The project of the window the open popover belongs to.
+    fn variant_popover_project(&self) -> Option<ProjectId> {
+        let window = self.ui_state.variant_popover.as_deref()?.window;
+        self.window_variant_project(window).map(|project| project.id)
+    }
+
+    /// Compare variants…: the project's Variant Manager opens on the
+    /// comparison of Base and the active variant (with Base active, the
+    /// first variant, as its own Compare variants… does).
+    fn compare_active_variant(&mut self, project_id: ProjectId) -> Task<Message> {
+        let active = self
+            .document_state
+            .project_by_id(project_id)
+            .and_then(|project| project.data.active_variant.clone())
+            .filter(|name| !signex_types::project::is_base_variant(name));
+        let opened = self.open_variant_manager_of(project_id, false);
+        let tab = |msg| Message::Project(ProjectMsg::Tab(msg));
+        let selected = self.update(tab(ProjectTabMsg::VariantSelected {
+            project_id,
+            name: active,
+        }));
+        let compared = self.update(tab(ProjectTabMsg::VariantManager {
+            project_id,
+            msg: crate::app::project_tab::VariantManagerMsg::CompareOpened,
+        }));
+        Task::batch([opened, selected, compared])
+    }
+}
