@@ -240,6 +240,37 @@ fn auto_edit_runs_edits_and_asks_before_a_save() {
     assert_eq!(save.reply().expect("denied")["status"], "refused");
 }
 
+/// A `color_net` request on `file` whose client names itself `client`.
+fn color_from(app: &Signex, file: &str, client: Option<&str>) -> String {
+    let mut request: Value = serde_json::from_str(&line(app, "color_net", color(file))).unwrap();
+    if let Some(client) = client {
+        request["client"] = json!(client);
+    }
+    request.to_string()
+}
+
+/// #3301: the mode the person gave a connection stays with it when its
+/// client later gives another name, or none, and Preferences lists it once.
+#[test]
+fn a_connection_keeps_its_mode_when_its_client_renames_itself() {
+    let mut app = app_in_mode(Mode::Manual);
+    let text = color_from(&app, "b.snxsch", Some("first-name"));
+    let (mut first, _task) = send_line(&mut app, PID, text);
+    assert!(first.reply().is_none(), "Manual asks");
+    let _ = answer(&mut app, ApprovalAnswer::Deny);
+    let peer = (Some(PID), Some("first-name".to_string()));
+    let _ = app.choose_agent_connection_mode(peer.clone(), Some(Mode::FullAuto));
+
+    for (file, client) in [("a.snxsch", Some("renamed")), ("b.snxsch", None)] {
+        let text = color_from(&app, file, client);
+        let (mut sent, _task) = send_line(&mut app, PID, text);
+        let reply = sent.reply().expect("the connection's Full auto runs it");
+        assert_eq!(reply["status"], "ran", "{client:?}: {reply}");
+    }
+    let peers: Vec<_> = app.agent.permission.peers.keys().cloned().collect();
+    assert_eq!(peers, vec![peer]);
+}
+
 /// When the connection closes, its session allowances go, and what it left
 /// waiting is refused.
 #[test]

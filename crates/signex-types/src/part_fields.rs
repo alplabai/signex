@@ -14,7 +14,7 @@
 
 use std::borrow::Cow;
 
-use signex_expr::{ExprNode, eval, parse};
+use signex_expr::{ExprNode, MAX_EVAL_DEPTH, eval, parse_within};
 
 use crate::part_keys::{part_key, part_named};
 use crate::schematic::Symbol;
@@ -74,6 +74,16 @@ impl<'a> PartFields<'a> {
 
 impl Resolver for PartFields<'_> {
     fn resolve(&self, name: &str) -> Result<Option<Binding<'_>>, ExprError> {
+        self.resolve_within(name, MAX_EVAL_DEPTH)
+    }
+
+    /// The body is parsed and qualified here, so both are charged to the
+    /// evaluation budget left (#2682, #3301).
+    fn resolve_within(
+        &self,
+        name: &str,
+        frames_left: usize,
+    ) -> Result<Option<Binding<'_>>, ExprError> {
         let Some((key, field)) = name.split_once('.') else {
             return Ok(None);
         };
@@ -87,7 +97,7 @@ impl Resolver for PartFields<'_> {
             FieldText::Literal(_) => Ok(Some(Binding::Text(Cow::Borrowed(text)))),
             FieldText::Expression(body) => {
                 refuse_signed_reference(body, self.symbols, self.signed)?;
-                let node = qualify(parse(body)?, symbol, key);
+                let node = qualify(parse_within(body, frames_left)?, symbol, key, frames_left)?;
                 Ok(Some(Binding::Expr(Cow::Owned(node))))
             }
         }
@@ -96,29 +106,41 @@ impl Resolver for PartFields<'_> {
 
 /// `node` with every bare name that is a field of `symbol` qualified as
 /// `<key>.<name>`; other names (variables, other parts) are left as written.
-fn qualify(node: ExprNode, symbol: &Symbol, key: &str) -> ExprNode {
-    let q = |n: ExprNode| qualify(n, symbol, key);
-    let boxed = |n: Box<ExprNode>| Box::new(qualify(*n, symbol, key));
+/// Each tree level costs one of `frames_left`, as it does in the evaluator.
+fn qualify(
+    node: ExprNode,
+    symbol: &Symbol,
+    key: &str,
+    frames_left: usize,
+) -> Result<ExprNode, ExprError> {
+    let Some(frames_left) = frames_left.checked_sub(1) else {
+        return Err(ExprError::TooDeep {
+            max: MAX_EVAL_DEPTH,
+        });
+    };
+    let q = |n: ExprNode| qualify(n, symbol, key, frames_left);
+    let boxed = |n: Box<ExprNode>| q(*n).map(Box::new);
+    let all = |nodes: Vec<ExprNode>| nodes.into_iter().map(q).collect::<Result<Vec<_>, _>>();
     let own_field = |name: &str| !name.contains('.') && part_field_text(symbol, name).is_some();
-    match node {
+    Ok(match node {
         ExprNode::Ref(name) if own_field(&name) => ExprNode::Ref(format!("{key}.{name}")),
         ExprNode::Literal(_) | ExprNode::Ref(_) => node,
-        ExprNode::Binary(op, lhs, rhs) => ExprNode::Binary(op, boxed(lhs), boxed(rhs)),
-        ExprNode::Unary(op, inner) => ExprNode::Unary(op, boxed(inner)),
+        ExprNode::Binary(op, lhs, rhs) => ExprNode::Binary(op, boxed(lhs)?, boxed(rhs)?),
+        ExprNode::Unary(op, inner) => ExprNode::Unary(op, boxed(inner)?),
         ExprNode::Ternary(cond, then, otherwise) => {
-            ExprNode::Ternary(boxed(cond), boxed(then), boxed(otherwise))
+            ExprNode::Ternary(boxed(cond)?, boxed(then)?, boxed(otherwise)?)
         }
         ExprNode::Lookup {
             key: lookup,
             keys,
             values,
         } => ExprNode::Lookup {
-            key: boxed(lookup),
-            keys: keys.into_iter().map(q).collect(),
-            values: values.into_iter().map(q).collect(),
+            key: boxed(lookup)?,
+            keys: all(keys)?,
+            values: all(values)?,
         },
-        ExprNode::Call(func, args) => ExprNode::Call(func, args.into_iter().map(q).collect()),
-    }
+        ExprNode::Call(func, args) => ExprNode::Call(func, all(args)?),
+    })
 }
 
 /// The identifier at the start of `text` (`[A-Za-z0-9_]*`).

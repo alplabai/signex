@@ -121,8 +121,11 @@ by Caner on 2026-11-27). Four modes:
   path to the mode name), never in the project, which may be shared through
   git. A project with no entry is Manual. Under it, "Connected agents" lists
   each connection (its client name, or its pid) with a mode of its own for
-  as long as it lasts; Project follows the project's mode. Nothing an agent
-  sends changes either: no catalog command sets a mode.
+  as long as it lasts; Project follows the project's mode. The name is the
+  one the client process gave on its first request (none if it gave none),
+  kept until its connections close: a later name, or a request with none,
+  stays on the same row and mode (#3301). Nothing an agent sends changes
+  either: no catalog command sets a mode.
 - **How a request is classed.** By its command's capability, the one
   helper `signex_commands::capability::capability_of` that `signex-cli`
   grants by too: `read` is a read, `edit` an edit, `save`, `export`,

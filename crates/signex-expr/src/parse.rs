@@ -439,8 +439,9 @@ pub fn parse_with(src: &str, context: LiteralContext) -> Result<ExprNode, ExprEr
 /// [`parse`] for a body the evaluator reaches through a reference, with
 /// `frames_left` evaluator levels of [`MAX_EVAL_DEPTH`] still unspent. A
 /// nesting the budget cannot hold is [`ExprError::TooDeep`] with
-/// `max: MAX_EVAL_DEPTH`.
-pub(crate) fn parse_within(src: &str, frames_left: usize) -> Result<ExprNode, ExprError> {
+/// `max: MAX_EVAL_DEPTH`. A [`crate::Resolver`] that parses a body itself
+/// calls it with the budget of [`crate::Resolver::resolve_within`].
+pub fn parse_within(src: &str, frames_left: usize) -> Result<ExprNode, ExprError> {
     parse_bounded(src, LiteralContext::General, frames_left)
 }
 
