@@ -69,14 +69,18 @@ fn a_click_selects_a_graphic_alone_and_a_pad_click_ends_it() {
     let mut editor = editor();
     apply_footprint_primitive_edit(&mut editor, M::SelectPad(Some(0)));
     apply_footprint_primitive_edit(&mut editor, M::SelectLayerGraphics(vec![2]));
-    assert_eq!(editor.state.selected_layer_graphics, [2]);
+    assert_eq!(editor.gui.state.selected_layer_graphics, [2]);
     assert_eq!(
-        editor.state.selected_pad, None,
+        editor.gui.state.selected_pad, None,
         "the pad is no longer selected"
     );
     apply_footprint_primitive_edit(&mut editor, M::SelectPad(Some(1)));
-    assert!(editor.state.selected_layer_graphics.is_empty());
-    assert_eq!(editor.history.undo_len(), 0, "selection is not an edit");
+    assert!(editor.gui.state.selected_layer_graphics.is_empty());
+    assert_eq!(
+        editor.draft.history.undo_len(),
+        0,
+        "selection is not an edit"
+    );
 }
 
 #[test]
@@ -89,9 +93,9 @@ fn a_box_selects_pads_and_graphics_and_delete_is_one_undo_step() {
             layer_graphics: vec![3, 0, 9],
         },
     );
-    assert_eq!(editor.state.selected_pad, Some(1));
+    assert_eq!(editor.gui.state.selected_pad, Some(1));
     assert_eq!(
-        editor.state.selected_layer_graphics,
+        editor.gui.state.selected_layer_graphics,
         [0, 3],
         "9 is out of range"
     );
@@ -99,10 +103,10 @@ fn a_box_selects_pads_and_graphics_and_delete_is_one_undo_step() {
     apply_footprint_primitive_edit(&mut editor, M::DeleteSelected);
     assert_eq!(editor.primitive().pads.len(), 1);
     assert_eq!(xs(&editor), [1.0, 2.0]);
-    assert!(editor.state.selected_layer_graphics.is_empty());
+    assert!(editor.gui.state.selected_layer_graphics.is_empty());
     assert!(editor.is_dirty());
     assert_eq!(
-        editor.history.undo_len(),
+        editor.draft.history.undo_len(),
         1,
         "one step for the whole Delete"
     );
@@ -117,21 +121,25 @@ fn a_layer_row_hides_its_graphics_and_the_presets_follow_the_sides() {
     let mut editor = editor();
     apply_footprint_primitive_edit(&mut editor, M::SelectLayerGraphics(vec![0, 3]));
     apply_footprint_primitive_edit(&mut editor, M::ToggleLayer("Mechanical1".into()));
-    assert_eq!(editor.state.hidden_layer_ids, ["Mechanical1"]);
+    assert_eq!(editor.gui.state.hidden_layer_ids, ["Mechanical1"]);
     assert_eq!(
-        editor.state.selected_layer_graphics,
+        editor.gui.state.selected_layer_graphics,
         [3],
         "a hidden graphic does not stay selected"
     );
     // A layer no graphic uses has no row, so its id changes nothing.
     apply_footprint_primitive_edit(&mut editor, M::ToggleLayer("Mechanical9".into()));
-    assert_eq!(editor.state.hidden_layer_ids, ["Mechanical1"]);
+    assert_eq!(editor.gui.state.hidden_layer_ids, ["Mechanical1"]);
 
     apply_footprint_primitive_edit(&mut editor, M::LayersShowAllClicked);
-    assert!(editor.state.hidden_layer_ids.is_empty());
+    assert!(editor.gui.state.hidden_layer_ids.is_empty());
     apply_footprint_primitive_edit(&mut editor, M::LayersTopSideOnlyClicked);
-    assert_eq!(editor.state.hidden_layer_ids, ["BottomAssembly"]);
-    assert_eq!(editor.history.undo_len(), 0, "visibility is not an edit");
+    assert_eq!(editor.gui.state.hidden_layer_ids, ["BottomAssembly"]);
+    assert_eq!(
+        editor.draft.history.undo_len(),
+        0,
+        "visibility is not an edit"
+    );
 }
 
 /// One row per layer used, in board layer order, grouped by side.

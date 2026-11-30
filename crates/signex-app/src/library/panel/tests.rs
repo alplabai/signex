@@ -318,7 +318,7 @@ fn edit_and_delete_are_off_while_the_filter_hides_the_highlighted_footprint() {
     file.footprints
         .push(signex_library::Footprint::empty("QFN-16"));
     let mut doc = FootprintDocument::new(path.clone(), file);
-    doc.panel_selected_idx = Some(0);
+    doc.gui.panel_selected_idx = Some(0);
     app.document_state
         .footprint_editors
         .insert(path.clone(), doc);
@@ -477,7 +477,7 @@ fn place_and_edit_follow_the_highlighted_footprint() {
 fn place_is_off_with_its_reason_in_footprints_and_symbols() {
     let mut app = app_with_one_footprint();
     if let Some(doc) = app.document_state.footprint_editors.values_mut().next() {
-        doc.panel_selected_idx = Some(0);
+        doc.gui.panel_selected_idx = Some(0);
     }
     app.refresh_panel_ctx();
     let ctx = &app.document_view.panel_ctx;

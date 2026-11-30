@@ -60,11 +60,11 @@ fn place_point(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64)
     };
     let id = SketchEntityId::new();
     let mut entity = Entity::new(id, plane_id, EntityKind::Point { x: x_mm, y: y_mm });
-    entity.construction = editor.state.construction_mode;
+    entity.construction = editor.gui.state.construction_mode;
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -85,12 +85,13 @@ fn move_point(
     // the pad. Without this the corner outline was stranded
     // at the previous centre after a sketch-mode drag.
     let centre_pad_idx = editor
+        .gui
         .state
         .pads
         .iter()
         .position(|p| p.sketch_entity_id == Some(id));
     if let Some(pad_idx) = centre_pad_idx {
-        if let Some(corners) = editor.state.pads[pad_idx].corner_entity_ids {
+        if let Some(corners) = editor.gui.state.pads[pad_idx].corner_entity_ids {
             for corner_id in corners {
                 editor.with_parts(|state, primitive| {
                     apply_sketch_edit_deferred(
@@ -107,8 +108,8 @@ fn move_point(
         }
         // Keep `EditorPad.position_mm` in sync so a Pads-mode
         // tab switch shows the pad at the new world position.
-        editor.state.pads[pad_idx].position_mm.0 += dx;
-        editor.state.pads[pad_idx].position_mm.1 += dy;
+        editor.gui.state.pads[pad_idx].position_mm.0 += dx;
+        editor.gui.state.pads[pad_idx].position_mm.1 += dy;
         editor.with_parts(|state, primitive| {
             FootprintEditorState::sync_pads_to_primitive(state, primitive);
         });
@@ -121,7 +122,7 @@ fn move_point(
     // the pad at the new size. This is the "drag-corner-to-
     // resize-pad" behaviour the user expects when they grab
     // a corner of the construction outline.
-    let corner_pad_idx = editor.state.pads.iter().position(|p| {
+    let corner_pad_idx = editor.gui.state.pads.iter().position(|p| {
         p.corner_entity_ids
             .as_ref()
             .map(|ids| ids.contains(&id))
@@ -129,7 +130,7 @@ fn move_point(
     });
     if let Some(pad_idx) = corner_pad_idx {
         use signex_sketch::entity::EntityKind;
-        let Some(corners) = editor.state.pads[pad_idx].corner_entity_ids else {
+        let Some(corners) = editor.gui.state.pads[pad_idx].corner_entity_ids else {
             // `position()` above already required `is_some()`; this
             // arm is unreachable in practice but propagating via
             // early-let-else avoids the matching `.unwrap()` panic
@@ -165,7 +166,7 @@ fn move_point(
             let new_h = (max_y - min_y).max(0.05);
             let new_cx = (min_x + max_x) / 2.0;
             let new_cy = (min_y + max_y) / 2.0;
-            let pad = &mut editor.state.pads[pad_idx];
+            let pad = &mut editor.gui.state.pads[pad_idx];
             pad.position_mm = (new_cx, new_cy);
             pad.size_mm = (new_w, new_h);
             // Same frame change as the edge drag on the same
@@ -181,7 +182,7 @@ fn move_point(
             });
         }
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -391,7 +392,7 @@ fn move_line(
     editor.with_parts(|state, primitive| {
         FootprintEditorState::sync_pads_to_primitive(state, primitive);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -421,10 +422,10 @@ fn propagate_line_drag_to_pad_bboxes(
     let Some((world_start, world_end)) = pre_drag_endpoints else {
         return;
     };
-    let pad_count = editor.state.pads.len();
+    let pad_count = editor.gui.state.pads.len();
     for pad_idx in 0..pad_count {
         let bbox_data = {
-            let pad = &editor.state.pads[pad_idx];
+            let pad = &editor.gui.state.pads[pad_idx];
             if pad.corner_entity_ids.is_none() {
                 continue;
             }
@@ -485,7 +486,7 @@ fn propagate_line_drag_to_pad_bboxes(
         // to world here.
         let new_size = (new_xmax - new_xmin, new_ymax - new_ymin);
         let new_centre = {
-            let pad = &editor.state.pads[pad_idx];
+            let pad = &editor.gui.state.pads[pad_idx];
             pad.local_to_world_mm((new_xmin + new_xmax) / 2.0, (new_ymin + new_ymax) / 2.0)
         };
         // The pad FRAME moved — extents AND centre. The
@@ -502,7 +503,7 @@ fn propagate_line_drag_to_pad_bboxes(
         //
         // Only on a REAL change: a drag emits one of these
         // per cursor tick.
-        let pad = &mut editor.state.pads[pad_idx];
+        let pad = &mut editor.gui.state.pads[pad_idx];
         if (pad.size_mm, pad.position_mm) == (new_size, new_centre) {
             continue;
         }
@@ -525,16 +526,18 @@ fn resize_round_pad(editor: &mut crate::app::FootprintDocument, pad_idx: usize, 
     //      the bake reads these to emit the baked pad.
     let d = diameter_mm.max(0.05);
     let centre_id = editor
+        .gui
         .state
         .pads
         .get(pad_idx)
         .and_then(|p| p.sketch_entity_id);
     let diameter_param = editor
+        .gui
         .state
         .pads
         .get(pad_idx)
         .and_then(|p| p.shape_params.get("diameter").cloned());
-    if let Some(pad) = editor.state.pads.get_mut(pad_idx) {
+    if let Some(pad) = editor.gui.state.pads.get_mut(pad_idx) {
         pad.size_mm = (d, d);
     }
     if let Some(sketch) = editor.primitive_mut().sketch.as_mut() {
@@ -563,7 +566,7 @@ fn resize_round_pad(editor: &mut crate::app::FootprintDocument, pad_idx: usize, 
     editor.with_parts(|state, primitive| {
         FootprintEditorState::sync_pads_to_primitive(state, primitive);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 

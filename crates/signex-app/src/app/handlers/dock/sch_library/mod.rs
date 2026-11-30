@@ -139,7 +139,7 @@ impl Signex {
             }
             // v0.20 — Altium-parity Pad Properties / Pad Stack / Pad
             // Features form for the next placed pad. Each handler
-            // mutates the matching slice of `editor.state.next_pad_defaults`
+            // mutates the matching slice of `editor.gui.state.next_pad_defaults`
             // (and its `stack` sub-struct) so the next placement
             // click picks up the new value.
             PanelMsg::FpEditorSetNextPadShape(shape) => {

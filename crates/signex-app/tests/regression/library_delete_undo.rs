@@ -51,6 +51,7 @@ fn symbol_app() -> (Signex, PathBuf) {
 fn fp_names(app: &Signex, path: &Path) -> Vec<String> {
     let editor = &app.document_state.footprint_editors[path];
     editor
+        .draft
         .file
         .footprints
         .iter()
@@ -87,7 +88,10 @@ fn footprint_delete_is_its_own_undo_step() {
         ["A-edited", "B"],
         "undo brings B back and keeps A's edit"
     );
-    assert_eq!(app.document_state.footprint_editors[&path].active_idx, 0);
+    assert_eq!(
+        app.document_state.footprint_editors[&path].draft.active_idx,
+        0
+    );
 
     let _ = app.update(Message::Edit(EditMsg::Redo));
     assert_eq!(fp_names(&app, &path), ["A-edited"], "redo re-deletes B");

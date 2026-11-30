@@ -107,7 +107,14 @@ fn a_read_file_is_embedded_as_one_undo_step() {
         .clone()
         .expect("attached");
     assert_eq!(att.filename, "R0603-3132.step");
-    assert!(editor_now.file.models.get(&att.content_hash).is_some());
+    assert!(
+        editor_now
+            .draft
+            .file
+            .models
+            .get(&att.content_hash)
+            .is_some()
+    );
     assert!(editor_now.is_dirty());
 
     let editor_mut = app
@@ -118,7 +125,7 @@ fn a_read_file_is_embedded_as_one_undo_step() {
     assert!(editor_mut.undo());
     assert!(editor_mut.primitive().step_attachment.is_none());
     // Kept through undo (#3107), not written once nothing attaches it.
-    let saved = editor_mut.file.to_toml_string().unwrap();
+    let saved = editor_mut.draft.file.to_toml_string().unwrap();
     assert!(!saved.contains("[[models]]"), "{saved}");
 }
 
@@ -162,7 +169,7 @@ fn each_refusal_says_why_and_attaches_nothing() {
         );
         let editor = editor(&app);
         assert!(editor.primitive().step_attachment.is_none());
-        assert!(editor.file.models.is_empty());
+        assert!(editor.draft.file.models.is_empty());
         assert!(!editor.is_dirty());
     }
 }
@@ -181,7 +188,7 @@ fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
         },
     ));
     assert_eq!(logged_count(file), before + 1);
-    assert!(editor(&app).file.models.is_empty());
+    assert!(editor(&app).draft.file.models.is_empty());
     assert!(!editor(&app).is_dirty());
 
     let footprint = editor(&app).primitive().uuid;

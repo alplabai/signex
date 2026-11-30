@@ -47,7 +47,7 @@ pub fn view_move_by_modal<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Option<Element<'a, LibraryMessage>> {
-    let modal = editor.state.move_by_modal.as_ref()?;
+    let modal = editor.gui.state.move_by_modal.as_ref()?;
     let path = editor.path.clone();
     let wrap = move |event| LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),

@@ -65,6 +65,7 @@ fn seed_bytes(app: &Signex, tab_path: &Path, kind: Kind) -> Vec<u8> {
             .unwrap()
             .into_bytes(),
         Kind::Footprint => app.document_state.footprint_editors[tab_path]
+            .draft
             .file
             .to_toml_string()
             .unwrap()

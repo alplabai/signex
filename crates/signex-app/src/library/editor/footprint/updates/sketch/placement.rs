@@ -28,13 +28,13 @@ pub(in crate::library::editor::footprint::updates) fn apply(
 // tool / pending state doesn't accept numeric input.
 fn input_char(editor: &mut crate::app::FootprintDocument, ch: char) {
     use crate::library::editor::footprint::state::{PlacementInput, PlacementInputKind};
-    let tool = editor.state.active_tool;
-    let pending = editor.state.tool_pending.clone();
+    let tool = editor.gui.state.active_tool;
+    let pending = editor.gui.state.tool_pending.clone();
     let kind_for_active = PlacementInputKind::from_active_tool(tool, &pending);
     // Resolve the kind: if a buffer already exists, keep its
     // kind so the user can finish typing across a second
     // keypress; otherwise mint one matched to the tool.
-    let kind = match editor.state.placement_input.as_ref() {
+    let kind = match editor.gui.state.placement_input.as_ref() {
         Some(existing) => existing.kind,
         None => match kind_for_active {
             Some(k) => k,
@@ -47,6 +47,7 @@ fn input_char(editor: &mut crate::app::FootprintDocument, ch: char) {
     // - leading minus only for `ArcSweep` and only at position 0,
     // - everything else dropped.
     let buf_ref = editor
+        .gui
         .state
         .placement_input
         .as_ref()
@@ -66,6 +67,7 @@ fn input_char(editor: &mut crate::app::FootprintDocument, ch: char) {
     }
     // Mint or append.
     let entry = editor
+        .gui
         .state
         .placement_input
         .get_or_insert_with(|| PlacementInput {
@@ -73,19 +75,19 @@ fn input_char(editor: &mut crate::app::FootprintDocument, ch: char) {
             kind,
         });
     entry.buffer.push(ch);
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 // v0.24 Track D — pop one character; clear `placement_input` entirely
 // once the buffer empties so the next typed digit mints a fresh entry
 // against the (possibly different) active tool.
 fn input_backspace(editor: &mut crate::app::FootprintDocument) {
-    if let Some(entry) = editor.state.placement_input.as_mut() {
+    if let Some(entry) = editor.gui.state.placement_input.as_mut() {
         entry.buffer.pop();
         if entry.buffer.is_empty() {
-            editor.state.placement_input = None;
+            editor.gui.state.placement_input = None;
         }
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
     }
 }
 
@@ -100,12 +102,14 @@ fn input_enter(_editor: &mut crate::app::FootprintDocument) {}
 // left intact so the gesture itself isn't cancelled (use right-click /
 // tool Esc for that).
 fn input_escape(editor: &mut crate::app::FootprintDocument) {
-    if editor.state.placement_input.is_some() || !editor.state.placement_input_others.is_empty() {
-        editor.state.placement_input = None;
+    if editor.gui.state.placement_input.is_some()
+        || !editor.gui.state.placement_input_others.is_empty()
+    {
+        editor.gui.state.placement_input = None;
         // v0.14-footprint — Esc also clears every stashed
         // dimension field so none leaks into the next gesture.
-        editor.state.placement_input_others.clear();
-        editor.canvas_cache.clear();
+        editor.gui.state.placement_input_others.clear();
+        editor.gui.canvas_cache.clear();
     }
 }
 
@@ -118,10 +122,13 @@ fn input_escape(editor: &mut crate::app::FootprintDocument) {
 // defensive and no-ops unless the active tool exposes ≥2 fields.
 fn input_tab(editor: &mut crate::app::FootprintDocument) {
     use crate::library::editor::footprint::state::{PlacementInput, PlacementInputKind};
-    let fields =
-        PlacementInputKind::placement_fields(editor.state.active_tool, &editor.state.tool_pending);
+    let fields = PlacementInputKind::placement_fields(
+        editor.gui.state.active_tool,
+        &editor.gui.state.tool_pending,
+    );
     if fields.len() >= 2 {
         let current = editor
+            .gui
             .state
             .placement_input
             .as_ref()
@@ -133,14 +140,15 @@ fn input_tab(editor: &mut crate::app::FootprintDocument) {
         // replacing any stale same-kind entry; then pull the
         // next field out of the parked set, or mint it empty so
         // the next keypress appends to it.
-        let prev_focused = editor.state.placement_input.take();
+        let prev_focused = editor.gui.state.placement_input.take();
         let next_focused = match editor
+            .gui
             .state
             .placement_input_others
             .iter()
             .position(|p| p.kind == next_kind)
         {
-            Some(pos) => editor.state.placement_input_others.remove(pos),
+            Some(pos) => editor.gui.state.placement_input_others.remove(pos),
             None => PlacementInput {
                 buffer: String::new(),
                 kind: next_kind,
@@ -148,12 +156,13 @@ fn input_tab(editor: &mut crate::app::FootprintDocument) {
         };
         if let Some(prev) = prev_focused {
             editor
+                .gui
                 .state
                 .placement_input_others
                 .retain(|p| p.kind != prev.kind);
-            editor.state.placement_input_others.push(prev);
+            editor.gui.state.placement_input_others.push(prev);
         }
-        editor.state.placement_input = Some(next_focused);
-        editor.canvas_cache.clear();
+        editor.gui.state.placement_input = Some(next_focused);
+        editor.gui.canvas_cache.clear();
     }
 }

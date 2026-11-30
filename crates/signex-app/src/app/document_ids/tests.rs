@@ -567,7 +567,12 @@ fn a_repeated_file_uuid_of_a_symbol_or_footprint_file_is_repaired() {
             .file
             .file_uuid
     };
-    let fpt = |n: &str| docs.footprint_editors[&dir.path().join(n)].file.file_uuid;
+    let fpt = |n: &str| {
+        docs.footprint_editors[&dir.path().join(n)]
+            .draft
+            .file
+            .file_uuid
+    };
     assert_eq!(sym("a.snxsym"), symbol.file_uuid, "the first keeps it");
     assert_ne!(sym("b.snxsym"), symbol.file_uuid);
     assert_eq!(fpt("a.snxfpt"), footprint.file_uuid);
@@ -942,15 +947,15 @@ fn undo_and_redo_keep_a_footprint_files_live_id() {
         ),
     );
     assert!(doc.record_edit(None, |d| {
-        d.file.display_name.push('x');
+        d.draft.file.display_name.push('x');
         true
     }));
-    doc.file.file_uuid = uid(9);
+    doc.draft.file.file_uuid = uid(9);
     assert!(doc.undo());
-    assert_eq!(doc.file.file_uuid, uid(9), "undo");
-    doc.file.file_uuid = uid(10);
+    assert_eq!(doc.draft.file.file_uuid, uid(9), "undo");
+    doc.draft.file.file_uuid = uid(10);
     assert!(doc.redo());
-    assert_eq!(doc.file.file_uuid, uid(10), "redo");
+    assert_eq!(doc.draft.file.file_uuid, uid(10), "redo");
 }
 
 #[test]

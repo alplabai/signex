@@ -23,7 +23,7 @@ fn editor(mode: EditorMode) -> FootprintDocument {
     let file =
         signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("Untitled"));
     let mut editor = FootprintDocument::new(std::path::PathBuf::from("Untitled.snxfpt"), file);
-    editor.state.mode = mode;
+    editor.gui.state.mode = mode;
     editor
 }
 

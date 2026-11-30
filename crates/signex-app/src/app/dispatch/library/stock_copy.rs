@@ -144,7 +144,7 @@ impl Signex {
                 .document_state
                 .footprint_editors
                 .get(&copy_path)
-                .and_then(|editor| editor.file.copied_from),
+                .and_then(|editor| editor.draft.file.copied_from),
         };
         let stock_dir = self
             .library

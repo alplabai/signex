@@ -32,7 +32,7 @@ impl Signex {
     ) -> Option<Element<'_, Message>> {
         let footprint_paused = self
             .footprint_editor_in_window(window_id)
-            .is_some_and(|(_, ed)| ed.state.placement_paused);
+            .is_some_and(|(_, ed)| ed.gui.state.placement_paused);
         let canvas_paused = self
             .interaction_state
             .canvas_for_window(window_id)

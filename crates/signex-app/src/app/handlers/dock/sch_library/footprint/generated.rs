@@ -90,6 +90,7 @@ fn typed(
     set: fn(&mut GeneratedFeatures, f64),
 ) {
     editor
+        .gui
         .state
         .numeric_buffers
         .insert(buffer.to_owned(), text.to_owned());
@@ -115,7 +116,7 @@ fn change(
         footprint.generated = next;
         signex_bake::bake_generated(footprint);
         editor.mark_dirty();
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         true
     });
 }
@@ -163,7 +164,7 @@ mod tests {
         app.handle_fp_editor_generated_feature(&Edit::AssemblyOutlineToggled);
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         assert_eq!(editor.primitive().generated.assembly.len(), 4);
-        assert_eq!(editor.history.undo_len(), 1);
+        assert_eq!(editor.draft.history.undo_len(), 1);
         assert!(editor.undo());
         assert!(editor.primitive().generated.is_default());
         assert!(editor.redo());
@@ -178,9 +179,10 @@ mod tests {
             app.handle_fp_editor_generated_feature(&Edit::SilkLineWidthTyped(text.into()));
             let editor = &app.document_state.footprint_editors[&path];
             assert!(editor.primitive().generated.is_default(), "{text}");
-            assert_eq!(editor.history.undo_len(), 0, "{text}");
+            assert_eq!(editor.draft.history.undo_len(), 0, "{text}");
             assert_eq!(
                 editor
+                    .gui
                     .state
                     .numeric_buffers
                     .get(SILK_LINE_WIDTH_BUFFER)
@@ -206,9 +208,10 @@ mod tests {
                 DEFAULT_COURTYARD_LINE_WIDTH_MM,
                 "{text}"
             );
-            assert_eq!(editor.history.undo_len(), 0, "{text}");
+            assert_eq!(editor.draft.history.undo_len(), 0, "{text}");
             assert_eq!(
                 editor
+                    .gui
                     .state
                     .numeric_buffers
                     .get(COURTYARD_LINE_WIDTH_BUFFER)
@@ -219,7 +222,7 @@ mod tests {
         app.handle_fp_editor_generated_feature(&Edit::CourtyardLineWidthTyped("0.1524".into()));
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         assert_eq!(editor.primitive().generated.courtyard_line_width_mm, 0.1524);
-        assert_eq!(editor.history.undo_len(), 1);
+        assert_eq!(editor.draft.history.undo_len(), 1);
         assert!(editor.undo());
         assert_eq!(
             editor.primitive().generated.courtyard_line_width_mm,
@@ -245,7 +248,7 @@ mod tests {
         app.handle_fp_editor_generated_feature(&Edit::SilkOutlineToggled);
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         let before = editor.primitive().generated.silk.clone();
-        editor.state.move_pad(0, 2.0, 0.0);
+        editor.gui.state.move_pad(0, 2.0, 0.0);
         let (state, footprint) = editor.parts_mut();
         FootprintEditorState::sync_pads_to_primitive(state, footprint);
         assert_ne!(footprint.generated.silk, before);

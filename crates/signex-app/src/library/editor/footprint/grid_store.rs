@@ -18,19 +18,19 @@ pub(crate) fn edit_grids(
     edit: impl FnOnce(&mut FootprintEditorState) -> bool,
 ) -> bool {
     editor.record_edit(key, |editor| {
-        if !edit(&mut editor.state) {
+        if !edit(&mut editor.gui.state) {
             return false;
         }
-        let list = editor.state.stored_grids();
+        let list = editor.gui.state.stored_grids();
         // The defaults are stored as nothing, so an untouched file stays equal
         // to what was read.
-        editor.file.grids = if list == FpGrid::default_list() {
+        editor.draft.file.grids = if list == FpGrid::default_list() {
             Vec::new()
         } else {
             list
         };
         editor.mark_dirty();
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         true
     })
 }

@@ -75,7 +75,7 @@ fn sketching_with(
 
 fn cursor_mm(app: &Signex) -> Option<(f64, f64)> {
     let session = app.interaction_state.board_sketch.as_ref()?;
-    session.editor.state.cursor_mm
+    session.editor.gui.state.cursor_mm
 }
 
 /// The pointer moving over the board sketch canvas moves its cursor: each
@@ -193,7 +193,7 @@ fn sketching_from_origin() -> (Signex, tempfile::TempDir) {
 
 fn marker_mm(app: &Signex) -> Option<(f64, f64)> {
     let session = app.interaction_state.board_sketch.as_ref()?;
-    session.editor.state.origin_marker_mm()
+    session.editor.gui.state.origin_marker_mm()
 }
 
 /// Caner, 2026-11-21: the sketch marks the same board point as the PCB view.
@@ -448,7 +448,7 @@ pub(super) fn footprint_sketching() -> (Signex, std::path::PathBuf) {
     let path = std::path::PathBuf::from("angles.snxfpt");
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"));
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
+    editor.gui.state.mode = EditorMode::Sketch;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -476,7 +476,7 @@ fn grid_snap_lands_on_the_board_origin_plus_whole_steps() {
     use crate::library::editor::footprint::snap::{SnapKind, snap_cursor};
     let (app, _tmp) = sketching_off_grid();
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    let state = &session.editor.state;
+    let state = &session.editor.gui.state;
     let sketch = session.working_sketch();
     let step = state.snap_options.grid_step_mm;
     let hit = snap_cursor((12.2, 13.1), Some(&sketch), state, None);
@@ -510,7 +510,7 @@ fn a_guide_shows_and_takes_its_position_from_the_board_origin() {
     let panel = |msg| Message::Dock(crate::dock::DockMessage::Panel(msg));
     let stored = |app: &Signex, i: usize| {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
-        session.editor.state.guides[i].position_mm
+        session.editor.gui.state.guides[i].position_mm
     };
     let shown = |app: &Signex, i: usize| {
         let ctx = app.document_view.panel_ctx.footprint_editor.as_ref();
@@ -547,7 +547,10 @@ fn a_footprint_guide_stores_what_is_typed() {
         panel(PanelMsg::FpEditorGuideSetPosition(0, "4".into())),
     );
     let editor = app.document_state.footprint_editors.get(&path);
-    assert_eq!(editor.expect("the editor").state.guides[0].position_mm, 4.0);
+    assert_eq!(
+        editor.expect("the editor").gui.state.guides[0].position_mm,
+        4.0
+    );
 }
 
 #[test]
@@ -602,7 +605,7 @@ fn a_literal_angle_dimension_converts_only_at_the_boundary() {
     use signex_sketch::id::SketchEntityId;
     let (app, _tmp) = sketching_off_grid();
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    let state = &session.editor.state;
+    let state = &session.editor.gui.state;
     let (l1, l2) = (SketchEntityId::new(), SketchEntityId::new());
     let angle = |target| ConstraintKind::Angle { l1, l2, target };
     let stored = angle(DimTarget::Literal((-30.0_f64).to_radians()));
@@ -734,7 +737,7 @@ fn the_mode_bar_is_the_shared_exit_set() {
     }
 
     let session = app.interaction_state.board_sketch.as_mut().expect("on");
-    session.editor.state.sketch_exit.confirming_discard = true;
+    session.editor.gui.state.sketch_exit.confirming_discard = true;
     let texts = main_window_texts(&mut app);
     assert!(
         texts
@@ -768,7 +771,7 @@ fn esc_without_edits_leaves_and_writes_nothing() {
 fn the_toggle_answers_an_open_discard_question_with_keep_editing() {
     let (mut app, _tmp) = sketching();
     let session = app.interaction_state.board_sketch.as_mut().expect("on");
-    session.editor.state.sketch_exit.confirming_discard = true;
+    session.editor.gui.state.sketch_exit.confirming_discard = true;
     send(
         &mut app,
         Message::Pcb(PcbMsg::Sketch(BoardSketchMsg::ModeToggled)),
@@ -778,7 +781,7 @@ fn the_toggle_answers_an_open_discard_question_with_keep_editing() {
         .board_sketch
         .as_ref()
         .expect("the mode stays on");
-    assert!(!session.editor.state.sketch_exit.confirming_discard);
+    assert!(!session.editor.gui.state.sketch_exit.confirming_discard);
 }
 
 /// #2518: a board role picked for a shape it cannot take (a V-score on a

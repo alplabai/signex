@@ -281,7 +281,7 @@ fn saving_a_footprint_bumps_the_component_row_that_uses_it() {
         .footprint_editors
         .get_mut(&path)
         .unwrap();
-    editor.file.footprints[0].description = "edited".into();
+    editor.draft.file.footprints[0].description = "edited".into();
     editor.mark_dirty();
     f.app.document_state.tabs.push(TabInfo {
         title: "fp".into(),
@@ -627,4 +627,65 @@ fn closing_a_tab_that_still_owes_rows_keeps_the_editor() {
             .contains_key(&f.symbol_path),
         "a close must not discard the editor that still owes rows"
     );
+}
+
+/// Edit the footprint and make its tab the active one.
+#[cfg(unix)]
+fn edit_footprint(f: &mut Fixture) {
+    let path = f.footprint_path.clone();
+    let editor = f
+        .app
+        .document_state
+        .footprint_editors
+        .get_mut(&path)
+        .unwrap();
+    editor.draft.file.footprints[0].description = "edited".into();
+    editor.mark_dirty();
+    f.app.document_state.tabs.push(TabInfo {
+        title: "fp".into(),
+        path: path.clone(),
+        project_id: None,
+        kind: TabKind::FootprintEditor(path),
+    });
+    f.app.document_state.active_tab = f.app.document_state.tabs.len() - 1;
+}
+
+/// The footprint draft's half of the retry above (#2326): the owed rows
+/// live on the draft, keep it unsaved, and the next Save pays them.
+#[cfg(unix)]
+#[test]
+fn a_failed_footprint_cascade_is_retried_by_the_next_save_without_edits() {
+    let mut f = fixture_with(Setup {
+        name: "MSG-RETRY-FP",
+        ..PERSONAL
+    });
+    edit_footprint(&mut f);
+    let Some(locked) = LockedFolder::new(&f) else {
+        eprintln!("skipped: the library folder is still writable (running as root?)");
+        return;
+    };
+    save(&mut f.app);
+    drop(locked);
+    assert_eq!(
+        row_on_disk(&f.library_file, f.footprint_row).footprint_version,
+        "0.0.1",
+        "the cascade did not land"
+    );
+    let owed = |f: &Fixture| {
+        let editor = &f.app.document_state.footprint_editors[&f.footprint_path];
+        (
+            editor.is_dirty(),
+            f.app.document_state.is_document_dirty(&f.footprint_path),
+            editor.draft.cascade_owed.len(),
+        )
+    };
+    assert_eq!(owed(&f), (true, true, 1));
+
+    save(&mut f.app);
+
+    assert_eq!(
+        row_on_disk(&f.library_file, f.footprint_row).footprint_version,
+        "0.0.2"
+    );
+    assert_eq!(owed(&f), (false, false, 0), "paid, and the draft is clean");
 }

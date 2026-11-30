@@ -30,6 +30,7 @@ fn send(app: &mut Signex, msg: GridPropertiesMsg) {
 fn step_mm(app: &mut Signex) -> f64 {
     app.active_footprint_editor_mut()
         .expect("footprint editor is active")
+        .gui
         .state
         .snap_options
         .grid_step_mm
@@ -191,6 +192,7 @@ fn a_refused_draft_stays_when_the_other_label_is_pressed() {
 fn multiplier(app: &mut Signex) -> u32 {
     app.active_footprint_editor_mut()
         .expect("footprint editor is active")
+        .gui
         .state
         .snap_options
         .coarse_multiplier

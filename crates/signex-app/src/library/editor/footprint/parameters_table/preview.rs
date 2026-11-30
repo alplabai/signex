@@ -104,7 +104,7 @@ pub(super) struct DrivingDimension {
 /// is no sketch or no solve to draw.
 pub(super) fn of_editor(editor: &FootprintDocument) -> Option<BakePreview> {
     let sketch = editor.primitive().sketch.as_ref()?;
-    let state = &editor.state;
+    let state = &editor.gui.state;
     let (solve, freshness) = match (&state.last_solve, &state.last_good_solve) {
         (Some(solve), _) if state.sketch_solve.is_solve_owed() => (solve, Freshness::Owed),
         (Some(solve), _) => (solve, Freshness::Current),
