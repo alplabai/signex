@@ -260,8 +260,18 @@ fn rkm_codes_join_the_tolerance_letter_and_keep_every_figure() {
         (Resistor, component(10, 1, 4), Tolerance::Percent5, "10KJ"),
         (Resistor, component(10, 1, 1), Tolerance::Percent5, "10RJ"),
         (Resistor, component(100, 2, 2), Tolerance::Percent5, "100RJ"),
-        (Resistor, component(120, 2, 0), Tolerance::Percent10, "1R20K"),
-        (Resistor, component(100, 2, -1), Tolerance::Percent1, "R100F"),
+        (
+            Resistor,
+            component(120, 2, 0),
+            Tolerance::Percent10,
+            "1R20K",
+        ),
+        (
+            Resistor,
+            component(100, 2, -1),
+            Tolerance::Percent1,
+            "R100F",
+        ),
         (
             Resistor,
             component(499, 2, 3),
