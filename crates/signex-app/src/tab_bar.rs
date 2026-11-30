@@ -1,6 +1,6 @@
 //! Document tab bar — tabs for open schematic sheets and PCB.
 
-use iced::widget::scrollable::{Direction, RelativeOffset, Scrollbar};
+use iced::widget::scrollable::{Direction, RelativeOffset};
 use iced::widget::{Row, container, mouse_area, scrollable};
 use iced::{Element, Length, Widget};
 use signex_types::theme::ThemeTokens;
@@ -267,9 +267,8 @@ pub fn view<'a>(
 
     let tabs = scrollable(bar)
         .id(TAB_STRIP_ID)
-        .direction(Direction::Horizontal(
-            Scrollbar::new().width(3).scroller_width(3),
-        ))
+        .direction(Direction::Horizontal(styles::thin_scrollbar()))
+        .style(styles::scrollbar_style(tokens))
         .width(Length::Fill);
     let field = marks
         .find_query

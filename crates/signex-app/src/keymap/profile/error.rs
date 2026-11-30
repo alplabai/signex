@@ -16,6 +16,12 @@ pub enum ProfileLoadError {
     BuiltInMutation(String),
     NoActionExport,
     UnknownBindingSlot,
+    /// The shortcuts file no longer holds the set the write started from:
+    /// another writer changed it since it was read (#3033).
+    ChangedOnDisk,
+    /// Another writer holds the shortcuts file's lock, and this write was
+    /// not to wait for it (#3033).
+    WriteBusy,
 }
 
 impl fmt::Display for ProfileLoadError {
@@ -41,6 +47,12 @@ impl fmt::Display for ProfileLoadError {
             Self::UnknownBindingSlot => {
                 f.write_str("that shortcut no longer exists in the profile")
             }
+            Self::WriteBusy => {
+                f.write_str("another program is saving the keyboard shortcuts; try again")
+            }
+            Self::ChangedOnDisk => f.write_str(
+                "the shortcuts file was changed elsewhere since it was read, so it was left as it is",
+            ),
         }
     }
 }

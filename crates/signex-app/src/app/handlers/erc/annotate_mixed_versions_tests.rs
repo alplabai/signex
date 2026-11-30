@@ -100,3 +100,37 @@ fn the_warning_names_the_sheet_and_the_parts_first_unit() {
     );
     assert_eq!(found[0].object, Some(unit));
 }
+
+/// #2909: another symbol that shares the designator and comes first on the
+/// sheet (here a resistor also named U1) is not what Show selects; the
+/// mixed part's own first unit is.
+#[test]
+fn show_finds_the_mixed_part_not_another_symbol_with_its_designator() {
+    let _ = crate::diagnostics::init_logging();
+    let mut other = unit("U1", 1, -10.0);
+    other.lib_id = "Device:R".into();
+    let (app, dir) = project(
+        vec![
+            on(other, "Device:R#00000001"),
+            on(unit("U1", 1, 0.0), V1),
+            on(unit("U1", 2, 10.0), V2),
+        ],
+        vec![],
+    );
+    let path = dir.join("a_root.snxsch");
+    let doc = app.document_state.engines[&path].document();
+    let part_first = doc.symbols[1].uuid;
+    let joined: HashSet<Uuid> = [doc.symbols[2].uuid].into();
+    app.warn_mixed_version_parts(&HashMap::from([(path.clone(), joined)]));
+    let dir_text = dir.to_string_lossy().to_string();
+    let found: Vec<_> = crate::diagnostics::recent_entries()
+        .into_iter()
+        .filter(|e| e.message.contains(&dir_text) && e.message.starts_with("U1 on "))
+        .collect();
+    assert_eq!(found.len(), 1);
+    let unit = signex_types::schematic::SelectedItem::new(
+        part_first,
+        signex_types::schematic::SelectedKind::Symbol,
+    );
+    assert_eq!(found[0].object, Some(unit));
+}

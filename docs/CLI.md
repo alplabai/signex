@@ -3664,7 +3664,12 @@ is enforced before the app sees a command.
   keyboard profiles from, through `atomic_write`. They need the `save`
   capability, refuse a built-in profile and refuse a file that does not
   load; and the agent socket still refuses both (they name no document).
-  See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
+  They write only over a file that still holds what they read, under an
+  exclusive lock on the `keyboard_shortcuts.toml.lock` sidecar from the read
+  to the rename, and read it again when another run changed it in between,
+  so runs at once keep each other's keys (#3033). A Signex window already open does not pick the
+  change up until it is restarted, and does not write its older keymap over
+  it. See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
   read-only one (#2977): a run that holds `run-cells` reads the Python-cell
   answers kept in the user's `prefs.json`, so its export runs only the
   cells the person allowed for that project folder. Nothing else in the run

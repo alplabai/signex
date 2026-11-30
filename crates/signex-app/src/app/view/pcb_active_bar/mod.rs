@@ -12,9 +12,8 @@
 //! (`filter.rs`) and carries a badge with the number of kinds that are off
 //! (`badge.rs`).
 
-use iced::alignment::Horizontal;
-use iced::widget::{Space, column, container, row, stack, svg};
-use iced::{Element, Length, Widget as _};
+use iced::widget::{Space, column, row, stack, svg};
+use iced::{Element, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
@@ -42,14 +41,61 @@ mod size_tests;
 #[cfg(test)]
 mod tests;
 
+/// The PCB Active Bar in its own frame: the bar, and under it the open
+/// dropdown.
+pub(in crate::app::view) struct PcbBarStrip<'a> {
+    pub(in crate::app::view) element: Element<'a, Message>,
+    /// The drawn bar's width, which the strip is placed by.
+    pub(in crate::app::view) bar_width: f32,
+    /// A dropdown is open, so a click-outside layer goes under the strip.
+    pub(in crate::app::view) open: bool,
+}
+
 impl Signex {
-    /// The PCB Active Bar of the main window, with its open dropdown under
-    /// its button and a click-outside layer that closes it. Nothing in an
-    /// undocked window.
-    pub(in crate::app::view) fn pcb_active_bar(&self, is_main: bool) -> Element<'_, Message> {
-        if !is_main {
-            return Space::new().boxed();
+    /// The PCB Active Bar over the board the main window shows, at the
+    /// window's overlay layer as the other editors' bars are (#2854). Nothing
+    /// in an undocked window, in the board's sketch mode or in its 3D view.
+    pub(in crate::app::view) fn pcb_active_bar_overlay(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Option<Element<'_, Message>> {
+        let shown = self.ui_state.main_window_id == Some(window_id)
+            && self.has_active_pcb()
+            && !self.has_active_schematic()
+            && self.board_sketch_in_view().is_none()
+            && self.board_3d_in_view().is_none();
+        shown.then(|| self.pcb_active_bar())
+    }
+
+    /// The main window's PCB Active Bar in window coordinates: centred on
+    /// the canvas between the docks, kept whole and inside the window, with
+    /// its open dropdown under its button and a click-outside layer that
+    /// closes it.
+    pub(in crate::app::view) fn pcb_active_bar(&self) -> Element<'_, Message> {
+        let strip = self.pcb_bar_strip();
+        let span = self.active_bar_span_in(None);
+        let at = (
+            span.bar_left(strip.bar_width),
+            self.canvas_bounds().y + crate::active_bar::bar_top_margin(),
+        );
+        // Translated, not centred in a `Fill` row, so a bar wider than the
+        // canvas keeps its last buttons.
+        let placed =
+            signex_widgets::Translate::new(super::overlays::scroll_guard(strip.element), at)
+                .boxed();
+        if !strip.open {
+            return placed;
         }
+        let dismiss = Self::flyout_dismiss_layer(
+            bar_message(PcbBarMsg::MenuDismissed),
+            bar_message(PcbBarMsg::FlyoutRightPressed),
+            crate::app::view::menu_scrim(),
+        );
+        stack![dismiss, placed].boxed()
+    }
+
+    /// The bar and its open dropdown, its left edge at x = 0.
+    pub(in crate::app::view) fn pcb_bar_strip(&self) -> PcbBarStrip<'_> {
         let tid = self.ui_state.effective_theme_id();
         let tokens = &self.document_view.panel_ctx.tokens;
         let open = self.interaction_state.pcb_bar_menu;
@@ -90,15 +136,12 @@ impl Signex {
         let bar = iced::widget::mouse_area(bar)
             .on_right_press(bar_message(bar_right_press))
             .boxed();
-        let top = Space::new().height(crate::active_bar::bar_top_margin());
         let Some((menu, trigger_x)) = anchor else {
-            return column![
-                top,
-                container(bar)
-                    .width(Length::Fill)
-                    .align_x(Horizontal::Center),
-            ]
-            .boxed();
+            return PcbBarStrip {
+                element: bar,
+                bar_width,
+                open: false,
+            };
         };
         let ctx = self.command_context(None);
         let sources = MenuSources {
@@ -137,21 +180,11 @@ impl Signex {
             row![Space::new().width(panel_x), panel],
         ]
         .width(bar_width);
-        let dismiss = Self::flyout_dismiss_layer(
-            bar_message(PcbBarMsg::MenuDismissed),
-            bar_message(PcbBarMsg::FlyoutRightPressed),
-            crate::app::view::menu_scrim(),
-        );
-        stack![
-            dismiss,
-            column![
-                top,
-                container(bar_and_panel)
-                    .width(Length::Fill)
-                    .align_x(Horizontal::Center),
-            ],
-        ]
-        .boxed()
+        PcbBarStrip {
+            element: bar_and_panel.boxed(),
+            bar_width,
+            open: true,
+        }
     }
 
     /// The tool armed on the board the main window shows, whose group button

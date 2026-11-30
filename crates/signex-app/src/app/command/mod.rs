@@ -76,6 +76,8 @@ mod image_operands;
 pub(in crate::app) mod interaction_snapshot_tests;
 #[cfg(test)]
 mod keymap_operand_tests;
+#[cfg(test)]
+mod keymap_operand_write_race_tests;
 mod keymap_operands;
 mod layer_strip_operands;
 #[cfg(test)]

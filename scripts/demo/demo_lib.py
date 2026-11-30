@@ -18,6 +18,8 @@ import sys
 import time
 from pathlib import Path
 
+import focus
+
 STOCK_LIBRARY = "019df45d-af5e-7a00-8c3b-dd3bf89b40ae"
 REPO = Path(__file__).resolve().parents[2]
 SEED_PROJECT = REPO / "crates/signex-types/tests/corpus/project/minimal-empty.snxprj"
@@ -78,6 +80,11 @@ class Context:
         self.project: Path | None = None
         self.open_paths: list[Path] = []
         self.capture_start: float | None = None
+        # For the edit pass's focus rects (focus.py): the view counts the
+        # window-layout commands (each may move the camera), and `_world`
+        # holds the mm points the running step placed or edited.
+        self.view = 0
+        self._world: list[tuple[float, float]] = []
 
     # -- preparation (headless, before the window starts) -----------------
 
@@ -156,6 +163,7 @@ class Context:
         if not self.attach:
             print(f"  (window only, skipped headless) {command}", file=sys.stderr)
             return None
+        self.view += 1
         return self.ask(command, **args)
 
     def revision(self, document: Path) -> int:
@@ -170,20 +178,41 @@ class Context:
         }
         if summary:
             args["summary"] = summary
-        return self.ask("apply_edits", **args)
+        result = self.ask("apply_edits", **args)
+        self._world += focus.world_points({"edits": args["edits"]})
+        self._world += focus.world_points({"results": (result.get("data") or {}).get("results")})
+        return result
 
-    def step(self, caption: str, action=None, *, hold: float = 2.5, visual: bool = True):
+    def step(self, caption: str, action=None, *, hold: float = 2.5, visual: bool = True,
+             highlight: bool = False):
         """Run `action()` (catalog commands) under `caption` and time it.
 
         `visual` says the step changes the canvas, so the video draws the
         pointer and a click where it changed. The caption may be a callable
-        that turns the action's result into text (a check's counts)."""
+        that turns the action's result into text (a check's counts).
+        `highlight` marks the step the overview reel shows from this story
+        (reel.py); one per story."""
+        self._world = []
+        view = self.view
         t0 = time.time()
         result = action() if action else None
         t1 = time.time()
         text = caption(result) if callable(caption) else caption
+        world = focus.bbox(self._world)
         self.steps.append(
-            {"caption": text, "t0": t0, "t1": t1, "hold": hold, "visual": visual and action is not None}
+            {
+                "caption": text,
+                "t0": t0,
+                "t1": t1,
+                "hold": hold,
+                "visual": visual and action is not None,
+                # The mm box of what the step placed or edited; a step with
+                # none, or one that moved the camera, is an overview.
+                "world": world,
+                "overview": world is None or self.view != view,
+                "view": self.view,
+                "highlight": highlight,
+            }
         )
         print(f"  [{t1 - t0:5.2f}s] {text}", file=sys.stderr)
         if os.environ.get("DEMO_DEBUG") and result:

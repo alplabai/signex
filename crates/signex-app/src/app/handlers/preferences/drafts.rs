@@ -44,9 +44,14 @@ impl UiState {
                         != self.remember_window_geometry
             }
             PrefNav::Language => self.preferences_pages.draft_language != *self.i18n.pref(),
-            PrefNav::Keyboard => self
-                .preferences_keymap_editor
-                .differs_from(&self.keymap_profiles),
+            // While a save's write runs the page is saving, not unsaved
+            // (#2969): its result settles it.
+            PrefNav::Keyboard => {
+                self.preferences_keymap_writing.is_none()
+                    && self
+                        .preferences_keymap_editor
+                        .differs_from(&self.keymap_profiles)
+            }
             PrefNav::General => {
                 self.preferences_draft_autosave_enabled != self.autosave_enabled
                     || self.preferences_draft_agent_connections_enabled

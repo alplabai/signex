@@ -244,12 +244,15 @@ fn dirty_dot<'a>(t: &ThemeTokens, i18n: &I18n, on_selected: bool) -> Element<'a,
     .boxed()
 }
 
-/// What the footer says left of its buttons, in the mock's order: the
-/// Language page says when the language changes; otherwise unsaved changes
-/// show the warn pill; otherwise the Appearance page says themes preview
-/// live and the Rule Profiles page that its edits save at once.
+/// What the footer says left of its buttons, in the mock's order: with
+/// nothing unsaved, a keyboard-shortcuts write still running says Saving…
+/// (#2969); the Language page says when the language changes; otherwise
+/// unsaved changes show the warn pill; otherwise the Appearance page says
+/// themes preview live and the Rule Profiles page that its edits save at
+/// once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum FooterNote {
+    KeymapSaving,
     LanguageApplies,
     Unsaved,
     ThemePreviews,
@@ -257,8 +260,9 @@ pub(super) enum FooterNote {
     Nothing,
 }
 
-pub(super) fn footer_note(nav: PrefNav, dirty: bool) -> FooterNote {
+pub(super) fn footer_note(nav: PrefNav, dirty: bool, keymap_saving: bool) -> FooterNote {
     match (nav, dirty) {
+        (_, false) if keymap_saving => FooterNote::KeymapSaving,
         (PrefNav::Language, _) => FooterNote::LanguageApplies,
         (_, true) => FooterNote::Unsaved,
         (PrefNav::Appearance, false) => FooterNote::ThemePreviews,
@@ -298,7 +302,11 @@ pub(super) fn dismiss_button(nav: PrefNav) -> (MessageId, PrefMsg) {
 fn graphite_footer<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
     let t = v.panel_tokens;
     let ink3 = tokens::resolve(t).ink3;
-    let note: Element<'a, PrefMsg> = match footer_note(v.nav, v.dirty) {
+    let note: Element<'a, PrefMsg> = match footer_note(v.nav, v.dirty, v.keymap_saving) {
+        FooterNote::KeymapSaving => text(t!(v.i18n, ids::PREFERENCES_KEYMAP_SAVING))
+            .size(TS.body)
+            .color(ink3)
+            .boxed(),
         FooterNote::LanguageApplies => text(t!(v.i18n, ids::PREFERENCES_LANGUAGE_FOOTER_NOTE))
             .size(TS.body)
             .color(ink3)
@@ -389,20 +397,46 @@ mod tests {
     #[test]
     fn the_footer_note_follows_the_mock() {
         assert_eq!(
-            footer_note(PrefNav::Language, true),
+            footer_note(PrefNav::Language, true, false),
             FooterNote::LanguageApplies
         );
         assert_eq!(
-            footer_note(PrefNav::Language, false),
+            footer_note(PrefNav::Language, false, false),
             FooterNote::LanguageApplies
         );
-        assert_eq!(footer_note(PrefNav::Appearance, true), FooterNote::Unsaved);
-        assert_eq!(footer_note(PrefNav::Editing, true), FooterNote::Unsaved);
         assert_eq!(
-            footer_note(PrefNav::Appearance, false),
+            footer_note(PrefNav::Appearance, true, false),
+            FooterNote::Unsaved
+        );
+        assert_eq!(
+            footer_note(PrefNav::Editing, true, false),
+            FooterNote::Unsaved
+        );
+        assert_eq!(
+            footer_note(PrefNav::Appearance, false, false),
             FooterNote::ThemePreviews
         );
-        assert_eq!(footer_note(PrefNav::Annotation, false), FooterNote::Nothing);
+        assert_eq!(
+            footer_note(PrefNav::Annotation, false, false),
+            FooterNote::Nothing
+        );
+    }
+
+    /// #2969: a keyboard-shortcuts write still running says Saving… on any
+    /// page while nothing is unsaved; unsaved changes still take the pill.
+    #[test]
+    fn a_running_keymap_write_says_saving() {
+        for &nav in PrefNav::ALL {
+            assert_eq!(
+                footer_note(nav, false, true),
+                FooterNote::KeymapSaving,
+                "{nav:?}"
+            );
+        }
+        assert_eq!(
+            footer_note(PrefNav::Keyboard, true, true),
+            FooterNote::Unsaved
+        );
     }
 
     /// #2627: Restore defaults is offered on every page with a draft except
@@ -431,11 +465,11 @@ mod tests {
     #[test]
     fn the_rule_profiles_page_says_it_saves_at_once() {
         assert_eq!(
-            footer_note(PrefNav::RuleProfiles, false),
+            footer_note(PrefNav::RuleProfiles, false, false),
             FooterNote::RuleProfilesSave
         );
         assert_eq!(
-            footer_note(PrefNav::RuleProfiles, true),
+            footer_note(PrefNav::RuleProfiles, true, false),
             FooterNote::Unsaved
         );
     }
