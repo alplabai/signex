@@ -13,6 +13,7 @@ const CONTROLS: [&str; 3] = ["All", "None", "Tracks"];
 fn the_board_filter_card_opens_compact_under_its_button() {
     let window = iced::Size::new(1440.0, 900.0);
     let mut app = board_app();
+    app.ui_state.window_size = (window.width, window.height);
     app.ui_state.pcb_filter_presets.clear();
     app.interaction_state.pcb_bar_menu = Some(PcbBarMenu::Filter);
 
@@ -23,11 +24,13 @@ fn the_board_filter_card_opens_compact_under_its_button() {
         .iter()
         .position(|item| opens(item, PcbBarMenu::Filter))
         .expect("the bar has the Selection Filter");
-    let button_left = (window.width - bar_width) / 2.0 + offsets[slot];
-    let bar_bottom =
-        crate::active_bar::bar_top_margin() + crate::active_bar::bar_height_for(&metrics);
+    // The bar centres on the canvas between the docks (#2854).
+    let button_left = app.active_bar_span_in(None).bar_left(bar_width) + offsets[slot];
+    let bar_bottom = app.canvas_bounds().y
+        + crate::active_bar::bar_top_margin()
+        + crate::active_bar::bar_height_for(&metrics);
 
-    let texts = lay_out_texts(app.pcb_active_bar(true), window);
+    let texts = lay_out_texts(app.pcb_active_bar(), window);
     let shown: Vec<(&str, iced::Rectangle)> = CONTROLS
         .iter()
         .map(|label| (*label, find(&texts, label).bounds))
