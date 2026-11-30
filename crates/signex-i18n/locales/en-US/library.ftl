@@ -1276,3 +1276,30 @@ library-browser-preview-hide = Hide preview
 # Tooltip of a read-only library's icon on the rail a narrow Library Browser
 # folds its sidebar into (#2701). $name is the library's name.
 library-browser-rail-read-only = { $name } · read-only
+
+## Project-wide Update from library and the project's body table (#2212)
+
+# $name is the library symbol, $sheets how many sheets of the project changed.
+library-update-project-done = Update from library: { $name } changed on { $sheets ->
+    [one] 1 sheet
+   *[other] { $sheets } sheets
+} of the project, as one undo step; save the sheets to keep them.
+# $path is the sheet that stopped the update; nothing was changed.
+library-update-project-busy = Update from library changed nothing: { $path } is being saved or moved.
+library-update-project-read-only = Update from library changed nothing: { $path } is read-only.
+library-update-project-not-loaded = Update from library changed nothing: { $path } could not be loaded.
+library-update-project-not-changed = Update from library changed nothing: { $path } refused the change.
+# $path is a sheet of the project the update could not read, $why the reason.
+library-update-project-unreadable = Update from library left { $path } as it was: it could not be read ({ $why }).
+# $path is a sheet of the project, open or closed, that is read-only; the update still changed the others.
+library-update-project-left-read-only = Update from library left { $path } as it was: it is read-only.
+# $ref is a library symbol body version id.
+library-update-project-collision = Update from library changed nothing: the project already holds a different body under { $ref }.
+# $path is a closed sheet of the project whose file changed after the update read it; nothing was changed.
+library-update-project-disk-changed = Update from library changed nothing: { $path } changed on disk after it was read. Run the update again.
+# $why is why the closed sheets of the project could not be checked again; nothing was changed.
+library-update-project-check-failed = Update from library changed nothing: the project's closed sheets could not be checked again ({ $why }).
+# $sheet is a sheet, $ref a body version id. The sheet keeps its bodies in its own file.
+project-bodies-collision = { $sheet } holds a library symbol body under { $ref } that differs from the project's; the sheet keeps its bodies in its own file.
+# $path is a sheet whose library symbol bodies are kept in its project file, which does not hold all of them.
+project-bodies-not-held = { $path } opens read-only: its project does not hold every library symbol body the sheet draws with.

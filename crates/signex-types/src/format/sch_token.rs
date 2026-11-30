@@ -35,6 +35,18 @@ pub const SNXSCH_FORMAT_BUS_STYLE: &str = "snxsch/1.4";
 /// (`unknown variant`); nothing is read or overwritten (#3251).
 pub const SNXSCH_FORMAT_CURVES: &str = "snxsch/1.5";
 
+/// Written by a sheet of a project (#2212, DECISIONS 2026-11-27): its
+/// library symbol bodies live in the project's table and the sheet names
+/// them by ref only (`body_table` in the manifest names the `.snxprj`). A
+/// build that reads up to 1.5 would find no bodies and draw every part
+/// without pins, so it opens 1.6 read-only (a build that reads up to 1.4
+/// refuses one holding a curve drawing; a build that reads 1.7 but not 1.6
+/// refuses it by name). A standalone sheet keeps embedding its bodies and
+/// writes 1.1-1.5 or 1.7 as before. 1.5 is curve
+/// drawings ([`SNXSCH_FORMAT_CURVES`], #1267); this constant is the only
+/// place the number 1.6 is set. Format: `docs/architecture/snxprj-format.md`.
+pub const SNXSCH_FORMAT_PROJECT_BODIES: &str = "snxsch/1.6";
+
 /// Written when a placed symbol's library body has a shape its author left
 /// unfilled on purpose (the Symbol Editor's No fill, #2511). A build before
 /// it would give that shape the default body fill, so it opens 1.7
@@ -54,20 +66,32 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_REFINEMENT,
         SNXSCH_FORMAT_BUS_STYLE,
         SNXSCH_FORMAT_CURVES,
+        SNXSCH_FORMAT_PROJECT_BODIES,
         SNXSCH_FORMAT_EXPLICIT_NO_FILL,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
 };
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_EXPLICIT_NO_FILL`]
-/// when an embedded library body has an explicit No fill, else
-/// [`SNXSCH_FORMAT_CURVES`] with a curve drawing, else
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_PROJECT_BODIES`] when
+/// its bodies leave the file (`refs_only`), else [`snxsch_token`].
+pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
+    if refs_only {
+        SNXSCH_FORMAT_PROJECT_BODIES
+    } else {
+        snxsch_token(sheet)
+    }
+}
+
+/// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_EXPLICIT_NO_FILL`] when an embedded library body has an
+/// explicit No fill, else [`SNXSCH_FORMAT_CURVES`] with a curve drawing, else
 /// [`SNXSCH_FORMAT_BUS_STYLE`] when a bus has its own style, else
 /// [`SNXSCH_FORMAT_REFINEMENT`] with Schematic Refinement content, else
 /// [`SNXSCH_FORMAT_NO_ERC_RULES`] when a No-ERC directive names rules, else
 /// [`SNXSCH_FORMAT_V1`]. From content, not the token the file loaded with, so
-/// a sheet whose last such object is removed goes back to the lower token.
+/// a sheet whose last such object is removed goes back to the lower token. A
+/// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
     if has_explicit_no_fill(sheet) {
         SNXSCH_FORMAT_EXPLICIT_NO_FILL

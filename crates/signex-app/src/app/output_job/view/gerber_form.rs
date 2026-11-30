@@ -22,7 +22,7 @@ const FORMATS: [(u8, u8); 6] = [(4, 6), (4, 5), (3, 5), (2, 6), (2, 5), (2, 4)];
 
 /// The layer ticks, by layer id, with their words. Inner copper layers one
 /// by one are for the command (`set_job_gerber_layers`).
-const LAYERS: [(&str, MessageId); 11] = [
+const LAYERS: [(&str, MessageId); 13] = [
     (GERBER_ALL_COPPER, ids::OUTPUT_JOB_FORM_GERBER_LAYER_COPPER),
     ("copper-top", ids::OUTPUT_JOB_FORM_GERBER_LAYER_COPPER_TOP),
     (
@@ -48,6 +48,15 @@ const LAYERS: [(&str, MessageId); 11] = [
         ids::OUTPUT_JOB_FORM_GERBER_LAYER_PASTE_BOTTOM,
     ),
     ("profile", ids::OUTPUT_JOB_FORM_GERBER_LAYER_PROFILE),
+    // The pockets' depth-routing images (#2595).
+    (
+        "depthrout-top",
+        ids::OUTPUT_JOB_FORM_GERBER_LAYER_DEPTHROUT_TOP,
+    ),
+    (
+        "depthrout-bottom",
+        ids::OUTPUT_JOB_FORM_GERBER_LAYER_DEPTHROUT_BOTTOM,
+    ),
     ("vscore", ids::OUTPUT_JOB_FORM_GERBER_LAYER_VSCORE),
 ];
 
@@ -174,4 +183,31 @@ pub(super) fn fields<'a>(
     ]
     .spacing(SP.s)
     .boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LAYERS;
+    use signex_types::output_job::GERBER_ALL_COPPER;
+
+    /// Every image id the Gerber writer names, inner copper aside, has a
+    /// tick, so a job with a layer list can keep a pocketed board's
+    /// depth-routing images (#2595); and every tick names an image or
+    /// every copper layer.
+    #[test]
+    fn every_layer_id_the_writer_names_has_a_tick() {
+        let ids = signex_output::fab::gerber_layer_ids();
+        for id in &ids {
+            assert!(
+                LAYERS.iter().any(|(tick, _)| *tick == id.as_str()),
+                "{id} has no tick"
+            );
+        }
+        for (tick, _) in LAYERS {
+            assert!(
+                tick == GERBER_ALL_COPPER || ids.iter().any(|id| id == tick),
+                "{tick} names no image"
+            );
+        }
+    }
 }

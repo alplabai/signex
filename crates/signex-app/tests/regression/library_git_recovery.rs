@@ -305,3 +305,230 @@ fn a_primitive_save_in_a_skipped_library_writes_nothing_and_says_why() {
         "the refused save says why"
     );
 }
+
+/// A project in `dir` that lists `<dir>/symbols/R.snxsym`, a symbol file
+/// inside the library, like a loose file (#1869). Returns the file.
+fn list_loose_symbol(app: &mut Signex, dir: &Path) -> PathBuf {
+    use signex_app::app::LoadedProject;
+    use signex_library::{Symbol, SymbolFile};
+    use signex_types::project::{LibraryEntry, LibraryEntryKind, ProjectData};
+
+    let symbol = dir.join("symbols").join("R.snxsym");
+    std::fs::create_dir_all(symbol.parent().unwrap()).unwrap();
+    std::fs::write(
+        &symbol,
+        SymbolFile::from_symbol(Symbol::empty("R"))
+            .to_toml_string()
+            .unwrap(),
+    )
+    .unwrap();
+    let mut data: ProjectData = serde_json::from_value(serde_json::json!({
+        "name": "proj",
+        "dir": dir.to_string_lossy(),
+        "schematic_root": null,
+        "pcb_file": null,
+    }))
+    .unwrap();
+    data.libraries.push(LibraryEntry {
+        path: symbol.clone(),
+        kind: LibraryEntryKind::ProjectLocal,
+        library_id: None,
+        unknown: Default::default(),
+    });
+    let id = app.document_state.mint_project_id();
+    app.document_state.projects.push(LoadedProject {
+        id,
+        path: dir.join("proj.snxprj"),
+        data,
+        pending_libraries: Default::default(),
+        case_fold: Default::default(),
+        case_probed: false,
+        case_decided: false,
+    });
+    app.document_state.active_project = Some(id);
+    symbol
+}
+
+/// The refusal notice names the library and its missing history.
+fn assert_history_missing_notice(app: &Signex) {
+    use signex_i18n::RenderTranslatable;
+
+    let notice = app
+        .document_view
+        .error_notice
+        .as_ref()
+        .expect("the refusal says why");
+    assert_eq!(strip(notice.title.render_en_us()), "Library Is Read-Only");
+    let detail = strip(notice.detail.render_en_us());
+    assert!(
+        detail.contains("\"Passives\" is open read-only because its Git history is missing"),
+        "{detail}"
+    );
+}
+
+/// Skip a library, then list a symbol file inside it in a project: the
+/// guard must see the file inside the library, not only a folder above it
+/// (#2647).
+fn skipped_with_loose_symbol(dir: &Path) -> (Signex, PathBuf) {
+    let (mut app, snxlib) = open_without_history(dir);
+    choose(&mut app, GitMissingChoice::Skip);
+    assert!(app.library.is_history_missing(&snxlib));
+    let symbol = list_loose_symbol(&mut app, dir);
+    app.document_view.error_notice = None;
+    (app, symbol)
+}
+
+/// Delete File on a loose file inside a library open without its Git
+/// history is refused: the file stays and the notice says why (#2647).
+#[test]
+fn delete_file_inside_a_skipped_library_is_refused() {
+    use signex_app::app::{RemoveChoice, RemoveDialogState, RemoveMsg};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, symbol) = skipped_with_loose_symbol(tmp.path());
+    let project_id = app.document_state.projects[0].id;
+
+    app.ui_state.remove_dialog = Some(RemoveDialogState {
+        project_id: Some(project_id),
+        target_path: symbol.clone(),
+        tree_path: vec![0],
+        display_name: "R.snxsym".to_string(),
+        is_outside_project: false,
+        unsaved_prompt: false,
+        is_directory_package: false,
+        choice: None,
+    });
+    let task = app.update(Message::Remove(RemoveMsg::Confirm(
+        RemoveChoice::DeleteFile,
+    )));
+    crate::drive::drive(&mut app, task);
+
+    assert!(symbol.exists(), "the file inside the library stays");
+    assert_history_missing_notice(&app);
+}
+
+/// Rename the file at `target` to `new_name` from the project tree.
+fn submit_rename(app: &mut Signex, target: &Path, new_name: &str) {
+    use signex_app::app::{RenameDialogState, RenameMsg};
+
+    let project_id = app.document_state.projects[0].id;
+    app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
+        project_id: Some(project_id),
+        target_path: target.to_path_buf(),
+        tree_path: vec![0, 0],
+        buffer: new_name.to_string(),
+        error: None,
+        is_project_rename: false,
+        placing_symbols: Vec::new(),
+        name_clash: None,
+    }));
+    let task = app.update(Message::Rename(RenameMsg::Submit));
+    crate::drive::drive(app, task);
+}
+
+fn rename_error(app: &Signex) -> String {
+    app.ui_state
+        .rename_dialog
+        .as_ref()
+        .and_then(|d| d.error.clone())
+        .map(strip)
+        .unwrap_or_default()
+}
+
+/// Renaming the listed loose file inside a library open without its Git
+/// history is refused, and the file does not move (#2647).
+#[test]
+fn renaming_a_listed_file_inside_a_skipped_library_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, symbol) = skipped_with_loose_symbol(tmp.path());
+
+    submit_rename(&mut app, &symbol, "R2.snxsym");
+
+    assert!(symbol.exists(), "the file is not moved");
+    assert!(!symbol.with_file_name("R2.snxsym").exists());
+    let error = rename_error(&app);
+    assert!(
+        error.contains("is open read-only because its Git history is missing"),
+        "{error}"
+    );
+    assert_history_missing_notice(&app);
+}
+
+/// A file inside the library that the project does not list takes the
+/// plain file rename, which is refused the same way (#2647).
+#[test]
+fn renaming_an_unlisted_file_inside_a_skipped_library_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, _listed) = skipped_with_loose_symbol(tmp.path());
+    let other = tmp.path().join("symbols").join("C.snxsym");
+    std::fs::write(&other, b"unlisted").unwrap();
+
+    submit_rename(&mut app, &other, "C2.snxsym");
+
+    assert_eq!(std::fs::read(&other).unwrap(), b"unlisted", "not moved");
+    assert!(!other.with_file_name("C2.snxsym").exists());
+    let error = rename_error(&app);
+    assert!(
+        error.contains("is open read-only because its Git history is missing"),
+        "{error}"
+    );
+    assert_history_missing_notice(&app);
+}
+
+/// With the skipped library's `.snxlib` in the project root, only the files
+/// the library lists are refused: a project sheet beside it is deleted, a
+/// symbol the library lists stays (Caner, 2026-11-27; #2647).
+#[test]
+fn a_project_sheet_beside_a_skipped_library_is_deleted_and_its_symbol_is_not() {
+    use signex_app::app::{RemoveChoice, RemoveDialogState, RemoveMsg};
+    use signex_types::project::SheetEntry;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, symbol) = skipped_with_loose_symbol(tmp.path());
+    let project_id = app.document_state.projects[0].id;
+    assert_eq!(
+        app.document_state.projects[0].path.parent(),
+        Some(tmp.path()),
+        "the .snxlib sits in the project root"
+    );
+    let sheet = tmp.path().join("main.snxsch");
+    std::fs::write(&sheet, b"sheet").unwrap();
+    let data = &mut app.document_state.projects[0].data;
+    data.schematic_root = Some("main.snxsch".to_string());
+    data.sheets.push(SheetEntry {
+        name: "main.snxsch".to_string(),
+        filename: "main.snxsch".to_string(),
+        symbols_count: 0,
+        wires_count: 0,
+        labels_count: 0,
+        unknown: Default::default(),
+    });
+    let delete = |app: &mut Signex, target: &Path, tree_path: Vec<usize>| {
+        app.ui_state.remove_dialog = Some(RemoveDialogState {
+            project_id: Some(project_id),
+            target_path: target.to_path_buf(),
+            tree_path,
+            display_name: target.file_name().unwrap().to_string_lossy().into_owned(),
+            is_outside_project: false,
+            unsaved_prompt: false,
+            is_directory_package: false,
+            choice: None,
+        });
+        crate::settle_support::settle(
+            app,
+            Message::Remove(RemoveMsg::Confirm(RemoveChoice::DeleteFile)),
+        );
+    };
+
+    delete(&mut app, &sheet, vec![0, 0]);
+    assert!(!sheet.exists(), "the project sheet is deleted");
+    assert!(
+        app.document_view.error_notice.is_none(),
+        "no read-only notice for a project sheet: {:?}",
+        app.document_view.error_notice
+    );
+
+    delete(&mut app, &symbol, vec![0]);
+    assert!(symbol.exists(), "the symbol the library lists stays");
+    assert_history_missing_notice(&app);
+}

@@ -114,6 +114,56 @@ fn a_bad_name_an_unknown_removal_and_remove_with_a_value_are_refused() {
     assert!(variables(&app).is_empty());
 }
 
+/// #2684, Caner (2026-11-27): a new variable named `pi` is refused, from the
+/// command and from the Add row, with the reason in Messages; the table is
+/// left as it was and the typed name stays to be corrected.
+#[test]
+fn a_new_variable_named_pi_is_refused_and_the_table_is_unchanged() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let reason = refusal(run(&mut app, &["name=pi", "value=3"]));
+    assert!(reason.contains("constant in expressions"), "{reason}");
+    assert!(variables(&app).is_empty());
+
+    let said = "Sheet variable 'pi' was not added: `pi` is a constant in expressions";
+    let before = crate::diagnostics::logged_count(said);
+    panel(&mut app, SheetVariableMsg::NewNameTyped("pi".into()));
+    panel(&mut app, SheetVariableMsg::Added);
+    assert_eq!(crate::diagnostics::logged_count(said), before + 1);
+    assert!(variables(&app).is_empty());
+    let sheet = app.document_state.active_path.clone().expect("a sheet");
+    let typed = app.document_view.drafts.sheet_variable_text(&sheet, None);
+    assert_eq!(typed.as_deref(), Some("pi"), "the refused name stays typed");
+
+    // `PI` and `pin` are not the constant.
+    run(&mut app, &["name=PI", "value=3"]);
+    run(&mut app, &["name=pin", "value=1"]);
+    assert_eq!(variables(&app), [pair("PI", "3"), pair("pin", "1")]);
+}
+
+/// #2684, Caner (2026-11-27): a `pi` the sheet already has is not dropped:
+/// its value can still be changed and it can be removed.
+#[test]
+fn a_pi_variable_the_sheet_already_has_stays_editable() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _task) = Signex::new();
+    let sheet = SchematicSheet {
+        variables: [pair("pi", "3")].into_iter().collect(),
+        ..SchematicSheet::default()
+    };
+    add_sheet_with(&mut app, &dir.path().join("main.snxsch"), sheet);
+    assert!(matches!(
+        run(&mut app, &["name=pi", "value=4"]),
+        CommandOutcome::Answered(_)
+    ));
+    assert_eq!(variables(&app), [pair("pi", "4")]);
+    assert!(matches!(
+        run(&mut app, &["name=pi", "remove=true"]),
+        CommandOutcome::Answered(_)
+    ));
+    assert!(variables(&app).is_empty());
+}
+
 fn pair(name: &str, value: &str) -> (String, String) {
     (name.to_string(), value.to_string())
 }

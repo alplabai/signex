@@ -13,7 +13,9 @@ use std::collections::HashMap;
 mod net_names;
 mod placed;
 pub use net_names::{element_net_names, netlist_has_net, wire_at_point};
-pub use placed::{placement_class_styles, placement_net_names};
+pub use placed::{
+    label_net_names, placement_class_styles, placement_label_nets, placement_net_names,
+};
 
 use signex_types::net::{NetClassId, Netlist};
 use signex_types::net_class::{NetClass, NetClassStyle, first_matching_class};

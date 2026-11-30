@@ -308,12 +308,6 @@ pub enum FootprintEditorMsg {
     /// Close any open active-bar dropdown (item picked / click-outside).
     CloseActiveBarMenu,
 
-    /// Stub for "coming soon" Place / Move / Drag / Selection / 3D
-    /// Body / Text / Shapes dropdown items. Carries the label so the
-    /// dispatcher can log a single warn() per click without minting
-    /// a separate variant per item.
-    ActiveBarStub(&'static str),
-
     /// v0.14 (Task 6) — apply footprint filter preset `idx` from the
     /// persisted `footprint_filter_presets` list. No-op if `idx` is
     /// out of range.

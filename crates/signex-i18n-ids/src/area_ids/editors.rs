@@ -332,6 +332,11 @@ define_ids! {
     EDITORS_ROLE_CUTOUT_BOARD = "editors-role-cutout-board";
     EDITORS_ROLE_CUTOUT_RADIUS_CALLOUT = "editors-role-cutout-radius-callout";
     EDITORS_ROLE_CUTOUT_RADIUS_SHARP = "editors-role-cutout-radius-sharp";
+    EDITORS_ROLE_CUTOUT_DEPTH = "editors-role-cutout-depth";
+    EDITORS_ROLE_CUTOUT_SIDE = "editors-role-cutout-side";
+    EDITORS_ROLE_CUTOUT_SIDE_TOP = "editors-role-cutout-side-top";
+    EDITORS_ROLE_CUTOUT_SIDE_BOTTOM = "editors-role-cutout-side-bottom";
+    EDITORS_ROLE_CUTOUT_DEPTH_TOO_DEEP = "editors-role-cutout-depth-too-deep";
     EDITORS_ROLE_PATTERN_TITLE = "editors-role-pattern-title";
     EDITORS_ROLE_PATTERN_INSTANCES = "editors-role-pattern-instances";
     EDITORS_ROLE_PATTERN_RANGE = "editors-role-pattern-range";

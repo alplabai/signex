@@ -284,7 +284,7 @@ fn open_move_by(editor: &mut FootprintDocument) {
 fn an_undocked_footprint_window_does_not_draw_another_footprints_context_menu() {
     let (mut app, window) = two_footprints(open_context_menu);
     assert!(
-        !shows(&app, window, "Find Similar Objects"),
+        !shows(&app, window, "Deselect All"),
         "B's context menu is not A's"
     );
     let own = app
@@ -293,10 +293,7 @@ fn an_undocked_footprint_window_does_not_draw_another_footprints_context_menu() 
         .get_mut(&PathBuf::from("a.snxfpt"))
         .unwrap();
     open_context_menu(own);
-    assert!(
-        shows(&app, window, "Find Similar Objects"),
-        "A's own menu shows"
-    );
+    assert!(shows(&app, window, "Deselect All"), "A's own menu shows");
 }
 
 #[test]

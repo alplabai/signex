@@ -176,6 +176,8 @@ fn board_sketch_cutouts_and_mounting_holes_keep_vias_out() {
             ],
             edge_radius: 0.0,
             through: true,
+            depth: None,
+            side: Default::default(),
         }],
         holes: vec![PcbHole {
             uuid: uuid::Uuid::from_u128(31),

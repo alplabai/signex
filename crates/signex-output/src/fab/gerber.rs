@@ -59,7 +59,7 @@ pub(crate) fn write_image(
         out,
         aperture: None,
         mode: None,
-        with_attributes: layer.is_copper(),
+        with_attributes: layer.has_object_attributes(),
         numbers,
         widest: 0,
     };
@@ -369,6 +369,12 @@ impl Body {
             self.out
                 .push_str(&format!("%TO.P,{designator},{}*%\n", escape(pin)));
             self.out.push_str(&format!("%TO.C,{designator}*%\n"));
+        }
+        // A user attribute (no leading dot): X2 has no standard one for a
+        // routing depth.
+        if let Some(depth) = attributes.depth {
+            self.out
+                .push_str(&format!("%TOPocketDepth,{}*%\n", millionths(depth)));
         }
     }
 

@@ -315,7 +315,12 @@ The rules:
 file outside `testdata/` and the routing tests
 (`crates/signex-engine/tests/routing/`) names `testdata/routing-corpus/`.
 Prose, the LFS rule in `.gitattributes`, the workflows that fetch the
-corpus and the gate itself may name it.
+corpus and the gate itself may name it. A copy names nothing, so the gate
+also matches content (#2684): a board file (`*.snxpcb`) or any file under
+`examples/` outside those two places fails when it is a byte copy of a
+corpus board, or a symlink to one. Where the boards are LFS pointers (no
+`git lfs pull`), a file matching a pointer's size and SHA-256 object id
+fails too.
 
 ## Acknowledgements
 

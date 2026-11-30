@@ -69,6 +69,9 @@ pcb-layers-pair = { $pair ->
 }
 # Tooltip of a layer's colour dot.
 pcb-layers-colour-tip = Pick this layer's color, saved with the board
+# Tooltip of a layer's colour dot on a board written by a newer version, and
+# why a command that recolours its layers did nothing (#2684).
+pcb-layers-colour-read-only = The board opens read-only, so its layer colors cannot change
 # The colour card under a dot: the caption of the palette swatches, the
 # caption of the hex field and the field's placeholder.
 pcb-layers-palette = Palette

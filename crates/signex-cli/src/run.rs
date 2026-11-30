@@ -10,7 +10,6 @@ use signex_app::diagnostics;
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
 
 use crate::attach::Attached;
-use crate::capability::Capability;
 use crate::cli::RunOptions;
 use crate::confine::canonical;
 use crate::input::{Line, read_line};
@@ -18,6 +17,7 @@ use crate::policy::Policy;
 use crate::protocol::{Request, ResultLine, parse_request, request_from_args};
 use crate::route::{Placement, place};
 use crate::session::Session;
+use signex_app::keymap::capability::Capability;
 
 /// `--dry-run`: `request` with `dry_run=true`, or why it cannot be one: only a
 /// command with a `dry_run` operand can promise to change nothing. A read-only
@@ -116,6 +116,7 @@ pub fn run(
         })
         .collect::<Result<Vec<PathBuf>, _>>()?;
     let policy = Policy {
+        mode: options.mode,
         capabilities: options.capabilities.clone(),
         allow_paths,
         limits: options.limits,
@@ -125,11 +126,13 @@ pub fn run(
     // The hold lives to the end of the run, however it ends.
     match place(options.route, &project)? {
         Placement::Attach(peer) => {
+            let policy = policy.for_attached();
             // The app writes the access and edit journals; this run names
             // itself and its rights so they are recorded there.
             let connection = peer
                 .connect()?
-                .with_identity("signex-cli".to_string(), policy.grants());
+                .with_identity("signex-cli".to_string(), policy.grants())
+                .with_mode(options.mode);
             let mut attached = Attached::new(connection, policy, run_id, &project)?;
             drive(&mut attached, &options, input, out)
         }
@@ -181,9 +184,9 @@ fn run_headless(
     } else {
         let names: Vec<_> = unsaved.iter().map(|p| p.display().to_string()).collect();
         let why = if saves {
-            "no save command ran for them"
+            "no save command ran for them".to_string()
         } else {
-            "--save was not given"
+            format!("--save was not given; the run's mode is {}", options.mode)
         };
         format!("changes NOT written ({why}): {}", names.join(", "))
     };

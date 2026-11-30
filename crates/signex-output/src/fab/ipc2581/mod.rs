@@ -21,6 +21,7 @@ use super::frame::{FabFrame, millionths};
 use super::layers::{CopperStack, FabLayer};
 use super::notes::Tally;
 use super::parts::Parts;
+use super::pockets::pocket_faces;
 use super::roles::board_stack;
 use features::{Dictionary, contour, layer_feature, xy};
 use names::Names;
@@ -54,6 +55,7 @@ pub(crate) fn write_ipc2581(
         copper,
         stack: &stack,
         used: used_layers(board, &images, &documents),
+        depth_rout: pocket_faces(&images),
         v_score: images.contains_key(&FabLayer::VScore),
         drills: &drills,
     };
@@ -89,6 +91,11 @@ pub(crate) fn write_ipc2581(
             }
             Source::VScore => {
                 let marks = images.get(&FabLayer::VScore).map_or(&[][..], Vec::as_slice);
+                layer_feature(&mut ecad, &mut dictionary, &names, &layer.name, marks);
+            }
+            Source::DepthRout(face) => {
+                let image = FabLayer::DepthRout(face);
+                let marks = images.get(&image).map_or(&[][..], Vec::as_slice);
                 layer_feature(&mut ecad, &mut dictionary, &names, &layer.name, marks);
             }
             Source::Drill(file) => drill_feature(&mut ecad, layer, file, &holes, &mut slots),

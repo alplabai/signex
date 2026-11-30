@@ -17,15 +17,17 @@ use signex_app::persist::{DocumentSaves, DocumentSink};
 use signex_app::tab_bar::TabMessage;
 use signex_output::template::FramePrimitive;
 
+/// Every write the saves made, with the file it was for: a Save of a project
+/// sheet may write the `.snxprj` beside it (#2212).
 #[derive(Default)]
-struct Recorder(Mutex<Vec<String>>);
+struct Recorder(Mutex<Vec<(PathBuf, String)>>);
 
 impl DocumentSink for Recorder {
-    fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
-        self.0
-            .lock()
-            .unwrap()
-            .push(String::from_utf8_lossy(bytes).into_owned());
+    fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        self.0.lock().unwrap().push((
+            path.to_path_buf(),
+            String::from_utf8_lossy(bytes).into_owned(),
+        ));
         Ok(())
     }
 }
@@ -129,13 +131,21 @@ fn the_sample_project_takes_title_block_edits_through_the_real_open_flow() {
 
     let task = app.update(Message::File(FileMsg::Save));
     settle(&mut app, task);
-    let written = recorder
-        .0
-        .lock()
-        .unwrap()
-        .last()
-        .cloned()
-        .expect("Save wrote");
+    let writes = recorder.0.lock().unwrap().clone();
+    // A project file the Save wrote beside the sheet reads back as one.
+    for (path, bytes) in &writes {
+        if path.extension().is_some_and(|e| e == "snxprj") {
+            // The recorded bytes are JSON: no file listing is asked for.
+            signex_types::project::parse_project_bytes(path, bytes.as_bytes(), |_| false)
+                .expect("the project file the Save wrote reads back");
+        }
+    }
+    let written = writes
+        .iter()
+        .rev()
+        .find(|(path, _)| path.extension().is_some_and(|e| e == "snxsch"))
+        .map(|(_, bytes)| bytes.clone())
+        .expect("Save wrote the sheet");
     let reopened = signex_types::format::SnxSchematic::parse(&written)
         .expect("reopens")
         .sheet;

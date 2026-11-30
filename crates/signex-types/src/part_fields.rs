@@ -14,7 +14,7 @@
 
 use std::borrow::Cow;
 
-use signex_expr::{ExprNode, eval, parse};
+use signex_expr::{ExprNode, MAX_EVAL_DEPTH, eval, parse_within};
 
 use crate::part_keys::{part_key, part_named};
 use crate::schematic::Symbol;
@@ -74,6 +74,16 @@ impl<'a> PartFields<'a> {
 
 impl Resolver for PartFields<'_> {
     fn resolve(&self, name: &str) -> Result<Option<Binding<'_>>, ExprError> {
+        self.resolve_within(name, MAX_EVAL_DEPTH)
+    }
+
+    /// The body is parsed and qualified here, so both are charged to the
+    /// evaluation budget left (#2682, #3301).
+    fn resolve_within(
+        &self,
+        name: &str,
+        frames_left: usize,
+    ) -> Result<Option<Binding<'_>>, ExprError> {
         let Some((key, field)) = name.split_once('.') else {
             return Ok(None);
         };
@@ -87,38 +97,62 @@ impl Resolver for PartFields<'_> {
             FieldText::Literal(_) => Ok(Some(Binding::Text(Cow::Borrowed(text)))),
             FieldText::Expression(body) => {
                 refuse_signed_reference(body, self.symbols, self.signed)?;
-                let node = qualify(parse(body)?, symbol, key);
+                let mut node = parse_within(body, frames_left)?;
+                qualify(&mut node, symbol, key, frames_left)?;
                 Ok(Some(Binding::Expr(Cow::Owned(node))))
             }
         }
     }
 }
 
-/// `node` with every bare name that is a field of `symbol` qualified as
+/// Qualify every bare name in `node` that is a field of `symbol` as
 /// `<key>.<name>`; other names (variables, other parts) are left as written.
-fn qualify(node: ExprNode, symbol: &Symbol, key: &str) -> ExprNode {
-    let q = |n: ExprNode| qualify(n, symbol, key);
-    let boxed = |n: Box<ExprNode>| Box::new(qualify(*n, symbol, key));
+/// A tree deeper than `frames_left` levels is [`ExprError::TooDeep`], as it
+/// is in the evaluator. The walk keeps its own stack, so a deep body met at
+/// the end of a reference chain costs no thread stack here (#3301).
+fn qualify(
+    node: &mut ExprNode,
+    symbol: &Symbol,
+    key: &str,
+    frames_left: usize,
+) -> Result<(), ExprError> {
     let own_field = |name: &str| !name.contains('.') && part_field_text(symbol, name).is_some();
-    match node {
-        ExprNode::Ref(name) if own_field(&name) => ExprNode::Ref(format!("{key}.{name}")),
-        ExprNode::Literal(_) | ExprNode::Ref(_) => node,
-        ExprNode::Binary(op, lhs, rhs) => ExprNode::Binary(op, boxed(lhs), boxed(rhs)),
-        ExprNode::Unary(op, inner) => ExprNode::Unary(op, boxed(inner)),
-        ExprNode::Ternary(cond, then, otherwise) => {
-            ExprNode::Ternary(boxed(cond), boxed(then), boxed(otherwise))
+    let mut pending: Vec<(&mut ExprNode, usize)> = vec![(node, 1)];
+    while let Some((node, level)) = pending.pop() {
+        if level > frames_left {
+            return Err(ExprError::TooDeep {
+                max: MAX_EVAL_DEPTH,
+            });
         }
-        ExprNode::Lookup {
-            key: lookup,
-            keys,
-            values,
-        } => ExprNode::Lookup {
-            key: boxed(lookup),
-            keys: keys.into_iter().map(q).collect(),
-            values: values.into_iter().map(q).collect(),
-        },
-        ExprNode::Call(func, args) => ExprNode::Call(func, args.into_iter().map(q).collect()),
+        let below = level + 1;
+        match node {
+            ExprNode::Ref(name) if own_field(name.as_str()) => {
+                let qualified = format!("{key}.{name}");
+                *name = qualified;
+            }
+            ExprNode::Literal(_) | ExprNode::Ref(_) => {}
+            ExprNode::Binary(_, lhs, rhs) => {
+                pending.push((&mut **lhs, below));
+                pending.push((&mut **rhs, below));
+            }
+            ExprNode::Unary(_, inner) => pending.push((&mut **inner, below)),
+            ExprNode::Ternary(cond, then, otherwise) => {
+                pending.push((&mut **cond, below));
+                pending.push((&mut **then, below));
+                pending.push((&mut **otherwise, below));
+            }
+            ExprNode::Lookup {
+                key: lookup,
+                keys,
+                values,
+            } => {
+                pending.push((&mut **lookup, below));
+                pending.extend(keys.iter_mut().chain(values).map(|n| (n, below)));
+            }
+            ExprNode::Call(_, args) => pending.extend(args.iter_mut().map(|n| (n, below))),
+        }
     }
+    Ok(())
 }
 
 /// The identifier at the start of `text` (`[A-Za-z0-9_]*`).

@@ -14,7 +14,6 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
     match msg {
         FootprintEditorMsg::ToggleActiveBarMenu(menu) => toggle_active_bar_menu(editor, menu),
         FootprintEditorMsg::CloseActiveBarMenu => close_active_bar_menu(editor),
-        FootprintEditorMsg::ActiveBarStub(label) => active_bar_stub(editor, label),
         // Presets live in `interaction_state`, which this router cannot see;
         // the dispatcher owns both arms (see `apply_filter_preset` /
         // `capture_filter_preset`). Routed here they only close the menu.
@@ -63,13 +62,6 @@ fn toggle_active_bar_menu(
 }
 
 fn close_active_bar_menu(editor: &mut crate::app::FootprintDocument) {
-    editor.gui.state.active_bar_menu = None;
-}
-
-fn active_bar_stub(editor: &mut crate::app::FootprintDocument, label: &'static str) {
-    crate::diagnostics::log_info(format!(
-        "Active bar: {label} — coming soon (footprint Altium parity)"
-    ));
     editor.gui.state.active_bar_menu = None;
 }
 

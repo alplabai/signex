@@ -213,6 +213,7 @@ impl PanelMsg {
             | Self::HistoryRestoreCancelled { .. }
             | Self::History(..)
             | Self::FpEditorRestorePadStackDefaults { .. }
+            | Self::FpEditorFixPadStack { .. }
             | Self::FpEditorDismissPadStackOffer { .. }
             | Self::FpEditorHoverOverConstraint { .. }
             | Self::FpEditorSetPourNet { .. }
@@ -221,6 +222,8 @@ impl PanelMsg {
             | Self::FpEditorSetKeepoutKind { .. }
             | Self::FpEditorSetCutoutEdgeRadius { .. }
             | Self::FpEditorSetCutoutThrough { .. }
+            | Self::FpEditorSetCutoutDepth { .. }
+            | Self::FpEditorSetCutoutSide { .. }
             | Self::FpEditorEditArrayParam { .. }
             | Self::FpEditorSetArrayNumberingScheme { .. }
             | Self::FpEditorSetArraySweep { .. }

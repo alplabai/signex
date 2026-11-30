@@ -210,7 +210,7 @@ mod only_unrouted;
 mod ratsnest;
 mod used_layers;
 mod zone_fill;
-pub use board_features::{BoardFeaturesInput, HoleInput};
+pub use board_features::{BoardFeaturesInput, HoleInput, PocketInput};
 pub use board_paint::{BoardObject, BoardPaint, NetFocus};
 use emit::*;
 pub use footprint_text::{FootprintTextInput, TextFace};

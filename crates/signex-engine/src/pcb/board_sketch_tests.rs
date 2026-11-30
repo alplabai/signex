@@ -51,6 +51,8 @@ fn baked(outline: Option<Vec<Point>>) -> BakedBoard {
             boundary: ring(5.0),
             edge_radius: 0.1,
             through: true,
+            depth: None,
+            side: Default::default(),
         }],
         holes: vec![PcbHole {
             uuid: Uuid::from_u128(0x503),

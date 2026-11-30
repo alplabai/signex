@@ -489,6 +489,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
         // named one.
         "save_snippet",
         "place_snippet",
+        // #2550: the view of the named board turns in the window that shows
+        // it; the board in view when left out.
+        "view_rotate",
     ];
     for name in all_command_ids() {
         let meta = metadata_for_str(name).expect("row");

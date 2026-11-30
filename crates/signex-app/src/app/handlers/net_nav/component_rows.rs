@@ -69,7 +69,10 @@ pub(crate) fn component_rows(
     (rows, total)
 }
 
-/// Every pin of `part`, the wired ones with their net, by pin number.
+/// Every pin of `part`, the wired ones with their net, by pin number. A pin
+/// every unit carries and two units wire to one net is one row, so the rows
+/// agree with [`ComponentReport::pin_count`] and "+ N more"; on two nets it
+/// is a row per net (#2632).
 fn pin_rows(data: &ProjectNetData, part: &ComponentReport) -> Vec<ComponentPinRow> {
     let wired = part.pins.iter().map(|pin| ComponentPinRow {
         pin: pin.pin.clone(),
@@ -86,7 +89,8 @@ fn pin_rows(data: &ProjectNetData, part: &ComponentReport) -> Vec<ComponentPinRo
         anchor: pin.anchor.clone(),
     });
     let mut rows: Vec<ComponentPinRow> = wired.chain(open).collect();
-    rows.sort_by(|a, b| compare_references(&a.pin, &b.pin));
+    rows.sort_by(|a, b| compare_references(&a.pin, &b.pin).then_with(|| a.net.cmp(&b.net)));
+    rows.dedup_by(|a, b| a.pin == b.pin && a.net == b.net);
     rows
 }
 

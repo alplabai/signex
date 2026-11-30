@@ -151,6 +151,10 @@ fn bake_samples() -> Vec<BakeWarning> {
             entity: e,
             detail: detail(),
         },
+        W::CutoutDepthFailed {
+            entity: e,
+            detail: detail(),
+        },
         W::PourClearanceFailed {
             entity: e,
             detail: detail(),
@@ -433,9 +437,10 @@ fn bake_variant(w: &BakeWarning) -> usize {
         W::BgaStartRowInvalid { .. } => 53,
         W::LinearNamesRanOut { .. } => 54,
         W::GridNamesRanOut { .. } => 55,
+        W::CutoutDepthFailed { .. } => 58,
     }
 }
-const BAKE_VARIANTS: usize = 58;
+const BAKE_VARIANTS: usize = 59;
 
 /// [`bake_variant`] for the tool refusals.
 fn tool_variant(r: &ToolRefusal) -> usize {

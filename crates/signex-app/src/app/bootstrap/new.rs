@@ -987,7 +987,10 @@ impl Signex {
                 ..Default::default()
             },
             native_menu: Default::default(),
-            agent: crate::app::agent::AgentState::new(),
+            // The person's agent permission mode per project (#2274).
+            agent: crate::app::agent::AgentState::with_permission_modes(
+                crate::fonts::read_agent_modes_from(prefs),
+            ),
             pan_zoom_bench: None,
             extensions: Default::default(),
         });

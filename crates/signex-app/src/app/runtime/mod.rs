@@ -307,6 +307,8 @@ impl Signex {
         self.sync_focused_pin(clicked_pin.clone());
         let folds = self.pin_focus_folds(clicked_pin.as_ref().map(|(symbol, _)| *symbol));
         self.sync_pin_focus_sections(folds);
+        (self.document_view.panel_ctx.part_panel)
+            .follow_selection(&self.interaction_state.active_canvas().selected);
         self.sync_placed_panel();
         self.refresh_directive_panel();
         self.sync_sheet_symbol_repeat_view();

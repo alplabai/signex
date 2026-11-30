@@ -11,11 +11,13 @@ use iced::Task;
 use serde_json::json;
 
 use super::group_run::run_group;
-use super::wire::{EditSpec, edit_refusal, parse_edit_list, parse_expect_revisions};
+use super::wire::{
+    EditSpec, board_step_refusal, edit_refusal, parse_edit_list, parse_expect_revisions,
+};
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::{OperandHandler, operand_handler};
 use crate::app::document::DocumentKey;
-use crate::app::document_ids::DocumentTarget;
+use crate::app::document_ids::{DocumentKind, DocumentTarget};
 use crate::app::{Message, Signex};
 use crate::keymap::{AppCommandId, metadata_for};
 
@@ -70,6 +72,16 @@ pub(super) fn sheet_named(app: &Signex, value: &str) -> Result<(PathBuf, Option<
     }
 }
 
+/// Whether `value` (an id or a path) names a board, loaded or only referenced
+/// by a project: decided by the entry's kind, so an unloaded board gets the
+/// board reason rather than "open it first".
+fn names_board(app: &Signex, value: &str) -> bool {
+    DocumentTarget::parse(value)
+        .ok()
+        .and_then(|target| app.resolve_document_target(&target).ok())
+        .is_some_and(|entry| entry.kind == DocumentKind::Pcb)
+}
+
 /// Every edit parsed against its descriptor, before any of them runs, so a
 /// typo in the last one changes nothing. An edit acts on the call's document,
 /// which is filled in where the command takes one, or on the sheet its own
@@ -98,6 +110,11 @@ fn prepare(
             let (path, document) = match named {
                 None => (call_path.to_path_buf(), document),
                 Some(value) => {
+                    if let Some(reason) =
+                        board_step_refusal(&id).filter(|_| names_board(app, value))
+                    {
+                        return Err(at(reason));
+                    }
                     let (path, project) = sheet_named(app, value).map_err(&at)?;
                     if path != call_path
                         && (project.is_none() || project.as_deref() != call_project)

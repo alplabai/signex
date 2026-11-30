@@ -30,6 +30,8 @@ pub(in crate::panels::footprint_editor_properties) enum Refusal {
     /// A thermal relief spoke count that is no whole number from 1 to 4
     /// (#2593).
     SpokeCount,
+    /// A pocket depth at or past the board's thickness (#2595).
+    PocketTooDeep,
 }
 
 impl Refusal {
@@ -82,6 +84,7 @@ impl Refusal {
             Refusal::NoCopper => ids::EDITORS_FP_PAD_INVALID_NO_COPPER,
             Refusal::CornerRadiusRange => ids::EDITORS_FP_PAD_INVALID_CORNER_RADIUS,
             Refusal::SpokeCount => ids::EDITORS_FP_PAD_INVALID_SPOKES,
+            Refusal::PocketTooDeep => ids::EDITORS_ROLE_CUTOUT_DEPTH_TOO_DEEP,
         }
     }
 }

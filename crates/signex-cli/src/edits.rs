@@ -10,9 +10,9 @@ use signex_app::headless::{
 };
 use signex_app::keymap::OperandKind;
 
-use crate::capability::capability_of;
 use crate::policy::{Approved, Policy};
 use crate::protocol::Request;
+use signex_app::keymap::capability::capability_of;
 
 /// The files the `document` operands of `approved` name, resolved by the app
 /// (`resolve`: an id or a path to the file it is held as, or the app's reason)
@@ -129,14 +129,15 @@ pub(crate) fn authorize_edits(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::capability::Capability;
     use crate::confine::canonical;
     use crate::input::Limits;
     use crate::protocol::request_from_args;
     use serde_json::json;
+    use signex_app::keymap::capability::Capability;
 
     fn policy() -> Policy {
         Policy {
+            mode: signex_app::keymap::permission::AgentPermissionMode::AutoEdit,
             capabilities: Capability::DEFAULT.into_iter().collect(),
             allow_paths: Vec::new(),
             limits: Limits::default(),

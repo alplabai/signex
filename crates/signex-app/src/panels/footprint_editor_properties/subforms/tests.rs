@@ -176,6 +176,85 @@ fn the_pocket_switch_sends_the_inverse_of_through() {
     assert!(value, "no pocket means through the board");
 }
 
+/// The panel context of a cutout line, a pocket when `through` is false.
+fn cutout_ctx(through: bool) -> (FootprintEditorPanelContext, SketchEntityId) {
+    let mut id = None;
+    let sketch = sketch(|plane, s| {
+        let line = line(plane, s);
+        s.entities
+            .iter_mut()
+            .find(|e| e.id == line)
+            .unwrap()
+            .board_cutout = Some(BoardCutoutAttr {
+            through,
+            ..BoardCutoutAttr::default()
+        });
+        id = Some(line);
+    });
+    let id = id.unwrap();
+    (ctx_with(sketch, id), id)
+}
+
+/// #2595 — the Depth and Cut from fields sit under the pocket header,
+/// greyed (inert) while the cutout goes through the board.
+#[test]
+fn the_depth_field_is_greyed_while_the_pocket_is_off() {
+    let (ctx, _) = cutout_ctx(true);
+    let texts = form_texts(&ctx).0;
+    assert!(
+        texts.iter().any(|t| t == "Limit depth (pocket)"),
+        "{texts:#?}"
+    );
+    assert!(!texts.iter().any(|t| t == "Depth"), "{texts:#?}");
+    assert!(!texts.iter().any(|t| t == "Cut from"), "{texts:#?}");
+
+    let (ctx, _) = cutout_ctx(false);
+    let texts = form_texts(&ctx).0;
+    for label in ["Depth", "Cut from", "Top", "Bottom"] {
+        assert!(texts.iter().any(|t| t == label), "{label}: {texts:#?}");
+    }
+}
+
+/// #2595 — a refused depth shows its text and the reason under the field.
+#[test]
+fn an_out_of_range_depth_is_a_field_error() {
+    use crate::library::editor::footprint::cutout_depth::depth_buffer_key;
+    let (mut ctx, id) = cutout_ctx(false);
+    let reason = "Must be greater than 0";
+    assert!(!form_texts(&ctx).0.iter().any(|t| t == reason));
+    ctx.numeric_buffers
+        .insert(depth_buffer_key(id), "-1".into());
+    assert!(form_texts(&ctx).0.iter().any(|t| t == reason));
+
+    // On a board, a depth at its thickness says why.
+    let summary = ctx.selected_cutout.as_mut().expect("a cutout");
+    summary.board_thickness_mm = Some(1.6);
+    ctx.numeric_buffers
+        .insert(depth_buffer_key(id), "1.6".into());
+    let texts = form_texts(&ctx).0;
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "Must be less than the board thickness"),
+        "{texts:#?}"
+    );
+}
+
+/// #2595 — what the Depth field and the Cut from cells send.
+#[test]
+fn the_depth_field_sends_the_typed_depth() {
+    let (ctx, id) = cutout_ctx(false);
+    let cutout = ctx.selected_cutout.as_ref().expect("a cutout");
+    let shown = cutout::depth_shown(&ctx, cutout, id);
+    assert_eq!(shown.text, "", "no depth yet");
+    assert!(shown.refusal.is_none());
+    let PanelMsg::FpEditorSetCutoutDepth { value, .. } = cutout::depth_edited(id, "0.6mm".into())
+    else {
+        panic!("the Depth field edits the cutout depth");
+    };
+    assert_eq!(value, "0.6mm");
+}
+
 #[test]
 fn a_cutout_line_gets_the_cutout_form() {
     let mut id = None;
@@ -188,6 +267,7 @@ fn a_cutout_line_gets_the_cutout_form() {
             .board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         id = Some(line);
     });
@@ -882,7 +962,8 @@ fn board_hole_grid_ctx(dx: &str, dy: &str) -> FootprintEditorPanelContext {
     ctx
 }
 
-/// The texts and the input values of the selected entity's sub-forms.
+/// The texts and the input values of the selected entity's sub-forms;
+/// inert (greyed) fields are not among the texts.
 fn form_texts(ctx: &FootprintEditorPanelContext) -> (Vec<String>, Vec<String>) {
     let id = ctx.selected_sketch_entity_id.expect("a selection");
     let tokens = theme_tokens(ThemeId::GraphiteLight);

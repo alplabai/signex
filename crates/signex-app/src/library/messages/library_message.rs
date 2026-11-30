@@ -666,6 +666,9 @@ pub enum LibraryMessage {
     /// The off-thread library read behind the Library Updates modal's Apply
     /// finished; the update itself is applied from this result.
     LibraryUpdateSymbolsRead(Box<crate::library::drift::SymbolsRead>),
+    /// The closed sheets of the project that read loaded were stated again
+    /// before the project-wide update loads them (#2212).
+    LibraryUpdateClosedSheetsChecked(Box<crate::library::drift::ClosedSheetsChecked>),
     /// The background Refresh All Pricing walk finished. `Err` is a failure
     /// of the walk as a whole (library unreadable, write refused); per-row
     /// failures are inside the report.

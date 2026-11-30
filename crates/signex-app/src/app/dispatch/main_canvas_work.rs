@@ -4,12 +4,12 @@
 
 use super::super::*;
 
-/// Main's wire, held dimension or curve points and paused annotation tool
+/// Main's wire, held dimension, Bezier or curve points and paused sheet tool
 /// before a window's handler ran.
 pub(super) struct MainCanvasWork {
     has_wire: bool,
     has_held_points: bool,
-    has_annotation_pause: bool,
+    has_pause: bool,
 }
 
 impl Signex {
@@ -18,7 +18,7 @@ impl Signex {
         MainCanvasWork {
             has_wire: state.wire_drawing && state.wire_window.is_none(),
             has_held_points: state.held_points_window() == Some(None),
-            has_annotation_pause: state.paused_annotation_window() == Some(None),
+            has_pause: state.pause_owner() == Some(None),
         }
     }
 
@@ -36,11 +36,8 @@ impl Signex {
             self.interaction_state.canvas.clear_overlay_cache();
         }
         let state = &mut self.interaction_state;
-        let is_still_paused = matches!(
-            state.placement_pause,
-            Some(crate::app::state::SheetPlacementPause::Sheet { window: None, .. })
-        );
-        if before.has_annotation_pause && !is_still_paused {
+        let is_still_paused = state.pause_owner() == Some(None);
+        if before.has_pause && !is_still_paused {
             let canvas = &mut state.canvas;
             canvas.placement_paused = false;
             canvas.tool_preview = None;

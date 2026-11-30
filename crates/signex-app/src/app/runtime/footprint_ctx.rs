@@ -410,6 +410,9 @@ pub(super) fn build_footprint_editor_panel_ctx(
                         .map(|c| crate::panels::CutoutSummary {
                             edge_radius_expr: c.edge_radius_expr.clone(),
                             through: c.through,
+                            depth_expr: c.depth_expr.clone(),
+                            side: c.side,
+                            board_thickness_mm: app.pocket_board_thickness(),
                         });
                     let sketch_pad = e.pad.as_ref().map(|p| crate::panels::SketchPadAttrSummary {
                         id: e.id,

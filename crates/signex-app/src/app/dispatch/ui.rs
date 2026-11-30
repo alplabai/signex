@@ -832,11 +832,10 @@ impl Signex {
         // The window's panel context goes into the main slot with its canvas,
         // so the panels and the handlers see the sheet the window shows.
         let fresh_ctx = !self.document_view.window_panel_ctx.contains_key(&window_id);
-        let mut swapped_ctx = self
-            .document_view
-            .window_panel_ctx
-            .remove(&window_id)
-            .unwrap_or_else(|| self.new_window_panel_ctx(window_id));
+        let mut swapped_ctx = match self.document_view.window_panel_ctx.remove(&window_id) {
+            Some(ctx) => ctx,
+            None => self.new_window_panel_ctx(window_id),
+        };
         std::mem::swap(&mut self.document_view.panel_ctx, &mut swapped_ctx);
         // So does its History panel state (generation, pending restore).
         let mut swapped_history = self
@@ -871,8 +870,10 @@ impl Signex {
         std::mem::swap(&mut self.document_view.history, &mut swapped_history);
         // The handler may have closed the window (Close Document): its
         // context and canvas are then dropped, not put back; its typed note
-        // boxes are still owed to their sheets (#2649).
+        // boxes are still owed to their sheets (#2649), and its typed zone
+        // count is written once main's slots are back (#2637).
         let window_alive = self.ui_state.windows.contains_key(&window_id);
+        let mut closed_options = None;
         if window_alive {
             self.document_view
                 .window_history
@@ -881,6 +882,7 @@ impl Signex {
                 .window_panel_ctx
                 .insert(window_id, swapped_ctx);
         } else {
+            closed_options = Some(std::mem::take(&mut swapped_ctx.document_options));
             self.owe_note_drafts_of(swapped_ctx);
         }
 
@@ -962,6 +964,10 @@ impl Signex {
         } else if main_shows_board {
             // A net highlighted from the window is board-wide (#2514).
             self.sync_board_net_focus();
+        }
+
+        if let Some(mut options) = closed_options {
+            self.commit_zone_draft_of(&mut options);
         }
 
         match task_result {

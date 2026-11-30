@@ -30,7 +30,7 @@ fn a_command_outside_the_default_capabilities_names_the_one_it_needs() {
     let out = run_cli(&["run", project], &save_as);
     assert_eq!(
         refusal(&out, 0),
-        "`save_document_as` needs the `save` capability; pass --save"
+        "`save_document_as` needs the `save` capability; pass --save (--mode full-auto)"
     );
 
     // The export commands only work in a window (#2170): refused for that
@@ -866,7 +866,7 @@ fn new_project_with_profile_needs_save_and_writes_nothing_without_it() {
     let out = run_cli(&["run", project], &create);
     assert_eq!(
         refusal(&out, 0),
-        "`new_project_with_profile` needs the `save` capability; pass --save"
+        "`new_project_with_profile` needs the `save` capability; pass --save (--mode full-auto)"
     );
     assert_eq!(snapshot(&root), before, "nothing was written");
 }
