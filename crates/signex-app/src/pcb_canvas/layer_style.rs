@@ -5,7 +5,7 @@
 use iced::Color;
 use signex_gfx::style::ColorSlot;
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
-use signex_renderer::pcb::LayerRow;
+use signex_renderer::pcb::{BoardPaint, LayerRow};
 use signex_renderer::theme::ResolvedTheme;
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
@@ -117,11 +117,24 @@ pub fn layer_colour(layer: PcbLayer, _tokens: &ThemeTokens) -> Color {
     board_layer_colour(layer)
 }
 
-// The palette colour of a layer, a layer the board view painted, and the
-// Multi-Layer row: one lookup with the board palette types (#2562).
-pub use signex_widgets::board_palette::{
-    board_layer_colour, multi_layer_colour, painted_layer_colour,
-};
+// The palette colour of a layer and of the Multi-Layer row: the board palette
+// types' lookup, which is `signex_types::theme::BoardLayerPalette` (#2562).
+pub use signex_widgets::board_palette::{board_layer_colour, multi_layer_colour};
+
+/// The colour of `layer` in a board view: the colour the view gave it
+/// (#2363), at the palette colour's alpha, else the palette's. The Layers
+/// panel chip and the board text layer read it; the scene takes the same
+/// override through `ResolvedTheme::with_paint`.
+pub fn painted_layer_colour(paint: &BoardPaint, layer: PcbLayer) -> Color {
+    let palette = board_layer_colour(layer);
+    match paint.colour(layer) {
+        Some([r, g, b]) => Color {
+            a: palette.a,
+            ..Color::from_rgb8(r, g, b)
+        },
+        None => palette,
+    }
+}
 
 /// The colour the ratsnest (Connection Lines) is drawn in.
 pub fn ratsnest_colour() -> Color {

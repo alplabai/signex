@@ -97,10 +97,33 @@ mod tests {
         let canvas = crate::styles::board_canvas_colors();
         assert_eq!(ti(canvas.board_area_color()), BoardPalette::new().board_area);
         assert_eq!(BoardSwatch::BoardEdge.layer(), BOARD_OUTLINE);
-        let multi = signex_renderer::theme::ResolvedTheme::from_canvas_colors(canvas)
-            .color(signex_gfx::style::ColorSlot::MultiLayer);
-        let [r, g, b, a] = multi;
+        let theme = signex_renderer::theme::ResolvedTheme::from_canvas_colors(canvas);
+        let [r, g, b, a] = theme.color(signex_gfx::style::ColorSlot::MultiLayer);
         assert_eq!(BoardPalette::new().multi_layer, Color { r, g, b, a });
+        let palette = BoardPalette::new();
+        for layer in PcbLayer::all() {
+            let [r, g, b, a] = theme.board_layer_color(layer);
+            assert_eq!(palette.layer(layer), Color { r, g, b, a }, "{layer:?}");
+        }
+    }
+
+    /// A colour saved for one board's layer wins; other layers keep the
+    /// palette's.
+    #[test]
+    fn a_saved_layer_colour_still_wins() {
+        use crate::pcb_canvas::layer_style::painted_layer_colour;
+        use signex_renderer::pcb::BoardPaint;
+        let palette = BoardPalette::new();
+        let top = PcbLayer::Copper(CopperLayer::Top);
+        let bottom = PcbLayer::Copper(CopperLayer::Bottom);
+        let mut paint = BoardPaint::default();
+        paint.set_colour(top, Some([0x12, 0x34, 0x56]));
+        assert_eq!(hex(painted_layer_colour(&paint, top)), "#123456");
+        assert_eq!(painted_layer_colour(&paint, bottom), palette.layer(bottom));
+        assert_eq!(
+            painted_layer_colour(&BoardPaint::default(), top),
+            palette.layer(top)
+        );
     }
 
     /// Each lighting preset's backdrop is the approved gradient; it takes no

@@ -7,7 +7,7 @@ use crate::schematic::ViewRenderer;
 use crate::theme::ResolvedTheme;
 use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_types::pcb::LayerDef;
-use signex_types::pcb_layer::{InnerCopper, MechanicalLayer};
+use signex_types::pcb_layer::{InnerCopper, MechanicalLayer, TechnicalLayer};
 
 const TOP: PcbLayer = PcbLayer::Copper(CopperLayer::Top);
 const BOTTOM: PcbLayer = PcbLayer::Copper(CopperLayer::Bottom);

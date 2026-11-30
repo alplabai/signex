@@ -2,9 +2,9 @@
 //!
 //! Board views draw with one palette in both themes: [`BoardPalette`] names
 //! its entries and reads every colour from the board canvas colours, through
-//! the same lookup the canvas draws with, so a legend chip never disagrees
-//! with the board. A colour the user saved for a layer of one board still
-//! wins over the palette ([`BoardPalette::painted`]).
+//! the lookup the canvas draws with (`signex_types::theme::BoardLayerPalette`),
+//! so a legend chip never disagrees with the board. A colour the user saved
+//! for a layer of one board still wins over the palette; the app applies it.
 //!
 //! Thumbnails and property illustrations are line art, not board colour:
 //! [`LineArtPalette`] takes the chrome ink tokens, so they follow the light or
@@ -14,11 +14,10 @@
 //! swatches the app draws.
 
 use iced::Color;
-use signex_renderer::pcb::{BOARD_OUTLINE, BoardPaint};
-use signex_renderer::theme::ResolvedTheme;
-use signex_types::pcb_layer::{CopperLayer, InnerCopper, PcbLayer, TechnicalLayer};
+use signex_types::pcb_layer::{BOARD_OUTLINE, CopperLayer, InnerCopper, PcbLayer, TechnicalLayer};
 use signex_types::theme::{
-    CanvasColors, Color as SxColor, ThemeId, ThemeTokens, canvas_colors, theme_tokens,
+    BoardLayerPalette, CanvasColors, Color as SxColor, ThemeId, ThemeTokens, canvas_colors,
+    theme_tokens,
 };
 
 use crate::theme_ext::to_color;
@@ -29,40 +28,20 @@ pub fn board_canvas_colors() -> CanvasColors {
     canvas_colors(ThemeId::GraphiteDark)
 }
 
-/// The colour of `layer` in the board palette the canvas draws it in:
-/// `ResolvedTheme::board_layer_color`, the one lookup for both.
-pub fn board_layer_colour(layer: PcbLayer) -> Color {
-    let [r, g, b, a] =
-        ResolvedTheme::from_canvas_colors(board_canvas_colors()).board_layer_color(layer);
+fn rgba([r, g, b, a]: [f32; 4]) -> Color {
     Color { r, g, b, a }
 }
 
-/// The colour of `layer` in a board view: the colour the view gave it
-/// (#2363), at the palette colour's alpha, else the palette's. The Layers
-/// panel chip and the board text layer read it; the scene takes the same
-/// override through `ResolvedTheme::with_paint`.
-pub fn painted_layer_colour(paint: &BoardPaint, layer: PcbLayer) -> Color {
-    let palette = board_layer_colour(layer);
-    match paint.colour(layer) {
-        Some([r, g, b]) => Color {
-            a: palette.a,
-            ..Color::from_rgb8(r, g, b)
-        },
-        None => palette,
-    }
+/// The colour of `layer` in the board palette the canvas draws it in:
+/// `BoardLayerPalette::layer_rgba`, the one lookup for both.
+pub fn board_layer_colour(layer: PcbLayer) -> Color {
+    rgba(BoardLayerPalette::from_canvas(&board_canvas_colors()).layer_rgba(layer))
 }
 
 /// The colour through-hole pads and vias are drawn in: the multi-layer
-/// colour the canvas fills its slot with, channel for channel.
+/// colour the canvas fills its slot with.
 pub fn multi_layer_colour() -> Color {
-    let c = board_canvas_colors().board_layer_colors().multi_layer;
-    let channel = |v: u8| f32::from(v) / 255.0;
-    Color {
-        r: channel(c.r),
-        g: channel(c.g),
-        b: channel(c.b),
-        a: channel(c.a),
-    }
+    rgba(board_canvas_colors().board_layer_colors().multi_layer.to_rgba_f32())
 }
 
 /// One entry of the board palette legend, in the order it is listed.
@@ -164,12 +143,6 @@ impl BoardPalette {
     /// The palette colour of `layer`, as the canvas draws it.
     pub fn layer(&self, layer: PcbLayer) -> Color {
         board_layer_colour(layer)
-    }
-
-    /// The colour of `layer` on a board whose saved paint is `paint`: the
-    /// colour saved for that layer, else the palette's.
-    pub fn painted(&self, paint: &BoardPaint, layer: PcbLayer) -> Color {
-        painted_layer_colour(paint, layer)
     }
 
     /// The colour a legend entry is listed with.
@@ -355,23 +328,6 @@ mod tests {
                 BoardSwatch::SolderMask | BoardSwatch::Paste | BoardSwatch::KeepOut => {}
             }
         }
-    }
-
-    /// A colour saved for one board's layer wins; other layers keep the
-    /// palette's.
-    #[test]
-    fn a_saved_layer_colour_still_wins() {
-        let palette = BoardPalette::new();
-        let top = PcbLayer::Copper(CopperLayer::Top);
-        let bottom = PcbLayer::Copper(CopperLayer::Bottom);
-        let mut paint = BoardPaint::default();
-        paint.set_colour(top, Some([0x12, 0x34, 0x56]));
-        assert_eq!(hex(palette.painted(&paint, top)), "#123456");
-        assert_eq!(palette.painted(&paint, bottom), palette.layer(bottom));
-        assert_eq!(
-            palette.painted(&BoardPaint::default(), top),
-            palette.layer(top)
-        );
     }
 
     /// Line art changes with the theme; the board palette does not.

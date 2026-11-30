@@ -11,7 +11,7 @@ use std::collections::HashSet;
 
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
-use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
+use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use super::board_paint::{BoardObject, BoardPaint};
 use super::emit::{
@@ -27,10 +27,8 @@ use super::{CopperInk, PadInput, PcbSnapshot};
 /// layer's swatch in the Layers panel.
 pub const DIMMED_ALPHA: f32 = 0.35;
 
-/// The Board Outline row: the layer whose visibility shows or hides the
-/// drawn board edge (`PcbBoard::outline` and the rims of its openings). The
-/// `.snxpcb` keeps the `EdgeCuts` token for it.
-pub const BOARD_OUTLINE: PcbLayer = PcbLayer::Technical(TechnicalLayer::EdgeCuts);
+/// The Board Outline row, defined with the layer types (#2562).
+pub use signex_types::pcb_layer::BOARD_OUTLINE;
 
 /// How an item stands against the active copper layer. Drawn in this order,
 /// so the active layer ends up on top.
