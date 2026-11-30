@@ -100,6 +100,7 @@ impl Signex {
         self.document_state
             .rekey_parked_pcb_board(old_path, new_path);
         self.rekey_board_sketch(old_path, new_path);
+        self.rekey_footprint_dxf(old_path, new_path);
         self.rekey_board_3d(old_path, new_path);
         self.rekey_only_unrouted(old_path, new_path);
         self.document_state.autosave.rekey(old_path, new_path);

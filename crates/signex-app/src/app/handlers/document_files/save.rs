@@ -583,6 +583,8 @@ impl Signex {
         if from != to {
             self.rekey_undocked_windows(from, to);
         }
+        // So does a footprint's open Import DXF card (#2818).
+        self.rekey_footprint_dxf(from, to);
         Ok(previous_title)
     }
 

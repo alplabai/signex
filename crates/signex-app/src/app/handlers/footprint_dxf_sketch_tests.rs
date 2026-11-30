@@ -370,3 +370,46 @@ fn deleting_the_held_footprint_row_is_refused() {
     let base = &editor(&app).draft.file.footprints[1];
     assert!(base.sketch.as_ref().is_none_or(|s| s.entities.is_empty()));
 }
+
+/// The card is open on [`tab_path`] and the footprint now lives at `to`:
+/// the card moved with it, the old path holds nothing, and Import on the
+/// card lands in the footprint at `to`.
+fn assert_the_card_followed(app: &mut Signex, to: &Path) {
+    assert!(
+        !app.footprint_dxf_holds(&tab_path()),
+        "the old path is free"
+    );
+    assert!(app.footprint_dxf_holds(to), "the card moved with the file");
+    choose_on(app, to, SketchDxfMsg::CheckRequested);
+    choose_on(
+        app,
+        to,
+        SketchDxfMsg::Confirmed(DxfImportMode::HealAndMerge),
+    );
+    let moved = &app.document_state.footprint_editors[to];
+    let landed = moved.primitive().sketch.as_ref();
+    assert!(landed.is_some_and(|s| !s.entities.is_empty()));
+}
+
+/// #3316 review: Save As with the card open moves the card to the new file.
+#[test]
+fn the_card_follows_save_as() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let to = dir.path().join("saved-2818.snxfpt");
+    let mut app = with_dialog();
+    let write = app
+        .handle_save_primitive_as(&tab_path(), &to)
+        .expect("Save As starts");
+    crate::app::path_ops::settle_task(&mut app, write);
+    assert_the_card_followed(&mut app, &to);
+}
+
+/// A rename with the card open moves the card to the new name.
+#[test]
+fn the_card_follows_a_rename() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let to = dir.path().join("renamed-2818.snxfpt");
+    let mut app = with_dialog();
+    app.rekey_document(&tab_path(), &to);
+    assert_the_card_followed(&mut app, &to);
+}

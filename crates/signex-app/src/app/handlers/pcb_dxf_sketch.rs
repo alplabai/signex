@@ -214,6 +214,19 @@ impl Signex {
             .cloned()
     }
 
+    /// The footprint at `from` is now at `to` (Save As, its rollback, a
+    /// rename): its Import DXF card follows it, so the new path keeps the
+    /// card and the old one holds nothing.
+    pub(crate) fn rekey_footprint_dxf(&mut self, from: &Path, to: &Path) {
+        if from == to {
+            return;
+        }
+        let dialogs = &mut self.interaction_state.footprint_dxf_dialogs;
+        if let Some(dialog) = dialogs.remove(from) {
+            dialogs.insert(to.to_path_buf(), dialog);
+        }
+    }
+
     /// A choice in the Import DXF card over `target`'s sketch, whatever tab
     /// the main window shows.
     pub(super) fn apply_sketch_dxf(
