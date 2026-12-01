@@ -234,7 +234,7 @@ pub use layer_sets::{
     listed_layers,
 };
 pub use layer_view::{
-    BOARD_OUTLINE, DIMMED_ALPHA, Emphasis, PcbLayerView, board_paint, zone_object,
+    BOARD_OUTLINE, DIMMED_ALPHA, Emphasis, PcbLayerView, board_paint, pad_layer_names, zone_object,
 };
 pub use not_fitted::NotFittedInput;
 pub use ratsnest::ratsnest_inputs;

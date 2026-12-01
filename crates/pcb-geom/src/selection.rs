@@ -1,7 +1,7 @@
 //! Click and marquee selection on a board index (#2191). Pure: it reads a
 //! [`BoardIndex`] and a set of [`ItemRef`]s; the app owns the state.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::index::{BoardIndex, IndexedItem, ItemRef, RectSelect};
 use crate::pick_filter::{PickFilter, PickKind};
@@ -111,22 +111,57 @@ impl Selection {
     }
 }
 
+/// Where an item is drawn in the board's layer order (#2722): on the
+/// active layer it is drawn over the rest, on another copper layer under
+/// it. Ordered nearest the viewer first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum LayerPlace {
+    OnTop,
+    #[default]
+    Level,
+    Under,
+}
+
+/// The [`LayerPlace`] of each item of a board under one view; an item not
+/// listed is [`LayerPlace::Level`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LayerOrder {
+    places: HashMap<ItemRef, LayerPlace>,
+}
+
+impl LayerOrder {
+    pub fn set(&mut self, item: ItemRef, place: LayerPlace) {
+        if place == LayerPlace::Level {
+            self.places.remove(&item);
+        } else {
+            self.places.insert(item, place);
+        }
+    }
+
+    pub fn place(&self, item: ItemRef) -> LayerPlace {
+        self.places.get(&item).copied().unwrap_or_default()
+    }
+}
+
 /// The item under `p`: a via over a pad over a track over a board drawing
 /// over a footprint body over a drawn area, then the lowest
 /// [`ItemRef`], so the answer does not depend on how the tree was built.
 pub fn pick(index: &BoardIndex, p: PointNm, tolerance: i64) -> Option<&IndexedItem> {
-    pick_filtered(index, p, tolerance, &PickFilter::default())
+    let (filter, layers) = (PickFilter::default(), LayerOrder::default());
+    pick_filtered(index, p, tolerance, &filter, &layers)
 }
 
 /// [`pick`] among the items `filter` allows: an item of a kind turned off
-/// is passed over for the one under it (#2353).
+/// is passed over for the one under it (#2353). Of two items of one kind,
+/// the one nearer the viewer in `layers` is picked (#2722).
 pub fn pick_filtered<'a>(
     index: &'a BoardIndex,
     p: PointNm,
     tolerance: i64,
     filter: &PickFilter,
+    layers: &LayerOrder,
 ) -> Option<&'a IndexedItem> {
-    pick_where(index, p, tolerance, |item| filter.allows(item))
+    pick_where(index, p, tolerance, layers, |item| filter.allows(item))
 }
 
 /// [`pick_filtered`] passing over designators and comments, for a tool that
@@ -137,23 +172,40 @@ pub fn pick_under_texts<'a>(
     p: PointNm,
     tolerance: i64,
     filter: &PickFilter,
+    layers: &LayerOrder,
 ) -> Option<&'a IndexedItem> {
-    pick_where(index, p, tolerance, |item| {
+    pick_where(index, p, tolerance, layers, |item| {
         filter.allows(item) && !matches!(item, ItemRef::FootprintText { .. })
     })
 }
 
-fn pick_where(
-    index: &BoardIndex,
+/// Every item under `p` that `keep` takes, in the one pick order hover,
+/// click, drag and the tools share (#2722): by kind as [`pick`] ranks it,
+/// then by `layers` (the active layer's item first), then by [`ItemRef`].
+pub fn pick_stack<'a>(
+    index: &'a BoardIndex,
     p: PointNm,
     tolerance: i64,
+    layers: &LayerOrder,
     keep: impl Fn(ItemRef) -> bool,
-) -> Option<&IndexedItem> {
-    index
-        .items_at(p, tolerance)
-        .into_iter()
+) -> Vec<&'a IndexedItem> {
+    let mut stack: Vec<&IndexedItem> = (index.items_at(p, tolerance).into_iter())
         .filter(|i| keep(i.item))
-        .min_by_key(|i| (rank(i.item), i.item))
+        .collect();
+    stack.sort_by_key(|i| (rank(i.item), layers.place(i.item), i.item));
+    stack
+}
+
+fn pick_where<'a>(
+    index: &'a BoardIndex,
+    p: PointNm,
+    tolerance: i64,
+    layers: &LayerOrder,
+    keep: impl Fn(ItemRef) -> bool,
+) -> Option<&'a IndexedItem> {
+    pick_stack(index, p, tolerance, layers, keep)
+        .into_iter()
+        .next()
 }
 
 fn rank(item: ItemRef) -> u8 {
