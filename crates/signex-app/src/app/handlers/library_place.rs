@@ -50,6 +50,7 @@ use super::super::contracts::Message;
 use super::super::state::Signex;
 use crate::library::messages::{LibraryMessage, ResolvedPlacement};
 use crate::library::place::resolve_placement_with_footprint;
+use crate::library::state::{EditorAddress, HeldAction};
 
 impl Signex {
     /// Start a place gesture with the row's default footprint: validate
@@ -90,6 +91,17 @@ impl Signex {
         // A newer pick supersedes any read still in flight, even one that
         // fails the checks below.
         self.interaction_state.placement_epoch += 1;
+        // A dangling symbol or footprint asks first, once the place could
+        // start at all; Skip for now starts it.
+        let address = EditorAddress::new(library_path.clone(), table.clone(), row_id);
+        let can_start = self.has_active_pcb() || self.document_state.active_path.is_some();
+        let held = HeldAction::Place {
+            address: address.clone(),
+            footprint,
+        };
+        if can_start && self.hold_for_broken_binding(&address, held) {
+            return None;
+        }
         // On a board the part goes on as its footprint (#2364).
         if self.has_active_pcb() {
             return self.start_board_part_placement(library_path, table, row_id, footprint);

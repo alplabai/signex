@@ -1,5 +1,5 @@
 //! The in-place text editor: a text input sitting on the label being edited,
-//! in the canvas font and size, with its justification anchor marked and a
+//! in the font the text draws in and its size, with its justification anchor marked and a
 //! short key hint above it for the first few uses.
 
 use super::*;
@@ -49,10 +49,11 @@ impl Signex {
         );
         // Font size in pixels matches the rendered label (10 pt ≈ 1.8 mm).
         let font_px = (camera.2 * 1.8).clamp(10.0, 64.0);
-        // Estimate width from the text in the canvas face to keep the input
-        // snug, with two characters of room to type into.
-        let canvas_font_name = document_view.panel_ctx.canvas_font_name.as_str();
-        let canvas_family = signex_types::font::nonblank_family(canvas_font_name);
+        // The editor draws and measures in the face the text itself draws in,
+        // and its width is estimated in that face to keep the input snug, with
+        // two characters of room to type into.
+        let family = edited_family(engine.document(), edit_state);
+        let canvas_family = family.as_deref();
         // An empty editor shows its placeholder, so it is sized for that.
         let shown = if edit_state.text.is_empty() {
             crate::app::handlers::canvas::editor_placeholder(edit_state.kind)
@@ -76,7 +77,9 @@ impl Signex {
             .id(crate::app::contracts::TEXT_EDIT_INPUT_ID.clone())
             .on_input(|t| Message::TextEdit(TextEditMsg::Changed(t)))
             .on_submit(Message::TextEdit(TextEditMsg::Submit))
-            .font(crate::fonts::canvas_iced_font(canvas_font_name))
+            .font(crate::fonts::canvas_iced_font(
+                canvas_family.unwrap_or_default(),
+            ))
             .size(font_px)
             .padding([1.0, SP.xs])
             .width(approx_w)
@@ -111,6 +114,40 @@ impl Signex {
         }
         Some(iced::widget::Stack::with_children(layers).boxed())
     }
+}
+
+/// The face the text being edited draws in: its own family, else the sheet's,
+/// resolved as the canvas does; `None` is the bundled default.
+fn edited_family(
+    sheet: &signex_types::schematic::SchematicSheet,
+    state: &crate::app::TextEditState,
+) -> Option<String> {
+    let own = match state.kind {
+        SelectedKind::TextNote => sheet
+            .text_notes
+            .iter()
+            .find(|t| t.uuid == state.uuid)
+            .and_then(|t| t.font_family.as_deref()),
+        SelectedKind::Label => sheet
+            .labels
+            .iter()
+            .find(|l| l.uuid == state.uuid)
+            .and_then(|l| l.font_family.as_deref()),
+        SelectedKind::SymbolRefField => sheet
+            .symbols
+            .iter()
+            .find(|s| s.uuid == state.uuid)
+            .and_then(|s| s.ref_text.as_ref())
+            .and_then(|p| p.font_family.as_deref()),
+        SelectedKind::SymbolValField => sheet
+            .symbols
+            .iter()
+            .find(|s| s.uuid == state.uuid)
+            .and_then(|s| s.val_text.as_ref())
+            .and_then(|p| p.font_family.as_deref()),
+        _ => None,
+    };
+    signex_types::font::resolve_family(own, sheet.font_family.as_deref())
 }
 
 /// Horizontal justification the label is drawn with, as seen on screen; the
@@ -423,6 +460,26 @@ mod tests {
         assert!(inked(centre, 0), "the vertical arm");
         assert!(inked(0, centre), "the horizontal arm");
         assert!(!inked(0, 0), "a cross, not a filled square");
+    }
+
+    /// The editor draws in the text's own face, else the sheet's: a note
+    /// with no family on a Roboto sheet is edited in Roboto (#3274).
+    #[test]
+    fn the_editor_uses_the_family_the_text_resolves_to() {
+        let mut app = app_with_selected_note();
+        let path = app.document_state.active_path.clone().expect("the sheet");
+        let _ = app.request_text_edit(crate::app::TextEditTarget::Text);
+        let state = app
+            .interaction_state
+            .editing_text
+            .clone()
+            .expect("the editor opened");
+        let mut sheet = app.document_state.engines[&path].document().clone();
+        assert_eq!(edited_family(&sheet, &state), None, "bundled default");
+        sheet.font_family = Some("Roboto".to_string());
+        assert_eq!(edited_family(&sheet, &state).as_deref(), Some("Roboto"));
+        sheet.text_notes[0].font_family = Some("Iosevka".to_string());
+        assert_eq!(edited_family(&sheet, &state), None, "the note's own wins");
     }
 
     /// A one-note sheet, the note selected, active in the main window.

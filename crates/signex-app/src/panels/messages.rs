@@ -1100,18 +1100,6 @@ pub enum PanelMsg {
     ToggleSnapHotspots,
     /// Change the UI font (saved to prefs; applies on next restart).
     SetUiFont(String),
-    /// Change the canvas font (applied immediately to schematic/PCB text).
-    SetCanvasFont(String),
-    /// Change canvas font size (px) applied to canvas text rendering.
-    SetCanvasFontSize(f32),
-    /// Toggle canvas font bold style.
-    SetCanvasFontBold(bool),
-    /// Toggle canvas font italic style.
-    SetCanvasFontItalic(bool),
-    /// Open canvas font popup.
-    OpenCanvasFontPopup,
-    /// Close canvas font popup.
-    CloseCanvasFontPopup,
     /// Change one of the active sheet's frame settings (Page Options).
     EditSheetFrame(SheetFrameEdit),
     /// Toggle a single selection filter — shared with the Active Bar.

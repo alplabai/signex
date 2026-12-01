@@ -25,8 +25,12 @@ use signex_types::schematic::{LinkStamp, RowStamp};
 
 mod check;
 mod project;
+mod unreadable;
+
 pub(crate) use check::PartSyncCheck;
 pub use project::{ClosedRead, ClosedSheetsChecked, ProjectScope};
+pub(crate) use unreadable::{VERSION_NOT_STAMPED, rebound_row_warning, unreadable_library_warning};
+use unreadable::{held_back_summary, row_library_unreadable, row_missing, row_read_failed};
 
 /// Whether the library's current body is a different version from the
 /// embedded one. The one rule versioning uses (`LibSymbol::same_version`), so
@@ -252,13 +256,6 @@ fn short_reason(error: &LibraryError) -> String {
     reason.chars().take(MAX).collect()
 }
 
-/// The Messages line for a library whose symbols could not be read.
-pub(crate) fn unreadable_library_warning(library: &str, reason: &str) -> String {
-    format!(
-        "Library {library}: symbols could not be read ({reason}); placed parts keep their state."
-    )
-}
-
 /// Whether the row still offers the symbol `lib_id` names, as its default
 /// or as an alternate. A row re-bound to other symbols must not write
 /// another symbol into this `lib_id`'s shared embedded copy.
@@ -266,22 +263,6 @@ pub(crate) fn row_binds_lib_id(row: &signex_library::ComponentRow, lib_id: &str)
     split_lib_id(lib_id).is_some_and(|(lib, sym)| {
         row.binds_symbol(&signex_library::primitive::PrimitiveRef::new(lib, sym))
     })
-}
-
-/// What happens to an instance whose row is re-bound: its version is not
-/// stamped (whether the shared copy is refreshed is decided elsewhere).
-pub(crate) const VERSION_NOT_STAMPED: &str = "version not stamped";
-
-/// The Messages line for an instance whose library row now points at a
-/// different symbol than the one it embeds. The outcome comes before the
-/// long `lib_id` because the Messages panel cuts a line at 160 bytes.
-pub(crate) fn rebound_row_warning(
-    reference: &str,
-    row_id: impl std::fmt::Display,
-    lib_id: &str,
-    outcome: &str,
-) -> String {
-    format!("{reference}: row {row_id} binds a different symbol; {outcome} ({lib_id}).")
 }
 
 /// One instance the worker stamps: its row is read by the worker, fresh,
@@ -449,8 +430,10 @@ pub struct SymbolRead {
     pub lib_id: String,
     pub symbol: Result<LibSymbol, String>,
     pub stamps: Vec<CapturedStamp>,
-    /// One line per instance whose version is not stamped, saying why.
-    pub skipped: Vec<String>,
+    /// One line per instance whose version is not stamped, saying why, with
+    /// the placed symbol it is about (Show selects it). The held-back summary
+    /// names a `lib_id`, not an instance, so it carries `None`.
+    pub skipped: Vec<(Option<Uuid>, String)>,
     /// Instances whose footprint, manufacturer or MPN differs from their row
     /// (#1867), applied in the same undo step as the copy.
     pub part_syncs: Vec<PartSync>,
@@ -568,11 +551,9 @@ fn stamp_or_reason(
     let opened = libraries
         .entry(w.library_id)
         .or_insert_with(|| open_library(libs, w.library_id));
-    let opened = opened.as_ref().map_err(|e| {
-        NoStamp::Unreadable(format!(
-            "{reference}: {nothing}: the library of row {row} is unreadable ({e}) ({lib_id})."
-        ))
-    })?;
+    let opened = opened
+        .as_ref()
+        .map_err(|e| NoStamp::Unreadable(row_library_unreadable(reference, row, lib_id, e)))?;
     let why = NoStamp::Unreadable;
     match read_row(opened, w.row_id) {
         RowRead::Found(r) if row_binds_lib_id(&r, lib_id) => match &w.approved_version {
@@ -611,12 +592,8 @@ fn stamp_or_reason(
             }
         },
         RowRead::Found(_) => Err(why(rebound_row_warning(reference, row, lib_id, nothing))),
-        RowRead::Missing => Err(why(format!(
-            "{reference}: {nothing}: row {row} is not in its library ({lib_id})."
-        ))),
-        RowRead::Failed(e) => Err(why(format!(
-            "{reference}: {nothing}: row {row} could not be read ({e}) ({lib_id})."
-        ))),
+        RowRead::Missing => Err(why(row_missing(reference, row, lib_id))),
+        RowRead::Failed(e) => Err(why(row_read_failed(reference, row, lib_id, e))),
     }
 }
 
@@ -670,7 +647,7 @@ fn row_offer(
 struct Decided {
     stamps: Vec<CapturedStamp>,
     part_syncs: Vec<PartSync>,
-    skipped: Vec<String>,
+    skipped: Vec<(Option<Uuid>, String)>,
     /// "U1 moved to X since you approved Y" per approved instance whose row
     /// moved (then nothing is stamped).
     moved: Vec<String>,
@@ -700,7 +677,7 @@ fn decide_stamps(
                 d.left.push(w.reference.clone());
             }
             Err(NoStamp::Unreadable(why)) => {
-                d.skipped.push(why);
+                d.skipped.push((Some(w.symbol), why));
                 d.left.push(w.reference.clone());
             }
             Err(NoStamp::Moved(what)) => d.moved.push(what),
@@ -713,19 +690,6 @@ fn decide_stamps(
         d.part_syncs.clear();
     }
     d
-}
-
-/// The one Messages line for a held-back `lib_id`: none of it was applied.
-fn held_back_summary(name: &str, moved: &[String], left: &[String]) -> String {
-    let moved = moved.join(", ");
-    if left.is_empty() {
-        format!("{name}: not applied ({moved}).")
-    } else {
-        format!(
-            "{name}: not applied ({moved}); {} left on the old copy.",
-            left.join(", ")
-        )
-    }
 }
 
 /// Read each wanted `lib_id`'s current symbol and its instances' row
@@ -768,7 +732,7 @@ pub fn read_symbols(input: ApplyInput, libs: &[MountedLibrary]) -> SymbolsRead {
             if held_back {
                 let name = read.as_ref().map_or(lib_id.as_str(), |(n, _)| n.as_str());
                 let line = held_back_summary(name, &decided.moved, &decided.left);
-                decided.skipped.push(line);
+                decided.skipped.push((None, line));
             }
             SymbolRead {
                 lib_id: lib_id.clone(),

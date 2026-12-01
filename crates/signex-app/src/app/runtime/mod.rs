@@ -112,6 +112,15 @@ impl Signex {
         }
     }
 
+    /// Start the display solve of every footprint editor that owes one: a
+    /// freshly opened file or a footprint switch (#2468, #3343).
+    pub(in crate::app) fn start_open_solves(&mut self) -> Task<Message> {
+        crate::library::editor::footprint::sketch_solve_task::dispatch_open_solves(
+            &mut self.document_state.footprint_editors,
+        )
+        .map(Message::Library)
+    }
+
     pub(crate) fn finish_update(&mut self) -> Task<Message> {
         #[cfg(test)]
         FINISH_UPDATES.with(|n| n.set(n.get() + 1));
@@ -164,11 +173,7 @@ impl Signex {
         } else {
             Task::none()
         };
-        let open_solves =
-            crate::library::editor::footprint::sketch_solve_task::dispatch_open_solves(
-                &mut self.document_state.footprint_editors,
-            )
-            .map(Message::Library);
+        let open_solves = self.start_open_solves();
         let images = self.request_image_loads();
         Task::batch([
             images,

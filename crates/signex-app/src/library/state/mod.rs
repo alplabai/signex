@@ -574,6 +574,9 @@ pub struct LibraryState {
     pub recovery: Option<super::recovery::RecoveryDialog>,
     /// Library Missing dialogs queued behind `recovery` (#1897).
     pub missing: missing_queue::MissingLibraries,
+    /// Broken Binding dialogs queued behind `recovery`, and the action the
+    /// open one holds (#3366).
+    pub broken: broken_bindings::BrokenBindings,
     /// New Library dialog state — `None` while closed. Opens
     /// after the user picks a `.snxlib` save target in the New Library
     /// Save-As dialog (Stage 11 of `v0.9-snxlib-as-file-plan.md`). The
@@ -1068,6 +1071,7 @@ pub struct LibraryCreateOptionsState {
     pub path_refused: bool,
 }
 
+mod broken_bindings;
 mod browser_preview;
 mod closing;
 mod id_precedence;
@@ -1103,6 +1107,7 @@ mod tests;
 mod uncommitted;
 mod under_folder;
 
+pub use broken_bindings::{BrokenBindings, HeldAction};
 pub use browser_preview::BrowserPreviewError;
 pub use id_precedence::IdClashNotice;
 pub use methods::*;

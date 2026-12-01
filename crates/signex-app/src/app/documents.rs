@@ -807,7 +807,8 @@ impl FootprintDocument {
                 &self.gui.state,
             );
         let pads = FootprintContent::pads_of(primitive);
-        self.draft.content.switched_to(pads);
+        let sketched = primitive.sketch.is_some();
+        self.draft.content.switched_to(pads, sketched);
     }
 
     /// True when the footprint and pad list equal `snap`, i.e. the edit
@@ -913,6 +914,7 @@ impl FootprintDocument {
         draft.active_idx = snap.active_idx;
         let content = &mut draft.content;
         content.pads = snap.pads;
+        content.recompute_courtyard();
         let selection = state.selection_memo.recall(&snap.step_id);
         state.selected_pad = selection.pad;
         state.selected_sketch = selection.sketch;

@@ -359,10 +359,6 @@ impl Signex {
                 keymap_pending_target: None,
                 keymap_chord_wait: None,
                 keymap_chord_generation: 0,
-                canvas_font_name: crate::fonts::DEFAULT_CANVAS_FONT.to_string(),
-                canvas_font_size: 11.0,
-                canvas_font_bold: false,
-                canvas_font_italic: false,
                 left_width: preferred_left_width,
                 right_width: preferred_right_width,
                 bottom_height: if graphite_first_run {
@@ -754,11 +750,6 @@ impl Signex {
                     snap_hotspots: true,
                     ui_font_name: crate::fonts::read_ui_font_pref_from(prefs),
                     component_classes: crate::fonts::read_component_classes_pref_from(prefs),
-                    canvas_font_name: crate::fonts::DEFAULT_CANVAS_FONT.to_string(),
-                    canvas_font_size: 11.0,
-                    canvas_font_bold: false,
-                    canvas_font_italic: false,
-                    canvas_font_popup_open: false,
 
                     properties_tab: 0,
                     document_options: Default::default(),

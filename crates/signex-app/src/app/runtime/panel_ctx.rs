@@ -563,7 +563,6 @@ impl Signex {
         let active_schematic_snapshot = self.active_render_snapshot();
         let active_pcb_snapshot = self.active_pcb_snapshot();
 
-        let canvas_font_popup_open = self.document_view.panel_ctx.canvas_font_popup_open;
         let properties_tab = self.document_view.panel_ctx.properties_tab;
         let document_options = self.document_view.panel_ctx.document_options.clone();
         let projects_view = self.document_view.panel_ctx.projects_view.clone();
@@ -738,11 +737,6 @@ impl Signex {
             snap_hotspots: self.ui_state.snap_hotspots,
             ui_font_name: self.ui_state.ui_font_name.clone(),
             component_classes: self.ui_state.component_classes.clone(),
-            canvas_font_name: self.ui_state.canvas_font_name.clone(),
-            canvas_font_size: self.ui_state.canvas_font_size,
-            canvas_font_bold: self.ui_state.canvas_font_bold,
-            canvas_font_italic: self.ui_state.canvas_font_italic,
-            canvas_font_popup_open,
             properties_tab,
             document_options,
             projects_view,
