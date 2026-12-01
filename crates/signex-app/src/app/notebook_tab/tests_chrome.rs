@@ -167,14 +167,24 @@ fn the_block_menu_drops_down_under_block_and_inserts_a_python_cell() {
         .expect("the Block button")
         .bounds;
     let rows = plain(lay_out_overlay_texts(app.view_notebook_tab(id), WIDE_TAB));
+    // The dropdown is centred under Block (`DropAlignment::Bottom`) and its
+    // rows start at its left edge, so a short row such as Note can end left
+    // of Block's label; the list as a whole spans it.
+    let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
     for row in ["Note", "Issue", "Decision", "Python cell"] {
         let at = exact(&rows, row).unwrap_or_else(|| panic!("{row} in {rows:#?}"));
+        left = left.min(at.bounds.x);
+        right = right.max(at.bounds.x + at.bounds.width);
         assert!(at.bounds.y >= block.y + block.height, "{row} under Block");
         assert!(
-            at.bounds.x < block.x + block.width * 2.0 && at.bounds.x + at.bounds.width > block.x,
+            (at.bounds.x - block.x).abs() < block.width * 2.0,
             "{row} under Block, not across the tab: {at:?} {block:?}"
         );
     }
+    assert!(
+        left < block.x + block.width && right > block.x,
+        "the list spans Block: {left}..{right} {block:?}"
+    );
     let inserted = notebook_messages(messages_on_overlay_click(
         app.view_notebook_tab(id),
         WIDE_TAB,
@@ -279,8 +289,9 @@ fn the_error_peek_sits_under_its_line_and_the_strip_stays() {
     assert!(go.y >= line.y + line.height - 1.0, "{go:?} under {line:?}");
     assert!(go.y < line.y + line.height * 4.0, "{go:?} near {line:?}");
     assert!(
-        containing(&texts, "design.snxnbk:5:").is_some(),
-        "the Problems row"
+        // `file line:column`, as notebook-tab-problem-at writes it.
+        containing(&texts, "design.snxnbk 5:").is_some(),
+        "the Problems row: {texts:#?}"
     );
 }
 
@@ -360,9 +371,15 @@ fn the_outline_shows_the_page_of_each_section_and_keeps_it_on_a_failed_compile()
     let (mut app, id) = app_with_notebook(dir.path(), TWO_PAGES);
     let texts = laid_out(&app, id, WIDE_TAB);
     let sensing = exact(&texts, "Sensing").expect("the row").bounds;
-    let page = texts
+    // The row reads number, title, page: the section's own number is a
+    // "2" too, left of the title, so the page is the text after the title.
+    let title = texts
         .iter()
-        .find(|t| t.text == "2" && (t.bounds.center_y() - sensing.center_y()).abs() < 4.0)
+        .position(|t| t.text == "Sensing")
+        .expect("the row");
+    let page = texts
+        .get(title + 1)
+        .filter(|t| t.text == "2" && (t.bounds.center_y() - sensing.center_y()).abs() < 4.0)
         .expect("page 2 on the Sensing row");
     assert!(page.bounds.x > sensing.x + sensing.width, "at its right");
     let tab = &app.ui_state.notebook_tabs[&id];
@@ -381,10 +398,14 @@ fn the_outline_shows_the_page_of_each_section_and_keeps_it_on_a_failed_compile()
     assert_eq!(tab.outline_pages.page(&at), Some(2), "the last good pages");
     let texts = laid_out(&app, id, WIDE_TAB);
     let sensing = exact(&texts, "Sensing").expect("the row").bounds;
+    let title = texts
+        .iter()
+        .position(|t| t.text == "Sensing")
+        .expect("the row");
     assert!(
-        texts
-            .iter()
-            .any(|t| t.text == "2" && (t.bounds.center_y() - sensing.center_y()).abs() < 4.0),
+        texts.get(title + 1).is_some_and(|t| t.text == "2"
+            && (t.bounds.center_y() - sensing.center_y()).abs() < 4.0
+            && t.bounds.x > sensing.x + sensing.width),
         "still shown, greyed"
     );
 }

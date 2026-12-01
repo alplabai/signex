@@ -73,6 +73,27 @@ fn texts(app: &Signex, path: &Path) -> Vec<String> {
         .collect()
 }
 
+/// How many cards name `part` with `kind` right under it, as a source or
+/// converter card does; the side panel's Source fact names a part too, with
+/// no kind line under it.
+fn cards_of(app: &Signex, path: &Path, part: &str, kind: &str) -> usize {
+    let laid: Vec<_> = lay_out_texts(app.view_block_diagram_tab(path.to_path_buf()), WINDOW)
+        .into_iter()
+        .map(|t| (t.text.replace(['\u{2068}', '\u{2069}'], ""), t.bounds))
+        .collect();
+    laid.iter()
+        .filter(|(text, at)| {
+            text == part
+                && laid.iter().any(|(under, below)| {
+                    under == kind
+                        && (below.x - at.x).abs() < 1.0
+                        && below.y > at.y
+                        && below.y < at.y + at.height * 3.0
+                })
+        })
+        .count()
+}
+
 fn power_tree_open(dir: &tempfile::TempDir, extra: Vec<Symbol>) -> (Signex, PathBuf) {
     let mut app = project_app(dir);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
@@ -120,11 +141,10 @@ fn the_converter_is_drawn_once_between_its_rails_in_both_themes() {
         app.document_view.panel_ctx.tokens = theme_tokens(theme);
         let shown = texts(&app, &path);
         let count = |expected: &str| shown.iter().filter(|t| *t == expected).count();
-        assert_eq!(
-            count("U1 U1"),
-            1,
-            "{theme:?}: one converter card: {shown:?}"
-        );
+        // The side panel's Source fact of the picked +3V3 names U1 too.
+        let cards = cards_of(&app, &path, "U1 U1", "Converter · η 88 %");
+        assert_eq!(cards, 1, "{theme:?}: one converter card: {shown:?}");
+        assert_eq!(count("U1 U1"), 2, "{theme:?}: the card and the fact");
         assert_eq!(count("Converter · η 88 %"), 1, "{theme:?}: {shown:?}");
         assert_eq!(count("12.00 V → 3.30 V"), 1, "{theme:?}: {shown:?}");
         assert_eq!(count("Load not known"), 2, "{theme:?}: U1's input and U3");
