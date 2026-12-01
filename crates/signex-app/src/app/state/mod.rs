@@ -89,7 +89,7 @@ pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, 
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
-pub use keymap_writing::{KeymapWriting, WriteEnded, WriteEndedGuard};
+pub use keymap_writing::{KeymapWriting, WriteEnded};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};

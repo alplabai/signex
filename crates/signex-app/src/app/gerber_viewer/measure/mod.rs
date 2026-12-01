@@ -34,7 +34,7 @@ pub(super) use draw::{Style, paint};
 pub(super) use facts::{Notes, notes};
 pub(super) use keys::measure_key;
 pub(super) use list::list;
-pub use state::{Anchor, MeasureMode, MeasureState, Measurement, Pending, Subject};
+pub use state::{MeasureMode, MeasureState, Measurement};
 
 /// What happened to a measurement. Namespaced under
 /// `GerberViewerMsg::Measure`.

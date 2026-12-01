@@ -37,6 +37,7 @@ pub fn board_row<'a>(look: Look<'a>, compare: &CompareState) -> Element<'a, Gerb
                 color: edge,
                 width: 1.5,
                 radius: (side / 4.0).into(),
+                ..Border::default()
             },
             ..Default::default()
         });

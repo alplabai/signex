@@ -243,6 +243,7 @@ fn mark<'a>(kind: DifferenceKind) -> Element<'a, GerberViewerMsg> {
                 color: edge,
                 width: 1.5,
                 radius: (side / 4.0).into(),
+                ..Border::default()
             },
             ..Default::default()
         })
