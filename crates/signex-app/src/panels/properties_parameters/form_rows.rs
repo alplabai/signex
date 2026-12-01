@@ -452,14 +452,42 @@ pub fn form_edit_row_refusable<'a>(
     refused: Option<Color>,
     on_input: impl Fn(String) -> PanelMsg + 'a,
 ) -> Element<'a, PanelMsg> {
-    let input =
-        signex_widgets::text_input(signex_i18n::UserText::new(String::new()), value.to_string())
-            .on_input(on_input)
-            .size(TS.body)
-            .padding(SP.s)
-            .style(form_look::refusable_input_style(refused))
-            .width(Length::Fill)
-            .boxed();
+    edit_row(
+        label,
+        signex_i18n::UserText::new(String::new()),
+        value,
+        label_c,
+        refused,
+        on_input,
+    )
+}
+
+/// [`form_edit_row`] whose empty box shows `placeholder` in grey.
+pub fn form_edit_row_placeholder<'a>(
+    label: impl Into<signex_widgets::Label<'a>>,
+    placeholder: impl Into<signex_widgets::Label<'a>>,
+    value: &str,
+    label_c: Color,
+    on_input: impl Fn(String) -> PanelMsg + 'a,
+) -> Element<'a, PanelMsg> {
+    edit_row(label, placeholder, value, label_c, None, on_input)
+}
+
+fn edit_row<'a>(
+    label: impl Into<signex_widgets::Label<'a>>,
+    placeholder: impl Into<signex_widgets::Label<'a>>,
+    value: &str,
+    label_c: Color,
+    refused: Option<Color>,
+    on_input: impl Fn(String) -> PanelMsg + 'a,
+) -> Element<'a, PanelMsg> {
+    let input = signex_widgets::text_input(placeholder, value.to_string())
+        .on_input(on_input)
+        .size(TS.body)
+        .padding(SP.s)
+        .style(form_look::refusable_input_style(refused))
+        .width(Length::Fill)
+        .boxed();
     container(
         row![
             property_label(label, label_c),

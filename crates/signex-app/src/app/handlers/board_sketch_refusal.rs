@@ -53,7 +53,7 @@ impl Signex {
         }
         if let Some(session) = self.interaction_state.board_sketch.as_mut() {
             session.refusal = Some(detail);
-            session.toast = in_view.then_some(toast);
+            session.set_toast(in_view.then_some(toast));
         }
     }
 
@@ -75,7 +75,7 @@ impl Signex {
     /// The toast was dismissed; the refusal stays for a held save's card.
     pub(super) fn dismiss_board_sketch_refusal(&mut self) {
         if let Some(session) = self.interaction_state.board_sketch.as_mut() {
-            session.toast = None;
+            session.set_toast(None);
         }
     }
 }

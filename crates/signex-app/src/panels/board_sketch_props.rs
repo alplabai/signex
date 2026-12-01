@@ -64,6 +64,8 @@ pub struct BoardSketchProps {
 pub struct MountingHoleProps {
     /// The drill expression; empty means the circle's diameter.
     pub drill: String,
+    /// The circle's diameter in mm, the empty Drill box's placeholder.
+    pub circle_diameter_mm: f64,
     pub plated: bool,
     /// The net name; empty means no net.
     pub net: String,
