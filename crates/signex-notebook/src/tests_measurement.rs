@@ -7,7 +7,7 @@ use crate::attachment::DesignValues;
 use crate::bench::record;
 use crate::measurement::{
     Limit, MeasurementProblemKind, Tolerance, Verdict, changed_saved_readings, check, error_text,
-    quantities_of, quantity_text, readings, timeline,
+    quantities_of, quantity_text, readings, shown_quantity, timeline,
 };
 use crate::report::measurements_report;
 use crate::{BlockId, NotebookSources, Reference};
@@ -311,4 +311,33 @@ fn the_measurements_answer_counts_what_the_status_strip_shows() {
     assert_eq!(json["readings"][0]["verdict"], "fail");
     assert_eq!(json["readings"][0]["limit"]["kind"], "max");
     assert_eq!(json["summary"]["fail"], 1);
+}
+
+/// #3390: the lane's timeline shows one quantity: the picked one, else the
+/// one of the block that opened it, else the newest reading's.
+#[test]
+fn a_timeline_shows_one_quantity_picked_opened_from_or_newest() {
+    let text = "#measurement(id: \"MEAS-1\", target: net(\"+3V3\"), quantity: \"DC\", value: 3.31, unit: \"V\", timestamp: \"2026-10-01\")\n\
+                #measurement(id: \"MEAS-2\", target: net(\"+3V3\"), quantity: \"ripple\", value: 18, unit: \"mV\", limit: (max: 30), timestamp: \"2026-11-01\")\n\
+                #measurement(id: \"MEAS-3\", target: net(\"+3V3\"), quantity: \"ripple\", value: 41, unit: \"mV\", limit: (max: 30), timestamp: \"2026-10-15\")\n";
+    let (found, _) = readings(text);
+    let rail = net("+3V3");
+    let newest = shown_quantity(&found, &rail, None, None);
+    assert_eq!(newest.as_deref(), Some("ripple"), "the newest reading's");
+    let dc = BlockId::parse("MEAS-1");
+    let opened = shown_quantity(&found, &rail, None, dc.as_ref());
+    assert_eq!(opened.as_deref(), Some("DC"), "the card's block's");
+    let picked = shown_quantity(&found, &rail, Some("DC"), None);
+    assert_eq!(picked.as_deref(), Some("DC"));
+    let gone = shown_quantity(&found, &rail, Some("efficiency"), None);
+    assert_eq!(gone.as_deref(), Some("ripple"), "a quantity it lacks");
+    assert_eq!(shown_quantity(&found, &net("VIN"), None, None), None);
+
+    let sources = NotebookSources::new("design.snxnbk", text);
+    let report = crate::report::lane_timeline_report(&sources, &rail, None, None);
+    assert_eq!(report.timeline.quantity, "ripple");
+    assert_eq!(report.timeline.readings, 2, "the DC reading is left out");
+    assert_eq!(report.timeline.unit, "mV");
+    assert_eq!(report.quantities, ["DC", "ripple"], "the others offered");
+    assert_eq!(report.csv.lines().count(), 3, "header and the two ripple");
 }

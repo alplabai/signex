@@ -29,6 +29,7 @@ use crate::app::{Message, ProjectId};
 #[derive(Debug, Clone)]
 enum LaneMsg {
     TargetPicked(Reference),
+    QuantityPicked(String),
     ReadingClicked(String, u32),
     ExportPressed,
     Remeasure,
@@ -42,6 +43,10 @@ impl LaneMsg {
             LaneMsg::TargetPicked(reference) => NotebookMsg::TimelineOpened {
                 project_id,
                 reference,
+            },
+            LaneMsg::QuantityPicked(quantity) => NotebookMsg::TimelineQuantityPicked {
+                project_id,
+                quantity,
             },
             LaneMsg::ReadingClicked(file, line) => NotebookMsg::TimelineReadingClicked {
                 project_id,
@@ -136,20 +141,21 @@ pub(super) fn view<'a>(
         shown = true;
     }
     let measured = tab.compile.lane();
-    if let (Some(open), Some(timeline)) = (
-        &tab.timeline,
-        measured.and_then(|lane| lane.timeline.as_ref()),
-    ) {
+    if let (Some(open), Some(measured)) = (&tab.timeline, measured)
+        && let Some(timeline) = measured.timeline.as_ref()
+    {
         let close = Message::from(NotebookMsg::TimelineClosed { project_id: id });
         let panel = timeline_panel(
             TimelineView {
                 timeline,
                 targets: &open.targets,
+                quantities: &measured.timeline_quantities,
                 tokens: look.tokens,
                 i18n: look.i18n,
             },
             TimelineActions {
                 target_picked: LaneMsg::TargetPicked,
+                quantity_picked: LaneMsg::QuantityPicked,
                 reading_clicked: LaneMsg::ReadingClicked,
                 export_pressed: LaneMsg::ExportPressed,
             },
@@ -179,7 +185,13 @@ pub(super) fn view<'a>(
         }
     }
     shown.then(|| {
+        // The scrollbar takes its own gutter, so it never draws over the
+        // cards' right edge, Close included (#3388).
         scrollable(lane.padding(SP.s))
+            .direction(scrollable::Direction::Vertical(
+                crate::styles::thin_scrollbar().spacing(SP.xs),
+            ))
+            .style(crate::styles::scrollbar_style(look.tokens))
             .width(Length::Fill)
             .height(Length::Fill)
             .boxed()

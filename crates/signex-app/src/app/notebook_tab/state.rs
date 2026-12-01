@@ -149,6 +149,11 @@ impl std::fmt::Debug for NotebookText {
 pub struct TimelineTarget {
     pub targets: Vec<Reference>,
     pub shown: Reference,
+    /// The quantity picked in the header; `None` until one is (#3390).
+    pub quantity: Option<String>,
+    /// The measurement block of the card that opened it, whose quantity
+    /// shows until one is picked.
+    pub from: Option<signex_notebook::BlockId>,
 }
 
 /// One project's notebook tab: what the editor, the preview, the side

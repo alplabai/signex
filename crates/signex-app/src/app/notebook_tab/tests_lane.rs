@@ -87,6 +87,111 @@ fn the_timeline_exports_as_csv_to_the_picked_file() {
     assert!(!cancelled.exists());
 }
 
+/// [`MEASURED`] with an older DC reading of `+3V3`: two quantities.
+fn two_quantities() -> String {
+    format!(
+        "{MEASURED}#measurement(id: \"MEAS-003\", target: net(\"+3V3\"), quantity: \"DC\", \
+         value: 3.31, unit: \"V\", timestamp: \"2026-09-01\")\n"
+    )
+}
+
+fn open_rail(app: &mut crate::app::Signex, id: crate::app::state::ProjectId) {
+    send(
+        app,
+        NotebookMsg::TimelineOpened {
+            project_id: id,
+            reference: rail(),
+        },
+    );
+}
+
+/// #3390: the lane shows one quantity, the newest reading's, offers the
+/// others, and a pick shows that one; Export CSV writes the one shown.
+#[test]
+fn the_timeline_shows_one_quantity_and_a_pick_shows_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), &two_quantities());
+    open_rail(&mut app, id);
+    let lane = app.ui_state.notebook_tabs[&id]
+        .compile
+        .lane()
+        .expect("a compile");
+    let timeline = lane.timeline.as_ref().expect("the compile read it");
+    assert_eq!(timeline.quantity, "ripple", "the newest reading's");
+    assert_eq!(timeline.entries.len(), 2, "{timeline:?}");
+    assert_eq!(lane.timeline_quantities, ["ripple", "DC"]);
+
+    send(
+        &mut app,
+        NotebookMsg::TimelineQuantityPicked {
+            project_id: id,
+            quantity: "DC".to_string(),
+        },
+    );
+    let lane = app.ui_state.notebook_tabs[&id]
+        .compile
+        .lane()
+        .expect("a compile");
+    let timeline = lane.timeline.as_ref().expect("the compile read it");
+    assert_eq!(timeline.quantity, "DC");
+    assert_eq!(timeline.entries.len(), 1);
+    assert_eq!(timeline.unit, "V");
+
+    let path = dir.path().join("dc.csv");
+    send(
+        &mut app,
+        NotebookMsg::TimelineExportChosen {
+            project_id: id,
+            path: Some(path.clone()),
+        },
+    );
+    let csv = std::fs::read_to_string(&path).expect("the CSV was written");
+    assert!(csv.contains("MEAS-003"), "{csv}");
+    assert!(!csv.contains("MEAS-001"), "the shown quantity only: {csv}");
+}
+
+/// #3390, Q8: opened from the lane's card, the timeline shows the quantity
+/// of the measurement the card names.
+#[test]
+fn a_timeline_opened_from_the_card_shows_its_measurement_quantity() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), &two_quantities());
+    let mention = signex_notebook::BlockMention {
+        kind: signex_notebook::AnnotationKind::Measurement,
+        id: signex_notebook::BlockId::parse("MEAS-003"),
+        title: String::new(),
+        status: None,
+        date: None,
+        file: String::new(),
+        line: 1,
+        failing: false,
+        verdict: None,
+        superseded: false,
+    };
+    let card = signex_notebook::ReferenceCard {
+        reference: rail(),
+        facts: signex_notebook::CardFacts::Net {
+            pin_count: 0,
+            parts: Vec::new(),
+            sheets: Vec::new(),
+        },
+        blocks: vec![mention.clone()],
+        last_measurement: Some(mention),
+        uses: 1,
+        actions: Vec::new(),
+    };
+    if let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) {
+        tab.card = Some((card, 0));
+    }
+    open_rail(&mut app, id);
+    let lane = app.ui_state.notebook_tabs[&id]
+        .compile
+        .lane()
+        .expect("a compile");
+    let timeline = lane.timeline.as_ref().expect("the compile read it");
+    assert_eq!(timeline.quantity, "DC", "the card's measurement's");
+}
+
 #[test]
 fn remeasure_inserts_a_measurement_block_at_the_cursor() {
     let dir = tempfile::tempdir().unwrap();
