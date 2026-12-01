@@ -17,6 +17,12 @@ impl Signex {
         if self.refuse_read_only_write(&library_path) {
             return Task::none();
         }
+        // The write names the table, which a rename running would take
+        // away; the typed text stays in the buffer (#3351).
+        let address = EditorAddress::new(library_path.clone(), table.clone(), row_id);
+        if self.say_table_renaming(&address).is_some() {
+            return Task::none();
+        }
         // The buffer stays until the write has landed: a failed or refused
         // commit keeps what the user typed, and typing on during the write
         // is not mistaken for the saved text (#893).
