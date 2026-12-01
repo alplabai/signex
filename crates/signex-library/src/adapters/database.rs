@@ -48,7 +48,85 @@ pub struct DatabaseAdapter {
     row_schema: RowSchemaGuard,
 }
 
+impl std::fmt::Debug for DatabaseAdapter {
+    /// Never prints the token.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatabaseAdapter")
+            .field("base_url", &self.base_url)
+            .field("has_token", &self.token.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 use crate::manifest::{KEYCHAIN_SIGIL, resolve_auth};
+
+/// Why a keychain read gave no token. Carries no secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeychainReadError {
+    /// The keychain has no such entry.
+    NotFound,
+    /// The keychain could not be read (locked, no daemon, ...).
+    Backend(String),
+    /// No keychain reader is connected to this constructor.
+    Unavailable,
+}
+
+/// Reads the secret stored under a keychain account (see
+/// [`keychain_account`]); injected by the host so this crate does not reach
+/// the OS keychain from the adapter.
+pub type KeychainReader<'a> = &'a dyn Fn(&str) -> Result<String, KeychainReadError>;
+
+/// The keychain account a `@signex-keychain:` entry is stored under: the
+/// server's origin (`scheme://host[:port]`) and the entry name. A manifest
+/// that names an entry while pointing at another server therefore asks for
+/// another account and cannot read that entry's token (#3064). The host
+/// stores a token under the same account.
+pub fn keychain_account(base_url: &str, entry: &str) -> Result<String, LibraryError> {
+    let url = url::Url::parse(base_url)
+        .map_err(|e| LibraryError::Backend(format!("library url `{base_url}`: {e}")))?;
+    let origin = url.origin();
+    if !origin.is_tuple() {
+        return Err(LibraryError::Backend(format!(
+            "library url `{base_url}` has no server origin to hold a keychain token"
+        )));
+    }
+    Ok(format!("{} {entry}", origin.ascii_serialization()))
+}
+
+/// Resolve the entry named by a `@signex-keychain:` auth into the token,
+/// read from the keychain under `account`, which binds it to the server.
+/// The refusal text names the entry and never the token.
+fn read_keychain_token(
+    entry: &str,
+    account: &str,
+    keychain: KeychainReader<'_>,
+) -> Result<String, LibraryError> {
+    let refuse = |why: String| {
+        LibraryError::Backend(format!(
+            "library auth `{KEYCHAIN_SIGIL}{entry}` is not resolved: {why}; \
+             refusing to send the sigil as a bearer token"
+        ))
+    };
+    if entry.is_empty() {
+        return Err(refuse("the keychain entry name is empty".into()));
+    }
+    match keychain(account) {
+        Ok(token) if token.is_empty() => Err(refuse(format!(
+            "keychain entry `{entry}` holds an empty token"
+        ))),
+        Ok(token) => Ok(token),
+        Err(KeychainReadError::NotFound) => Err(refuse(format!(
+            "keychain entry `{entry}` was not found for this server (account `{account}`); \
+             store the token there or change the library auth"
+        ))),
+        Err(KeychainReadError::Backend(e)) => Err(refuse(format!(
+            "keychain entry `{entry}` could not be read ({e})"
+        ))),
+        Err(KeychainReadError::Unavailable) => Err(refuse(format!(
+            "no OS keychain reader is connected here, so entry `{entry}` cannot be read"
+        ))),
+    }
+}
 
 /// Refuse to send a bearer token over cleartext HTTP to a non-loopback host.
 /// Loopback http (local dev server) and any https URL pass.
@@ -181,7 +259,24 @@ fn write_error(
 impl DatabaseAdapter {
     /// Construct from a manifest. The manifest's `auth` field is the bearer
     /// token, or an `${env:NAME}` reference to the variable that holds it.
+    ///
+    /// A `@signex-keychain:` auth is refused here: this constructor has no
+    /// keychain reader. Use [`Self::new_with_keychain`].
     pub fn new(manifest: Manifest) -> Result<Self, LibraryError> {
+        Self::new_with_keychain(manifest, &|_| Err(KeychainReadError::Unavailable))
+    }
+
+    /// Like [`Self::new`], and a `@signex-keychain:NAME` auth is read through
+    /// `keychain` (the host passes the OS keychain; tests pass a fake), under
+    /// the account [`keychain_account`] builds from this server's origin and
+    /// `NAME`, so the token only ever goes to the server it was stored for.
+    /// A missing entry or a read error refuses the connection and names the
+    /// entry; the sigil is never sent as a token and there is no plain-text
+    /// fallback.
+    pub fn new_with_keychain(
+        manifest: Manifest,
+        keychain: KeychainReader<'_>,
+    ) -> Result<Self, LibraryError> {
         let (base_url, auth) = match &manifest.mode {
             LibraryMode::Database { url, auth } => {
                 (url.trim_end_matches('/').to_string(), auth.clone())
@@ -192,14 +287,14 @@ impl DatabaseAdapter {
                 )));
             }
         };
-        if auth.starts_with(KEYCHAIN_SIGIL) {
-            return Err(LibraryError::Backend(format!(
-                "library auth `{KEYCHAIN_SIGIL}...` is not resolved by the database adapter yet; \
-             refusing to send the sigil as a bearer token (OS keychain resolution: #976)"
-            )));
-        }
-        let auth =
-            resolve_auth(&auth, |name| std::env::var(name).ok()).map_err(LibraryError::Backend)?;
+        let auth = match auth.strip_prefix(KEYCHAIN_SIGIL) {
+            Some(entry) => {
+                let account = keychain_account(&base_url, entry)?;
+                read_keychain_token(entry, &account, keychain)?
+            }
+            None => resolve_auth(&auth, |name| std::env::var(name).ok())
+                .map_err(LibraryError::Backend)?,
+        };
         check_transport_security(&base_url, !auth.is_empty())?;
         let client = reqwest::blocking::Client::builder()
             .connect_timeout(HTTP_CONNECT_TIMEOUT)

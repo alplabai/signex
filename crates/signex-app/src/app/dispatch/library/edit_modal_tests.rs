@@ -723,6 +723,10 @@ fn save_while_the_rows_table_is_being_renamed_starts_no_write() {
     );
     let error = modal.error.clone().expect("the modal says why");
     assert!(error.contains("is being renamed"), "{error}");
+    assert!(
+        error.contains("was not saved") && !error.contains("bound"),
+        "a save keeps the save text: {error}"
+    );
     let library_id = app.library.library_at(&root).expect("library").library_id;
     let written = app
         .library
