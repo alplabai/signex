@@ -98,6 +98,7 @@ define_ids! {
         PREF_KEYMAP_STATUS_SAVED_KEPT = "pref-keymap-status-saved-kept";
         PREF_KEYMAP_STATUS_BACKUP_FAILED = "pref-keymap-status-backup-failed";
         PREF_KEYMAP_STATUS_SAVE_FAILED = "pref-keymap-status-save-failed";
+        PREF_KEYMAP_QUIT_NOT_SAVED = "pref-keymap-quit-not-saved";
         // board-3d-keys-screenshot
         PREF_KEYMAP_CONTEXT_BOARD_3D = "pref-keymap-context-board-3d";
     }

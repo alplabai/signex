@@ -228,6 +228,9 @@ pref-keymap-status-saved = Keyboard shortcuts saved.{ $kept }
 pref-keymap-status-saved-kept = { " " }The previous file was kept as { $path }.
 pref-keymap-status-backup-failed = Could not save keyboard shortcuts: the existing file could not be backed up first, so it was left untouched rather than overwritten ({ $error }).
 pref-keymap-status-save-failed = Could not save keyboard shortcuts: { $error }
+# Logged to Messages when Signex quit while the shortcuts write still ran;
+# $seconds is how long it waited.
+pref-keymap-quit-not-saved = Keyboard shortcuts were not saved: the write was still running { $seconds } s after quit.
 # Value beside the zoom speed slider. $percent is a whole number.
 preferences-appearance-zoom-step-value = { $percent }% per notch
 

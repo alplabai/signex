@@ -251,6 +251,7 @@ fn save_and_close_waits_for_the_keymap_write() {
     assert_eq!(
         app.ui_state
             .preferences_keymap_writing
+            .as_ref()
             .map(|w| w.close_after),
         Some(true)
     );
