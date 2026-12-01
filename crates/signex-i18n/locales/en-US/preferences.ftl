@@ -703,3 +703,8 @@ preferences-notebook-agents-help = Off: an agent's notebook export prints the ce
 preferences-notebook-forget-answers = Ask again before cells run
 preferences-notebook-forget-answers-help = Forget the answers given for project folders and for notebooks from outside their project.
 preferences-notebook-forget-answers-action = Forget answers
+## Rule Profiles page (mockup row 213, #3142): the live ERC switch, the
+## preference toggle_live_erc flips.
+preferences-section-live-erc = Live check
+preferences-live-erc = Check nets as you edit
+preferences-live-erc-help = Re-checks the nets you change a moment after each edit and updates the ERC panel and the canvas markers; Run ERC is still the full check.

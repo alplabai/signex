@@ -81,16 +81,6 @@ pub struct PanelContext {
     /// class dropdown so the picker reflects whatever the user has
     /// added / renamed / removed in Preferences ▸ Component Classes.
     pub component_classes: Vec<crate::fonts::ComponentClassEntry>,
-    /// Canvas font family name (Iosevka by default; applies immediately).
-    pub canvas_font_name: String,
-    /// Canvas font size in px (applied immediately as a global scale).
-    pub canvas_font_size: f32,
-    /// Canvas font bold style flag.
-    pub canvas_font_bold: bool,
-    /// Canvas font italic style flag.
-    pub canvas_font_italic: bool,
-    /// Whether the canvas font picker popup is open.
-    pub canvas_font_popup_open: bool,
     pub properties_tab: usize, // 0=General, 1=Parameters
     /// Document Options view state: Parameters filter, zone drafts and the
     /// illustration hover (#2531); kept across context rebuilds.
@@ -153,6 +143,9 @@ pub struct PanelContext {
     /// The Annotations panel's rows (mockup row 165); built in `update` whenever its
     /// scan or filters change.
     pub annotations: std::sync::Arc<super::AnnotationsView>,
+    /// The Snippets panel's groups and cards (#3141); built in `update`
+    /// whenever its listing, search or drag change.
+    pub snippets: std::sync::Arc<crate::app::snippets_panel::SnippetsView>,
     /// The Notebook badges of the project in view, for Properties ▸ Design
     /// notes (mockup row 197); shared with the last notebook read.
     pub notebook_badges: std::sync::Arc<Vec<signex_notebook::Badge>>,

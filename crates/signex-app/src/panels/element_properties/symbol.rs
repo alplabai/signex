@@ -133,8 +133,8 @@ fn part_drawing<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
 }
 
 /// The General rows, in the order people edit them: Designator, Value,
-/// Description, Footprint and its override, Datasheet, Library, Symbol,
-/// Body, then the part actions.
+/// Description, Footprint and its override, Datasheet, Library, Net tie
+/// and Joins (mockup row 215), Symbol, Body, then the part actions.
 fn general_rows<'a>(
     ctx: &'a PanelContext,
     id: uuid::Uuid,
@@ -213,6 +213,7 @@ fn general_rows<'a>(
         &ctx.tokens,
         i18n,
     ));
+    c = super::net_tie::push_net_tie_rows(c, ctx, id, muted);
     c = super::library_rows::push_symbol_choice_row(c, id, &ctx.symbol_choices, muted, i18n);
     c = super::body_row::push_body_row(c, id, &get("Body Style"), i18n);
     super::library_rows::push_part_actions(c, i18n)

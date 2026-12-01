@@ -11,7 +11,9 @@ use signex_engine::change_component_preview;
 use super::change_component::replacement_of;
 use crate::app::contracts::Message;
 use crate::app::state::Signex;
-use crate::library::state::PickerMode;
+use signex_types::schematic::PinMapping;
+
+use crate::library::state::{ChangePreview, PickerMode};
 
 impl Signex {
     /// Map old pin `old` to the new pin `new` (or to none). A pin the
@@ -38,12 +40,37 @@ impl Signex {
             .clone()
             .unwrap_or_else(|| change.preview.mapping.clone())
             .remapped(&old, new.as_deref());
+        self.rejudge_change(change, Some(pin_map));
+        Task::none()
+    }
+
+    /// Drop the hand mapping: the pins match by number, then name, again
+    /// (#3143). Without a hand mapping this changes nothing.
+    pub(super) fn reset_change_pins(&mut self) -> Task<Message> {
+        let Some(PickerMode::ChangePreview(change)) = self.library.picker.as_ref().map(|p| &p.mode)
+        else {
+            return Task::none();
+        };
+        if let Some(window) = self.undocked_window_of_change(&change.session.target) {
+            return self.run_in_window_document(window, |app| app.reset_change_pins());
+        }
+        if change.pin_map.is_none() {
+            return Task::none();
+        }
+        let change = (**change).clone();
+        self.rejudge_change(change, None);
+        Task::none()
+    }
+
+    /// Judge the swap again with `pin_map` (`None` maps by number, then
+    /// name) and show it; the dialog closes when the sheet or part is gone.
+    fn rejudge_change(&mut self, change: ChangePreview, pin_map: Option<PinMapping>) {
         let mut replacement = replacement_of(&change.resolved);
-        replacement.pin_map = Some(pin_map.clone());
+        replacement.pin_map.clone_from(&pin_map);
         let Some(doc) = self.target_document(&change.session.target) else {
             let name = change.session.reference.clone();
             self.drop_change(&name, "the sheet or part changed");
-            return Task::none();
+            return;
         };
         let preview = change_component_preview(doc, change.session.target.symbol_id, &replacement);
         self.show_preview(
@@ -52,9 +79,8 @@ impl Signex {
             preview,
             change.dropped,
             change.scope,
-            Some(pin_map),
+            pin_map,
             change.step,
         );
-        Task::none()
     }
 }

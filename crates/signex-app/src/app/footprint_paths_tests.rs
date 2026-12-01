@@ -8,6 +8,7 @@
 
 use std::path::Path;
 
+use signex_library::primitive::footprint::PadShape;
 use signex_library::{Footprint, FootprintFile};
 use signex_sketch::SketchData;
 use signex_sketch::constraint::{Constraint, ConstraintKind, DimTarget};
@@ -15,10 +16,12 @@ use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::{ConstraintId, SketchEntityId};
 use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
+use super::footprint_pad::EditorPad;
 use super::footprint_test_support::{
     courtyard_box, drag, editor, file_pad_positions, has_last_good_solve, has_solve, on_disk,
-    open_footprint, open_in, pad_centre, pad_count, pad_position, point_at, send,
-    send_before_the_solve_lands, sketch_pad_footprint, solve_owed, undo, warning_count,
+    open_footprint, open_in, pad_centre, pad_corner_pct, pad_count, pad_position, pad_shape_param,
+    point_at, redo, save, send, send_before_the_solve_lands, sketch_pad_footprint, solve_owed,
+    undo, warning_count,
 };
 use crate::app::path_ops::settle;
 use crate::app::{Message, Signex};
@@ -101,8 +104,10 @@ fn a_library_delete_below_the_active_footprint_settles_through_its_undo_step_and
         ((5.0, 0.0), vec![(5.0, 0.0)]),
         "the delete's undo step settled the drag's solve, which re-baked pad 1"
     );
-    assert!(!has_solve(after), "the rebuilt view has no solve");
-    assert!(!solve_owed(after), "nor a solve owed");
+    // The old pin (no solve after the rebuild) was the issue's "may be
+    // wrong" behaviour; the switch owes the display solve again (#3343).
+    assert!(has_solve(after), "the rebuilt view's display solve landed");
+    assert!(!solve_owed(after), "and none is owed any more");
 }
 
 /// Project Save As copies a project library's footprint with the pad placed
@@ -210,11 +215,11 @@ fn courtyard(app: &Signex, path: &Path) -> Option<(f64, f64, f64, f64)> {
     courtyard_box(editor(app, path))
 }
 
-/// The auto-fit courtyard follows a placed pad; Undo gives the pads back
-/// but does not refit it, so it keeps the placed pad's box. Pinned as it is.
-/// Refs #3343.
+/// The auto-fit courtyard follows a placed pad, and Undo refits it to the
+/// pads it gives back. The old pin was the issue's "may be wrong" behaviour
+/// (Undo kept the placed pad's box); fixed in #3343.
 #[test]
-fn undo_keeps_the_courtyard_the_placed_pad_fitted() {
+fn undo_refits_the_courtyard_to_the_pads_it_gives_back() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = open_footprint(dir.path(), "Lib.snxfpt", &empty_file());
     send(&mut app, &path, FootprintEditorMsg::ToggleAutoFit);
@@ -226,7 +231,11 @@ fn undo_keeps_the_courtyard_the_placed_pad_fitted() {
     undo(&mut app);
 
     assert_eq!(pad_count(editor(&app, &path)), 0);
-    assert_eq!(courtyard(&app, &path), fitted, "undo does not refit it");
+    assert_eq!(courtyard(&app, &path), None, "undo refits it: no pads left");
+
+    redo(&mut app);
+
+    assert_eq!(courtyard(&app, &path), fitted, "and redo refits it back");
 }
 
 /// P1 and P2 fixed 8 mm apart, P3 5 mm from each: dragging P2 far
@@ -350,6 +359,61 @@ fn discarding_sketch_changes_gives_back_the_pads_sketch_mode_found() {
     assert_eq!(file_pad_positions(back), [(1.0, 0.0)], "and the file's");
 }
 
+/// Discard from a footprint with no pads and no sketch entities: the pad
+/// baked in sketch mode is gone from the view and the file. Leaving sketch
+/// mode rebuilds the view's pads only when the sketch has entities or baked
+/// kinds, so here `restore_entry`'s own `content.pads = pads` is the only
+/// restore. Refs #3342.
+#[test]
+fn discarding_a_pad_baked_in_an_empty_footprint_leaves_no_pad_in_view_or_file() {
+    use crate::library::messages::RoleTag;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = open_footprint(dir.path(), "Lib.snxfpt", &empty_file());
+    send(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SetMode(EditorMode::Sketch),
+    );
+    send(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchPlacePoint {
+            x_mm: 1.0,
+            y_mm: 1.0,
+        },
+    );
+    let point = editor(&app, &path)
+        .primitive()
+        .sketch
+        .as_ref()
+        .and_then(|sketch| sketch.entities.last())
+        .map(|entity| entity.id)
+        .expect("the placed point");
+    send(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchSetRole {
+            id: point,
+            role: RoleTag::Pad,
+        },
+    );
+    send(&mut app, &path, FootprintEditorMsg::SketchDiscardRequested);
+    let baked = editor(&app, &path);
+    assert_eq!(pad_count(baked), 1, "the view holds the baked pad");
+    assert_eq!(
+        file_pad_positions(baked),
+        [(1.0, 1.0)],
+        "and so does the file"
+    );
+
+    send(&mut app, &path, FootprintEditorMsg::SketchDiscardConfirmed);
+
+    let back = editor(&app, &path);
+    assert_eq!(pad_count(back), 0, "the view's pad is gone");
+    assert!(file_pad_positions(back).is_empty(), "and the file's");
+}
+
 /// The agent's pad commands run through the editor's own path: the moved
 /// and aligned pads reach the file, with no sync by the caller.
 #[test]
@@ -395,5 +459,76 @@ fn the_agent_pad_commands_write_the_moved_pads_into_the_file() {
         file_pad_positions(after),
         view,
         "the file has the same pads"
+    );
+}
+
+/// A footprint with one 1.0 x 0.5 mm round-rect pad and no sketch.
+fn round_rect_file() -> FootprintFile {
+    let mut pad = EditorPad::new_default("1".into(), (0.0, 0.0));
+    pad.shape = PadShape::RoundRect { radius_ratio: 0.25 };
+    pad.size_mm = (1.0, 0.5);
+    let mut footprint = Footprint::empty("F");
+    footprint.pads = vec![pad.to_pad()];
+    FootprintFile::from_footprint(footprint)
+}
+
+fn near(value: Option<f64>, expected: f64) -> bool {
+    value.is_some_and(|v| (v - expected).abs() < 1e-9)
+}
+
+/// #3341: editing `corner_r` in the parameter table, the solve writes the
+/// solved percentage into the view's pad only. The file's pad keeps what the
+/// bake copied from the pad attributes until a sync, which writes the solved
+/// value, so a save holds it. Kept as it is: the mirror is not folded into the
+/// bake, which would duplicate the sync.
+#[test]
+fn the_solved_corner_percentage_reaches_the_file_at_the_next_sync() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = open_footprint(dir.path(), "Lib.snxfpt", &round_rect_file());
+    send(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SetMode(EditorMode::Sketch),
+    );
+    let name = pad_shape_param(editor(&app, &path), 0, "corner_r")
+        .expect("sketch mode bound the corner radius to a parameter");
+
+    send(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchEditParameter {
+            name,
+            expr: "0.05mm".into(),
+        },
+    );
+
+    // 0.05 mm on the pad's 0.5 mm short side is 10 %.
+    let solved = editor(&app, &path);
+    assert!(
+        near(pad_corner_pct(solved, 0), 10.0),
+        "the view holds the solved value: {:?}",
+        pad_corner_pct(solved, 0)
+    );
+    assert!(
+        !near(solved.primitive().pads[0].corner_radius_pct, 10.0),
+        "the file's pad is not synced yet: {:?}",
+        solved.primitive().pads[0].corner_radius_pct
+    );
+
+    save(&mut app);
+
+    let synced = editor(&app, &path);
+    assert!(
+        near(pad_corner_pct(synced, 0), 10.0),
+        "the solved value is still the view's"
+    );
+    assert!(
+        near(synced.primitive().pads[0].corner_radius_pct, 10.0),
+        "the sync wrote the solved value into the file: {:?}",
+        synced.primitive().pads[0].corner_radius_pct
+    );
+    assert!(
+        near(on_disk(&path).footprints[0].pads[0].corner_radius_pct, 10.0),
+        "and the save wrote it to disk"
     );
 }

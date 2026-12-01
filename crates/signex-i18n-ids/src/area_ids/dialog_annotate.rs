@@ -33,4 +33,15 @@ define_ids! {
     DIALOG_ANNOTATE_REPREFIX_UNAVAILABLE = "dialog-annotate-reprefix-unavailable";
     DIALOG_ANNOTATE_REPREFIX_NOTE = "dialog-annotate-reprefix-note";
     DIALOG_ANNOTATE_RUNNING = "dialog-annotate-running";
+    DIALOG_ANNOTATE_NUMBERING_HEADING = "dialog-annotate-numbering-heading";
+    DIALOG_ANNOTATE_NUMBERING_CONTINUOUS = "dialog-annotate-numbering-continuous";
+    DIALOG_ANNOTATE_NUMBERING_CONTINUOUS_RESULT = "dialog-annotate-numbering-continuous-result";
+    DIALOG_ANNOTATE_NUMBERING_HUNDREDS = "dialog-annotate-numbering-hundreds";
+    DIALOG_ANNOTATE_NUMBERING_THOUSANDS = "dialog-annotate-numbering-thousands";
+    DIALOG_ANNOTATE_NUMBERING_PAGE_RESULT = "dialog-annotate-numbering-page-result";
+    DIALOG_ANNOTATE_NUMBERING_EXAMPLE = "dialog-annotate-numbering-example";
+    DIALOG_ANNOTATE_NUMBERING_EXAMPLE_CONTINUOUS = "dialog-annotate-numbering-example-continuous";
+    DIALOG_ANNOTATE_NUMBERING_NOTE = "dialog-annotate-numbering-note";
+    DIALOG_ANNOTATE_NUMBERING_NO_PROJECT = "dialog-annotate-numbering-no-project";
+    DIALOG_ANNOTATE_NUMBERING_PROBLEM = "dialog-annotate-numbering-problem";
 }

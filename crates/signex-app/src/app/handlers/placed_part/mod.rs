@@ -111,6 +111,7 @@ impl Signex {
             PlacedPartMsg::ChangeKeepToggled(name) => self.toggle_change_keep(name),
             PlacedPartMsg::ChangeScopePicked(scope) => self.pick_change_scope(scope),
             PlacedPartMsg::ChangePinRemapped { old, new } => self.remap_change_pin(old, new),
+            PlacedPartMsg::ChangePinMappingResetPressed => self.reset_change_pins(),
             PlacedPartMsg::ChangePinCountsRead { target, counts } => {
                 self.store_row_pins(target, counts)
             }

@@ -317,6 +317,20 @@ impl Signex {
         Ok(())
     }
 
+    /// [`Self::refuse_while_table_renames`] for a write that starts at once
+    /// (a bind, a cell edit, the modal's Save): the reason is said in
+    /// Messages, and returned for the caller to show where the user is. The
+    /// write is not started, so nothing is left to settle. #3351.
+    pub(in crate::app::dispatch::library) fn say_table_renaming(
+        &mut self,
+        address: &crate::library::state::EditorAddress,
+    ) -> Option<String> {
+        let reason = self.refuse_while_table_renames(address).err()?.to_string();
+        crate::diagnostics::log_warning(&reason);
+        self.sync_diagnostics_panel_ctx();
+        Some(reason)
+    }
+
     /// The rows in `moved` changed table (#3260): what is keyed by a row's
     /// tab path moves to its new one. That is the tab (its path and its
     /// address), the active path, a stored dirty mark, an undocked window

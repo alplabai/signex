@@ -284,4 +284,7 @@ define_ids! {
     PREFERENCES_NOTEBOOK_FORGET_ANSWERS_HELP = "preferences-notebook-forget-answers-help";
     PREFERENCES_NOTEBOOK_FORGET_ANSWERS_ACTION = "preferences-notebook-forget-answers-action";
     PREFERENCES_RESTORE_DEFAULTS = "preferences-restore-defaults";
+    PREFERENCES_SECTION_LIVE_ERC = "preferences-section-live-erc";
+    PREFERENCES_LIVE_ERC = "preferences-live-erc";
+    PREFERENCES_LIVE_ERC_HELP = "preferences-live-erc-help";
 }

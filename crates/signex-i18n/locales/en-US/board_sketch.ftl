@@ -353,3 +353,8 @@ board-sketch-check-corner-tight-profile = Inside corner R { $radius } < R { $too
 board-sketch-check-slot-narrow-profile = Slot { $width } mm wide < { $profile } min slot { $min } mm
 # The bake preview's degrees-of-freedom heading (mockup row 179).
 board-sketch-bake-dof = DOF
+# Messages lines of Paste, Paste Special and Cut while the mode is on (#3351):
+# the commands stay live and say why they do nothing. $command is the
+# command's name.
+board-sketch-paste-refused = { $command }: nothing was pasted. A board sketch takes no pasted objects, and the board's own are hidden under it. Leave sketch mode to paste on the board.
+board-sketch-cut-refused = Cut: nothing was cut. A board sketch has no pads to cut, and the board's own objects are hidden under it. Leave sketch mode to cut on the board.

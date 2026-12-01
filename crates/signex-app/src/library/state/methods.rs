@@ -80,6 +80,7 @@ impl Default for LibraryState {
             document_options: None,
             recovery: None,
             missing: Default::default(),
+            broken: Default::default(),
             create_options: None,
             library_updates: None,
             queued_library_updates: Vec::new(),

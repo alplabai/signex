@@ -20,7 +20,7 @@ use super::*;
 use crate::library::recovery::{
     BrokenBindingChoice, GitMissingChoice, LibraryMissingChoice, RecoveryDialog,
 };
-use crate::library::state::LibraryState;
+use crate::library::state::{HeldAction, LibraryState};
 use signex_library::{LibraryError, LocalGitAdapter};
 
 /// Classify a `LocalGitAdapter::open` error and, if recoverable and no
@@ -104,6 +104,74 @@ fn read_only_repair_notice(path: &std::path::Path) -> crate::app::state::ErrorNo
 }
 
 impl Signex {
+    /// Hold `action` behind a Broken Binding dialog when the row at `address`
+    /// has a symbol or footprint that cannot be found (the dangling sweep's
+    /// verdict). Returns `true` when the dialog was raised or queued: the
+    /// caller stops, and Skip for now runs the action. Returns `false` when
+    /// the row is clean, skipped before, or in a read-only library (nothing
+    /// there can be re-bound), and the caller goes on.
+    pub(crate) fn hold_for_broken_binding(
+        &mut self,
+        address: &crate::library::state::EditorAddress,
+        action: HeldAction,
+    ) -> bool {
+        let row_id = address.row_id.as_uuid();
+        if self
+            .library
+            .broken
+            .is_skipped(&address.library_path, row_id)
+            || self.library.is_read_only_target(&address.library_path)
+        {
+            return false;
+        }
+        let Some(library) = self.library.library_at(&address.library_path) else {
+            return false;
+        };
+        let broken = |slot| {
+            library
+                .dangling
+                .refs
+                .iter()
+                .find(|r| r.row_id == row_id && r.table == address.table && r.slot == slot)
+        };
+        let (kind, missing) = match (
+            broken(signex_library::RefSlot::Symbol),
+            broken(signex_library::RefSlot::Footprint),
+        ) {
+            (Some(symbol), _) => (signex_library::PrimitiveKind::Symbol, symbol),
+            (None, Some(footprint)) => (signex_library::PrimitiveKind::Footprint, footprint),
+            (None, None) => return false,
+        };
+        let dialog = RecoveryDialog::BrokenPrimitiveBinding {
+            library_path: address.library_path.clone(),
+            table: address.table.clone(),
+            row_id,
+            internal_pn: Some(missing.internal_pn.clone()),
+            kind,
+            missing_uuid: missing.target.uuid,
+        };
+        self.library.raise_broken_binding(dialog, action);
+        true
+    }
+
+    /// Skip for now: run the action a Broken Binding dialog held back.
+    fn resume_held_action(&mut self, action: HeldAction) -> Task<Message> {
+        match action {
+            HeldAction::Open(a) => {
+                self.handle_open_component_row(a.library_path, a.table, a.row_id)
+            }
+            HeldAction::Place { address, footprint } => self.handle_place_library_component_with(
+                address.library_path,
+                address.table,
+                address.row_id,
+                footprint,
+            ),
+            HeldAction::Edit(a) => {
+                self.handle_browser_open_edit_modal(a.library_path, a.table, a.row_id)
+            }
+        }
+    }
+
     /// File name of the project that lists the library the open Library
     /// Missing dialog is about; the dialog's header shows it.
     pub(crate) fn recovery_project_file(&self) -> Option<String> {
@@ -493,12 +561,21 @@ pub(super) fn handle_recovery_broken_binding(
         )),
         _ => None,
     };
+    let held = app.library.broken.take_open();
     app.library.finish_recovery();
     let Some((library_path, table, row_id, kind)) = binding else {
         return Task::none();
     };
     let next = match choice {
-        BrokenBindingChoice::Cancel => return Task::none(),
+        // Skip for now: the row is kept as it is, this row asks no more
+        // this session, and the action the dialog held goes on.
+        BrokenBindingChoice::Cancel => {
+            app.library.broken.skip(&library_path, row_id.as_uuid());
+            return match held {
+                Some(action) => app.resume_held_action(action),
+                None => Task::none(),
+            };
+        }
         BrokenBindingChoice::Rebind => LibraryMessage::OpenPrimitivePicker {
             kind,
             target: PrimitivePickerTarget::BrowserRow(EditorAddress::new(

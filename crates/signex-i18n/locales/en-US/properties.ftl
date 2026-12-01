@@ -209,7 +209,6 @@ properties-unit-um = µm
 properties-visible-grid = Visible Grid
 properties-snap-grid = Snap Grid
 properties-snap-to-hotspots = Snap to Hotspots
-properties-canvas-font = Canvas Font
 properties-sheet-color = Sheet Color
 properties-sheet-color-default = Default
 properties-sheet-color-black = Black
@@ -951,3 +950,12 @@ properties-fp-pad-scope-all-pads = All pads in pattern
 properties-fp-linked-pad-title = Linked pad
 properties-fp-linked-pad-row = Pad { $number } · { $instance }
 properties-fp-linked-pad-caption = Jump to pad shows this pad in Footprint mode.
+# The Net tie switch of a placed part and the Joins row under it (mockup row
+# 215, #3145). Joins lists the nets the part's pins are on.
+properties-net-tie = Net tie
+properties-net-tie-caption = joins two nets on purpose
+properties-net-tie-joins = Joins
+properties-net-tie-and = and
+properties-net-tie-joins-note = Read from the part's pins.
+properties-net-tie-one-net = Every pin is on one net, so the tie joins nothing.
+properties-net-tie-open = Fewer than two of its pins are on a net.

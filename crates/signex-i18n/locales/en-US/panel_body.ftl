@@ -187,3 +187,34 @@ panels-history-diff-hunk = Line { $old } before, line { $new } after
 # Marks in front of an added and a removed line.
 panels-history-diff-added-sign = +
 panels-history-diff-removed-sign = −
+# The Snippets panel (#3141, mockup row 212).
+panels-snippets-search = Search snippets
+panels-snippets-group-project = Project
+panels-snippets-group-library = Library
+# A snippet card's caption. $parts, $wires and $labels are whole numbers;
+# the net labels are left out when there are none.
+panels-snippets-card-counts = { $parts ->
+        [one] { $parts } part
+       *[other] { $parts } parts
+    } · { $wires ->
+        [one] { $wires } wire
+       *[other] { $wires } wires
+    }{ $labels ->
+        [0] {""}
+        [one] {" · "}{ $labels } net label
+       *[other] {" · "}{ $labels } net labels
+    }
+# A snippet file the panel could not read; $why says why.
+panels-snippets-card-unreadable = Could not be read: { $why }
+panels-snippets-hint = Drag onto a sheet to place
+# The foot of the panel. $count is a whole number.
+panels-snippets-foot = { $count ->
+        [one] { $count } snippet
+       *[other] { $count } snippets
+    }
+panels-snippets-empty-title = No snippets yet
+panels-snippets-empty-body = Save a selection as a snippet (Edit ▸ Save as Snippet)
+# $filter is the search text.
+panels-snippets-no-match = No snippet named { $filter }
+panels-snippets-reading = Reading snippets…
+panels-snippets-dropped-elsewhere = The snippet was released off the sheet; nothing was placed.
