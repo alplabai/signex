@@ -351,6 +351,12 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "measure_gerber" => Message::from(crate::app::GerberViewerMsg::Measure(
             crate::app::gerber_viewer::MeasureMsg::Toggled,
         )),
+        // Mockup row 193d: Compare with board, as the toolbar's button.
+        "compare_gerber_with_board" => {
+            Message::from(crate::app::GerberViewerMsg::Compare(
+                crate::app::gerber_viewer::CompareMsg::ToggleRequested,
+            ))
+        }
         // Tools ▸ Assign Footprints (#2248) and View ▸ Net Inspector (#1269).
         "assign_footprints" => Message::from(crate::app::AssignFootprintsMsg::Requested),
         "open_net_inspector" => Message::Overlay(OverlayMsg::OpenPanel(

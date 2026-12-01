@@ -83,6 +83,7 @@ close_all_documents	Document	fcd050005940b9eb
 close_pane	Tiled	14233587d4d8c6b6
 color_net	-	f2929686b07ef725
 compare_board_with_schematic	PcbSync	a85dffe6af2a0327
+compare_gerber_with_board	-	f2929686b07ef725
 compare_variants	-	f2929686b07ef725
 compile_project	ProjectSheet	b9cf07c7e6ca1a9f
 compile_rich_note	-	f2929686b07ef725

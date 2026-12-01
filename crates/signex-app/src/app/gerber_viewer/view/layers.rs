@@ -12,7 +12,7 @@ use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::{button, checkbox, text};
 
 use super::{Look, SP, TS};
-use crate::app::gerber_viewer::GerberViewerMsg;
+use crate::app::gerber_viewer::{GerberViewerMsg, compare};
 use crate::app::gerber_viewer::state::{OpenPackage, SWATCHES};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::resolve;
@@ -29,6 +29,10 @@ pub(super) fn view<'a>(look: Look<'a>, open: &'a OpenPackage) -> Element<'a, Ger
             .color(resolve(look.tokens).ink3)
             .boxed(),
     );
+    // Compare with board (mockup row 193d): the board is the top row.
+    if let Some(compare) = open.compare.as_ref().filter(|c| c.board.is_some()) {
+        list = list.push(compare::board_row(look, compare));
+    }
     for (place, layer) in open.order.iter().copied().enumerate() {
         list = list.push(layer_row(look, open, place, layer));
         if open.colour_open == Some(layer) {
@@ -229,7 +233,10 @@ fn not_read_row<'a>(look: Look<'a>, file: &str) -> Element<'a, GerberViewerMsg> 
 
 /// A layer's name: from its function, else the label made from its file
 /// name. Copper reads L1..Ln by position, as in the PCB editor.
-pub(super) fn layer_name(look: Look<'_>, entry: &PackageLayer) -> signex_widgets::Label<'static> {
+pub(in crate::app::gerber_viewer) fn layer_name(
+    look: Look<'_>,
+    entry: &PackageLayer,
+) -> signex_widgets::Label<'static> {
     match &entry.function {
         Some(function) => function_name(look, function),
         None => UserText::new(
@@ -242,7 +249,10 @@ pub(super) fn layer_name(look: Look<'_>, entry: &PackageLayer) -> signex_widgets
     }
 }
 
-fn function_name(look: Look<'_>, function: &FileFunction) -> signex_widgets::Label<'static> {
+pub(in crate::app::gerber_viewer) fn function_name(
+    look: Look<'_>,
+    function: &FileFunction,
+) -> signex_widgets::Label<'static> {
     let sided = |top, bottom, side: &Side| match side {
         Side::Top => look.t(top),
         Side::Bottom => look.t(bottom),

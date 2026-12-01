@@ -18,6 +18,7 @@ use pcb_geom::{PointNm, Shape};
 use signex_gerber::{FileFunction, Polarity};
 
 use super::GerberViewerMsg;
+use super::compare;
 use super::measure::{self, MeasureMsg, Notes};
 use super::state::{Camera, OpenPackage, is_drill};
 
@@ -182,6 +183,7 @@ impl BoardView<'_> {
             for layer in self.open.draw_order() {
                 self.draw_layer(frame, &fit, layer);
             }
+            compare::draw(self.open, frame, &fit, self.slop, self.accent, self.dash);
             self.draw_selection(frame, &fit);
         }
     }
@@ -363,7 +365,7 @@ impl BoardView<'_> {
             1.0
         } else {
             FAR_ALPHA
-        };
+        } * compare::fade(self.open);
         let [r, g, b] = look.colour;
         let ink = Color {
             a: strength,

@@ -27,6 +27,7 @@ mod fab_outputs;
 mod file_dialog;
 mod find;
 mod fp_props;
+mod gerber_compare;
 mod gerber_measure;
 mod gerber_viewer;
 mod images;
@@ -93,6 +94,7 @@ pub use fab_outputs::*;
 pub use file_dialog::*;
 pub use find::*;
 pub use fp_props::*;
+pub use gerber_compare::*;
 pub use gerber_measure::*;
 pub use gerber_viewer::*;
 pub use images::*;
@@ -162,6 +164,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         file_dialog::FILE_DIALOG,
         find::FIND,
         gerber_measure::GERBER_MEASURE,
+        gerber_compare::GERBER_COMPARE,
         gerber_viewer::GERBER_VIEWER,
         fp_props::FP_PROPS,
         images::IMAGES,

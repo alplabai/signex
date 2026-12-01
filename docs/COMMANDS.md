@@ -139,6 +139,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `close_active_document` | Close active document | file | `Ctrl+F4`, `Mod+W` (macOS) | — |
 | `close_all_documents` | Close all documents | window | — | — |
 | `close_pane` | Close the focused pane; its tabs join the next pane | window | — | — |
+| `compare_gerber_with_board` | Compare the Gerber files with the board | view | — | — |
 | `compare_variants` | Compare two variants of the project | design | — | — |
 | `copy` | Copy | edit | `Mod+C` | `Mod+C` |
 | `copy_attributes_or_add_vertex` | Copy attributes from object under cursor or add vertex while drawing | interactive | `Insert`, `Alt+I` (macOS) | — |

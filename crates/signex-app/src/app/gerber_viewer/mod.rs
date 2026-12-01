@@ -14,6 +14,7 @@
 
 mod canvas;
 mod command;
+mod compare;
 mod from_run;
 mod measure;
 mod read;
@@ -38,6 +39,8 @@ use std::sync::Arc;
 use pcb_geom::PointNm;
 
 pub(crate) use command::open_gerber_viewer;
+pub(crate) use compare::compare_gerber_with_board;
+pub use compare::CompareMsg;
 pub use from_run::RunOrigin;
 pub(crate) use measure::measure_gerber;
 pub use measure::{MeasureMode, MeasureMsg, MeasureState};
@@ -157,4 +160,6 @@ pub enum GerberViewerMsg {
     RunBannerClosed,
     /// The run banner's Back to run summary.
     BackToRunPressed,
+    /// Compare with board (mockup row 193d, #3311).
+    Compare(CompareMsg),
 }

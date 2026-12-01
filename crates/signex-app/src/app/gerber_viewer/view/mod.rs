@@ -4,7 +4,7 @@
 //! the tab turn its frame to the accent and name how many will open.
 
 mod empty;
-mod layers;
+pub(super) mod layers;
 mod properties;
 mod run_banner;
 mod toolbar;
@@ -20,6 +20,7 @@ use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer};
 use signex_widgets::{button, text};
 
 use super::canvas::{BoardView, board_view};
+use super::compare;
 use super::measure;
 use super::state::{GerberViewerState, OpenPackage};
 use super::{GerberViewerMsg, OpenKind};
@@ -125,14 +126,25 @@ fn package_body<'a>(
             .boxed(),
         container(right).width(side).boxed(),
     ]
-    .height(Length::Fill);
-    if open.measure.active {
-        column![measure::bar(look, &open.measure), panes.boxed()]
+    .height(Length::Fill)
+    .boxed();
+    // Measure's bar sits over the panes; Compare's bar and banner go on top
+    // of that (mockup rows 193c, 193d).
+    let panes = if open.measure.active {
+        column![measure::bar(look, &open.measure), panes]
             .height(Length::Fill)
             .boxed()
     } else {
-        panes.boxed()
+        panes
+    };
+    let Some(compare) = open.compare.as_ref() else {
+        return panes;
+    };
+    let mut body = column![compare::bar(look, viewer.unit, compare)];
+    if let Some(banner) = compare::banner(look, compare) {
+        body = body.push(banner);
     }
+    body.push(panes).height(Length::Fill).boxed()
 }
 
 /// The Open menu over the body's top left while it is open (mockup row

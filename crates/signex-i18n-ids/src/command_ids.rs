@@ -897,6 +897,8 @@ define_ids! {
         CMD_HIGHLIGHT_GERBER_NET = "cmd-highlight-gerber-net";
         CMD_SHOW_GERBER_OPEN_MENU = "cmd-show-gerber-open-menu";
         CMD_MEASURE_GERBER = "cmd-measure-gerber";
+        // gerber-compare-command
+        CMD_COMPARE_GERBER_WITH_BOARD = "cmd-compare-gerber-with-board";
         // block-diagram
         CMD_NEW_BLOCK_DIAGRAM = "cmd-new-block-diagram";
         CMD_MENU_NEW_BLOCK_DIAGRAM = "cmd-menu-new-block-diagram";

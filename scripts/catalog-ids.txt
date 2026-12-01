@@ -85,6 +85,7 @@ close_all_documents
 close_pane
 color_net
 compare_board_with_schematic
+compare_gerber_with_board
 compare_variants
 compile_project
 compile_rich_note

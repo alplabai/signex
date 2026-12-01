@@ -42,6 +42,13 @@ const MEASURE: &[Operand] = &[
     optional("clear", OperandKind::Text),
 ];
 
+/// A switch, and the board file to compare with instead of the one found
+/// from the files.
+const COMPARE: &[Operand] = &[
+    optional("on", OperandKind::Bool),
+    optional("board", OperandKind::Path),
+];
+
 pub(super) const GERBER_VIEWER: &[CommandMetadata] = &[
     CommandMetadata {
         id: "select_gerber_object",
@@ -107,6 +114,17 @@ pub(super) const GERBER_VIEWER: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: MEASURE,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "compare_gerber_with_board",
+        category: "view",
+        label: command_ids::CMD_COMPARE_GERBER_WITH_BOARD,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: COMPARE,
         ..CommandMetadata::DEFAULT
     },
 ];

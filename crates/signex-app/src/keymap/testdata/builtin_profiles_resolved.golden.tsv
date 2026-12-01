@@ -690,6 +690,7 @@ signex_standard	hint	-	-	show_gerber_drills_on_top
 signex_standard	hint	-	-	highlight_gerber_net
 signex_standard	hint	-	-	show_gerber_open_menu
 signex_standard	hint	-	-	measure_gerber
+signex_standard	hint	-	-	compare_gerber_with_board
 signex_standard	hint	-	-	new_block_diagram
 signex_standard	hint	-	-	block_add
 signex_standard	hint	-	-	block_set
@@ -1426,6 +1427,7 @@ classic	hint	-	-	show_gerber_drills_on_top
 classic	hint	-	-	highlight_gerber_net
 classic	hint	-	-	show_gerber_open_menu
 classic	hint	-	-	measure_gerber
+classic	hint	-	-	compare_gerber_with_board
 classic	hint	-	-	new_block_diagram
 classic	hint	-	-	block_add
 classic	hint	-	-	block_set

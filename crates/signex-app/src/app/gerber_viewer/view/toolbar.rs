@@ -17,7 +17,7 @@ const MEASURE_SHORTCUT: &str = "M";
 
 use super::{Look, SP, TS};
 use crate::app::gerber_viewer::state::{GerberViewerState, LengthUnit};
-use crate::app::gerber_viewer::{GerberViewerMsg, MeasureMsg};
+use crate::app::gerber_viewer::{CompareMsg, GerberViewerMsg, MeasureMsg};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -60,6 +60,7 @@ pub(super) fn view<'a>(
         ))
         .push(highlight_net(look, viewer))
         .push(measure(look, viewer))
+        .push(compare_with_board(look, viewer))
         .separator()
         .push(units(look, viewer));
     if viewer.reading.is_some() {
@@ -134,6 +135,31 @@ fn measure<'a>(look: Look<'a>, viewer: &GerberViewerState) -> Element<'a, Gerber
     );
     let press = GerberViewerMsg::Measure(MeasureMsg::Toggled);
     tool(look, label, open.measure.active, Some(press), tip)
+}
+
+/// Compare with board (mockup row 193d): on while the compare shows, and
+/// pressed again it stops.
+fn compare_with_board<'a>(
+    look: Look<'a>,
+    viewer: &GerberViewerState,
+) -> Element<'a, GerberViewerMsg> {
+    let label = ids::GERBER_COMPARE_TOOL;
+    let Some(open) = viewer.open.as_ref() else {
+        return needs_files_first(look, label);
+    };
+    let on = open.compare.is_some();
+    let press = if on {
+        CompareMsg::StopPressed
+    } else {
+        CompareMsg::Requested
+    };
+    tool(
+        look,
+        label,
+        on,
+        Some(GerberViewerMsg::Compare(press)),
+        look.t(ids::GERBER_COMPARE_TOOL_TIP),
+    )
 }
 
 /// A toolbar button with its hint: accent text while on, greyed and deaf

@@ -6,7 +6,7 @@ pub(crate) const EN_US: &str = "en-US";
 /// that are hardcoded or that overflow.
 pub(crate) const EN_XA: &str = "en-XA";
 
-pub(crate) const EN_US_SOURCES: [&str; 72] = [
+pub(crate) const EN_US_SOURCES: [&str; 73] = [
     include_str!("../locales/en-US/back_annotate.ftl"),
     include_str!("../locales/en-US/compare_board.ftl"),
     include_str!("../locales/en-US/board_query.ftl"),
@@ -59,6 +59,7 @@ pub(crate) const EN_US_SOURCES: [&str; 72] = [
     include_str!("../locales/en-US/command_needs.ftl"),
     include_str!("../locales/en-US/gerber_viewer.ftl"),
     include_str!("../locales/en-US/gerber_measure.ftl"),
+    include_str!("../locales/en-US/gerber_compare.ftl"),
     include_str!("../locales/en-US/passive_calculator.ftl"),
     include_str!("../locales/en-US/command_log.ftl"),
     include_str!("../locales/en-US/annotations.ftl"),

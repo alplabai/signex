@@ -8,6 +8,7 @@ use std::sync::Arc;
 use pcb_geom::PointNm;
 use signex_gerber::{FileFunction, Package, Side};
 
+use super::compare::CompareState;
 use super::recent::RecentPackages;
 
 /// The unit Properties shows lengths in. The files keep their own.
@@ -157,6 +158,8 @@ pub struct OpenPackage {
     /// Measure (mockup row 193c): tab only, never saved. It draws over the
     /// cached picture, so it does not move `revision`.
     pub measure: super::MeasureState,
+    /// Compare with board (mockup row 193d), while it is on.
+    pub compare: Option<CompareState>,
     /// The box of every layer, found once at open.
     bounds: Option<(PointNm, PointNm)>,
 }
@@ -187,6 +190,7 @@ impl OpenPackage {
             grip: None,
             revision: 0,
             measure: super::MeasureState::default(),
+            compare: None,
         }
     }
 
@@ -461,13 +465,17 @@ impl GerberViewerState {
     pub fn has_escape(&self) -> bool {
         self.open_menu
             || self.open.as_ref().is_some_and(|open| {
-                open.measure.has_pending() || open.grip.is_some() || open.selected.is_some()
+                open.measure.has_pending()
+                    || open.grip.is_some()
+                    || open.selected.is_some()
+                    || open.compare.is_some()
             })
     }
 
     /// Esc on the tab: the Open menu closes first, then a measurement half
     /// made is cancelled, then a held row is let go where it was, then the
-    /// selection clears.
+    /// selection clears, then a compare's picked difference, and last the
+    /// compare stops.
     pub fn escape(&mut self) {
         if self.open_menu {
             self.open_menu = false;
@@ -479,8 +487,8 @@ impl GerberViewerState {
         if open.measure.cancel_pending() {
             return;
         }
-        if open.grip.take().is_none() {
-            open.selected = None;
+        if open.grip.take().is_none() && open.selected.take().is_none() {
+            super::compare::escape(open);
         }
         open.revision += 1;
     }

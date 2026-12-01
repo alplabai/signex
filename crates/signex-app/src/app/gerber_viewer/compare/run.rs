@@ -1,0 +1,125 @@
+//! The compare itself, on a worker (mockup row 193d): the board is read off
+//! the disk (the board as it is saved, never a version-control revision,
+//! Caner 2026-12-01), the package and the board are compared by
+//! `signex_gerber::compare_with_board`, and the times of both are read for
+//! the stale-board banner. Nothing here runs on the UI thread, and nothing
+//! writes a file.
+
+use std::io::ErrorKind;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use signex_gerber::{
+    CompareOptions, Comparison, FileFunction, Package, board_layers, compare_with_board,
+};
+use signex_types::format::SnxPcb;
+use signex_types::pcb::PcbBoard;
+
+use super::stale;
+
+/// A board read off the disk.
+#[derive(Debug)]
+pub struct LoadedBoard {
+    pub path: PathBuf,
+    pub board: PcbBoard,
+    /// The board layers the picker offers an unmatched file.
+    pub layers: Vec<FileFunction>,
+    /// When the board file was saved, Unix seconds.
+    pub saved: Option<i64>,
+}
+
+/// Where the board comes from.
+#[derive(Debug, Clone)]
+pub enum BoardSource {
+    /// Read the first of these that is there.
+    Search(Vec<PathBuf>),
+    /// The board of the last run: a new tolerance or a new match compares
+    /// again without reading the disk.
+    Loaded(Arc<LoadedBoard>),
+}
+
+/// One compare to run.
+#[derive(Debug, Clone)]
+pub struct CompareJob {
+    pub source: BoardSource,
+    pub package: Arc<Package>,
+    /// What the package was opened from, for the time it was written.
+    pub paths: Vec<PathBuf>,
+    pub tolerance_nm: i64,
+    /// Chosen by hand: a package layer and the board layer it is compared
+    /// with, `None` for a drawing.
+    pub by_hand: Vec<(usize, Option<FileFunction>)>,
+}
+
+/// What a compare gives.
+#[derive(Debug, Clone)]
+pub struct CompareRun {
+    pub board: Arc<LoadedBoard>,
+    pub comparison: Arc<Comparison>,
+    /// When the package was written, Unix seconds.
+    pub package_written: Option<i64>,
+}
+
+/// Why nothing was compared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompareFailure {
+    /// None of the candidates is a file.
+    NotFound(Vec<PathBuf>),
+    /// The file is there and cannot be read.
+    Unreadable { path: PathBuf, why: String },
+    /// The file was read and is not a board.
+    NotABoard { path: PathBuf, why: String },
+    /// The worker failed.
+    Worker(String),
+}
+
+/// Run `job`. Blocking.
+pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
+    let board = match job.source {
+        BoardSource::Search(candidates) => Arc::new(read_first(&candidates)?),
+        BoardSource::Loaded(board) => board,
+    };
+    let options = CompareOptions {
+        tolerance_nm: job.tolerance_nm,
+    };
+    let comparison = compare_with_board(&job.package, &board.board, &options, &job.by_hand);
+    Ok(CompareRun {
+        board,
+        comparison: Arc::new(comparison),
+        package_written: stale::package_written(&job.paths),
+    })
+}
+
+/// The first of `candidates` that is a file, read and parsed. A file that is
+/// there and cannot be read ends the search: a later candidate must not
+/// stand in for a board that exists.
+fn read_first(candidates: &[PathBuf]) -> Result<LoadedBoard, CompareFailure> {
+    for path in candidates {
+        match std::fs::read_to_string(path) {
+            Ok(text) => return parse(path, &text),
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(CompareFailure::Unreadable {
+                    path: path.clone(),
+                    why: error.to_string(),
+                });
+            }
+        }
+    }
+    Err(CompareFailure::NotFound(candidates.to_vec()))
+}
+
+fn parse(path: &PathBuf, text: &str) -> Result<LoadedBoard, CompareFailure> {
+    let board = SnxPcb::parse(text)
+        .map_err(|error| CompareFailure::NotABoard {
+            path: path.clone(),
+            why: error.to_string(),
+        })?
+        .board;
+    Ok(LoadedBoard {
+        layers: board_layers(&board),
+        saved: stale::modified(path),
+        path: path.clone(),
+        board,
+    })
+}

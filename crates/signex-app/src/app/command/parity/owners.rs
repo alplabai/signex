@@ -287,6 +287,8 @@ pub(super) const WRITES: &[(&[&str], Surface, Writes)] = &[
             "highlight_gerber_net",
             "show_gerber_open_menu",
             "measure_gerber",
+            // Mockup row 193d: the compare and its overlay, session state.
+            "compare_gerber_with_board",
         ],
         Operand,
         Session,
@@ -422,6 +424,7 @@ const MENU_SESSION: &[&str] = &[
     "close_pane",
     "color_net",
     "compare_board_with_schematic",
+    "compare_gerber_with_board",
     "copy",
     "copy_attributes_or_add_vertex",
     "copy_board_3d_screenshot",

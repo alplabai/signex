@@ -444,6 +444,7 @@ const GLOBAL_COMMANDS: &[&str] = &[
     "show_gerber_open_menu",
     // #3310: Measure on the viewer's board.
     "measure_gerber",
+    "compare_gerber_with_board",
     "save_document",
     "save_document_as",
     "save_all",
