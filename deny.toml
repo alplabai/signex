@@ -122,7 +122,17 @@ ignore = [
     # zbus_names / zvariant / zvariant_derive <- zbus <- mundy <- iced_winit.
     { id = "RUSTSEC-2026-0371", reason = "unmaintained, no upgrade; via zbus/mundy/iced_winit. Review 2027-01-22" },
     { id = "RUSTSEC-2026-0370", reason = "unmaintained, no upgrade; via zbus/mundy/iced_winit. Review 2027-01-22" },
-    { id = "RUSTSEC-2026-0372", reason = "unmaintained, no upgrade; via zbus/mundy/iced_winit. Review 2027-01-22" },
+    # quick-xml 0.38.4 <- citationberg 0.7 <- hayagriva <- typst-library (notebook).
+    # Fixed in quick-xml 0.41, but citationberg pins ^0.38; it parses only the
+    # citation styles typst bundles, not user XML.
+    { id = "RUSTSEC-2026-0194", reason = "quadratic duplicate-attribute check; via citationberg/typst, pinned ^0.38, bundled styles only. Review 2027-01-22" },
+    { id = "RUSTSEC-2026-0195", reason = "NsReader namespace allocation; via citationberg/typst, pinned ^0.38, bundled styles only. Review 2027-01-22" },
+    # libsqlite3-sys 0.30.1 (bundled SQLite) <- sqlx-sqlite 0.8 <- signex-library-server.
+    # The fix is libsqlite3-sys 0.39 (SQLite 3.54), which sqlx 0.8 cannot take;
+    # it needs an sqlx major bump.
+    { id = "RUSTSEC-2026-0459", reason = "bundled SQLite CVE-2026-119375; via sqlx 0.8 (library server), fix needs an sqlx bump. Review 2026-12-31" },
+    # chrono: direct dep of several crates, plus oauth2 and sqlx.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no safe upgrade yet. Review 2027-01-22" },
 ]
 
 [sources]
@@ -130,4 +140,11 @@ ignore = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# The Signex forks of iced and winit (pinned by rev in Cargo.toml).
+allow-git = [
+    "https://github.com/alplabai/iced",
+    "https://github.com/alplabai/winit.git",
+    # Transitive deps of the alplabai/iced fork, which pins them by git.
+    "https://github.com/hecrj/cosmic-text.git",
+    "https://github.com/iced-rs/cryoglyph.git",
+]
