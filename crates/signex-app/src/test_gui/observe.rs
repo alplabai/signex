@@ -1,6 +1,11 @@
 //! Observations: what a person could see, as plain values. These are the
 //! only reads of the app's fields in the scenario layer, so a field that
 //! moves is followed here, never in a test.
+//!
+//! Two reads still go to `interaction_state` (the corner rule, a window's
+//! sheet selection): no projection a person reads exposes the whole value
+//! yet (the status bar's corner note is text), so they read the model and
+//! move to that projection once one exists.
 
 use std::path::{Path, PathBuf};
 
@@ -83,7 +88,7 @@ impl Scene {
             .expect("an open tab")
     }
 
-    /// Every window besides the main one.
+    /// Every secondary window (the windows map never holds the main one).
     pub(super) fn other_windows(&self) -> Vec<Id> {
         self.app.ui_state.windows.keys().copied().collect()
     }

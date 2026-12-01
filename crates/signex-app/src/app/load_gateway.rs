@@ -184,6 +184,20 @@ impl Signex {
             .map(|engine| engine.board())
     }
 
+    /// Whether `window_id` shows a sheet canvas, the view's first canvas
+    /// choice: the active schematic in the main window, and in an undocked
+    /// window a tab whose path still has a live engine (a window already
+    /// dropped from the windows map, mid-close, falls back to the main
+    /// window's answer).
+    pub(crate) fn window_shows_sheet(&self, window_id: iced::window::Id) -> bool {
+        if self.ui_state.main_window_id == Some(window_id) {
+            return self.has_active_schematic();
+        }
+        self.document_state
+            .engine_for_window(window_id, &self.ui_state)
+            .is_some()
+    }
+
     /// A PCB canvas for an undocked window showing the PCB tab at `path`,
     /// or `None` when that tab is not a PCB. It starts with the app-wide
     /// settings the main canvas carries and its own camera, fitted to the

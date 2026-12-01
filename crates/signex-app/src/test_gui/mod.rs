@@ -5,14 +5,14 @@
 //!
 //! Two layers (Farley):
 //! - the scenario DSL, the [`Scene`] verbs in domain words (`open_board`,
-//!   `undock`, `start_wire_run`, `hold_shift_space`), split by concern
+//!   `undock`, `start_wire_run`, `press_shift_space`), split by concern
 //!   into `scene`, `gestures`, `keys` and `observe`;
 //! - the driver beneath it (`driver`), the only code that builds a
 //!   `Message`, addresses a gesture to a window and runs every task a
 //!   message returns until nothing is left.
 //!
-//! Field reads live only in `observe`. Field writes live only in
-//! [`Scene::new`], and only for the host answers listed there.
+//! Field reads live only in `observe`. The one field write is the host
+//! answer in [`Scene::new`].
 
 mod driver;
 mod gestures;
@@ -34,27 +34,32 @@ pub struct Scene {
 }
 
 impl Scene {
-    /// A freshly started app with no document open, its main window
-    /// mapped, the first-run tour closed and the built-in keymap active.
+    /// A freshly started app with no document open, its boot settled (the
+    /// main window opened and reported), the first-run tour closed and the
+    /// built-in keymap active.
+    ///
+    /// The keymap and the tour's "seen" flag come from the process's
+    /// redirected config root, which every test in one process shares:
+    /// nextest gives each test its own process; under plain `cargo test` a
+    /// test that writes keymap or prefs files can fail this constructor.
     pub fn new() -> Self {
         let dir = tempfile::tempdir().expect("the scene's temporary folder");
-        // `Signex::new` already holds the main window's id: the boot that
-        // opens the window minted it, so no host answer is needed for it.
-        let mut app = Box::new(Signex::new().0);
-        // Host answers (the allowlist; nothing else is written here):
-        // - headless IO: dialogs answer nothing, launches and commits are
-        //   refused, as in the test adapter;
+        let (app, boot) = Signex::new();
+        let mut app = Box::new(app);
+        // The one host answer written here (the allowlist): headless IO, so
+        // dialogs answer nothing and launches and commits are refused, as in
+        // the test adapter. Window ids, sizes and the main window's opening
+        // are answered by `TaskDriver` as the runtime would.
         app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
-        // - the first-run tour: a fresh process opens it, and its rung
-        //   takes every Esc a scenario sends.
-        app.ui_state.first_run_tour_open = false;
-        // - window ids: the driver answers each window open with the id
-        //   the app minted (`TaskDriver`'s window answers).
-        let scene = Self {
+        let mut scene = Self {
             app,
             driver: TaskDriver::new(),
             dir,
         };
+        scene.settle_boot(boot);
+        // A fresh process opens the first-run tour, and its rung takes every
+        // Esc a scenario sends; close it as its own close button does.
+        scene.send_dismiss_tour();
         assert_eq!(
             scene.keymap_profile(),
             "signex_standard",
@@ -68,8 +73,11 @@ impl Scene {
     }
 
     /// The app and the folder its documents live in, for a test that goes
-    /// on driving the app itself.
-    pub fn into_parts(self) -> (Signex, tempfile::TempDir) {
+    /// on driving the app itself. Migration only: it lets a test file adopt
+    /// the scene builder before its bodies move to the DSL (ADR-0006, no
+    /// bulk rewrite); a new test stays on the [`Scene`] verbs.
+    #[cfg(test)]
+    pub(crate) fn into_parts(self) -> (Signex, tempfile::TempDir) {
         (*self.app, self.dir)
     }
 

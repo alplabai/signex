@@ -506,18 +506,8 @@ impl Signex {
             return view;
         }
 
-        let has_schematic = if is_main {
-            self.has_active_schematic()
-        } else {
-            // An undocked tab window renders if its path still has a
-            // live engine in the HashMap. Falls back to the main
-            // predicate when the window has already been dropped from
-            // the windows map (mid-close frame).
-            self.document_state
-                .engine_for_window(window_id, &self.ui_state)
-                .is_some()
-        };
-        if has_schematic {
+        // The canvas choice the GUI test driver also asks (`crate::test_gui`).
+        if self.window_shows_sheet(window_id) {
             // Canvas events from non-main windows need to carry the
             // window_id through to the dispatch layer so the right
             // per-window canvas receives the mutation. Keyboard
