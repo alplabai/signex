@@ -154,6 +154,7 @@ fn a_drilling_keepout_catches_drilled_pads_on_any_layer() {
     drilled.drill = Some(signex_types::pcb::DrillDef {
         diameter: 0.5,
         shape: String::new(),
+        slot: None,
     });
     let surface = pad(12, (22.0, 22.0), 1, PadType::Smd, "TopCopper");
     let drilling = KeepoutKinds {

@@ -38,6 +38,7 @@ mod load_repair;
 mod note_format_extras;
 mod note_layout_extras;
 mod pad_shape_cells;
+mod pad_slot_cells;
 mod pad_thermal_cells;
 mod page_extras;
 mod pcb_cells;

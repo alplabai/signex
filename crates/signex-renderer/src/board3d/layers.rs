@@ -233,10 +233,15 @@ fn fixed_holes(every: &PcbSnapshot) -> Vec<Polygon> {
         .holes
         .iter()
         .filter_map(|hole| disc(hole.center, hole.drill_mm * 0.5));
-    let pads = every
-        .pads
-        .iter()
-        .filter_map(|pad| disc(pad.center, pad.drill_mm * 0.5));
+    // An exact slot (#3128) is cut as its outline.
+    let pads = every.pads.iter().filter_map(|pad| {
+        if pad.drill_outline.is_empty() {
+            disc(pad.center, pad.drill_mm * 0.5)
+        } else {
+            let ring: Vec<[f32; 2]> = pad.drill_outline.iter().copied().map(board_xy).collect();
+            polygon(&ring, &[])
+        }
+    });
     cutouts.chain(mounting).chain(pads).collect()
 }
 

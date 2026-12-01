@@ -176,6 +176,10 @@ pub struct DrillDef {
     pub diameter: f64,
     #[serde(default)]
     pub shape: String,
+    /// The exact slot of a slotted drill (#3128); `None` for a round drill
+    /// or an older `oval` drill whose slot follows the pad.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<crate::pcb_drill_slot::DrillSlot>,
 }
 
 // ---------------------------------------------------------------------------
