@@ -4,7 +4,7 @@
 - **Amended 2026-11-27** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928), Hakan): the section "Core and adapter state" (H1–H9, S1–S4 and the classification test), the core closure guard under "Enforcement", the reading of "private to the core" in slice 4, and four Stage C items under "Safety net before the high-risk slices". Each changed place carries an "Amended 2026-11-27" note.
 - **Amended 2026-11-29** (Hakan): a "Views" section under "Decision" with the hexagon (`app-core-hexagon.svg`) and the C4 context and container views; the clock leaves the driven ports (it is an argument, S3; timers stay in the front end); the row-draft item under "Safety net" records the 2026-11-28 decision. Each changed place carries an "amended 2026-11-29" note.
 - **Decides on merge:** epic #2326 decisions D0 (this record and the ADR-0001 notes), D1, D2, D3, D5, D7 and D11. Already decided: D10 (web, [maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348)) and D12 (no event bus, 2026-11-13). The i18n placement below is Caner's decision of 2026-11-15 (`docs/DECISIONS.md`).
-- **Amended (proposed 2026-11-30, needs both maintainers):** the section "Testing through the ports" (test tiers, drivers, the test state ratchet; the open choices are tick boxes in that section, tracked in #2966).
+- **Amended 2026-12-01:** the section "Testing through the ports" (test tiers, drivers, the test state ratchet; the choices are ticked in that section, tracked in #2966).
 - **Amended (proposed):** [ADR-0007](adr-0007-cloud-boundary.md), not yet accepted, would amend the `wasm32` gate and domain-crate lint bullets under "Enforcement", slice S-IO and "A web front end (epic D10)". Each place carries a "proposed" pointer; they are removed if ADR-0007 is not accepted.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids` and `signex-workspace` (`signex-workspace` planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
@@ -434,7 +434,7 @@ The application core and the crates it uses get the treatment ADR-0001 D5 gives 
 
 ## Testing through the ports
 
-*Proposed 2026-11-30; it takes effect when both maintainers approve the choices at the end of this section (#2966).*
+*Proposed 2026-11-30, decided 2026-12-01 by Hakan in #3339; the choices are ticked at the end of this section (#2966).*
 
 A test is a driving adapter (Cockburn): it reaches the application through the same port as the GUI, the CLI and an agent, and it checks what a person or a second driver can observe. A test that sets the model's fields by hand checks a state no front end can produce, and it breaks when the fields move, which every slice of this record does.
 
@@ -516,15 +516,15 @@ A listed helper is a loophole: a new test that calls it, for example `rig()` in 
 
 A trial on trunk `d771b66fb` (`interaction_state` only) lists about 500 functions, tests and helpers, and runs in a few seconds. Six controls fail it as they should: a planted write in a `*_tests.rs` file, a write through a `&mut` alias, two forging functions with one name, a stale entry, a duplicate, and a line added against base. Close to a thousand more tests reach a listed helper; matching by name alone would have counted half again as many, the files that keep a helper of their own under the same name. Those callers are recorded once when the helper-call check lands and are not rewritten; from then on the list only shrinks. An earlier trial missed every `*_tests.rs` file, which is why the controls now include one.
 
-### Open choices (Caner and Hakan)
+### Choices
 
-1. **Record:** [ ] this section in ADR-0006 · [ ] a `docs/DECISIONS.md` row only · [ ] neither
-2. **GUI-tier driver** (`test_gui`, not on trunk yet): [ ] permanent, the GUI adapter's own driver (windows and held keys cannot exist in the core), calling front doors only under the driver guard · [ ] none, GUI tests keep driving `Signex::update` directly
-3. **`test_adapter`** (feature `__internal_tests` since #2956): [ ] stays the core-tier driver now; whether it becomes the core's test driver or goes, as "Consequences" plans, is decided at the lift · [ ] replaced before the lift
-4. **Ratchet scope:** [ ] `interaction_state` only (about 1 400 keys with the helper callers), other roots added one at a time · [ ] every root above plus internal calls (around ten thousand keys at first)
-5. **Ratchet mode:** [ ] blocks from the pilot, with the base comparison and the helper-call check · [ ] reports only during the pilot, blocks after it · [ ] none
-6. **Test (e) from #2558** (`held_rotate_window_tests.rs` sets `wire_drawing` with no point placed): [ ] stays listed until a driver scenario reaches that state; rebuilt on it if one does, deleted with its own issue if the state proves unreachable · [ ] rebuilt now on the undocked-schematic route · [ ] deleted now (a behaviour change with its own issue)
-7. **Pilot:** [ ] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig), where its pass criteria are defined · [ ] smaller
+1. **Record:** [x] this section in ADR-0006 · [ ] a `docs/DECISIONS.md` row only · [ ] neither
+2. **GUI-tier driver** (`test_gui`, not on trunk yet): [x] permanent, the GUI adapter's own driver (windows and held keys cannot exist in the core), calling front doors only under the driver guard · [ ] none, GUI tests keep driving `Signex::update` directly
+3. **`test_adapter`** (feature `__internal_tests` since #2956): [x] stays the core-tier driver now; whether it becomes the core's test driver or goes, as "Consequences" plans, is decided at the lift · [ ] replaced before the lift
+4. **Ratchet scope:** [x] `interaction_state` only (about 1 400 keys with the helper callers), other roots added one at a time · [ ] every root above plus internal calls (around ten thousand keys at first)
+5. **Ratchet mode:** [x] blocks from the pilot, with the base comparison and the helper-call check · [ ] reports only during the pilot, blocks after it · [ ] none
+6. **Test (e) from #2558** (`held_rotate_window_tests.rs` sets `wire_drawing` with no point placed): [x] stays listed until a driver scenario reaches that state; rebuilt on it if one does, deleted with its own issue if the state proves unreachable · [ ] rebuilt now on the undocked-schematic route · [ ] deleted now (a behaviour change with its own issue)
+7. **Pilot:** [x] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig), where its pass criteria are defined · [ ] smaller
 
 ### Sources
 
