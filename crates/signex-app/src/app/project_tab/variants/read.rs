@@ -135,7 +135,8 @@ impl Signex {
     }
 
     /// A parts read landed: keep it when it is the newest one started. A
-    /// read for a project closed since is dropped.
+    /// read for a project closed since is dropped. The board in view decides
+    /// its parts on closed sheets from it (#3377).
     pub(in crate::app::project_tab) fn install_variant_parts(
         &mut self,
         project_id: ProjectId,
@@ -152,6 +153,7 @@ impl Signex {
         tab.variant_parts = Some(parts);
         tab.variant_parts_epoch = epoch;
         tab.variant_parts_reading = false;
+        self.refresh_board_not_fitted();
     }
 
     /// The project's parts as the Variant Manager reads them, read now: the

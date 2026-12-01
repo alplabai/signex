@@ -540,6 +540,7 @@ impl Signex {
                 unions: Default::default(),
                 smart_paste: None,
                 variant_part_edit: None,
+                toasts: Default::default(),
                 object_list: Default::default(),
                 annotations: Default::default(),
                 snippets: Default::default(),

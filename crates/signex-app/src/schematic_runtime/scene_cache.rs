@@ -48,6 +48,7 @@ pub(crate) struct SceneInputs {
     /// The rich note renders' revision (#1114): a landed compile rebuilds.
     rich_notes: Option<u64>,
     not_fitted: Option<HashSet<uuid::Uuid>>,
+    not_fitted_style: signex_types::schematic::NotFittedStyle,
     variant_values: Option<signex_output::DrawnValueMap>,
     variant_value_ink: Option<Color>,
 }
@@ -204,6 +205,7 @@ impl SceneInputs {
             designator_standard: overrides.designator_standard,
             rich_notes: overrides.rich_notes.map(|r| r.revision()),
             not_fitted: overrides.not_fitted.cloned(),
+            not_fitted_style: overrides.not_fitted_style,
             variant_values: overrides.variant_values.cloned(),
             variant_value_ink: overrides.variant_value_ink,
         }
@@ -229,6 +231,7 @@ impl SceneInputs {
             && self.designator_standard == overrides.designator_standard
             && self.rich_notes == overrides.rich_notes.map(|r| r.revision())
             && self.not_fitted.as_ref() == overrides.not_fitted
+            && self.not_fitted_style == overrides.not_fitted_style
             && self.variant_values.as_ref() == overrides.variant_values
             && self.variant_value_ink == overrides.variant_value_ink
     }

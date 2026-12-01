@@ -495,6 +495,8 @@ pub enum UiMsg {
     /// Home View, `home_view`; mockup row 194): the main window's view goes
     /// back to rotation 0°, Flip off, and fits.
     HomeViewRequested,
+    /// One of the shell's toasts (#3350): its Undo, or its timeout.
+    Toast(crate::app::toast::ToastMsg),
 }
 
 /// Move Selection dialog message family (ADR-0001 D3). Namespaced under

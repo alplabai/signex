@@ -4,7 +4,7 @@
 //! and the Clear all footer. The window's title bar carries the title and the
 //! net count. The card keeps its content size, centred, in a larger window.
 
-use iced::widget::{Space, Widget, column, container, row, scrollable, stack, svg};
+use iced::widget::{Space, Widget, column, container, row, scrollable, stack};
 use iced::{Alignment, Color, Element, Length, Theme};
 use signex_i18n::{Arg, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -16,6 +16,7 @@ use crate::app::handlers::editing_commands::net_color_palette::{
     CHOOSER_COLORS, PALETTE_WIDTH, PaletteRow, palette_window_height,
 };
 use crate::app::state::{NetColorToast, NetColorsCleared};
+use crate::app::toast::{ToastAction, ToastCard, ToastTone};
 use crate::app::{Message, NetColorMsg, Signex};
 use crate::styles::{
     ChromeMetrics, DialogButtonKind, Spacing, TypeScale, dialog_button, dialog_footer_split,
@@ -24,7 +25,7 @@ use crate::styles::{
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
-/// Any theme loads the monochrome check; its style tints it.
+/// Any theme loads the monochrome glyph; its style tints it.
 const GLYPH_THEME: signex_types::theme::ThemeId = signex_types::theme::ThemeId::GraphiteDark;
 
 /// The chooser card: its colours on one line, inside its padding and border.
@@ -165,57 +166,24 @@ impl Signex {
 
     /// The toast after a Clear (mockup row 71): a check, what was cleared,
     /// and Undo with its shortcut while the clear is still the sheet's
-    /// newest edit.
+    /// newest edit. The card is the shared toast's (#3350).
     fn clear_toast(&self, toast: &NetColorToast) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
-        let check_c = ti(tokens.success);
-        // A monochrome glyph: the style below tints it.
-        let check = svg(crate::icons::icon_chrome_check(GLYPH_THEME))
-            .width(TS.body)
-            .height(TS.body)
-            .style(move |_: &Theme, _| svg::Style {
-                color: Some(check_c),
-                ..Default::default()
-            })
-            .boxed();
-        let undo = dialog_button(
-            t!(
+        let undo = ToastAction {
+            label: t!(
                 i18n,
                 ids::DIALOG_NET_COLOR_TOAST_UNDO,
                 "undo" => crate::keymap::shown_in("Mod+Z", i18n)
             ),
-            DialogButtonKind::Secondary,
-            self.net_color_toast_can_undo()
+            on_press: self
+                .net_color_toast_can_undo()
                 .then(|| net_message(NetColorMsg::ToastUndone)),
-            tokens,
-        );
-        let line = row![
-            check,
-            text(toast_said(i18n, &toast.cleared))
-                .size(TS.caption)
-                .color(ti(tokens.text))
-                .width(Length::Fill)
-                .boxed(),
-            undo,
-        ]
-        .spacing(SP.m)
-        .align_y(Alignment::Center);
-        let surface = crate::styles::card(tokens);
-        let shadow = crate::styles::floating_shadow(tokens);
-        container(line)
+        };
+        ToastCard::new(ToastTone::Done, toast_said(i18n, &toast.cleared))
+            .action(undo)
             .width(Length::Fill)
-            .padding(iced::Padding {
-                top: SP.s,
-                right: SP.s,
-                bottom: SP.s,
-                left: SP.m,
-            })
-            .style(move |theme: &Theme| container::Style {
-                shadow,
-                ..surface(theme)
-            })
-            .boxed()
+            .view(tokens)
     }
 
     /// The header subtitle: how many nets the active sheet labels.

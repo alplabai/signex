@@ -636,6 +636,8 @@ pub struct UiState {
     /// The open Alternate part picker or Edit value popover of the canvas's
     /// In variant flyout (mockup rows 208, 209). Boxed: one pointer closed.
     pub variant_part_edit: Option<Box<crate::app::variant_part_edit::VariantPartEdit>>,
+    /// The shell's toasts (#3350). Boxed: the `UiState` size ceiling.
+    pub toasts: Box<crate::app::toast::Toasts>,
     /// The Annotations panel's filters, expanded row and last scan (mockup row 165).
     /// Boxed: a pointer of the size budget (#2412).
     pub annotations: Box<crate::panels::AnnotationsState>,

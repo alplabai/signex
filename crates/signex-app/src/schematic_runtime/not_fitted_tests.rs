@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 
 use iced::Rectangle;
-use signex_types::schematic::{FillType, Graphic, LibGraphic, LibSymbol, Point, SchematicSheet};
+use signex_types::schematic::{
+    FillType, Graphic, LibGraphic, LibSymbol, NotFittedStyle, Point, SchematicSheet,
+};
 use signex_types::theme::{ThemeId, canvas_colors};
 
 use super::*;
@@ -105,4 +107,106 @@ fn no_set_draws_every_part_as_fitted() {
     let (sheet, _) = body_sheet();
     let snap = drawn(&sheet, None);
     assert!(snap.wires.is_empty());
+}
+
+/// [`drawn`] with U1 not fitted, drawn in `style`.
+fn drawn_as(sheet: &SchematicSheet, id: uuid::Uuid, style: NotFittedStyle) -> RendererSnapshot {
+    let set = HashSet::from([id]);
+    let transform = ScreenTransform {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        scale: 4.0,
+        device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
+    };
+    build_renderer_snapshot(
+        sheet,
+        &transform,
+        &canvas_colors(ThemeId::GraphiteLight),
+        Rectangle::new(iced::Point::ORIGIN, iced::Size::new(2000.0, 2000.0)),
+        None,
+        SceneOverrides {
+            not_fitted: Some(&set),
+            not_fitted_style: style,
+            ..SceneOverrides::default()
+        },
+    )
+}
+
+fn texts_of(snap: &RendererSnapshot) -> Vec<&str> {
+    snap.reference_value_texts
+        .iter()
+        .chain(&snap.parameter_texts)
+        .map(|t| t.content.as_str())
+        .collect()
+}
+
+/// #3393: each of the seven styles draws what its card in Variant Manager
+/// ▸ Settings... shows, on the canvas.
+#[test]
+fn each_not_fitted_style_draws_its_look_on_the_canvas() {
+    let (sheet, id) = body_sheet();
+    let colors = canvas_colors(ThemeId::GraphiteLight);
+    let ink = to_rgba(to_iced(&colors.body));
+    let grey = to_rgba(symbol::not_fitted_ink(
+        to_iced(&colors.body),
+        to_iced(&colors.paper),
+    ));
+    let error = to_rgba(to_iced(&colors.erc_error));
+
+    // The default draws as before: greyed under a cross.
+    let default = drawn_as(&sheet, id, NotFittedStyle::default());
+    assert_eq!(outline(&default), grey);
+    assert_eq!(default.wires.len(), 2);
+
+    let hidden = drawn_as(&sheet, id, NotFittedStyle::Hidden);
+    assert!(hidden.polygons.is_empty() && hidden.wires.is_empty());
+    assert!(
+        !texts_of(&hidden).contains(&"U1"),
+        "not even its designator"
+    );
+
+    let greyed = drawn_as(&sheet, id, NotFittedStyle::Greyed);
+    assert_eq!(outline(&greyed), grey);
+    assert!(greyed.wires.is_empty(), "no cross");
+
+    let cross = drawn_as(&sheet, id, NotFittedStyle::Cross);
+    assert_eq!(outline(&cross), ink, "drawn as fitted");
+    assert_eq!(cross.wires.len(), 2);
+    assert!(cross.wires.iter().all(|w| w.explicit_color == Some(error)));
+
+    let boxed = drawn_as(&sheet, id, NotFittedStyle::Outline);
+    assert!(
+        boxed.polygons.iter().all(|p| p.stroke_color.is_none()),
+        "no body"
+    );
+    assert_eq!(boxed.wires.len(), 4, "the dashed box's four edges");
+    for wire in &boxed.wires {
+        assert_eq!(wire.explicit_color, Some(grey));
+        assert_eq!(
+            boxed.wire_line_styles.get(&wire.id),
+            Some(&NetLineStyle::Dashed)
+        );
+    }
+    assert!(texts_of(&boxed).contains(&"U1"), "the designator stays");
+
+    for (style, badge) in [(NotFittedStyle::Marked, "NF"), (NotFittedStyle::Delta, "Δ")] {
+        let marked = drawn_as(&sheet, id, style);
+        assert_eq!(outline(&marked), ink, "{style:?}: drawn as fitted");
+        assert!(marked.wires.is_empty(), "{style:?}: no cross");
+        let mark = marked
+            .parameter_texts
+            .iter()
+            .find(|t| t.content == badge)
+            .unwrap_or_else(|| panic!("{style:?}: the {badge} badge"));
+        // Above and right of the body's top right corner, U1 at (20, 20)
+        // with a 10 x 4 mm body.
+        assert_eq!(mark.position, [30.0, 16.0], "{style:?}");
+    }
+    let nf = drawn_as(&sheet, id, NotFittedStyle::Marked);
+    let mark = nf
+        .parameter_texts
+        .iter()
+        .find(|t| t.content == "NF")
+        .unwrap();
+    assert_eq!(mark.color, error, "the NF mark is the error ink");
 }

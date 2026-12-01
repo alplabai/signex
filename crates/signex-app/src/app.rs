@@ -176,6 +176,9 @@ mod symbol_history;
 mod symbol_selection_undo_tests;
 #[cfg(test)]
 mod symbol_split_tests;
+// The shared toast surface (#3350).
+pub(crate) mod toast;
+pub use toast::ToastMsg;
 mod undo_depth;
 mod undo_groups;
 pub(crate) mod unread_sheets;
