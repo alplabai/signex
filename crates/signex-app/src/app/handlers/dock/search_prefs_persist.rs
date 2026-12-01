@@ -130,6 +130,9 @@ impl Signex {
         // recent projects, filter presets, toggles) must land before exit
         // (#1351).
         let next = wait_for_pref_writes_then(next);
+        // The keyboard shortcuts write a Preferences Save started, which
+        // runs in a task of its own (#3340).
+        let next = self.wait_for_keymap_write_then(next);
         // Profile edits still queued (the machine's rules, a profile edited in
         // Preferences) are written before the process goes.
         let next = self.wait_for_profile_writes_then(next);

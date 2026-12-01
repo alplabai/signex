@@ -65,6 +65,8 @@ pub use profile::{
     save_profile_set_over_at, save_profile_set_over_at_with, user_config_path,
     with_profile_file_locked, write_profile_file,
 };
+#[cfg(test)]
+pub(crate) use profile::lock_profile_file_within;
 pub use signex_commands::{AppCommandId, Platform, capability, permission};
 
 #[cfg(test)]

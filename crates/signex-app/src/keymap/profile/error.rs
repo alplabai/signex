@@ -1,5 +1,7 @@
 use std::{error::Error, fmt, io};
 
+use signex_i18n::{RenderTranslatable, Translatable, ids};
+
 #[derive(Debug)]
 pub enum ProfileLoadError {
     Toml(toml::de::Error),
@@ -22,6 +24,17 @@ pub enum ProfileLoadError {
     /// Another writer holds the shortcuts file's lock, and this write was
     /// not to wait for it (#3033).
     WriteBusy,
+    /// Another writer held the shortcuts file's lock past `deadline`: a
+    /// program that stopped while holding it leaves it held.
+    LockTimeout {
+        sidecar: std::path::PathBuf,
+        deadline: std::time::Duration,
+    },
+    /// The lock file `sidecar` could not be created, opened or locked.
+    LockFile {
+        sidecar: std::path::PathBuf,
+        source: io::Error,
+    },
 }
 
 impl fmt::Display for ProfileLoadError {
@@ -50,6 +63,18 @@ impl fmt::Display for ProfileLoadError {
             Self::WriteBusy => {
                 f.write_str("another program is saving the keyboard shortcuts; try again")
             }
+            Self::LockTimeout { sidecar, deadline } => f.write_str(
+                &Translatable::new(ids::PREFERENCES_KEYMAP_LOCK_TIMEOUT)
+                    .arg("path", sidecar.display().to_string())
+                    .arg("seconds", deadline.as_secs().to_string())
+                    .render_en_us(),
+            ),
+            Self::LockFile { sidecar, source } => f.write_str(
+                &Translatable::new(ids::PREFERENCES_KEYMAP_LOCK_FILE_FAILED)
+                    .arg("path", sidecar.display().to_string())
+                    .arg("error", source.to_string())
+                    .render_en_us(),
+            ),
             Self::ChangedOnDisk => f.write_str(
                 "the shortcuts file was changed elsewhere since it was read, so it was left as it is",
             ),
