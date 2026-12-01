@@ -465,7 +465,8 @@ mod tests {
         assert!(
             missing
                 .iter()
-                .any(|t| t == "Not installed, drawn with Iosevka"),
+                .any(|t| t.replace(['\u{2068}', '\u{2069}'], "")
+                    == "Not installed, drawn with Iosevka"),
             "{missing:?}"
         );
         let installed = shown("Roboto");

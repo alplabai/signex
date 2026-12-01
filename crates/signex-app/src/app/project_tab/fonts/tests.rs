@@ -566,7 +566,9 @@ fn a_listed_font_file_gone_from_disk_is_marked_missing() {
     let after = fonts_section_texts(&mut app, id);
     assert!(after.iter().any(|text| text == "missing"), "{after:?}");
     assert!(
-        after.iter().any(|text| text.contains("drawn with Iosevka")),
+        after.iter().any(|text| text
+            .replace(['\u{2068}', '\u{2069}'], "")
+            .contains("drawn with Iosevka")),
         "{after:?}"
     );
     crate::fonts::project_fonts::forget(&dir);
