@@ -188,6 +188,17 @@ impl Signex {
         &mut self,
         request: selection_request::SelectionRequest,
     ) -> Task<Message> {
+        let task = self.apply_selection_request(request);
+        // A click or a box does not end in `finish_update`, so the label's
+        // Net Class picker follows the new selection here (#3395).
+        self.sync_label_class_pick();
+        task
+    }
+
+    fn apply_selection_request(
+        &mut self,
+        request: selection_request::SelectionRequest,
+    ) -> Task<Message> {
         match request {
             selection_request::SelectionRequest::SelectAll => {
                 if let Some(task) = self.run_footprint_selection_row(FpAction::SelectAllPads) {

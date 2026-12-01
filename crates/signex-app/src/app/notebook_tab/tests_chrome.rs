@@ -133,6 +133,80 @@ fn the_folded_lane_hides_with_its_toggle_and_shows_again() {
     assert!(exact(&laid_out(&app, id, DEFAULT_TAB), "Hide margin lane").is_some());
 }
 
+fn bottom(text: &LaidOutText) -> f32 {
+    text.bounds.y + text.bounds.height
+}
+
+fn overlaps(a: &LaidOutText, b: &LaidOutText) -> bool {
+    let (a, b) = (a.bounds, b.bounds);
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+/// #3388 (Q5): the folded lane's toggle sits in the preview's header row
+/// and the lane starts under the header, so neither covers the page
+/// navigator nor a failed compile's banner.
+#[test]
+fn the_folded_lane_leaves_the_navigator_and_the_failed_banner_clear() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), MEASURED);
+    open_timeline(&mut app, id);
+    // `#x` names no variable: the compile fails and its banner shows.
+    for c in ['#', 'x'] {
+        send(
+            &mut app,
+            NotebookMsg::TextActed {
+                project_id: id,
+                action: super::edit::typed(c),
+            },
+        );
+    }
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        set_theme(&mut app, theme);
+        let texts = laid_out(&app, id, DEFAULT_TAB);
+        let banner = containing(&texts, "Compile failed").expect("the banner");
+        let next = containing(&texts, "Next page").expect("the navigator");
+        let at = containing(&texts, "page 1 of").expect("the page readout");
+        let hide = exact(&texts, "Hide margin lane").expect("the toggle");
+        let lane = exact(&texts, "Timeline").expect("the lane's timeline");
+        for covered in [banner, next, at] {
+            assert!(!overlaps(hide, covered), "{hide:?} over {covered:?}");
+        }
+        assert!(
+            hide.bounds.y >= bottom(banner),
+            "the toggle is in the navigator row, under the banner: {hide:?} {banner:?}"
+        );
+        let header = bottom(next).max(bottom(at)).max(bottom(hide));
+        assert!(
+            lane.bounds.y >= header,
+            "the lane starts under the header: {lane:?} {header}"
+        );
+    }
+}
+
+/// #3386 (Q3, Q4): Annotations on the toolbar opens the Annotations panel
+/// as View ▸ Panels ▸ Annotations does, on a read-only notebook too.
+#[test]
+fn the_toolbar_annotations_entry_opens_the_annotations_panel() {
+    use crate::menu_bar::MenuMessage;
+    for text in [
+        NOTEBOOK.to_string(),
+        NOTEBOOK.replace("snxnbk/1", "snxnbk/1.1"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, id) = app_with_notebook(dir.path(), &text);
+        let texts = laid_out(&app, id, DEFAULT_TAB);
+        assert!(exact(&texts, "Annotations").is_some(), "{texts:#?}");
+        let pressed = messages_on_click(app.view_notebook_tab(id), DEFAULT_TAB, "Annotations");
+        assert!(
+            matches!(
+                pressed.as_slice(),
+                [Message::Menu(MenuMessage::OpenAnnotationsPanel)]
+            ),
+            "{pressed:?}"
+        );
+    }
+}
+
 #[test]
 fn a_narrow_tab_folds_the_side_panel_to_its_strip_which_opens_it() {
     let dir = tempfile::tempdir().unwrap();

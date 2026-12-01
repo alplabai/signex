@@ -96,6 +96,15 @@ reading is a fail; a reading whose stored part values have changed, or
 whose attachment's have, is stale. The list exports as CSV
 (`measurement::CSV_HEADER`).
 
+In the notebook tab's margin lane the timeline shows one quantity at a
+time (#3390, `measurement::shown_quantity`): the one picked in its
+header, else the quantity of the measurement named by the card it was
+opened from, else the newest reading's. With more than one quantity on
+the target the header offers them in a pick list; a quantity no reading
+has any more falls back to the newest. Export CSV writes the quantity
+shown, as `notebook_timeline quantity=` does. A new target opened in the
+lane starts again from its card or its newest reading.
+
 ## Attachments
 
 ```text

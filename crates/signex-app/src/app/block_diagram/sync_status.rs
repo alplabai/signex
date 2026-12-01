@@ -24,8 +24,9 @@ pub struct SyncStatus {
     /// The tab's own Re-sync is running: set when its run starts and
     /// cleared when it lands, so the empty-state line waits for the fill.
     pub resyncing: bool,
-    /// What the hierarchy holds, as the last check read it. Read-only view
-    /// state: nothing of it is saved in the `.snxblk`.
+    /// What the hierarchy holds, as the last check read it, the parts the
+    /// linked blocks list included (#3384). Read-only view state: nothing
+    /// of it is saved in the `.snxblk`.
     pub derived: Option<Box<DerivedDiagram>>,
     /// The changes a Re-sync would make, as the last check found them.
     pub changes: Vec<DiagramChange>,

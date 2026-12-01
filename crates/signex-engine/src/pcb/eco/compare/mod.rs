@@ -22,7 +22,8 @@
 //! Update schematic on a Missing on board, Extra on board or pin row is a
 //! take (`super::take`, #2691), paired with the row by
 //! [`CompareReport::attach_takes`]; the chosen ones are
-//! [`CompareReport::chosen_takes`].
+//! [`CompareReport::chosen_takes`]. A footprint Update PCB keeps unlinked
+//! is an Extra on board row too (#3394), whose Update PCB is blocked.
 
 mod answer;
 mod choose;
@@ -221,7 +222,9 @@ pub struct CompareRow {
     pub schematic: Option<CompareValue>,
     /// The board's side; `None`: not on the board.
     pub board: Option<CompareValue>,
-    /// The Update PCB row, when there is one.
+    /// The Update PCB row, when there is one. On the row of a footprint
+    /// Update PCB keeps unlinked, the removal it does not list, blocked
+    /// with [`EcoBlock::PlacedWithoutPart`] (#3394).
     pub pcb: Option<EcoKey>,
     /// The Back Annotate row, when there is one.
     pub back: Option<BackKey>,
@@ -549,6 +552,9 @@ impl CompareReport {
             let same_pcb = match &row.pcb {
                 Some(key) => match (self.eco.row(key), previous.eco.row(key)) {
                     (Some(now), Some(then)) => then.change.same_choice(&now.change),
+                    // The removal of a footprint kept unlinked, in neither
+                    // list both times (#3394).
+                    (None, None) => true,
                     _ => false,
                 },
                 None => true,
@@ -617,6 +623,8 @@ impl CompareReport {
 
 #[cfg(test)]
 mod answer_tests;
+#[cfg(test)]
+mod kept_unlinked_tests;
 #[cfg(test)]
 mod lock_row_tests;
 #[cfg(test)]
