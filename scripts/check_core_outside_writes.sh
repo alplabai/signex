@@ -11,8 +11,14 @@
 #   test <path>                    a file or folder (ending in `/`) whose
 #                                  module is mounted only under a test cfg: the
 #                                  `mod <name>;` line in its parent file has
-#                                  `#[cfg(test)]` or `#[cfg(any(test, ..))]`
-#                                  right above it (checked)
+#                                  `#[cfg(test)]` or `#[cfg(all(test, ..))]`
+#                                  among the attributes right above it, stacked
+#                                  `#[allow(..)]` lines too (checked).
+#                                  `cfg(any(test, ..))` is NOT test-only, it
+#                                  builds in the other configs, and fails; the
+#                                  one exception is `any(test, feature =
+#                                  "__internal_tests")`, whose feature only the
+#                                  crate's own dev-dependency turns on
 #   stays <field>                  a DocumentState field slice 4 does not move,
 #                                  not counted (`tabs`, `active_tab`: D11)
 #   group <name> <count>           a field group and its exact count
@@ -53,8 +59,15 @@
 #     DocumentState` fn whose return type holds a `&mut`, or any name ending
 #     in `_mut`) counts in `accessors`, whose field the script cannot name; any
 #     other DocumentState method is a core op, not a write;
-#   - a call of a `counted-method` name (`x.name(..)`, `Signex::name(..)` or
-#     `Self::name(..)`; a free fn of that name on another path is not one);
+#   - a call of a `counted-method` name (`x.name(..)`), or a path to it through
+#     a type, in call or value position, under any alias (`Signex::name(..)`,
+#     `Self::name(..)`, `App::name(..)`, `let g = Signex::name`,
+#     `.map(Signex::name)`); a path through a module (`library_state::name`,
+#     the free fns of library/state/row_editor.rs) is not one;
+#   - in an outside `impl DocumentState` block, a call of `self.<m>(..)` where
+#     `<m>` is an accessor or ends in `_mut` (counted in `accessors`), and a
+#     `let <x> = self` alias (counted once in `whole_struct`), so the block
+#     cannot launder writes through its own methods;
 #   - a destructure of `Signex` or `Self` that binds `document_state` (but a
 #     plain `ref` binding or `_`), counted in `whole_struct`.
 # Each group's count must equal its baseline: above it fails (a new outside
@@ -92,8 +105,11 @@
 # matched by name, not type: a read named like a `&mut self` method of some
 # other type in the crate is counted, and a `&mut self` method named `get`
 # (two exist today, on no DocumentState field type) is not. In an outside
-# `impl DocumentState` block, a call of a method on `self` itself (an
-# accessor, a `&mut self` method) is not counted, only its field writes. Code
+# `impl DocumentState` block, a call of a `&mut self` method on `self` that is
+# no accessor is not counted, only its field writes (the method's own body is
+# counted where it is written); `let x = &mut *self` and a `self` passed as an
+# argument are not seen. A counted method reached through a type alias whose
+# name is lowercase, or a `<Signex>::name` qualified path, is not seen. Code
 # inside a macro's token tree (`dbg!(..)`, `vec![..]`) is not parsed; a `ref
 # mut` pattern over a place (`match x { Some(ref mut v) => .. }`) and a
 # `*place = ..` write through a deref are not seen; an item under a cfg other
@@ -208,11 +224,30 @@ test_mounted() {
   dir="$(dirname "$p")"
   for parent in "$dir.rs" "$dir/mod.rs" "$dir/lib.rs" "$dir/main.rs"; do
     [[ -f "$parent" ]] || continue
+    # The attribute block above `mod` is every `#[..]` (a multi-line one too)
+    # since the last line that is not an attribute, a comment or blank.
     if tr -d '\r' < "$parent" | awk -v name="$name" '
-      $0 ~ "^[[:space:]]*(pub(\\([^)]*\\))?[[:space:]]+)?mod[[:space:]]+" name "[[:space:]]*;" {
-        if (prev ~ /^[[:space:]]*#\[cfg\((test\)|any\([[:space:]]*test)/) found = 1
+      function norm(s) { gsub(/[ \t]/, "", s); return s }
+      function depth_of(s,   t, o, c) {
+        t = s; o = gsub(/\[/, "", t); t = s; c = gsub(/\]/, "", t); return o - c
       }
-      NF { prev = $0 }
+      # Test-only: `cfg(test)`, `cfg(all(.., test, ..))` over plain operands, or
+      # `cfg(any(test, feature = "__internal_tests"))`: that feature is the
+      # own dev-dependency of the crate, so it is on only under test.
+      function test_only(a) {
+        return a == "#[cfg(test)]" || a ~ /^#\[cfg\(all\(([^()]*,)?test(,[^()]*)?\)\)\]$/ \
+          || a ~ /^#\[cfg\(any\((test,feature="__internal_tests"|feature="__internal_tests",test)\)\)\]$/
+      }
+      depth > 0 { attr = attr norm($0); depth += depth_of($0); if (depth <= 0) blk = blk "\n" attr; next }
+      /^[[:space:]]*#\[/ { attr = norm($0); depth = depth_of($0); if (depth <= 0) blk = blk "\n" attr; next }
+      /^[[:space:]]*(\/\/|\/\*|\*)/ || !NF { next }
+      {
+        if ($0 ~ "^[[:space:]]*(pub(\\([^)]*\\))?[[:space:]]+)?mod[[:space:]]+" name "[[:space:]]*;") {
+          n = split(blk, a, "\n")
+          for (i = 1; i <= n; i++) if (test_only(a[i])) found = 1
+        }
+        blk = ""
+      }
       END { exit !found }'; then
       return 0
     fi
@@ -224,7 +259,7 @@ while IFS=$'\t' read -r kind path; do
   if [[ ! -e "$path" ]]; then
     fail "$GROUPS_FILE names $kind path $path, which does not exist; delete its line."
   elif [[ "$kind" == test ]] && ! test_mounted "$path"; then
-    fail "$GROUPS_FILE names test path $path, but its \`mod\` line in the parent file has no #[cfg(test)] or #[cfg(any(test, ..))] right above it."
+    fail "$GROUPS_FILE names test path $path, but its \`mod\` line in the parent file has no #[cfg(test)] or #[cfg(all(test, ..))] in the attributes above it."
   fi
 done <<<"$parsed"
 # The paths whose writes are not counted: the core and the test-only modules.
@@ -263,14 +298,37 @@ rule:
     - kind: call_expression
     - has:
         field: function
-        any:
-          - kind: field_expression
-            has: {field: field, regex: '^($counted_names)\$', pattern: \$M}
-          # \`Signex::name(..)\`; a free fn of that name elsewhere is no call of it.
-          - kind: scoped_identifier
-            all:
-              - has: {field: name, regex: '^($counted_names)\$', pattern: \$M}
-              - has: {field: path, regex: '(^|::)(Signex|Self)\$'}
+        kind: field_expression
+        has: {field: field, regex: '^($counted_names)\$', pattern: \$M}
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: mod_item
+            - kind: function_item
+            - kind: impl_item
+          follows:
+            stopBy:
+              not:
+                any:
+                  - kind: attribute_item
+                  - kind: line_comment
+                  - kind: block_comment
+            pattern: '#[cfg(test)]'
+---
+# A path to the method through a type, in call or value position, under any
+# alias: \`Signex::name(..)\`, \`App::name(self, ..)\`, \`let g = Signex::name\`,
+# \`.map(Signex::name)\`. A path ending in a module (\`library_state::name\`,
+# \`crate::library::state::name\`: the free fns of library/state/row_editor.rs)
+# is no method, and neither is a \`use\` of one.
+id: counted-path
+language: rust
+rule:
+  all:
+    - kind: scoped_identifier
+    - has: {field: name, regex: '^($counted_names)\$', pattern: \$M}
+    - has: {field: path, regex: '(^|::)[A-Z][A-Za-z0-9_]*\$'}
+    - not: {inside: {stopBy: end, kind: use_declaration}}
     - not:
         inside:
           stopBy: end
@@ -312,13 +370,20 @@ names_json="$(jq -nc --arg std "$STD_WRITES" --arg tf "$TEST_FILE" '
 # counted-method name).
 hits="$(jq -r --argjson n "$names_json" --argjson skip "$skip_json" --arg tf "$TEST_FILE" \
   --arg whole "$WHOLE_WRITES" --arg state "$STATE_DIR" '
-  select(.ruleId == "core-outside-write" or .ruleId == "counted-call")
+  select(.ruleId == "core-outside-write" or .ruleId == "counted-call" or .ruleId == "counted-path"
+         or .ruleId == "self-launder")
   | select(.file | test($tf) | not)
   | .file as $f
   | select([$skip[] as $c | if ($c | endswith("/")) then ($f | startswith($c)) else $f == $c end] | any | not)
   | "\($f):\(.range.start.line + 1):\(.range.start.column + 1): \(.text | split("\n")[0] | sub("^\\s+"; ""))" as $where
   | (.metaVariables.single.M.text // "") as $m
-  | if .ruleId == "counted-call" then "C\t\($m)\t\($where)"
+  | if .ruleId == "counted-call" or .ruleId == "counted-path" then "C\t\($m)\t\($where)"
+    elif .ruleId == "self-launder" then
+      # Outside the core only: an `impl DocumentState` under app/state/ is the core.
+      select($f | startswith($state) | not)
+      | if $m == "" then "W\t\t\($where)"
+        elif ($n.a[$m] // false) or ($m | endswith("_mut")) then "A\t\t\($where)"
+        else empty end
     else
       (.metaVariables.single.PLACE.text // "") as $p
       | ($p | test("document_state")) as $doc
