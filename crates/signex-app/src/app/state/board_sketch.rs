@@ -239,7 +239,16 @@ impl BoardSketchSession {
         self.editor.gui.canvas_cache.clear();
         self.start = stored;
         self.refusal = None;
-        self.toast = None;
+        self.set_toast(None);
+    }
+
+    /// Show `toast`, or none, and with it the canvas ring on the gap it
+    /// places (mockup row 110).
+    pub fn set_toast(&mut self, toast: Option<BoardSketchRefusalToast>) {
+        let gap = toast.as_ref().and_then(|toast| toast.gap);
+        self.editor.gui.state.sketch_overlay.refusal_gap = gap.map(|gap| gap.marker());
+        self.editor.gui.canvas_cache.clear();
+        self.toast = toast;
     }
 }
 
@@ -271,6 +280,14 @@ impl RefusedGap {
         let half = self.gap_mm.unwrap_or(0.0).max(GAP_FRAME_MIN_HALF_MM);
         let Point { x, y } = self.at;
         (x - half, y - half, x + half, y + half)
+    }
+
+    /// The ring the canvas draws on the gap.
+    pub fn marker(&self) -> crate::library::editor::footprint::state::sketch_overlay::RefusalGapMarker {
+        crate::library::editor::footprint::state::sketch_overlay::RefusalGapMarker {
+            at: (self.at.x, self.at.y),
+            gap_mm: self.gap_mm,
+        }
     }
 
     /// The toast link's label: a gap between two ends, or one end nothing

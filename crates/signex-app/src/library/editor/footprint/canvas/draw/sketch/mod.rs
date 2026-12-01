@@ -23,6 +23,8 @@ mod fills;
 mod pad_link;
 mod pattern_instances;
 mod preview;
+// The refused outline's gap (mockup row 110).
+mod refusal_gap;
 // Role tags on baked loops (mockup row 190).
 mod role_tags;
 mod snap;
@@ -56,6 +58,7 @@ pub(super) use dimension_labels::draw_sketch_values;
 pub(super) use entities::draw_sketch_overlay;
 pub(super) use failure_marks::draw_failure_marks;
 pub(super) use pad_link::draw_pad_link_profile;
+pub(super) use refusal_gap::draw_refusal_gap;
 pub(super) use pattern_instances::draw_pattern_instances;
 pub(in crate::library::editor::footprint::canvas) use pattern_instances::rest_label_rects;
 pub(super) use preview::draw_sketch_tool_preview;

@@ -36,7 +36,9 @@ board-sketch-undocked = Board Sketch runs in the main window: dock the board tab
 board-sketch-section = Board
 board-sketch-outline = Board outline
 board-sketch-hole = Mounting hole
-board-sketch-hole-drill = Drill (empty: circle diameter)
+board-sketch-hole-drill = Drill
+# The empty Drill box's hint; $diameter is the circle's diameter in millimetres.
+board-sketch-hole-drill-placeholder = { $diameter } (circle)
 board-sketch-hole-plated = Plated
 board-sketch-hole-net = Net
 board-sketch-roles-hint = The role picker above also sets outline, cutout, keepout, V-score and mounting hole.
