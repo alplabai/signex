@@ -385,8 +385,11 @@ fn the_outline_shows_the_page_of_each_section_and_keeps_it_on_a_failed_compile()
     let tab = &app.ui_state.notebook_tabs[&id];
     let at = tab.text.as_ref().unwrap().outline.sections[1].at.clone();
     assert_eq!(tab.outline_pages.page(&at), Some(2));
-    // `#(` at the start of the first line: the same lines, a failed compile.
-    for c in ['#', '('] {
+    // `#nosuch ` at the start of the first line: the same lines and headings,
+    // a failed compile (an unknown variable). The outline is read from the
+    // source, so the edit must leave the headings parsing; an unclosed `#(`
+    // would swallow them (docs/DESIGN_NOTEBOOK_TAB.md, "Side panel").
+    for c in "#nosuch ".chars() {
         let typed = NotebookMsg::TextActed {
             project_id: id,
             action: super::edit::typed(c),
@@ -397,7 +400,9 @@ fn the_outline_shows_the_page_of_each_section_and_keeps_it_on_a_failed_compile()
     assert!(tab.compile.failed(), "the compile fails");
     assert_eq!(tab.outline_pages.page(&at), Some(2), "the last good pages");
     let texts = laid_out(&app, id, WIDE_TAB);
-    let sensing = exact(&texts, "Sensing").expect("the row").bounds;
+    let sensing = exact(&texts, "Sensing")
+        .unwrap_or_else(|| panic!("the row: {texts:#?}"))
+        .bounds;
     let title = texts
         .iter()
         .position(|t| t.text == "Sensing")
