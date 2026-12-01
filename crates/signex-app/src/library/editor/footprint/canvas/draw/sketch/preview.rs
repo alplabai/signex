@@ -2,6 +2,7 @@
 //! dashed rubber-band shape, the Fusion-style dimension pills, and the
 //! modeless numeric placement-input overlay.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point};
 
@@ -110,6 +111,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
     cstate: &FootprintCanvasState,
     sketch: &signex_sketch::SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
 ) {
     use crate::library::editor::footprint::state::{PlacementInputKind, ToolPending};
     use signex_sketch::entity::EntityKind;
@@ -132,7 +134,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
     }
 
     let resolve_point = |id: SketchEntityId| -> Option<(f64, f64)> {
-        if let Some(solve) = state.last_solve.as_ref()
+        if let Some(solve) = content.last_solve.as_ref()
             && let Some((x, y)) = signex_sketch::solver::state::point_xy(
                 id,
                 &solve.result.state,

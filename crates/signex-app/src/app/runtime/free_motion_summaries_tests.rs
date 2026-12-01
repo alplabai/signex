@@ -11,9 +11,9 @@ use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::free_motion::MotionKind;
 
 use super::build_free_motion_summaries;
-use crate::library::editor::footprint::FootprintEditorState;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
+use crate::library::editor::footprint::state::FootprintEditorState;
 use crate::panels::{EntityNameKind, EntityOrdinal, FreeMotionSummary, MotionObject};
 
 /// A sketch on one plane: `points` at their coordinates, `lines` between
@@ -74,8 +74,10 @@ fn rows(d: &Drawing) -> Vec<FreeMotionSummary> {
     let mut fp = Footprint::empty("motions");
     fp.sketch = Some(d.data.clone());
     let mut state = FootprintEditorState::from_footprint(&fp);
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).expect("solvable");
-    let solve = state.last_solve.as_ref().expect("a solve");
+    let mut content = crate::app::FootprintContent::from_footprint(&fp);
+    apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild)
+        .expect("solvable");
+    let solve = content.last_solve.as_ref().expect("a solve");
     build_free_motion_summaries(&solve.free_motions, fp.sketch.as_ref())
 }
 

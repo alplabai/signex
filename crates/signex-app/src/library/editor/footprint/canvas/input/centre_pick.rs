@@ -33,7 +33,7 @@ impl FootprintCanvas<'_> {
         let raw_world = cstate.screen_to_world(cursor_pos);
         let point_hit = sketch_snap(self.sketch, cstate, raw_world);
         let picked =
-            point_hit.and_then(|id| Some((id, snap::point_pos(id, self.sketch, self.state)?)));
+            point_hit.and_then(|id| Some((id, snap::point_pos(id, self.sketch, self.content)?)));
         let (snap_id, (x_mm, y_mm)) = match picked {
             Some((id, at)) => (Some(id), at),
             None => {
@@ -41,6 +41,7 @@ impl FootprintCanvas<'_> {
                     raw_world,
                     self.sketch,
                     self.state,
+                    self.content,
                     None,
                     false,
                     Some(self.object_targets(None)),

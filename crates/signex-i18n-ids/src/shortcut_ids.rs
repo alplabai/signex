@@ -81,6 +81,7 @@ define_ids! {
         PREF_KEYMAP_STATUS_EXPORTED = "pref-keymap-status-exported";
         PREF_KEYMAP_STATUS_EXPORT_FAILED = "pref-keymap-status-export-failed";
         PREF_KEYMAP_STATUS_RESTORE_UNREADABLE = "pref-keymap-status-restore-unreadable";
+        PREF_KEYMAP_STATUS_RESTORE_WRITING = "pref-keymap-status-restore-writing";
         PREF_KEYMAP_STATUS_RESTORE_NO_CONFIG = "pref-keymap-status-restore-no-config";
         PREF_KEYMAP_STATUS_RESTORE_WRITE_FAILED = "pref-keymap-status-restore-write-failed";
         PREF_KEYMAP_STATUS_RESTORED = "pref-keymap-status-restored";
@@ -98,6 +99,7 @@ define_ids! {
         PREF_KEYMAP_STATUS_SAVED_KEPT = "pref-keymap-status-saved-kept";
         PREF_KEYMAP_STATUS_BACKUP_FAILED = "pref-keymap-status-backup-failed";
         PREF_KEYMAP_STATUS_SAVE_FAILED = "pref-keymap-status-save-failed";
+        PREF_KEYMAP_QUIT_NOT_SAVED = "pref-keymap-quit-not-saved";
         // board-3d-keys-screenshot
         PREF_KEYMAP_CONTEXT_BOARD_3D = "pref-keymap-context-board-3d";
     }

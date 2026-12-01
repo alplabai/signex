@@ -1,5 +1,6 @@
 //! Editor-side `Pad` mirror, pad-stack overrides, side enum, and
-//! courtyard rect. Pure data types — no canvas state, no tool state.
+//! courtyard rect, and the draft's `FootprintContent` that holds the pads and
+//! the sketch solve state. Pure data types — no canvas state, no tool state.
 //! UI-free: the footprint draft's history steps hold these pads, so this
 //! module is listed as UI-free in `scripts/uifree-state.txt` (#3314). The
 //! footprint editor reaches them through `library::editor::footprint::state`;
@@ -8,6 +9,8 @@
 
 use signex_library::{LayerId, Pad, PadKind, PadShape};
 use signex_sketch::attr::{ElectricalType, PadFeature, TestpointFlags};
+use signex_sketch::expr::eval::{EvalContext, eval};
+use signex_sketch::expr::parse::parse;
 use signex_types::pad_thermal::PadThermal;
 
 /// Default new-pad size in mm.
@@ -20,7 +23,7 @@ pub const DEFAULT_THROUGH_HOLE_DRILL_MM: f64 = 0.8;
 /// One pad in the editor canvas. A subset of [`signex_library::Pad`] —
 /// we only carry the fields the canvas renders or hit-tests. Persisted
 /// fields the canvas does not draw ride along in [`PadPassthrough`], so
-/// `FootprintEditorState::sync_pads_to_primitive` writes back
+/// `FootprintContent::sync_pads_to_primitive` writes back
 /// exactly what the file carried.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EditorPad {
@@ -41,7 +44,7 @@ pub struct EditorPad {
     pub rotation_deg: f64,
     /// v0.18.12 — drill diameter (mm) for through-hole / NPT pads.
     pub drill_diameter_mm: Option<f64>,
-    /// v0.20 — Altium-parity pad-stack overrides.
+    /// v0.20 — per-pad paste, mask and thermal overrides of the pad stack.
     pub stack: PadStackUi,
     /// v0.20 — top-side surface treatment.
     pub feature_top: PadFeature,
@@ -53,7 +56,7 @@ pub struct EditorPad {
     pub template: String,
     /// v0.20 — pad-template library reference. Empty = local.
     pub template_library: String,
-    /// v0.20 — Altium-parity electrical-type.
+    /// v0.20 — the pad's electrical type (load, source or terminator).
     pub electrical_type: ElectricalType,
     /// v0.20 — net assignment. Empty = unassigned.
     pub net: String,
@@ -503,12 +506,212 @@ impl From<PadSide> for signex_sketch::attr::PadSide {
     }
 }
 
+/// The part of a footprint draft's content that the file does not hold yet
+/// (#3314): the editing copy of the active footprint's pads, written into the
+/// file before every save and autosave, the courtyard fitted to them, and the
+/// sketch solve's results and owed work. The draft owns it; the editor's view
+/// reaches it beside its own state through `FootprintDocument::with_parts`.
+#[derive(Debug, Clone)]
+pub struct FootprintContent {
+    /// The authoritative pad list of the active footprint.
+    pub pads: Vec<EditorPad>,
+    /// `true` when the courtyard polygon should track the pad bbox.
+    pub auto_fit_courtyard: bool,
+    pub courtyard_mm: Option<CourtyardRect>,
+    /// Phase 5.3: shared LM solver config.
+    pub sketch_solver: signex_sketch::solver::Solver,
+    /// Output of the most recent solve.
+    pub last_solve: Option<signex_sketch::solver::FullSolveOutput>,
+    /// Bookkeeping for the off-thread drag solve (#1047).
+    pub sketch_solve: crate::app::footprint_solve::SketchSolveSlot,
+    /// Centre Points a switch to Polar minted (#2596), removed again when
+    /// the pattern leaves Polar and nothing uses them. Each undo step keeps
+    /// the set as it was (`FootprintHistorySnapshot`), so undo and redo give
+    /// it back (#3232). Session only: after a reload such a centre counts as
+    /// drawn and stays.
+    pub switch_minted_centres: std::collections::HashSet<signex_sketch::id::SketchEntityId>,
+}
+
+impl FootprintContent {
+    /// Content holding `pads`, with nothing solved, owed or minted and the
+    /// courtyard not fitted.
+    pub fn new(pads: Vec<EditorPad>, sketch_solver: signex_sketch::solver::Solver) -> Self {
+        Self {
+            pads,
+            // v0.26-I — auto-courtyard mode removed; courtyard is
+            // authored explicitly via silk graphic / sketch entity.
+            auto_fit_courtyard: false,
+            courtyard_mm: None,
+            sketch_solver,
+            last_solve: None,
+            sketch_solve: Default::default(),
+            switch_minted_centres: std::collections::HashSet::new(),
+        }
+    }
+
+    /// The editor switched to another footprint of the same file, whose
+    /// pads are `pads`: everything else starts over as on a fresh open. The
+    /// solve slot gets a new instance, so an answer for the footprint left
+    /// behind is never applied; the solver keeps only its clock.
+    pub fn switched_to(&mut self, pads: Vec<EditorPad>) {
+        let sketch_solver = signex_sketch::solver::Solver {
+            clock: self.sketch_solver.clock,
+            ..Default::default()
+        };
+        *self = Self::new(pads, sketch_solver);
+    }
+}
+
 /// Auto-fit courtyard rectangle in mm. Built by
-/// `FootprintEditorState::recompute_courtyard`.
+/// `FootprintContent::recompute_courtyard`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CourtyardRect {
     pub min_x: f64,
     pub min_y: f64,
     pub max_x: f64,
     pub max_y: f64,
+}
+
+/// Slack on each side of the pad bounding box when auto-fitting the
+/// courtyard polygon.
+pub(crate) const COURTYARD_SLACK_MM: f64 = 0.25;
+
+/// Re-attach each pad's `sketch_entity_id` from the sketch itself, by
+/// matching the `PadAttr.number` the centre `Point` carries.
+///
+/// `EditorPad::from_pad` cannot restore it — the link has no home on
+/// `Pad`, so every pad rebuilt from the primitive comes back with
+/// `sketch_entity_id: None`. That is silent data loss on the next
+/// edit, not a cosmetic gap: `mirror_move_pad_in_sketch` and
+/// `mirror_delete_pad_from_sketch` both early-return on a `None` link,
+/// so after a save + reopen a Pads-mode move left the pad's whole
+/// outline stranded at its old position (the bake then emits copper
+/// from the stranded geometry) and a Pads-mode delete left the outline
+/// AND its `PadAttr`-carrying centre behind, resurrecting the deleted
+/// pad on the next bake.
+///
+/// The sketch is the durable side of the link, so it is the side the
+/// link is rebuilt from. Shared by `FootprintContent::from_footprint`
+/// (open / reopen) and `refresh_pads_from_primitive` (post-bake
+/// refresh) so the two loaders cannot drift apart.
+///
+/// # Pad numbers are NOT unique
+///
+/// Nothing in signex enforces a unique pad number — the Properties
+/// field takes any string and `next_pad_defaults.designator_override`
+/// stamps one number onto every pad placed after it, which is how a
+/// shared-designator row / thermal / shield pad set is authored. Each
+/// such pad still mints its OWN `PadAttr`-bearing centre, so a plain
+/// number → id map is last-wins and hands several pads the SAME
+/// centre. Aliased that way, a Pads-mode delete of one pad runs the
+/// delete mirror against ANOTHER pad's geometry and its `PadAttr`
+/// ledger: that pad's whole outline goes, the pad itself stays in the
+/// list, and since the bake resolves copper from the sketch its copper
+/// silently vanishes from the export. A move aliases the same way.
+///
+/// So the number is only the first half of the key. Positions
+/// disambiguate a collision — exactly, never by epsilon, and the pad
+/// centre's `Point` is written from `pad.position_mm` verbatim. If a
+/// collision survives that (two pads sharing a number AND a position),
+/// the link is REFUSED: an unlinked pad makes both mirrors early-return,
+/// which is the pre-fix #142 behaviour — stale geometry, but never
+/// another pad's geometry destroyed.
+pub(crate) fn relink_pads_to_sketch(pads: &mut [EditorPad], fp: &signex_library::Footprint) {
+    use std::collections::HashMap;
+
+    let Some(sketch) = fp.sketch.as_ref() else {
+        return;
+    };
+    let mut by_number: HashMap<&str, Vec<(PosKey, signex_sketch::id::SketchEntityId)>> =
+        HashMap::new();
+    for e in &sketch.entities {
+        if let (Some(attr), signex_sketch::entity::EntityKind::Point { x, y }) =
+            (e.pad.as_ref(), &e.kind)
+        {
+            by_number
+                .entry(attr.number.as_str())
+                .or_default()
+                .push((pos_key(*x, *y), e.id));
+        }
+    }
+    // Two pads that share a number are ambiguous from the pad side
+    // too, and two that share a number AND a position are ambiguous
+    // even after the tie-break. Counted up front so the loop below can
+    // refuse instead of aliasing.
+    let mut number_claims: HashMap<String, usize> = HashMap::new();
+    let mut exact_claims: HashMap<(String, PosKey), usize> = HashMap::new();
+    for pad in pads.iter() {
+        *number_claims.entry(pad.number.clone()).or_default() += 1;
+        *exact_claims
+            .entry((pad.number.clone(), pad_pos_key(pad)))
+            .or_default() += 1;
+    }
+    for pad in pads.iter_mut() {
+        if pad.sketch_entity_id.is_some() {
+            continue;
+        }
+        let Some(candidates) = by_number.get(pad.number.as_str()) else {
+            continue;
+        };
+        pad.sketch_entity_id = resolve_link(pad, candidates, &number_claims, &exact_claims);
+    }
+}
+
+/// Bit-exact position key. `f64::to_bits` because "same point" in this
+/// repo is exact equality — an epsilon compare here would be the same
+/// aliasing bug with extra steps.
+type PosKey = (u64, u64);
+
+fn pos_key(x: f64, y: f64) -> PosKey {
+    (x.to_bits(), y.to_bits())
+}
+
+fn pad_pos_key(pad: &EditorPad) -> PosKey {
+    pos_key(pad.position_mm.0, pad.position_mm.1)
+}
+
+/// Pick `pad`'s centre out of the candidates sharing its number, or
+/// `None` when the answer is not unambiguous. See the collision section
+/// on [`relink_pads_to_sketch`] for why `None` is the safe answer.
+fn resolve_link(
+    pad: &EditorPad,
+    candidates: &[(PosKey, signex_sketch::id::SketchEntityId)],
+    number_claims: &std::collections::HashMap<String, usize>,
+    exact_claims: &std::collections::HashMap<(String, PosKey), usize>,
+) -> Option<signex_sketch::id::SketchEntityId> {
+    let key = pad_pos_key(pad);
+    // Fast path: the number identifies exactly one pad and exactly one
+    // centre. No position involved, so a solver-nudged centre still
+    // relinks.
+    if candidates.len() == 1 && number_claims.get(&pad.number).copied().unwrap_or(0) == 1 {
+        return Some(candidates[0].1);
+    }
+    if exact_claims
+        .get(&(pad.number.clone(), key))
+        .copied()
+        .unwrap_or(0)
+        != 1
+    {
+        return None;
+    }
+    let mut hits = candidates.iter().filter(|(k, _)| *k == key);
+    match (hits.next(), hits.next()) {
+        (Some((_, id)), None) => Some(*id),
+        _ => None,
+    }
+}
+
+/// The value in mm of a length expression that needs no parameter
+/// (`0.05mm`, `0.05`, `=-0.04mm`); a plain number reads as mm. `None` for an
+/// expression that names a parameter or does not parse.
+pub fn literal_mm(expr: &str) -> Option<f64> {
+    let body = expr.trim().trim_start_matches('=').trim();
+    let quantity = parse(body)
+        .ok()
+        .and_then(|ast| eval(&ast, &EvalContext::default()).ok())?;
+    quantity
+        .as_mm()
+        .ok()
+        .or_else(|| quantity.as_count().ok())
+        .filter(|mm| mm.is_finite())
 }

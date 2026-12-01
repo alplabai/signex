@@ -7,6 +7,7 @@
 //! the text its selected value glyphs show; a diagonal step draws its X
 //! and Y spacing as two dimensions.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::widget::canvas::{self, LineDash, Path, Stroke};
 use iced::{Point, Rectangle, Vector};
 use signex_bake::PatternSlot;
@@ -23,9 +24,9 @@ use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::canvas::glyph_layout::{
     GLYPH_TEXT, Glyph, GlyphFace, GlyphTarget, label_rect, pattern_value_label,
 };
+use crate::library::editor::footprint::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::sketch_mode::value_edit::MAX_DRAWN_SLOTS;
 use crate::library::editor::footprint::state::FootprintEditorState;
-use crate::library::editor::footprint::state::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::state::sketch_overlay::PatternField;
 
 const STROKE_PX: f32 = 1.2;
@@ -193,9 +194,10 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_pattern_instance
     cstate: &FootprintCanvasState,
     sketch: &SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     conflict_colour: iced::Color,
 ) {
-    let Some(solve) = state.last_solve.as_ref() else {
+    let Some(solve) = content.last_solve.as_ref() else {
         return;
     };
     let ink = LabelInk::new(conflict_colour);
@@ -353,9 +355,10 @@ pub(in crate::library::editor::footprint::canvas) fn rest_label_rects(
     array: &Array,
     sketch: &SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     cstate: &FootprintCanvasState,
 ) -> Vec<Rectangle> {
-    let Some(solve) = state.last_solve.as_ref() else {
+    let Some(solve) = content.last_solve.as_ref() else {
         return Vec::new();
     };
     let Some(dims) = source_slots(array, sketch, solve)

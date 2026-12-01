@@ -68,8 +68,8 @@ fn sketching(data: SketchData) -> (Signex, std::path::PathBuf) {
     let mut editor = FootprintDocument::new(path.clone(), file);
     editor.state.mode = EditorMode::Sketch;
     editor.primitive_mut().sketch = Some(data);
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_saved();
     app.document_state

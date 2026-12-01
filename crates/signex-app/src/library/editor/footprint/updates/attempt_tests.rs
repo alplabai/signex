@@ -52,9 +52,10 @@ fn editor_ready_to_constrain(mm: &str) -> FootprintDocument {
         PathBuf::from("attempt.snxfpt"),
         FootprintFile::from_footprint(fp),
     );
-    editor.with_parts(|state, primitive| {
+    editor.with_parts(|state, content, primitive| {
         crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit(
             state,
+            content,
             primitive,
             crate::library::editor::footprint::sketch_mode::SketchEdit::ForceRebuild,
         )

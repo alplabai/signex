@@ -558,7 +558,7 @@ stays.
 
 The words the canvas draws (units, pattern letters, the conflict badge,
 the snap badges) come from the app's language: the app renders them into
-the editor state (`state/canvas_text.rs`) when the editor opens and after
+the editor state (`library/editor/footprint/canvas_text.rs`) when the editor opens and after
 a language change, because a canvas cannot read the catalog.
 
 ## Constraint menu {#constraint-menu}

@@ -47,6 +47,7 @@ fn canvas_of<'a>(editor: &'a FootprintDocument, cache: &'a canvas::Cache) -> Foo
     let primitive = editor.primitive();
     FootprintCanvas {
         state: &editor.gui.state,
+        content: &editor.draft.content,
         address: EditorAddress::new(
             std::path::PathBuf::from("/tmp/lib.snxlib"),
             "footprints".to_string(),
@@ -121,8 +122,8 @@ impl Session {
             x_mm: at.0,
             y_mm: at.1,
         });
-        let idx = self.editor.gui.state.pads.len() - 1;
-        self.editor.gui.state.pads[idx].size_mm = (1.0, 1.0);
+        let idx = self.editor.draft.content.pads.len() - 1;
+        self.editor.draft.content.pads[idx].size_mm = (1.0, 1.0);
         idx
     }
 
@@ -137,7 +138,7 @@ impl Session {
     }
 
     fn pad_at(&self, idx: usize) -> (f64, f64) {
-        self.editor.gui.state.pads[idx].position_mm
+        self.editor.draft.content.pads[idx].position_mm
     }
 }
 
@@ -382,7 +383,13 @@ fn dragging_a_pad_of_a_selection_moves_the_whole_selection() {
     s.release((5.4, 4.1));
     assert_near(s.pad_at(0), (5.0, 4.0));
     assert_near(s.pad_at(1), (9.0, 4.0));
-    assert_eq!(s.editor.gui.state.selected_pad_indices(), vec![0, 1]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![0, 1]
+    );
 }
 
 #[test]
@@ -442,7 +449,13 @@ fn a_shift_click_extends_even_when_shift_comes_up_before_the_button() {
         matches!(&pressed, Some(Msg::SelectPads(v)) if v == &vec![0, 1]),
         "got {pressed:?}"
     );
-    assert_eq!(s.editor.gui.state.selected_pad_indices(), vec![0, 1]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![0, 1]
+    );
 }
 
 #[test]
@@ -452,7 +465,13 @@ fn a_ctrl_click_toggles_even_when_ctrl_comes_up_before_the_button() {
         matches!(&pressed, Some(Msg::SelectPads(v)) if v == &vec![0, 1]),
         "got {pressed:?}"
     );
-    assert_eq!(s.editor.gui.state.selected_pad_indices(), vec![0, 1]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![0, 1]
+    );
     // And back out: a second Ctrl-click on B, key lifted first, drops it.
     s.cstate.current_modifiers = iced::keyboard::Modifiers::COMMAND;
     let pressed = s.press((6.1, 2.1)).expect("the press toggles B out");
@@ -461,7 +480,13 @@ fn a_ctrl_click_toggles_even_when_ctrl_comes_up_before_the_button() {
     if let Some(msg) = s.release((6.1, 2.1)) {
         s.apply(msg);
     }
-    assert_eq!(s.editor.gui.state.selected_pad_indices(), vec![0]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![0]
+    );
 }
 
 #[test]
@@ -471,7 +496,13 @@ fn a_plain_click_on_another_pad_replaces_the_selection() {
         matches!(pressed, Some(Msg::SelectPad(Some(1)))),
         "got {pressed:?}"
     );
-    assert_eq!(s.editor.gui.state.selected_pad_indices(), vec![1]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![1]
+    );
 }
 
 #[test]

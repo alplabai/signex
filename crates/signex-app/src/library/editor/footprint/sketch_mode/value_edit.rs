@@ -4,6 +4,7 @@
 //! starts from, and what typed text becomes. Evaluation goes through the
 //! sketch's own expression engine; nothing is re-derived here.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -14,8 +15,8 @@ use signex_sketch::constraint::{ConstraintKind, DimTarget, parse_dimension_input
 use signex_sketch::expr::eval::{EvalContext, eval};
 use signex_sketch::id::ConstraintId;
 
+use crate::library::editor::footprint::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::state::FootprintEditorState;
-use crate::library::editor::footprint::state::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::state::sketch_overlay::{PatternField, ValueTarget};
 
 /// Longest text an in-place edit takes.
@@ -74,8 +75,11 @@ pub enum SketchCanvasMsg {
 /// the constraints the last rejected edit clashed with. The canvas badge's
 /// place, the menu's Show conflicts and its selection all read this one
 /// set; the badge's number is [`crate::panels::conflict_count`] (#3242).
-pub fn conflicting_constraints(state: &FootprintEditorState) -> HashSet<ConstraintId> {
-    state
+pub fn conflicting_constraints(
+    state: &FootprintEditorState,
+    content: &FootprintContent,
+) -> HashSet<ConstraintId> {
+    content
         .last_solve
         .as_ref()
         .map(|s| s.over_constraints.as_slice())
@@ -90,9 +94,9 @@ pub fn conflicting_constraints(state: &FootprintEditorState) -> HashSet<Constrai
 /// now when there is no solve yet.
 pub fn resolved_params<'a>(
     sketch: &SketchData,
-    state: &'a FootprintEditorState,
+    content: &'a FootprintContent,
 ) -> Cow<'a, HashMap<String, f64>> {
-    match state.last_solve.as_ref() {
+    match content.last_solve.as_ref() {
         Some(solve) => Cow::Borrowed(&solve.params),
         None => {
             Cow::Owned(signex_sketch::parameter::resolve(&sketch.parameters).unwrap_or_default())

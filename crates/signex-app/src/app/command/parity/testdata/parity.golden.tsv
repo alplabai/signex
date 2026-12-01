@@ -285,6 +285,10 @@ compare_board_with_schematic	bridge	Pcb(CompareBoard(Requested))	gui	active docu
 compare_board_with_schematic	in_window_rewrite	document_window	gui	window	routing
 compare_board_with_schematic	refusal_needs	PcbSync	gui	active document,window	routing
 compare_board_with_schematic	headless_refusal	headless_refusal	gui	none	routing
+compare_gerber_with_board	bridge	GerberViewer(Compare(ToggleRequested))	gui	tool state	handler
+compare_gerber_with_board	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
+compare_gerber_with_board	in_window_rewrite	document_window	gui	window	routing
+compare_gerber_with_board	headless_without_operands	run_operands	gui	tool state	handler
 compare_variants	query	run_query	core	origin	handler
 compare_variants	headless_missing_operand	needs `document`	core	none	routing
 compile_project	bridge	Project(CompiledDesign(CompileRequested))	core	active document	handler
@@ -793,6 +797,10 @@ measure_distance	bridge	Tool(SelectTool(Measure))	gui	active document	gate
 measure_distance	in_window_rewrite	document_window	gui	window	routing
 measure_distance	refusal_needs	MeasureTarget	gui	active document	routing
 measure_distance	headless_refusal	headless_refusal	gui	none	routing
+measure_gerber	bridge	GerberViewer(Measure(Toggled))	gui	tool state	handler
+measure_gerber	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
+measure_gerber	in_window_rewrite	document_window	gui	window	routing
+measure_gerber	headless_without_operands	run_operands	gui	tool state	handler
 mirror_x	bridge	Edit(MirrorSelectedY)	split	active document,selection,tool state,in-progress edit	handler
 mirror_x	in_window_rewrite	document_window	gui	window	routing
 mirror_x	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing

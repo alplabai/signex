@@ -12,13 +12,14 @@ fn close(a: (f64, f64), b: (f64, f64)) -> bool {
 #[test]
 fn a_point_snaps_relative_to_the_grids_origin_not_the_footprint_zero() {
     let mut state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     state.add_grid();
     state.set_active_grid_step(1.0);
     assert!(state.set_grid_origin(0, 0, 0.25));
     assert!(state.set_grid_origin(0, 1, -0.4));
     assert_eq!(state.active_grid_idx, 0, "the new grid is active");
 
-    let snapped = snap_cursor((3.3, 2.9), None, &state, None);
+    let snapped = snap_cursor((3.3, 2.9), None, &state, &content, None);
     assert_eq!(snapped.kind, SnapKind::Grid);
     // x lands on 0.25 + n, y on -0.4 + n.
     assert!(close(snapped.pos, (3.25, 2.6)), "{:?}", snapped.pos);
@@ -27,12 +28,13 @@ fn a_point_snaps_relative_to_the_grids_origin_not_the_footprint_zero() {
 #[test]
 fn the_base_grid_snaps_from_the_footprint_zero() {
     let mut state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     state.add_grid();
     state.set_grid_origin(0, 0, 0.25);
     let base = state.base_grid_idx();
     assert!(state.activate_grid(base));
 
-    let snapped = snap_cursor((3.3, 2.9), None, &state, None);
+    let snapped = snap_cursor((3.3, 2.9), None, &state, &content, None);
     assert!(close(snapped.pos, (3.0, 3.0)), "{:?}", snapped.pos);
 }
 

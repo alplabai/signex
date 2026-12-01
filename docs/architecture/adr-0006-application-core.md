@@ -4,6 +4,7 @@
 - **Amended 2026-11-27** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928), Hakan): the section "Core and adapter state" (H1–H9, S1–S4 and the classification test), the core closure guard under "Enforcement", the reading of "private to the core" in slice 4, and four Stage C items under "Safety net before the high-risk slices". Each changed place carries an "Amended 2026-11-27" note.
 - **Amended 2026-11-29** (Hakan): a "Views" section under "Decision" with the hexagon (`app-core-hexagon.svg`) and the C4 context and container views; the clock leaves the driven ports (it is an argument, S3; timers stay in the front end); the row-draft item under "Safety net" records the 2026-11-28 decision. Each changed place carries an "amended 2026-11-29" note.
 - **Decides on merge:** epic #2326 decisions D0 (this record and the ADR-0001 notes), D1, D2, D3, D5, D7 and D11. Already decided: D10 (web, [maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348)) and D12 (no event bus, 2026-11-13). The i18n placement below is Caner's decision of 2026-11-15 (`docs/DECISIONS.md`).
+- **Amended 2026-12-01:** the section "Testing through the ports" (test tiers, drivers, the test state ratchet; the choices are ticked in that section, tracked in #2966).
 - **Amended (proposed):** [ADR-0007](adr-0007-cloud-boundary.md), not yet accepted, would amend the `wasm32` gate and domain-crate lint bullets under "Enforcement", slice S-IO and "A web front end (epic D10)". Each place carries a "proposed" pointer; they are removed if ADR-0007 is not accepted.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids` and `signex-workspace` (`signex-workspace` planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
@@ -431,6 +432,110 @@ The application core and the crates it uses get the treatment ADR-0001 D5 gives 
   - That build alone would not catch `std::fs` or `std::thread`: they compile there and fail only at run time. The lint above is what keeps them out either way.
 - **Stack frames (recommendation, open).** Run Clippy `large_stack_frames` on the core, against the stack overflow of #2325. This comes from the research note (§7.6), not from an epic decision.
 
+## Testing through the ports
+
+*Proposed 2026-11-30, decided 2026-12-01 ([maintainer decision](https://github.com/alplabai/signex/issues/2966#issuecomment-7319648537)); the choices are ticked at the end of this section (#2966).*
+
+A test is a driving adapter (Cockburn): it reaches the application through the same port as the GUI, the CLI and an agent, and it checks what a person or a second driver can observe. A test that sets the model's fields by hand checks a state no front end can produce, and it breaks when the fields move, which every slice of this record does.
+
+### Where the tests are today
+
+A rough picture, not a baseline: measured on trunk `3b795bfab` with ast-grep, no build, and rounded, because the shape matters and the exact counts change with every merge. The method and the steps to repeat it are in #2966. A test counts as **forged** when it, or a helper it calls (two levels, resolved by name), writes `interaction_state`, `document_state`, `ui_state`, `document_view` or an editor's `gui.state` (assignment, `&mut` borrow or a writing method), or calls a `&mut self` `Signex` method other than a front door (for this rough count, by name: `update`, `dispatch_command*`, `run_operands*`, `settle_*`, `*_settled`, `*_blocking`, `*_in_test`; the ratchet below lists them by path).
+
+| Area | Domain crates | Core, through `signex-cli` | Core behaviour | GUI behaviour | Pure logic inside `signex-app` | Forged (share of app tests) |
+|---|---|---|---|---|---|---|
+| Schematic | ~1 700 | few | ~900 | ~400 | ~600 | ~1 000 (over half) |
+| PCB | ~2 700 | ~10 | ~850 | ~700 | ~550 | ~1 200 (over half) |
+| Footprint | ~30 | few | ~450 | ~150 | ~550 | ~500 (under half) |
+| Symbol | ~100 | none | ~150 | ~200 | ~300 | ~200 (a third) |
+| Library | ~1 700 | ~20 | ~750 | ~450 | ~1 000 | ~850 (over a third) |
+| App shell | ~3 500 | ~200 | ~3 500 | ~2 600 | ~2 900 | ~4 400 (half) |
+| **All** | **~9 800** | **~200** | **~6 600** | **~4 500** | **~6 000** | **~8 200 (about half)** |
+
+About 27 000 test functions in all, about 17 000 of them in `signex-app`, `signex-widgets` and `chrome-catalog`. The columns are the tier a test should live in, judged by what it checks; areas come from the file path.
+
+- **One suite, not two.** About a hundred tests reach the app through the test adapter (`test_adapter/`, slice C); thousands drive `Signex::update` or `dispatch_command`. GUI tests and core tests are not two suites drifting apart: there is one suite, driven through `Signex`, and the core behaviour in it is tested by setting GUI-side state by hand.
+- **How the forging is done.** Most forged tests write fields; many call internal methods instead or as well; and about half do it only through a helper (for example `fixture` in `tests/library_rename.rs`, which writes `document_state` and `ui_state.rename_dialog`), which is why the ratchet below follows helpers.
+- **What moves when the core exists.** About two thirds of the forged tests check core behaviour and name no GUI type, so they move to the core tier; a few hundred of them only need a front-door name for one internal call. The other third check GUI behaviour and stay in the GUI tier.
+- **Worst files**, where nearly every test forges: `tests/library_rename.rs`, `app/handlers/find_replace/tests.rs`, `tests/regression/autosave.rs`, `app/command/wire_run_tests.rs`, `app/handlers/canvas/child_sheet_create_tests.rs`.
+
+### The tiers
+
+1. **Domain.** Pure crates, plain inputs and outputs. The push-down rule (Fowler and Vocke) applies: when a higher tier catches a defect that no lower test catches, a lower test is added. The thousands of tests of logic without GUI types inside `signex-app` move to their domain crate when someone edits them.
+2. **Core.** Behaviour a second driver also needs: documents, history, save, checks, commands. Through the driving port: the test adapter today (`TestAdapter::execute`, `query`, `deliver`), the core with the in-memory test host after the lift. No iced type, no window. This is the subcutaneous tier (Fowler): it sits just under the GUI, so view logic stays the GUI tier's job.
+3. **GUI adapter.** Window arrangement, input translated to `Message`, the view projection, held keys. Drives `Signex::update` with the messages a person's input produces and asserts on what the view shows.
+
+### What a behaviour test is
+
+A behaviour test states what the application does for whoever drives it, in the words of the domain, and checks only what that driver can observe.
+
+- **Given, when, then, in domain words.** *Given* a start state reached the way a person or a second driver reaches it (open a sheet, place a part, select it), *when* one action happens (rotate, undo, save), *then* the observable result holds (the part's orientation, the file on the test host, the message the person sees). The steps are visible in the test body, not hidden in a per-file fixture.
+- **Observable, not structural.** A test checks a query result, a returned effect, an event or what the view shows, never which field or private method holds the answer. It survives a refactor that keeps the behaviour (Beck's "structure-insensitive"; "the ideal test is unchanging"), which is exactly what every slice of this record does to the fields. Internal state is an implementation detail: a test may read it through a read helper while no query exists, but never sets it.
+- **One behaviour per test, named for it.** The name is the rule being pinned (`undo_after_rotate_restores_the_selection`), so a failure reads as a broken behaviour, not a broken function.
+- **No Gherkin.** The scenarios are plain Rust over the DSL; the next section says why.
+
+For example, rather than writing `app.interaction_state.active_canvas_mut().selected = vec![id]` and then calling the rotate handler, a test says: open a sheet with one resistor, select it, press Rotate, and expect the resistor turned 90° and one undo step recorded.
+
+### Why a DSL in code, not Gherkin
+
+Gherkin (`.feature` files of Given/When/Then sentences, bound to step functions by `cucumber`) pays off where the people who write or read the scenarios are not developers: product owners and analysts writing business rules, a specification that must double as an audit document, several teams implementing one behaviour on different platforms. Its measured benefit is that shared vocabulary; studies of BDD suites found the usual test upkeep, scenarios nobody dares to touch, and no gain in defects found (Binamungu et al.; the 2023 mapping study reports a shortage of such evidence).
+
+None of those conditions hold here: the tests are written and read by developers and agents, and the vocabulary already lives in the code and the command catalog. The costs would all apply:
+
+- **A second layer to maintain.** Every scenario exists as text and as step code.
+- **No compiler on the text.** Sentences bind to steps by string or regex, so a rename or refactor is not checked, which is the opposite of a test that survives the slices.
+- **Step sprawl.** Near-identical sentences multiply, and the step library becomes its own program.
+- **Outside the gate.** `cucumber` needs its own `harness = false` binary and does not run under nextest (cucumber-rs/cucumber#370), so it would sit outside `--profile ci`.
+
+The alternatives, and where each one goes:
+
+| Technique | Good for | Cost | Here |
+|---|---|---|---|
+| DSL in code (Farley's DSL over protocol drivers) | Behaviour scenarios that read like Given/When/Then and stay type-checked | One DSL and one driver per tier to own | **The default for behaviour tests** |
+| Specification by example, without a tool | Agreeing on rules with examples in the issue or doc | The examples and the tests can drift | Examples in issues; tests implement them |
+| Table-driven tests (`rstest`, a loop over cases) | One behaviour over many inputs (angles, units, layers) | Little | Inside DSL tests and domain tests |
+| Property and state-machine tests (`proptest`, `proptest-state-machine`) | Rules over any command sequence: undo then redo restores the document, a selection never names a missing object | New dev-dependencies; shrinking takes design | Later, a separate decision (#2966) |
+| Snapshot / golden tests (`insta`, the repo's golden files) | Large outputs: netlists, SVG, the command catalog | Easy to approve a wrong output | Kept where they are |
+| Mutation testing (`cargo-mutants`) | Measuring whether tests catch anything | Slow on `signex-app`; local, not CI | The pilot's success measure |
+| Gherkin (`cucumber`) | Scenarios owned by non-developers | The four costs above | Not used |
+
+So the proposal keeps what Gherkin is for, scenarios in domain words with visible Given/When/Then steps, and drops what it costs: the scenarios are Rust, checked by the compiler, run by nextest, and refactored with the code.
+
+### Rules
+
+- **New behaviour tests go through a driver.** The start state comes from commands or messages, never from field writes. Field names appear only in read helpers. The ratchet enforces this for the roots it covers; for the others, review does until each joins it. The pilot's first test becomes the reference; `app/footprint_content_tests.rs` (#3345) is not one, because it still calls `begin_edit` through `get_mut` and writes `gui.state` through `takes_open_solve`.
+- **Two layers** (Farley): a scenario DSL in domain words, and below it one driver per tier. The core driver binds to the test adapter now and to the core after the lift, so a test written today moves by swapping the driver, not by rewriting it.
+- **No bulk rewrite.** Each slice moves the tests of the state it lifts; a PR that edits a forged test rewrites that test through a driver. Deleting or weakening a test is still a behaviour change.
+- **Production writes and test writes are counted apart.** The outside-write count above leaves test code out because a fixture sets state up; the ratchet below is its counterpart for tests.
+
+### The ratchet
+
+The list shape of the command-id lock (`scripts/check_catalog_ids.sh`): an ast-grep rule kept outside `ast-grep/rules` prints `<file>:<fn>` for every test function and test helper that forges, a list holds one key per line sorted with `LC_ALL=C`, and the gate compares both ways. A forging function not on the list fails, a listed function with nothing left to forge fails, and a key listed twice fails. Unlike the catalog lock, the list only shrinks: like `check_core_outside_writes`, the gate compares the list with the base branch's, and a line added against base fails. No count is kept, so two PRs that each fix a test merge without a wrong total. Some moves add a line for a good reason: a forging test moved to a new file or renamed (a god-file split, a slice move), or a new root joining the scan. The way through is the one `check_core_outside_writes` has: an `approved <key> <url>` line in the same change, naming where a maintainer approved it; a key that leaves one path and appears at another in one change needs that line too, so a move is visible, not silent. Test scope is decided by structure (`#[test]`, `#[cfg(test)]`, `#[cfg(all(test, …))]`, `#[cfg(any(test, feature = "__internal_tests"))]`), not only by file name (#2708). The front doors are listed by exact path in the script, not by name pattern: a glob such as `settle_*` or `*_blocking` also matches internal `&mut self` methods (`settle_pending_solve`, `scan_designators_blocking`), and a new `*_in_test` method that writes state would pass. Adding a front door takes the same `approved` line.
+
+A listed helper is a loophole: a new test that calls it, for example `rig()` in `pcb_placement_window_tests.rs`, forges its start state while the gate sees nothing. So a call from a test function to a listed helper fails too, unless that test is itself listed. A call resolves to a helper by path, never by name alone: the helper is in the same file, the call path names the helper's module (`super::pcb_placement_window_tests::rig`), or the test file imports it (`use …::<module>::rig`, `use …::<module>::*`, or `use super::*` from the helper's parent `mod.rs` / `tests.rs`). A file with its own `rig` is therefore not a caller. A `pub use` re-export resolves to the function it names. The rule is transitive: a function that calls a listed helper forges too, so a new helper that only wraps `rig()` is itself a forging helper, and its callers are callers of a listed helper. When a helper stops forging, its callers' lines go stale with it; `--prune` deletes stale lines and never adds one, so that PR runs one command instead of editing the list by hand. The drivers (`src/test_gui/`, `src/test_adapter/`) are outside the scan, so a second guard checks that they call front doors only.
+
+A trial on trunk `d771b66fb` (`interaction_state` only) lists about 500 functions, tests and helpers, and runs in a few seconds. Six controls fail it as they should: a planted write in a `*_tests.rs` file, a write through a `&mut` alias, two forging functions with one name, a stale entry, a duplicate, and a line added against base. Close to a thousand more tests reach a listed helper; matching by name alone would have counted half again as many, the files that keep a helper of their own under the same name. Those callers are recorded once when the helper-call check lands and are not rewritten; from then on the list only shrinks. An earlier trial missed every `*_tests.rs` file, which is why the controls now include one.
+
+### Choices
+
+1. **Record:** [x] this section in ADR-0006 · [ ] a `docs/DECISIONS.md` row only · [ ] neither
+2. **GUI-tier driver** (`test_gui`, not on trunk yet): [x] permanent, the GUI adapter's own driver (windows and held keys cannot exist in the core), calling front doors only under the driver guard · [ ] none, GUI tests keep driving `Signex::update` directly
+3. **`test_adapter`** (feature `__internal_tests` since #2956): [x] stays the core-tier driver now; whether it becomes the core's test driver or is retired (a declared exception under "Consequences" until then) is decided at the lift · [ ] replaced before the lift
+4. **Ratchet scope:** [x] `interaction_state` only (about 1 400 keys with the helper callers), other roots added one at a time · [ ] every root above plus internal calls (around ten thousand keys at first)
+5. **Ratchet mode:** [x] blocks from the pilot, with the base comparison, the helper-call check and the `approved` line · [ ] reports only during the pilot, blocks after it · [ ] none
+6. **Test (e) from #2558** (`held_rotate_window_tests.rs` sets `wire_drawing` with no point placed): [x] stays listed until a driver scenario reaches that state; rebuilt on it if one does, deleted with its own issue if the state proves unreachable · [ ] rebuilt now on the undocked-schematic route · [ ] deleted now (a behaviour change with its own issue)
+7. **Pilot:** [x] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig), where its pass criteria are defined · [ ] smaller
+
+### Sources
+
+- Cockburn, [Hexagonal Architecture](https://alistair.cockburn.us/hexagonal-architecture/): tests drive the application through its ports, like any other driving actor.
+- Fowler and Vocke, [The Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html): the push-down rule; test observable behaviour. Fowler, [Subcutaneous Test](https://martinfowler.com/bliki/SubcutaneousTest.html): a tier just under the UI, and what it leaves out.
+- Farley, [Acceptance testing for continuous delivery](https://edinburgh.bcs.org/events/2015/acceptance_testing_for_continuous_delivery.pdf): a domain-language layer over protocol drivers.
+- [Software Engineering at Google, ch. 12](https://abseil.io/resources/swe-book/html/ch12.html): "the ideal test is unchanging"; test through public APIs.
+- Kent Beck, [Test Desiderata](https://testdesiderata.com/): structure-insensitive tests.
+- Binamungu et al., [Maintaining behaviour driven development specifications](https://lepebina.github.io/maintaining.pdf): BDD suites carry the usual test upkeep; the benefit reported is communication. [A 2023 mapping study](https://arxiv.org/abs/2305.05567): little evidence on BDD's effect. Keogh, [BDD before the tools](https://lizkeogh.com/2013/10/24/bdd-before-the-tools/): the conversation matters more than the tool.
+- [cucumber-rs/cucumber#370](https://github.com/cucumber-rs/cucumber/issues/370): no nextest support.
+
 ## Alternatives considered
 
 | Alternative | What it fixes | Why it stops short |
@@ -508,7 +613,7 @@ Also before slice 2 (done, #2445), a behaviour-neutral PR moved "what changed" o
 A structural sweep (2026-11-17) found more core facts held in UI types. Each gets a behaviour-neutral PR before the slice that moves it:
 - **Before 4a: the PCB board engine lives in its tab** (`TabInfo.cached_document`, parked only when a dirty tab closes). It becomes `DocumentState::boards` keyed by path, like `engines` (done, #2449). The #2149 tests (clean close drops, dirty close keeps, reopen restores) pass with their assertions unchanged; their setup reaches the board through the `pcb_board` accessors since #2960.
 - **Before 4a: the symbol draft** splits into a draft (file, baseline, dirty, history with its field coalescing key and the open move run of a drag (#2326), `save_generation`, the owed `cascade_owed`, and the active part, body and index) and a GUI editor view (canvas cache, viewport, camera, tool, selection) (done, #2974). The draft is `SymbolDraft` in `app/symbol_draft.rs`, held with the `SymbolEditorView` (the `gui` field) inside `SymbolDocument`; undo and redo stay on the container, because a step restores the selection and resets the view. Since #3207 the symbol editor's undo and redo restore the selection current when the step was recorded, as the footprint editor's do (Caner, 2026-11-28): the record is GUI state, `SymbolSelectionHistory` on `SymbolEditorView` (`library/editor/symbol/state/selection_history.rs`), one record per draft step in stacks that mirror the draft's, never in `SymbolHistorySnapshot`. Pins and graphics carry no id in the file, so a record names an item by the symbol's uuid and the item's content in the step's own snapshot, its index looked at first; an item that is gone is dropped. The footprint draft waits for a decision, because its undo restores the selection from the snapshot today. *Amended 2026-11-27: decided, see "Stage C" below.*
-- **Before 4a: the footprint draft** splits the same way (D12, [maintainer decision 2026-11-28](https://github.com/alplabai/signex/issues/2326#issuecomment-7239602985)). The draft is `FootprintDraft` in `app/footprint_draft.rs`: file, baseline, active index, dirty, `save_generation`, `cascade_owed`, the history with its field coalescing key, and the step id counter. The GUI half is `FootprintEditorView` (the `gui` field of `FootprintDocument`): the canvas cache, the Footprint Library panel highlight, the input preferences and `FootprintEditorState` (camera, tool, selection and its per-step memo from #3226). Undo and redo stay on the container. `FootprintEditorState` still holds fields a step 1 reading would call core-bound: the authoritative pad list (`pads`, synced into the file before every save and autosave and recorded by each history step), the owed sketch solve and its results, `grids`, `legacy_pad_stack_offered` and `switch_minted_centres`. So `draft.file` can be stale against the view until `sync_pads_to_primitive` runs. #3314 moves the pads and the solve state into the draft; it must close before any slice gives the core a footprint save or Save All path that reads the draft without the view. As its first step, the pad, history and solve types moved into three modules listed as UI-free: `app/footprint_pad.rs`, `app/footprint_history.rs` and `app/footprint_solve.rs`. The `pads` and solve fields themselves are still in `gui.state` until the field move. The characterisation tests are mainly in `app/footprint_split_tests.rs`, `app/footprint_content_tests.rs` and `app/footprint_paths_tests.rs`, with one each in the footprint `pattern_kind_tests.rs` and the autosave regression tests.
+- **Before 4a: the footprint draft** splits the same way (D12, [maintainer decision 2026-11-28](https://github.com/alplabai/signex/issues/2326#issuecomment-7239602985)). The draft is `FootprintDraft` in `app/footprint_draft.rs`: file, baseline, active index, dirty, `save_generation`, `cascade_owed`, the history with its field coalescing key, and the step id counter. The GUI half is `FootprintEditorView` (the `gui` field of `FootprintDocument`): the canvas cache, the Footprint Library panel highlight, the input preferences and `FootprintEditorState` (camera, tool, selection and its per-step memo from #3226). Undo and redo stay on the container. Under #3314 the pad, history and solve types first moved into three modules listed as UI-free (`app/footprint_pad.rs`, `app/footprint_history.rs` and `app/footprint_solve.rs`), then the fields followed: the authoritative pad list (`pads`, synced into the file before every save and autosave and recorded by each history step), `courtyard_mm`, `auto_fit_courtyard`, the owed sketch solve (`sketch_solve`), its results (`last_solve`), `sketch_solver` and `switch_minted_centres` are the draft's `content`, a `FootprintContent` in `app/footprint_pad.rs`; the minted centres also ride in each history step. `draft.file` can still be stale against the draft's content until `sync_pads_to_primitive` runs. GUI code borrows view, content and primitive disjointly through `FootprintDocument::with_parts`, and a footprint switch resets the content through `FootprintContent::switched_to`. `grids`, `legacy_pad_stack_offered`, `last_good_solve` and the solve warnings stay in `FootprintEditorState`. The characterisation tests are mainly in `app/footprint_split_tests.rs`, `app/footprint_content_tests.rs` and `app/footprint_paths_tests.rs`, with one each in the footprint `pattern_kind_tests.rs` and the autosave regression tests.
 - **Before 4a: the project General history** moves from `ProjectTabState` into `DocumentState`, next to `rules_history` (done, #2975): it is `DocumentState::general_history`, keyed by `ProjectId` like `rules_history`.
 - **Before 5a and 6: in-progress edits** (`PanelDrafts`, title-block text a person has typed) are committed by one GUI step before every boundary command, which keeps each boundary's scope from the 2026-11-04 decision (#2027: Save and Save As commit that document's sheets, Close Project that project's drafts, an export its document's project; another project's drafts stay pending). The existing `title_block_persist_tests` pin the scopes and must pass unchanged.
 - **Before 4b:** `ErcRunOutcome`, `WaivedFinding` and `PageFrames` move to a UI-free module.

@@ -21,13 +21,14 @@ pub mod file_function;
 pub mod gerber;
 pub mod image;
 pub mod job;
+pub mod measure;
 pub mod package;
 pub mod problem;
 pub mod source;
 
 pub use compare::{
-    BoardOverlay, CompareOptions, Comparison, Difference, DifferenceKind, LayerMatch,
-    compare_with_board,
+    BoardOverlay, CompareOptions, Comparison, DEFAULT_TOLERANCE_NM, Difference, DifferenceKind,
+    LayerMatch, board_layers, compare_with_board,
 };
 pub use excellon::read_excellon;
 pub use file_function::{CopperSide, DrillKind, FileFunction, Side};
@@ -36,6 +37,7 @@ pub use image::{
     ApertureDef, FilePolarity, Image, Object, ObjectAttributes, ObjectKind, Polarity, Units,
 };
 pub use job::{JobEntry, JobFile, read_job};
+pub use measure::{Gap, Reading, Snap, SnapKind, edge_gap};
 pub use package::{NameSource, Package, PackageLayer, assemble};
 pub use problem::{ProblemKind, ReadProblem, Severity};
 pub use source::{FileKind, ReadFile, SourceLine, read_file, sniff_kind};

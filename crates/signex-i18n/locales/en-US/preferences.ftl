@@ -207,6 +207,7 @@ pref-keymap-status-import-failed = Could not import keyboard shortcuts: { $error
 pref-keymap-status-exported = Exported keyboard shortcuts to { $path }.
 pref-keymap-status-export-failed = Could not export keyboard shortcuts: { $error }
 pref-keymap-status-restore-unreadable = Could not restore from the backup: { $error }. Both files were left as they are.
+pref-keymap-status-restore-writing = Could not restore from the backup: a save of the keyboard shortcuts is still being written. Try again when it finishes.
 pref-keymap-status-restore-no-config = Could not restore from the backup: there is no config directory to write to.
 pref-keymap-status-restore-write-failed = Could not restore from the backup: the profiles were read but could not be written ({ $error }).
 # { $kept } is pref-keymap-status-restored-kept or nothing; { $reset } is
@@ -228,6 +229,9 @@ pref-keymap-status-saved = Keyboard shortcuts saved.{ $kept }
 pref-keymap-status-saved-kept = { " " }The previous file was kept as { $path }.
 pref-keymap-status-backup-failed = Could not save keyboard shortcuts: the existing file could not be backed up first, so it was left untouched rather than overwritten ({ $error }).
 pref-keymap-status-save-failed = Could not save keyboard shortcuts: { $error }
+# Logged to Messages when Signex quit while the shortcuts write still ran;
+# $seconds is how long it waited.
+pref-keymap-quit-not-saved = Keyboard shortcuts were not saved: the write was still running { $seconds } s after quit.
 # Value beside the zoom speed slider. $percent is a whole number.
 preferences-appearance-zoom-step-value = { $percent }% per notch
 
@@ -619,6 +623,12 @@ preferences-keymap-cmd-file-not-loaded = The keyboard shortcuts file could not b
 # $error is the write error.
 preferences-keymap-cmd-not-saved = The keyboard shortcuts file could not be written ({ $error }); nothing was changed.
 preferences-keymap-cmd-page-unsaved = Preferences ▸ Keyboard shortcuts has unsaved changes; save or discard the keyboard changes in Preferences first. Nothing was changed.
+
+## The lock file beside keyboard_shortcuts.toml (#3340)
+# $path is the lock file, $seconds how long the write waited for it.
+preferences-keymap-lock-timeout = Another program has held the lock file { $path } for { $seconds } seconds, so the keyboard shortcuts were not written. Close that program, or delete the lock file if none is running, and try again.
+# $path is the lock file, $error why it could not be used.
+preferences-keymap-lock-file-failed = The lock file { $path } could not be used ({ $error }), so the keyboard shortcuts were not written. Check that this user may write it.
 
 ## Component Classes page (Library ▸ Component Classes)
 # Placeholder of the filter field above the table.

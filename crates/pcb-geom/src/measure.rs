@@ -64,8 +64,9 @@ fn step_towards(p: PointNm, toward: PointNm, by: i64) -> PointNm {
 }
 
 /// The gap between two shapes and the outline points it runs between; a
-/// zero-length span at the midpoint when they touch or overlap.
-fn shape_gap(a: &Shape, b: &Shape) -> (i64, PointNm, PointNm) {
+/// zero-length span at the midpoint when they touch or overlap. In nm, so a
+/// reader of fabrication files measures by the board's own rule.
+pub fn shape_gap(a: &Shape, b: &Shape) -> (i64, PointNm, PointNm) {
     let separation = a.separation(b);
     let gap = separation.distance_nm();
     if gap == 0 {

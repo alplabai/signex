@@ -5,6 +5,7 @@
 //! and differ while one is owed. See docs/FOOTPRINT_SKETCH.md, "Per-pad
 //! overrides".
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_sketch::SketchData;
 use signex_sketch::attr::PadAttr;
 
@@ -65,10 +66,12 @@ impl FootprintEditorState {
     /// empty unless a pattern places the pad.
     pub fn pad_scope_values(
         &self,
+        content: &FootprintContent,
         sketch: Option<&SketchData>,
         pad_idx: usize,
     ) -> Vec<ScopeValues> {
-        let Some((pad, attr)) = sketch.and_then(|sketch| self.instance_attr(sketch, pad_idx))
+        let Some((pad, attr)) =
+            sketch.and_then(|sketch| self.instance_attr(content, sketch, pad_idx))
         else {
             return Vec::new();
         };
@@ -86,9 +89,14 @@ impl FootprintEditorState {
     /// with the instance's override applied. The designator is the
     /// pattern's numbering unless the override holds one; the sketch keeps
     /// no number for an instance, so the pad's stands for it.
-    fn instance_attr(&self, sketch: &SketchData, pad_idx: usize) -> Option<(&EditorPad, PadAttr)> {
-        let pad = self.pads.get(pad_idx)?;
-        let (pattern, i, j) = self.pattern_key_at(sketch, pad.position_mm)?;
+    fn instance_attr<'a>(
+        &self,
+        content: &'a FootprintContent,
+        sketch: &SketchData,
+        pad_idx: usize,
+    ) -> Option<(&'a EditorPad, PadAttr)> {
+        let pad = content.pads.get(pad_idx)?;
+        let (pattern, i, j) = self.pattern_key_at(content, sketch, pad.position_mm)?;
         let source = sketch.innermost_source(pattern)?;
         let mut attr = sketch
             .entities
@@ -214,7 +222,13 @@ mod tests {
 
     /// A pad point at (1, 0), repeated three times 2 mm apart, solved and
     /// baked; with the index of the third instance's pad, at (5, 0).
-    fn baked() -> (FootprintEditorState, Footprint, SketchEntityId, usize) {
+    fn baked() -> (
+        FootprintEditorState,
+        FootprintContent,
+        Footprint,
+        SketchEntityId,
+        usize,
+    ) {
         let plane = PlaneId::new();
         let mut sketch = SketchData::default();
         sketch.planes.push(Plane {
@@ -248,14 +262,15 @@ mod tests {
         let mut fp = Footprint::empty("t");
         fp.sketch = Some(sketch);
         let mut state = FootprintEditorState::empty();
-        solve_and_bake(&mut state, &mut fp).expect("the fixture bakes");
-        state.refresh_pads_from_primitive(&fp);
-        let idx = state
+        let mut content = FootprintContent::empty();
+        solve_and_bake(&mut state, &mut content, &mut fp).expect("the fixture bakes");
+        state.refresh_pads_from_primitive(&mut content, &fp);
+        let idx = content
             .pads
             .iter()
             .position(|p| (p.position_mm.0 - 5.0).abs() < 1e-6 && p.position_mm.1.abs() < 1e-6)
             .expect("the third instance is baked");
-        (state, fp, source, idx)
+        (state, content, fp, source, idx)
     }
 
     fn row(values: &[ScopeValues], attribute: PadAttribute) -> &ScopeValues {
@@ -269,8 +284,8 @@ mod tests {
     /// agree on every attribute.
     #[test]
     fn the_pad_and_the_sketch_agree_after_a_bake() {
-        let (state, fp, _, idx) = baked();
-        let values = state.pad_scope_values(fp.sketch.as_ref(), idx);
+        let (state, content, fp, _, idx) = baked();
+        let values = state.pad_scope_values(&content, fp.sketch.as_ref(), idx);
         assert_eq!(values.len(), PadAttribute::ALL.len());
         for value in &values {
             assert!(!value.differs(), "{value:?}");
@@ -281,7 +296,7 @@ mod tests {
     /// the changed attributes differ and the rest still agree.
     #[test]
     fn the_pad_and_the_sketch_differ_while_a_bake_is_owed() {
-        let (state, mut fp, source, idx) = baked();
+        let (state, content, mut fp, source, idx) = baked();
         let sketch = fp.sketch.as_mut().expect("a sketch");
         let attr = sketch
             .entities
@@ -292,7 +307,7 @@ mod tests {
         attr.locked = true;
         attr.electrical_type = ElectricalType::Source;
 
-        let values = state.pad_scope_values(fp.sketch.as_ref(), idx);
+        let values = state.pad_scope_values(&content, fp.sketch.as_ref(), idx);
         let locked = row(&values, PadAttribute::Locked);
         assert_eq!(
             (&locked.pad, &locked.sketch),
@@ -313,8 +328,12 @@ mod tests {
     /// A pad no pattern places has no rows.
     #[test]
     fn a_pad_no_pattern_places_has_no_rows() {
-        let (mut state, fp, _, idx) = baked();
-        state.pads[idx].position_mm = (40.0, 40.0);
-        assert!(state.pad_scope_values(fp.sketch.as_ref(), idx).is_empty());
+        let (state, mut content, fp, _, idx) = baked();
+        content.pads[idx].position_mm = (40.0, 40.0);
+        assert!(
+            state
+                .pad_scope_values(&content, fp.sketch.as_ref(), idx)
+                .is_empty()
+        );
     }
 }

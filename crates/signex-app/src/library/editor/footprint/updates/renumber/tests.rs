@@ -40,8 +40,8 @@ fn renumber(editor: &mut FootprintDocument, msg: RenumberMsg) {
 
 fn numbers(editor: &FootprintDocument) -> Vec<&str> {
     editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .map(|p| p.number.as_str())

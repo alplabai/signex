@@ -13,10 +13,12 @@ use iced::widget::canvas;
 /// canvas captured it, and the footprint message it published.
 fn pressed(key: Key, code: Code, repeat: bool) -> (bool, Option<FootprintEditorMsg>) {
     let mut state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     state.selected_pad = Some(0);
     let cache = canvas::Cache::new();
     let fpc = FootprintCanvas {
         state: &state,
+        content: &content,
         address: EditorAddress::new(
             std::path::PathBuf::from("/tmp/lib.snxlib"),
             "footprints".to_string(),

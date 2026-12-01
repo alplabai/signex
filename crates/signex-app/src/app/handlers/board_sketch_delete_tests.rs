@@ -115,8 +115,8 @@ fn select_a_sketch_point(app: &mut Signex) -> SketchEntityId {
     let session = app.interaction_state.board_sketch.as_mut().expect("on");
     let editor = &mut session.editor;
     editor.primitive_mut().sketch = Some(data);
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.gui.state.selected_sketch = Some(point);
     point

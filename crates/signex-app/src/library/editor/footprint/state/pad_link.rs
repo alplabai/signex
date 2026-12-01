@@ -4,6 +4,7 @@
 //! to the pad. A selected pad entity offers Jump to pad. See
 //! docs/FOOTPRINT_SKETCH.md, "Pads and the sketch".
 
+use crate::library::editor::footprint::state::FootprintContent;
 use std::collections::{HashMap, HashSet};
 
 use signex_sketch::SketchData;
@@ -70,19 +71,23 @@ pub struct LinkedPad {
 impl FootprintEditorState {
     /// The Linked pad row's pad: the one the link offers, `None` when it
     /// offers nothing.
-    pub fn linked_pad(&self, sketch: Option<&SketchData>) -> Option<LinkedPad> {
-        let offer = self.pad_link_offer()?;
+    pub fn linked_pad(
+        &self,
+        content: &FootprintContent,
+        sketch: Option<&SketchData>,
+    ) -> Option<LinkedPad> {
+        let offer = self.pad_link_offer(content)?;
         let pad_idx = match offer {
             PadLinkOffer::BackToPad { pad_idx, .. } => pad_idx,
-            PadLinkOffer::JumpToPad { entity } => self.pad_driven_by(entity)?,
+            PadLinkOffer::JumpToPad { entity } => self.pad_driven_by(content, entity)?,
         };
-        let pad = self.pads.get(pad_idx)?;
+        let pad = content.pads.get(pad_idx)?;
         Some(LinkedPad {
             entity: offer.entity(),
             pad_idx,
             number: pad.number.clone(),
             instance: self
-                .pad_sketch_source(sketch, pad_idx)
+                .pad_sketch_source(content, sketch, pad_idx)
                 .and_then(|source| source.instance),
         })
     }
@@ -90,11 +95,11 @@ impl FootprintEditorState {
     /// The Edit in Sketch focus while it holds: in sketch mode, with its
     /// entity still the selection and still driving its pad. A mode change
     /// or a selection elsewhere ends it.
-    pub fn live_pad_link(&self) -> Option<PadLinkFocus> {
+    pub fn live_pad_link(&self, content: &FootprintContent) -> Option<PadLinkFocus> {
         self.pad_link.filter(|focus| {
             self.mode == EditorMode::Sketch
                 && self.selected_sketch == Some(focus.entity)
-                && self.pads.get(focus.pad_idx).is_some_and(|pad| {
+                && content.pads.get(focus.pad_idx).is_some_and(|pad| {
                     focus.is_instance || pad.sketch_entity_id == Some(focus.entity)
                 })
         })
@@ -103,9 +108,11 @@ impl FootprintEditorState {
     /// The outline of the pattern instance an Edit in Sketch came from
     /// (mockup row 192): drawn dashed, apart from its source profile.
     /// `None` when the focused pad is the source itself.
-    pub fn pad_link_instance_outline(&self) -> Option<[(f64, f64); 4]> {
-        let focus = self.live_pad_link().filter(|focus| focus.is_instance)?;
-        Some(self.pads.get(focus.pad_idx)?.rotated_corners_mm())
+    pub fn pad_link_instance_outline(&self, content: &FootprintContent) -> Option<[(f64, f64); 4]> {
+        let focus = self
+            .live_pad_link(content)
+            .filter(|focus| focus.is_instance)?;
+        Some(content.pads.get(focus.pad_idx)?.rotated_corners_mm())
     }
 
     /// The entity driving pad `pad_idx`, and whether the pad is a pattern
@@ -113,46 +120,57 @@ impl FootprintEditorState {
     /// its pattern's source answers.
     fn driving_entity(
         &self,
+        content: &FootprintContent,
         sketch: Option<&SketchData>,
         pad_idx: usize,
     ) -> Option<(SketchEntityId, bool)> {
-        let pad = self.pads.get(pad_idx)?;
+        let pad = content.pads.get(pad_idx)?;
         if let Some(id) = pad.sketch_entity_id {
             return Some((id, false));
         }
-        let (sketch, solve) = (sketch?, self.last_solve.as_ref()?);
+        let (sketch, solve) = (sketch?, content.last_solve.as_ref()?);
         let (pattern, _, _) = signex_bake::instance_at(sketch, solve, pad.position_mm)?;
         Some((sketch.innermost_source(pattern)?, true))
     }
 
     /// The pad `entity` drives, if any.
-    pub fn pad_driven_by(&self, entity: SketchEntityId) -> Option<usize> {
-        self.pads
+    pub fn pad_driven_by(
+        &self,
+        content: &FootprintContent,
+        entity: SketchEntityId,
+    ) -> Option<usize> {
+        content
+            .pads
             .iter()
             .position(|pad| pad.sketch_entity_id == Some(entity))
     }
 
     /// What the floating link on the sketch canvas offers, if anything.
     /// A board sketch has no pads.
-    pub fn pad_link_offer(&self) -> Option<PadLinkOffer> {
+    pub fn pad_link_offer(&self, content: &FootprintContent) -> Option<PadLinkOffer> {
         if self.mode != EditorMode::Sketch || self.sketch_host() == SketchHost::Board {
             return None;
         }
-        if let Some(focus) = self.live_pad_link() {
+        if let Some(focus) = self.live_pad_link(content) {
             return Some(PadLinkOffer::BackToPad {
                 pad_idx: focus.pad_idx,
                 entity: focus.entity,
             });
         }
         let entity = self.selected_sketch?;
-        self.pad_driven_by(entity)?;
+        self.pad_driven_by(content, entity)?;
         Some(PadLinkOffer::JumpToPad { entity })
     }
 
     /// Edit in Sketch (mockup row 192, item D5): sketch mode with pad `pad_idx`'s driving entity
     /// selected and focused.
-    pub fn edit_pad_in_sketch(&mut self, pad_idx: usize, sketch: Option<&SketchData>) {
-        let driving = self.driving_entity(sketch, pad_idx);
+    pub fn edit_pad_in_sketch(
+        &mut self,
+        content: &FootprintContent,
+        pad_idx: usize,
+        sketch: Option<&SketchData>,
+    ) {
+        let driving = self.driving_entity(content, sketch, pad_idx);
         self.mode = EditorMode::Sketch;
         self.selected_pad = None;
         self.selected_sketch = driving.map(|(entity, _)| entity);
@@ -167,12 +185,12 @@ impl FootprintEditorState {
     /// Back to pad / Jump to pad (mockup row 192, item D6): Footprint mode with the pad `entity`
     /// drives selected; after an Edit in Sketch, the pad it came from, which
     /// may be one instance of many.
-    pub fn return_to_pad(&mut self, entity: SketchEntityId) {
+    pub fn return_to_pad(&mut self, content: &FootprintContent, entity: SketchEntityId) {
         let pad_idx = self
-            .live_pad_link()
+            .live_pad_link(content)
             .filter(|focus| focus.entity == entity)
             .map(|focus| focus.pad_idx)
-            .or_else(|| self.pad_driven_by(entity));
+            .or_else(|| self.pad_driven_by(content, entity));
         self.mode = EditorMode::Normal;
         self.selected_sketch = None;
         self.selected_sketch_secondary = None;
@@ -181,10 +199,17 @@ impl FootprintEditorState {
         self.sketch_overlay = SketchOverlay::default();
     }
 
-    pub fn apply_pad_link(&mut self, msg: PadLinkMsg, sketch: Option<&SketchData>) {
+    pub fn apply_pad_link(
+        &mut self,
+        content: &mut FootprintContent,
+        msg: PadLinkMsg,
+        sketch: Option<&SketchData>,
+    ) {
         match msg {
-            PadLinkMsg::PadLinkPressed { entity } => self.return_to_pad(entity),
-            PadLinkMsg::EditInSketchPressed { pad_idx } => self.edit_pad_in_sketch(pad_idx, sketch),
+            PadLinkMsg::PadLinkPressed { entity } => self.return_to_pad(content, entity),
+            PadLinkMsg::EditInSketchPressed { pad_idx } => {
+                self.edit_pad_in_sketch(content, pad_idx, sketch)
+            }
         }
     }
 }

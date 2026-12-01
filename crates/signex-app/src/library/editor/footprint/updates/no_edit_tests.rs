@@ -158,7 +158,7 @@ fn an_open_profile_stops_the_bake_and_shows_its_ends() {
     footprint.sketch = Some(sketch);
     let mut editor = editor_on(footprint);
     send(&mut editor, M::SetMode(EditorMode::Sketch));
-    editor.gui.state.last_solve = Some(solve);
+    editor.draft.content.last_solve = Some(solve);
     editor.mark_saved();
     let steps = editor.draft.history.undo_len();
 
@@ -191,7 +191,10 @@ fn an_open_profile_stops_the_bake_with_no_solve() {
     footprint.sketch = Some(sketch);
     let mut editor = editor_on(footprint);
     send(&mut editor, M::SetMode(EditorMode::Sketch));
-    assert!(editor.gui.state.last_solve.is_none(), "it cannot be solved");
+    assert!(
+        editor.draft.content.last_solve.is_none(),
+        "it cannot be solved"
+    );
     editor.mark_saved();
 
     send(&mut editor, M::SketchBakeRequested);
@@ -239,7 +242,10 @@ fn a_sketch_that_cannot_be_solved_stops_the_bake_and_says_why() {
     footprint.sketch = Some(sketch);
     let mut editor = editor_on(footprint);
     send(&mut editor, M::SetMode(EditorMode::Sketch));
-    assert!(editor.gui.state.last_solve.is_none(), "it cannot be solved");
+    assert!(
+        editor.draft.content.last_solve.is_none(),
+        "it cannot be solved"
+    );
     editor.mark_saved();
 
     send(&mut editor, M::SketchBakeRequested);
@@ -256,7 +262,7 @@ fn a_sketch_that_cannot_be_solved_stops_the_bake_and_says_why() {
     );
     assert!(!editor.is_dirty());
 
-    editor.gui.state.sketch_solve.supersede();
+    editor.draft.content.sketch_solve.supersede();
     assert!(
         matches!(
             BakePreview::of_footprint_editor(&editor),

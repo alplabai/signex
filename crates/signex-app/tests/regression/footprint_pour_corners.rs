@@ -237,7 +237,9 @@ fn switching_back_to_sharp_drops_the_size_and_writes_no_corner_keys() {
         .footprint_editors
         .get_mut(&control_path)
         .unwrap()
-        .with_parts(|state, fp| apply_sketch_edit(state, fp, SketchEdit::ForceRebuild))
+        .with_parts(|state, content, fp| {
+            apply_sketch_edit(state, content, fp, SketchEdit::ForceRebuild)
+        })
         .expect("the pour bakes");
 
     let attr = pour(&app, &path, id);

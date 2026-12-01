@@ -70,8 +70,8 @@ fn an_inline_solve_leaves_the_redundancy_pass_to_a_task() {
     apply_footprint_primitive_edit(&mut editor, inline_edit());
 
     let solve = editor
-        .gui
-        .state
+        .draft
+        .content
         .last_solve
         .as_ref()
         .expect("the edit solved");
@@ -79,20 +79,25 @@ fn an_inline_solve_leaves_the_redundancy_pass_to_a_task() {
         solve.redundant_constraints.is_empty(),
         "update must not have run the redundancy pass"
     );
-    assert!(editor.gui.state.sketch_solve.is_redundancy_owed());
+    assert!(editor.draft.content.sketch_solve.is_redundancy_owed());
     let _task = dispatch_redundancy(&mut editor, &path);
     assert!(
-        editor.gui.state.sketch_solve.is_redundancy_running(),
+        editor.draft.content.sketch_solve.is_redundancy_running(),
         "the pass is handed to a task"
     );
 
     let answer = run_redundancy(snapshot_redundancy_request(&editor).expect("a solved sketch"));
     apply_footprint_primitive_edit(&mut editor, answer);
 
-    let solve = editor.gui.state.last_solve.as_ref().expect("still solved");
+    let solve = editor
+        .draft
+        .content
+        .last_solve
+        .as_ref()
+        .expect("still solved");
     assert_eq!(solve.redundant_constraints, vec![redundant]);
-    assert!(!editor.gui.state.sketch_solve.is_redundancy_owed());
-    assert!(!editor.gui.state.sketch_solve.is_redundancy_running());
+    assert!(!editor.draft.content.sketch_solve.is_redundancy_owed());
+    assert!(!editor.draft.content.sketch_solve.is_redundancy_running());
 }
 
 #[test]
@@ -106,17 +111,17 @@ fn a_redundancy_answer_for_an_older_sketch_is_dropped() {
     apply_footprint_primitive_edit(&mut editor, inline_edit());
     apply_footprint_primitive_edit(&mut editor, stale);
 
-    let solve = editor.gui.state.last_solve.as_ref().expect("solved");
+    let solve = editor.draft.content.last_solve.as_ref().expect("solved");
     assert!(
         solve.redundant_constraints.is_empty(),
         "the stale answer must not be applied"
     );
     assert!(
-        editor.gui.state.sketch_solve.is_redundancy_owed(),
+        editor.draft.content.sketch_solve.is_redundancy_owed(),
         "the newer solve still owes its own pass"
     );
     assert!(
-        !editor.gui.state.sketch_solve.is_redundancy_running(),
+        !editor.draft.content.sketch_solve.is_redundancy_running(),
         "the landed answer frees the slot"
     );
 }
@@ -133,11 +138,11 @@ fn an_undo_while_the_pass_runs_does_not_start_one_on_the_old_solve() {
     let _task = dispatch_redundancy(&mut editor, &path);
 
     assert!(
-        !editor.gui.state.sketch_solve.is_redundancy_owed(),
+        !editor.draft.content.sketch_solve.is_redundancy_owed(),
         "the restored sketch has no solve of its own to owe a pass for"
     );
     assert!(
-        !editor.gui.state.sketch_solve.is_redundancy_running(),
+        !editor.draft.content.sketch_solve.is_redundancy_running(),
         "no pass may pair the restored sketch with the solved state from before the undo"
     );
 }
@@ -147,9 +152,9 @@ fn a_redundancy_pass_that_did_not_complete_marks_nothing_redundant() {
     let (mut editor, path, _redundant) = editor_with_a_redundant_constraint();
     apply_footprint_primitive_edit(&mut editor, inline_edit());
     let _task = dispatch_redundancy(&mut editor, &path);
-    let generation = editor.gui.state.sketch_solve.generation();
+    let generation = editor.draft.content.sketch_solve.generation();
     let failed = FootprintEditorMsg::RedundancyChecked {
-        instance: editor.gui.state.sketch_solve.instance(),
+        instance: editor.draft.content.sketch_solve.instance(),
         generation,
         footprint_idx: editor.draft.active_idx,
         report: Err("the redundancy check did not complete: panicked".into()),
@@ -157,13 +162,18 @@ fn a_redundancy_pass_that_did_not_complete_marks_nothing_redundant() {
 
     apply_footprint_primitive_edit(&mut editor, failed);
 
-    let solve = editor.gui.state.last_solve.as_ref().expect("still solved");
+    let solve = editor
+        .draft
+        .content
+        .last_solve
+        .as_ref()
+        .expect("still solved");
     assert!(
         solve.redundancy_pending,
         "a failed pass is not an answer: the solve still shows its check as pending"
     );
-    assert!(!editor.gui.state.sketch_solve.is_redundancy_running());
-    assert!(!editor.gui.state.sketch_solve.is_redundancy_owed());
+    assert!(!editor.draft.content.sketch_solve.is_redundancy_running());
+    assert!(!editor.draft.content.sketch_solve.is_redundancy_owed());
 }
 
 #[test]
@@ -171,8 +181,8 @@ fn a_skipped_pass_is_not_logged_again_on_the_next_edit() {
     use super::sketch_dispatch::logged_redundancy_skip;
     use signex_sketch::solver::{RedundancyReport, SolveWarning};
     let skipped = |editor: &crate::app::FootprintDocument| FootprintEditorMsg::RedundancyChecked {
-        instance: editor.gui.state.sketch_solve.instance(),
-        generation: editor.gui.state.sketch_solve.generation(),
+        instance: editor.draft.content.sketch_solve.instance(),
+        generation: editor.draft.content.sketch_solve.generation(),
         footprint_idx: editor.draft.active_idx,
         report: Ok(std::sync::Arc::new(RedundancyReport {
             redundant_constraints: Vec::new(),

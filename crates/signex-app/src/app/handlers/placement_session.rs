@@ -41,9 +41,16 @@ impl Signex {
         // Arming is not a cancel: reads still in flight keep the token they
         // were issued, so the latest pick can still arm (see
         // `InteractionState::placement_epoch`).
+        // Nor does it end the command row waiting for this part's result
+        // line (#3290): the clear below drops the previous session as a
+        // cancel, so the row is kept across it.
         let token = self.interaction_state.placement_epoch;
+        let waiting = self.ui_state.command_log.log.take_placement();
         self.clear_transient_schematic_tool_state();
         self.interaction_state.placement_epoch = token;
+        if let Some(seq) = waiting {
+            self.ui_state.command_log.log.await_placement(seq);
+        }
         self.clear_ghost_previews();
         self.interaction_state.current_tool = Tool::Component;
         self.interaction_state.placement = Some(PlacementSession::new(
@@ -57,6 +64,7 @@ impl Signex {
     /// flight. Returns whether a session was armed.
     pub(crate) fn drop_placement_session(&mut self) -> bool {
         self.interaction_state.placement_epoch += 1;
+        self.note_placement_cancelled();
         self.interaction_state.placement.take().is_some()
     }
 
@@ -222,6 +230,9 @@ impl Signex {
                 Some(part) => crate::diagnostics::log_part_warning(line, &target, *part),
                 None => crate::diagnostics::log_warning(line),
             }
+        }
+        if let Some(designator) = reference.as_deref() {
+            self.note_placement_committed(designator, [x, y]);
         }
         self.after_placement_commit(reference.as_deref());
         Task::none()

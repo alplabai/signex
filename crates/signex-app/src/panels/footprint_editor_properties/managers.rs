@@ -14,7 +14,7 @@ use signex_widgets::{button, checkbox, raw, text, text_input};
 use super::super::{FpGridMsg, PanelMsg};
 use super::body::{Ctx, caption, fields, ghost, is_open, rule, section};
 use super::illustration::linked_field;
-use crate::library::editor::footprint::{FootprintEditorState, GridDef, GridDisplay};
+use crate::library::editor::footprint::{GridDef, GridDisplay, state::FootprintEditorState};
 use crate::panels::form_look;
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale, ti};

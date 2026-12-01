@@ -299,8 +299,8 @@ fn fillet_second_click(
         )),
     ];
     for ent in entities {
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(ent));
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(ent));
         });
     }
     // Rewrite the two source Lines so the corner
@@ -330,8 +330,8 @@ fn fillet_second_click(
             }
         }
     }
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.gui.state.tool_pending = ToolPending::Idle;
 }
@@ -470,9 +470,10 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
         let trim_hi = (hi - 1.0).abs() < 1e-9;
 
         if trim_full {
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|state, content, primitive| {
                 apply_sketch_edit_with_warnings(
                     state,
+                    content,
                     primitive,
                     SketchEdit::DeleteEntity(target_line),
                 );
@@ -484,9 +485,10 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             // Replace the line's start endpoint with a
             // new Point at `new_start`.
             let new_pid = SketchEntityId::new();
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|state, content, primitive| {
                 apply_sketch_edit_with_warnings(
                     state,
+                    content,
                     primitive,
                     SketchEdit::add_entity(ctx.flag(Entity::new(
                         new_pid,
@@ -512,9 +514,10 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             // shorten the line to end at `lo`.
             let new_end = (ax + dx * lo, ay + dy * lo);
             let new_pid = SketchEntityId::new();
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|state, content, primitive| {
                 apply_sketch_edit_with_warnings(
                     state,
+                    content,
                     primitive,
                     SketchEdit::add_entity(ctx.flag(Entity::new(
                         new_pid,
@@ -589,8 +592,13 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     },
                 )),
             ] {
-                editor.with_parts(|state, primitive| {
-                    apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(ent));
+                editor.with_parts(|state, content, primitive| {
+                    apply_sketch_edit_with_warnings(
+                        state,
+                        content,
+                        primitive,
+                        SketchEdit::add_entity(ent),
+                    );
                 });
             }
             if let Some(sketch) = editor.primitive_mut().sketch.as_mut() {
@@ -603,8 +611,8 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                 }
             }
         }
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
         });
     }
     editor.gui.state.tool_pending = ToolPending::Idle;
@@ -718,8 +726,13 @@ fn break_track(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             // Re-solve + bake so the two halves materialise in
             // the footprint output — the same trailing rebuild
             // the Trim arm runs.
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::ForceRebuild,
+                );
             });
             // Surface a dropped-constraint note AFTER the
             // rebuild: `solve_and_bake` clears `solve_warnings`

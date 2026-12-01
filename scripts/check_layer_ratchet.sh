@@ -10,8 +10,20 @@
 #                                   signex-net (signex-net/src/uf.rs owns it).
 #   app_library_editor_internals    `library::editor::<x>::{state,canvas,
 #                                   updates,views}` named from outside
-#                                   crates/signex-app/src/library (slice
-#                                   internals reached from the rest of the app).
+#                                   crates/signex-app/src/library (as before),
+#                                   and a statement that names
+#                                   `library::editor::footprint::<N>`, where
+#                                   <N> is an item footprint/mod.rs re-exports
+#                                   from `state` or `updates`, directly or as
+#                                   a top-level member of a `footprint::{...}`
+#                                   group. Re-exports from `canvas`, `renumber`,
+#                                   `sketch_import` and `canvas_text` are the
+#                                   facade's intended surface and are not
+#                                   counted. A line counts once, and a wrapped
+#                                   group counts once, at its first line. The
+#                                   names <N> are read from footprint/mod.rs
+#                                   each run, so the facade cannot drift from
+#                                   the rule (#2736).
 #
 # A count above its baseline fails (new debt). A count below its baseline also
 # fails, so the baseline is lowered in the same PR that pays the debt and the
@@ -28,6 +40,7 @@ set -euo pipefail
 ROOT="${LAYER_RATCHET_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 BASELINE="$ROOT/scripts/layer-ratchet-baseline.txt"
 KEYS=(symbol_transform_outside_types union_find_outside_net app_library_editor_internals)
+FACADE_MOD=crates/signex-app/src/library/editor/footprint/mod.rs
 
 cd "$ROOT"
 
@@ -52,14 +65,105 @@ hits() {
       pattern='fn[[:space:]]+(uf_find|uf_union|find_root)\b|fn[[:space:]]+(find|union)\b[^;{]*parent[[:space:]]*:|parent\[x\][[:space:]]*=[[:space:]]*parent\[parent\[x\]\]'
       ;;
     app_library_editor_internals)
-      prefix='crates/signex-app/src/library/'
-      pattern='library::editor::[a-z_]+::(state|canvas|updates|views)\b'
+      editor_hits
+      return
       ;;
   esac
   { files_outside "$prefix" | xargs grep -nE "$pattern" /dev/null || true; } | tr -d '\r'
 }
 
+# The items footprint/mod.rs re-exports from `state` or `updates`, one per
+# line: the last path segment, the alias after `as`, or each top-level member
+# of a `{...}` group. An absent mod.rs gives none (the controls' fixtures);
+# a glob, or a statement the awk cannot read, is refused rather than counted
+# as zero.
+facade_names() {
+  [[ -f "$FACADE_MOD" ]] || return 0
+  local names
+  names="$(awk '
+function emit(s,   n, i, m, parts) {
+  sub(/^[[:space:]]*pub(\([a-z]+\))?[[:space:]]+use[[:space:]]+(state|updates)::/, "", s)
+  gsub(/[[:space:]]+/, " ", s)
+  if (s ~ /\{/) { sub(/^[^{]*\{/, "", s); sub(/\}.*$/, "", s) }
+  n = split(s, parts, ",")
+  for (i = 1; i <= n; i++) {
+    m = parts[i]; gsub(/^ +| +$/, "", m)
+    if (m == "") continue
+    if (m ~ / as /) sub(/^.* as /, "", m)
+    else if (m ~ /::/) sub(/^.*::/, "", m)
+    print m
+  }
+}
+{ line = $0; sub(/\/\/.*$/, "", line); buf = buf " " line }
+END {
+  n = split(buf, st, ";")
+  for (k = 1; k <= n; k++)
+    if (st[k] ~ /^[[:space:]]*pub(\([a-z]+\))?[[:space:]]+use[[:space:]]+(state|updates)::/) emit(st[k])
+}
+' "$FACADE_MOD" | tr -d '\r')"
+  if { grep -qE '^[[:space:]]*pub(\([a-z]+\))?[[:space:]]+use[[:space:]]+(state|updates)::' "$FACADE_MOD" && [[ -z "$names" ]]; } ||
+    printf '%s\n' "$names" | grep -qxF '*'; then
+    echo "Layer ratchet: cannot derive the facade names from $FACADE_MOD; update facade_names()." >&2
+    return 1
+  fi
+  printf '%s\n' "$names"
+}
+
+# Hits for app_library_editor_internals as `path:line:text`: files outside
+# the library slice that name a slice's `state`/`canvas`/`updates`/`views`
+# (the old rule; a counted line is not looked at again), or name a facade item
+# as `library::editor::footprint::<item>`, directly or as a top-level member
+# of a `footprint::{...}` group (counted once, at the group's first line).
+# A qualified member (`state::X`) or one inside a nested `{}` never counts
+# here: written in full, the old rule counts it.
+editor_hits() {
+  { files_outside 'crates/signex-app/src/library/' | xargs grep -l 'library::editor::' /dev/null || true; } |
+    tr '\n' '\0' | xargs -0 awk -v names="$NAMES" '
+BEGIN { n = split(names, a, " "); for (i = 1; i <= n; i++) isname[a[i]] = 1; P = "library::editor::footprint::" }
+FNR == 1 { ingroup = 0 }
+{
+  line = $0; gsub(/\r/, "", line)
+  if (ingroup) {
+    if (scan(line)) hit = 1
+    if (depth <= 0) { ingroup = 0; if (hit) print gfile ":" gline ":" gtext }
+    next
+  }
+  if (line ~ /library::editor::[a-z_]+::(state|canvas|updates|views)([^A-Za-z0-9_]|$)/) { print FILENAME ":" FNR ":" line; next }
+  p = index(line, P)
+  if (!p) next
+  rest = substr(line, p + length(P))
+  if (rest ~ /^\{/) {
+    ingroup = 1; depth = 0; hit = 0; gfile = FILENAME; gline = FNR; gtext = line
+    if (scan(rest)) hit = 1
+    if (depth <= 0) { ingroup = 0; if (hit) print gfile ":" gline ":" gtext }
+    next
+  }
+  id = rest; sub(/[^A-Za-z0-9_].*$/, "", id)
+  if (id in isname) print FILENAME ":" FNR ":" line
+}
+function scan(s,   i, c, tok, hitl) {
+  hitl = 0; tok = ""
+  for (i = 1; i <= length(s) + 1; i++) {
+    c = (i <= length(s)) ? substr(s, i, 1) : " "
+    if (c ~ /[A-Za-z0-9_]/) { tok = tok c; continue }
+    if (tok != "") {
+      if (depth == 1 && (tok in isname) && substr(s, i, 2) != "::" && !(prevc == ":")) hitl = 1
+      tok = ""
+    }
+    if (c == "{") depth++
+    else if (c == "}") depth--
+    if (c != " ") prevc = c
+  }
+  return hitl
+}
+' /dev/null | tr -d '\r'
+}
+
 count() { hits "$1" | grep -c . || true; }
+
+# The facade item names, space-separated, for editor_hits. Read once per run.
+raw_names="$(facade_names)" || exit 1
+NAMES="$(printf '%s\n' "$raw_names" | sort -u | tr '\n' ' ')"
 
 if [[ "${1:-}" == "--generate" ]]; then
   {

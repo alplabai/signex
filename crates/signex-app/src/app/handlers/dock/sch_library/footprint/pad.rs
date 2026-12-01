@@ -180,12 +180,12 @@ impl Signex {
             && let Some(editor) = self.active_footprint_editor_mut()
         {
             editor.record_edit(Some(("pad_rotation", idx as u128)), |editor| {
-                if editor.gui.state.pads.get(idx).is_none() {
+                if editor.draft.content.pads.get(idx).is_none() {
                     return false;
                 }
-                editor.with_parts(|state, primitive| {
+                editor.with_parts(|_, content, primitive| {
                     use crate::library::editor::footprint::pad_to_sketch;
-                    let Some(pad) = state.pads.get_mut(idx) else {
+                    let Some(pad) = content.pads.get_mut(idx) else {
                         return;
                     };
                     pad.rotation_deg = parsed;
@@ -201,7 +201,7 @@ impl Signex {
                     if !pad_to_sketch::remint_pad_geometry(pad, primitive) {
                         pad_to_sketch::warn_profile_pad_untransformed("Rotate", &pad.number);
                     }
-                    crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(state, primitive);
+                    crate::app::FootprintContent::sync_pads_to_primitive(content, primitive);
                 });
                 editor.mark_dirty();
                 editor.gui.canvas_cache.clear();
@@ -433,7 +433,7 @@ impl Signex {
         F: FnOnce(&mut crate::library::editor::footprint::state::EditorPad),
     {
         // A patterned pad's edit waits for "This pad / All pads" (mockup row 192, item D1).
-        let Some(f) = crate::library::editor::footprint::hold_patterned_pad_edit(
+        let Some(f) = crate::app::FootprintDocument::hold_patterned_pad_edit(
             self.active_footprint_editor_mut(),
             idx,
             f,
@@ -444,12 +444,12 @@ impl Signex {
         if let Some(editor) = self.active_footprint_editor_mut() {
             let key = field.map(|name| (name, idx as u128));
             editor.record_edit(key, |editor| {
-                if editor.gui.state.pads.get(idx).is_none() {
+                if editor.draft.content.pads.get(idx).is_none() {
                     return false;
                 }
-                editor.with_parts(|state, primitive| {
+                editor.with_parts(|_, content, primitive| {
                     use crate::library::editor::footprint::pad_to_sketch;
-                    let Some(pad) = state.pads.get_mut(idx) else {
+                    let Some(pad) = content.pads.get_mut(idx) else {
                         return;
                     };
                     // This funnel carries `size_mm` and `shape` edits.
@@ -479,7 +479,7 @@ impl Signex {
                         // constraints on them — exactly where they are.
                         pad_to_sketch::mirror_move_pad_in_sketch(pad, primitive);
                     }
-                    crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(state, primitive);
+                    crate::app::FootprintContent::sync_pads_to_primitive(content, primitive);
                 });
                 editor.mark_dirty();
                 editor.gui.canvas_cache.clear();
@@ -630,7 +630,7 @@ impl Signex {
         let parsed = crate::numeric_field::parse_field_f64(value).filter(|v| *v > 0.0);
         let fits = parsed.is_some_and(|v| {
             self.active_footprint_editor()
-                .and_then(|editor| editor.gui.state.pads.get(idx))
+                .and_then(|editor| editor.draft.content.pads.get(idx))
                 .is_some_and(|pad| size_fits_shape(&pad.shape, with_axis(pad.size_mm, v)))
         });
         match parsed {

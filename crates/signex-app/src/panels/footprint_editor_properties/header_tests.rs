@@ -221,8 +221,8 @@ fn click(app: &mut Signex, label: &str, pick: impl Fn(&PanelMsg) -> bool) {
 
 fn selected_pad_3(app: &Signex) -> &crate::library::editor::footprint::EditorPad {
     &app.document_state.footprint_editors[&PathBuf::from(PATH)]
-        .gui
-        .state
+        .draft
+        .content
         .pads[2]
 }
 
@@ -697,7 +697,7 @@ fn the_thermal_relief_rows_store_the_pads_own_values() {
         );
     }
     let editor = &app.document_state.footprint_editors[&PathBuf::from(PATH)];
-    let thermal = editor.gui.state.pads[2].stack.thermal;
+    let thermal = editor.draft.content.pads[2].stack.thermal;
     assert_eq!(
         (thermal.air_gap, thermal.spoke_width, thermal.spokes),
         (Some(0.4), None, Some(2)),

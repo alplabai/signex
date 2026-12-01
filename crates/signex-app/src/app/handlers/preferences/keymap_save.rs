@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_i18n::{Translatable, shortcut_ids as sids};
 
+use super::super::super::state::WriteEnded;
 use super::super::super::*;
 use super::keymap::{keymap_failure, keymap_path_status};
 use crate::keymap::{KeymapEditorModel, ProfileLoadError, ShortcutProfileSet};
@@ -77,20 +78,25 @@ pub(super) fn write_keymap_draft(job: KeymapDraftJob) -> KeymapDraftWritten {
 }
 
 /// [`write_keymap_draft`] as a `Task` whose result is the page's message.
-fn write_task(job: KeymapDraftJob) -> Task<Message> {
+/// `ended` is raised when the worker finishes, for the quit path to wait on
+/// (#3340); a worker that never starts leaves it unset.
+fn write_task(job: KeymapDraftJob, ended: WriteEnded) -> Task<Message> {
     let (base, set) = (job.base.clone(), job.set.clone());
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || write_keymap_draft(job))
-                .await
-                .unwrap_or_else(|error| KeymapDraftWritten {
-                    base,
-                    set,
-                    backup: None,
-                    outcome: Err(KeymapDraftNotWritten::WriteFailed(format!(
-                        "the write task failed ({error})"
-                    ))),
-                })
+            tokio::task::spawn_blocking(move || {
+                let _ended = ended.guard();
+                write_keymap_draft(job)
+            })
+            .await
+            .unwrap_or_else(|error| KeymapDraftWritten {
+                base,
+                set,
+                backup: None,
+                outcome: Err(KeymapDraftNotWritten::WriteFailed(format!(
+                    "the write task failed ({error})"
+                ))),
+            })
         },
         |written| {
             Message::Preferences(PreferencesMsg::Inner(PrefMsg::KeymapDraftWritten(
@@ -129,8 +135,10 @@ impl Signex {
         };
         let job = self.keymap_draft_job(path);
         self.ui_state.preferences_keymap_recorder = None;
-        self.ui_state.preferences_keymap_writing = Some(KeymapWriting::default());
-        KeymapCommit::Writing(write_task(job))
+        let writing = KeymapWriting::default();
+        let ended = writing.ended.clone();
+        self.ui_state.preferences_keymap_writing = Some(writing);
+        KeymapCommit::Writing(write_task(job, ended))
     }
 
     /// The write of the working copy to `path`, over the live set.
@@ -190,7 +198,7 @@ impl Signex {
                 }
                 self.adopt_saved_keymap(set, backup.as_deref());
             }
-            Err(failure) => self.report_keymap_not_saved(failure),
+            Err(failure) => self.report_keymap_not_saved(failure, writing.discard_after),
         }
         if writing.discard_after {
             self.ui_state.preferences_keymap_editor =
@@ -228,7 +236,9 @@ impl Signex {
     }
 
     /// Say on the page, and in Messages, why the file was left as it was.
-    fn report_keymap_not_saved(&mut self, failure: KeymapDraftNotWritten) {
+    /// `discarded`: the page was discarded while the write ran, so it no
+    /// longer holds the edits and there is nothing to export.
+    fn report_keymap_not_saved(&mut self, failure: KeymapDraftNotWritten, discarded: bool) {
         // Messages cuts at 157 bytes, so the point comes first.
         let (id, error) = match failure {
             KeymapDraftNotWritten::BackupFailed(error) => {
@@ -240,6 +250,20 @@ impl Signex {
             }
             // Export… keeps the edits through a restart until Reload from
             // disk exists (#3325).
+            KeymapDraftNotWritten::ChangedOnDisk if discarded => {
+                tracing::error!(
+                    target: "signex::keymap",
+                    "Shortcuts not saved: the file changed outside this window. The edits you \
+                     discarded were not written."
+                );
+                (
+                    sids::PREF_KEYMAP_STATUS_SAVE_FAILED,
+                    format!(
+                        "{}. The edits you discarded were not written",
+                        ProfileLoadError::ChangedOnDisk
+                    ),
+                )
+            }
             KeymapDraftNotWritten::ChangedOnDisk => {
                 tracing::error!(
                     target: "signex::keymap",

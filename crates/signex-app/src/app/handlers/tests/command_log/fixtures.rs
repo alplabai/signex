@@ -253,8 +253,8 @@ pub(super) fn footprint_edit(app: &mut Signex, path: &Path, msg: FootprintEditor
 
 pub(super) fn pads(app: &Signex, path: &Path) -> Vec<(String, (f64, f64))> {
     app.document_state.footprint_editors[path]
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .map(|pad| (pad.number.clone(), pad.position_mm))

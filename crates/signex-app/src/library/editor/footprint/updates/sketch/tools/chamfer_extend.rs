@@ -196,8 +196,13 @@ fn chamfer_corner(
             },
         ),
     ] {
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit_with_warnings(
+                state,
+                content,
+                primitive,
+                SketchEdit::add_entity(entity),
+            );
         });
     }
     // No SketchEdit rewrites a Line's endpoints; Fillet and Trim mutate the
@@ -220,8 +225,8 @@ fn chamfer_corner(
             }
         }
     }
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     true
 }
@@ -254,9 +259,10 @@ fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool
         kind: ext.on_target,
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
+    editor.with_parts(|state, content, primitive| {
         apply_sketch_edit_with_warnings(
             state,
+            content,
             primitive,
             SketchEdit::MovePoint {
                 id: ext.end,
@@ -264,7 +270,12 @@ fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool
                 dy: ext.by.1,
             },
         );
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(constraint),
+        );
     });
     editor.gui.state.tool_pending = ToolPending::Idle;
     true

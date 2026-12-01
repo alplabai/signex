@@ -91,7 +91,12 @@ fn open_profile_refusal(
         return None;
     };
     let sketch = session.working_sketch();
-    let end = session.editor.gui.state.open_end_through(&sketch, *edge)?;
+    let end =
+        session
+            .editor
+            .gui
+            .state
+            .open_end_through(&session.editor.draft.content, &sketch, *edge)?;
     let at = end.at?;
     let outline = matches!(kind, BakedKind::BoardOutline);
     let (line, sentence) = open_ids(outline);

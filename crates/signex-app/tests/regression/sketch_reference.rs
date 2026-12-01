@@ -181,8 +181,8 @@ impl Rig {
         let c = self.sketch().constraints.iter().find(|c| c.id == id)?;
         let solve = self
             .editor()
-            .gui
-            .state
+            .draft
+            .content
             .last_solve
             .as_ref()
             .map(|s| &s.result);
@@ -192,7 +192,13 @@ impl Rig {
     /// How far the drawing puts `b` from the origin: where the last applied
     /// solve put it. A solve never writes into the point as authored.
     fn b_distance(&self) -> f64 {
-        let solve = self.editor().gui.state.last_solve.as_ref().expect("solved");
+        let solve = self
+            .editor()
+            .draft
+            .content
+            .last_solve
+            .as_ref()
+            .expect("solved");
         let (state, index) = (&solve.result.state, &solve.result.index);
         let (x, y) = point_xy(self.b, state, index, self.sketch()).expect("b");
         x.hypot(y)
@@ -219,8 +225,8 @@ fn convert_to_reference_clears_the_conflict_as_one_undo_step() {
     );
     assert!(
         rig.editor()
-            .gui
-            .state
+            .draft
+            .content
             .last_solve
             .as_ref()
             .is_some_and(|s| s.over_constraints.is_empty()),

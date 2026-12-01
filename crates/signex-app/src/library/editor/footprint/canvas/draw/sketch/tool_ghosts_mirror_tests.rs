@@ -11,7 +11,7 @@ use super::{MirrorGhost, Positions};
 use crate::library::editor::footprint::sketch_mode::mirror_card::{
     MirrorCard, MirrorField, MirrorObject,
 };
-use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::library::editor::footprint::state::{FootprintContent, FootprintEditorState};
 
 const TOL: f64 = 0.3;
 
@@ -69,10 +69,10 @@ fn near(a: (f64, f64), b: (f64, f64)) -> bool {
     (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9
 }
 
-fn plan(d: &Drawing, state: &FootprintEditorState, card: Option<&MirrorCard>) -> MirrorGhost {
+fn plan(d: &Drawing, content: &FootprintContent, card: Option<&MirrorCard>) -> MirrorGhost {
     let at = Positions {
         sketch: &d.sketch,
-        state,
+        content,
     };
     MirrorGhost::plan(&at, card, Some((10.0, 10.0)), TOL)
 }
@@ -80,9 +80,9 @@ fn plan(d: &Drawing, state: &FootprintEditorState, card: Option<&MirrorCard>) ->
 #[test]
 fn the_ghost_draws_the_copies_ok_writes_about_the_cards_line() {
     let d = drawing();
-    let state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     let picked = vec![MirrorObject::Entity(d.line), MirrorObject::Entity(d.point)];
-    let ghost = plan(&d, &state, Some(&card(picked, Some(d.centerline))));
+    let ghost = plan(&d, &content, Some(&card(picked, Some(d.centerline))));
 
     assert_eq!(ghost.copies.len(), 1);
     let copy = &ghost.copies[0];
@@ -101,10 +101,11 @@ fn the_ghost_draws_the_copies_ok_writes_about_the_cards_line() {
 fn without_a_line_on_the_card_the_ghost_draws_no_copy_whatever_is_selected() {
     let d = drawing();
     let mut state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     // The old ghost mirrored about a selected Line.
     state.selected_sketch = Some(d.centerline);
     let picked = vec![MirrorObject::Entity(d.line)];
-    let ghost = plan(&d, &state, Some(&card(picked, None)));
+    let ghost = plan(&d, &content, Some(&card(picked, None)));
 
     assert!(ghost.copies.is_empty() && ghost.copied_points.is_empty());
     assert_eq!(ghost.wide.len(), 1, "only the picked Line");
@@ -113,10 +114,10 @@ fn without_a_line_on_the_card_the_ghost_draws_no_copy_whatever_is_selected() {
 #[test]
 fn the_ghost_shows_the_line_the_next_pick_takes() {
     let d = drawing();
-    let state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     let at = Positions {
         sketch: &d.sketch,
-        state: &state,
+        content: &content,
     };
     let empty = card(Vec::new(), None);
     let on_centerline = MirrorGhost::plan(&at, Some(&empty), Some((0.05, 2.0)), TOL);
@@ -171,11 +172,11 @@ fn a_picked_pattern_draws_its_mirrored_instances() {
     let pattern = array.id;
     d.sketch.arrays.push(array);
     let params = signex_sketch::parameter::resolve(&d.sketch.parameters).expect("resolves");
-    let mut state = FootprintEditorState::empty();
-    state.last_solve = Some(Solver::default().solve(&d.sketch, &params).expect("solves"));
+    let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+    content.last_solve = Some(Solver::default().solve(&d.sketch, &params).expect("solves"));
 
     let picked = vec![MirrorObject::Pattern(pattern)];
-    let ghost = plan(&d, &state, Some(&card(picked, Some(d.centerline))));
+    let ghost = plan(&d, &content, Some(&card(picked, Some(d.centerline))));
 
     assert_eq!(ghost.copies.len(), 2, "the source and the kept instance");
     let centre = |path: &Vec<(f64, f64)>| {
@@ -191,8 +192,8 @@ fn a_picked_pattern_draws_its_mirrored_instances() {
     assert!(near_mm(centres[1], (-3.0, 0.0)), "{centres:?}");
 }
 
-/// `d` with `kind` added as a pattern, solved into `state`; the pattern's id.
-fn with_pattern(d: &mut Drawing, kind: ArrayKind) -> (ArrayId, FootprintEditorState) {
+/// `d` with `kind` added as a pattern, solved into `content`; the pattern's id.
+fn with_pattern(d: &mut Drawing, kind: ArrayKind) -> (ArrayId, FootprintContent) {
     let array = Array {
         id: ArrayId::new(),
         kind,
@@ -202,9 +203,9 @@ fn with_pattern(d: &mut Drawing, kind: ArrayKind) -> (ArrayId, FootprintEditorSt
     let id = array.id;
     d.sketch.arrays.push(array);
     let params = signex_sketch::parameter::resolve(&d.sketch.parameters).expect("resolves");
-    let mut state = FootprintEditorState::empty();
-    state.last_solve = Some(Solver::default().solve(&d.sketch, &params).expect("solves"));
-    (id, state)
+    let mut content = FootprintContent::empty();
+    content.last_solve = Some(Solver::default().solve(&d.sketch, &params).expect("solves"));
+    (id, content)
 }
 
 /// Mockup row 191: a pattern of a Line mirrors the Line's own shape at
@@ -220,9 +221,9 @@ fn a_picked_pattern_mirrors_its_sources_shape_and_the_source_once() {
         dy_expr: "3mm".into(),
         depopulation: None,
     };
-    let (pattern, state) = with_pattern(&mut d, kind);
+    let (pattern, content) = with_pattern(&mut d, kind);
     let picked = vec![MirrorObject::Entity(d.line), MirrorObject::Pattern(pattern)];
-    let ghost = plan(&d, &state, Some(&card(picked, Some(d.centerline))));
+    let ghost = plan(&d, &content, Some(&card(picked, Some(d.centerline))));
 
     assert!(
         ghost.copied_points.is_empty(),
@@ -257,9 +258,9 @@ fn a_picked_circular_pattern_mirrors_its_turned_instances() {
         sweep_angle_expr: "360deg".into(),
         depopulation: None,
     };
-    let (pattern, state) = with_pattern(&mut d, kind);
+    let (pattern, content) = with_pattern(&mut d, kind);
     let picked = vec![MirrorObject::Pattern(pattern)];
-    let ghost = plan(&d, &state, Some(&card(picked, Some(d.centerline))));
+    let ghost = plan(&d, &content, Some(&card(picked, Some(d.centerline))));
 
     assert_eq!(ghost.copies.len(), 2, "{:?}", ghost.copies);
     // The Line (2, 0)-(4, 1) turned half way about (3, -1) is
@@ -277,6 +278,7 @@ fn near_mm(a: (f64, f64), b: (f64, f64)) -> bool {
 fn no_card_no_ghost() {
     let d = drawing();
     let mut state = FootprintEditorState::empty();
+    let content = FootprintContent::empty();
     state.selected_sketch = Some(d.centerline);
-    assert_eq!(plan(&d, &state, None), MirrorGhost::default());
+    assert_eq!(plan(&d, &content, None), MirrorGhost::default());
 }

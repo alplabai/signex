@@ -17,12 +17,12 @@ impl FootprintCanvas<'_> {
     /// The read-only view of the model the shared content layers draw.
     fn layer_input(&self) -> LayerInput<'_> {
         LayerInput {
-            pads: &self.state.pads,
+            pads: &self.content.pads,
             silk_f: self.silk_f,
             silk_b: self.silk_b,
             visibility: self.state.layer_visibility,
-            courtyard_outline: self.state.courtyard_outline(),
-            courtyard_rect: self.state.courtyard_mm,
+            courtyard_outline: self.state.courtyard_outline(self.content),
+            courtyard_rect: self.content.courtyard_mm,
             selected_pad: self.state.selected_pad,
             selected_pads_extra: &self.state.selected_pads_extra,
             selected_silk_f: self.state.selected_silk_f,
@@ -83,14 +83,14 @@ impl FootprintCanvas<'_> {
         frame: &mut canvas::Frame,
         cstate: &FootprintCanvasState,
     ) {
-        let (Some(sketch), Some(solve)) = (self.sketch, self.state.last_solve.as_ref()) else {
+        let (Some(sketch), Some(solve)) = (self.sketch, self.content.last_solve.as_ref()) else {
             return;
         };
         if sketch.pad_overrides.is_empty() || cstate.scale < 12.0 {
             return;
         }
         for at in override_dot_places(sketch, solve) {
-            let Some(pad) = self.state.pads.iter().find(|p| {
+            let Some(pad) = self.content.pads.iter().find(|p| {
                 (p.position_mm.0 - at.0).abs() < 1e-6 && (p.position_mm.1 - at.1).abs() < 1e-6
             }) else {
                 continue;
@@ -158,7 +158,7 @@ impl FootprintCanvas<'_> {
                 });
 
             if !array_source_counts.is_empty() && cstate.scale >= 12.0 {
-                for pad in self.state.pads.iter() {
+                for pad in self.content.pads.iter() {
                     let Some(entity_id) = pad.sketch_entity_id else {
                         continue;
                     };

@@ -161,6 +161,7 @@ mod tests {
     use super::*;
     use crate::library::editor::footprint::sketch_dispatch::set_entity_role;
     use crate::library::editor::footprint::state::BoardBackdrop;
+    use crate::library::editor::footprint::state::FootprintContent;
 
     /// A 4 x 2 mm rectangle of four lines: its corners and its first line.
     fn rectangle() -> (Footprint, [SketchEntityId; 4], SketchEntityId) {
@@ -207,11 +208,12 @@ mod tests {
         state
     }
 
-    /// The tags of every loop of `fp`, as `state` draws them.
+    /// The tags of every loop of `fp`, as `state` draws them over the
+    /// content a fresh open of `fp` gives.
     fn tags(fp: &Footprint, state: &FootprintEditorState) -> Vec<(String, Point)> {
         let sketch = fp.sketch.as_ref().expect("a sketch");
         let cstate = FootprintCanvasState::default();
-        find_closed_loops(sketch, state)
+        find_closed_loops(sketch, &FootprintContent::from_footprint(fp))
             .iter()
             .filter_map(|closed| loop_tag(sketch, closed, state, &cstate))
             .map(|tag| (tag.text.to_string(), tag.at))
