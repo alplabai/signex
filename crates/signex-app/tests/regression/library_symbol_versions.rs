@@ -194,8 +194,7 @@ fn a_fresh_sheet_places_the_body_the_components_panel_previews() {
         row_id: signex_library::RowId(f.row_id),
     };
     let details =
-        signex_app::panels::components_panel::details::load::load_details(&key, &own, &vec![])
-            .expect("details");
+        signex_app::library::details_read::load_details(&key, &own, &vec![]).expect("details");
     let previewed = details.symbol.expect("preview symbol");
     let sheet = doc(&app);
     let placed = sheet.body_of(&sheet.symbols[0]).expect("placed body");

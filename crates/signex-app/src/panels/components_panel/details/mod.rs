@@ -1,12 +1,11 @@
 //! Details section of the Components panel: the selected row's header,
 //! Symbol and Footprint previews and Parameters table. View-only; the data
-//! is read off-thread by [`load::load_details`] and held in
-//! `ComponentsPanelState::details`, keyed by the row it was read for.
+//! is read off-thread by [`crate::library::details_read::load_details`] and
+//! held in `ComponentsPanelState::details`, keyed by the row it was read for.
 
 mod actions;
 pub(crate) mod footprint_canvas;
 mod graphite;
-pub mod load;
 pub mod preview_view;
 pub(crate) mod symbol_canvas;
 

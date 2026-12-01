@@ -302,6 +302,7 @@ fn linked() -> Linked {
         layer: "BottomCopper".into(),
         locked: false,
         pads: vec![pad],
+        cutouts: Vec::new(),
         graphics: Vec::new(),
         properties: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [R5])),

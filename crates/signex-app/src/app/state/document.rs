@@ -183,6 +183,12 @@ impl DocumentState {
         self.engines.insert(path, engine)
     }
 
+    /// A sheet was renamed or moved: its waiting and running power rail
+    /// renames follow it (#3320).
+    pub(crate) fn rekey_rail_renames(&mut self, old: &std::path::Path, new: &std::path::Path) {
+        self.rail_rename.rekey_sheet(old, new);
+    }
+
     /// Drop the engine for `path`; see [`DocumentState::insert_engine`].
     pub fn remove_engine(&mut self, path: &std::path::Path) -> Option<signex_engine::Engine> {
         self.note_documents_changed();

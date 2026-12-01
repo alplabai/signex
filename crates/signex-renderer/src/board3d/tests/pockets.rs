@@ -234,6 +234,34 @@ fn a_pocket_crossing_the_outline_is_counted_as_a_pocket_in_3d_and_step() {
     assert_eq!(step.dropped_holes, 0, "a pocket is not a hole");
 }
 
+/// #3320: a through cutout that crosses the outline is left out and
+/// counted as a hole left out, in 3D and in the STEP model; before, it was
+/// left out without a count.
+#[test]
+fn a_through_cutout_crossing_the_outline_is_counted_in_3d_and_step() {
+    let mut board = pocketed();
+    if let Some(sketch) = board.sketch.as_mut() {
+        // Runs past x = 0 at (-2..2, 20..24).
+        sketch.cutouts[0].boundary = vec![
+            Point::new(-2.0, 20.0),
+            Point::new(2.0, 20.0),
+            Point::new(2.0, 24.0),
+            Point::new(-2.0, 24.0),
+        ];
+    }
+    let scene = scene_of(&board);
+    assert_eq!(scene.dropped_holes, 1);
+    assert_eq!(scene.pockets_left_out, 0, "a cutout is not a pocket");
+    let step = step_of(&board);
+    assert_eq!(step.dropped_holes, 1);
+    assert_eq!(step.pockets_left_out, 0, "a cutout is not a pocket");
+    // The two pockets are still cut.
+    let text = String::from_utf8(step.bytes).expect("ASCII");
+    for floor in ["Pocket 0 floor", "Pocket 1 floor"] {
+        assert!(text.contains(floor), "{floor}");
+    }
+}
+
 #[test]
 fn a_bottom_pocket_under_a_top_pocket_is_counted_as_a_pocket_not_a_hole() {
     // Stacked under the top pocket at (14..18, 20..24).
