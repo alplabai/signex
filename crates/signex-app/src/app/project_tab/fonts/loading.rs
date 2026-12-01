@@ -39,7 +39,8 @@ impl Signex {
                     // The scan (if it has not landed) runs here, not in
                     // `update`: a project font may not take an installed name.
                     let catalog = crate::fonts::catalog::installed_blocking();
-                    let plan = load::ReadPlan::new(&fonts, &rejected, &project_fonts::loaded_content);
+                    let plan =
+                        load::ReadPlan::new(&fonts, &rejected, &project_fonts::loaded_content);
                     // Reserved: bundled, installed, or another project's.
                     let read = load::read_font_files(&dir, &plan, &|family| {
                         load::is_reserved_family(catalog, family)

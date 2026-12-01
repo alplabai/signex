@@ -217,8 +217,10 @@ pub(super) fn read_font_files(
             }
             let listed = families_listing(plan.fonts, &path);
             if !content.families.iter().any(|name| is_listed(&listed, name)) {
-                let why = Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY)
-                    .arg("found", content.families.first().cloned().unwrap_or_default());
+                let why = Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY).arg(
+                    "found",
+                    content.families.first().cloned().unwrap_or_default(),
+                );
                 read.refused.push(path.clone());
                 read.warnings.push(RefusedFont { path, why });
                 continue;
@@ -448,9 +450,15 @@ mod tests {
         let faces = [vec!["Robotz".to_string(), "Iosevka".to_string()]];
         let why = judge(&faces, &["Robotz"], &reserved).expect("refused");
         let words = why.render_en_us();
-        assert!(words.contains("Iosevka") && words.contains("bundled or installed"), "{words}");
+        assert!(
+            words.contains("Iosevka") && words.contains("bundled or installed"),
+            "{words}"
+        );
 
-        let second_face = [vec!["Robotz".to_string()], vec!["Other".into(), "Iosevka".into()]];
+        let second_face = [
+            vec!["Robotz".to_string()],
+            vec!["Other".into(), "Iosevka".into()],
+        ];
         assert!(judge(&second_face, &["Robotz", "Other"], &reserved).is_some());
         assert!(judge(&faces[..1], &["Robotz"], &nothing_reserved).is_none());
     }

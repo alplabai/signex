@@ -129,7 +129,11 @@ pub fn registered_by_other(project_dir: &Path, family: &str) -> bool {
         .by_project
         .iter()
         .filter(|(dir, _)| dir.as_path() != project_dir)
-        .any(|(_, families)| families.iter().any(|f| f.trim().eq_ignore_ascii_case(family)))
+        .any(|(_, families)| {
+            families
+                .iter()
+                .any(|f| f.trim().eq_ignore_ascii_case(family))
+        })
 }
 
 fn rebuild(registry: &mut Registry) {
@@ -199,7 +203,10 @@ mod tests {
         let b = Path::new("/registry-test/shadow-b");
         register(a, vec!["Reg Shadow Alpha".into()]);
         assert!(registered_by_other(b, "reg shadow alpha"));
-        assert!(!registered_by_other(a, "Reg Shadow Alpha"), "its own is fine");
+        assert!(
+            !registered_by_other(a, "Reg Shadow Alpha"),
+            "its own is fine"
+        );
         forget(a);
         assert!(!registered_by_other(b, "Reg Shadow Alpha"));
     }
