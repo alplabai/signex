@@ -29,8 +29,10 @@ preview, then the status footer.
 **Toolbar.** Source | Split | Preview. Insert reference, Calculation,
 Measurement, Figure, Block (a dropdown under the button: Note, Issue,
 Decision, Python cell; a Python cell is written even before a runtime can
-run it, and its page says it has not run). At the end: Export PDF…
-and Save. Export PDF… opens the PDF export dialog (`docs/NOTEBOOK_PDF.md`)
+run it, and its page says it has not run). At the end: Annotations,
+Export PDF… and Save. Annotations opens the Annotations panel, as View ▸
+Panels ▸ Annotations does; it is shown on a read-only notebook too
+(#3386). Export PDF… opens the PDF export dialog (`docs/NOTEBOOK_PDF.md`)
 on the page in view; it is greyed until the notebook is saved, since the
 export reads the file on disk. With no
 notebook the view switch is greyed and the insert buttons are hidden. A
@@ -42,9 +44,14 @@ the pages alone. The view is kept per project while it is loaded.
 **Narrow tabs.** The editor and the page each keep at least 26 em. When
 the side panel (17 em), the editor, the page and the margin lane (22 em)
 do not fit, the lane folds first: a Hide margin lane / Show margin lane
-toggle at the top right of the page, with the lane over the page while it
-is shown; a new card or timeline shows it again. When the side panel and
-the two panes still do not fit, the side panel folds to a strip of three
+toggle at the end of the preview's header row, beside the page navigator,
+with the lane over the right side of the page under that row while it is
+shown, so it covers neither the navigator nor a failed compile's banner;
+the page keeps a strip beside it (#3388). A new card or timeline shows it
+again. The lane's and the side panel's scrollbars keep their own gutter,
+so a scrollbar never draws over Close or the Outline's page column. When
+the side panel and the two panes still do not fit, the side panel folds
+to a strip of three
 buttons (Outline, Pages, References); a button opens that panel over the
 editor and Esc or the same button closes it. At 1440 x 900 with the
 default docks the lane folds and the side panel stays. The editor's
@@ -205,7 +212,8 @@ and the keys are under the list. The read starts when the tab opens.
 Beside the preview (Split or Preview; opening it from Source switches to
 Split), the lane shows the card of a reference picked in References, the
 timeline of a net, part or pin opened from a card, a notebook badge or a
-timeline tab (mockup row 199: its tabs, export CSV and Close), and the card
+timeline tab (mockup row 199: its tabs, export CSV and Close; one quantity
+at a time, see `docs/NOTEBOOK_MEASUREMENTS.md`, "The timeline"), and the card
 of each stale attachment: Re-measure… inserts a Measurement block at the
 cursor, Mark still valid writes the current part values into the text (an
 edit, written on Save), Show change cross-probes the part. The status

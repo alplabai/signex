@@ -105,8 +105,14 @@ fn editor_with_menu(
 ) -> FootprintDocument {
     let file = signex_library::FootprintFile::from_footprint(Footprint::empty("t"));
     let mut editor = FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
-    editor.gui.state.add_pad_at(0.0, 0.0);
-    editor.gui.state.add_pad_at(2.0, 0.0);
+    editor
+        .gui
+        .state
+        .add_pad_at(&mut editor.draft.content, 0.0, 0.0);
+    editor
+        .gui
+        .state
+        .add_pad_at(&mut editor.draft.content, 2.0, 0.0);
     editor.gui.state.selected_pad = Some(0);
     editor.gui.state.context_menu = Some(FootprintContextMenuState {
         x: 10.0,
@@ -368,7 +374,10 @@ fn editor_for_rows(
     match target {
         FootprintContextTarget::Empty => {}
         FootprintContextTarget::Pad(_) => {
-            editor.gui.state.add_pad_at(5.0333, 3.0777);
+            editor
+                .gui
+                .state
+                .add_pad_at(&mut editor.draft.content, 5.0333, 3.0777);
             editor.gui.state.snap_options.grid_step_mm = 1.0;
             editor.gui.state.selected_pad = Some(0);
             editor.gui.state.selected_pads_extra = vec![1, 2];
@@ -450,8 +459,8 @@ fn app_with_menu_open_on(
         .close_panel(crate::panels::PanelKind::Properties);
     let editor = editor_for_rows(target, None);
     app.document_view.pad_clipboard = match target {
-        FootprintContextTarget::Pad(_) => editor.gui.state.pads.last().cloned(),
-        _ => editor.gui.state.pads.first().cloned(),
+        FootprintContextTarget::Pad(_) => editor.draft.content.pads.last().cloned(),
+        _ => editor.draft.content.pads.first().cloned(),
     };
     app.document_state
         .footprint_editors
@@ -575,7 +584,7 @@ fn paste_from_the_menu_pastes_the_pad_and_closes_the_menu() {
     let paste = rows.iter().find(|i| i.label == "Paste").expect("row");
     press(&mut app, &path, footprint_msg(paste).expect("live"));
     let editor = &app.document_state.footprint_editors[&path];
-    assert_eq!(editor.gui.state.pads.len(), 3);
+    assert_eq!(editor.draft.content.pads.len(), 3);
     assert!(editor.gui.state.context_menu.is_none());
 }
 
@@ -586,7 +595,7 @@ fn the_paste_key_pastes_without_closing_an_open_menu() {
     let (mut app, path) = app_with_menu_open();
     press(&mut app, &path, FootprintEditorMsg::PastePad);
     let editor = &app.document_state.footprint_editors[&path];
-    assert_eq!(editor.gui.state.pads.len(), 3);
+    assert_eq!(editor.draft.content.pads.len(), 3);
     assert!(editor.gui.state.context_menu.is_some());
 }
 

@@ -429,7 +429,7 @@ pub fn footprint_overlay<'a>(
     let is_open = editor
         .gui
         .state
-        .first_open_end(editor.primitive().sketch.as_ref())
+        .first_open_end(&editor.draft.content, editor.primitive().sketch.as_ref())
         .is_some();
     let look = ModeBarLook {
         title: t!(i18n, ids::EDITORS_SKETCH_MODE_TITLE),
@@ -484,7 +484,7 @@ impl FootprintBakeCard {
         }
         let state = &editor.gui.state;
         let sketch = editor.primitive().sketch.as_ref();
-        let open_end = state.first_open_end(sketch);
+        let open_end = state.first_open_end(&editor.draft.content, sketch);
         let warnings = state
             .solve_warnings
             .iter()
@@ -505,7 +505,7 @@ impl FootprintBakeCard {
         Some(Self {
             preview: BakePreview::of_footprint_editor(editor),
             open_end,
-            solved: state.last_solve.is_some(),
+            solved: editor.draft.content.last_solve.is_some(),
             warnings,
         })
     }
@@ -647,10 +647,14 @@ mod tests {
             signex_library::FootprintFile::from_footprint(fp),
         );
         editor.gui.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
-        editor.gui.state.pads[0].sketch_entity_id = Some(centre);
+        editor.draft.content.pads[0].sketch_entity_id = Some(centre);
         editor.gui.state.selected_sketch = Some(centre);
         assert!(
-            editor.gui.state.pad_link_offer().is_some(),
+            editor
+                .gui
+                .state
+                .pad_link_offer(&editor.draft.content)
+                .is_some(),
             "the fixture offers a link"
         );
         editor

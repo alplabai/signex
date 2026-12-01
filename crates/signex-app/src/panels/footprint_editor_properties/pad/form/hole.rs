@@ -3,11 +3,11 @@
 //! Plated, the tolerance, the rotation of a slot, and the thermal relief of
 //! a plated pad (`thermal`, Caner, 2026-11-19; per-pad values #2593).
 
-use iced::alignment::Horizontal;
-use iced::widget::{Column, Space, container, stack};
-use iced::{Element, Length, Padding, Widget as _};
+use iced::widget::{Column, Space};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::enable_section::EnableSection;
 use signex_widgets::{CheckboxLabel as _, Label, segmented, text};
 
 use super::super::super::super::PanelMsg;
@@ -168,23 +168,20 @@ pub(super) fn push<'a>(
 }
 
 /// `section` with `caption` at the right end of its enable header ("off",
-/// "opening", "tented"), in the faint ink.
+/// "opening", "tented"), in the faint ink. In a dock too narrow for both it
+/// drops to its own line under the header label (#3392).
 pub(super) fn with_header_caption<'a>(
-    section: Element<'a, PanelMsg>,
+    section: EnableSection<'a, PanelMsg>,
     caption: Option<Localized>,
     tokens: &ThemeTokens,
-) -> Element<'a, PanelMsg> {
-    let Some(caption) = caption else {
-        return section;
-    };
-    let note = container(text(caption).size(TS.caption).color(resolve(tokens).ink4))
-        .width(Length::Fill)
-        .align_x(Horizontal::Right)
-        .padding(Padding {
-            top: SP.m,
-            right: SP.l,
-            bottom: 0.0,
-            left: 0.0,
-        });
-    stack![section, note].boxed()
+) -> EnableSection<'a, PanelMsg> {
+    match caption {
+        Some(caption) => section.caption(
+            text(caption)
+                .size(TS.caption)
+                .color(resolve(tokens).ink4)
+                .boxed(),
+        ),
+        None => section,
+    }
 }

@@ -93,7 +93,9 @@ fn open(stem: &str, sketch: SketchData) -> (Signex, PathBuf) {
     });
     app.document_state.active_tab = 0;
     editor_mut(&mut app, &path)
-        .with_parts(|state, fp| apply_sketch_edit(state, fp, SketchEdit::ForceRebuild))
+        .with_parts(|state, content, fp| {
+            apply_sketch_edit(state, content, fp, SketchEdit::ForceRebuild)
+        })
         .expect("the drawing solves");
     (app, path)
 }

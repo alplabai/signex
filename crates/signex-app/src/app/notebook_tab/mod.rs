@@ -51,6 +51,8 @@ mod tests_lane;
 #[cfg(test)]
 mod tests_preview;
 #[cfg(test)]
+mod tests_replace;
+#[cfg(test)]
 mod tests_save;
 #[cfg(test)]
 mod tests_view;
@@ -180,6 +182,11 @@ pub enum NotebookMsg {
     },
     TimelineClosed {
         project_id: ProjectId,
+    },
+    /// A quantity was picked in the timeline's header (#3390).
+    TimelineQuantityPicked {
+        project_id: ProjectId,
+        quantity: String,
     },
     /// A timeline reading was pressed: the cursor moves to its block.
     TimelineReadingClicked {
@@ -421,6 +428,7 @@ impl NotebookMsg {
             | M::ReferenceShown { project_id, .. }
             | M::TimelineOpened { project_id, .. }
             | M::TimelineClosed { project_id }
+            | M::TimelineQuantityPicked { project_id, .. }
             | M::TimelineReadingClicked { project_id, .. }
             | M::TimelineExportPressed { project_id }
             | M::TimelineExportChosen { project_id, .. }

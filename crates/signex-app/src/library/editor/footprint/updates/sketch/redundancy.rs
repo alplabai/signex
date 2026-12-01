@@ -25,16 +25,16 @@ pub(in crate::library::editor::footprint::updates) fn apply(
     else {
         unreachable!("non-RedundancyChecked variant routed to sketch/redundancy.rs");
     };
-    if instance != editor.gui.state.sketch_solve.instance() {
+    if instance != editor.draft.content.sketch_solve.instance() {
         return;
     }
-    editor.gui.state.sketch_solve.finish_redundancy();
-    if generation != editor.gui.state.sketch_solve.generation()
+    editor.draft.content.sketch_solve.finish_redundancy();
+    if generation != editor.draft.content.sketch_solve.generation()
         || footprint_idx != editor.draft.active_idx
     {
         return;
     }
-    editor.gui.state.sketch_solve.clear_redundancy_owed();
+    editor.draft.content.sketch_solve.clear_redundancy_owed();
     let report = match report {
         Ok(report) => report,
         Err(failure) => {
@@ -42,7 +42,7 @@ pub(in crate::library::editor::footprint::updates) fn apply(
             return;
         }
     };
-    let Some(solve) = editor.gui.state.last_solve.as_mut() else {
+    let Some(solve) = editor.draft.content.last_solve.as_mut() else {
         return;
     };
     solve.redundant_constraints = report.redundant_constraints.clone();

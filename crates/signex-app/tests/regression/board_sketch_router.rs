@@ -319,7 +319,7 @@ fn a_footprint_with_an_open_profile_offers_close_gap_and_closes_it() {
     let mut footprint = Footprint::empty("open");
     footprint.sketch = Some(sketch);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(footprint));
-    editor.gui.state.last_solve = Some(solve);
+    editor.draft.content.last_solve = Some(solve);
     let docs = &mut f.app.document_state;
     docs.footprint_editors.insert(path.clone(), editor);
     docs.tabs.push(TabInfo {
@@ -334,7 +334,7 @@ fn a_footprint_with_an_open_profile_offers_close_gap_and_closes_it() {
     let offer = editor
         .gui
         .state
-        .gap_offer(editor.primitive().sketch.as_ref())
+        .gap_offer(&editor.draft.content, editor.primitive().sketch.as_ref())
         .expect("the bake preview offers Close gap");
     assert!(offer.closes());
     let ends = [offer.keep, offer.merge];
@@ -355,7 +355,10 @@ fn a_footprint_with_an_open_profile_offers_close_gap_and_closes_it() {
     let sketch = editor.primitive().sketch.as_ref().unwrap();
     assert!(sketch.entities.iter().all(|e| e.id != offer.merge));
     assert_eq!(
-        editor.gui.state.gap_offer(Some(sketch)),
+        editor
+            .gui
+            .state
+            .gap_offer(&editor.draft.content, Some(sketch)),
         None,
         "the profile is closed"
     );

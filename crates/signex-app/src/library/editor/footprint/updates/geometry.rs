@@ -5,7 +5,7 @@
 //! to one named per-action fn below (object→action, ADR-0001 D2).
 
 use crate::library::editor::footprint::pad_to_sketch;
-use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::library::editor::footprint::state::FootprintContent;
 use crate::library::messages::FootprintEditorMsg;
 
 pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEditorMsg) {
@@ -45,10 +45,7 @@ fn add_new_sibling(editor: &mut crate::app::FootprintDocument) {
     editor.draft.file.footprints.push(new_fp);
     editor.draft.active_idx = editor.draft.file.footprints.len() - 1;
     editor.clear_edit_coalescing();
-    editor.gui.state = crate::library::editor::footprint::state::FootprintEditorState::switched_to(
-        editor.primitive(),
-        &editor.gui.state,
-    );
+    editor.switch_to_active();
     editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
@@ -61,14 +58,14 @@ fn add_pad(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     // v0.18.6 — split-borrow at the top of the arm so
     // `state.pads.get_mut(...)` and `primitive` coexist; both
     // halves originate from disjoint editor fields.
-    editor.with_parts(|state, primitive| {
-        let idx = state.add_pad_at(x_mm, y_mm);
-        if let Some(pad) = state.pads.get_mut(idx)
+    editor.with_parts(|state, content, primitive| {
+        let idx = state.add_pad_at(content, x_mm, y_mm);
+        if let Some(pad) = content.pads.get_mut(idx)
             && footprint_sketch_is_active(primitive)
         {
             pad_to_sketch::mirror_add_pad_to_sketch(pad, primitive);
         }
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
     editor.gui.canvas_cache.clear();
     editor.mark_dirty();
@@ -85,8 +82,8 @@ fn add_via(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     use signex_library::{LayerId, PadKind, PadShape};
     const VIA_DIAMETER_MM: f64 = 0.6;
     const VIA_DRILL_MM: f64 = 0.3;
-    editor.with_parts(|state, primitive| {
-        let number = state.next_pad_number();
+    editor.with_parts(|state, content, primitive| {
+        let number = content.next_pad_number();
         let mut pad = EditorPad::new_default(number, (x_mm, y_mm));
         pad.size_mm = (VIA_DIAMETER_MM, VIA_DIAMETER_MM);
         pad.shape = PadShape::Round;
@@ -98,15 +95,15 @@ fn add_via(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
             LayerId::new("B.Cu"),
             LayerId::new("B.Mask"),
         ];
-        state.pads.push(pad);
-        let idx = state.pads.len() - 1;
+        content.pads.push(pad);
+        let idx = content.pads.len() - 1;
         state.selected_pad = Some(idx);
-        if let Some(p) = state.pads.get_mut(idx)
+        if let Some(p) = content.pads.get_mut(idx)
             && footprint_sketch_is_active(primitive)
         {
             pad_to_sketch::mirror_add_pad_to_sketch(p, primitive);
         }
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
     editor.gui.canvas_cache.clear();
     editor.mark_dirty();
@@ -282,7 +279,7 @@ fn add_text_frame(
     h_mm: f64,
 ) {
     editor.push_history();
-    editor.with_parts(|_state, primitive| {
+    editor.with_parts(|_state, _, primitive| {
         crate::library::editor::footprint::text_frame::add_text_frame(
             primitive, x_mm, y_mm, w_mm, h_mm,
         );
@@ -294,14 +291,14 @@ fn add_text_frame(
 // v0.18.12 — Place Hole tool. Drops a non-plated through
 // hole at the cursor (no copper, drill from `next_pad_defaults`).
 fn add_hole(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
-    editor.with_parts(|state, primitive| {
-        let idx = state.add_hole_at(x_mm, y_mm);
-        if let Some(pad) = state.pads.get_mut(idx)
+    editor.with_parts(|state, content, primitive| {
+        let idx = state.add_hole_at(content, x_mm, y_mm);
+        if let Some(pad) = content.pads.get_mut(idx)
             && footprint_sketch_is_active(primitive)
         {
             pad_to_sketch::mirror_add_pad_to_sketch(pad, primitive);
         }
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
     editor.gui.canvas_cache.clear();
     editor.mark_dirty();
@@ -309,7 +306,7 @@ fn add_hole(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
 
 fn mint_body3d(editor: &mut crate::app::FootprintDocument) {
     editor.push_history();
-    editor.with_parts(|_state, primitive| {
+    editor.with_parts(|_state, _, primitive| {
         crate::library::editor::footprint::body3d_mint::mint_box_from_courtyard(primitive);
         signex_bake::bake_generated(primitive);
     });
@@ -320,7 +317,7 @@ fn mint_body3d(editor: &mut crate::app::FootprintDocument) {
 
 fn mint_extruded_body3d(editor: &mut crate::app::FootprintDocument) {
     editor.push_history();
-    editor.with_parts(|_state, primitive| {
+    editor.with_parts(|_state, _, primitive| {
         crate::library::editor::footprint::body3d_mint::mint_extruded_from_fab(primitive);
         signex_bake::bake_generated(primitive);
     });

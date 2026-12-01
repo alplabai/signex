@@ -76,8 +76,8 @@ impl BoardSketchSession {
         editor.gui.state.mode = EditorMode::Sketch;
         editor.gui.state.board_backdrop = Some(Arc::new(BoardBackdrop::from_board(board)));
         debug_assert_eq!(editor.gui.state.sketch_host(), SketchHost::Board);
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
         });
         // The first solve is not an edit: the copy starts equal to the board.
         editor.mark_saved();
@@ -131,7 +131,7 @@ impl BoardSketchSession {
         let sketch = editor.primitive().sketch.as_ref();
         // Outer `None`: closed; inner `None`: open but not solved.
         let bake = open.then(|| {
-            let solve = editor.gui.state.last_solve.as_ref()?;
+            let solve = editor.draft.content.last_solve.as_ref()?;
             Some(signex_bake::board::bake_board_preview(
                 sketch?, solve, board,
             ))
@@ -144,7 +144,7 @@ impl BoardSketchSession {
                 ),
                 place: error.place(),
                 gap: matches!(error, BoardBakeError::OpenProfile { .. })
-                    .then(|| editor.gui.state.gap_offer(sketch))
+                    .then(|| editor.gui.state.gap_offer(&editor.draft.content, sketch))
                     .flatten(),
             }),
             None => BoardBakePreview::Refused(BoardBakeRefusal {
@@ -182,7 +182,7 @@ impl BoardSketchSession {
             return BoardTargetProps::None;
         };
         if entity.board_slot.is_some() {
-            let size = editor.gui.state.last_solve.as_ref().and_then(|solve| {
+            let size = editor.draft.content.last_solve.as_ref().and_then(|solve| {
                 signex_bake::board::slot_size(sketch, solve, entity.id)
                     .map(|slot| (slot.length, slot.width))
             });

@@ -546,9 +546,9 @@ mod tests {
         send(RenumberMsg::OrderPicked(EnumerateOrder::DownThenUp));
         let editor = &app.document_state.footprint_editors[path];
         let session = editor.gui.state.renumber.as_deref().expect("the tool runs");
-        let selected: Vec<usize> = (0..editor.gui.state.pads.len()).collect();
+        let selected: Vec<usize> = (0..editor.draft.content.pads.len()).collect();
         let rows = session
-            .preview(&editor.gui.state.pads, &selected)
+            .preview(&editor.draft.content.pads, &selected)
             .rows
             .into_iter()
             .map(|r| (r.before, r.after, r.mapped_pin))

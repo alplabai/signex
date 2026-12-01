@@ -27,7 +27,7 @@ pub(crate) fn hold_custom_shape_change(
     let Some(editor) = editor else {
         return false;
     };
-    let Some(pad) = editor.gui.state.pads.get(idx) else {
+    let Some(pad) = editor.draft.content.pads.get(idx) else {
         return false;
     };
     if pad.shape == *shape || !is_sketch_profile_pad(pad, editor.primitive()) {
@@ -58,8 +58,8 @@ pub(super) fn apply(editor: &mut FootprintDocument, replace: bool) {
     // removed it since the pick; a pad that is gone drops the pick.
     let centre = held.pad_entity;
     let Some(mut pad) = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .find(|pad| pad.sketch_entity_id == Some(centre))
@@ -70,8 +70,8 @@ pub(super) fn apply(editor: &mut FootprintDocument, replace: bool) {
     pad.shape = held.shape;
     editor.record_edit(None, |editor| {
         let before = editor.primitive().sketch.clone();
-        let solved = editor.with_parts(|state, fp| {
-            mutate_solve_or_revert(state, fp, |fp| {
+        let solved = editor.with_parts(|state, content, fp| {
+            mutate_solve_or_revert(state, content, fp, |fp| {
                 let Some(sketch) = fp.sketch.as_mut() else {
                     return;
                 };

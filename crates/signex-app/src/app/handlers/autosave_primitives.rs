@@ -69,14 +69,11 @@ impl Signex {
             );
         }
         let editor = self.document_state.footprint_editors.get(path)?;
-        // `state.pads` is authoritative on the editor side; sync it into a
-        // copy, as a save does into the editor itself.
+        // The draft's `content.pads` is authoritative; sync it into a copy,
+        // as a save does into the editor itself.
         let mut file = editor.draft.file.clone();
         if let Some(footprint) = file.footprints.get_mut(editor.draft.active_idx) {
-            crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(
-                &editor.gui.state,
-                footprint,
-            );
+            crate::app::FootprintContent::sync_pads_to_primitive(&editor.draft.content, footprint);
         }
         Some(
             file.to_toml_string()

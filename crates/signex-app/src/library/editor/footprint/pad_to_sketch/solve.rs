@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::sketch::SketchData;
 
-use super::super::state::FootprintEditorState;
+use super::super::state::FootprintContent;
 use super::helpers::set_point_xy;
 
 /// Where one chamfered corner's two anchor Points have to end up: the
@@ -28,11 +28,8 @@ type ArcPointTargets = ((f64, f64), (f64, f64), (f64, f64));
 /// v0.24 Phase 3 (Track A4) — RoundRect: re-derive the
 /// `EditorPad.stack.corner_radius_pct` value from the live
 /// `corner_r_<slug>` parameter in `resolved`.
-pub fn mirror_solve_to_pad_stack(
-    state: &mut FootprintEditorState,
-    resolved: &HashMap<String, f64>,
-) {
-    for pad in state.pads.iter_mut() {
+pub fn mirror_solve_to_pad_stack(content: &mut FootprintContent, resolved: &HashMap<String, f64>) {
+    for pad in content.pads.iter_mut() {
         let Some(parameter_name) = pad.shape_params.get("corner_r") else {
             continue;
         };
@@ -65,11 +62,8 @@ pub fn mirror_solve_to_pad_stack(
 /// v0.25 polish — Oval reverse-mirror: when the user edits
 /// `width_<slug>` or `height_<slug>` from the Properties panel, the
 /// resolved value should also propagate back to `pad.size_mm`.
-pub fn mirror_solve_to_oval_size(
-    state: &mut FootprintEditorState,
-    resolved: &HashMap<String, f64>,
-) {
-    for pad in state.pads.iter_mut() {
+pub fn mirror_solve_to_oval_size(content: &mut FootprintContent, resolved: &HashMap<String, f64>) {
+    for pad in content.pads.iter_mut() {
         let Some(width_param) = pad.shape_params.get("width") else {
             continue;
         };
@@ -110,11 +104,11 @@ pub fn mirror_solve_to_oval_size(
 /// v0.24 Track A6 — Chamfered pads: re-derive the chamfer anchor
 /// Point coordinates from the resolved `chamfer_len_<slug>` parameter.
 pub fn mirror_solve_to_chamfer_anchors(
-    state: &FootprintEditorState,
+    content: &FootprintContent,
     sketch: &mut SketchData,
     resolved: &HashMap<String, f64>,
 ) {
-    for pad in state.pads.iter() {
+    for pad in content.pads.iter() {
         let Some(parameter_name) = pad.shape_params.get("chamfer_len") else {
             continue;
         };
@@ -174,11 +168,11 @@ pub fn mirror_solve_to_chamfer_anchors(
 /// Point + the two adjacent anchor Points so the rendered geometry
 /// matches the resolved radius.
 pub fn mirror_solve_to_round_rect_geometry(
-    state: &FootprintEditorState,
+    content: &FootprintContent,
     sketch: &mut SketchData,
     resolved: &HashMap<String, f64>,
 ) {
-    for pad in state.pads.iter() {
+    for pad in content.pads.iter() {
         let Some(shared_param) = pad.shape_params.get("corner_r") else {
             continue;
         };
@@ -262,11 +256,11 @@ pub fn mirror_solve_to_round_rect_geometry(
 /// v0.24 Phase 6 — Oval: rewrite the 4 anchor Points + 2 arc-centre
 /// Points based on the resolved width / height parameters.
 pub fn mirror_solve_to_oval_geometry(
-    state: &FootprintEditorState,
+    content: &FootprintContent,
     sketch: &mut SketchData,
     resolved: &HashMap<String, f64>,
 ) {
-    for pad in state.pads.iter() {
+    for pad in content.pads.iter() {
         let Some(width_param) = pad.shape_params.get("width") else {
             continue;
         };

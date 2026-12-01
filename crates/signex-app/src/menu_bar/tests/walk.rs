@@ -212,7 +212,13 @@ fn window_state(app: &Signex) -> WindowState {
         .document_state
         .footprint_editors
         .values()
-        .map(|editor| editor.gui.state.selected_pad_indices().len())
+        .map(|editor| {
+            editor
+                .gui
+                .state
+                .selected_pad_indices(&editor.draft.content)
+                .len()
+        })
         .sum();
     (
         canvases,

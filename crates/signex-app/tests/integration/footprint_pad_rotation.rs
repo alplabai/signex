@@ -29,7 +29,7 @@ fn fixture(stem: &str, count: usize) -> (Signex, PathBuf, TempDir) {
     let file = FootprintFile::from_footprint(Footprint::empty(stem));
     let mut editor = FootprintDocument::new(path.clone(), file);
     for i in 0..count {
-        editor.gui.state.pads.push(EditorPad::new_default(
+        editor.draft.content.pads.push(EditorPad::new_default(
             (i + 1).to_string(),
             (i as f64 * 3.0, 0.0),
         ));
@@ -80,17 +80,17 @@ fn rotated_pad_hit_tests_against_the_turned_copper() {
 /// un-rotated box let a turned pad stick out of its own courtyard.
 #[test]
 fn courtyard_encloses_the_rotated_pad() {
-    use signex_app::library::editor::footprint::state::FootprintEditorState;
+    use signex_app::app::FootprintContent;
 
-    let mut state = FootprintEditorState::empty();
+    let mut content = FootprintContent::empty();
     let mut pad = EditorPad::new_default("1".into(), (0.0, 0.0));
     pad.size_mm = (2.0, 1.0);
     pad.rotation_deg = 90.0;
-    state.pads.push(pad);
-    state.auto_fit_courtyard = true;
-    state.recompute_courtyard();
+    content.pads.push(pad);
+    content.auto_fit_courtyard = true;
+    content.recompute_courtyard();
 
-    let court = state.courtyard_mm.expect("auto-fit produced a courtyard");
+    let court = content.courtyard_mm.expect("auto-fit produced a courtyard");
     assert!(
         court.max_y >= 1.0 && court.min_y <= -1.0,
         "rotated pad reaches ±1.0 mm in Y; courtyard is [{}, {}] and does not contain it",
@@ -122,7 +122,7 @@ fn rotate_turns_every_pad_in_the_selection() {
     );
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    for (i, pad) in editor.gui.state.pads.iter().enumerate() {
+    for (i, pad) in editor.draft.content.pads.iter().enumerate() {
         assert_eq!(
             pad.rotation_deg, 90.0,
             "pad {i} must be rotated — Rotate acts on the whole selection, not just the primary"
@@ -139,7 +139,7 @@ fn flip_moves_every_selected_pad_to_the_back_side() {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         editor.gui.state.selected_pad = Some(0);
         editor.gui.state.selected_pads_extra = vec![1, 2];
-        for pad in &editor.gui.state.pads {
+        for pad in &editor.draft.content.pads {
             assert!(
                 pad.layers.iter().all(|l| l.as_str().starts_with("F.")),
                 "fixture starts front-side"
@@ -150,7 +150,7 @@ fn flip_moves_every_selected_pad_to_the_back_side() {
     dispatch(&mut app, &path, FootprintEditorMsg::ActiveBarFlipSelection);
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    for (i, pad) in editor.gui.state.pads.iter().enumerate() {
+    for (i, pad) in editor.draft.content.pads.iter().enumerate() {
         assert!(
             pad.layers.iter().all(|l| l.as_str().starts_with("B.")),
             "pad {i} still carries a front-side layer after Flip: {:?} \
@@ -175,7 +175,7 @@ fn one_undo_reverses_the_whole_multi_pad_rotate() {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         editor.gui.state.selected_pad = Some(0);
         editor.gui.state.selected_pads_extra = vec![1, 2];
-        for pad in editor.gui.state.pads.iter_mut() {
+        for pad in editor.draft.content.pads.iter_mut() {
             pad.rotation_deg = 45.0;
         }
     }
@@ -189,8 +189,8 @@ fn one_undo_reverses_the_whole_multi_pad_rotate() {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
         assert!(
             editor
-                .gui
-                .state
+                .draft
+                .content
                 .pads
                 .iter()
                 .all(|p| p.rotation_deg == 135.0),
@@ -201,7 +201,7 @@ fn one_undo_reverses_the_whole_multi_pad_rotate() {
     let _ = app.update(Message::Edit(EditMsg::Undo));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    for (i, pad) in editor.gui.state.pads.iter().enumerate() {
+    for (i, pad) in editor.draft.content.pads.iter().enumerate() {
         assert_eq!(
             pad.rotation_deg, 45.0,
             "a SINGLE Ctrl+Z must restore pad {i} to its pre-rotate angle"
@@ -219,7 +219,7 @@ fn touching_line_scores_the_rotated_pad_not_the_unrotated_box() {
         let (mut app, path, _tmp) = fixture("touching-line-rotated", 1);
         {
             let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-            let pad = &mut editor.gui.state.pads[0];
+            let pad = &mut editor.draft.content.pads[0];
             pad.position_mm = (0.0, 0.0);
             pad.size_mm = (2.0, 1.0);
             pad.rotation_deg = 90.0;
@@ -271,7 +271,7 @@ fn flip_mirrors_every_mirror_sensitive_field_of_every_selected_pad() {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         editor.gui.state.selected_pad = Some(0);
         editor.gui.state.selected_pads_extra = vec![1, 2];
-        for pad in editor.gui.state.pads.iter_mut() {
+        for pad in editor.draft.content.pads.iter_mut() {
             pad.rotation_deg = 45.0;
             pad.shape = PadShape::Chamfered {
                 chamfer_ratio: 0.25,
@@ -289,7 +289,7 @@ fn flip_mirrors_every_mirror_sensitive_field_of_every_selected_pad() {
     dispatch(&mut app, &path, FootprintEditorMsg::ActiveBarFlipSelection);
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    for (i, pad) in editor.gui.state.pads.iter().enumerate() {
+    for (i, pad) in editor.draft.content.pads.iter().enumerate() {
         assert_eq!(
             pad.rotation_deg, 315.0,
             "pad {i}: flipping to the back mirrors the copper, so 45° must become −45° \
@@ -343,7 +343,7 @@ fn flipping_a_pad_at_zero_keeps_every_zero_positive() {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         editor.gui.state.selected_pad = Some(0);
         editor.gui.state.selected_pads_extra = vec![1];
-        let [zero, ninety] = &mut editor.gui.state.pads[..] else {
+        let [zero, ninety] = &mut editor.draft.content.pads[..] else {
             panic!("two pads");
         };
         zero.rotation_deg = 0.0;
@@ -356,7 +356,10 @@ fn flipping_a_pad_at_zero_keeps_every_zero_positive() {
 
     for press in 1..=2 {
         dispatch(&mut app, &path, FootprintEditorMsg::ActiveBarFlipSelection);
-        let pads = &app.document_state.footprint_editors[&path].gui.state.pads;
+        let pads = &app.document_state.footprint_editors[&path]
+            .draft
+            .content
+            .pads;
         let zero = &pads[0];
         assert_eq!(zero.rotation_deg, 0.0, "press {press}");
         assert!(
@@ -421,7 +424,7 @@ fn rotate_moves_the_sketch_outline_corners_to_match_the_turned_copper() {
     );
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.gui.state.pads[0];
+    let pad = &editor.draft.content.pads[0];
     assert_eq!(pad.rotation_deg, 90.0, "pre-condition: the pad turned 90°");
     assert_corners_match_pad(editor, pad, "after ActiveBarRotateSelection");
 }
@@ -433,13 +436,13 @@ fn flip_moves_the_sketch_outline_corners_to_match_the_mirrored_copper() {
     let (mut app, path) = sketched_pad_fixture("flip-outline", (2.0, 1.0));
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.gui.state.pads[0].rotation_deg = 30.0;
+        editor.draft.content.pads[0].rotation_deg = 30.0;
     }
 
     dispatch(&mut app, &path, FootprintEditorMsg::ActiveBarFlipSelection);
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.gui.state.pads[0];
+    let pad = &editor.draft.content.pads[0];
     assert_eq!(
         pad.rotation_deg, 330.0,
         "pre-condition: 30° mirrored to −30°"
@@ -464,7 +467,7 @@ fn properties_panel_rotation_moves_the_sketch_outline_corners() {
     )));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.gui.state.pads[0];
+    let pad = &editor.draft.content.pads[0];
     assert_eq!(pad.rotation_deg, 90.0, "pre-condition: the panel set 90°");
     assert_corners_match_pad(editor, pad, "after the panel rotation edit");
 }
@@ -489,7 +492,7 @@ fn sketched_pad_fixture(stem: &str, size_mm: (f64, f64)) -> (Signex, PathBuf) {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.gui.state.pads = vec![pad];
+    editor.draft.content.pads = vec![pad];
     editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
@@ -603,7 +606,7 @@ fn sketch_edge_drag_resizes_a_rotated_pad() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.gui.state.pads = vec![pad];
+    editor.draft.content.pads = vec![pad];
     editor.gui.state.selected_pad = Some(0);
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -630,7 +633,7 @@ fn sketch_edge_drag_resizes_a_rotated_pad() {
     }));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let after = &editor.gui.state.pads[0];
+    let after = &editor.draft.content.pads[0];
     assert!(
         (after.size_mm.1 - 0.8).abs() < 1e-6,
         "dragging the rotated pad's top edge inward by 0.2mm must shrink H 1.0 → 0.8; got {} \

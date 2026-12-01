@@ -15,7 +15,10 @@ fn editor_with_three_pads() -> FootprintDocument {
     let file = FootprintFile::from_footprint(Footprint::empty("Fp"));
     let mut editor = FootprintDocument::new(PathBuf::from("Lib.snxfpt"), file);
     for x in [0.0, 2.0, 4.0] {
-        editor.gui.state.add_pad_at(x, 0.0);
+        editor
+            .gui
+            .state
+            .add_pad_at(&mut editor.draft.content, x, 0.0);
     }
     editor.set_dirty(false);
     editor
@@ -135,19 +138,19 @@ fn a_pad_pick_is_an_index_given_back_as_held_even_past_the_last_pad() {
     let mut editor = editor_with_three_pads();
     let past_the_end = select(&mut editor, Some(9));
     editor.record_edit(None, |e| {
-        e.gui.state.pads.pop();
+        e.draft.content.pads.pop();
         e.gui.state.selected_pad = None;
         e.mark_dirty();
         true
     });
     let gone_third = select(&mut editor, Some(2));
     assert!(editor.undo());
-    assert_eq!(editor.gui.state.pads.len(), 3);
+    assert_eq!(editor.draft.content.pads.len(), 3);
     assert_eq!(picks(&editor), past_the_end, "not checked against the pads");
 
     assert!(editor.redo());
 
-    assert_eq!(editor.gui.state.pads.len(), 2);
+    assert_eq!(editor.draft.content.pads.len(), 2);
     assert_eq!(picks(&editor), gone_third, "pad 2 is gone, the index stays");
 }
 

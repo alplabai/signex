@@ -61,7 +61,9 @@ Decided by Caner on 2026-11-25 (`docs/DECISIONS.md`).
 - **Schematic link.** The placed footprint has no schematic part
   (`Footprint::schematic_link` is none) and keeps its library link
   (`library_ref`). The next Update PCB lists it as kept unlinked
-  (`EcoNote::KeptUnlinked`) and never ticks its removal; a part later
+  (`EcoNote::KeptUnlinked`) and never ticks its removal; Compare Board
+  with Schematic lists it as Extra on board, its removal blocked and its
+  Update schematic adding the part (#3394); a part later
   given the same designator on the sheet is linked to it by that
   designator, as for any unlinked footprint (`docs/UPDATE_PCB.md`).
 - **Bar group.** The Components group's button shows Component until

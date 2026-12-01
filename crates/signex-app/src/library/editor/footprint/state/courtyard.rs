@@ -5,7 +5,7 @@ use signex_sketch::geom::{
     Aabb, BoolOp, CornerStyle, Point2, offset_polygon, polygon_op, signed_area,
 };
 
-use super::{COURTYARD_SLACK_MM, FootprintEditorState};
+use super::{COURTYARD_SLACK_MM, FootprintContent, FootprintEditorState};
 
 /// Extra growth per pad index, 1 nm each. Equal-sized neighbours would share
 /// a collinear edge after the grow, which the boolean refuses. The result
@@ -37,8 +37,9 @@ impl std::fmt::Display for CourtyardOutlineError {
 
 impl FootprintEditorState {
     /// Position, size and rotation of every pad: what the outline depends on.
-    fn pad_geometry(&self) -> Vec<[f64; 5]> {
-        self.pads
+    fn pad_geometry(&self, content: &FootprintContent) -> Vec<[f64; 5]> {
+        content
+            .pads
             .iter()
             .map(|p| {
                 [
@@ -53,13 +54,18 @@ impl FootprintEditorState {
     }
 
     /// The failure naming every pad not in `covered`.
-    fn left_out_error(&self, covered: &[usize]) -> CourtyardOutlineError {
-        let mut is_covered = vec![false; self.pads.len()];
+    fn left_out_error(
+        &self,
+        content: &FootprintContent,
+        covered: &[usize],
+    ) -> CourtyardOutlineError {
+        let mut is_covered = vec![false; content.pads.len()];
         for &i in covered {
             is_covered[i] = true;
         }
         CourtyardOutlineError::PadsLeftOut(
-            self.pads
+            content
+                .pads
                 .iter()
                 .zip(is_covered)
                 .filter(|(_, covered)| !covered)
@@ -70,8 +76,8 @@ impl FootprintEditorState {
 
     /// The outline, unless a pad was added, removed, moved, resized or
     /// turned since it was computed.
-    pub fn courtyard_outline(&self) -> Option<&[(f64, f64)]> {
-        if self.pad_geometry() != self.courtyard_outline_pads {
+    pub fn courtyard_outline(&self, content: &FootprintContent) -> Option<&[(f64, f64)]> {
+        if self.pad_geometry(content) != self.courtyard_outline_pads {
             return None;
         }
         self.courtyard_outline_mm.as_deref()
@@ -83,14 +89,17 @@ impl FootprintEditorState {
     /// neighbours that abut end up overlapping and the union is
     /// well-defined. Returns an error, with the outline cleared, when there
     /// are no pads or when the single outline polygon leaves a pad out.
-    pub fn recompute_courtyard_outline(&mut self) -> Result<(), CourtyardOutlineError> {
+    pub fn recompute_courtyard_outline(
+        &mut self,
+        content: &FootprintContent,
+    ) -> Result<(), CourtyardOutlineError> {
         self.courtyard_outline_mm = None;
-        self.courtyard_outline_pads = self.pad_geometry();
-        if self.pads.is_empty() {
+        self.courtyard_outline_pads = self.pad_geometry(content);
+        if content.pads.is_empty() {
             return Err(CourtyardOutlineError::NoPads);
         }
         // Rotated corners, so a turned pad's courtyard hugs the copper.
-        let pad_polys: Vec<Vec<Point2>> = self
+        let pad_polys: Vec<Vec<Point2>> = content
             .pads
             .iter()
             .map(|p| {
@@ -121,11 +130,11 @@ impl FootprintEditorState {
                 .abs()
                 .total_cmp(&signed_area(&b.ring).abs())
         }) else {
-            return Err(self.left_out_error(&[]));
+            return Err(self.left_out_error(content, &[]));
         };
         let outline = biggest.ring;
-        let left_out = self.left_out_error(&biggest.pads);
-        if biggest.pads.len() < self.pads.len() {
+        let left_out = self.left_out_error(content, &biggest.pads);
+        if biggest.pads.len() < content.pads.len() {
             return Err(left_out);
         }
         self.courtyard_outline_mm = Some(outline.iter().map(|p| (p.x, p.y)).collect());

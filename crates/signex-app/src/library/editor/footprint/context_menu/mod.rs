@@ -92,7 +92,7 @@ pub(super) fn menu_entries(
     match state.target {
         FootprintContextTarget::Empty => empty_canvas_rows(&mut menu, has_clipboard),
         FootprintContextTarget::Pad(idx) => {
-            let header = editor.gui.state.pads.get(idx).map_or_else(
+            let header = editor.draft.content.pads.get(idx).map_or_else(
                 || indexed_header(i18n, menu_ids::CTX_FP_PAD_HEADER, "number", idx),
                 |p| {
                     i18n.message_plain(

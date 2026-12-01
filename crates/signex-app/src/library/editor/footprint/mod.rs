@@ -21,6 +21,7 @@ pub mod active_bar_dropdowns;
 pub mod align_modal;
 pub mod body3d_mint;
 pub mod canvas;
+mod canvas_text;
 pub mod context_menu;
 pub(crate) mod custom_shape_prompt;
 pub mod cutout_depth;
@@ -104,12 +105,14 @@ pub use renumber::{
 // What the footprint Properties panel, the Grid Properties dialog, the pad
 // edit handlers, the board sketch host and the regression tests read, named
 // here so they do not reach into `state` or `updates` (layer ratchet,
-// docs/architecture/layer-ratchet.md).
+// docs/architecture/layer-ratchet.md). FootprintEditorState is not
+// re-exported: name it as footprint::state::FootprintEditorState so the layer
+// ratchet counts the reach-in (#2736).
+pub use canvas_text::{ConflictSources, SketchCanvasText};
 pub use sketch_import::land_sketch_import;
 pub(crate) use state::COURTYARD_SLACK_MM;
 pub use state::board_checks::GapOffer;
 pub(crate) use state::board_checks::mm as format_check_mm;
-pub use state::canvas_text::ConflictSources;
 pub use state::mode::ModeSwitch;
 pub use state::pad_link::driving_profile;
 pub use state::pad_scope::PadScope;
@@ -118,10 +121,10 @@ pub use state::sketch_overlay::{
 };
 pub use state::{
     COURTYARD_LINE_WIDTH_BUFFER, CheckLine, CheckStatus, EditorPad, FOOTPRINT_HEIGHT_BUFFER,
-    FootprintEditorState, GridDef, GridDisplay, GridManagerView, PAD_CLEARANCE_BUFFER, PadInstance,
+    FootprintContent, GridDef, GridDisplay, GridManagerView, PAD_CLEARANCE_BUFFER, PadInstance,
     PadLinkMsg, PadLinkOffer, PadPatternKind, PadSide, PadSketchSource, PadStackTab,
-    SILK_LINE_WIDTH_BUFFER, SketchCanvasText, SketchOverlay, SnapOptions, SnappingMode,
-    check_lines, check_lines_against, pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
+    SILK_LINE_WIDTH_BUFFER, SketchOverlay, SnapOptions, SnappingMode, check_lines,
+    check_lines_against, pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
 pub use state::{
     InstanceOverrides, LinkedPad, MoveByModal, PadAttribute, PadThermalField, ScopeMargin,
@@ -129,7 +132,6 @@ pub use state::{
 };
 pub(crate) use updates::drop_stale_centre_pick;
 pub(crate) use updates::hold_custom_shape_change;
-pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;
 pub(crate) use updates::reset_overrides;
 

@@ -88,8 +88,9 @@ fn build_qfn_row(pad_pitch_expr: &str) -> (Footprint, Vec<SketchEntityId>) {
 fn qfn16_row_bakes_at_05mm_pitch() {
     let (mut fp, _ids) = build_qfn_row("0.5mm");
     let mut state = FootprintEditorState::from_footprint(&fp);
+    let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
 
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).unwrap();
+    apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild).unwrap();
 
     assert_eq!(fp.pads.len(), 4, "QFN-16 row should bake 4 pads");
 
@@ -128,7 +129,8 @@ fn qfn16_row_regenerates_when_pad_pitch_changes() {
     // Start at 0.5 mm pitch.
     let (mut fp, _ids) = build_qfn_row("0.5mm");
     let mut state = FootprintEditorState::from_footprint(&fp);
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).unwrap();
+    let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
+    apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild).unwrap();
     assert_eq!(fp.pads.len(), 4);
 
     // Now bump pitch to 0.65 mm via parameter edit. The dispatcher
@@ -136,6 +138,7 @@ fn qfn16_row_regenerates_when_pad_pitch_changes() {
     // and ±1.5 multiply through to new positions.
     apply_sketch_edit(
         &mut state,
+        &mut content,
         &mut fp,
         SketchEdit::EditParameter {
             name: "pad_pitch".into(),
@@ -177,7 +180,8 @@ fn qfn16_row_regenerates_when_pad_pitch_changes() {
 fn qfn16_solve_warnings_empty_on_clean_sketch() {
     let (mut fp, _ids) = build_qfn_row("0.5mm");
     let mut state = FootprintEditorState::from_footprint(&fp);
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).unwrap();
+    let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
+    apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild).unwrap();
 
     // A pad feature the bake ignores is not an error.
     let unrelated_warnings: Vec<&SketchWarning> = state
@@ -200,7 +204,7 @@ fn qfn16_solve_warnings_empty_on_clean_sketch() {
         "expected no error warnings, got {:?}",
         unrelated_warnings
     );
-    assert!(state.last_solve.is_some());
+    assert!(content.last_solve.is_some());
 }
 
 // Unused-import linter sanity: tie the chrono pull-in to this stub

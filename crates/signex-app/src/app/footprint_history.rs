@@ -13,10 +13,10 @@ pub type FieldEditKey = (&'static str, u128);
 /// - the full multi-footprint `FootprintFile` (typically <50 KB of
 ///   in-memory representation),
 /// - the active footprint index,
-/// - the canvas-side `EditorPad` cache,
+/// - the draft's `EditorPad` list,
+/// - the centres a pattern kind switch had minted,
 /// - the step's id, under which the editor's view state keeps the
-///   selection the step gives back and the centres a kind switch had
-///   minted (`state::selection_memo`).
+///   selection the step gives back (`state::selection_memo`).
 ///
 /// Stored by-value (not by-Arc) so undo/redo never aliases the live
 /// state. Memory cost: ~5 KB × `HISTORY_DEPTH` = ~500 KB per editor.
@@ -27,6 +27,8 @@ pub struct FootprintHistorySnapshot {
     pub file: signex_library::FootprintFile,
     pub active_idx: usize,
     pub pads: Vec<EditorPad>,
+    /// `FootprintContent::switch_minted_centres` when the step was taken.
+    pub switch_minted_centres: std::collections::HashSet<signex_sketch::id::SketchEntityId>,
     /// This step's identity, shared by its clones; the selection memo keeps
     /// its entry while any of them is held.
     pub(in crate::app) step_id: std::sync::Arc<u64>,
