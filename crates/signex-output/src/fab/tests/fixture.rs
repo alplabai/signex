@@ -117,6 +117,7 @@ pub(crate) fn drilled(pad: Pad, diameter: f64, shape: &str) -> Pad {
         drill: Some(DrillDef {
             diameter,
             shape: shape.into(),
+            slot: None,
         }),
         ..pad
     }

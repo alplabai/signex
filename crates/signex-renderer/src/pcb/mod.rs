@@ -72,6 +72,9 @@ pub struct PadInput {
     /// The drilled hole's diameter, drawn as an opening at `center`; 0 for
     /// a pad with no hole.
     pub drill_mm: f32,
+    /// An exact slot's outline in board mm (#3128), drawn instead of the
+    /// round opening; empty for a round drill.
+    pub drill_outline: Vec<[f32; 2]>,
     /// The pad's net, 0 for none: a net in focus dims the others (#2514).
     pub net: u32,
     /// Copper off the active layer, drawn faint.

@@ -140,6 +140,7 @@ impl BaseRule {
                 p.drill = Some(DrillDef {
                     diameter: pick(2.0, 3.5),
                     shape: String::new(),
+                    slot: None,
                 });
                 b.footprints = vec![footprint(1, (25.0, 25.0), vec![p], Vec::new())];
             }

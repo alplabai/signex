@@ -192,9 +192,21 @@ pub const SNXPCB_FORMAT_V1_16: &str = "snxpcb/1.16";
 
 /// Whether `board` holds content only [`SNXPCB_FORMAT_V1_16`] carries. One
 /// rule for every 1.16 trigger: a placed footprint with a cutout or pocket
-/// of its own (#3201).
+/// of its own (#3201), or a pad with an exact slotted drill (#3128), which a
+/// 1.15 build would keep but cut as long as the pad.
 fn needs_1_16(board: &PcbBoard) -> bool {
-    board.has_footprint_cutouts()
+    board.has_footprint_cutouts() || board_has_drill_slots(board)
+}
+
+/// Whether a pad of `board`, placed or free, has an exact slotted drill.
+fn board_has_drill_slots(board: &PcbBoard) -> bool {
+    let slotted = |pad: &crate::pcb::Pad| pad.drill.as_ref().is_some_and(|d| d.slot.is_some());
+    board
+        .footprints
+        .iter()
+        .flat_map(|f| &f.pads)
+        .chain(&board.free.pads)
+        .any(slotted)
 }
 
 /// The token a save of `board` writes, from its content, highest need

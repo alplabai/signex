@@ -308,3 +308,53 @@ fn per_layer_sizes_the_file_cannot_hold_are_refused() {
         assert_eq!(snapshot(&edited), snapshot(&b), "{what}");
     }
 }
+
+/// #3128: a hole widened past its exact slot's length would make a board
+/// that cannot save, so the edit is refused; within the slot it applies.
+#[test]
+fn a_hole_wider_than_its_slot_is_refused() {
+    use signex_types::pcb_drill_slot::DrillSlot;
+
+    let mut b = with_nets();
+    let fp = b
+        .footprints
+        .iter()
+        .position(|f| f.uuid == id(FP_A))
+        .unwrap();
+    let drilled = b.footprints[fp]
+        .pads
+        .iter()
+        .position(|p| p.drill.is_some())
+        .unwrap();
+    {
+        let pad = &mut b.footprints[fp].pads[drilled];
+        pad.size = Point { x: 3.0, y: 2.0 };
+        let drill = pad.drill.as_mut().unwrap();
+        drill.shape = "oval".into();
+        drill.slot = Some(DrillSlot {
+            length: 1.5,
+            rotation: 0.0,
+        });
+    }
+    let edit = |hole: f64| {
+        let mut pad = b.footprints[fp].pads[drilled].clone();
+        pad.drill.as_mut().unwrap().diameter = hole;
+        BoardCommand::ReplacePads {
+            pads: vec![FootprintPad {
+                footprint: id(FP_A),
+                pad,
+            }],
+        }
+    };
+    let mut edited = b.clone();
+    let error = edit(1.6).apply(&mut edited).unwrap_err();
+    assert_eq!(
+        error,
+        BoardCommandError::HoleWiderThanSlot {
+            hole: 1.6,
+            length: 1.5
+        }
+    );
+    assert_eq!(snapshot(&edited), snapshot(&b));
+    edit(1.2).apply(&mut edited).unwrap();
+}
