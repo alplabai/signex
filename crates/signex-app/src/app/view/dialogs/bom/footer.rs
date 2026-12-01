@@ -1,5 +1,6 @@
-//! BOM dialog footer: the status line (lines shown, parts, prices), then
-//! Cancel and the primary button named by the export format.
+//! BOM dialog footer: the Template menu (`template_menu`), the status line
+//! (lines shown, parts, prices), then Cancel and the primary button named by
+//! the export format.
 
 use super::super::*;
 use iced::widget::{Space, container, row};
@@ -31,6 +32,8 @@ impl Signex {
         // completed one: the dismiss button is always Cancel.
         container(
             row![
+                // The Template menu at the left (mockup row 218, #3164).
+                super::template_menu::template_button(&preview.column_set, i18n, tokens),
                 text(status)
                     .size(TS.body)
                     .color(ink3)

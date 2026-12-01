@@ -413,3 +413,7 @@ ctx-in-variant-main-window = Open this sheet in the main window to set a channel
 # project-tree-history-rows
 # A document leaf's row that opens the History panel filtered to the file.
 ctx-tree-show-history = Show History
+# project-sheet-templates
+# Add New to Project row that opens New Schematic with the sheet template
+# cards (mockup row 216).
+ctx-add-schematic-from-template = Schematic from template...

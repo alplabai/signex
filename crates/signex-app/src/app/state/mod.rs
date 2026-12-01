@@ -8,6 +8,7 @@ mod board_net_classes;
 mod board_project;
 mod board_sketch;
 mod board_sketch_dxf;
+mod bom_columns;
 mod bom_preview;
 #[cfg(test)]
 mod case_fold_tests;
@@ -81,6 +82,10 @@ pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
 pub use board_sketch_dxf::{
     DxfImportMode, DxfLayerTarget, DxfSketchTarget, SketchDxfDialog, SketchDxfMsg,
     SketchDxfProblem, SketchDxfResult, SketchDxfStep,
+};
+pub use bom_columns::{
+    BomColumnSet, ComputedForm, ComputedPreview, NameProblem, TemplateMenu, name_problem,
+    stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
 pub(crate) use document_load::SheetInstall;

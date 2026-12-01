@@ -239,11 +239,13 @@ impl SheetTargetGuard {
     }
 }
 
-/// What a Delete or Duplicate row found on its recorded targets.
+/// What a Delete, Duplicate or fit toggle row found on its recorded targets.
 #[derive(Debug, Clone)]
 pub(crate) enum TargetGuard {
     Sheet(SheetTargetGuard),
     Board(BoardReplayGuard),
+    /// A fit toggle's parts and its variant's fits (#3372).
+    Fit(Box<super::fit_guard::FitTargetGuard>),
 }
 
 impl TargetGuard {
@@ -251,6 +253,7 @@ impl TargetGuard {
         match self {
             Self::Sheet(guard) => guard.is_checkable(),
             Self::Board(guard) => guard.is_checkable(),
+            Self::Fit(guard) => guard.sheet.is_checkable(),
         }
     }
 }

@@ -82,6 +82,8 @@ pub struct BomPreviewState {
     pub selected_row: Option<usize>,
     /// Horizontal offset of the table body; the sticky header follows it.
     pub scroll_x: f32,
+    /// The computed columns, their form and the template in use (#3164).
+    pub column_set: super::BomColumnSet,
     /// An Export is in its save dialog or its write. The settings it took
     /// are the ones written, so the dialog takes no edit until it ends.
     pub export_pending: bool,

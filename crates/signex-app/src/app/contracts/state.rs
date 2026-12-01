@@ -527,6 +527,9 @@ pub enum ProjectTreeAction {
     /// blank `.snxsch`, registers it as a SheetEntry, marks the
     /// project dirty, and refreshes the tree (no tab opens).
     AddNewSchematic(signex_widgets::tree_view::TreeKey),
+    /// Project root → Add New ▸ Schematic from template...: the New
+    /// Schematic dialog with the sheet template cards (mockup row 216).
+    AddNewSchematicFromTemplate(signex_widgets::tree_view::TreeKey),
     /// Project root → Add New ▸ PCB: the project's one board, from its
     /// defaults, opened unsaved (#1312).
     AddNewPcb(signex_widgets::tree_view::TreeKey),
@@ -593,6 +596,7 @@ impl ProjectTreeAction {
             | OpenDesignChecklist(k)
             | AddExistingToProject(k)
             | AddNewSchematic(k)
+            | AddNewSchematicFromTemplate(k)
             | AddNewPcb(k)
             | AddNewDesignNotebook(k)
             | AddNewBlockDiagram(k)

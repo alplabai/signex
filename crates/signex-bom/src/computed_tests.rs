@@ -257,3 +257,61 @@ fn members_name_the_components_of_each_row() {
         table.rows.len()
     );
 }
+
+#[test]
+fn line_fields_lists_what_an_expression_reads_with_the_lines_values() {
+    let mut r1 = part("R1", "10k");
+    r1.custom.insert("Power".into(), "63mW".into());
+    r1.custom.insert("value".into(), "shadowed".into());
+    let mut r2 = part("R2", "10k");
+    r2.custom = r1.custom.clone();
+    let table = evaluated(vec![r1, r2], &[], BomGrouping::Grouped, &[]);
+    let fields = line_fields(&table.rows[0]);
+    let names: Vec<&str> = fields.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Qty",
+            "Quantity",
+            "FittedQty",
+            "Value",
+            "Footprint",
+            "Name",
+            "Description",
+            "LibRef",
+            "Designator",
+            "Power",
+        ]
+    );
+    let value = |name: &str| {
+        fields
+            .iter()
+            .find(|(known, _)| known == name)
+            .map(|(_, value)| value.as_str())
+    };
+    assert_eq!(value("Qty"), Some("2"));
+    assert_eq!(value("Designator"), Some("R1"));
+    assert_eq!(value("Power"), Some("63mW"));
+}
+
+#[test]
+fn line_fields_lists_the_price_names_of_a_priced_line() {
+    let mut table = evaluated(vec![part("R1", "10k")], &[], BomGrouping::Grouped, &[]);
+    assert!(
+        !line_fields(&table.rows[0])
+            .iter()
+            .any(|(n, _)| n == "UnitPrice")
+    );
+    table.rows[0].price = Some(BomPrice {
+        distributor: "Stock".into(),
+        currency: "EUR".into(),
+        unit_price: 0.25,
+        extended_price: 0.5,
+        buy_qty: 2,
+        stock: Some(100),
+        age: "today".into(),
+    });
+    let fields = line_fields(&table.rows[0]);
+    assert!(fields.contains(&("UnitPrice".to_string(), "0.25".to_string())));
+    assert!(fields.contains(&("Stock".to_string(), "100".to_string())));
+}

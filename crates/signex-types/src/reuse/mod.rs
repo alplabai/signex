@@ -9,8 +9,11 @@
 //! The listing functions read the disk: run them off the update thread.
 
 mod name;
+pub mod summary;
 pub mod template;
 
+#[cfg(test)]
+mod summary_tests;
 #[cfg(test)]
 mod tests;
 

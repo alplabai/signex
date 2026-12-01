@@ -208,6 +208,37 @@ streams with numbers rounded to 0.01 pt.
 
 Not yet: free arcs and free pads on the drawing's layers.
 
+## Not-fitted parts
+
+Board Print / PDF, the assembly drawings (PDF pages, SVG files and the
+agent's `board_assembly_drawing` text) and Generate's assembly PDF and SVG
+files mark the footprints the board view crosses out (#3376): the parts the
+project's active variant leaves out, a part marked DNP in Base included,
+while "Cross out not-fitted parts" is on (`docs/RENDERING_RULES.md`,
+"pcb-not-fitted"). The footprints are decided on the stored board.
+
+- **Layer pages**: on a page that prints the footprint's side (Top Side,
+  Bottom Side), its pads and drawings are drawn faint, each ink moved 60 %
+  of the way to the paper as a sheet greys a not-fitted part, and a cross
+  runs corner to corner over the box around its pads, widened by 0.25 mm,
+  strokes 0.2 mm wide, over the copper and drill holes and under the
+  outline. Its designator and comment keep their ink. Inner Layers and
+  Mechanical pages draw no cross. In monochrome nothing is faint and the
+  cross is black.
+- **Assembly drawings**: the same cross over each such footprint on the
+  drawing's side, after the designators and under the outline, in its own
+  ink (`AssemblyInk::NotFitted`, #A8301F, the Graphite Light DRC error
+  colour); the part body is not faint.
+- **Output jobs and Generate**: an assembly PDF job marks them only while
+  it writes the project's active variant. Documents made from the whole
+  panel mark the first copy of the board only: the other copies carry new
+  ids and are not marked yet.
+
+`signex_output::board_pdf` and `assembly_drawing` stay unmarked;
+`board_pdf_marked` and `assembly_drawing_marked` take the footprints by
+uuid. Checks: `signex_output::pdf::board::not_fitted_tests`,
+`app::board_output::tests_not_fitted`.
+
 ## STEP export
 
 On a board, File ▸ Export ▸ STEP 3D Model... and `export_board_step` write

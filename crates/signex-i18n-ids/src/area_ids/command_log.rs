@@ -102,4 +102,7 @@ define_ids! {
     COMMAND_LOG_NOT_IN_VIEW = "command-log-not-in-view";
     COMMAND_LOG_SAVED_TO = "command-log-saved-to";
     COMMAND_LOG_NOT_SAVED = "command-log-not-saved";
+    COMMAND_LOG_REPLAY_OTHER_PROJECT = "command-log-replay-other-project";
+    COMMAND_LOG_REPLAY_OTHER_VARIANT = "command-log-replay-other-variant";
+    COMMAND_LOG_REPLAY_OTHER_PLACEMENT = "command-log-replay-other-placement";
 }

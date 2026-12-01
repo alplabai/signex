@@ -129,10 +129,15 @@ shows nothing until the first probe answers.
   the cards and the matrix, and closes Compare variants: seven cards
   (Hidden, Greyed, Cross, Grey + cross, Outline only, Fitted, marked and
   Normal + Δ), each with a small preview of a resistor not fitted. The
-  drawing has one style, Grey + cross (#1294), so its card is outlined in
-  the accent and the other six are greyed with a "Not built yet" tooltip;
-  a note says the look follows "Cross out not-fitted parts" in Preferences.
-  Close brings the matrix back; the picker changes nothing in the project.
+  project's style (#3393; Grey + cross, #1294, until another is chosen) is
+  the selected card, outlined in the accent; a click on another card
+  chooses it for the project, one step of the General history, stored in
+  the `.snxprj` (`variant_settings.not_fitted_style`). Sheets, the board
+  and SVG and PDF export draw in it (`docs/RENDERING_RULES.md`,
+  "sch-not-fitted"); a note says the look follows "Cross out not-fitted
+  parts" in Preferences. While the variant settings are unreadable no card
+  can be chosen. Close brings the matrix back; opening and closing the
+  picker changes nothing in the project.
   Compare variants... shows two variants side by side in place of
   the cards and the matrix (mockup row 59, view d): Base on the left, the
   selected variant on the right (the first one while Base is selected), a
@@ -187,8 +192,8 @@ shows nothing until the first probe answers.
   shows its reason and changes nothing. The schematic canvas, SVG, PDF and
   print draw a part's value as the active variant (on paper, the printed
   variant) gives it; Base, or a cleared value, draws the sheet's value
-  again (#2948). Choosing a not-fitted style, alternate parts, the cell menu and
-  the sheet preview are not built yet.
+  again (#2948). Alternate parts, the cell menu and the sheet preview are
+  not built yet.
   The parts read is stale only when what it was read from changes (#3135):
   a sheet's content (`DocumentState::sheet_content_epoch`, which every sheet
   edit moves and a project history step does not), or a project input of
@@ -506,21 +511,30 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   value. The marks are a layer of widgets over the canvas, placed through
   the live camera; Base marks nothing.
 
-Not built: the toast with Undo after Apply, which waits for the shared
-toast surface of #3002 (Messages says what changed meanwhile), and the stock
-and lifecycle of a manufacturer alternate (the library keeps them per row).
+- **Toast with Undo (#3051).** Apply, OK and Reset to base that change the
+  project also show the Messages line in a toast on the shared toast surface
+  (`docs/TOASTS.md`), with Undo. Undo takes back that one step of the General
+  history while it is still the newest; after a later edit it is greyed, and
+  an undo of the step by other means closes the toast. It names no key:
+  Ctrl+Z on a sheet steps the sheet.
+
+Not built: the stock and lifecycle of a manufacturer alternate (the library
+keeps them per row).
 
 The active variant on screen (#3152, mockup row 59 a): the status bar of a
-project's sheet or board reads "Variant: <name>"; its popover picks the
-active variant (the Variant Manager's Active variant select), and opens
-Compare variants… and the Variant Manager. Each variant in it shows its
+project's sheet or board reads "Variant: <name>" after the variants glyph
+(#3373); its popover opens above the segment, the card's left edge at the
+segment's (#3374), picks the active variant (the Variant Manager's Active
+variant select), and opens Compare variants… and the Variant Manager. Each
+variant in it shows its
 fitted parts out of all ("42/48") while the Variant Manager's parts read
 holds, and no count otherwise. While a variant other than Base
 is active the canvas carries a tag with its name in the top-left corner, and
 Print Preview and the PDF print the same tag (`docs/PDF_EXPORT.md`, "Variant
 tag"). The board draws a footprint the active variant leaves out faint under
 a cross (`docs/RENDERING_RULES.md`, "pcb-not-fitted"). Code:
-`crates/signex-app/src/status_bar/variant.rs`,
+`crates/signex-app/src/status_bar/variant/` (the card's anchor in
+`anchor.rs`),
 `crates/signex-app/src/app/view/variant_tag.rs`,
 `crates/signex-app/src/app/runtime/board_not_fitted.rs`.
 
@@ -537,7 +551,11 @@ binds; Fitted has none. In Base or without one part selected the rows are
 greyed with the reason; there, off a project or with no part selected, the
 key changes nothing and says why in Messages. On a repeated sheet the key
 toggles, for each selected part, what the first Not fitted row of the
-flyout sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state").
+flyout sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state"). On a
+board the key toggles the parts of the selected footprints by the same rule,
+one step (#3371): each footprint names its part by its link to the sheet,
+else by its designator, so a repeated sheet's copy toggles that channel's
+part; its fit now is the one the board draws (`variant_part_edit/board_fit.rs`).
 
 ## Commands
 

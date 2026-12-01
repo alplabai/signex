@@ -1329,3 +1329,32 @@ library-update-project-check-failed = Update from library changed nothing: the p
 project-bodies-collision = { $sheet } holds a library symbol body under { $ref } that differs from the project's; the sheet keeps its bodies in its own file.
 # $path is a sheet whose library symbol bodies are kept in its project file, which does not hold all of them.
 project-bodies-not-held = { $path } opens read-only: its project does not hold every library symbol body the sheet draws with.
+
+## Change Component pin mapping (#3143, mockup row 214).
+# Section heading over the pin mapping table.
+library-change-component-pin-mapping = Pin mapping
+# Column headings of the pin mapping table.
+library-change-component-column-old-pin = Old pin
+library-change-component-column-net = Net
+library-change-component-column-new-pin = New pin
+# The New pin choice that maps an old pin to no pin of the new part.
+library-change-component-pin-unconnected = — leave unconnected
+# The Net cell of an old pin nothing is connected to.
+library-change-component-pin-no-net = not connected
+# The Net cell of an old pin on a net no label names.
+library-change-component-pin-unnamed-net = unnamed net
+# Tag on a row whose net would lose its only connection to the part.
+library-change-component-net-dropped = net dropped
+# Table footer; $mapped and $unconnected are whole numbers of old pins.
+library-change-component-pin-counts = { $mapped ->
+        [one] { $mapped } pin mapped
+       *[other] { $mapped } pins mapped
+    }, { $unconnected } left unconnected
+# Text action under the table: drop the hand mapping.
+library-change-component-pin-reset = Reset to match by number
+# Caption under the pin mapping table.
+library-change-component-pin-help = Pins start matched by number. Pick another pin of the new part, or leave a pin unconnected; a net that would lose its only connection to this part is marked.
+# Kept line: an old pin left unconnected whose net loses the part; $pin is a pin number, $net a net name, $reference the designator.
+library-change-component-kept-dropped = pin { $pin } left unconnected: { $net } loses { $reference }
+# The same for a net no label names.
+library-change-component-kept-dropped-unnamed = pin { $pin } left unconnected: an unnamed net loses { $reference }
