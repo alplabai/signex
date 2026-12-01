@@ -61,6 +61,7 @@ impl Signex {
                             })
                             .collect();
                     self.update_selection_info();
+                    self.sync_label_class_pick();
                 }
             }
             // `lasso_polygon` already drained via `.take()` above;

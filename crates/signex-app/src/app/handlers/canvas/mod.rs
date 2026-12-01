@@ -415,6 +415,7 @@ impl Signex {
                         .active_canvas_mut()
                         .clear_overlay_cache();
                     self.update_selection_info();
+                    self.sync_label_class_pick();
                 }
             }
         }

@@ -1006,6 +1006,7 @@ mod base_variant;
 mod case_probe;
 mod class_assign;
 mod class_picker;
+mod class_picker_sync;
 mod class_shared;
 mod class_styles;
 mod cross_refs;
