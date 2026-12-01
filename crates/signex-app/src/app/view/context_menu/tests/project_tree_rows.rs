@@ -497,6 +497,8 @@ fn the_add_new_to_project_flyout_is_grouped_documents_libraries_planned() {
     );
     let mut expected = vec![
         "Schematic",
+        // Mockup row 216 (#3150).
+        "Schematic from template...",
         "PCB",
         SEP,
         "Component Library",

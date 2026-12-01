@@ -1,8 +1,12 @@
-//! Footprints not fitted in the shown variant (#3152, laptop call Q6): their
-//! pads and drawings draw faint, as copper off the active layer does, and a
-//! cross in the DRC error colour runs corner to corner over their pads, as a
-//! sheet greys a not-fitted part and crosses it out (#1294). Which footprints
-//! are not fitted is the app's decision; this module only draws them. Rule:
+//! Footprints not fitted in the shown variant (#3152, laptop call Q6), drawn
+//! in the project's not-fitted style (#3393), as the sheets draw the part.
+//! By default (Grey + cross) their pads and drawings draw faint, as copper
+//! off the active layer does, and a cross in the DRC error colour runs corner
+//! to corner over their pads (#1294). Hidden and Outline leave the pads and
+//! drawings out (Hidden its texts too); Outline marks the pads' box with a
+//! dashed frame, Fitted, marked with a solid one, Normal + Δ with a small
+//! triangle at its top right corner. Which footprints are not fitted is the
+//! app's decision; this module only draws them. Rule:
 //! `docs/RENDERING_RULES.md`, "pcb-not-fitted".
 
 use std::collections::HashSet;
@@ -11,6 +15,7 @@ use signex_gfx::primitive::line::LineSegment;
 use signex_gfx::scene::Scene;
 use signex_gfx::style::ColorSlot;
 use signex_types::pcb::{Footprint, PcbBoard};
+use signex_types::schematic::{NotFittedBadge, NotFittedStyle};
 use uuid::Uuid;
 
 use super::graphics::GraphicInput;
@@ -22,13 +27,46 @@ use crate::theme::ResolvedTheme;
 const MARGIN_MM: f32 = 0.25;
 /// Width of the cross's strokes, mm.
 const STROKE_MM: f32 = 0.2;
+/// Side of the Δ mark, mm.
+const DELTA_MM: f32 = 1.0;
 
-/// The cross over one not-fitted footprint: the box around its pads, in
-/// board mm, which the cross runs corner to corner.
+/// What a not-fitted footprint's style draws over the box around its pads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotFittedMark {
+    /// Corner to corner (Cross, Grey + cross).
+    Cross,
+    /// A dashed frame where the footprint was (Outline).
+    DashedBox,
+    /// A solid frame (Fitted, marked).
+    Frame,
+    /// A small triangle at the box's top right corner (Normal + Δ).
+    Delta,
+}
+
+impl NotFittedMark {
+    /// The mark `style` draws; none for Hidden and Greyed.
+    #[must_use]
+    pub fn of(style: NotFittedStyle) -> Option<Self> {
+        if style.crosses() {
+            Some(Self::Cross)
+        } else if style.outlines() {
+            Some(Self::DashedBox)
+        } else {
+            style.badge().map(|badge| match badge {
+                NotFittedBadge::NotFitted => Self::Frame,
+                NotFittedBadge::Delta => Self::Delta,
+            })
+        }
+    }
+}
+
+/// The mark over one not-fitted footprint: the box around its pads, in
+/// board mm, and what is drawn on it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NotFittedInput {
     pub min: [f32; 2],
     pub max: [f32; 2],
+    pub mark: NotFittedMark,
 }
 
 impl PcbSnapshot {
@@ -39,7 +77,18 @@ impl PcbSnapshot {
         view: &PcbLayerView,
         not_fitted: &HashSet<Uuid>,
     ) -> Self {
-        Self::from_board_filtered(board, Some(view), not_fitted)
+        Self::from_board_fitted_in(board, view, not_fitted, NotFittedStyle::default())
+    }
+
+    /// [`Self::from_board_fitted`] with the footprints `not_fitted` drawn in
+    /// the project's `style` (#3393).
+    pub fn from_board_fitted_in(
+        board: &PcbBoard,
+        view: &PcbLayerView,
+        not_fitted: &HashSet<Uuid>,
+        style: NotFittedStyle,
+    ) -> Self {
+        Self::from_board_filtered(board, Some(view), not_fitted, style)
     }
 }
 
@@ -58,23 +107,28 @@ pub(super) fn dim_graphics(graphics: &mut [GraphicInput]) {
     }
 }
 
-/// The crosses of the footprints of `board` named in `not_fitted`, in board
-/// order. A footprint without pads gets none.
-pub(super) fn crosses(board: &PcbBoard, not_fitted: &HashSet<Uuid>) -> Vec<NotFittedInput> {
-    if not_fitted.is_empty() {
+/// The marks `style` sets on the footprints of `board` named in
+/// `not_fitted`, in board order. A footprint without pads gets none, and a
+/// style without a mark none at all.
+pub(super) fn marks(
+    board: &PcbBoard,
+    not_fitted: &HashSet<Uuid>,
+    style: NotFittedStyle,
+) -> Vec<NotFittedInput> {
+    let Some(mark) = NotFittedMark::of(style).filter(|_| !not_fitted.is_empty()) else {
         return Vec::new();
-    }
+    };
     board
         .footprints
         .iter()
         .filter(|footprint| not_fitted.contains(&footprint.uuid))
-        .filter_map(cross_of)
+        .filter_map(|footprint| mark_of(footprint, mark))
         .collect()
 }
 
-/// The cross over `footprint`: the box around every one of its pads,
-/// whatever layer the view hides, widened by [`MARGIN_MM`].
-fn cross_of(footprint: &Footprint) -> Option<NotFittedInput> {
+/// `mark` over `footprint`: the box around every one of its pads, whatever
+/// layer the view hides, widened by [`MARGIN_MM`].
+fn mark_of(footprint: &Footprint, mark: NotFittedMark) -> Option<NotFittedInput> {
     let pads = footprint_pads(footprint, None);
     let mut points = pads.iter().flat_map(|(_, pad)| pad.outline.iter());
     let first = *points.next()?;
@@ -87,24 +141,50 @@ fn cross_of(footprint: &Footprint) -> Option<NotFittedInput> {
     Some(NotFittedInput {
         min: [min[0] - MARGIN_MM, min[1] - MARGIN_MM],
         max: [max[0] + MARGIN_MM, max[1] + MARGIN_MM],
+        mark,
     })
 }
 
-/// The two strokes of each cross, in the overlay over the copper.
-pub(super) fn emit(crosses: &[NotFittedInput], theme: &ResolvedTheme, scene: &mut Scene) {
-    let color = theme.color(ColorSlot::DrcError);
-    for cross in crosses {
-        let strokes = [
-            (cross.min, cross.max),
-            ([cross.min[0], cross.max[1]], [cross.max[0], cross.min[1]]),
+/// The strokes of each mark, in the overlay over the copper: the cross and
+/// the frames in the DRC error colour, the Δ in the selection colour.
+pub(super) fn emit(marks: &[NotFittedInput], theme: &ResolvedTheme, scene: &mut Scene) {
+    let error = theme.color(ColorSlot::DrcError);
+    for input in marks {
+        let (min, max) = (input.min, input.max);
+        let frame = [
+            (min, [max[0], min[1]]),
+            ([max[0], min[1]], max),
+            (max, [min[0], max[1]]),
+            ([min[0], max[1]], min),
         ];
+        let (strokes, style, color): (Vec<_>, u32, [f32; 4]) = match input.mark {
+            NotFittedMark::Cross => (
+                vec![(min, max), ([min[0], max[1]], [max[0], min[1]])],
+                0,
+                error,
+            ),
+            NotFittedMark::DashedBox => (frame.to_vec(), LineSegment::STYLE_DASHED, error),
+            NotFittedMark::Frame => (frame.to_vec(), 0, error),
+            NotFittedMark::Delta => {
+                // Board y grows down: the apex is above the base.
+                let (x, y) = (max[0], min[1]);
+                let left = [x, y];
+                let right = [x + DELTA_MM, y];
+                let apex = [x + DELTA_MM / 2.0, y - DELTA_MM];
+                (
+                    vec![(left, right), (right, apex), (apex, left)],
+                    0,
+                    theme.color(ColorSlot::Selection),
+                )
+            }
+        };
         for (p0, p1) in strokes {
             scene.overlay_lines.push(LineSegment {
                 p0,
                 p1,
                 width: STROKE_MM,
                 color,
-                style: 0,
+                style,
                 _pad: 0,
             });
         }
@@ -194,5 +274,51 @@ mod tests {
         assert_eq!(scene.overlay_lines.len(), 2);
         let error = theme.color(ColorSlot::DrcError);
         assert!(scene.overlay_lines.iter().all(|line| line.color == error));
+    }
+
+    /// #3393: the board draws R1, not fitted, in each of the project's
+    /// styles; R2 draws as before in every one.
+    #[test]
+    fn each_not_fitted_style_draws_its_look_on_the_board() {
+        let board = board();
+        let view = PcbLayerView::default();
+        let r1 = board.footprints[0].uuid;
+        let left_out = HashSet::from([r1]);
+        let theme = ResolvedTheme::from_theme_id(ThemeId::GraphiteLight);
+        let all = PcbSnapshot::from_board_fitted(&board, &view, &HashSet::new());
+        let dimmed = |pads: &[PadInput]| pads.iter().filter(|p| p.dimmed).count();
+        let lines = |snapshot: &PcbSnapshot| {
+            let mut scene = Scene::default();
+            emit(&snapshot.not_fitted, &theme, &mut scene);
+            scene.overlay_lines
+        };
+        for style in NotFittedStyle::ALL {
+            let drawn = PcbSnapshot::from_board_fitted_in(&board, &view, &left_out, style);
+            let pads = if style.draws_body() {
+                all.pads.len()
+            } else {
+                all.pads.len() - 2
+            };
+            assert_eq!(drawn.pads.len(), pads, "{style:?}: R1's pads");
+            let faint = if style.greys() { 2 } else { 0 };
+            assert_eq!(dimmed(&drawn.pads), faint, "{style:?}");
+            let marks = lines(&drawn);
+            let dashed = marks.iter().filter(|line| line.is_dashed()).count();
+            let (count, dashes) = match style {
+                NotFittedStyle::Hidden | NotFittedStyle::Greyed => (0, 0),
+                NotFittedStyle::Cross | NotFittedStyle::GreyCross => (2, 0),
+                NotFittedStyle::Outline => (4, 4),
+                // A solid frame.
+                NotFittedStyle::Marked => (4, 0),
+                // A triangle.
+                NotFittedStyle::Delta => (3, 0),
+            };
+            assert_eq!(marks.len(), count, "{style:?}");
+            assert_eq!(dashed, dashes, "{style:?}");
+        }
+        let delta =
+            PcbSnapshot::from_board_fitted_in(&board, &view, &left_out, NotFittedStyle::Delta);
+        let accent = theme.color(ColorSlot::Selection);
+        assert!(lines(&delta).iter().all(|line| line.color == accent));
     }
 }

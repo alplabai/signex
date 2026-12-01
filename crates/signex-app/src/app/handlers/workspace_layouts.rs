@@ -494,11 +494,9 @@ impl Signex {
                 generation,
             });
         }
-        let expire = Task::perform(
-            async {
-                tokio::time::sleep(crate::workspace_layouts::UNDO_TOAST_DURATION).await;
-            },
-            move |()| ManageLayoutsMsg::ToastExpired(generation).into(),
+        let expire = crate::app::toast::expire_after(
+            crate::workspace_layouts::UNDO_TOAST_DURATION,
+            ManageLayoutsMsg::ToastExpired(generation).into(),
         );
         Task::batch([self.persist_workspace_layouts(), expire])
     }

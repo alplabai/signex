@@ -5,7 +5,7 @@
 //! pin "1" at (7.46, 10), old pin "2" at (12.54, 10) with a wire to (20, 10).
 
 use super::change_component::change_component_preview;
-use super::change_component_pins::{PinChoice, PinMapRow, pin_choices, pin_table};
+use super::change_component_pins::{PinChoice, PinMapRow, net_dropped, pin_choices, pin_table};
 use super::change_component_tests::{OLD, engine_with_wired_pin_2, lib_pin, replacement};
 use crate::{Command, DocumentPatch, Engine, EngineError};
 use signex_types::schematic::{Label, LabelType, PinMapping, PinMatchedBy, PinPair, Point};
@@ -234,4 +234,33 @@ fn the_pin_table_lists_each_old_pin_with_its_new_pin_and_net() {
             },
         ]
     );
+}
+
+fn row(old: &str, new: Option<&str>, net: Option<&str>) -> PinMapRow {
+    PinMapRow {
+        old: old.into(),
+        old_name: String::new(),
+        new: new.map(|key| (key.to_string(), String::new())),
+        net: net.map(str::to_string),
+    }
+}
+
+#[test]
+fn an_unmapped_pin_drops_its_net_only_when_no_mapped_pin_keeps_it() {
+    let rows = [
+        row("1", Some("1"), Some("VOUT")),
+        row("2", None, Some("FB")),
+        row("3", None, Some("VOUT")),
+        row("4", None, None),
+        row("5", None, Some("")),
+        row("6", Some("2"), Some("")),
+    ];
+    let dropped: Vec<&str> = rows
+        .iter()
+        .filter(|r| net_dropped(&rows, r))
+        .map(|r| r.old.as_str())
+        .collect();
+    // 2: FB has no other pin; 3: VOUT stays on pin 1; 4: on no net;
+    // 5: an unnamed net cannot be matched to pin 6's, so it counts.
+    assert_eq!(dropped, ["2", "5"]);
 }

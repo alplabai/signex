@@ -72,6 +72,10 @@ impl Signex {
             }
             VariantManagerMsg::SettingsOpened => self.open_variant_settings(project_id),
             VariantManagerMsg::SettingsClosed => self.close_variant_settings(project_id),
+            VariantManagerMsg::NotFittedStylePicked { style } => {
+                let command = ProjectSectionCommand::SetNotFittedStyle { style };
+                self.apply_variant_manager_edit(project_id, &command);
+            }
             VariantManagerMsg::CompareOpened => self.open_variant_compare(project_id),
             VariantManagerMsg::CompareSidePicked { from, name } => {
                 self.pick_compare_side(project_id, from, name);

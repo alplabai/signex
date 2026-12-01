@@ -810,3 +810,46 @@ fn a_remap_of_a_pin_or_to_a_pin_the_part_lacks_changes_nothing() {
     assert!(change.pin_map.is_none());
     assert_eq!(mapped(change), [("1", Some("1")), ("2", Some("2"))]);
 }
+
+/// Mockup row 214 (#3143): a pin left unconnected by hand, then Reset to
+/// match by number brings the mapping by number back.
+#[test]
+fn reset_to_match_by_number_drops_the_hand_mapping() {
+    let (mut app, target) = app_changing_r5();
+    r5_wired(&mut app, &["2"]);
+    read_new_part(&mut app, &target);
+    remap(&mut app, "2", None);
+    let change = preview_of(&app);
+    assert!(change.pin_map.is_some());
+    assert_eq!(mapped(change), [("1", Some("1")), ("2", None)]);
+    let step = step_of(&app);
+
+    send(&mut app, PlacedPartMsg::ChangePinMappingResetPressed);
+    let change = preview_of(&app);
+    assert!(change.pin_map.is_none(), "mapped by number again");
+    assert_eq!(mapped(change), [("1", Some("1")), ("2", Some("2"))]);
+    assert_eq!(step_of(&app), step, "the dialog stays on its step");
+
+    send(&mut app, PlacedPartMsg::ChangePinMappingResetPressed);
+    assert!(
+        preview_of(&app).pin_map.is_none(),
+        "a second reset is a no-op"
+    );
+}
+
+/// Leaving a pin unconnected is applied as mapped, in one undo step.
+#[test]
+fn a_pin_left_unconnected_is_applied_in_one_undo_step() {
+    let (mut app, target) = app_changing_r5();
+    r5_wired(&mut app, &[]);
+    read_new_part(&mut app, &target);
+    remap(&mut app, "2", None);
+    assert!(preview_of(&app).preview.refused.is_none());
+    send(&mut app, PlacedPartMsg::ChangeConfirmed);
+    assert!(app.library.picker.is_none(), "the dialog closes");
+    let doc = app.document_state.engines[&PathBuf::from(SHEET)].document();
+    assert_eq!(doc.symbols[0].row_id, Some(NEW_ROW));
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    let doc = app.document_state.engines[&PathBuf::from(SHEET)].document();
+    assert_eq!(doc.symbols[0].row_id, Some(OLD_ROW), "one undo step");
+}

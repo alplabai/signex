@@ -515,7 +515,7 @@ pub(super) fn add_new_entries(
         );
         kind_tinted(row, inks.library)
     };
-    let mut v: Vec<DropdownEntry<Message>> = Vec::with_capacity(13);
+    let mut v: Vec<DropdownEntry<Message>> = Vec::with_capacity(14);
 
     v.push(kind_tinted(
         dd_msg(
@@ -523,6 +523,16 @@ pub(super) fn add_new_entries(
             &text(i18n, menu_ids::CTX_ADD_SCHEMATIC),
             "",
             tree(P::AddNewSchematic(target.clone())),
+        ),
+        inks.schematic,
+    ));
+    // The New Schematic dialog with the sheet template cards (mockup row 216).
+    v.push(kind_tinted(
+        dd_msg(
+            Some(ic::icon_menu_sheet(tid)),
+            &text(i18n, menu_ids::CTX_ADD_SCHEMATIC_FROM_TEMPLATE),
+            "",
+            tree(P::AddNewSchematicFromTemplate(target.clone())),
         ),
         inks.schematic,
     ));

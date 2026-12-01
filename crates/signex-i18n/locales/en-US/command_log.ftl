@@ -113,3 +113,9 @@ command-log-not-in-view = Command Log: { $name } is not on the sheet in view
 command-log-saved-to = Command Log saved to { $path }
 # { $why } is the system's reason.
 command-log-not-saved = Command Log not saved: { $why }
+
+# Replay of the fit toggle (#3372). $command is the command's label.
+command-log-replay-other-project = Not replayed: { $document } is no longer in the project { $command } ran in.
+# $variant is the variant the row set fits in; $active is the project's active variant now.
+command-log-replay-other-variant = Not replayed: { $command } set fits in { $variant }, and the active variant is now { $active }. Switch back to { $variant } to replay it.
+command-log-replay-other-placement = Not replayed: { $document } now shows another channel or placement than when { $command } ran. Show that one again to replay it.

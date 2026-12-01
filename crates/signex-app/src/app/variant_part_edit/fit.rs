@@ -8,7 +8,8 @@
 //!   part: all of them leave the variant, unless every one is already not
 //!   fitted, when all come back (Caner, 2026-11-30). On a repeated sheet each
 //!   part's copies are the ones its first Not fitted row sets: the shown
-//!   channel's, or every channel's on Editor.
+//!   channel's, or every channel's on Editor. On a board it toggles the
+//!   parts of the selected footprints (`board_fit`, #3371).
 //!
 //! In Base, off a project, without a part selected or before a compile on a
 //! repeated sheet nothing changes and Messages says why.
@@ -87,20 +88,27 @@ impl Signex {
             .sheet_path_for_window(window, &self.ui_state)
             .cloned()
             .ok_or_else(no_project)?;
+        let (project, variant) = self.fit_project_of(&path)?;
+        Ok(FitTarget {
+            window,
+            path,
+            project,
+            variant,
+        })
+    }
+
+    /// The project of the document at `path` and its active variant, or
+    /// why a fit cannot be set there (no project, or Base).
+    pub(super) fn fit_project_of(&self, path: &Path) -> Result<(ProjectId, String), String> {
         let project = self
             .document_state
-            .document_project(&path)
-            .ok_or_else(no_project)?;
+            .document_project(path)
+            .ok_or_else(|| self.said(menu_ids::CTX_IN_VARIANT_NO_PROJECT))?;
         let variant = project.data.active_variant_name().to_string();
         if is_base_variant(&variant) {
             return Err(self.said(menu_ids::CTX_IN_VARIANT_IN_BASE));
         }
-        Ok(FitTarget {
-            window,
-            path,
-            project: project.id,
-            variant,
-        })
+        Ok((project.id, variant))
     }
 
     /// Set the fit of the one selected part, or say why it cannot be set.
@@ -140,15 +148,34 @@ impl Signex {
     /// Toggle every selected part as one step: mixed or all fitted leave the
     /// variant, all not fitted come back.
     fn toggle_selection_fit(&mut self, window: Option<iced::window::Id>) -> Result<(), String> {
+        if let Some(selection) = self.board_selection_in(window) {
+            let (project, variant) = self.fit_project_of(&selection.path)?;
+            let fits = self.board_part_fits(&selection);
+            if fits.is_empty() {
+                return Err(self.said(menu_ids::CTX_IN_VARIANT_NO_PART));
+            }
+            return self.apply_toggle(project, variant, fits);
+        }
         let target = self.fit_target(window)?;
         let fits = self.selected_part_fits(&target)?;
+        self.apply_toggle(target.project, target.variant, fits)
+    }
+
+    /// Toggle `fits` in `variant` as one step: all fitted or mixed leave the
+    /// variant, all not fitted come back.
+    fn apply_toggle(
+        &mut self,
+        project: ProjectId,
+        variant: String,
+        fits: Vec<(PartRef, bool)>,
+    ) -> Result<(), String> {
         let fitted = fits.iter().all(|(_, is_fitted)| !is_fitted);
         let command = ProjectSectionCommand::SetVariantPartsFit {
-            variant: target.variant,
+            variant,
             parts: fits.into_iter().map(|(part, _)| part).collect(),
             fitted: Some(fitted),
         };
-        self.apply_fit(target.project, &command)
+        self.apply_fit(project, &command)
     }
 
     fn apply_fit(

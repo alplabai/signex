@@ -128,4 +128,17 @@ define_ids! {
     PANELS_HISTORY_DIFF_HUNK = "panels-history-diff-hunk";
     PANELS_HISTORY_DIFF_ADDED_SIGN = "panels-history-diff-added-sign";
     PANELS_HISTORY_DIFF_REMOVED_SIGN = "panels-history-diff-removed-sign";
+    // The Snippets panel (#3141, mockup row 212).
+    PANELS_SNIPPETS_SEARCH = "panels-snippets-search";
+    PANELS_SNIPPETS_GROUP_PROJECT = "panels-snippets-group-project";
+    PANELS_SNIPPETS_GROUP_LIBRARY = "panels-snippets-group-library";
+    PANELS_SNIPPETS_CARD_COUNTS = "panels-snippets-card-counts";
+    PANELS_SNIPPETS_CARD_UNREADABLE = "panels-snippets-card-unreadable";
+    PANELS_SNIPPETS_HINT = "panels-snippets-hint";
+    PANELS_SNIPPETS_FOOT = "panels-snippets-foot";
+    PANELS_SNIPPETS_EMPTY_TITLE = "panels-snippets-empty-title";
+    PANELS_SNIPPETS_EMPTY_BODY = "panels-snippets-empty-body";
+    PANELS_SNIPPETS_NO_MATCH = "panels-snippets-no-match";
+    PANELS_SNIPPETS_READING = "panels-snippets-reading";
+    PANELS_SNIPPETS_DROPPED_ELSEWHERE = "panels-snippets-dropped-elsewhere";
 }

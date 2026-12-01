@@ -397,3 +397,52 @@ fn the_dialogs_create_and_the_operand_form_make_the_same_board() {
     assert!(made.is_some(), "the dialog made the board");
     assert_eq!(made, board_copper(&cli.app, &cli.dir.join("demo.snxpcb")));
 }
+
+/// Mockup row 216: Add New ▸ Schematic from template lists the project's
+/// sheet templates off the update thread, and the picked card is the
+/// template the new sheet takes; the plain New Schematic takes none.
+#[test]
+fn schematic_from_template_lists_the_project_templates_and_takes_the_pick() {
+    use crate::app::design_reuse::TemplatePickerMsg;
+    let mut f = fixture(ProjectDefaults::default());
+    let frame = signex_types::reuse::ReuseKind::SheetTemplate.entry_path(&f.dir, "Frame");
+    std::fs::create_dir_all(frame.parent().expect("folder")).expect("folder");
+    std::fs::write(&frame, "").expect("template file");
+    let project = f.app.project_in_view().expect("project");
+    let task = f.app.open_sheet_template_setup(project);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut f.app, task)
+        .expect("the listing landed");
+    let state = f.app.ui_state.document_setup.as_ref().expect("dialog open");
+    assert!(state.picks_a_template());
+    let picker = state.templates.as_ref().expect("the template cards");
+    assert!(picker.is_listed());
+    let groups = picker.groups("Blank sheet");
+    let here = groups
+        .iter()
+        .find(|g| g.kind == crate::app::design_reuse::TemplateGroupKind::Project)
+        .expect("the This project group");
+    assert_eq!(here.cards.len(), 1);
+    assert_eq!(here.cards[0].file.as_deref(), Some(frame.as_path()));
+    assert_eq!(state.sheet_choice().template, None, "blank until picked");
+    let _ = f
+        .app
+        .update(Message::from(super::DocumentSetupMsg::Template(
+            TemplatePickerMsg::Picked(Some(frame.clone())),
+        )));
+    let state = f.app.ui_state.document_setup.as_ref().expect("dialog open");
+    assert_eq!(state.sheet_choice().template, Some(frame));
+
+    let _ = f
+        .app
+        .update(Message::from(super::DocumentSetupMsg::CancelRequested));
+    let _ = f
+        .app
+        .update(Message::from(super::DocumentSetupMsg::OpenRequested {
+            kind: super::SetupKind::Sheet,
+            project: None,
+        }));
+    let state = f.app.ui_state.document_setup.as_ref().expect("dialog open");
+    assert!(!state.picks_a_template());
+    assert_eq!(state.sheet_choice().template, None);
+}

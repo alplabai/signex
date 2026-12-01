@@ -52,6 +52,18 @@ impl Signex {
         self.pick_block_file(ids::FILE_DIALOG_PLACE_SNIPPET, folder)
     }
 
+    /// A Snippets panel card (#3141): the snippet at `path` read and put on
+    /// the cursor, as the dialog's pick is. Gives the placement epoch the
+    /// read runs under, or `None` (said in Messages) when no sheet takes it.
+    pub(crate) fn read_snippet_for_cursor(
+        &mut self,
+        path: PathBuf,
+    ) -> Option<(u64, Task<Message>)> {
+        self.fragment_target("Place snippet")?;
+        let epoch = self.interaction_state.placement_epoch;
+        Some((epoch, self.read_design_block(Some(path))))
+    }
+
     /// The sheet file dialog of a design block, titled `title`, opened on
     /// `folder` when one is given.
     fn pick_block_file(

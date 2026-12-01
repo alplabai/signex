@@ -124,6 +124,7 @@ fn scene_cache_rebuilds_on_class_style_or_designator_change() {
                     designator_standard: None,
                     rich_notes: None,
                     not_fitted: None,
+                    not_fitted_style: Default::default(),
                     variant_values: None,
                     variant_value_ink: None,
                 },

@@ -209,6 +209,7 @@ bar (mockup row 161); More opens its strip under the filter row.
   | `set_board_panel` | One stored setting; the whole panel is guarded. |
   | `set_layer_color`, `reset_layer_colors` | A colour keyed by its layer token; all board options are guarded. |
   | `set_layer_stack` | The whole stack. Its rows name the layer each was, so a rerun on its own result would rename copper: it runs only on the stack, layers and thickness it found, and is refused while a via or pad holds a per-layer size on a layer it removes. |
+  | `toggle_part_fit` | The recorded parts on a sheet, toggled in the active variant (#3372). Run on its own result the toggle would take it back, so it runs only in the project and active variant the row ran in, on the placement (channel) the sheet showed, with each recorded part exactly as found and the variant's fit settings as found (a fit set on any part of that variant since refuses it). Another project, another active variant (Base included) or another placement shown each refuse with their own reason. A toggle of board footprints records no state to check and is refused. |
 
   Off the list until a guard proves them: every other relative or selection
   command (rotate, mirror, flip, cut, `move_object`, `move_selection_xy`,

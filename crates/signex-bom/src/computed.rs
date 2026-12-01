@@ -204,6 +204,47 @@ fn part_fields(component: &BomComponent) -> BTreeMap<String, String> {
     fields
 }
 
+/// The names an expression on `row` reads from the line and its part, with
+/// the line's value, in lookup order: the line's own columns, then the part
+/// fields (`Designator` is the line's first part). A user field named like
+/// one before it, ignoring ASCII case, is left out so no name is listed
+/// twice. The field list of the BOM dialog's computed-column form (#3164).
+pub fn line_fields(row: &BomRow) -> Vec<(String, String)> {
+    let line = line_names(row);
+    let mut fields: Vec<(String, String)> = Vec::new();
+    // The quantities first, as a reader looks for them; the rest by name.
+    for key in ["Qty", "Quantity", "FittedQty"] {
+        if let Some(value) = line.get(key) {
+            fields.push((key.to_string(), value.clone()));
+        }
+    }
+    for (key, value) in &line {
+        if !fields.iter().any(|(known, _)| known == key) {
+            fields.push((key.clone(), value.clone()));
+        }
+    }
+    let designator = row.references.first().cloned().unwrap_or_default();
+    for (key, value) in [
+        ("Value", &row.value),
+        ("Footprint", &row.footprint),
+        ("Name", &row.name),
+        ("Description", &row.description),
+        ("LibRef", &row.lib_ref),
+        ("Designator", &designator),
+    ] {
+        fields.push((key.to_string(), value.clone()));
+    }
+    for (key, value) in &row.custom {
+        let covered = fields
+            .iter()
+            .any(|(known, _)| known.eq_ignore_ascii_case(key));
+        if !covered {
+            fields.push((key.clone(), value.clone()));
+        }
+    }
+    fields
+}
+
 /// A computed cell that failed: the line, its designators, the column, the
 /// part it failed for (on a grouped line) and the error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

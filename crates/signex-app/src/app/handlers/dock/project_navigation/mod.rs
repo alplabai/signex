@@ -394,6 +394,9 @@ impl Signex {
             ProjectTreeAction::AddNewSchematic(_) => {
                 return self.add_new_schematic(tree_path);
             }
+            ProjectTreeAction::AddNewSchematicFromTemplate(_) => {
+                return self.add_new_schematic_from_template(tree_path);
+            }
             ProjectTreeAction::AddNewPcb(_) => {
                 return self.pcb_sync_from_tree(&tree_path, true);
             }

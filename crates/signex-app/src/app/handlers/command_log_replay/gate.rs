@@ -75,15 +75,24 @@ impl Signex {
             .keep_operand_guard(seq, Arc::new(guard.clone()), oldest);
     }
 
-    /// What `targets` hold before `command` runs, for a Delete or Duplicate.
+    /// What `targets` hold before `command` runs, for a Delete, Duplicate or
+    /// fit toggle. A fit toggle on a board has none yet.
     pub(in crate::app::handlers) fn read_target_guard(
         &self,
         command: &AppCommandId,
         document: Option<&Path>,
         targets: Option<&RecordedTargets>,
     ) -> Option<TargetGuard> {
-        if replay_proof(command.as_str()) != Some(ReplayProof::TargetsAsFound) {
-            return None;
+        match replay_proof(command.as_str()) {
+            Some(ReplayProof::TargetsAsFound) => {}
+            Some(ReplayProof::FitAsFound) => {
+                let RecordedTargets::Sheet(items) = targets? else {
+                    return None;
+                };
+                let guard = self.read_fit_guard(document?, items)?;
+                return Some(TargetGuard::Fit(Box::new(guard)));
+            }
+            _ => return None,
         }
         let document = document?;
         Some(match targets? {
@@ -118,6 +127,7 @@ impl Signex {
                 .is_some_and(|engine| guard.holds_as_found(engine.document())),
             TargetGuard::Board(guard) => (self.document_state.pcb_board(document))
                 .is_some_and(|board| guard.holds_as_found(board)),
+            TargetGuard::Fit(guard) => self.fit_guard_holds(guard, document),
         })
     }
 
@@ -180,7 +190,7 @@ impl Signex {
         match proof {
             ReplayProof::RecordedObjects => self.recorded_objects_refusal(row),
             ReplayProof::RecordedMove => self.recorded_move_refusal(row),
-            ReplayProof::TargetsAsFound => self.targets_refusal(row),
+            ReplayProof::TargetsAsFound | ReplayProof::FitAsFound => self.targets_refusal(row),
             ReplayProof::BoardValue | ReplayProof::BoardItems | ReplayProof::BoardAsFound => {
                 self.board_operands_refusal(row, proof)
             }
@@ -206,7 +216,7 @@ impl Signex {
         (!proven).then(|| said(ids::COMMAND_LOG_REPLAY_NOT_REPLAYABLE, row))
     }
 
-    /// A Delete or Duplicate on recorded sheet or board targets. An editor's
+    /// A Delete, Duplicate or fit toggle on recorded targets. An editor's
     /// row holds an input instead and has no guard. A row with no targets
     /// goes on to the refusal that says so.
     fn targets_refusal(&self, row: &LogRow) -> Option<Translatable> {

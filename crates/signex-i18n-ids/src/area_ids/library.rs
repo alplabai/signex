@@ -636,4 +636,18 @@ define_ids! {
     LIBRARY_BROWSER_PREVIEW_SHOW = "library-browser-preview-show";
     LIBRARY_BROWSER_PREVIEW_HIDE = "library-browser-preview-hide";
     LIBRARY_BROWSER_RAIL_READ_ONLY = "library-browser-rail-read-only";
+    // change-component-pin-mapping (#3143)
+    LIBRARY_CHANGE_COMPONENT_PIN_MAPPING = "library-change-component-pin-mapping";
+    LIBRARY_CHANGE_COMPONENT_COLUMN_OLD_PIN = "library-change-component-column-old-pin";
+    LIBRARY_CHANGE_COMPONENT_COLUMN_NET = "library-change-component-column-net";
+    LIBRARY_CHANGE_COMPONENT_COLUMN_NEW_PIN = "library-change-component-column-new-pin";
+    LIBRARY_CHANGE_COMPONENT_PIN_UNCONNECTED = "library-change-component-pin-unconnected";
+    LIBRARY_CHANGE_COMPONENT_PIN_NO_NET = "library-change-component-pin-no-net";
+    LIBRARY_CHANGE_COMPONENT_PIN_UNNAMED_NET = "library-change-component-pin-unnamed-net";
+    LIBRARY_CHANGE_COMPONENT_NET_DROPPED = "library-change-component-net-dropped";
+    LIBRARY_CHANGE_COMPONENT_PIN_COUNTS = "library-change-component-pin-counts";
+    LIBRARY_CHANGE_COMPONENT_PIN_RESET = "library-change-component-pin-reset";
+    LIBRARY_CHANGE_COMPONENT_PIN_HELP = "library-change-component-pin-help";
+    LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED = "library-change-component-kept-dropped";
+    LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED_UNNAMED = "library-change-component-kept-dropped-unnamed";
 }
