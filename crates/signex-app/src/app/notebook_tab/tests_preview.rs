@@ -154,6 +154,10 @@ fn a_click_on_the_page_moves_the_cursor_to_the_line_it_was_written_on() {
 
 #[test]
 fn a_reference_under_the_pointer_waits_for_its_card_and_opens_its_menu() {
+    // iced runs `update` inside its tokio runtime; the hover wait's timer
+    // is made there, so the test enters one too.
+    let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+    let _in_runtime = runtime.enter();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, id) = app_with_notebook(dir.path(), TWO_PAGES);
     let found = notebook(&app, id).references_on(0);

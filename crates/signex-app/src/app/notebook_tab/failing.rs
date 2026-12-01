@@ -50,17 +50,17 @@ fn holds_line(text: &str, annotation: &Annotation, line: u32) -> bool {
 }
 
 /// The title of the Issue `measurement` opens: its failing row's quantity
-/// and the side of the limit, `VBUS below limit`; else its own title.
+/// and the side of the limit, `VBUS below limit`; else its own title. Plain
+/// text: it is written into the file, so no bidi isolation marks.
 pub(super) fn issue_title(i18n: &I18n, measurement: &Annotation) -> String {
-    match failing_row(measurement) {
-        Some((quantity, LimitSide::Above)) => {
-            t!(i18n, ids::NOTEBOOK_FAILING_ABOVE, "quantity" => quantity).into_string()
-        }
-        Some((quantity, LimitSide::Below)) => {
-            t!(i18n, ids::NOTEBOOK_FAILING_BELOW, "quantity" => quantity).into_string()
-        }
-        None => measurement.title.clone(),
-    }
+    let Some((quantity, side)) = failing_row(measurement) else {
+        return measurement.title.clone();
+    };
+    let id = match side {
+        LimitSide::Above => ids::NOTEBOOK_FAILING_ABOVE,
+        LimitSide::Below => ids::NOTEBOOK_FAILING_BELOW,
+    };
+    i18n.message_plain(id, &[("quantity", signex_i18n::Arg::from(quantity))])
 }
 
 impl Signex {
