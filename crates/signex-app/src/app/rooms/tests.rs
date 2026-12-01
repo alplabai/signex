@@ -320,6 +320,43 @@ fn the_projects_tree_lists_rooms_under_their_sheet_and_the_pcb_row() {
     assert_eq!(keys, [format!("room:{drawn}")]);
 }
 
+/// A room whose sheet is nested below what the tree lists sits under its
+/// nearest listed ancestor; a room with no source stays in Board rooms.
+#[test]
+fn a_nested_room_sits_under_its_nearest_listed_ancestor() {
+    use signex_types::pcb::{Room, RoomOutline, RoomSource};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _path) = app_with(dir.path());
+    app.refresh_panel_ctx();
+    let id = |n: u128| Uuid::from_u128(n);
+    let room = |n: u128, chain: Option<Vec<Uuid>>| {
+        let outline = RoomOutline::rect_between(Point::new(0.0, 0.0), Point::new(2.0, 3.0));
+        let mut room = Room::drawn(id(n), format!("r{n}"), "#2CA8B8", outline);
+        room.source = chain.map(|c| RoomSource {
+            sheet: InstancePath::from_chain(c),
+            channel: None,
+        });
+        crate::panels::RoomRow::of(&room)
+    };
+    let mut parent = sheet_row("power.snxsch", vec![id(0xA)]);
+    parent.children = vec![sheet_row("buck.snxsch", vec![id(0xB)])];
+
+    let mut ctx = app.document_view.panel_ctx.clone();
+    let mut project = ctx.projects[0].clone();
+    project.sheets = vec![parent];
+    // Two levels below the middle sheet (C is not listed), and no source.
+    project.rooms = vec![room(1, Some(vec![id(0xA), id(0xB), id(0xC)])), room(2, None)];
+    ctx.projects = vec![project];
+    let tree = crate::panels::build_project_tree(&ctx);
+
+    let buck = find(&tree, "buck.snxsch").expect("the middle sheet row");
+    let under: Vec<&str> = buck.children.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(under, ["r1"]);
+    let group = find(&tree, "board-rooms").expect("Board rooms");
+    let loose: Vec<&str> = group.children.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(loose, ["r2"]);
+}
+
 /// A click on a room row selects the room, and brings the board's tab to
 /// the front when another tab is in view.
 #[test]

@@ -22,25 +22,38 @@ pub struct RoomRow {
     /// The room's own `#RRGGBB` colour; `None` when it is not one.
     pub colour: Option<[u8; 3]>,
     pub area_mm2: f64,
-    /// The sheet placement directly under the root the room was made for;
-    /// `None` for a hand-drawn room (or one for a placement deeper down).
+    /// The placements from the root down to the sheet the room was made
+    /// for; empty for a hand-drawn room.
+    pub chain: Vec<Uuid>,
+    /// The placement whose sheet row lists the room: the room's own, else
+    /// the nearest listed ancestor's ([`Self::owned_by`]). `None` for a
+    /// hand-drawn room.
     pub placement: Option<Uuid>,
 }
 
 impl RoomRow {
     pub fn of(room: &Room) -> Self {
-        let placement = room
+        let chain = room
             .source
             .as_ref()
-            .and_then(|s| <[Uuid; 1]>::try_from(s.sheet.chain()).ok())
-            .map(|[id]| id);
+            .map_or_else(Vec::new, |s| s.sheet.chain().to_vec());
         RoomRow {
             id: room.uuid,
             name: room.name.clone(),
             colour: room.colour_rgb(),
             area_mm2: room.outline.area_mm2(),
-            placement,
+            placement: chain.last().copied(),
+            chain,
         }
+    }
+
+    /// The room with its sheet row settled: the deepest placement of its
+    /// chain that a row of the tree carries (`listed`). A room whose sheet
+    /// is nested deeper than the tree lists, or deduped under another
+    /// parent, so goes under its nearest listed ancestor.
+    pub fn owned_by(mut self, listed: &[Uuid]) -> Self {
+        self.placement = self.chain.iter().rev().find(|p| listed.contains(p)).copied();
+        self
     }
 }
 
@@ -93,17 +106,14 @@ pub(super) fn sheet_room_nodes(
         .collect()
 }
 
-/// The "Board rooms" group: every room that no sheet row of the project
-/// claims (`claimed` holds the placements the sheet rows carry). `None` when
-/// there is no such room.
-pub(super) fn board_rooms_group(
-    i18n: &I18n,
-    rooms: &[RoomRow],
-    claimed: &[Uuid],
-) -> Option<TreeNode> {
+/// The "Board rooms" group: the rooms with no source sheet (`rooms` are
+/// settled by [`RoomRow::owned_by`]). A sourced room whose every ancestor is
+/// unlisted has no row to sit under, so it lands here too. `None` when there
+/// is no such room.
+pub(super) fn board_rooms_group(i18n: &I18n, rooms: &[RoomRow]) -> Option<TreeNode> {
     let kids: Vec<TreeNode> = rooms
         .iter()
-        .filter(|r| !r.placement.is_some_and(|p| claimed.contains(&p)))
+        .filter(|r| r.placement.is_none())
         .map(|r| room_node(i18n, r))
         .collect();
     if kids.is_empty() {
@@ -157,10 +167,19 @@ mod tests {
             channel: Some(1),
         });
         assert_eq!(RoomRow::of(&room).placement, Some(at));
+    }
+
+    #[test]
+    fn a_nested_room_goes_to_its_nearest_listed_ancestor() {
+        let (a, b) = (Uuid::from_u128(0xA), Uuid::from_u128(0xB));
+        let mut room = Room::drawn(Uuid::nil(), "A".into(), "#2CA8B8", rect(1.0, 1.0));
         room.source = Some(RoomSource {
-            sheet: InstancePath::from_chain(vec![at, Uuid::from_u128(0xB)]),
+            sheet: InstancePath::from_chain(vec![a, b, Uuid::from_u128(0xC)]),
             channel: None,
         });
-        assert_eq!(RoomRow::of(&room).placement, None);
+        let row = RoomRow::of(&room);
+        assert_eq!(row.clone().owned_by(&[a, b]).placement, Some(b));
+        assert_eq!(row.clone().owned_by(&[a]).placement, Some(a));
+        assert_eq!(row.owned_by(&[]).placement, None);
     }
 }

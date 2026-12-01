@@ -264,10 +264,14 @@ fn notebook_node() -> TreeNode {
 /// inheriting a workspace-wide symbol count.
 fn project_root_node(project: &ProjectPanelInfo, i18n: &I18n) -> TreeNode {
     let mut source_docs: Vec<TreeNode> = Vec::new();
+    // Each room under its sheet row, or the nearest listed ancestor's.
+    let listed = claimed_placements(&project.sheets);
+    let rooms: Vec<RoomRow> = (project.rooms.iter())
+        .map(|room| room.clone().owned_by(&listed))
+        .collect();
 
     if !project.sheets.is_empty() {
-        source_docs
-            .extend((project.sheets.iter()).map(|sheet| sheet_node(sheet, i18n, &project.rooms)));
+        source_docs.extend((project.sheets.iter()).map(|sheet| sheet_node(sheet, i18n, &rooms)));
     } else if let Some(file) = &project.project_file {
         let icon = TreeIcon::for_path(file);
         source_docs.push(
@@ -282,9 +286,8 @@ fn project_root_node(project: &ProjectPanelInfo, i18n: &I18n) -> TreeNode {
     if let Some(pcb) = &project.pcb_file {
         let icon = TreeIcon::for_path(pcb);
         let label = missing_label(pcb, project.pcb_file_missing);
-        // Rooms no sheet claims are the board's own: a group under the row.
-        let claimed = claimed_placements(&project.sheets);
-        let node = match board_rooms_group(i18n, &project.rooms, &claimed) {
+        // Rooms with no source sheet are the board's own: a group under the row.
+        let node = match board_rooms_group(i18n, &rooms) {
             Some(group) => TreeNode::branch(label, icon, vec![group]),
             None => TreeNode::leaf(label, icon),
         };
