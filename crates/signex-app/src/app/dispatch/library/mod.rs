@@ -37,6 +37,8 @@ use crate::library::state::{
 use signex_library::{PrimitiveKind, PrimitiveRef, RowId};
 
 mod alternate_symbols;
+#[cfg(test)]
+mod broken_binding_tests;
 mod browser;
 #[cfg(test)]
 mod close_preview_tests;
