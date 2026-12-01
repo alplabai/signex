@@ -995,6 +995,9 @@ impl Signex {
             // The board DRC counter's age (#2460); none unless a board with a
             // finished run is shown.
             self.board_clock_subscription(),
+            // Step 3 of the Import Library dialog's elapsed time; none unless
+            // an import is running.
+            self.import_elapsed_subscription(),
             kbd,
             mouse_sub,
             window_close,

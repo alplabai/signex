@@ -1,8 +1,11 @@
 //! The rollback of a library rename (#739, #859): the reverse patch of the
 //! saved `.snxprj` and the move back run on a worker, and the completion
-//! reports what is left.
+//! reports what is left. A library folder rename moves every record keyed
+//! under the folder (#2970).
 
+use super::super::project_rename_tests::run_task;
 use super::*;
+use crate::app::handlers::document_files::save_async_tests::{empty_board, press_save};
 
 fn rollback_job(project: &Path, old: &Path, new: &Path, patched: bool) -> LibraryRollbackJob {
     LibraryRollbackJob {
@@ -132,6 +135,309 @@ fn a_board_open_under_a_renamed_library_moves_with_its_tab() {
     assert!(
         !docs.boards.contains_key(&board),
         "nothing is left at the old path"
+    );
+}
+
+// ── A library folder rename moves every record keyed under it (#2970) ──
+
+const MOVED_NAME: &str = "Moved.snxlib";
+
+/// A saved project listing the folder `Lib.snxlib` as a project-local
+/// library, with `Lib.snxlib/demo.snxpcb` open in the front tab, its
+/// recovery check done, and recovery copies kept under the fixture.
+struct LibraryFolder {
+    app: Signex,
+    old: PathBuf,
+    board: PathBuf,
+    recovery: PathBuf,
+    dir: tempfile::TempDir,
+}
+
+impl LibraryFolder {
+    fn new() -> Self {
+        let dir = tempfile::TempDir::new().unwrap();
+        let old = dir.path().join("Lib.snxlib");
+        std::fs::create_dir(&old).unwrap();
+        let board = old.join("demo.snxpcb");
+        std::fs::write(&board, b"board").unwrap();
+        let project_path = dir.path().join("proj.snxprj");
+        let mut data: signex_types::project::ProjectData =
+            serde_json::from_value(serde_json::json!({
+                "name": "proj",
+                "dir": dir.path().to_string_lossy(),
+                "schematic_root": null,
+                "pcb_file": null,
+            }))
+            .expect("project data");
+        data.libraries = vec![
+            serde_json::from_value(serde_json::json!({
+                "path": "Lib.snxlib",
+                "kind": "project_local",
+            }))
+            .expect("library entry"),
+        ];
+        signex_types::project::write_project(&project_path, &data).expect("project written");
+        let mut app = app_with_open_project(&project_path);
+        app.document_state.projects[0].data = data;
+        let recovery = dir.path().join("recovery");
+        app.document_state.autosave.set_dir(Some(recovery.clone()));
+        app.open_pcb_tab(board.clone(), "demo".into(), empty_board());
+        // The open's recovery check is done: a rename waits for one.
+        app.document_state.recovery_check_due.clear();
+        app.document_state.autosave.finish_check(&board);
+        Self {
+            app,
+            old,
+            board,
+            recovery,
+            dir,
+        }
+    }
+
+    fn new_library(&self) -> PathBuf {
+        self.dir.path().join(MOVED_NAME)
+    }
+
+    /// Where `path`, under the old library folder, lives after the rename.
+    fn moved(&self, path: &Path) -> PathBuf {
+        self.new_library()
+            .join(path.strip_prefix(&self.old).expect("under the library"))
+    }
+
+    /// Press Rename in the project tree's dialog; the worker task is
+    /// returned unrun.
+    fn submit(&mut self) -> iced::Task<Message> {
+        self.app.ui_state.rename_dialog = Some(Box::new(crate::app::RenameDialogState {
+            project_id: None,
+            target_path: self.old.clone(),
+            tree_path: vec![0, 0],
+            buffer: MOVED_NAME.into(),
+            error: None,
+            is_project_rename: false,
+            placing_symbols: Vec::new(),
+            name_clash: None,
+        }));
+        self.app.update(Message::Rename(RenameMsg::Submit))
+    }
+
+    fn refusal(&self) -> Option<String> {
+        self.app
+            .ui_state
+            .rename_dialog
+            .as_ref()
+            .and_then(|dialog| dialog.error.clone())
+    }
+
+    /// Rename the library through the worker and its completion.
+    fn rename(&mut self) {
+        let task = self.submit();
+        run_task(&mut self.app, task);
+        assert!(
+            self.app.ui_state.rename_dialog.is_none(),
+            "{:?}",
+            self.refusal()
+        );
+        assert!(self.moved(&self.board).is_file(), "the folder moved");
+    }
+
+    /// A recovery copy of the board written this run, as an autosave tick
+    /// of the dirty board leaves it.
+    fn autosave_board(&mut self, bytes: &[u8]) {
+        let board = self.board.clone();
+        self.app.document_state.mark_document_dirty(&board);
+        crate::autosave::sidecar::write(&self.recovery, &board, bytes).expect("sidecar");
+        let autosave = &mut self.app.document_state.autosave;
+        autosave.begin(&board);
+        autosave.finish(&board, crate::autosave::DocStamp::of_bytes(bytes), true);
+    }
+
+    /// No record names a path under the old library folder.
+    fn assert_nothing_left_at_the_old_path(&self) {
+        let left = self.app.library_keyed_paths(&self.old, Default::default());
+        assert!(left.is_empty(), "left at the old path: {left:?}");
+    }
+}
+
+fn grid_command(app: &Signex, board: &Path) -> signex_engine::pcb::BoardCommand {
+    let mut options = app
+        .document_state
+        .pcb_board(board)
+        .expect("board")
+        .options
+        .clone();
+    options.grids.push(
+        serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(0xC0), "name": "Parts", "step_mm": 10.0,
+            "origin": {"x": 0.0, "y": 0.0}, "color": {"r": 0, "g": 0, "b": 0, "a": 255},
+            "components": true, "non_components": false
+        }))
+        .expect("grid"),
+    );
+    signex_engine::pcb::BoardCommand::SetBoardOptions {
+        options: Box::new(options),
+    }
+}
+
+#[test]
+fn after_a_library_folder_rename_crash_recovery_finds_the_boards_copy_at_the_new_path() {
+    let mut f = LibraryFolder::new();
+    f.autosave_board(b"unsaved");
+    let old_copy = crate::autosave::sidecar::sidecar_path(&f.recovery, &f.board);
+
+    f.rename();
+
+    let moved = f.moved(&f.board);
+    let new_copy = crate::autosave::sidecar::sidecar_path(&f.recovery, &moved);
+    assert!(!old_copy.exists(), "nothing is left under the old key");
+    assert_eq!(std::fs::read(&new_copy).expect("moved copy"), b"unsaved");
+    f.assert_nothing_left_at_the_old_path();
+
+    // A crash now: the next run opens the board at its new path and is
+    // offered the copy.
+    let (mut next, _task) = Signex::new();
+    next.document_state
+        .autosave
+        .set_dir(Some(f.recovery.clone()));
+    next.open_pcb_tab(moved.clone(), "demo".into(), empty_board());
+    let task = next.start_due_recovery_checks();
+    run_task(&mut next, task);
+    assert_eq!(
+        next.document_state
+            .autosave
+            .current_offer()
+            .map(|offer| offer.path.clone()),
+        Some(moved)
+    );
+}
+
+#[test]
+fn a_library_folder_rename_waits_for_a_save_of_a_board_inside_it() {
+    let mut f = LibraryFolder::new();
+    let writing = f
+        .app
+        .document_state
+        .document_saves
+        .begin_work(f.board.clone());
+
+    let task = f.submit();
+
+    assert!(
+        f.refusal()
+            .is_some_and(|reason| reason.contains("still being saved")),
+        "{:?}",
+        f.refusal()
+    );
+    assert!(f.app.document_state.pending_path_ops.is_empty());
+    run_task(&mut f.app, task);
+    assert!(f.board.is_file(), "nothing moved");
+    drop(writing);
+    f.app.document_state.document_saves.finish(&f.board);
+}
+
+#[test]
+fn after_a_library_folder_rename_a_save_record_follows_and_the_save_lands_at_the_new_path() {
+    let mut f = LibraryFolder::new();
+    f.app
+        .document_state
+        .document_saves
+        .record_failure(f.board.clone(), "disk full".into());
+
+    f.rename();
+
+    let moved = f.moved(&f.board);
+    let saves = &f.app.document_state.document_saves;
+    assert_eq!(saves.failure(&moved), Some("disk full"), "the card follows");
+    assert_eq!(saves.failure(&f.board), None);
+    f.assert_nothing_left_at_the_old_path();
+
+    f.app.document_state.mark_document_dirty(&moved);
+    press_save(&mut f.app);
+
+    assert_ne!(std::fs::read(&moved).expect("board"), b"board", "written");
+    assert!(!f.board.exists(), "nothing written at the old path");
+    assert!(!f.app.document_state.is_document_dirty(&moved));
+}
+
+#[test]
+fn undo_still_works_on_a_board_in_a_renamed_library_folder() {
+    let mut f = LibraryFolder::new();
+    let board = f.board.clone();
+    let command = grid_command(&f.app, &board);
+    f.app
+        .execute_board_commands(&board, vec![command], None)
+        .expect("the edit");
+    let revision = f.app.document_state.pcb_revisions[&board];
+
+    f.rename();
+
+    let moved = f.moved(&board);
+    assert_eq!(
+        f.app.document_state.pcb_revisions.get(&moved),
+        Some(&revision),
+        "the save revision follows"
+    );
+    f.assert_nothing_left_at_the_old_path();
+    assert!(f.app.step_board_history(&moved, true), "undone");
+    let grids = &f
+        .app
+        .document_state
+        .pcb_board(&moved)
+        .expect("board")
+        .options
+        .grids;
+    assert!(grids.is_empty(), "the edit was taken back");
+}
+
+#[test]
+fn a_library_folder_rename_moves_the_active_boards_path() {
+    let mut f = LibraryFolder::new();
+    // The audit's case: the active path names the board.
+    f.app.document_state.active_path = Some(f.board.clone());
+
+    f.rename();
+
+    let moved = f.moved(&f.board);
+    assert_eq!(f.app.active_tab_path(), Some(moved.clone()));
+    assert_eq!(f.app.document_state.active_path, Some(moved));
+    assert!(
+        f.app.active_pcb().is_some(),
+        "the front tab still shows its board"
+    );
+    f.assert_nothing_left_at_the_old_path();
+}
+
+#[test]
+fn a_library_folder_rename_the_app_cannot_follow_moves_nothing_in_memory() {
+    let mut f = LibraryFolder::new();
+    f.autosave_board(b"unsaved");
+    let board = f.board.clone();
+    f.app
+        .document_state
+        .document_saves
+        .record_failure(board.clone(), "disk full".into());
+    let task = f.submit();
+    // A mount of the library started while the folder moved: the mount
+    // cannot follow, so the rename is rolled back.
+    f.app
+        .library
+        .pending_mounts
+        .insert(f.old.clone(), crate::library::mount::MountIntent::Silent);
+
+    run_task(&mut f.app, task);
+
+    assert!(board.is_file(), "the folder moved back");
+    let docs = &f.app.document_state;
+    assert_eq!(docs.tabs[0].path, board);
+    assert!(docs.board_engine(&board).is_some());
+    assert!(docs.pcb_revisions.contains_key(&board));
+    assert!(docs.is_document_dirty(&board));
+    assert_eq!(docs.document_saves.failure(&board), Some("disk full"));
+    assert!(docs.autosave.document_keys().any(|key| key == board));
+    assert!(
+        f.app
+            .library_keyed_paths(&f.new_library(), Default::default())
+            .is_empty(),
+        "nothing names the new path"
     );
 }
 

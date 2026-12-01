@@ -158,13 +158,15 @@ impl StagedLibrary {
     /// staging and target folders with `move_one`, both ways (tests make it
     /// fail).
     pub(super) fn move_into_place_with(&self, move_one: MoveOne<'_>) -> Result<(), MoveFailure> {
-        // The folder check again, just before anything moves.
-        if !self.target_before.unchanged(&self.target) {
-            return Err(kept(self.changed()));
-        }
-        let moved = match self.target_before {
-            TargetBefore::Absent => self.rename_whole(),
-            TargetBefore::Empty(id) => self.move_contents(id, move_one),
+        // The folder check again, just before anything moves. A refusal
+        // offers another try only while the preview is still there (#3246).
+        let moved = if self.target_before.unchanged(&self.target) {
+            match self.target_before {
+                TargetBefore::Absent => self.rename_whole(),
+                TargetBefore::Empty(id) => self.move_contents(id, move_one),
+            }
+        } else {
+            Err(self.not_moved(self.changed()))
         };
         // No preview is left at the staging path to guard (moved, split
         // or gone), so its lock file goes now, not when the last clone of
@@ -196,7 +198,7 @@ impl StagedLibrary {
                     ErrorKind::AlreadyExists | ErrorKind::DirectoryNotEmpty
                 ) =>
             {
-                Err(kept(self.changed()))
+                Err(self.not_moved(self.changed()))
             }
             Err(e) => Err(self.not_moved(ImportError::MoveFailed {
                 path: self.target.clone(),
@@ -234,7 +236,7 @@ impl StagedLibrary {
     fn move_contents(&self, id: FolderId, move_one: MoveOne<'_>) -> Result<(), MoveFailure> {
         let target = match HeldDir::open(&self.target) {
             Ok(held) if held.id().ok() == Some(id) => held,
-            _ => return Err(kept(self.changed())),
+            _ => return Err(self.not_moved(self.changed())),
         };
         let unreadable = |e: std::io::Error| {
             self.not_moved(ImportError::MoveFailed {
@@ -477,6 +479,19 @@ pub fn stale_cutoff(started: SystemTime) -> SystemTime {
 /// identity, never following a link. A lock file whose folder is gone and
 /// whose owner is gone goes too. Returns how many previews went.
 pub fn sweep_stale(roots: &[PathBuf], started: SystemTime) -> usize {
+    sweep_stale_with(roots, started, &mut owner_of)
+}
+
+/// How a sweep reads the owner of a staging folder (tests fake it).
+pub(super) type OwnerOf<'a> = &'a mut dyn FnMut(&Path) -> Owner;
+
+/// [`sweep_stale`], reading each folder's owner with `owner`. Only the
+/// entries directly inside `roots` are ever looked at.
+pub(super) fn sweep_stale_with(
+    roots: &[PathBuf],
+    started: SystemTime,
+    owner: OwnerOf<'_>,
+) -> usize {
     let mut removed = 0;
     for root in roots {
         let Ok(entries) = std::fs::read_dir(root) else {
@@ -491,8 +506,8 @@ pub fn sweep_stale(roots: &[PathBuf], started: SystemTime) -> usize {
                 continue;
             };
             if let Some(folder) = name.strip_suffix(LOCK_SUFFIX) {
-                remove_orphan_lock(&root.join(folder), &entry.path(), started);
-            } else if is_stale(&entry.path(), started) && sweep_one(&entry.path()) {
+                remove_orphan_lock(&root.join(folder), &entry.path(), started, owner);
+            } else if is_stale(&entry.path(), started) && sweep_one(&entry.path(), owner) {
                 removed += 1;
             }
         }
@@ -500,19 +515,28 @@ pub fn sweep_stale(roots: &[PathBuf], started: SystemTime) -> usize {
     removed
 }
 
-/// Remove the stale preview `path` unless its owner is still running.
-fn sweep_one(path: &Path) -> bool {
-    match owner_of(path) {
+/// Remove the stale preview `path` unless its owner is still running, or
+/// its file system is read-only (then nothing is tried, so no sweep fails
+/// on it again and again).
+fn sweep_one(path: &Path, owner: OwnerOf<'_>) -> bool {
+    match owner(path) {
         Owner::Alive => {
             log::info!(
-                "library import: the preview {} is in use, not swept",
+                "library import: the preview {} is in use or its lock cannot be opened, not swept",
+                path.display()
+            );
+            false
+        }
+        Owner::ReadOnly => {
+            log::info!(
+                "library import: the preview {} is on a read-only file system, not swept",
                 path.display()
             );
             false
         }
         Owner::Unknown => remove_stale(path),
         // The lock file goes when `lock` drops, after the folder.
-        Owner::Gone(lock) => {
+        Owner::Gone(lock) | Owner::Untold(lock) => {
             let removed = remove_stale(path);
             drop(lock);
             removed
@@ -522,7 +546,7 @@ fn sweep_one(path: &Path) -> bool {
 
 /// A lock file left without its folder (a crash between the two): removed
 /// once it is older than `started` and nobody holds it.
-fn remove_orphan_lock(folder: &Path, lock_file: &Path, started: SystemTime) {
+fn remove_orphan_lock(folder: &Path, lock_file: &Path, started: SystemTime, owner: OwnerOf<'_>) {
     let old_plain_file = std::fs::symlink_metadata(lock_file).is_ok_and(|meta| {
         meta.is_file() && !is_link(&meta) && meta.modified().is_ok_and(|at| at < started)
     });
@@ -530,7 +554,7 @@ fn remove_orphan_lock(folder: &Path, lock_file: &Path, started: SystemTime) {
         std::fs::symlink_metadata(folder).is_err_and(|e| e.kind() == ErrorKind::NotFound);
     if old_plain_file
         && folder_gone
-        && let Owner::Gone(lock) = owner_of(folder)
+        && let Owner::Gone(lock) | Owner::Untold(lock) = owner(folder)
     {
         drop(lock);
     }

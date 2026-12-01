@@ -8,6 +8,8 @@
 //! flight while the last event is a `progress` naming one, and it is done
 //! when an event that differs from it arrives.
 
+use std::time::{Duration, Instant};
+
 use super::ImportDialogState;
 use crate::library_import::ProgressEvent;
 
@@ -28,6 +30,48 @@ impl PhaseLine {
     pub fn percent(&self) -> Option<u64> {
         let total = self.total.filter(|&t| t > 0)?;
         Some((self.done.min(total) * 100) / total)
+    }
+}
+
+/// The import's elapsed time. Both instants come from the host (the
+/// handler and its tick), never read here (ADR-0006), so a test sets them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RunClock {
+    started: Option<Instant>,
+    now: Option<Instant>,
+}
+
+impl RunClock {
+    /// A run began at `at`.
+    pub fn start(&mut self, at: Instant) {
+        self.started = Some(at);
+        self.now = Some(at);
+    }
+
+    /// The host's clock reads `at`; it never runs backwards.
+    pub fn tick(&mut self, at: Instant) {
+        if self.started.is_some() && self.now.is_none_or(|now| at > now) {
+            self.now = Some(at);
+        }
+    }
+
+    /// Time since the run began, whole seconds; `None` before any run.
+    pub fn elapsed(&self) -> Option<Duration> {
+        let (started, now) = (self.started?, self.now?);
+        Some(Duration::from_secs(
+            now.saturating_duration_since(started).as_secs(),
+        ))
+    }
+}
+
+/// `elapsed` as `m:ss`, or `h:mm:ss` from an hour on.
+pub fn format_elapsed(elapsed: Duration) -> String {
+    let secs = elapsed.as_secs();
+    let (hours, minutes, seconds) = (secs / 3600, (secs / 60) % 60, secs % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
     }
 }
 

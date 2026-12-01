@@ -88,7 +88,8 @@ impl PreviewFootprint {
                 grow(p[0], p[1]);
             }
         }
-        let drawn = signex_library::drawn_board_footprint(fp);
+        let drawn =
+            signex_library::drawn_board_footprint(fp, &mut signex_types::object_id::UuidV7Ids);
         let unheld_pads = drawn
             .unheld_pads
             .iter()

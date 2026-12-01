@@ -12,13 +12,13 @@ use signex_library::primitive::PrimitiveRef;
 use signex_library::{LibraryAdapter as _, LibraryError, PrimitiveSummary, RowId};
 
 use super::*;
+use crate::library::details_read::load_details;
 use crate::library::import_dialog::parts::{
     PartDrawing, PartRead, PartView, PartsState, PreviewPart, Supplier,
 };
 use crate::library::state::ComponentsPanelRowKey;
 use crate::library_import::StagedLibrary;
 use crate::panels::components_panel::details::ComponentDetails;
-use crate::panels::components_panel::details::load::load_details;
 
 /// The parts of the staged library `library_file`, by part number. Reads
 /// only; blocking.

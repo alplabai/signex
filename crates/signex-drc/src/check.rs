@@ -42,6 +42,7 @@ pub fn run_with_bodies(
     violations.extend(super::silk::violations(board, rules));
     violations.extend(super::mask::violations(board, rules));
     violations.extend(super::courtyard::violations(board, rules));
+    violations.extend(super::pockets::violations(board));
     let (outside_rooms, unmeasured) = super::rooms::violations(board);
     violations.extend(outside_rooms);
     let bodies = super::bodies::violations(board, rules, models);

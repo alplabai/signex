@@ -72,6 +72,11 @@ file replaced only with `overwrite=true`. On the agent channel it must lie in
 the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
 The board must be open.
 
+Tools ▸ Reports ▸ Export Net Lengths (CSV)… (`export_net_lengths_csv`, #2923)
+writes the Net Lengths table as Export CSV writes it, whatever table Board
+Reports shows. Tools ▸ Reports ▸ Board Print… (`board_print`) opens Board Print
+/ PDF. Both are window-only; see [MENU_BAR.md](MENU_BAR.md#root-menus).
+
 ## Print and PDF
 
 On a board, File ▸ Print (Ctrl+P), File ▸ Export ▸ PDF and
@@ -218,7 +223,8 @@ board as it is in memory and changes nothing.
   floor`, and a drill in its floor is cut through the floor. A pocket with
   no depth, or with a depth not less than the board thickness, is not cut
   and the export warns how many. A hole that meets one cut
-  before it is left out, as in the 3D view, and the export warns how many. The body is built on the MCAD kernel
+  before it, and a through cutout that crosses the board outline (#3320),
+  is left out, as in the 3D view, and the export warns how many. The body is built on the MCAD kernel
   (`signex_mcad::board_body`) and written exactly: flat faces on a `PLANE`,
   hole walls on a `CYLINDRICAL_SURFACE`, straight edges on a `LINE`, hole
   rims on a `CIRCLE`. Each face is named after its persistent name (`Top`,

@@ -13,6 +13,12 @@ drc-kind-paste-expansion = Paste expansion
 drc-kind-courtyard = Courtyard overlap
 drc-kind-component-height = Component height
 drc-kind-body-clearance = 3D body clearance
+# A pocket (a cutout milled to a depth) over another cutout, or over copper
+# on the face it is milled from (#3201).
+drc-kind-pocket-overlap = Pocket overlap
+drc-kind-pocket-copper = Pocket through copper
+drc-detail-pocket-overlap = Overlaps another cutout or pocket
+drc-detail-pocket-copper = Cuts copper on the face it is milled from
 # A part taller than a rule's maximum (#2939).
 drc-detail-height = { $measured } mm tall, needs at most { $required } mm
 

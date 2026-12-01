@@ -188,10 +188,10 @@ impl FootprintFile {
                 created: fp.created,
                 updated: fp.updated,
                 schema_version: fp.schema_version,
-                sketch: fp.sketch.clone(),
+                sketch: fp.sketch.as_ref().map(sketch_as_saved),
                 pours: fp.pours.clone(),
                 keepouts: fp.keepouts.clone(),
-                cutouts: fp.cutouts.clone(),
+                cutouts: fp.cutouts.iter().map(FpCutout::as_saved).collect(),
                 v_scores: fp.v_scores.clone(),
                 mask_openings: fp.mask_openings.clone(),
                 mask_excludes: fp.mask_excludes.clone(),
@@ -231,4 +231,17 @@ impl FootprintFile {
         // Last, so the pad pass never scans the model text.
         model_blocks.fill(out)
     }
+}
+
+/// `sketch` as a save writes it: each cutout attribute as
+/// `BoardCutoutAttr::as_saved` writes it (a through cutout's leftover side
+/// cleared; Caner, 2026-11-30, #3320).
+fn sketch_as_saved(sketch: &signex_sketch::SketchData) -> signex_sketch::SketchData {
+    let mut saved = sketch.clone();
+    for entity in &mut saved.entities {
+        if let Some(attr) = entity.board_cutout.as_mut() {
+            *attr = attr.as_saved();
+        }
+    }
+    saved
 }

@@ -77,12 +77,16 @@ pub fn resolve_board_part(
             .get_footprint(address.uuid)
             .ok()
     };
-    let board_footprint =
-        signex_library::part_footprint::resolve_part_footprint(&row, footprint.as_ref(), lookup)
-            .map_err(|why| BoardPartError::Refused {
-                part: row.internal_pn.to_string(),
-                reason: why.to_string(),
-            })?;
+    let board_footprint = signex_library::part_footprint::resolve_part_footprint(
+        &row,
+        footprint.as_ref(),
+        lookup,
+        &mut signex_types::object_id::UuidV7Ids,
+    )
+    .map_err(|why| BoardPartError::Refused {
+        part: row.internal_pn.to_string(),
+        reason: why.to_string(),
+    })?;
     let placement =
         resolve_placement_with_footprint(library_path, table, row_id, footprint, open_libraries)
             .map_err(BoardPartError::Read)?;
@@ -124,9 +128,11 @@ pub fn resolve_library_footprint(
     use signex_library::LibraryAdapter as _;
 
     let (adapter, _) = open_library(address.library_id, open_libraries)?;
-    signex_library::part_footprint::resolve_named_footprint(address, |a, _version| {
-        adapter.get_footprint(a.uuid).ok()
-    })
+    signex_library::part_footprint::resolve_named_footprint(
+        address,
+        |a, _version| adapter.get_footprint(a.uuid).ok(),
+        &mut signex_types::object_id::UuidV7Ids,
+    )
     .map(|resolved| resolved.footprint)
     .map_err(|why| why.to_string())
 }

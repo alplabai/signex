@@ -106,7 +106,6 @@ const SWEPT: &[&str] = &[
     "library/editor/sim/mod.rs",
     "library/editor/standalone/footprint.rs",
     "library/editor/standalone/symbol.rs",
-    "library/editor/footprint/body3d.rs",
     "library/editor/footprint/context_menu/mod.rs",
     "library/editor/footprint/sketch_mode/active_bar.rs",
 ];

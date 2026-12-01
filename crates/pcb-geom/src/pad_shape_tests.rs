@@ -41,6 +41,7 @@ pub(super) fn fp(rotation: f64, layer: &str, pads: Vec<Pad>) -> Footprint {
         rotation,
         layer: layer.into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

@@ -1,7 +1,7 @@
 // Standalone binary: every test shares the one process-wide prefs file under a per-module lock that other modules would not take.
 
 //! File ▸ Open Recent end to end: the real open path, the real prefs
-//! file (redirected to a per-process temp dir by `test-prefs-redirect`).
+//! file (redirected to a per-process temp dir by `__internal_tests`).
 //!
 //! Every test shares that one prefs file, so they serialise on a lock and
 //! each starts from a cleared list.

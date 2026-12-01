@@ -191,6 +191,25 @@ impl Signex {
             .map(|session| &mut *session.editor)
     }
 
+    /// Where Select All, Deselect All and Delete go as footprint editor
+    /// messages: the footprint editor tab in view, or the board in view
+    /// while its sketch mode is on. The board is hidden under its sketch,
+    /// so these keys act on the sketch and never on board items (#3246).
+    pub(crate) fn footprint_key_target(&self) -> Option<std::path::PathBuf> {
+        self.active_footprint_editor_path()
+            .or_else(|| self.board_sketch_in_view().map(|s| s.board_path.clone()))
+    }
+
+    /// Whether the board sketch in view has a selection for Delete to take.
+    pub(crate) fn board_sketch_has_selection(&self) -> bool {
+        self.board_sketch_in_view().is_some_and(|session| {
+            let state = &session.editor.gui.state;
+            state.selected_sketch.is_some()
+                || state.selected_sketch_secondary.is_some()
+                || !state.selected_sketch_extra.is_empty()
+        })
+    }
+
     /// The board at `path` closes, is parked, or is replaced by a copy read
     /// from disk: its sketch mode ends, so a later reopen starts fresh and no
     /// old copy can be committed. Uncommitted changes are dropped and
@@ -587,6 +606,9 @@ mod parameter_tests;
 #[path = "board_sketch_pattern_tests.rs"]
 mod pattern_tests;
 
+#[cfg(test)]
+#[path = "board_sketch_delete_tests.rs"]
+mod delete_tests;
 #[cfg(test)]
 #[path = "board_sketch_menu_tests.rs"]
 mod menu_tests;

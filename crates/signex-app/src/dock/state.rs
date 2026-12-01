@@ -301,11 +301,15 @@ impl DockArea {
                 // The tabs may have shifted since the menu opened: act on the
                 // panel it was opened for, or on nothing if it is gone.
                 if let Some(menu) = self.tab_menu.take()
+                    && matches!(menu.rows, DockMenuRows::Tab(_))
                     && let Some(PanelSite::Docked(pos, idx)) = self.locate(menu.kind)
                 {
                     self.apply_tab_action(pos, idx, action);
                 }
             }
+            // Need the cursor position and the panels' state; the app
+            // handler opens the menu and runs its rows.
+            DockMessage::TitleMenuRequested(_) | DockMessage::TitleMenuRowPicked(_) => {}
             DockMessage::StartDragFloating(idx) => {
                 if let Some(fp) = self.floating.get_mut(idx) {
                     fp.dragging = true;

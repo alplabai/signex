@@ -337,6 +337,7 @@ define_ids! {
     EDITORS_ROLE_CUTOUT_SIDE_TOP = "editors-role-cutout-side-top";
     EDITORS_ROLE_CUTOUT_SIDE_BOTTOM = "editors-role-cutout-side-bottom";
     EDITORS_ROLE_CUTOUT_DEPTH_TOO_DEEP = "editors-role-cutout-depth-too-deep";
+    EDITORS_ROLE_CUTOUT_DEPTH_NO_THICKNESS = "editors-role-cutout-depth-no-thickness";
     EDITORS_ROLE_PATTERN_TITLE = "editors-role-pattern-title";
     EDITORS_ROLE_PATTERN_INSTANCES = "editors-role-pattern-instances";
     EDITORS_ROLE_PATTERN_RANGE = "editors-role-pattern-range";
@@ -578,6 +579,8 @@ define_ids! {
     // #3232
     EDITORS_ROLE_PATTERN_KIND_REFUSED_MISSING = "editors-role-pattern-kind-refused-missing";
     EDITORS_ROLE_PATTERN_KIND_REFUSED_SAME = "editors-role-pattern-kind-refused-same";
+    // #3246
+    EDITORS_ROLE_PATTERN_REPICK_DROPPED = "editors-role-pattern-repick-dropped";
     // pin-text-control-characters (#3129)
     EDITORS_SYMBOL_REPAIRED_ON_OPEN = "editors-symbol-repaired-on-open";
     EDITORS_SYMBOL_REPAIRED_MORE = "editors-symbol-repaired-more";

@@ -15,7 +15,7 @@ mod recycle_bin;
 pub use clock::Clock;
 pub(crate) use picker::replace_refusal;
 pub use picker::{FileDialog, HeadlessAnswers, Picker};
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 pub use recycle_bin::FakeBin;
 pub use recycle_bin::{BinRefusal, RecycleBin, bin_name, bin_name_for};
 

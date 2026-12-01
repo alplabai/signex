@@ -54,20 +54,35 @@ fn icon_button(
 
 /// The icon actions the active panel puts in its title bar, each with its
 /// tooltip; one with no message is drawn disabled. A detached panel window
-/// draws the same ones.
+/// draws the same ones, but not the ⋯ menu (`with_menu`): the menu opens
+/// in the main window only, as the document pane ⋯ menu does.
 pub(crate) fn title_actions<'a>(
     kind: PanelKind,
     ctx: &panels::PanelContext,
+    with_menu: bool,
 ) -> Vec<Element<'a, DockMessage>> {
-    panels::title_actions(kind, ctx)
+    let mut actions: Vec<_> = panels::title_actions(kind, ctx)
         .into_iter()
         .map(|action| {
-            let tip = container(text(action.tip).size(TS.caption))
+            let on_press = action.on_press.map(DockMessage::Panel);
+            (action.icon, action.tip, on_press)
+        })
+        .collect();
+    if with_menu && panels::has_title_menu(kind, ctx) {
+        actions.push((
+            icons::icon_log_more(ctx.theme_id),
+            t!(ctx.i18n, ids::PANELS_TITLE_MORE),
+            Some(DockMessage::TitleMenuRequested(kind)),
+        ));
+    }
+    actions
+        .into_iter()
+        .map(|(icon, tip, on_press)| {
+            let tip = container(text(tip).size(TS.caption))
                 .padding([SP.xs, SP.s])
                 .style(styles::context_menu(&ctx.tokens));
             signex_widgets::tooltip(
-                icon_button(action.icon, &ctx.tokens)
-                    .on_press_maybe(action.on_press.map(DockMessage::Panel)),
+                icon_button(icon, &ctx.tokens).on_press_maybe(on_press),
                 tip,
                 iced::widget::tooltip::Position::Bottom,
             )
@@ -279,7 +294,7 @@ impl DockArea {
             if let Some(open) = open_library_button(*panel, ctx) {
                 title_bar = title_bar.push(open);
             }
-            for action in title_actions(*panel, ctx) {
+            for action in title_actions(*panel, ctx, true) {
                 title_bar = title_bar.push(action);
             }
         }
@@ -510,7 +525,7 @@ impl DockArea {
         if let Some(open) = open_library_button(kind, ctx) {
             bar_row = bar_row.push(open);
         }
-        for action in title_actions(kind, ctx) {
+        for action in title_actions(kind, ctx, true) {
             bar_row = bar_row.push(action);
         }
         let bar = container(

@@ -1,7 +1,7 @@
 //! Via stitching (#2408): where vias of one net fit inside an area on a
 //! square grid. A via is placed only where its whole disc lies inside the
-//! area and the board outline, clear of the board-sketch cutouts and
-//! mounting holes, clear of copper of other nets by the clearance the
+//! area and the board outline, clear of the cutouts and pockets (the board
+//! sketch's and the placed parts', #3201) and the mounting holes, clear of copper of other nets by the clearance the
 //! caller's rule gives, clear of pads and vias of its own net, and outside
 //! every keepout that forbids vias. Rules:
 //! `docs/PCB_TOOLS.md`, "Via Stitching".
@@ -104,9 +104,9 @@ impl BoardEdges {
         };
         let outline = ring(&board.outline, "board.outline").map(|r| Polygon::new(r, Vec::new()));
         let sketch = board.sketch.as_ref();
-        let cutouts = sketch
-            .into_iter()
-            .flat_map(|s| s.cutouts.iter())
+        let cutouts = board
+            .cutouts()
+            .iter()
             .filter_map(|c| ring(&c.boundary, "cutout.boundary"))
             .collect();
         let holes = sketch

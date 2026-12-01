@@ -226,9 +226,11 @@ Tools/Reports/Bill of Materials…	item	Bill of Materials…	-	-	ExportBom	01000
 Tools/Reports/Netlist (.NET)...	item	Netlist (.NET)...	-	-	ExportNetlist	01000000	sch
 Tools/Reports/ERC Report…	item	ERC Report…	-	-	ExportErcReport	01000000	sch
 Tools/Reports/---	separator	-	-	-	-	-	-
+Tools/Reports/Board Print…	item	Board Print…	-	-	BoardPrint	01100000	cmd:board_print
 Tools/Reports/Board Bill of Materials…	item	Board Bill of Materials…	-	-	BoardReportBom	01100000	cmd:board_report_bom
 Tools/Reports/Board Netlist…	item	Board Netlist…	-	-	BoardReportNetlist	01100000	cmd:board_report_netlist
 Tools/Reports/Net Lengths…	item	Net Lengths…	-	-	BoardReportNetLength	01100000	cmd:board_report_net_length
+Tools/Reports/Export Net Lengths (CSV)…	item	Export Net Lengths (CSV)…	-	-	ExportNetLengthsCsv	01100000	cmd:export_net_lengths_csv
 Tools/Reports/Component Report…	item	Component Report…	-	-	BoardReportComponents	01100000	cmd:board_report_components
 Tools/Reports/Export Report as CSV…	item	Export Report as CSV…	-	-	ExportBoardReport	01100000	cmd:export_board_report
 Tools/Reports/Assembly Drawings as SVG…	item	Assembly Drawings as SVG…	-	-	ExportAssemblySvg	01100000	cmd:export_assembly_svg

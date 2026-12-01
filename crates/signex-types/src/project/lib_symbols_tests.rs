@@ -355,3 +355,56 @@ fn a_table_body_with_an_explicit_no_fill_writes_snxprj_1_4_and_round_trips() {
     assert!(up_to_1_3.is_newer_minor(newer));
     assert!(up_to_1_3.refuse_save(newer).is_err());
 }
+
+/// `body` with a rectangle whose start x is `x`.
+fn with_corner_x(body: LibSymbol, x: f64) -> LibSymbol {
+    use crate::schematic::{Graphic, Point};
+    let mut body = with_rectangle(body, None);
+    if let Graphic::Rectangle { start, .. } = &mut body.graphics[0].graphic {
+        *start = Point::new(x, -2.0);
+    }
+    body
+}
+
+/// #3320 (the #828 guard on the body path): a body coordinate that is NaN
+/// or infinite refuses the `.snxprj` save, naming the body ref, instead of
+/// reaching the file as `null`, which would leave the table unreadable and
+/// every `snxsch/1.6` sheet read-only. The file on disk keeps what it held.
+#[test]
+fn a_non_finite_body_coordinate_refuses_the_save_and_writes_nothing() {
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_raw(dir.path(), &bare());
+        let mut data = parse_project(&path).unwrap();
+        data.lib_symbols
+            .adopt(with_rectangle(body("L:A", "1"), None))
+            .unwrap();
+        write_project(&path, &data).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let key = data
+            .lib_symbols
+            .adopt(with_corner_x(body("L:B", "1"), bad))
+            .unwrap();
+        let error = encode_project(&data).expect_err("a non-finite body is refused");
+        let text = error.to_string();
+        assert!(text.contains(&key), "{bad}: names the body ref: {text}");
+        assert!(text.contains("non-finite"), "{bad}: {text}");
+        assert!(write_project(&path, &data).is_err(), "{bad}");
+        assert_eq!(std::fs::read(&path).unwrap(), before, "{bad}: file kept");
+        let back = parse_project(&path).unwrap();
+        assert!(!back.has_unreadable_lib_symbols(), "{bad}: table readable");
+    }
+}
+
+/// The guard refuses only NaN and infinity: a large finite coordinate
+/// still saves.
+#[test]
+fn a_finite_body_coordinate_still_saves() {
+    let mut data: ProjectData = serde_json::from_value(bare()).unwrap();
+    let key = data
+        .lib_symbols
+        .adopt(with_corner_x(body("L:A", "1"), -1.0e300))
+        .unwrap();
+    assert_eq!(written_body_refs(&encode_project(&data).unwrap()), [key]);
+}

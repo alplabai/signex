@@ -168,8 +168,12 @@ impl Signex {
 /// The library footprint as a part for the board: numbered from its own
 /// default designator, with no value since no component row stands behind it.
 fn footprint_part(address: &PrimitiveRef, footprint: &Footprint) -> Result<PartToPlace, String> {
-    let resolved = resolve_named_footprint(address, |_, _| Some(footprint.clone()))
-        .map_err(|why| why.to_string())?;
+    let resolved = resolve_named_footprint(
+        address,
+        |_, _| Some(footprint.clone()),
+        &mut signex_types::object_id::UuidV7Ids,
+    )
+    .map_err(|why| why.to_string())?;
     let prefix = placement_prefix(&footprint.default_designator);
     PartToPlace::new(resolved.footprint, prefix, "").map_err(|why| why.to_string())
 }

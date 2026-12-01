@@ -317,11 +317,13 @@ pub enum StartScreenMsg {
     LibraryRemoveRequested(PathBuf),
     /// The Remove from Signex confirm was accepted for this library file.
     LibraryRemoveConfirmed(PathBuf),
-    /// A removed library's entry left `global_libraries.toml` on a worker:
-    /// the list now saved, or why the write failed.
-    GlobalLibraryUnregistered(
-        Result<Vec<crate::panels::components_panel::global_prefs::GlobalLibraryEntry>, String>,
-    ),
+    /// Removed libraries' entries left `global_libraries.toml` on a worker,
+    /// one write each: the list saved by the last write that landed (`None`
+    /// when none did), and each library whose write failed, with why.
+    GlobalLibraryUnregistered {
+        saved: Option<Vec<crate::panels::components_panel::global_prefs::GlobalLibraryEntry>>,
+        failed: Vec<(PathBuf, String)>,
+    },
     /// Show in Folder was picked in a project row's menu (#2696).
     ShowInFolderClicked(PathBuf),
     /// The file manager launch for a project finished: why it failed, if it

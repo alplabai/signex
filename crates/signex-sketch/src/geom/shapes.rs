@@ -1,10 +1,14 @@
 //! The whole shapes the sketch Create tools place in one go (mockup row 187): a slot
 //! and a regular polygon. Pure builders return the entities and constraints
 //! to add, so the tool adds them as one edit, and the outline helpers give
-//! the canvas ghost the same geometry. Why the slot holds its tangency with
-//! end diameters: docs/FOOTPRINT_SKETCH.md, "Create tools".
+//! the canvas ghost the same geometry. The builders take every new id from
+//! the caller's [`IdSource`] and mint none themselves (#2737). Why the slot
+//! holds its tangency with end diameters: docs/FOOTPRINT_SKETCH.md,
+//! "Create tools".
 
 use std::f64::consts::TAU;
+
+use signex_types::object_id::IdSource;
 
 use crate::constraint::{Constraint, ConstraintKind, DimTarget};
 use crate::entity::{Entity, EntityKind};
@@ -119,6 +123,7 @@ pub fn slot(
     a: PlacedPoint,
     b: PlacedPoint,
     half_width: f64,
+    ids: &mut impl IdSource,
 ) -> Result<ShapeParts, ShapeRefusal> {
     if (b.at.0 - a.at.0).hypot(b.at.1 - a.at.1) < MIN_SHAPE_MM {
         return Err(ShapeRefusal::Degenerate);
@@ -126,16 +131,17 @@ pub fn slot(
     let joins = slot_joins(a.at, b.at, half_width).ok_or(ShapeRefusal::NoWidth)?;
     let mut parts = ShapeParts::default();
     let [a_top, a_bot, b_top, b_bot] =
-        joins.map(|(x, y)| parts.add(plane, EntityKind::Point { x, y }));
+        joins.map(|(x, y)| parts.add(ids, plane, EntityKind::Point { x, y }));
     let arc = |center, start, end| EntityKind::Arc {
         center,
         start,
         end,
         sweep_ccw: true,
     };
-    let arc_a = parts.add(plane, arc(a.id, a_top, a_bot));
-    let arc_b = parts.add(plane, arc(b.id, b_bot, b_top));
+    let arc_a = parts.add(ids, plane, arc(a.id, a_top, a_bot));
+    let arc_b = parts.add(ids, plane, arc(b.id, b_bot, b_top));
     parts.add(
+        ids,
         plane,
         EntityKind::Line {
             start: a_bot,
@@ -143,47 +149,51 @@ pub fn slot(
         },
     );
     let top = parts.add(
+        ids,
         plane,
         EntityKind::Line {
             start: b_top,
             end: a_top,
         },
     );
-    let chord_a = parts.add_construction(plane, a_top, a_bot);
-    let chord_b = parts.add_construction(plane, b_bot, b_top);
+    let chord_a = parts.add_construction(ids, plane, a_top, a_bot);
+    let chord_b = parts.add_construction(ids, plane, b_bot, b_top);
     let centre_distance = (b.at.0 - a.at.0).hypot(b.at.1 - a.at.1);
-    parts.constrain([
-        ConstraintKind::Midpoint {
-            point: a.id,
-            line: chord_a,
-        },
-        ConstraintKind::Midpoint {
-            point: b.id,
-            line: chord_b,
-        },
-        ConstraintKind::Perpendicular {
-            l1: chord_a,
-            l2: top,
-        },
-        ConstraintKind::Perpendicular {
-            l1: chord_b,
-            l2: top,
-        },
-        ConstraintKind::EqualRadius {
-            e1: arc_a,
-            e2: arc_b,
-        },
-        ConstraintKind::DistancePtPt {
-            p1: a.id,
-            p2: b.id,
-            target: DimTarget::Literal(centre_distance),
-        },
-        ConstraintKind::DistancePtPt {
-            p1: a_top,
-            p2: a_bot,
-            target: DimTarget::Literal(2.0 * half_width),
-        },
-    ]);
+    parts.constrain(
+        ids,
+        [
+            ConstraintKind::Midpoint {
+                point: a.id,
+                line: chord_a,
+            },
+            ConstraintKind::Midpoint {
+                point: b.id,
+                line: chord_b,
+            },
+            ConstraintKind::Perpendicular {
+                l1: chord_a,
+                l2: top,
+            },
+            ConstraintKind::Perpendicular {
+                l1: chord_b,
+                l2: top,
+            },
+            ConstraintKind::EqualRadius {
+                e1: arc_a,
+                e2: arc_b,
+            },
+            ConstraintKind::DistancePtPt {
+                p1: a.id,
+                p2: b.id,
+                target: DimTarget::Literal(centre_distance),
+            },
+            ConstraintKind::DistancePtPt {
+                p1: a_top,
+                p2: a_bot,
+                target: DimTarget::Literal(2.0 * half_width),
+            },
+        ],
+    );
     Ok(parts)
 }
 
@@ -211,6 +221,7 @@ pub fn regular_polygon(
     centre: PlacedPoint,
     first: (f64, f64),
     sides: u32,
+    ids: &mut impl IdSource,
 ) -> Result<ShapeParts, ShapeRefusal> {
     if !(POLYGON_SIDES_MIN..=POLYGON_SIDES_MAX).contains(&sides) {
         return Err(ShapeRefusal::SideCount);
@@ -223,13 +234,14 @@ pub fn regular_polygon(
     let mut parts = ShapeParts::default();
     let vertices: Vec<SketchEntityId> = corners
         .into_iter()
-        .map(|(x, y)| parts.add(plane, EntityKind::Point { x, y }))
+        .map(|(x, y)| parts.add(ids, plane, EntityKind::Point { x, y }))
         .collect();
     parts.clicked_point = vertices.first().copied();
     let edges: Vec<SketchEntityId> = (0..vertices.len())
         .map(|k| {
             let end = vertices[(k + 1) % vertices.len()];
             parts.add(
+                ids,
                 plane,
                 EntityKind::Line {
                     start: vertices[k],
@@ -239,7 +251,7 @@ pub fn regular_polygon(
         })
         .collect();
     let mut circle = Entity::new(
-        SketchEntityId::new(),
+        SketchEntityId(ids.next_id()),
         plane,
         EntityKind::Circle {
             center: centre.id,
@@ -250,6 +262,7 @@ pub fn regular_polygon(
     let circle_id = circle.id;
     parts.entities.push(circle);
     parts.constrain(
+        ids,
         vertices
             .iter()
             .map(|&point| ConstraintKind::DistancePtCircle {
@@ -258,37 +271,45 @@ pub fn regular_polygon(
                 target: DimTarget::Literal(0.0),
             }),
     );
-    parts.constrain(edges.windows(2).map(|pair| ConstraintKind::EqualLength {
-        l1: pair[0],
-        l2: pair[1],
-    }));
+    parts.constrain(
+        ids,
+        edges.windows(2).map(|pair| ConstraintKind::EqualLength {
+            l1: pair[0],
+            l2: pair[1],
+        }),
+    );
     Ok(parts)
 }
 
 impl ShapeParts {
-    fn add(&mut self, plane: PlaneId, kind: EntityKind) -> SketchEntityId {
-        let id = SketchEntityId::new();
+    fn add(&mut self, ids: &mut impl IdSource, plane: PlaneId, kind: EntityKind) -> SketchEntityId {
+        let id = SketchEntityId(ids.next_id());
         self.entities.push(Entity::new(id, plane, kind));
         id
     }
 
     fn add_construction(
         &mut self,
+        ids: &mut impl IdSource,
         plane: PlaneId,
         start: SketchEntityId,
         end: SketchEntityId,
     ) -> SketchEntityId {
-        let id = self.add(plane, EntityKind::Line { start, end });
+        let id = self.add(ids, plane, EntityKind::Line { start, end });
         if let Some(line) = self.entities.last_mut() {
             line.construction = true;
         }
         id
     }
 
-    fn constrain(&mut self, kinds: impl IntoIterator<Item = ConstraintKind>) {
+    fn constrain(
+        &mut self,
+        ids: &mut impl IdSource,
+        kinds: impl IntoIterator<Item = ConstraintKind>,
+    ) {
         self.constraints
             .extend(kinds.into_iter().map(|kind| Constraint {
-                id: ConstraintId::new(),
+                id: ConstraintId(ids.next_id()),
                 kind,
                 suppressed: false,
             }));
@@ -302,6 +323,7 @@ mod tests {
     use crate::plane::{Plane, PlaneKind};
     use crate::solver::FullSolveOutput;
     use crate::solver::residual::ResolvedParams;
+    use signex_types::object_id::UuidV7Ids;
 
     /// A sketch with one plane and a Point at each of `at`.
     fn sketch_with(at: &[(f64, f64)]) -> (SketchData, PlaneId, Vec<PlacedPoint>) {
@@ -383,7 +405,7 @@ mod tests {
     #[test]
     fn a_slot_solves_with_no_conflict_and_only_its_placement_free() {
         let (mut sketch, plane, centres) = sketch_with(&[(1.0, 2.0), (7.0, 5.0)]);
-        let parts = slot(plane, centres[0], centres[1], 1.5).expect("a slot");
+        let parts = slot(plane, centres[0], centres[1], 1.5, &mut UuidV7Ids).expect("a slot");
         add(&mut sketch, parts);
 
         let arcs = count(&sketch, |e| matches!(e.kind, EntityKind::Arc { .. }));
@@ -413,7 +435,7 @@ mod tests {
     #[test]
     fn a_slot_with_its_placement_pinned_reads_fully_defined() {
         let (mut sketch, plane, centres) = sketch_with(&[(1.0, 2.0), (7.0, 2.0)]);
-        let parts = slot(plane, centres[0], centres[1], 1.5).expect("a slot");
+        let parts = slot(plane, centres[0], centres[1], 1.5, &mut UuidV7Ids).expect("a slot");
         let side = parts
             .entities
             .iter()
@@ -446,7 +468,7 @@ mod tests {
         let (mut sketch, plane, centres) = sketch_with(&[(0.0, 0.0), (10.0, 0.0)]);
         add(
             &mut sketch,
-            slot(plane, centres[0], centres[1], 2.0).expect("a slot"),
+            slot(plane, centres[0], centres[1], 2.0, &mut UuidV7Ids).expect("a slot"),
         );
         for line in sketch
             .entities
@@ -470,11 +492,11 @@ mod tests {
     fn a_slot_needs_two_centres_and_a_width() {
         let (_, plane, centres) = sketch_with(&[(0.0, 0.0), (0.0, 0.0), (4.0, 0.0)]);
         assert_eq!(
-            slot(plane, centres[0], centres[1], 1.0),
+            slot(plane, centres[0], centres[1], 1.0, &mut UuidV7Ids),
             Err(ShapeRefusal::Degenerate)
         );
         assert_eq!(
-            slot(plane, centres[0], centres[2], 0.0),
+            slot(plane, centres[0], centres[2], 0.0, &mut UuidV7Ids),
             Err(ShapeRefusal::NoWidth)
         );
         assert_eq!(slot_half_width((0.0, 0.0), (4.0, 0.0), (1.0, -1.5)), 1.5);
@@ -488,7 +510,8 @@ mod tests {
     #[test]
     fn a_polygon_has_equal_closed_sides_on_its_circle() {
         let (mut sketch, plane, centre) = sketch_with(&[(2.0, -1.0)]);
-        let parts = regular_polygon(plane, centre[0], (6.0, -1.0), 5).expect("a pentagon");
+        let parts =
+            regular_polygon(plane, centre[0], (6.0, -1.0), 5, &mut UuidV7Ids).expect("a pentagon");
         let first = parts.clicked_point.expect("the first vertex");
         add(&mut sketch, parts);
 
@@ -535,11 +558,11 @@ mod tests {
         }
         let (_, plane, centre) = sketch_with(&[(0.0, 0.0)]);
         assert_eq!(
-            regular_polygon(plane, centre[0], (1.0, 0.0), 2),
+            regular_polygon(plane, centre[0], (1.0, 0.0), 2, &mut UuidV7Ids),
             Err(ShapeRefusal::SideCount)
         );
         assert_eq!(
-            regular_polygon(plane, centre[0], (0.0, 0.0), 6),
+            regular_polygon(plane, centre[0], (0.0, 0.0), 6, &mut UuidV7Ids),
             Err(ShapeRefusal::Degenerate)
         );
         assert_eq!(polygon_vertices((0.0, 0.0), (1.0, 0.0), 64).len(), 64);

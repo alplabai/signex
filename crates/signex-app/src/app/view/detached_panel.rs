@@ -240,8 +240,8 @@ impl Signex {
             None => Message::Dock(msg),
         });
         // Sent like the body's messages: a detached panel acts on the main
-        // window's document.
-        let actions: Vec<Element<'static, Message>> = crate::dock::title_actions(kind, ctx)
+        // window's document. This window paints no menus, so no ⋯ menu.
+        let actions: Vec<Element<'static, Message>> = crate::dock::title_actions(kind, ctx, false)
             .into_iter()
             .map(|action| action.map(Message::Dock).boxed())
             .collect();

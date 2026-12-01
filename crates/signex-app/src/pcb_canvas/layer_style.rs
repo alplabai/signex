@@ -152,13 +152,9 @@ pub fn layer_colour(layer: PcbLayer, _tokens: &ThemeTokens) -> Color {
     board_layer_colour(layer)
 }
 
-/// The colour of `layer` in the board palette the canvas draws it in:
-/// `ResolvedTheme::board_layer_color`, the one lookup for both.
-pub fn board_layer_colour(layer: PcbLayer) -> Color {
-    let [r, g, b, a] = ResolvedTheme::from_canvas_colors(crate::styles::board_canvas_colors())
-        .board_layer_color(layer);
-    Color { r, g, b, a }
-}
+// The palette colour of a layer and of the Multi-Layer row: the board palette
+// types' lookup, which is `signex_types::theme::BoardLayerPalette` (#2562).
+pub use signex_widgets::board_palette::{board_layer_colour, multi_layer_colour};
 
 /// The colour of `layer` in a board view: the colour the view gave it
 /// (#2363), at the palette colour's alpha, else the palette's. The Layers
@@ -190,14 +186,6 @@ pub fn grid_colour() -> Color {
 /// The colour the board origin marker is drawn in.
 pub fn origin_marker_colour() -> Color {
     crate::render_config::to_iced(&crate::styles::board_canvas_colors().cursor)
-}
-
-/// The colour the Multi-Layer row is listed with: the slot vias and
-/// through-hole pads are drawn in.
-pub fn multi_layer_colour() -> Color {
-    let [r, g, b, a] = ResolvedTheme::from_canvas_colors(crate::styles::board_canvas_colors())
-        .color(ColorSlot::MultiLayer);
-    Color { r, g, b, a }
 }
 
 /// How strongly a selected part is washed in the selection colour in 3D.

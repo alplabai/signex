@@ -3,9 +3,9 @@
 //! moved into the core. The readers: `Signex::document(DocumentKey::Row)`
 //! (`is_dirty`, `has_unsaved_input`), the quit prompt's row list, Save All
 //! enablement and Undo; plus where a save lands. A test named `_today` pins
-//! behaviour believed wrong; its comment names the issue (#3260 table
-//! rename, #3262 autosave restore of a staged-PDF pin; both in
-//! `row_draft_rekey_tests`, with what was found for #3261).
+//! behaviour believed wrong; its comment names the issue (#3262 autosave
+//! restore of a staged-PDF pin, in `row_draft_rekey_tests` with the table
+//! rename of #3260 and what was found for #3261).
 //!
 //! Not pinned here: SPICE model edits are never written, so a saved row's
 //! `sim_ref` names a model that does not exist (#3259). A test would pin

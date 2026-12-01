@@ -42,16 +42,17 @@ pub(crate) fn pocket_image(side: PocketSide) -> FabLayer {
     })
 }
 
-/// Every board sketch cutout that is not through the board, as a region on
-/// its side's depth-routing image. A pocket with no depth, or a depth not
+/// Every cutout that is not through the board, the board sketch's and the
+/// placed parts' (#3201), as a region on its side's depth-routing image. A
+/// pocket with no depth, or a depth not
 /// inside the board's thickness (`PcbCutout::pocket_cut_depth`, the
 /// check the 3D view and the STEP model make), is left out with a note
 /// naming it; one whose ring or depth cannot be written is counted as
 /// skipped.
 pub(crate) fn pockets(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
     let thickness = board.effective_thickness_mm();
-    let cutouts = board.sketch.iter().flat_map(|s| s.cutouts.iter());
-    for cutout in cutouts.filter(|c| !c.through) {
+    let cutouts = board.cutouts();
+    for cutout in cutouts.iter().filter(|c| !c.through) {
         let depth = match cutout.pocket_cut_depth(thickness) {
             Ok(depth) => depth,
             Err(fault) => {
