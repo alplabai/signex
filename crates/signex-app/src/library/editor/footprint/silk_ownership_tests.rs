@@ -91,10 +91,18 @@ fn deleting_the_last_silk_entity_or_every_entity_removes_only_baked_silk() {
     entity_mut(&mut fp, edges[0]).silk = top_silk();
     fp.silk_f = vec![hand_text(), hand_line()];
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.silk_f.len(), 3);
 
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::DeleteEntity(edges[0])).unwrap();
+    apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::DeleteEntity(edges[0]),
+    )
+    .unwrap();
     assert_eq!(
         fp.silk_f,
         vec![hand_text(), hand_line()],
@@ -102,9 +110,9 @@ fn deleting_the_last_silk_entity_or_every_entity_removes_only_baked_silk() {
     );
 
     entity_mut(&mut fp, edges[1]).silk = top_silk();
-    rebuild(&mut state, &mut fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.silk_f.len(), 3);
-    delete_all_entities(&mut state, &mut fp);
+    delete_all_entities(&mut state, &mut content, &mut fp);
     assert_eq!(fp.silk_f, vec![hand_text(), hand_line()], "every entity");
 }
 

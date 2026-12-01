@@ -265,7 +265,7 @@ fn a_pin_one_marker_with_no_dot_shows_a_note() {
         .footprint_editors
         .get_mut(&PathBuf::from(PATH))
         .expect("the open editor");
-    editor.with_parts(|_, fp| fp.generated.silk_outline = true);
+    editor.with_parts(|_, _, fp| fp.generated.silk_outline = true);
     app.refresh_panel_ctx();
     let fp = panel_ctx(&app);
     assert!(!fp.pin_one_dot_missing, "pad 1 has a clear side");
@@ -276,7 +276,7 @@ fn a_pin_one_marker_with_no_dot_shows_a_note() {
         .footprint_editors
         .get_mut(&PathBuf::from(PATH))
         .expect("the open editor");
-    editor.with_parts(|_, fp| fp.pads[0].number = "A".into());
+    editor.with_parts(|_, _, fp| fp.pads[0].number = "A".into());
     app.refresh_panel_ctx();
     let fp = panel_ctx(&app);
     assert!(fp.pin_one_dot_missing, "no pad is numbered 1");

@@ -45,8 +45,8 @@ fn solve_now(app: &Signex, path: &Path) -> FootprintEditorMsg {
 /// Where the last applied solve put `id`.
 fn solved_x(e: &FootprintDocument, id: SketchEntityId) -> f64 {
     let solve = e
-        .gui
-        .state
+        .draft
+        .content
         .last_solve
         .as_ref()
         .expect("a solve was applied");
@@ -131,10 +131,10 @@ fn fixture(stem: &str) -> Fixture {
         ..SketchData::default()
     });
     let mut state = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    let (st, primitive) = state.parts_mut();
-    apply_sketch_edit_with_warnings(st, primitive, SketchEdit::ForceRebuild);
+    let (st, content, primitive) = state.parts_mut();
+    apply_sketch_edit_with_warnings(st, content, primitive, SketchEdit::ForceRebuild);
     assert!(
-        state.gui.state.last_solve.is_some(),
+        state.draft.content.last_solve.is_some(),
         "the starting sketch solves"
     );
     state.set_dirty(false);
@@ -163,8 +163,8 @@ fn fixture(stem: &str) -> Fixture {
 /// generation, so a rebuilt editor can be brought level with the old one.
 fn solve_inline(app: &mut Signex, path: &Path) {
     let editor = app.document_state.footprint_editors.get_mut(path).unwrap();
-    let (state, primitive) = editor.parts_mut();
-    apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    let (state, content, primitive) = editor.parts_mut();
+    apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
 }
 
 /// Put the editor's file on disk and make it the saved baseline.
@@ -189,7 +189,7 @@ fn a_drag_tick_moves_the_geometry_at_once_and_owes_a_solve() {
         p2,
         _dir,
     } = fixture("tick-owes");
-    let solved_before = editor(&app, &path).gui.state.last_solve.clone();
+    let solved_before = editor(&app, &path).draft.content.last_solve.clone();
 
     dispatch(&mut app, &path, drag(p2, 0.5));
 
@@ -199,11 +199,15 @@ fn a_drag_tick_moves_the_geometry_at_once_and_owes_a_solve() {
         (8.5, 0.0)
     );
     assert!(
-        e.gui.state.sketch_solve.is_in_flight(),
+        e.draft.content.sketch_solve.is_in_flight(),
         "the solve was started"
     );
     assert_eq!(
-        e.gui.state.last_solve.as_ref().map(|s| s.jacobian.len()),
+        e.draft
+            .content
+            .last_solve
+            .as_ref()
+            .map(|s| s.jacobian.len()),
         solved_before.as_ref().map(|s| s.jacobian.len()),
         "the tick itself did not run the solver: the last applied solve is still shown"
     );
@@ -239,7 +243,7 @@ fn a_stale_result_after_a_newer_edit_is_dropped() {
         "and records nothing"
     );
     assert!(
-        e.gui.state.sketch_solve.is_solve_owed(),
+        e.draft.content.sketch_solve.is_solve_owed(),
         "the newer sketch is still owed its solve"
     );
 }
@@ -261,7 +265,11 @@ fn a_drag_applies_only_the_newest_result() {
     for old in stale {
         dispatch(&mut app, &path, old);
         assert!(
-            editor(&app, &path).gui.state.sketch_solve.is_solve_owed(),
+            editor(&app, &path)
+                .draft
+                .content
+                .sketch_solve
+                .is_solve_owed(),
             "an older answer must not settle the newer sketch"
         );
     }
@@ -269,7 +277,7 @@ fn a_drag_applies_only_the_newest_result() {
     dispatch(&mut app, &path, newest);
 
     let e = editor(&app, &path);
-    assert!(!e.gui.state.sketch_solve.is_solve_owed());
+    assert!(!e.draft.content.sketch_solve.is_solve_owed());
     assert!(
         (solved_x(e, p2) - 8.75).abs() < 1e-6,
         "the applied solve is the one for all three ticks"
@@ -318,9 +326,10 @@ fn undo_history_and_dirty_flag_match_the_inline_path() {
         .unwrap();
     for _ in 0..2 {
         reference.push_history();
-        let (st, primitive) = reference.parts_mut();
+        let (st, content, primitive) = reference.parts_mut();
         apply_sketch_edit_with_warnings(
             st,
+            content,
             primitive,
             SketchEdit::MovePoint {
                 id: ref_p2,
@@ -391,17 +400,23 @@ fn a_result_for_a_closed_editor_never_lands_on_its_reopened_successor() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
-        .gui
-        .state
+        .draft
+        .content
         .last_solve = None;
 
     dispatch(&mut app, &path, answer);
 
     assert!(
-        editor(&app, &path).gui.state.last_solve.is_none(),
+        editor(&app, &path).draft.content.last_solve.is_none(),
         "an answer for the closed editor was applied to its successor"
     );
-    assert!(editor(&app, &path).gui.state.sketch_solve.is_solve_owed());
+    assert!(
+        editor(&app, &path)
+            .draft
+            .content
+            .sketch_solve
+            .is_solve_owed()
+    );
 }
 
 #[test]
@@ -476,7 +491,7 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
         "and so does the Messages panel"
     );
     assert!(
-        e.gui.state.sketch_solve.is_solve_owed(),
+        e.draft.content.sketch_solve.is_solve_owed(),
         "the restored sketch is solved again"
     );
 
@@ -484,7 +499,7 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
     dispatch(&mut app, &path, again);
     let e = editor(&app, &path);
     assert!(
-        e.gui.state.last_solve.is_some(),
+        e.draft.content.last_solve.is_some(),
         "the canvas shows the good state again"
     );
     assert!(
@@ -589,7 +604,7 @@ fn saving_while_a_drag_solve_is_pending_writes_the_solved_geometry() {
     let file = FootprintFile::from_toml_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let live = editor(&app, &path);
     let anchor = |sketch: &SketchData, e: &FootprintDocument| {
-        sidecar_point(sketch, &e.gui.state.pads[0], "chamfer_ne_anchor1")
+        sidecar_point(sketch, &e.draft.content.pads[0], "chamfer_ne_anchor1")
     };
     let saved_anchor = anchor(file.footprints[0].sketch.as_ref().unwrap(), live);
     assert!(
@@ -748,18 +763,18 @@ fn a_stale_answer_cannot_land_after_switching_away_and_back() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
-        .gui
-        .state
+        .draft
+        .content
         .last_solve = None;
 
     dispatch(&mut app, &path, stale);
 
     let e = editor(&app, &path);
     assert!(
-        e.gui.state.last_solve.is_none(),
+        e.draft.content.last_solve.is_none(),
         "an answer for the state before the switch was applied to the one after it"
     );
-    assert!(e.gui.state.sketch_solve.is_solve_owed());
+    assert!(e.draft.content.sketch_solve.is_solve_owed());
     assert_eq!(
         point(e.primitive().sketch.as_ref().unwrap(), p2),
         (10.5, 0.0)
@@ -818,7 +833,7 @@ fn chamfered_pad_editor(stem: &str) -> (Signex, PathBuf, SketchEntityId, tempfil
     mirror_add_pad_to_sketch(&mut pad, &mut fp);
     let centre = pad.sketch_entity_id.expect("the pad minted a centre point");
     let mut state = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    state.gui.state.pads = vec![pad];
+    state.draft.content.pads = vec![pad];
     state.gui.state.selected_pad = Some(0);
     write_to_disk(&mut state);
     install(state, stem, path, dir, centre)
@@ -871,7 +886,10 @@ impl CloneForCompare for FootprintDocument {
         Option<SketchData>,
         Vec<signex_app::library::editor::footprint::state::EditorPad>,
     ) {
-        (self.primitive().sketch.clone(), self.gui.state.pads.clone())
+        (
+            self.primitive().sketch.clone(),
+            self.draft.content.pads.clone(),
+        )
     }
 }
 
@@ -879,7 +897,7 @@ impl CloneForCompare for FootprintDocument {
 fn settle_solves(app: &mut Signex, path: &Path) {
     for _ in 0..4 {
         let e = editor(app, path);
-        if !e.gui.state.sketch_solve.is_solve_owed() {
+        if !e.draft.content.sketch_solve.is_solve_owed() {
             return;
         }
         let msg = solve_now(app, path);
@@ -905,7 +923,7 @@ fn a_corner_drag_on_a_constrained_rect_pad_ends_where_the_inline_path_did() {
     mirror_add_pad_to_sketch(&mut pad, &mut fp);
     let ne = pad.corner_entity_ids.expect("a pad mints bbox corners")[0];
     let mut state = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    state.gui.state.pads = vec![pad];
+    state.draft.content.pads = vec![pad];
     let (mut app, path, _, _dir) = install(state, "corner", path, dir, ne);
 
     type Pt = (f64, f64);
@@ -926,7 +944,7 @@ fn a_corner_drag_on_a_constrained_rect_pad_ends_where_the_inline_path_did() {
         let e = editor(&app, &path);
         let close =
             |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9;
-        let pad = &e.gui.state.pads[0];
+        let pad = &e.draft.content.pads[0];
         let baked = &e.primitive().pads[0];
         let got_ne = point(e.primitive().sketch.as_ref().unwrap(), ne);
         assert!(
@@ -973,7 +991,7 @@ fn saved_centre_and_anchor(
     let sketch = file.footprints[0].sketch.as_ref().unwrap();
     (
         point(sketch, centre),
-        sidecar_point(sketch, &live.gui.state.pads[0], "chamfer_ne_anchor1"),
+        sidecar_point(sketch, &live.draft.content.pads[0], "chamfer_ne_anchor1"),
     )
 }
 
@@ -1132,7 +1150,7 @@ fn undo_after_a_collapsed_drag_restores_the_pre_drag_sketch_and_pads() {
 
     let e = editor(&app, &path);
     assert_eq!(e.primitive().sketch, before.0, "the pre-drag sketch");
-    assert_eq!(e.gui.state.pads, before.1, "the pre-drag pads");
+    assert_eq!(e.draft.content.pads, before.1, "the pre-drag pads");
 }
 
 #[test]
@@ -1331,7 +1349,7 @@ fn a_drag_of_only_zero_motion_ticks_records_nothing() {
     );
     assert!(!e.is_dirty(), "and the document stays clean");
     assert!(
-        !e.gui.state.sketch_solve.is_solve_owed(),
+        !e.draft.content.sketch_solve.is_solve_owed(),
         "and nothing is solved"
     );
 }
@@ -1429,7 +1447,7 @@ fn a_mode_switch_during_an_accepted_drag_keeps_no_unsolved_step() {
     );
     let live = sidecar_point(
         e.primitive().sketch.as_ref().unwrap(),
-        &e.gui.state.pads[0],
+        &e.draft.content.pads[0],
         "chamfer_ne_anchor1",
     );
     assert!(
@@ -1513,7 +1531,13 @@ fn an_answer_addressed_to_a_rekeyed_editors_old_path_still_frees_its_slot() {
     } = fixture("rekeyed");
     dispatch(&mut app, &path, drag(p2, 0.5));
     let answer = solve_now(&app, &path);
-    assert!(editor(&app, &path).gui.state.sketch_solve.is_in_flight());
+    assert!(
+        editor(&app, &path)
+            .draft
+            .content
+            .sketch_solve
+            .is_in_flight()
+    );
 
     // Save As / a project-tree rename re-key the live editor; the running
     // task still carries the old path.
@@ -1528,7 +1552,7 @@ fn an_answer_addressed_to_a_rekeyed_editors_old_path_still_frees_its_slot() {
 
     let e = editor(&app, &new_path);
     assert!(
-        !e.gui.state.sketch_solve.is_in_flight(),
+        !e.draft.content.sketch_solve.is_in_flight(),
         "the answer found its editor by instance and freed the slot"
     );
     assert!(
@@ -1539,8 +1563,8 @@ fn an_answer_addressed_to_a_rekeyed_editors_old_path_still_frees_its_slot() {
     dispatch(&mut app, &new_path, drag(p2, 0.5));
     assert!(
         editor(&app, &new_path)
-            .gui
-            .state
+            .draft
+            .content
             .sketch_solve
             .is_in_flight(),
         "the next drag starts a new solve"
@@ -1559,7 +1583,7 @@ fn cursor_tracking_during_a_drag_neither_solves_nor_settles() {
         _dir,
     } = fixture("cursor-exempt");
     dispatch(&mut app, &path, drag(p2, 0.5));
-    let solved_before = editor(&app, &path).gui.state.last_solve.clone();
+    let solved_before = editor(&app, &path).draft.content.last_solve.clone();
 
     dispatch(
         &mut app,
@@ -1574,11 +1598,15 @@ fn cursor_tracking_during_a_drag_neither_solves_nor_settles() {
 
     let e = editor(&app, &path);
     assert!(
-        e.gui.state.sketch_solve.is_solve_owed(),
+        e.draft.content.sketch_solve.is_solve_owed(),
         "the solve is still owed"
     );
     assert_eq!(
-        e.gui.state.last_solve.as_ref().map(|s| s.jacobian.len()),
+        e.draft
+            .content
+            .last_solve
+            .as_ref()
+            .map(|s| s.jacobian.len()),
         solved_before.as_ref().map(|s| s.jacobian.len()),
         "no inline solve ran"
     );
@@ -1603,8 +1631,8 @@ fn an_exhausted_work_budget_in_the_async_solve_is_reported_and_keeps_the_edit() 
         .footprint_editors
         .get_mut(&path)
         .unwrap()
-        .gui
-        .state
+        .draft
+        .content
         .sketch_solver
         .work_budget = 1;
 
@@ -1613,12 +1641,18 @@ fn an_exhausted_work_budget_in_the_async_solve_is_reported_and_keeps_the_edit() 
     dispatch(&mut app, &path, answer);
 
     let e = editor(&app, &path);
-    assert!(!e.gui.state.sketch_solve.is_in_flight(), "the slot is free");
+    assert!(
+        !e.draft.content.sketch_solve.is_in_flight(),
+        "the slot is free"
+    );
     assert!(
         !e.gui.state.solve_warnings.is_empty(),
         "the failure reaches the Properties strip"
     );
-    assert!(e.gui.state.last_solve.is_none(), "no stale solve is shown");
+    assert!(
+        e.draft.content.last_solve.is_none(),
+        "no stale solve is shown"
+    );
     assert_eq!(
         point(e.primitive().sketch.as_ref().unwrap(), p2),
         (8.5, 0.0),

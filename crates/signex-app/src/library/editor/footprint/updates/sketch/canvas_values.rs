@@ -9,6 +9,7 @@
 //! solver rejects as over-constrained is reverted, its conflict named, and
 //! leaves no step and no dirty flag behind.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_library::primitive::footprint::Footprint;
 use signex_sketch::SketchError;
 use signex_sketch::array::ArrayId;
@@ -70,7 +71,11 @@ pub(in crate::library::editor::footprint::updates) fn apply(
 /// sketch changed (a rejected or empty change records nothing).
 pub(super) fn record_sketch_change(
     editor: &mut FootprintDocument,
-    change: impl FnOnce(&mut FootprintEditorState, &mut Footprint) -> Result<(), SketchError>,
+    change: impl FnOnce(
+        &mut FootprintEditorState,
+        &mut FootprintContent,
+        &mut Footprint,
+    ) -> Result<(), SketchError>,
 ) -> bool {
     editor.record_edit(None, |editor| {
         let before = editor.primitive().sketch.clone();
@@ -153,7 +158,7 @@ fn prepared_write(editor: &FootprintDocument, edit: &ValueEdit) -> Option<ValueW
     match edit.target {
         ValueTarget::Constraint(id) => {
             let constraint = sketch.constraints.iter().find(|c| c.id == id)?;
-            let params = value_edit::resolved_params(sketch, &editor.gui.state);
+            let params = value_edit::resolved_params(sketch, &editor.draft.content);
             let typed =
                 value_edit::parse_constraint_buffer(&edit.buffer, &constraint.kind, &params)?;
             if editor
@@ -220,8 +225,8 @@ fn commit_value(editor: &mut FootprintDocument) {
     if matches!(write, ValueWrite::Unchanged) {
         return;
     }
-    record_sketch_change(editor, |state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| write_value(fp, &write))
+    record_sketch_change(editor, |state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| write_value(fp, &write))
     });
 }
 
@@ -245,7 +250,7 @@ fn conflict_entities(editor: &FootprintDocument) -> Vec<SketchEntityId> {
     let Some(sketch) = sketch(editor) else {
         return Vec::new();
     };
-    let conflicts = value_edit::conflicting_constraints(&editor.gui.state);
+    let conflicts = value_edit::conflicting_constraints(&editor.gui.state, &editor.draft.content);
     let mut ids: Vec<SketchEntityId> = Vec::new();
     let named = sketch
         .constraints
@@ -301,8 +306,8 @@ fn delete_constraint(editor: &mut FootprintDocument, id: ConstraintId) {
     if !target_exists(editor, ValueTarget::Constraint(id)) {
         return;
     }
-    record_sketch_change(editor, |state, fp| {
-        apply_sketch_edit(state, fp, SketchEdit::DeleteConstraint(id))
+    record_sketch_change(editor, |state, content, fp| {
+        apply_sketch_edit(state, content, fp, SketchEdit::DeleteConstraint(id))
     });
 }
 
@@ -364,8 +369,8 @@ fn delete_pattern(editor: &mut FootprintDocument, array: ArrayId) {
     }
     // The source entity stays, as the Properties pattern form's Delete
     // leaves it.
-    record_sketch_change(editor, |state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| {
+    record_sketch_change(editor, |state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| {
             if let Some(sketch) = fp.sketch.as_mut() {
                 sketch.arrays.retain(|a| a.id != array);
             }
@@ -376,8 +381,8 @@ fn delete_pattern(editor: &mut FootprintDocument, array: ArrayId) {
 /// A click on an instance slot of the selected pattern suppresses it or
 /// brings it back, as one undo step.
 fn toggle_instance(editor: &mut FootprintDocument, array: ArrayId, i: u32, j: u32) {
-    record_sketch_change(editor, |state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| {
+    record_sketch_change(editor, |state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| {
             if let Some(a) = fp
                 .sketch
                 .as_mut()
@@ -485,8 +490,8 @@ mod tests {
             PathBuf::from("values.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild)
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild)
                 .expect("the starting sketch is satisfiable");
         });
         editor.set_dirty(false);

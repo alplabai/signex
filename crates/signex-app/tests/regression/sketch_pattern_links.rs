@@ -148,7 +148,9 @@ fn pads<'a>(app: &'a Signex, path: &PathBuf) -> &'a [Pad] {
 
 fn rebake(app: &mut Signex, path: &PathBuf) {
     editor_mut(app, path)
-        .with_parts(|state, fp| apply_sketch_edit(state, fp, SketchEdit::ForceRebuild))
+        .with_parts(|state, content, fp| {
+            apply_sketch_edit(state, content, fp, SketchEdit::ForceRebuild)
+        })
         .expect("the fixture solves");
 }
 

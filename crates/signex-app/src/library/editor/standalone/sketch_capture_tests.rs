@@ -37,8 +37,8 @@ fn sketching(sketch: SketchData, tool: SketchTool) -> FootprintDocument {
     let path = PathBuf::from("sketch-capture.snxfpt");
     let mut editor = FootprintDocument::new(path, FootprintFile::from_footprint(fp));
     editor.gui.state.mode = EditorMode::Sketch;
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild).expect("solvable");
     });
     apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SketchSetTool(tool));
     assert_eq!(editor.gui.state.active_tool, tool);
@@ -148,7 +148,7 @@ fn constraint_glyphs_are_drawn_with_no_tool_armed() {
     );
 
     let sketch = held.primitive().sketch.as_ref().expect("a sketch");
-    let glyphs = sketch_glyphs(sketch, &held.gui.state, &camera);
+    let glyphs = sketch_glyphs(sketch, &held.gui.state, &held.draft.content, &camera);
     let mark = glyphs
         .iter()
         .find(|g| matches!(g.face, GlyphFace::Mark { text: "H", .. }))

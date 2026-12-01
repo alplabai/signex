@@ -22,7 +22,10 @@ use crate::library::editor::footprint::sketch_mode::value_edit::{
     conflicting_constraints, dimension_label, resolved_params,
 };
 use crate::library::editor::footprint::sketch_mode::{SketchCanvasMsg, SketchEdit};
-use crate::library::editor::footprint::{ValueTarget, state::FootprintEditorState};
+use crate::library::editor::footprint::{
+    ValueTarget,
+    state::{FootprintContent, FootprintEditorState},
+};
 use crate::library::messages::FootprintEditorMsg;
 use signex_widgets::active_bar_dropdown::DropdownEntry;
 
@@ -82,8 +85,8 @@ fn body() -> Body {
 
 fn install(editor: &mut FootprintDocument, data: SketchData) {
     editor.primitive_mut().sketch = Some(data);
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_saved();
 }
@@ -114,6 +117,15 @@ fn footprint_state<'a>(app: &'a Signex, path: &std::path::Path) -> &'a Footprint
         .expect("the editor")
         .gui
         .state
+}
+
+fn footprint_content<'a>(app: &'a Signex, path: &std::path::Path) -> &'a FootprintContent {
+    &app.document_state
+        .footprint_editors
+        .get(path)
+        .expect("the editor")
+        .draft
+        .content
 }
 
 fn canvas(msg: SketchCanvasMsg) -> FootprintEditorMsg {
@@ -155,12 +167,13 @@ fn assert_menu_shows_both_rows(app: &mut Signex) {
 /// The menu row labelled `label`, as the dropdown draws it.
 fn menu_item(
     state: &FootprintEditorState,
+    content: &FootprintContent,
     sketch: &SketchData,
     path: &std::path::Path,
     label: &str,
 ) -> signex_widgets::active_bar_dropdown::DropdownItem<crate::library::messages::LibraryMessage> {
     let i18n = signex_i18n::I18n::en_us_ref();
-    constraint_menu::entries(state, sketch, path.to_path_buf(), i18n)
+    constraint_menu::entries(state, content, sketch, path.to_path_buf(), i18n)
         .expect("the menu is open")
         .into_iter()
         .find_map(|e| match e {
@@ -183,10 +196,11 @@ fn the_footprint_menu_greys_show_conflicts_outside_a_conflict_and_suppress_acts(
         .clone()
         .expect("a sketch");
     let state = footprint_state(&app, &path);
-    let show = menu_item(state, &sketch, &path, "Show conflicts");
+    let content = footprint_content(&app, &path);
+    let show = menu_item(state, content, &sketch, &path, "Show conflicts");
     assert!(show.disabled);
     assert_eq!(show.tooltip.as_deref(), Some("No conflicts"));
-    let suppress = menu_item(state, &sketch, &path, "Suppress");
+    let suppress = menu_item(state, content, &sketch, &path, "Suppress");
     assert!(!suppress.disabled, "Suppress acts on a footprint sketch");
     assert!(suppress.on_press.is_some());
 }
@@ -201,10 +215,11 @@ fn the_board_sketch_menu_greys_show_conflicts_and_says_why_suppress_is_off() {
 
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
     let (state, sketch) = (&session.editor.gui.state, session.working_sketch());
-    let show = menu_item(state, &sketch, &path, "Show conflicts");
+    let content = &session.editor.draft.content;
+    let show = menu_item(state, content, &sketch, &path, "Show conflicts");
     assert!(show.disabled);
     assert_eq!(show.tooltip.as_deref(), Some("No conflicts"));
-    let suppress = menu_item(state, &sketch, &path, "Suppress");
+    let suppress = menu_item(state, content, &sketch, &path, "Suppress");
     assert!(suppress.disabled, "a board sketch does not store the flag");
     assert_eq!(
         suppress.tooltip.as_deref(),
@@ -227,7 +242,8 @@ fn show_conflicts_selects_the_conflict_after_a_rejected_value() {
     }
     edit(&mut app, SketchCanvasMsg::ValueTyped('9'));
     edit(&mut app, SketchCanvasMsg::ValueCommitted);
-    let in_conflict = conflicting_constraints(footprint_state(&app, &path));
+    let in_conflict =
+        conflicting_constraints(footprint_state(&app, &path), footprint_content(&app, &path));
     let fighting = *in_conflict
         .iter()
         .next()
@@ -235,13 +251,15 @@ fn show_conflicts_selects_the_conflict_after_a_rejected_value() {
 
     open_menu(&mut app, &path, fighting);
     let state = footprint_state(&app, &path);
+    let content = footprint_content(&app, &path);
     let sketch = app.document_state.footprint_editors[&path]
         .primitive()
         .sketch
         .clone()
         .expect("a sketch");
     let i18n = signex_i18n::I18n::en_us_ref();
-    let entries = constraint_menu::entries(state, &sketch, path.clone(), i18n).expect("open");
+    let entries =
+        constraint_menu::entries(state, content, &sketch, path.clone(), i18n).expect("open");
     let show = entries
         .into_iter()
         .find_map(|e| match e {
@@ -255,6 +273,7 @@ fn show_conflicts_selects_the_conflict_after_a_rejected_value() {
     send(&mut app, Message::Library(pressed));
 
     let state = footprint_state(&app, &path);
+
     assert!(state.sketch_overlay.menu.is_none(), "the menu closes");
     assert!(state.selected_sketch.is_some(), "the conflict is selected");
     assert!(state.sketch_overlay.frame_mm.is_some(), "and framed");
@@ -265,8 +284,11 @@ fn show_conflicts_selects_the_conflict_after_a_rejected_value() {
 /// app rendered.
 #[test]
 fn a_bound_dimension_names_its_parameter_on_both_hosts() {
-    let check = |state: &FootprintEditorState, sketch: &SketchData, body: &Body| {
-        let params = resolved_params(sketch, state);
+    let check = |state: &FootprintEditorState,
+                 content: &FootprintContent,
+                 sketch: &SketchData,
+                 body: &Body| {
+        let params = resolved_params(sketch, content);
         let label = |id: ConstraintId| {
             let c = sketch.constraints.iter().find(|c| c.id == id);
             let shown = state.shown_constraint(&c.expect("the dimension").kind);
@@ -286,10 +308,20 @@ fn a_bound_dimension_names_its_parameter_on_both_hosts() {
         .sketch
         .clone()
         .expect("a sketch");
-    check(footprint_state(&app, &path), &sketch, &body);
+    check(
+        footprint_state(&app, &path),
+        footprint_content(&app, &path),
+        &sketch,
+        &body,
+    );
 
     let (mut app, _tmp, path, body) = on_board();
     open_menu(&mut app, &path, body.plain);
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    check(&session.editor.gui.state, &session.working_sketch(), &body);
+    check(
+        &session.editor.gui.state,
+        &session.editor.draft.content,
+        &session.working_sketch(),
+        &body,
+    );
 }

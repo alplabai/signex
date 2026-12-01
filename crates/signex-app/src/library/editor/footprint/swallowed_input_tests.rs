@@ -472,6 +472,7 @@ mod tests {
 
         let mut editor =
             super::super::state::FootprintEditorState::from_footprint(&Footprint::empty("dedupe"));
+
         let state = &mut editor;
         let stuck = |r: f64| {
             SketchError::SolveFailed(SolveError::DidNotConverge {

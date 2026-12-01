@@ -4,6 +4,7 @@
 //! exposes the `ClosedLoop` records so the click handler can select an
 //! entire loop from a single fill click.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::Color;
 use iced::widget::canvas::{self, Path};
 
@@ -47,7 +48,7 @@ pub(in crate::library::editor::footprint::canvas) struct ClosedLoop {
 /// and selecting them via fill would surprise the user.
 pub(in crate::library::editor::footprint::canvas) fn find_closed_loops(
     sketch: &signex_sketch::SketchData,
-    state: &FootprintEditorState,
+    content: &FootprintContent,
 ) -> Vec<ClosedLoop> {
     use signex_sketch::entity::EntityKind;
     use signex_sketch::id::SketchEntityId;
@@ -56,9 +57,9 @@ pub(in crate::library::editor::footprint::canvas) fn find_closed_loops(
     fn pos(
         id: SketchEntityId,
         sketch: &signex_sketch::SketchData,
-        state: &FootprintEditorState,
+        content: &FootprintContent,
     ) -> Option<(f64, f64)> {
-        if let Some(solve) = state.last_solve.as_ref()
+        if let Some(solve) = content.last_solve.as_ref()
             && let Some(p) = signex_sketch::solver::state::point_xy(
                 id,
                 &solve.result.state,
@@ -152,7 +153,7 @@ pub(in crate::library::editor::footprint::canvas) fn find_closed_loops(
         }
         let polygon: Vec<[f64; 2]> = points
             .iter()
-            .filter_map(|id| pos(*id, sketch, state).map(|(x, y)| [x, y]))
+            .filter_map(|id| pos(*id, sketch, content).map(|(x, y)| [x, y]))
             .collect();
         if polygon.len() < 3 {
             continue;
@@ -171,6 +172,7 @@ pub(super) fn draw_filled_closed_loops(
     cstate: &FootprintCanvasState,
     sketch: &signex_sketch::SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
 ) {
     use signex_sketch::id::SketchEntityId;
     use std::collections::HashSet;
@@ -182,7 +184,7 @@ pub(super) fn draw_filled_closed_loops(
         .chain(state.selected_sketch_secondary)
         .chain(state.selected_sketch_extra.iter().copied())
         .collect();
-    let loops = find_closed_loops(sketch, state);
+    let loops = find_closed_loops(sketch, content);
     for closed in &loops {
         let loop_selected = closed
             .lines
@@ -311,8 +313,10 @@ mod tests {
     /// The idle fill of the rectangle's one loop.
     fn fill_of(fp: &Footprint) -> Color {
         let sketch = fp.sketch.as_ref().expect("a sketch");
-        let state = FootprintEditorState::from_footprint(fp);
-        let loops = find_closed_loops(sketch, &state);
+
+        let content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(fp);
+        let loops = find_closed_loops(sketch, &content);
         assert_eq!(loops.len(), 1);
         loop_fill(sketch, &loops[0], false)
     }
@@ -387,8 +391,10 @@ mod tests {
         let (mut fp, lines) = rectangle();
         set_entity_role(&mut fp, lines[0], SketchRole::Courtyard);
         let sketch = fp.sketch.as_ref().expect("a sketch");
-        let state = FootprintEditorState::from_footprint(&fp);
-        let loops = find_closed_loops(sketch, &state);
+
+        let content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+        let loops = find_closed_loops(sketch, &content);
         let selected = loop_fill(sketch, &loops[0], true);
         assert_ne!(selected, SELECTED_PLATE);
         let courtyard = LayerPalette::Editor.courtyard_colour();
@@ -405,8 +411,10 @@ mod tests {
         let (fp, _) = rectangle();
         assert_eq!(fill_of(&fp), IDLE_PLATE);
         let sketch = fp.sketch.as_ref().expect("a sketch");
-        let state = FootprintEditorState::from_footprint(&fp);
-        let loops = find_closed_loops(sketch, &state);
+
+        let content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+        let loops = find_closed_loops(sketch, &content);
         assert_eq!(loop_fill(sketch, &loops[0], true), SELECTED_PLATE);
     }
 }

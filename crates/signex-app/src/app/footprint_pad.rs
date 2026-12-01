@@ -1,5 +1,6 @@
 //! Editor-side `Pad` mirror, pad-stack overrides, side enum, and
-//! courtyard rect. Pure data types — no canvas state, no tool state.
+//! courtyard rect, and the draft's `FootprintContent` that holds the pads and
+//! the sketch solve state. Pure data types — no canvas state, no tool state.
 //! UI-free: the footprint draft's history steps hold these pads, so this
 //! module is listed as UI-free in `scripts/uifree-state.txt` (#3314). The
 //! footprint editor reaches them through `library::editor::footprint::state`;
@@ -20,7 +21,7 @@ pub const DEFAULT_THROUGH_HOLE_DRILL_MM: f64 = 0.8;
 /// One pad in the editor canvas. A subset of [`signex_library::Pad`] —
 /// we only carry the fields the canvas renders or hit-tests. Persisted
 /// fields the canvas does not draw ride along in [`PadPassthrough`], so
-/// `FootprintEditorState::sync_pads_to_primitive` writes back
+/// `FootprintContent::sync_pads_to_primitive` writes back
 /// exactly what the file carried.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EditorPad {
@@ -41,7 +42,7 @@ pub struct EditorPad {
     pub rotation_deg: f64,
     /// v0.18.12 — drill diameter (mm) for through-hole / NPT pads.
     pub drill_diameter_mm: Option<f64>,
-    /// v0.20 — Altium-parity pad-stack overrides.
+    /// v0.20 — per-pad paste, mask and thermal overrides of the pad stack.
     pub stack: PadStackUi,
     /// v0.20 — top-side surface treatment.
     pub feature_top: PadFeature,
@@ -53,7 +54,7 @@ pub struct EditorPad {
     pub template: String,
     /// v0.20 — pad-template library reference. Empty = local.
     pub template_library: String,
-    /// v0.20 — Altium-parity electrical-type.
+    /// v0.20 — the pad's electrical type (load, source or terminator).
     pub electrical_type: ElectricalType,
     /// v0.20 — net assignment. Empty = unassigned.
     pub net: String,
@@ -503,8 +504,64 @@ impl From<PadSide> for signex_sketch::attr::PadSide {
     }
 }
 
+/// The part of a footprint draft's content that the file does not hold yet
+/// (#3314): the editing copy of the active footprint's pads, written into the
+/// file before every save and autosave, the courtyard fitted to them, and the
+/// sketch solve's results and owed work. The draft owns it; the editor's view
+/// reaches it beside its own state through `FootprintDocument::with_parts`.
+#[derive(Debug, Clone)]
+pub struct FootprintContent {
+    /// The authoritative pad list of the active footprint.
+    pub pads: Vec<EditorPad>,
+    /// `true` when the courtyard polygon should track the pad bbox.
+    pub auto_fit_courtyard: bool,
+    pub courtyard_mm: Option<CourtyardRect>,
+    /// Phase 5.3: shared LM solver config.
+    pub sketch_solver: signex_sketch::solver::Solver,
+    /// Output of the most recent solve.
+    pub last_solve: Option<signex_sketch::solver::FullSolveOutput>,
+    /// Bookkeeping for the off-thread drag solve (#1047).
+    pub sketch_solve: crate::app::footprint_solve::SketchSolveSlot,
+    /// Centre Points a switch to Polar minted (#2596), removed again when
+    /// the pattern leaves Polar and nothing uses them. Each undo step keeps
+    /// the set as it was (`FootprintHistorySnapshot`), so undo and redo give
+    /// it back (#3232). Session only: after a reload such a centre counts as
+    /// drawn and stays.
+    pub switch_minted_centres: std::collections::HashSet<signex_sketch::id::SketchEntityId>,
+}
+
+impl FootprintContent {
+    /// Content holding `pads`, with nothing solved, owed or minted and the
+    /// courtyard not fitted.
+    pub fn new(pads: Vec<EditorPad>, sketch_solver: signex_sketch::solver::Solver) -> Self {
+        Self {
+            pads,
+            // v0.26-I — auto-courtyard mode removed; courtyard is
+            // authored explicitly via silk graphic / sketch entity.
+            auto_fit_courtyard: false,
+            courtyard_mm: None,
+            sketch_solver,
+            last_solve: None,
+            sketch_solve: Default::default(),
+            switch_minted_centres: std::collections::HashSet::new(),
+        }
+    }
+
+    /// The editor switched to another footprint of the same file, whose
+    /// pads are `pads`: everything else starts over as on a fresh open. The
+    /// solve slot gets a new instance, so an answer for the footprint left
+    /// behind is never applied; the solver keeps only its clock.
+    pub fn switched_to(&mut self, pads: Vec<EditorPad>) {
+        let sketch_solver = signex_sketch::solver::Solver {
+            clock: self.sketch_solver.clock,
+            ..Default::default()
+        };
+        *self = Self::new(pads, sketch_solver);
+    }
+}
+
 /// Auto-fit courtyard rectangle in mm. Built by
-/// `FootprintEditorState::recompute_courtyard`.
+/// `FootprintContent::recompute_courtyard`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CourtyardRect {
     pub min_x: f64,

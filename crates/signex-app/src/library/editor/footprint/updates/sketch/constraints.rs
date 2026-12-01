@@ -26,8 +26,13 @@ pub(in crate::library::editor::footprint::updates) fn apply(
 fn edit_parameter(editor: &mut crate::app::FootprintDocument, name: String, expr: String) {
     use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
     use crate::library::editor::footprint::sketch_mode::SketchEdit;
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::EditParameter { name, expr });
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::EditParameter { name, expr },
+        );
     });
     editor.gui.canvas_cache.clear();
     editor.mark_dirty();
@@ -235,8 +240,13 @@ fn add_constraint_for_selection(
         kind,
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(constraint),
+        );
     });
     editor.mark_dirty();
     editor.gui.canvas_cache.clear();

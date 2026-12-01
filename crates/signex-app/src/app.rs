@@ -233,6 +233,7 @@ pub use fab_outputs::{BoardNote, FabOutput, FabOutputsMsg, FabOutputsState, FabP
 pub(crate) use handlers::annotations::build_view as build_annotations_view;
 // A workspace with one project, for the Import Library dialog's tests.
 pub use footprint_draft::FootprintDraft;
+pub use footprint_pad::FootprintContent;
 pub(crate) use handlers::document_files::is_pcb_path;
 #[cfg(test)]
 pub(crate) use handlers::menu::export::tests::app_workspace;

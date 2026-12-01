@@ -9,12 +9,13 @@
 //! a cosmetic one. Read the selection through here.
 
 use super::FootprintEditorState;
+use crate::library::editor::footprint::state::FootprintContent;
 
 impl FootprintEditorState {
     /// Combined pad selection — primary plus ctrl-click extras —
     /// sorted, deduped, and clamped to the live pad list. Empty when
     /// nothing is selected.
-    pub fn selected_pad_indices(&self) -> Vec<usize> {
+    pub fn selected_pad_indices(&self, content: &FootprintContent) -> Vec<usize> {
         let mut indices: Vec<usize> = Vec::new();
         if let Some(p) = self.selected_pad {
             indices.push(p);
@@ -22,7 +23,7 @@ impl FootprintEditorState {
         indices.extend(self.selected_pads_extra.iter().copied());
         indices.sort_unstable();
         indices.dedup();
-        indices.retain(|&i| i < self.pads.len());
+        indices.retain(|&i| i < content.pads.len());
         indices
     }
 }

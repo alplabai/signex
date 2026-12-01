@@ -58,7 +58,7 @@ pub(super) fn live_row<'a>(
 ) -> Element<'a, LibraryMessage> {
     let preview = of_editor(editor);
     let is_last_good = preview.as_ref().is_some_and(|p| p.is_last_good);
-    let checks = super::checks::section(problems, &editor.gui.state.pads, look, i18n);
+    let checks = super::checks::section(problems, &editor.draft.content.pads, look, i18n);
     row![
         live_card(
             preview_card(preview, look, tokens, i18n),

@@ -39,7 +39,7 @@ pub(crate) fn hold_patterned_pad_edit<'f>(
     let Some(editor) = editor else {
         return Some(Box::new(edit));
     };
-    let Some(current) = editor.gui.state.pads.get(idx).cloned() else {
+    let Some(current) = editor.draft.content.pads.get(idx).cloned() else {
         return Some(Box::new(edit));
     };
     // A question still open on this pad, as it was held, gathers the next
@@ -135,11 +135,16 @@ pub(super) fn patterned_instance(
         return None;
     }
     let fresh;
-    let solve = match editor.gui.state.last_solve.as_ref() {
+    let solve = match editor.draft.content.last_solve.as_ref() {
         Some(solve) => solve,
         None => {
             let params = signex_sketch::parameter::resolve(&sketch.parameters).ok()?;
-            fresh = editor.gui.state.sketch_solver.solve(sketch, &params).ok()?;
+            fresh = editor
+                .draft
+                .content
+                .sketch_solver
+                .solve(sketch, &params)
+                .ok()?;
             &fresh
         }
     };
@@ -186,8 +191,8 @@ pub(super) fn record_sketch_step(
 ) {
     editor.record_edit(None, |editor| {
         let before = editor.primitive().sketch.clone();
-        let result = editor.with_parts(|state, fp| {
-            mutate_solve_or_revert(state, fp, |fp| {
+        let result = editor.with_parts(|state, content, fp| {
+            mutate_solve_or_revert(state, content, fp, |fp| {
                 if let Some(sketch) = fp.sketch.as_mut() {
                     change(sketch);
                 }

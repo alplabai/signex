@@ -179,7 +179,9 @@ fn create_labels(state: &FootprintEditorState) -> Vec<String> {
 #[test]
 fn create_offers_slot_and_polygon_after_point_on_the_footprint_and_the_board() {
     let footprint = FootprintEditorState::from_footprint(&Footprint::empty("t"));
+
     let mut board = FootprintEditorState::from_footprint(&Footprint::empty("t"));
+
     let pcb = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
@@ -407,6 +409,7 @@ fn ctrl_lands_no_inference_and_a_near_horizontal_line_gets_no_h() {
 /// snaps on.
 fn drawing() -> FootprintEditorState {
     let mut state = FootprintEditorState::empty();
+
     state.mode = EditorMode::Sketch;
     state.active_tool = SketchTool::Line;
     state.snap_options.snap_intersections = true;
@@ -424,14 +427,15 @@ fn midpoint_and_centre_snap_before_the_axis_and_ctrl_skips_them() {
     });
     let anchor = s.point(0.0, -5.0);
     let mut state = drawing();
+    let content = signex_app::app::FootprintContent::empty();
     let data = Some(&s.data);
 
-    let mid = snap_cursor_with((5.02, 0.02), data, &state, None, true);
+    let mid = snap_cursor_with((5.02, 0.02), data, &state, &content, None, true);
     assert_eq!(mid.kind, SnapKind::Midpoint(line));
     assert_eq!(mid.pos, (5.0, 0.0));
-    let at_centre = snap_cursor_with((20.02, 0.01), data, &state, None, true);
+    let at_centre = snap_cursor_with((20.02, 0.01), data, &state, &content, None, true);
     assert_eq!(at_centre.kind, SnapKind::Centre(circle));
-    let on_point = snap_cursor_with((20.0, 0.0), data, &state, Some(centre), true);
+    let on_point = snap_cursor_with((20.0, 0.0), data, &state, &content, Some(centre), true);
     assert_eq!(
         on_point.kind,
         SnapKind::Centre(circle),
@@ -440,11 +444,11 @@ fn midpoint_and_centre_snap_before_the_axis_and_ctrl_skips_them() {
 
     // Away from any midpoint, 2° off horizontal from the anchor: H.
     state.tool_pending = ToolPending::LineFirst { first: anchor };
-    let near_axis = snap_cursor_with((8.0, -4.72), data, &state, None, true);
+    let near_axis = snap_cursor_with((8.0, -4.72), data, &state, &content, None, true);
     assert_eq!(near_axis.kind, SnapKind::Horizontal);
 
     // Ctrl: no Midpoint, Centre or H; point reuse and grid stay.
-    let off = |raw, hit| snap_cursor_with(raw, data, &state, hit, false).kind;
+    let off = |raw, hit| snap_cursor_with(raw, data, &state, &content, hit, false).kind;
     assert_eq!(off((5.02, 0.02), None), SnapKind::Grid);
     assert_eq!(off((8.0, -4.72), None), SnapKind::Grid);
     assert_eq!(off((20.0, 0.0), Some(centre)), SnapKind::Point(centre));
@@ -452,7 +456,7 @@ fn midpoint_and_centre_snap_before_the_axis_and_ctrl_skips_them() {
     // Snap ▾ turns the midpoint snap off.
     state.tool_pending = ToolPending::Idle;
     state.snap_options.snap_midpoints = false;
-    let unswitched = snap_cursor_with((5.02, 0.02), data, &state, None, true);
+    let unswitched = snap_cursor_with((5.02, 0.02), data, &state, &content, None, true);
     assert_ne!(unswitched.kind, SnapKind::Midpoint(line));
 }
 
@@ -462,38 +466,42 @@ fn a_click_infers_from_the_snap_it_took_or_nothing_under_ctrl() {
     let rising = s.line((0.0, 0.0), (10.0, 10.0));
     let flat = s.line((0.0, 4.0), (12.0, 4.0));
     let state = drawing();
+    let content = signex_app::app::FootprintContent::empty();
     let data = Some(&s.data);
     let snap = |pos, kind| Some(SnapResult { pos, kind });
 
     let midpoint = snap((5.0, 5.0), SnapKind::Midpoint(rising));
     assert_eq!(
-        click_inference(midpoint, (5.0, 5.0), data, &state, false),
+        click_inference(midpoint, (5.0, 5.0), data, &state, &content, false),
         Some(SketchInference::Midpoint(rising))
     );
     assert_eq!(
-        click_inference(midpoint, (5.0, 5.0), data, &state, true),
+        click_inference(midpoint, (5.0, 5.0), data, &state, &content, true),
         Some(SketchInference::Off),
         "Ctrl"
     );
     assert_eq!(
-        click_inference(midpoint, (7.0, 5.0), data, &state, false),
+        click_inference(midpoint, (7.0, 5.0), data, &state, &content, false),
         None,
         "the snap was elsewhere"
     );
     let crossing = snap((4.0, 4.0), SnapKind::Intersection);
     let Some(SketchInference::Intersection(a, b)) =
-        click_inference(crossing, (4.0, 4.0), data, &state, false)
+        click_inference(crossing, (4.0, 4.0), data, &state, &content, false)
     else {
         panic!("an intersection");
     };
     assert!([a, b].contains(&rising) && [a, b].contains(&flat));
     let grid = snap((1.0, 1.0), SnapKind::Grid);
-    assert_eq!(click_inference(grid, (1.0, 1.0), data, &state, false), None);
+    assert_eq!(
+        click_inference(grid, (1.0, 1.0), data, &state, &content, false),
+        None
+    );
 
     let mut trim = state.clone();
     trim.active_tool = SketchTool::Trim;
     assert_eq!(
-        click_inference(midpoint, (5.0, 5.0), data, &trim, true),
+        click_inference(midpoint, (5.0, 5.0), data, &trim, &content, true),
         None,
         "only a drawing tool infers"
     );

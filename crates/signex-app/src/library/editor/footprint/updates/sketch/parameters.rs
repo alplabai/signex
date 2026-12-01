@@ -254,8 +254,9 @@ fn current_sketch(editor: &FootprintDocument) -> SketchData {
 fn commit(editor: &mut FootprintDocument, sketch: SketchData) {
     editor.record_edit(None, |ed| {
         let before = ed.primitive().sketch.clone();
-        ed.with_parts(|state, primitive| {
-            let result = mutate_solve_or_revert(state, primitive, |fp| fp.sketch = Some(sketch));
+        ed.with_parts(|state, content, primitive| {
+            let result =
+                mutate_solve_or_revert(state, content, primitive, |fp| fp.sketch = Some(sketch));
             if let Err(error) = result {
                 report_solve_failure(state, &error);
             }

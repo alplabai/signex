@@ -35,11 +35,11 @@ pub(super) fn sketch_role_rows(
     let shows_roles = editor.gui.state.mode == EditorMode::Sketch || baked.is_some();
     match sketch {
         Some(s) if shows_roles && host == SketchHost::Footprint => (
-            footprint_profile_rows(s, editor.gui.state.last_solve.as_ref()),
+            footprint_profile_rows(s, editor.draft.content.last_solve.as_ref()),
             centerlines(s),
         ),
         Some(s) if editor.gui.state.mode == EditorMode::Sketch && host == SketchHost::Board => (
-            board_profile_rows(s, editor.gui.state.last_solve.as_ref()),
+            board_profile_rows(s, editor.draft.content.last_solve.as_ref()),
             centerlines(s),
         ),
         _ => (Vec::new(), 0),
@@ -93,7 +93,7 @@ fn board_sketch_props(
 ) -> Option<BoardSketchProps> {
     let backdrop = editor.gui.state.board_backdrop.as_ref()?;
     let sketch = editor.primitive().sketch.as_ref();
-    let checks = editor.gui.state.board_checks(sketch);
+    let checks = editor.gui.state.board_checks(&editor.draft.content, sketch);
     let fillet_radius = sketch.zip(checks.as_ref()).and_then(|(sketch, checks)| {
         signex_bake::board::fillet_targets(sketch, checks)
             .first()
@@ -137,7 +137,7 @@ fn board_sketch_props(
         is_edge: !matches!(entity.kind, EntityKind::Point { .. }),
         is_circle: matches!(entity.kind, EntityKind::Circle { .. }),
         selected_slot: sketch
-            .and_then(|s| edge_slot_size(s, editor.gui.state.last_solve.as_ref(), entity.id)),
+            .and_then(|s| edge_slot_size(s, editor.draft.content.last_solve.as_ref(), entity.id)),
         outline: entity.board_outline,
         hole: entity.mounting_hole.as_ref().map(|hole| MountingHoleProps {
             drill: hole.drill_expr.clone().unwrap_or_default(),
@@ -161,7 +161,7 @@ struct SketchShape {
 /// The closed outline the sketch bakes at its last solve; `None` without one.
 fn sketch_shape(editor: &FootprintDocument) -> Option<SketchShape> {
     let sketch = editor.primitive().sketch.as_ref()?;
-    let solve = editor.gui.state.last_solve.as_ref()?;
+    let solve = editor.draft.content.last_solve.as_ref()?;
     let outline = signex_bake::board::sketch_outline(sketch, solve)?;
     let (first, rest) = outline.split_first()?;
     let (lo, hi) = rest

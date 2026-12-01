@@ -43,6 +43,7 @@ mod tests {
     fn each_segment_sets_exactly_its_flag() {
         let mut state =
             FootprintEditorState::from_footprint(&signex_library::Footprint::empty("t"));
+
         for linetype in SketchLinetype::ALL {
             linetype.apply_to(&mut state);
             assert_eq!(SketchLinetype::of(&state), linetype);

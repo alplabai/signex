@@ -3,6 +3,7 @@
 //! that instance overrides; and the pad outlines the sketch canvas draws
 //! for the pad link.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_sketch::SketchData;
 use signex_sketch::array::{ArrayId, ArrayKind};
 use signex_sketch::attr::{PadAttr, PadStackOverrides};
@@ -121,12 +122,13 @@ impl FootprintEditorState {
     /// sketch geometry behind it.
     pub fn pad_sketch_source(
         &self,
+        content: &FootprintContent,
         sketch: Option<&SketchData>,
         pad_idx: usize,
     ) -> Option<PadSketchSource> {
         let sketch = sketch?;
-        let pad = self.pads.get(pad_idx)?;
-        let key = self.pattern_key_at(sketch, pad.position_mm);
+        let pad = content.pads.get(pad_idx)?;
+        let key = self.pattern_key_at(content, sketch, pad.position_mm);
         let entity = pad
             .sketch_entity_id
             .or_else(|| sketch.innermost_source(key?.0))?;
@@ -162,10 +164,13 @@ impl FootprintEditorState {
     /// What the sketch canvas lights for the pad link (mockup row 192): the
     /// entity whose profile it highlights, and the pad outlines it draws.
     /// `None` when the link offers nothing.
-    pub fn pad_link_highlight(&self) -> Option<(SketchEntityId, Vec<PadLinkOutline>)> {
-        let (entity, source_pad, instance_pad) = self.pad_link_pads()?;
+    pub fn pad_link_highlight(
+        &self,
+        content: &FootprintContent,
+    ) -> Option<(SketchEntityId, Vec<PadLinkOutline>)> {
+        let (entity, source_pad, instance_pad) = self.pad_link_pads(content)?;
         let outline = |idx: usize, is_instance: bool| {
-            self.pads.get(idx).map(|pad| PadLinkOutline {
+            content.pads.get(idx).map(|pad| PadLinkOutline {
                 corners: pad.rotated_corners_mm(),
                 is_instance,
             })
@@ -181,18 +186,21 @@ impl FootprintEditorState {
     /// The number of the pad the "drives pad N" label names (mockup row
     /// 192): the instance when the focus came from one, else the source.
     /// `None` when the link offers nothing.
-    pub fn pad_link_label_number(&self) -> Option<&str> {
-        let (_, source_pad, instance_pad) = self.pad_link_pads()?;
+    pub fn pad_link_label_number<'a>(&self, content: &'a FootprintContent) -> Option<&'a str> {
+        let (_, source_pad, instance_pad) = self.pad_link_pads(content)?;
         let idx = instance_pad.or(source_pad)?;
-        self.pads.get(idx).map(|pad| pad.number.as_str())
+        content.pads.get(idx).map(|pad| pad.number.as_str())
     }
 
     /// The linked entity, the pad that drives it and the pattern instance
     /// the focus came from, when that differs from the source.
-    fn pad_link_pads(&self) -> Option<(SketchEntityId, Option<usize>, Option<usize>)> {
-        let offer = self.pad_link_offer()?;
+    fn pad_link_pads(
+        &self,
+        content: &FootprintContent,
+    ) -> Option<(SketchEntityId, Option<usize>, Option<usize>)> {
+        let offer = self.pad_link_offer(content)?;
         let entity = offer.entity();
-        let source_pad = self.pad_driven_by(entity);
+        let source_pad = self.pad_driven_by(content, entity);
         let instance_pad = match offer {
             PadLinkOffer::BackToPad { pad_idx, .. } => {
                 Some(pad_idx).filter(|i| Some(*i) != source_pad)
@@ -206,15 +214,19 @@ impl FootprintEditorState {
     /// offers (mockup row 192): the selected pad, when sketch geometry
     /// drives it. A board sketch has no pads. Asked from `view` every frame,
     /// so it skips the profile walk and the override diff.
-    pub fn edit_in_sketch_offer(&self, sketch: Option<&SketchData>) -> Option<usize> {
+    pub fn edit_in_sketch_offer(
+        &self,
+        content: &FootprintContent,
+        sketch: Option<&SketchData>,
+    ) -> Option<usize> {
         if self.mode != EditorMode::Normal || self.sketch_host() == SketchHost::Board {
             return None;
         }
         let (sketch, idx) = (sketch?, self.selected_pad?);
-        let pad = self.pads.get(idx)?;
+        let pad = content.pads.get(idx)?;
         let is_driven = pad.sketch_entity_id.is_some()
             || self
-                .pattern_key_at(sketch, pad.position_mm)
+                .pattern_key_at(content, sketch, pad.position_mm)
                 .is_some_and(|(pattern, _, _)| sketch.innermost_source(pattern).is_some());
         is_driven.then_some(idx)
     }
@@ -222,10 +234,11 @@ impl FootprintEditorState {
     /// The pattern instance that lands at `position_mm` in the last solve.
     pub(super) fn pattern_key_at(
         &self,
+        content: &FootprintContent,
         sketch: &SketchData,
         position_mm: (f64, f64),
     ) -> Option<(ArrayId, u32, u32)> {
-        let solve = self.last_solve.as_ref()?;
+        let solve = content.last_solve.as_ref()?;
         signex_bake::instance_at(sketch, solve, position_mm)
     }
 }
@@ -344,7 +357,12 @@ mod tests {
     use super::*;
 
     /// A pad point at (1, 0) with a linear pattern of three, 2 mm apart.
-    fn patterned() -> (FootprintEditorState, SketchData, SketchEntityId) {
+    fn patterned() -> (
+        FootprintEditorState,
+        FootprintContent,
+        SketchData,
+        SketchEntityId,
+    ) {
         let plane = PlaneId::new();
         let mut sketch = SketchData::default();
         sketch.planes.push(Plane {
@@ -377,18 +395,21 @@ mod tests {
         });
         fp.sketch = Some(sketch.clone());
         let mut state = FootprintEditorState::empty();
-        state.refresh_pads_from_primitive(&fp);
+        let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+        state.refresh_pads_from_primitive(&mut content, &fp);
         let params = resolve(&sketch.parameters).unwrap();
-        state.last_solve = Some(Solver::default().solve(&sketch, &params).unwrap());
-        (state, sketch, id)
+        content.last_solve = Some(Solver::default().solve(&sketch, &params).unwrap());
+        (state, content, sketch, id)
     }
 
     #[test]
     fn a_patterned_pad_names_its_instance() {
-        let (mut state, sketch, _) = patterned();
-        state.pads[0].position_mm = (5.0, 0.0);
-        state.pads[0].sketch_entity_id = None;
-        let source = state.pad_sketch_source(Some(&sketch), 0).expect("driven");
+        let (state, mut content, sketch, _) = patterned();
+        content.pads[0].position_mm = (5.0, 0.0);
+        content.pads[0].sketch_entity_id = None;
+        let source = state
+            .pad_sketch_source(&content, Some(&sketch), 0)
+            .expect("driven");
         assert_eq!(
             source.instance,
             Some(PadInstance {
@@ -404,15 +425,15 @@ mod tests {
     /// source, outlines that instance, and Back to pad returns to it.
     #[test]
     fn edit_in_sketch_on_an_instance_focuses_its_source_and_outlines_it() {
-        let (mut state, sketch, source) = patterned();
-        state.pads[0].position_mm = (5.0, 0.0);
-        state.pads[0].sketch_entity_id = None;
-        state.edit_pad_in_sketch(0, Some(&sketch));
-        let focus = state.live_pad_link().expect("the focus holds");
+        let (mut state, mut content, sketch, source) = patterned();
+        content.pads[0].position_mm = (5.0, 0.0);
+        content.pads[0].sketch_entity_id = None;
+        state.edit_pad_in_sketch(&content, 0, Some(&sketch));
+        let focus = state.live_pad_link(&content).expect("the focus holds");
         assert_eq!((focus.entity, focus.is_instance), (source, true));
         assert_eq!(state.selected_sketch, Some(source));
-        assert!(state.pad_link_instance_outline().is_some());
-        state.return_to_pad(source);
+        assert!(state.pad_link_instance_outline(&content).is_some());
+        state.return_to_pad(&content, source);
         assert_eq!(state.selected_pad, Some(0));
     }
 
@@ -420,9 +441,9 @@ mod tests {
     /// attributes it holds; the rest stay with the pattern's source.
     #[test]
     fn an_instance_override_marks_only_its_attributes() {
-        let (mut state, mut sketch, _) = patterned();
-        state.pads[0].position_mm = (5.0, 0.0);
-        state.pads[0].sketch_entity_id = None;
+        let (state, mut content, mut sketch, _) = patterned();
+        content.pads[0].position_mm = (5.0, 0.0);
+        content.pads[0].sketch_entity_id = None;
         let pattern = sketch.arrays[0].id;
         let mut stack = PadAttr::default().stack;
         stack.paste_top_enabled = !stack.paste_top_enabled;
@@ -437,7 +458,7 @@ mod tests {
             },
         );
         let instance = state
-            .pad_sketch_source(Some(&sketch), 0)
+            .pad_sketch_source(&content, Some(&sketch), 0)
             .and_then(|source| source.instance)
             .expect("an instance");
         let overridden: Vec<PadAttribute> = PadAttribute::ALL
@@ -454,9 +475,9 @@ mod tests {
     /// reads that attribute as its own, not as the pattern source's.
     #[test]
     fn a_shape_hole_or_thermal_override_marks_that_attribute() {
-        let (mut state, mut sketch, _) = patterned();
-        state.pads[0].position_mm = (5.0, 0.0);
-        state.pads[0].sketch_entity_id = None;
+        let (state, mut content, mut sketch, _) = patterned();
+        content.pads[0].position_mm = (5.0, 0.0);
+        content.pads[0].sketch_entity_id = None;
         let pattern = sketch.arrays[0].id;
         let mut stack = PadAttr::default().stack;
         stack.thermal_relief = !stack.thermal_relief;
@@ -486,7 +507,7 @@ mod tests {
         for (held, want) in cases {
             sketch.set_override(pattern, 2, 0, held);
             let instance = state
-                .pad_sketch_source(Some(&sketch), 0)
+                .pad_sketch_source(&content, Some(&sketch), 0)
                 .and_then(|source| source.instance)
                 .expect("an instance");
             let overridden: Vec<PadAttribute> = PadAttribute::ALL
@@ -499,11 +520,11 @@ mod tests {
 
     #[test]
     fn an_instance_with_no_override_follows_its_source() {
-        let (mut state, sketch, _) = patterned();
-        state.pads[0].position_mm = (3.0, 0.0);
-        state.pads[0].sketch_entity_id = None;
+        let (state, mut content, sketch, _) = patterned();
+        content.pads[0].position_mm = (3.0, 0.0);
+        content.pads[0].sketch_entity_id = None;
         let instance = state
-            .pad_sketch_source(Some(&sketch), 0)
+            .pad_sketch_source(&content, Some(&sketch), 0)
             .and_then(|source| source.instance)
             .expect("an instance");
         assert_eq!(instance.overrides, InstanceOverrides::default());
@@ -518,21 +539,21 @@ mod tests {
     /// in Sketch on a pad its own point drives outlines that pad, solid.
     #[test]
     fn edit_in_sketch_on_a_single_pad_outlines_that_pad() {
-        let (mut state, sketch, source) = patterned();
-        state.pads[0].sketch_entity_id = Some(source);
-        state.edit_pad_in_sketch(0, Some(&sketch));
-        let (entity, outlines) = state.pad_link_highlight().expect("highlighted");
+        let (mut state, mut content, sketch, source) = patterned();
+        content.pads[0].sketch_entity_id = Some(source);
+        state.edit_pad_in_sketch(&content, 0, Some(&sketch));
+        let (entity, outlines) = state.pad_link_highlight(&content).expect("highlighted");
         assert_eq!(entity, source);
         assert_eq!(
             outlines,
             [PadLinkOutline {
-                corners: state.pads[0].rotated_corners_mm(),
+                corners: content.pads[0].rotated_corners_mm(),
                 is_instance: false,
             }]
         );
         assert_eq!(
-            state.pad_link_label_number(),
-            Some(state.pads[0].number.as_str())
+            state.pad_link_label_number(&content),
+            Some(content.pads[0].number.as_str())
         );
     }
 
@@ -540,81 +561,81 @@ mod tests {
     /// and the instance dashed.
     #[test]
     fn edit_in_sketch_on_an_instance_outlines_the_source_pad_and_the_instance() {
-        let (mut state, sketch, source) = patterned();
-        let mut source_pad = state.pads[0].clone();
+        let (mut state, mut content, sketch, source) = patterned();
+        let mut source_pad = content.pads[0].clone();
         source_pad.sketch_entity_id = Some(source);
         source_pad.position_mm = (1.0, 0.0);
-        state.pads[0].position_mm = (5.0, 0.0);
-        state.pads[0].sketch_entity_id = None;
-        state.pads.push(source_pad);
-        state.edit_pad_in_sketch(0, Some(&sketch));
-        let (entity, outlines) = state.pad_link_highlight().expect("highlighted");
+        content.pads[0].position_mm = (5.0, 0.0);
+        content.pads[0].sketch_entity_id = None;
+        content.pads.push(source_pad);
+        state.edit_pad_in_sketch(&content, 0, Some(&sketch));
+        let (entity, outlines) = state.pad_link_highlight(&content).expect("highlighted");
         assert_eq!(entity, source);
         assert_eq!(
             outlines,
             [
                 PadLinkOutline {
-                    corners: state.pads[1].rotated_corners_mm(),
+                    corners: content.pads[1].rotated_corners_mm(),
                     is_instance: false,
                 },
                 PadLinkOutline {
-                    corners: state.pads[0].rotated_corners_mm(),
+                    corners: content.pads[0].rotated_corners_mm(),
                     is_instance: true,
                 },
             ]
         );
         // The label names the instance the focus came from, not the source.
-        state.pads[0].number = "7".into();
-        state.pads[1].number = "1".into();
-        assert_eq!(state.pad_link_label_number(), Some("7"));
+        content.pads[0].number = "7".into();
+        content.pads[1].number = "1".into();
+        assert_eq!(state.pad_link_label_number(&content), Some("7"));
     }
 
     /// A selected pad entity with no Edit in Sketch focus (Jump to pad)
     /// still lights its profile and outlines its pad.
     #[test]
     fn a_selected_pad_entity_outlines_its_pad() {
-        let (mut state, _, source) = patterned();
-        state.pads[0].sketch_entity_id = Some(source);
+        let (mut state, mut content, _, source) = patterned();
+        content.pads[0].sketch_entity_id = Some(source);
         state.mode = EditorMode::Sketch;
         state.selected_sketch = Some(source);
-        let (entity, outlines) = state.pad_link_highlight().expect("highlighted");
+        let (entity, outlines) = state.pad_link_highlight(&content).expect("highlighted");
         assert_eq!(entity, source);
         assert_eq!(outlines.len(), 1);
         assert!(!outlines[0].is_instance);
         assert_eq!(
-            state.pad_link_label_number(),
-            Some(state.pads[0].number.as_str())
+            state.pad_link_label_number(&content),
+            Some(content.pads[0].number.as_str())
         );
         state.selected_sketch = None;
-        assert_eq!(state.pad_link_highlight(), None);
-        assert_eq!(state.pad_link_label_number(), None);
+        assert_eq!(state.pad_link_highlight(&content), None);
+        assert_eq!(state.pad_link_label_number(&content), None);
     }
 
     /// Mockup row 192: the floating Edit in Sketch link shows in Footprint
     /// mode for a selected pad the sketch drives, and nowhere else.
     #[test]
     fn the_canvas_offers_edit_in_sketch_for_a_selected_driven_pad() {
-        let (mut state, sketch, source) = patterned();
-        state.pads[0].sketch_entity_id = Some(source);
+        let (mut state, mut content, sketch, source) = patterned();
+        content.pads[0].sketch_entity_id = Some(source);
         state.mode = EditorMode::Normal;
-        assert_eq!(state.edit_in_sketch_offer(Some(&sketch)), None);
+        assert_eq!(state.edit_in_sketch_offer(&content, Some(&sketch)), None);
         state.selected_pad = Some(0);
-        assert_eq!(state.edit_in_sketch_offer(Some(&sketch)), Some(0));
-        assert_eq!(state.edit_in_sketch_offer(None), None);
+        assert_eq!(state.edit_in_sketch_offer(&content, Some(&sketch)), Some(0));
+        assert_eq!(state.edit_in_sketch_offer(&content, None), None);
         state.mode = EditorMode::Sketch;
-        assert_eq!(state.edit_in_sketch_offer(Some(&sketch)), None);
+        assert_eq!(state.edit_in_sketch_offer(&content, Some(&sketch)), None);
         state.mode = EditorMode::Normal;
-        state.pads[0].position_mm = (40.0, 40.0);
-        state.pads[0].sketch_entity_id = None;
-        assert_eq!(state.edit_in_sketch_offer(Some(&sketch)), None);
+        content.pads[0].position_mm = (40.0, 40.0);
+        content.pads[0].sketch_entity_id = None;
+        assert_eq!(state.edit_in_sketch_offer(&content, Some(&sketch)), None);
     }
 
     #[test]
     fn a_pad_with_no_sketch_geometry_has_no_source() {
-        let (mut state, sketch, _) = patterned();
-        state.pads[0].position_mm = (40.0, 40.0);
-        state.pads[0].sketch_entity_id = None;
-        assert_eq!(state.pad_sketch_source(Some(&sketch), 0), None);
-        assert_eq!(state.pad_sketch_source(None, 0), None);
+        let (state, mut content, sketch, _) = patterned();
+        content.pads[0].position_mm = (40.0, 40.0);
+        content.pads[0].sketch_entity_id = None;
+        assert_eq!(state.pad_sketch_source(&content, Some(&sketch), 0), None);
+        assert_eq!(state.pad_sketch_source(&content, None, 0), None);
     }
 }

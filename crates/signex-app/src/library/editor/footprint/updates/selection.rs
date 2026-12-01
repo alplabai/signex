@@ -5,7 +5,8 @@
 //! to one named per-action fn below (object→action, ADR-0001 D2).
 
 use crate::library::editor::footprint::pad_to_sketch;
-use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::library::editor::footprint::state::FootprintContent;
+
 use crate::library::messages::FootprintEditorMsg;
 
 pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEditorMsg) {
@@ -79,10 +80,7 @@ fn select_active_idx(editor: &mut crate::app::FootprintDocument, idx: usize) {
     // Re-derive the canvas-side state from the new active
     // primitive so pads / sketch / courtyard mirror what's
     // on disk for this footprint.
-    editor.gui.state = crate::library::editor::footprint::state::FootprintEditorState::switched_to(
-        editor.primitive(),
-        &editor.gui.state,
-    );
+    editor.switch_to_active();
     editor.gui.canvas_cache.clear();
 }
 
@@ -150,25 +148,31 @@ fn move_pad(
     to: (f64, f64),
     with_selection: bool,
 ) {
-    let Some(from) = editor.gui.state.pads.get(idx).map(|pad| pad.position_mm) else {
+    let Some(from) = editor
+        .draft
+        .content
+        .pads
+        .get(idx)
+        .map(|pad| pad.position_mm)
+    else {
         return;
     };
-    let selected = editor.gui.state.selected_pad_indices();
+    let selected = editor.gui.state.selected_pad_indices(&editor.draft.content);
     let followers: Vec<usize> = if with_selection && selected.contains(&idx) {
         selected.into_iter().filter(|&i| i != idx).collect()
     } else {
         Vec::new()
     };
-    editor.with_parts(|state, primitive| {
-        state.move_pad(idx, to.0, to.1);
-        state.nudge_pads(&followers, to.0 - from.0, to.1 - from.1);
+    editor.with_parts(|_, content, primitive| {
+        content.move_pad(idx, to.0, to.1);
+        content.nudge_pads(&followers, to.0 - from.0, to.1 - from.1);
         // v0.15 — mirror the move into the sketch.
         for i in std::iter::once(idx).chain(followers.iter().copied()) {
-            if let Some(pad) = state.pads.get(i) {
+            if let Some(pad) = content.pads.get(i) {
                 pad_to_sketch::mirror_move_pad_in_sketch(pad, primitive);
             }
         }
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
     editor.gui.canvas_cache.clear();
     editor.mark_dirty();
@@ -243,7 +247,7 @@ fn delete_selected(editor: &mut crate::app::FootprintDocument) {
     use crate::library::editor::footprint::sketch_mode::SketchEdit;
     use crate::library::editor::footprint::state::EditorMode;
 
-    let did_delete = editor.with_parts(|state, primitive| {
+    let did_delete = editor.with_parts(|state, content, primitive| {
         let mut any = false;
 
         // Sketch-mode deletion — primary + secondary + extras.
@@ -269,7 +273,12 @@ fn delete_selected(editor: &mut crate::app::FootprintDocument) {
                 push_unique(id, &mut victims, &mut seen);
             }
             for id in victims {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::DeleteEntity(id));
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::DeleteEntity(id),
+                );
                 any = true;
             }
         }
@@ -286,14 +295,14 @@ fn delete_selected(editor: &mut crate::app::FootprintDocument) {
         // valid through the loop.
         pad_victims.sort_unstable_by(|a, b| b.cmp(a));
         for idx in pad_victims {
-            if let Some(pad) = state.pads.get(idx) {
+            if let Some(pad) = content.pads.get(idx) {
                 pad_to_sketch::mirror_delete_pad_from_sketch(pad, primitive);
             }
-            state.delete_pad(idx);
+            state.delete_pad(content, idx);
             any = true;
         }
         state.selected_pads_extra.clear();
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+        FootprintContent::sync_pads_to_primitive(content, primitive);
         any
     });
     // #3133: the selected graphics on other layers go in the same step.
@@ -323,12 +332,12 @@ fn select_all_on_layer(editor: &mut crate::app::FootprintDocument) {
         .gui
         .state
         .selected_pad
-        .and_then(|idx| editor.gui.state.pads.get(idx))
+        .and_then(|idx| editor.draft.content.pads.get(idx))
         .map(|p| p.primary_layer())
         .unwrap_or(crate::library::editor::footprint::layers::FpLayer::FCu);
     let mut matches: Vec<usize> = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .enumerate()
@@ -403,8 +412,8 @@ fn lasso_commit(editor: &mut crate::app::FootprintDocument) {
         inside
     };
     let mut hits: Vec<usize> = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .enumerate()
@@ -497,8 +506,8 @@ fn touching_line_commit(editor: &mut crate::app::FootprintDocument, x_mm: f64, y
         t_enter <= t_exit
     };
     let mut hits: Vec<usize> = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .enumerate()
@@ -536,8 +545,8 @@ fn select_overlapped(editor: &mut crate::app::FootprintDocument, msg: &Footprint
         return;
     };
     let stack: Vec<usize> = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .enumerate()
@@ -590,8 +599,8 @@ fn select_off_grid_pads(editor: &mut crate::app::FootprintDocument) {
         (v - r).abs() <= tol
     };
     let mut matches: Vec<usize> = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .enumerate()

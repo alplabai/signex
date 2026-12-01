@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_library::primitive::footprint::Footprint;
 use signex_library::primitive::footprint::PadShape as LibPadShape;
 use signex_sketch::entity::{Entity, EntityKind};
@@ -512,8 +513,6 @@ fn format_f64_trims_trailing_zeros() {
 
 #[test]
 fn shape_change_preserves_corner_positions() {
-    use crate::library::editor::footprint::state::FootprintEditorState;
-
     let mut fp = Footprint::empty("test");
     let mut pad = editor_pad("1", 0.0, 0.0);
     pad.shape = LibPadShape::Rect;
@@ -543,9 +542,10 @@ fn shape_change_preserves_corner_positions() {
     let before = snapshot_corner_pos(&fp);
 
     pad.shape = LibPadShape::Oval;
-    let mut s = FootprintEditorState::empty();
-    s.pads = vec![pad.clone()];
-    FootprintEditorState::sync_pads_to_primitive(&s, &mut fp);
+
+    let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+    content.pads = vec![pad.clone()];
+    FootprintContent::sync_pads_to_primitive(&content, &mut fp);
 
     let after = snapshot_corner_pos(&fp);
 
@@ -685,17 +685,18 @@ fn pads_mode_slot_and_margin_edits_survive_a_rebake() {
         paste_margin_mm: Some(-0.03),
     };
     let mut s = FootprintEditorState::empty();
-    s.pads = vec![pad];
-    assert_eq!(auto_mint_for_literal_pads(&mut s.pads, &mut fp), 1);
+    let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+    content.pads = vec![pad];
+    assert_eq!(auto_mint_for_literal_pads(&mut content.pads, &mut fp), 1);
 
     // Pads-mode edit after the sketch exists, then the sync + rebake
     // every panel edit triggers.
-    s.pads[0].drill_diameter_mm = Some(1.1);
-    s.pads[0].passthrough.drill_slot_length_mm = Some(2.4);
-    s.pads[0].passthrough.solder_mask_margin_mm = Some(0.1);
-    s.pads[0].passthrough.paste_margin_mm = None;
-    FootprintEditorState::sync_pads_to_primitive(&s, &mut fp);
-    apply_sketch_edit(&mut s, &mut fp, SketchEdit::ForceRebuild).expect("rebuild");
+    content.pads[0].drill_diameter_mm = Some(1.1);
+    content.pads[0].passthrough.drill_slot_length_mm = Some(2.4);
+    content.pads[0].passthrough.solder_mask_margin_mm = Some(0.1);
+    content.pads[0].passthrough.paste_margin_mm = None;
+    FootprintContent::sync_pads_to_primitive(&content, &mut fp);
+    apply_sketch_edit(&mut s, &mut content, &mut fp, SketchEdit::ForceRebuild).expect("rebuild");
 
     assert_eq!(fp.pads.len(), 1);
     let drill = fp.pads[0].drill.as_ref().expect("drill kept");
@@ -707,8 +708,6 @@ fn pads_mode_slot_and_margin_edits_survive_a_rebake() {
 
 #[test]
 fn sync_preserves_an_authored_rotation_expression() {
-    use crate::library::editor::footprint::state::FootprintEditorState;
-
     let mut fp = Footprint::empty("test");
     let mut pad = editor_pad("1", 0.0, 0.0);
     mirror_add_pad_to_sketch(&mut pad, &mut fp);
@@ -742,9 +741,10 @@ fn sync_preserves_an_authored_rotation_expression() {
 
     set_expr(&mut fp, Some("= leg_angle".into()));
     pad.rotation_deg = 90.0;
-    let mut s = FootprintEditorState::empty();
-    s.pads = vec![pad.clone()];
-    FootprintEditorState::sync_pads_to_primitive(&s, &mut fp);
+
+    let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+    content.pads = vec![pad.clone()];
+    FootprintContent::sync_pads_to_primitive(&content, &mut fp);
     assert_eq!(
         read_expr(&fp).as_deref(),
         Some("= leg_angle"),
@@ -753,7 +753,7 @@ fn sync_preserves_an_authored_rotation_expression() {
 
     // A plain literal, by contrast, is ours to keep current.
     set_expr(&mut fp, Some("0deg".into()));
-    FootprintEditorState::sync_pads_to_primitive(&s, &mut fp);
+    FootprintContent::sync_pads_to_primitive(&content, &mut fp);
     assert_eq!(
         read_expr(&fp).as_deref(),
         Some("90deg"),
@@ -842,8 +842,6 @@ fn rotated_chamfered_mints_geometry_that_closes() {
 
 #[test]
 fn sync_preserves_a_bare_parameter_binding_with_no_eq_prefix() {
-    use crate::library::editor::footprint::state::FootprintEditorState;
-
     // The `=` prefix is OPTIONAL — `resolve_dim` strips it before
     // parsing and `signex_bake::pad::rotation_deg` does the same — so
     // a bare `leg_angle` is a fully valid authored binding. Keying the
@@ -863,9 +861,10 @@ fn sync_preserves_a_bare_parameter_binding_with_no_eq_prefix() {
         .rotation_expr = Some("leg_angle".into());
 
     pad.rotation_deg = 90.0;
-    let mut s = FootprintEditorState::empty();
-    s.pads = vec![pad];
-    FootprintEditorState::sync_pads_to_primitive(&s, &mut fp);
+
+    let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+    content.pads = vec![pad];
+    FootprintContent::sync_pads_to_primitive(&content, &mut fp);
 
     let after = fp
         .sketch
@@ -888,8 +887,6 @@ fn sync_preserves_a_bare_parameter_binding_with_no_eq_prefix() {
 
 #[test]
 fn sync_overwrites_every_bare_literal_form() {
-    use crate::library::editor::footprint::state::FootprintEditorState;
-
     for literal in ["0deg", "= 0deg", "12.5", "-45deg", "1rad"] {
         let mut fp = Footprint::empty("test");
         let mut pad = editor_pad("1", 0.0, 0.0);
@@ -906,9 +903,10 @@ fn sync_overwrites_every_bare_literal_form() {
             .rotation_expr = Some(literal.into());
 
         pad.rotation_deg = 90.0;
-        let mut s = FootprintEditorState::empty();
-        s.pads = vec![pad.clone()];
-        FootprintEditorState::sync_pads_to_primitive(&s, &mut fp);
+
+        let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+        content.pads = vec![pad.clone()];
+        FootprintContent::sync_pads_to_primitive(&content, &mut fp);
 
         let after = fp
             .sketch

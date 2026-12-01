@@ -242,15 +242,15 @@ mod tests {
 
     #[test]
     fn a_pad_write_back_rebakes_the_strokes() {
-        use crate::library::editor::footprint::FootprintEditorState;
+        use crate::library::editor::footprint::FootprintContent;
         let path = PathBuf::from("generated-pad.snxfpt");
         let mut app = app_on_a_part(&path);
         app.handle_fp_editor_generated_feature(&Edit::SilkOutlineToggled);
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         let before = editor.primitive().generated.silk.clone();
-        editor.gui.state.move_pad(0, 2.0, 0.0);
-        let (state, footprint) = editor.parts_mut();
-        FootprintEditorState::sync_pads_to_primitive(state, footprint);
+        editor.draft.content.move_pad(0, 2.0, 0.0);
+        let (_, content, footprint) = editor.parts_mut();
+        FootprintContent::sync_pads_to_primitive(content, footprint);
         assert_ne!(footprint.generated.silk, before);
     }
 }

@@ -173,6 +173,7 @@ mod tests {
 
     fn board_state() -> FootprintEditorState {
         let mut state = FootprintEditorState::from_footprint(&Footprint::empty("t"));
+
         state.board_backdrop = Some(std::sync::Arc::new(BoardBackdrop::default()));
         state
     }
@@ -180,6 +181,7 @@ mod tests {
     #[test]
     fn a_footprint_sketch_keeps_the_snap_menu_as_it_was() {
         let state = FootprintEditorState::from_footprint(&Footprint::empty("t"));
+
         let shared = vec![DropdownEntry::Header("Snap layers".into())];
         let entries = with_board_rows(shared, &state, PathBuf::from("t"), &en_us());
         assert_eq!(labels(&entries), ["Snap layers"]);
@@ -230,6 +232,7 @@ mod tests {
     #[test]
     fn sketch_mode_adds_the_midpoint_and_centre_rows_on_both_hosts() {
         let mut footprint = FootprintEditorState::from_footprint(&Footprint::empty("t"));
+
         footprint.mode = EditorMode::Sketch;
         let entries = with_board_rows(Vec::new(), &footprint, PathBuf::from("t"), &en_us());
         assert_eq!(

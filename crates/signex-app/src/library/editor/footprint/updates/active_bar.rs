@@ -7,7 +7,8 @@
 use super::footprint_nudge_selection;
 use crate::library::editor::footprint::pad_to_sketch;
 use crate::library::editor::footprint::snap::on_grid;
-use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::library::editor::footprint::state::FootprintContent;
+
 use crate::library::messages::FootprintEditorMsg;
 
 pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEditorMsg) {
@@ -176,11 +177,16 @@ fn active_bar_rotate_selection(editor: &mut crate::app::FootprintDocument) {
     // the document), then rotate EVERY selected pad (#390 multi-select)
     // and re-mint each pad's derived sketch geometry through its one
     // owner so positions off the moved frame follow it (#433).
-    if !editor.gui.state.selected_pad_indices().is_empty() {
+    if !editor
+        .gui
+        .state
+        .selected_pad_indices(&editor.draft.content)
+        .is_empty()
+    {
         editor.push_history();
-        editor.with_parts(|state, primitive| {
-            for idx in state.selected_pad_indices() {
-                let Some(pad) = state.pads.get_mut(idx) else {
+        editor.with_parts(|state, content, primitive| {
+            for idx in state.selected_pad_indices(content) {
+                let Some(pad) = content.pads.get_mut(idx) else {
                     continue;
                 };
                 pad.rotation_deg = (pad.rotation_deg + 90.0).rem_euclid(360.0);
@@ -188,7 +194,7 @@ fn active_bar_rotate_selection(editor: &mut crate::app::FootprintDocument) {
                     pad_to_sketch::warn_profile_pad_untransformed("Rotate", &pad.number);
                 }
             }
-            FootprintEditorState::sync_pads_to_primitive(state, primitive);
+            FootprintContent::sync_pads_to_primitive(content, primitive);
         });
         editor.gui.canvas_cache.clear();
         editor.mark_dirty();
@@ -208,11 +214,16 @@ fn active_bar_flip_selection(editor: &mut crate::app::FootprintDocument) {
     // mirrored (this flips each pad in place, not the footprint about
     // its origin). The re-mint refreshes the sketch `PadAttr`, so the
     // bake reads the swapped chamfer corners, not the pre-flip ones.
-    if !editor.gui.state.selected_pad_indices().is_empty() {
+    if !editor
+        .gui
+        .state
+        .selected_pad_indices(&editor.draft.content)
+        .is_empty()
+    {
         editor.push_history();
-        editor.with_parts(|state, primitive| {
-            for idx in state.selected_pad_indices() {
-                let Some(pad) = state.pads.get_mut(idx) else {
+        editor.with_parts(|state, content, primitive| {
+            for idx in state.selected_pad_indices(content) {
+                let Some(pad) = content.pads.get_mut(idx) else {
                     continue;
                 };
                 pad.layers = pad.layers.iter().map(flip_layer).collect();
@@ -221,7 +232,7 @@ fn active_bar_flip_selection(editor: &mut crate::app::FootprintDocument) {
                     pad_to_sketch::warn_profile_pad_untransformed("Flip", &pad.number);
                 }
             }
-            FootprintEditorState::sync_pads_to_primitive(state, primitive);
+            FootprintContent::sync_pads_to_primitive(content, primitive);
         });
         editor.gui.canvas_cache.clear();
         editor.mark_dirty();
@@ -314,7 +325,7 @@ fn align_confirm(editor: &mut crate::app::FootprintDocument) {
         .as_ref()
         .map(|m| (m.horizontal, m.vertical))
         .unwrap_or((None, None));
-    let indices = editor.gui.state.selected_pad_indices();
+    let indices = editor.gui.state.selected_pad_indices(&editor.draft.content);
     super::pad_moves::align_pads_on_axes(editor, &indices, chosen_h, chosen_v);
     editor.gui.state.align_modal = None;
 }
@@ -328,16 +339,21 @@ fn active_bar_align_selection_to_grid(editor: &mut crate::app::FootprintDocument
     // rotate), then snap EVERY selected pad to the grid (#390 multi-
     // select) and mirror each snap into the sketch so the construction
     // outline + centre Point follow the pad (v0.23).
-    if !editor.gui.state.selected_pad_indices().is_empty() {
+    if !editor
+        .gui
+        .state
+        .selected_pad_indices(&editor.draft.content)
+        .is_empty()
+    {
         editor.push_history();
-        editor.with_parts(|state, primitive| {
+        editor.with_parts(|state, content, primitive| {
             let step = state.snap_options.grid_step_mm.max(0.001);
             // The active grid counts from its own origin (#3284).
             let (ox, oy) = state.grid_lattice_origin_mm();
             let mut snapshots: Vec<crate::library::editor::footprint::state::EditorPad> =
                 Vec::new();
-            for idx in state.selected_pad_indices() {
-                if let Some(pad) = state.pads.get_mut(idx) {
+            for idx in state.selected_pad_indices(content) {
+                if let Some(pad) = content.pads.get_mut(idx) {
                     let (x, y) = pad.position_mm;
                     pad.position_mm = (on_grid(x, ox, step), on_grid(y, oy, step));
                     snapshots.push(pad.clone());
@@ -346,7 +362,7 @@ fn active_bar_align_selection_to_grid(editor: &mut crate::app::FootprintDocument
             for snapshot in &snapshots {
                 pad_to_sketch::mirror_move_pad_in_sketch(snapshot, primitive);
             }
-            FootprintEditorState::sync_pads_to_primitive(state, primitive);
+            FootprintContent::sync_pads_to_primitive(content, primitive);
         });
         editor.gui.canvas_cache.clear();
         editor.mark_dirty();
@@ -357,14 +373,14 @@ fn active_bar_align_selection_to_grid(editor: &mut crate::app::FootprintDocument
 fn active_bar_move_origin_to_grid(editor: &mut crate::app::FootprintDocument) {
     // #146 — snapshot + dirty only when there is at least one
     // pad to move; an empty footprint must stay clean.
-    if !editor.gui.state.pads.is_empty() {
+    if !editor.draft.content.pads.is_empty() {
         editor.push_history();
-        editor.with_parts(|state, primitive| {
+        editor.with_parts(|state, content, primitive| {
             let step = state.snap_options.grid_step_mm.max(0.001);
             let (ox, oy) = state.grid_lattice_origin_mm();
             let mut snapshots: Vec<crate::library::editor::footprint::state::EditorPad> =
-                Vec::with_capacity(state.pads.len());
-            for pad in state.pads.iter_mut() {
+                Vec::with_capacity(content.pads.len());
+            for pad in content.pads.iter_mut() {
                 let (x, y) = pad.position_mm;
                 pad.position_mm = (on_grid(x, ox, step), on_grid(y, oy, step));
                 snapshots.push(pad.clone());
@@ -374,7 +390,7 @@ fn active_bar_move_origin_to_grid(editor: &mut crate::app::FootprintDocument) {
             for snapshot in &snapshots {
                 pad_to_sketch::mirror_move_pad_in_sketch(snapshot, primitive);
             }
-            FootprintEditorState::sync_pads_to_primitive(state, primitive);
+            FootprintContent::sync_pads_to_primitive(content, primitive);
         });
         editor.gui.canvas_cache.clear();
         editor.mark_dirty();
@@ -398,9 +414,10 @@ fn active_bar_select_all(editor: &mut crate::app::FootprintDocument) {
             }
         }
         EditorMode::Normal => {
-            if !editor.gui.state.pads.is_empty() {
+            if !editor.draft.content.pads.is_empty() {
                 editor.gui.state.selected_pad = Some(0);
-                editor.gui.state.selected_pads_extra = (1..editor.gui.state.pads.len()).collect();
+                editor.gui.state.selected_pads_extra =
+                    (1..editor.draft.content.pads.len()).collect();
             }
         }
         EditorMode::View3d => {}

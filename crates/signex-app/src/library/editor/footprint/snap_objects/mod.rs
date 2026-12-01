@@ -13,6 +13,7 @@ mod points;
 #[cfg(test)]
 mod tests;
 
+use crate::library::editor::footprint::state::FootprintContent;
 pub use body::BodyBox;
 
 use signex_library::primitive::footprint::FpGraphic;
@@ -39,10 +40,11 @@ pub struct ObjectTargets<'a> {
 pub fn object_snap(
     raw: (f64, f64),
     state: &FootprintEditorState,
+    content: &FootprintContent,
     targets: ObjectTargets<'_>,
 ) -> Option<SnapResult> {
     let reach = state.snap_options.snap_distance_mm.max(1e-6);
-    candidates(raw, state, targets, Points::All)
+    candidates(raw, state, content, targets, Points::All)
         .into_iter()
         .map(|p| (distance(p, raw), p))
         .filter(|(d, _)| *d <= reach)
@@ -61,6 +63,7 @@ pub fn object_snap(
 pub fn axis_snap(
     raw: (f64, f64),
     state: &FootprintEditorState,
+    content: &FootprintContent,
     targets: ObjectTargets<'_>,
 ) -> (Option<f64>, Option<f64>) {
     let opts = state.snap_options;
@@ -69,7 +72,7 @@ pub fn axis_snap(
     }
     let reach = opts.snap_distance_mm.max(1e-6);
     let range = opts.axis_snap_range_mm;
-    let near: Vec<(f64, (f64, f64))> = candidates(raw, state, targets, Points::Fixed)
+    let near: Vec<(f64, (f64, f64))> = candidates(raw, state, content, targets, Points::Fixed)
         .into_iter()
         .map(|p| (distance(p, raw), p))
         .filter(|(d, _)| *d <= range)

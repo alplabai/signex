@@ -29,7 +29,7 @@ impl FootprintCanvas<'_> {
     ) -> Option<canvas::Action<LibraryMessage>> {
         let modifiers = drag.press_modifiers;
         let pad_idx = drag.pad_idx;
-        let selected = self.state.selected_pad_indices();
+        let selected = self.state.selected_pad_indices(self.content);
         if modifiers.command()
             || modifiers.shift()
             || selected.len() < 2
@@ -60,7 +60,7 @@ impl FootprintCanvas<'_> {
         if self.state.mode != EditorMode::Sketch || self.state.active_tool != SketchTool::Select {
             return None;
         }
-        let glyph = sketch_glyph_at(self.sketch, self.state, cstate, cursor_pos)?;
+        let glyph = sketch_glyph_at(self.sketch, self.state, self.content, cstate, cursor_pos)?;
         let (x, y) = (cursor_pos.x, cursor_pos.y);
         let msg = match glyph.target {
             GlyphTarget::Constraint(constraint) => {
@@ -272,7 +272,7 @@ impl FootprintCanvas<'_> {
         // EVERY pad matching the active mode rather than breaking at
         // the first hit.
         let mut hits: Vec<usize> = Vec::new();
-        for (idx, pad) in self.state.pads.iter().enumerate() {
+        for (idx, pad) in self.content.pads.iter().enumerate() {
             let (px0, py0, px1, py1) = pad.rotated_aabb_mm();
             let fully_inside = px0 >= x0 && px1 <= x1 && py0 >= y0 && py1 <= y1;
             let fully_outside = px1 < x0 || px0 > x1 || py1 < y0 || py0 > y1;
@@ -343,6 +343,7 @@ impl FootprintCanvas<'_> {
             click_world,
             self.sketch,
             self.state,
+            self.content,
             cstate.current_modifiers.command(),
         );
         // A drawing click lands where its snap showed: a grid or axis
@@ -586,11 +587,13 @@ mod tests {
     /// `mode` with the Select tool.
     fn right_click_on_empty_canvas(mode: EditorMode) -> Option<FootprintEditorMsg> {
         let mut state = FootprintEditorState::empty();
+        let content = crate::library::editor::footprint::state::FootprintContent::empty();
         state.mode = mode;
         let sketch = signex_sketch::SketchData::default();
         let cache = canvas::Cache::new();
         let fpc = FootprintCanvas {
             state: &state,
+            content: &content,
             address: EditorAddress::new(
                 std::path::PathBuf::from("/tmp/lib.snxlib"),
                 "footprints".to_string(),

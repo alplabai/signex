@@ -33,8 +33,8 @@ pub(super) fn set(editor: &mut FootprintDocument, id: ConstraintId, suppressed: 
     if overlay.is_editing(ValueTarget::Constraint(id)) {
         overlay.value_edit = None;
     }
-    record_sketch_change(editor, |state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| {
+    record_sketch_change(editor, |state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| {
             if let Some(sketch) = fp.sketch.as_mut() {
                 sketch.set_suppressed(id, suppressed);
             }
@@ -112,8 +112,9 @@ mod tests {
             PathBuf::from("suppress.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild)
+                .expect("solvable");
         });
         editor.set_dirty(false);
         (editor, first, second)

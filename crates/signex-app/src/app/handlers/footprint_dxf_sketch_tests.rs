@@ -330,7 +330,7 @@ fn a_properties_edit_under_the_open_card_lands_nothing() {
         value: "9".into(),
     };
     panel(&mut app, rename());
-    assert_eq!(editor(&app).gui.state.pads[0].number, "1");
+    assert_eq!(editor(&app).draft.content.pads[0].number, "1");
     assert!(!editor(&app).draft.history.can_undo(), "no step recorded");
     assert!(!editor(&app).is_dirty());
     assert!(app.active_footprint_editor_mut().is_none());
@@ -338,7 +338,11 @@ fn a_properties_edit_under_the_open_card_lands_nothing() {
 
     choose(&mut app, SketchDxfMsg::Cancelled);
     panel(&mut app, rename());
-    assert_eq!(editor(&app).gui.state.pads[0].number, "9", "edits are back");
+    assert_eq!(
+        editor(&app).draft.content.pads[0].number,
+        "9",
+        "edits are back"
+    );
 }
 
 /// Deleting the active footprint's row in the Footprint Library panel under

@@ -74,8 +74,10 @@ fn rows(d: &Drawing) -> Vec<FreeMotionSummary> {
     let mut fp = Footprint::empty("motions");
     fp.sketch = Some(d.data.clone());
     let mut state = FootprintEditorState::from_footprint(&fp);
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).expect("solvable");
-    let solve = state.last_solve.as_ref().expect("a solve");
+    let mut content = crate::app::FootprintContent::from_footprint(&fp);
+    apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild)
+        .expect("solvable");
+    let solve = content.last_solve.as_ref().expect("a solve");
     build_free_motion_summaries(&solve.free_motions, fp.sketch.as_ref())
 }
 

@@ -4,14 +4,14 @@
 //! and Redo because a step also gives back the view's selection. Nothing here
 //! may name an iced or canvas type (`scripts/check_uifree_state.sh`).
 //!
-//! Not yet the whole content: the authoritative pad list is the view's
-//! `state.pads`, so `file` can be stale until `sync_pads_to_primitive` runs
-//! (before every save and autosave). The pads and the solve state move here
-//! under #3314.
+//! The authoritative pad list is `content.pads` (#3314), so `file` can be
+//! stale until `sync_pads_to_primitive` runs (before every save and
+//! autosave).
 
 use signex_library::{Footprint, FootprintFile};
 
 use super::footprint_history::{FieldEditKey, FootprintHistorySnapshot};
+use super::footprint_pad::FootprintContent;
 
 #[derive(Debug)]
 pub struct FootprintDraft {
@@ -28,6 +28,8 @@ pub struct FootprintDraft {
     /// Footprint Library left-dock panel and the canvas tab strip drive this;
     /// defaults to the first footprint.
     pub active_idx: usize,
+    /// The active footprint's pads and sketch solve state (#3314).
+    pub content: FootprintContent,
     /// Unsaved edits in this draft. Private: edits call [`Self::mark_dirty`];
     /// the workspace reads and clears it through `DocumentState`.
     dirty: bool,
@@ -59,11 +61,13 @@ pub struct FootprintDraft {
 }
 
 impl FootprintDraft {
-    /// A draft of `file` on its first footprint. `repaired` says the load
-    /// repaired it, so it differs from the disk: dirty, with no clean depth.
+    /// A draft of `file` on its first footprint, whose pads and solve state
+    /// are `content`. `repaired` says the load repaired it, so it differs
+    /// from the disk: dirty, with no clean depth.
     pub fn new(
         file: FootprintFile,
         baseline: FootprintFile,
+        content: FootprintContent,
         repaired: bool,
         history_depth: usize,
     ) -> Self {
@@ -71,6 +75,7 @@ impl FootprintDraft {
             file,
             baseline,
             active_idx: 0,
+            content,
             // An arc repaired on load differs from what is on disk, so the
             // document opens dirty and a save persists the repair.
             dirty: repaired,
@@ -163,5 +168,13 @@ impl FootprintDraft {
             .active_idx
             .min(self.file.footprints.len().saturating_sub(1));
         &mut self.file.footprints[idx]
+    }
+
+    /// [`Self::primitive_mut`] beside the content, borrowed disjointly.
+    pub fn content_and_primitive_mut(&mut self) -> (&mut FootprintContent, &mut Footprint) {
+        let idx = self
+            .active_idx
+            .min(self.file.footprints.len().saturating_sub(1));
+        (&mut self.content, &mut self.file.footprints[idx])
     }
 }

@@ -67,11 +67,9 @@ pub struct SketchSolveSlot {
     generation: u64,
     /// The generation of the solve running off-thread, if one is. At most
     /// one runs at a time; a superseded one stays here until it answers.
-    /// `pub(crate)` with `wanted`: `sketch_solve_task::dispatch_pending`
-    /// starts the solve and claims the slot.
-    pub(crate) in_flight: Option<u64>,
+    in_flight: Option<u64>,
     /// An edit is waiting for a solve that has not started.
-    pub(crate) wanted: bool,
+    wanted: bool,
     unsolved: Option<UnsolvedEdits>,
     /// The next solve re-solves a sketch a rejection just put back, so it
     /// must not wipe the rejection's warning.
@@ -148,6 +146,20 @@ impl SketchSolveSlot {
 
     pub fn is_in_flight(&self) -> bool {
         self.in_flight.is_some()
+    }
+
+    /// An edit waits for a solve and none is running: one may start.
+    pub(crate) fn can_start(&self) -> bool {
+        self.wanted && self.in_flight.is_none()
+    }
+
+    /// Take the wanted solve. `started` is the generation of the solve
+    /// that was started for it, `None` when there was nothing to solve.
+    pub(crate) fn claim(&mut self, started: Option<u64>) {
+        self.wanted = false;
+        if started.is_some() {
+            self.in_flight = started;
+        }
     }
 
     /// A solve is owed: an edit moved geometry that no applied result

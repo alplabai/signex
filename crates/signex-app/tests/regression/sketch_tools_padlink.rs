@@ -474,7 +474,7 @@ fn open_pad(stem: &str) -> (Signex, PathBuf, SketchEntityId, Vec<SketchEntityId>
     let (mut app, path) = open(stem, fp, SketchTool::Select);
     let editor = editor_mut(&mut app, &path);
     editor.gui.state.mode = EditorMode::Normal;
-    editor.gui.state.pads[0].sketch_entity_id = Some(centre);
+    editor.draft.content.pads[0].sketch_entity_id = Some(centre);
     (app, path, centre, lines)
 }
 
@@ -491,14 +491,15 @@ fn edit_in_sketch_focuses_the_pad_and_offers_back_to_pad() {
     edit_in_sketch(&mut app);
 
     let state = &editor(&app, &path).gui.state;
+    let content = &editor(&app, &path).draft.content;
     assert_eq!(state.mode, EditorMode::Sketch);
     assert_eq!(state.selected_sketch, Some(centre));
     assert_eq!(
-        state.live_pad_link().map(|f| (f.pad_idx, f.entity)),
+        state.live_pad_link(content).map(|f| (f.pad_idx, f.entity)),
         Some((0, centre))
     );
     assert_eq!(
-        state.pad_link_offer(),
+        state.pad_link_offer(content),
         Some(PadLinkOffer::BackToPad {
             pad_idx: 0,
             entity: centre
@@ -528,6 +529,7 @@ fn back_to_pad_returns_to_footprint_mode_with_the_pad_selected() {
     );
 
     let state = &editor(&app, &path).gui.state;
+
     assert_eq!(state.mode, EditorMode::Normal);
     assert_eq!(state.selected_pad, Some(0));
     assert_eq!(state.selected_sketch, None);
@@ -551,9 +553,10 @@ fn the_focus_ends_on_a_mode_change() {
     );
 
     let state = &editor(&app, &path).gui.state;
+    let content = &editor(&app, &path).draft.content;
     assert!(state.pad_link.is_none());
-    assert!(state.live_pad_link().is_none());
-    assert_eq!(state.pad_link_offer(), None);
+    assert!(state.live_pad_link(content).is_none());
+    assert_eq!(state.pad_link_offer(content), None);
 }
 
 #[test]
@@ -563,16 +566,24 @@ fn the_focus_ends_when_the_selection_moves_and_a_pad_entity_offers_jump_to_pad()
 
     editor_mut(&mut app, &path).gui.state.selected_sketch = Some(lines[0]);
     let state = &editor(&app, &path).gui.state;
+    let content = &editor(&app, &path).draft.content;
     assert!(
-        state.live_pad_link().is_none(),
+        state.live_pad_link(content).is_none(),
         "the focus followed the selection away"
     );
-    assert_eq!(state.pad_link_offer(), None, "a plain Line drives no pad");
+    assert_eq!(
+        state.pad_link_offer(content),
+        None,
+        "a plain Line drives no pad"
+    );
 
     editor_mut(&mut app, &path).gui.state.selected_sketch = Some(centre);
     editor_mut(&mut app, &path).gui.state.pad_link = None;
     assert_eq!(
-        editor(&app, &path).gui.state.pad_link_offer(),
+        editor(&app, &path)
+            .gui
+            .state
+            .pad_link_offer(&editor(&app, &path).draft.content),
         Some(PadLinkOffer::JumpToPad { entity: centre })
     );
 }
@@ -625,6 +636,7 @@ fn leaving_sketch_mode_closes_the_canvas_overlays() {
         FootprintEditorMsg::PadLink(PadLinkMsg::PadLinkPressed { entity: centre }),
     );
     let state = &editor(&app, &path).gui.state;
+
     assert_eq!(state.mode, EditorMode::Normal);
     assert_eq!(state.selected_pad, Some(0), "the pad is selected to act on");
     assert_eq!(

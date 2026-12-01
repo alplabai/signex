@@ -18,24 +18,26 @@ use signex_sketch::baked_kinds::BakedKind;
 use super::sketch_bake_fields::BakedFields;
 use super::sketch_dispatch::take_unlogged_bake_warnings;
 use super::sketch_warning::{BakeWarning, SketchWarning};
-use super::state::FootprintEditorState;
+use super::state::{FootprintContent, FootprintEditorState};
 
 /// Bake a successful solve into `footprint` and record it as the editor's
 /// last solve. Clears the conflict highlight: a sketch that solves has no
 /// conflict to show.
 pub(super) fn bake_solution(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
     resolved: &HashMap<String, f64>,
     out: FullSolveOutput,
 ) -> Result<(), SketchError> {
-    bake_solution_with(state, footprint, resolved, out, BakedFields::bake)
+    bake_solution_with(state, content, footprint, resolved, out, BakedFields::bake)
 }
 
 /// [`bake_solution`] with the field bake passed in, so a test can make it
 /// fail.
 pub(super) fn bake_solution_with(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
     resolved: &HashMap<String, f64>,
     out: FullSolveOutput,
@@ -126,7 +128,7 @@ pub(super) fn bake_solution_with(
         // the bake just produced. Preserves sketch_entity_id
         // / corner_entity_ids by matching pad.number across
         // the old + new lists.
-        state.refresh_pads_from_primitive(footprint);
+        state.refresh_pads_from_primitive(content, footprint);
 
         // v0.24 Phase 3 (Track A4) — reverse mirror. Walk
         // each pad's shape_params (preserved across the
@@ -136,14 +138,14 @@ pub(super) fn bake_solution_with(
         // "Corner radius %" input in sync when the sketch
         // parameter is edited from elsewhere (Properties row,
         // parameter table, drag handle).
-        super::pad_to_sketch::mirror_solve_to_pad_stack(state, resolved);
+        super::pad_to_sketch::mirror_solve_to_pad_stack(content, resolved);
 
         // v0.25 polish — Oval pads: width/height parameter
         // edits propagate back to `pad.size_mm` so the bbox
         // tracks the resolved values. Without this, the
         // subsequent mirror_solve_to_oval_geometry call would
         // reposition anchors against a stale bbox.
-        super::pad_to_sketch::mirror_solve_to_oval_size(state, resolved);
+        super::pad_to_sketch::mirror_solve_to_oval_size(content, resolved);
 
         // v0.24 Track A6 — chamfer anchor reposition. The
         // shared `chamfer_len_<slug>` parameter doesn't drive
@@ -159,9 +161,9 @@ pub(super) fn bake_solution_with(
         // canonical key, so all three run unconditionally
         // without per-shape branching here.
         if let Some(sketch) = footprint.sketch.as_mut() {
-            super::pad_to_sketch::mirror_solve_to_chamfer_anchors(state, sketch, resolved);
-            super::pad_to_sketch::mirror_solve_to_round_rect_geometry(state, sketch, resolved);
-            super::pad_to_sketch::mirror_solve_to_oval_geometry(state, sketch, resolved);
+            super::pad_to_sketch::mirror_solve_to_chamfer_anchors(content, sketch, resolved);
+            super::pad_to_sketch::mirror_solve_to_round_rect_geometry(content, sketch, resolved);
+            super::pad_to_sketch::mirror_solve_to_oval_geometry(content, sketch, resolved);
         }
     } else if footprint_bake
         && (!sketch.baked_kinds.is_empty() || signex_bake::has_baked_silk(footprint))
@@ -176,13 +178,13 @@ pub(super) fn bake_solution_with(
         {
             crate::diagnostics::log_warning(warning.log_line());
         }
-        state.refresh_pads_from_primitive(footprint);
+        state.refresh_pads_from_primitive(content, footprint);
     }
 
-    state
+    content
         .sketch_solve
         .set_redundancy_owed(out.redundancy_pending);
-    state.last_solve = Some(out);
+    content.last_solve = Some(out);
     state.last_good_solve = None;
     Ok(())
 }
@@ -191,6 +193,7 @@ pub(super) fn bake_solution_with(
 /// the shape the dispatcher reports.
 pub(super) fn discard_failed_solve(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     error: SolveError,
 ) -> SketchError {
     // #613 — drop the previous solve rather than leaving it to
@@ -206,10 +209,10 @@ pub(super) fn discard_failed_solve(
     // this the stale DoF colours stayed on screen.
     // The parameters preview still draws it, dimmed, as the last good
     // bake (#2856); a run of failures keeps the first one's predecessor.
-    if let Some(previous) = state.last_solve.take() {
+    if let Some(previous) = content.last_solve.take() {
         state.last_good_solve = Some(previous);
     }
-    state.sketch_solve.clear_redundancy_owed();
+    content.sketch_solve.clear_redundancy_owed();
     // `debug!`, not `warn!`: a drag fails on every pointer tick and a
     // warning here would flush the 200-entry Messages ring. The user hears
     // the failure once, from `report_solve_failure`.

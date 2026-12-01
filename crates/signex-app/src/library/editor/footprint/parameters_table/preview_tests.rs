@@ -636,7 +636,7 @@ fn a_failed_solve_keeps_the_last_good_preview_dimmed_until_a_solve_succeeds() {
     drag_free_end(&mut editor);
     answer_owed_solve(&mut editor, did_not_converge());
     assert!(
-        editor.gui.state.last_solve.is_none(),
+        editor.draft.content.last_solve.is_none(),
         "the canvas shows it unsolved"
     );
 
@@ -738,7 +738,7 @@ fn pads_of_an_owed_solve_are_drawn_greyed_and_tagged_while_units_match() {
             dy: 1.0,
         },
     );
-    assert!(editor.gui.state.sketch_solve.is_solve_owed());
+    assert!(editor.draft.content.sketch_solve.is_solve_owed());
     let owed = of_editor(&editor).expect("the last solve is drawn");
     assert_eq!(owed.pads.len(), 3, "the units match: the pads are drawn");
     assert_eq!(owed.pads_hidden, None);
@@ -749,13 +749,13 @@ fn pads_of_an_owed_solve_are_drawn_greyed_and_tagged_while_units_match() {
     let path = PathBuf::from("preview.snxfpt");
     let _task = dispatch_pending(&mut editor, &path);
     assert!(
-        editor.gui.state.sketch_solve.is_solve_owed(),
+        editor.draft.content.sketch_solve.is_solve_owed(),
         "still running"
     );
     assert_eq!(of_editor(&editor).expect("drawn").pads.len(), 3);
     let answer = run_solve(snapshot_request(&editor).expect("a sketch"));
     apply_footprint_primitive_edit(&mut editor, answer);
-    assert!(!editor.gui.state.sketch_solve.is_solve_owed());
+    assert!(!editor.draft.content.sketch_solve.is_solve_owed());
     let landed = of_editor(&editor).expect("solved");
     assert_eq!(landed.pads.len(), 3, "the solve landed");
     assert_eq!(landed.pads_hidden, None);
@@ -795,7 +795,7 @@ fn the_older_solve_tag_shows_while_a_solve_is_owed_without_pads() {
     let mut editor = editor_on(SketchHost::Footprint, line_sketch());
     assert!(!card_texts(&editor).iter().any(|t| t == OLDER));
     drag_free_end(&mut editor);
-    assert!(editor.gui.state.sketch_solve.is_solve_owed());
+    assert!(editor.draft.content.sketch_solve.is_solve_owed());
     let owed = of_editor(&editor).expect("the last solve is drawn");
     assert!(owed.pads.is_empty() && owed.is_older_solve);
     assert!(card_texts(&editor).iter().any(|t| t == OLDER));

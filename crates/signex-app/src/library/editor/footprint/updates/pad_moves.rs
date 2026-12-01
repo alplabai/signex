@@ -8,7 +8,8 @@
 use super::align_pads;
 use crate::app::FootprintDocument;
 use crate::library::editor::footprint::pad_to_sketch;
-use crate::library::editor::footprint::state::{AlignOp, EditorPad, FootprintEditorState};
+use crate::library::editor::footprint::state::FootprintContent;
+use crate::library::editor::footprint::state::{AlignOp, EditorPad};
 
 /// How many pads `op` needs: two to align, three to distribute.
 pub(crate) fn pads_needed(op: AlignOp) -> usize {
@@ -23,25 +24,25 @@ fn live_indices(editor: &FootprintDocument, indices: &[usize]) -> Vec<usize> {
     let mut live = indices.to_vec();
     live.sort_unstable();
     live.dedup();
-    live.retain(|&i| i < editor.gui.state.pads.len());
+    live.retain(|&i| i < editor.draft.content.pads.len());
     live
 }
 
 /// Mirror the pads at `indices` into the sketch, then re-sync the
 /// footprint's pad list.
 fn settle_moved(
-    state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     primitive: &mut signex_library::primitive::footprint::Footprint,
     indices: &[usize],
 ) {
     let moved: Vec<EditorPad> = indices
         .iter()
-        .filter_map(|&i| state.pads.get(i).cloned())
+        .filter_map(|&i| content.pads.get(i).cloned())
         .collect();
     for snapshot in &moved {
         pad_to_sketch::mirror_move_pad_in_sketch(snapshot, primitive);
     }
-    FootprintEditorState::sync_pads_to_primitive(state, primitive);
+    FootprintContent::sync_pads_to_primitive(content, primitive);
 }
 
 /// Move the pads at `indices` by (`dx`, `dy`) mm, one undo step. Returns
@@ -58,9 +59,9 @@ pub(super) fn move_pads(
         return false;
     }
     editor.push_history();
-    editor.with_parts(|state, primitive| {
-        let moved = state.nudge_pads(&indices, dx, dy);
-        settle_moved(state, primitive, &moved);
+    editor.with_parts(|_, content, primitive| {
+        let moved = content.nudge_pads(&indices, dx, dy);
+        settle_moved(content, primitive, &moved);
     });
     editor.gui.canvas_cache.clear();
     editor.mark_dirty();
@@ -86,13 +87,13 @@ pub(super) fn align_pads_on_axes(
         return false;
     }
     editor.push_history();
-    editor.with_parts(|state, primitive| {
+    editor.with_parts(|state, content, primitive| {
         // The spacing ops read the grid step; the dialog's ops do not.
         let step = state.snap_options.grid_step_mm.max(0.001);
         for op in &applicable {
-            align_pads(state, &indices, *op, step);
+            align_pads(content, &indices, *op, step);
         }
-        settle_moved(state, primitive, &indices);
+        settle_moved(content, primitive, &indices);
     });
     editor.gui.canvas_cache.clear();
     editor.mark_dirty();

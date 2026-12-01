@@ -19,6 +19,7 @@
 //! Applying a result is `updates::sketch::solved`; baking it is
 //! [`super::sketch_bake`], shared with the inline path.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -206,28 +207,29 @@ async fn run_solve_blocking(request: SketchSolveRequest) -> FootprintEditorMsg {
 /// as soon as the user moves again.
 pub(super) fn apply_sketch_edit_deferred(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
     edit: SketchEdit,
 ) {
-    let before = if !state.sketch_solve.has_unsolved() {
+    let before = if !content.sketch_solve.has_unsolved() {
         footprint.sketch.clone()
     } else {
         None
     };
     state.conflict.clear();
     apply_edit_inner(footprint, edit);
-    state.sketch_solve.note_edit(&before);
+    content.sketch_solve.note_edit(&before);
 }
 
 /// The snapshot of the editor's sketch a solve would run on right now, or
 /// `None` when it has no sketch.
 pub fn snapshot_request(editor: &crate::app::FootprintDocument) -> Option<SketchSolveRequest> {
     Some(SketchSolveRequest {
-        instance: editor.gui.state.sketch_solve.instance(),
-        generation: editor.gui.state.sketch_solve.generation(),
+        instance: editor.draft.content.sketch_solve.instance(),
+        generation: editor.draft.content.sketch_solve.generation(),
         footprint_idx: editor.draft.active_idx,
         sketch: editor.primitive().sketch.clone()?,
-        solver: editor.gui.state.sketch_solver.clone(),
+        solver: editor.draft.content.sketch_solver.clone(),
         purpose: SolvePurpose::Edit,
     })
 }
@@ -260,7 +262,7 @@ pub(crate) fn dispatch_open_solve(
     editor: &mut crate::app::FootprintDocument,
     path: &Path,
 ) -> Task<LibraryMessage> {
-    if !editor.gui.state.sketch_solve.take_open_solve() {
+    if !editor.draft.content.sketch_solve.take_open_solve() {
         return Task::none();
     }
     let Some(request) = snapshot_display_request(editor) else {
@@ -283,17 +285,18 @@ pub(crate) fn dispatch_pending(
     editor: &mut crate::app::FootprintDocument,
     path: &Path,
 ) -> Task<LibraryMessage> {
-    let slot = &editor.gui.state.sketch_solve;
-    if !slot.wanted || slot.in_flight.is_some() {
+    if !editor.draft.content.sketch_solve.can_start() {
         return Task::none();
     }
     let request = snapshot_request(editor);
-    let slot = &mut editor.gui.state.sketch_solve;
-    slot.wanted = false;
+    editor
+        .draft
+        .content
+        .sketch_solve
+        .claim(request.as_ref().map(|r| r.generation));
     let Some(request) = request else {
         return Task::none();
     };
-    slot.in_flight = Some(request.generation);
     let path = path.to_path_buf();
     Task::perform(run_solve_blocking(request), move |msg| {
         LibraryMessage::PrimitiveEditorEvent {

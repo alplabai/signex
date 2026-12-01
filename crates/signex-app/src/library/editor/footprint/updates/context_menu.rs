@@ -95,9 +95,10 @@ fn run_action(
             // pad lands in `selected_pads_extra`, so context-menu
             // Select All and the active-bar action select the same
             // set (previously this only picked pad 0).
-            if !editor.gui.state.pads.is_empty() {
+            if !editor.draft.content.pads.is_empty() {
                 editor.gui.state.selected_pad = Some(0);
-                editor.gui.state.selected_pads_extra = (1..editor.gui.state.pads.len()).collect();
+                editor.gui.state.selected_pads_extra =
+                    (1..editor.draft.content.pads.len()).collect();
             }
             editor.gui.state.context_menu = None;
             editor.gui.canvas_cache.clear();

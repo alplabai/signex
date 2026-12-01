@@ -80,7 +80,7 @@ fn baked_with_pads(count: usize) -> FootprintDocument {
         },
     );
     apply_footprint_primitive_edit(&mut editor, M::SketchBakeRequested);
-    assert_eq!(editor.gui.state.pads.len(), count, "the pads baked");
+    assert_eq!(editor.draft.content.pads.len(), count, "the pads baked");
     assert!(shown_outcome(&editor).is_some(), "the outcome shows");
     editor
 }
@@ -142,7 +142,7 @@ fn an_edit_that_keeps_the_counts_ends_the_outcome() {
     assert!(shown_outcome(&editor).is_none(), "a footprint field");
 
     let mut editor = baked_with_pads(1);
-    editor.gui.state.pads[0].position_mm.0 += 1.0;
+    editor.draft.content.pads[0].position_mm.0 += 1.0;
     assert!(shown_outcome(&editor).is_none(), "a pad");
 }
 

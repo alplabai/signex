@@ -358,7 +358,7 @@ fn view_footprint_top_strip<'a>(
     });
 
     let auto_fit_path = editor.path.clone();
-    let auto_fit_on = editor.gui.state.auto_fit_courtyard;
+    let auto_fit_on = editor.draft.content.auto_fit_courtyard;
     let auto_fit_label = if auto_fit_on {
         "Auto-fit Courtyard \u{2713}"
     } else {
@@ -513,7 +513,7 @@ fn view_footprint_toolbar<'a>(
     let muted = theme_ext::text_secondary(tokens);
 
     let layers = editor.gui.state.layer_visibility;
-    let auto_fit_on = editor.gui.state.auto_fit_courtyard;
+    let auto_fit_on = editor.draft.content.auto_fit_courtyard;
 
     let mut row_widget = row![text(raw("Layers:")).size(TS.body).color(muted)]
         .spacing(SP.m)
@@ -725,6 +725,7 @@ pub(super) fn view_footprint_canvas<'a>(
     );
     let prog = FootprintCanvas {
         state: &editor.gui.state,
+        content: &editor.draft.content,
         address,
         bg_color: bg,
         grid_color: grid,

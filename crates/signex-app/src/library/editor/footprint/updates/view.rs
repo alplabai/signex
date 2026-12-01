@@ -7,7 +7,8 @@
 use super::align_pads;
 use crate::library::editor::footprint::layers::FpLayer;
 use crate::library::editor::footprint::pad_to_sketch;
-use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::library::editor::footprint::state::FootprintContent;
+
 use crate::library::messages::FootprintEditorMsg;
 
 pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEditorMsg) {
@@ -75,9 +76,9 @@ fn set_layers(editor: &mut crate::app::FootprintDocument, preset: LayerPreset) {
 }
 
 fn toggle_auto_fit(editor: &mut crate::app::FootprintDocument) {
-    editor.gui.state.toggle_auto_fit();
-    editor.with_parts(|state, primitive| {
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+    editor.draft.content.toggle_auto_fit();
+    editor.with_parts(|_, content, primitive| {
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
     editor.gui.canvas_cache.clear();
 }
@@ -105,8 +106,8 @@ fn set_mode(
         && exit::is_unedited(editor);
     if entering_sketch {
         use crate::library::editor::footprint::pad_to_sketch;
-        let _ = editor.with_parts(|state, primitive| {
-            pad_to_sketch::auto_mint_for_literal_pads(&mut state.pads, primitive)
+        let _ = editor.with_parts(|_, content, primitive| {
+            pad_to_sketch::auto_mint_for_literal_pads(&mut content.pads, primitive)
         });
     }
     reset_mode_ui(editor);
@@ -118,8 +119,8 @@ fn set_mode(
     // Run the dispatcher so the sketch is initialised + solved
     // on first switch into Sketch mode (or no-op otherwise).
     if !leaving_unedited {
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit_with_warnings(state, primitive, SketchEdit::SetMode(mode));
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::SetMode(mode));
         });
     }
     // The exit set's Discard changes restores the footprint as sketch
@@ -338,7 +339,7 @@ fn align_pads_action(
     // Collect + dedup the selection indices up front so we can
     // bail before touching history if there isn't enough to act
     // on. Align ops need ≥2 pads; distribute needs ≥3.
-    let indices = editor.gui.state.selected_pad_indices();
+    let indices = editor.gui.state.selected_pad_indices(&editor.draft.content);
 
     let min_needed = match op {
         AlignOp::DistributeH | AlignOp::DistributeV => 3,
@@ -349,26 +350,26 @@ fn align_pads_action(
     // a clean no-op (menu still dismisses below).
     if indices.len() >= min_needed {
         editor.push_history();
-        editor.with_parts(|state, primitive| {
+        editor.with_parts(|state, content, primitive| {
             // Spacing step: reuse the active grid step so the
             // expand/contract increment matches what the user
             // already snaps to (no hardcoded magic size).
             let step = state.snap_options.grid_step_mm.max(0.001);
-            align_pads(state, &indices, op, step);
+            align_pads(content, &indices, op, step);
             // Mirror every selected pad's (possibly) new centre
             // into the sketch, then re-sync the literal `Pad`
             // list.
             let mut moved: Vec<crate::library::editor::footprint::state::EditorPad> =
                 Vec::with_capacity(indices.len());
             for &i in &indices {
-                if let Some(pad) = state.pads.get(i) {
+                if let Some(pad) = content.pads.get(i) {
                     moved.push(pad.clone());
                 }
             }
             for snapshot in &moved {
                 pad_to_sketch::mirror_move_pad_in_sketch(snapshot, primitive);
             }
-            FootprintEditorState::sync_pads_to_primitive(state, primitive);
+            FootprintContent::sync_pads_to_primitive(content, primitive);
         });
         editor.gui.canvas_cache.clear();
         editor.mark_dirty();
@@ -389,7 +390,11 @@ fn set_name(editor: &mut crate::app::FootprintDocument, new_name: String) {
 fn recompute_courtyard_outline(editor: &mut crate::app::FootprintDocument) {
     // The outline is view state: nothing savable changes, so the document
     // is not marked dirty.
-    if let Err(error) = editor.gui.state.recompute_courtyard_outline() {
+    if let Err(error) = editor
+        .gui
+        .state
+        .recompute_courtyard_outline(&editor.draft.content)
+    {
         crate::diagnostics::log_warning(format!("Courtyard outline: {error}"));
     }
     editor.gui.canvas_cache.clear();

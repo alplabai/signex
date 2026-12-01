@@ -6,7 +6,7 @@ use iced::widget::canvas;
 use iced::{Color, Point, Rectangle, mouse};
 
 use super::{FootprintCanvas, FootprintCanvasState, MAX_SCALE};
-use crate::library::editor::footprint::state::{FootprintEditorState, PadsTool};
+use crate::library::editor::footprint::state::{FootprintContent, FootprintEditorState, PadsTool};
 use crate::library::messages::{EditorMsg, FootprintEditorMsg, LibraryMessage};
 use crate::library::state::EditorAddress;
 
@@ -42,6 +42,7 @@ impl Rig {
     fn send(&mut self, event: Event, at: Point) -> Option<FootprintEditorMsg> {
         let fpc = FootprintCanvas {
             state: &self.state,
+            content: &FootprintContent::empty(),
             address: self.address.clone(),
             bg_color: Color::WHITE,
             grid_color: Color::BLACK,

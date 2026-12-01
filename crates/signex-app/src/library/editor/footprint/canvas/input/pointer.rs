@@ -229,6 +229,7 @@ impl FootprintCanvas<'_> {
                 raw_world,
                 self.sketch,
                 self.state,
+                self.content,
                 point_hit,
                 infer,
                 Some(self.object_targets(None)),
@@ -341,7 +342,7 @@ impl FootprintCanvas<'_> {
         if self.state.mode != EditorMode::Sketch || self.state.active_tool != SketchTool::Select {
             return None;
         }
-        let glyph = sketch_glyph_at(self.sketch, self.state, cstate, cursor_pos);
+        let glyph = sketch_glyph_at(self.sketch, self.state, self.content, cstate, cursor_pos);
         let editing = self.state.sketch_overlay.value_edit.is_some();
         let msg = match glyph.as_ref().map(|g| (g.target, &g.face)) {
             Some((_, GlyphFace::Value { editing: true, .. })) => {
@@ -417,7 +418,7 @@ impl FootprintCanvas<'_> {
             // then Empty.
             use crate::library::editor::footprint::state::FootprintContextTarget;
             let world = cstate.screen_to_world(cursor_pos);
-            let target = if let Some(idx) = self.state.pad_at(world.0, world.1) {
+            let target = if let Some(idx) = self.state.pad_at(self.content, world.0, world.1) {
                 FootprintContextTarget::Pad(idx)
             } else {
                 let tol = 4.0_f64 / (cstate.scale.max(1.0) as f64);
@@ -573,6 +574,7 @@ impl FootprintCanvas<'_> {
                 target,
                 self.sketch,
                 self.state,
+                self.content,
                 point_hit,
                 infer,
                 Some(self.object_targets(moving)),
@@ -589,7 +591,7 @@ impl FootprintCanvas<'_> {
         world: (f64, f64),
     ) -> Option<canvas::Action<LibraryMessage>> {
         if let Some(pad_idx) = cstate.round_resize_drag {
-            let centre = self.state.pads.get(pad_idx).map(|p| p.position_mm);
+            let centre = self.content.pads.get(pad_idx).map(|p| p.position_mm);
             if let Some(centre) = centre {
                 let dx_mm = world.0 - centre.0;
                 let dy_mm = world.1 - centre.1;
@@ -714,7 +716,7 @@ impl FootprintCanvas<'_> {
                 _ => None,
             });
         let pos_of = |id: signex_sketch::id::SketchEntityId| -> Option<(f64, f64)> {
-            if let Some(solve) = self.state.last_solve.as_ref()
+            if let Some(solve) = self.content.last_solve.as_ref()
                 && let Some(p) = signex_sketch::solver::state::point_xy(
                     id,
                     &solve.result.state,

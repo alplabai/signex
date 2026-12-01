@@ -2,7 +2,9 @@
 //! `keymap::shortcut_char`; Russian Ctrl+`с` (the C key) copies the pad.
 
 use super::FootprintCanvas;
-use crate::library::editor::footprint::state::{BoardBackdrop, FootprintEditorState};
+use crate::library::editor::footprint::state::{
+    BoardBackdrop, FootprintContent, FootprintEditorState,
+};
 use crate::library::messages::{EditorMsg, FootprintEditorMsg, LibraryMessage};
 use crate::library::state::EditorAddress;
 use iced::Color;
@@ -24,6 +26,7 @@ fn published_on(
     let cache = canvas::Cache::new();
     let fpc = FootprintCanvas {
         state,
+        content: &FootprintContent::empty(),
         address: EditorAddress::new(
             std::path::PathBuf::from("/tmp/lib.snxlib"),
             "footprints".to_string(),
@@ -91,6 +94,7 @@ fn a_latin_letter_keeps_its_logical_meaning() {
 #[test]
 fn the_board_sketch_canvas_leaves_the_clipboard_keys_to_the_keymap() {
     let mut board = FootprintEditorState::empty();
+
     board.board_backdrop = Some(std::sync::Arc::new(BoardBackdrop::default()));
     for (letter, code) in [("x", Code::KeyX), ("c", Code::KeyC), ("v", Code::KeyV)] {
         let sent = published_on(&board, letter, code);
