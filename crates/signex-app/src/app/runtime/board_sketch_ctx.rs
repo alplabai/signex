@@ -141,11 +141,24 @@ fn board_sketch_props(
         outline: entity.board_outline,
         hole: entity.mounting_hole.as_ref().map(|hole| MountingHoleProps {
             drill: hole.drill_expr.clone().unwrap_or_default(),
+            circle_diameter_mm: circle_diameter_mm(editor, entity),
             plated: hole.plated,
             net: hole.net.clone().unwrap_or_default(),
         }),
         ..board
     })
+}
+
+/// The diameter in mm of circle `entity` at the last solve, else as drawn.
+fn circle_diameter_mm(editor: &FootprintDocument, entity: &signex_sketch::entity::Entity) -> f64 {
+    let EntityKind::Circle { radius, .. } = entity.kind else {
+        return 0.0;
+    };
+    let solved = editor.gui.state.last_solve.as_ref().and_then(|solve| {
+        let result = &solve.result;
+        signex_sketch::solver::state::circle_radius(entity.id, &result.state, &result.index)
+    });
+    2.0 * solved.unwrap_or(radius)
 }
 
 /// The closed outline a board sketch bakes, as the Size and Area rows read it.

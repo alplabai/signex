@@ -327,6 +327,8 @@ impl Signex {
     /// Turn the part or label `item` to `degrees` (stored, counter-clockwise),
     /// a part's wires following when `keep_wires`: the Rotation row passes the
     /// person's "keep wires" preference, an operand run its `keep_wires`.
+    /// The answer adds `moved_wires`, `removed_wires` and `fallbacks`, as a
+    /// move does (#2947).
     pub(crate) fn set_placed_rotation(
         &mut self,
         item: SelectedItem,
@@ -340,8 +342,7 @@ impl Signex {
                 signex_engine::rotate_to_command(e.document(), &item, degrees, keep_wires)
             })
             .ok_or_else(|| PlacedRefusal::new("only a part or a label has a rotation to set"))?;
-        self.apply_placed_edit(command)?;
-        self.placed_answer(item)
+        self.apply_reporting_wires(item, command)
     }
 
     /// Give the sheet symbol `item` the size `(width, height)` in mm.

@@ -283,6 +283,18 @@ pub struct LayerVisibility {
     pub edge_cuts: bool,
 }
 
+// Beside `FpLayer`, which names iced: `EditorPad` itself lives in the UI-free
+// `crate::app::footprint_pad` (#3314).
+impl crate::app::footprint_pad::EditorPad {
+    /// Layer the pad lives on for hit-testing / toggle gating.
+    pub fn primary_layer(&self) -> FpLayer {
+        self.layers
+            .first()
+            .and_then(|name| FpLayer::from_standard_name(name.as_str()))
+            .unwrap_or(FpLayer::FCu)
+    }
+}
+
 impl Default for LayerVisibility {
     fn default() -> Self {
         // Front-side layers on by default. Back layers off so a freshly

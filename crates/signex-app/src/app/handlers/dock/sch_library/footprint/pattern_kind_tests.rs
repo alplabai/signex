@@ -304,6 +304,33 @@ fn a_minted_centre_goes_when_the_pattern_leaves_polar() {
     assert!(!has_entity(&app, &path, centre), "redo removes it again");
 }
 
+/// #3314: a footprint switch rebuilds the editor state, so leaving the
+/// footprint and coming back forgets that the Polar switch minted the
+/// centre: leaving Polar afterwards keeps it, as for a drawn centre.
+/// Refs #3343.
+#[test]
+fn a_switch_forgets_which_centres_a_polar_switch_minted() {
+    let path = PathBuf::from("kind-minted-switch.snxfpt");
+    let (mut app, array_id) = app_on_a_linear(&path);
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Polar);
+    click(&mut app, &path, None);
+    let centre = polar_centre(&app, &path, array_id);
+
+    send(&mut app, &path, FootprintEditorMsg::AddNewSibling);
+    send(&mut app, &path, FootprintEditorMsg::SelectActiveIdx(0));
+    assert_eq!(polar_centre(&app, &path, array_id), centre);
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Grid);
+
+    assert!(matches!(
+        kind(&app, &path, array_id),
+        ArrayKind::Grid { .. }
+    ));
+    assert!(
+        has_entity(&app, &path, centre),
+        "the switch forgot the centre was minted, so it stays"
+    );
+}
+
 /// A centre the user drew and then picked stays.
 #[test]
 fn a_drawn_centre_stays_when_the_pattern_leaves_polar() {

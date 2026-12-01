@@ -108,6 +108,15 @@ impl Signex {
                 let path = resolve_path(self.document_view.panel_ctx.project_tree.as_slice(), key)
                     .unwrap_or_default();
                 let path = &path;
+                // A room row selects its room on the board in one click
+                // (mockup row 163); it is no document to open.
+                if let Some(room) = key.last().and_then(|k| crate::panels::room_id_of_key(k))
+                    && let Some(&project) = path.first()
+                {
+                    self.interaction_state.last_tree_click.clear();
+                    self.document_view.panel_ctx.project_tree_selected = Some(key.clone());
+                    return Some(self.select_room_from_tree(project, room));
+                }
                 let selected_node =
                     get_node(self.document_view.panel_ctx.project_tree.as_slice(), path);
                 let is_openable = selected_node.is_some_and(tree_row_opens);

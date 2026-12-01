@@ -117,6 +117,10 @@ panels-projects-group-bom = Bill of Materials
 panels-projects-group-outputs = Export Jobs
 panels-projects-group-libraries = Libraries
 panels-projects-group-settings = Settings
+# The group under the PCB row for rooms with no source sheet.
+panels-projects-board-rooms = Board rooms
+# A room row's area, in square millimetres. $area is the number, already rounded.
+panels-projects-room-area = { $area } mm²
 panels-navigator-sheets = Sheets
 panels-navigator-no-project = No project
 # Navigator rows of a sheet that is not a plain page. $name is the sheet's name.

@@ -2,17 +2,20 @@
 //! its net, joined directly or, with Thermal Relief on, through spokes across
 //! an air gap (#2580), and a pad of another net cleared by the Clearance; a
 //! shelved pour as its dashed outline alone; a keepout or a pour cutout
-//! (#2871) as its outline and what it keeps out.
+//! (#2871) as its outline and what it keeps out. The corner and the fill
+//! follow the Corners and Fill Mode rows (#3362, `pour_fill`).
 
 use iced::{Point, Rectangle, Size};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::zone_pour_shape::PourFillMode;
 use signex_widgets::property_illustration::{
     Anchor, Callout, FieldId, Illustration, Ink, Leader, Paint, Part, Primitive, Stroke, Style,
     TextRole, Tint, Weight,
 };
 
 use super::super::{ZoneFacts, ZoneKind};
+use super::pour_fill::PourLook;
 use super::{VIEW_H, VIEW_W, canvas, label, layer_paint};
 use crate::styles::board_palette::BoardPalette;
 
@@ -82,14 +85,18 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         .net
         .as_ref()
         .map_or_else(String::new, |n| n.label.clone());
+    let pour = PourLook::of(f);
     if f.shelved == Some(true) {
-        return art.part(outline(true)).parts(pads(net, i18n)).part(label(
-            Point::new(VIEW_W / 2.0, VIEW_H - 8.0),
-            t!(i18n, ids::PCB_PRIM_POUR_DRAWING_SHELVED),
-            Anchor::Middle,
-            TextRole::Note,
-            &[SHELVE],
-        ));
+        return art
+            .part(outline(true, &pour))
+            .parts(pads(net, i18n))
+            .part(label(
+                Point::new(VIEW_W / 2.0, VIEW_H - 8.0),
+                t!(i18n, ids::PCB_PRIM_POUR_DRAWING_SHELVED),
+                Anchor::Middle,
+                TextRole::Note,
+                &[SHELVE],
+            ));
     }
     let clearance = f
         .clearance
@@ -98,65 +105,69 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     let gap = (clearance * SCALE).clamp(3.0, 20.0);
     let edge = Point::new(OTHER_PAD_X + PAD_R, PAD_Y);
     let edge_out = Point::new(edge.x + gap, PAD_Y);
+    let mode = if pour.is_hatched() {
+        PourFillMode::Hatched
+    } else {
+        PourFillMode::Solid
+    };
     let note = t!(
         i18n,
         ids::PCB_PRIM_POUR_DRAWING_NOTE,
         "net" => net.clone(),
-        "layer" => layer_name
+        "layer" => layer_name,
+        "mode" => mode.token()
     );
     // The fill first; the clearance ring knocks it out to the panel ground;
     // the outline and pads go on top.
-    art.part(
-        Part::new(
-            Primitive::Rect {
-                rect: Rectangle::new(
-                    Point::new(LEFT, TOP),
-                    Size::new(VIEW_W - LEFT, fill_bottom() - TOP),
-                ),
-            },
-            Style::filled(paint, Tint::Body),
+    art.parts(pour.fill(area(), paint, &[FILL_MODE, NET, LAYER]))
+        .part(
+            Part::new(
+                Primitive::Circle {
+                    center: Point::new(OTHER_PAD_X, PAD_Y),
+                    radius: PAD_R + gap,
+                },
+                Style::filled(Paint::Ink(Ink::Panel), Tint::Solid),
+            )
+            .linked(CLEARANCE),
         )
-        .linked_all([FILL_MODE, NET, LAYER]),
-    )
-    .part(
-        Part::new(
-            Primitive::Circle {
-                center: Point::new(OTHER_PAD_X, PAD_Y),
-                radius: PAD_R + gap,
-            },
-            Style::filled(Paint::Ink(Ink::Panel), Tint::Solid),
+        .parts(relief_copper(f.thermal, paint))
+        .part(outline(false, &pour))
+        .parts(pads(net, i18n))
+        .parts(relief(i18n, relief_on))
+        .part(Part::callout(Callout::new(edge, edge_out)).linked(CLEARANCE))
+        .part(
+            Part::leader(Leader {
+                at: edge_out,
+                label_at: Point::new(VIEW_W - 6.0, TOP + 8.0),
+                label: t!(i18n, ids::PCB_PRIM_CLEARANCE).into(),
+                anchor: Anchor::End,
+            })
+            .linked(CLEARANCE),
         )
-        .linked(CLEARANCE),
-    )
-    .parts(relief_copper(f.thermal, paint))
-    .part(outline(false))
-    .parts(pads(net, i18n))
-    .parts(relief(i18n, relief_on))
-    .part(Part::callout(Callout::new(edge, edge_out)).linked(CLEARANCE))
-    .part(
-        Part::leader(Leader {
-            at: edge_out,
-            label_at: Point::new(VIEW_W - 6.0, TOP + 8.0),
-            label: t!(i18n, ids::PCB_PRIM_CLEARANCE).into(),
-            anchor: Anchor::End,
-        })
-        .linked(CLEARANCE),
-    )
-    .part(label(
-        Point::new(VIEW_W - 6.0, VIEW_H - 8.0),
-        note,
-        Anchor::End,
-        TextRole::Note,
-        &[NET, LAYER, FILL_MODE],
-    ))
+        .part(label(
+            Point::new(VIEW_W - 6.0, VIEW_H - 8.0),
+            note,
+            Anchor::End,
+            TextRole::Note,
+            &[NET, LAYER, FILL_MODE],
+        ))
 }
 
 fn fill_bottom() -> f32 {
     VIEW_H - FILL_BOTTOM_INSET
 }
 
+/// The drawn pour: its corner at the top left, running on past the right of
+/// the view and down to above the note.
+fn area() -> Rectangle {
+    Rectangle::new(
+        Point::new(LEFT, TOP),
+        Size::new(VIEW_W - LEFT, fill_bottom() - TOP),
+    )
+}
+
 /// The pour's corner, dashed and empty while shelved.
-fn outline(shelved: bool) -> Part {
+fn outline(shelved: bool, pour: &PourLook) -> Part {
     let style = if shelved {
         Style {
             stroke: Some(Stroke {
@@ -171,11 +182,7 @@ fn outline(shelved: bool) -> Part {
     };
     Part::new(
         Primitive::Polyline {
-            points: vec![
-                Point::new(VIEW_W, TOP),
-                Point::new(LEFT, TOP),
-                Point::new(LEFT, fill_bottom()),
-            ],
+            points: pour.path(area()),
             is_closed: false,
         },
         style,
@@ -335,6 +342,7 @@ fn keepout(
 
 #[cfg(test)]
 mod tests {
+    use super::super::fixture;
     use super::*;
 
     /// Thermal Relief off: no gap, spoke or leader shows; "direct connect"
@@ -369,9 +377,105 @@ mod tests {
 
     #[test]
     fn a_shelved_pour_draws_its_outline_dashed_and_nothing_filled() {
-        let shelved = outline(true);
+        let look = PourLook::of(&fixture::pour());
+        let shelved = outline(true, &look);
         let stroke = shelved.style.stroke.expect("stroked");
         assert!(stroke.is_dashed && shelved.style.fill.is_none());
-        assert!(!outline(false).style.stroke.expect("stroked").is_dashed);
+        assert!(
+            !outline(false, &look)
+                .style
+                .stroke
+                .expect("stroked")
+                .is_dashed
+        );
+    }
+
+    fn drawn(f: &ZoneFacts) -> Illustration {
+        illustration(f, &I18n::en_us())
+    }
+
+    /// The points of the corner outline, the part linked to Corners.
+    fn outline_points(art: &Illustration) -> usize {
+        art.visible_parts()
+            .find_map(|p| match &p.primitive {
+                Primitive::Polyline { points, .. } if p.is_linked_to(&CORNERS) => {
+                    Some(points.len())
+                }
+                _ => None,
+            })
+            .expect("the outline")
+    }
+
+    /// The pour's caption with the bidi marks left out.
+    fn caption(art: &Illustration) -> String {
+        art.visible_parts()
+            .find_map(|p| match &p.primitive {
+                Primitive::Label(l) if p.is_linked_to(&FILL_MODE) => {
+                    Some(l.text.as_str().replace(['\u{2068}', '\u{2069}'], ""))
+                }
+                _ => None,
+            })
+            .expect("the caption")
+    }
+
+    /// #3362: rounded and chamfered corners are not the sharp three points,
+    /// and the fill takes the same corner.
+    #[test]
+    fn corners_round_or_chamfer_the_outline_and_the_fill_alike() {
+        use signex_types::zone_pour_shape::PourCorners;
+        let mut f = fixture::pour();
+        assert_eq!(outline_points(&drawn(&f)), 3);
+        for corners in [PourCorners::Rounded, PourCorners::Chamfer] {
+            f.corners = Some(corners);
+            let art = drawn(&f);
+            assert!(outline_points(&art) > 3, "{corners:?}");
+            let fill = art
+                .visible_parts()
+                .find_map(|p| match &p.primitive {
+                    Primitive::Polyline {
+                        points,
+                        is_closed: true,
+                    } if p.is_linked_to(&FILL_MODE) => Some(points.len()),
+                    _ => None,
+                })
+                .expect("a polygon fill");
+            assert_eq!(fill, outline_points(&art) + 1);
+        }
+    }
+
+    /// #3362: hatched draws a grid of lines linked to Fill Mode and no solid
+    /// polygon; the caption says so.
+    #[test]
+    fn a_hatched_pour_draws_a_grid_and_says_hatched() {
+        let mut f = fixture::pour();
+        f.fill_mode = Some(PourFillMode::Hatched);
+        let art = drawn(&f);
+        let lines = art
+            .visible_parts()
+            .filter(|p| matches!(p.primitive, Primitive::Line { .. }) && p.is_linked_to(&FILL_MODE))
+            .count();
+        assert!(lines > 4);
+        assert!(!art.visible_parts().any(|p| matches!(
+            &p.primitive,
+            Primitive::Polyline {
+                is_closed: true,
+                ..
+            } | Primitive::Rect { .. }
+        ) && p.is_linked_to(&FILL_MODE)));
+        assert!(caption(&art).ends_with("hatched"));
+        f.fill_mode = Some(PourFillMode::Solid);
+        assert!(caption(&drawn(&f)).ends_with("solid"));
+    }
+
+    /// A selection that differs on Corners or Fill Mode is drawn sharp and
+    /// solid.
+    #[test]
+    fn mixed_corners_and_fill_mode_fall_back_to_sharp_and_solid() {
+        let mut f = fixture::pour();
+        f.corners = None;
+        f.fill_mode = None;
+        let art = drawn(&f);
+        assert_eq!(outline_points(&art), 3);
+        assert!(caption(&art).ends_with("solid"));
     }
 }

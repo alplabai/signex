@@ -4,7 +4,7 @@
 //! the rubber band and its guard are the drag's; the answer names the wires
 //! that changed and every contact the guard could not keep.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 use signex_engine::EngineNotice;
@@ -59,10 +59,26 @@ impl Signex {
             .document_state
             .edit_engine()
             .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-        let before = engine.document().wires.clone();
         let command =
             signex_engine::move_to_command(engine.document(), &item, at, keep_wires, wiring)
                 .ok_or_else(|| PlacedRefusal::new("this object has no position to set"))?;
+        self.apply_reporting_wires(item, command)
+    }
+
+    /// Run `command` through the drag's gateway and answer for `item` with
+    /// `moved_wires`, `removed_wires` and `fallbacks`: the report a move and
+    /// a rotation both give. A refusal's Messages line is the gateway's
+    /// single-command line, `Engine command failed: ..`.
+    pub(super) fn apply_reporting_wires(
+        &mut self,
+        item: SelectedItem,
+        command: signex_engine::Command,
+    ) -> Result<Value, PlacedRefusal> {
+        let engine = self
+            .document_state
+            .edit_engine()
+            .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+        let before = engine.document().wires.clone();
         if let Some(reason) = engine.lock_refusal(&command) {
             return Err(PlacedRefusal::new(reason));
         }
@@ -93,8 +109,9 @@ fn wire_changes(before: &[Wire], after: &[Wire]) -> (Vec<String>, Vec<String>) {
         .filter(|w| was.get(&w.uuid) != Some(&ends(w)))
         .map(|w| w.uuid.to_string())
         .collect();
+    let kept: HashSet<_> = after.iter().map(|w| w.uuid).collect();
     let removed = (before.iter())
-        .filter(|w| !after.iter().any(|a| a.uuid == w.uuid))
+        .filter(|w| !kept.contains(&w.uuid))
         .map(|w| w.uuid.to_string())
         .collect();
     (moved, removed)
@@ -131,6 +148,60 @@ mod tests {
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    fn wire_at(id: u128, from: (f64, f64), to: (f64, f64)) -> Wire {
+        Wire {
+            uuid: uuid::Uuid::from_u128(id),
+            start: Point::new(from.0, from.1),
+            end: Point::new(to.0, to.1),
+            ..Default::default()
+        }
+    }
+
+    /// The quadratic reading of the same rule, as the oracle.
+    fn naive_wire_changes(before: &[Wire], after: &[Wire]) -> (Vec<String>, Vec<String>) {
+        let moved = (after.iter())
+            .filter(|a| {
+                !before
+                    .iter()
+                    .any(|b| b.uuid == a.uuid && b.start == a.start && b.end == a.end)
+            })
+            .map(|w| w.uuid.to_string())
+            .collect();
+        let removed = (before.iter())
+            .filter(|b| !after.iter().any(|a| a.uuid == b.uuid))
+            .map(|w| w.uuid.to_string())
+            .collect();
+        (moved, removed)
+    }
+
+    /// `wire_changes` names the same wires as the naive reading on every
+    /// mix of unchanged, moved, removed and new wires.
+    #[test]
+    fn wire_changes_agrees_with_the_naive_reading() {
+        let a = wire_at(1, (0.0, 0.0), (5.0, 0.0));
+        let b = wire_at(2, (0.0, 5.0), (5.0, 5.0));
+        let c = wire_at(3, (0.0, 9.0), (5.0, 9.0));
+        let b_moved = wire_at(2, (0.0, 6.0), (5.0, 6.0));
+        let d = wire_at(4, (9.0, 9.0), (9.0, 12.0));
+        let tables: [(Vec<Wire>, Vec<Wire>); 7] = [
+            (vec![], vec![]),
+            (vec![a.clone(), b.clone()], vec![a.clone(), b.clone()]),
+            (vec![a.clone(), b.clone()], vec![a.clone(), b_moved.clone()]),
+            (vec![a.clone(), b.clone(), c.clone()], vec![a.clone()]),
+            (vec![a.clone()], vec![a.clone(), d.clone()]),
+            (vec![a.clone(), b.clone()], vec![b_moved, c, d.clone()]),
+            (vec![a, b], vec![]),
+        ];
+        for (before, after) in tables {
+            assert_eq!(
+                wire_changes(&before, &after),
+                naive_wire_changes(&before, &after)
+            );
+        }
+        let (moved, removed) = wire_changes(&[], std::slice::from_ref(&d));
+        assert_eq!((moved, removed), (vec![d.uuid.to_string()], vec![]));
     }
 
     /// Every notice kind answers its kind, what it names (a grip end its

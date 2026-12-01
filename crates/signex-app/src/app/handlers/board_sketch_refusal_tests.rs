@@ -167,6 +167,25 @@ fn the_close_button_dismisses_the_toast_and_keeps_the_refusal() {
     assert_eq!(session.editor.gui.state.sketch_overlay.frame_mm, None);
 }
 
+/// Mockup row 110: the canvas rings the gap while its toast shows, and the
+/// ring goes with the toast.
+#[test]
+fn the_gap_reaches_the_canvas_overlay_and_clears_with_the_toast() {
+    let (mut app, _tmp) = sketching();
+    open_outline(&mut app);
+    send(&mut app, sketch(BoardSketchMsg::BakeRequested));
+    let gap = toast_gap(&app).expect("the gap");
+    let marker = |app: &Signex| {
+        let session = app.interaction_state.board_sketch.as_ref().expect("on");
+        session.editor.gui.state.sketch_overlay.refusal_gap
+    };
+    let ring = marker(&app).expect("the ring");
+    assert_eq!((ring.at, ring.gap_mm), ((gap.at.x, gap.at.y), gap.gap_mm));
+
+    send(&mut app, sketch(BoardSketchMsg::RefusalToastDismissed));
+    assert_eq!(marker(&app), None);
+}
+
 /// A refusal of a sketch whose board is not in view (leaving it to sketch
 /// another board) shows no toast there: the notice card says it.
 #[test]
