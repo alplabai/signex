@@ -144,4 +144,7 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
     "https://github.com/alplabai/iced",
     "https://github.com/alplabai/winit.git",
+    # Transitive deps of the alplabai/iced fork, which pins them by git.
+    "https://github.com/hecrj/cosmic-text.git",
+    "https://github.com/iced-rs/cryoglyph.git",
 ]
