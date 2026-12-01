@@ -71,9 +71,12 @@ stays active_tab
 # what: a `&mut`, an assignment or a destructure of the whole document_state.
 # evidence: 37 on e72fe7d47, almost all `&mut self.document_state` handed to a
 #   free function or a split borrow (primitive_save.rs, project_tab/update.rs).
+#   36 after #2916 removed the `docs` alias and the board clear it fed in
+#   handlers/dock/panel_controls.rs `apply_command_to_sheet` (unreachable: a
+#   sheet path never names a PCB tab).
 # principle: an escape of the whole struct can write every group; it is
 #   counted once, where it starts.
-group whole_struct 37
+group whole_struct 36
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`

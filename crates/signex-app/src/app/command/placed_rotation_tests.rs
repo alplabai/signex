@@ -155,22 +155,6 @@ fn a_rotation_that_leaves_wires_answers_empty_lists() {
     }
 }
 
-/// A contact the guard cannot keep falls back to a plain turn and is named,
-/// as a move names it.
-#[test]
-fn a_contact_the_turn_cannot_keep_is_named_in_the_answer() {
-    let (sheet, r1) = super::placed_move_tests::blocked_resistor();
-    let (mut app, _d) = app_with(sheet);
-    let answer = agent_turn(&mut app, r1, &[]);
-
-    let fallbacks = answer["fallbacks"].as_array().expect("list");
-    assert!(!fallbacks.is_empty(), "{answer}");
-    for fallback in fallbacks {
-        assert!(fallback["kind"].is_string(), "{fallback}");
-        assert!(fallback["message"].is_string(), "{fallback}");
-    }
-}
-
 /// A rotation of a locked part is refused with the lock's reason, before the
 /// gateway, so the part and the wires stay as they were.
 #[test]

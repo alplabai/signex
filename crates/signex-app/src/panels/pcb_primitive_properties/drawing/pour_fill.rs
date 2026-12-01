@@ -200,9 +200,10 @@ mod tests {
     fn a_sharp_corner_is_one_point_and_a_chamfer_or_round_is_more() {
         assert_eq!(look(Corner::Sharp, false).path(area()).len(), 3);
         assert_eq!(look(Corner::Chamfer(20.0), false).path(area()).len(), 4);
+        // The two straight ends plus the arc's ARC_STEPS + 1 points.
         assert_eq!(
             look(Corner::Rounded(20.0), false).path(area()).len(),
-            ARC_STEPS + 4
+            ARC_STEPS + 3
         );
     }
 
