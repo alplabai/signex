@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use iced::widget::{Column, Space, column, container, row};
+use iced::widget::{Column, Space, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::schematic::InstancePath;
@@ -394,7 +394,12 @@ fn no_notebook_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .wrap()
         .vertical_spacing(PAD_TIGHT);
     Column::new()
-        .push(container(line).padding([PAD_TIGHT, PAD]).width(Length::Fill))
+        .push(
+            container(line)
+                .padding([PAD_TIGHT, PAD])
+                .width(Length::Fill)
+                .boxed(),
+        )
         .push(rule(resolve(tokens).line_soft))
         .width(Length::Fill)
         .boxed()

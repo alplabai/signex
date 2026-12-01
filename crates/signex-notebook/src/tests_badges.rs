@@ -278,7 +278,12 @@ const FAIL: &str = "value: 45, limit: (max: 30)";
 fn c2_badge(texts: &[String]) -> crate::Badge {
     let scanned: Vec<_> = texts.iter().map(|text| scan(text).0).collect();
     let names = ["design.snxnbk", "chapters/a.snxnbk", "chapters/b.snxnbk"];
-    let found = badges(names.into_iter().zip(&scanned).map(|(n, b)| (n, b.as_slice())));
+    let found = badges(
+        names
+            .into_iter()
+            .zip(&scanned)
+            .map(|(n, b)| (n, b.as_slice())),
+    );
     badge_of(&found, &BadgeTarget::Part("C2".into()))
         .expect("C2")
         .clone()

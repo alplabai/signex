@@ -251,8 +251,14 @@ fn placed_notes_list_under_a_compact_no_notebook_row() {
         let row = at(&compact).expect("the compact row");
         let note = at("Check the LDO").expect("the placed note");
         assert!(row.y < note.y, "{theme:?}: the row sits above the list");
-        assert!(at(&new).is_some_and(|b| b.y < note.y), "{theme:?}: {texts:#?}");
-        assert!(at(&import).is_some_and(|b| b.y < note.y), "{theme:?}: {texts:#?}");
+        assert!(
+            at(&new).is_some_and(|b| b.y < note.y),
+            "{theme:?}: {texts:#?}"
+        );
+        assert!(
+            at(&import).is_some_and(|b| b.y < note.y),
+            "{theme:?}: {texts:#?}"
+        );
         assert!(at(&card).is_none(), "{theme:?}: no full card: {texts:#?}");
         let pressed = messages_on_click(view(&ctx), window, &new);
         assert!(
