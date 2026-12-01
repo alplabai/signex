@@ -2,7 +2,7 @@
 //! licenses as typed, the last refusal and whether a file is being copied.
 //! The section's adapter state, outside the core (ADR-0006 H7); never saved.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use signex_i18n_ids::Translatable;
 
@@ -16,6 +16,15 @@ pub struct FontsTabState {
     pub problem: Option<Translatable>,
     /// A file is being read and copied.
     pub adding: bool,
+    /// Listed font files the last read of the folder did not find (#3358).
+    pub missing_files: Vec<String>,
+    /// Font files already handed to the font system, so a reload reads only
+    /// the new ones.
+    pub loaded_files: HashSet<String>,
+    /// Font files a read refused (a name the machine has, a family the
+    /// project does not list for the file, a cap): not read or warned about
+    /// again, they are named by their hash.
+    pub rejected_files: HashSet<String>,
 }
 
 impl FontsTabState {

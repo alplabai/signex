@@ -382,3 +382,153 @@ fn a_fifo_picked_as_a_font_is_refused_without_hanging() {
     let why = stored.expect_err("refused");
     assert!(why.contains("is not a regular file"), "{why}");
 }
+
+fn settle(app: &mut Signex, task: iced::Task<Message>) {
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("the task settles");
+}
+
+/// Roboto with every "Roboto" in it (the name table's Mac ASCII and Windows
+/// UTF-16 strings alike) spelled "Robotz": a family no machine has, since a
+/// project font may not take the name of a bundled one. Same lengths, so the
+/// table offsets hold.
+fn spare_font() -> Vec<u8> {
+    fn swap(bytes: &mut [u8], from: &[u8], to: &[u8]) {
+        let mut at = 0;
+        while at + from.len() <= bytes.len() {
+            if &bytes[at..at + from.len()] == from {
+                bytes[at..at + from.len()].copy_from_slice(to);
+                at += from.len();
+            } else {
+                at += 1;
+            }
+        }
+    }
+    let wide = |word: &str| -> Vec<u8> { word.encode_utf16().flat_map(u16::to_be_bytes).collect() };
+    let mut bytes = ROBOTO.to_vec();
+    swap(&mut bytes, b"Roboto", b"Robotz");
+    swap(&mut bytes, &wide("Roboto"), &wide("Robotz"));
+    bytes
+}
+
+/// The Fonts section selected, and the words its view lays out.
+fn fonts_section_texts(app: &mut Signex, id: ProjectId) -> Vec<String> {
+    let select = ProjectTabMsg::SectionSelected {
+        project_id: id,
+        section: ProjectSection::Fonts,
+    };
+    let task = app.update(Message::Project(ProjectMsg::Tab(select)));
+    settle(app, task);
+    crate::layout_probe::lay_out_texts(app.view_project_tab(id), iced::Size::new(1200.0, 900.0))
+        .into_iter()
+        .map(|laid_out| laid_out.text)
+        .collect()
+}
+
+/// #3358: the files under `assets/fonts` are read off the UI thread when a
+/// font is added and again after a removal; the family is registered while
+/// its file is on disk and forgotten with it.
+#[test]
+fn an_added_font_registers_its_family_and_a_removal_forgets_it() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
+
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
+    assert_eq!(crate::fonts::project_fonts::of_project(&dir), ["Robotz"]);
+    assert!(
+        app.document_view.project_tabs[&id]
+            .fonts
+            .missing_files
+            .is_empty()
+    );
+
+    let removed = ProjectFontsMsg::Removed {
+        family: "Robotz".into(),
+    };
+    send(&mut app, id, removed);
+    assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// #3358: a project font named like a bundled family is listed (the copy is
+/// the person's choice) but never loaded or registered, so it cannot restyle
+/// text in other projects; the refusal is kept so a reload is silent.
+#[test]
+fn a_project_font_named_like_a_bundled_family_is_never_registered() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+
+    assert_eq!(families(&app), ["Roboto"], "the project still lists it");
+    assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
+    let fonts = &app.document_view.project_tabs[&id].fonts;
+    assert_eq!(fonts.rejected_files.len(), 1);
+    assert!(fonts.loaded_files.is_empty());
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// #3358: a listed file that is gone from disk is marked "missing" in the
+/// section and its family stops resolving; the section says what is drawn.
+#[test]
+fn a_listed_font_file_gone_from_disk_is_marked_missing() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
+    let before = fonts_section_texts(&mut app, id);
+    assert!(!before.iter().any(|text| text == "missing"), "{before:?}");
+
+    for file in copied(&app) {
+        std::fs::remove_file(file).expect("remove the font file");
+    }
+    let reload = app.load_project_fonts_task(id);
+    settle(&mut app, reload);
+
+    let tab = &app.document_view.project_tabs[&id];
+    assert_eq!(tab.fonts.missing_files.len(), 1);
+    assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
+    let after = fonts_section_texts(&mut app, id);
+    assert!(after.iter().any(|text| text == "missing"), "{after:?}");
+    assert!(
+        after.iter().any(|text| text.contains("drawn with Iosevka")),
+        "{after:?}"
+    );
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// #3358: the family that is the Schematic defaults font carries the badge;
+/// the button on another row sets it as one undoable General step. Placed
+/// text keeps its own font: only the project default moves.
+#[test]
+fn a_family_can_be_set_as_the_schematic_default_and_wears_the_badge() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
+
+    let has = |texts: &[String], words: &str| texts.iter().any(|text| text == words);
+    let before = fonts_section_texts(&mut app, id);
+    assert!(has(&before, "Use for new text"), "{before:?}");
+    assert!(!has(&before, "Schematic default"), "{before:?}");
+
+    let set = ProjectFontsMsg::SetSchematicDefault {
+        family: "Robotz".into(),
+    };
+    send(&mut app, id, set);
+    let defaults = &app.document_state.projects[0].data.schematic_defaults;
+    assert_eq!(defaults.font_family.as_deref(), Some("Robotz"));
+    let after = fonts_section_texts(&mut app, id);
+    assert!(has(&after, "Schematic default"), "{after:?}");
+    assert!(!has(&after, "Use for new text"), "{after:?}");
+
+    assert!(app.step_project_tab_history(id, true), "one undo step");
+    assert_eq!(
+        app.document_state.projects[0].data.schematic_defaults.font_family,
+        None
+    );
+    crate::fonts::project_fonts::forget(&dir);
+}
