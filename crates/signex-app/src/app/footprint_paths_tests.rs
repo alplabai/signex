@@ -350,6 +350,61 @@ fn discarding_sketch_changes_gives_back_the_pads_sketch_mode_found() {
     assert_eq!(file_pad_positions(back), [(1.0, 0.0)], "and the file's");
 }
 
+/// Discard from a footprint with no pads and no sketch entities: the pad
+/// baked in sketch mode is gone from the view and the file. Leaving sketch
+/// mode rebuilds the view's pads only when the sketch has entities or baked
+/// kinds, so here `restore_entry`'s own `content.pads = pads` is the only
+/// restore. Refs #3342.
+#[test]
+fn discarding_a_pad_baked_in_an_empty_footprint_leaves_no_pad_in_view_or_file() {
+    use crate::library::messages::RoleTag;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = open_footprint(dir.path(), "Lib.snxfpt", &empty_file());
+    send(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SetMode(EditorMode::Sketch),
+    );
+    send(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchPlacePoint {
+            x_mm: 1.0,
+            y_mm: 1.0,
+        },
+    );
+    let point = editor(&app, &path)
+        .primitive()
+        .sketch
+        .as_ref()
+        .and_then(|sketch| sketch.entities.last())
+        .map(|entity| entity.id)
+        .expect("the placed point");
+    send(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchSetRole {
+            id: point,
+            role: RoleTag::Pad,
+        },
+    );
+    send(&mut app, &path, FootprintEditorMsg::SketchDiscardRequested);
+    let baked = editor(&app, &path);
+    assert_eq!(pad_count(baked), 1, "the view holds the baked pad");
+    assert_eq!(
+        file_pad_positions(baked),
+        [(1.0, 1.0)],
+        "and so does the file"
+    );
+
+    send(&mut app, &path, FootprintEditorMsg::SketchDiscardConfirmed);
+
+    let back = editor(&app, &path);
+    assert_eq!(pad_count(back), 0, "the view's pad is gone");
+    assert!(file_pad_positions(back).is_empty(), "and the file's");
+}
+
 /// The agent's pad commands run through the editor's own path: the moved
 /// and aligned pads reach the file, with no sync by the caller.
 #[test]
