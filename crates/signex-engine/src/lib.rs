@@ -111,6 +111,8 @@ mod symbol_drag_local_tests;
 #[cfg(test)]
 mod corner_dot_tests;
 #[cfg(test)]
+mod derived_id_tests;
+#[cfg(test)]
 mod id_source_tests;
 #[cfg(test)]
 mod pin_junction_tests;

@@ -242,6 +242,23 @@ fn a_batch_placing_one_id_twice_is_refused() {
     assert!(engine.document().no_connects.is_empty());
 }
 
+/// An edit that is not a plain placement leaves the batch index stale, so an
+/// id it brought into the sheet is refused later in the batch.
+#[test]
+fn a_batch_refuses_an_id_a_replaced_document_brought_in() {
+    let mut engine = Engine::new(test_sheet()).unwrap();
+    let mut replaced = engine.document().clone();
+    let Command::PlaceNoConnect { no_connect: held } = no_connect(701, 10.0) else {
+        unreachable!()
+    };
+    replaced.no_connects.push(held);
+    let replace = Command::ReplaceDocument {
+        document: Box::new(replaced),
+    };
+    let refused = engine.execute_batch([no_connect(700, 0.0), replace, no_connect(701, 5.0)]);
+    assert!(matches!(refused, Err(EngineError::IdInUse(got)) if got == id(701)));
+}
+
 /// An id deleted earlier in the batch is free again, as for single commands.
 #[test]
 fn a_batch_may_reuse_an_id_it_deleted() {

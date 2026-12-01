@@ -548,6 +548,33 @@ fn a_fan_out_mapping_never_gives_two_pins_one_uuid() {
     assert_ne!(out["B"], shared);
 }
 
+/// Two pins sharing one uuid (as a hand-edited file can have) through a
+/// swap: the first keeps it, the second gets a fresh one (#2429).
+fn swap_a_shared_pin_uuid() -> (Engine, Uuid) {
+    let (mut engine, id) = engine_with_wired_pin_2();
+    let shared = Uuid::from_u128(0xD1);
+    let mut doc = engine.document().clone();
+    doc.symbols[0].pin_uuids = [("1".into(), shared), ("2".into(), shared)].into();
+    engine.set_document(doc);
+    engine
+        .execute(Command::ChangeComponent {
+            symbol_id: id,
+            replacement: replacement(swap_pins()),
+        })
+        .expect("swap");
+    (engine, shared)
+}
+
+#[test]
+fn a_swap_gives_a_repeated_pin_uuid_a_fresh_one() {
+    let (engine, shared) = swap_a_shared_pin_uuid();
+    let pins = &engine.document().symbols[0].pin_uuids;
+    assert_eq!(pins["1"], shared);
+    assert_ne!(pins["2"], shared);
+    assert!(!pins["2"].is_nil());
+    assert_ne!(pins["2"], engine.document().symbols[0].uuid);
+}
+
 fn stamp(row: u128, mpn: &str) -> RowStamp {
     RowStamp {
         mpn: Some(mpn.into()),

@@ -232,6 +232,35 @@ mod tests {
         assert!(env.removed.is_empty());
     }
 
+    /// A free wire over both ends of a locked one keeps the part before it
+    /// and gets a new wire, with an id of its own, for the part after it.
+    #[test]
+    fn a_free_wire_past_both_ends_of_a_locked_one_is_cut_in_two() {
+        let sheet = SchematicSheet {
+            wires: vec![horizontal(0.0, 30.0, false), horizontal(10.0, 20.0, true)],
+            ..Default::default()
+        };
+        let mut env = Env::new(
+            &sheet,
+            HashSet::new(),
+            HashSet::new(),
+            HashSet::new(),
+            Policy::default(),
+        );
+        env.edited.insert(0);
+        env.merge_overlaps(&mut Follow::default());
+        let spans: Vec<(f64, f64, Uuid)> = (env.wires.iter())
+            .filter(|w| !w.locked)
+            .map(|w| (w.start.x, w.end.x, w.uuid))
+            .collect();
+        assert_eq!(spans.len(), 2, "{spans:?}");
+        assert_eq!((spans[0].0, spans[0].1), (0.0, 10.0));
+        assert_eq!((spans[1].0, spans[1].1), (20.0, 30.0));
+        let ids: HashSet<Uuid> = env.wires.iter().map(|w| w.uuid).collect();
+        assert_eq!(ids.len(), 3, "the new piece has an id of its own");
+        assert!(!ids.contains(&Uuid::nil()));
+    }
+
     #[test]
     fn a_free_wire_inside_a_locked_one_is_dropped() {
         let sheet = SchematicSheet {
