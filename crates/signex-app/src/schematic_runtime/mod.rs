@@ -37,6 +37,7 @@ mod sch_table;
 pub use invalidation::RenderInvalidation;
 pub mod label;
 pub mod lock_indicator;
+pub mod net_tie_mark;
 pub mod notebook_badges;
 pub mod overlay;
 mod repeat_stack;
