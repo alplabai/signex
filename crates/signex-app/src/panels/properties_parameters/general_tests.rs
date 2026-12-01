@@ -44,11 +44,13 @@ fn each_origin_keeps_its_english_name() {
 fn the_general_tab_has_no_canvas_font_row() {
     let (app, _boot) = crate::app::Signex::new();
     let view = view_properties_general(&app.document_view.panel_ctx, iced::Color::BLACK);
-    let texts: Vec<String> =
-        crate::layout_probe::lay_out_texts(view.into(), iced::Size::new(300.0, 900.0))
-            .into_iter()
-            .map(|t| t.text)
-            .collect();
+    let texts: Vec<String> = crate::layout_probe::lay_out_texts(
+        iced::Widget::boxed(view),
+        iced::Size::new(300.0, 900.0),
+    )
+    .into_iter()
+    .map(|t| t.text)
+    .collect();
     assert!(texts.iter().any(|t| t == "Snap to Hotspots"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "Sheet Color"), "{texts:?}");
     assert!(

@@ -319,7 +319,7 @@ impl Signex {
             state.draft.saving_row.is_some() && state.draft.saving_generation == generation
         });
         let mut cleanup = Task::none();
-        let mut model_refresh = Task::none();
+        let model_refresh;
         match outcome {
             Ok(revision) => {
                 let sim_ref = saved.row.sim_ref;
