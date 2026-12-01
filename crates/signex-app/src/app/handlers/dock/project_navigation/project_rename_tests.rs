@@ -50,6 +50,7 @@ pub(super) fn submit_rename(
         is_project_rename: true,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     app.update(Message::Rename(RenameMsg::Submit))
 }

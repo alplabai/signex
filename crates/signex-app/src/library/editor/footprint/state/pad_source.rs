@@ -163,15 +163,7 @@ impl FootprintEditorState {
     /// entity whose profile it highlights, and the pad outlines it draws.
     /// `None` when the link offers nothing.
     pub fn pad_link_highlight(&self) -> Option<(SketchEntityId, Vec<PadLinkOutline>)> {
-        let offer = self.pad_link_offer()?;
-        let entity = offer.entity();
-        let source_pad = self.pad_driven_by(entity);
-        let instance_pad = match offer {
-            PadLinkOffer::BackToPad { pad_idx, .. } => {
-                Some(pad_idx).filter(|i| Some(*i) != source_pad)
-            }
-            PadLinkOffer::JumpToPad { .. } => None,
-        };
+        let (entity, source_pad, instance_pad) = self.pad_link_pads()?;
         let outline = |idx: usize, is_instance: bool| {
             self.pads.get(idx).map(|pad| PadLinkOutline {
                 corners: pad.rotated_corners_mm(),
@@ -184,6 +176,30 @@ impl FootprintEditorState {
             .chain(instance_pad.and_then(|idx| outline(idx, true)))
             .collect();
         Some((entity, outlines))
+    }
+
+    /// The number of the pad the "drives pad N" label names (mockup row
+    /// 192): the instance when the focus came from one, else the source.
+    /// `None` when the link offers nothing.
+    pub fn pad_link_label_number(&self) -> Option<&str> {
+        let (_, source_pad, instance_pad) = self.pad_link_pads()?;
+        let idx = instance_pad.or(source_pad)?;
+        self.pads.get(idx).map(|pad| pad.number.as_str())
+    }
+
+    /// The linked entity, the pad that drives it and the pattern instance
+    /// the focus came from, when that differs from the source.
+    fn pad_link_pads(&self) -> Option<(SketchEntityId, Option<usize>, Option<usize>)> {
+        let offer = self.pad_link_offer()?;
+        let entity = offer.entity();
+        let source_pad = self.pad_driven_by(entity);
+        let instance_pad = match offer {
+            PadLinkOffer::BackToPad { pad_idx, .. } => {
+                Some(pad_idx).filter(|i| Some(*i) != source_pad)
+            }
+            PadLinkOffer::JumpToPad { .. } => None,
+        };
+        Some((entity, source_pad, instance_pad))
     }
 
     /// The pad the floating Edit in Sketch link on the Footprint canvas
@@ -514,6 +530,10 @@ mod tests {
                 is_instance: false,
             }]
         );
+        assert_eq!(
+            state.pad_link_label_number(),
+            Some(state.pads[0].number.as_str())
+        );
     }
 
     /// Mockup row 192: from an instance, the source's pad is outlined solid
@@ -543,6 +563,10 @@ mod tests {
                 },
             ]
         );
+        // The label names the instance the focus came from, not the source.
+        state.pads[0].number = "7".into();
+        state.pads[1].number = "1".into();
+        assert_eq!(state.pad_link_label_number(), Some("7"));
     }
 
     /// A selected pad entity with no Edit in Sketch focus (Jump to pad)
@@ -557,8 +581,13 @@ mod tests {
         assert_eq!(entity, source);
         assert_eq!(outlines.len(), 1);
         assert!(!outlines[0].is_instance);
+        assert_eq!(
+            state.pad_link_label_number(),
+            Some(state.pads[0].number.as_str())
+        );
         state.selected_sketch = None;
         assert_eq!(state.pad_link_highlight(), None);
+        assert_eq!(state.pad_link_label_number(), None);
     }
 
     /// Mockup row 192: the floating Edit in Sketch link shows in Footprint

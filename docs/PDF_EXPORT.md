@@ -78,6 +78,19 @@ greyed with a cross over its body while `draw_not_fitted` is on: the user's
 "Cross out not-fitted parts" preference, on by default (#1294). The rule is
 `docs/RENDERING_RULES.md`, "sch-not-fitted".
 
+### Variant tag
+
+A page printed for a named variant carries the variant's name in a tag in
+its top-left corner (#3152, mockup row 59 a), as the canvas corner tag shows
+it on screen. The tag is an outlined box 5 mm tall over the paper colour,
+with a 1.6 mm dot and the name at 2.5 mm, in the sheet border's ink. Its top
+sits in the middle of the top margin and its left edge at the left margin;
+on a page whose margins have no room it stays 2 mm from the corner. It is in
+no PDF layer. Base prints no tag, as it prints no variant name. The PDF page
+and the print-preview raster draw it from one function,
+`signex_output::pdf::variant_tag::variant_tag_elements`. The per-variant
+goldens above print it on every page of Full and Lite.
+
 ## Watermark
 
 `Watermark` holds the text (`Draft` prints "DRAFT", `Confidential` prints

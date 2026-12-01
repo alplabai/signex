@@ -19,7 +19,9 @@ use super::run::{
 };
 
 /// PowerShell is slow to start on a loaded runner.
-const STARTED_WITHIN: Duration = Duration::from_secs(30);
+/// How long a cold PowerShell may take to start the converter's child on a
+/// loaded test runner (Windows trunk run 46510836129 timed out at 30 s).
+const STARTED_WITHIN: Duration = Duration::from_secs(90);
 
 /// A converter whose child `ping` runs for 30 s; its id goes to `pid_file`.
 fn converter_with_child(dir: &Path, pid_file: &Path) -> ConverterCommand {
@@ -61,12 +63,17 @@ fn request(dir: &Path) -> LibraryRunRequest {
 }
 
 /// The child's id once the converter has written it.
-fn child_pid(pid_file: &Path) -> u32 {
+/// `None` when the run ended first: the caller then reports the run's own
+/// result instead of waiting out the deadline.
+fn child_pid(pid_file: &Path, run_ended: impl Fn() -> bool) -> Option<u32> {
     let deadline = Instant::now() + STARTED_WITHIN;
     loop {
         let read = std::fs::read_to_string(pid_file).ok();
         if let Some(pid) = read.and_then(|text| text.trim().parse().ok()) {
-            return pid;
+            return Some(pid);
+        }
+        if run_ended() {
+            return None;
         }
         assert!(
             Instant::now() < deadline,
@@ -119,7 +126,10 @@ fn stop_once_started(
                 &mut |_| {},
             )
         });
-        let pid = child_pid(&pid_file);
+        let Some(pid) = child_pid(&pid_file, || handle.is_finished()) else {
+            let result = handle.join().unwrap();
+            panic!("the run ended before the converter started its child: {result:?}");
+        };
         stop(&cancel, &group);
         (handle.join().unwrap(), pid)
     })

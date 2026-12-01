@@ -46,6 +46,7 @@ mod subset;
 mod surface;
 mod table_links;
 pub(crate) mod text_document;
+pub(crate) mod variant_tag;
 mod watermark;
 
 pub use optional_content::{PdfLayer, PdfLayerVisibility};

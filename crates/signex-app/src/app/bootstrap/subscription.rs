@@ -142,6 +142,8 @@ struct OpenOverlays {
     part_menu: Option<Message>,
     /// A document pane's ⋯ menu is painted (mockup row 207, #3251).
     pane_menu_open: bool,
+    /// The Variant segment's popover (#3152): Esc closes it, not the tool.
+    variant_popover_open: bool,
 }
 
 // `KeyContext` used to live here — the slice of modal state the
@@ -284,6 +286,7 @@ impl OpenOverlays {
             | OverlayId::ZoomPresets
             | OverlayId::GridSnapPopover
             | OverlayId::BoardStatusPopover
+            | OverlayId::VariantPopover
             | OverlayId::PaneMenu => self.menu_rung(id),
 
             // The rich note editor shares the in-place text slot; Esc cancels
@@ -995,6 +998,9 @@ impl Signex {
             // The board DRC counter's age (#2460); none unless a board with a
             // finished run is shown.
             self.board_clock_subscription(),
+            // Step 3 of the Import Library dialog's elapsed time; none unless
+            // an import is running.
+            self.import_elapsed_subscription(),
             kbd,
             mouse_sub,
             window_close,
@@ -1954,6 +1960,7 @@ mod tests {
             board_status_popover_open,
             part_menu,
             pane_menu_open,
+            variant_popover_open,
         ];
 
         type EscapeSetter = fn(&mut OpenOverlays);
@@ -2103,6 +2110,7 @@ mod tests {
             }),
             ("part_menu", |o| o.part_menu = Some(part_menu_dismissed())),
             ("pane_menu_open", |o| o.pane_menu_open = true),
+            ("variant_popover_open", |o| o.variant_popover_open = true),
         ];
 
         // Where a notice lives, not a modal of its own: no rung.

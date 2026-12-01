@@ -263,7 +263,7 @@ fn with_nothing_open_the_chips_and_tools_are_inert() {
     for label in ["No libraries open", "No library open", "Open Library…"] {
         assert!(shown.iter().any(|t| t == label), "{label}: {shown:#?}");
     }
-    for inert in ["Symbols", "Footprints", "Parts", "Place", "Add", "Edit"] {
+    for inert in ["Symbols", "Footprints", "Parts"] {
         assert!(
             clicked(&app, inert).is_empty(),
             "{inert} takes no click while nothing is open"
@@ -522,21 +522,17 @@ fn style_picked(style: LibraryRowStyle) -> Message {
 }
 
 /// Where a press lands on the switch: the centre of its Compact or its
-/// Thumbnail button, on the toolbar line of `Edit`. The switch sits just
-/// before Delete, which ends the toolbar.
-fn switch_point(app: &Signex, style: LibraryRowStyle) -> iced::Point {
+/// Thumbnail button, at height `y` on the toolbar line. The switch sits
+/// just before Delete, which ends the toolbar.
+fn switch_point(style: LibraryRowStyle, y: f32) -> iced::Point {
     let cm = crate::styles::ChromeMetrics::DEFAULT;
-    let edit = lay_out_texts(view(&app.library, &app.document_view.panel_ctx), WINDOW)
-        .into_iter()
-        .find(|t| t.text == "Edit")
-        .expect("Edit tool");
     let side = super::row_style::SWITCH_BUTTON;
     let thumbs = WINDOW.width - frame::SP.m - cm.row - frame::SP.s - side / 2.0;
     let x = match style {
         LibraryRowStyle::Compact => thumbs - side,
         LibraryRowStyle::Thumbnail => thumbs,
     };
-    iced::Point::new(x, edit.bounds.center_y())
+    iced::Point::new(x, y)
 }
 
 /// Mockup row 119: the toolbar has the two-button row-style switch before
@@ -545,12 +541,20 @@ fn switch_point(app: &Signex, style: LibraryRowStyle) -> iced::Point {
 fn the_row_style_switch_before_delete_picks_each_style() {
     let app = app_with_one_footprint();
     for style in [LibraryRowStyle::Compact, LibraryRowStyle::Thumbnail] {
-        let sent = crate::layout_probe::messages_on_click_at(
+        // The tools carry no caption to locate the toolbar line by, so
+        // press down the column and take what the line publishes.
+        let points: Vec<iced::Point> = (0..240)
+            .step_by(2)
+            .map(|y| switch_point(style, y as f32))
+            .collect();
+        let sent: Vec<DockMessage> = crate::layout_probe::probe_points(
             view(&app.library, &app.document_view.panel_ctx),
             WINDOW,
-            None,
-            switch_point(&app, style),
-        );
+            &points,
+        )
+        .into_iter()
+        .flat_map(|probe| probe.clicked)
+        .collect();
         assert!(
             sent.iter().any(|m| matches!(
                 m,

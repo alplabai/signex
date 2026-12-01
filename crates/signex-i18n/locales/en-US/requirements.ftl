@@ -94,7 +94,7 @@ requirements-problem-empty = This field needs a value.
 requirements-problem-unknown-state = { $state } is no lifecycle state: draft, in_review, released, deprecated or obsolete.
 requirements-problem-net-class-asks-nothing = Set a net class, a minimum track width or a minimum clearance.
 # requirements-board-size
-requirements-summary-measured = · measured { $width } × { $height } mm
+requirements-summary-measured = { $limit } · measured { $width } × { $height } mm
 requirements-field-measured-from = Measured from
 requirements-measured-from-outline = Board outline
 requirements-board-preview = Board against the limit

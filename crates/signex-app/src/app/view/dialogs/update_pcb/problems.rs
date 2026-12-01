@@ -138,12 +138,10 @@ fn line<'a>(r: &EcoRow, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Messag
         ProblemFix::None => {}
     }
     if can_cross_probe(&r.key) {
-        let probe = signex_widgets::button(
-            text(t!(i18n, ids::UPDATE_PCB_FIX_CROSS_PROBE_ICON)).size(TS.body),
-        )
-        .padding([0.0, SP.xs])
-        .on_press(up(UpdatePcbMsg::CrossProbeRequested(r.key.clone())))
-        .style(ghost_button);
+        let probe = signex_widgets::button(StatusGlyph::CrossProbe.view(ti(tokens.text)))
+            .padding([0.0, SP.xs])
+            .on_press(up(UpdatePcbMsg::CrossProbeRequested(r.key.clone())))
+            .style(ghost_button);
         line = line.push(
             tooltip(
                 probe,

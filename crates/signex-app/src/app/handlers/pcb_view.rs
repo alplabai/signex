@@ -100,7 +100,10 @@ impl Signex {
     }
 
     fn pcb_unfocused_snapshot_for(&self, path: &Path, board: &PcbBoard) -> PcbSnapshot {
-        PcbSnapshot::from_board_with_view(board, &self.pcb_layer_view(path))
+        // Footprints the active variant leaves out draw faint under a cross
+        // (#3152).
+        let not_fitted = self.board_not_fitted(path, board);
+        PcbSnapshot::from_board_fitted(board, &self.pcb_layer_view(path), &not_fitted)
             .with_designator_standard(self.document_state.designator_standard_for(path))
     }
 

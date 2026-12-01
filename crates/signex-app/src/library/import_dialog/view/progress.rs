@@ -1,5 +1,5 @@
 //! Step 3, import (mockup row 211): the phase with its count and percent,
-//! the bar, the current item, the phases so far, the silence rule, and
+//! the bar, the current item, the elapsed time, the phases so far, the silence rule, and
 //! Cancel; or how the import ended when it wrote no library.
 
 use iced::widget::{Column, Space, column, container, row};
@@ -9,7 +9,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
 use super::{ImportDialogContext, SP, TS, caption, mono, tag};
-use crate::library::import_dialog::progress::PhaseLine;
+use crate::library::import_dialog::progress::{PhaseLine, format_elapsed};
 use crate::library::import_dialog::{
     FolderAfter, ImportDialogMsg, ImportDialogState, ImportEnd, Step, msg,
 };
@@ -152,6 +152,9 @@ pub(super) fn body<'a>(
     }
     let mut col: Column<Element<'a, LibraryMessage>> =
         column![current_line(state, ctx, tokens, i18n)].spacing(SP.l);
+    if let Some(words) = elapsed_words(state, i18n) {
+        col = col.push(caption(words, tokens));
+    }
     if !state.phases.is_empty() {
         col = col.push(phase_list(state, tokens, i18n));
     }
@@ -169,6 +172,15 @@ pub(super) fn body<'a>(
     let words = text(words).size(TS.body).boxed();
     col = col.push(notice_banner(PillTone::Info, words, Vec::new(), tokens));
     col.boxed()
+}
+
+/// The time since the import started, once a run has.
+pub(in crate::library::import_dialog) fn elapsed_words(
+    state: &ImportDialogState,
+    i18n: &I18n,
+) -> Option<Localized> {
+    let time = format_elapsed(state.clock.elapsed()?);
+    Some(t!(i18n, ids::LIBRARY_IMPORT_DIALOG_ELAPSED, "time" => time))
 }
 
 /// Every phase so far: the ones before the current are done.

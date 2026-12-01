@@ -412,7 +412,7 @@ library-recovery-binding-intro-text = A row in '{ $table }' references a { $kind
         [sim] Sim Model
        *[other] Primitive
     } that no longer exists on disk.
-library-recovery-binding-caption = Skip for now keeps the row as it is until it is re-bound.
+library-recovery-binding-caption = Skip for now keeps the row as it is; it shows Broken binding in the Browser until it is re-bound.
 
 ## Edit Component (mockup row 130)
 # Dialog title.
@@ -754,9 +754,9 @@ library-browser-column-fpt = Fpt
 # Tooltip of that column header.
 library-browser-column-fpt-tip = Footprint bound
 # Tooltip of the red mark of a row whose bound symbol cannot be found.
-library-browser-symbol-missing = The bound symbol is missing
+library-browser-symbol-missing = Broken binding: the bound symbol is missing
 # Tooltip of the red mark of a row whose bound footprint cannot be found.
-library-browser-footprint-missing = The bound footprint is missing
+library-browser-footprint-missing = Broken binding: the bound footprint is missing
 # Preview pane button: edit the selected row's fields.
 library-browser-edit-details = Edit Details
 # Preview pane button: bind a symbol to the selected row.
@@ -1129,6 +1129,8 @@ library-import-dialog-done-of = { $done } of { $total }
 # $percent is a whole number.
 library-import-dialog-percent = { $percent } %
 library-import-dialog-now = Now:
+# $time is the elapsed time as m:ss, or h:mm:ss from an hour on.
+library-import-dialog-elapsed = Elapsed { $time }
 # $seconds is a whole number, $path the library folder.
 library-import-dialog-silence = No progress for { $seconds } s stops the import. A stopped or cancelled import leaves nothing behind in { $path }.
 library-import-dialog-cancel-rule = Cancel stops after the current item and removes what was written.

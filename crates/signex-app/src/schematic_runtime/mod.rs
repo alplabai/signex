@@ -331,6 +331,10 @@ pub struct SceneOverrides<'a> {
     pub not_fitted: Option<&'a HashSet<uuid::Uuid>>,
     /// The active variant's own values (#2948), by symbol uuid.
     pub variant_values: Option<&'a signex_output::DrawnValueMap>,
+    /// The ink of a variant's own value (#3140): the chrome accent,
+    /// [`crate::canvas::GraphiteCanvasInk::variant_value`]; `None` draws it
+    /// in the value colour.
+    pub variant_value_ink: Option<Color>,
 }
 
 pub fn render_schematic(

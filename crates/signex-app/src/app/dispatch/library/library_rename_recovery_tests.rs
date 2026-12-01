@@ -67,6 +67,7 @@ fn rename_library(f: &mut Fixture) -> PathBuf {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let task = f.app.update(Message::Rename(RenameMsg::Submit));
     run_task(&mut f.app, task);

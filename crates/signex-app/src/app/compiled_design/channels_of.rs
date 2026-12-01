@@ -199,6 +199,20 @@ impl Signex {
     }
 }
 
+/// The channel tab (1-based index) among a sheet's `channels` that shows a
+/// copy in the channel named `channel` (the innermost name of a channel
+/// inside another, `A1/CH2`): its own, else the sheet's first; `None` when
+/// the sheet shows no channels. Compare variants and the Variants panel
+/// open a channel's copy here (#3136, #3153).
+pub(crate) fn channel_tab_of(channels: &[ChannelOccurrence], channel: &str) -> Option<u32> {
+    let innermost = channel.rsplit('/').next().unwrap_or(channel);
+    channels
+        .iter()
+        .find(|occurrence| occurrence.name == innermost)
+        .or_else(|| channels.first())
+        .map(|occurrence| occurrence.index)
+}
+
 /// Add the channels not listed yet, keeping the order.
 fn push_new(into: &mut Vec<ChannelOccurrence>, channels: Vec<ChannelOccurrence>) {
     for channel in channels {

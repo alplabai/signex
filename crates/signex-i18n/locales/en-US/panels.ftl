@@ -676,6 +676,17 @@ panels-status-bar-move-without-wires = Moving without wires ({ $key }: drag with
 # Measure tool prompts.
 panels-status-bar-measure-first = Click the first point
 panels-status-bar-measure-second = Click the second point
+# The Variant segment (mockup row 59 a): $name is the active variant of the
+# project in view, Base's name when no other variant is active.
+panels-status-bar-variant = Variant: { $name }
+# The caption over the variant list its click opens.
+panels-status-bar-variant-heading = Active variant
+# The popover rows under the list: the comparison and the Variant Manager.
+panels-status-bar-variant-compare = Compare variants…
+panels-status-bar-variant-manage = Manage variants…
+# After a variant in the list: $fitted parts it fits out of $total parts
+# placed, as in mockup row 59 a ("42/48").
+panels-status-bar-variant-fitted = { $fitted }/{ $total }
 # The Grid & Snap popover a right-click on the Grid read-out opens.
 panels-grid-snap-title = Grid & Snap
 # The label of a grid's spacing field.
@@ -1702,3 +1713,47 @@ panels-components-column-from = { $column } ({ $library } template)
 
 # Tooltip of the ⋯ button at the end of a panel's title bar (Compiled Design, Unions).
 panels-title-more = More actions
+
+## Variants panel (#3153, mockup row 59). Variant names, designators and
+## part numbers come from the project.
+
+# No sheet of a project is in view.
+panels-variants-no-project-title = No project open
+panels-variants-no-project = Open a sheet of a project to see its variants.
+# The project defines no variant: the card and its two buttons.
+panels-variants-only-base-title = Only the Base variant exists
+panels-variants-only-base = Base fits every part. Make a variant to mark parts Not fitted, use an alternate part or change a value, without touching Base.
+panels-variants-new-variant = New variant…
+panels-variants-open-manager = Open Variant Manager
+# Caption of the active variant select.
+panels-variants-active = Active
+# Section label over the variant list.
+panels-variants-list = Variants
+# Section label over the active variant's changes; $variant is its name.
+panels-variants-changes = { $variant }: changes vs Base
+# Shown under the changes label while the project's parts are read.
+panels-variants-reading = Reading the parts…
+# Shown there instead when the parts could not be read.
+panels-variants-read-failed = The parts could not be read. Open Variant Manager to see why.
+# A part the variant gives another value: its Base value and the variant's.
+panels-variants-change-value = { $from } → { $to }
+# A part the variant changes other values of.
+panels-variants-change-values = Values changed
+# The cost per board of the parts the variant fits, priced from the cached
+# prices at the board quantity. $amount is already formatted; $currency is
+# its code, such as EUR.
+panels-variants-cost = { $amount } { $currency }
+# The same, when $count fitted parts have no cached price and are left out.
+panels-variants-cost-partial = { $amount } { $currency } · { $count } unpriced
+# The parts are priced in more than one currency, so they are not added up.
+panels-variants-cost-mixed = mixed
+# No fitted part has a cached price.
+panels-variants-cost-none = no price
+# After the cost: how much less, or more, a board costs than in Base.
+# $amount is already formatted.
+panels-variants-cost-less = −{ $amount }
+panels-variants-cost-more = +{ $amount }
+# Under Open Variant Manager.
+panels-variants-hint = Click a variant to make it active. Click a change to go to its part.
+# Messages: a change row's part is not on the project's sheets any more.
+panels-variants-part-not-found = Variants: { $designator } is not placed on a sheet of the project.

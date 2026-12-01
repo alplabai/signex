@@ -206,3 +206,56 @@ fn a_project_rename_is_not_checked_against_the_files() {
     assert!(dialog.name_clash.is_none());
     assert!(dialog.placing_symbols.is_empty());
 }
+
+/// Mockup row 23: "No sheet symbols place this file." waits for the
+/// hierarchy walk. Before it lands no symbol can be ruled out: no line, and
+/// the window is as tall as with no line; once it lands the line shows and
+/// the window grows to hold it.
+#[test]
+fn the_no_symbols_line_waits_for_the_hierarchy_walk() {
+    use crate::app::state::ModalId;
+    const NONE: &str = "No sheet symbols place this file.";
+    let tmp = tempfile::tempdir().expect("tempdir");
+    write_sheet(tmp.path(), "top.snxsch", &[]);
+    let mut app = app_workspace(&tmp.path().to_string_lossy(), &["top.snxsch"]);
+    let main = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    app.ui_state.first_run_tour_open = false;
+    // Wanted, not walked yet.
+    app.refresh_panel_ctx();
+    let shows_none = |app: &Signex| {
+        let window = iced::Size::new(1400.0, 900.0);
+        crate::layout_probe::lay_out_texts(app.view(main), window)
+            .iter()
+            .any(|t| t.text == NONE)
+    };
+    // The height of `dialog` with no project, which never shows the line.
+    fn height_without_line(app: &mut Signex, dialog: &crate::app::RenameDialogState) -> f32 {
+        let mut bare = dialog.clone();
+        bare.project_id = None;
+        let shown = app.ui_state.rename_dialog.replace(Box::new(bare));
+        let height = app.modal_window_size(ModalId::RenameDialog).height;
+        app.ui_state.rename_dialog = shown;
+        height
+    }
+
+    let _ = open(&mut app, &["top.snxsch"]);
+    let dialog = app.ui_state.rename_dialog.clone().expect("dialog opens");
+    assert!(dialog.project_id.is_some());
+    assert!(!dialog.placing_known, "the walk has not landed");
+    assert!(!dialog.says_no_symbols_place_it());
+    assert!(!shows_none(&app));
+    let base = height_without_line(&mut app, &dialog);
+    assert_eq!(app.modal_window_size(ModalId::RenameDialog).height, base);
+
+    // Once the walk lands, a new open knows nobody places the sheet.
+    app.ui_state.rename_dialog = None;
+    settle(&mut app, false);
+    let _ = open(&mut app, &["top.snxsch"]);
+    let dialog = app.ui_state.rename_dialog.clone().expect("dialog opens");
+    assert!(dialog.placing_known, "the walk has landed");
+    assert!(dialog.placing_symbols.is_empty());
+    assert!(shows_none(&app));
+    let base = height_without_line(&mut app, &dialog);
+    assert!(app.modal_window_size(ModalId::RenameDialog).height > base);
+}

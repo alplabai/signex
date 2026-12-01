@@ -125,6 +125,7 @@ fn scene_cache_rebuilds_on_class_style_or_designator_change() {
                     rich_notes: None,
                     not_fitted: None,
                     variant_values: None,
+                    variant_value_ink: None,
                 },
             );
             cache.builds()

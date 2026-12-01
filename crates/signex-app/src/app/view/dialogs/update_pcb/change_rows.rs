@@ -31,9 +31,12 @@ const TICK_SIDE: f32 = TS.body * 14.0 / 12.0;
 
 const GLYPH_CHECK: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 8.4l3 3L12.5 5" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
 const GLYPH_DASH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4.5 8h7" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg>"##;
+/// The Cross Probe mark of mockup row 81, a ring with four ticks (the ⌖ the
+/// mockup writes, which the UI font lacks, #3360).
+const GLYPH_CROSS_PROBE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.2" fill="none" stroke="#000" stroke-width="1.5"/><path d="M8 1.5v3.3M8 11.2v3.3M1.5 8h3.3M11.2 8h3.3" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round"/></svg>"##;
 
-/// A drawn mark: the tick, the dash, and the dialogs' blocked, info and
-/// warn glyphs.
+/// A drawn mark: the tick, the dash, the dialogs' blocked, info and warn
+/// glyphs, and the Cross Probe mark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::app::view::dialogs) enum StatusGlyph {
     Check,
@@ -41,6 +44,7 @@ pub(in crate::app::view::dialogs) enum StatusGlyph {
     Blocked,
     Info,
     Warn,
+    CrossProbe,
 }
 
 impl StatusGlyph {
@@ -51,6 +55,7 @@ impl StatusGlyph {
             Self::Blocked => DialogIcon::Error.glyph_handle(),
             Self::Info => DialogIcon::Info.glyph_handle(),
             Self::Warn => DialogIcon::Warn.glyph_handle(),
+            Self::CrossProbe => crate::icons::static_glyph(GLYPH_CROSS_PROBE),
         }
     }
 

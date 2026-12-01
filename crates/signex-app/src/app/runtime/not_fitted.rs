@@ -25,6 +25,7 @@ impl Signex {
     pub(crate) fn refresh_all_not_fitted(&mut self) {
         self.refresh_canvas_not_fitted();
         self.refresh_window_not_fitted();
+        self.refresh_board_not_fitted();
     }
 
     /// Re-resolve the active canvas's not-fitted parts, clearing its content
@@ -114,6 +115,21 @@ impl Signex {
         let Some(engine) = self.document_state.engines.get(path) else {
             return HashSet::new();
         };
+        let symbols = self.walk_sheet_symbols(path);
+        let fits = self.placed_fits_across(path, sheets);
+        let shown = self.compiled_shown_placements(path, &symbols);
+        fits.not_fitted_in_every(engine.document(), &shown)
+    }
+
+    /// The fit of every part of the open `sheets` at their placements, in the
+    /// active variant of the project owning `path`, decided as the BOM does
+    /// (`signex_output::PlacedFits`). A repeated sheet's channels are decided
+    /// on their stamped designators. The board reads it too (#3152).
+    pub(super) fn placed_fits_across(
+        &self,
+        path: &Path,
+        sheets: &[FitSheetKey],
+    ) -> signex_output::PlacedFits {
         let project = self.document_state.document_project(path);
         let sheets_only = VariantSettings::default();
         let settings = project.map_or(&sheets_only, |p| &p.data.variant_settings);
@@ -148,9 +164,7 @@ impl Signex {
             .iter()
             .map(|(sheet, placement)| (&**sheet, placement.clone()))
             .collect();
-        let fits = signex_output::PlacedFits::of(&placed, variant, settings);
-        let shown = self.compiled_shown_placements(path, &symbols);
-        fits.not_fitted_in_every(engine.document(), &shown)
+        signex_output::PlacedFits::of(&placed, variant, settings)
     }
 
     /// The sheet symbols (uuid, designator) of the hierarchy walk describing
@@ -186,7 +200,7 @@ impl Signex {
     /// order: the sheets a part's fit is decided across. `path` itself at
     /// its shown placement when the walk does not reach it. A sheet that is
     /// not open is not counted (#2662, see `docs/MULTI_CHANNEL.md`).
-    fn fit_sheets(&self, path: &Path) -> Vec<FitSheetKey> {
+    pub(super) fn fit_sheets(&self, path: &Path) -> Vec<FitSheetKey> {
         let engine_key = |at: &Path| {
             self.document_state
                 .engines

@@ -116,6 +116,8 @@ fn finishes_on_targets(id: &str) -> bool {
             | "cross_probe"
             | "zoom_to_selection_area"
             | "sync_sheet_pins"
+            // #3137: the selected parts' fit in the active variant.
+            | "toggle_part_fit"
             | "open_child_sheet"
             | "create_sheet_from_sheet_symbol"
             | "open_datasheet"

@@ -432,6 +432,12 @@ define_ids! {
     VARIANT_MARK_BASE = "variant-mark-base";
     VARIANT_MANAGER_ALTERNATE_TIP = "variant-manager-alternate-tip";
     VARIANT_MANAGER_VALUE_TIP = "variant-manager-value-tip";
+    VARIANT_MANAGER_COMPARE_FOOTER_COST = "variant-manager-compare-footer-cost";
+    VARIANT_MANAGER_COMPARE_COST = "variant-manager-compare-cost";
+    VARIANT_MANAGER_COST_PART_UNPRICED = "variant-manager-cost-part-unpriced";
+    VARIANT_MANAGER_COST_MIXED = "variant-manager-cost-mixed";
+    VARIANT_MANAGER_COST_UNPRICED = "variant-manager-cost-unpriced";
+    VARIANT_MANAGER_COMPARE_PART_GONE = "variant-manager-compare-part-gone";
     // dialog-polish
     PROJECT_PARAMETER_UNRESOLVED = "project-parameter-unresolved";
     PROJECT_READ_ONLY_BANNER = "project-read-only-banner";

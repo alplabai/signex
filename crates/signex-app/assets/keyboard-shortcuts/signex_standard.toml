@@ -274,3 +274,13 @@ context = "footprint"
 "2" = "footprint_mode_pads"
 "3" = "footprint_mode_view_3d"
 "Shift+R" = "footprint_renumber_pads"
+
+# #3137, mockup rows 208 and 209: `Shift+N` toggles the selected parts
+# between fitted and not fitted in the active variant (sheet tabs only).
+# Classic keeps `Shift+N` for `previous_grid` and binds no fit key
+# (DECISIONS, 2026-11-30).
+[[keyboard_shortcuts.sections]]
+context = "schematic"
+
+[keyboard_shortcuts.sections.bindings]
+"Shift+N" = "toggle_part_fit"

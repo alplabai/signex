@@ -100,7 +100,6 @@ update-pcb-blocked-unplaceable = Cannot be placed: { $why }
 update-pcb-blocked-not-read = The part could not be read back from its sheet.
 update-pcb-fix-annotate = Annotate...
 update-pcb-fix-cross-probe = Cross Probe: show the part on its sheet
-update-pcb-fix-cross-probe-icon = ⌖
 update-pcb-fix-choose-footprint = Choose footprint...
 update-pcb-fix-sheet-closed = Update PCB: the sheet holding the part is not open, so its footprint was not set. Open the sheet and choose again.
 update-pcb-fix-not-set = Update PCB: the part's footprint was not set (the part is locked or the sheet is read-only).

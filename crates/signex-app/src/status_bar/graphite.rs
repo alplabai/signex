@@ -26,7 +26,7 @@ pub const POPUP_RIGHT_MARGIN: f32 = 6.0;
 /// Gap between a popover's bottom edge and the status bar.
 pub const POPUP_GAP: f32 = 4.0;
 /// Radius of the small controls in the bar (pills, Panels button).
-const BAR_CONTROL_RADIUS: f32 = 5.0;
+pub(super) const BAR_CONTROL_RADIUS: f32 = 5.0;
 
 /// Padding of the bar: 12 px left, 4 px right, centred vertically.
 pub const BAR_PADDING: Padding = Padding {

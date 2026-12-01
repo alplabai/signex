@@ -1,17 +1,42 @@
 //! #2948: the canvas scene draws, and boxes, a part's value as the active
 //! variant gives it; with no variant value the sheet's value is drawn.
+//! #3140: that value draws in the chrome accent text.
 
 use iced::Rectangle;
 use signex_output::DrawnValueMap;
 use signex_types::schematic::{
     HAlign, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol, TextProp, VAlign,
 };
-use signex_types::theme::{ThemeId, canvas_colors};
+use signex_types::theme::{ThemeId, canvas_colors, theme_tokens};
 
 use super::{
     Designators, SceneOverrides, ScreenTransform, WireWidths, build_renderer_snapshot,
     selection::selection_bounds,
 };
+
+/// The variant value ink the canvas passes in `theme`.
+fn canvas_ink(theme: ThemeId) -> iced::Color {
+    crate::canvas::GraphiteCanvasInk::from_tokens(&theme_tokens(theme)).variant_value
+}
+
+/// The chrome accent text of `theme`, the token the Variant Manager
+/// outlines its selected cell in.
+fn accent_text(theme: ThemeId) -> iced::Color {
+    crate::styles::tokens::resolve(&theme_tokens(theme)).accent_text
+}
+
+/// `color` as a scene text carries it.
+fn rgba(color: iced::Color) -> [f32; 4] {
+    [color.r, color.g, color.b, color.a]
+}
+
+/// `accent_text(theme)` as a canvas colour, to draw a sheet's own value in.
+fn accent_as_value(theme: ThemeId) -> signex_types::theme::Color {
+    theme_tokens(theme)
+        .extended
+        .accent_text
+        .expect("Graphite sets the accent text")
+}
 
 fn sheet() -> SchematicSheet {
     let text = TextProp {
@@ -97,12 +122,81 @@ fn the_value_box_measures_the_variant_value() {
     assert!(width(Some(&values)) > width(None));
 }
 
-/// The colour of the scene text `content`, the sheet drawn with `colors`
-/// and the variant `values`, on the CPU replay's scene.
+/// The colour the renderer snapshot gives the text `content`, the sheet
+/// drawn in `theme` with the variant `values` and the canvas's variant
+/// value ink.
+fn drawn_color(
+    sheet: &SchematicSheet,
+    theme: ThemeId,
+    values: Option<&DrawnValueMap>,
+    content: &str,
+) -> [f32; 4] {
+    let transform = ScreenTransform {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        scale: 4.0,
+        device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
+    };
+    let snap = build_renderer_snapshot(
+        sheet,
+        &transform,
+        &canvas_colors(theme),
+        Rectangle::new(iced::Point::ORIGIN, iced::Size::new(2000.0, 2000.0)),
+        None,
+        SceneOverrides {
+            variant_values: values,
+            variant_value_ink: Some(canvas_ink(theme)),
+            ..SceneOverrides::default()
+        },
+    );
+    snap.reference_value_texts
+        .iter()
+        .find(|text| text.content == content)
+        .unwrap_or_else(|| panic!("{content} is drawn"))
+        .color
+}
+
+/// #3140 (Caner, 2026-11-30): a variant's own value is the chrome accent
+/// text token, not the canvas selection green; an ordinary value, and a
+/// variant value equal to the sheet's, keep the value colour. Graphite
+/// Light and Dark.
+#[test]
+fn a_variant_value_is_the_accent_text_token_and_an_ordinary_value_keeps_its_ink() {
+    let sheet = sheet();
+    let values = DrawnValueMap::from([(sheet.symbols[0].uuid, "47k".to_string())]);
+    let same = DrawnValueMap::from([(sheet.symbols[0].uuid, "10k".to_string())]);
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let colors = canvas_colors(theme);
+        let accent = rgba(accent_text(theme));
+        assert_eq!(
+            drawn_color(&sheet, theme, Some(&values), "47k"),
+            accent,
+            "{theme:?}"
+        );
+        assert_ne!(
+            accent,
+            rgba(super::to_iced(&colors.selection)),
+            "{theme:?}: the accent is not the canvas selection colour"
+        );
+        let own = rgba(super::to_iced(&colors.value));
+        assert_ne!(accent, own, "{theme:?}: the accent is not the value ink");
+        assert_eq!(drawn_color(&sheet, theme, None, "10k"), own, "{theme:?}");
+        assert_eq!(
+            drawn_color(&sheet, theme, Some(&same), "10k"),
+            own,
+            "{theme:?}"
+        );
+    }
+}
+
+/// The colour of the scene text `content`, the sheet drawn with `colors`,
+/// the variant `values` and the variant value `ink`, on the CPU replay's
+/// scene.
 fn cpu_text_color(
     sheet: &SchematicSheet,
     colors: &signex_types::theme::CanvasColors,
     values: Option<&DrawnValueMap>,
+    ink: Option<iced::Color>,
     content: &str,
 ) -> [f32; 4] {
     let transform = ScreenTransform {
@@ -119,6 +213,7 @@ fn cpu_text_color(
         None,
         SceneOverrides {
             variant_values: values,
+            variant_value_ink: ink,
             ..SceneOverrides::default()
         },
     )
@@ -132,30 +227,34 @@ fn cpu_text_color(
 }
 
 /// Mockup row 209: a value the active variant gives the part draws in the
-/// accent (the theme's selection colour) on the CPU replay; the sheet's own
-/// value keeps the value colour. Both themes.
+/// chrome accent text (#3140) on the CPU replay; the sheet's own value keeps
+/// the value colour. Both themes.
 #[test]
 fn the_cpu_scene_draws_a_variant_value_in_the_accent() {
     let sheet = sheet();
     let values = DrawnValueMap::from([(sheet.symbols[0].uuid, "47k".to_string())]);
     for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         let colors = canvas_colors(theme);
+        let ink = Some(canvas_ink(theme));
         // The same text drawn in the value colour set to the accent.
         let accented = signex_types::theme::CanvasColors {
-            value: colors.selection,
+            value: accent_as_value(theme),
             ..colors
         };
-        let expected = cpu_text_color(&sheet, &accented, None, "10k");
-        let own = cpu_text_color(&sheet, &colors, None, "10k");
+        let expected = cpu_text_color(&sheet, &accented, None, ink, "10k");
+        let own = cpu_text_color(&sheet, &colors, None, ink, "10k");
         assert_ne!(expected, own, "{theme:?}: the accent is not the value ink");
         assert_eq!(
-            cpu_text_color(&sheet, &colors, Some(&values), "47k"),
+            cpu_text_color(&sheet, &colors, Some(&values), ink, "47k"),
             expected,
             "{theme:?}"
         );
         // A variant value equal to the sheet's is not the variant's own.
         let same = DrawnValueMap::from([(sheet.symbols[0].uuid, "10k".to_string())]);
-        assert_eq!(cpu_text_color(&sheet, &colors, Some(&same), "10k"), own);
+        assert_eq!(
+            cpu_text_color(&sheet, &colors, Some(&same), ink, "10k"),
+            own
+        );
     }
 }
 
@@ -198,6 +297,7 @@ fn the_gpu_upload_carries_a_variant_value_in_the_accent() {
     let sheet = sheet();
     let values = DrawnValueMap::from([(sheet.symbols[0].uuid, "47k".to_string())]);
     let colors = canvas_colors(ThemeId::GraphiteDark);
+    let ink = Some(canvas_ink(ThemeId::GraphiteDark));
     let transform = ScreenTransform {
         offset_x: 0.0,
         offset_y: 0.0,
@@ -215,6 +315,7 @@ fn the_gpu_upload_carries_a_variant_value_in_the_accent() {
             None,
             SceneOverrides {
                 variant_values: Some(&values),
+                variant_value_ink: ink,
                 ..SceneOverrides::default()
             },
         )
@@ -234,12 +335,56 @@ fn the_gpu_upload_carries_a_variant_value_in_the_accent() {
         .find(|text| text.content == "47k")
         .expect("the variant value is uploaded");
     let accented = signex_types::theme::CanvasColors {
-        value: colors.selection,
+        value: accent_as_value(ThemeId::GraphiteDark),
         ..colors
     };
     assert_eq!(
         value.color,
-        cpu_text_color(&sheet, &accented, None, "10k"),
+        cpu_text_color(&sheet, &accented, None, ink, "10k"),
         "the GPU upload and the CPU replay draw the same accent"
     );
+}
+
+/// A change of the variant value ink (a chrome theme change) rebuilds the
+/// cached scene.
+#[test]
+fn the_scene_cache_rebuilds_for_another_variant_value_ink() {
+    let sheet = sheet();
+    let values = DrawnValueMap::from([(sheet.symbols[0].uuid, "47k".to_string())]);
+    let colors = canvas_colors(ThemeId::GraphiteDark);
+    let transform = ScreenTransform {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        scale: 4.0,
+        device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
+    };
+    let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(2000.0, 2000.0));
+    let mut cache = super::ContentSceneCache::default();
+    let mut value_color = |theme: ThemeId| {
+        let scene = cache
+            .scene_for(
+                &sheet,
+                &transform,
+                &colors,
+                bounds,
+                None,
+                SceneOverrides {
+                    variant_values: Some(&values),
+                    variant_value_ink: Some(canvas_ink(theme)),
+                    ..SceneOverrides::default()
+                },
+            )
+            .cloned()
+            .expect("the sheet draws");
+        scene
+            .texts
+            .iter()
+            .find(|text| text.content == "47k")
+            .expect("the variant value is drawn")
+            .color
+    };
+    let dark = value_color(ThemeId::GraphiteDark);
+    let light = value_color(ThemeId::GraphiteLight);
+    assert_ne!(dark, light);
+    assert_eq!(light, rgba(accent_text(ThemeId::GraphiteLight)));
 }

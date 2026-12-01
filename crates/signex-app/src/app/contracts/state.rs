@@ -46,6 +46,16 @@ pub enum ContextAction {
     /// In variant ▸ Alternate… / Edit value for this variant… (mockup rows
     /// 208, 209): the picker or the popover opens for the selected part.
     VariantPartEdit(crate::app::variant_part_edit::VariantEditKind),
+    /// In variant ▸ Fitted / Not fitted on a sheet that is not repeated
+    /// (#3137): the part selected in the window fitted or not in its
+    /// project's active variant, one General undo step.
+    SelectedPartFit {
+        fitted: bool,
+    },
+    /// `toggle_part_fit` (#3137): every part selected in the window toggled
+    /// between fitted and not fitted in the active variant, one General
+    /// undo step.
+    ToggleSelectedPartsFit,
 }
 
 /// Which click-to-open submenu is currently expanded inside the right-
@@ -641,6 +651,9 @@ pub struct RenameDialogState {
     /// folder already has it. Set on every edit; Rename is withheld while it
     /// stands.
     pub name_clash: Option<String>,
+    /// Every hierarchy was walked when the dialog opened, so an empty
+    /// `placing_symbols` means no symbol places the file.
+    pub placing_known: bool,
 }
 
 /// One file/directory entry surfaced on the Enable Version Control
@@ -848,4 +861,6 @@ pub enum StatusBarRequest {
     GridCaretClicked {
         window: Option<iced::window::Id>,
     },
+    /// The Variant segment or its popover (#3152, mockup row 59 a).
+    Variant(crate::status_bar::VariantEvent),
 }

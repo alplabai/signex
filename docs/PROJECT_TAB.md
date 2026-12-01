@@ -189,6 +189,27 @@ shows nothing until the first probe answers.
   variant) gives it; Base, or a cleared value, draws the sheet's value
   again (#2948). Choosing a not-fitted style, alternate parts, the cell menu and
   the sheet preview are not built yet.
+  The parts read is stale only when what it was read from changes (#3135):
+  a sheet's content (`DocumentState::sheet_content_epoch`, which every sheet
+  edit moves and a project history step does not), or a project input of
+  the read (its parameters, name, sheet list, root sheet or channel naming).
+  Set as default, a fit pick, a parameter override and their undo edit the
+  variant settings, which the views lay over the read as it is shown, so
+  they never offer Read again; ERC still counts them through
+  `sheet_edit_epoch`. Compare variants' footer adds the cost of a board on
+  each side (#3136, "cost 4.86 EUR → 3.71 EUR"): the fitted parts grouped
+  into purchase lines and priced from the BOM price book (the open
+  libraries' cached prices, as BOM Studio) at the board quantity, then
+  divided by it; the board quantity is the first enabled BOM cost
+  requirement's, else one board, and the line says "cost per board at N
+  boards" when it is more than one. Parts priced in more than one currency
+  read "mixed" and are not added up; parts with no cached price are left
+  out and counted ("+ 2 parts unpriced"), and a side with no price at all
+  says "no prices" (`VariantMatrix::cost`). A line's click selects the part
+  on its sheet and zooms to it, as a reference jump does; a channel's copy
+  of a part on a repeated sheet opens on its channel's tab (the first
+  channel when the sheet no longer has that channel), never on Editor. A
+  part found on no sheet of the project is said in Messages.
 - **Libraries** — the project's libraries in list order, with the path as
   stored (cut from the start so the file name stays visible; Name takes
   three parts of the free width to Location's two, so a typical name shows
@@ -318,7 +339,10 @@ run checked, or hold a typed value or a refusal, until the next run.
 
 The Board size card's Measured from names the board outline, the one
 reference the check measures, and its preview is read-only: the limits are
-typed in their fields (DECISIONS 2026-11-24, #2815).
+typed in their fields (DECISIONS 2026-11-24, #2815). After a run its header
+caption reads the limit and the measured size as one line, "≤ 50 × 40 mm ·
+measured 48.5 × 36 mm"; a card's value summary that does not fit beside the
+ids moves whole to a line under them (#3151).
 
 ## Fonts (#1178)
 
@@ -428,8 +452,8 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   RES-0402-10K) in Variant 1."), else by its value alone, else as "the alternate part" (#3139).
 - **Canvas marks.** In the active variant a part with an alternate draws a
   small `alt` tag by its designator, and a part with a value of its own a
-  `Δ` by its value; the value itself draws in the accent (the theme's
-  selection colour) in place of the sheet's, on the CPU replay and the GPU
+  `Δ` by its value; the value itself draws in the chrome accent (the theme's
+  accent text, #3140) in place of the sheet's, on the CPU replay and the GPU
   path from the one content scene. Hovering a mark names the variant, what it sets and the Base
   value. The marks are a layer of widgets over the canvas, placed through
   the live camera; Base marks nothing.
@@ -437,6 +461,35 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
 Not built: the toast with Undo after Apply, which waits for the shared
 toast surface of #3002 (Messages says what changed meanwhile), and the stock
 and lifecycle of a manufacturer alternate (the library keeps them per row).
+
+The active variant on screen (#3152, mockup row 59 a): the status bar of a
+project's sheet or board reads "Variant: <name>"; its popover picks the
+active variant (the Variant Manager's Active variant select), and opens
+Compare variants… and the Variant Manager. Each variant in it shows its
+fitted parts out of all ("42/48") while the Variant Manager's parts read
+holds, and no count otherwise. While a variant other than Base
+is active the canvas carries a tag with its name in the top-left corner, and
+Print Preview and the PDF print the same tag (`docs/PDF_EXPORT.md`, "Variant
+tag"). The board draws a footprint the active variant leaves out faint under
+a cross (`docs/RENDERING_RULES.md`, "pcb-not-fitted"). Code:
+`crates/signex-app/src/status_bar/variant.rs`,
+`crates/signex-app/src/app/view/variant_tag.rs`,
+`crates/signex-app/src/app/runtime/board_not_fitted.rs`.
+
+Fitted and Not fitted (#3137, mockup rows 208 and 209) set the selected
+part's fit in the active variant on a sheet that is not repeated: the
+section command `SetVariantPartFit`, the Variant Manager's fit cell's, one
+step of the General history (`variant_part_edit/fit.rs`). The rows only set
+one part. The catalog command `toggle_part_fit` (`Shift+N` in Signex
+Standard on a sheet; Classic keeps `Shift+N` for Previous Grid and binds no
+fit key) toggles every selected part with `SetVariantPartsFit`, one step:
+fitted or mixed, all leave the variant; all not fitted, all come back
+(Caner, 2026-11-30). The Not fitted row shows the key the active profile
+binds; Fitted has none. In Base or without one part selected the rows are
+greyed with the reason; there, off a project or with no part selected, the
+key changes nothing and says why in Messages. On a repeated sheet the key
+toggles, for each selected part, what the first Not fitted row of the
+flyout sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state").
 
 ## Commands
 
@@ -535,3 +588,34 @@ A refused edit changes nothing and says why. The edits are on the agent
 channel and refused inside `apply_edits`: they write the project file, which
 no sheet's undo step covers. From the palette or a key, without operands,
 they point to the Project tab.
+
+## Variants panel (#3153)
+
+View ▸ Panels ▸ Variants is the slim dock panel of mockup row 59, beside
+the Variant Manager tab rather than in its place. It is offered whenever a
+project is open, with no schematic needed, and follows the project in view
+(the active document's project, else the active project, as Compiled Design
+does). At the top a card holds the Active select and, for a project
+with variants, the active variant's fitted parts, its cost per board and its
+changes against Base. Below it the variant list shows Base and each
+definition (Base with its fitted count, a variant with its changes, the
+default and active pills); a click on a row, like the select, makes that
+variant active through the Variant Manager's own switch. The active
+variant's changes follow, one row per part (Not fitted, Fitted, the
+alternate part number, or the value as `from → to`); a click opens the
+part's sheet through its placement and selects it; a copy on a repeated
+sheet opens on its own channel's tab, or the first channel's when the sheet
+no longer has that channel. Open Variant Manager
+closes the panel's foot. A project with Base only shows the Only Base card
+with New variant… and Open Variant Manager; no project in view shows the
+no-project card.
+
+The counts and changes come from the Variant Manager's parts read: while
+the panel is open it starts that read when the last one no longer holds,
+and shows the variants without counts until it lands. The cost line prices
+the fitted parts from the BOM's price book at the board quantity (each part
+number bought for the whole build at that quantity's break, the sum divided
+over the boards); parts in more than one currency read "mixed" and are not
+added up, no cached price reads "no price", and parts with no price are
+counted after the sum. Code: `panels/variants/` (the view and its facts)
+and `app/handlers/dock/variants_panel.rs` (the feed and the messages).

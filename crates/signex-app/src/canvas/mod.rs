@@ -800,6 +800,7 @@ impl<'a> SchematicCanvas<'a> {
             rich_notes: self.prefs.rich_notes,
             not_fitted: Some(&self.slot.not_fitted),
             variant_values: Some(&self.slot.variant_values),
+            variant_value_ink: Some(self.prefs.graphite.variant_value),
         }
     }
 

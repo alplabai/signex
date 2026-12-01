@@ -31,6 +31,7 @@ mod pdf_preview;
 mod print_preview;
 mod status;
 mod tiled_panes;
+mod variant_tag;
 
 use super::*;
 
@@ -568,7 +569,10 @@ impl Signex {
                 .unwrap_or_else(|| iced::widget::Space::new().boxed());
             // A repeated sheet gets its channel tabs under the canvas (#1279).
             let marks = self.variant_marks_layer(window_id);
-            self.with_channel_strip(is_main, stack![base, badge, marks, probe].boxed())
+            // The active variant's corner tag, when it is not Base (#3152).
+            let tag = self.variant_corner_tag(window_id);
+            // The probe strip stays on top so its Back to notebook takes the click.
+            self.with_channel_strip(is_main, stack![base, badge, marks, tag, probe].boxed())
         } else if let Some(sketch) = self.board_sketch_view(window_id) {
             // The board in sketch mode: the sketch over the board (#2234).
             sketch
@@ -647,7 +651,8 @@ impl Signex {
                 .width(Length::Fill)
                 .height(Length::Fill);
                 // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
-                let layers = stack![base, content_shader, texts, highlight];
+                let tag = self.variant_corner_tag(window_id);
+                let layers = stack![base, content_shader, texts, highlight, tag];
                 pcb_strip::with_strip(layers.boxed(), strip)
             } else {
                 // The CPU mount: the board as its own layer where the GPU
@@ -656,7 +661,8 @@ impl Signex {
                     pcb_canvas,
                     self.ui_state.device_px_per_logical_px(window_id),
                 );
-                let layers = stack![base, content, texts, highlight];
+                let tag = self.variant_corner_tag(window_id);
+                let layers = stack![base, content, texts, highlight, tag];
                 pcb_strip::with_strip(layers.boxed(), strip)
             }
         } else {

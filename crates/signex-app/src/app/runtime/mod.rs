@@ -1,6 +1,9 @@
 use super::*;
 
 mod board_ctx;
+pub(in crate::app) mod board_not_fitted;
+#[cfg(test)]
+mod board_not_fitted_tests;
 mod board_sketch_ctx;
 mod body_style_info;
 mod designators;
@@ -130,6 +133,7 @@ impl Signex {
         let class_styles = self.refresh_net_class_styles();
         let net_nav = self.refresh_net_nav();
         let object_list = self.sync_object_list();
+        let variants_panel = self.sync_variants_panel();
         let footprint_card = self.refresh_footprint_card();
         self.sync_label_class_pick();
         self.sync_diagnostics_panel_ctx();
@@ -180,6 +184,7 @@ impl Signex {
             class_styles,
             net_nav,
             object_list,
+            variants_panel,
             footprint_card,
         ])
     }

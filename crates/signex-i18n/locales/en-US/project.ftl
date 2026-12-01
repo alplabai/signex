@@ -577,6 +577,29 @@ variant-mark-base = Base: { $value }
 # Tooltips of the Variant Manager cells of an alternate part and of a value.
 variant-manager-alternate-tip = Alternate part in { $variant }: { $mpn }
 variant-manager-value-tip = Value override in { $variant }
+# Compare variants' footer with the cost of a board on each side (#3136,
+# mockup row 59 view d). $summary is the differences and parts line, $cost
+# the cost line; $boards is the board quantity the parts are priced at, and
+# $from and $to each side's cost: an amount with its currency code, or one of
+# the words below.
+variant-manager-compare-footer-cost = { $summary } · { $cost }
+variant-manager-compare-cost =
+    { $boards ->
+        [one] cost { $from } → { $to }
+       *[other] cost per board at { $boards } boards { $from } → { $to }
+    }
+# A cost that leaves out $count fitted parts with no cached price.
+variant-manager-cost-part-unpriced =
+    { $count ->
+        [one] { $cost } + 1 part unpriced
+       *[other] { $cost } + { $count } parts unpriced
+    }
+# The parts are priced in more than one currency, which are not added up.
+variant-manager-cost-mixed = mixed
+variant-manager-cost-unpriced = no prices
+# Messages line when the part of a Compare variants line is on no sheet of
+# the project.
+variant-manager-compare-part-gone = { $designator } was not found on a sheet of the project.
 # dialog-polish
 # The result pill of a project variable's `=` expression that does not
 # evaluate (mockup row 30); the reason is in the Error line under the row.
