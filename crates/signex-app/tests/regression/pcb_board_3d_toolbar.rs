@@ -116,8 +116,8 @@ fn turning_by_hand_clears_the_active_preset() {
     assert_eq!(session!(f).active_preset, Some(ViewPreset::Top));
     drag(&mut f);
     assert_eq!(session!(f).active_preset, None, "a turn clears it");
-    f.view_3d(Board3dMsg::PresetPicked(ViewPreset::Back));
-    assert_eq!(session!(f).active_preset, Some(ViewPreset::Back));
+    f.view_3d(Board3dMsg::PresetPicked(ViewPreset::Bottom));
+    assert_eq!(session!(f).active_preset, Some(ViewPreset::Bottom));
 }
 
 /// Flip turns the board over in frames: the side changes at once, the
@@ -437,7 +437,7 @@ fn no_toolbar_action_makes_an_undo_step_or_a_dirty_mark() {
     let mut f = in_3d();
     let before = serde_json::to_string(&f.live()).unwrap();
     for event in [
-        Board3dMsg::PresetPicked(ViewPreset::Back),
+        Board3dMsg::PresetPicked(ViewPreset::Bottom),
         Board3dMsg::PresetPicked(ViewPreset::Front),
         Board3dMsg::ResetRequested,
         Board3dMsg::FitRequested,

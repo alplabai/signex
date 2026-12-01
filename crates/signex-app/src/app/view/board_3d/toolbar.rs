@@ -1,6 +1,6 @@
 //! The 3D view's floating toolbar (mockup rows 109 and 175), at the top centre of the
-//! view: the "3D View" title; 2D | 3D; Top, Iso, Front, Left, Right, Back,
-//! Reset and Fit; Flip and Explode; the lighting preset; the screenshot
+//! view: the "3D View" title; 2D | 3D; Top, Bottom, Front, Left, Right,
+//! Angled, Reset and Fit; Flip and Explode; the lighting preset; the screenshot
 //! button and its menu chevron. A tinted button is the active viewpoint, a
 //! flipped board, an explode in use or an open popover. The Explode popover
 //! and the screenshot menu hang under their own buttons.
@@ -32,6 +32,18 @@ use crate::styles::{Radii, Spacing};
 
 const SP: Spacing = Spacing::DEFAULT;
 
+/// The viewpoint buttons, in the mockup's order (row 109). Left and Right
+/// are separate buttons (Caner, 2026-11-20); Bottom is a button and Iso
+/// reads Angled (Caner, 2026-12-01).
+const TOOLBAR_PRESETS: [ViewPreset; 6] = [
+    ViewPreset::Top,
+    ViewPreset::Bottom,
+    ViewPreset::Front,
+    ViewPreset::Left,
+    ViewPreset::Right,
+    ViewPreset::Iso,
+];
+
 /// The toolbar of `session`'s view; its tooltips and the screenshot menu
 /// name the `keys` bound to Flip, the lighting and the copy.
 pub(super) fn toolbar<'a>(
@@ -50,6 +62,7 @@ pub(super) fn toolbar<'a>(
             look,
         )
     };
+    let presets = row(TOOLBAR_PRESETS.iter().map(|p| preset(*p))).spacing(M.bar_gap);
     let reset = tool_button(
         icon(Icon::Reset, M.icon, look.ink2).boxed(),
         false,
@@ -75,13 +88,7 @@ pub(super) fn toolbar<'a>(
         separator(look),
         mode_switch(i18n, look),
         separator(look),
-        preset(ViewPreset::Top),
-        preset(ViewPreset::Iso),
-        preset(ViewPreset::Front),
-        // Left and Right are separate buttons (Caner, 2026-11-20).
-        preset(ViewPreset::Left),
-        preset(ViewPreset::Right),
-        preset(ViewPreset::Back),
+        presets,
         with_tip(reset, t!(i18n, ids::PCB_3D_RESET), look),
         with_tip(fit, t!(i18n, ids::PCB_3D_FIT), look),
         separator(look),
@@ -370,6 +377,22 @@ mod tests {
 
     fn plain(tip: Localized) -> String {
         tip.into_string().replace(['\u{2068}', '\u{2069}'], "")
+    }
+
+    /// Mockup row 109: the viewpoint buttons read Top, Bottom, Front, Left,
+    /// Right, Angled; there is no Back button.
+    #[test]
+    fn the_viewpoint_buttons_follow_the_mockup() {
+        let i18n = I18n::en_us_ref();
+        let names: Vec<String> = TOOLBAR_PRESETS
+            .iter()
+            .map(|p| plain(t!(i18n, preset_name(*p))))
+            .collect();
+        assert_eq!(
+            names,
+            ["Top", "Bottom", "Front", "Left", "Right", "Angled"]
+        );
+        assert!(!TOOLBAR_PRESETS.contains(&ViewPreset::Back));
     }
 
     /// Mockup row 175: "Flip board (F)", "Next lighting preset (H)" and
