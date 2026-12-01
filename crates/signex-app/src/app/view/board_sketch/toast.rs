@@ -4,7 +4,7 @@
 //! as a link that frames it on the canvas. Its close button dismisses it.
 
 use iced::widget::tooltip::Position;
-use iced::widget::{container, row};
+use iced::widget::{column, container, row};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, RenderTranslatable as _, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
@@ -28,8 +28,9 @@ fn sketch(event: BoardSketchMsg) -> Message {
     Message::Pcb(PcbMsg::Sketch(event))
 }
 
-/// The toast: the error glyph, the sentence, the place link when there is
-/// a place, and the close button, on the error tint with a floating shadow.
+/// The toast: the error glyph, the sentence with the place link on the line
+/// below it when there is a place, and the close button, on the error tint
+/// with a floating shadow.
 pub(super) fn refusal_toast<'a>(
     toast: &BoardSketchRefusalToast,
     tokens: &ThemeTokens,
@@ -37,23 +38,31 @@ pub(super) fn refusal_toast<'a>(
 ) -> Element<'a, Message> {
     let ink = ti(tokens.error);
     let fill = resolve(tokens).err_soft;
-    let mut line = row![
-        dialog_glyph::<Message>(DialogIcon::Error, TS.body, tokens),
+    // The place link sits on its own line under the sentence, at the
+    // toast's full width: beside the sentence it was squeezed into a narrow
+    // column that wrapped over three lines (#3391). An inline link span
+    // cannot carry its own hover tooltip.
+    let mut message = column![
         text(toast.sentence.localized(i18n))
             .size(TS.body)
             .color(ink),
     ]
-    .spacing(SP.s)
-    .align_y(Alignment::Center);
+    .spacing(SP.xs);
     if let Some(gap) = toast.gap.as_ref() {
-        line = line.push(place_link(
+        message = message.push(place_link(
             gap.place_label().localized(i18n),
             ink,
             tokens,
             i18n,
         ));
     }
-    line = line.push(close_button(ink, tokens, i18n));
+    let line = row![
+        dialog_glyph::<Message>(DialogIcon::Error, TS.body, tokens),
+        message,
+        close_button(ink, tokens, i18n),
+    ]
+    .spacing(SP.s)
+    .align_y(Alignment::Center);
     let shadow = floating_shadow(tokens);
     container(line)
         .width(Length::Fit.max(TS.body * TOAST_MAX_BODIES))
@@ -123,4 +132,58 @@ fn with_tip<'a>(
             r.line_strong,
         ));
     tooltip(target, hint, Position::Top).gap(SP.xs).boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::Size;
+    use signex_i18n::Translatable;
+    use signex_types::pcb::Point;
+    use signex_types::theme::theme_tokens;
+
+    use super::*;
+    use crate::app::state::RefusedGap;
+    use crate::layout_probe::{find, lay_out_texts};
+
+    /// #3391: the place link sits on one line under the sentence, not
+    /// squeezed into a column beside it.
+    #[test]
+    fn the_place_link_is_one_line_under_the_sentence() {
+        let tokens = theme_tokens(ThemeId::DEFAULT);
+        let i18n = I18n::en_us();
+        let toast = BoardSketchRefusalToast {
+            sentence: Translatable::new(ids::BOARD_SKETCH_REFUSED_OUTLINE_NOT_CLOSED),
+            gap: Some(RefusedGap {
+                at: Point { x: 0.0, y: 20.75 },
+                gap_mm: Some(41.5),
+            }),
+        };
+        let texts: Vec<_> = lay_out_texts(
+            refusal_toast(&toast, &tokens, &i18n),
+            Size::new(1400.0, 900.0),
+        )
+        .into_iter()
+        .map(|mut t| {
+            t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
+            t
+        })
+        .collect();
+        let sentence = find(
+            &texts,
+            "The sketch was not applied to the board: the outline is not closed.",
+        );
+        let place = find(&texts, "Gap at (0.00, 20.75) mm");
+        assert!(
+            place.bounds.y >= sentence.bounds.y + sentence.bounds.height,
+            "the link is below the sentence: {texts:#?}"
+        );
+        assert!(
+            place.bounds.height < 2.0 * TS.body * 1.2,
+            "the link is one line: {texts:#?}"
+        );
+        assert!(
+            (place.bounds.x - sentence.bounds.x).abs() < 0.5,
+            "the link starts where the sentence starts: {texts:#?}"
+        );
+    }
 }
