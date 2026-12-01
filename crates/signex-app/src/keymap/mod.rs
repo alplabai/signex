@@ -56,6 +56,9 @@ pub use mod_migration::{
     with_standard_set_on_mod,
 };
 pub use physical::shortcut_char;
+pub(crate) use profile::LOCK_DEADLINE;
+#[cfg(test)]
+pub(crate) use profile::lock_profile_file_within;
 pub use profile::{
     BindingConflict, BuiltInProfile, CompiledKeymap, KeyLookup, LockWait, ProfileLoadError,
     RestoredProfiles, ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet,

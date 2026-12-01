@@ -230,7 +230,7 @@ fn the_origin_marker_follows_the_board_views_visibility() {
 
 #[test]
 fn a_footprint_sketch_keeps_its_origin_and_readouts() {
-    use crate::library::editor::footprint::{EditorMode, FootprintEditorState};
+    use crate::library::editor::footprint::{EditorMode, state::FootprintEditorState};
     let footprint = signex_library::Footprint::empty("f");
     let mut state = FootprintEditorState::from_footprint(&footprint);
     state.mode = EditorMode::Sketch;
@@ -479,7 +479,13 @@ fn grid_snap_lands_on_the_board_origin_plus_whole_steps() {
     let state = &session.editor.gui.state;
     let sketch = session.working_sketch();
     let step = state.snap_options.grid_step_mm;
-    let hit = snap_cursor((12.2, 13.1), Some(&sketch), state, None);
+    let hit = snap_cursor(
+        (12.2, 13.1),
+        Some(&sketch),
+        state,
+        &session.editor.draft.content,
+        None,
+    );
     assert!(matches!(hit.kind, SnapKind::Grid), "{:?}", hit.kind);
     for (at, from) in [(hit.pos.0, 5.3), (hit.pos.1, 30.7)] {
         let steps = (at - from) / step;
@@ -492,13 +498,14 @@ fn grid_snap_lands_on_the_board_origin_plus_whole_steps() {
 
 #[test]
 fn a_footprint_sketch_grid_still_steps_from_zero() {
-    use crate::library::editor::footprint::FootprintEditorState;
     use crate::library::editor::footprint::snap::snap_cursor;
+    use crate::library::editor::footprint::state::FootprintEditorState;
     let footprint = signex_library::Footprint::empty("f");
     let state = FootprintEditorState::from_footprint(&footprint);
+    let content = crate::app::FootprintContent::from_footprint(&footprint);
     assert_eq!(state.grid_origin_mm(), None);
     let step = state.snap_options.grid_step_mm;
-    let hit = snap_cursor((12.2, 13.1), None, &state, None);
+    let hit = snap_cursor((12.2, 13.1), None, &state, &content, None);
     let expected = ((12.2 / step).round() * step, (13.1 / step).round() * step);
     assert_eq!(hit.pos, expected);
 }
@@ -599,8 +606,8 @@ fn a_footprint_typed_arc_sweep_is_unchanged() {
 /// as it was; an expression reads through the same mirror.
 #[test]
 fn a_literal_angle_dimension_converts_only_at_the_boundary() {
-    use crate::library::editor::footprint::FootprintEditorState;
     use crate::library::editor::footprint::sketch_mode::value_edit::constraint_buffer;
+    use crate::library::editor::footprint::state::FootprintEditorState;
     use signex_sketch::constraint::{ConstraintKind, DimTarget};
     use signex_sketch::id::SketchEntityId;
     let (app, _tmp) = sketching_off_grid();

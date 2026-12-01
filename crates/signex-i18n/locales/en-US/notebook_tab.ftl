@@ -226,3 +226,6 @@ notebook-tab-strip-references = @
 notebook-tab-from-schematic = Opened from the schematic at { $part }: block { $block } of { $count }
 notebook-tab-next-block = Next block
 notebook-tab-back-to-schematic = Back to schematic
+## The Annotations entry on the toolbar (#3386, mockup row 165)
+notebook-tab-annotations = Annotations
+notebook-tab-annotations-tip = Open the Annotations panel, which lists the notebook's blocks

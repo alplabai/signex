@@ -420,6 +420,11 @@
     "category": "pcb_sync"
   },
   {
+    "id": "compare_gerber_with_board",
+    "group": "General",
+    "category": "view"
+  },
+  {
     "id": "compare_variants",
     "group": "General",
     "category": "design"
@@ -1116,6 +1121,11 @@
   },
   {
     "id": "measure_distance",
+    "group": "General",
+    "category": "view"
+  },
+  {
+    "id": "measure_gerber",
     "group": "General",
     "category": "view"
   },

@@ -9,9 +9,11 @@
 //! module only draws it. The caller passes its form look in
 //! [`EnableSectionStyle`].
 
+use iced::alignment::Horizontal;
 use iced::widget::{Column, Row, container};
 use iced::{Color, Element, Font, Length, Padding, Theme, Widget as _};
 
+use crate::fit_row::FitRow;
 use crate::inert::Inert;
 use crate::theme_ext::{DISABLED_OPACITY, Spacing, TypeScale};
 use crate::{CheckboxLabel, Label, checkbox, text, tooltip};
@@ -60,6 +62,7 @@ pub struct EnableSection<'a, M> {
     is_live_while_off: bool,
     wrap_header: Option<HeaderWrap<'a, M>>,
     trailing: Option<Element<'a, M>>,
+    caption: Option<Element<'a, M>>,
 }
 
 /// A wrapper put around the header row.
@@ -77,6 +80,7 @@ impl<'a, M: 'a> EnableSection<'a, M> {
             is_live_while_off: false,
             wrap_header: None,
             trailing: None,
+            caption: None,
         }
     }
 
@@ -85,6 +89,15 @@ impl<'a, M: 'a> EnableSection<'a, M> {
     /// one wraps there and never runs into the label.
     pub fn trailing(mut self, trailing: impl Into<Element<'a, M>>) -> Self {
         self.trailing = Some(trailing.into());
+        self
+    }
+
+    /// `caption` at the right end of the header line, such as the state
+    /// word "off" or "opening". When the line has no room for it beside the
+    /// label, it drops to its own line under the label, still at the right,
+    /// so it never runs into the label (#3392).
+    pub fn caption(mut self, caption: impl Into<Element<'a, M>>) -> Self {
+        self.caption = Some(caption.into());
         self
     }
 
@@ -133,6 +146,7 @@ impl<'a, M: 'a> EnableSection<'a, M> {
             self.is_enabled,
             self.on_toggle,
             self.trailing,
+            self.caption,
             font,
             move |theme: &Theme, status| {
                 header_style(
@@ -191,12 +205,14 @@ fn gate_dependents<'a, M: 'a, T: 'a, R: iced::advanced::Renderer + 'a>(
 }
 
 /// The header row: the enable checkbox, labelled with the subsection name,
-/// then `trailing` in the room the label leaves.
+/// then `trailing` in the room the label leaves, then `caption` at the
+/// right end, or on its own line under them when the line is too narrow.
 fn header<'a, M: 'a>(
     label: Label<'a>,
     is_enabled: bool,
     on_toggle: Option<Box<dyn Fn(bool) -> M + 'a>>,
     trailing: Option<Element<'a, M>>,
+    caption: Option<Element<'a, M>>,
     font: Font,
     look: impl Fn(&Theme, checkbox::Status) -> checkbox::Style + 'a,
 ) -> Element<'a, M> {
@@ -221,6 +237,18 @@ fn header<'a, M: 'a>(
             .align_y(iced::Alignment::Center)
             .boxed(),
         None => check.boxed(),
+    };
+    let line = match caption {
+        // The row keeps the checkbox at its own width inside the widened
+        // cell, so the empty room does not toggle the section.
+        Some(caption) => FitRow::new(vec![
+            Row::new().push(line).boxed(),
+            container(caption).align_x(Horizontal::Right).boxed(),
+        ])
+        .spacing(SP.s)
+        .fill(true)
+        .boxed(),
+        None => line,
     };
     container(line)
         .padding(Padding {

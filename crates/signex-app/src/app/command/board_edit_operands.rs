@@ -97,6 +97,11 @@ pub(super) fn set_layer_stack(app: &mut Signex, args: &CommandArgs) -> Ran {
             "document": path,
             "total_thickness_mm": stored.total_thickness_mm(),
             "copper_layers": stored.copper().map(|l| l.layer.clone()).collect::<Vec<_>>(),
+            "summary": format!(
+                "{} copper layers, {} mm",
+                stored.copper().count(),
+                stored.total_thickness_mm()
+            ),
             "stack": stored,
         })),
         Err(why) => refused(why),
@@ -137,7 +142,16 @@ fn lock(app: &mut Signex, args: &CommandArgs, locked: bool) -> Ran {
         }
     }
     match app.set_items_locked(&path, &items, locked) {
-        Ok(()) => answered(json!({ "document": path, "locked": locked, "ids": targets })),
+        Ok(()) => {
+            let verb = if locked { "locked" } else { "unlocked" };
+            answered(json!({
+                "document": path,
+                "locked": locked,
+                "ids": targets,
+                "edits": targets.len(),
+                "summary": format!("{verb} {} items", targets.len()),
+            }))
+        }
         Err(why) => refused(why),
     }
 }
@@ -175,7 +189,7 @@ pub(super) fn set_via_span(app: &mut Signex, args: &CommandArgs) -> Ran {
                 .collect()
         })
         .unwrap_or_default();
-    answered(json!({ "document": path, "vias": vias }))
+    answered(json!({ "document": path, "edits": vias.len(), "vias": vias }))
 }
 
 /// `set_layer_sizes document=.. ids=.. sizes=..`: vias (a diameter per
@@ -232,7 +246,8 @@ pub(super) fn set_layer_sizes(app: &mut Signex, args: &CommandArgs) -> Ran {
             .map(|p| json!({ "id": p.uuid, "layer_sizes": p.layer_sizes }));
         via_sizes.chain(pad_sizes).collect::<Vec<_>>()
     });
-    answered(json!({ "document": path, "items": held.unwrap_or_default() }))
+    let held = held.unwrap_or_default();
+    answered(json!({ "document": path, "edits": held.len(), "items": held }))
 }
 
 /// A pad size typed as `<x>x<y>` in mm.
@@ -292,7 +307,8 @@ pub(super) fn set_pad_shape(app: &mut Signex, args: &CommandArgs) -> Ran {
             })
             .collect::<Vec<_>>()
     });
-    answered(json!({ "document": path, "pads": held.unwrap_or_default() }))
+    let held = held.unwrap_or_default();
+    answered(json!({ "document": path, "edits": held.len(), "pads": held }))
 }
 
 /// The `shape`, `delta` and `corners` operands as one pad edit.

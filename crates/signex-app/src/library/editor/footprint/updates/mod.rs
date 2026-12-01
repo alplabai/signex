@@ -39,7 +39,6 @@ pub(crate) use active_bar::{apply_filter_preset, capture_filter_preset};
 pub(crate) use custom_shape::hold_custom_shape_change;
 pub(crate) use pad_moves::pads_needed;
 pub(crate) use pad_reset::reset_overrides;
-pub(crate) use pad_scope::hold_patterned_pad_edit;
 pub(crate) use sketch::pattern_kind::drop_stale_centre_pick;
 pub(crate) use sketch::pattern_kind::kind_picked as pattern_kind_picked;
 pub(crate) use sketch::solved::settle_pending_inline;
@@ -58,7 +57,7 @@ use crate::library::messages::FootprintEditorMsg;
 ///
 /// [`AlignOp`]: crate::library::editor::footprint::state::AlignOp
 fn align_pads(
-    state: &mut crate::library::editor::footprint::state::FootprintEditorState,
+    content: &mut crate::library::editor::footprint::state::FootprintContent,
     indices: &[usize],
     op: crate::library::editor::footprint::state::AlignOp,
     step: f64,
@@ -66,10 +65,13 @@ fn align_pads(
     // Snapshot centres in selection order, run the pure geometry, then
     // write the results back to the same pads. Indexing is safe — the
     // caller guarantees every index is in range.
-    let centres: Vec<(f64, f64)> = indices.iter().map(|&i| state.pads[i].position_mm).collect();
+    let centres: Vec<(f64, f64)> = indices
+        .iter()
+        .map(|&i| content.pads[i].position_mm)
+        .collect();
     let out = apply_align(&centres, op, step);
     for (&i, &new_centre) in indices.iter().zip(out.iter()) {
-        state.pads[i].position_mm = new_centre;
+        content.pads[i].position_mm = new_centre;
     }
 }
 
@@ -219,14 +221,14 @@ pub(crate) fn apply_footprint_clipboard_op(
     msg: &FootprintEditorMsg,
 ) {
     use crate::library::editor::footprint::pad_to_sketch;
-    use crate::library::editor::footprint::state::FootprintEditorState;
+    use crate::library::editor::footprint::state::FootprintContent;
 
     match msg {
         FootprintEditorMsg::CopyPad => {
             let Some(idx) = editor.gui.state.selected_pad else {
                 return;
             };
-            let Some(pad) = editor.gui.state.pads.get(idx) else {
+            let Some(pad) = editor.draft.content.pads.get(idx) else {
                 return;
             };
             *clipboard = Some(pad.clone());
@@ -238,14 +240,14 @@ pub(crate) fn apply_footprint_clipboard_op(
             // Snapshot history BEFORE the mutation so undo restores
             // the pad. Mirrors the v0.24 push_history pattern.
             editor.push_history();
-            let did_delete = editor.with_parts(|state, primitive| {
-                let Some(pad) = state.pads.get(idx).cloned() else {
+            let did_delete = editor.with_parts(|state, content, primitive| {
+                let Some(pad) = content.pads.get(idx).cloned() else {
                     return false;
                 };
                 *clipboard = Some(pad.clone());
                 pad_to_sketch::mirror_delete_pad_from_sketch(&pad, primitive);
-                state.delete_pad(idx);
-                FootprintEditorState::sync_pads_to_primitive(state, primitive);
+                state.delete_pad(content, idx);
+                FootprintContent::sync_pads_to_primitive(content, primitive);
                 true
             });
             if did_delete {
@@ -267,8 +269,8 @@ pub(crate) fn apply_footprint_clipboard_op(
             // Pick a designator: max-existing + 1, falling back to
             // the template''s number when nothing parses.
             let next_num = editor
-                .gui
-                .state
+                .draft
+                .content
                 .pads
                 .iter()
                 .filter_map(|p| p.number.parse::<u64>().ok())
@@ -276,7 +278,7 @@ pub(crate) fn apply_footprint_clipboard_op(
                 .map(|n| (n + 1).to_string())
                 .unwrap_or_else(|| template.number.clone());
             editor.push_history();
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|state, content, primitive| {
                 let mut new_pad = template.clone();
                 new_pad.position_mm = (px, py);
                 new_pad.number = next_num.clone();
@@ -300,11 +302,11 @@ pub(crate) fn apply_footprint_clipboard_op(
                 if pad_to_sketch::sketch_is_authored(primitive) {
                     pad_to_sketch::mirror_add_pad_to_sketch(&mut new_pad, primitive);
                 }
-                state.pads.push(new_pad);
-                let new_idx = state.pads.len() - 1;
+                content.pads.push(new_pad);
+                let new_idx = content.pads.len() - 1;
                 state.selected_pad = Some(new_idx);
-                state.recompute_courtyard();
-                FootprintEditorState::sync_pads_to_primitive(state, primitive);
+                content.recompute_courtyard();
+                FootprintContent::sync_pads_to_primitive(content, primitive);
             });
             editor.gui.canvas_cache.clear();
             editor.mark_dirty();
@@ -356,7 +358,7 @@ pub(crate) fn apply_footprint_primitive_edit(
     // be kept: a conflicting sketch edit is rejected and reverted, and must
     // leave no undo step, redo clear or dirty flag behind.
     let attempt = attempt::EditAttempt::begin(editor, &msg);
-    let generation_before = editor.gui.state.sketch_solve.generation();
+    let generation_before = editor.draft.content.sketch_solve.generation();
     let dirty_before = attempt.dirty_before();
     let point_before = attempt.point_before();
     route_primitive_edit(editor, msg);
@@ -364,8 +366,8 @@ pub(crate) fn apply_footprint_primitive_edit(
     // dirty flag and a cleared redo stack; park what a rejection must give
     // back before the settle below clears it.
     let tick_pending = editor
-        .gui
-        .state
+        .draft
+        .content
         .sketch_solve
         .tick_pending(generation_before);
     let redo = if tick_pending {
@@ -374,14 +376,15 @@ pub(crate) fn apply_footprint_primitive_edit(
         Vec::new()
     };
     let (kept, evicted) = attempt.settle(editor);
-    if editor.gui.state.sketch_solve.has_unsolved() {
+    if editor.draft.content.sketch_solve.has_unsolved() {
         let history_len = editor.draft.history.undo_len();
-        let step = (tick_pending && kept && editor.gui.state.sketch_solve.awaiting_first_step())
-            .then(|| editor.draft.history.undo_steps().last().cloned())
-            .flatten();
+        let step =
+            (tick_pending && kept && editor.draft.content.sketch_solve.awaiting_first_step())
+                .then(|| editor.draft.history.undo_steps().last().cloned())
+                .flatten();
         editor
-            .gui
-            .state
+            .draft
+            .content
             .sketch_solve
             .note_settled(sketch_solve_task::SettledTick {
                 dirty_before,
@@ -572,7 +575,10 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         }
         FootprintEditorMsg::PadLink(msg) => {
             let sketch = editor.primitive().sketch.clone();
-            editor.gui.state.apply_pad_link(msg, sketch.as_ref());
+            editor
+                .gui
+                .state
+                .apply_pad_link(&mut editor.draft.content, msg, sketch.as_ref());
             editor.gui.canvas_cache.clear();
         }
         FootprintEditorMsg::SketchCloseGapRequested { keep, merge } => {
@@ -607,7 +613,7 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
 /// share it, and `footprint_move_pads` runs the same edit
 /// ([`pad_moves::move_pads`]).
 fn footprint_nudge_selection(editor: &mut crate::app::FootprintDocument, dx: f64, dy: f64) {
-    let indices = editor.gui.state.selected_pad_indices();
+    let indices = editor.gui.state.selected_pad_indices(&editor.draft.content);
     pad_moves::move_pads(editor, &indices, dx, dy);
 }
 

@@ -718,8 +718,13 @@ fn resolve_click_point(
                     y: eff_y_mm,
                 },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(entity),
+                );
             });
             let constraint = Constraint {
                 id: ConstraintId::new(),
@@ -729,9 +734,10 @@ fn resolve_click_point(
                 },
                 suppressed: false,
             };
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|state, content, primitive| {
                 apply_sketch_edit_with_warnings(
                     state,
+                    content,
                     primitive,
                     SketchEdit::AddConstraint(constraint),
                 );
@@ -749,8 +755,13 @@ fn resolve_click_point(
                     y: eff_y_mm,
                 },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(entity),
+                );
             });
             id
         }

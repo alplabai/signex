@@ -22,8 +22,8 @@ pub(super) fn place_point(
     let id = SketchEntityId::new();
     let mut entity = Entity::new(id, plane, EntityKind::Point { x: at.0, y: at.1 });
     entity.construction = editor.gui.state.construction_mode;
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(entity));
     });
     land(editor, id, Some(inference));
     editor.gui.canvas_cache.clear();
@@ -145,7 +145,12 @@ fn add_constraint(editor: &mut crate::app::FootprintDocument, kind: ConstraintKi
         kind,
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(constraint),
+        );
     });
 }

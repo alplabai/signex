@@ -8,6 +8,7 @@
 //! `docs/FOOTPRINT_SKETCH.md`, "Leaving sketch mode", and
 //! `docs/PCB_SKETCH.md`, "The way out".
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas::{self, LineDash, Path, Stroke};
 use iced::{Color, Point};
@@ -95,7 +96,7 @@ impl FootprintCanvas<'_> {
             frame,
             cstate,
             sketch,
-            self.state,
+            self.content,
             ink.scale_alpha(FAINT_ALPHA),
         );
     }
@@ -110,12 +111,12 @@ impl FootprintCanvas<'_> {
         sketch: &SketchData,
     ) {
         let input = LayerInput {
-            pads: &self.state.pads,
+            pads: &self.content.pads,
             silk_f: self.silk_f,
             silk_b: self.silk_b,
             visibility: self.state.layer_visibility,
-            courtyard_outline: self.state.courtyard_outline(),
-            courtyard_rect: self.state.courtyard_mm,
+            courtyard_outline: self.state.courtyard_outline(self.content),
+            courtyard_rect: self.content.courtyard_mm,
             // The preview shows the result, not the selection.
             selected_pad: None,
             selected_pads_extra: &[],
@@ -125,7 +126,7 @@ impl FootprintCanvas<'_> {
         };
         draw_silk(frame, cstate, &input);
         draw_courtyard(frame, cstate, &input);
-        if let Some(solve) = self.state.last_solve.as_ref() {
+        if let Some(solve) = self.content.last_solve.as_ref() {
             for (polygon, layer) in footprint_regions(sketch, solve) {
                 let colour = board_layer_colour(layer);
                 let alpha = match layer {
@@ -153,10 +154,11 @@ impl FootprintCanvas<'_> {
 /// repeated. The layer legend lists them (mockup row 190).
 pub(crate) fn footprint_bake_layers(
     state: &FootprintEditorState,
+    content: &FootprintContent,
     footprint: &Footprint,
 ) -> Vec<PcbLayer> {
     let visible = state.layer_visibility;
-    let mut layers: Vec<PcbLayer> = state
+    let mut layers: Vec<PcbLayer> = content
         .pads
         .iter()
         .map(|pad| pad.primary_layer())
@@ -172,14 +174,14 @@ pub(crate) fn footprint_bake_layers(
         }
     }
     // As `draw_courtyard`: the outline when there is one, else the box.
-    let courtyard = match state.courtyard_outline() {
+    let courtyard = match state.courtyard_outline(content) {
         Some(outline) => outline.len() >= 3,
-        None => state.courtyard_mm.is_some(),
+        None => content.courtyard_mm.is_some(),
     };
     if visible.get(FpLayer::EdgeCuts) && courtyard {
         layers.push(PcbLayer::Technical(TechnicalLayer::CourtyardTop));
     }
-    if let (Some(sketch), Some(solve)) = (footprint.sketch.as_ref(), state.last_solve.as_ref()) {
+    if let (Some(sketch), Some(solve)) = (footprint.sketch.as_ref(), content.last_solve.as_ref()) {
         layers.extend(
             footprint_regions(sketch, solve)
                 .into_iter()
@@ -459,11 +461,11 @@ fn draw_faint_sketch(
     frame: &mut canvas::Frame,
     cstate: &FootprintCanvasState,
     sketch: &SketchData,
-    state: &FootprintEditorState,
+    content: &FootprintContent,
     ink: Color,
 ) {
     let at = |id: SketchEntityId| -> Option<(f64, f64)> {
-        if let Some(solve) = state.last_solve.as_ref()
+        if let Some(solve) = content.last_solve.as_ref()
             && let Some(p) = point_xy(id, &solve.result.state, &solve.result.index, sketch)
         {
             return Some(p);
@@ -495,7 +497,7 @@ fn draw_faint_sketch(
                 .zip(at(end))
                 .map(|(a, b)| Path::line(cstate.world_to_screen(a), cstate.world_to_screen(b))),
             EntityKind::Circle { center, radius } => at(center).map(|c| {
-                let radius = state
+                let radius = content
                     .last_solve
                     .as_ref()
                     .and_then(|s| circle_radius(entity.id, &s.result.state, &s.result.index))

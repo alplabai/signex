@@ -106,12 +106,4 @@ pub struct DocumentViewState {
     /// every tab, kept when a tab closes, so an overtaken check is told
     /// apart across a close and reopen.
     pub block_diagram_checks: u64,
-    /// The parts of each sheet the last hierarchy read of an open diagram
-    /// found (#3180), by the same path: what its linked blocks list. Read
-    /// only, never written to the `.snxblk`.
-    // TODO(#3179 integration): once the tab's sync status lands
-    // (`BlockDiagramViewState::sync`), read the parts from its derived
-    // diagram and drop this store; `OpenDiagram::parts_of` is the one reader.
-    pub block_diagram_parts:
-        std::collections::BTreeMap<std::path::PathBuf, signex_types::block_diagram::BlockParts>,
 }

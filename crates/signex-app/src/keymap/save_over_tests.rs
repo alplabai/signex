@@ -4,9 +4,9 @@
 use std::path::Path;
 
 use super::{
-    AppCommandId, KeymapEditorModel, ProfileLoadError, ShortcutBindingAction, ShortcutContext,
-    ShortcutProfileSet, ShortcutTrigger, export_custom_profiles, load_profile_set_at,
-    save_profile_set_at, save_profile_set_over_at,
+    AppCommandId, KeymapEditorModel, LockWait, ProfileLoadError, ShortcutBindingAction,
+    ShortcutContext, ShortcutProfileSet, ShortcutTrigger, export_custom_profiles,
+    load_profile_set_at, save_profile_set_at, save_profile_set_over_at,
 };
 
 /// A catalog command the standard profile gives no key.
@@ -155,12 +155,12 @@ fn without_file_locks_the_checked_write_goes_ahead_unlocked() {
         .open(tmp.path().join("keyboard_shortcuts.toml.lock"))
         .unwrap();
     held.lock().unwrap();
-    super::write_hooks::set_lock_unsupported(true);
+    super::write_hooks::set_lock_error(Some(std::io::ErrorKind::Unsupported));
 
     let written = save_profile_set_over_at(&path, &base, &with_key(&base, UNBOUND, "Ctrl+Alt+Q"));
     // The content check still runs without the lock.
     let refused = save_profile_set_over_at(&path, &base, &base);
-    super::write_hooks::set_lock_unsupported(false);
+    super::write_hooks::set_lock_error(None);
 
     written.unwrap();
     assert_eq!(keys_on_disk(&path, UNBOUND), ["Ctrl+Alt+Q"]);
@@ -169,4 +169,79 @@ fn without_file_locks_the_checked_write_goes_ahead_unlocked() {
         "{refused:?}"
     );
     drop(held);
+}
+
+/// A lock another program never lets go of refuses the write after the
+/// deadline, naming the lock file, and writes nothing (#3340).
+#[test]
+fn a_lock_held_past_the_deadline_refuses_the_write_naming_the_sidecar() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keyboard_shortcuts.toml");
+    let sidecar = tmp.path().join("keyboard_shortcuts.toml.lock");
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&sidecar)
+        .unwrap();
+    held.lock().unwrap();
+    let deadline = std::time::Duration::from_millis(150);
+
+    let started = std::time::Instant::now();
+    let refused = super::lock_profile_file_within(&path, LockWait::Blocking, deadline);
+
+    assert!(started.elapsed() >= deadline, "waited for the deadline");
+    match refused {
+        Err(error @ ProfileLoadError::LockTimeout { .. }) => {
+            assert!(error.to_string().contains(&sidecar.display().to_string()));
+        }
+        other => panic!("expected a lock timeout, got {:?}", other.map(|_| ())),
+    }
+    assert!(!path.exists(), "nothing written");
+    drop(held);
+}
+
+/// A lock that frees while the writer polls is taken, not refused.
+#[test]
+fn a_lock_released_before_the_deadline_is_taken() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keyboard_shortcuts.toml");
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(tmp.path().join("keyboard_shortcuts.toml.lock"))
+        .unwrap();
+    held.lock().unwrap();
+    let releaser = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        drop(held);
+    });
+
+    let taken = super::lock_profile_file_within(
+        &path,
+        LockWait::Blocking,
+        std::time::Duration::from_secs(5),
+    );
+
+    releaser.join().unwrap();
+    assert!(matches!(taken, Ok(Some(_))), "{:?}", taken.map(|_| ()));
+}
+
+/// Any other failure of the lock call names the lock file.
+#[test]
+fn a_failing_lock_call_names_the_sidecar() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keyboard_shortcuts.toml");
+    super::write_hooks::set_lock_error(Some(std::io::ErrorKind::PermissionDenied));
+
+    let refused = super::lock_profile_file_within(&path, LockWait::TryOnce, Default::default());
+    super::write_hooks::set_lock_error(None);
+
+    match refused {
+        Err(error @ ProfileLoadError::LockFile { .. }) => {
+            assert!(error.to_string().contains("keyboard_shortcuts.toml.lock"));
+        }
+        other => panic!("expected a lock file error, got {:?}", other.map(|_| ())),
+    }
 }

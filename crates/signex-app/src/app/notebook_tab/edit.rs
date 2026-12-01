@@ -81,12 +81,30 @@ pub(super) fn move_to_line(text: &mut NotebookText, line: usize) {
 /// Make the editor's text `body` as one edit of the editor (the changed
 /// span selected and pasted over), so Undo takes it back and what was typed
 /// before stays in the history (#3019). Falls back to setting the text when
-/// the editor does not end up with `body`.
+/// the editor does not end up with `body`. The cursor and the selection
+/// keep their place in the text around the change (#3389): a programmatic
+/// write is not typed at the cursor, so it does not move it.
 pub(super) fn replace_in_editor(text: &mut NotebookText, body: &str) {
     let old = text.body();
     if old == body {
         return;
     }
+    let held = text.content.cursor();
+    let span = changed_span(&old, body);
+    let keep =
+        |position: Position| position_at(body, kept_offset(body, offset_of(&old, position), span));
+    let cursor = Cursor {
+        position: keep(held.position),
+        selection: held.selection.map(keep),
+    };
+    paste_span(text, &old, body, span);
+    text.content.move_to(cursor);
+}
+
+/// The byte span `(start, old_end, new_end)`: `old[start..old_end]` becomes
+/// `body[start..new_end]`, the text between the common prefix and the
+/// common suffix, on char boundaries.
+fn changed_span(old: &str, body: &str) -> (usize, usize, usize) {
     let mut prefix = old
         .bytes()
         .zip(body.bytes())
@@ -104,19 +122,63 @@ pub(super) fn replace_in_editor(text: &mut NotebookText, body: &str) {
     while !old.is_char_boundary(old.len() - suffix) || !body.is_char_boundary(body.len() - suffix) {
         suffix -= 1;
     }
-    let (start, old_end) = (prefix, old.len() - suffix);
-    let new_mid = &body[prefix..body.len() - suffix];
-    let at = |offset: usize| {
-        let before = &old[..offset];
-        let line_start = before.rfind('\n').map_or(0, |i| i + 1);
-        Position {
-            line: before.matches('\n').count(),
-            index: offset - line_start,
-        }
+    (prefix, old.len() - suffix, body.len() - suffix)
+}
+
+/// Where byte `offset` of the old text lands in `body` after the change
+/// `span`: before the change it stays, after it it moves with the text,
+/// inside it it keeps its distance from the start as far as the new text
+/// reaches.
+fn kept_offset(body: &str, offset: usize, span: (usize, usize, usize)) -> usize {
+    let (start, old_end, new_end) = span;
+    let kept = if offset <= start {
+        offset
+    } else if offset >= old_end {
+        offset - old_end + new_end
+    } else {
+        offset.min(new_end)
     };
+    let mut kept = kept.min(body.len());
+    while !body.is_char_boundary(kept) {
+        kept -= 1;
+    }
+    kept
+}
+
+/// The byte offset of the editor position `position` in `text`, clamped to
+/// its line and to the text.
+fn offset_of(text: &str, position: Position) -> usize {
+    let mut line_start = 0;
+    for _ in 0..position.line {
+        match text[line_start..].find('\n') {
+            Some(at) => line_start += at + 1,
+            None => return text.len(),
+        }
+    }
+    let line_end = text[line_start..]
+        .find('\n')
+        .map_or(text.len(), |at| line_start + at);
+    (line_start + position.index).min(line_end)
+}
+
+/// The editor position of byte `offset` of `text`.
+fn position_at(text: &str, offset: usize) -> Position {
+    let before = &text[..offset];
+    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    Position {
+        line: before.matches('\n').count(),
+        index: offset - line_start,
+    }
+}
+
+/// Select the changed span of `old` and paste the new text over it as one
+/// edit; set the text when the editor does not end up with `body`.
+fn paste_span(text: &mut NotebookText, old: &str, body: &str, span: (usize, usize, usize)) {
+    let (start, old_end, new_end) = span;
+    let new_mid = &body[start..new_end];
     text.content.move_to(Cursor {
-        position: at(old_end),
-        selection: (start != old_end).then(|| at(start)),
+        position: position_at(old, old_end),
+        selection: (start != old_end).then(|| position_at(old, start)),
     });
     if new_mid.is_empty() {
         text.content.perform(Action::Edit(Edit::Delete));

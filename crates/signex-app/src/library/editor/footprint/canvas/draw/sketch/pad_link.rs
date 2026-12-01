@@ -6,6 +6,7 @@
 //! gets four corner dots (visual only) and a "drives pad N" label at its
 //! upper left.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point};
 use signex_sketch::entity::EntityKind;
@@ -55,14 +56,15 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_pad_link_profile
     cstate: &FootprintCanvasState,
     sketch: &signex_sketch::SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
 ) {
-    let Some((entity, outlines)) = state.pad_link_highlight() else {
+    let Some((entity, outlines)) = state.pad_link_highlight(content) else {
         return;
     };
     // The profile is the source's, also when the focus is one of its instances.
     let corners = state
-        .pad_driven_by(entity)
-        .and_then(|idx| state.pads.get(idx))
+        .pad_driven_by(content, entity)
+        .and_then(|idx| content.pads.get(idx))
         .and_then(|pad| pad.corner_entity_ids);
     for outline in &outlines {
         let path = outline_path(cstate, outline.corners);
@@ -72,7 +74,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_pad_link_profile
             paint(frame, &path);
         }
     }
-    let pos = |id: SketchEntityId| point_xy(state, sketch, id);
+    let pos = |id: SketchEntityId| point_xy(content, sketch, id);
     for id in driving_profile(sketch, entity, corners) {
         let path = sketch
             .entities
@@ -115,11 +117,11 @@ fn paint(frame: &mut canvas::Frame, path: &Path) {
 
 /// Where point `id` lies: from the last solve, else its stored place.
 fn point_xy(
-    state: &FootprintEditorState,
+    content: &FootprintContent,
     sketch: &signex_sketch::SketchData,
     id: SketchEntityId,
 ) -> Option<(f64, f64)> {
-    if let Some(solve) = state.last_solve.as_ref()
+    if let Some(solve) = content.last_solve.as_ref()
         && let Some(p) = signex_sketch::solver::state::point_xy(
             id,
             &solve.result.state,

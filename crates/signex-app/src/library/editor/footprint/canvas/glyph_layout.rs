@@ -5,6 +5,7 @@
 //! for coincident; a dimension shows its value instead, and a reference
 //! (driven) dimension the value it measures.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use std::collections::HashMap;
 
 use iced::{Point, Rectangle, Size};
@@ -15,9 +16,9 @@ use signex_sketch::entity::EntityKind;
 use signex_sketch::id::{ConstraintId, SketchEntityId};
 
 use super::FootprintCanvasState;
+use crate::library::editor::footprint::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::sketch_mode::value_edit;
 use crate::library::editor::footprint::state::FootprintEditorState;
-use crate::library::editor::footprint::state::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::state::sketch_overlay::{PatternField, ValueTarget};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -174,11 +175,12 @@ fn mark_rect(anchor: Point, text: &str) -> Rectangle {
 struct Lookup<'a> {
     sketch: &'a SketchData,
     state: &'a FootprintEditorState,
+    content: &'a FootprintContent,
 }
 
 impl Lookup<'_> {
     fn point(&self, id: SketchEntityId) -> Option<(f64, f64)> {
-        if let Some(solve) = self.state.last_solve.as_ref()
+        if let Some(solve) = self.content.last_solve.as_ref()
             && let Some(p) = signex_sketch::solver::state::point_xy(
                 id,
                 &solve.result.state,
@@ -239,7 +241,7 @@ impl Lookup<'_> {
 
     /// A circle's radius at the last solve, if there is one.
     fn solved_radius(&self, id: SketchEntityId) -> Option<f64> {
-        let solve = self.state.last_solve.as_ref()?;
+        let solve = self.content.last_solve.as_ref()?;
         signex_sketch::solver::state::circle_radius(id, &solve.result.state, &solve.result.index)
     }
 
@@ -353,7 +355,7 @@ fn value_text(c: &Constraint, l: &Lookup<'_>, params: &HashMap<String, f64>) -> 
         return Some(e.buffer.clone());
     }
     if l.sketch.is_driven(c.id) {
-        let solve = l.state.last_solve.as_ref().map(|s| &s.result);
+        let solve = l.content.last_solve.as_ref().map(|s| &s.result);
         let measured = signex_sketch::solver::measure::measured_value(l.sketch, solve, c);
         return Some(match measured {
             Some(rad) if matches!(c.kind, ConstraintKind::Angle { .. }) => {
@@ -542,7 +544,7 @@ fn pattern_glyphs(
     let row = GLYPH_TEXT * LABEL_HEIGHT_EM + 2.0;
     let base = cstate.world_to_screen(source_at);
     let text = pattern_text(l.sketch, array.id, text_set, GLYPH_LINK_DEPTH).unwrap_or_default();
-    let kept_clear = super::draw::rest_label_rects(array, l.sketch, l.state, cstate);
+    let kept_clear = super::draw::rest_label_rects(array, l.sketch, l.state, l.content, cstate);
     let (anchor, down) = pattern_glyph_spot(base, stack_index, &text, &kept_clear);
     let selected = l.state.sketch_overlay.selected_pattern == Some(array.id);
     out.push(Glyph {
@@ -625,7 +627,7 @@ fn instance_glyphs(
     cstate: &FootprintCanvasState,
     out: &mut Vec<Glyph>,
 ) {
-    let Some(solve) = l.state.last_solve.as_ref() else {
+    let Some(solve) = l.content.last_solve.as_ref() else {
         return;
     };
     let Some(slots) = signex_bake::pattern_slots(
@@ -662,10 +664,15 @@ fn instance_glyphs(
 pub(crate) fn sketch_glyphs(
     sketch: &SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     cstate: &FootprintCanvasState,
 ) -> Vec<Glyph> {
-    let l = Lookup { sketch, state };
-    let params = value_edit::resolved_params(sketch, state);
+    let l = Lookup {
+        sketch,
+        state,
+        content,
+    };
+    let params = value_edit::resolved_params(sketch, content);
     let mut out: Vec<Glyph> = sketch
         .constraints
         .iter()

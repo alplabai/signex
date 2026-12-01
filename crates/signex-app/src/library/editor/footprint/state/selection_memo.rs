@@ -2,10 +2,10 @@
 //! rather than in the step: selection is view state, the step is draft state
 //! (#2326, principle H7). A step carries only its id, a shared
 //! `Arc<u64>`; Undo and Redo look the selection up here by that id. The
-//! centres a pattern kind switch minted ride along the same way (#3232),
-//! so an undo that brings a minted centre back knows it is one.
+//! centres a pattern kind switch minted are draft state and ride in the step
+//! itself (#3232, #3314).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use signex_sketch::id::SketchEntityId;
@@ -33,27 +33,17 @@ pub struct SelectionMemo {
 struct Remembered {
     held: Weak<u64>,
     selection: StepSelection,
-    /// The centres the kind switch had minted when the step was taken
-    /// (`FootprintEditorState::switch_minted_centres`).
-    minted_centres: HashSet<SketchEntityId>,
 }
 
 impl SelectionMemo {
-    /// Keep `selection` and the switch-minted centres for the step `step`
-    /// that is being taken now.
-    pub fn remember(
-        &mut self,
-        step: &Arc<u64>,
-        selection: StepSelection,
-        minted_centres: HashSet<SketchEntityId>,
-    ) {
+    /// Keep `selection` for the step `step` that is being taken now.
+    pub fn remember(&mut self, step: &Arc<u64>, selection: StepSelection) {
         self.by_step.retain(|_, r| r.held.strong_count() > 0);
         self.by_step.insert(
             **step,
             Remembered {
                 held: Arc::downgrade(step),
                 selection,
-                minted_centres,
             },
         );
     }
@@ -65,14 +55,6 @@ impl SelectionMemo {
         self.by_step
             .get(step.as_ref())
             .map(|r| r.selection)
-            .unwrap_or_default()
-    }
-
-    /// The switch-minted centres kept for `step`.
-    pub fn minted_centres(&self, step: &Arc<u64>) -> HashSet<SketchEntityId> {
-        self.by_step
-            .get(step.as_ref())
-            .map(|r| r.minted_centres.clone())
             .unwrap_or_default()
     }
 }
@@ -92,8 +74,8 @@ mod tests {
     fn a_step_and_its_clones_recall_the_selection_kept_for_it() {
         let mut memo = SelectionMemo::default();
         let (first, second) = (Arc::new(1), Arc::new(2));
-        memo.remember(&first, on_pad(1), HashSet::new());
-        memo.remember(&second, on_pad(2), HashSet::new());
+        memo.remember(&first, on_pad(1));
+        memo.remember(&second, on_pad(2));
 
         assert_eq!(memo.recall(&first), on_pad(1));
         assert_eq!(memo.recall(&Arc::clone(&second)), on_pad(2));
@@ -103,12 +85,12 @@ mod tests {
     fn an_entry_goes_once_no_clone_of_its_step_is_held() {
         let mut memo = SelectionMemo::default();
         let kept = Arc::new(1);
-        memo.remember(&kept, on_pad(1), HashSet::new());
+        memo.remember(&kept, on_pad(1));
         let clone = Arc::clone(&kept);
-        memo.remember(&Arc::new(2), on_pad(2), HashSet::new());
+        memo.remember(&Arc::new(2), on_pad(2));
         drop(kept);
 
-        memo.remember(&Arc::new(3), on_pad(3), HashSet::new());
+        memo.remember(&Arc::new(3), on_pad(3));
 
         assert_eq!(memo.by_step.len(), 2, "the clone keeps step 1 alive");
         assert_eq!(memo.recall(&clone), on_pad(1));

@@ -221,8 +221,8 @@ fn click(app: &mut Signex, label: &str, pick: impl Fn(&PanelMsg) -> bool) {
 
 fn selected_pad_3(app: &Signex) -> &crate::library::editor::footprint::EditorPad {
     &app.document_state.footprint_editors[&PathBuf::from(PATH)]
-        .gui
-        .state
+        .draft
+        .content
         .pads[2]
 }
 
@@ -697,7 +697,7 @@ fn the_thermal_relief_rows_store_the_pads_own_values() {
         );
     }
     let editor = &app.document_state.footprint_editors[&PathBuf::from(PATH)];
-    let thermal = editor.gui.state.pads[2].stack.thermal;
+    let thermal = editor.draft.content.pads[2].stack.thermal;
     assert_eq!(
         (thermal.air_gap, thermal.spoke_width, thermal.spokes),
         (Some(0.4), None, Some(2)),
@@ -711,5 +711,44 @@ fn the_thermal_relief_rows_store_the_pads_own_values() {
         &pad_texts(&app),
         &["Must be a whole number from 1 to 4"],
         &[],
+    );
+}
+
+/// #3392: the mask's "opening" caption sits at the right end of its header
+/// line in a wide dock, and drops to its own line under the label in the
+/// narrowest right dock, never over the label.
+#[test]
+fn the_mask_caption_drops_under_its_label_in_a_narrow_dock() {
+    let mut app = app_with_eight_pads();
+    edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
+    let place = |dock: iced::Size| {
+        let texts: Vec<_> = crate::layout_probe::lay_out_texts(view(&app), dock)
+            .into_iter()
+            .map(|mut t| {
+                t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
+                t
+            })
+            .collect();
+        let label = crate::layout_probe::find(&texts, "Top Solder mask").bounds;
+        let caption = crate::layout_probe::find(&texts, "opening").bounds;
+        (label, caption)
+    };
+    let (label, caption) = place(DOCK);
+    assert!(
+        (caption.y - label.y).abs() < 1.0,
+        "one line in a wide dock: {label:?} {caption:?}"
+    );
+    assert!(
+        caption.x >= label.x + label.width,
+        "right of the label: {label:?} {caption:?}"
+    );
+    let (label, caption) = place(iced::Size::new(185.0, 4000.0));
+    assert!(
+        caption.y >= label.y + label.height,
+        "under the label in a narrow dock: {label:?} {caption:?}"
+    );
+    assert!(
+        caption.x + caption.width > label.x + label.width,
+        "still at the right: {label:?} {caption:?}"
     );
 }

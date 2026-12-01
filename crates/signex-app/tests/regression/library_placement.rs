@@ -712,7 +712,7 @@ fn v027_sketch_line_drag_resizes_rect_pad_bbox() {
         .expect("Rect pad mints a top construction line at y=ymin");
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.gui.state.pads = vec![pad];
+    editor.draft.content.pads = vec![pad];
     editor.gui.state.selected_pad = Some(0);
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -741,7 +741,7 @@ fn v027_sketch_line_drag_resizes_rect_pad_bbox() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let pad_after = &editor.gui.state.pads[0];
+    let pad_after = &editor.draft.content.pads[0];
     assert!(
         (pad_after.size_mm.1 - 0.8).abs() < 1e-6,
         "top-edge drag down by 0.2mm must shrink height 1.0 → 0.8; got {}",

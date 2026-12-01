@@ -511,7 +511,7 @@ fn a_footprint_save_settles_the_drag_solve_it_owes() {
         },
     );
     assert!(
-        editor.gui.state.sketch_solve.is_solve_owed(),
+        editor.draft.content.sketch_solve.is_solve_owed(),
         "the tick owes a solve"
     );
     app.document_state
@@ -521,8 +521,8 @@ fn a_footprint_save_settles_the_drag_solve_it_owes() {
     let _task = app.save_primitive_tab_at(&path).expect("save starts");
     assert!(
         !app.document_state.footprint_editors[&path]
-            .gui
-            .state
+            .draft
+            .content
             .sketch_solve
             .is_solve_owed(),
         "the save finished the owed solve before snapshotting"

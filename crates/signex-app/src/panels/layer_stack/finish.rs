@@ -20,7 +20,7 @@ use signex_widgets::segmented::segmented_disabled;
 use signex_widgets::{Label, segmented, text, text_input};
 
 use super::page::heading;
-use super::{LayerStackFacts, LayerStackMsg, SP, TS, form_look, kind_label, msg};
+use super::{LayerStackFacts, LayerStackMsg, SP, StackUnit, TS, form_look, kind_label, msg};
 use crate::panels::pcb_primitive_properties::format_number;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ti, tokens::resolve};
@@ -378,8 +378,7 @@ fn over_laminate<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Eleme
             })
             .on_submit(submitted);
     }
-    let unit_name = unit.label(&ctx.i18n).into_string();
-    let label = t!(ctx.i18n, ids::PCB_STACK_FINISH_OVER_LAMINATE, "unit" => unit_name);
+    let label = unit_label(&ctx.i18n, ids::PCB_STACK_FINISH_OVER_LAMINATE, unit);
     setting(ctx, label, input.boxed())
 }
 
@@ -401,7 +400,7 @@ fn plating<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a,
         ctx.i18n,
         fallback,
         "value" => unit.show(finish.plating_fallback_mm),
-        "unit" => unit_name.clone()
+        "unit" => unit_name
     );
     let mut input = text_input(Label::from(placeholder), shown)
         .size(TS.dense)
@@ -422,8 +421,18 @@ fn plating<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a,
             })
             .on_submit(submitted);
     }
-    let label = t!(ctx.i18n, ids::PCB_STACK_FINISH_PLATING, "unit" => unit_name);
+    let label = unit_label(&ctx.i18n, ids::PCB_STACK_FINISH_PLATING, unit);
     setting(ctx, label, input.boxed())
+}
+
+/// A setting label that names its unit in brackets, such as "Plating
+/// thickness (mm)", without the isolation marks around the unit: the text
+/// layout may break a line at a mark, so a narrow label column wrapped as
+/// "Plating thickness (mm" with ")" alone below it (#3387). The unit is
+/// always a left-to-right abbreviation.
+fn unit_label(i18n: &I18n, id: MessageId, unit: StackUnit) -> Localized {
+    let unit_name = unit.label(i18n).into_string();
+    i18n.name_plain(id, &[("unit", unit_name.into())])
 }
 
 /// The first Solder Mask row's thickness and Dk, edited in Stack.
@@ -567,5 +576,16 @@ mod tests {
         let names: Vec<&str> = listed.iter().map(|l| l.material.as_str()).collect();
         assert_eq!(names, ["Solder Resist", "Prepreg 1080", "FR-4"]);
         assert!(listed.iter().all(|l| !l.kind.is_copper()));
+    }
+
+    /// #3387: the unit in a setting label carries no isolation marks, which
+    /// let the label column wrap between "(mm" and ")".
+    #[test]
+    fn unit_labels_keep_the_bracketed_unit_free_of_isolation_marks() {
+        let en = I18n::en_us();
+        let plating = unit_label(&en, ids::PCB_STACK_FINISH_PLATING, StackUnit::Mm);
+        assert_eq!(plating.into_string(), "Plating thickness (mm)");
+        let laminate = unit_label(&en, ids::PCB_STACK_FINISH_OVER_LAMINATE, StackUnit::Mil);
+        assert_eq!(laminate.into_string(), "Thickness over laminate (mil)");
     }
 }

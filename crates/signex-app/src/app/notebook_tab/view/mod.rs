@@ -26,17 +26,16 @@ pub(super) use editor::line_offset;
 pub(super) use editor::{Mark, marks};
 use place::{CardPlace, LANE_EMS, SIDE_EMS};
 
-use iced::alignment::Horizontal;
-use iced::widget::{Column, Row, Space, Stack, column, container, stack};
+use iced::widget::{Row, Space, Stack, column, container, stack};
 use iced::{Element, Length, Size, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_notebook::{DesignIndex, NotebookDocument, ReferenceReport};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle};
-use signex_widgets::{button, text};
+use signex_widgets::text;
 
 use super::panes::{PaneWidths, folded};
-use super::{Load, NotebookMsg, NotebookTab};
+use super::{Load, NotebookTab};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::styles::{Spacing, TypeScale, ti};
@@ -178,8 +177,10 @@ fn open_body<'a>(
         None
     };
     let folds = folded(width, tab.view, lane.is_some(), PANE_WIDTHS);
+    // A folded lane is drawn by the preview, over the page under its
+    // header (#3388).
     let (beside, over) = match lane {
-        Some(lane) if folds.lane => (None, Some(lane)),
+        Some(_) if folds.lane => (None, Some(preview::FoldedLane { card_at })),
         lane => (lane, None),
     };
     let preview_width = place::preview_width(tab, width, beside.is_some());
@@ -194,7 +195,7 @@ fn open_body<'a>(
         );
     }
     if tab.view.shows_preview() {
-        let preview = preview::view(look, tab).map(Message::from).boxed();
+        let preview = preview::view(look, tab, over);
         let preview = match (card_at, lane::card_with_close(look, tab)) {
             (CardPlace::OverPage, Some(card)) => stack![
                 preview,
@@ -208,10 +209,6 @@ fn open_body<'a>(
             .height(Length::Fill)
             .clip(true)
             .boxed();
-        let page = match over {
-            Some(lane) => lane_over_page(look, tab, page, lane),
-            None => page,
-        };
         middle = middle.push(
             container(page)
                 .width(Length::FillPortion(1))
@@ -261,52 +258,6 @@ fn with_side<'a>(
         .width(Length::Fill)
         .height(Length::Fill);
     panes.push(over_editor.boxed()).boxed()
-}
-
-/// The page with the folded margin lane over its right side: the lane
-/// under its toggle, or the toggle alone once it hid the lane.
-fn lane_over_page<'a>(
-    look: Look<'a>,
-    tab: &'a NotebookTab,
-    page: Element<'a, Message>,
-    lane: Element<'a, Message>,
-) -> Element<'a, Message> {
-    let shown = tab.panes.lane_shown(tab);
-    let label = if shown {
-        ids::NOTEBOOK_TAB_LANE_HIDE
-    } else {
-        ids::NOTEBOOK_TAB_LANE_SHOW
-    };
-    let toggle = button(text(look.t(label)).size(TS.caption))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::outline_button(look.tokens))
-        .on_press(Message::from(NotebookMsg::LaneFoldToggled {
-            project_id: look.id,
-        }));
-    let mut layer: Column<Element<'a, Message>> = Column::new()
-        .spacing(SP.xs)
-        .align_x(Horizontal::Right)
-        .push(toggle.boxed());
-    if shown {
-        layer = layer.push(
-            container(lane)
-                .width(Length::Fixed(PANE_WIDTHS.lane))
-                .height(Length::Fill)
-                .style(crate::styles::card(look.tokens))
-                .boxed(),
-        );
-    }
-    let layer = container(layer)
-        .padding(SP.s)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(Horizontal::Right);
-    Stack::new()
-        .push(page)
-        .push(layer.boxed())
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
 }
 
 /// The reference card over the page, `top` pixels down the preview pane,

@@ -165,8 +165,10 @@ the hierarchy wins: the merge is dropped and Messages says so.
 
 **Parts (#3180).** The read also lists each block sheet's parts
 (`DerivedBlock::parts`: designator and value, in placement order, each part
-once, power ports left out), handed to the tab as `Regenerated::parts` by
-sheet id. A linked block draws its sheet's file and a parts line (the first
+once, power ports left out), by sheet id. The tab reads them from its sync
+check's read (`SyncStatus::derived`), so they show from the check on open,
+with no Re-sync (#3384); a Re-sync shows the parts its follow-up check
+reads. A linked block draws its sheet's file and a parts line (the first
 two parts with their values, then `… N parts` when there are more; mockup
 row 171), Properties lists them under Parts, and the Hierarchy section at the
 top of the side pane lists the linked blocks and picks one on click. The
@@ -193,6 +195,18 @@ no block covers, else of the longest segment no block covers, else of the
 longest segment; the first of equal ones. A straight run is one segment
 however many points it passes, so a straight connection carries its label
 at its middle.
+
+Connections between the same two blocks with no port at either end
+(`route/lanes.rs`, #3385) each run in their own lane. The group, in the
+diagram's connection order, is spread `ROUTE_CLEARANCE_MM` apart, centred
+on the route the first of them takes; the step shrinks so every lane ends
+on the side of each block. A lane is that shared route moved sideways:
+every segment keeps its direction, so each lane turns at its own place and
+two lanes neither share a stretch nor cross, and its label sits on its own
+longest level segment. A connection drawn the other way runs in its lane
+reversed. A ground connection is counted whether Show GND draws it or not,
+so the other lanes stay where they are when it is toggled. A connection on
+a port is never in a group: the port gives it its own end.
 
 `BlockDiagram::routes` works out every connection's route and label point
 at once. The canvas keeps them for the diagram as it is and works them out

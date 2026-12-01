@@ -25,7 +25,7 @@ fn fixture_footprint_with_pads(stem: &str, count: usize) -> (Signex, PathBuf) {
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
     for i in 0..count {
-        editor.gui.state.pads.push(EditorPad::new_default(
+        editor.draft.content.pads.push(EditorPad::new_default(
             (i + 1).to_string(),
             (i as f64 * 2.0, 0.0),
         ));
@@ -89,8 +89,8 @@ fn v026e_copy_populates_clipboard_with_selected_pad() {
             .footprint_editors
             .get(&path)
             .unwrap()
-            .gui
-            .state
+            .draft
+            .content
             .pads
             .len(),
         2,
@@ -123,7 +123,7 @@ fn v026e_cut_removes_pad_populates_clipboard_and_pushes_history() {
     // Pad list shrunk and history grew so Ctrl+Z restores it.
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.gui.state.pads.len(),
+        editor.draft.content.pads.len(),
         1,
         "Cut must remove the pad from the canvas"
     );
@@ -153,11 +153,11 @@ fn v026e_paste_at_cursor_with_bumped_designator() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.gui.state.pads.len(),
+        editor.draft.content.pads.len(),
         3,
         "Paste must append a new pad to the canvas"
     );
-    let pasted = editor.gui.state.pads.last().unwrap();
+    let pasted = editor.draft.content.pads.last().unwrap();
     // designator = max-existing + 1 (existing 1 + 2 → 3), NOT the
     // template's "99".
     assert_eq!(
@@ -198,7 +198,7 @@ fn v026e_paste_resets_sketch_entity_links() {
         msg: PrimitiveEdit::Footprint(FootprintEditorMsg::PastePad),
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pasted = editor.gui.state.pads.last().unwrap();
+    let pasted = editor.draft.content.pads.last().unwrap();
     assert!(
         pasted.sketch_entity_id.is_none(),
         "Paste must clear sketch_entity_id so the new pad re-mirrors"
@@ -219,8 +219,8 @@ fn v026e_paste_with_empty_clipboard_is_noop() {
         .footprint_editors
         .get(&path)
         .unwrap()
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .len();
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
@@ -232,8 +232,8 @@ fn v026e_paste_with_empty_clipboard_is_noop() {
             .footprint_editors
             .get(&path)
             .unwrap()
-            .gui
-            .state
+            .draft
+            .content
             .pads
             .len(),
         pad_count_before,
@@ -255,7 +255,7 @@ fn v026g_rotate_selection_increments_rotation_by_90_degrees() {
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         editor.gui.state.selected_pad = Some(0);
-        editor.gui.state.pads[0].rotation_deg = 0.0;
+        editor.draft.content.pads[0].rotation_deg = 0.0;
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -263,7 +263,7 @@ fn v026g_rotate_selection_increments_rotation_by_90_degrees() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.gui.state.pads[0].rotation_deg, 90.0,
+        editor.draft.content.pads[0].rotation_deg, 90.0,
         "Rotate must increment rotation_deg by 90"
     );
     assert!(editor.is_dirty(), "Rotate marks the editor dirty");
@@ -276,7 +276,7 @@ fn v026g_rotate_selection_wraps_at_360() {
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         editor.gui.state.selected_pad = Some(0);
-        editor.gui.state.pads[0].rotation_deg = 270.0;
+        editor.draft.content.pads[0].rotation_deg = 270.0;
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -284,7 +284,7 @@ fn v026g_rotate_selection_wraps_at_360() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.gui.state.pads[0].rotation_deg, 0.0,
+        editor.draft.content.pads[0].rotation_deg, 0.0,
         "Rotate from 270° must wrap to 0° via rem_euclid(360)"
     );
 }
@@ -299,7 +299,7 @@ fn v026g_flip_selection_swaps_top_to_bottom_layers() {
         editor.gui.state.selected_pad = Some(0);
         // Default new_default layers: F.Cu / F.Mask / F.Paste.
         // Sanity-check before the flip.
-        let before: Vec<&str> = editor.gui.state.pads[0]
+        let before: Vec<&str> = editor.draft.content.pads[0]
             .layers
             .iter()
             .map(|l| l.as_str())
@@ -311,7 +311,7 @@ fn v026g_flip_selection_swaps_top_to_bottom_layers() {
         msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ActiveBarFlipSelection),
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let after: Vec<String> = editor.gui.state.pads[0]
+    let after: Vec<String> = editor.draft.content.pads[0]
         .layers
         .iter()
         .map(|l| l.as_str().to_string())
@@ -331,7 +331,7 @@ fn v026g_flip_selection_swaps_top_to_bottom_layers() {
         msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ActiveBarFlipSelection),
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let round_trip: Vec<&str> = editor.gui.state.pads[0]
+    let round_trip: Vec<&str> = editor.draft.content.pads[0]
         .layers
         .iter()
         .map(|l| l.as_str())
@@ -352,7 +352,7 @@ fn v026g_rotate_with_no_selection_is_noop() {
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         editor.gui.state.selected_pad = None;
-        editor.gui.state.pads[0].rotation_deg = 45.0;
+        editor.draft.content.pads[0].rotation_deg = 45.0;
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -360,7 +360,7 @@ fn v026g_rotate_with_no_selection_is_noop() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.gui.state.pads[0].rotation_deg, 45.0,
+        editor.draft.content.pads[0].rotation_deg, 45.0,
         "Rotate with no selection must not touch any pad"
     );
 }
@@ -503,7 +503,7 @@ fn v026i_auto_fit_courtyard_default_is_false_after_from_footprint() {
     let (app, path) = fixture_footprint_with_pads("v026i-default", 0);
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert!(
-        !editor.gui.state.auto_fit_courtyard,
+        !editor.draft.content.auto_fit_courtyard,
         "v0.26-I flipped the default to false (courtyards are authored, not auto-derived)"
     );
 }
@@ -512,11 +512,11 @@ fn v026i_auto_fit_courtyard_default_is_false_after_from_footprint() {
 fn v026i_recompute_courtyard_with_auto_fit_off_does_not_overwrite_courtyard() {
     let (mut app, path) = fixture_footprint_with_pads("v026i-noop", 2);
     let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-    editor.gui.state.auto_fit_courtyard = false;
-    editor.gui.state.courtyard_mm = None;
-    editor.gui.state.recompute_courtyard();
+    editor.draft.content.auto_fit_courtyard = false;
+    editor.draft.content.courtyard_mm = None;
+    editor.draft.content.recompute_courtyard();
     assert!(
-        editor.gui.state.courtyard_mm.is_none(),
+        editor.draft.content.courtyard_mm.is_none(),
         "recompute_courtyard must early-return when auto_fit_courtyard is off"
     );
 }
@@ -527,11 +527,11 @@ fn v026i_recompute_courtyard_with_auto_fit_on_still_computes_pad_bbox() {
     let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
     // Pads are placed at (0, 0) and (2, 0) by the fixture; explicit
     // opt-in must still compute a non-empty bbox.
-    editor.gui.state.auto_fit_courtyard = true;
-    editor.gui.state.courtyard_mm = None;
-    editor.gui.state.recompute_courtyard();
+    editor.draft.content.auto_fit_courtyard = true;
+    editor.draft.content.courtyard_mm = None;
+    editor.draft.content.recompute_courtyard();
     assert!(
-        editor.gui.state.courtyard_mm.is_some(),
+        editor.draft.content.courtyard_mm.is_some(),
         "with auto_fit_courtyard explicitly on, recompute must populate courtyard_mm"
     );
 }

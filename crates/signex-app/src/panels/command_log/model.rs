@@ -47,6 +47,18 @@ impl RecordedTargets {
         }
     }
 
+    /// How many items the command acted on.
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Sheet(items) => items.len(),
+            Self::Board(items) => items.len(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     /// The targets as the row's recorded argument.
     pub fn to_operand(&self) -> Value {
         Value::Array(self.names().into_iter().map(Value::String).collect())
@@ -545,6 +557,9 @@ pub struct CommandLog {
     pub show_view_commands: bool,
     /// Agent requests whose reply waits for reads: `(pid, id, seq)`.
     awaiting: VecDeque<(Option<u32>, String, u64)>,
+    /// The row of a placement started from the window and not yet committed
+    /// or cancelled (#3290): its result line is written when the part lands.
+    placing: Option<u64>,
     /// What each row that acted on a selection acted on, by its number.
     targets: BTreeMap<u64, Arc<RecordedTargets>>,
 }
@@ -690,9 +705,27 @@ impl CommandLog {
         self.awaiting.remove(at).map(|(_, _, seq)| seq)
     }
 
+    /// Row `seq` started a placement that finishes later: the part's result
+    /// line goes under it on commit. A newer start replaces it.
+    pub fn await_placement(&mut self, seq: u64) {
+        self.placing = Some(seq);
+    }
+
+    /// The row waiting for its placement to commit, now committed. It is
+    /// taken once: the clicks after the first are not the row's.
+    pub fn take_placement(&mut self) -> Option<u64> {
+        self.placing.take()
+    }
+
+    /// The placement was cancelled: its row keeps no result line.
+    pub fn cancel_placement(&mut self) {
+        self.placing = None;
+    }
+
     /// Empty the log. Numbering goes on.
     pub fn clear(&mut self) {
         self.rows.clear();
+        self.placing = None;
         self.awaiting.clear();
         self.targets.clear();
     }

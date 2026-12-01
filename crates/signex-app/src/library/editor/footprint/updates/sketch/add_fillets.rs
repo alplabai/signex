@@ -29,13 +29,13 @@ pub(in crate::library::editor::footprint::updates) fn apply(editor: &mut Footpri
         }
         let before = editor.primitive().sketch.clone();
         // A rounded corner's Point leaves the sketch, and any selection of it.
-        let solved = editor.with_parts(|state, fp| {
-            let solved = mutate_solve_or_revert(state, fp, |fp| fp.sketch = Some(next));
+        let solved = editor.with_parts(|state, content, fp| {
+            let solved = mutate_solve_or_revert(state, content, fp, |fp| fp.sketch = Some(next));
             drop_dangling_selection(state, fp);
             solved
         });
         if let Err(error) = &solved {
-            editor.with_parts(|state, _| report_solve_failure(state, error));
+            editor.with_parts(|state, _, _| report_solve_failure(state, error));
         }
         let changed = editor.primitive().sketch != before;
         if changed {
@@ -50,8 +50,11 @@ pub(in crate::library::editor::footprint::updates) fn apply(editor: &mut Footpri
 /// that a fillet can fix.
 fn filleted(editor: &FootprintDocument) -> Option<(SketchData, FilletReport)> {
     let sketch = editor.primitive().sketch.as_ref()?;
-    let solve = editor.gui.state.last_solve.as_ref()?;
-    let checks = editor.gui.state.board_checks(Some(sketch))?;
+    let solve = editor.draft.content.last_solve.as_ref()?;
+    let checks = editor
+        .gui
+        .state
+        .board_checks(&editor.draft.content, Some(sketch))?;
     let targets = fillet_targets(sketch, &checks);
     if targets.is_empty() {
         return None;
@@ -122,7 +125,7 @@ mod tests {
             FootprintDocument::new(PathBuf::from("t.snxpcb"), FootprintFile::from_footprint(fp));
         editor.gui.state.board_backdrop = Some(Arc::new(BoardBackdrop::default()));
         editor.gui.state.sketch_exit.router_tool_diameter = Some(2.0);
-        editor.gui.state.last_solve = Some(solve);
+        editor.draft.content.last_solve = Some(solve);
         editor
     }
 
@@ -132,7 +135,10 @@ mod tests {
     fn add_fillets_fixes_the_corner_in_one_undo_step() {
         let mut editor = l_board();
         let before = editor.primitive().sketch.clone();
-        let marks = editor.gui.state.failure_marks(before.as_ref().unwrap());
+        let marks = editor
+            .gui
+            .state
+            .failure_marks(&editor.draft.content, before.as_ref().unwrap());
         assert_eq!(marks.len(), 1, "{marks:?}");
         assert_eq!(marks[0].at, (5.0, 5.0));
         assert_eq!(marks[0].label, "R 0.00 < R 1.00");
@@ -140,9 +146,19 @@ mod tests {
         apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SketchAddFilletsRequested);
 
         let sketch = editor.primitive().sketch.as_ref();
-        let checks = editor.gui.state.board_checks(sketch).expect("solved");
+        let checks = editor
+            .gui
+            .state
+            .board_checks(&editor.draft.content, sketch)
+            .expect("solved");
         assert_eq!(checks.inside_corners, CheckState::Passed, "{checks:?}");
-        assert!(editor.gui.state.failure_marks(sketch.unwrap()).is_empty());
+        assert!(
+            editor
+                .gui
+                .state
+                .failure_marks(&editor.draft.content, sketch.unwrap())
+                .is_empty()
+        );
         assert!(editor.undo(), "one undo step");
         assert_eq!(editor.primitive().sketch, before);
         assert!(!editor.draft.history.can_undo(), "and only one");

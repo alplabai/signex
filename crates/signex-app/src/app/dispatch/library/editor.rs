@@ -465,7 +465,7 @@ impl Signex {
                 .footprint_editors
                 .iter()
                 .find_map(|(p, e)| {
-                    (e.gui.state.sketch_solve.instance() == *instance).then(|| p.clone())
+                    (e.draft.content.sketch_solve.instance() == *instance).then(|| p.clone())
                 })
                 .unwrap_or(path),
             _ => path,

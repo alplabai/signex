@@ -207,7 +207,7 @@ impl Signex {
             && let Some(idx) = editable_selected_silk(editor)
         {
             editor.record_edit(None, |editor| {
-                let removed = editor.with_parts(|state, primitive| {
+                let removed = editor.with_parts(|state, _, primitive| {
                     if idx < primitive.silk_f.len() {
                         primitive.silk_f.remove(idx);
                         // HI-25: keep the selection cursor consistent

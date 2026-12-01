@@ -60,6 +60,7 @@ pub(crate) struct ToastCard {
     action: Option<ToastAction>,
     dismiss: Option<ToastDismiss>,
     width: Option<Length>,
+    link_below: bool,
 }
 
 impl ToastCard {
@@ -72,7 +73,17 @@ impl ToastCard {
             action: None,
             dismiss: None,
             width: None,
+            link_below: false,
         }
+    }
+
+    /// Put the link on its own line under the text instead of after it: a
+    /// long place label beside the text is squeezed into a narrow column
+    /// (#3391).
+    #[must_use]
+    pub fn link_below(mut self) -> Self {
+        self.link_below = true;
+        self
     }
 
     #[must_use]
@@ -116,13 +127,25 @@ impl ToastCard {
             line = line.push(glyph);
         }
         let said = text(self.text).size(text_size_of(tone)).color(ink);
-        line = line.push(if fills {
+        let said = if fills {
             said.width(Length::Fill).boxed()
         } else {
             said.boxed()
-        });
-        if let Some(link) = self.link {
-            line = line.push(link_button(link, ink, tokens));
+        };
+        match self.link {
+            Some(link) if self.link_below => {
+                let message = iced::widget::Column::<Element<'a, Message>>::new()
+                    .spacing(SP.xs)
+                    .push(said)
+                    .push(link_button(link, ink, tokens));
+                line = line.push(message.boxed());
+            }
+            link => {
+                line = line.push(said);
+                if let Some(link) = link {
+                    line = line.push(link_button(link, ink, tokens));
+                }
+            }
         }
         if let Some(action) = self.action {
             line = line.push(action_button(tone, action, tokens));

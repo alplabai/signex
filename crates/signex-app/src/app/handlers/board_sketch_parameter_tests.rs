@@ -90,8 +90,8 @@ fn angle_sketch(model_deg: f64) -> AngleSketch {
 
 fn install(editor: &mut FootprintDocument, data: SketchData) {
     editor.primitive_mut().sketch = Some(data);
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_saved();
 }
@@ -124,7 +124,7 @@ fn angle_target(sketch: &SketchData, id: ConstraintId) -> DimTarget {
 fn solved_board_point(app: &Signex, id: SketchEntityId) -> (f64, f64) {
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
     let sketch = session.working_sketch();
-    point_pos(id, Some(&sketch), &session.editor.gui.state).expect("the point")
+    point_pos(id, Some(&sketch), &session.editor.draft.content).expect("the point")
 }
 
 /// Stored -30 degrees reads 30 on a board: the parameter is 30 and the
@@ -156,7 +156,7 @@ fn make_parameter_keeps_a_board_angle_its_geometry_and_one_undo_step() {
             .kind;
         let shown = state.shown_constraint(kind);
         assert_eq!(constraint_buffer(&shown).as_deref(), Some("angle_1"));
-        let params = resolved_params(&made, state);
+        let params = resolved_params(&made, &session.editor.draft.content);
         let (name, value) =
             dimension_label(&shown, &made, &params, &state.canvas_text).expect("a label");
         assert_eq!(name.as_deref(), Some("angle_1"));
@@ -221,7 +221,7 @@ fn reads(app: &Signex, id: ConstraintId) -> (String, String) {
         .expect("the angle")
         .kind;
     let shown = state.shown_constraint(kind);
-    let params = resolved_params(&data, state);
+    let params = resolved_params(&data, &session.editor.draft.content);
     let (_, value) = dimension_label(&shown, &data, &params, &state.canvas_text).expect("a label");
     (constraint_buffer(&shown).expect("a value"), value)
 }
@@ -521,7 +521,7 @@ fn board_label(app: &Signex, id: ConstraintId) -> String {
         .expect("the dimension")
         .kind;
     let shown = state.shown_constraint(kind);
-    let params = resolved_params(&data, state);
+    let params = resolved_params(&data, &session.editor.draft.content);
     dimension_label_text(&shown, &data, &params, &state.canvas_text).expect("a label")
 }
 

@@ -684,6 +684,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_layer_ratchet.sh
 
+      # The footprint editor's state/ module may not import iced, I18n
+      # rendering or widget types (one named exception), because the view
+      # half of the footprint draft is not scanned by the UI-free ratchet
+      # (#2732). Rules live in scripts/check_footprint_state_imports.sh.
+      - name: Footprint state imports
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_footprint_state_imports.sh
+
+      - name: Footprint state imports controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_footprint_state_imports.sh
+
       # Hard gate (NOT continue-on-error): a PR may not add a new production
       # god-file or grow a grandfathered one. Ratchet + rationale live in
       # scripts/check_file_size.sh; the slice model it points to is ADR-0001.

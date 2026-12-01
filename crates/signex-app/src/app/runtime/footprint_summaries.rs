@@ -131,8 +131,8 @@ pub(super) fn build_conflict_suggestion(
     use crate::library::editor::footprint::sketch_mode::constraint_menu::kind_name;
     let sketch = editor.primitive().sketch.as_ref()?;
     let over = editor
-        .gui
-        .state
+        .draft
+        .content
         .last_solve
         .as_ref()
         .map_or(&[][..], |s| s.over_constraints.as_slice());
@@ -212,8 +212,8 @@ pub(super) fn build_sketch_entity_summary(
     // other kinds inherit from their endpoints (caller decides whether
     // to render).
     let dof_state = editor
-        .gui
-        .state
+        .draft
+        .content
         .last_solve
         .as_ref()
         .and_then(|s| s.colours.get(&id).copied());
@@ -236,7 +236,7 @@ pub(super) fn suppressed_constraint_summaries(
     let Some(sketch) = editor.primitive().sketch.as_ref() else {
         return Vec::new();
     };
-    let params = value_edit::resolved_params(sketch, &editor.gui.state);
+    let params = value_edit::resolved_params(sketch, &editor.draft.content);
     sketch
         .constraints
         .iter()
@@ -522,17 +522,24 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content = crate::app::FootprintContent::from_footprint(&fp);
         let rows_of = |fp: &Footprint, state: &FootprintEditorState| {
             let params = std::collections::HashMap::new();
             build_rejected_conflict_summaries(fp, &state.conflict, &params, &state.canvas_text)
         };
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).expect("solvable");
+        apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild)
+            .expect("solvable");
         assert!(rows_of(&fp, &state).is_empty());
 
         let rejected = distance(9.0);
         let rejected_id = rejected.id;
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::AddConstraint(rejected))
-            .expect_err("9 mm contradicts 5 mm");
+        apply_sketch_edit(
+            &mut state,
+            &mut content,
+            &mut fp,
+            SketchEdit::AddConstraint(rejected),
+        )
+        .expect_err("9 mm contradicts 5 mm");
 
         let rows = rows_of(&fp, &state);
         assert!(
@@ -552,7 +559,8 @@ mod tests {
             "geometry stays at the last good solve"
         );
 
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).expect("solves");
+        apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild)
+            .expect("solves");
         assert!(rows_of(&fp, &state).is_empty());
     }
 
@@ -561,9 +569,9 @@ mod tests {
     /// rejected one clashed with, which is still in the sketch.
     #[test]
     fn a_rejected_edit_reads_one_conflict_and_suggests_the_kept_dimension() {
-        use crate::library::editor::footprint::FootprintEditorState;
         use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit;
         use crate::library::editor::footprint::sketch_mode::SketchEdit;
+        use crate::library::editor::footprint::state::FootprintEditorState;
         use crate::library::editor::standalone::dof_chip::sketch_dof;
         use crate::panels::SketchDof;
 
@@ -601,9 +609,12 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).expect("solvable");
+        let mut content = crate::app::FootprintContent::from_footprint(&fp);
+        apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild)
+            .expect("solvable");
         apply_sketch_edit(
             &mut state,
+            &mut content,
             &mut fp,
             SketchEdit::AddConstraint(distance(9.0)),
         )
@@ -614,6 +625,7 @@ mod tests {
             signex_library::FootprintFile::from_footprint(fp),
         );
         editor.gui.state = state;
+        editor.draft.content = content;
 
         assert_eq!(sketch_dof(&editor), Some(SketchDof::Over { conflicts: 1 }));
         let suggestion = build_conflict_suggestion(&editor).expect("a conflict to suggest");

@@ -295,6 +295,8 @@ impl FootprintCanvasState {
 /// rebuilds this every frame, so we only need a borrowed reference.
 pub struct FootprintCanvas<'a> {
     pub state: &'a FootprintEditorState,
+    /// The draft's pads and solve state (#3314).
+    pub content: &'a super::state::FootprintContent,
     pub address: EditorAddress,
     pub bg_color: Color,
     pub grid_color: Color,
@@ -490,7 +492,7 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
         {
             const CORNER_TOL: f32 = 6.0;
             const EDGE_TOL: f32 = 4.0;
-            for pad in &self.state.pads {
+            for pad in &self.content.pads {
                 if pad.corner_entity_ids.is_none() {
                     continue;
                 }
@@ -556,7 +558,7 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
                     let world = cstate.screen_to_world(c);
                     let tol_mm = (LINE_HIT_TOL_PX / cstate.scale.max(1.0)) as f64;
                     let pos_of = |id: signex_sketch::id::SketchEntityId| -> Option<(f64, f64)> {
-                        if let Some(solve) = self.state.last_solve.as_ref()
+                        if let Some(solve) = self.content.last_solve.as_ref()
                             && let Some(p) = signex_sketch::solver::state::point_xy(
                                 id,
                                 &solve.result.state,

@@ -879,7 +879,6 @@ impl Signex {
                 gerber_viewer: Default::default(),
                 block_diagrams: Default::default(),
                 block_diagram_checks: 0,
-                block_diagram_parts: Default::default(),
             },
             interaction_state: InteractionState {
                 current_tool: Tool::Select,

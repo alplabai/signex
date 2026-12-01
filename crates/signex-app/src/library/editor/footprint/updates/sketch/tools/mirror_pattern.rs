@@ -35,8 +35,9 @@ pub(super) fn link_patterns(
     };
     // Tried on a copy first: a refused link must not even re-bake.
     link(&mut next)?;
-    let result = editor
-        .with_parts(|state, fp| mutate_solve_or_revert(state, fp, |fp| fp.sketch = Some(next)));
+    let result = editor.with_parts(|state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| fp.sketch = Some(next))
+    });
     if let Err(error) = &result {
         report_solve_failure(&mut editor.gui.state, error);
     }

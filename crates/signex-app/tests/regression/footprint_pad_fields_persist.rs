@@ -160,8 +160,8 @@ fn pad_stack_edits_survive_a_sketch_solve() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
-        .gui
-        .state
+        .draft
+        .content
         .pads = vec![pad];
 
     panel(
@@ -224,14 +224,14 @@ fn pad_stack_edits_survive_a_sketch_solve() {
 /// the file grow extended columns.
 #[test]
 fn editor_default_pad_saves_only_the_base_columns() {
-    use signex_app::library::editor::footprint::state::{EditorPad, FootprintEditorState};
+    use signex_app::library::editor::footprint::state::{EditorPad, FootprintContent};
     let pad = EditorPad::new_default("1".into(), (0.0, 0.0));
     let mut fp = Footprint::empty("plain");
-    FootprintEditorState::sync_pads_to_primitive(
+    FootprintContent::sync_pads_to_primitive(
         &{
-            let mut s = FootprintEditorState::empty();
-            s.pads = vec![pad];
-            s
+            let mut content = FootprintContent::empty();
+            content.pads = vec![pad];
+            content
         },
         &mut fp,
     );

@@ -44,8 +44,12 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
     };
     column![
         switch,
+        // In its own gutter: the Outline's page column stays clear of the
+        // scrollbar (#3388).
         scrollable(list)
-            .direction(crate::styles::thin_vertical())
+            .direction(iced::widget::scrollable::Direction::Vertical(
+                crate::styles::thin_scrollbar().spacing(SP.xs),
+            ))
             .style(crate::styles::scrollbar_style(look.tokens))
             .height(Length::Fill)
             .boxed(),

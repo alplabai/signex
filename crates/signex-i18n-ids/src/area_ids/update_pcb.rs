@@ -91,4 +91,7 @@ define_ids! {
     // #2582 x #2664: a locked pour keeps its Change / Remove row blocked
     UPDATE_PCB_PROBLEM_POUR_LOCKED = "update-pcb-problem-pour-locked";
     UPDATE_PCB_BLOCKED_POUR_LOCKED = "update-pcb-blocked-pour-locked";
+    // #3394: Compare's Extra on board row of a footprint placed without a part
+    UPDATE_PCB_PROBLEM_PLACED_WITHOUT_PART = "update-pcb-problem-placed-without-part";
+    UPDATE_PCB_BLOCKED_PLACED_WITHOUT_PART = "update-pcb-blocked-placed-without-part";
 }

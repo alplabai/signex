@@ -50,8 +50,8 @@ fn set_driven(editor: &mut FootprintDocument, id: ConstraintId, driven: bool) {
     if overlay.is_editing(ValueTarget::Constraint(id)) {
         overlay.value_edit = None;
     }
-    record_sketch_change(editor, |state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| {
+    record_sketch_change(editor, |state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| {
             if let Some(sketch) = fp.sketch.as_mut() {
                 sketch.set_driven(id, driven);
             }
@@ -74,8 +74,8 @@ fn delete_mirror(editor: &mut FootprintDocument, id: ArrayId) {
     if !exists {
         return;
     }
-    record_sketch_change(editor, |state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| {
+    record_sketch_change(editor, |state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| {
             if let Some(sketch) = fp.sketch.as_mut() {
                 sketch.remove_pattern_mirror(id);
             }
@@ -168,8 +168,9 @@ mod tests {
             PathBuf::from("reference.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild)
+                .expect("solvable");
         });
         editor.set_dirty(false);
         (editor, first, second)

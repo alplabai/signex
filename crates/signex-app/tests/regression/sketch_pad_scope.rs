@@ -100,8 +100,8 @@ fn editor<'a>(app: &'a Signex, path: &PathBuf) -> &'a FootprintDocument {
 /// The index of the pad numbered `number`.
 fn idx_of(app: &Signex, path: &PathBuf, number: &str) -> usize {
     editor(app, path)
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .position(|p| p.number == number)
@@ -170,12 +170,13 @@ fn editing_the_net_of_a_patterned_pad_asks_first() {
     assert_eq!(editor(&app, &path).draft.history.undo_len(), undo_before);
     let idx = idx_of(&app, &path, "3");
     let state = &editor(&app, &path).gui.state;
+    let content = &editor(&app, &path).draft.content;
     assert_eq!(
-        state.pads[idx].net, "",
+        content.pads[idx].net, "",
         "the pad list keeps the pad as it was"
     );
     assert_eq!(
-        state.shown_pad(idx).map(|p| p.net.as_str()),
+        state.shown_pad(content, idx).map(|p| p.net.as_str()),
         Some("GND"),
         "the panel shows the held value"
     );
@@ -398,7 +399,7 @@ fn cancel_changes_nothing() {
     assert!(doc.gui.state.pad_scope.is_none());
     assert_eq!(doc.draft.file, before);
     assert_eq!(doc.draft.history.undo_len(), undo_before);
-    let pad = &doc.gui.state.pads[idx_of(&app, &path, "3")];
+    let pad = &doc.draft.content.pads[idx_of(&app, &path, "3")];
     assert_eq!(pad.net, "", "the panel shows the pad as it was");
 }
 
@@ -448,5 +449,5 @@ fn esc_closes_the_question_and_changes_nothing() {
         "Esc answers Cancel first"
     );
     assert_eq!(doc.draft.file, before);
-    assert_eq!(doc.gui.state.pads[idx_of(&app, &path, "2")].net, "");
+    assert_eq!(doc.draft.content.pads[idx_of(&app, &path, "2")].net, "");
 }

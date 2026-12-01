@@ -36,8 +36,8 @@ fn set_role(
     // Role=Pad on a line or arc is rewritten to MakePadFromProfile by
     // `profile_roles::route_role_pick`, so this arm only sees Point-targeted
     // Pad assignments + every other role.
-    editor.with_parts(|state, primitive| {
-        apply_sketch_role_with_warnings(state, primitive, id, role);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_role_with_warnings(state, content, primitive, id, role);
     });
 
     // Diff `state.pads` against the entity's new role so the
@@ -53,8 +53,8 @@ fn set_role(
         .map(|e| e.pad.is_some())
         .unwrap_or(false);
     let existing_idx = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .position(|p| p.sketch_entity_id == Some(id));
@@ -75,7 +75,7 @@ fn set_role(
                     (x, y, num)
                 })
                 .unwrap_or((0.0, 0.0, String::new()));
-            editor.gui.state.pads.push(EditorPad {
+            editor.draft.content.pads.push(EditorPad {
                 number,
                 position_mm: (x, y),
                 size_mm: (1.0, 1.0),
@@ -105,7 +105,7 @@ fn set_role(
             });
         }
         (false, Some(idx)) => {
-            editor.gui.state.pads.remove(idx);
+            editor.draft.content.pads.remove(idx);
             if editor.gui.state.selected_pad == Some(idx) {
                 editor.gui.state.selected_pad = None;
             } else if let Some(sel) = editor.gui.state.selected_pad
@@ -240,7 +240,7 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
 
     // Walk the loop to compute the centroid; needs a fresh
     // solve so vertex positions are accurate.
-    let solve = match editor.gui.state.last_solve.as_ref() {
+    let solve = match editor.draft.content.last_solve.as_ref() {
         Some(s) => s,
         None => {
             editor
@@ -406,8 +406,8 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
         paste_apertures: PasteAperturePattern::Single,
         ..PadAttr::default()
     });
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(centre));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(centre));
     });
     // v0.27 — pivot the selection onto the new pad's centre
     // Point. Without this, the Role dropdown still reads
@@ -452,8 +452,8 @@ fn unlink_corner_radius(
 
     // Locate the pad + corner this arc belongs to.
     let pad_corner: Option<(usize, &'static str)> = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .enumerate()
@@ -484,7 +484,7 @@ fn unlink_corner_radius(
     };
 
     // Already unlinked → no-op (idempotent).
-    if editor.gui.state.pads[pad_idx]
+    if editor.draft.content.pads[pad_idx]
         .shape_params
         .contains_key(corner_key)
     {
@@ -497,7 +497,7 @@ fn unlink_corner_radius(
     }
 
     // Resolve the shared parameter name + current value.
-    let shared_name = match editor.gui.state.pads[pad_idx]
+    let shared_name = match editor.draft.content.pads[pad_idx]
         .shape_params
         .get("corner_r")
         .cloned()
@@ -528,7 +528,7 @@ fn unlink_corner_radius(
 
     // Apply the rewrite. push_history is already captured at
     // the top of this dispatcher arm via mutates_footprint_state.
-    editor.with_parts(|state, primitive| {
+    editor.with_parts(|state, content, primitive| {
         // Mint the new parameter on the sketch.
         if let Some(sketch) = primitive.sketch.as_mut() {
             sketch
@@ -536,13 +536,13 @@ fn unlink_corner_radius(
                 .insert(new_param_name.clone(), shared_value.clone());
         }
         // Record the per-corner override on the pad.
-        if let Some(pad) = state.pads.get_mut(pad_idx) {
+        if let Some(pad) = content.pads.get_mut(pad_idx) {
             pad.shape_params
                 .insert(corner_key.to_string(), new_param_name.clone());
         }
         // ForceRebuild → solver re-runs, bake regenerates pad
         // geometry from the (now per-corner-aware) parameters.
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
     editor.gui.canvas_cache.clear();
