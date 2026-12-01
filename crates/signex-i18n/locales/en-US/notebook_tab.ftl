@@ -129,9 +129,11 @@ notebook-tab-import-title = Import Typst files
 notebook-tab-import-filter = Typst files
 # Import .typ… from the Annotations panel while the notebook tab already
 # holds a notebook, read or from a template; $file is the notebook file.
-notebook-tab-import-has-notebook = Import .typ… was not run: the notebook tab already holds a notebook for { $file }. Import starts a new notebook only.
+# The Messages panel cuts a line at 160 bytes, so the reason comes first
+# and the text before the path stays short.
+notebook-tab-import-has-notebook = Import .typ… not run, the tab already holds a notebook: { $file }
 # Import .typ… while the notebook file could not be read; $file is the file.
-notebook-tab-import-unreadable = Import .typ… was not run: { $file } could not be read. See the notebook tab for why.
+notebook-tab-import-unreadable = Import .typ… not run, the notebook file could not be read (see its tab): { $file }
 notebook-tab-empty-note = Creates notebook/design.snxnbk on Save; nothing is written to disk before that.
 
 ## Commands: why a Design Notebook command (notebook_*, list_annotations,

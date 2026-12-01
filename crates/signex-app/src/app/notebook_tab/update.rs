@@ -356,11 +356,12 @@ impl Signex {
     }
 
     /// Import .typ… from outside the tab (the Annotations panel's empty
-    /// card, #3187), after the tab was asked to open: the picker opens now
-    /// on the empty state, or once a running read finds no notebook file.
-    /// A notebook the tab already holds (one read, or a template not saved
-    /// yet) takes no import, nor does a file that could not be read; the
-    /// Messages panel says why.
+    /// card, #3187), after the tab was asked to open. During a read it is
+    /// answered once the read lands. The picker opens on the empty state;
+    /// a notebook the tab already holds (one read, or a template not saved
+    /// yet) takes no import, nor does a file that could not be read, and
+    /// the Messages panel says why. The reason comes before the path: the
+    /// panel cuts a line at 160 bytes.
     pub(crate) fn import_into_notebook(&mut self, id: ProjectId) -> Task<Message> {
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();
