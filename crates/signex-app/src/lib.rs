@@ -102,6 +102,8 @@ pub mod tab_bar;
 pub mod task_driver;
 #[cfg(any(test, feature = "__internal_tests"))]
 pub mod test_adapter;
+#[cfg(any(test, feature = "__internal_tests"))]
+pub mod test_gui;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub(crate) mod text_trunc;
