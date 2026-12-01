@@ -377,11 +377,31 @@ refuses edits to it. The project's managed `.gitattributes` block marks the
 font extensions binary, and puts `assets/fonts/**` in Git LFS when LFS is
 on.
 
-Not built yet: drawing and exporting text in a project font (the canvas,
-the measured text boxes and the PDF still resolve a family against the
-installed fonts and fall back to the bundled face), the missing-font
-Messages actions, the Properties font picker's Project fonts group, and the
-board text default.
+When a project opens, and after every add or remove, the files named in the
+list are read off the UI thread (`fonts/load.rs`; a file already loaded is
+only checked, not read again) and handed to iced's font system and to the
+text measurer; the family names are registered in
+`crate::fonts::project_fonts`. The one resolver (`fonts::resolve`), the
+missing-font report (`fonts::document_report`) and the Properties font
+picker read that registry, so a project-only family draws, measures and is
+not reported missing while its file is on disk. Closing the project drops
+its names; iced cannot unload a face, so the glyphs stay in the font system
+until the app closes. A listed file that is not on disk is marked "missing"
+on its family row, with a line saying the stand-in drawn instead, which is
+the bundled Iosevka (DECISIONS 2026-12-01, #3358).
+
+A family row carries the Schematic default badge when it is the Schematic
+defaults font (`font_family`, no new key), and Use for new text on the
+other rows sets it through the same General edit as typing it in Schematic
+defaults, so undo and Save behave alike. The default applies to text placed
+afterwards; placed text keeps its own font. In Properties the Font list
+puts the project fonts first under a Project fonts header, then the
+installed ones under On this computer; a text whose family is neither shows
+"Not installed, drawn with Iosevka" under the row.
+
+Not built yet: exporting text in a project font to PDF and SVG (not
+checked here), the Add to project action in the picker, silkscreen
+outlines, and the board text default (held).
 
 ## Preferences and the project
 

@@ -483,6 +483,11 @@ define_ids! {
     PROJECT_FONTS_PROJECT_MOVING = "project-fonts-project-moving";
     PROJECT_FONTS_NO_PROJECT = "project-fonts-no-project";
     PROJECT_FONTS_PROJECT_GONE = "project-fonts-project-gone";
+    // Default badge and missing file (#3358)
+    PROJECT_FONTS_SCHEMATIC_DEFAULT = "project-fonts-schematic-default";
+    PROJECT_FONTS_USE_FOR_NEW_TEXT = "project-fonts-use-for-new-text";
+    PROJECT_FONTS_FILE_MISSING = "project-fonts-file-missing";
+    PROJECT_FONTS_MISSING_NOTE = "project-fonts-missing-note";
     // Block diagram from the sheet hierarchy (#2968).
     PROJECT_BLOCK_DIAGRAM_GENERATED = "project-block-diagram-generated";
     PROJECT_BLOCK_DIAGRAM_CHANGES = "project-block-diagram-changes";
