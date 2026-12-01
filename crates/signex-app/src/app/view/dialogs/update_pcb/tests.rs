@@ -323,6 +323,85 @@ fn every_row_status_is_a_drawn_glyph() {
     }
 }
 
+/// #3360, mockup row 81: a Problems line's Cross Probe is the drawn ring
+/// with four ticks, not the ⌖ character (which the UI font lacks and drew
+/// as a missing-glyph box), and pressing it still cross-probes the row.
+#[test]
+fn the_problems_cross_probe_is_a_drawn_glyph_that_still_probes() {
+    use signex_engine::pcb::eco::{EcoBlock, EcoChange, EcoChangeList, EcoGroup, EcoKey, EcoRow};
+    use signex_types::part::FootprintResolveError;
+    use signex_types::pcb::{Footprint, Point};
+    use signex_types::schematic::InstancePath;
+
+    use crate::app::{Message, UpdatePcbMsg};
+
+    let key = EcoKey::AddFootprint {
+        sheet: InstancePath::root(),
+        part: uuid::Uuid::from_u128(0x3360_0001),
+    };
+    let footprint = Footprint {
+        uuid: uuid::Uuid::from_u128(0x3360_0002),
+        reference: "U7".into(),
+        value: "LDO".into(),
+        footprint_id: String::new(),
+        position: Point::new(0.0, 0.0),
+        rotation: 0.0,
+        layer: "TopCopper".into(),
+        locked: false,
+        pads: Vec::new(),
+        graphics: Vec::new(),
+        properties: Vec::new(),
+        cutouts: Vec::new(),
+        schematic_link: None,
+        library_ref: None,
+        component: Default::default(),
+        unknown: Default::default(),
+        unknown_columns: Default::default(),
+    };
+    let list = EcoChangeList {
+        revision: 1,
+        rows: vec![EcoRow {
+            key: key.clone(),
+            group: EcoGroup::AddFootprints,
+            change: EcoChange::AddFootprint {
+                footprint: Box::new(footprint),
+            },
+            default_on: true,
+            on: false,
+            blocked: Some(EcoBlock::MissingFootprint(
+                FootprintResolveError::NoFootprint,
+            )),
+            needs: Vec::new(),
+        }],
+        notes: Vec::new(),
+        pad_locks: Vec::new(),
+    };
+    let i18n = signex_i18n::I18n::en_us();
+    let window = iced::Size::new(640.0, 160.0);
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let t = theme_tokens(id);
+        let card = || super::problems::card(&list, &i18n, &t).expect("a blocked row");
+        let laid = crate::layout_probe::lay_out_texts(card(), window);
+        assert!(
+            laid.iter().all(|l| !l.text.contains('\u{2316}')),
+            "{id:?}: no ⌖ text is drawn"
+        );
+        let points: Vec<iced::Point> = (0..160)
+            .step_by(4)
+            .flat_map(|y| {
+                (0..640)
+                    .step_by(4)
+                    .map(move |x| iced::Point::new(x as f32, y as f32))
+            })
+            .collect();
+        let probed = crate::layout_probe::probe_points(card(), window, &points)
+            .into_iter()
+            .flat_map(|p| p.clicked)
+            .any(|m| matches!(&m, Message::UpdatePcb(UpdatePcbMsg::CrossProbeRequested(k)) if *k == key));
+        assert!(probed, "{id:?}: pressing the mark cross-probes the row");
+    }
+}
+
 /// Mockup row 81: a ticked or partly ticked box is solid accent with the
 /// white tick or dash; an empty one is the field with a strong hairline;
 /// a box that cannot change sits on the sunken fill.
