@@ -177,7 +177,7 @@ fn properties<'a>(look: Look<'a>, f: &'a TrackFacts) -> Option<Element<'a, Panel
 fn pair_rows<'a>(
     look: Look<'a>,
     s: &mut Section<'a>,
-    common: &PrimitiveCommon,
+    common: &'a PrimitiveCommon,
     pair: &'a PairFacts,
 ) {
     let name = linked::read_only(look, UserText::new(pair.name.clone()));
@@ -208,8 +208,10 @@ fn pair_rows<'a>(
     s.push(
         common,
         ids::PCB_PRIM_PAIR_GAP,
-        labelled(
+        linked_row(
             look,
+            common,
+            keys::PAIR_GAP,
             ids::PCB_PRIM_PAIR_GAP,
             linked::length(look, pair.gap_mm.map(fixed_mm)),
         ),
