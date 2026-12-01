@@ -10,7 +10,7 @@ use signex_i18n::RenderTranslatable;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::{FootprintDocument, Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::library::editor::footprint::{AlignOp, FootprintEditorState};
+use crate::library::editor::footprint::{AlignOp, state::FootprintEditorState};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
 /// Pads 1, 2 and 3 at (0, 0), (4, 6) and (10, 2).

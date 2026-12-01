@@ -204,7 +204,7 @@ fn the_editors_solver_reads_the_host_clock() {
 
 #[test]
 fn an_empty_editors_solver_reads_the_host_clock() {
-    let state = super::FootprintEditorState::empty();
+    let state = super::state::FootprintEditorState::empty();
     assert!(
         clock_span_ms(&state.sketch_solver) >= 5,
         "the empty editor's solver clock advances with real time"

@@ -105,7 +105,9 @@ pub use renumber::{
 // What the footprint Properties panel, the Grid Properties dialog, the pad
 // edit handlers, the board sketch host and the regression tests read, named
 // here so they do not reach into `state` or `updates` (layer ratchet,
-// docs/architecture/layer-ratchet.md).
+// docs/architecture/layer-ratchet.md). FootprintEditorState is not
+// re-exported: name it as footprint::state::FootprintEditorState so the layer
+// ratchet counts the reach-in (#2736).
 pub use canvas_text::{ConflictSources, SketchCanvasText};
 pub use sketch_import::land_sketch_import;
 pub(crate) use state::COURTYARD_SLACK_MM;
@@ -119,10 +121,10 @@ pub use state::sketch_overlay::{
 };
 pub use state::{
     COURTYARD_LINE_WIDTH_BUFFER, CheckLine, CheckStatus, EditorPad, FOOTPRINT_HEIGHT_BUFFER,
-    FootprintEditorState, GridDef, GridDisplay, GridManagerView, PAD_CLEARANCE_BUFFER, PadInstance,
-    PadLinkMsg, PadLinkOffer, PadPatternKind, PadSide, PadSketchSource, PadStackTab,
-    SILK_LINE_WIDTH_BUFFER, SketchOverlay, SnapOptions, SnappingMode, check_lines,
-    check_lines_against, pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
+    GridDef, GridDisplay, GridManagerView, PAD_CLEARANCE_BUFFER, PadInstance, PadLinkMsg,
+    PadLinkOffer, PadPatternKind, PadSide, PadSketchSource, PadStackTab, SILK_LINE_WIDTH_BUFFER,
+    SketchOverlay, SnapOptions, SnappingMode, check_lines, check_lines_against, pad_field,
+    pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
 pub use state::{
     InstanceOverrides, LinkedPad, MoveByModal, PadAttribute, PadThermalField, ScopeMargin,

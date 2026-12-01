@@ -836,7 +836,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
 /// The courtyard's extent: the generated rectangle, else the extent of the
 /// outline-following polygon.
 fn courtyard_extent_mm(
-    state: &crate::library::editor::footprint::FootprintEditorState,
+    state: &crate::library::editor::footprint::state::FootprintEditorState,
 ) -> Option<[f64; 4]> {
     if let Some(c) = state.courtyard_mm {
         return Some([c.min_x, c.min_y, c.max_x, c.max_y]);

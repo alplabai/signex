@@ -88,7 +88,9 @@ thread_local! {
 /// How many conflicts `state` has, counted as the DOF chip and card count
 /// them (#3242): the solve's over-constrained constraints, else one for a
 /// rejected edit.
-fn count_conflicts(state: &crate::library::editor::footprint::FootprintEditorState) -> usize {
+fn count_conflicts(
+    state: &crate::library::editor::footprint::state::FootprintEditorState,
+) -> usize {
     #[cfg(test)]
     CONFLICT_COUNTS.with(|n| n.set(n.get() + 1));
     let over = state

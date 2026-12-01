@@ -15,7 +15,7 @@ use signex_app::library::editor::footprint::snap::{
     SketchInference, SnapKind, SnapResult, click_inference, snap_cursor_with,
 };
 use signex_app::library::editor::footprint::{
-    EditorMode, FootprintEditorState, SketchTool, ToolPending,
+    EditorMode, SketchTool, ToolPending, state::FootprintEditorState,
 };
 use signex_app::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use signex_i18n::{I18n, LanguagePref};
