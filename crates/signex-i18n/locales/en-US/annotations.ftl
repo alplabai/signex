@@ -131,6 +131,9 @@ annotations-new-read-only = New annotation · the notebook file is read only
 # The empty card's buttons: the notebook tab's create and import paths.
 annotations-empty-new = New Notebook
 annotations-empty-import = Import .typ…
+# The one-line row above the placed notes when there is no notebook; the
+# New Notebook and Import .typ… buttons follow it.
+annotations-no-notebook-row = No notebook
 # A row's Open in notebook, and why it is greyed.
 annotations-open-in-notebook = Open in notebook
 annotations-open-in-notebook-chapter = Open in notebook · this block is in a chapter file, which the notebook tab does not show

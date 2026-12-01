@@ -92,6 +92,7 @@ define_ids! {
     ANNOTATIONS_NEW_READ_ONLY = "annotations-new-read-only";
     ANNOTATIONS_EMPTY_NEW = "annotations-empty-new";
     ANNOTATIONS_EMPTY_IMPORT = "annotations-empty-import";
+    ANNOTATIONS_NO_NOTEBOOK_ROW = "annotations-no-notebook-row";
     ANNOTATIONS_OPEN_IN_NOTEBOOK = "annotations-open-in-notebook";
     ANNOTATIONS_OPEN_IN_NOTEBOOK_CHAPTER = "annotations-open-in-notebook-chapter";
     ANNOTATIONS_OPEN_IN_NOTEBOOK_NOT_OPEN = "annotations-open-in-notebook-not-open";

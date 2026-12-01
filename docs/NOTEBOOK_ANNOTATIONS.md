@@ -289,8 +289,10 @@ line:
 - **Footer:** "N of M annotations" and the number of notebook files.
 - **No notebook:** with no `notebook/` folder, or no `.snxnbk` file in it,
   the panel shows "No notebook in this project" at the top, with New
-  Notebook and Import .typ… (mockup row 165), unless the design has notes
-  on its sheets or board, which are then listed.
+  Notebook and Import .typ… (mockup row 165). When the design has notes on
+  its sheets or board, those are listed instead, under a compact row "No
+  notebook · New Notebook · Import .typ…" with the same two actions
+  (decision 2026-12-01).
 - **Width (#3188):** the list scrolls with an embedded scrollbar, so no row
   runs under it. In a row the title ends in an ellipsis and the snippet
   wraps, breaking a long word too; the date, the file header's count and
@@ -361,8 +363,12 @@ Signex Standard profile) hides or shows them on every sheet.
   net. A badge is a pole with a notched pennant that holds how many blocks
   name the part (or one of its pins) or the net. A block naming the part
   twice (`#component("U1")` and `#pin("U1", "3")`) counts once, and so do
-  blocks under one id in several files; of those, the one with the worst
-  status is the one the badge shows (#3021, #3082). Power ports carry none.
+  blocks under one id in several files; of those, the worst is the one the
+  badge shows (#3021, #3082). Worst runs failing, open issue, Warn or
+  unchecked measurement, passing measurement, the rest; a superseded
+  measurement ranks last, since `supersedes:` is marked first. So copies
+  mixing Warn and Pass keep the badge blue until every copy passes
+  (decision 2026-12-01). Power ports carry none.
 - The colour is the worst of those blocks: red for a failing measurement,
   else amber for an open issue, else green when there are measurements and
   every one passes, else blue (notes and calculations only). A measurement

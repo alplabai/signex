@@ -131,6 +131,21 @@ impl BlockMention {
         }
     }
 
+    /// How bad this block is when two copies share an id: the worse copy
+    /// is the one a badge keeps. Unlike [`BadgeTone`]'s order, a Warn or
+    /// unchecked measurement outranks a passing one, so the badge stays
+    /// blue until every copy passes (Caner, 2026-12-01). A superseded
+    /// measurement ranks lowest and never replaces a copy.
+    fn duplicate_rank(&self) -> u8 {
+        match self.tone() {
+            BadgeTone::Failing => 4,
+            BadgeTone::OpenIssue => 3,
+            BadgeTone::Notes if self.counts_as_measurement() => 2,
+            BadgeTone::Pass => 1,
+            BadgeTone::Notes => 0,
+        }
+    }
+
     /// A measurement that counts for the colour: not superseded.
     fn counts_as_measurement(&self) -> bool {
         self.kind == AnnotationKind::Measurement && !self.superseded
@@ -188,7 +203,8 @@ pub fn badges<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Annotation])>) 
     // The typed ids each badge already counts, with where the mention is
     // kept: a block copied under the same id (a generated report's
     // decisions) counts once (#3021), but a worse copy (a failing
-    // measurement behind a passing one) takes its place (#3082).
+    // measurement behind a passing one) takes its place (#3082), worse by
+    // `BlockMention::duplicate_rank`.
     type Key = (BadgeTarget, BlockId);
     let mut counted: Vec<(Key, (usize, usize))> = Vec::new();
     for (file, annotations) in files {
@@ -211,7 +227,7 @@ pub fn badges<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Annotation])>) 
                     && let Some(&(_, (at, block))) = counted.iter().find(|(k, _)| k == key)
                 {
                     let kept = &mut found[at].1[block];
-                    if mention.tone() > kept.tone() {
+                    if mention.duplicate_rank() > kept.duplicate_rank() {
                         *kept = mention;
                     }
                     continue;

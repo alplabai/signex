@@ -354,16 +354,50 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         ListStatus::Reading => note(ctx, ids::ANNOTATIONS_READING),
         ListStatus::Unavailable if !placed => note(ctx, ids::ANNOTATIONS_UNAVAILABLE),
         ListStatus::NoNotebook if !placed => empty_card(ctx),
-        ListStatus::Ready | ListStatus::Unavailable | ListStatus::NoNotebook => column![
-            filters::tools(ctx, view),
-            body(ctx, view),
-            rule(ti(ctx.tokens.border)),
-            footer(ctx, view),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed(),
+        ListStatus::Ready | ListStatus::Unavailable | ListStatus::NoNotebook => {
+            // With placed notes and no notebook, a compact row above the
+            // list keeps New Notebook and Import (decision 2026-12-01).
+            let mut panel = Column::new();
+            if view.status == ListStatus::NoNotebook {
+                panel = panel.push(no_notebook_row(ctx));
+            }
+            panel
+                .push(filters::tools(ctx, view))
+                .push(body(ctx, view))
+                .push(rule(ti(ctx.tokens.border)))
+                .push(footer(ctx, view))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .boxed()
+        }
     }
+}
+
+/// "No notebook" with New Notebook and Import .typ…, one line above the
+/// placed notes: the empty card's actions without the card.
+fn no_notebook_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+    let i18n = &*ctx.i18n;
+    let tokens = &ctx.tokens;
+    let small = |id: MessageId| text(t!(i18n, id)).size(TS.caption);
+    let new = signex_widgets::button(small(ids::ANNOTATIONS_EMPTY_NEW))
+        .padding([0.0, PAD_TIGHT])
+        .style(crate::styles::primary_button(tokens))
+        .on_press(msg(AnnotationsMsg::NewNotebookPressed));
+    let import = signex_widgets::button(small(ids::ANNOTATIONS_EMPTY_IMPORT))
+        .padding([0.0, PAD_TIGHT])
+        .style(crate::styles::outline_button(tokens))
+        .on_press(msg(AnnotationsMsg::ImportPressed));
+    let label = small(ids::ANNOTATIONS_NO_NOTEBOOK_ROW).color(resolve(tokens).ink3);
+    let line = row![label.boxed(), new.boxed(), import.boxed()]
+        .spacing(PAD_TIGHT)
+        .align_y(Alignment::Center)
+        .wrap()
+        .vertical_spacing(PAD_TIGHT);
+    Column::new()
+        .push(container(line).padding([PAD_TIGHT, PAD]).width(Length::Fill))
+        .push(rule(resolve(tokens).line_soft))
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// The groups in a scrollable list, or why there is none.

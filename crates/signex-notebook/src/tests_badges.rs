@@ -255,3 +255,75 @@ fn a_superseded_failing_copy_does_not_replace_the_kept_one() {
     assert_eq!(vbus.blocks[0].tone(), BadgeTone::Notes);
     assert_eq!(vbus.tone, BadgeTone::Pass);
 }
+
+/// One measurement of C2 under `id` with `reading` (a value and, for a
+/// checked one, a limit).
+fn c2_meas(id: &str, reading: &str) -> String {
+    format!("#measurement(id: \"{id}\", target: component(\"C2\"), {reading})\n")
+}
+
+/// A measurement of C2 that supersedes `MEAS-001`.
+fn c2_newer(reading: &str) -> String {
+    format!(
+        "#measurement(id: \"MEAS-002\", supersedes: \"MEAS-001\", target: component(\"C2\"), {reading})\n"
+    )
+}
+
+const PASS: &str = "value: 18, limit: (max: 30)";
+const WARN: &str = "value: 29.9, limit: (max: 30)";
+const UNCHECKED: &str = "value: 18";
+const FAIL: &str = "value: 45, limit: (max: 30)";
+
+/// The C2 badge over `texts`, one notebook file each, in order.
+fn c2_badge(texts: &[String]) -> crate::Badge {
+    let scanned: Vec<_> = texts.iter().map(|text| scan(text).0).collect();
+    let names = ["design.snxnbk", "chapters/a.snxnbk", "chapters/b.snxnbk"];
+    let found = badges(names.into_iter().zip(&scanned).map(|(n, b)| (n, b.as_slice())));
+    badge_of(&found, &BadgeTarget::Part("C2".into()))
+        .expect("C2")
+        .clone()
+}
+
+/// Decision 2026-12-01: of two copies under one id, a Warn or unchecked
+/// one outranks a passing one in either file order, so the badge stays
+/// blue until every copy passes.
+#[test]
+fn a_warn_or_unchecked_copy_outranks_a_passing_one_in_either_order() {
+    for (other, verdict) in [(WARN, Some(Verdict::Warn)), (UNCHECKED, None)] {
+        for order in [[PASS, other], [other, PASS]] {
+            let badge = c2_badge(&order.map(|r| c2_meas("MEAS-001", r)));
+            assert_eq!(badge.count(), 1, "{order:?}");
+            assert_eq!(badge.blocks[0].verdict, verdict, "{order:?}");
+            assert_eq!(badge.tone, BadgeTone::Notes, "{order:?}");
+        }
+    }
+    let both_pass = c2_badge(&[PASS, PASS].map(|r| c2_meas("MEAS-001", r)));
+    assert_eq!(both_pass.tone, BadgeTone::Pass, "every copy passes");
+}
+
+/// Decision 2026-12-01: `supersedes:` is marked before the duplicate-id
+/// rule. Superseded copies rank lowest, so the first is kept and the
+/// superseding reading sets the colour; a superseding id with a Warn copy
+/// keeps the badge blue.
+#[test]
+fn supersedes_with_a_duplicate_id_marks_first_then_keeps_the_worse_copy() {
+    let old_copies = c2_badge(&[
+        c2_meas("MEAS-001", PASS),
+        c2_meas("MEAS-001", FAIL),
+        c2_newer(PASS),
+    ]);
+    assert_eq!(old_copies.count(), 2, "MEAS-001 once, MEAS-002 once");
+    assert_eq!(old_copies.blocks[0].file, "design.snxnbk");
+    assert!(old_copies.blocks[0].superseded && !old_copies.blocks[0].failing);
+    assert_eq!(old_copies.tone, BadgeTone::Pass);
+
+    let new_copies = c2_badge(&[c2_meas("MEAS-001", FAIL), c2_newer(PASS), c2_newer(WARN)]);
+    assert_eq!(new_copies.count(), 2, "MEAS-001 once, MEAS-002 once");
+    assert!(new_copies.blocks[0].superseded && new_copies.blocks[0].failing);
+    assert_eq!(new_copies.blocks[1].verdict, Some(Verdict::Warn));
+    assert_eq!(
+        new_copies.tone,
+        BadgeTone::Notes,
+        "the Warn copy keeps it blue"
+    );
+}

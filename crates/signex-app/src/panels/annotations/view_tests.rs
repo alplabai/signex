@@ -209,11 +209,12 @@ fn the_empty_card_offers_new_notebook_and_import() {
     }
 }
 
-/// Decision 2026-12-01: with no notebook, the empty card shows only while
-/// no notes are placed; a placed note lists instead, with no New Notebook
-/// or Import .typ… on the panel.
+/// Decision 2026-12-01 (Caner): with no notebook and a placed note, the
+/// placed notes are listed under a compact "No notebook" row whose New
+/// Notebook and Import .typ… send the empty card's messages; the full
+/// card is not shown.
 #[test]
-fn placed_notes_replace_the_empty_card() {
+fn placed_notes_list_under_a_compact_no_notebook_row() {
     for theme in THEMES {
         let mut ctx = empty(theme);
         ctx.annotations = Arc::new(AnnotationsView {
@@ -237,14 +238,38 @@ fn placed_notes_replace_the_empty_card() {
         });
         let new = t!(ctx.i18n, ids::ANNOTATIONS_EMPTY_NEW).into_string();
         let import = t!(ctx.i18n, ids::ANNOTATIONS_EMPTY_IMPORT).into_string();
-        let texts = lay_out_texts(view(&ctx), Size::new(300.0, HEIGHT));
-        let has = |label: &str| texts.iter().any(|t| plain(&t.text).contains(label));
+        let compact = t!(ctx.i18n, ids::ANNOTATIONS_NO_NOTEBOOK_ROW).into_string();
+        let card = t!(ctx.i18n, ids::ANNOTATIONS_EMPTY_TITLE).into_string();
+        let window = Size::new(300.0, HEIGHT);
+        let texts = lay_out_texts(view(&ctx), window);
+        let at = |label: &str| {
+            texts
+                .iter()
+                .find(|t| plain(&t.text).contains(label))
+                .map(|t| t.bounds)
+        };
+        let row = at(&compact).expect("the compact row");
+        let note = at("Check the LDO").expect("the placed note");
+        assert!(row.y < note.y, "{theme:?}: the row sits above the list");
+        assert!(at(&new).is_some_and(|b| b.y < note.y), "{theme:?}: {texts:#?}");
+        assert!(at(&import).is_some_and(|b| b.y < note.y), "{theme:?}: {texts:#?}");
+        assert!(at(&card).is_none(), "{theme:?}: no full card: {texts:#?}");
+        let pressed = messages_on_click(view(&ctx), window, &new);
         assert!(
-            has("Check the LDO"),
-            "{theme:?}: the placed note: {texts:#?}"
+            matches!(
+                pressed.as_slice(),
+                [PanelMsg::Annotations(AnnotationsMsg::NewNotebookPressed)]
+            ),
+            "{theme:?}: {pressed:?}"
         );
-        assert!(!has(&new), "{theme:?}: no New Notebook: {texts:#?}");
-        assert!(!has(&import), "{theme:?}: no Import .typ…: {texts:#?}");
+        let pressed = messages_on_click(view(&ctx), window, &import);
+        assert!(
+            matches!(
+                pressed.as_slice(),
+                [PanelMsg::Annotations(AnnotationsMsg::ImportPressed)]
+            ),
+            "{theme:?}: {pressed:?}"
+        );
     }
 }
 
