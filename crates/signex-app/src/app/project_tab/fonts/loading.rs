@@ -1,0 +1,106 @@
+//! The update side of loading a project's fonts (#3358): start the read,
+//! register what it found, hand the faces to iced, and forget the families
+//! when the project closes. Rules: `docs/PROJECT_TAB.md`, "Fonts".
+
+use std::borrow::Cow;
+use std::sync::Arc;
+
+use iced::Task;
+use signex_engine::ProjectGeneralCommand;
+
+use super::load::{self, ProjectFontRead};
+use super::{ProjectFontsMsg, message};
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+
+impl Signex {
+    /// Read the project's listed font files off the UI thread. Run when the
+    /// project opens and after every add or remove; a file already loaded is
+    /// only checked, not read again.
+    pub(crate) fn load_project_fonts_task(&self, project_id: ProjectId) -> Task<Message> {
+        let Some(project) = self.document_state.project_by_id(project_id) else {
+            return Task::none();
+        };
+        let dir = project.dir().to_path_buf();
+        // An unreadable list is kept as it is and loads nothing.
+        let paths = load::listed_paths(&project.data.project_fonts().unwrap_or_default());
+        // Read-only: opening a project makes no tab state of its own.
+        let loaded = self
+            .document_view
+            .project_tabs
+            .get(&project_id)
+            .map(|tab| tab.fonts.loaded_files.clone())
+            .unwrap_or_default();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    let read = load::read_font_files(&dir, &paths, &loaded);
+                    // The measurer is a second font system: teach it too.
+                    for file in &read.files {
+                        crate::fonts::measure::add_font(Arc::clone(&file.bytes));
+                    }
+                    read
+                })
+                .await
+                .unwrap_or_default()
+            },
+            move |read| message(project_id, ProjectFontsMsg::FontsRead(Arc::new(read))),
+        )
+    }
+
+    /// The read landed: register the families that can draw, remember which
+    /// listed files are gone, and load the new faces into iced.
+    pub(super) fn finish_project_fonts_read(
+        &mut self,
+        project_id: ProjectId,
+        read: &ProjectFontRead,
+    ) -> Task<Message> {
+        let Some(project) = self.document_state.project_by_id(project_id) else {
+            return Task::none();
+        };
+        let fonts = project.data.project_fonts().unwrap_or_default();
+        let dir = project.dir().to_path_buf();
+        crate::fonts::project_fonts::register(&dir, load::present_families(&fonts, read));
+        let tab = self.fonts_tab(project_id);
+        tab.missing_files = read.missing.clone();
+        tab.loaded_files = read.loaded_paths();
+        // Text that names a project family draws in it from the next frame;
+        // the same redraw re-checks every open document for missing fonts.
+        self.handle_installed_fonts_scanned();
+        Task::batch(read.files.iter().map(|file| {
+            iced::font::load(Cow::Owned(file.bytes.to_vec())).map(move |loaded| {
+                message(
+                    project_id,
+                    ProjectFontsMsg::FaceLoaded {
+                        loaded: loaded.is_ok(),
+                    },
+                )
+            })
+        }))
+    }
+
+    /// A face reached iced's font system: redraw what names it.
+    pub(super) fn finish_project_face_load(&mut self, loaded: bool) {
+        if loaded {
+            self.handle_installed_fonts_scanned();
+        } else {
+            crate::diagnostics::log_warning(
+                "Project fonts: a font file could not be loaded into the font system",
+            );
+        }
+    }
+
+    /// Set `family` as the Schematic defaults font: new text is placed in
+    /// it, placed text keeps its own. The same one-step General edit as
+    /// typing the font in Schematic defaults, so undo and save behave alike.
+    pub(super) fn set_family_as_schematic_default(
+        &mut self,
+        project_id: ProjectId,
+        family: String,
+    ) {
+        self.apply_project_general(
+            project_id,
+            ProjectGeneralCommand::SetSchematicDefaultFont(Some(family)),
+        );
+    }
+}

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use signex_types::font::{BUNDLED_DEFAULT_FAMILY, requested_family};
 
 use super::catalog::FontCatalog;
+use super::project_fonts::ProjectFamilies;
 
 /// The family to draw an item in, or `None` for the canvas default
 /// ([`BUNDLED_DEFAULT_FAMILY`]).
@@ -26,19 +27,38 @@ pub fn resolve_family(
     document: Option<&str>,
     catalog: &FontCatalog,
 ) -> Option<Arc<str>> {
+    resolve_family_in(item, document, catalog, &ProjectFamilies::default())
+}
+
+/// [`resolve_family`] where the open project's font families also count as
+/// installed (#3358). An installed family wins a name both have.
+pub fn resolve_family_in(
+    item: Option<&str>,
+    document: Option<&str>,
+    catalog: &FontCatalog,
+    project: &ProjectFamilies,
+) -> Option<Arc<str>> {
     let requested = requested_family(item, document)?;
     if requested.eq_ignore_ascii_case(BUNDLED_DEFAULT_FAMILY) {
         return None;
     }
     // The installed spelling, not the requested one: the shaper matches
     // family names exactly.
-    catalog.canonical(requested).map(Arc::from)
+    catalog
+        .canonical(requested)
+        .or_else(|| project.canonical(requested))
+        .map(Arc::from)
 }
 
-/// [`resolve_family`] against the process-wide installed-font cache. What the
-/// snapshot builders call.
+/// [`resolve_family_in`] against the process-wide installed-font cache and
+/// the open projects' font families. What the snapshot builders call.
 pub fn resolve_installed(item: Option<&str>, document: Option<&str>) -> Option<Arc<str>> {
-    resolve_family(item, document, super::catalog::installed_or_bundled())
+    resolve_family_in(
+        item,
+        document,
+        super::catalog::installed_or_bundled(),
+        &super::project_fonts::current(),
+    )
 }
 
 #[cfg(test)]
@@ -100,6 +120,45 @@ mod tests {
         assert_eq!(
             name(resolve_family(Some("iosevka"), None, &catalog())),
             None
+        );
+    }
+
+    #[test]
+    fn a_project_family_resolves_and_is_flagged_as_a_project_font() {
+        let project = ProjectFamilies::from_families(["Project Slab"]);
+        assert_eq!(
+            name(resolve_family_in(
+                Some("project slab"),
+                None,
+                &catalog(),
+                &project
+            )),
+            Some("Project Slab".into()),
+            "the project's spelling, found without case"
+        );
+        assert!(project.has("Project Slab"));
+        assert!(
+            !catalog().has("Project Slab"),
+            "it is not an installed family"
+        );
+        assert_eq!(
+            name(resolve_family(Some("Project Slab"), None, &catalog())),
+            None,
+            "without the project's families it is missing"
+        );
+    }
+
+    #[test]
+    fn an_installed_family_wins_a_name_the_project_also_carries() {
+        let project = ProjectFamilies::from_families(["fira mono"]);
+        assert_eq!(
+            name(resolve_family_in(
+                Some("FIRA MONO"),
+                None,
+                &catalog(),
+                &project
+            )),
+            Some("Fira Mono".into())
         );
     }
 
