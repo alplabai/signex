@@ -13,6 +13,8 @@ const SWITCHES: &[&str] = &[
     "flip_gerber_view",
     "show_gerber_drills_on_top",
     "show_gerber_open_menu",
+    // Mockup row 193d: without `on` it turns over by what is shown.
+    "compare_gerber_with_board",
 ];
 
 pub(super) const GERBER_VIEWER: &[Annotation] = &[

@@ -570,6 +570,7 @@ flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always
 show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	-	on:bool?
 highlight_gerber_net	view	Highlight a net in the Gerber Viewer	-	General	-	-	Always	-	net:text?,on:bool?
 show_gerber_open_menu	file	Show the Gerber Viewer's Open menu	-	General	-	-	Always	-	on:bool?
+compare_gerber_with_board	view	Compare the Gerber files with the board	-	General	-	-	Always	-	on:bool?,board:path?
 new_block_diagram	file	New block diagram in the project	Block Diagram	General	-	-	Always	mutates_doc	name:text?
 block_add	edit	Add a block to a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,at:point/mm?,size:point/mm?,function:text?,note:text?,shape:text?,color:color?,group:text?,rails:text?,specs:text?
 block_set	edit	Change a block of a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,name:text?,at:point/mm?,size:point/mm?,function:text?,note:text?,shape:text?,color:color?,group:text?,rails:text?,specs:text?,clear:text?

@@ -106,6 +106,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("highlight_gerber_net", gerber::highlight_gerber_net),
     ("show_gerber_open_menu", gerber::show_gerber_open_menu),
+    // Mockup row 193d: Compare with board, answered with the compare's state.
+    ("compare_gerber_with_board", gerber::compare_gerber_with_board),
     ("new_document", file::new_project),
     (
         "new_pcb_document",
@@ -816,6 +818,7 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
             | "show_gerber_drills_on_top"
             | "highlight_gerber_net"
             | "show_gerber_open_menu"
+            | "compare_gerber_with_board"
             | "new_block_diagram"
             | "toggle_live_erc"
             | "update_pcb_from_schematic"

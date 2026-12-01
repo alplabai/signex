@@ -420,6 +420,11 @@
     "category": "pcb_sync"
   },
   {
+    "id": "compare_gerber_with_board",
+    "group": "General",
+    "category": "view"
+  },
+  {
     "id": "compare_variants",
     "group": "General",
     "category": "design"

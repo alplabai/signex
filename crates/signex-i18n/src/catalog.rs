@@ -58,6 +58,7 @@ pub(crate) const EN_US_SOURCES: [&str; 71] = [
     include_str!("../locales/en-US/checklist.ftl"),
     include_str!("../locales/en-US/command_needs.ftl"),
     include_str!("../locales/en-US/gerber_viewer.ftl"),
+    include_str!("../locales/en-US/gerber_compare.ftl"),
     include_str!("../locales/en-US/passive_calculator.ftl"),
     include_str!("../locales/en-US/command_log.ftl"),
     include_str!("../locales/en-US/annotations.ftl"),

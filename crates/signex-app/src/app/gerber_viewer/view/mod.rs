@@ -4,7 +4,7 @@
 //! the tab turn its frame to the accent and name how many will open.
 
 mod empty;
-mod layers;
+pub(super) mod layers;
 mod properties;
 mod run_banner;
 mod toolbar;
@@ -17,6 +17,7 @@ use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer};
 use signex_widgets::{button, text};
 
 use super::canvas::{BoardView, board_view};
+use super::compare;
 use super::state::{GerberViewerState, OpenPackage};
 use super::{GerberViewerMsg, OpenKind};
 use crate::app::{Message, Signex};
@@ -106,7 +107,7 @@ fn package_body<'a>(
         line: TS.body * LINE_EMS,
         dash: DASH_EMS.map(|ems| TS.body * ems),
     });
-    row![
+    let panes = row![
         container(layers::view(look, open)).width(side).boxed(),
         container(board)
             .width(Length::Fill)
@@ -117,7 +118,16 @@ fn package_body<'a>(
             .boxed(),
     ]
     .height(Length::Fill)
-    .boxed()
+    .boxed();
+    // Compare with board (mockup row 193d): its bar and banner on top.
+    let Some(compare) = open.compare.as_ref() else {
+        return panes;
+    };
+    let mut body = column![compare::bar(look, viewer.unit, compare)];
+    if let Some(banner) = compare::banner(look, compare) {
+        body = body.push(banner);
+    }
+    body.push(panes).height(Length::Fill).boxed()
 }
 
 /// The Open menu over the body's top left while it is open (mockup row

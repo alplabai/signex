@@ -58,6 +58,7 @@ impl Signex {
             }
             M::RunBannerClosed => self.close_gerber_run_banner(),
             M::BackToRunPressed => self.back_to_gerber_run(),
+            M::Compare(msg) => self.dispatch_gerber_compare(msg),
         }
     }
 

@@ -152,6 +152,7 @@ fn view_answer(viewer: &GerberViewerState) -> Value {
     json!({
         "flipped": open.is_some_and(|open| open.flipped),
         "drills_on_top": open.is_some_and(|open| open.drills_on_top),
+        "compare": open.map_or(Value::Null, super::compare::answer),
         "unit": unit,
         "net": open.and_then(|open| open.net.clone()),
         "open_menu": viewer.open_menu,

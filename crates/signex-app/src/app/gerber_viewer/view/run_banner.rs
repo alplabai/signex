@@ -8,7 +8,7 @@ use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
 use super::{Look, SP, TS};
-use crate::app::gerber_viewer::{GerberViewerMsg, RunOrigin};
+use crate::app::gerber_viewer::{CompareMsg, GerberViewerMsg, RunOrigin};
 use crate::styles::ti;
 
 pub(super) fn view<'a>(
@@ -32,6 +32,11 @@ pub(super) fn view<'a>(
             "started" => origin.started.as_str()
         ),
     };
+    let compare = button(text(look.t(ids::GERBER_COMPARE_TOOL)).size(TS.dense))
+        .padding([SP.xs, SP.s])
+        .style(crate::styles::ghost_button(look.tokens))
+        // Without the run's files there is nothing to compare.
+        .on_press_maybe((!missing).then_some(GerberViewerMsg::Compare(CompareMsg::Requested)));
     let back = button(text(look.t(ids::OUTPUT_JOB_VIEWER_BACK)).size(TS.dense))
         .padding([SP.xs, SP.s])
         .style(crate::styles::ghost_button(look.tokens))
@@ -46,6 +51,7 @@ pub(super) fn view<'a>(
             .color(ti(look.tokens.text))
             .boxed(),
         Space::new().width(Length::Fill).boxed(),
+        compare.boxed(),
         back.boxed(),
         close.boxed(),
     ]

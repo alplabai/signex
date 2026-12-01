@@ -8,6 +8,7 @@ use std::sync::Arc;
 use pcb_geom::PointNm;
 use signex_gerber::{FileFunction, Package, Side};
 
+use super::compare::CompareState;
 use super::recent::RecentPackages;
 
 /// The unit Properties shows lengths in. The files keep their own.
@@ -154,6 +155,8 @@ pub struct OpenPackage {
     /// Counts every change to what the board draws; the board view redraws
     /// its cached picture when it moves.
     pub revision: u64,
+    /// Compare with board (mockup row 193d), while it is on.
+    pub compare: Option<CompareState>,
     /// The box of every layer, found once at open.
     bounds: Option<(PointNm, PointNm)>,
 }
@@ -183,6 +186,7 @@ impl OpenPackage {
             colour_open: None,
             grip: None,
             revision: 0,
+            compare: None,
         }
     }
 
@@ -459,11 +463,14 @@ impl GerberViewerState {
             || self
                 .open
                 .as_ref()
-                .is_some_and(|open| open.grip.is_some() || open.selected.is_some())
+                .is_some_and(|open| {
+                    open.grip.is_some() || open.selected.is_some() || open.compare.is_some()
+                })
     }
 
     /// Esc on the tab: the Open menu closes first, then a held row is let
-    /// go where it was, then the selection clears.
+    /// go where it was, then the selection clears, then a compare's picked
+    /// difference, and last the compare stops.
     pub fn escape(&mut self) {
         if self.open_menu {
             self.open_menu = false;
@@ -472,8 +479,8 @@ impl GerberViewerState {
         let Some(open) = self.open.as_mut() else {
             return;
         };
-        if open.grip.take().is_none() {
-            open.selected = None;
+        if open.grip.take().is_none() && open.selected.take().is_none() {
+            super::compare::escape(open);
         }
         open.revision += 1;
     }
