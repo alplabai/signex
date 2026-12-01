@@ -537,7 +537,11 @@ binds; Fitted has none. In Base or without one part selected the rows are
 greyed with the reason; there, off a project or with no part selected, the
 key changes nothing and says why in Messages. On a repeated sheet the key
 toggles, for each selected part, what the first Not fitted row of the
-flyout sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state").
+flyout sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state"). On a
+board the key toggles the parts of the selected footprints by the same rule,
+one step (#3371): each footprint names its part by its link to the sheet,
+else by its designator, so a repeated sheet's copy toggles that channel's
+part; its fit now is the one the board draws (`variant_part_edit/board_fit.rs`).
 
 ## Commands
 

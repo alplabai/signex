@@ -1,7 +1,8 @@
 //! #3152, laptop call Q6: the board follows the active variant. A footprint
 //! whose part the active variant leaves out draws faint under a cross, as
 //! the sheet greys and crosses the part out; Base crosses out only a part
-//! marked DNP, and the preference off draws every footprint as before.
+//! marked DNP, and the preference off draws every footprint as before. A
+//! board in its own window follows too (#3375).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -187,4 +188,88 @@ fn base_crosses_out_the_footprint_of_a_dnp_part_and_no_other() {
         1,
         "R1's pad draws faint, R2's does not"
     );
+}
+
+/// The board open in an undocked window while the main window shows the
+/// sheet `a.snxsch`.
+fn undocked(app: &mut Signex, path: &std::path::Path, board: PcbBoard) -> iced::window::Id {
+    use crate::app::state::WindowKind;
+    use crate::app::{TabInfo, TabKind};
+
+    app.open_pcb_tab(path.to_path_buf(), "board".to_string(), board);
+    let sheet = path.with_file_name("a.snxsch");
+    let project_id = app.document_state.projects[0].id;
+    app.document_state.tabs.push(TabInfo {
+        title: "a".to_string(),
+        path: sheet.clone(),
+        project_id: Some(project_id),
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    app.document_state.active_path = Some(sheet);
+    let window = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        window,
+        WindowKind::UndockedTab {
+            path: path.to_path_buf(),
+            title: "board".to_string(),
+        },
+    );
+    app.interaction_state
+        .canvases
+        .insert(window, crate::canvas::CanvasSlot::new());
+    let canvas = app.new_pcb_canvas_for(path).expect("a PCB canvas");
+    app.interaction_state.pcb_canvases.insert(window, canvas);
+    assert!(!app.has_active_pcb(), "the main window shows the sheet");
+    window
+}
+
+/// The crosses the undocked window draws.
+fn crosses_in(app: &Signex, window: iced::window::Id) -> usize {
+    app.interaction_state.pcb_canvases[&window]
+        .active_renderer_snapshot()
+        .expect("a board snapshot")
+        .not_fitted
+        .len()
+}
+
+fn pick_variant(app: &mut Signex, name: Option<&str>) {
+    use crate::app::{Message, ProjectMsg, ProjectTabMsg};
+
+    let project_id = app.document_state.projects[0].id;
+    let _ = app.update(Message::Project(ProjectMsg::Tab(
+        ProjectTabMsg::ActiveVariantPicked {
+            project_id,
+            name: name.map(str::to_string),
+        },
+    )));
+}
+
+/// #3375: a board in its own window follows a variant switch made while
+/// the main window shows a sheet, both ways.
+#[test]
+fn an_undocked_board_follows_a_variant_switch() {
+    let (mut app, path, board, _dir) = app();
+    let window = undocked(&mut app, &path, board);
+    assert_eq!(crosses_in(&app, window), 0, "Base");
+    pick_variant(&mut app, Some("Lite"));
+    assert_eq!(crosses_in(&app, window), 1, "Lite leaves R1 out");
+    pick_variant(&mut app, None);
+    assert_eq!(crosses_in(&app, window), 0, "back in Base");
+}
+
+/// #3375: turning "Cross out not-fitted parts" off reaches the undocked
+/// board too.
+#[test]
+fn an_undocked_board_follows_the_cross_out_preference() {
+    let (mut app, path, board, _dir) = app();
+    set_active(&mut app, Some("Lite"));
+    let window = undocked(&mut app, &path, board);
+    assert_eq!(crosses_in(&app, window), 1, "Lite leaves R1 out");
+    app.ui_state.cross_out_not_fitted = false;
+    app.refresh_all_not_fitted();
+    assert_eq!(crosses_in(&app, window), 0, "the preference is off");
+    app.ui_state.cross_out_not_fitted = true;
+    app.refresh_all_not_fitted();
+    assert_eq!(crosses_in(&app, window), 1, "and on again");
 }
