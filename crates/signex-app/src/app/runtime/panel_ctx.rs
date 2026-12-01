@@ -512,6 +512,7 @@ impl Signex {
                     pcb_file_missing,
                     has_notebook: crate::app::notebook_project::has_notebook(p, fs_facts),
                     sheets: super::sheet_tree::project_sheet_rows(p, fs_facts, &marks),
+                    rooms: super::sheet_tree::project_room_rows(&self.document_state, p),
                     libraries,
                     is_active: Some(p.id) == active_id,
                     is_dirty: dirty_paths.contains(&p.path),

@@ -131,6 +131,7 @@ pub mod pcb_primitive_properties;
 pub mod pcb_room_properties;
 pub mod polygons;
 pub use polygons::{PolygonFacts, PolygonMsg, PolygonsUi};
+mod project_rooms;
 mod projects;
 mod projects_graphite;
 mod properties;
@@ -269,6 +270,8 @@ pub(crate) use projects::NOTEBOOK_ROW_KEY;
 pub(super) use projects::view_projects;
 pub use projects::{DiagramRow, LibraryNodeInfo, ProjectPanelInfo, SheetInfo, build_project_tree};
 pub(crate) use projects::{MISSING_MARK, UNREADABLE_MARK};
+pub use project_rooms::RoomRow;
+pub(crate) use project_rooms::{is_room_row, room_id_of_key};
 pub use projects_graphite::{AssetRow, ProjectsMsg, ProjectsView};
 pub use properties::DrawingFieldId;
 pub(super) use properties::{
