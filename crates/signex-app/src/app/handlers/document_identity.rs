@@ -58,6 +58,15 @@ impl Signex {
         self.document_view.drafts.rekey(old_path, new_path);
         self.rekey_zone_drafts(old_path, new_path);
         self.rekey_note_drafts(old_path, new_path);
+        // So do a power rail rename waiting on its reads and a drawing value
+        // still being typed: left at the old path, the rename would be refused
+        // and the typed value would not be committed on the sheet (#3320).
+        self.document_state.rekey_rail_renames(old_path, new_path);
+        if let Some(live) = self.document_view.live_drawing_edit.as_mut()
+            && live.path == old_path
+        {
+            live.path = new_path.to_path_buf();
+        }
         if let Some(mut engine) = self.document_state.remove_engine(old_path) {
             // `Engine::save` writes to its own path; leaving the old one
             // would write the renamed sheet back under its old filename.

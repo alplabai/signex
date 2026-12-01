@@ -302,3 +302,32 @@ fn the_rail_is_its_power_ports_and_power_labels_only() {
         ]
     );
 }
+
+/// The sheets the waiting and running renames were typed on.
+fn rename_sheets(app: &Signex) -> Vec<PathBuf> {
+    let state = &app.document_state.rail_rename;
+    let running = state.running.as_ref().map(|r| r.rename.sheet.clone());
+    (state.queue.iter().map(|r| r.sheet.clone()))
+        .chain(running)
+        .collect()
+}
+
+/// #3320: a sheet renamed while its rail rename waits or runs takes the
+/// rename along, so it is not refused for a port at a path no engine holds.
+#[test]
+fn a_renamed_sheet_takes_its_waiting_and_running_rail_renames_along() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, _child) = project(&dir, power_port(CLOSED_PORT, "+3V3"));
+    let first = app.rail_rename_on(&top, PORT, "+3V3_A").expect("a rail");
+    app.rename_rail(first);
+    let _read = app.start_rail_rename();
+    assert!(app.document_state.rail_rename.running.is_some(), "running");
+    let second = app.rail_rename_on(&top, PORT, "+3V3_B").expect("a rail");
+    app.rename_rail(second);
+    assert_eq!(rename_sheets(&app), [top.clone(), top.clone()]);
+
+    let moved = dir.path().join("moved.snxsch");
+    app.rekey_document(&top, &moved);
+
+    assert_eq!(rename_sheets(&app), [moved.clone(), moved.clone()]);
+}

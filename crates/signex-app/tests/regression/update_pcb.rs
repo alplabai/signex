@@ -263,7 +263,7 @@ fn fixture_preparing(
     if let Some((board, newer)) = board {
         let mut text = SnxPcb::new(board).write_string().unwrap();
         if newer {
-            text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.16", 1);
+            text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.17", 1);
         }
         std::fs::write(&board_path, text).unwrap();
     }
@@ -438,6 +438,7 @@ fn board_footprint(
         pads: vec![pad(1, "1", -0.75), pad(2, "2", 0.75)],
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: link.map(|unit| SymbolLink::new(InstancePath::root(), [unit])),
         library_ref: None,
         component: Default::default(),

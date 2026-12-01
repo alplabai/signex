@@ -41,6 +41,7 @@ fn pad(uuid: &str) -> Pad {
 
 fn footprint(uuid: &str, reference: &str, pad_uuid: &str) -> Footprint {
     Footprint {
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

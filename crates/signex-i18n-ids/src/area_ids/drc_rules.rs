@@ -16,6 +16,10 @@ define_ids! {
     DRC_KIND_COURTYARD = "drc-kind-courtyard";
     DRC_KIND_COMPONENT_HEIGHT = "drc-kind-component-height";
     DRC_KIND_BODY_CLEARANCE = "drc-kind-body-clearance";
+    DRC_KIND_POCKET_OVERLAP = "drc-kind-pocket-overlap";
+    DRC_KIND_POCKET_COPPER = "drc-kind-pocket-copper";
+    DRC_DETAIL_POCKET_OVERLAP = "drc-detail-pocket-overlap";
+    DRC_DETAIL_POCKET_COPPER = "drc-detail-pocket-copper";
     DRC_DETAIL_HEIGHT = "drc-detail-height";
     DRC_DETAIL_GAP = "drc-detail-gap";
     DRC_DETAIL_OVERLAP = "drc-detail-overlap";

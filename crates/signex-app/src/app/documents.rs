@@ -948,6 +948,10 @@ impl FootprintDocument {
         // the restored sketch with the old solved state. Restoring does not
         // re-solve; the next edit's solve owes its own.
         state.sketch_solve.clear_redundancy_owed();
+        // A refused edit never enters the history, so its conflict belongs
+        // to the state that is gone: the chip, the card and the canvas badge
+        // count none for the restored one (#2931).
+        state.conflict.clear();
     }
 
     /// HI-23: builder that seeds `global_snap_disabled` from

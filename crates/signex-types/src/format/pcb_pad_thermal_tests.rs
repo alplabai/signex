@@ -11,6 +11,7 @@ use uuid::Uuid;
 fn board_with(pads: Vec<Pad>) -> crate::pcb::PcbBoard {
     let mut board = empty_board();
     board.footprints.push(Footprint {
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

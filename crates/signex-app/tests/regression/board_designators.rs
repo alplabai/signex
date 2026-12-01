@@ -75,6 +75,7 @@ fn footprint(uuid: Uuid, reference: &str, (x, y): (f64, f64), locked: bool) -> F
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked,
+        cutouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(
             InstancePath::root(),
             [Uuid::from_u128(n + 0x1000)],
@@ -137,7 +138,7 @@ fn open_board_as(newer: bool) -> Fixture {
     let path = tmp.path().join("board.snxpcb");
     let mut text = SnxPcb::new(board()).write_string().unwrap();
     if newer {
-        text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.16", 1);
+        text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.17", 1);
     }
     std::fs::write(&path, text).unwrap();
     let (mut app, _boot) = Signex::new();

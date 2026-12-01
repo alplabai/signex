@@ -170,10 +170,15 @@ fn save_as_of_a_sheet_waiting_for_its_bodies_is_refused_and_writes_nothing() {
 /// Symbol / footprint editor `from` in `dir`, beside a project whose
 /// `.snxprj` holds [`PROJECT_BYTES`].
 fn primitive_fixture(dir: &Path, ext: &str) -> (Signex, PathBuf, PathBuf) {
+    primitive_fixture_named(dir, "new", ext)
+}
+
+/// [`primitive_fixture`] with the editor's file named `stem.ext`.
+fn primitive_fixture_named(dir: &Path, stem: &str, ext: &str) -> (Signex, PathBuf, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     let project = app.document_state.projects[0].path.clone();
     std::fs::write(&project, PROJECT_BYTES).unwrap();
-    let from = dir.join(format!("new.{ext}"));
+    let from = dir.join(format!("{stem}.{ext}"));
     let kind = if ext == "snxsym" {
         let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("s"));
         app.document_state
@@ -213,4 +218,88 @@ fn symbol_and_footprint_save_as_refuse_the_snxprj_and_a_foreign_extension() {
             "{ext}: the editor stays where it was"
         );
     }
+}
+
+/// #3320: a symbol / footprint Save As onto another spelling of the editor's
+/// own file saves that file, and Messages says the picked name was not written.
+#[test]
+fn save_as_onto_a_case_variant_says_the_picked_name_was_not_written() {
+    for ext in ["snxsym", "snxfpt"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, from, _project) = primitive_fixture_named(dir.path(), "caseu5", ext);
+        let picked = dir.path().join(format!("CASEU5.{ext}"));
+        let needle = format!("CASEU5.{ext} was not written: it spells caseu5.{ext}");
+        let before = crate::diagnostics::logged_count(&needle);
+        let task = app
+            .handle_save_primitive_as(&from, &picked)
+            .expect("a save of the editor's own file starts");
+        crate::app::path_ops::settle_task(&mut app, task);
+        assert_eq!(
+            crate::diagnostics::logged_count(&needle),
+            before + 1,
+            "{ext}"
+        );
+        // Names as listed, so a case-insensitive volume reads the same.
+        let names = entries(dir.path());
+        assert!(names.contains(&format!("caseu5.{ext}")), "{ext}: {names:?}");
+        assert!(
+            !names.contains(&format!("CASEU5.{ext}")),
+            "{ext}: {names:?}"
+        );
+        assert!(
+            app.document_state.tabs.iter().any(|t| t.path == from),
+            "{ext}: the editor keeps its path"
+        );
+    }
+}
+
+/// #3320: the same for a name whose accent is encoded another way (NFD).
+#[test]
+fn save_as_onto_an_nfd_variant_says_the_picked_name_was_not_written() {
+    let composed = "caf\u{e9}u5";
+    let decomposed = "cafe\u{301}u5";
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, from, _project) = primitive_fixture_named(dir.path(), composed, "snxsym");
+    let picked = dir.path().join(format!("{decomposed}.snxsym"));
+    let needle = format!("{decomposed}.snxsym was not written");
+    let before = crate::diagnostics::logged_count(&needle);
+    let task = app
+        .handle_save_primitive_as(&from, &picked)
+        .expect("a save of the editor's own file starts");
+    crate::app::path_ops::settle_task(&mut app, task);
+    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    assert!(app.document_state.tabs.iter().any(|t| t.path == from));
+}
+
+/// #3320: Save As onto the very same name is a plain save with no such line.
+#[test]
+fn save_as_onto_the_same_name_says_nothing_about_a_spelling() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, from, _project) = primitive_fixture_named(dir.path(), "sameu5", "snxsym");
+    let needle = "sameu5.snxsym was not written";
+    let before = crate::diagnostics::logged_count(needle);
+    let task = app
+        .handle_save_primitive_as(&from, &from)
+        .expect("a plain save starts");
+    crate::app::path_ops::settle_task(&mut app, task);
+    assert_eq!(crate::diagnostics::logged_count(needle), before);
+    assert!(from.exists());
+}
+
+/// #3320: when only a folder is spelled another way the line shows the full
+/// paths, since the two file names are the same.
+#[test]
+fn the_spelling_line_shows_paths_when_only_the_folder_differs() {
+    let line = super::save::spelling_merged_line(
+        Path::new("/w/LIB/r.snxsym"),
+        Path::new("/w/lib/r.snxsym"),
+    );
+    assert!(line.contains("/w/LIB/r.snxsym"), "{line}");
+    assert!(line.contains("/w/lib/r.snxsym"), "{line}");
+    let names = super::save::spelling_merged_line(
+        Path::new("/w/lib/R.snxsym"),
+        Path::new("/w/lib/r.snxsym"),
+    );
+    assert!(names.starts_with("R.snxsym was not written"), "{names}");
+    assert!(!names.contains("/w/"), "{names}");
 }

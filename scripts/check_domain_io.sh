@@ -4,8 +4,8 @@
 # scripts/check_arch_guard.sh do no IO and read no clock or randomness, so the
 # same core runs on the desktop, in a server and in a browser. Clippy's
 # `disallowed-methods` with the ban list in scripts/domain-clippy/clippy.toml
-# (std::fs, Path probes, Instant/SystemTime/chrono ::now, Uuid::now_v7/new_v4)
-# runs over their lib and bin targets only, so tests are exempt.
+# (std::fs, Path probes, Instant/SystemTime/chrono ::now, Uuid::now_v7/new_v4,
+# reqwest::blocking::get and blocking Client::get/post/execute, #3220) runs over their lib and bin targets only, so tests are exempt.
 #
 # Sites not moved yet are listed in scripts/domain-io-allowlist.txt as
 # `<file> <hits>  # reason`. The gate fails on a hit in a file not listed, and

@@ -678,6 +678,10 @@ pub(in crate::format) struct FootprintExtras {
     pub(in crate::format) graphics: Vec<crate::pcb::FpGraphic>,
     #[serde(default)]
     pub(in crate::format) properties: Vec<crate::property::PcbProperty>,
+    /// The part's own cutouts and pockets, in its frame (#3201); written
+    /// only when it has any, and then the board writes `snxpcb/1.16`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(in crate::format) cutouts: Vec<crate::pcb_sketch::PcbCutout>,
     /// The component settings (#2365); no table when all are defaults.
     #[serde(default, skip_serializing_if = "ComponentAttributes::is_default")]
     pub(in crate::format) component: ComponentAttributes,
@@ -692,6 +696,7 @@ impl FootprintExtras {
             && !self.locked
             && self.graphics.is_empty()
             && self.properties.is_empty()
+            && self.cutouts.is_empty()
             && self.component.is_default()
             && self.unknown.is_empty()
     }
@@ -702,6 +707,7 @@ impl FootprintExtras {
             locked: fp.locked,
             graphics: fp.graphics.clone(),
             properties: fp.properties.clone(),
+            cutouts: fp.cutouts.clone(),
             component: (*fp.component).clone(),
             unknown: fp.unknown.clone(),
         }

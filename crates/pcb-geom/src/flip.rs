@@ -2,15 +2,17 @@
 
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::Footprint;
+use signex_types::sketch::attr::PocketSide;
 
 /// Flip `footprint` to the other face about its own y axis.
 ///
 /// The footprint, its pads, graphics and property texts swap their sided layers
-/// (top <-> bottom); a layer this build does not know is left alone. Local
-/// coordinates are untouched: the world transform mirrors them. Rotation
-/// becomes `-rotation` (mod 360), which keeps every pad where a physical
-/// turn about the vertical axis puts it, since `R(-t) M = M R(t)` for the
-/// x mirror `M`.
+/// (top <-> bottom); a layer this build does not know is left alone. Its
+/// pockets swap the face they are cut from (#3201); a through cutout has no
+/// face. Local coordinates are untouched: the world transform mirrors them.
+/// Rotation becomes `-rotation` (mod 360), which keeps every pad where a
+/// physical turn about the vertical axis puts it, since `R(-t) M = M R(t)`
+/// for the x mirror `M`.
 pub fn flip_footprint(footprint: &mut Footprint) {
     flip_layer(&mut footprint.layer);
     for pad in &mut footprint.pads {
@@ -18,6 +20,12 @@ pub fn flip_footprint(footprint: &mut Footprint) {
     }
     for graphic in &mut footprint.graphics {
         flip_layer(&mut graphic.layer);
+    }
+    for pocket in footprint.cutouts.iter_mut().filter(|c| !c.through) {
+        pocket.side = match pocket.side {
+            PocketSide::Top => PocketSide::Bottom,
+            PocketSide::Bottom => PocketSide::Top,
+        };
     }
     for layer in footprint
         .properties
@@ -77,6 +85,7 @@ mod tests {
             pads: vec![pad],
             graphics: Vec::new(),
             properties: Vec::new(),
+            cutouts: Vec::new(),
             schematic_link: None,
             library_ref: None,
             component: Default::default(),
@@ -137,6 +146,43 @@ mod tests {
             let ox = PointNm::from_mm(fp.position, "t").unwrap().x;
             assert!((after.x - (2 * ox - before.x)).abs() <= 1, "{rotation}");
             assert!((after.y - before.y).abs() <= 1, "{rotation}");
+        }
+    }
+
+    /// #3201: a flipped part's pocket is cut from the other face, lands
+    /// where the pad world transform puts its corners (mirrored about the
+    /// footprint's vertical axis), and a through cutout keeps no face.
+    #[test]
+    fn flip_swaps_the_pocket_face_and_mirrors_it_with_the_pads() {
+        use signex_types::pcb_sketch::PcbCutout;
+        let cutout = |through: bool| PcbCutout {
+            uuid: Uuid::nil(),
+            boundary: vec![
+                Point::new(0.5, 0.25),
+                Point::new(2.0, 0.25),
+                Point::new(2.0, 1.0),
+            ],
+            edge_radius: 0.0,
+            through,
+            depth: (!through).then_some(0.6),
+            side: PocketSide::Top,
+        };
+        for rotation in [0.0, 90.0, 30.0] {
+            let mut fp = footprint(rotation, "TopCopper");
+            fp.cutouts = vec![cutout(false), cutout(true)];
+            let before: Vec<PcbCutout> = fp.placed_cutouts().collect();
+            flip_footprint(&mut fp);
+            assert_eq!(fp.cutouts[0].side, PocketSide::Bottom);
+            assert_eq!(fp.cutouts[1].side, PocketSide::Top);
+            let after: Vec<PcbCutout> = fp.placed_cutouts().collect();
+            let ox = fp.position.x;
+            // The mirror reverses the order, so corner i meets corner n-1-i.
+            for (a, b) in after[0].boundary.iter().rev().zip(&before[0].boundary) {
+                assert!((a.x - (2.0 * ox - b.x)).abs() < 1e-6, "{rotation}");
+                assert!((a.y - b.y).abs() < 1e-6, "{rotation}");
+            }
+            flip_footprint(&mut fp);
+            assert_eq!(fp.cutouts[0].side, PocketSide::Top, "a flip back");
         }
     }
 }

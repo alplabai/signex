@@ -16,15 +16,13 @@ pub(super) struct Keepout {
     pub ring: Vec<PointNm>,
 }
 
-/// The board outline then each cut-out, in the file frame. A ring with a
-/// point the geometry cannot hold is left out, as the exporter leaves it.
+/// The board outline then each cut-out, the board sketch's and the placed
+/// parts' (#3201), in the file frame. A ring with a point the geometry
+/// cannot hold is left out, as the exporter leaves it.
 pub(super) fn outline(board: &PcbBoard) -> Vec<Vec<PointNm>> {
     let frame = FabFrame::of(board);
-    let cutouts = board
-        .sketch
-        .iter()
-        .flat_map(|sketch| sketch.cutouts.iter())
-        .map(|cutout| cutout.boundary.as_slice());
+    let every = board.cutouts();
+    let cutouts = every.iter().map(|cutout| cutout.boundary.as_slice());
     std::iter::once(board.outline.as_slice())
         .chain(cutouts)
         .filter_map(|ring| ring_in_frame(ring, frame))
