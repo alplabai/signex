@@ -41,9 +41,16 @@ impl Signex {
         // Arming is not a cancel: reads still in flight keep the token they
         // were issued, so the latest pick can still arm (see
         // `InteractionState::placement_epoch`).
+        // Nor does it end the command row waiting for this part's result
+        // line (#3290): the clear below drops the previous session as a
+        // cancel, so the row is kept across it.
         let token = self.interaction_state.placement_epoch;
+        let waiting = self.ui_state.command_log.log.take_placement();
         self.clear_transient_schematic_tool_state();
         self.interaction_state.placement_epoch = token;
+        if let Some(seq) = waiting {
+            self.ui_state.command_log.log.await_placement(seq);
+        }
         self.clear_ghost_previews();
         self.interaction_state.current_tool = Tool::Component;
         self.interaction_state.placement = Some(PlacementSession::new(

@@ -6,10 +6,12 @@ use signex_types::schematic::{SchematicSheet, Symbol};
 
 use super::board_replay::{app_with_four_layers, run_logged, swapped_stack_args};
 use super::fixtures::*;
-use crate::app::Signex;
-use crate::app::state::{PlacementKind, PlacementSession};
+use crate::app::state::PlacementKind;
+use crate::app::{Message, Signex};
+use crate::library::messages::LibraryMessage;
 
-/// A part on the cursor of `path`'s sheet, as the picker leaves it.
+/// A part on the cursor of `path`'s sheet, armed the way a picker pick arms
+/// it once its read lands (`arm_placement_session`).
 fn arm_part(app: &mut Signex, path: &std::path::Path) {
     let fragment = SchematicSheet {
         symbols: vec![Symbol {
@@ -21,13 +23,13 @@ fn arm_part(app: &mut Signex, path: &std::path::Path) {
         }],
         ..SchematicSheet::default()
     };
-    app.interaction_state.placement = Some(PlacementSession::new(
+    app.arm_placement_session(
         PlacementPayload::new(fragment),
-        path.to_path_buf(),
+        path,
         PlacementKind::Part {
             prefix: "R".to_string(),
         },
-    ));
+    );
 }
 
 fn result_line(app: &Signex, seq: u64) -> Option<String> {
@@ -75,6 +77,22 @@ fn a_cancelled_placement_prints_none() {
     arm_part(&mut app, &path);
     app.cancel_placement_session();
     // A click of a later session is not this row's.
+    arm_part(&mut app, &path);
+    let _ = app.handle_placement_click(10.0, 20.0);
+    assert_eq!(result_line(&app, seq), None);
+}
+
+#[test]
+fn a_picker_closed_without_a_pick_prints_none() {
+    let (mut app, path) = app_with_parts();
+    run(&mut app, "place_component");
+    let seq = newest(&app).seq;
+    assert!(
+        app.library.picker.is_some(),
+        "the command opened the picker"
+    );
+    let _ = app.update(Message::Library(LibraryMessage::ClosePicker));
+    // A part armed later is not this row's.
     arm_part(&mut app, &path);
     let _ = app.handle_placement_click(10.0, 20.0);
     assert_eq!(result_line(&app, seq), None);

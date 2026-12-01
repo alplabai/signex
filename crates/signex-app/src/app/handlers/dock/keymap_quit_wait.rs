@@ -8,9 +8,16 @@ use signex_i18n::{RenderTranslatable, Translatable, shortcut_ids as sids};
 
 use crate::app::state::WriteEnded;
 use crate::app::{Message, Signex};
+use crate::keymap::LOCK_DEADLINE;
 
-/// How long quit waits for the keymap write before giving up.
-pub(super) const KEYMAP_WRITE_QUIT_LIMIT: Duration = Duration::from_secs(3);
+/// How long quit waits for the keymap write before giving up: the write's
+/// own lock wait ([`LOCK_DEADLINE`]) plus a margin for the write itself, so
+/// a write that is waiting on the lock is never cut short by quit.
+pub(super) const KEYMAP_WRITE_QUIT_LIMIT: Duration =
+    Duration::from_secs(LOCK_DEADLINE.as_secs() + KEYMAP_WRITE_MARGIN_SECS);
+
+/// What the write itself may take once it holds the lock.
+const KEYMAP_WRITE_MARGIN_SECS: u64 = 2;
 
 impl Signex {
     /// Run `next` once the keymap write a Preferences save started has

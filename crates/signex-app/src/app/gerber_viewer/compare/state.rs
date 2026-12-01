@@ -235,9 +235,14 @@ impl CompareState {
     /// Esc: the picked row and an open picker go first; with neither,
     /// the compare stops (the caller clears it).
     pub fn escape(&mut self) -> bool {
-        if self.picking.take().is_some() {
+        if self.close_picker() {
             return true;
         }
         self.selected.take().is_some()
+    }
+
+    /// Close the layer picker; whether one was open.
+    pub fn close_picker(&mut self) -> bool {
+        self.picking.take().is_some()
     }
 }

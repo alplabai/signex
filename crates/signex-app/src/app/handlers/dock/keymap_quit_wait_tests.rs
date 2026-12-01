@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use iced::Task;
 
-use super::keymap_quit_wait::{not_saved_line, wait_for_keymap_write};
+use super::keymap_quit_wait::{KEYMAP_WRITE_QUIT_LIMIT, not_saved_line, wait_for_keymap_write};
 use crate::app::{Message, PreferencesMsg, Signex};
 use crate::config_root::isolated::IsolatedConfigRoot;
 use crate::persist::run_task::outputs;
@@ -30,6 +30,14 @@ fn file_holds_the_page(path: &std::path::Path) -> bool {
     crate::keymap::load_profile_set_at(path)
         .map(|set| set.profiles().any(|profile| profile.id == "custom-1"))
         .unwrap_or(false)
+}
+
+/// A write still waiting on the profile lock is never cut short by quit:
+/// quit waits past the lock's own deadline.
+#[test]
+fn quit_waits_longer_than_the_write_waits_for_its_lock() {
+    let (quit, lock) = (KEYMAP_WRITE_QUIT_LIMIT, crate::keymap::LOCK_DEADLINE);
+    assert!(quit > lock, "quit waits {quit:?}, the lock {lock:?}");
 }
 
 /// Quit asked while the write has not run: the wait ends at the deadline

@@ -472,10 +472,10 @@ impl GerberViewerState {
             })
     }
 
-    /// Esc on the tab: the Open menu closes first, then a measurement half
-    /// made is cancelled, then a held row is let go where it was, then the
-    /// selection clears, then a compare's picked difference, and last the
-    /// compare stops.
+    /// Esc on the tab: the Open menu closes first, then a compare's open
+    /// layer picker, then a measurement half made is cancelled, then a held
+    /// row is let go where it was, then the selection clears, then a
+    /// compare's picked difference, and last the compare stops.
     pub fn escape(&mut self) {
         if self.open_menu {
             self.open_menu = false;
@@ -484,6 +484,10 @@ impl GerberViewerState {
         let Some(open) = self.open.as_mut() else {
             return;
         };
+        if open.compare.as_mut().is_some_and(|c| c.close_picker()) {
+            open.revision += 1;
+            return;
+        }
         if open.measure.cancel_pending() {
             return;
         }

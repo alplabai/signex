@@ -11,10 +11,10 @@ pub use compiled::{BindingConflict, CompiledKeymap, KeyLookup};
 pub use error::ProfileLoadError;
 pub use schema::TomlShortcutProfile;
 pub use storage::{
-    LockWait, RestoredProfiles, config_path, config_path_for_dir, export_custom_profile,
-    export_custom_profiles, import_custom_profile, load_profile_set, load_profile_set_at,
-    read_backup_profiles_at, read_profile_file, save_profile_set, save_profile_set_at,
-    save_profile_set_over_at, save_profile_set_over_at_with, user_config_path,
+    LOCK_DEADLINE, LockWait, RestoredProfiles, config_path, config_path_for_dir,
+    export_custom_profile, export_custom_profiles, import_custom_profile, load_profile_set,
+    load_profile_set_at, read_backup_profiles_at, read_profile_file, save_profile_set,
+    save_profile_set_at, save_profile_set_over_at, save_profile_set_over_at_with, user_config_path,
     with_profile_file_locked, write_profile_file,
 };
 

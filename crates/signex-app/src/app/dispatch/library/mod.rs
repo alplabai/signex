@@ -209,8 +209,12 @@ impl Signex {
                 Task::none()
             }
             LibraryMessage::ClosePicker => {
-                self.library.picker = None;
-                self.note_placement_cancelled();
+                // Closed without a pick: the row that opened it gets no
+                // result line. A pick closes the picker itself, so a late
+                // close finds none open and leaves the waiting row alone.
+                if self.library.picker.take().is_some() {
+                    self.note_placement_cancelled();
+                }
                 Task::none()
             }
 

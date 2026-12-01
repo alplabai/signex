@@ -345,6 +345,37 @@ fn a_picked_row_zooms_the_board_to_it() {
     assert_ne!(open(&app).camera, before, "the board follows the selection");
 }
 
+/// An open layer picker is in front: the first Esc closes it and keeps a
+/// half-made measurement, the next one cancels that measurement.
+#[test]
+fn escape_closes_the_layer_picker_before_a_half_made_measurement() {
+    use crate::app::gerber_viewer::MeasureMsg;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = compared(dir.path());
+    let viewer = &mut app.document_view.gerber_viewer;
+    let package = viewer.open.as_mut().expect("a package");
+    package.measure.active = true;
+    package.measure_update(MeasureMsg::Clicked {
+        at: pcb_geom::PointNm::new(0, 0),
+        tolerance: 100_000,
+    });
+    package.compare.as_mut().expect("a compare").picking = Some(0);
+    assert!(package.measure.has_pending(), "a first point is placed");
+    viewer.escape();
+    assert_eq!(
+        compare(&app).picking,
+        None,
+        "the first Esc closes the picker"
+    );
+    assert!(
+        open(&app).measure.has_pending(),
+        "and keeps the measurement"
+    );
+    app.document_view.gerber_viewer.escape();
+    assert!(!open(&app).measure.has_pending(), "the next one cancels it");
+    assert!(open(&app).compare.is_some(), "the compare stays");
+}
+
 /// Stop comparing removes everything; Esc first lets go of the picked row
 /// and then stops.
 #[test]
