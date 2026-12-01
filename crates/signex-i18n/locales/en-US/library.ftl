@@ -1129,6 +1129,8 @@ library-import-dialog-done-of = { $done } of { $total }
 # $percent is a whole number.
 library-import-dialog-percent = { $percent } %
 library-import-dialog-now = Now:
+# $time is the elapsed time as m:ss, or h:mm:ss from an hour on.
+library-import-dialog-elapsed = Elapsed { $time }
 # $seconds is a whole number, $path the library folder.
 library-import-dialog-silence = No progress for { $seconds } s stops the import. A stopped or cancelled import leaves nothing behind in { $path }.
 library-import-dialog-cancel-rule = Cancel stops after the current item and removes what was written.

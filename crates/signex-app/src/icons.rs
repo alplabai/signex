@@ -302,6 +302,7 @@ canonical_icon!(icon_dd_open_child_sheet, "dropdown/open_child_sheet.svg");
 canonical_icon!(icon_dd_param_set, "dropdown/param_set.svg");
 canonical_icon!(icon_dd_part_actions, "dropdown/part_actions.svg");
 canonical_icon!(icon_dd_paste, "dropdown/paste.svg");
+canonical_icon!(icon_dd_pie, "dropdown/pie.svg");
 canonical_icon!(icon_dd_pin_mapping, "dropdown/pin_mapping.svg");
 canonical_icon!(icon_dd_place_menu, "dropdown/place.svg");
 canonical_icon!(icon_dd_polygon, "dropdown/polygon.svg");
