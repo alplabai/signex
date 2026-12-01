@@ -54,6 +54,7 @@ mod elements;
 mod find;
 mod images;
 mod library;
+pub(crate) use library::{library_json, row_json, rows_answer};
 mod net_ties;
 mod off_thread;
 mod pins;

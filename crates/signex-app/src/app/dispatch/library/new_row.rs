@@ -89,6 +89,9 @@ impl Signex {
                     })),
                 ])
             }
+            AfterRowCreated::Stay => {
+                self.refresh_library_task(&library_path, RefreshFollowUp::Nothing)
+            }
             AfterRowCreated::SelectInBrowser => {
                 if let Some(state) = self.library.library_browsers.get_mut(&library_path) {
                     state.active_table = Some(table.clone());

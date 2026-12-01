@@ -3136,8 +3136,63 @@ reason. It is a query on the agent channel and needs only `read`.
 
 `state` is one of `draft`, `in_review`, `released`, `deprecated`,
 `obsolete`; `revision` is the base revision a later write of the row is
-checked against (`null` for a row not read from a store). The library row
-and part write commands of #2944 are not in this build.
+checked against (`null` for a row not read from a store).
+
+### Writing rows
+
+```text
+library_add_row    library=<id or path> table=<table> part=<part number> [class=<class>] [description=<text>] [manufacturer=<name>] [mpn=<part number>]
+library_set_row    library=<id or path> part=<row id or part number> field=<field> [value=<text>] [revision=<n>]
+library_remove_row library=<id or path> part=<row id or part number> [revision=<n>]
+library_set_state  library=<id or path> part=<row id or part number> state=draft|in_review|released|deprecated|obsolete [revision=<n>]
+library_set_part   library=<id or path> part=<row id or part number> [manufacturer=<name>] [mpn=<part number>] [revision=<n>]
+```
+
+These are the Library Browser's own row edits (#2944). Each is committed to
+the library at once, through the write path a click takes (the library's
+write queue, the adapter's revision check, the re-read that follows), so a
+command and a click have one behaviour. There is no pending layer and no
+library undo: a library's history is its version control. A headless run
+writes only a library that is open and writable, and holds `library-write`
+for it (`--allow library-write`); the library's `.snxlib` is checked as a
+write target, so a library outside the project folder (and the
+`--allow-path` folders) or a link is refused, as is a write that names no
+library; the run then writes exactly the file it checked. The agent channel does not
+take them (it takes no command that names no document), so an attached run
+is refused them. The library names its row as `query_library` does, and a
+row can be named by a part number only when one row carries it.
+
+- `library_add_row` adds a draft row to a table the library already has,
+  with the part number `part`; `class` is `generic` when left out. It has no
+  symbol or footprint bound, as a New Component row has not; bind them in
+  the browser.
+- `library_set_row` sets one `field`, as a cell commit does: `internal_pn`
+  (not empty, and not another row's), `class` (not empty), `description`,
+  `manufacturer`, `mpn`, or `parameters.<name>` (a parameter that holds a
+  number or a boolean keeps its type and is refused a value that is not one;
+  a measurement is edited in the browser's dialog). A `value` left out is
+  empty: it empties `description`, `manufacturer`, `mpn` or a text parameter.
+- `library_remove_row` is the browser's confirmed Delete Row.
+- `library_set_state` sets the lifecycle state.
+- `library_set_part` sets the primary manufacturer part; a side left out
+  keeps its value, and one of the two is needed.
+
+`revision` is the base revision the caller read (`query_library`'s
+`revision`). Given, the write is refused when the row has moved on since,
+even by an earlier write of the same run. Left out, the base is the row as
+the app holds it, and a write queued behind another write of this app is
+built on top of it, as two quick edits of the browser are.
+
+The answer is the row after the edit, in the shape of `query_library`
+(`count` is 1; `revision` is the row's new one). `library_remove_row`
+answers `count` 0, `rows` empty and the row as it was in `removed`. The
+command is answered when the write has landed.
+
+A command writes nothing and is refused with its reason, in `reason`, for:
+a library that is not open, a part it does not have, a library that is
+read-only, a table being renamed (the browser's own text), a stale
+`revision`, an unknown `field`, an invalid `value`, a part number another row
+holds and an unknown `state`.
 
 ## Board reports and PDF
 
@@ -3681,8 +3736,9 @@ is enforced before the app sees a command.
   reads the user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports, and no command that reaches a library server is
-  runnable headless (every `library` command is `gui_only`; `query_library`
-  reads only the rows the app already holds).
+  runnable headless (every `library` command is `gui_only` but a reviewed
+  few: `query_library` reads only the rows the app already holds, and the
+  row writes of #2944 write an open local library and need `library-write`).
 - **Same enablement as the GUI.** `dispatch_command`'s enablement gate
   applies; a command the GUI would grey out is `refused` with its reason.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
