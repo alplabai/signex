@@ -399,12 +399,18 @@ registered; each face names at least one family the project lists for the
 file (a style-qualified second name is allowed); and the file is named by
 the SHA-256 of its content, as Add font file... names it. A file that fails,
 or is not a readable font, is refused with a Messages line naming it and is
-not read again until the project is reopened.
+not read again until the project is reopened. Only names the file really
+contains are registered for a project: a family the project lists for a file
+that does not hold that name is left out, with a Messages line.
 
 What was handed to the font system is remembered for the run
 (`fonts::project_fonts`), keyed by that hash name: closing and reopening a
 project, or another project listing the same file, does not load or read it
-again. A project loads at most 64 font files and 64 MiB of them. A file
+again. Content already loaded is checked for reserved names again each time
+a project lists it, so a project cannot take a name another open project
+holds that way either. Known limitation: two projects whose reads run at the
+same moment can each see a name as free, because the claim is made when the
+read lands, not while it runs. A project loads at most 64 font files and 64 MiB of them. A file
 already in the font system counts toward both for every project that lists
 it, and a file read from disk counts whether it was accepted or not, so
 reopening resets nothing; the first file past a cap is named once and the

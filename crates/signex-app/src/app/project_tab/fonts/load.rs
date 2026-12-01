@@ -19,7 +19,7 @@
 //! system (`fonts::project_fonts::loaded_content`) counts again for each
 //! project that lists it, so closing and reopening a project resets nothing.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -66,6 +66,9 @@ pub struct ProjectFontRead {
     pub refused: Vec<String>,
     /// The files refused by this read, for the Messages lines.
     pub warnings: Vec<RefusedFont>,
+    /// Per accepted or kept path, the family names the file contains: only
+    /// these can be registered for it.
+    pub names: HashMap<String, Vec<String>>,
 }
 
 impl ProjectFontRead {
@@ -225,8 +228,19 @@ pub(super) fn read_font_files(
                 read.warnings.push(RefusedFont { path, why });
                 continue;
             }
+            // The content passed this when it was loaded, but another project
+            // may hold one of its names now.
+            if let Some(name) = content.families.iter().find(|name| is_reserved(name)) {
+                let why = Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_RESERVED)
+                    .arg("family", name.trim().to_string());
+                read.refused.push(path.clone());
+                read.warnings.push(RefusedFont { path, why });
+                continue;
+            }
             count += 1;
             total = total.saturating_add(content.bytes);
+            warn_absent_families(&mut read, &path, &listed, &content.families);
+            read.names.insert(path.clone(), content.families);
             read.kept.push(path);
         } else if !capped {
             let size = match std::fs::metadata(&target) {
@@ -277,6 +291,8 @@ pub(super) fn read_font_files(
                     let mut families: Vec<String> = faces.into_iter().flatten().collect();
                     families.sort();
                     families.dedup();
+                    warn_absent_families(&mut read, &path, &listed, &families);
+                    read.names.insert(path.clone(), families.clone());
                     read.files.push(ReadFontFile {
                         path,
                         bytes: Arc::new(bytes),
@@ -289,13 +305,43 @@ pub(super) fn read_font_files(
     read
 }
 
-/// The families with at least one file on disk and accepted: the ones that
-/// can draw. Each once, as the list spells it.
+/// A Messages warning for each family the project lists for `path` that the
+/// file does not contain: it is not registered for that file.
+fn warn_absent_families(read: &mut ProjectFontRead, path: &str, listed: &[&str], names: &[String]) {
+    for family in listed {
+        if !names
+            .iter()
+            .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
+        {
+            read.warnings.push(RefusedFont {
+                path: path.to_string(),
+                why: Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT)
+                    .arg("family", (*family).to_string()),
+            });
+        }
+    }
+}
+
+/// The listed families with at least one accepted file on disk that really
+/// contains that family name: the ones that can draw. A listed name the file
+/// does not hold is left out. Each once, as the list spells it.
 pub(super) fn present_families(fonts: &[ProjectFontFamily], read: &ProjectFontRead) -> Vec<String> {
     let present = read.loaded_paths();
+    let holds = |path: &str, family: &str| {
+        read.names.get(path).is_some_and(|names| {
+            names
+                .iter()
+                .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
+        })
+    };
     fonts
         .iter()
-        .filter(|family| family.files.iter().any(|file| present.contains(&file.path)))
+        .filter(|family| {
+            family
+                .files
+                .iter()
+                .any(|file| present.contains(&file.path) && holds(&file.path, &family.family))
+        })
         .map(|family| family.family.clone())
         .collect()
 }
@@ -580,13 +626,54 @@ mod tests {
             family("None", &[c.clone()]),
         ];
         let read = ProjectFontRead {
-            kept: vec![a],
+            kept: vec![a.clone()],
             missing: vec![b, c],
+            names: HashMap::from([(a, vec!["Both".to_string()])]),
             ..Default::default()
         };
         assert_eq!(present_families(&fonts, &read), ["Both"]);
         assert!(family_file_missing(&fonts[0], &read.missing));
         assert!(family_file_missing(&fonts[1], &read.missing));
         assert!(!family_file_missing(&fonts[0], &[]));
+    }
+
+    /// A project may list a family name its file does not contain (to take
+    /// another project's or a machine's name); only names the font holds
+    /// are registered, and the extra one is warned about.
+    #[test]
+    fn a_listed_family_the_file_does_not_contain_is_not_registered() {
+        let (dir, paths) = folder_with(&[variant(0)]);
+        let fonts = [family("Roboto", &paths), family("Extra Name", &paths)];
+        let read = read_with(dir.path(), &fonts, 64, u64::MAX, &nothing_reserved);
+
+        assert_eq!(read.files.len(), 1, "the file itself is fine");
+        assert_eq!(present_families(&fonts, &read), ["Roboto"]);
+        assert_eq!(read.warnings.len(), 1);
+        let why = read.warnings[0].why.render_en_us();
+        assert!(why.contains("Extra Name") && why.contains("not contain"), "{why}");
+    }
+
+    /// Content already in the font system is checked again: another project
+    /// may hold one of its names by now.
+    #[test]
+    fn kept_content_whose_name_another_project_holds_is_refused() {
+        let (dir, paths) = folder_with(&[variant(0)]);
+        let fonts = [family("Roboto", &paths)];
+        let first = paths[0].clone();
+        let loaded = move |path: &str| {
+            (path == first).then(|| LoadedContent {
+                bytes: 10,
+                families: vec!["Roboto".into()],
+            })
+        };
+        let none = HashSet::new();
+        let plan = ReadPlan::new(&fonts, &none, &loaded);
+        let read = read_font_files(dir.path(), &plan, &|name| name == "Roboto");
+
+        assert!(read.kept.is_empty());
+        assert_eq!(read.refused, paths);
+        assert!(present_families(&fonts, &read).is_empty());
+        let why = read.warnings[0].why.render_en_us();
+        assert!(why.contains("bundled or installed"), "{why}");
     }
 }
