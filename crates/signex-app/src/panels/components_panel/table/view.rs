@@ -8,6 +8,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text};
 
+use super::super::look;
 use super::super::thumbs::ThumbLook;
 use super::super::{HINT_TEXT_SIZE, ROW_TEXT_SIZE, SP};
 use super::columns::caption;
@@ -59,29 +60,76 @@ pub(crate) fn toolbar<'a>(
         ComponentsTableMsg::ColumnsToggled,
         tokens,
     );
-    let list_only = tool_button(
+    // Glyphs with the labels as tooltips: four words and the switch do not
+    // fit beside each other in a 240 px dock (#3359).
+    let list_only = view_button(
+        look::list_glyph,
         t!(i18n, ids::PANELS_COMPONENTS_VIEW_LIST),
         table.list_only,
         ComponentsTableMsg::ListOnlyPicked(true),
         tokens,
     );
-    let with_details = tool_button(
+    let with_details = view_button(
+        look::details_glyph,
         t!(i18n, ids::PANELS_COMPONENTS_VIEW_DETAILS),
         !table.list_only,
         ComponentsTableMsg::ListOnlyPicked(false),
         tokens,
     );
-    let previews = super::super::look::previews_switch(panel.row_style, tokens, i18n);
-    row![category, filter, columns, list_only, with_details, previews]
+    let previews = look::previews_switch(panel.row_style, tokens, i18n);
+    // The tools wrap onto a further line instead of running off the dock.
+    let tools = row![filter, columns, list_only, with_details, previews]
         .spacing(SP.xs)
-        .align_y(Alignment::Center)
+        .wrap()
+        .vertical_spacing(SP.xs);
+    column![category, tools]
+        .spacing(SP.xs)
         .width(Length::Fill)
         .boxed()
+}
+
+/// A List or Details button: a glyph, the label as its tooltip.
+fn view_button<'a>(
+    glyph: fn(iced::Color) -> iced::widget::Svg<'static>,
+    label: signex_i18n::Localized,
+    on: bool,
+    pressed: ComponentsTableMsg,
+    tokens: &ThemeTokens,
+) -> Element<'a, LibraryMessage> {
+    let r = resolve(tokens);
+    let ink = if on { r.selected_ink } else { ti(tokens.text) };
+    crate::panels::graphite::hint_tooltip(
+        tool_frame(glyph(ink).into(), on, pressed, tokens),
+        label,
+        tokens,
+        iced::widget::tooltip::Position::Bottom,
+    )
 }
 
 /// A compact toolbar button; `on` draws it in the `selected` fill and ink.
 fn tool_button<'a>(
     label: signex_i18n::Localized,
+    on: bool,
+    pressed: ComponentsTableMsg,
+    tokens: &ThemeTokens,
+) -> Element<'a, LibraryMessage> {
+    let r = resolve(tokens);
+    let ink = if on { r.selected_ink } else { ti(tokens.text) };
+    tool_frame(
+        text(label)
+            .size(HINT_TEXT_SIZE)
+            .color(ink)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .into(),
+        on,
+        pressed,
+        tokens,
+    )
+}
+
+/// The button around a tool's content.
+fn tool_frame<'a>(
+    content: Element<'a, LibraryMessage>,
     on: bool,
     pressed: ComponentsTableMsg,
     tokens: &ThemeTokens,
@@ -93,26 +141,21 @@ fn tool_button<'a>(
         (None, ti(tokens.text))
     };
     let hover = ti(tokens.hover);
-    button(
-        text(label)
-            .size(HINT_TEXT_SIZE)
-            .color(ink)
-            .wrapping(iced::widget::text::Wrapping::None),
-    )
-    .padding([3.0, 6.0])
-    .on_press(msg(pressed))
-    .style(move |_: &Theme, status: button::Status| button::Style {
-        background: fill
-            .or_else(|| matches!(status, button::Status::Hovered).then_some(hover))
-            .map(Background::Color),
-        text_color: ink,
-        border: Border {
-            radius: 4.0.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    })
-    .boxed()
+    button(content)
+        .padding([3.0, 6.0])
+        .on_press(msg(pressed))
+        .style(move |_: &Theme, status: button::Status| button::Style {
+            background: fill
+                .or_else(|| matches!(status, button::Status::Hovered).then_some(hover))
+                .map(Background::Color),
+            text_color: ink,
+            border: Border {
+                radius: 4.0.into(),
+                ..Border::default()
+            },
+            ..button::Style::default()
+        })
+        .boxed()
 }
 
 /// Everything under the search field: the open popover, the group bar,
