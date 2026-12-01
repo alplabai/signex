@@ -4,11 +4,21 @@
 //! and its messages stay in `library/editor/footprint/sketch_solve_task.rs`,
 //! which re-exports these types at their old paths.
 
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
 use signex_history::SavePoint;
 use signex_sketch::SketchData;
 use uuid::Uuid;
 
 use crate::app::footprint_history::FootprintHistorySnapshot;
+
+/// The desktop clock the editor's solver reads its LM time from: the solver
+/// reads no clock itself (#2431). Monotonic, since the first call.
+pub(crate) fn host_clock() -> Duration {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed()
+}
 
 /// What a drag batch has to settle, anchored to where the batch began: the
 /// undo history as it stood (`history_len_before` steps, the last of them

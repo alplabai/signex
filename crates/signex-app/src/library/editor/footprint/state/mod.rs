@@ -8,10 +8,10 @@
 //!
 //! Dispatcher convention: every mutating op edits the content, then calls
 //! `sync_pads_to_primitive(&content, &mut footprint)` to write the new pad
-//! list back onto the primitive.
+//! list back onto the primitive. The content and its operations live in the
+//! UI-free `crate::app::footprint_pad` and `crate::app::footprint_draft`.
 //!
 //! Submodules:
-//! - `content` — the editor's operations on [`FootprintContent`].
 //! - [`pad`] — `EditorPad`, `PadStackUi`, `NextPadDefaults`, `PadSide`,
 //!   `CourtyardRect`, `ShapeParamMap`, `AlignOp`.
 //! - `courtyard` — the outline-following courtyard.
@@ -28,7 +28,6 @@ mod board_backdrop;
 pub mod board_checks;
 pub mod canvas_text;
 pub mod conflict;
-mod content;
 pub mod context_menu;
 mod courtyard;
 #[cfg(test)]
@@ -96,9 +95,7 @@ use signex_library::{Footprint, LayerId};
 
 use super::layers::LayerVisibility;
 
-/// Slack on each side of the pad bounding box when auto-fitting the
-/// courtyard polygon.
-pub(crate) const COURTYARD_SLACK_MM: f64 = 0.25;
+pub(crate) use crate::app::footprint_pad::COURTYARD_SLACK_MM;
 
 /// v0.14 — typed-delta "Move Selection By X, Y" modal. `None` on
 /// `FootprintEditorState::move_by_modal` means the modal is closed. The
