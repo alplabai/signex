@@ -400,6 +400,15 @@ impl Signex {
             ProjectTreeAction::AddNewDesignNotebook(_) => {
                 return self.open_design_notebook_at(&tree_path);
             }
+            ProjectTreeAction::AddNewBlockDiagram(_) => {
+                let project = tree_path
+                    .first()
+                    .and_then(|idx| self.document_state.projects.get(*idx))
+                    .map(|loaded| loaded.id);
+                if let Some(project) = project {
+                    return self.new_filled_block_diagram(project);
+                }
+            }
             ProjectTreeAction::UpdatePcb(_) => {
                 return self.pcb_sync_from_tree(&tree_path, false);
             }

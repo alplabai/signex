@@ -36,6 +36,8 @@ impl Signex {
     ) -> Task<Message> {
         // #1378 - Esc abandons a pending chord, a waiting `T A` included.
         self.cancel_pending_chord();
+        // Esc ends the dim of a notebook cross-probe and goes on (#3092).
+        self.end_notebook_probe_dim();
         if self.close_unit_menu_in(window) {
             return Task::none();
         }

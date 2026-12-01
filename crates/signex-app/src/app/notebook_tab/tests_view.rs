@@ -238,11 +238,24 @@ fn the_block_button_opens_its_menu_and_a_row_inserts_its_block() {
         "{toggled:?}"
     );
     send(&mut app, NotebookMsg::BlockMenuToggled { project_id: id });
-    let texts = shown(&app, id);
+    // The menu is a dropdown under Block (#3100): its rows are an overlay.
+    let rows = crate::layout_probe::lay_out_overlay_texts(app.view_notebook_tab(id), window());
+    let texts: Vec<String> = rows.iter().map(|t| t.text.clone()).collect();
     for row in ["Note", "Issue", "Decision"] {
         assert!(texts.iter().any(|t| t == row), "{row} in {texts:?}");
     }
-    let inserted = clicked(&app, id, "Decision");
+    let inserted: Vec<NotebookMsg> = crate::layout_probe::messages_on_overlay_click(
+        app.view_notebook_tab(id),
+        window(),
+        "Decision",
+        &rows,
+    )
+    .into_iter()
+    .filter_map(|message| match message {
+        Message::Project(ProjectMsg::Notebook(msg)) => Some(msg),
+        _ => None,
+    })
+    .collect();
     assert!(
         inserted
             .iter()

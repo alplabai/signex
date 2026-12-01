@@ -494,7 +494,8 @@ pub(super) fn sheet_actions_entries(
 /// Add New to Project submenu — the "Add New" picker for the right-clicked
 /// project (resolved as `target`), grouped as in the tree menu (mockup row 20): the
 /// design documents (Schematic, PCB), the libraries, then the project files:
-/// the Design Notebook (mockup row 195), then Export Job, whose tab is not
+/// the Design Notebook (mockup row 195) and a Block Diagram (mockup row
+/// 171), then Export Job, whose tab is not
 /// built yet, as a planned row. The design documents' and libraries' glyphs
 /// take their file kind's `inks`.
 pub(super) fn add_new_entries(
@@ -554,6 +555,14 @@ pub(super) fn add_new_entries(
         "",
         tree(P::AddNewDesignNotebook(target.clone())),
     );
+    // A block diagram filled from the sheet hierarchy, written only on Save
+    // (mockup row 171, #3178).
+    let block_diagram = dd_msg(
+        Some(ic::icon_menu_file(tid)),
+        &text(i18n, menu_ids::CTX_ADD_BLOCK_DIAGRAM),
+        "",
+        tree(P::AddNewBlockDiagram(target.clone())),
+    );
     // Hidden while the footprint editor is gated off for release.
     if crate::feature_flags::FOOTPRINT_EDITOR_ENABLED {
         v.push(library(
@@ -563,6 +572,7 @@ pub(super) fn add_new_entries(
     }
     v.push(DropdownEntry::Separator);
     v.push(notebook);
+    v.push(block_diagram);
     v.extend(add_new_planned_entries(i18n, tid));
     v
 }

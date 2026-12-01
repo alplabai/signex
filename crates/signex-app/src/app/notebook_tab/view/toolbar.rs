@@ -1,13 +1,17 @@
 //! The toolbar (mockup row 195): Source | Split | Preview, then Insert
-//! reference, Calculation, Measurement, Figure and Block (its menu: Note,
-//! Issue, Decision), and at the end Export PDF… and Save (Ctrl+S). With no
-//! notebook the view switch and Export PDF are greyed.
+//! reference, Calculation, Measurement, Figure and Block (its dropdown
+//! under it: Note, Issue, Decision, Python cell), and at the end Export
+//! PDF… and Save (Ctrl+S). With no notebook the view switch and Export PDF
+//! are greyed.
 
 use iced::widget::{Column, column, container};
 use iced::{Element, Length, Widget as _};
+use iced_aw::DropDown;
+use iced_aw::drop_down::Alignment as DropAlignment;
 use signex_i18n::{MessageId, ids, t};
 use signex_notebook::{AnnotationKind, Insertion};
 use signex_widgets::doc_tab_shell::Toolbar;
+use signex_widgets::press_outside::PressOutside;
 use signex_widgets::segmented::segmented_disabled;
 use signex_widgets::{button, segmented, text};
 
@@ -21,11 +25,25 @@ use crate::styles::tokens::resolve;
 /// Save's shortcut as the keymap spells it; shown as this OS writes it.
 const SAVE_SHORTCUT: &str = "Mod+S";
 
-/// The Block menu's rows, in order.
-pub(super) const BLOCK_ROWS: [(AnnotationKind, MessageId); 3] = [
-    (AnnotationKind::Note, ids::NOTEBOOK_TAB_BLOCK_NOTE),
-    (AnnotationKind::Issue, ids::NOTEBOOK_TAB_BLOCK_ISSUE),
-    (AnnotationKind::Decision, ids::NOTEBOOK_TAB_BLOCK_DECISION),
+/// The Block dropdown's width, in body-text ems.
+const BLOCK_MENU_EMS: f32 = 10.0;
+
+/// The Block dropdown's rows, in order (Q26: the Python cell is written
+/// even before a runtime can run it).
+pub(super) const BLOCK_ROWS: [(Insertion, MessageId); 4] = [
+    (
+        Insertion::Block(AnnotationKind::Note),
+        ids::NOTEBOOK_TAB_BLOCK_NOTE,
+    ),
+    (
+        Insertion::Block(AnnotationKind::Issue),
+        ids::NOTEBOOK_TAB_BLOCK_ISSUE,
+    ),
+    (
+        Insertion::Block(AnnotationKind::Decision),
+        ids::NOTEBOOK_TAB_BLOCK_DECISION,
+    ),
+    (Insertion::PythonCell, ids::NOTEBOOK_TAB_BLOCK_PYTHON),
 ];
 
 pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Message> {
@@ -57,7 +75,7 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
                 ids::NOTEBOOK_TAB_INSERT_FIGURE,
                 Insertion::Figure,
             )))
-            .push(lift(block_button(look)));
+            .push(lift(block_dropdown(look, tab)));
     }
     // #2977, Q69: Run cell while the cursor is in a cell, Run all, Stop.
     // Where cells do not run there are no Run buttons, so no separator either.
@@ -153,22 +171,33 @@ fn tool<'a>(
         .boxed()
 }
 
-/// Block: its menu opens over the body (`block_menu`).
-fn block_button<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
-    tool(
+/// Block, with its dropdown under it while `block_menu` is open (#3100,
+/// mockup row 195). A press off the open dropdown closes it, the Block
+/// button included: the button sends nothing while it is open, so that
+/// press cannot open it again on release.
+fn block_dropdown<'a>(look: Look<'a>, tab: &NotebookTab) -> Element<'a, NotebookMsg> {
+    let toggle = NotebookMsg::BlockMenuToggled {
+        project_id: look.id,
+    };
+    let open = tab.block_menu;
+    let face = tool(
         look,
         ids::NOTEBOOK_TAB_INSERT_BLOCK,
-        Some(NotebookMsg::BlockMenuToggled {
-            project_id: look.id,
-        }),
-    )
+        (!open).then_some(toggle.clone()),
+    );
+    let list = PressOutside::new(block_menu(look), open.then_some(toggle)).boxed();
+    DropDown::new(face, list, open)
+        .width(Length::Shrink)
+        .alignment(DropAlignment::Bottom)
+        .offset(SP.xs)
+        .boxed()
 }
 
-/// The Block menu: Note, Issue, Decision.
-pub(super) fn block_menu<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
+/// The Block dropdown: Note, Issue, Decision, Python cell.
+fn block_menu<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
     let id = look.id;
     let mut rows: Column<Element<'a, NotebookMsg>> = column![].spacing(SP.xs);
-    for (kind, label) in BLOCK_ROWS {
+    for (insertion, label) in BLOCK_ROWS {
         rows = rows.push(
             button(text(look.t(label)).size(TS.dense))
                 .padding([SP.xs, SP.s])
@@ -176,13 +205,14 @@ pub(super) fn block_menu<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
                 .style(crate::styles::ghost_button(look.tokens))
                 .on_press(NotebookMsg::InsertPressed {
                     project_id: id,
-                    insertion: Insertion::Block(kind),
+                    insertion,
                 })
                 .boxed(),
         );
     }
     container(rows)
         .padding(SP.xs)
+        .width(Length::Fixed(TS.body * BLOCK_MENU_EMS))
         .style(crate::styles::card(look.tokens))
         .boxed()
 }

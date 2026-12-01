@@ -52,6 +52,19 @@ requirements, unit and stored part values when it does not set its own. A
 block with a `caption:` is a numbered table. A block with its own `value:`
 is its own first row.
 
+**Rows.** A `#measurement` written with `rows:` (the review-record form of
+mockup row 198, `rows: ((net("+5V"), 5.00, 5%, 4.98), (net("VIN"),
+(max: 13), 12.1))`) gives one reading per row (#3096): the row's target, or
+its quantity when the first cell is text, its nominal and tolerance or its
+limit, and its measured value as written. Each takes the block's id and
+fields, and the rows are numbered in the order written, after the block's
+own `value:` reading when it has one. The rows are read by the same reader
+as the block's record (`record::rows_of`), so the timeline, the lane
+counts, the badges and the commands see what the page prints. A block with
+`rows: ()` and no value (a planned measurement) is one reading with no
+value yet. On the timeline a reading that is one of several in its block
+is named with its row: `MEAS-3.1 · row 2`.
+
 **Saved readings are read-only.** A correction is a new reading with
 `supersedes:`; `measurement::changed_saved_readings` lists the saved
 readings an edit would change, found again by file, id and row (moving a

@@ -536,6 +536,15 @@ pub(super) fn project(ctx: &MenuContext) -> Vec<MenuEntry> {
                 cmd_item_gated(ctx, cmd("generate_design_notebook", "")),
             ],
         ),
+        // Mockup row 171 (#3178): docs/MENU_BAR.md#project-block-diagram
+        submenu(
+            ctx,
+            menu_ids::MENU_PROJECT_BLOCK_DIAGRAM,
+            vec![
+                cmd_item_gated(ctx, cmd("generate_block_diagram", "")),
+                cmd_item_gated(ctx, cmd("regenerate_block_diagram", "")),
+            ],
+        ),
         SEP,
         // Gated like Close Project: with no project there is no tab to open.
         item_if_command(

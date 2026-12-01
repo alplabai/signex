@@ -7,9 +7,9 @@ record notes, calculations, measurements, issues and decisions next to the
 design, each a design review record with a typed id (mockup row 198). The
 **Annotations** panel (mockup row 165, View ▸ Annotations) lists every
 annotation block of every notebook file of the project, and the
-`list_annotations` command answers with them. The notebook tab that edits
-these files is not built yet; until it is, the files are written with any
-text editor.
+`list_annotations` command answers with them. The notebook tab
+(`docs/DESIGN_NOTEBOOK_TAB.md`) edits the notebook file,
+`notebook/design.snxnbk`; a chapter file is written with any text editor.
 
 The reading rules live in the UI-free crate `signex-notebook`
 (`crates/signex-notebook`); the panel is `panels/annotations/` and its scan
@@ -109,7 +109,7 @@ page break. The fields each kind takes (`signex_notebook::Record`):
 | Kind | Fields |
 |---|---|
 | Note | `author` |
-| Calculation | `target: (3.30, 2%)` (the nominal and its tolerance, a percentage or an absolute value) or `limit: (min: .., max: ..)`; `result`, `unit`, `requirement`, `inputs` (the block ids it reads) |
+| Calculation | `target: (3.30, 2%)` (the nominal and its tolerance, a percentage or an absolute value) or `limit: (min: .., max: ..)`; `result`, `unit`, `requirement`, `inputs` (what it reads: see "Calculation inputs" below) |
 | Measurement | `rows: ((net("VBUS"), 5.00, 5%, 4.78), ...)` (what, nominal, tolerance, measured; or what, `(max: ..)`, measured), or one row of `target`, `value` and `limit`; `unit`, `conditions`, `instrument`, `operator`, `requirement` |
 | Issue | `owner`, `severity` (`minor`, `major` or `critical`), `due` (a revision), `from` (the block that raised it), `requirement`, `closes` (what closes it, the footer) |
 | Decision | `owner`, `review`, `requirement`, `chosen`, `alternatives: ((option, why it was dropped), ...)`, `supersedes`, `approver` |
@@ -137,7 +137,62 @@ raised from, `signex_notebook::open_failing_measurements` writes an
 `#issue` right after it: the next free `ISS-` id in the Measurement's own
 section (`MEAS-3.2` opens `ISS-3.1`), `status: "open"`, today's date,
 `from:` the Measurement and `target:` its failing rows. It does nothing
-once the Issue is there. The notebook tab runs it when it is built.
+once the Issue is there.
+
+The notebook tab runs it (#3097): when a compile of the text as it is now
+lands, each failing Measurement of the file open in the editor that opens
+no Issue yet gets one, titled from its first failing row, "VBUS below
+limit" or "VIN ripple above limit" (else the Measurement's title), with no
+owner or severity. It is one edit of the editor, so the file is unsaved,
+Undo takes it back and Save writes it; Messages says which Issue was
+opened. The block the cursor is in waits until the cursor leaves it and a
+compile lands, so a value being typed opens nothing. A Measurement gets
+its Issue once while the tab is held: one taken back with Undo, or
+deleted, is not written again. A chapter's Measurements get theirs when the
+chapter is the file in the editor; a read-only notebook gets none.
+
+### Calculation inputs
+
+A Calculation names what it reads in `inputs:` (#3098, mockup row 198),
+one entry per symbol, and prints them as a table (Symbol, Quantity, Value,
+Source) between its equations and its result line:
+
+```text
+#calculation(id: "CALC-2.1", title: [Output voltage], target: (3.30, 2%),
+  result: 3.33, unit: "V",
+  inputs: (
+    ($R_1$, [Upper divider], (part: "R3")),
+    ($R_2$, [Lower divider], (part: "R4", was: "31.6k")),
+    ($V_"ref"$, [Reference], (part: "U1", param: "Vref")),
+    ($I$, [Load], "MEAS-2.1"),
+  ),
+)[ $ V_"out" = V_"ref" (1 + R_1 / R_2) $ ]
+```
+
+- The source is a part's value, `(part: "R3")`, a part parameter,
+  `(part: "U1", param: "Vref")`, a block id (`"MEAS-2.1"`, which the
+  Calculation cites) or a requirement id (`"REQ-004"`). A bare id,
+  `inputs: ("MEAS-011",)`, is an input with no symbol or quantity, the
+  earlier form.
+- The Value column is read at compile: a part's value from the open design
+  (the part values the margin lane's stale marks use), a Measurement's
+  reading with its unit. A part or parameter the design does not hold
+  prints `missing`; with no design read (the command line) it prints `—`.
+  Part parameters are not read from the design yet and print `missing`.
+- The result stays as typed. `was:` stores the part value the result was
+  computed with; while the design holds another (`4.7 µH` and `4.7uH` are
+  the same value), the row prints `33k (was 31.6k)` and the block prints
+  as Out of date.
+- The footer names what it is recomputed from, "Recomputed when R3 value,
+  R4 value, U1 Vref, MEAS-2.1 changes", and in the preview the time of the
+  compile, "computed 14:02". The PDF export prints no time, so the same
+  notebook exports to the same file.
+
+**Equation numbers.** Under `report`, equations are numbered within their
+top-level section, `(2.1)`, `(2.2)`, then `(3.1)` after the next `=`
+heading (#3098); an equation before the first section is `(1)`. Notebooks
+numbered through the document before (`(1)`, `(2)`, ...) print the new
+numbers.
 
 **New blocks.** `signex_notebook::new_block_source` is what the
 Calculation, Measurement and Block buttons insert: the next free id of the
@@ -212,9 +267,9 @@ line:
   Status lists the statuses they carry; Date offers Any date, Last 7 days
   (today and the six days before) and Last 30 days. A field with a value
   shows it with an x that clears it. New annotation (+) ends the row of
-  fields; it inserts a note annotation into the open notebook and is greyed
-  without one (decision 2026-11-24). No notebook tab exists yet, so it is
-  always greyed, with the tooltip "New annotation · open a notebook first".
+  fields; it writes a Note block at the notebook tab's cursor (decision
+  2026-11-24, #3187). See "From the panel to the notebook" for when it is
+  live.
 - **List:** one header per file (its path and how many rows it shows), then
   its rows newest first, undated last. A row shows the kind's icon box, the
   typed id in mono and the title, the snippet, the reference chips, the
@@ -223,17 +278,44 @@ line:
 - **A row click** expands it: its review record (the fields of its kind,
   such as Owner, Review, Chosen, Severity, Due, From, Instrument, Operator,
   a Measurement's "2 pass 1 warn", and the blocks citing it: Opens,
-  Superseded by, Read by), its file and line, the block as written, and a
-  Jump button to its first part. Hovering a row (or expanding it) shows the
-  Jump to schematic button.
+  Superseded by, Read by), its file and line, the block as written, a Jump
+  button to its first part and Open in notebook beside it. Hovering a row
+  (or expanding it) shows the action box: Jump to schematic, when the block
+  names a part or a net, and Open in notebook.
 - **A part chip** opens the sheet that holds the part, centres and zooms the
   view on it and selects it. **A net chip** highlights the net on every sheet and goes
   to its first member, as the Net Inspector does; that needs a sheet of the
   project in view.
 - **Footer:** "N of M annotations" and the number of notebook files.
 - **No notebook:** with no `notebook/` folder, or no `.snxnbk` file in it,
-  the panel shows "No notebook in this project" at the top, unless the
-  design has notes on its sheets or board, which are then listed.
+  the panel shows "No notebook in this project" at the top, with New
+  Notebook and Import .typ… (mockup row 165). When the design has notes on
+  its sheets or board, those are listed instead, under a compact row "No
+  notebook · New Notebook · Import .typ…" with the same two actions
+  (decision 2026-12-01).
+- **Width (#3188):** the list scrolls with an embedded scrollbar, so no row
+  runs under it. In a row the title ends in an ellipsis and the snippet
+  wraps, breaking a long word too; the date, the file header's count and
+  the + keep their width. Checked at the narrowest dock
+  (`MIN_SIDE_DOCK_WIDTH`), 240 px and the 300 px default, in Light and Dark
+  (`panels/annotations/view_tests.rs`).
+
+## From the panel to the notebook
+
+The panel acts on the notebook tab of the project it lists
+(`app/handlers/annotations/notebook.rs`, #3187). The tab edits the notebook
+file only; nothing is written to disk before the tab's Save.
+
+| Action | What it does | Greyed, and its tooltip |
+|---|---|---|
+| New annotation (+) | Writes one Note block at the tab's cursor, as the tab's Block ▸ Note does: one edit, the file marked unsaved, the tab brought to the front. | While no notebook tab shows the notebook file: "New annotation · open a notebook first". While the file is read only (a newer Signex wrote it): "New annotation · the notebook file is read only". |
+| New Notebook (empty card) | Opens the notebook tab on its empty state, where a template starts the notebook. | Never. |
+| Import .typ… (empty card) | Opens the notebook tab and its import picker; the picker opens once the tab's read has found no notebook file. The picked files start an unsaved notebook. When the tab already holds a notebook (a template not saved yet, so the card still shows) or its file could not be read, nothing is imported and the Messages panel says why. | Never. |
+| Open in notebook (a row) | Brings the notebook tab to the front with its cursor on the block's line, as a badge click does. | For a block of a chapter file, which the tab does not show (decision 2026-11-27): "… this block is in a chapter file, which the notebook tab does not show". While no notebook tab shows the notebook file: "… open the notebook tab first" (an implementation choice pending maintainer review; the badge's and the Properties button's Open in notebook open the tab instead). A greyed button takes its click, so the row does not fold and the tooltip stays. |
+
+The line is the block's line as the last scan read the file on disk; after
+unsaved edits above the block the cursor can land a few lines off until
+Refresh reads the saved file.
 
 ## Notes on sheets and boards
 
@@ -281,13 +363,24 @@ Signex Standard profile) hides or shows them on every sheet.
   net. A badge is a pole with a notched pennant that holds how many blocks
   name the part (or one of its pins) or the net. A block naming the part
   twice (`#component("U1")` and `#pin("U1", "3")`) counts once, and so do
-  blocks under one id in several files; of those, the one with the worst
-  status is the one the badge shows (#3021, #3082). Power ports carry none.
-- The colour is the worst status of those blocks: red for a failing
-  measurement, else amber for an open issue, else green when there are
-  measurements and every one passes, else blue (notes and calculations
-  only; a planned measurement keeps it blue). The blocks are read without a
-  measurement result today, so no badge is red yet.
+  blocks under one id in several files; of those, the worst is the one the
+  badge shows (#3021, #3082). Worst runs failing, open issue, Warn or
+  unchecked measurement, passing measurement, the rest; a superseded
+  measurement ranks last, since `supersedes:` is marked first. So copies
+  mixing Warn and Pass keep the badge blue until every copy passes
+  (decision 2026-12-01). Power ports carry none.
+- The colour is the worst of those blocks: red for a failing measurement,
+  else amber for an open issue, else green when there are measurements and
+  every one passes, else blue (notes and calculations only). A measurement
+  goes by its verdict, not its status: a Pass verdict counts as passing
+  whether the block says `planned`, `done` or nothing; a Warn verdict, or a
+  measurement with no limit to judge it against (unchecked, the earlier
+  `#annotation(kind: "measurement")` form included), keeps the badge blue.
+  A measurement that a later one `supersedes:` stays on the badge and in
+  its card but no longer counts for the colour.
+- The pennant shows the block count in the count ink (white in Light, the
+  background colour in Dark), drawn after the pennant so the fill never
+  covers it.
 - Hovering a badge shows its card: the part or net with the block count,
   what the colour says, and one line per block (kind, title, status,
   date). Clicking a badge with the Select tool opens the notebook at its
@@ -307,6 +400,56 @@ Signex Standard profile) hides or shows them on every sheet.
 **Properties ▸ Design notes** lists the blocks of the selected part's badge,
 each with its kind, title, status and date, and Open in notebook; a row
 opens the notebook at its block.
+
+## From the schematic to the notebook
+
+A badge click and Open in notebook name a block by the line the last read
+found it on (#3090, mockup row 197).
+
+- The notebook tab opens or comes forward. When it holds the file's text
+  the cursor lands on the block at once; while the file is still being
+  read, the landing waits and is applied when the read lands, so the cursor
+  never stops on line 1 first.
+- The file may have changed since the read. The block on the line is taken
+  while it is still the same block (the same id, or the same kind and title
+  for a block without one); else the block with its id; else the block of
+  its kind and title. When the file has none of these, the tab opens on its
+  first body line and Messages names the block (decision Q5).
+- The block is rung for two seconds: its lines are banded in the editor and
+  a ring is drawn round it on the preview page, which moves to the block's
+  page; the editor scrolls so the block is in view (decision Q11).
+- After a badge click a banner over the tab says "Opened from the schematic
+  at R7: block 1 of 2", with Next block (when the badge has more than one
+  block; after the last it goes back to the first) and Back to schematic,
+  which brings the sheet the badge was clicked on forward. The banner closes
+  on Back to schematic, on Esc and on the first edit (decision Q12). Alt+click
+  listing the blocks is a follow-up (decision Q13, #3211).
+- The badge's hover card shows only while a sheet is the tab in front; a
+  badge click and every tab switch clear it (#3091, decision Q6).
+
+## Cross-probe from the notebook
+
+Cross-probe or Open sheet on a reference card while the notebook tab is in
+front (the margin lane's card, the page's right-click menu) goes to the part
+as from any card, and more (#3092, mockup row 197):
+
+- Every other symbol, wire and label of the sheet is dimmed, with the dim
+  the net highlight and AutoFocus use, until the next click on the canvas,
+  Esc, or leaving the sheet (decisions Q7, Q8). The decided amount is the
+  PCB "dim others" percentage; carrying it into the schematic draw is a
+  follow-up (#3217).
+- A strip over the sheet says "From Design Notebook · <section> · Back to
+  notebook (Alt+←)", the section being the one the cursor was in. It stays
+  while the sheet is in front, after the dim ends.
+- The notebook goes on the sheet back history, so Back to notebook and
+  `sheet_navigation_back` (Alt+Left in both built-in profiles) return to
+  it, and Forward goes to the sheet again (decision Q9). The tab comes back
+  with the cursor on the line it was on, the preview held on the page it
+  showed and scrolled where it was; the editor scrolls to the cursor
+  (decision Q10). A notebook whose project has closed is dropped from the
+  history as an unreadable sheet is.
+- A cross-probe from a card while another tab is in front goes to the part
+  only, without the dim, the strip or the history entry.
 
 ## References
 
@@ -342,7 +485,16 @@ design reads; with a sheet missing no reference is checked.
   net, connected pins and last measurement; for a net, its parts, sheets and
   last measurement; for a stale reference, why and its fixes. Its buttons:
   Cross-probe, Open sheet, Timeline for a part; Cross-probe, Timeline, Copy
-  reference for a pin; Cross-probe, Highlight net, Timeline for a net.
+  reference for a pin; Cross-probe, Highlight net, Timeline for a net; a
+  stale reference's fixes, Update all when a renamed one is among several
+  stale, and Show in source. They wrap onto more rows in a narrow card.
+  Show in source and Update all act in the notebook tab
+  (`DESIGN_NOTEBOOK_TAB.md`, "Margin lane"); from the schematic they say so
+  in Messages.
+- A card's "Used in" and "Last measured", and a badge card's rows, name a
+  block by its title, else by its id (`MEAS-3.2`), else by its kind, so an
+  untitled block leaves no empty entry (question 18). A block listed in a
+  command's answer carries its `id` when it has one.
 - Typing `@` in the editor opens the **reference picker**: the parts, then
   the nets, whose name starts with what follows the `@`, then those that
   contain it; `U3.` lists the pins of U3. Picking one inserts the Typst
@@ -387,14 +539,14 @@ A bad `id` or `kind` is refused before anything is read.
 
 ## Not built yet
 
-These parts of the mock-up wait for the notebook tab and are tracked as
-their own issues: the New annotation action itself (the button is there,
-greyed), the Issue a failing Measurement opens written into the open
-notebook, calculation results computed from part parameters, the reference
+These parts of the mock-up are tracked as their own issues: calculation
+results computed from their inputs (the result stays typed; a `compute:`
+function is a follow-up, #3219), part parameters read from the design for
+a Calculation's inputs, the reference
 style, the margin-lane placement of the card and the design-backed `@`
-picker in the editor (their content and views are built), Back to notebook
-and the notebook's own cross-probe strip. Open in notebook (the Properties
-button and a badge click) opens the notebook tab, at the block's line when
-it is in the notebook file. A badge does not yet move to a free corner when
+picker in the editor (their content and views are built). Open in notebook
+(the Properties button and a badge click) lands on a block of the notebook
+file only; a block in a chapter file opens the tab without moving the
+cursor. A badge does not yet move to a free corner when
 it would cover a pin or a label. The header More button is left out until
 its items are decided (decision 2026-11-24).

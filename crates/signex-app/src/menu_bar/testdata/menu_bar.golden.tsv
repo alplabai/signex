@@ -137,6 +137,9 @@ Project/---	separator	-	-	-	-	-	-
 Project/Design Notebook	submenu	Design Notebook	-	-	-	-	-
 Project/Design Notebook/Open Design Notebook	item	Open Design Notebook	-	-	OpenDesignNotebook	01001001	cmd:open_design_notebook
 Project/Design Notebook/Generate from Project…	item	Generate from Project…	-	-	GenerateDesignNotebook	01001001	cmd:generate_design_notebook
+Project/Block Diagram	submenu	Block Diagram	-	-	-	-	-
+Project/Block Diagram/Generate Block Diagram	item	Generate Block Diagram	-	-	GenerateBlockDiagram	01001000	cmd:generate_block_diagram
+Project/Block Diagram/Regenerate Block Diagram	item	Regenerate Block Diagram	-	-	RegenerateBlockDiagram	01001000	cmd:regenerate_block_diagram
 Project/---	separator	-	-	-	-	-	-
 Project/Project Options...	item	Project Options...	-	-	OpenProjectOptions	01001001	project
 Project/Design Checklist	item	Design Checklist	-	-	OpenDesignChecklist	01001001	cmd:open_design_checklist

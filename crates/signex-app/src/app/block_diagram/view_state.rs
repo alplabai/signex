@@ -1,9 +1,10 @@
 //! What the block diagram tab shows of one open diagram (mockup row 171):
 //! the selection, the armed tool, the camera, the pane, the Properties text
-//! being typed, the export popover and the Re-sync review sheet. View state,
-//! kept with the GUI side (`DocumentViewState::block_diagrams`, ADR-0006
-//! slice 4a); the diagram and its history stay in `DocumentState`. Pure data
-//! and pure rules.
+//! being typed, the export popover, the Re-sync review sheet and the sync
+//! check's status (#3179). View state, kept with the GUI side
+//! (`DocumentViewState::block_diagrams`, ADR-0006 slice 4a) and outside the
+//! application core (ADR-0006 H7); the diagram and its history stay in
+//! `DocumentState`. Pure data and pure rules.
 
 use std::collections::BTreeMap;
 
@@ -11,6 +12,7 @@ use signex_types::block_diagram::{BlockDiagram, Endpoint};
 use uuid::Uuid;
 
 use super::panes::{DiagramView, ExportDraft, PowerTreeView, ResyncReview};
+use super::sync_status::SyncStatus;
 use crate::app::core::block_diagram_editor::{DiagramItem, has_item};
 
 /// What a click on the canvas does.
@@ -102,6 +104,9 @@ pub struct BlockDiagramViewState {
     pub show_ground: bool,
     /// The Re-sync review while it is open (mockup row 210).
     pub review: Option<ResyncReview>,
+    /// Whether the diagram matches its sheet hierarchy (#3179), and what the
+    /// hierarchy holds (`sync.derived`) as the last check read it.
+    pub sync: SyncStatus,
 }
 
 impl BlockDiagramViewState {

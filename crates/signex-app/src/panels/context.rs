@@ -5,6 +5,20 @@ use super::*;
 /// Collapse key of the Pins section of a placed symbol's Properties.
 pub const PINS_SECTION_KEY: &str = "sel_pins";
 
+/// The kind of the tab in front, for a tab whose properties are not in the
+/// Properties dock: the dock says where they are (#3186, mockup rows 171
+/// and 60b).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FrontTab {
+    /// Any other tab, or none.
+    #[default]
+    Other,
+    /// A `.snxblk` block diagram: its own Properties pane is in the tab.
+    BlockDiagram,
+    /// The Design Notebook: it has no object properties.
+    Notebook,
+}
+
 /// The large views only one tab kind or selection fills are boxed, so the
 /// app fits a debug boot's stack (#2325).
 #[derive(Clone)]
@@ -19,6 +33,8 @@ pub struct PanelContext {
     pub junction_count: usize,
     pub has_schematic: bool,
     pub has_pcb: bool,
+    /// The kind of the tab in front, for the Properties dock's line.
+    pub front_tab: FrontTab,
     pub paper_size: String,
     /// Sheet-wide default font family of the active schematic (`None` is the
     /// bundled default).

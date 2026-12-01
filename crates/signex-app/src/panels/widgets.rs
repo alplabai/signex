@@ -309,7 +309,7 @@ mod label_tests {
             planned_icon(ids::PANELS_KIND_FAVORITES),
             planned_icon(ids::PANELS_KIND_SNIPPETS),
             planned_icon(ids::PANELS_KIND_TODO),
-            planned_icon(ids::PANELS_KIND_WIKI),
+            planned_icon(ids::PANELS_KIND_VARIANTS),
         ];
         for (i, a) in glyphs.iter().enumerate() {
             for b in &glyphs[i + 1..] {

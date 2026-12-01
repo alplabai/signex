@@ -730,6 +730,7 @@ impl Signex {
                     junction_count: 0,
                     has_schematic: false,
                     has_pcb: false,
+                    front_tab: crate::panels::FrontTab::Other,
                     paper_size: "A4".to_string(),
                     lib_symbol_count: 0,
                     lib_symbol_names: vec![],
@@ -876,6 +877,8 @@ impl Signex {
                 bom_preview: None,
                 gerber_viewer: Default::default(),
                 block_diagrams: Default::default(),
+                block_diagram_checks: 0,
+                block_diagram_parts: Default::default(),
             },
             interaction_state: InteractionState {
                 current_tool: Tool::Select,

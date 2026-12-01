@@ -523,7 +523,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_text_note_format` | Set a text note to plain or rich text | edit | — | — |
 | `set_text_note_frame` | Set the frame of a rich text note | edit | — | — |
 | `set_text_note_size` | Set the size of a rich text note | edit | — | — |
-| `sheet_navigation_back` | Sheet navigation back | navigation | — | `Alt+Left` |
+| `sheet_navigation_back` | Sheet navigation back | navigation | `Alt+Left` | `Alt+Left` |
 | `sheet_navigation_forward` | Sheet navigation forward | navigation | — | `Alt+Right` |
 | `show_image_in_folder` | Show an image's file in its folder | edit | — | — |
 | `swap_schematic_gates` | Swap two equivalent gates of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |

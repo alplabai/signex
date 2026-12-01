@@ -417,9 +417,8 @@ mod tests {
     }
 
     /// DECISIONS 2026-11-24, mockup row 7: with a sheet open the Project
-    /// group still lists BOM Studio, Export Jobs, Variants and the Design
-    /// Notebook, which do not open as tabs yet; To-Do and Layer Stack are
-    /// not rows.
+    /// group still lists BOM Studio, Export Jobs and Variants, which do not
+    /// open as tabs yet; To-Do and Layer Stack are not rows.
     #[test]
     fn a_sheet_lists_the_tool_documents_that_are_not_tabs_yet() {
         let sheet = OpenDocuments {
@@ -438,13 +437,30 @@ mod tests {
             PanelKind::BomStudio,
             PanelKind::OutputJobs,
             PanelKind::Variants,
-            PanelKind::Wiki,
         ] {
             assert!(project.contains(&kind), "{kind:?} in {project:?}");
         }
         let listed: Vec<PanelKind> = groups.into_iter().flat_map(|(_, k)| k).collect();
         assert!(!listed.contains(&PanelKind::Todo), "{listed:?}");
         assert!(!listed.contains(&PanelKind::LayerStack), "{listed:?}");
+    }
+
+    /// #3189, mockup row 60b: the Wiki dock panel is retired. No row of the
+    /// list, whatever is open, and no panel kind is named Wiki.
+    #[test]
+    fn no_wiki_panel_is_listed() {
+        let i18n = signex_i18n::I18n::en_us();
+        let everything = grouped_panels(|_| true);
+        let rows: Vec<String> = everything
+            .iter()
+            .flat_map(|(_, kinds)| kinds.iter())
+            .map(|kind| t!(i18n, kind.list_message()).into_string())
+            .collect();
+        assert!(!rows.iter().any(|row| row.contains("Wiki")), "{rows:?}");
+        for kind in crate::panels::ALL_PANELS {
+            assert_ne!(kind.label(), "Wiki");
+            assert_ne!(t!(i18n, kind.message()).into_string(), "Wiki");
+        }
     }
 
     /// Mockup row 7: with a board open the PCB group reads Layers, Nets,

@@ -30,15 +30,14 @@ pub(crate) fn target_label(i18n: &I18n, reference: &Reference) -> Localized {
     }
 }
 
-/// The status strip's measurement counts: `9 measurements · 8 pass ·
-/// 1 fail`, then `1 stale attachment` when one is.
+/// What the status strip adds to the block counts (Q27): `1 fail` when a
+/// reading fails, `1 stale attachment` when one is; nothing otherwise. The
+/// readings are not counted again beside the Measurement blocks.
 pub(crate) fn strip_counts(i18n: &I18n, summary: &Summary) -> Vec<Localized> {
-    let mut parts = vec![t!(
-        i18n, ids::NOTEBOOK_STRIP_MEASUREMENTS,
-        "readings" => summary.readings,
-        "pass" => summary.pass,
-        "fail" => summary.fail
-    )];
+    let mut parts = Vec::new();
+    if summary.fail > 0 {
+        parts.push(t!(i18n, ids::NOTEBOOK_STRIP_FAIL, "fail" => summary.fail));
+    }
     if summary.stale_attachments > 0 {
         parts.push(t!(
             i18n, ids::NOTEBOOK_STRIP_STALE_ATTACHMENTS,

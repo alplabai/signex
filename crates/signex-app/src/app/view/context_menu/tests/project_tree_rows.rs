@@ -485,8 +485,8 @@ fn the_library_add_new_flyout_creates_component_symbol_and_footprint() {
 }
 
 /// Add New to Project: the documents, the libraries, then the project
-/// files: Design Notebook live (mockup row 195), Export Job, Constraint File
-/// and VHDL File kept as planned rows.
+/// files: Design Notebook live (mockup row 195), Block Diagram live (mockup
+/// row 171), Export Job, Constraint File and VHDL File kept as planned rows.
 #[test]
 fn the_add_new_to_project_flyout_is_grouped_documents_libraries_planned() {
     let rows = add_new_entries(
@@ -508,12 +508,23 @@ fn the_add_new_to_project_flyout_is_grouped_documents_libraries_planned() {
     expected.extend([
         SEP,
         "Design Notebook",
+        "Block Diagram",
         "Export Job",
         SEP,
         "Constraint File",
         "VHDL File",
     ]);
     assert_eq!(layout(&rows), expected);
+    // #3178 (mockup row 171): a live Block Diagram row for this project.
+    let diagram = item(&rows, "Block Diagram");
+    assert!(!diagram.disabled);
+    assert_eq!(badge_of(diagram), None);
+    assert!(matches!(
+        &diagram.on_press,
+        Some(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+            ProjectTreeAction::AddNewBlockDiagram(key)
+        ))) if key == &vec!["proj".to_string()]
+    ));
     let notebook = item(&rows, "Design Notebook");
     assert!(!notebook.disabled);
     assert_eq!(badge_of(notebook), None);

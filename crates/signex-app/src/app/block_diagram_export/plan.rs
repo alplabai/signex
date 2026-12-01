@@ -12,7 +12,7 @@ use signex_types::schematic::SheetOrientation;
 
 use super::file_label;
 use super::job::ExportJob;
-use super::power_pages::PowerPageWords;
+use super::power_pages::{PowerPageWords, ProblemWords, marker};
 use crate::app::Signex;
 use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
 
@@ -77,8 +77,67 @@ fn words(i18n: &I18n) -> PowerPageWords {
         source: w(ids::BLOCK_DIAGRAM_EXPORT_ROLE_SOURCE),
         converter: w(ids::BLOCK_DIAGRAM_EXPORT_ROLE_CONVERTER),
         load: w(ids::BLOCK_DIAGRAM_EXPORT_ROLE_LOAD),
+        passive: w(ids::BLOCK_DIAGRAM_EXPORT_ROLE_PASSIVE),
         unknown: w(ids::BLOCK_DIAGRAM_EXPORT_NOT_KNOWN),
+        at_least: template(i18n, ids::BLOCK_DIAGRAM_EXPORT_AT_LEAST, &["amount"]),
+        at_most: template(i18n, ids::BLOCK_DIAGRAM_EXPORT_AT_MOST, &["amount"]),
+        conversion: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_CONVERSION,
+            &["input", "output"],
+        ),
+        watts: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_CONVERTER_WATTS,
+            &["input", "output", "loss"],
+        ),
+        also_fed: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_CONVERTER_ALSO_FED,
+            &["rails"],
+        ),
+        problems: problem_words(i18n),
     }
+}
+
+/// A rail's problems as the Power tree tab words them, left as templates.
+fn problem_words(i18n: &I18n) -> ProblemWords {
+    ProblemWords {
+        no_voltage: template(i18n, ids::BLOCK_DIAGRAM_POWER_PROBLEM_NO_VOLTAGE, &[]),
+        no_source: template(i18n, ids::BLOCK_DIAGRAM_POWER_PROBLEM_NO_SOURCE, &[]),
+        // A count put in as its marker takes the catalog's default plural
+        // form, the one for two or more in en-US.
+        several_sources: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_PROBLEM_SEVERAL_SOURCES,
+            &["count"],
+        ),
+        unknown_load: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_PROBLEM_UNKNOWN_LOAD,
+            &["designator"],
+        ),
+        unread: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_PROBLEM_UNREAD,
+            &["designator", "parameter", "text"],
+        ),
+        unknown_input: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_PROBLEM_UNKNOWN_INPUT,
+            &["designator"],
+        ),
+    }
+}
+
+/// Message `id` with each of `names` left as its marker, for the worker to
+/// fill once the power tree is read (`power_pages::fill`).
+fn template(i18n: &I18n, id: MessageId, names: &[&str]) -> String {
+    let args: Vec<(&str, signex_i18n::Arg)> = names
+        .iter()
+        .map(|name| (*name, marker(name).into()))
+        .collect();
+    i18n.message_plain(id, &args)
 }
 
 impl Signex {

@@ -1,8 +1,8 @@
 //! The status footer (mockup rows 195, 196 and 199): the compile result
 //! (time and pages, or the failure and the last good compile's time), the
-//! references and how many are stale, the block counts with the
-//! measurement results and stale attachments, the save state, and the
-//! cursor's line and column.
+//! references and how many are stale, one count per block kind with the
+//! failing readings and stale attachments, the save state, and the cursor's
+//! line and column.
 
 use signex_i18n::{Localized, ids, t};
 use signex_widgets::doc_tab_shell::Footer;
@@ -90,8 +90,9 @@ fn references_text(look: Look<'_>, tab: &NotebookTab) -> Localized {
     t!(look.i18n, ids::NOTEBOOK_TAB_STATUS_REFERENCES, "count" => count)
 }
 
-/// The block counts, then the measurement results and the stale
-/// attachments when the notebook has readings (mockup row 199).
+/// One count per kind (Q27, mockup row 195: "3 calculations · 9
+/// measurements · 2 open issues"), then the failing readings and the stale
+/// attachments when there are any (mockup row 199).
 fn blocks_text(look: Look<'_>, tab: &NotebookTab) -> String {
     let blocks = tab
         .compile
@@ -104,11 +105,9 @@ fn blocks_text(look: Look<'_>, tab: &NotebookTab) -> String {
         ids::NOTEBOOK_TAB_STATUS_BLOCKS,
         "calculations" => blocks.calculations,
         "measurements" => blocks.measurements,
-        "issues" => blocks.issues
+        "issues" => blocks.open_issues
     )];
-    if let Some(lane) = tab.compile.lane()
-        && (lane.summary.readings > 0 || lane.summary.stale_attachments > 0)
-    {
+    if let Some(lane) = tab.compile.lane() {
         parts.extend(strip_counts(look.i18n, &lane.summary));
     }
     parts

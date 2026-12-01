@@ -74,6 +74,8 @@ menu-design-rooms = Rooms
 menu-project-close = Close Project
 # The Design Notebook submenu (mockup rows 195 and 201).
 menu-project-design-notebook = Design Notebook
+# The Block Diagram submenu: Generate and Regenerate (mockup row 171).
+menu-project-block-diagram = Block Diagram
 
 ## Tools ▸ Reports (#2057)
 # Output rows of the Tools ▸ Reports submenu: the bill of materials, the netlist and the ERC report.
@@ -192,6 +194,7 @@ ctx-add-pcb = PCB
 ctx-add-pcb-library = PCB Library
 ctx-add-output-job = Export Job
 ctx-add-design-notebook = Design Notebook
+ctx-add-block-diagram = Block Diagram
 ctx-add-constraint-file = Constraint File
 ctx-add-vhdl-file = VHDL File
 # Project tree menu.

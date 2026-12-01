@@ -1,21 +1,21 @@
 //! The side panel (mockup row 195): Outline (numbered sections, figures and
 //! tables, annotation blocks), Pages (a thumbnail per page of the last good
 //! compile) or References (each part, pin and net the notebook names). A
-//! row of the notebook file moves the cursor to it; a page shows it in the
-//! preview. Also the reference picker's card, drawn over the editor.
+//! row of the notebook file moves the cursor to it, and shows the page it
+//! prints on; a page shows it in the preview. Also the strip the panel
+//! folds to on a narrow tab.
 
 use iced::widget::{Column, column, container, image, row, scrollable};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_notebook::{FigureKind, Reference, ReferenceReport, SourceAt};
-use signex_widgets::{button, segmented, text, text_input};
+use signex_widgets::{button, segmented, text};
 
 use super::editor::mono;
 use super::{Look, SP, TS, user};
-use crate::app::notebook_references::views::{picker_list, summary_line};
 use crate::app::notebook_tab::open::MAIN_FILE;
-use crate::app::notebook_tab::picker::{PICKER_INPUT_ID, Picker};
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, SidePanel};
+use crate::panels::graphite::hint_tooltip;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
@@ -87,7 +87,7 @@ fn outline<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg>
             ]
             .spacing(SP.s)
             .padding(iced::Padding::ZERO.left(indent));
-            list = list.push(at_row(look, face.boxed(), &section.at));
+            list = list.push(at_row(look, tab, face.boxed(), &section.at));
         }
     }
     if !outline.figures.is_empty() {
@@ -104,7 +104,8 @@ fn outline<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg>
                 "number" => figure.number,
                 "caption" => figure.caption.as_str()
             );
-            list = list.push(at_row(look, text(label).size(TS.dense).boxed(), &figure.at));
+            let face = text(label).size(TS.dense).boxed();
+            list = list.push(at_row(look, tab, face, &figure.at));
         }
     }
     if !outline.blocks.is_empty() {
@@ -123,15 +124,18 @@ fn outline<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg>
                 text(user(block.title.clone())).size(TS.dense).boxed(),
             ]
             .spacing(SP.s);
-            list = list.push(at_row(look, face.boxed(), &block.at));
+            list = list.push(at_row(look, tab, face.boxed(), &block.at));
         }
     }
     list.boxed()
 }
 
-/// An outline row: pressable when it sits in the notebook file.
+/// An outline row: pressable when it sits in the notebook file, with the
+/// page it prints on at its right (Q33), greyed while the newest compile
+/// failed.
 fn at_row<'a>(
     look: Look<'a>,
+    tab: &NotebookTab,
     face: Element<'a, NotebookMsg>,
     at: &SourceAt,
 ) -> Element<'a, NotebookMsg> {
@@ -139,6 +143,20 @@ fn at_row<'a>(
         project_id: look.id,
         line: at.line,
     });
+    let r = resolve(look.tokens);
+    let mut face = row![container(face).width(Length::Fill).boxed()]
+        .spacing(SP.s)
+        .align_y(Alignment::Center);
+    if let Some(page) = tab.outline_pages.page(at) {
+        let ink = if tab.compile.failed() { r.ink4 } else { r.ink3 };
+        face = face.push(
+            text(t!(look.i18n, ids::NOTEBOOK_TAB_OUTLINE_PAGE, "page" => page))
+                .size(TS.caption)
+                .font(mono())
+                .color(ink)
+                .boxed(),
+        );
+    }
     button(face)
         .padding([0.0, SP.xs])
         .width(Length::Fill)
@@ -185,8 +203,8 @@ fn pages<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg> {
 
 /// Each reference the notebook file makes. Once the project's notebook
 /// read has resolved them against the design (mockup row 196): the summary
-/// line, then every reference with its uses, a stale one in the warning
-/// colour; a row shows its card in the margin lane.
+/// line, then the groups Stale, Parts, Pins and Nets (`references.rs`); a
+/// row shows its card in the margin lane.
 fn references<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg> {
     if let Some(report) = look.references {
         return resolved_references(look, report);
@@ -218,6 +236,7 @@ fn references<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookM
     list.boxed()
 }
 
+/// The references grouped as the read resolved them (#3095).
 fn resolved_references<'a>(
     look: Look<'a>,
     report: &'a ReferenceReport,
@@ -225,46 +244,7 @@ fn resolved_references<'a>(
     if report.references.is_empty() {
         return quiet(look, ids::NOTEBOOK_TAB_REFERENCES_EMPTY);
     }
-    let r = resolve(look.tokens);
-    let summary = summary_line(look.i18n, report);
-    let mut list: Column<Element<'a, NotebookMsg>> =
-        column![text(summary).size(TS.caption).color(r.ink3).boxed()].spacing(SP.xs);
-    for entry in &report.references {
-        let ink = if entry.is_stale() {
-            ti(look.tokens.warning)
-        } else {
-            ti(look.tokens.text)
-        };
-        let face = row![
-            text(user(entry.reference.name()))
-                .size(TS.dense)
-                .font(mono())
-                .color(ink)
-                .boxed(),
-            text(look.t(kind_label(&entry.reference)))
-                .size(TS.caption)
-                .color(r.ink3)
-                .width(Length::Fill)
-                .boxed(),
-            text(user(entry.uses().to_string()))
-                .size(TS.caption)
-                .color(r.ink3)
-                .boxed(),
-        ]
-        .spacing(SP.s);
-        list = list.push(
-            button(face)
-                .padding([0.0, SP.xs])
-                .width(Length::Fill)
-                .style(crate::styles::ghost_button(look.tokens))
-                .on_press(NotebookMsg::ReferenceShown {
-                    project_id: look.id,
-                    reference: Some(entry.reference.clone()),
-                })
-                .boxed(),
-        );
-    }
-    list.boxed()
+    super::references::grouped(look, report)
 }
 
 pub(super) fn kind_label(reference: &Reference) -> MessageId {
@@ -289,56 +269,42 @@ fn quiet<'a>(look: Look<'a>, label: MessageId) -> Element<'a, NotebookMsg> {
         .boxed()
 }
 
-/// The reference picker: the query, the count, the matching parts, pins and
-/// nets of the design as the `@` picker lists them (mockup row 196), and
-/// the keys.
-pub(super) fn picker_card<'a>(look: Look<'a>, picker: &'a Picker) -> Element<'a, NotebookMsg> {
-    let id = look.id;
-    let r = resolve(look.tokens);
-    let placeholder = look.t(ids::NOTEBOOK_TAB_PICKER_PLACEHOLDER);
-    let input = text_input(placeholder, picker.query.as_str())
-        .id(iced::widget::Id::new(PICKER_INPUT_ID))
-        .on_input(move |query| NotebookMsg::PickerQueryChanged {
-            project_id: id,
-            query,
-        })
-        .on_submit(NotebookMsg::PickerChosen {
-            project_id: id,
-            row: None,
-        })
-        .size(TS.body)
-        .padding([SP.xs, SP.s]);
-    let count = t!(
-        look.i18n,
-        ids::NOTEBOOK_TAB_PICKER_COUNT,
-        "shown" => picker.entries.len(),
-        "count" => picker.matches
-    );
-    let entries =
-        picker_list(&picker.entries, picker.row, look.i18n, look.tokens).map(move |entry| {
-            NotebookMsg::PickerEntryPicked {
-                project_id: id,
-                reference: entry.reference,
-            }
-        });
-    let mut list: Column<Element<'a, NotebookMsg>> = column![
-        input.boxed(),
-        text(count).size(TS.caption).color(r.ink3).boxed(),
-        entries.boxed(),
-    ]
-    .spacing(SP.xs);
-    let call = picker
-        .chosen(None)
-        .map(|reference| reference.to_markup())
-        .unwrap_or_default();
-    list = list.push(
-        text(t!(look.i18n, ids::NOTEBOOK_TAB_PICKER_HINT, "call" => call.as_str()))
-            .size(TS.caption)
-            .color(r.ink3)
-            .boxed(),
-    );
-    let card = container(list)
-        .padding(SP.s)
-        .style(crate::styles::card(look.tokens));
-    container(card).padding(SP.m).width(Length::Fill).boxed()
+/// The side panel folded to its strip (#3099, Q25): a button per panel;
+/// one opens that panel over the editor, the open one's closes it.
+pub(super) fn strip<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg> {
+    let mut buttons: Column<Element<'a, NotebookMsg>> =
+        column![].spacing(SP.xs).align_x(Alignment::Center);
+    for panel in SidePanel::ALL {
+        let open = tab.panes.side_open && tab.panel == panel;
+        let ink = if open {
+            ti(look.tokens.accent)
+        } else {
+            ti(look.tokens.text_secondary)
+        };
+        let face = button(text(look.t(strip_label(panel))).size(TS.body).color(ink))
+            .padding([SP.xs, SP.s])
+            .style(crate::styles::ghost_button(look.tokens))
+            .on_press(NotebookMsg::SideStripPicked {
+                project_id: look.id,
+                panel,
+            });
+        buttons = buttons.push(hint_tooltip(
+            face.boxed(),
+            look.t(panel_label(panel)),
+            look.tokens,
+            iced::widget::tooltip::Position::Right,
+        ));
+    }
+    container(buttons)
+        .padding([SP.s, SP.xs])
+        .height(Length::Fill)
+        .boxed()
+}
+
+fn strip_label(panel: SidePanel) -> MessageId {
+    match panel {
+        SidePanel::Outline => ids::NOTEBOOK_TAB_STRIP_OUTLINE,
+        SidePanel::Pages => ids::NOTEBOOK_TAB_STRIP_PAGES,
+        SidePanel::References => ids::NOTEBOOK_TAB_STRIP_REFERENCES,
+    }
 }

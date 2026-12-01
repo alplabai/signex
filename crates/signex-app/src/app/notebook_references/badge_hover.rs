@@ -3,6 +3,7 @@
 //! opens the notebook at the first block, before the click would select.
 
 use iced::{Element, Task, Widget as _};
+use signex_i18n::{ids, t};
 use signex_notebook::{BadgeTarget, badge_of};
 
 use super::NotebookReferenceMsg;
@@ -42,16 +43,51 @@ impl Signex {
     /// when the click is on no badge, so it selects as before.
     pub(crate) fn click_notebook_badge(&mut self, x: f64, y: f64) -> Option<Task<Message>> {
         let target = self.notebook_badge_at(x, y)?;
-        let badges = std::sync::Arc::clone(&self.ui_state.annotations.badges);
-        let first = badge_of(&badges, &target)?.blocks.first()?;
-        Some(self.open_notebook_at(&first.file, first.line))
+        Some(self.open_badge_in_notebook(&target))
     }
 
-    /// The card of the badge under the pointer, beside it on the canvas.
+    /// Open the notebook at the first block of the badge on `target`, with
+    /// the banner that steps through its blocks (mockup row 197). Its card
+    /// goes: the tab in front is no sheet any more (#3091).
+    pub(crate) fn open_badge_in_notebook(&mut self, target: &BadgeTarget) -> Task<Message> {
+        self.ui_state.annotations.hovered_badge = None;
+        let badges = std::sync::Arc::clone(&self.ui_state.annotations.badges);
+        let Some(badge) = badge_of(&badges, target) else {
+            return Task::none();
+        };
+        let Some(project) = self.ui_state.annotations.target.as_ref().map(|t| t.0) else {
+            return Task::none();
+        };
+        if let Some(first) = badge.blocks.first() {
+            let line = t!(
+                self.ui_state.i18n, ids::NOTEBOOK_REF_OPEN_AT,
+                "file" => first.file.as_str(), "line" => first.line
+            );
+            crate::diagnostics::log_info(line.into_string());
+        }
+        let sheet = self.document_state.active_path.clone();
+        self.open_notebook_from_badge(
+            project,
+            target.name().to_string(),
+            badge.blocks.clone(),
+            sheet,
+        )
+    }
+
+    /// The card of the badge under the pointer, beside it on the canvas;
+    /// in the main window only while a sheet is the tab in front (#3091).
     pub(in crate::app) fn view_notebook_badge_card(
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
+        let docs = &self.document_state;
+        let sheet_in_front = docs
+            .tabs
+            .get(docs.active_tab)
+            .is_some_and(|tab| matches!(tab.kind, crate::app::TabKind::Schematic));
+        if self.ui_state.main_window_id == Some(window_id) && !sheet_in_front {
+            return None;
+        }
         let target = self.ui_state.annotations.hovered_badge.as_ref()?;
         let badge = badge_of(&self.ui_state.annotations.badges, target)?;
         let tokens = &self.document_view.panel_ctx.tokens;

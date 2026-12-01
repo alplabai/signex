@@ -2,14 +2,17 @@
 //! of the reference picked in References, the timeline of the target opened
 //! from a card, a badge or Properties, and the card of each stale
 //! attachment. The views are the reference and measurement slices'; this
-//! mounts them and turns what they publish into the tab's messages.
+//! mounts them and turns what they publish into the tab's messages. A card
+//! opened from the page sits level with its reference (#3094), placed by
+//! `view::place`.
 
-use iced::widget::{Column, scrollable};
+use iced::widget::{Column, Space, container, scrollable};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::ids;
 use signex_notebook::{CardAction, Reference};
 use signex_widgets::{button, text};
 
+use super::place::CardPlace;
 use super::{Look, SP, TS};
 use crate::app::notebook_measurements::views::stale::{StaleActions, stale_card};
 use crate::app::notebook_measurements::views::timeline::{
@@ -57,38 +60,79 @@ impl LaneMsg {
     }
 }
 
-/// A card's button: Timeline opens in this lane; the rest go to the
-/// references slice, as they do from the schematic.
+/// A card's button: Timeline opens in this lane, Show in source and Update
+/// all act on this tab (question 19); the rest go to the references slice,
+/// as they do from the schematic.
 fn card_message(project_id: ProjectId, msg: NotebookReferenceMsg) -> Message {
     match msg {
-        NotebookReferenceMsg::CardActionPicked {
-            reference,
-            action: CardAction::Timeline,
-        } => Message::from(NotebookMsg::TimelineOpened {
-            project_id,
-            reference,
-        }),
-        other => Message::Dock(crate::dock::DockMessage::Panel(
-            crate::panels::PanelMsg::NotebookReferences(other),
-        )),
+        NotebookReferenceMsg::CardActionPicked { reference, action } => match action {
+            CardAction::Timeline => Message::from(NotebookMsg::TimelineOpened {
+                project_id,
+                reference,
+            }),
+            CardAction::ShowInSource => Message::from(NotebookMsg::ShowInSourcePressed {
+                project_id,
+                reference,
+            }),
+            CardAction::UpdateAllStale => {
+                Message::from(NotebookMsg::UpdateAllStalePressed { project_id })
+            }
+            CardAction::CrossProbe
+            | CardAction::OpenSheet
+            | CardAction::HighlightNet
+            | CardAction::CopyReference => {
+                references_slice(NotebookReferenceMsg::CardActionPicked { reference, action })
+            }
+        },
+        other => references_slice(other),
     }
 }
 
+fn references_slice(msg: NotebookReferenceMsg) -> Message {
+    Message::Dock(crate::dock::DockMessage::Panel(
+        crate::panels::PanelMsg::NotebookReferences(msg),
+    ))
+}
+
+/// The reference card with Close at its top right.
+pub(super) fn card_with_close<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+) -> Option<Element<'a, Message>> {
+    let id = look.id;
+    let (card, stale) = tab.card.as_ref()?;
+    let close = Message::from(NotebookMsg::ReferenceShown {
+        project_id: id,
+        reference: None,
+    });
+    let card = reference_card(card, MAIN_FILE, *stale, look.i18n, look.tokens)
+        .map(move |msg| card_message(id, msg));
+    Some(
+        Column::new()
+            .spacing(SP.xs)
+            .width(Length::Fill)
+            .push(close_button(look, close))
+            .push(card.boxed())
+            .boxed(),
+    )
+}
+
 /// The lane, or `None` when it has nothing to show.
-pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<Element<'a, Message>> {
+pub(super) fn view<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    place: CardPlace,
+) -> Option<Element<'a, Message>> {
     let id = look.id;
     let mut lane: Column<Element<'a, Message>> = Column::new().spacing(SP.s).width(Length::Fill);
     let mut shown = false;
-    if let Some((card, stale)) = &tab.card {
-        let close = Message::from(NotebookMsg::ReferenceShown {
-            project_id: id,
-            reference: None,
-        });
-        lane = lane.push(close_button(look, close)).push(
-            reference_card(card, MAIN_FILE, *stale, look.i18n, look.tokens)
-                .map(move |msg| card_message(id, msg))
-                .boxed(),
-        );
+    if let CardPlace::InLane { top } = place
+        && let Some(card) = card_with_close(look, tab)
+    {
+        if top > 0.0 {
+            lane = lane.push(Space::new().height(Length::Fixed(top)).boxed());
+        }
+        lane = lane.push(card);
         shown = true;
     }
     let measured = tab.compile.lane();
@@ -142,11 +186,12 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<Element<'
     })
 }
 
-/// Close, at the top right of a lane card.
+/// Close, at the top right of a lane card: on the lane's far side, so it
+/// never runs into the preview's Next page beside the lane (#3099).
 fn close_button<'a>(look: Look<'a>, close: Message) -> Element<'a, Message> {
-    button(text(look.t(ids::NOTEBOOK_TIMELINE_CLOSE)).size(TS.caption))
+    let close = button(text(look.t(ids::NOTEBOOK_TIMELINE_CLOSE)).size(TS.caption))
         .padding([0.0, SP.xs])
         .style(crate::styles::ghost_button(look.tokens))
-        .on_press(close)
-        .boxed()
+        .on_press(close);
+    container(close).align_right(Length::Fill).boxed()
 }

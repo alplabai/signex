@@ -102,8 +102,8 @@ notebook-tab-status-blocks = { $calculations ->
     [one] 1 measurement
    *[other] { $measurements } measurements
 } · { $issues ->
-    [one] 1 issue
-   *[other] { $issues } issues
+    [one] 1 open issue
+   *[other] { $issues } open issues
 }
 notebook-tab-status-unsaved = Unsaved, written on Save
 notebook-tab-status-saved = Saved
@@ -127,6 +127,11 @@ notebook-tab-generate-tip = Build a design report from the project into its own 
 notebook-tab-import = Import .typ files…
 notebook-tab-import-title = Import Typst files
 notebook-tab-import-filter = Typst files
+# Import .typ… from the Annotations panel while the notebook tab already
+# holds a notebook, read or from a template; $file is the notebook file.
+notebook-tab-import-has-notebook = Import .typ… was not run: the notebook tab already holds a notebook for { $file }. Import starts a new notebook only.
+# Import .typ… while the notebook file could not be read; $file is the file.
+notebook-tab-import-unreadable = Import .typ… was not run: { $file } could not be read. See the notebook tab for why.
 notebook-tab-empty-note = Creates notebook/design.snxnbk on Save; nothing is written to disk before that.
 
 ## Commands: why a Design Notebook command (notebook_*, list_annotations,
@@ -180,3 +185,44 @@ notebook-tab-cmd-write-outside = { $path } is outside the project or behind a li
 notebook-tab-cmd-git-target = `path` is inside a .git folder ({ $value }): pick another place
 # Windows: a name ending in a dot or a space, or holding `:` (#2470).
 notebook-tab-cmd-reserved-name = `path` has a name Windows would change ({ $value }): no trailing dot or space, no `:`
+
+## The preview's zoom (#3099, mockup row 195)
+# The zoom readout over the preview page; `percent` is a whole number.
+notebook-tab-zoom-percent = { $percent } %
+notebook-tab-zoom-out = −
+notebook-tab-zoom-in = +
+# Back to the page as wide as the pane, the default zoom.
+notebook-tab-zoom-fit = Fit width
+
+## Tab chrome and editor (#3099, #3100, #3101, mockup row 195)
+# The Block dropdown's row for a Python cell (mockup row 200).
+notebook-tab-block-python = Python cell
+# The find bar over the editor (Ctrl+F); no replace.
+notebook-tab-find-placeholder = Find in notebook
+# $current is the selected match, 1-based.
+notebook-tab-find-count = { $current } of { $count }
+notebook-tab-find-matches = { $count ->
+    [one] 1 match
+   *[other] { $count } matches
+}
+notebook-tab-find-none = No matches
+notebook-tab-find-previous = ↑
+notebook-tab-find-previous-tip = Previous match (Shift+Enter, Shift+F3)
+notebook-tab-find-next = ↓
+notebook-tab-find-next-tip = Next match (Enter, F3)
+notebook-tab-find-close = ×
+notebook-tab-find-close-tip = Close (Esc)
+# The page an Outline row prints on, from the last good compile.
+notebook-tab-outline-page = { $page }
+# The toggle of the margin lane folded over the page on a narrow tab.
+notebook-tab-lane-show = Show margin lane
+notebook-tab-lane-hide = Hide margin lane
+# The folded side panel's strip: one button per panel; the tooltip names it.
+notebook-tab-strip-outline = ≡
+notebook-tab-strip-pages = ▤
+notebook-tab-strip-references = @
+## Opened from a Notebook badge (#3092, mockup row 197)
+# $part is the designator or net the badge is on; $block counts from 1.
+notebook-tab-from-schematic = Opened from the schematic at { $part }: block { $block } of { $count }
+notebook-tab-next-block = Next block
+notebook-tab-back-to-schematic = Back to schematic

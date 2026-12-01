@@ -95,6 +95,12 @@ struct Choice<V> {
     label: String,
 }
 
+/// Height of the scrolling form body: the room the header and footer leave,
+/// but no more than the form needs, so the card fits short content and
+/// keeps its footer on screen when the form is taller than the window
+/// (#3087). `Fill` would take the whole room and stretch the card.
+const FORM_HEIGHT: Length = Length::Fluid(iced_runtime::core::length::Constraint::Max);
+
 /// Header, the form, and the footer.
 pub(super) fn parts<'a>(
     dialog: &'a NotebookPdfDialog,
@@ -112,7 +118,7 @@ pub(super) fn parts<'a>(
     );
     let body = scrollable(container(body(dialog, i18n, tokens)).padding(SP.l + SP.xs))
         .direction(crate::styles::thin_vertical())
-        .height(Length::Fill)
+        .height(FORM_HEIGHT)
         .boxed();
     (header, body, footer(dialog, i18n, tokens))
 }

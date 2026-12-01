@@ -34,8 +34,20 @@ impl Signex {
             .map(|file| &file.report)
     }
 
+    /// The design the references were resolved against, with the report
+    /// of [`Self::notebook_references_report`].
+    pub(crate) fn notebook_references_design(
+        &self,
+        id: ProjectId,
+    ) -> Option<&signex_notebook::DesignIndex> {
+        self.notebook_references_report(id)?;
+        self.ui_state.annotations.scan.as_ref()?.design.as_deref()
+    }
+
     /// A References row was pressed: its card shows in the margin lane, or
-    /// the lane's card closes with `None`.
+    /// the lane's card closes with `None`. A card opened here is not level
+    /// with a reference on the page; one opened from the page sets its
+    /// anchor after this (`page_map::show_page_reference`).
     pub(super) fn notebook_reference_shown(
         &mut self,
         id: ProjectId,
@@ -55,6 +67,7 @@ impl Signex {
                 tab.view = ViewMode::Split;
             }
             tab.card = card;
+            tab.preview.card_anchor = None;
         }
     }
 
