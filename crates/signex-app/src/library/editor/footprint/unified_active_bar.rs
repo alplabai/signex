@@ -69,9 +69,10 @@ pub fn bar_items(
     // Sketch: Shapes (the sketch tools are the sketch bar above).
     items.extend(sketch);
 
-    // Pads mode: the layer the drawing tools draw on (#3205).
+    // Pads mode: the layer the drawing tools draw on (#3205). A read-only
+    // indicator, not a trigger: it ends the Shapes group instead of opening
+    // a group of its own.
     if is_pads {
-        items.push(ActiveBarItem::Separator);
         items.push(pads_active_bar::draw_layer_item(editor, tokens, i18n));
     }
     items
