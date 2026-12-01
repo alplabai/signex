@@ -25,6 +25,8 @@ use crate::styles::{
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
+/// Any theme loads the monochrome glyph; its style tints it.
+const GLYPH_THEME: signex_types::theme::ThemeId = signex_types::theme::ThemeId::GraphiteDark;
 
 /// The chooser card: its colours on one line, inside its padding and border.
 const CHOOSER_WIDTH: f32 = CHOOSER_COLORS.len() as f32 * SWATCH

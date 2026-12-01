@@ -286,7 +286,7 @@ impl DoneLine {
         self.args
             .iter()
             .fold(Translatable::new(self.id), |text, (name, value)| {
-                text.arg(*name, value.as_str())
+                text.arg(name, value.as_str())
             })
     }
 }
