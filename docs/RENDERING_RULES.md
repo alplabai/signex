@@ -823,7 +823,8 @@ Checks: `schematic::drawing_kinds_tests`, `schematic::curve_shape_tests`,
 
 Decided by Caner, 2026-11-25: one drawing style for now, a cross over the
 part and a greyed body, behind a user preference (nothing is stored in the
-project). A style picker comes later. The rest of this section is
+project). A style picker comes later; it came with #3393, which stores the
+style in the project (below). The rest of this section is
 implementation, not his decision: the preference is Preferences ▸ Schematic ▸
 Display ▸ "Cross out not-fitted parts", on by default, `prefs.json` key
 `cross_out_not_fitted`.
@@ -857,9 +858,34 @@ missing keeps its crossed placeholder box, greyed and crossed on paper too.
 In Black & White the greyed ink
 prints black like every other ink; the cross still marks the part.
 
+**The project's style (#3393).** Caner ruled on 2026-12-01 that the style is
+stored per project in the `.snxprj` and the other styles are drawn as the
+mockup draws them. The project picks one of seven styles in Variant Manager
+▸ Settings... (`signex_types::schematic::NotFittedStyle`); the look above is
+Grey + cross, the default. The canvas, the SVG and the PDF, its preview and
+print draw the chosen one; the preference above still turns every style
+off:
+
+| Style | Body, pins, pin text, body fill, value | Designator | Mark |
+|---|---|---|---|
+| Hidden | not drawn (the wires end open) | not drawn | none |
+| Greyed | greyed | kept | none |
+| Cross | as fitted | kept | the cross |
+| Grey + cross | greyed | kept | the cross |
+| Outline only | not drawn | kept | a dashed box over the body box in the greyed body ink, an unset symbol line wide |
+| Fitted, marked | as fitted | kept | "NF", bold, in the error ink |
+| Normal + Δ | as fitted | kept | "Δ", bold, in the ink a variant's own value draws in (the canvas accent; the value colour on paper) |
+
+A badge sits on the body box's top right corner, set left and bottom
+aligned so it stands above and right of the body, at a field's text height
+(`not_fitted_badge_anchor`, `NOT_FITTED_BADGE_TEXT_MM`). A symbol whose
+library entry is missing keeps its placeholder box on the canvas in every
+style but Hidden; on paper the box stands for the body.
+
 Checks: `schematic::not_fitted_tests` (types), `variant_fit::drawn_tests`,
 `signex_output::svg::not_fitted::tests`, `schematic_runtime::not_fitted_tests`,
-`app::runtime::not_fitted_tests`, `handlers::menu::export::tests::not_fitted`.
+`app::runtime::not_fitted_tests`, `handlers::menu::export::tests::not_fitted`,
+`schematic::not_fitted_style::tests`, `project::not_fitted_style_tests`.
 
 ## pcb-not-fitted — Not-fitted footprints on the board (#3152)
 
@@ -899,6 +925,15 @@ widened by 0.25 mm, its strokes 0.2 mm wide, in the overlay over the
 drawings (`signex_renderer::pcb::NotFittedInput`). The designator and the
 other texts keep their colours, so the footprint still reads. Both mounts
 draw the one scene.
+
+That is the default style, Grey + cross. The board draws the project's
+style (#3393, `sch-not-fitted`) with the marks a board has
+(`NotFittedMark`): Greyed draws faint with no mark, Cross the cross over
+pads at full strength, Outline only leaves the pads and drawings out under
+a dashed frame on the same box, Fitted, marked draws a solid frame and
+Normal + Δ a 1 mm triangle on the box's top right corner in the selection
+colour; Hidden leaves out the pads, the drawings and the texts. A new style
+redraws the board in view.
 
 Checks: `signex_renderer::pcb::not_fitted::tests`,
 `app::runtime::board_not_fitted_tests`, `variant_fit::sheet_fit_tests`.
