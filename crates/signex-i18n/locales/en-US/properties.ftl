@@ -115,6 +115,10 @@ properties-port-name-not-applied = Properties: the name typed for a power port o
 properties-rail-renamed = Properties: renamed the power rail { $old } to { $new } on { $sheets } sheets; save to keep it.
 properties-rail-rename-waits = Properties: the power rail name { $name } is applied once the project's sheets are read, so this save does not include it. Save again to keep it.
 properties-rail-rename-refused = Properties: the power rail { $old } was not renamed to { $new } on any sheet: { $why }
+# A rail rename still waiting when its sheet closed (Close Tab, Discard
+# All) is dropped (#3320; Caner, 2026-11-30). $old and $new are the net
+# names; $sheet is the sheet's file name.
+properties-rail-rename-dropped = Rail rename { $old } → { $new } on { $sheet } was dropped: the sheet closed
 properties-rail-why-empty = a rail needs a name.
 properties-rail-why-port-gone = the port changed or is no longer there.
 properties-rail-why-stale = the project's sheets kept changing while they were read. Try again.

@@ -160,6 +160,7 @@ impl Signex {
                     view.footprint = Some(reference);
                 }
             }),
+            ImportDialogMsg::ElapsedTicked(now) => self.edit_import_dialog(|d| d.clock.tick(now)),
             ImportDialogMsg::CancelPressed | ImportDialogMsg::Closed => self.import_dialog_closed(),
             ImportDialogMsg::ResultTabPicked(tab) => {
                 self.edit_import_dialog(|d| d.result_tab = tab)
@@ -181,6 +182,21 @@ impl Signex {
                 report,
             } => self.stored_import_report_read(library_file, report),
         }
+    }
+
+    /// The one-second tick behind step 3's elapsed time: only while the
+    /// dialog shows a running import, so it costs nothing otherwise.
+    pub(crate) fn import_elapsed_subscription(&self) -> iced::Subscription<Message> {
+        let running = self.library.import_dialog.as_deref().is_some_and(|d| {
+            d.step == Step::Import
+                && d.import_end.is_none()
+                && d.awaiting.is_some_and(|mode| !mode.is_preview())
+        });
+        if !running {
+            return iced::Subscription::none();
+        }
+        iced::time::every(std::time::Duration::from_secs(1))
+            .map(|now| Message::Library(dialog::msg(ImportDialogMsg::ElapsedTicked(now))))
     }
 
     fn edit_import_dialog(&mut self, edit: impl FnOnce(&mut ImportDialogState)) -> Task<Message> {
@@ -423,6 +439,7 @@ impl Signex {
         if let (true, Some(d)) = (started, self.library.import_dialog.as_deref_mut()) {
             d.awaiting = Some(mode);
             d.cancel_pending = false;
+            d.clock.start(std::time::Instant::now());
             d.phases.clear();
             d.import_end = None;
             if mode.is_preview() {

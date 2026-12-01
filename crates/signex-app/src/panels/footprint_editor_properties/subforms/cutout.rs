@@ -154,6 +154,9 @@ pub(super) fn depth_shown(
         DepthEntry::Refused(DepthRefusal::NotANumber) => Some(Refusal::NotANumber),
         DepthEntry::Refused(DepthRefusal::NotPositive) => Some(Refusal::NotPositive),
         DepthEntry::Refused(DepthRefusal::TooDeep) => Some(Refusal::PocketTooDeep),
+        DepthEntry::Refused(DepthRefusal::NoBoardThickness) => {
+            Some(Refusal::PocketNoBoardThickness)
+        }
         DepthEntry::Clear | DepthEntry::Expr(_) => None,
     };
     Shown {

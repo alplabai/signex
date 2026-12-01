@@ -17,10 +17,17 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
+  # Nightly on the default branch: the macOS tests, which PRs skip unless
+  # labelled `ci:macos` (#3352).
+  schedule:
+    - cron: "30 2 * * *"
 
+# The schedule gets its own group, so it never cancels a trunk push run. Trunk
+# runs are not cancelled in progress, so each finishes and saves rust-cache; a
+# newer pending one still replaces an older pending one, and tests the tip.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/trunk' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -43,18 +50,20 @@ jobs:
   # Decides whether this run needs the Rust jobs (compile, clippy, test,
   # postgres). A draft PR skips them, and so does a PR that only touches
   # prose; the lint job and the `ci · required` aggregator always run. Push,
-  # merge-queue and manual runs always build, so trunk is never merged
-  # untested, and a draft cannot be merged at all. The decision and its
+  # merge-queue, scheduled and manual runs always build, so trunk is never
+  # merged untested, and a draft cannot be merged at all. The decision and its
   # controls: scripts/ci_build_needed.sh.
   changes:
     name: changes · build needed?
     runs-on: ubuntu-latest
-    # pull-requests: read for the live draft lookup below.
+    # pull-requests: read for the live draft and label lookups below.
     permissions:
       contents: read
       pull-requests: read
     outputs:
       build: ${{ steps.decide.outputs.build }}
+      test_build_os: ${{ steps.decide.outputs.test_build_os }}
+      test_parts: ${{ steps.decide.outputs.test_parts }}
       library_server: ${{ steps.decide.outputs.library_server }}
       routing_corpus: ${{ steps.decide.outputs.routing_corpus }}
     steps:
@@ -66,6 +75,7 @@ jobs:
         id: decide
         env:
           CI_EVENT: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -118,6 +128,31 @@ jobs:
           echo "routing_corpus=$routing_corpus" >> "$GITHUB_OUTPUT"
           echo "Routing corpus fetched and load-checked: $routing_corpus"
           echo "Postgres job needed: $library_server"
+          # The macOS tests (#3352): macOS has 5 runners org-wide, so they run
+          # on trunk pushes, the nightly schedule, manual runs and PRs
+          # labelled `ci:macos`, as one part; Windows always runs three. The
+          # label is read live, because a re-run reuses the old payload. A
+          # failed lookup leaves macOS out; its tests are not required.
+          macos=false
+          if [ "$CI_EVENT" = schedule ] || [ "$CI_EVENT" = workflow_dispatch ]; then
+            macos=true
+          elif [ "$CI_EVENT" = push ] && [ "$CI_REF" = refs/heads/trunk ]; then
+            macos=true
+          elif [ -n "$PR_NUMBER" ]; then
+            labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || { echo "::warning::ci:macos label lookup failed; macOS tests skipped"; labels=""; }
+            if printf '%s\n' "$labels" | grep -qxF 'ci:macos'; then
+              macos=true
+            fi
+          fi
+          build_os='"windows-latest"'
+          parts='{"os":"windows-latest","part":1,"of":3},{"os":"windows-latest","part":2,"of":3},{"os":"windows-latest","part":3,"of":3}'
+          if [ "$macos" = true ]; then
+            build_os="$build_os"',"macos-latest"'
+            parts="$parts"',{"os":"macos-latest","part":1,"of":1}'
+          fi
+          echo "test_build_os=[$build_os]" >> "$GITHUB_OUTPUT"
+          echo "test_parts=[$parts]" >> "$GITHUB_OUTPUT"
+          echo "macOS tests: $macos"
 
   check:
     name: check · ${{ matrix.os }}
@@ -135,7 +170,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
 
+      # Saved from trunk only; a PR restores trunk's cache (#3352). Same below.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
 
       # Cached .deb downloads; see the action for why.
       - name: Install Linux dependencies
@@ -260,6 +298,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
 
       # Prebuilt binary; config and the reason for nextest in .config/nextest.toml.
       - uses: taiki-e/install-action@v2
@@ -318,17 +358,19 @@ jobs:
   # Skipped in the merge queue. It has never been a required check, so the
   # queue merged without waiting for it there either: it never kept a break
   # out of trunk, it only named the group that caused one. The trunk push run
-  # tests the merged tree. A burst of merges cancels all but the last push run
-  # (one concurrency group per ref), and that last run tests the tip, which
-  # holds every merge of the burst. What the skip gives up is which merge
-  # broke it, found with one bisect. What it saves is two runner slots, one
-  # of them macOS (5 org-wide), per queued PR.
+  # tests the merged tree. In a burst of merges a newer pending push run
+  # replaces an older pending one (one concurrency group per ref), and the last
+  # run tests the tip, which holds every merge of the burst. What the skip
+  # gives up is which merge broke it, found with one bisect. What it saves is
+  # two runner slots, one of them macOS (5 org-wide), per queued PR.
   #
   # Build once, run in parts: compiling the workspace's test binaries took
   # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build`
   # compiles once per OS into a nextest archive; `test-os` runs that archive
-  # in three partitions in parallel. Line tables only, instead of full debug
-  # info, cuts compile and link time; panics and backtraces keep file:line.
+  # in partitions in parallel: three on Windows, one on macOS (#3352). Line
+  # tables only, instead of full debug info, cuts compile and link time;
+  # panics and backtraces keep file:line. The macOS legs run only when
+  # `changes` lists them (see its Decide step).
   test-os-build:
     name: test build · ${{ matrix.os }}
     needs: changes
@@ -340,7 +382,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.changes.outputs.test_build_os) }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -349,6 +391,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
 
       # Prebuilt binary; config and the reason for nextest in .config/nextest.toml.
       - uses: taiki-e/install-action@v2
@@ -368,15 +412,14 @@ jobs:
         run: cargo test --workspace --doc
 
   test-os:
-    name: test · ${{ matrix.os }} · ${{ matrix.part }}/3
+    name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
     needs: [changes, test-os-build]
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
-        part: [1, 2, 3]
+        include: ${{ fromJSON(needs.changes.outputs.test_parts) }}
     steps:
       # Tests read fixtures from the source tree; the archive holds only binaries.
       - uses: actions/checkout@v5
@@ -395,8 +438,8 @@ jobs:
       # an absolute path baked in at build time. Extracting the archive into
       # this checkout puts `target/` at that same path (the build job checked
       # out to the same directory on the same runner image).
-      - name: Test (part ${{ matrix.part }} of 3)
-        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/3
+      - name: Test (part ${{ matrix.part }} of ${{ matrix.of }})
+        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/${{ matrix.of }}
 
   # Library-server Postgres integration test (#113). Non-required: the
   # default `cargo test --workspace` stays hermetic (SQLite); this job
@@ -431,6 +474,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
 
       - name: Test (postgres)
         run: cargo test -p signex-library-server --test integration_db -- --ignored
@@ -457,6 +502,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates/signex-cell-worker -> target
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
 
       # pyo3's build script reads the interpreter it builds against: CPython
       # 3.12, the runtime's (pyo3 0.24 reads up to 3.13), never whatever the
@@ -532,6 +578,7 @@ jobs:
           workspaces: |
             . -> target
             crates/signex-cell-worker -> target
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
 
       - name: Build the test runtime
         run: bash scripts/build_test_python_runtime.sh "$RUNNER_TEMP/signex-data"

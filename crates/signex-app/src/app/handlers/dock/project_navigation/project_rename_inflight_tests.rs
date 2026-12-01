@@ -646,6 +646,7 @@ fn a_rename_is_refused_while_a_recovery_check_still_runs() {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let task = fx
         .app
@@ -804,6 +805,7 @@ fn renaming_a_closed_sheet_carries_its_earlier_run_copy() {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let task = fx
         .app

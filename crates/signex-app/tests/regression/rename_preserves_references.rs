@@ -132,6 +132,7 @@ pub(crate) fn submit_rename(app: &mut Signex, target: &Path, buffer: &str) {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     crate::settle_support::settle(app, Message::Rename(RenameMsg::Submit));
 }
@@ -519,6 +520,7 @@ fn opening_an_unopened_rewrite_parent_during_the_rename_is_refused() {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let rename = f.app.update(Message::Rename(RenameMsg::Submit));
 

@@ -58,6 +58,8 @@ pub(crate) use draw::{
 };
 #[cfg(test)]
 pub(crate) use draw::{LayerInput, PadLabels, draw_pads};
+#[cfg(test)]
+pub(crate) use glyph_layout::{GlyphFace, sketch_glyphs};
 pub use preview_model::PreviewFootprint;
 
 use geometry::{point_in_polygon, point_to_segment_dist, polygon_outline_hit};

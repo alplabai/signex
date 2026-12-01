@@ -47,6 +47,7 @@ fn closed_parent(dir: &str) -> (Signex, PathBuf, Footprint) {
         pads: Vec::new(),
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root().child(channel), [r5])),
         library_ref: None,
         component: Default::default(),

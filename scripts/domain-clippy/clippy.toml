@@ -1,7 +1,8 @@
 # Clippy config for scripts/check_domain_io.sh only (#2431, #2326 principle S3).
 # The DOMAIN crates (scripts/check_arch_guard.sh) do no IO and read no clock or
 # randomness: file contents, file listings, time and ids come in as values or
-# through the host ports of ADR-0006. The script points CLIPPY_CONF_DIR here,
+# through the host ports of ADR-0006. They make no blocking network call
+# either (#3220), so the reqwest::blocking request calls are banned too. The script points CLIPPY_CONF_DIR here,
 # so the root clippy.toml (the app's bans) does not apply to that run, and the
 # normal workspace clippy never sees these. Sites not moved yet are in
 # scripts/domain-io-allowlist.txt, which only shrinks.
@@ -46,4 +47,8 @@ disallowed-methods = [
     { path = "chrono::Local::now", reason = "a domain crate reads no clock; time comes in as a value (#2431)", allow-invalid = true },
     { path = "uuid::Uuid::now_v7", reason = "ids are minted by the caller through an IdSource (#2429)", allow-invalid = true },
     { path = "uuid::Uuid::new_v4", reason = "ids are minted by the caller through an IdSource (#2429)", allow-invalid = true },
+    { path = "reqwest::blocking::get", reason = "a domain crate makes no network call; the host supplies the HTTP adapter (#3220)", allow-invalid = true },
+    { path = "reqwest::blocking::Client::get", reason = "a domain crate makes no network call; the host supplies the HTTP adapter (#3220)", allow-invalid = true },
+    { path = "reqwest::blocking::Client::post", reason = "a domain crate makes no network call; the host supplies the HTTP adapter (#3220)", allow-invalid = true },
+    { path = "reqwest::blocking::Client::execute", reason = "a domain crate makes no network call; the host supplies the HTTP adapter (#3220)", allow-invalid = true },
 ]

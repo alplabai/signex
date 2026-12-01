@@ -130,6 +130,7 @@ fn rename(app: &mut Signex, target: &Path, buffer: &str) {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let task = app.update(Message::Rename(RenameMsg::Submit));
     complete(app, task);
@@ -431,6 +432,7 @@ fn a_rename_whose_move_back_also_fails_tells_the_user_where_the_file_is() {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let task = f.app.update(Message::Rename(RenameMsg::Submit));
     let mut messages = run(task);

@@ -102,6 +102,7 @@ fn submit_rename(f: &mut Fixture) -> Task<Message> {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     f.app.update(Message::Rename(RenameMsg::Submit))
 }

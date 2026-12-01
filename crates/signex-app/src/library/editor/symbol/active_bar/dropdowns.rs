@@ -417,10 +417,6 @@ fn shapes_entries(
      -> DropdownEntry<LibraryMessage> {
         DropdownEntry::Item(row(label, tool, armed).icon(icon))
     };
-    // A shape with no glyph: the icon column stays empty (mockup row 141).
-    let plain = |label: &'static str, tool: SymbolToolMsg, armed: SymbolTool| {
-        DropdownEntry::Item(row(label, tool, armed))
-    };
     vec![
         section_header(i18n, ids::EDITORS_SYMBOL_BAR_SHAPES),
         shape(
@@ -435,10 +431,11 @@ fn shapes_entries(
             SymbolTool::PlaceArc,
             ic::icon_dd_arc(tid),
         ),
-        plain(
+        shape(
             "Elliptical Arc",
             SymbolToolMsg::PlaceEllipticalArc,
             SymbolTool::PlaceEllipticalArc,
+            ic::icon_dd_arc(tid),
         ),
         shape(
             "Bezier",
@@ -458,10 +455,11 @@ fn shapes_entries(
             SymbolTool::PlaceRectangle,
             ic::icon_dd_rect(tid),
         ),
-        plain(
+        shape(
             "Round Rectangle",
             SymbolToolMsg::PlaceRoundRectangle,
             SymbolTool::PlaceRoundRectangle,
+            ic::icon_dd_round_rect(tid),
         ),
         shape(
             "Ellipse / Circle",
@@ -469,7 +467,12 @@ fn shapes_entries(
             SymbolTool::PlaceCircle,
             ic::icon_dd_circle(tid),
         ),
-        plain("Pie Chart", SymbolToolMsg::PlacePie, SymbolTool::PlacePie),
+        shape(
+            "Pie Chart",
+            SymbolToolMsg::PlacePie,
+            SymbolTool::PlacePie,
+            ic::icon_dd_pie(tid),
+        ),
     ]
 }
 
@@ -605,6 +608,34 @@ mod tests {
                 "Pie Chart",
             ]
         );
+    }
+
+    /// #3306: every Shapes row carries a glyph, in both themes. Round Rectangle
+    /// and Elliptical Arc reuse the schematic menu's glyphs; Pie Chart has its own.
+    #[test]
+    fn every_shapes_row_carries_a_glyph() {
+        let i18n = I18n::en_us();
+        for tid in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let entries = shapes_entries(SymbolTool::Select, PathBuf::from("t.snxsym"), tid, &i18n);
+            let icon_of = |label: &str| {
+                entries
+                    .iter()
+                    .find_map(|e| match e {
+                        DropdownEntry::Item(item) if item.label == label => item.icon.clone(),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{label} has no glyph"))
+            };
+            for entry in &entries {
+                if let DropdownEntry::Item(item) = entry {
+                    assert!(item.icon.is_some(), "{} has a glyph", item.label);
+                }
+            }
+            assert_eq!(icon_of("Elliptical Arc"), ic::icon_dd_arc(tid));
+            assert_eq!(icon_of("Round Rectangle"), ic::icon_dd_round_rect(tid));
+            assert_eq!(icon_of("Pie Chart"), ic::icon_dd_pie(tid));
+            assert_ne!(icon_of("Pie Chart"), icon_of("Ellipse / Circle"));
+        }
     }
 
     /// DECISIONS 2026-11-22: a shape with no tool yet keeps its row, greyed,

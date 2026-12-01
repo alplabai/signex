@@ -358,6 +358,7 @@ fn footprint(n: u128, at: (f64, f64), pads: Vec<Pad>, graphics: Vec<FpGraphic>) 
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
