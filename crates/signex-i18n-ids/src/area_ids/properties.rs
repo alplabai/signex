@@ -610,4 +610,11 @@ define_ids! {
     PROPERTIES_FP_LINKED_PAD_TITLE = "properties-fp-linked-pad-title";
     PROPERTIES_FP_LINKED_PAD_ROW = "properties-fp-linked-pad-row";
     PROPERTIES_FP_LINKED_PAD_CAPTION = "properties-fp-linked-pad-caption";
+    PROPERTIES_NET_TIE = "properties-net-tie";
+    PROPERTIES_NET_TIE_CAPTION = "properties-net-tie-caption";
+    PROPERTIES_NET_TIE_JOINS = "properties-net-tie-joins";
+    PROPERTIES_NET_TIE_AND = "properties-net-tie-and";
+    PROPERTIES_NET_TIE_JOINS_NOTE = "properties-net-tie-joins-note";
+    PROPERTIES_NET_TIE_ONE_NET = "properties-net-tie-one-net";
+    PROPERTIES_NET_TIE_OPEN = "properties-net-tie-open";
 }
