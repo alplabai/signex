@@ -170,6 +170,7 @@ pub(super) fn read_calculation(reader: &mut Reader) -> CalculationRecord {
         requirements: reader.texts("requirement"),
         inputs,
         input_rows,
+        compute: reader.text("compute"),
     }
 }
 

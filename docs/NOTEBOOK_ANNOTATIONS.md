@@ -109,7 +109,7 @@ page break. The fields each kind takes (`signex_notebook::Record`):
 | Kind | Fields |
 |---|---|
 | Note | `author` |
-| Calculation | `target: (3.30, 2%)` (the nominal and its tolerance, a percentage or an absolute value) or `limit: (min: .., max: ..)`; `result`, `unit`, `requirement`, `inputs` (what it reads: see "Calculation inputs" below) |
+| Calculation | `target: (3.30, 2%)` (the nominal and its tolerance, a percentage or an absolute value) or `limit: (min: .., max: ..)`; `result`, `unit`, `requirement`, `inputs` (what it reads: see "Calculation inputs" below), `compute` (the expression that gives the result: see "Computed results") |
 | Measurement | `rows: ((net("VBUS"), 5.00, 5%, 4.78), ...)` (what, nominal, tolerance, measured; or what, `(max: ..)`, measured), or one row of `target`, `value` and `limit`; `unit`, `conditions`, `instrument`, `operator`, `requirement` |
 | Issue | `owner`, `severity` (`minor`, `major` or `critical`), `due` (a revision), `from` (the block that raised it), `requirement`, `closes` (what closes it, the footer) |
 | Decision | `owner`, `review`, `requirement`, `chosen`, `alternatives: ((option, why it was dropped), ...)`, `supersedes`, `approver` |
@@ -185,14 +185,54 @@ Source) between its equations and its result line:
   reading with its unit. A part or parameter the design does not hold
   prints `missing`; with no design read (the command line) it prints `—`.
   Part parameters are not read from the design yet and print `missing`.
-- The result stays as typed. `was:` stores the part value the result was
-  computed with; while the design holds another (`4.7 µH` and `4.7uH` are
-  the same value), the row prints `33k (was 31.6k)` and the block prints
-  as Out of date.
+- Without `compute:` the result stays as typed. `was:` stores the part
+  value the result was computed with; while the design holds another
+  (`4.7 µH` and `4.7uH` are the same value), the row prints
+  `33k (was 31.6k)` and the block prints as Out of date.
 - The footer names what it is recomputed from, "Recomputed when R3 value,
   R4 value, U1 Vref, MEAS-2.1 changes", and in the preview the time of the
   compile, "computed 14:02". The PDF export prints no time, so the same
   notebook exports to the same file.
+
+### Computed results
+
+`compute:` gives the result from the inputs (#3219), recomputed at every
+compile:
+
+```text
+#calculation(id: "CALC-2.1", unit: "V", target: (3.30, 2%),
+  inputs: (
+    ($R_1$, [Upper divider], (part: "R3")),
+    ($R_2$, [Lower divider], (part: "R4")),
+    ($V_"in"$, [Input], "MEAS-2.1"),
+  ),
+  compute: "V_in * R_2 / (R_1 + R_2)",
+)[ ... ]
+```
+
+- The expression is the one Signex uses for every formula (`signex-expr`,
+  see `docs/architecture/signex-expr.md`): units are checked, `3.3V /
+  10mA` is `330Ω`, and `100k`, `4k7` and `4.7 µH` read as written. A
+  part value with no unit is a plain number (`100k` is 100000, not
+  100 kΩ), so a divider ratio works as written but `I * R` with `R` read
+  from `4k7` gives amperes. A leading `=` is allowed.
+- An input is read by its symbol without the dollars, spaces and quotes
+  (`$V_"ref"$` is `V_ref`), and a part's value also by its designator
+  (`R3`), a part parameter by `U1.Vref`. A Measurement input is its
+  reading with its unit.
+- The result is given in the block's `unit:`; with no `unit:` it must be a
+  plain number. It replaces a typed `result:`, and the verdict and margin
+  are taken from it. A computed result follows its inputs, so `was:` no
+  longer marks the block out of date.
+- The footer's "Recomputed when … changes" names only the inputs the
+  expression reads.
+- An error, an expression that does not read, a name that is no input, an
+  input with no value (a part the design does not hold, a part parameter,
+  no design read on the command line), a unit mismatch, or a result in
+  another unit, prints in the block as "Result not computed: compute: …"
+  with no number, and is a warning in Problems at the block's line, naming
+  its id: `CALC-2.1: compute: gives 100000mm, not a value in V`. A block
+  with `compute:` needs an `id:`; two blocks with one id print the error.
 
 **Equation numbers.** Under `report`, equations are numbered within their
 top-level section, `(2.1)`, `(2.2)`, then `(3.1)` after the next `=`

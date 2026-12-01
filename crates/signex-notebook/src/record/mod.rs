@@ -56,6 +56,10 @@ pub struct CalculationRecord {
     pub inputs: Vec<BlockId>,
     /// Every input in the order written: the inputs table (#3098).
     pub input_rows: Vec<CalculationInput>,
+    /// The expression that computes the result from the inputs,
+    /// `compute: "V_ref * (1 + R_1 / R_2)"` (#3219); the page prints the
+    /// computed result in place of `result`.
+    pub compute: Option<String>,
     /// Pass, Warn or Fail of the result against the band.
     pub verdict: Option<Verdict>,
 }

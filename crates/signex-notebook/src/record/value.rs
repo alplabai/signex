@@ -22,6 +22,9 @@ pub(crate) enum FieldValue {
     Array(Vec<FieldValue>),
     /// `(max: 250)`.
     Dict(Vec<(String, FieldValue)>),
+    /// An equation, the text between its dollars: `$V_"ref"$` is
+    /// `V_"ref"`.
+    Math(String),
     /// `none`.
     None,
     /// Anything else: an expression, a variable, a reference whose
@@ -44,6 +47,11 @@ impl FieldValue {
         }
         if let Some(inner) = enclosed(text, '(', ')') {
             return read_group(inner);
+        }
+        if let Some(inner) = text.strip_prefix('$').and_then(|t| t.strip_suffix('$'))
+            && !inner.contains('$')
+        {
+            return FieldValue::Math(inner.trim().to_string());
         }
         if let Some(reference) = read_reference(text) {
             return reference;

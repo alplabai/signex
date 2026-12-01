@@ -2192,6 +2192,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "signex-expr",
  "signex-types",
  "thiserror",
  "toml",
