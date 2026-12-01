@@ -220,7 +220,7 @@ pub(super) fn view_board_section<'a>(
                 move |value| PanelMsg::BoardSketch(M::HoleNetEdited { id, value }),
             ),
         ];
-        col = col.push(indented(rows.into()));
+        col = col.push(indented(rows.boxed()));
     }
     col = board_targets::view_board_targets(col, id, &board.target, palette, i18n);
     col.push(
@@ -255,9 +255,9 @@ fn indented<'a>(rows: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
             .spacing(SP.s)
             .height(Length::Shrink),
     )
-    .padding([0, SP.m])
+    .padding([0.0, SP.m])
     .width(Length::Fill)
-    .into()
+    .boxed()
 }
 
 #[cfg(test)]
