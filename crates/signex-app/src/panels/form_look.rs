@@ -281,6 +281,7 @@ pub(in crate::panels) fn segmented_frame<'a>(
     content: impl Into<Element<'a, PanelMsg>>,
     width: Length,
 ) -> Element<'a, PanelMsg> {
+    let content: Element<'a, PanelMsg> = content.into();
     container(content)
         .padding(crate::styles::Spacing::DEFAULT.xs)
         .width(width)

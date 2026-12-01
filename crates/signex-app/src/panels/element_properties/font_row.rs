@@ -162,7 +162,8 @@ fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
             ),
         ]
         .spacing(sp.xs)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .boxed(),
         Length::Fill,
     )
 }
