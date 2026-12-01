@@ -30,6 +30,32 @@ run_case() {
 run_case now_v7 fail exec/place.rs 'fn place() { let id = Uuid::now_v7(); }'
 run_case new_v4 fail lib.rs 'fn make() { let id = uuid::Uuid::new_v4(); }'
 run_case fn_pointer fail lib.rs 'fn make() { x.unwrap_or_else(Uuid::now_v7) }'
+run_case new_v7_with_time fail lib.rs 'fn make(ts: Timestamp) { Uuid::new_v7(ts); }'
+run_case now_v6 fail lib.rs 'fn make() { Uuid::now_v6(&node); }'
+run_case uuid_builder fail lib.rs 'fn make() { uuid::Builder::from_random_bytes(bytes).into_uuid(); }'
+run_case random_from_u128 fail lib.rs 'fn make() { Uuid::from_u128(rand::random()); }'
+run_case constant_from_u128 pass lib.rs 'fn make() { Uuid::from_u128(7); }'
+run_case v5_derived pass lib.rs 'fn make() { Uuid::new_v5(&NS, name); }'
+run_case regex_builder pass lib.rs 'fn make() { regex::RegexBuilder::new(x); }'
+run_case label_new fail sheet_entry.rs 'fn child() { Label::new("A", at, LabelType::Hierarchical); }'
+run_case label_struct_update fail sheet_sync.rs 'fn sync() {
+    Label { uuid: ids.next_id(), ..Label::new("A", at, kind) };
+}'
+run_case label_with_id pass sheet_sync.rs 'fn sync() { Label::with_id(ids.next_id(), "A", at, kind); }'
+run_case document_id_new fail lib.rs 'fn make() { DocumentId::new(); }'
+# A `fn` named in a doc comment does not become the enclosing fn of a hit.
+run_case doc_comment_fn fail sheet.rs 'fn listed() { Uuid::now_v7(); }
+fn other() {
+    /// Like fn listed, this mints.
+    Uuid::now_v7();
+}' 'sheet.rs:listed'
+# Code after an inline test module is production code.
+run_case mid_file_test_mod fail lib.rs 'fn f() {}
+#[cfg(test)]
+mod tests {
+    fn t() { Uuid::now_v7(); }
+}
+fn after() { Uuid::now_v7(); }'
 run_case other_fn_same_file fail sheet.rs 'fn listed() { Uuid::now_v7(); }
 pub(crate) fn other() { Uuid::now_v7(); }' 'sheet.rs:listed'
 run_case stale_entry fail sheet.rs 'fn listed() {}' 'sheet.rs:listed'
