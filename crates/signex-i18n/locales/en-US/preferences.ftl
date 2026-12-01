@@ -620,6 +620,12 @@ preferences-keymap-cmd-file-not-loaded = The keyboard shortcuts file could not b
 preferences-keymap-cmd-not-saved = The keyboard shortcuts file could not be written ({ $error }); nothing was changed.
 preferences-keymap-cmd-page-unsaved = Preferences ▸ Keyboard shortcuts has unsaved changes; save or discard the keyboard changes in Preferences first. Nothing was changed.
 
+## The lock file beside keyboard_shortcuts.toml (#3340)
+# $path is the lock file, $seconds how long the write waited for it.
+preferences-keymap-lock-timeout = Another program has held the lock file { $path } for { $seconds } seconds, so the keyboard shortcuts were not written. Close that program, or delete the lock file if none is running, and try again.
+# $path is the lock file, $error why it could not be used.
+preferences-keymap-lock-file-failed = The lock file { $path } could not be used ({ $error }), so the keyboard shortcuts were not written. Check that this user may write it.
+
 ## Component Classes page (Library ▸ Component Classes)
 # Placeholder of the filter field above the table.
 preferences-classes-filter = Filter classes

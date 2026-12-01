@@ -352,8 +352,11 @@ Every write of the file (these commands, a Preferences save, the move to the
 Command key and Restore from backup) holds an exclusive lock on
 `keyboard_shortcuts.toml.lock` beside the file from the read to the rename,
 so no other write lands in between; the OS releases it when the writer ends,
-and the empty sidecar left behind blocks nothing. A headless run waits for
-the lock. A command run in a window, and Restore from backup, do not wait:
+and the empty sidecar left behind blocks nothing. A headless run and a
+Preferences save poll for the lock for up to 5 seconds, then are refused with
+a message naming the sidecar (a program that stopped while holding it leaves
+it held; delete the sidecar then); a sidecar that cannot be opened or locked
+is refused the same way, naming its path (#3340). A command run in a window, and Restore from backup, do not wait:
 while another program holds the lock they are refused with "another program
 is saving the keyboard shortcuts; try again". On a file system without file
 locks the write goes ahead with the content check alone.

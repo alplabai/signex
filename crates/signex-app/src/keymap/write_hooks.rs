@@ -14,19 +14,21 @@ thread_local! {
     /// Run inside `save_profile_set_over_at` after the check, under the lock,
     /// before the write: a slow writer another one could overtake.
     pub(crate) static AFTER_CHECK: Hook = const { RefCell::new(None) };
-    /// While set, the lock step answers as a file system without file locks
-    /// (`ErrorKind::Unsupported`) does.
-    static LOCK_UNSUPPORTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// While set, every try of the lock fails with this error kind, as the
+    /// operating system answers it (`Unsupported`: a file system without
+    /// file locks).
+    static LOCK_ERROR: std::cell::Cell<Option<std::io::ErrorKind>> =
+        const { std::cell::Cell::new(None) };
 }
 
-/// Make the lock step on this thread answer "unsupported", or stop.
-pub(crate) fn set_lock_unsupported(unsupported: bool) {
-    LOCK_UNSUPPORTED.with(|flag| flag.set(unsupported));
+/// Make the lock call on this thread fail with `kind`, or stop with `None`.
+pub(crate) fn set_lock_error(kind: Option<std::io::ErrorKind>) {
+    LOCK_ERROR.with(|slot| slot.set(kind));
 }
 
-/// Whether the lock step answers "unsupported" on this thread.
-pub(crate) fn lock_unsupported() -> bool {
-    LOCK_UNSUPPORTED.with(std::cell::Cell::get)
+/// The error kind the lock call is made to fail with on this thread.
+pub(crate) fn lock_error() -> Option<std::io::ErrorKind> {
+    LOCK_ERROR.with(std::cell::Cell::get)
 }
 
 /// Set `hook` to run `run` the next time it is reached on this thread.
