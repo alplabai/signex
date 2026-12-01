@@ -9,7 +9,6 @@ const EXPECTED: &[&str] = &[
     "PanelKind::Favorites",
     "PanelKind::Snippets",
     "PanelKind::Todo",
-    "PanelKind::Wiki",
     "PanelKind::Library",
 ];
 

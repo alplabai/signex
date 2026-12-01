@@ -6,7 +6,7 @@ use iced::Size;
 use signex_i18n::I18n;
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::measurement::{Timeline, readings, timeline};
-use signex_notebook::report::{AttachmentState, attachments_report, measurements_report};
+use signex_notebook::report::{AttachmentState, Summary, attachments_report, measurements_report};
 use signex_notebook::{NotebookSources, Reference};
 use signex_types::theme::{ThemeId, theme_tokens};
 
@@ -223,6 +223,43 @@ fn the_stale_card_publishes_its_actions_and_is_absent_when_current() {
     assert!(stale_card(&current, &tokens, &i18n, stale_actions()).is_none());
 }
 
+/// #3094: in the 22 em margin lane (less its padding) the three buttons
+/// wrap and each is inside the lane; Show change is not cut off.
+#[test]
+fn the_stale_card_buttons_wrap_inside_the_lane() {
+    let (ts, sp) = (
+        crate::styles::TypeScale::DEFAULT,
+        crate::styles::Spacing::DEFAULT,
+    );
+    let lane = Size::new(ts.body * 22.0 - sp.s * 2.0, 2000.0);
+    let state = stale_state();
+    let i18n = I18n::en_us();
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(theme);
+        let card = stale_card(&state, &tokens, &i18n, stale_actions()).expect("stale");
+        let laid = lay_out_texts(card, lane);
+        let buttons: Vec<_> = ["Re-measure…", "Mark still valid", "Show change"]
+            .iter()
+            .map(|label| {
+                laid.iter()
+                    .find(|t| t.text == *label)
+                    .unwrap_or_else(|| panic!("no {label:?}: {laid:#?}"))
+            })
+            .collect();
+        for button in &buttons {
+            let right = button.bounds.x + button.bounds.width;
+            assert!(
+                right <= lane.width + 0.5,
+                "{:?} is cut: {right}",
+                button.text
+            );
+        }
+        let rows: std::collections::BTreeSet<i64> =
+            buttons.iter().map(|b| b.bounds.y.round() as i64).collect();
+        assert!(rows.len() > 1, "the buttons wrap: {buttons:?}");
+    }
+}
+
 #[test]
 fn the_status_strip_counts_measurements_and_stale_attachments() {
     let text = format!("{READINGS}#attachment(\"a.png\", taken-with: (\"L1\": \"3.3 µH\"))\n");
@@ -234,8 +271,45 @@ fn the_status_strip_counts_measurements_and_stale_attachments() {
         .into_iter()
         .map(|p| p.into_string().replace(['\u{2068}', '\u{2069}'], ""))
         .collect();
-    assert_eq!(
-        parts,
-        ["3 measurements · 2 pass · 1 fail", "1 stale attachment"]
+    // Q27: the readings are not counted again beside the block counts.
+    assert_eq!((summary.readings, summary.pass, summary.fail), (3, 2, 1));
+    assert_eq!(parts, ["1 fail", "1 stale attachment"]);
+}
+
+#[test]
+fn the_status_strip_adds_nothing_with_no_failing_reading_and_no_stale_attachment() {
+    let summary = Summary {
+        readings: 4,
+        pass: 4,
+        ..Summary::default()
+    };
+    assert!(strip_counts(&I18n::en_us(), &summary).is_empty());
+}
+
+/// #3096 (mockup row 199): a reading of a `rows:` block is named with its
+/// row; a reading on its own is not.
+#[test]
+fn a_row_of_a_block_is_named_with_its_row() {
+    let rows = "#measurement(id: \"MEAS-3.1\", rev: \"B\", rows: ((net(\"+5V\"), 5.00, 5%, 4.98), (net(\"+3V3\"), 3.300, 2%, 3.310)), unit: \"V\")\n";
+    let (found, _) = readings(&format!("{READINGS}{rows}"));
+    let net = Reference::Net("+3V3".into());
+    let line = timeline(&found, &net, None, &[], &values());
+    let targets = targets();
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let i18n = I18n::en_us();
+    let view = TimelineView {
+        timeline: &line,
+        targets: &targets,
+        tokens: &tokens,
+        i18n: &i18n,
+    };
+    let shown = texts(timeline_panel(view, actions()));
+    assert!(
+        shown.iter().any(|t| t == "MEAS-3.1 · row 2 · rev B"),
+        "{shown:#?}"
+    );
+    assert!(
+        shown.iter().any(|t| t == "MEAS-005 · rev A rework"),
+        "{shown:#?}"
     );
 }

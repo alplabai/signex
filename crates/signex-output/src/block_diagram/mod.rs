@@ -14,7 +14,7 @@ use signex_types::block_diagram::{
 use signex_types::schematic::Point;
 use signex_types::theme::Color;
 
-use geometry::{arrow_head, block_outline, connection_path, end_point, label_point, port_anchor};
+use geometry::{arrow_head, block_outline, port_anchor, without_repeats};
 
 /// A 0..1 RGB colour.
 pub type Rgb = (f32, f32, f32);
@@ -228,16 +228,14 @@ fn connection_marks(
     link: &Connection,
     look: &BlockDiagramLook,
 ) {
-    let (Some(from), Some(to)) = (diagram.block(link.from.block), diagram.block(link.to.block))
-    else {
+    // The canvas's route: around the blocks it does not end on (#3181).
+    let Some(route) = diagram.route(link) else {
         return;
     };
-    let start = end_point(from, link.from.port, to);
-    let end = end_point(to, link.to.port, from);
-    let path = connection_path(start, end);
+    let path = without_repeats(route);
     let (rgb, width_mm) = link_style(&link.interface, look);
     let head = arrow_head(&path, width_mm);
-    let mid = label_point(&path);
+    let mid = diagram.route_label_point(&path);
     marks.push(BlockMark::Stroke {
         points: path,
         closed: false,

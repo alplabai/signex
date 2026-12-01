@@ -563,11 +563,16 @@ impl Signex {
             } else {
                 iced::widget::Space::new().boxed()
             };
+            // A cross-probe from the notebook names where it came from (#3092).
+            let probe = self
+                .view_notebook_probe_strip(is_main)
+                .unwrap_or_else(|| iced::widget::Space::new().boxed());
             // A repeated sheet gets its channel tabs under the canvas (#1279).
             let marks = self.variant_marks_layer(window_id);
             // The active variant's corner tag, when it is not Base (#3152).
             let tag = self.variant_corner_tag(window_id);
-            self.with_channel_strip(is_main, stack![base, badge, marks, tag].boxed())
+            // The probe strip stays on top so its Back to notebook takes the click.
+            self.with_channel_strip(is_main, stack![base, badge, marks, tag, probe].boxed())
         } else if let Some(sketch) = self.board_sketch_view(window_id) {
             // The board in sketch mode: the sketch over the board (#2234).
             sketch

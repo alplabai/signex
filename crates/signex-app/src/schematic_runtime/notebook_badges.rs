@@ -124,7 +124,7 @@ impl NotebookBadgeView<'_> {
 }
 
 /// The badge sizes in world mm at `scale` screen px per mm.
-fn metrics(scale: f32) -> AnnotationFlagMetrics {
+pub(crate) fn metrics(scale: f32) -> AnnotationFlagMetrics {
     let mm = |px: f32| screen_px_to_world_mm(px, scale) as f32;
     AnnotationFlagMetrics {
         pole_mm: mm(POLE_PX),
@@ -230,14 +230,27 @@ pub fn draw_notebook_badges(
     if placed.is_empty() {
         return;
     }
-    let m = metrics(transform.scale);
-    draw_renderer_snapshot(
-        frame,
-        &annotation_flag_snapshot(&badge_inputs(&placed, &view.ink), &m),
-        &ResolvedTheme::from_canvas_colors(*colors),
-        DirtyFlags::OVERLAY | DirtyFlags::TEXT,
-        transform,
-    );
+    let theme = ResolvedTheme::from_canvas_colors(*colors);
+    let [pennants, counts] = badge_scenes(&placed, &view.ink, &theme, transform.scale);
+    draw_built_scene(frame, &pennants, transform, iced::Point::ORIGIN);
+    draw_built_scene(frame, &counts, transform, iced::Point::ORIGIN);
+}
+
+/// The two scenes of `placed`, in drawing order: poles and pennants, then
+/// the counts. The replay draws texts before the overlay buckets, so in one
+/// scene the pennant would cover its own number (#3088).
+pub(crate) fn badge_scenes(
+    placed: &[PlacedBadge],
+    ink: &NotebookBadgeInk,
+    theme: &ResolvedTheme,
+    scale: f32,
+) -> [Scene; 2] {
+    let snapshot = annotation_flag_snapshot(&badge_inputs(placed, ink), &metrics(scale));
+    [DirtyFlags::OVERLAY, DirtyFlags::TEXT].map(|layer| {
+        let mut scene = Scene::default();
+        SchematicRenderer::build_scene(&snapshot, theme, layer, &mut scene);
+        scene
+    })
 }
 
 #[cfg(test)]
@@ -381,6 +394,22 @@ mod tests {
         assert_eq!(marks.parts.get("U3"), Some(&mark(BadgeTone::OpenIssue, 1)));
         assert_eq!(marks.nets.get("VBUS"), Some(&mark(BadgeTone::OpenIssue, 1)));
         assert!(NotebookBadges::default().is_empty());
+    }
+
+    /// #3088: the counts are a scene of their own, drawn after the
+    /// pennants, so no pennant covers its number.
+    #[test]
+    fn the_counts_are_drawn_after_the_pennants() {
+        let placed = placed_badges(&sheet(), &badges(), &Designators::new());
+        let theme = ResolvedTheme::builtin_default();
+        let [pennants, counts] = badge_scenes(&placed, &ink(), &theme, 4.0);
+        assert_eq!(pennants.overlay_polygons.len(), 2, "U3 and VBUS");
+        assert_eq!(pennants.overlay_lines.len(), 2);
+        assert!(pennants.texts.is_empty(), "no number under a pennant");
+        let numbers: Vec<&str> = counts.texts.iter().map(|t| t.content.as_str()).collect();
+        assert_eq!(numbers, ["3", "1"]);
+        assert!(counts.overlay_polygons.is_empty() && counts.overlay_lines.is_empty());
+        assert!(counts.texts.iter().all(|t| t.color == to_rgba(ink().count)));
     }
 
     #[test]

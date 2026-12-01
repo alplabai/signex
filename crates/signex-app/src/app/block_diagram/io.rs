@@ -67,8 +67,9 @@ impl Signex {
             .editors
             .contains_key(&path)
         {
+            // Focusing the tab checks it against the sheets (#3179).
             self.show_block_diagram_tab(&path);
-            return Task::none();
+            return self.check_block_diagram_sync(&path);
         }
         if !self
             .document_state
@@ -121,6 +122,8 @@ impl Signex {
             Ok(file) => {
                 self.hold_read_diagram(&path, *file);
                 self.show_block_diagram_tab(&path);
+                // An opened diagram is checked against its sheets (#3179).
+                return self.check_block_diagram_sync(&path);
             }
             Err(failure) => {
                 let reason = failure_text(&failure);

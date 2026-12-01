@@ -7,6 +7,9 @@
 //! the panel reads" and "Notes on sheets and boards".
 
 mod jump;
+mod notebook;
+#[cfg(test)]
+mod notebook_tests;
 mod placed;
 mod read;
 mod report;
@@ -65,6 +68,8 @@ impl Signex {
     /// panel open or not, since the schematic's Notebook badges come from
     /// it and are drawn by default. Runs after every message.
     pub(crate) fn sync_annotations_panel(&mut self) -> Task<Message> {
+        // New annotation and Open in notebook follow the notebook tab.
+        self.sync_annotations_notebook_reach();
         let open = self.is_panel_open(PanelKind::Annotations);
         let newly_shown = open && !std::mem::replace(&mut self.ui_state.annotations.shown, true);
         if !open {
@@ -224,6 +229,10 @@ impl Signex {
                 self.apply_placed_read(read);
             }
             AnnotationsMsg::PlacedNoteClicked(key) => return self.go_to_placed_note(key),
+            AnnotationsMsg::NewAnnotationPressed => return self.insert_note_annotation(),
+            AnnotationsMsg::NewNotebookPressed => return self.open_notebook_from_panel(false),
+            AnnotationsMsg::ImportPressed => return self.open_notebook_from_panel(true),
+            AnnotationsMsg::OpenInNotebookPressed(key) => return self.open_row_in_notebook(&key),
         }
         self.refresh_annotations_view();
         Task::none()
@@ -299,7 +308,8 @@ impl Signex {
 
     /// Rebuild the rows the panel draws from the scan and the filters.
     fn refresh_annotations_view(&mut self) {
-        let view = build_view(&self.ui_state.annotations, today());
+        let mut view = build_view(&self.ui_state.annotations, today());
+        view.notebook = self.notebook_reach();
         self.document_view.panel_ctx.annotations = Arc::new(view);
     }
 }

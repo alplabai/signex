@@ -469,6 +469,9 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("generate_design_notebook", "GenerateDesignNotebook"),
     ("export_notebook_pdf", "ExportNotebookPdf"),
     ("toggle_notebook_badges", "ToggleNotebookBadges"),
+    // #3178: Project ▸ Block Diagram (mockup row 171), fixture names only.
+    ("generate_block_diagram", "GenerateBlockDiagram"),
+    ("regenerate_block_diagram", "RegenerateBlockDiagram"),
     // #2248 / #1269: fixture names only.
     ("assign_footprints", "AssignFootprints"),
     ("repair_pin_junctions", "RepairPinJunctions"),

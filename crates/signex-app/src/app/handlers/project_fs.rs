@@ -47,10 +47,13 @@ impl Signex {
         self.document_state
             .document_ids
             .forget_changed_headers(|path| probe.modified(path));
-        if finish.changed {
-            self.refresh_panel_ctx();
+        if !finish.changed {
+            return Task::none();
         }
-        Task::none()
+        self.refresh_panel_ctx();
+        // A sheet saved, or changed on disk, may change what an open block
+        // diagram should hold: each one shown is checked again (#3179).
+        self.check_open_block_diagrams()
     }
 }
 

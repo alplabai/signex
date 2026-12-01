@@ -4,10 +4,11 @@
 //! counts. Built from the sources and the compile, so the tab and the CLI
 //! report the same thing.
 
+use crate::annotation::{AnnotationKind, Status};
 use crate::compile::{Compilation, Diagnostic, DiagnosticSeverity, PageInfo};
 use crate::outline::{Outline, outline};
 use crate::reference::Reference;
-use crate::scan::{FrontMatter, front_matter_end};
+use crate::scan::{FrontMatter, front_matter_end, scan};
 use crate::sources::NotebookSources;
 use crate::syntax::distinct_references;
 
@@ -19,6 +20,8 @@ pub struct BlockCounts {
     pub measurements: usize,
     pub issues: usize,
     pub decisions: usize,
+    /// The Issue blocks whose status is `open`, as their badge reads them.
+    pub open_issues: usize,
 }
 
 /// One compile of a notebook, as the status bar and the CLI report it.
@@ -61,6 +64,13 @@ impl NotebookStatus {
                     references.push(reference);
                 }
             }
+            blocks.open_issues += scan(&text)
+                .0
+                .iter()
+                .filter(|block| {
+                    block.kind == AnnotationKind::Issue && block.status == Some(Status::Open)
+                })
+                .count();
         }
         let count = |severity| {
             compilation
@@ -149,8 +159,21 @@ mod tests {
                 measurements: 1,
                 issues: 1,
                 decisions: 0,
+                open_issues: 0,
             }
         );
+    }
+
+    #[test]
+    fn only_issues_marked_open_count_as_open() {
+        let text = NOTEBOOK.replace(
+            "#issue(id: \"ISS-001\", title: [Droop])[x]\n",
+            "#issue(id: \"ISS-001\", title: [Droop], status: \"open\")[x]\n\
+             #issue(id: \"ISS-002\", title: [Noise], status: \"resolved\")[x]\n\
+             #issue(id: \"ISS-003\", title: [Start-up], status: \"open\")[x]\n",
+        );
+        let blocks = status(&text).blocks;
+        assert_eq!((blocks.issues, blocks.open_issues), (3, 2));
     }
 
     #[test]

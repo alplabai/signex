@@ -111,6 +111,7 @@ panels-projects-open-hint = File > Open to begin
 # Branches of a project in the Projects tree.
 panels-projects-group-schematics = Schematics
 panels-projects-group-pcb = PCB
+panels-projects-group-block-diagrams = Block Diagrams
 panels-projects-group-notebook = Notebook
 panels-projects-group-bom = Bill of Materials
 panels-projects-group-outputs = Export Jobs
@@ -165,7 +166,6 @@ panels-stub-bom-studio = Bill of Materials management
 panels-stub-favorites = Favorite components
 panels-stub-snippets = Reusable schematic snippets
 panels-stub-todo = Task and issue tracking
-panels-stub-wiki = Project documentation wiki
 panels-stub-library = Open a library from the Projects panel to browse it.
 
 # history-show-differences

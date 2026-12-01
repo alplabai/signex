@@ -25,6 +25,7 @@ fn sheet(n: u128, path: &str, name: &str, ports: Vec<DerivedPort>) -> DerivedBlo
         depth: 1,
         rails: Vec::new(),
         ports,
+        parts: Vec::new(),
     }
 }
 
@@ -346,4 +347,33 @@ fn a_generated_diagram_round_trips_through_the_file() {
     let text = encode_block_diagram(&d).unwrap();
     let read = parse_block_diagram(&text).unwrap();
     assert_eq!(read.diagram, d);
+}
+
+/// #3180 (mockup row 171): a regenerate hands the tab each sheet's parts;
+/// they are never written to the file, so a changed part list is no change.
+#[test]
+fn the_parts_of_a_sheet_reach_the_tab_and_never_the_file() {
+    let mut ids = SequentialIds::default();
+    let mut derived = three_sheets();
+    let part = |designator: &str, value: &str| DerivedPart {
+        designator: designator.into(),
+        value: value.into(),
+    };
+    derived.blocks[1].parts = vec![part("U1", "TPS54331"), part("L1", "10uH")];
+    let d = generated(&derived, &mut ids);
+    let text = encode_block_diagram(&d).unwrap();
+    assert!(!text.contains("TPS54331"), "{text}");
+    let again = regenerate_block_diagram(&d, &derived, &mut ids).unwrap();
+    assert!(again.changes.is_empty(), "{:?}", again.changes);
+    assert_eq!(again.diagram, d);
+    assert_eq!(
+        again.parts.get(&doc(2)).map(Vec::as_slice),
+        Some([part("U1", "TPS54331"), part("L1", "10uH")].as_slice())
+    );
+    assert_eq!(again.parts.get(&doc(1)).map(Vec::len), Some(0));
+    derived.blocks[1].parts.push(part("C1", "22uF"));
+    let changed = regenerate_block_diagram(&d, &derived, &mut ids).unwrap();
+    assert!(changed.changes.is_empty());
+    assert_eq!(changed.parts[&doc(2)].len(), 3);
+    assert!(unlink_blocks(&d, &[]).parts.is_empty());
 }

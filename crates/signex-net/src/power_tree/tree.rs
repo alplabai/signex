@@ -6,6 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use signex_types::designator::alphabetic_prefix;
+
 use super::quantity::{
     EFFICIENCY_PARAMETER, LOAD_PARAMETER, RailRole, SUPPLY_PARAMETER, parse_current_a,
     parse_efficiency, rail_parameter, voltage_from_net_name,
@@ -101,6 +103,10 @@ pub struct PowerRail {
     pub sources: Vec<RailSource>,
     /// In designator order.
     pub loads: Vec<RailLoad>,
+    /// Parts on the rail that draw no current and are no load: a capacitor
+    /// (designator class `C`) without a rail parameter. Their places in
+    /// [`PowerTopology::parts`], in designator order.
+    pub passive: Vec<usize>,
     /// What the loads that tell draw together, in A.
     pub total_a: f64,
     /// Whether every load tells its current, so `total_a` is the whole draw.
@@ -170,7 +176,12 @@ struct PartRails {
     supplies: BTreeMap<String, Result<f64, String>>,
     loads: BTreeMap<String, Result<f64, String>>,
     touches: BTreeSet<String>,
+    /// A capacitor without a rail parameter: on its rails, but no load.
+    is_passive: bool,
 }
+
+/// The designator class of a part that draws no current of its own.
+const PASSIVE_CLASS: &str = "C";
 
 impl PartRails {
     fn of(part: &PowerPart, rails: &BTreeSet<String>) -> Self {
@@ -192,10 +203,13 @@ impl PartRails {
         let mut touches: BTreeSet<String> = part.pins_on.intersection(rails).cloned().collect();
         touches.extend(supplies.keys().cloned());
         touches.extend(loads.keys().cloned());
+        let is_passive = !part.has_rail_parameter()
+            && alphabetic_prefix(&part.designator).eq_ignore_ascii_case(PASSIVE_CLASS);
         Self {
             supplies,
             loads,
             touches,
+            is_passive,
         }
     }
 
@@ -282,6 +296,13 @@ impl Builder<'_> {
             many => problems.push(PowerProblem::SeveralSources(many)),
         }
         let loads = self.loads(net, &mut problems);
+        let passive = self
+            .said
+            .iter()
+            .enumerate()
+            .filter(|(_, said)| said.is_passive && said.touches.contains(net))
+            .map(|(part, _)| part)
+            .collect();
         let (total_a, is_complete) = sum(&loads);
         let fed_from = sources
             .iter()
@@ -293,6 +314,7 @@ impl Builder<'_> {
             voltage,
             sources,
             loads,
+            passive,
             total_a,
             is_complete,
             fed_from,
@@ -322,7 +344,7 @@ impl Builder<'_> {
         let all = self.said;
         let mut out = Vec::new();
         for (part, said) in all.iter().enumerate() {
-            if !said.touches.contains(net) || said.supplies.contains_key(net) {
+            if !said.touches.contains(net) || said.supplies.contains_key(net) || said.is_passive {
                 continue;
             }
             let (current_a, from) = match said.loads.get(net) {

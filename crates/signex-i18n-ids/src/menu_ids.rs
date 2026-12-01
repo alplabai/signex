@@ -40,6 +40,7 @@ define_ids! {
         MENU_DESIGN_ROOMS = "menu-design-rooms";
         MENU_PROJECT_CLOSE = "menu-project-close";
         MENU_PROJECT_DESIGN_NOTEBOOK = "menu-project-design-notebook";
+        MENU_PROJECT_BLOCK_DIAGRAM = "menu-project-block-diagram";
         MENU_REPORTS_BOM = "menu-reports-bom";
         MENU_REPORTS_NETLIST = "menu-reports-netlist";
         MENU_REPORTS_ERC = "menu-reports-erc";
@@ -118,6 +119,7 @@ define_ids! {
         CTX_ADD_PCB_LIBRARY = "ctx-add-pcb-library";
         CTX_ADD_OUTPUT_JOB = "ctx-add-output-job";
         CTX_ADD_DESIGN_NOTEBOOK = "ctx-add-design-notebook";
+        CTX_ADD_BLOCK_DIAGRAM = "ctx-add-block-diagram";
         CTX_ADD_CONSTRAINT_FILE = "ctx-add-constraint-file";
         CTX_ADD_VHDL_FILE = "ctx-add-vhdl-file";
         CTX_TREE_REFRESH_PRICING = "ctx-tree-refresh-pricing";

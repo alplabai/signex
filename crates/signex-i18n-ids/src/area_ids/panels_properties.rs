@@ -4,6 +4,8 @@ define_ids! {
     PANELS_PROPERTIES;
     PANELS_PROPERTIES_NEEDS_SCHEMATIC = "panels-properties-needs-schematic";
     PANELS_PROPERTIES_OPEN_PROJECT = "panels-properties-open-project";
+    PANELS_PROPERTIES_IN_BLOCK_DIAGRAM = "panels-properties-in-block-diagram";
+    PANELS_PROPERTIES_IN_NOTEBOOK = "panels-properties-in-notebook";
     PANELS_PROPERTIES_NOTHING_SELECTED = "panels-properties-nothing-selected";
     PANELS_PROPERTIES_ONE_OBJECT_SELECTED = "panels-properties-one-object-selected";
     PANELS_PROPERTIES_TAB_GENERAL = "panels-properties-tab-general";

@@ -532,6 +532,9 @@ pub enum ProjectTreeAction {
     AddNewPcb(signex_widgets::tree_view::TreeKey),
     /// Project root → Add New ▸ Design Notebook: its notebook, unsaved.
     AddNewDesignNotebook(signex_widgets::tree_view::TreeKey),
+    /// Project root → Add New ▸ Block Diagram: a new diagram filled from
+    /// the sheet hierarchy, unsaved (mockup row 171, #3178).
+    AddNewBlockDiagram(signex_widgets::tree_view::TreeKey),
     /// Project root → Update PCB Document: the Update PCB dialog for that
     /// project (#1312).
     UpdatePcb(signex_widgets::tree_view::TreeKey),
@@ -592,6 +595,7 @@ impl ProjectTreeAction {
             | AddNewSchematic(k)
             | AddNewPcb(k)
             | AddNewDesignNotebook(k)
+            | AddNewBlockDiagram(k)
             | UpdatePcb(k)
             | AddProjectSymbolLibrary(k)
             | AddProjectFootprintLibrary(k)

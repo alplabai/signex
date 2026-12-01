@@ -130,7 +130,7 @@ fn a_menu_row_ends_its_root_menu_and_runs_its_command_through_dispatch_command()
     let [MenuEntry::Separator, MenuEntry::Item(row)] = added else {
         panic!("a separator, then the row: {:?}", rows_of(added));
     };
-    assert_eq!(row.label, "Wiki");
+    assert_eq!(row.label, "History");
     let action = row.dispatches().cloned().expect("a live row");
     let MenuMessage::Command(command) = &action else {
         panic!("the row runs a command: {action:?}");
