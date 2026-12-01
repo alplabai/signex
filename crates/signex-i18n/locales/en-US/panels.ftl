@@ -734,14 +734,6 @@ panels-properties-one-object-selected = 1 object selected
 panels-properties-tab-general = General
 panels-properties-tab-parameters = Parameters
 panels-properties-template-defaults = Template: using A-series defaults
-panels-canvas-font-title = Canvas Font Settings
-panels-canvas-font-close = Close
-panels-canvas-font-family = Family
-panels-canvas-font-size = Size
-panels-canvas-font-style = Style
-panels-canvas-font-bold = Bold
-panels-canvas-font-italic = Italic
-panels-canvas-font-hint = Applies immediately to canvas text rendering.
 panels-shape-fill = Fill
 panels-shape-fill-none = None
 panels-shape-fill-outline = Outline
@@ -1472,9 +1464,6 @@ panels-compiled-design-fit-refused = Channel fit not changed: { $why }
 # (mockup row 154); $variant is the variant's name.
 panels-compiled-design-not-fitted = Not fitted ({ $variant })
 
-# sch-panels-tidy
-# The Canvas Font field (mockup row 40): $family is the font, $size its size in points.
-panels-canvas-font-summary = { $family } · { $size } pt
 # harness-connector-properties
 panels-harness-add-entry = Add entry
 # components-panel-cx

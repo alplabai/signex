@@ -367,6 +367,8 @@ fn restore_entry(editor: &mut FootprintDocument) {
     let Entry { footprint, pads } = *entry;
     *editor.primitive_mut() = footprint;
     let (state, content) = (&mut editor.gui.state, &mut editor.draft.content);
+    // Stays: SetMode(Normal) rebuilds the pads only when the sketch has
+    // entities or baked kinds (an empty entry sketch rebuilds nothing). #3342
     content.pads = pads;
     state.selected_pad = None;
     state.selected_pads_extra.clear();

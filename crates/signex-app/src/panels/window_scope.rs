@@ -65,12 +65,6 @@ impl PanelMsg {
             | Self::DocGrid { .. }
             | Self::ToggleSnapHotspots { .. }
             | Self::SetUiFont { .. }
-            | Self::SetCanvasFont { .. }
-            | Self::SetCanvasFontSize { .. }
-            | Self::SetCanvasFontBold { .. }
-            | Self::SetCanvasFontItalic { .. }
-            | Self::OpenCanvasFontPopup { .. }
-            | Self::CloseCanvasFontPopup { .. }
             | Self::ToggleSelectionFilter { .. }
             | Self::ToggleAllSelectionFilters { .. }
             | Self::AddCustomFilterPreset { .. }

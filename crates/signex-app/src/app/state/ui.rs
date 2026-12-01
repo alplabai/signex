@@ -136,10 +136,6 @@ pub struct UiState {
     pub(crate) keymap_chord_wait: Option<crate::app::dispatch::chord::ChordWait>,
     /// Source of `ChordWait::generation`.
     pub(crate) keymap_chord_generation: u64,
-    pub canvas_font_name: String,
-    pub canvas_font_size: f32,
-    pub canvas_font_bold: bool,
-    pub canvas_font_italic: bool,
     pub left_width: f32,
     pub right_width: f32,
     pub bottom_height: f32,
