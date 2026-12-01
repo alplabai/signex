@@ -269,7 +269,6 @@ impl crate::app::Signex {
         Some(OpenDiagram {
             doc: self.document_state.block_diagrams.editors.get(path)?,
             tab: self.document_view.block_diagrams.get(path)?,
-            parts: self.document_view.block_diagram_parts.get(path),
         })
     }
 }
@@ -290,20 +289,13 @@ pub(crate) fn view_of<'a>(
 pub(crate) struct OpenDiagram<'a> {
     pub doc: &'a BlockDiagramEditor,
     pub tab: &'a BlockDiagramViewState,
-    /// The parts the last hierarchy read found, by sheet (#3180); `None`
-    /// before the first read.
-    pub parts: Option<&'a signex_types::block_diagram::BlockParts>,
 }
 
 impl<'a> OpenDiagram<'a> {
-    /// The parts of `block`'s linked sheet as the last hierarchy read found
-    /// them; `None` for a block with no linked sheet, or before any read.
-    // TODO(#3179 integration): read `self.tab.sync`'s derived diagram here
-    // (`DerivedDiagram::parts_by_sheet`) instead of the separate store, and
-    // delete the store with all its writers in the same change: the
-    // `parts` field above, `DocumentViewState::block_diagram_parts`, its
-    // default in `bootstrap/new.rs`, the insert in
-    // `block_diagram_sync/tab_merge.rs` and the remove in `tab.rs`.
+    /// The parts of `block`'s linked sheet as the tab's last sync check read
+    /// them (#3180, #3384). The check runs on open, so a linked block lists
+    /// its parts without a Re-sync. `None` for a block with no linked sheet,
+    /// or while no check has read the hierarchy.
     pub(crate) fn parts_of(
         &self,
         block: &signex_types::block_diagram::Block,
@@ -312,7 +304,8 @@ impl<'a> OpenDiagram<'a> {
         if link.state != signex_types::block_diagram::LinkState::Linked {
             return None;
         }
-        let sheet = link.sheet;
-        Some(self.parts?.get(&sheet).map_or(&[][..], Vec::as_slice))
+        let derived = self.tab.sync.derived.as_deref()?;
+        let read = derived.blocks.iter().find(|b| b.sheet == link.sheet);
+        Some(read.map_or(&[][..], |b| b.parts.as_slice()))
     }
 }
