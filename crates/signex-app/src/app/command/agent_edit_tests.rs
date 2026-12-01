@@ -519,10 +519,45 @@ fn an_empty_list_and_a_malformed_one_change_nothing() {
     assert!(app.document_state.agent_edits.labels.is_empty());
 }
 
+/// Noon plus `minute` minutes on a fixed day, in the local zone.
+fn clock_at(minute: u32) -> crate::io_ports::Clock {
+    use chrono::TimeZone;
+    crate::io_ports::Clock::Fixed(
+        chrono::Local
+            .with_ymd_and_hms(2026, 3, 4, 12, minute, 0)
+            .single()
+            .expect("noon is one local time"),
+    )
+}
+
+/// Cause of #3318: the batch re-reads the wall clock, `${CurrentTime}` prints
+/// to the minute, so a minute rollover between the two reads costs the canvas
+/// one extra content-cache clear. With a clock that stands still there is none.
+#[test]
+fn a_minute_rollover_between_two_clock_reads_costs_one_cache_clear() {
+    let clears_after = |second_read: crate::io_ports::Clock| {
+        let mut app = app_at_work();
+        app.ui_state.io.clock = clock_at(0);
+        app.refresh_panel_ctx();
+        let clears = app.interaction_state.active_canvas().content_cache_clears;
+        app.ui_state.io.clock = second_read;
+        applied(&mut app, "a.snxsch", three_edits());
+        app.interaction_state.active_canvas().content_cache_clears - clears
+    };
+    assert_eq!(clears_after(clock_at(0)), 0, "a standing clock clears nothing");
+    assert!(
+        clears_after(clock_at(1)) > 0,
+        "a clock one minute on re-stamps the time strings and clears the cache"
+    );
+}
+
 #[test]
 fn an_agent_batch_leaves_the_persons_interaction_snapshot_byte_equal() {
     for file in ["b.snxsch", "a.snxsch"] {
         let mut app = app_at_work();
+        // A fixed clock: a real one rolling over a minute mid-test would
+        // change `${CurrentTime}` and clear the cache once more (#3318).
+        app.ui_state.io.clock = clock_at(0);
         let before = interaction_snapshot(&app);
         assert!(before.contains("move_pick=Some(Selection)"), "{before}");
         // The fixture's first panel refresh fills the canvas's designators.
