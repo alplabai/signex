@@ -129,7 +129,12 @@ mod tests {
 
     #[test]
     fn a_room_row_has_its_area_and_its_own_colour() {
-        let room = Room::drawn(Uuid::from_u128(7), "Power".into(), "#C8A02C", rect(20.0, 15.0));
+        let room = Room::drawn(
+            Uuid::from_u128(7),
+            "Power".into(),
+            "#C8A02C",
+            rect(20.0, 15.0),
+        );
         let node = room_node(&i18n(), &RoomRow::of(&room));
         assert_eq!(node.meta.as_deref(), Some("300 mm²"));
         assert_eq!(node.swatch, Some(Color::from_rgb8(0xC8, 0xA0, 0x2C)));

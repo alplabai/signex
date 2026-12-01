@@ -266,9 +266,8 @@ fn project_root_node(project: &ProjectPanelInfo, i18n: &I18n) -> TreeNode {
     let mut source_docs: Vec<TreeNode> = Vec::new();
 
     if !project.sheets.is_empty() {
-        source_docs.extend(
-            (project.sheets.iter()).map(|sheet| sheet_node(sheet, i18n, &project.rooms)),
-        );
+        source_docs
+            .extend((project.sheets.iter()).map(|sheet| sheet_node(sheet, i18n, &project.rooms)));
     } else if let Some(file) = &project.project_file {
         let icon = TreeIcon::for_path(file);
         source_docs.push(

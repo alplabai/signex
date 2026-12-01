@@ -265,13 +265,13 @@ pub use pre_placement::{
     CoordinateReader, PlacementPosition, PositionField, PrePlacementData, PrePlacementKind,
     PrePlacementPositionMsg, PrePlacementStyle,
 };
+pub use project_rooms::RoomRow;
+pub(crate) use project_rooms::{is_room_row, room_id_of_key};
 #[cfg(test)]
 pub(crate) use projects::NOTEBOOK_ROW_KEY;
 pub(super) use projects::view_projects;
 pub use projects::{DiagramRow, LibraryNodeInfo, ProjectPanelInfo, SheetInfo, build_project_tree};
 pub(crate) use projects::{MISSING_MARK, UNREADABLE_MARK};
-pub use project_rooms::RoomRow;
-pub(crate) use project_rooms::{is_room_row, room_id_of_key};
 pub use projects_graphite::{AssetRow, ProjectsMsg, ProjectsView};
 pub use properties::DrawingFieldId;
 pub(super) use properties::{

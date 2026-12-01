@@ -28,7 +28,9 @@ impl Signex {
         let tab = (0..docs.tabs.len())
             .find(|&i| docs.tabs[i].path == board && docs.tab_board_engine(i).is_some());
         let Some(tab) = tab else {
-            return self.open_path_reported(board).unwrap_or_else(|_| Task::none());
+            return self
+                .open_path_reported(board)
+                .unwrap_or_else(|_| Task::none());
         };
         if tab != self.document_state.active_tab {
             self.park_active_schematic_session();

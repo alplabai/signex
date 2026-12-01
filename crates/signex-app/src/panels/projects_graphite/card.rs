@@ -47,7 +47,10 @@ pub(super) fn number_sheets(rows: &mut [TreeNode]) {
             .sum()
     }
     fn walk(rows: &mut [TreeNode], next: &mut usize, total: usize) {
-        for row in rows.iter_mut().filter(|row| !super::super::is_room_row(row)) {
+        for row in rows
+            .iter_mut()
+            .filter(|row| !super::super::is_room_row(row))
+        {
             *next += 1;
             row.meta = Some(format!("{next}/{total}"));
             walk(&mut row.children, next, total);
