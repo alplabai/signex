@@ -39,7 +39,6 @@ pub(crate) use active_bar::{apply_filter_preset, capture_filter_preset};
 pub(crate) use custom_shape::hold_custom_shape_change;
 pub(crate) use pad_moves::pads_needed;
 pub(crate) use pad_reset::reset_overrides;
-pub(crate) use pad_scope::hold_patterned_pad_edit;
 pub(crate) use sketch::pattern_kind::drop_stale_centre_pick;
 pub(crate) use sketch::pattern_kind::kind_picked as pattern_kind_picked;
 pub(crate) use sketch::solved::settle_pending_inline;

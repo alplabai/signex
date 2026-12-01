@@ -24,9 +24,9 @@ use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::canvas::glyph_layout::{
     GLYPH_TEXT, Glyph, GlyphFace, GlyphTarget, label_rect, pattern_value_label,
 };
+use crate::library::editor::footprint::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::sketch_mode::value_edit::MAX_DRAWN_SLOTS;
 use crate::library::editor::footprint::state::FootprintEditorState;
-use crate::library::editor::footprint::state::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::state::sketch_overlay::PatternField;
 
 const STROKE_PX: f32 = 1.2;

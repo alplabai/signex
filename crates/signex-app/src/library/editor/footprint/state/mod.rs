@@ -26,7 +26,6 @@
 
 mod board_backdrop;
 pub mod board_checks;
-pub mod canvas_text;
 pub mod conflict;
 pub mod context_menu;
 mod courtyard;
@@ -57,7 +56,6 @@ mod zoom_request;
 pub use crate::app::footprint_pad::FootprintContent;
 pub use board_backdrop::{BackdropTrack, BoardBackdrop};
 pub use board_checks::{CheckLine, CheckStatus, check_lines, check_lines_against};
-pub use canvas_text::SketchCanvasText;
 pub use context_menu::{
     FootprintContextAction, FootprintContextMenuState, FootprintContextSubmenu,
     FootprintContextTarget, PadClipboardOp,
@@ -93,6 +91,7 @@ pub use snap_options::BoardFeatureSnaps;
 
 use signex_library::{Footprint, LayerId};
 
+use super::canvas_text::SketchCanvasText;
 use super::layers::LayerVisibility;
 
 pub(crate) use crate::app::footprint_pad::COURTYARD_SLACK_MM;

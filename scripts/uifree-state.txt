@@ -36,9 +36,12 @@ struct crates/signex-app/src/app/symbol_draft.rs SymbolDraft
 struct crates/signex-app/src/app/documents.rs SymbolDocument
 struct crates/signex-app/src/app/symbol_history.rs SymbolHistorySnapshot
 # The footprint draft is split the same way (#2326, slice 4a); the container
-# stays scanned. Its view half, FootprintEditorView, is not scanned. The pads
-# and the sketch solve state are the draft's `content` (#3314), a
-# FootprintContent from the listed app/footprint_pad.rs.
+# stays scanned. Its view half, FootprintEditorView, is not scanned and holds
+# GUI-only state (hover, menus, prompts); the ratchet counts none of it. The
+# pads and the sketch solve state are the draft's `content` (#3314), a
+# FootprintContent from the listed app/footprint_pad.rs. The view must stay
+# GUI-only in kind: scripts/check_footprint_state_imports.sh keeps iced, I18n
+# rendering and widget types out of library/editor/footprint/state/ (#2732).
 struct crates/signex-app/src/app/footprint_draft.rs FootprintDraft
 struct crates/signex-app/src/app/documents.rs FootprintDocument
 struct crates/signex-app/src/app/footprint_history.rs FootprintHistorySnapshot

@@ -31,7 +31,7 @@ type InstanceKey = (ArrayId, u32, u32);
 /// Hold an edit of pad `idx` when the pad is a patterned instance and the
 /// edit changes an attribute an override can hold: the question opens and
 /// `None` comes back. Otherwise the edit comes back to run as before.
-pub(crate) fn hold_patterned_pad_edit<'f>(
+fn hold_patterned_pad_edit<'f>(
     editor: Option<&mut FootprintDocument>,
     idx: usize,
     edit: impl FnOnce(&mut EditorPad) + 'f,
@@ -82,6 +82,19 @@ pub(crate) fn hold_patterned_pad_edit<'f>(
     }
     editor.gui.canvas_cache.clear();
     None
+}
+
+impl FootprintDocument {
+    /// The Pads-mode commit point's hold for a patterned pad ([`hold_patterned_pad_edit`]),
+    /// named on the document so callers outside the slice do not reach into `updates`
+    /// (layer ratchet, #2736). `None` for the document runs the edit as before.
+    pub(crate) fn hold_patterned_pad_edit<'f>(
+        editor: Option<&mut Self>,
+        idx: usize,
+        edit: impl FnOnce(&mut EditorPad) + 'f,
+    ) -> Option<PadEdit<'f>> {
+        hold_patterned_pad_edit(editor, idx, edit)
+    }
 }
 
 /// Carry out the answer to the open question.
