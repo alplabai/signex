@@ -153,7 +153,7 @@ fn view_lists_extension_panels_in_an_extensions_submenu_that_opens_them() {
     let [MenuEntry::Item(row)] = rows.as_slice() else {
         panic!("one row: {rows:?}");
     };
-    assert_eq!(row.label, "Wiki");
+    assert_eq!(row.label, "History");
     let picked = row.dispatches().cloned().expect("a live row");
     assert!(matches!(picked, MenuMessage::OpenExtensionPanel(kind) if kind == notes));
 
@@ -421,10 +421,12 @@ fn a_preference_label_or_help_from_another_namespace_is_refused() {
     assert_eq!(
         points.preferences.add(
             "ext.told.color",
-            signex_i18n::ids::PANELS_KIND_WIKI,
+            signex_i18n::ids::PANELS_KIND_HISTORY,
             None,
             serde_json::json!(1)
         ),
-        Err(RegisterError::ForeignMessage("panels-kind-wiki".to_owned()))
+        Err(RegisterError::ForeignMessage(
+            "panels-kind-history".to_owned()
+        ))
     );
 }

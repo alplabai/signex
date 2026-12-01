@@ -176,6 +176,25 @@ define_ids! {
     BLOCK_DIAGRAM_POWER_FOOTER_NOTE = "block-diagram-power-footer-note";
     BLOCK_DIAGRAM_POWER_SCENARIO = "block-diagram-power-scenario";
     BLOCK_DIAGRAM_POWER_SCENARIO_NO_LIMIT = "block-diagram-power-scenario-no-limit";
+    // block-diagram-power, a rail whose draw is not all known (#3183).
+    BLOCK_DIAGRAM_POWER_TOTAL_PARTIAL = "block-diagram-power-total-partial";
+    BLOCK_DIAGRAM_POWER_OF_LIMIT_PARTIAL = "block-diagram-power-of-limit-partial";
+    BLOCK_DIAGRAM_POWER_FREE_PARTIAL = "block-diagram-power-free-partial";
+    BLOCK_DIAGRAM_POWER_SCENARIO_PARTIAL = "block-diagram-power-scenario-partial";
+    BLOCK_DIAGRAM_POWER_PASSIVE = "block-diagram-power-passive";
+    BLOCK_DIAGRAM_POWER_PROBLEMS = "block-diagram-power-problems";
+    BLOCK_DIAGRAM_POWER_PROBLEM_NO_VOLTAGE = "block-diagram-power-problem-no-voltage";
+    BLOCK_DIAGRAM_POWER_PROBLEM_NO_SOURCE = "block-diagram-power-problem-no-source";
+    BLOCK_DIAGRAM_POWER_PROBLEM_SEVERAL_SOURCES = "block-diagram-power-problem-several-sources";
+    BLOCK_DIAGRAM_POWER_PROBLEM_UNKNOWN_LOAD = "block-diagram-power-problem-unknown-load";
+    BLOCK_DIAGRAM_POWER_PROBLEM_UNREAD = "block-diagram-power-problem-unread";
+    BLOCK_DIAGRAM_POWER_PROBLEM_UNKNOWN_INPUT = "block-diagram-power-problem-unknown-input";
+    // block-diagram-power, a converter's card in the chain (#3184).
+    BLOCK_DIAGRAM_POWER_CONVERTER_EFFICIENCY = "block-diagram-power-converter-efficiency";
+    BLOCK_DIAGRAM_POWER_CONVERSION = "block-diagram-power-conversion";
+    BLOCK_DIAGRAM_POWER_CONVERTER_DRAWS = "block-diagram-power-converter-draws";
+    BLOCK_DIAGRAM_POWER_CONVERTER_WATTS = "block-diagram-power-converter-watts";
+    BLOCK_DIAGRAM_POWER_CONVERTER_ALSO_FED = "block-diagram-power-converter-also-fed";
     BLOCK_DIAGRAM_VARIANT = "block-diagram-variant";
     BLOCK_DIAGRAM_SHOW_GND = "block-diagram-show-gnd";
     // block-diagram-review: the Re-sync review side sheet (mockup row 210).
@@ -198,4 +217,39 @@ define_ids! {
     BLOCK_DIAGRAM_REVIEW_TAG_RENAMED = "block-diagram-review-tag-renamed";
     BLOCK_DIAGRAM_REVIEW_TAG_MOVED = "block-diagram-review-tag-moved";
     BLOCK_DIAGRAM_REVIEW_TAG_UNLINKED = "block-diagram-review-tag-unlinked";
+    // block-diagram-sync: the sync status and banner (#3179, mockup row 171).
+    BLOCK_DIAGRAM_SYNC_IN = "block-diagram-sync-in";
+    BLOCK_DIAGRAM_SYNC_CHANGES = "block-diagram-sync-changes";
+    BLOCK_DIAGRAM_SYNC_CHECKING = "block-diagram-sync-checking";
+    BLOCK_DIAGRAM_SYNC_NOT_CHECKED = "block-diagram-sync-not-checked";
+    BLOCK_DIAGRAM_SYNC_NOT_CHECKED_TIP = "block-diagram-sync-not-checked-tip";
+    BLOCK_DIAGRAM_SYNC_BANNER_TITLE = "block-diagram-sync-banner-title";
+    BLOCK_DIAGRAM_SYNC_BANNER_NOTE = "block-diagram-sync-banner-note";
+    BLOCK_DIAGRAM_SYNC_SHOW_CHANGES = "block-diagram-sync-show-changes";
+    BLOCK_DIAGRAM_SYNC_HIDE_CHANGES = "block-diagram-sync-hide-changes";
+    BLOCK_DIAGRAM_SYNC_BLOCK_ADDED = "block-diagram-sync-block-added";
+    BLOCK_DIAGRAM_SYNC_SHEET_MOVED = "block-diagram-sync-sheet-moved";
+    BLOCK_DIAGRAM_SYNC_NAME_FOLLOWED = "block-diagram-sync-name-followed";
+    BLOCK_DIAGRAM_SYNC_SHEET_REMOVED = "block-diagram-sync-sheet-removed";
+    BLOCK_DIAGRAM_SYNC_SHEET_RETURNED = "block-diagram-sync-sheet-returned";
+    BLOCK_DIAGRAM_SYNC_RAILS_CHANGED = "block-diagram-sync-rails-changed";
+    BLOCK_DIAGRAM_SYNC_PORT_ADDED = "block-diagram-sync-port-added";
+    BLOCK_DIAGRAM_SYNC_PORT_REMOVED = "block-diagram-sync-port-removed";
+    BLOCK_DIAGRAM_SYNC_PORT_CHANGED = "block-diagram-sync-port-changed";
+    BLOCK_DIAGRAM_SYNC_CONNECTION_ADDED = "block-diagram-sync-connection-added";
+    BLOCK_DIAGRAM_SYNC_CONNECTION_CHANGED = "block-diagram-sync-connection-changed";
+    BLOCK_DIAGRAM_SYNC_CONNECTION_REMOVED = "block-diagram-sync-connection-removed";
+    // The empty diagram's line (#3178).
+    BLOCK_DIAGRAM_EMPTY = "block-diagram-empty";
+    BLOCK_DIAGRAM_EMPTY_REFUSED = "block-diagram-empty-refused";
+    // block-diagram-hierarchy: the Hierarchy section and the parts a linked
+    // block lists (#3180, mockup row 171).
+    BLOCK_DIAGRAM_HIERARCHY = "block-diagram-hierarchy";
+    BLOCK_DIAGRAM_HIERARCHY_EMPTY = "block-diagram-hierarchy-empty";
+    BLOCK_DIAGRAM_PROP_PARTS = "block-diagram-prop-parts";
+    BLOCK_DIAGRAM_PROP_NO_PARTS = "block-diagram-prop-no-parts";
+    BLOCK_DIAGRAM_PROP_PARTS_UNREAD = "block-diagram-prop-parts-unread";
+    BLOCK_DIAGRAM_PART = "block-diagram-part";
+    BLOCK_DIAGRAM_PARTS_TWO = "block-diagram-parts-two";
+    BLOCK_DIAGRAM_PARTS_MORE = "block-diagram-parts-more";
 }

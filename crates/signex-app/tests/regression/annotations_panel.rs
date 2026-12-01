@@ -473,3 +473,23 @@ fn the_panel_list_shows_annotations_under_project() {
     );
     assert_eq!(PanelKind::Annotations.label(), "Annotations");
 }
+
+/// #3187, mockup row 165: the empty card's New Notebook opens the project's
+/// notebook tab on its empty state, and nothing is written before Save.
+#[test]
+fn the_empty_cards_new_notebook_opens_the_notebook_tab_and_writes_nothing() {
+    let tmp = TempDir::new().expect("tempdir");
+    let (mut app, _a, _b) = open_project(tmp.path(), false);
+    settle(&mut app, Message::Menu(MenuMessage::OpenAnnotationsPanel));
+    assert_eq!(view(&app).status, ListStatus::NoNotebook);
+    panel(&mut app, AnnotationsMsg::NewNotebookPressed);
+    let docs = &app.document_state;
+    assert!(
+        matches!(
+            docs.tabs[docs.active_tab].kind,
+            signex_app::app::TabKind::Notebook(_)
+        ),
+        "the notebook tab is in front"
+    );
+    assert!(!tmp.path().join("notebook").exists(), "nothing written");
+}

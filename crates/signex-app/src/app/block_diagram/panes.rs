@@ -1,6 +1,6 @@
 //! The block diagram tab's second view and its export popover (mockup row
 //! 171): which view the tab shows, the project's power tree as the last run
-//! read it, the export settings being filled in, and the Re-sync review
+//! read it, the export settings being filled in and the Re-sync review
 //! (mockup row 210). View state of the tab, kept with the GUI side; pure data.
 
 use uuid::Uuid;

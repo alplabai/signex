@@ -667,9 +667,21 @@ project-fonts-project-gone = The project is no longer open
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is
 # the .snxblk file, $blocks and $connections what it holds, $changes how many
 # changes a regenerate found, $reason why nothing was done.
-project-block-diagram-generated = Block diagram { $path } generated: { $blocks } blocks, { $connections } connections.
-project-block-diagram-changes = Block diagram { $path }: { $changes } changes in the hierarchy, not applied yet.
-project-block-diagram-applied = Block diagram { $path }: { $changes } changes applied; the layout is kept.
+project-block-diagram-generated = Block diagram { $path } generated: { $blocks ->
+        [one] 1 block
+       *[other] { $blocks } blocks
+    }, { $connections ->
+        [one] 1 connection
+       *[other] { $connections } connections
+    }.
+project-block-diagram-changes = Block diagram { $path }: { $changes ->
+        [one] 1 change
+       *[other] { $changes } changes
+    } in the hierarchy, not applied yet.
+project-block-diagram-applied = Block diagram { $path }: { $changes ->
+        [one] 1 change
+       *[other] { $changes } changes
+    } applied; the layout is kept.
 project-block-diagram-in-sync = Block diagram { $path } matches the sheet hierarchy.
 project-block-diagram-refused = Block diagram: { $reason }
 # Why generate_block_diagram or regenerate_block_diagram did not run or wrote
@@ -690,12 +702,18 @@ project-block-diagram-read-only = { $path } was written by a newer version ({ $f
 project-block-diagram-not-run = nothing was written: { $reason }
 # The block diagram tab's Re-sync, which merges into the open diagram as an
 # undo step. $path is the .snxblk file, $changes how many changes it applied.
-project-block-diagram-applied-in-tab = Block diagram { $path }: { $changes } changes applied to the open diagram; the layout is kept. Save to keep them.
+project-block-diagram-applied-in-tab = Block diagram { $path }: { $changes ->
+        [one] 1 change applied to the open diagram; the layout is kept. Save to keep it.
+       *[other] { $changes } changes applied to the open diagram; the layout is kept. Save to keep them.
+    }
 project-block-diagram-resync-changed = { $path } was edited while Re-sync read the hierarchy; nothing was applied. Run Re-sync again.
 project-block-diagram-resync-closed = { $path } was closed while Re-sync read the hierarchy; nothing was applied.
 # Blocks whose sheet left the project, left for the review (mockup row 210)
 # or by unlink=skip. $blocks is how many.
-project-block-diagram-skipped = Block diagram { $path }: { $blocks } blocks would become unlinked; review them before they change.
+project-block-diagram-skipped = Block diagram { $path }: { $blocks ->
+        [one] 1 block would become unlinked; review it before it changes.
+       *[other] { $blocks } blocks would become unlinked; review them before they change.
+    }
 project-block-diagram-bad-unlink = `unlink` takes apply or skip, not `{ $value }`
 # A sheet that would be a block has no document id in its file yet (no build
 # has saved it since ids came in, or it is open and its new id is not saved).

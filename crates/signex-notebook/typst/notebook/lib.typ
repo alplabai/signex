@@ -20,10 +20,73 @@
   box(place(dx: 10mm - x, text(font: "DejaVu Sans Mono", size: 8pt, "\u{26A0}")))
 }
 
+// The preview style (#3093, mockup row 196), on when the preview passes
+// "signex-style" = "preview"; the PDF passes none and keeps the quiet
+// style. Every reference gets a kind glyph and is a link
+// "signex-ref:<kind>:<name>" that the tab's page map finds; a stale one is
+// amber with a warning glyph and a wavy underline. The glyphs are drawn
+// shapes, so they need no font.
+#let _preview = _input("style", "") == "preview"
+#let _amber = rgb("#a86a00")
+#let _glyph-ink = luma(110)
+
+#let _kind-glyph(kind, ink) = {
+  let s = 0.5em
+  let shape = if kind == "component" {
+    rect(width: s, height: s * 0.6, stroke: 0.6pt + ink)
+  } else if kind == "pin" {
+    circle(radius: s * 0.3, fill: ink)
+  } else {
+    polygon(fill: ink, (0pt, s / 2), (s / 2, 0pt), (s, s / 2), (s / 2, s))
+  }
+  box(shape)
+  h(0.15em)
+}
+
+#let _warning-glyph = {
+  let s = 0.7em
+  box(polygon(fill: _amber, (0pt, s), (s / 2, 0pt), (s, s)))
+  h(0.15em)
+}
+
+// A wavy line `width` long, drawn from quarter waves 2pt long.
+#let _wave(width) = {
+  let step = 2pt
+  let count = calc.max(1, calc.ceil(width / step))
+  curve(
+    stroke: 0.6pt + _amber,
+    curve.move((0pt, 0pt)),
+    ..range(count).map(i => curve.quad(
+      (step / 2, if calc.even(i) { -1pt } else { 1pt }),
+      (step, 0pt),
+      relative: true,
+    )),
+  )
+}
+
+#let _preview-reference(kind, name) = {
+  let stale = name in _stale-names
+  let label = text(font: "DejaVu Sans Mono", size: 0.9em, name)
+  let label = if stale { text(fill: _amber, label) } else { label }
+  let marked = if stale {
+    context box({
+      label
+      place(bottom + left, dy: 1.5pt, _wave(measure(label).width))
+    })
+  } else {
+    box(underline(stroke: 0.4pt, offset: 2pt, evade: false, label))
+  }
+  link("signex-ref:" + kind + ":" + name, box({
+    if stale { _warning-glyph }
+    _kind-glyph(kind, if stale { _amber } else { _glyph-ink })
+    marked
+  }))
+}
+
 // One quiet style for every reference: the name in mono with a thin
 // underline. Pages print black on white. A stale one prints the same, as
 // plain text, with a mark in the margin.
-#let _reference(kind, name) = {
+#let _reference(kind, name) = if _preview { _preview-reference(kind, name) } else {
   box(underline(
     stroke: 0.4pt,
     offset: 2pt,
@@ -183,7 +246,13 @@
   )
   set text(font: "Libertinus Serif", size: 10.5pt)
   set heading(numbering: "1.1", bookmarked: if bookmarks { auto } else { false })
-  set math.equation(numbering: "(1)")
+  // Equations are numbered within their top-level section, (2.1) (#3098);
+  // one before the first section is (1).
+  set math.equation(numbering: n => {
+    let section = counter(heading).get().first()
+    if section == 0 { numbering("(1)", n) } else { numbering("(1.1)", section, n) }
+  })
+  show heading.where(level: 1): it => { counter(math.equation).update(0); it }
   show figure: it => if bookmarks and _on("export", false) { _figure-bookmark(it) } else { it }
   if _on("title-block", false) { _title-block(doc, rev, title, date) }
   if _on("contents", false) { outline() }

@@ -1,0 +1,326 @@
+//! The notebook tab opened from the schematic (#3090, #3091, #3092, mockup
+//! row 197), driven through `Signex::update`: a badge click lands on its
+//! block whether the tab was open or its read was still running, a block
+//! that moved is found again and one that is gone says so, the block is
+//! rung for two seconds, and the banner steps through the badge's blocks
+//! and closes on Esc and on the first edit.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use iced::widget::text_editor::{Action, Edit};
+use signex_notebook::BadgeTarget;
+
+use super::NotebookMsg;
+use super::landing::{FromSchematic, RING_TIME};
+use super::tests::{app_in, app_with_notebook, notebook_file, send};
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+use crate::layout_probe::{lay_out_texts, messages_on_click};
+use crate::panels::annotations::{NotebookFile, NotebookScan};
+
+/// Two blocks about L1: the decision on file lines 9 to 11, the note on 13.
+const FILE: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
+#import \"@signex/notebook:0.1.0\": *\n\
+= Power stage\n\
+Intro one.\n\
+Intro two.\n\
+Intro three.\n\
+#annotation(kind: \"decision\", id: \"DEC-001\", title: \"Pick L1\")[\n\
+#component(\"L1\") is the inductor.\n\
+]\n\
+= Sensing\n\
+#annotation(kind: \"note\", title: \"Warm\")[#component(\"L1\") runs warm]\n";
+
+/// The decision's first line in the file and in the editor (under the
+/// three-line header); the note's.
+const DECISION_LINE: u32 = 9;
+const DECISION_BODY_LINE: usize = 5;
+const NOTE_BODY_LINE: usize = 9;
+
+fn part() -> BadgeTarget {
+    BadgeTarget::Part("L1".into())
+}
+
+/// The badges the schematic reads from `text`, as the notebook read gives
+/// them, for `id`'s project.
+fn read_badges(app: &mut Signex, id: ProjectId, dir: &Path, text: &str) {
+    let (annotations, problems) = signex_notebook::scan(text);
+    let scan = NotebookScan {
+        folder_found: true,
+        files: vec![NotebookFile {
+            path: notebook_file(dir),
+            label: "notebook/design.snxnbk".into(),
+            annotations,
+            problems,
+            read_error: None,
+        }],
+        ..NotebookScan::default()
+    };
+    let project = app.document_state.project_by_id(id).expect("project");
+    let target = (id, project.dir().to_path_buf());
+    let state = &mut app.ui_state.annotations;
+    state.badges = Arc::new(crate::app::notebook_references::notebook_badges_of(&scan));
+    state.target = Some(target);
+    state.scan = Some(Arc::new(scan));
+}
+
+/// A project whose notebook file on disk holds `on_disk`, its tab not
+/// open, the badges read from `read`.
+fn closed_tab(dir: &Path, on_disk: &str, read: &str) -> (Signex, ProjectId) {
+    let path = notebook_file(dir);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
+    std::fs::write(&path, on_disk).expect("the notebook");
+    let (mut app, id) = app_in(dir);
+    read_badges(&mut app, id, dir, read);
+    (app, id)
+}
+
+fn click_badge(app: &mut Signex) {
+    let task = app.open_badge_in_notebook(&part());
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("the task settles");
+}
+
+fn cursor_line(app: &Signex, id: ProjectId) -> usize {
+    app.ui_state.notebook_tabs[&id]
+        .text
+        .as_ref()
+        .expect("text")
+        .cursor()
+        .0
+}
+
+fn from_schematic(app: &Signex, id: ProjectId) -> &FromSchematic {
+    &app.ui_state.notebook_tabs[&id].from_schematic
+}
+
+#[test]
+fn a_badge_click_with_the_tab_closed_lands_on_the_block_once_the_read_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    assert!(
+        app.ui_state.notebook_tabs.get(&id).is_none(),
+        "never opened"
+    );
+
+    click_badge(&mut app);
+
+    assert_eq!(cursor_line(&app, id), DECISION_BODY_LINE, "not line 1");
+    let ring = from_schematic(&app, id).ring.expect("the block is rung");
+    assert_eq!((ring.lines.first, ring.lines.last), (DECISION_LINE, 11));
+    assert!(from_schematic(&app, id).landing.is_none(), "landed");
+}
+
+#[test]
+fn a_badge_click_with_the_tab_open_lands_on_the_block_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), FILE);
+    read_badges(&mut app, id, dir.path(), FILE);
+    assert_eq!(cursor_line(&app, id), 0);
+
+    click_badge(&mut app);
+
+    assert_eq!(cursor_line(&app, id), DECISION_BODY_LINE);
+}
+
+#[test]
+fn open_in_notebook_with_the_tab_closed_waits_for_the_read_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    let task = app.open_notebook_at("design.snxnbk", DECISION_LINE);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("the task settles");
+    assert_eq!(cursor_line(&app, id), DECISION_BODY_LINE);
+    assert!(from_schematic(&app, id).origin.is_none(), "no badge banner");
+}
+
+#[test]
+fn a_block_that_moved_on_disk_is_found_again_by_its_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let moved = FILE.replace("Intro one.\n", "Intro one.\nTwo lines\nwritten since.\n");
+    let (mut app, id) = closed_tab(dir.path(), &moved, FILE);
+
+    click_badge(&mut app);
+
+    assert_eq!(cursor_line(&app, id), DECISION_BODY_LINE + 2);
+}
+
+#[test]
+fn a_block_that_is_gone_opens_at_the_start_and_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let read = FILE.replace("Pick L1", "Vanished choice 3090");
+    let gone = FILE.replace("id: \"DEC-001\", title: \"Pick L1\"", "title: \"Other\"");
+    let (mut app, id) = closed_tab(dir.path(), &gone, &read);
+    let before = crate::diagnostics::logged_count("Vanished choice 3090");
+
+    click_badge(&mut app);
+
+    assert_eq!(cursor_line(&app, id), 0, "the first body line");
+    assert!(from_schematic(&app, id).ring.is_none());
+    assert_eq!(
+        crate::diagnostics::logged_count("Vanished choice 3090"),
+        before + 1,
+        "Messages names the block"
+    );
+}
+
+#[test]
+fn the_ring_ends_two_seconds_after_the_landing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    click_badge(&mut app);
+    let until = from_schematic(&app, id).ring.expect("rung").until;
+
+    let early = until - RING_TIME / 2;
+    send(
+        &mut app,
+        NotebookMsg::RingTicked {
+            project_id: id,
+            at: early,
+        },
+    );
+    assert!(from_schematic(&app, id).ring.is_some(), "still rung");
+
+    let late = until + Duration::from_millis(1);
+    send(
+        &mut app,
+        NotebookMsg::RingTicked {
+            project_id: id,
+            at: late,
+        },
+    );
+    assert!(from_schematic(&app, id).ring.is_none(), "the ring ended");
+}
+
+#[test]
+fn next_block_steps_through_the_badges_blocks_and_back_to_the_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    click_badge(&mut app);
+    let origin = from_schematic(&app, id).origin.clone().expect("the banner");
+    assert_eq!(
+        (origin.part.as_str(), origin.at, origin.blocks.len()),
+        ("L1", 0, 2)
+    );
+
+    send(&mut app, NotebookMsg::OriginNextPressed { project_id: id });
+    assert_eq!(
+        from_schematic(&app, id).origin.as_ref().map(|o| o.at),
+        Some(1)
+    );
+    assert_eq!(cursor_line(&app, id), NOTE_BODY_LINE);
+
+    send(&mut app, NotebookMsg::OriginNextPressed { project_id: id });
+    assert_eq!(
+        from_schematic(&app, id).origin.as_ref().map(|o| o.at),
+        Some(0)
+    );
+    assert_eq!(cursor_line(&app, id), DECISION_BODY_LINE);
+}
+
+#[test]
+fn the_banner_names_the_part_and_its_buttons_send_their_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    click_badge(&mut app);
+    let window = iced::Size::new(1600.0, 1000.0);
+
+    let texts: Vec<String> = lay_out_texts(app.view_notebook_tab(id), window)
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect();
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.contains("Opened from the schematic at L1: block 1 of 2")),
+        "{texts:?}"
+    );
+    let next = messages_on_click(app.view_notebook_tab(id), window, "Next block");
+    assert!(
+        next.iter().any(|m| matches!(
+            m,
+            Message::Project(crate::app::ProjectMsg::Notebook(
+                NotebookMsg::OriginNextPressed { .. }
+            ))
+        )),
+        "{next:?}"
+    );
+    let back = messages_on_click(app.view_notebook_tab(id), window, "Back to schematic");
+    assert!(
+        back.iter().any(|m| matches!(
+            m,
+            Message::Project(crate::app::ProjectMsg::Notebook(
+                NotebookMsg::OriginBackPressed { .. }
+            ))
+        )),
+        "{back:?}"
+    );
+}
+
+#[test]
+fn the_banner_closes_on_esc_and_on_the_first_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    click_badge(&mut app);
+    send(&mut app, NotebookMsg::EscapePressed { project_id: id });
+    assert!(from_schematic(&app, id).origin.is_none(), "Esc");
+
+    click_badge(&mut app);
+    assert!(from_schematic(&app, id).origin.is_some());
+    // A cursor move keeps it; an edit closes it.
+    send(
+        &mut app,
+        NotebookMsg::TextActed {
+            project_id: id,
+            action: Action::Move(iced::widget::text_editor::Motion::Right),
+        },
+    );
+    assert!(from_schematic(&app, id).origin.is_some(), "a move keeps it");
+    send(
+        &mut app,
+        NotebookMsg::TextActed {
+            project_id: id,
+            action: Action::Edit(Edit::Insert('x')),
+        },
+    );
+    assert!(
+        from_schematic(&app, id).origin.is_none(),
+        "an edit closes it"
+    );
+}
+
+#[test]
+fn back_to_schematic_closes_the_banner() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    click_badge(&mut app);
+    send(&mut app, NotebookMsg::OriginBackPressed { project_id: id });
+    assert!(from_schematic(&app, id).origin.is_none());
+}
+
+#[test]
+fn a_badge_click_clears_the_hovered_badge_and_no_card_shows_off_a_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    app.ui_state.annotations.hovered_badge = Some(part());
+
+    click_badge(&mut app);
+
+    assert!(app.ui_state.annotations.hovered_badge.is_none(), "cleared");
+    // Even with a badge held, the notebook tab in front draws no card.
+    app.ui_state.annotations.hovered_badge = Some(part());
+    let main = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    assert!(app.view_notebook_badge_card(main).is_none());
+    // A tab switch clears it too.
+    app.sync_active_tab();
+    assert!(
+        app.ui_state.annotations.hovered_badge.is_none(),
+        "tab switch"
+    );
+    assert!(app.ui_state.notebook_tabs.contains_key(&id));
+}

@@ -3295,13 +3295,15 @@ export_block_diagram document=<diagram.snxblk> path=<file> [kind=svg|pdf] [monoc
 - `monochrome=true` draws every mark in black. `title_block=false` leaves
   the PDF's title block off; an SVG has none.
 - `pages` lists a PDF's pages in print order: `blocks` (the diagram, the
-  default), `power_tree` (the project's power tree as an outline, each rail
-  with its sources and loads) and `budget` (one row per rail: voltage,
-  source, limit, load, headroom). A table runs on over as many pages as it
-  needs. An SVG is the diagram only; another page is refused. The power
-  pages read the project whose folder holds the diagram, for `variant`
-  (its active variant without it); a variant the project does not have is
-  refused.
+  default), `power_tree` (the project's power tree as an outline in one
+  chain, each rail with its problems, sources, loads and capacitors and
+  each converter once under its first input rail, POWER_TREE.md "One
+  chain") and `budget` (one row per rail: voltage, source, limit, load,
+  headroom; "at least" and "at most" for a rail whose loads are not all
+  known). A table runs on over as many pages as it needs. An SVG is the
+  diagram only; another page is refused. The power pages read the project
+  whose folder holds the diagram, for `variant` (its active variant without
+  it); a variant the project does not have is refused.
 - `paper` (default `a4`) and `orientation` (default `landscape`) set the
   PDF's page.
 

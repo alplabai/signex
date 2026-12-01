@@ -575,6 +575,8 @@ define_ids! {
     PANELS_ERC_RESTORE = "panels-erc-restore";
     PANELS_PROPERTIES_NEEDS_SCHEMATIC = "panels-properties-needs-schematic";
     PANELS_PROPERTIES_OPEN_PROJECT = "panels-properties-open-project";
+    PANELS_PROPERTIES_IN_BLOCK_DIAGRAM = "panels-properties-in-block-diagram";
+    PANELS_PROPERTIES_IN_NOTEBOOK = "panels-properties-in-notebook";
     PANELS_PROPERTIES_NOTHING_SELECTED = "panels-properties-nothing-selected";
     PANELS_PROPERTIES_ONE_OBJECT_SELECTED = "panels-properties-one-object-selected";
     PANELS_PROPERTIES_TAB_GENERAL = "panels-properties-tab-general";
@@ -826,7 +828,6 @@ define_ids! {
     PANELS_KIND_FAVORITES = "panels-kind-favorites";
     PANELS_KIND_SNIPPETS = "panels-kind-snippets";
     PANELS_KIND_TODO = "panels-kind-todo";
-    PANELS_KIND_WIKI = "panels-kind-wiki";
     PANELS_KIND_OUTPUT_JOBS = "panels-kind-output-jobs";
     PANELS_KIND_LIBRARY = "panels-kind-library";
     PANELS_KIND_SCH_LIBRARY = "panels-kind-sch-library";

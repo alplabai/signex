@@ -22,7 +22,7 @@ fn buck_tree() -> (PowerTopology, PowerTree) {
 }
 
 /// A part with `pins_on` and `fields`, alone on its own sheet.
-fn part(designator: &str, pins_on: &[&str], fields: &[(&str, &str)]) -> PowerPart {
+pub(super) fn part(designator: &str, pins_on: &[&str], fields: &[(&str, &str)]) -> PowerPart {
     PowerPart {
         designator: designator.into(),
         value: String::new(),
@@ -38,7 +38,7 @@ fn part(designator: &str, pins_on: &[&str], fields: &[(&str, &str)]) -> PowerPar
     }
 }
 
-fn topology(rails: &[&str], parts: Vec<PowerPart>) -> PowerTopology {
+pub(super) fn topology(rails: &[&str], parts: Vec<PowerPart>) -> PowerTopology {
     PowerTopology {
         rails: rails.iter().map(|net| net.to_string()).collect(),
         grounds: BTreeSet::new(),
@@ -223,4 +223,46 @@ fn an_efficiency_that_is_no_fraction_is_named() {
             })
     );
     assert_eq!(tree.converters[0].efficiency, None);
+}
+
+/// #3183: a capacitor without a rail parameter draws no current, so
+/// it is listed apart and keeps the rail's budget complete; one with a rail
+/// parameter is a load, and a connector (`CN`) is no capacitor.
+#[test]
+fn a_capacitor_without_a_rail_parameter_is_passive_and_no_load() {
+    let parts = vec![
+        part("C1", &["+3V3"], &[]),
+        part("C2", &["+3V3"], &[("Rail Load +3V3", "1mA")]),
+        part("CN1", &["+3V3"], &[]),
+        part("J1", &["+3V3"], &[("Rail Supply +3V3", "1A")]),
+        part("U1", &["+3V3"], &[("Rail Load +3V3", "0.2A")]),
+    ];
+    let mixed = topology(&["+3V3"], parts);
+    let tree = power_tree(&mixed, &BTreeMap::new());
+    let rail = tree.rail("+3V3").unwrap();
+    let name = |at: usize| mixed.parts[at].designator.as_str();
+    assert_eq!(
+        rail.passive.iter().map(|&at| name(at)).collect::<Vec<_>>(),
+        ["C1"]
+    );
+    let loads: Vec<&str> = rail.loads.iter().map(|load| name(load.part)).collect();
+    assert_eq!(loads, ["C2", "CN1", "U1"]);
+    assert_eq!(
+        rail.problems,
+        [PowerProblem::UnknownLoad {
+            designator: "CN1".into()
+        }],
+        "C1 is no unknown load"
+    );
+
+    let decoupled = vec![
+        part("C1", &["+3V3"], &[]),
+        part("J1", &["+3V3"], &[("Rail Supply +3V3", "1A")]),
+        part("U1", &["+3V3"], &[("Rail Load +3V3", "0.2A")]),
+    ];
+    let tree = power_tree(&topology(&["+3V3"], decoupled), &BTreeMap::new());
+    let rail = tree.rail("+3V3").unwrap();
+    assert!(rail.is_complete, "{rail:?}");
+    assert!(close(rail.total_a, 0.2));
+    assert!(rail.problems.is_empty(), "{:?}", rail.problems);
 }

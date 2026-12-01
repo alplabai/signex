@@ -6,12 +6,14 @@
 //! the stitched project netlist; [`power_tree`] works out each rail's
 //! sources, loads, total and limit, and each converter's input from its
 //! outputs; [`sheet_budgets`] and [`block_budgets`] add the draws up per
-//! sheet and per block. The numbers come from part parameters (`Rail Load
+//! sheet and per block; [`power_chains`] orders the tree as one chain from
+//! the roots through the converters. The numbers come from part parameters (`Rail Load
 //! <net>`, `Rail Supply <net>`, `Efficiency`) and from the rail's voltage
 //! (the project's rail list, else the net name). Rules:
 //! `docs/POWER_TREE.md`.
 
 mod budget;
+mod chain;
 mod quantity;
 mod scenario;
 mod topology;
@@ -19,6 +21,8 @@ mod tree;
 
 #[cfg(test)]
 mod budget_tests;
+#[cfg(test)]
+mod chain_tests;
 #[cfg(test)]
 mod quantity_tests;
 #[cfg(test)]
@@ -32,6 +36,7 @@ pub use budget::{
     BlockBudget, BudgetLevel, FINE_BELOW, OVER_ABOVE, RailDraw, RailFeed, SheetBudget,
     block_budgets, sheet_budgets,
 };
+pub use chain::{ConverterBranch, RailChain, power_chains, sources_beside};
 pub use quantity::{
     EFFICIENCY_PARAMETER, LOAD_PARAMETER, RailRole, SUPPLY_PARAMETER, is_ground_net,
     parse_current_a, parse_efficiency, rail_parameter, voltage_from_net_name,

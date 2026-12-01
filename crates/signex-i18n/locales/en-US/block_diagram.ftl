@@ -166,7 +166,7 @@ block-diagram-resync-tip = Rebuild blocks and connections from the sheet hierarc
 block-diagram-power-reading = Reading the power tree…
 block-diagram-power-unread = The power tree could not be read: { $reason }
 block-diagram-power-empty = No power rails yet. Name the power nets (VIN_12V, VOUT_3V3) or give parts a `Rail Load <net>` parameter.
-block-diagram-power-legend = A source's bar is the rail's load against its limit: green under 50 %, amber to 90 %, red above. A load's bar is its share of the rail: accent under 50 %, amber to 90 %, red above. Click a part to open its sheet.
+block-diagram-power-legend = A source's bar is the rail's load against its limit: green under 50 %, amber to 90 %, red above. A load's bar is its share of the rail: accent under 50 %, amber to 90 %, red above. While a load of a rail is not known, its numbers read “at least” and a bar under 50 % stays grey. Click a part to open its sheet.
 block-diagram-power-arrow = →
 block-diagram-power-source = Source
 block-diagram-power-converter = Converter
@@ -192,12 +192,53 @@ block-diagram-power-headroom = Headroom
 block-diagram-power-free = { $share } % free
 block-diagram-power-not-known = —
 block-diagram-power-warning = Note: { $text }
-block-diagram-power-footer = { $rails } rails · { $converters } converters
+block-diagram-power-footer = { $rails ->
+        [one] 1 rail
+       *[other] { $rails } rails
+    } · { $converters ->
+        [one] 1 converter
+       *[other] { $converters } converters
+    }
 block-diagram-power-footer-note = Read from the schematic for the variant in the Variant field. Switch views to read it again.
 # The totals line. $active of $sources sources feed a load in the scenario;
 # $rail has the least headroom, $headroom percent of its limit.
 block-diagram-power-scenario = Scenario Max load · sources { $active } of { $sources } active · worst rail headroom { $headroom } % ({ $rail })
 block-diagram-power-scenario-no-limit = Scenario Max load · sources { $active } of { $sources } active · no rail has a limit
+# A rail whose loads do not all state their current (#3183): its draw is a
+# lower bound and its headroom an upper one, never a plain number. $unknown
+# is how many loads say nothing of their current.
+block-diagram-power-total-partial = at least { $amps } A · { $unknown ->
+        [one] 1 load not known
+       *[other] { $unknown } loads not known
+    }
+block-diagram-power-of-limit-partial = at least { $used } A of { $limit } A · { $share } % or more
+block-diagram-power-free-partial = at most { $share } % free
+block-diagram-power-scenario-partial = Scenario Max load · sources { $active } of { $sources } active · worst rail headroom at most { $headroom } % ({ $rail }, not complete)
+# Capacitors on the rail that draw no current and are no load. $count is how many.
+block-diagram-power-passive = { $count ->
+        [one] 1 capacitor, not a load
+       *[other] { $count } capacitors, not loads
+    }
+# What keeps a rail's budget from being told. $designator is a part,
+# $parameter a parameter name, $text what it holds, $count how many parts.
+block-diagram-power-problems = Problems
+block-diagram-power-problem-no-voltage = No voltage: the project lists none and the net name spells none
+block-diagram-power-problem-no-source = No fitted part supplies this rail
+block-diagram-power-problem-several-sources = { $count ->
+        [one] 1 part supplies this rail
+       *[other] { $count } parts supply this rail, so it has no one limit
+    }
+block-diagram-power-problem-unknown-load = { $designator } does not state the current it draws
+block-diagram-power-problem-unread = { $designator }: { $parameter } reads “{ $text }”, which is no current or efficiency
+block-diagram-power-problem-unknown-input = { $designator }: its input current cannot be worked out
+# A converter's card in the chain (#3184, mockup row 171). $percent is its
+# efficiency, $input and $output in V on the conversion line and in W on
+# the watts line, $loss in W, $rail and $rails rail names.
+block-diagram-power-converter-efficiency = Converter · η { $percent } %
+block-diagram-power-conversion = { $input } V → { $output } V
+block-diagram-power-converter-draws = Draws { $amps } A from { $rail }
+block-diagram-power-converter-watts = In { $input } W · out { $output } W · loss { $loss } W
+block-diagram-power-converter-also-fed = Also fed from { $rails }
 block-diagram-variant = Variant
 block-diagram-show-gnd = Show GND
 
@@ -218,9 +259,69 @@ block-diagram-review-apply = Apply selected
 block-diagram-review-nothing = Nothing to change
 block-diagram-review-nothing-note = The diagram matches the sheet hierarchy. Unlinked and manual blocks are left as they are.
 block-diagram-review-close = Close
-block-diagram-review-applied = { $file }: { $blocks } blocks unlinked from the sheets, layout kept. Undo with Ctrl+Z.
+block-diagram-review-applied = { $file }: { $blocks ->
+        [one] 1 block unlinked
+       *[other] { $blocks } blocks unlinked
+    } from the sheets, layout kept. Undo with Ctrl+Z.
 # The tags on the previewed blocks, as mockup row 210 draws them.
 block-diagram-review-tag-added = new
 block-diagram-review-tag-renamed = renamed
 block-diagram-review-tag-moved = moved
 block-diagram-review-tag-unlinked = unlinked
+
+# block-diagram-sync: whether the open diagram matches its sheet hierarchy
+# (#3179, mockup row 171). A check runs on open, on tab focus, after a sheet
+# save and after a Re-sync; it changes nothing. $reason is the run's own
+# words; $name, $path, $from, $to, $block, $port and $net come from the
+# diagram and the sheets.
+block-diagram-sync-in = In sync · { $sheets ->
+        [one] 1 sheet
+       *[other] { $sheets } sheets
+    } · { $connections ->
+        [one] 1 connection
+       *[other] { $connections } connections
+    }
+block-diagram-sync-changes = { $changes ->
+        [one] 1 change in the hierarchy
+       *[other] { $changes } changes in the hierarchy
+    }
+block-diagram-sync-checking = Checking the sheets…
+block-diagram-sync-not-checked = Not checked
+block-diagram-sync-not-checked-tip = The sheet hierarchy could not be read: { $reason }
+block-diagram-sync-banner-title = The hierarchy changed since this diagram was built.
+block-diagram-sync-banner-note = Re-sync applies the changes and keeps your layout.
+block-diagram-sync-show-changes = Show changes
+block-diagram-sync-hide-changes = Hide changes
+block-diagram-sync-block-added = { $name } ({ $path }) is new in the hierarchy
+block-diagram-sync-sheet-moved = { $from } moved to { $to }
+block-diagram-sync-name-followed = { $from } is now named { $to }
+block-diagram-sync-sheet-removed = { $path } left the project; its block would become unlinked
+block-diagram-sync-sheet-returned = { $path } is back in the project
+block-diagram-sync-rails-changed = { $block } touches other power nets
+block-diagram-sync-port-added = { $block } gained port { $port }
+block-diagram-sync-port-removed = { $block } lost port { $port }
+block-diagram-sync-port-changed = Port { $port } of { $block } changed direction
+block-diagram-sync-connection-added = New connection { $net }
+block-diagram-sync-connection-changed = Connection { $net } changed
+block-diagram-sync-connection-removed = Connection { $net } no longer joins its blocks
+# The empty diagram's line over the canvas (#3178): shown when the
+# hierarchy has no sheets for blocks or the fill was refused.
+block-diagram-empty = No blocks yet. Re-sync builds them from the sheet hierarchy.
+block-diagram-empty-refused = The sheet hierarchy could not be read: { $reason }
+
+# block-diagram-hierarchy: the Hierarchy section over Properties and the
+# parts a linked block lists, read from its sheet (mockup row 171).
+block-diagram-hierarchy = Hierarchy
+block-diagram-hierarchy-empty = No block is linked to a sheet.
+block-diagram-prop-parts = Parts
+block-diagram-prop-no-parts = No parts on this sheet.
+block-diagram-prop-parts-unread = Re-sync reads the parts from the sheet.
+# One part: its designator and its value (U1 TPS54331).
+block-diagram-part = { $designator } { $value }
+# The first two parts on a block.
+block-diagram-parts-two = { $first } · { $second }
+# The parts named on a block, then how many the sheet has in all.
+block-diagram-parts-more = { $shown } … { $count ->
+    [one] 1 part
+   *[other] { $count } parts
+}

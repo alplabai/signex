@@ -33,7 +33,12 @@ pub(super) fn preview_tags(look: Look<'_>) -> PreviewTags {
     }
 }
 
-fn note<'a>(look: Look<'a>, line: impl Into<signex_widgets::Label<'a>>) -> Element<'a, TabEvent> {
+/// A note in the secondary ink, as the review and the Hierarchy section
+/// write theirs.
+pub(super) fn note<'a>(
+    look: Look<'a>,
+    line: impl Into<signex_widgets::Label<'a>>,
+) -> Element<'a, TabEvent> {
     text(line)
         .size(TS.dense)
         .color(ti(look.tokens.text_secondary))

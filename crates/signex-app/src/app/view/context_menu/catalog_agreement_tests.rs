@@ -111,6 +111,8 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("Component Library", "project action"),
     ("PCB Library", "tree-addressed"),
     ("Design Notebook", "tree-addressed"),
+    // Runs for the clicked project; `new_block_diagram` takes the active one.
+    ("Block Diagram", "tree-addressed"),
     ("Export Job", "planned, tree-addressed"),
     ("Constraint File", "planned, tree-addressed"),
     ("VHDL File", "planned, tree-addressed"),

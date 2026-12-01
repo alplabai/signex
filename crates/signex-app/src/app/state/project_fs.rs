@@ -96,6 +96,12 @@ impl ProjectFsFacts {
     pub fn set_exists(&mut self, path: PathBuf, exists: bool) {
         self.exists.insert(path, exists);
     }
+
+    /// The `.snxblk` files a probe would have listed under `dir`.
+    #[cfg(test)]
+    pub fn set_diagrams_in_test(&mut self, dir: PathBuf, diagrams: Vec<PathBuf>) {
+        self.diagrams.insert(dir, diagrams);
+    }
 }
 
 /// The one definition of "this directory is a Git working tree" for the app.

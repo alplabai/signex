@@ -293,6 +293,56 @@ pub(crate) fn messages_for_moves<M>(
         .collect()
 }
 
+/// The messages a left click on the centre of the overlay text `label`
+/// publishes, from a press and a release delivered to the overlays the
+/// laid-out `element` holds open.
+pub(crate) fn messages_on_overlay_click<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+    label: &str,
+    texts: &[LaidOutText],
+) -> Vec<M> {
+    use iced::advanced::Shell;
+    use iced::advanced::mouse;
+    use iced::advanced::shell::{Bus, Waker};
+    let mut element = element;
+    let renderer = headless_renderer();
+    let mut tree = Tree::new(&element);
+    tree.diff(&mut element);
+    element.layout(
+        &mut tree,
+        &renderer,
+        &layout::Limits::new(Size::ZERO, window),
+    );
+    let at = find(texts, label).bounds.center();
+    let cursor = mouse::Cursor::Available(at);
+    let viewport = Rectangle::with_size(window);
+    let mut bus = Bus::new();
+    let events = [
+        mouse::Event::CursorMoved { position: at },
+        mouse::Event::ButtonPressed(mouse::Button::Left),
+        mouse::Event::ButtonReleased(mouse::Button::Left),
+    ]
+    .map(iced::Event::Mouse);
+    for event in &events {
+        let layout = Layout::new(tree.size);
+        let mut shell = Shell::new(&iced::window::Headless, Waker::noop(), &mut bus);
+        for mut overlay in element.overlay(
+            &mut tree,
+            layout,
+            &renderer,
+            &viewport,
+            iced::Vector::ZERO,
+            window,
+        ) {
+            overlay
+                .as_overlay_mut()
+                .update(event, cursor, &renderer, &mut shell);
+        }
+    }
+    bus.drain().map(|(message, _)| message).collect()
+}
+
 /// What the cursor finds at one point: the texts of the overlays a hover
 /// there opens (its tooltips) and the messages a left click there publishes.
 pub(crate) struct PointProbe<M> {

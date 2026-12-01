@@ -703,6 +703,7 @@ impl Signex {
                 .unwrap_or(0),
             has_schematic: self.has_active_schematic(),
             has_pcb: self.has_active_pcb(),
+            front_tab: self.front_tab(),
             paper_size: active_schematic_snapshot
                 .map(|snapshot| crate::app::projector::effective_paper_size(&snapshot.paper_size))
                 .or_else(|| {

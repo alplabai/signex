@@ -9,6 +9,7 @@ mod highlight;
 mod history;
 mod hover;
 mod inspector_parts;
+mod notebook_probe;
 mod partners;
 mod pin_click;
 mod placements;

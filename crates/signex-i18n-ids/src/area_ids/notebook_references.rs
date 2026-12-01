@@ -64,4 +64,25 @@ define_ids! {
     NOTEBOOK_REF_CMD_BAD_FIX = "notebook-ref-cmd-bad-fix";
     NOTEBOOK_REF_CMD_NO_FILE = "notebook-ref-cmd-no-file";
     NOTEBOOK_REF_CMD_NOT_USED = "notebook-ref-cmd-not-used";
+    // notebook-picker at the cursor (#3100)
+    NOTEBOOK_PICKER_PINS_AND_NETS = "notebook-picker-pins-and-nets";
+    NOTEBOOK_PICKER_DETAIL = "notebook-picker-detail";
+    // g3c: the References panel's groups and Update all in the tab.
+    NOTEBOOK_REF_GROUP_STALE = "notebook-ref-group-stale";
+    NOTEBOOK_REF_GROUP_PARTS = "notebook-ref-group-parts";
+    NOTEBOOK_REF_GROUP_PINS = "notebook-ref-group-pins";
+    NOTEBOOK_REF_GROUP_NETS = "notebook-ref-group-nets";
+    NOTEBOOK_REF_GROUP_MORE = "notebook-ref-group-more";
+    NOTEBOOK_REF_ROW_RENAMED = "notebook-ref-row-renamed";
+    NOTEBOOK_REF_ROW_DELETED = "notebook-ref-row-deleted";
+    NOTEBOOK_REF_ROW_MISSING_PIN = "notebook-ref-row-missing-pin";
+    NOTEBOOK_REF_ROW_PINS = "notebook-ref-row-pins";
+    NOTEBOOK_REF_UPDATE_ALL_RENAMED = "notebook-ref-update-all-renamed";
+    NOTEBOOK_REF_UPDATE_ALL_LEFT = "notebook-ref-update-all-left";
+    NOTEBOOK_REF_UPDATE_ALL_DONE = "notebook-ref-update-all-done";
+    // From the schematic to the notebook and back (#3090, #3092)
+    NOTEBOOK_REF_BLOCK_GONE = "notebook-ref-block-gone";
+    NOTEBOOK_PROBE_FROM = "notebook-probe-from";
+    NOTEBOOK_PROBE_SECTION = "notebook-probe-section";
+    NOTEBOOK_PROBE_BACK = "notebook-probe-back";
 }

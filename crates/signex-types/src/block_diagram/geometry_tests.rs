@@ -98,7 +98,9 @@ fn a_route_between_ports_runs_in_right_angles_and_its_label_sits_midway() {
     for (got, want) in route.iter().zip(want) {
         assert!(close(*got, want), "{got:?} != {want:?}");
     }
-    assert!(close(d.label_point(link).unwrap(), at(70.0, 10.0)));
+    // The longest level segment no block covers, the first of equal ones
+    // (#3181).
+    assert!(close(d.label_point(link).unwrap(), at(55.0, 5.0)));
 }
 
 #[test]

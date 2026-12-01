@@ -1012,6 +1012,8 @@ impl Signex {
             net_hover_tick,
             // Live ERC's wait after an edit (#1288); none while nothing is owed.
             self.live_erc_subscription(),
+            // A notebook block's two-second ring (#3092); none while unrung.
+            self.notebook_ring_subscription(),
             library_poll,
             autosave_tick,
             self.edge_pan_subscription(),

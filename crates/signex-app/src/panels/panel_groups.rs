@@ -62,10 +62,10 @@ pub fn with_extension_panels(
 
 /// The group `kind` is listed under. A tool document leaves the list only
 /// once it opens as a document tab (DECISIONS 2026-11-24, mockup row 7):
-/// Layer Stack does, so it has none; BOM Studio, Variants and the Design
-/// Notebook are still panels and keep their Project row. Export Jobs keeps
-/// its row, which opens the Export Job tab (mockup row 114). To-Do folds
-/// into the Design Notebook (DECISIONS 2026-11-24, mockup row 7).
+/// Layer Stack does, so it has none; BOM Studio and Variants are still
+/// panels and keep their Project row. Export Jobs keeps its row, which
+/// opens the Export Job tab (mockup row 114). To-Do folds into the Design
+/// Notebook (DECISIONS 2026-11-24, mockup row 7).
 pub fn panel_group(kind: PanelKind) -> Option<PanelGroup> {
     let group = match kind {
         PanelKind::LayerStack | PanelKind::Todo => return None,
@@ -83,7 +83,6 @@ pub fn panel_group(kind: PanelKind) -> Option<PanelGroup> {
         | PanelKind::BomStudio
         | PanelKind::OutputJobs
         | PanelKind::Variants
-        | PanelKind::Wiki
         // Classes belong to the project (#2417); on a board they are a mode
         // of the Nets panel (mockup row 106), so the PCB group has no row.
         | PanelKind::NetClasses
@@ -128,11 +127,10 @@ mod tests {
 
     /// The tool documents that do not open as document tabs yet, so they
     /// keep their panel row (DECISIONS 2026-11-24).
-    const PANEL_TOOL_DOCUMENTS: [PanelKind; 4] = [
+    const PANEL_TOOL_DOCUMENTS: [PanelKind; 3] = [
         PanelKind::BomStudio,
         PanelKind::OutputJobs,
         PanelKind::Variants,
-        PanelKind::Wiki,
     ];
 
     /// Panels the list leaves out: Layer Stack, which opens as a tab, and
@@ -162,8 +160,8 @@ mod tests {
     }
 
     /// DECISIONS 2026-11-24, mockup row 7: a tool document leaves the list
-    /// only once it opens as a tab. BOM Studio, Export Jobs, Variants and the
-    /// Design Notebook do not yet, so they keep their Project row; Layer
+    /// only once it opens as a tab. BOM Studio, Export Jobs and Variants do
+    /// not yet, so they keep their Project row; Layer
     /// Stack does, so it has no group and is still a panel kind the command
     /// palette reaches.
     #[test]
@@ -215,7 +213,6 @@ mod tests {
                 K::NetClasses,
                 K::Variants,
                 K::OutputJobs,
-                K::Wiki,
                 K::CompiledDesign,
             ]
         );

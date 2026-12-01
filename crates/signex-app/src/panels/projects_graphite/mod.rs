@@ -33,11 +33,14 @@ const SP: Spacing = Spacing::DEFAULT;
 const SOURCE: &str = "Source Documents";
 const SCHEMATICS: &str = "Schematics";
 const PCB: &str = "PCB";
+/// Block diagrams are documents of their own, not sheets: no page position
+/// and not in the sheet count (#3177).
+const BLOCK_DIAGRAMS: &str = "Block Diagrams";
 const NOTEBOOK: &str = "Notebook";
 const BOM: &str = "Bill of Materials";
 const OUTPUTS: &str = "Output Jobs";
 /// The view-only groups, in display order.
-const GROUPS: [&str; 5] = [SCHEMATICS, PCB, NOTEBOOK, BOM, OUTPUTS];
+const GROUPS: [&str; 6] = [SCHEMATICS, PCB, BLOCK_DIAGRAMS, NOTEBOOK, BOM, OUTPUTS];
 
 /// View-only state of the Projects panel.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -127,6 +130,8 @@ fn group_of(node: &TreeNode) -> &'static str {
         NOTEBOOK
     } else if matches!(node.icon, TreeIcon::Pcb | TreeIcon::SnxPcb) {
         PCB
+    } else if node.icon == TreeIcon::SnxBlockDiagram {
+        BLOCK_DIAGRAMS
     } else {
         SCHEMATICS
     }
@@ -189,6 +194,7 @@ fn shown_labels(i18n: &I18n, roots: &mut [TreeNode]) {
         let branch = match node.key.as_str() {
             SCHEMATICS => Some(ids::PANELS_PROJECTS_GROUP_SCHEMATICS),
             PCB => Some(ids::PANELS_PROJECTS_GROUP_PCB),
+            BLOCK_DIAGRAMS => Some(ids::PANELS_PROJECTS_GROUP_BLOCK_DIAGRAMS),
             NOTEBOOK => Some(ids::PANELS_PROJECTS_GROUP_NOTEBOOK),
             BOM => Some(ids::PANELS_PROJECTS_GROUP_BOM),
             OUTPUTS => Some(ids::PANELS_PROJECTS_GROUP_OUTPUTS),

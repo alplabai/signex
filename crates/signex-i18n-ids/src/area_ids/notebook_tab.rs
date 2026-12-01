@@ -87,6 +87,8 @@ define_ids! {
     NOTEBOOK_TAB_IMPORT = "notebook-tab-import";
     NOTEBOOK_TAB_IMPORT_TITLE = "notebook-tab-import-title";
     NOTEBOOK_TAB_IMPORT_FILTER = "notebook-tab-import-filter";
+    NOTEBOOK_TAB_IMPORT_HAS_NOTEBOOK = "notebook-tab-import-has-notebook";
+    NOTEBOOK_TAB_IMPORT_UNREADABLE = "notebook-tab-import-unreadable";
     NOTEBOOK_TAB_EMPTY_NOTE = "notebook-tab-empty-note";
     // notebook-tab-commands
     NOTEBOOK_TAB_CMD_BECAUSE = "notebook-tab-cmd-because";
@@ -127,4 +129,31 @@ define_ids! {
     NOTEBOOK_TAB_CMD_WRITE_OUTSIDE = "notebook-tab-cmd-write-outside";
     NOTEBOOK_TAB_CMD_GIT_TARGET = "notebook-tab-cmd-git-target";
     NOTEBOOK_TAB_CMD_RESERVED_NAME = "notebook-tab-cmd-reserved-name";
+    // notebook-tab-zoom (#3099)
+    NOTEBOOK_TAB_ZOOM_PERCENT = "notebook-tab-zoom-percent";
+    NOTEBOOK_TAB_ZOOM_OUT = "notebook-tab-zoom-out";
+    NOTEBOOK_TAB_ZOOM_IN = "notebook-tab-zoom-in";
+    NOTEBOOK_TAB_ZOOM_FIT = "notebook-tab-zoom-fit";
+    // notebook-tab-chrome (#3099, #3100, #3101)
+    NOTEBOOK_TAB_BLOCK_PYTHON = "notebook-tab-block-python";
+    NOTEBOOK_TAB_FIND_PLACEHOLDER = "notebook-tab-find-placeholder";
+    NOTEBOOK_TAB_FIND_COUNT = "notebook-tab-find-count";
+    NOTEBOOK_TAB_FIND_MATCHES = "notebook-tab-find-matches";
+    NOTEBOOK_TAB_FIND_NONE = "notebook-tab-find-none";
+    NOTEBOOK_TAB_FIND_PREVIOUS = "notebook-tab-find-previous";
+    NOTEBOOK_TAB_FIND_PREVIOUS_TIP = "notebook-tab-find-previous-tip";
+    NOTEBOOK_TAB_FIND_NEXT = "notebook-tab-find-next";
+    NOTEBOOK_TAB_FIND_NEXT_TIP = "notebook-tab-find-next-tip";
+    NOTEBOOK_TAB_FIND_CLOSE = "notebook-tab-find-close";
+    NOTEBOOK_TAB_FIND_CLOSE_TIP = "notebook-tab-find-close-tip";
+    NOTEBOOK_TAB_OUTLINE_PAGE = "notebook-tab-outline-page";
+    NOTEBOOK_TAB_LANE_SHOW = "notebook-tab-lane-show";
+    NOTEBOOK_TAB_LANE_HIDE = "notebook-tab-lane-hide";
+    NOTEBOOK_TAB_STRIP_OUTLINE = "notebook-tab-strip-outline";
+    NOTEBOOK_TAB_STRIP_PAGES = "notebook-tab-strip-pages";
+    NOTEBOOK_TAB_STRIP_REFERENCES = "notebook-tab-strip-references";
+    // notebook-tab-from-schematic (#3092)
+    NOTEBOOK_TAB_FROM_SCHEMATIC = "notebook-tab-from-schematic";
+    NOTEBOOK_TAB_NEXT_BLOCK = "notebook-tab-next-block";
+    NOTEBOOK_TAB_BACK_TO_SCHEMATIC = "notebook-tab-back-to-schematic";
 }
