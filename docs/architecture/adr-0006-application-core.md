@@ -503,24 +503,28 @@ So the proposal keeps what Gherkin is for, scenarios in domain words with visibl
 
 ### Rules
 
-- **New behaviour tests go through a driver.** The start state comes from commands or messages, never from field writes. Field names appear only in read helpers; `app/footprint_content_tests.rs` (#3314, landing with #3345) is the reference.
+- **New behaviour tests go through a driver.** The start state comes from commands or messages, never from field writes. Field names appear only in read helpers. The pilot's first test becomes the reference; `app/footprint_content_tests.rs` (#3345) is not one, because it still calls `begin_edit` through `get_mut` and writes `gui.state` through `takes_open_solve`.
 - **Two layers** (Farley): a scenario DSL in domain words, and below it one driver per tier. The core driver binds to the test adapter now and to the core after the lift, so a test written today moves by swapping the driver, not by rewriting it.
 - **No bulk rewrite.** Each slice moves the tests of the state it lifts; a PR that edits a forged test rewrites that test through a driver. Deleting or weakening a test is still a behaviour change.
 - **Production writes and test writes are counted apart.** The outside-write count above leaves test code out because a fixture sets state up; the ratchet below is its counterpart for tests.
 
 ### The ratchet
 
-The shape of the command-id lock (`scripts/check_catalog_ids.sh`): an ast-grep rule kept outside `ast-grep/rules` prints `<file>:<fn>` for every test function and test helper that forges, a list holds one key per line sorted with `LC_ALL=C`, and the gate compares both ways. A forging function not on the list fails, a listed function with nothing left to forge fails, and a key listed twice fails. The list only shrinks; no count is kept, so two PRs that each fix a test merge without a wrong total. Test scope is decided by structure (`#[test]`, `#[cfg(test)]`, `#[cfg(all(test, …))]`), not only by file name (#2708). A trial on trunk (`interaction_state` only) listed 261 functions in 121 files, ran in about 6 s, and all five controls (a planted write, a stale entry, a duplicate, a write through a shared-borrow alias, two forging functions with one name) failed it.
+The list shape of the command-id lock (`scripts/check_catalog_ids.sh`): an ast-grep rule kept outside `ast-grep/rules` prints `<file>:<fn>` for every test function and test helper that forges, a list holds one key per line sorted with `LC_ALL=C`, and the gate compares both ways. A forging function not on the list fails, a listed function with nothing left to forge fails, and a key listed twice fails. Unlike the catalog lock, the list only shrinks: like `check_core_outside_writes`, the gate compares the list with the base branch's, and a line added against base fails. No count is kept, so two PRs that each fix a test merge without a wrong total. Test scope is decided by structure (`#[test]`, `#[cfg(test)]`, `#[cfg(all(test, …))]`), not only by file name (#2708).
+
+A listed helper is a loophole: a new test that calls it, for example `rig()` in `pcb_placement_window_tests.rs`, forges its start state while the gate sees nothing. So a call from a test function to a listed helper fails too, unless that test is itself listed. A call resolves to a helper by path, never by name alone: the helper is in the same file, the call path names the helper's module (`super::pcb_placement_window_tests::rig`), or the test file imports it (`use …::<module>::rig`, `use …::<module>::*`, or `use super::*` from the helper's parent `mod.rs` / `tests.rs`). A file with its own `rig` is therefore not a caller. When a helper stops forging, its callers' lines go stale with it; `--prune` deletes stale lines and never adds one, so that PR runs one command instead of editing the list by hand. The drivers (`src/test_gui/`, `src/test_adapter/`) are outside the scan, so a second guard checks that they call front doors only.
+
+A trial on trunk `d771b66fb` (`interaction_state` only) lists 536 functions in 265 files (324 tests, 212 helpers) and runs in about 7.5 s. Six controls fail it as they should: a planted write in a `*_tests.rs` file, a write through a `&mut` alias, two forging functions with one name, a stale entry, a duplicate, and a line added against base. 877 unlisted tests call a listed helper today (resolved by path as above; matching by name alone gave about 1 386, and the sampled differences were files with a helper of their own under the same name). They are recorded once when the helper-call check lands, which takes the list to about 1 413 keys; none is rewritten, and from then on the list only shrinks. An earlier trial reported 261 functions because its file filter missed every `*_tests.rs` file.
 
 ### Open choices (Caner and Hakan)
 
 1. **Record:** [ ] this section in ADR-0006 · [ ] a `docs/DECISIONS.md` row only · [ ] neither
-2. **GUI-tier driver** (`test_gui`, not on trunk yet): [ ] short-lived, folded into the core driver after the lift · [ ] permanent, the GUI adapter's own driver
-3. **`test_adapter`:** [ ] stays the core-tier driver until the lift, then becomes the core's test driver · [ ] replaced at the lift. Either way the #2956 ruling (2026-11-30) lands first: the `test-prefs-redirect` feature, which made it public, becomes `__internal_tests`, documented as test-only in `Cargo.toml`.
-4. **Ratchet scope:** [ ] `interaction_state` only · [ ] every root above plus internal calls (8 225 keys at first)
-5. **Ratchet mode:** [ ] reports only during the pilot, blocks after it · [ ] blocks from the pilot · [ ] none
-6. **Test (e) from #2558:** [ ] rebuilt on the undocked-schematic route · [ ] deleted (a behaviour change with its own issue)
-7. **Pilot:** [ ] footprint, on the #3314 path · [ ] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig, one `app_with_sheet` family) · [ ] smaller
+2. **GUI-tier driver** (`test_gui`, not on trunk yet): [ ] permanent, the GUI adapter's own driver (windows and held keys cannot exist in the core), calling front doors only under the driver guard · [ ] none, GUI tests keep driving `Signex::update` directly
+3. **`test_adapter`** (feature `__internal_tests` since #2956): [ ] stays the core-tier driver now; whether it becomes the core's test driver or goes, as "Consequences" plans, is decided at the lift · [ ] replaced before the lift
+4. **Ratchet scope:** [ ] `interaction_state` only (536 forging functions plus 877 helper callers, about 1 413 keys), other roots added one at a time · [ ] every root above plus internal calls (8 225 keys at first)
+5. **Ratchet mode:** [ ] blocks from the pilot, with the base comparison and the helper-call check · [ ] reports only during the pilot, blocks after it · [ ] none
+6. **Test (e) from #2558** (`held_rotate_window_tests.rs` sets `wire_drawing` with no point placed): [ ] stays listed until a driver scenario reaches that state; rebuilt on it if one does, deleted with its own issue if the state proves unreachable · [ ] rebuilt now on the undocked-schematic route · [ ] deleted now (a behaviour change with its own issue)
+7. **Pilot:** [ ] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig), where its pass criteria are defined · [ ] smaller
 
 ### Sources
 
