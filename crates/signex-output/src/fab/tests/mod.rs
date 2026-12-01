@@ -6,6 +6,7 @@
 mod copper_drawings;
 mod end_caps;
 pub(crate) mod fixture;
+mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
 mod layer_sizes;

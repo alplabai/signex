@@ -214,7 +214,6 @@ panels-kind-bom-studio = BOM Studio
 panels-kind-favorites = Favorites
 panels-kind-snippets = Snippets
 panels-kind-todo = To-Do
-panels-kind-wiki = Wiki
 panels-kind-output-jobs = Export Jobs
 panels-kind-library = Library
 # Schematic symbol library.
@@ -631,8 +630,8 @@ panels-status-bar-zoom = { $percent }%
 # Shown while saved documents are being committed to the project history;
 # $count is how many commits are still running.
 panels-status-bar-saving = { $count ->
-        [one] Saving…
-       *[other] Saving { $count }…
+        [one] Saving { $count } commit…
+       *[other] Saving { $count } commits…
     }
 # The canvas selection when it holds one kind of object; $kind is one of the
 # panels-status-bar-selected-* texts below.
@@ -677,6 +676,17 @@ panels-status-bar-move-without-wires = Moving without wires ({ $key }: drag with
 # Measure tool prompts.
 panels-status-bar-measure-first = Click the first point
 panels-status-bar-measure-second = Click the second point
+# The Variant segment (mockup row 59 a): $name is the active variant of the
+# project in view, Base's name when no other variant is active.
+panels-status-bar-variant = Variant: { $name }
+# The caption over the variant list its click opens.
+panels-status-bar-variant-heading = Active variant
+# The popover rows under the list: the comparison and the Variant Manager.
+panels-status-bar-variant-compare = Compare variants…
+panels-status-bar-variant-manage = Manage variants…
+# After a variant in the list: $fitted parts it fits out of $total parts
+# placed, as in mockup row 59 a ("42/48").
+panels-status-bar-variant-fitted = { $fitted }/{ $total }
 # The Grid & Snap popover a right-click on the Grid read-out opens.
 panels-grid-snap-title = Grid & Snap
 # The label of a grid's spacing field.
@@ -715,6 +725,10 @@ panels-erc-waive-net = Waive net
 panels-erc-restore = Restore
 panels-properties-needs-schematic = Properties are available when a schematic is active
 panels-properties-open-project = Open a project
+# The Properties dock with a block diagram tab in front (mockup row 171): the tab draws its own Properties pane.
+panels-properties-in-block-diagram = The block diagram shows the properties of its selection in its own Properties pane, inside the tab.
+# The Properties dock with the Design Notebook tab in front (mockup row 60b).
+panels-properties-in-notebook = The Design Notebook has no object properties. Its outline, pages and references are in the side panel inside the tab.
 panels-properties-nothing-selected = Nothing selected
 panels-properties-one-object-selected = 1 object selected
 panels-properties-tab-general = General
@@ -932,6 +946,8 @@ panels-net-inspector-empty-parts-body = Nothing named { $filter } in { $total ->
 panels-net-inspector-clear-filter = Clear filter
 # Under a no-match title while the filter is empty: the project lists nothing.
 panels-net-inspector-empty-none = The project has nothing to list here yet.
+# Title of the empty card while no filter is typed (both tabs).
+panels-net-inspector-empty-title = No nets yet
 
 ## Components panel rows, chips, Recently placed and empty states (#2535)
 
@@ -1692,3 +1708,52 @@ panels-components-recent-category = Recently placed
 # A Columns picker entry for a column only a library's own class template
 # offers: $column is its caption, $library the library.
 panels-components-column-from = { $column } ({ $library } template)
+
+## Panel title bar
+
+# Tooltip of the ⋯ button at the end of a panel's title bar (Compiled Design, Unions).
+panels-title-more = More actions
+
+## Variants panel (#3153, mockup row 59). Variant names, designators and
+## part numbers come from the project.
+
+# No sheet of a project is in view.
+panels-variants-no-project-title = No project open
+panels-variants-no-project = Open a sheet of a project to see its variants.
+# The project defines no variant: the card and its two buttons.
+panels-variants-only-base-title = Only the Base variant exists
+panels-variants-only-base = Base fits every part. Make a variant to mark parts Not fitted, use an alternate part or change a value, without touching Base.
+panels-variants-new-variant = New variant…
+panels-variants-open-manager = Open Variant Manager
+# Caption of the active variant select.
+panels-variants-active = Active
+# Section label over the variant list.
+panels-variants-list = Variants
+# Section label over the active variant's changes; $variant is its name.
+panels-variants-changes = { $variant }: changes vs Base
+# Shown under the changes label while the project's parts are read.
+panels-variants-reading = Reading the parts…
+# Shown there instead when the parts could not be read.
+panels-variants-read-failed = The parts could not be read. Open Variant Manager to see why.
+# A part the variant gives another value: its Base value and the variant's.
+panels-variants-change-value = { $from } → { $to }
+# A part the variant changes other values of.
+panels-variants-change-values = Values changed
+# The cost per board of the parts the variant fits, priced from the cached
+# prices at the board quantity. $amount is already formatted; $currency is
+# its code, such as EUR.
+panels-variants-cost = { $amount } { $currency }
+# The same, when $count fitted parts have no cached price and are left out.
+panels-variants-cost-partial = { $amount } { $currency } · { $count } unpriced
+# The parts are priced in more than one currency, so they are not added up.
+panels-variants-cost-mixed = mixed
+# No fitted part has a cached price.
+panels-variants-cost-none = no price
+# After the cost: how much less, or more, a board costs than in Base.
+# $amount is already formatted.
+panels-variants-cost-less = −{ $amount }
+panels-variants-cost-more = +{ $amount }
+# Under Open Variant Manager.
+panels-variants-hint = Click a variant to make it active. Click a change to go to its part.
+# Messages: a change row's part is not on the project's sheets any more.
+panels-variants-part-not-found = Variants: { $designator } is not placed on a sheet of the project.

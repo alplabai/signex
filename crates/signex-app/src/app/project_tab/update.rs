@@ -66,11 +66,13 @@ impl Signex {
             _ => {}
         }
         // A variant edit that changed the columns reads the parts again
-        // (#1293).
+        // (#1293), and so does a switch of the active variant, which a value
+        // may evaluate (#3135).
         let parts_read = match &msg {
             ProjectTabMsg::NewVariantRequested { project_id }
             | ProjectTabMsg::VariantRenameSubmitted { project_id }
-            | ProjectTabMsg::VariantRemoved { project_id, .. } => Some((*project_id, false)),
+            | ProjectTabMsg::VariantRemoved { project_id, .. }
+            | ProjectTabMsg::ActiveVariantPicked { project_id, .. } => Some((*project_id, false)),
             _ => None,
         };
         // Showing Version control reads the branch and last commit.

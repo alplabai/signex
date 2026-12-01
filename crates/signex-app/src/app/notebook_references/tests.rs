@@ -437,6 +437,37 @@ fn the_picker_lists_entries_and_a_click_picks_one() {
     find(&none, "No part, pin or net matches");
 }
 
+/// #3100, mockup row 195: a part row reads value · footprint · sheet, and
+/// the nets sit under "Pins and nets", below every part.
+#[test]
+fn the_picker_shows_footprint_and_sheet_and_groups_pins_and_nets() {
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let entries = picker_entries(&design(), "", 10);
+    let texts: Vec<crate::layout_probe::LaidOutText> =
+        lay_out_texts(picker_list(&entries, 0, &i18n(), &tokens), WINDOW)
+            .into_iter()
+            .map(|t| crate::layout_probe::LaidOutText {
+                text: plain(t.text),
+                ..t
+            })
+            .collect();
+    let footprint = find(&texts, "· IND_4040").bounds;
+    let value = find(&texts, "4.7µH").bounds;
+    let sheet = find(&texts, "· power").bounds;
+    assert!(
+        value.x < footprint.x && footprint.x < sheet.x,
+        "one line, in order"
+    );
+    assert!((footprint.center_y() - value.center_y()).abs() < 1.0);
+    let group = find(&texts, "Pins and nets").bounds;
+    let r17 = find(&texts, "R17").bounds;
+    let sw = find(&texts, "SW").bounds;
+    assert!(
+        r17.y < group.y && group.y < sw.y,
+        "parts, the heading, then nets"
+    );
+}
+
 #[test]
 fn the_status_line_counts_references_and_stale_ones() {
     let scan = scan();

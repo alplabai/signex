@@ -50,6 +50,14 @@ impl Signex {
                 }
                 Task::none()
             }
+            M::AllRowsExpanded => {
+                self.open_all_compiled_rows(true);
+                Task::none()
+            }
+            M::AllRowsCollapsed => {
+                self.open_all_compiled_rows(false);
+                Task::none()
+            }
             M::TargetClicked(target) => self.open_compiled_target(&target),
             M::ChannelPicked { sheet, channel } => {
                 self.pick_channel(sheet, channel);
@@ -119,6 +127,33 @@ impl Signex {
             .and_then(|path| document.document_project(path))
             .map(|project| project.id)
             .or(document.active_project)
+    }
+
+    /// Expand All (`open`) or Collapse All of the Compiled Design panel, over
+    /// the rows of the target project's last compile: repeated rows show or
+    /// hide their channels, sheet instances their parts and nets.
+    fn open_all_compiled_rows(&mut self, open: bool) {
+        let results = &self.document_state.compiled_design.results;
+        let Some(result) = self.compile_target().and_then(|id| results.get(&id)) else {
+            return;
+        };
+        let rows_where = |keep: fn(&signex_net::CompiledSheet) -> bool| {
+            let rows = result.design.sheets.iter().enumerate();
+            rows.filter(|(_, sheet)| keep(sheet))
+                .map(|(index, _)| index)
+                .collect::<std::collections::HashSet<usize>>()
+        };
+        let none = std::collections::HashSet::new();
+        let (folded, expanded) = if open {
+            let holds =
+                |s: &signex_net::CompiledSheet| !s.components.is_empty() || !s.net_names.is_empty();
+            (none, rows_where(holds))
+        } else {
+            (rows_where(|s| s.repeat.is_some()), none)
+        };
+        let ui = &mut self.ui_state.compiled_design;
+        ui.folded = folded;
+        ui.expanded = expanded;
     }
 
     /// Start a compile of the target project on a worker. A compile already
@@ -224,6 +259,7 @@ impl Signex {
                 paths: compiled.paths.clone(),
                 compiled_at: compiled.finished_at,
                 miniatures: compiled.miniatures.clone(),
+                channel_symbols: compiled.channel_symbols.clone(),
                 stale: Default::default(),
                 has_unread_sheets: compiled.has_unread_sheets,
                 unread_paths: compiled.unread_paths.clone(),

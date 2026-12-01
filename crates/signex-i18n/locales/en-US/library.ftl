@@ -412,7 +412,7 @@ library-recovery-binding-intro-text = A row in '{ $table }' references a { $kind
         [sim] Sim Model
        *[other] Primitive
     } that no longer exists on disk.
-library-recovery-binding-caption = Skip for now keeps the row as it is until it is re-bound.
+library-recovery-binding-caption = Skip for now keeps the row as it is; it shows Broken binding in the Browser until it is re-bound.
 
 ## Edit Component (mockup row 130)
 # Dialog title.
@@ -754,9 +754,9 @@ library-browser-column-fpt = Fpt
 # Tooltip of that column header.
 library-browser-column-fpt-tip = Footprint bound
 # Tooltip of the red mark of a row whose bound symbol cannot be found.
-library-browser-symbol-missing = The bound symbol is missing
+library-browser-symbol-missing = Broken binding: the bound symbol is missing
 # Tooltip of the red mark of a row whose bound footprint cannot be found.
-library-browser-footprint-missing = The bound footprint is missing
+library-browser-footprint-missing = Broken binding: the bound footprint is missing
 # Preview pane button: edit the selected row's fields.
 library-browser-edit-details = Edit Details
 # Preview pane button: bind a symbol to the selected row.
@@ -1129,6 +1129,8 @@ library-import-dialog-done-of = { $done } of { $total }
 # $percent is a whole number.
 library-import-dialog-percent = { $percent } %
 library-import-dialog-now = Now:
+# $time is the elapsed time as m:ss, or h:mm:ss from an hour on.
+library-import-dialog-elapsed = Elapsed { $time }
 # $seconds is a whole number, $path the library folder.
 library-import-dialog-silence = No progress for { $seconds } s stops the import. A stopped or cancelled import leaves nothing behind in { $path }.
 library-import-dialog-cancel-rule = Cancel stops after the current item and removes what was written.
@@ -1268,6 +1270,18 @@ library-step-too-large = { $file } was not attached: it is { $size } bytes, over
 # $why is the system's reason.
 library-step-unreadable = { $file } was not attached: { $why }
 library-step-footprint-gone = { $file } was not attached: its footprint is no longer open.
+# A table rename refused while a row of its library is being saved (#3260).
+# $table is the table's current name.
+library-table-rename-while-saving = A row of this library is still being saved, so table { $table } was not renamed. Rename it once the save has finished.
+# A row save refused while its table is being renamed (#3260). $table is the
+# table's current name. The edit is kept.
+library-row-save-while-table-renaming = Table { $table } is being renamed, so this row was not saved. Your edit is kept; save again once the rename has finished.
+# A row save refused because a document newly pins a PDF the library does not
+# hold (#3262). $file is the pinned file's name. The fix comes first: the
+# Messages panel cuts a long line.
+library-datasheet-pin-missing = Attach the datasheet PDF { $file } again or clear its pin, then save: the library does not hold it.
+# A row saved with a pin it already had, whose PDF the library does not hold.
+library-datasheet-pin-missing-kept = Attach the datasheet PDF { $file } again or clear its pin: the row was saved, but the library does not hold that PDF.
 # library-browser-narrow
 # Tooltips of the toggle on the rail a narrow Library Browser folds its
 # preview pane into (#2701).

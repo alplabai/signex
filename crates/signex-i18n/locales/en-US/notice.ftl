@@ -70,6 +70,14 @@ notice-project-add-library-unavailable = Adding a library to the project from th
 # $action is an internal tag of the change (such as "add" or "remove"), in
 # English; $error is the system's reason, in English.
 notice-global-libraries-not-saved = Could not save the global library list ({ $action }): { $error }
+# Remove from Signex could not take a removed library out of the global
+# library list; each such library's path and the system's reason are shown
+# under it. $count is how many.
+notice-global-libraries-still-listed =
+    { $count ->
+        [one] A removed library could not be taken out of the global library list, so it loads again at the next start.
+       *[other] { $count } removed libraries could not be taken out of the global library list, so they load again at the next start.
+    }
 # The Remove from Signex confirm; the library's path is shown under it.
 # $library is the library's name.
 notice-library-remove-detail = Remove “{ $library }” from { -brand-name }? It is no longer loaded for every project. Its files stay on disk, and you can add it again. Projects that list it keep their own reference to it.
@@ -239,6 +247,11 @@ notice-vcs-paused = Version control is paused for { $path }: { $reason }
 notice-new-project-failed = Failed to create new project: { $error }
 # $path is the project file that is gone.
 notice-recent-gone = { $path } no longer exists. It has been removed from File > Open Recent.
+# A symbol or footprint Save As whose picked name spells the editor's own
+# file another way (letter case, or accents encoded another way) saves that
+# file instead (#2676, #3320). $picked is the name picked; $file is the
+# file that was saved.
+notice-save-as-spelling-merged = { $picked } was not written: it spells { $file } another way (letter case or accents), so Save As saved { $file }.
 
 ## Annotate, Replace and other project-wide passes. $label is the name of
 ## the pass (such as "Annotate"), in English.

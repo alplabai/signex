@@ -71,6 +71,7 @@ pub(super) fn push_sections<'a>(
                     Some(layout.frame),
                     move |frame| picked(RichNoteLayout { frame, ..layout }),
                     st,
+                    &ctx.tokens,
                     read_only,
                 ))
                 .push(length_row(ctx, item, NoteLength::Border, layout))
@@ -99,6 +100,7 @@ pub(super) fn push_sections<'a>(
                     Some(layout.size),
                     move |size| picked(RichNoteLayout { size, ..layout }),
                     st,
+                    &ctx.tokens,
                     read_only,
                 ));
             if layout.size.has_width() {

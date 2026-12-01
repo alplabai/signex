@@ -71,3 +71,16 @@ fn a_tree_without_limits_has_no_worst_rail() {
     assert_eq!(summary.worst_rail, None);
     assert_eq!((summary.sources, summary.active_sources), (0, 0));
 }
+
+#[test]
+fn a_source_whose_rail_holds_only_capacitors_is_not_active() {
+    // Q13: a capacitor without a rail parameter is passive, no load, so it
+    // does not make its rail's source active.
+    let tree = tree(vec![
+        part("J2", &["VBUS"], &[("Rail Supply VBUS", "1A")]),
+        part("C1", &["VBUS"], &[]),
+    ]);
+    let summary = scenario_summary(&tree);
+    assert_eq!(summary.sources, 1);
+    assert_eq!(summary.active_sources, 0, "C1 is passive: {tree:?}");
+}

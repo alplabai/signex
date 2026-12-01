@@ -330,6 +330,7 @@ cmd-project-set-variant-fit = Set whether a variant fits a part of the project
 cmd-project-set-variant-alternate = Set the alternate part a variant uses for a part of the project
 cmd-project-set-variant-override = Set a parameter value a variant gives a part of the project
 cmd-project-duplicate-variant = Duplicate a variant of the project
+cmd-toggle-part-fit = Toggle the selected parts between fitted and not fitted in the active variant
 cmd-project-move-library = Move a library in the library order of the project
 cmd-project-set-annotate-undo = Set how many undo steps an annotate run of the project is
 cmd-project-set-annotate-numbering = Set how Annotate numbers the designators of the project
@@ -997,3 +998,9 @@ cmd-notebook-attachments = List the notebook's attachments and their stale marks
 cmd-export-notebook-timeline = Export a measurement timeline as a CSV file
 cmd-mark-notebook-attachment-valid = Mark a stale attachment or reading as still valid
 cmd-attach-notebook-file = Copy a file into the notebook as an attachment
+# reports-rows
+# #2923, mockup row 4: Tools ▸ Reports rows for the board in view.
+cmd-board-print = Open Board Print / PDF on the board in view
+cmd-menu-board-print = Board Print…
+cmd-export-net-lengths-csv = Export the board's net lengths as a CSV file
+cmd-menu-export-net-lengths-csv = Export Net Lengths (CSV)…

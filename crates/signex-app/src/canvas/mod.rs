@@ -244,6 +244,9 @@ pub struct CanvasSlot {
     /// What the net highlight keeps bright on this sheet (#1271); see
     /// [`CanvasSlot::set_net_highlight`].
     net_highlight: Option<std::sync::Arc<std::collections::HashSet<uuid::Uuid>>>,
+    /// What a cross-probe from the notebook keeps bright (#3092); see
+    /// [`CanvasSlot::set_probe_focus`].
+    probe_focus: Option<std::sync::Arc<std::collections::HashSet<uuid::Uuid>>>,
     /// Pending fit target to transfer to CanvasState.
     /// Uses Cell so canvas::Program::update (&self) can consume it.
     pub pending_fit: std::cell::Cell<Option<Rectangle>>,
@@ -404,6 +407,7 @@ impl CanvasSlot {
             render_cache: None,
             selected: Vec::new(),
             net_highlight: None,
+            probe_focus: None,
             pending_fit: std::cell::Cell::new(None),
             pending_sheet_fit: std::cell::Cell::new(false),
             fitted: std::cell::Cell::new(None),
@@ -679,9 +683,10 @@ pub struct CanvasViewPrefs<'a> {
     /// Active tool; decides whether the Active Bar shows the draw-mode pill,
     /// which widens the bar the right-click hit-test must centre.
     pub current_tool: crate::app::Tool,
-    /// Full window width. The Active Bar is centred on the window, not on
-    /// this canvas, so docked side panels do not move it.
-    pub window_width: f32,
+    /// Where the Active Bar sits across the window: centred on the canvas
+    /// between the docks and kept inside the window (#2854). The overlay
+    /// draws the bar from the same span.
+    pub active_bar_span: crate::active_bar::BarSpan,
     /// The Active bar size, which sizes the bar the right-click hit-test
     /// measures.
     pub active_bar_size: crate::active_bar::ActiveBarSize,
@@ -795,6 +800,7 @@ impl<'a> SchematicCanvas<'a> {
             rich_notes: self.prefs.rich_notes,
             not_fitted: Some(&self.slot.not_fitted),
             variant_values: Some(&self.slot.variant_values),
+            variant_value_ink: Some(self.prefs.graphite.variant_value),
         }
     }
 
@@ -941,6 +947,11 @@ impl<'a> SchematicCanvas<'a> {
             .then(|| self.selected.iter().map(|item| item.uuid).collect());
         // A net highlight keeps its elements bright the same way.
         if let Some(bright) = self.net_highlight() {
+            set.get_or_insert_with(std::collections::HashSet::new)
+                .extend(bright.iter().copied());
+        }
+        // So does a cross-probe from the notebook (#3092).
+        if let Some(bright) = self.probe_focus() {
             set.get_or_insert_with(std::collections::HashSet::new)
                 .extend(bright.iter().copied());
         }
@@ -1122,6 +1133,8 @@ mod hit_cache_tests;
 #[cfg(test)]
 mod middle_zoom_tests;
 #[cfg(test)]
+mod notebook_badge_pixel_tests;
+#[cfg(test)]
 pub(crate) mod overlay_camera_tests;
 #[cfg(test)]
 mod pan_bench_tests;
@@ -1193,7 +1206,7 @@ mod tests {
             corner_rule: Default::default(),
             drag_wiring: Default::default(),
             current_tool: crate::app::Tool::Select,
-            window_width: 1400.0,
+            active_bar_span: crate::active_bar::BarSpan::window(1400.0),
             active_bar_size: crate::active_bar::ActiveBarSize::Small,
             swallow_right_release: false,
             wire_color_overrides: overrides,

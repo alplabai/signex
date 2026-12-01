@@ -161,6 +161,9 @@ pub struct UiState {
     /// The board counters' open popover and the time their DRC age is read
     /// against (#2460). Boxed to keep `UiState` under its size ceiling.
     pub board_status: Box<crate::status_bar::BoardStatusUi>,
+    /// The Variant segment's popover (#3152, mockup row 59 a); `None` while
+    /// closed. Boxed to keep `UiState` under its size ceiling.
+    pub variant_popover: Option<Box<crate::status_bar::VariantPopover>>,
     pub preferences_open: bool,
     /// Help ▸ Keyboard Shortcuts modal — reference table over the
     /// active keyboard-shortcut profile. Toggled from the Help menu
@@ -506,6 +509,8 @@ pub struct UiState {
     /// strokes to the recorder instead of the live keymap resolver
     /// while it is open.
     pub preferences_keymap_recorder: Option<KeymapRecorderState>,
+    /// `Some` while a Preferences save's keymap write runs (#2969).
+    pub preferences_keymap_writing: Option<super::KeymapWriting>,
     pub preferences_dirty: bool,
     /// Rename-sheet modal state. Opened from the Projects-panel tree
     /// context menu; `None` when the modal is closed. Boxed: a closed dialog

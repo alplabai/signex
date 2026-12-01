@@ -257,15 +257,41 @@ fn the_resave_puts_the_live_profiles_back_over_the_stale_file() {
         set
     };
     let stale = migrate_active_to_mod(&older).unwrap();
-    write_migration(older, stale).unwrap();
+    let written = write_migration(older, stale).unwrap().set;
 
-    resave_live(&live).unwrap();
+    resave_live(&crate::keymap::config_path().unwrap(), &written, &live).unwrap();
 
     let on_disk = crate::keymap::load_profile_set().unwrap();
     assert_eq!(on_disk.active_profile_id(), live.active_profile_id());
     assert!(
         on_disk.profile("mine").is_none(),
         "the stale profile is gone from the file"
+    );
+}
+
+/// #3033: a CLI edit that landed after the stale move's write is kept: the
+/// resave is refused, and says why.
+#[test]
+fn the_resave_keeps_an_edit_made_after_the_stale_move() {
+    let _root = IsolatedConfigRoot::new();
+    let path = crate::keymap::config_path().unwrap();
+    let older = legacy_set();
+    let live = ShortcutProfileSet::built_ins().unwrap();
+    let stale = migrate_active_to_mod(&older).unwrap();
+    let written = write_migration(older, stale).unwrap().set;
+    let mut edited = written.clone();
+    edited.set_active_profile("signex_standard").unwrap();
+    crate::keymap::save_profile_set_at(&path, &edited).unwrap();
+
+    let refused = resave_live(&path, &written, &live).unwrap_err();
+
+    assert!(refused.contains("changed elsewhere"), "{refused}");
+    assert_eq!(
+        crate::keymap::load_profile_set()
+            .unwrap()
+            .active_profile_id(),
+        "signex_standard",
+        "the other writer's change is still on disk"
     );
 }
 

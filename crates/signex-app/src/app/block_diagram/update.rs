@@ -23,12 +23,13 @@ impl Signex {
     /// Route one block diagram message.
     pub(crate) fn dispatch_block_diagram_message(&mut self, msg: BlockDiagramMsg) -> Task<Message> {
         match msg {
-            BlockDiagramMsg::NewRequested => {
-                if let Err(refusal) = self.new_block_diagram(None) {
-                    log_refusal(&refusal);
+            BlockDiagramMsg::NewRequested => match self.document_state.active_project {
+                Some(project) => self.new_filled_block_diagram(project),
+                None => {
+                    log_refusal(&Refusal::NoProject);
+                    Task::none()
                 }
-                Task::none()
-            }
+            },
             BlockDiagramMsg::Read { path, result } => self.block_diagram_read(path, result),
             BlockDiagramMsg::Saved {
                 path,
@@ -43,6 +44,27 @@ impl Signex {
             } => self.block_diagram_read_for_command(path, result, *rerun),
             BlockDiagramMsg::PowerTreeRead(landed) => self.power_tree_landed(*landed),
             BlockDiagramMsg::Tab { path, event } => self.block_diagram_event(path, event),
+        }
+    }
+
+    /// File ▸ New ▸ Block Diagram and the Projects tree's Add New ▸ Block
+    /// Diagram (mockup row 171): a new diagram in `project`, unsaved, filled
+    /// from the sheet hierarchy at once by its tab's own Re-sync (one undo
+    /// step, nothing written). The `new_block_diagram` command run with
+    /// operands keeps making an empty one.
+    pub(crate) fn new_filled_block_diagram(
+        &mut self,
+        project: crate::app::ProjectId,
+    ) -> Task<Message> {
+        match self.new_block_diagram_in(project, None) {
+            Ok(path) => Task::done(Message::BlockDiagram(BlockDiagramMsg::Tab {
+                path,
+                event: TabEvent::ResyncPressed,
+            })),
+            Err(refusal) => {
+                log_refusal(&refusal);
+                Task::none()
+            }
         }
     }
 
@@ -81,7 +103,11 @@ impl Signex {
                 self.diagram_view_mut(&path).show_ground = on;
                 Ok(())
             }
-            TabEvent::ResyncPressed => return self.resync_block_diagram(),
+            TabEvent::ResyncPressed => return self.resync_block_diagram(&path),
+            TabEvent::ShowChangesToggled(on) => {
+                self.diagram_view_mut(&path).sync.expanded = on;
+                Ok(())
+            }
             TabEvent::Export(event) => return self.block_diagram_export_event(&path, event),
             TabEvent::EndPicked(end) => self.pick_connection_end(&path, end),
             TabEvent::BlockMoved { block, to } => {

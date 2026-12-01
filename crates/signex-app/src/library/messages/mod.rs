@@ -12,8 +12,8 @@
 use std::path::PathBuf;
 
 use signex_library::{
-    AlternateStatus, BodyShape, ComponentClass, DistributorSource, LifecycleState,
-    ManufacturerLifecycle, PrimitiveRef, SimKind, SimModel,
+    AlternateStatus, ComponentClass, DistributorSource, LifecycleState, ManufacturerLifecycle,
+    PrimitiveRef, SimKind,
 };
 use uuid::Uuid;
 
@@ -142,36 +142,12 @@ pub enum EditorMsg {
         from: usize,
         to: usize,
     },
-    /// Fire-and-forget save of the active symbol primitive — typically
-    /// chained off SaveDraft via the dispatcher. Boxed so the
-    /// containing enum stays cheap to clone and propagate.
-    SaveSymbol(uuid::Uuid, Box<signex_library::Symbol>),
     // ── Footprint canvas (used by the standalone .snxfpt tab) ──
     /// Namespaced footprint-canvas edit (ADR-0001 D3). The footprint
     /// canvas program emits this; `translate_footprint_canvas_msg`
     /// bridges it to `PrimitiveEdit::Footprint` for the standalone
     /// `.snxfpt` tab.
     Footprint(FootprintEditorMsg),
-    /// Fire-and-forget save of the active footprint primitive. Boxed
-    /// so the containing enum stays cheap to clone and propagate.
-    SaveFootprint(uuid::Uuid, Box<signex_library::Footprint>),
-    /// Body 3D editor pane — set extruded body height (mm).
-    SetBodyHeight(f32),
-    /// Body 3D editor pane — set body offset above PCB (mm).
-    SetBodyOffsetZ(f32),
-    /// Body 3D editor pane — set the body-top RGBA colour.
-    SetBodyTopColor([f32; 4]),
-    /// Body 3D editor pane — set the body-side RGBA colour.
-    SetBodySideColor([f32; 4]),
-    /// Body 3D editor pane — set the procedural shape variant.
-    SetBodyShape(BodyShape),
-    /// STEP attach — open the system file picker.
-    StepAttachDialog,
-    /// Async file picker returned. `Some((bytes, filename))` on pick,
-    /// `None` on cancel.
-    StepAttachResult(Option<(Vec<u8>, String)>),
-    /// Drop the existing STEP attachment from the footprint primitive.
-    StepAttachRemove,
 
     // ── Supply tab ────────────────────────────────────────────
     // Primary MPN
@@ -336,8 +312,6 @@ pub enum EditorMsg {
         pin_number: String,
         value: String,
     },
-    /// Fire-and-forget save of the active SimModel primitive.
-    SaveSim(uuid::Uuid, Box<SimModel>),
     /// The header's "N fields do not parse" pill was pressed: show the tab
     /// holding the first field that does not parse and focus it.
     UnparsedFieldsPillPressed,

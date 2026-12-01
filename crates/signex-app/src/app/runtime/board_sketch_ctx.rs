@@ -68,17 +68,20 @@ impl crate::app::Signex {
         })
     }
 
-    /// The name of the rule profile the board's project was seeded from,
-    /// for the Fab profile group (mockup row 179d); `None` when the project
-    /// names none.
+    /// The fab profile whose limits the board's project holds, for the Fab
+    /// profile group (mockup row 179d): a fab tier whose rules are in force,
+    /// as a Presets tier leaves them (#2909), else the rule profile the
+    /// rules were seeded from; `None` when the project names none.
     fn board_sketch_fab_profile(&self) -> Option<String> {
         let path = &self.board_sketch_in_view()?.board_path;
         let ds = &self.document_state;
         let project = ds
             .document_project(path)
             .or_else(|| ds.project_for_path(path))?;
-        let name = &project.data.rules.as_ref()?.profile.as_ref()?.name;
-        (!name.is_empty()).then(|| name.clone())
+        self.fab_profile_in_force(&project.data, || {
+            let name = &project.data.rules.as_ref()?.profile.as_ref()?.name;
+            (!name.is_empty()).then(|| name.clone())
+        })
     }
 }
 
@@ -138,11 +141,24 @@ fn board_sketch_props(
         outline: entity.board_outline,
         hole: entity.mounting_hole.as_ref().map(|hole| MountingHoleProps {
             drill: hole.drill_expr.clone().unwrap_or_default(),
+            circle_diameter_mm: circle_diameter_mm(editor, entity),
             plated: hole.plated,
             net: hole.net.clone().unwrap_or_default(),
         }),
         ..board
     })
+}
+
+/// The diameter in mm of circle `entity` at the last solve, else as drawn.
+fn circle_diameter_mm(editor: &FootprintDocument, entity: &signex_sketch::entity::Entity) -> f64 {
+    let EntityKind::Circle { radius, .. } = entity.kind else {
+        return 0.0;
+    };
+    let solved = editor.gui.state.last_solve.as_ref().and_then(|solve| {
+        let result = &solve.result;
+        signex_sketch::solver::state::circle_radius(entity.id, &result.state, &result.index)
+    });
+    2.0 * solved.unwrap_or(radius)
 }
 
 /// The closed outline a board sketch bakes, as the Size and Area rows read it.

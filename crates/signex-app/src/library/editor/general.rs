@@ -8,7 +8,7 @@ use iced::widget::{Column, Space, Widget, column, container, row, scrollable};
 use iced::{Element, Length, Theme};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::{CanvasColors, ThemeTokens};
-use signex_widgets::{button, text, theme_ext};
+use signex_widgets::{button, text, theme_ext, tooltip};
 
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
@@ -115,15 +115,26 @@ fn column_head<'a>(
     line.boxed()
 }
 
+/// A tile caption: one line bounded by its column, cut from the start so the
+/// end (the symbol or footprint name) stays, the full text on hover (#3364).
 fn mono_caption<'a>(caption: Localized, tokens: &ThemeTokens) -> Element<'a, LibraryMessage> {
-    text(caption)
+    let line = text(caption.clone())
         .size(TS.caption)
         .font(crate::fonts::iced_font_for_family(
             crate::fonts::CHROME_MONO_FONT,
         ))
         .color(crate::styles::tokens::resolve(tokens).ink4)
+        .width(Length::Fill)
         .wrapping(iced::widget::text::Wrapping::None)
-        .boxed()
+        .ellipsis(iced::widget::text::Ellipsis::Start);
+    tooltip(
+        line,
+        container(text(caption).size(TS.caption))
+            .padding([SP.xs, SP.s])
+            .style(crate::styles::context_menu(tokens)),
+        iced::widget::tooltip::Position::Top,
+    )
+    .boxed()
 }
 
 fn symbol_column<'a>(
@@ -575,6 +586,39 @@ mod tests {
     fn the_columns_follow_one_one_and_a_quarter() {
         let ratio = f32::from(PIN_TO_PAD_PORTION) / (f32::from(DRAWINGS_PORTION) / 2.0);
         assert!((ratio - 1.25).abs() < f32::EPSILON);
+    }
+
+    /// #3364: a 36-character file name and a footprint name lay out inside
+    /// their column, and the tooltip keeps the full text.
+    #[test]
+    fn a_long_caption_stays_inside_its_column() {
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteDark);
+        let i18n = I18n::en_us();
+        let file = "0f8fad5b-d9cb-469f-a165-70867728950e.snxfpt";
+        let caption = t!(
+            i18n,
+            ids::EDITORS_COMPONENT_FOOTPRINT_CAPTION,
+            "file" => file,
+            "footprint" => "SOIC-8_3.9x4.9mm_P1.27mm"
+        );
+        let column = 160.0;
+        let framed: Element<'_, LibraryMessage> = container(mono_caption(caption, &tokens))
+            .width(Length::Fixed(column))
+            .boxed();
+        let laid = crate::layout_probe::lay_out_texts(framed, iced::Size::new(column, 100.0));
+        let line = laid
+            .iter()
+            .find(|t| {
+                t.text
+                    .replace(['\u{2068}', '\u{2069}'], "")
+                    .ends_with("SOIC-8_3.9x4.9mm_P1.27mm")
+            })
+            .expect("the caption");
+        assert!(
+            line.bounds.x + line.bounds.width <= column,
+            "{:?} in {column}",
+            line.bounds
+        );
     }
 
     fn texts(state: &ComponentPreviewState) -> Vec<String> {

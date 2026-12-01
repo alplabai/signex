@@ -223,7 +223,7 @@ impl Board3dSession {
         };
         if scene.scene.dropped_holes > 0 {
             crate::diagnostics::log_debug(format!(
-                "[board-3d] {} left {} holes out of the board: each meets a hole cut before it",
+                "[board-3d] {} left {} holes out of the board: each meets a hole cut before it or is a cutout crossing the board outline",
                 self.board_path.display(),
                 scene.scene.dropped_holes
             ));
@@ -496,5 +496,19 @@ mod tests {
             (iso.yaw_deg, iso.pitch_deg)
         );
         assert_ne!(session.camera.pitch_deg, OrbitCamera::default().pitch_deg);
+    }
+
+    /// The Bottom button looks from below and is the active preset.
+    #[test]
+    fn picking_bottom_makes_it_the_active_preset() {
+        let mut session = Board3dSession::open(Path::new("board.snxpcb"));
+        session.set_preset(ViewPreset::Bottom, &BoardScene3d::default());
+        assert_eq!(session.active_preset, Some(ViewPreset::Bottom));
+        let mut bottom = OrbitCamera::default();
+        bottom.set_preset_on(ViewPreset::Bottom, session.side);
+        assert_eq!(
+            (session.camera.yaw_deg, session.camera.pitch_deg),
+            (bottom.yaw_deg, bottom.pitch_deg)
+        );
     }
 }

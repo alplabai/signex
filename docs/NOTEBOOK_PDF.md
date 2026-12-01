@@ -97,8 +97,13 @@ and the command's answer count them (`sections`, `subsections`, `figures`,
 ## What the export passes to the page
 
 The export compiles with its settings as Typst `sys.inputs`, read by the
-bundled `@signex/notebook` package; the preview passes none, so it reads as
-before.
+bundled `@signex/notebook` package. The preview passes only `signex-stale`
+and `signex-style` = `preview` (`signex_notebook::preview_inputs`, #3093):
+in the preview every reference carries a small kind glyph (part, pin, net)
+and is a link the tab's page map finds, and a stale one prints amber with a
+warning glyph and a wavy underline. The export passes no `signex-style`, so
+the PDF keeps the plain style: the name in mono with a thin underline, and
+a stale one with the mark in the left margin.
 
 | Input | Meaning |
 |---|---|

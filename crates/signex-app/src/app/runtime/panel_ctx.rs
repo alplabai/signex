@@ -512,6 +512,7 @@ impl Signex {
                     pcb_file_missing,
                     has_notebook: crate::app::notebook_project::has_notebook(p, fs_facts),
                     sheets: super::sheet_tree::project_sheet_rows(p, fs_facts, &marks),
+                    rooms: super::sheet_tree::project_room_rows(&self.document_state, p),
                     libraries,
                     is_active: Some(p.id) == active_id,
                     is_dirty: dirty_paths.contains(&p.path),
@@ -702,6 +703,7 @@ impl Signex {
                 .unwrap_or(0),
             has_schematic: self.has_active_schematic(),
             has_pcb: self.has_active_pcb(),
+            front_tab: self.front_tab(),
             paper_size: active_schematic_snapshot
                 .map(|snapshot| crate::app::projector::effective_paper_size(&snapshot.paper_size))
                 .or_else(|| {
@@ -761,6 +763,8 @@ impl Signex {
             // Kept: `sync_unions_panel` and `refresh_harness_panel` own these.
             unions: self.document_view.panel_ctx.unions.clone(),
             harness: self.document_view.panel_ctx.harness.clone(),
+            // Kept: `sync_variants_panel` owns it.
+            variants: self.document_view.panel_ctx.variants.clone(),
             compiled_design: Box::new(self.compiled_design_view()),
             // Kept in step with the documents by `sync_object_list`.
             object_list: self.document_view.panel_ctx.object_list.clone(),

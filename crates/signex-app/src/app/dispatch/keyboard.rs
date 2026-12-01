@@ -20,6 +20,8 @@ impl Signex {
                 if let iced::keyboard::Event::ModifiersChanged(mods) = &event {
                     self.ui_state.workspace_layouts.panes.second_view_held =
                         mods.control() || mods.command();
+                    // Shift+Enter in the notebook's find field steps back.
+                    self.ui_state.notebook_tabs.shift_held = mods.shift();
                 }
                 self.handle_key_input(window, event)
             }

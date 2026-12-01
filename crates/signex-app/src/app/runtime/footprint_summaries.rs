@@ -630,4 +630,56 @@ mod tests {
         assert!(build_conflict_suggestion(&editor).is_none());
         assert_eq!(sketch_dof(&editor), Some(SketchDof::Under { dof: 1 }));
     }
+
+    /// #2737: a conflict row offers Convert to reference because its kind
+    /// has a dimension target, never because its label text matches a list,
+    /// so a new dimension kind gets the button with nothing else to update.
+    #[test]
+    fn a_rows_dimension_flag_follows_the_kinds_target() {
+        use ConstraintKind::*;
+        let (a, b) = (SketchEntityId::new(), SketchEntityId::new());
+        let sketch = SketchData::default();
+        let params = std::collections::HashMap::new();
+        let text = SketchCanvasText::default();
+        let t = || DimTarget::Literal(1.0);
+        let kinds = [
+            Coincident { p1: a, p2: b },
+            Parallel { l1: a, l2: b },
+            EqualRadius { e1: a, e2: b },
+            DistancePtPt {
+                p1: a,
+                p2: b,
+                target: t(),
+            },
+            DistancePtLine {
+                point: a,
+                line: b,
+                target: t(),
+            },
+            DistancePtCircle {
+                point: a,
+                circle: b,
+                target: t(),
+            },
+            Angle {
+                l1: a,
+                l2: b,
+                target: t(),
+            },
+        ];
+        for kind in kinds {
+            let naming = constraint_naming(&kind, &sketch, &params, &text);
+            assert_eq!(naming.dimension, kind.dim_target().is_some(), "{kind:?}");
+        }
+        let dimensions = [
+            Coincident { p1: a, p2: b },
+            Angle {
+                l1: a,
+                l2: b,
+                target: t(),
+            },
+        ]
+        .map(|kind| constraint_naming(&kind, &sketch, &params, &text).dimension);
+        assert_eq!(dimensions, [false, true]);
+    }
 }

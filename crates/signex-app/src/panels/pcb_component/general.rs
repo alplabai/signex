@@ -341,18 +341,13 @@ fn layer_picker<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Element<'a
             })
             .boxed()
     };
-    container(
-        signex_widgets::FitRow::new(vec![
+    form_look::segmented_row(
+        vec![
             cell(BoardSide::Top, CopperLayer::Top),
             cell(BoardSide::Bottom, CopperLayer::Bottom),
-        ])
-        .spacing(SP.xs)
-        .fill(true),
+        ],
+        None,
     )
-    .padding(SP.xs)
-    .width(Length::Fill)
-    .style(form_look::segmented_frame)
-    .boxed()
 }
 
 /// A small round swatch of a layer's colour.

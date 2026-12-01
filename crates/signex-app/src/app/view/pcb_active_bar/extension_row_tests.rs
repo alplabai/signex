@@ -32,7 +32,10 @@ fn an_extension_row_ends_its_groups_dropdown_and_runs_its_command() {
     let before = labels(&community, route);
     let after = labels(&app, route);
     assert_eq!(after[..before.len()], before[..]);
-    assert_eq!(after[before.len()..], ["---".to_owned(), "Wiki".to_owned()]);
+    assert_eq!(
+        after[before.len()..],
+        ["---".to_owned(), "History".to_owned()]
+    );
 
     let row = rows(&app, route)
         .into_iter()

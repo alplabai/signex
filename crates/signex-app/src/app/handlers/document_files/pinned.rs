@@ -127,8 +127,8 @@ impl Signex {
                 iced::Task::none()
             }
             StartScreenMsg::LibraryRemoveConfirmed(path) => self.confirm_library_removal(path),
-            StartScreenMsg::GlobalLibraryUnregistered(result) => {
-                self.finish_global_library_unregister(result);
+            StartScreenMsg::GlobalLibraryUnregistered { saved, failed } => {
+                self.finish_global_library_unregister(saved, &failed);
                 iced::Task::none()
             }
             StartScreenMsg::ShowInFolderClicked(path) => self.show_project_in_folder(path),

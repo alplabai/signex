@@ -165,21 +165,41 @@ impl Signex {
             .map(|editor| &editor.diagram)
     }
 
-    /// Make an empty diagram named `name` (the project's name without one)
-    /// in the active project's folder and open it, unsaved. Nothing is
-    /// written; its first save refuses to replace a file already there.
+    /// Make an empty diagram in the active project's folder and open it,
+    /// unsaved: [`Self::new_block_diagram_in`].
     pub(crate) fn new_block_diagram(&mut self, name: Option<&str>) -> Result<PathBuf, Refusal> {
         let project = self
             .document_state
-            .active_loaded_project()
+            .active_project
+            .ok_or(Refusal::NoProject)?;
+        self.new_block_diagram_in(project, name)
+    }
+
+    /// Make an empty diagram named `name` in `project`'s folder and open it,
+    /// unsaved. Without a name it takes the project's, or the next free
+    /// `<project>-2`, `-3`… when a diagram is open, being read or found in
+    /// the folder under that name (mockup row 171): a new diagram never
+    /// takes an existing one's place. A name given is refused while a
+    /// diagram is open under it. Nothing is written; its first save refuses
+    /// to replace a file already there.
+    pub(crate) fn new_block_diagram_in(
+        &mut self,
+        project: crate::app::ProjectId,
+        name: Option<&str>,
+    ) -> Result<PathBuf, Refusal> {
+        let project = (self.document_state)
+            .project_by_id(project)
             .ok_or(Refusal::NoProject)?;
         let stem = name.map_or_else(|| project.data.name.clone(), |n| n.trim().to_string());
         if stem.is_empty() || stem.contains(['/', '\\']) || stem == "." || stem == ".." {
             return Err(Refusal::BadName { name: stem });
         }
-        let path = project
-            .dir()
-            .join(format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}"));
+        let path = match name {
+            Some(_) => project
+                .dir()
+                .join(format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}")),
+            None => self.free_diagram_path(project, &stem),
+        };
         let diagrams = &mut self.document_state.block_diagrams;
         if diagrams.editors.contains_key(&path) || diagrams.opening.contains(&path) {
             return Err(Refusal::AlreadyOpen {
@@ -194,6 +214,35 @@ impl Signex {
         self.document_state.sync_block_diagram_dirty(&path);
         self.show_block_diagram_tab(&path);
         Ok(path)
+    }
+
+    /// The first of `<stem>.snxblk`, `<stem>-2.snxblk`, `<stem>-3.snxblk`…
+    /// in `project`'s folder that no diagram holds: none open, none being
+    /// read, none the folder probe listed. Names compare in the project's
+    /// letter case rules. Nothing here reads the disk.
+    fn free_diagram_path(&self, project: &crate::app::state::LoadedProject, stem: &str) -> PathBuf {
+        use crate::app::state::scope::path_key_with;
+        let fold = crate::app::state::project_case::fold_of(Some(project));
+        let docs = &self.document_state;
+        let taken: std::collections::HashSet<String> = (docs.block_diagrams.editors.keys())
+            .chain(docs.block_diagrams.opening.iter())
+            .chain(docs.project_fs.facts.diagrams_in(project.dir()).iter())
+            .map(|path| path_key_with(path, fold))
+            .collect();
+        (1usize..)
+            .map(|n| {
+                let name = match n {
+                    1 => format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}"),
+                    n => format!("{stem}-{n}.{BLOCK_DIAGRAM_EXTENSION}"),
+                };
+                project.dir().join(name)
+            })
+            .find(|path| !taken.contains(&path_key_with(path, fold)))
+            .unwrap_or_else(|| {
+                project
+                    .dir()
+                    .join(format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}"))
+            })
     }
 }
 

@@ -8,6 +8,7 @@ use signex_i18n::I18n;
 use signex_types::format::SnxPcb;
 use signex_types::pcb::Point;
 use signex_types::project::SetupProfile;
+use signex_types::theme::{ThemeId, theme_tokens};
 use signex_widgets::property_illustration::{Illustration, Ink, Paint, Primitive};
 
 use super::super::RequirementsMsg;
@@ -15,7 +16,7 @@ use super::board_size::{Limit, fits, illustration, mm_text};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectSection, ProjectTabMsg, Signex};
-use crate::layout_probe::{lay_out_inputs, lay_out_texts};
+use crate::layout_probe::{LaidOutText, lay_out_inputs, lay_out_texts};
 use crate::styles::board_palette::{BoardPalette, BoardSwatch};
 
 const LIMIT: Limit = Limit {
@@ -170,9 +171,10 @@ fn run_checks_measures_the_board_and_the_card_shows_it() {
     let (mut app, id, _dir) = app_with_board();
     let before = shown_texts(&app, id);
     assert!(
-        !before.iter().any(|t| t.starts_with("· measured")),
+        !before.iter().any(|t| t.contains("· measured")),
         "nothing is measured before a run: {before:?}"
     );
+    assert!(before.iter().any(|t| t == "≤ 50 × 40 mm"), "{before:?}");
     // Before a run the card is open: Measured from and the preview show.
     assert!(before.iter().any(|t| t == "Measured from"), "{before:?}");
     assert!(
@@ -195,12 +197,16 @@ fn run_checks_measures_the_board_and_the_card_shows_it() {
     let report = run.report.as_ref().expect("a report");
     assert_eq!(report.passed, ["req::fits-enclosure"]);
 
-    // A passed card is closed to its header, which carries the measurement.
+    // A passed card is closed to its header, which carries the measurement
+    // after the limit, in one text.
     let after = shown_texts(&app, id);
     assert!(
-        after.iter().any(|t| t == "· measured 48.5 × 36 mm"),
+        after
+            .iter()
+            .any(|t| t == "≤ 50 × 40 mm · measured 48.5 × 36 mm"),
         "{after:?}"
     );
+    assert!(!after.iter().any(|t| t == "≤ 50 × 40 mm"), "{after:?}");
     assert!(!after.iter().any(|t| t == "Measured from"), "{after:?}");
     let _ = send(&mut app, id, RequirementsMsg::ExpandToggled { index: 0 });
     let open = shown_texts(&app, id);
@@ -222,8 +228,61 @@ fn a_run_without_a_board_measures_nothing() {
     let tab = &app.document_view.project_tabs[&id].requirements;
     assert_eq!(tab.last_run.as_deref().expect("a run").board_mm, None);
     let shown = shown_texts(&app, id);
-    assert!(
-        !shown.iter().any(|t| t.starts_with("· measured")),
-        "{shown:?}"
-    );
+    assert!(!shown.iter().any(|t| t.contains("· measured")), "{shown:?}");
+}
+
+/// The Project tab's area in the audit's 1440 × 900 window (issue #3151),
+/// and a wide tab where the section reaches its widest.
+const AUDIT_TAB: Size = Size::new(888.0, 900.0);
+const WIDE_TAB: Size = Size::new(1400.0, 900.0);
+
+/// Issue #3151: after a run the measured size reads on one line, after the
+/// limit and in the same text, clear of the outcome pill; where the header
+/// has room it sits on the id's line (mockup row 38). In both themes.
+#[test]
+fn the_measured_size_reads_on_one_line_beside_the_limit() {
+    let (mut app, id, _dir) = app_with_board();
+    let task = send(&mut app, id, RequirementsMsg::RunRequested);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("the run settles");
+    let caption = "≤ 50 × 40 mm · measured 48.5 × 36 mm";
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        for window in [AUDIT_TAB, WIDE_TAB] {
+            let texts: Vec<LaidOutText> = lay_out_texts(app.view_project_tab(id), window)
+                .into_iter()
+                .map(|t| LaidOutText {
+                    text: plain(&t.text),
+                    bounds: t.bounds,
+                })
+                .collect();
+            let at = |label: &str| {
+                texts
+                    .iter()
+                    .find(|t| t.text == label)
+                    .unwrap_or_else(|| panic!("{theme:?} {window:?}: no {label:?} in {texts:#?}"))
+                    .bounds
+            };
+            let measured = at(caption);
+            // The id is a caption-size text too: one line of it is one line.
+            let id_text = at("fits-enclosure");
+            assert!(
+                measured.height <= id_text.height + 1.0,
+                "{theme:?} {window:?}: the caption wraps: {measured:?} vs one line {id_text:?}"
+            );
+            let pill = at("Passed");
+            assert!(
+                measured.x + measured.width <= pill.x,
+                "{theme:?} {window:?}: the caption {measured:?} runs into the pill {pill:?}"
+            );
+            if window == WIDE_TAB {
+                assert!(
+                    (measured.center_y() - id_text.center_y()).abs() < 1.0,
+                    "{theme:?}: the caption {measured:?} is not on the id's line {id_text:?}"
+                );
+                assert!(measured.x >= id_text.x + id_text.width, "{measured:?}");
+            }
+        }
+    }
 }

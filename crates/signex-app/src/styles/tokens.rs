@@ -192,16 +192,7 @@ pub fn muted_text(tokens: &ThemeTokens) -> Color {
 /// Text of a disabled control: the theme's `ink4` when it sets one (both
 /// Graphite themes do), else secondary text at half strength.
 pub fn disabled_text(tokens: &ThemeTokens) -> Color {
-    tokens
-        .extended
-        .ink4
-        .map_or_else(|| half_secondary(tokens), ti)
-}
-
-/// Secondary text at half strength: the derived `ink4`.
-fn half_secondary(tokens: &ThemeTokens) -> Color {
-    let c = ti(tokens.text_secondary);
-    Color { a: c.a * 0.5, ..c }
+    theme_ext::ink4(tokens)
 }
 
 /// Opaque text-input background: the faint overlay composited over the
@@ -311,9 +302,9 @@ pub fn resolve(tokens: &ThemeTokens) -> ResolvedTokens {
             composite_over(tint(ti(tokens.border), 0.5), panel),
         ),
         line_strong: pick(e.line_strong, ti(tokens.border)),
-        ink3: pick(e.ink3, muted_text(tokens)),
-        ink4: pick(e.ink4, half_secondary(tokens)),
-        accent_text: pick(e.accent_text, accent),
+        ink3: theme_ext::ink3(tokens),
+        ink4: theme_ext::ink4(tokens),
+        accent_text: theme_ext::accent_text(tokens),
         accent_soft: theme_ext::accent_soft(tokens),
         accent_soft_ink: theme_ext::accent_soft_ink(tokens),
         primary: pick(e.primary, accent_fill(tokens)),

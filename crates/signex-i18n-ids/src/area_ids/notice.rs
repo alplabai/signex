@@ -45,6 +45,7 @@ define_ids! {
     NOTICE_ROW_NOT_SAVED = "notice-row-not-saved";
     NOTICE_PROJECT_ADD_LIBRARY_UNAVAILABLE = "notice-project-add-library-unavailable";
     NOTICE_GLOBAL_LIBRARIES_NOT_SAVED = "notice-global-libraries-not-saved";
+    NOTICE_GLOBAL_LIBRARIES_STILL_LISTED = "notice-global-libraries-still-listed";
     NOTICE_LIBRARY_CANNOT_OPEN = "notice-library-cannot-open";
     NOTICE_LIBRARY_CANNOT_ADD = "notice-library-cannot-add";
     NOTICE_STOCK_LIBRARY_NOT_OPENED = "notice-stock-library-not-opened";
@@ -103,6 +104,7 @@ define_ids! {
     NOTICE_VCS_PAUSED = "notice-vcs-paused";
     NOTICE_NEW_PROJECT_FAILED = "notice-new-project-failed";
     NOTICE_RECENT_GONE = "notice-recent-gone";
+    NOTICE_SAVE_AS_SPELLING_MERGED = "notice-save-as-spelling-merged";
     NOTICE_RUN_REFUSED = "notice-run-refused";
     NOTICE_RUN_WOULD_SKIP = "notice-run-would-skip";
     NOTICE_RUN_SKIPPED_READ_ONLY = "notice-run-skipped-read-only";

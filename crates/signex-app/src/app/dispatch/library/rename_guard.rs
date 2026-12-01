@@ -97,17 +97,6 @@ impl Signex {
         if editor_msg_is_view_only(msg) {
             return None;
         }
-        // The answer to a file dialog opened before the delete: name the
-        // dropped pick. A cancelled dialog picked nothing and the preview
-        // does nothing with it, so it goes through unlogged.
-        if let EditorMsg::StepAttachResult(pick) = msg {
-            let (_, file) = pick.as_ref()?;
-            let library = self.deleting_library_name(&address.library_path)?;
-            return Some(format!(
-                "{file} was not attached: library {library} is being deleted. \
-                 Pick it again if the delete fails."
-            ));
-        }
         self.editor_edit_refusal(&address.library_path)
     }
 

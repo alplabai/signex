@@ -1,6 +1,7 @@
 # profile	kind	context	sequence	action
 signex_standard	bind	Pcb	Q	command:cycle_unit
 signex_standard	bind	Global	Alt+A	command:annotate_schematic_quietly
+signex_standard	bind	Global	Alt+LEFT	command:sheet_navigation_back
 signex_standard	bind	Global	BACKSPACE	command:remove_last_vertex
 signex_standard	bind	Global	Mod+C	command:copy
 signex_standard	bind	Global	Mod+D	command:duplicate
@@ -122,6 +123,7 @@ signex_standard	bind	Footprint	1	command:footprint_mode_sketch
 signex_standard	bind	Footprint	2	command:footprint_mode_pads
 signex_standard	bind	Footprint	3	command:footprint_mode_view_3d
 signex_standard	bind	Footprint	Shift+R	command:footprint_renumber_pads
+signex_standard	bind	Schematic	Shift+N	command:toggle_part_fit
 signex_standard	hint	-	Ctrl+N	new_document
 signex_standard	hint	-	-	new_project_with_profile
 signex_standard	hint	-	-	new_schematic_sheet
@@ -150,6 +152,8 @@ signex_standard	hint	-	-	export_schematic_pdf
 signex_standard	hint	-	-	export_assembly_svg
 signex_standard	hint	-	-	board_assembly_drawing
 signex_standard	hint	-	-	export_board_step
+signex_standard	hint	-	-	board_print
+signex_standard	hint	-	-	export_net_lengths_csv
 signex_standard	hint	-	-	export_sheet_png
 signex_standard	hint	-	-	run_output_job
 signex_standard	hint	-	-	new_output_job
@@ -180,6 +184,7 @@ signex_standard	hint	-	-	project_set_variant_fit
 signex_standard	hint	-	-	project_set_variant_alternate
 signex_standard	hint	-	-	project_set_variant_override
 signex_standard	hint	-	-	project_duplicate_variant
+signex_standard	hint	-	Shift+N	toggle_part_fit
 signex_standard	hint	-	-	project_move_library
 signex_standard	hint	-	-	project_set_annotate_undo
 signex_standard	hint	-	-	project_set_annotate_numbering
@@ -429,7 +434,7 @@ signex_standard	hint	-	-	leave_sheet
 signex_standard	hint	-	-	navigate_up_hierarchy
 signex_standard	hint	-	-	next_sheet
 signex_standard	hint	-	-	previous_sheet
-signex_standard	hint	-	-	sheet_navigation_back
+signex_standard	hint	-	Alt+LEFT	sheet_navigation_back
 signex_standard	hint	-	-	sheet_navigation_forward
 signex_standard	hint	-	-	set_sheet_symbol_size
 signex_standard	hint	-	-	add_table_of_contents
@@ -883,6 +888,8 @@ classic	hint	-	-	export_schematic_pdf
 classic	hint	-	-	export_assembly_svg
 classic	hint	-	-	board_assembly_drawing
 classic	hint	-	-	export_board_step
+classic	hint	-	-	board_print
+classic	hint	-	-	export_net_lengths_csv
 classic	hint	-	-	export_sheet_png
 classic	hint	-	-	run_output_job
 classic	hint	-	-	new_output_job
@@ -913,6 +920,7 @@ classic	hint	-	-	project_set_variant_fit
 classic	hint	-	-	project_set_variant_alternate
 classic	hint	-	-	project_set_variant_override
 classic	hint	-	-	project_duplicate_variant
+classic	hint	-	-	toggle_part_fit
 classic	hint	-	-	project_move_library
 classic	hint	-	-	project_set_annotate_undo
 classic	hint	-	-	project_set_annotate_numbering

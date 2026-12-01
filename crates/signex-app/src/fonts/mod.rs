@@ -166,7 +166,7 @@ pub fn system_font_families() -> &'static Vec<String> {
 ///
 /// The directory itself comes from [`crate::config_root::config_root`],
 /// shared by the other three config-file resolvers. Under
-/// `cfg(test)`/`test-prefs-redirect` that resolves to a per-process
+/// `cfg(test)`/`__internal_tests` that resolves to a per-process
 /// tempdir, and this function returns *before* touching
 /// `legacy_posix_prefs_path()` at all — so the legacy migration never
 /// runs and never reads/writes the developer's real config directory.
@@ -771,6 +771,7 @@ mod pcb_bar;
 pub(crate) use ordered_write::pref_slots_taken_on_this_thread;
 mod prefs_file;
 mod presets;
+pub mod project_fonts;
 mod recent;
 pub mod resolve;
 mod setup_profiles;
@@ -782,7 +783,7 @@ pub(crate) use prefs_file::PrefsIoHold;
 /// the sibling modules pick it up through their own `use super::*;`.
 use prefs_file::{try_update_prefs_json, update_prefs_json, update_prefs_json_checked};
 
-#[cfg(feature = "test-prefs-redirect")]
+#[cfg(feature = "__internal_tests")]
 pub use prefs_file::replace_prefs_file_for_test;
 /// The prefs file's health probe and its one in-app recovery (#602).
 /// Re-exported because the app shell owns the reporting: `Signex::new`

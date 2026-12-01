@@ -180,6 +180,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "open_child_sheet" => context_action(ContextAction::OpenChildSheet),
         "create_sheet_from_sheet_symbol" => context_action(ContextAction::CreateChildSheet),
         "sync_sheet_pins" => context_action(ContextAction::SyncSheetPins),
+        // #3137: the fit of the selected parts in the active variant.
+        "toggle_part_fit" => context_action(ContextAction::ToggleSelectedPartsFit),
         // #1276: bottom-up hierarchy.
         "create_sheet_symbol_from_sheet" => {
             Message::from(crate::app::SheetSyncMsg::CreateSymbolRequested)
@@ -435,6 +437,13 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "board_report_components" => board_report(signex_output::BoardReportKind::Components),
         "export_board_report" => Message::from(crate::app::BoardOutputMsg::CsvExportRequested),
         "export_board_pdf" => Message::from(crate::app::BoardOutputMsg::PrintRequested),
+        // #2923, mockup row 4: the Tools ▸ Reports rows on the same paths.
+        "board_print" => Message::from(crate::app::BoardOutputMsg::PrintRequested),
+        "export_net_lengths_csv" => {
+            Message::from(crate::app::BoardOutputMsg::KindCsvExportRequested(
+                signex_output::BoardReportKind::NetLength,
+            ))
+        }
         // #1298, #2609: Export PDF on the sheet in view, as File > Export > PDF.
         "export_schematic_pdf" => Message::Export(crate::app::ExportMsg::PdfOpenDialog),
         // #2486: the assembly drawings as SVG; one drawing opens Board Print /

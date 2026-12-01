@@ -21,7 +21,9 @@ mod pcb_layers;
 mod placed_edit;
 pub mod pre_placement;
 mod scroll;
-pub(crate) use scroll::{PROPERTIES_SCROLL_ID, panel_scrollable, snap_properties_to_end};
+pub(crate) use scroll::{
+    PANEL_SECTION_ID, PROPERTIES_SCROLL_ID, panel_scrollable, reveal_properties_section,
+};
 mod properties_parameters;
 mod symbol_editor_properties;
 
@@ -129,6 +131,7 @@ pub mod pcb_primitive_properties;
 pub mod pcb_room_properties;
 pub mod polygons;
 pub use polygons::{PolygonFacts, PolygonMsg, PolygonsUi};
+mod project_rooms;
 mod projects;
 mod projects_graphite;
 mod properties;
@@ -139,6 +142,7 @@ pub use selection_filter::{
 pub(crate) mod rotation_steps;
 mod symbol_context;
 pub(crate) mod unions;
+pub mod variants;
 mod widgets;
 mod window_scope;
 mod wire_style_rows;
@@ -185,9 +189,9 @@ pub use properties_parameters::{
 };
 pub(super) use properties_parameters::{
     canvas_font_popup, empty_section_row, font_style_row, form_check_row, form_check_row_shortcut,
-    form_choice_row, form_edit_row, form_edit_row_refusable, form_font_link_row, form_input_row,
-    form_label, form_pick_row, justification_grid, label_anchor, net_params_add_bar,
-    net_params_tabs, seg_btn, thin_sep,
+    form_choice_row, form_edit_row, form_edit_row_placeholder, form_edit_row_refusable,
+    form_font_link_row, form_input_row, form_label, form_pick_row, justification_grid,
+    label_anchor, net_params_add_bar, net_params_tabs, thin_sep,
 };
 use properties_parameters::{view_properties_general, view_properties_parameters};
 use symbol_editor_properties::view_symbol_editor_properties;
@@ -199,7 +203,9 @@ pub(crate) use symbol_editor_properties::{pin_table_acted_rows, view_pin_table};
 //    sibling `super::` / `crate::panels::` paths resolving after the split. --
 pub use annotations::{AnnotationsMsg, AnnotationsState, AnnotationsView};
 pub use color_field::{ColorFieldProps, color_field};
-pub use context::{FootprintChoiceItem, PINS_SECTION_KEY, PanelContext, SymbolChoiceItem};
+pub use context::{
+    FootprintChoiceItem, FrontTab, PINS_SECTION_KEY, PanelContext, SymbolChoiceItem,
+};
 pub use erc_waivers::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
 pub use footprint_context::{
     ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, ConstraintNaming,
@@ -262,6 +268,8 @@ pub use pre_placement::{
     CoordinateReader, PlacementPosition, PositionField, PrePlacementData, PrePlacementKind,
     PrePlacementPositionMsg, PrePlacementStyle,
 };
+pub use project_rooms::RoomRow;
+pub(crate) use project_rooms::{is_room_row, room_id_of_key};
 #[cfg(test)]
 pub(crate) use projects::NOTEBOOK_ROW_KEY;
 pub(super) use projects::view_projects;
@@ -278,6 +286,7 @@ pub use symbol_context::{
     SymbolDisplayOptions, SymbolEditorPanelContext, SymbolEditorSelection, SymbolFileEntry,
     SymbolPinDetails, SymbolPinSummary, SymbolUsageEntry, SymbolUsageKey,
 };
+pub use variants::{VariantsPanelMsg, VariantsPanelView};
 pub(super) use widgets::{
     collapsible_section_header, form_edit_row_f64, is_section_collapsed, part_tree_row,
     prop_kv_row, property_label, shape_fill_row, view_stub,
@@ -310,7 +319,6 @@ pub enum PanelKind {
     Favorites,
     Snippets,
     Todo,
-    Wiki,
     /// The one Library panel (mockup row 119): the symbols of the open `.snxsym`,
     /// the footprints of the open `.snxfpt` or the parts of every open
     /// library, picked with its kind chips.
@@ -373,7 +381,6 @@ pub const ALL_PANELS: &[PanelKind] = &[
     PanelKind::Variants,
     PanelKind::OutputJobs,
     PanelKind::Todo,
-    PanelKind::Wiki,
     PanelKind::SchLibrary,
     PanelKind::FootprintLibrary,
     PanelKind::PcbNets,
@@ -396,9 +403,15 @@ impl PanelKind {
                 | PanelKind::ObjectList
                 | PanelKind::BomStudio
                 | PanelKind::Snippets
-                | PanelKind::Variants
                 | PanelKind::OutputJobs
         )
+    }
+
+    /// Whether this panel needs an open project and no particular document:
+    /// Variants is offered whenever a project is open (Caner, 2026-11-30,
+    /// #3153).
+    pub fn needs_project(self) -> bool {
+        matches!(self, PanelKind::Variants)
     }
 
     /// Whether this panel requires a PCB document to be open. Net Classes
@@ -449,7 +462,6 @@ impl PanelKind {
             PanelKind::Favorites => ids::PANELS_KIND_FAVORITES,
             PanelKind::Snippets => ids::PANELS_KIND_SNIPPETS,
             PanelKind::Todo => ids::PANELS_KIND_TODO,
-            PanelKind::Wiki => ids::PANELS_KIND_WIKI,
             PanelKind::OutputJobs => ids::PANELS_KIND_OUTPUT_JOBS,
             PanelKind::Library => ids::PANELS_KIND_LIBRARY,
             PanelKind::SchLibrary => ids::PANELS_KIND_SCH_LIBRARY,
@@ -494,7 +506,6 @@ impl PanelKind {
             PanelKind::Favorites => "Favorites",
             PanelKind::Snippets => "Snippets",
             PanelKind::Todo => "To-Do",
-            PanelKind::Wiki => "Wiki",
             PanelKind::OutputJobs => "Export Jobs",
             PanelKind::Library => "Library",
             PanelKind::SchLibrary => "SCH Library",
@@ -518,6 +529,17 @@ pub struct TitleAction {
     pub tip: signex_i18n::Localized,
     /// `None` draws the action disabled.
     pub on_press: Option<PanelMsg>,
+}
+
+/// Whether `kind`'s title bar ends in a ⋯ menu after its actions: Compiled
+/// Design, and Unions while a sheet is in view (mockup rows 154 and 158).
+/// The dock lists its rows (`DockMenuRows::Title`).
+pub fn has_title_menu(kind: PanelKind, ctx: &PanelContext) -> bool {
+    match kind {
+        PanelKind::CompiledDesign => true,
+        PanelKind::Unions => ctx.unions.has_sheet,
+        _ => false,
+    }
 }
 
 /// The title-bar actions of `kind`: Clear of the ERC panel (#85) while it
@@ -621,7 +643,7 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         // its section frame (#2416, #2417).
         PanelKind::NetClasses if ctx.net_classes.board.is_some() => board_net_classes::view(ctx),
         PanelKind::NetClasses => net_class_panel::view_panel(ctx),
-        PanelKind::Variants => view_stub(ids::PANELS_KIND_VARIANTS, ids::PANELS_STUB_VARIANTS, ctx),
+        PanelKind::Variants => variants::view(ctx),
         // Opens as the Export Job document tab (mockup row 114); never docked.
         PanelKind::OutputJobs => iced::widget::Space::new().boxed(),
         PanelKind::ObjectList => return object_list::view(ctx),
@@ -635,7 +657,6 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         }
         PanelKind::Snippets => view_stub(ids::PANELS_KIND_SNIPPETS, ids::PANELS_STUB_SNIPPETS, ctx),
         PanelKind::Todo => view_stub(ids::PANELS_KIND_TODO, ids::PANELS_STUB_TODO, ctx),
-        PanelKind::Wiki => view_stub(ids::PANELS_KIND_WIKI, ids::PANELS_STUB_WIKI, ctx),
         // The dock draws the Library panel and its aliases with
         // `library::panel::view`; this arm is only reached by a surface
         // that does not route them there.

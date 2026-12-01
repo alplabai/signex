@@ -62,6 +62,8 @@ pub(crate) enum OverlayId {
     FootprintMoveBy,
     FootprintAlign,
     SymbolEditorActiveBar,
+    /// The board editor's Active Bar and its open dropdown (#2854).
+    PcbActiveBar,
     /// The symbol editor's Move Selection By dialog (#2602).
     SymbolMoveBy,
     TextEdit,
@@ -96,6 +98,8 @@ pub(crate) enum OverlayId {
     GridSnapPopover,
     /// The popover a board counter of the status bar opened (#2460).
     BoardStatusPopover,
+    /// The status bar Variant segment's list (#3152, mockup row 59 a).
+    VariantPopover,
     /// The ⋯ menu of a document pane (mockup row 207), main window only.
     PaneMenu,
 
@@ -204,7 +208,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 94] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 96] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -218,6 +222,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 94] = [
     OverlayId::FootprintMoveBy,
     OverlayId::FootprintAlign,
     OverlayId::SymbolEditorActiveBar,
+    OverlayId::PcbActiveBar,
     OverlayId::SymbolMoveBy,
     OverlayId::TextEdit,
     OverlayId::ActiveBarMenu,
@@ -241,6 +246,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 94] = [
     OverlayId::ZoomPresets,
     OverlayId::GridSnapPopover,
     OverlayId::BoardStatusPopover,
+    OverlayId::VariantPopover,
     OverlayId::PaneMenu,
     OverlayId::Preferences,
     OverlayId::FindReplace,
@@ -366,7 +372,8 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::AgentApproval
         | OverlayId::SchematicActiveBar
         | OverlayId::FootprintActiveBar
-        | OverlayId::SymbolEditorActiveBar => false,
+        | OverlayId::SymbolEditorActiveBar
+        | OverlayId::PcbActiveBar => false,
 
         // Everything else paints a surface over the canvas. Scrolling on
         // it — or past the end of its own scrollable — must not reach
@@ -395,6 +402,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::ZoomPresets
         | OverlayId::GridSnapPopover
         | OverlayId::BoardStatusPopover
+        | OverlayId::VariantPopover
         | OverlayId::PaneMenu
         | OverlayId::DockDragZone
         | OverlayId::FloatingPanels
@@ -610,6 +618,7 @@ impl Signex {
             OverlayId::SymbolEditorActiveBar => {
                 layers.extend(self.symbol_editor_active_bar_overlay(window_id))
             }
+            OverlayId::PcbActiveBar => layers.extend(self.pcb_active_bar_overlay(window_id)),
             OverlayId::SymbolMoveBy => layers.extend(self.symbol_move_by_overlay(window_id)),
             OverlayId::SymbolContextMenu => {
                 layers.extend(self.symbol_context_menu_overlay(window_id))
@@ -647,6 +656,7 @@ impl Signex {
             OverlayId::BoardStatusPopover => {
                 layers.extend(self.board_status_popover_overlay(window_id))
             }
+            OverlayId::VariantPopover => layers.extend(self.variant_popover_overlay(window_id)),
             OverlayId::PaneMenu => {
                 if self.ui_state.main_window_id == Some(window_id) {
                     layers.extend(self.pane_menu_overlay());
@@ -830,6 +840,7 @@ mod tests {
             OverlayId::ZoomPresets,
             OverlayId::GridSnapPopover,
             OverlayId::BoardStatusPopover,
+            OverlayId::VariantPopover,
         ];
         for id in menus {
             assert!(

@@ -605,38 +605,7 @@ pub struct FootprintEditorView {
     pub wheel_mode: crate::canvas::WheelMode,
 }
 
-/// Identifies one field of one target (a pad index, a sketch entity or
-/// array id as `u128`) for [`FootprintDocument::record_edit`]
-/// coalescing.
-pub type FieldEditKey = (&'static str, u128);
-
-/// v0.24 Phase 1 (Track B) — coarse-grained undo snapshot. Captures
-/// the canonical state needed to roll back any footprint edit:
-/// - the full multi-footprint `FootprintFile` (typically <50 KB of
-///   in-memory representation),
-/// - the active footprint index,
-/// - the canvas-side `EditorPad` cache,
-/// - the step's id, under which the editor's view state keeps the
-///   selection the step gives back and the centres a kind switch had
-///   minted (`state::selection_memo`).
-///
-/// Stored by-value (not by-Arc) so undo/redo never aliases the live
-/// state. Memory cost: ~5 KB × `HISTORY_DEPTH` = ~500 KB per editor.
-/// Acceptable for v0.24; fine-grained inverse ops can replace this
-/// later if memory becomes load-bearing.
-#[derive(Debug, Clone)]
-pub struct FootprintHistorySnapshot {
-    pub file: signex_library::FootprintFile,
-    pub active_idx: usize,
-    pub pads: Vec<crate::library::editor::footprint::state::EditorPad>,
-    /// This step's identity, shared by its clones; the selection memo keeps
-    /// its entry while any of them is held.
-    pub(in crate::app) step_id: std::sync::Arc<u64>,
-    /// The save point when the step was captured, i.e. before the edit it
-    /// precedes: [`FootprintDocument::commit_history`] gives it back, so an
-    /// edit's own `mark_dirty` cannot cost the point.
-    pub(in crate::app) point: super::SavePoint,
-}
+pub use super::footprint_history::{FieldEditKey, FootprintHistorySnapshot};
 
 impl FootprintDocument {
     /// See [`FootprintDraft::is_dirty`](super::FootprintDraft::is_dirty).
@@ -948,6 +917,10 @@ impl FootprintDocument {
         // the restored sketch with the old solved state. Restoring does not
         // re-solve; the next edit's solve owes its own.
         state.sketch_solve.clear_redundancy_owed();
+        // A refused edit never enters the history, so its conflict belongs
+        // to the state that is gone: the chip, the card and the canvas badge
+        // count none for the restored one (#2931).
+        state.conflict.clear();
     }
 
     /// HI-23: builder that seeds `global_snap_disabled` from

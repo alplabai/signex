@@ -15,6 +15,7 @@ mod board;
 mod clusters;
 mod graphite;
 mod grid_popover;
+mod variant;
 pub(crate) use board::{
     AnchorBar, BoardPopoverModel, BoardReadout, ConnectionTally, DrcAge, DrcList, DrcTally,
     GridChoice, LAYER_DROPDOWN_WIDTH, LayerChoice, LayerDropdownGroup, LayerList, NetRow,
@@ -32,6 +33,8 @@ pub use graphite::{
 };
 pub use grid_popover::{GridPopoverEvent, GridSnapPopover, GridSnapSettings};
 pub(crate) use grid_popover::{HOTSPOTS_COMMAND, view as grid_popover_view};
+pub use variant::{VariantEvent, VariantPopover};
+pub(crate) use variant::{VariantReadout, popover_view as variant_popover_view};
 
 /// Height of the status bar: a fixed band from [`styles::ChromeMetrics`].
 /// A layout probe in `canvas_region` ties it to the laid-out bar.
@@ -89,6 +92,9 @@ pub(crate) struct SurfaceReadout {
     /// The number of the pin a click picked on the part that is the whole
     /// selection (mockup row 50): the selection summary names it.
     pub focused_pin: Option<String>,
+    /// The active variant of the project whose sheet or board is in view
+    /// (#3152, mockup row 59 a); `None` for a document in no project.
+    pub variant: Option<VariantReadout>,
 }
 
 /// The board's active layer pill: a caption, the name and the colour the

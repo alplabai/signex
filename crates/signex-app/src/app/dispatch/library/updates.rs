@@ -223,6 +223,7 @@ impl Signex {
                 let link =
                     personal_link(row.row.version.clone(), sync_check.is_some(), eval.as_ref());
                 any_failed |= !self.collect_personal_update(
+                    &schematic_path,
                     symbol.clone(),
                     link,
                     &mut read_cache,
@@ -421,9 +422,11 @@ impl Signex {
     }
 
     /// Queue `symbol` for the silent Personal-mode update, reading the
-    /// library's symbol once per `lib_id`. `false` when it was unreadable.
+    /// library's symbol once per `lib_id`. `false` when it was unreadable,
+    /// said in Messages with Show for the part on `sheet`.
     fn collect_personal_update(
         &self,
+        sheet: &std::path::Path,
         symbol: PlacedLibrarySymbol,
         link: Option<LinkStamp>,
         read_cache: &mut std::collections::HashMap<String, Result<LibSymbol, String>>,
@@ -443,10 +446,11 @@ impl Signex {
                 true
             }
             Err(why) => {
-                crate::diagnostics::log_warning(format!(
+                let line = format!(
                     "{}: could not read the library symbol for its update ({why}); left unchanged.",
                     symbol.reference
-                ));
+                );
+                crate::diagnostics::log_part_warning(line, sheet, symbol.uuid);
                 false
             }
         }
@@ -623,6 +627,8 @@ impl Signex {
                     let (stamps, relinked) = self.stamps_still_linked(sheet, r.stamps);
                     let mut part_syncs = r.part_syncs;
                     part_syncs.retain(|sync| !relinked.contains(&sync.symbol));
+                    // Show on a held part's line selects the part's first
+                    // held unit, which `hold_back_locked` returns (#2909, #2897).
                     let (mut stamps, part_syncs, held) =
                         match self.document_state.engines.get(sheet) {
                             Some(engine) => crate::library::part_sync::hold_back_locked(
@@ -630,10 +636,11 @@ impl Signex {
                             ),
                             None => (stamps, part_syncs, Vec::new()),
                         };
-                    for reference in &held {
-                        crate::diagnostics::log_warning(format!(
+                    for (reference, part) in &held {
+                        let line = format!(
                             "{reference} is locked; its footprint/MPN was not updated from the library. Unlock it to apply."
-                        ));
+                        );
+                        crate::diagnostics::log_part_warning(line, sheet, *part);
                         all_applied = false;
                     }
                     let part_syncs = self.revalidated_part_syncs(sheet, part_syncs, &mut stamps);
@@ -733,10 +740,11 @@ impl Signex {
             {
                 continue;
             }
-            crate::diagnostics::log_warning(format!(
+            let line = format!(
                 "{} was re-linked while the update ran; its update was skipped",
                 live.reference
-            ));
+            );
+            crate::diagnostics::log_part_warning(line, sheet, live.uuid);
             let unit_ids = groups
                 .iter()
                 .find(|g| g.contains(&index))

@@ -31,6 +31,13 @@ pub const PROJECT_FONT_EXTENSIONS: [&str; 3] = ["ttf", "otf", "ttc"];
 /// collections included; a larger file is refused before it is read.
 pub const MAX_PROJECT_FONT_BYTES: u64 = 32 * 1024 * 1024;
 
+/// Most font files one project loads into the font system. Faces cannot be
+/// unloaded, so a project from someone else must not fill the process.
+pub const MAX_PROJECT_FONT_FILES: usize = 64;
+
+/// Most font bytes one project loads, all files together.
+pub const MAX_PROJECT_FONT_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
+
 /// Longest license a family records, in characters.
 pub const MAX_FONT_LICENSE_CHARS: usize = 200;
 

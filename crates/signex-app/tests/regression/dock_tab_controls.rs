@@ -2,7 +2,7 @@
 //! preview (#1893).
 
 use signex_app::app::{InputMsg, Message, Signex, TabInfo, TabKind, UiMsg};
-use signex_app::dock::{DockMessage, DockTabAction, PanelPosition};
+use signex_app::dock::{DockMenuRows, DockMessage, DockTabAction, PanelPosition};
 use signex_app::tab_bar::TabMessage;
 use std::path::PathBuf;
 
@@ -95,7 +95,7 @@ fn right_click_on_a_dock_tab_opens_its_menu() {
     assert!(!left_panels(&app).is_empty());
     open_menu(&mut app, PanelPosition::Left, 0);
     let menu = app.document_view.dock.tab_menu.expect("menu open");
-    assert_eq!(menu.position, PanelPosition::Left);
+    assert_eq!(menu.rows, DockMenuRows::Tab(PanelPosition::Left));
     assert_eq!(menu.kind, left_panels(&app)[0]);
 }
 

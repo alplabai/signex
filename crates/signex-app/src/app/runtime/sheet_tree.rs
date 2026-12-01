@@ -139,6 +139,21 @@ pub(super) fn project_sheet_rows(
         .collect()
 }
 
+/// The rooms of `project`'s board as the tree lists them: none unless the
+/// board is loaded in a tab, as the tree never reads the disk (#3305).
+pub(super) fn project_room_rows(
+    docs: &crate::app::state::DocumentState,
+    project: &LoadedProject,
+) -> Vec<crate::panels::RoomRow> {
+    let Some(pcb) = project.data.pcb_file.as_deref() else {
+        return Vec::new();
+    };
+    let board = docs.pcb_board(&project.dir().join(pcb));
+    board.map_or_else(Vec::new, |board| {
+        board.rooms.iter().map(crate::panels::RoomRow::of).collect()
+    })
+}
+
 /// What every row of one project is built against.
 struct RowCtx<'a> {
     dir: &'a Path,
@@ -234,6 +249,13 @@ fn child_rows(node: &SheetNode, ctx: &RowCtx<'_>, placed: &mut HashSet<String>) 
         }
         let key = ctx.key(&child.path);
         if !placed.insert(key.clone()) {
+            // Placed again beside the row: one row, every placement (#3305).
+            if let (Some(at), Some(first)) = (
+                child.placed_as,
+                rows.iter_mut().find(|r: &&mut SheetInfo| r.file_key == key),
+            ) {
+                first.placements.push(at);
+            }
             continue;
         }
         let relative = relative_to(&child.path, ctx.dir).unwrap_or_else(|| child.filename.clone());
@@ -248,6 +270,7 @@ fn child_rows(node: &SheetNode, ctx: &RowCtx<'_>, placed: &mut HashSet<String>) 
         // deleted since sends its project back through the walk.
         info.missing =
             child.kind == SheetNodeKind::Missing && !ctx.facts.knows_present(&child.path);
+        info.placements.extend(child.placed_as);
         info.children = child_rows(child, ctx, placed);
         rows.push(info);
     }
@@ -280,5 +303,6 @@ fn row(name: &str, filename: &str, abs: &Path, marks: &RowMarks<'_>) -> SheetInf
         file_key: String::new(),
         in_project_list: false,
         children: Vec::new(),
+        placements: Vec::new(),
     }
 }

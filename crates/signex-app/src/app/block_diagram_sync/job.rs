@@ -18,6 +18,7 @@ use signex_types::object_id::UuidV7Ids;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::block_diagram::SyncFound;
 use crate::app::design_read::DesignGraph;
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::state::scope::CaseFold;
@@ -98,6 +99,21 @@ impl SyncJob {
             "diagram": regenerated.diagram,
         });
         Ok((answer, regenerated))
+    }
+
+    /// The sync check (#3179): what the hierarchy holds and the changes a
+    /// Re-sync would make to `base`, a copy of the diagram as its tab holds
+    /// it, with unlinking counted. Nothing is written and `base` is not the
+    /// tab's diagram, so the check changes nothing.
+    pub(crate) fn run_check(self, base: &BlockDiagram) -> Result<SyncFound, Translatable> {
+        let derived = self.derive()?;
+        let options = RegenerateOptions { unlink: true };
+        let regenerated = regenerate_block_diagram_with(base, &derived, &mut UuidV7Ids, options)
+            .map_err(|e| not_run(e.to_string()))?;
+        Ok(SyncFound {
+            derived,
+            changes: regenerated.changes,
+        })
     }
 
     fn derive(&self) -> Result<DerivedDiagram, Translatable> {

@@ -79,11 +79,14 @@ define_ids! {
     PANELS_PROJECTS_OPEN_HINT = "panels-projects-open-hint";
     PANELS_PROJECTS_GROUP_SCHEMATICS = "panels-projects-group-schematics";
     PANELS_PROJECTS_GROUP_PCB = "panels-projects-group-pcb";
+    PANELS_PROJECTS_GROUP_BLOCK_DIAGRAMS = "panels-projects-group-block-diagrams";
     PANELS_PROJECTS_GROUP_NOTEBOOK = "panels-projects-group-notebook";
     PANELS_PROJECTS_GROUP_BOM = "panels-projects-group-bom";
     PANELS_PROJECTS_GROUP_OUTPUTS = "panels-projects-group-outputs";
     PANELS_PROJECTS_GROUP_LIBRARIES = "panels-projects-group-libraries";
     PANELS_PROJECTS_GROUP_SETTINGS = "panels-projects-group-settings";
+    PANELS_PROJECTS_BOARD_ROOMS = "panels-projects-board-rooms";
+    PANELS_PROJECTS_ROOM_AREA = "panels-projects-room-area";
     PANELS_NAVIGATOR_SHEETS = "panels-navigator-sheets";
     PANELS_NAVIGATOR_NO_PROJECT = "panels-navigator-no-project";
     PANELS_NAVIGATOR_MISSING = "panels-navigator-missing";
@@ -108,12 +111,10 @@ define_ids! {
     PANELS_COMPONENTS_DETAILS_FOOTPRINT_DEFAULT = "panels-components-details-footprint-default";
     PANELS_COMPONENTS_DETAILS_FOOTPRINT_UNNAMED = "panels-components-details-footprint-unnamed";
     PANELS_COMPONENTS_DETAILS_NO_PARAMETERS = "panels-components-details-no-parameters";
-    PANELS_STUB_VARIANTS = "panels-stub-variants";
     PANELS_STUB_BOM_STUDIO = "panels-stub-bom-studio";
     PANELS_STUB_FAVORITES = "panels-stub-favorites";
     PANELS_STUB_SNIPPETS = "panels-stub-snippets";
     PANELS_STUB_TODO = "panels-stub-todo";
-    PANELS_STUB_WIKI = "panels-stub-wiki";
     PANELS_STUB_LIBRARY = "panels-stub-library";
     // history-show-differences
     PANELS_HISTORY_DIFF_CLOSE = "panels-history-diff-close";

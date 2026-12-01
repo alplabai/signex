@@ -240,6 +240,25 @@ fn an_out_of_range_depth_is_a_field_error() {
     );
 }
 
+/// #3320 — on a board whose thickness is not above zero, a depth is
+/// refused with its own reason.
+#[test]
+fn a_depth_on_a_board_with_no_thickness_says_why() {
+    use crate::library::editor::footprint::cutout_depth::depth_buffer_key;
+    let (mut ctx, id) = cutout_ctx(false);
+    let summary = ctx.selected_cutout.as_mut().expect("a cutout");
+    summary.board_thickness_mm = Some(0.0);
+    ctx.numeric_buffers
+        .insert(depth_buffer_key(id), "0.6".into());
+    let texts = form_texts(&ctx).0;
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "The board has no thickness: set it before a pocket depth"),
+        "{texts:#?}"
+    );
+}
+
 /// #2595 — what the Depth field and the Cut from cells send.
 #[test]
 fn the_depth_field_sends_the_typed_depth() {

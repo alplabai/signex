@@ -25,6 +25,9 @@ define_ids! {
     PROPERTIES_DATASHEET = "properties-datasheet";
     PROPERTIES_FONT = "properties-font";
     PROPERTIES_FONT_DEFAULT = "properties-font-default";
+    PROPERTIES_FONT_GROUP_PROJECT = "properties-font-group-project";
+    PROPERTIES_FONT_GROUP_SYSTEM = "properties-font-group-system";
+    PROPERTIES_FONT_STAND_IN = "properties-font-stand-in";
     PROPERTIES_FONT_SIZE = "properties-font-size";
     PROPERTIES_WIDTH_MM = "properties-width-mm";
     PROPERTIES_NET_CLASS = "properties-net-class";
@@ -66,6 +69,7 @@ define_ids! {
     PROPERTIES_RAIL_RENAMED = "properties-rail-renamed";
     PROPERTIES_RAIL_RENAME_WAITS = "properties-rail-rename-waits";
     PROPERTIES_RAIL_RENAME_REFUSED = "properties-rail-rename-refused";
+    PROPERTIES_RAIL_RENAME_DROPPED = "properties-rail-rename-dropped";
     PROPERTIES_RAIL_WHY_EMPTY = "properties-rail-why-empty";
     PROPERTIES_RAIL_WHY_PORT_GONE = "properties-rail-why-port-gone";
     PROPERTIES_RAIL_WHY_STALE = "properties-rail-why-stale";

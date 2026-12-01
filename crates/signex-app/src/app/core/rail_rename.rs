@@ -76,4 +76,16 @@ impl RailRenames {
             self.running = None;
         }
     }
+
+    /// A sheet was renamed or moved: the renames typed on it, waiting or
+    /// running, follow it, so the rail is read and written under its new
+    /// path (#3320). A running read is stale by then and is read again.
+    pub(crate) fn rekey_sheet(&mut self, old: &Path, new: &Path) {
+        let running = self.running.as_mut().map(|r| &mut r.rename);
+        for rename in self.queue.iter_mut().chain(running) {
+            if rename.sheet == old {
+                rename.sheet = new.to_path_buf();
+            }
+        }
+    }
 }

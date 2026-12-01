@@ -156,6 +156,10 @@ board_layer_stack	refusal_needs	Pcb	gui	active document	routing
 board_layer_stack	headless_refusal	headless_refusal	gui	none	routing
 board_panel	query	run_query	core	origin	handler
 board_panel	headless_missing_operand	needs `document`	core	none	routing
+board_print	bridge	Pcb(Output(PrintRequested))	gui	active document	gate
+board_print	in_window_rewrite	document_window	gui	window	routing
+board_print	refusal_needs	Pcb	gui	active document	routing
+board_print	headless_refusal	headless_refusal	gui	none	routing
 board_report_bom	bridge	Pcb(Output(ReportRequested(Bom)))	gui	active document	gate
 board_report_bom	operand_handler	run_operands: named document	core	origin	handler
 board_report_bom	in_window_rewrite	document_window	gui	window	routing
@@ -534,6 +538,10 @@ export_board_step	operand_handler	run_operands: named document	core	origin	handl
 export_board_step	in_window_rewrite	document_window	gui	window	routing
 export_board_step	refusal_needs	Pcb	gui	active document	routing
 export_board_step	headless_missing_operand	needs `document`	core	none	routing
+export_net_lengths_csv	bridge	Pcb(Output(KindCsvExportRequested(NetLength)))	gui	active document	gate
+export_net_lengths_csv	in_window_rewrite	document_window	gui	window	routing
+export_net_lengths_csv	refusal_needs	Pcb	gui	active document	routing
+export_net_lengths_csv	headless_refusal	headless_refusal	gui	none	routing
 export_notebook_pdf	bridge	Project(Notebook(ExportPdfRequested { project: None }))	gui	active document	handler
 export_notebook_pdf	operand_handler	run_operands: named document	core	origin	handler
 export_notebook_pdf	in_window_rewrite	document_window	gui	window	routing
@@ -1019,19 +1027,19 @@ panelize_board	operand_handler	run_operands: named document	core	origin	handler
 panelize_board	in_window_rewrite	document_window	gui	window	routing
 panelize_board	refusal_needs	Pcb	core	active document	routing
 panelize_board	headless_missing_operand	needs `document`	core	none	routing
-paste	bridge	Edit(Paste)	gui	active document,tool state,clipboard	handler
+paste	bridge	Edit(Paste)	gui	active document,selection,tool state,clipboard	handler
 paste	in_window_rewrite	document_window	gui	window	routing
-paste	refusal_needs	PasteTarget	gui	active document,clipboard	routing
-paste	disabled_still_runs_refusal	explains_refusal_in	gui	active document,clipboard	gate
+paste	refusal_needs	PasteTarget	gui	active document,selection,clipboard	routing
+paste	disabled_still_runs_refusal	explains_refusal_in	gui	active document,selection,clipboard	gate
 paste	headless_refusal	headless_refusal	gui	none	routing
 paste_array	bridge	Edit(PasteArrayRequested)	gui	active document	gate
 paste_array	in_window_rewrite	document_window	gui	window	routing
 paste_array	refusal_needs	Schematic	gui	active document	routing
 paste_array	headless_refusal	headless_refusal	gui	none	routing
-paste_special	bridge	Edit(SmartPaste)	split	active document,tool state,render cache,clipboard	handler
+paste_special	bridge	Edit(SmartPaste)	split	active document,selection,tool state,render cache,clipboard	handler
 paste_special	in_window_rewrite	document_window	gui	window	routing
-paste_special	refusal_needs	PasteTarget	split	active document,clipboard	routing
-paste_special	disabled_still_runs_refusal	explains_refusal_in	split	active document,tool state,render cache,clipboard	handler
+paste_special	refusal_needs	PasteTarget	split	active document,selection,clipboard	routing
+paste_special	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,render cache,clipboard	handler
 paste_special	split_core_command	the core command after the router	core	active document,tool state,clipboard	declared
 place_aligned_dimension	active_bar	PlaceAlignedDimension	gui	active document	gate
 place_aligned_dimension	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
@@ -1970,11 +1978,11 @@ show_used_layers_only	operand_handler	run_operands: named document	gui	origin	ha
 show_used_layers_only	refusal_needs	Pcb	gui	active document	routing
 show_used_layers_only	refusal_needs_operands	needs_operands_reason	gui	none	routing
 show_used_layers_only	headless_missing_operand	needs `on`	gui	none	routing
-smart_paste	bridge	Edit(SmartPaste)	split	active document,tool state,render cache,clipboard	handler
-smart_paste	operand_handler	run_operands: active-tab gate unless a document is named	split	active document,tool state,clipboard,origin	handler
+smart_paste	bridge	Edit(SmartPaste)	split	active document,selection,tool state,render cache,clipboard	handler
+smart_paste	operand_handler	run_operands: active-tab gate unless a document is named	split	active document,selection,tool state,clipboard,origin	handler
 smart_paste	in_window_rewrite	document_window	gui	window	routing
-smart_paste	refusal_needs	PasteTarget	split	active document,clipboard	routing
-smart_paste	disabled_still_runs_refusal	explains_refusal_in	split	active document,tool state,render cache,clipboard	handler
+smart_paste	refusal_needs	PasteTarget	split	active document,selection,clipboard	routing
+smart_paste	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,render cache,clipboard	handler
 smart_paste	split_core_command	the core command after the router	core	active document,tool state,clipboard	declared
 snap_board_origin_to_corner	bridge	Pcb(Origin(SnapToCornerPicked))	core	active document,cursor	handler
 snap_board_origin_to_corner	in_window_rewrite	document_window	gui	window	routing
@@ -2098,6 +2106,9 @@ toggle_origin_marker	bridge	Pcb(View(OriginMarkerVisibilityToggled))	gui	active 
 toggle_origin_marker	in_window_rewrite	board_view_in_window|document_window	gui	window	routing
 toggle_origin_marker	refusal_needs	Pcb	gui	active document	routing
 toggle_origin_marker	headless_refusal	headless_refusal	gui	none	routing
+toggle_part_fit	bridge	ContextMenu(Action(ToggleSelectedPartsFit))	core	active document,selection	handler
+toggle_part_fit	in_window_rewrite	document_window	gui	window	routing
+toggle_part_fit	headless_refusal	headless_refusal	core	none	routing
 toggle_properties_panel	bridge	Overlay(PanelToggled(Properties))	gui	window	handler
 toggle_properties_panel	in_window_rewrite	document_window	gui	window	routing
 toggle_properties_panel	headless_refusal	headless_refusal	gui	none	routing

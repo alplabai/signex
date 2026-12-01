@@ -34,7 +34,24 @@ impl Signex {
             M::BadgesToggled => self.toggle_notebook_badges(),
             M::Generate(msg) => self.dispatch_notebook_generate_message(msg),
             M::Read { project_id, result } => self.notebook_read(project_id, result),
-            M::TextActed { project_id, action } => self.notebook_text_acted(project_id, action),
+            M::TextActed { project_id, action } => {
+                // A scroll moves no cursor: the preview stays where it is.
+                let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
+                let edits = action.is_edit();
+                // The badge banner closes on the first edit (decision Q12).
+                if edits {
+                    self.on_notebook(project_id, |tab| tab.from_schematic.origin = None);
+                }
+                let acted = self.notebook_text_acted(project_id, action);
+                if edits {
+                    self.refresh_notebook_find(project_id);
+                }
+                if moves {
+                    Task::batch([acted, self.notebook_follow_cursor(project_id)])
+                } else {
+                    acted
+                }
+            }
             M::ViewPicked { project_id, view } => {
                 self.on_notebook(project_id, |tab| tab.view = view);
                 Task::none()
@@ -46,7 +63,7 @@ impl Signex {
             M::PanelPicked { project_id, panel } => self.notebook_panel_picked(project_id, panel),
             M::LinePicked { project_id, line } => {
                 self.notebook_line_picked(project_id, line);
-                Task::none()
+                self.notebook_follow_cursor(project_id)
             }
             M::InsertPressed {
                 project_id,
@@ -131,12 +148,20 @@ impl Signex {
             M::Compiled {
                 project_id,
                 outcome,
-            } => self.notebook_compiled(project_id, outcome),
+            } => {
+                let landed = self.notebook_compiled(project_id, outcome);
+                self.read_notebook_outline_pages(project_id);
+                // A block landed on before the first compile: its page.
+                Task::batch([landed, self.page_to_ring(project_id)])
+            }
             M::PageStepped {
                 project_id,
                 forward,
             } => self.notebook_page_stepped(project_id, forward),
-            M::PagePicked { project_id, page } => self.draw_notebook_page(project_id, page),
+            M::PagePicked { project_id, page } => {
+                self.on_notebook(project_id, |tab| tab.preview.held = true);
+                self.draw_notebook_page(project_id, page)
+            }
             M::PageDrawn {
                 project_id,
                 generation,
@@ -184,12 +209,77 @@ impl Signex {
                 self.on_notebook(project_id, |tab| {
                     if tab.picker.is_some() {
                         tab.picker = None;
-                    } else {
+                    } else if tab.preview.menu.is_some() {
+                        tab.preview.menu = None;
+                    } else if tab.find.is_some() {
+                        tab.find = None;
+                    } else if tab.panes.side_open {
+                        tab.panes.side_open = false;
+                    } else if tab.block_menu {
                         tab.block_menu = false;
+                    } else {
+                        // Last, the badge banner (decision Q12).
+                        tab.from_schematic.origin = None;
                     }
                 });
                 Task::none()
             }
+            M::ZoomPicked { project_id, zoom } => self.notebook_zoom_picked(project_id, zoom),
+            M::PageHovered { project_id, at } => self.notebook_page_hovered(project_id, at),
+            M::PageHoverSettled { project_id, serial } => {
+                self.notebook_page_hover_settled(project_id, serial);
+                Task::none()
+            }
+            M::PageClicked { project_id } => self.notebook_page_clicked(project_id),
+            M::PageMenuRequested { project_id } => {
+                self.notebook_page_menu_requested(project_id);
+                Task::none()
+            }
+            M::PageMenuPicked { project_id, action } => {
+                self.notebook_page_menu_picked(project_id, action)
+            }
+            M::FindOpened { project_id } => self.open_notebook_find(project_id),
+            M::FindQueryChanged { project_id, query } => {
+                self.notebook_find_query_changed(project_id, query);
+                Task::none()
+            }
+            M::FindStepped {
+                project_id,
+                forward,
+            } => self.notebook_find_stepped(project_id, forward),
+            M::FindSubmitted { project_id } => {
+                let forward = !self.ui_state.notebook_tabs.shift_held;
+                self.notebook_find_stepped(project_id, forward)
+            }
+            M::FindClosed { project_id } => {
+                self.on_notebook(project_id, |tab| tab.find = None);
+                Task::none()
+            }
+            M::LaneFoldToggled { project_id } => {
+                self.notebook_lane_fold_toggled(project_id);
+                Task::none()
+            }
+            M::SideStripPicked { project_id, panel } => {
+                self.notebook_side_strip_picked(project_id, panel)
+            }
+            M::ShowInSourcePressed {
+                project_id,
+                reference,
+            } => self.notebook_show_in_source(project_id, &reference),
+            M::UpdateAllStalePressed { project_id } => self.notebook_update_all_stale(project_id),
+            M::PreviewScrolled { project_id, x, y } => {
+                self.on_notebook(project_id, |tab| {
+                    tab.preview.scroll_x = x;
+                    tab.preview.scroll_y = y;
+                });
+                Task::none()
+            }
+            M::RingTicked { project_id, at } => {
+                self.notebook_ring_ticked(project_id, at);
+                Task::none()
+            }
+            M::OriginNextPressed { project_id } => self.notebook_origin_next(project_id),
+            M::OriginBackPressed { project_id } => self.notebook_origin_back(project_id),
         }
     }
 
@@ -235,6 +325,7 @@ impl Signex {
         if page == tab.page {
             return Task::none();
         }
+        self.on_notebook(id, |tab| tab.preview.held = true);
         self.draw_notebook_page(id, page)
     }
 
@@ -260,8 +351,40 @@ impl Signex {
         self.notebook_edited(id)
     }
 
+    /// Import .typ… from outside the tab (the Annotations panel's empty
+    /// card, #3187), after the tab was asked to open: the picker opens now
+    /// on the empty state, or once a running read finds no notebook file.
+    /// A notebook the tab already holds (one read, or a template not saved
+    /// yet) takes no import, nor does a file that could not be read; the
+    /// Messages panel says why.
+    pub(crate) fn import_into_notebook(&mut self, id: ProjectId) -> Task<Message> {
+        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
+            return Task::none();
+        };
+        let refused = match doc.load {
+            Load::Missing => None,
+            Load::Reading => {
+                tab.import_pending = true;
+                return Task::none();
+            }
+            Load::Open => Some((ids::NOTEBOOK_TAB_IMPORT_HAS_NOTEBOOK, false)),
+            Load::Failed(_) => Some((ids::NOTEBOOK_TAB_IMPORT_UNREADABLE, true)),
+        };
+        let Some((why, is_warning)) = refused else {
+            return self.pick_notebook_import(id);
+        };
+        let file = doc.path.display().to_string();
+        let line = signex_i18n::t!(self.ui_state.i18n, why, "file" => file).into_string();
+        if is_warning {
+            crate::diagnostics::log_warning(line);
+        } else {
+            crate::diagnostics::log_info(line);
+        }
+        Task::none()
+    }
+
     /// The empty state's Import .typ files…: pick one or more `.typ` files.
-    fn pick_notebook_import(&mut self, id: ProjectId) -> Task<Message> {
+    pub(super) fn pick_notebook_import(&mut self, id: ProjectId) -> Task<Message> {
         let i18n = &self.ui_state.i18n;
         let dialog = self
             .ui_state

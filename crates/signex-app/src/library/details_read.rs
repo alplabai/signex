@@ -1,5 +1,8 @@
-//! Off-thread read behind the details section: the row, its symbol and its
-//! footprint. Pure IO, no app state, so it runs in `spawn_blocking`.
+//! Off-thread read behind the Components panel details section and the
+//! Library Browser preview: the row, its symbol and its footprint. Pure IO,
+//! no app state, so it runs in `spawn_blocking`. It lives in the library
+//! layer, not under `panels/`, so library state can name its error without
+//! reaching into a panel module (#2737).
 
 use std::sync::Arc;
 
@@ -8,9 +11,9 @@ use signex_library::RowId;
 use signex_library::primitive::PrimitiveRef;
 use uuid::Uuid;
 
-use super::{ComponentDetails, FootprintOption};
 use crate::library::editor::footprint::canvas::PreviewFootprint;
 use crate::library::state::ComponentsPanelRowKey;
+use crate::panels::components_panel::details::{ComponentDetails, FootprintOption};
 
 /// The mounted adapters, shared out of the library set by library id.
 pub type MountedAdapters = Vec<(Uuid, Arc<dyn LibraryAdapter>)>;

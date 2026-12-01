@@ -10,6 +10,7 @@ pub(super) mod arc;
 pub(super) mod dimension;
 pub(super) mod graphic;
 pub(super) mod pad;
+mod pour_fill;
 pub(super) mod text;
 pub(super) mod track;
 pub(super) mod via;
@@ -41,6 +42,8 @@ pub(super) mod keys {
     pub const LAYER: FieldId = FieldId::new("layer");
     pub const WIDTH: FieldId = FieldId::new("w");
     pub const ENDS: FieldId = FieldId::new("ends");
+    /// The pair's copper gap (mockup row 95, `data-k="gap"`).
+    pub const PAIR_GAP: FieldId = FieldId::new("gap");
     pub const START: FieldId = FieldId::new("p1");
     pub const END: FieldId = FieldId::new("p2");
     pub const LENGTH: FieldId = FieldId::new("len");
@@ -65,15 +68,28 @@ pub(super) fn at(x: f32, y: f32) -> Point {
     Point::new(x, y)
 }
 
-/// A wide stroke through `points` drawn as an outline with a light tint of
-/// `paint`, linked to `fields` (the first is what hovering it reports).
-pub(super) fn band(points: Vec<Point>, width: f32, paint: Paint, fields: &[FieldId]) -> Part {
+/// The cap drawn for a selection's Ends value; a mixed selection (`None`)
+/// is drawn round (proposed default, docs/DECISIONS.md 2026-12-01).
+pub(super) fn cap_of(ends: Option<EndCap>) -> Cap {
+    match ends {
+        Some(EndCap::Square) => Cap::Square,
+        Some(EndCap::Flat) => Cap::Flat,
+        Some(EndCap::Round) | None => Cap::Round,
+    }
+}
+
+/// A wide stroke through `points` with `cap` ends, drawn as an outline with
+/// a light tint of `paint`, linked to `fields` (the first is what hovering
+/// it reports).
+pub(super) fn band(
+    points: Vec<Point>,
+    width: f32,
+    cap: Cap,
+    paint: Paint,
+    fields: &[FieldId],
+) -> Part {
     Part::new(
-        Primitive::Band {
-            points,
-            width,
-            cap: Cap::Round,
-        },
+        Primitive::Band { points, width, cap },
         Style::edge().with_fill(paint, Tint::Body),
     )
     .linked_all(fields.iter().cloned())
@@ -208,6 +224,39 @@ pub(super) mod fixture {
             unstored_open: false,
             locked_count: None,
             locked: Some(false),
+        }
+    }
+
+    /// The facts of one solid, sharp-cornered pour.
+    pub fn pour() -> crate::panels::pcb_primitive_properties::ZoneFacts {
+        use crate::panels::pcb_primitive_properties::{ZoneFacts, ZoneKind};
+        use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
+        ZoneFacts {
+            common: common(vec![ItemRef::Zone {
+                zone: uuid::Uuid::from_u128(1),
+                kind: pcb_geom::PickKind::Polygons,
+            }]),
+            kind: Some(ZoneKind::Pour),
+            is_copper: true,
+            is_pour: true,
+            layer: None,
+            layers: Vec::new(),
+            clearance: Some(0.0),
+            min_thickness: Some(0.0),
+            priority: Some(0),
+            min_island_area: Some(0.0),
+            remove_dead_islands: Some(false),
+            copper: None,
+            shelved: Some(false),
+            corners: Some(PourCorners::Sharp),
+            corner_size: Some(1.0),
+            fill_mode: Some(PourFillMode::Solid),
+            hatch_width: Some(0.25),
+            hatch_gap: Some(0.5),
+            thermal: Some((false, 0.0, 0.0)),
+            menu_open: false,
+            unfilled: None,
+            outline: None,
         }
     }
 

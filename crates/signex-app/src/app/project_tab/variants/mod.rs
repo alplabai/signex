@@ -27,11 +27,15 @@ mod commands;
 #[cfg(test)]
 mod commands_tests;
 mod compare;
+mod compare_probe;
+#[cfg(test)]
+mod compare_probe_tests;
 #[cfg(test)]
 mod compare_tests;
 mod detail;
 mod edits;
 mod empty;
+mod fitted_counts;
 #[cfg(test)]
 mod layout_tests;
 mod list;
@@ -44,6 +48,8 @@ mod part_commands;
 mod part_commands_tests;
 mod parts_read_error;
 mod read;
+#[cfg(test)]
+mod read_tests;
 mod settings;
 #[cfg(test)]
 mod settings_tests;
@@ -60,6 +66,7 @@ pub(crate) use part_commands::{
     project_set_variant_fit, project_set_variant_override, variant_parameters_command,
 };
 pub(super) use parts_read_error::PartsReadError;
+pub(super) use read::PartsReadInputs;
 pub use view_state::VariantManagerUi;
 
 use iced::font::Weight;
@@ -76,6 +83,7 @@ use super::ProjectTabState;
 use super::table::{SP, TS, note, problem};
 use crate::app::Message;
 use crate::app::state::{LoadedProject, ProjectId};
+use crate::library::LibraryState;
 use crate::styles::{PillTone, Radii, ti};
 
 /// The parts read, as the view shows it.
@@ -126,20 +134,34 @@ struct Manager<'v> {
     /// The settings section could not be read: nothing in it can change.
     settings_locked: bool,
     /// The parts were read before the latest sheet edit, or for other
-    /// variant names than the project has now.
+    /// variant names or project inputs than the project has now.
     stale: bool,
+    /// The open libraries, whose cached prices Compare variants costs the
+    /// sides from (#3136).
+    library: &'v LibraryState,
+    /// The project's requirements: the board quantity a cost is priced at.
+    requirements: &'v [signex_types::project::RequirementEntry],
     i18n: &'v I18n,
     tokens: &'v ThemeTokens,
+}
+
+/// What the Variant Manager reads from outside its project: the sheet
+/// content count its parts read is checked against, and the open libraries.
+#[derive(Clone, Copy)]
+pub(super) struct ManagerSources<'v> {
+    pub sheet_epoch: u64,
+    pub library: &'v LibraryState,
 }
 
 impl<'v> Manager<'v> {
     fn new(
         project: &'v LoadedProject,
         tab: Option<&'v ProjectTabState>,
-        sheet_epoch: u64,
+        sources: ManagerSources<'v>,
         i18n: &'v I18n,
         tokens: &'v ThemeTokens,
     ) -> Self {
+        let sheet_epoch = sources.sheet_epoch;
         let definitions = project.data.variant_definitions.as_slice();
         let find = |name: &str| {
             definitions
@@ -192,6 +214,8 @@ impl<'v> Manager<'v> {
             settings,
             settings_locked: project.data.has_unreadable_variant_settings(),
             stale,
+            library: sources.library,
+            requirements: &project.data.requirements,
             i18n,
             tokens,
         }
@@ -263,8 +287,9 @@ fn placed(row: &VariantRow) -> PlacedPart<'_> {
 }
 
 /// Whether `matrix`, the read `tab` keeps, still holds: read at the sheet
-/// edit count `sheet_epoch`, for the variant names and with the parameters
-/// `project` has now.
+/// content count `sheet_epoch` (`DocumentState::sheet_content_epoch`, which
+/// a variant setting edit does not move, #3135), for the variant names and
+/// with the project inputs `project` has now.
 fn read_holds(
     tab: &ProjectTabState,
     matrix: &VariantMatrix,
@@ -273,7 +298,27 @@ fn read_holds(
 ) -> bool {
     tab.variant_parts_epoch == sheet_epoch
         && read_for(matrix, &project.data.variant_definitions)
-        && tab.variant_parts_parameters.as_ref() == Some(&project.data.parameters)
+        && tab.variant_parts_inputs.as_ref() == Some(&PartsReadInputs::of(project))
+}
+
+/// Whether the parts read `tab` keeps still holds for `project` at the
+/// sheet content count `sheet_epoch`, for readers outside the Variant
+/// Manager (the Variants panel, the status bar's popover): a read as
+/// [`read_holds`] decides; a failed one until the sheets or the project
+/// inputs change, so it is not retried in a loop. No read does not hold.
+pub(crate) fn parts_read_holds(
+    tab: &ProjectTabState,
+    project: &LoadedProject,
+    sheet_epoch: u64,
+) -> bool {
+    match tab.variant_parts.as_deref() {
+        None => false,
+        Some(Ok(matrix)) => read_holds(tab, matrix, project, sheet_epoch),
+        Some(Err(_)) => {
+            tab.variant_parts_epoch == sheet_epoch
+                && tab.variant_parts_inputs.as_ref() == Some(&PartsReadInputs::of(project))
+        }
+    }
 }
 
 /// Whether `matrix` was read for the names the project defines now.
@@ -293,7 +338,7 @@ fn read_for(matrix: &VariantMatrix, definitions: &[String]) -> bool {
 pub(super) fn view<'a>(
     project: &LoadedProject,
     tab: Option<&ProjectTabState>,
-    sheet_epoch: u64,
+    sources: ManagerSources<'_>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -302,7 +347,7 @@ pub(super) fn view<'a>(
             .size(TS.heading)
             .color(ti(tokens.text)),
         note(t!(i18n, ids::PROJECT_VARIANTS_HELP), tokens),
-        frame(project, tab, sheet_epoch, i18n, tokens),
+        frame(project, tab, sources, i18n, tokens),
     ]
     .spacing(SP.l)
     .padding(SP.xl)
@@ -316,11 +361,11 @@ pub(super) fn view<'a>(
 fn shell<'a>(
     project: &LoadedProject,
     tab: Option<&ProjectTabState>,
-    sheet_epoch: u64,
+    sources: ManagerSources<'_>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let manager = Manager::new(project, tab, sheet_epoch, i18n, tokens);
+    let manager = Manager::new(project, tab, sources, i18n, tokens);
     let body = if manager.definitions.is_empty() {
         row![list::view(&manager), empty::view(&manager)]
     } else {
@@ -339,13 +384,13 @@ fn shell<'a>(
 fn frame<'a>(
     project: &LoadedProject,
     tab: Option<&ProjectTabState>,
-    sheet_epoch: u64,
+    sources: ManagerSources<'_>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let line = ti(tokens.border);
     let panel = ti(tokens.panel_bg);
-    container(shell(project, tab, sheet_epoch, i18n, tokens))
+    container(shell(project, tab, sources, i18n, tokens))
         .width(Length::Fill)
         .height(Length::Fill)
         .clip(true)

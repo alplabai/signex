@@ -19,6 +19,8 @@ mod board_sketch;
 pub(crate) mod dof_chip;
 mod footprint;
 pub(crate) mod pad_link;
+#[cfg(test)]
+mod sketch_capture_tests;
 pub(crate) mod sketch_exit;
 mod sketch_info_bar;
 pub(crate) mod symbol;

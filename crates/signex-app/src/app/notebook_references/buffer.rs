@@ -53,8 +53,9 @@ impl Signex {
     }
 
     /// Open the notebook tab at the block of `file` starting on `line`: the
-    /// tab opens (or comes forward) and, when it already holds the
-    /// notebook file's text, its cursor moves to the line.
+    /// tab opens (or comes forward) and its cursor lands on the block, now
+    /// when the tab holds the notebook file's text, else once its read
+    /// lands (#3090). A block the badges know is found again if it moved.
     pub(crate) fn open_notebook_at(&mut self, file: &str, line: u32) -> Task<Message> {
         let text = t!(
             self.ui_state.i18n, ids::NOTEBOOK_REF_OPEN_AT,
@@ -67,14 +68,27 @@ impl Signex {
         let open = self.dispatch_notebook_message(NotebookMsg::OpenRequested {
             project: Some(project),
         });
-        if file == DEFAULT_NOTEBOOK_FILE {
-            let moved = self.dispatch_notebook_message(NotebookMsg::LinePicked {
-                project_id: project,
-                line,
-            });
-            return Task::batch([open, moved]);
+        if file != DEFAULT_NOTEBOOK_FILE {
+            return open;
         }
-        open
+        let mention = self
+            .ui_state
+            .annotations
+            .badges
+            .iter()
+            .flat_map(|badge| &badge.blocks)
+            .find(|block| block.file == file && block.line == line)
+            .cloned();
+        let landing = match mention {
+            Some(mention) => self.landing_of(&mention),
+            None => crate::app::notebook_tab::Landing {
+                file: file.to_string(),
+                line,
+                block: None,
+            },
+        };
+        let landed = self.land_notebook_tab(project, landing);
+        Task::batch([open, landed])
     }
 
     /// Update all: every renamed reference of `report` updated in the

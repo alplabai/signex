@@ -353,9 +353,22 @@ pub struct FpCutout {
 }
 
 impl FpCutout {
-    /// Whether the cutout holds pocket data a 1.4 build would drop.
+    /// Whether the cutout holds pocket data a 1.4 build would drop: a
+    /// pocket (not through the board) with a depth or a bottom side. A
+    /// through cutout's leftover depth or side is no pocket (#3320).
     pub fn has_pocket_data(&self) -> bool {
-        self.depth_mm.is_some() || !self.side.is_top()
+        !self.through && (self.depth_mm.is_some() || !self.side.is_top())
+    }
+
+    /// The cutout as a save writes it: a through cutout's leftover side is
+    /// cleared (Caner, 2026-11-30, #3320), as on its sketch attribute
+    /// (`BoardCutoutAttr::as_saved`).
+    pub fn as_saved(&self) -> Self {
+        let mut saved = self.clone();
+        if saved.through {
+            saved.side = PocketSide::Top;
+        }
+        saved
     }
 }
 

@@ -53,13 +53,17 @@ fn row() -> ComponentRow {
 }
 
 fn app_with_browser() -> (Signex, PathBuf, RowId) {
+    app_with_browser_of(row())
+}
+
+/// [`app_with_browser`] whose one row, stored and cached alike, is `row`.
+fn app_with_browser_of(row: ComponentRow) -> (Signex, PathBuf, RowId) {
     let (mut app, _task) = Signex::new();
     let library_id = Uuid::now_v7();
     let root = std::env::temp_dir()
         .join(format!("snx-edit-modal-{}", Uuid::now_v7().simple()))
         .join("lib.snxlib");
     app.library.open_libraries.clear();
-    let row = row();
     let row_id = RowId::from_uuid(row.row_id);
     let adapter = RevisionedRowAdapter::new(library_id, 1);
     adapter.store(row.clone());
@@ -233,17 +237,16 @@ fn save_refuses_an_invalid_uncommitted_parameter_and_keeps_the_modal_open() {
 
 #[test]
 fn a_hash_pinned_datasheet_survives_editing_another_field_and_saving() {
-    let (mut app, root, row_id) = app_with_browser();
+    // The stub is a server-style library that keeps no files beside it, so
+    // it holds no pinned PDF. The row was stored with the pin, so the pin is
+    // unchanged by this save and does not refuse it (#3262); Messages warns
+    // that the PDF is missing.
     let pinned = DatasheetRef::hash_pinned("ab".repeat(32), "r1500.pdf");
-    {
-        let lib = app
-            .library
-            .open_libraries
-            .iter_mut()
-            .find(|l| l.root == root)
-            .unwrap();
-        lib.tables.get_mut(TABLE).unwrap()[0].datasheet = pinned.clone();
-    }
+    let mut seeded = row();
+    seeded.datasheet = pinned.clone();
+    let (mut app, root, row_id) = app_with_browser_of(seeded);
+    let warning = "r1500.pdf again or clear its pin: the row was saved";
+    let logged = crate::diagnostics::logged_count(warning);
     open_modal(&mut app, &root, row_id);
     // A keystroke routed at the URL setter must not replace the pin.
     let _ = app.update(edit(&root, BrowserEditMsg::SetDatasheetUrl("x".into())));
@@ -252,6 +255,7 @@ fn a_hash_pinned_datasheet_survives_editing_another_field_and_saving() {
     run_write(&mut app, task);
 
     assert!(app.library.library_browsers[&root].edit_modal.is_none());
+    assert!(crate::diagnostics::logged_count(warning) > logged);
     drop(app.land_pending_refresh(&root));
     let row = stored(&app, &root, row_id);
     assert_eq!(row.primary_mpn.mpn, "R-1500-B");

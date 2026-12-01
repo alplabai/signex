@@ -3295,13 +3295,15 @@ export_block_diagram document=<diagram.snxblk> path=<file> [kind=svg|pdf] [monoc
 - `monochrome=true` draws every mark in black. `title_block=false` leaves
   the PDF's title block off; an SVG has none.
 - `pages` lists a PDF's pages in print order: `blocks` (the diagram, the
-  default), `power_tree` (the project's power tree as an outline, each rail
-  with its sources and loads) and `budget` (one row per rail: voltage,
-  source, limit, load, headroom). A table runs on over as many pages as it
-  needs. An SVG is the diagram only; another page is refused. The power
-  pages read the project whose folder holds the diagram, for `variant`
-  (its active variant without it); a variant the project does not have is
-  refused.
+  default), `power_tree` (the project's power tree as an outline in one
+  chain, each rail with its problems, sources, loads and capacitors and
+  each converter once under its first input rail, POWER_TREE.md "One
+  chain") and `budget` (one row per rail: voltage, source, limit, load,
+  headroom; "at least" and "at most" for a rail whose loads are not all
+  known). A table runs on over as many pages as it needs. An SVG is the
+  diagram only; another page is refused. The power pages read the project
+  whose folder holds the diagram, for `variant` (its active variant without
+  it); a variant the project does not have is refused.
 - `paper` (default `a4`) and `orientation` (default `landscape`) set the
   PDF's page.
 
@@ -3664,7 +3666,12 @@ is enforced before the app sees a command.
   keyboard profiles from, through `atomic_write`. They need the `save`
   capability, refuse a built-in profile and refuse a file that does not
   load; and the agent socket still refuses both (they name no document).
-  See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
+  They write only over a file that still holds what they read, under an
+  exclusive lock on the `keyboard_shortcuts.toml.lock` sidecar from the read
+  to the rename, and read it again when another run changed it in between,
+  so runs at once keep each other's keys (#3033). A Signex window already open does not pick the
+  change up until it is restarted, and does not write its older keymap over
+  it. See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
   read-only one (#2977): a run that holds `run-cells` reads the Python-cell
   answers kept in the user's `prefs.json`, so its export runs only the
   cells the person allowed for that project folder. Nothing else in the run

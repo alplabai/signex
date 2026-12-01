@@ -316,3 +316,31 @@ fn picking_any_prefix_closes_the_bound_menu() {
     );
     assert_eq!(open(&state), None);
 }
+
+/// At the 240 px default dock every tool lies inside the panel, and the
+/// category picker has a line of its own above the tools (#3359).
+#[test]
+fn the_tool_line_fits_a_240_px_dock_below_the_category_line() {
+    let mut state = parts();
+    show(&mut state, "capacitor");
+    let inner = 240.0 - 2.0 * crate::panels::components_panel::look::EDGE;
+    let window = Size::new(inner, 700.0);
+    for theme in THEMES {
+        let tokens = theme_tokens(theme);
+        let i18n = I18n::en_us();
+        let texts = lay_out_texts(toolbar(&state.components_panel, &tokens, &i18n), window);
+        for t in &texts {
+            assert!(
+                t.bounds.x >= 0.0 && t.bounds.x + t.bounds.width <= inner,
+                "{theme:?}: {:?} is outside the panel: {texts:#?}",
+                t.text
+            );
+        }
+        let filter = find(&texts, "Filter").bounds;
+        let columns = find(&texts, "Columns").bounds;
+        let previews = find(&texts, "Previews").bounds;
+        // A picker line sits above the first tool.
+        assert!(filter.y > 20.0, "{theme:?}: tools share the picker line");
+        assert!(columns.y >= filter.y && previews.y >= filter.y);
+    }
+}

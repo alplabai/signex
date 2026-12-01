@@ -27,6 +27,8 @@ mod sketch_pad;
 mod sketch_pad_drawing;
 
 #[cfg(test)]
+mod renumber_tests;
+#[cfg(test)]
 mod tests;
 
 pub(in crate::panels::footprint_editor_properties) use renumber::view as view_renumber;

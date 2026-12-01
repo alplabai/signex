@@ -416,14 +416,14 @@ impl LibraryState {
 
     /// [`Self::open_library_with_drafts`] for a test with no open rows in a
     /// core map: production always hands the map over.
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn open_library(&mut self, root: PathBuf) -> Result<(), LibraryError> {
         self.open_library_with_drafts(root, &mut RowDrafts::new())
     }
 
     /// [`Self::open_library_among_with_drafts`] for a test with no open
     /// rows in a core map.
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn open_library_among(
         &mut self,
         root: PathBuf,
@@ -437,7 +437,7 @@ impl LibraryState {
     /// with `LibraryError::ReadOnly` whatever the install directory's
     /// permissions are. Idempotent like [`Self::open_library_with_drafts`].
     /// For a test with no open rows in a core map.
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn open_library_read_only(&mut self, root: PathBuf) -> Result<(), LibraryError> {
         self.open_library_marked(root, true, &[], &mut RowDrafts::new())
     }

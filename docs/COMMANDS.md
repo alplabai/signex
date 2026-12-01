@@ -523,7 +523,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_text_note_format` | Set a text note to plain or rich text | edit | — | — |
 | `set_text_note_frame` | Set the frame of a rich text note | edit | — | — |
 | `set_text_note_size` | Set the size of a rich text note | edit | — | — |
-| `sheet_navigation_back` | Sheet navigation back | navigation | — | `Alt+Left` |
+| `sheet_navigation_back` | Sheet navigation back | navigation | `Alt+Left` | `Alt+Left` |
 | `sheet_navigation_forward` | Sheet navigation forward | navigation | — | `Alt+Right` |
 | `show_image_in_folder` | Show an image's file in its folder | edit | — | — |
 | `swap_schematic_gates` | Swap two equivalent gates of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |
@@ -531,6 +531,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `sync_sheet_entries` | Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview | design | — | — |
 | `sync_sheet_pins` | Sync the selected sheet symbol's pins with its child sheet | design | — | — |
 | `toggle_notebook_badges` | Show or hide the Notebook badges on the schematic | view | `B` | — |
+| `toggle_part_fit` | Toggle the selected parts between fitted and not fitted in the active variant | design | `Shift+N` | — |
 | `tool_select` | Tool select | select | — | — |
 | `update_pcb_from_schematic` | Update PCB from schematic | pcb_sync | — | — |
 | `wrap_rich_note_selection` | Wrap the selection of a rich text note in Typst markup | edit | — | — |
@@ -549,6 +550,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `board_assembly_drawing` | Open Board Print / PDF for an assembly drawing | pcb | — | — |
 | `board_layer_stack` | Open the layer stack manager of the board | design | — | — |
 | `board_panel` | Describe the board's panel | pcb | — | — |
+| `board_print` | Open Board Print / PDF on the board in view | reports | — | — |
 | `board_report_bom` | Show the board's bill of materials: its components grouped by value and footprint | pcb | — | — |
 | `board_report_components` | Show each component's designator, footprint, position, rotation and side | pcb | — | — |
 | `board_report_net_length` | Show each net's routed length, tracks and vias | pcb | — | — |
@@ -569,6 +571,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `export_board_pdf` | Print the board's layers to a PDF file | reports | — | — |
 | `export_board_report` | Export a board report as a CSV file | reports | — | — |
 | `export_board_step` | Export the board and its parts as a STEP 3D model | reports | — | — |
+| `export_net_lengths_csv` | Export the board's net lengths as a CSV file | reports | — | — |
 | `fabrication_outputs` | Generate the board's fabrication outputs | file | — | — |
 | `filter_drc_results` | Filter the DRC results by rule, layer and severity | pcb | — | — |
 | `find_similar_items` | Find similar items on a board | search | — | — |

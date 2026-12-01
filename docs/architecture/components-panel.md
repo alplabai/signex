@@ -108,8 +108,10 @@ panel opens on it (Caner, 2026-11-27):
 columns the category offers now (`ViewSetup::fitted`) for display only. An
 edit is made on the setup as shown and saved over the stored one with what
 that holds for columns not offered now (an unmounted library's) kept:
-their place, hidden flag and width, and the stored sort or grouping when
-the edit left it alone (`ViewSetup::keeping_unoffered`, #3236). The write
+their place, hidden flag and width, and their sort and group keys, each
+after the key it followed (`ViewSetup::keeping_unoffered`, #3236). A plain
+header click and Sort ascending / descending replace the sort, those keys
+included (`SortEdit::Replacing`, Caner, 2026-11-29, #3246). The write
 keeps what this build cannot read: a setup that does not parse (unless the
 category now has a setup in memory), unknown fields of a setup, and other
 subkeys of the entry. Reset to category default removes the category's
@@ -172,7 +174,9 @@ measured and min-to-max columns are not (`table/text_values.rs`).
 - Stock is the largest stock any of the part's distributors last reported
   (`signex_library::best_stock`), so In stock only keeps a part any
   distributor has, as the Change Part session's In stock filter does
-  (#3236). Price is the first offer's quantity-1 price.
+  (#3236). Price is the quantity-1 price of the offer that gives that stock
+  (`signex_library::best_stock_offer`, Caner, 2026-11-29, #3246), or the
+  first offer's when none reports a stock.
 - Details lists the pinned parameters, the rest under Show all. A part with
   parameters and no pins shows the Show all line alone; "No parameters." is
   only for a part that has none (#3236).

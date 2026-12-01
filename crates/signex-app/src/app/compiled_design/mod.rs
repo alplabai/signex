@@ -19,6 +19,8 @@ mod update;
 mod view_model;
 
 #[cfg(test)]
+mod channel_fit_tests;
+#[cfg(test)]
 mod tests;
 
 use std::path::PathBuf;
@@ -27,6 +29,7 @@ use std::sync::Arc;
 use signex_widgets::property_illustration::IllustrationMsg;
 use uuid::Uuid;
 
+pub(crate) use channels_of::channel_tab_of;
 pub(crate) use job::CompileOutcome;
 pub(crate) use naming::{DESIGNATOR_PRESETS, NET_PRESETS};
 pub use state::CompiledDesignUi;
@@ -57,6 +60,11 @@ pub enum CompiledDesignMsg {
     RowSourceClicked(usize),
     /// The chevron of a sheet instance: show or hide its parts and nets.
     RowExpanded(usize),
+    /// Expand All of the panel's ⋯ menu: every repeated row shows its
+    /// channels and every sheet instance its parts and nets.
+    AllRowsExpanded,
+    /// Collapse All of the panel's ⋯ menu: the reverse of `AllRowsExpanded`.
+    AllRowsCollapsed,
     /// A part or net row was clicked: open its sheet instance and go to it.
     TargetClicked(signex_net::CompiledTarget),
     /// A tab of the channel strip of `sheet` was picked; `None` is Editor,

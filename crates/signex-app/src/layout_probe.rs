@@ -99,7 +99,7 @@ pub(crate) fn lay_out_overlay_texts<M>(
 }
 
 /// Lay `element` out in a window of `window` and run `operation` over it.
-fn operate_laid_out<M>(
+pub(crate) fn operate_laid_out<M>(
     mut element: Element<'_, M, Theme, iced::Renderer>,
     window: Size,
     operation: &mut dyn Operation,
@@ -293,6 +293,56 @@ pub(crate) fn messages_for_moves<M>(
         .collect()
 }
 
+/// The messages a left click on the centre of the overlay text `label`
+/// publishes, from a press and a release delivered to the overlays the
+/// laid-out `element` holds open.
+pub(crate) fn messages_on_overlay_click<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+    label: &str,
+    texts: &[LaidOutText],
+) -> Vec<M> {
+    use iced::advanced::Shell;
+    use iced::advanced::mouse;
+    use iced::advanced::shell::{Bus, Waker};
+    let mut element = element;
+    let renderer = headless_renderer();
+    let mut tree = Tree::new(&element);
+    tree.diff(&mut element);
+    element.layout(
+        &mut tree,
+        &renderer,
+        &layout::Limits::new(Size::ZERO, window),
+    );
+    let at = find(texts, label).bounds.center();
+    let cursor = mouse::Cursor::Available(at);
+    let viewport = Rectangle::with_size(window);
+    let mut bus = Bus::new();
+    let events = [
+        mouse::Event::CursorMoved { position: at },
+        mouse::Event::ButtonPressed(mouse::Button::Left),
+        mouse::Event::ButtonReleased(mouse::Button::Left),
+    ]
+    .map(iced::Event::Mouse);
+    for event in &events {
+        let layout = Layout::new(tree.size);
+        let mut shell = Shell::new(&iced::window::Headless, Waker::noop(), &mut bus);
+        for mut overlay in element.overlay(
+            &mut tree,
+            layout,
+            &renderer,
+            &viewport,
+            iced::Vector::ZERO,
+            window,
+        ) {
+            overlay
+                .as_overlay_mut()
+                .update(event, cursor, &renderer, &mut shell);
+        }
+    }
+    bus.drain().map(|(message, _)| message).collect()
+}
+
 /// What the cursor finds at one point: the texts of the overlays a hover
 /// there opens (its tooltips) and the messages a left click there publishes.
 pub(crate) struct PointProbe<M> {
@@ -360,11 +410,22 @@ fn deliver<M>(
     at: iced::Point,
     events: &[iced::Event],
 ) -> Vec<M> {
+    let cursor = iced::advanced::mouse::Cursor::Available(at);
+    deliver_with(element, tree, renderer, window, cursor, events)
+}
+
+/// [`deliver`] with `cursor` as it is, which may be unavailable.
+fn deliver_with<M>(
+    element: &mut Element<'_, M, Theme, iced::Renderer>,
+    tree: &mut Tree,
+    renderer: &iced::Renderer,
+    window: Size,
+    cursor: iced::advanced::mouse::Cursor,
+    events: &[iced::Event],
+) -> Vec<M> {
     use iced::advanced::Shell;
-    use iced::advanced::mouse;
     use iced::advanced::shell::{Bus, Waker};
     let layout = Layout::new(tree.size);
-    let cursor = mouse::Cursor::Available(at);
     let mut bus = Bus::new();
     let viewport = Rectangle::with_size(window);
     for event in events {
@@ -397,60 +458,106 @@ pub(crate) fn root_size<M>(
 /// `element` drawn by the headless software renderer into RGBA pixels, for
 /// comparing what two views look like (a selected control, not just a label).
 pub(crate) fn draw_pixels<M>(
-    mut element: Element<'_, M, Theme, iced::Renderer>,
+    element: Element<'_, M, Theme, iced::Renderer>,
     window: Size,
 ) -> Vec<u8> {
-    use iced::advanced::renderer::Headless as _;
-    let mut renderer = headless_renderer();
-    let mut tree = Tree::new(&element);
-    tree.diff(&mut element);
-    element.layout(
-        &mut tree,
-        &renderer,
-        &layout::Limits::new(Size::ZERO, window),
-    );
-    let size = tree.size;
-    // As the runtime does before every frame: a redraw sets each widget's
-    // status (a button that never saw one draws as disabled).
-    {
-        use iced::advanced::shell::{Bus, Waker};
-        let mut bus = Bus::new();
-        let mut shell =
-            iced::advanced::Shell::new(&iced::window::Headless, Waker::noop(), &mut bus);
+    Capture::new(element, window).pixels()
+}
+
+/// One laid-out `element` kept from event to event and drawn when asked,
+/// so a widget's own state (a canvas's camera, the snap it found under the
+/// pointer) carries from the events delivered to it into what it draws: a
+/// headless capture of a state only the pointer reaches (#2932).
+pub(crate) struct Capture<'a, M> {
+    element: Element<'a, M, Theme, iced::Renderer>,
+    tree: Tree,
+    renderer: iced::Renderer,
+    window: Size,
+    cursor: iced::advanced::mouse::Cursor,
+}
+
+impl<'a, M> Capture<'a, M> {
+    /// `element` laid out in a window of `window`, the cursor outside it.
+    pub(crate) fn new(mut element: Element<'a, M, Theme, iced::Renderer>, window: Size) -> Self {
+        let renderer = headless_renderer();
+        let mut tree = Tree::new(&element);
+        // The fork's widgets build their child trees in `diff`, not in
+        // `Tree::new`: lay out only after reconciling.
+        tree.diff(&mut element);
+        element.layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, window),
+        );
+        Self {
+            element,
+            tree,
+            renderer,
+            window,
+            cursor: iced::advanced::mouse::Cursor::Unavailable,
+        }
+    }
+
+    /// The redraw the runtime sends before every frame, and what it
+    /// publishes (a canvas places its camera on its first event).
+    pub(crate) fn redraw(&mut self) -> Vec<M> {
         let redraw = iced::Event::Window(iced::window::Event::RedrawRequested(
             std::time::Instant::now(),
         ));
-        element.update(
-            &mut tree,
-            &redraw,
-            Layout::new(size),
-            iced::advanced::mouse::Cursor::Unavailable,
-            &renderer,
-            &mut shell,
-            &Rectangle::with_size(window),
-        );
+        self.deliver(&[redraw])
     }
-    // As the compositor does before every frame.
-    iced::advanced::Renderer::reset(&mut renderer, Rectangle::with_size(window));
-    element.draw(
-        &tree,
-        &mut renderer,
-        &Theme::Dark,
-        &renderer::Style {
-            text_color: iced::Color::WHITE,
-        },
-        Layout::new(size),
-        iced::advanced::mouse::Cursor::Unavailable,
-        &Rectangle::with_size(window),
-    );
-    let iced::Renderer::Secondary(software) = &mut renderer else {
-        panic!("the probe renderer is the software one");
-    };
-    software.screenshot(
-        Size::new(window.width as u32, window.height as u32),
-        1.0,
-        iced::Color::BLACK,
-    )
+
+    /// The cursor moved to `at`, and what that publishes; the cursor stays
+    /// there for the next draw.
+    pub(crate) fn move_to(&mut self, at: iced::Point) -> Vec<M> {
+        self.cursor = iced::advanced::mouse::Cursor::Available(at);
+        let moved = iced::Event::Mouse(iced::mouse::Event::CursorMoved { position: at });
+        self.deliver(&[moved])
+    }
+
+    fn deliver(&mut self, events: &[iced::Event]) -> Vec<M> {
+        deliver_with(
+            &mut self.element,
+            &mut self.tree,
+            &self.renderer,
+            self.window,
+            self.cursor,
+            events,
+        )
+    }
+
+    /// The frame as the headless software renderer draws it now, in RGBA
+    /// pixels, for comparing what two views look like (a selected control,
+    /// not just a label).
+    pub(crate) fn pixels(&mut self) -> Vec<u8> {
+        use iced::advanced::renderer::Headless as _;
+        // As the runtime does before every frame: a redraw sets each
+        // widget's status (a button that never saw one draws as disabled).
+        // What it publishes is the frame's business, not the picture's.
+        let _published = self.redraw();
+        let viewport = Rectangle::with_size(self.window);
+        // As the compositor does before every frame.
+        iced::advanced::Renderer::reset(&mut self.renderer, viewport);
+        self.element.draw(
+            &self.tree,
+            &mut self.renderer,
+            &Theme::Dark,
+            &renderer::Style {
+                text_color: iced::Color::WHITE,
+            },
+            Layout::new(self.tree.size),
+            self.cursor,
+            &viewport,
+        );
+        let iced::Renderer::Secondary(software) = &mut self.renderer else {
+            panic!("the probe renderer is the software one");
+        };
+        software.screenshot(
+            Size::new(self.window.width as u32, self.window.height as u32),
+            1.0,
+            iced::Color::BLACK,
+        )
+    }
 }
 
 /// The text widget whose content is exactly `label`.

@@ -68,6 +68,7 @@ pub(super) fn variants() -> Vec<MenuContext<'static>> {
                 routes: false,
                 hovered: false,
                 net: false,
+                sketching: false,
             },
             ..base
         }),
@@ -453,6 +454,9 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #2486: fixture name only.
     ("export_assembly_svg", "ExportAssemblySvg"),
     ("export_board_step", "ExportBoardStep"),
+    // #2923, mockup row 4: fixture names only.
+    ("board_print", "BoardPrint"),
+    ("export_net_lengths_csv", "ExportNetLengthsCsv"),
     ("back_annotate_schematics", "BackAnnotate"),
     ("cross_probe", "CrossProbe"),
     ("toggle_cross_select_mode", "ToggleCrossSelectMode"),
@@ -465,6 +469,9 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("generate_design_notebook", "GenerateDesignNotebook"),
     ("export_notebook_pdf", "ExportNotebookPdf"),
     ("toggle_notebook_badges", "ToggleNotebookBadges"),
+    // #3178: Project ▸ Block Diagram (mockup row 171), fixture names only.
+    ("generate_block_diagram", "GenerateBlockDiagram"),
+    ("regenerate_block_diagram", "RegenerateBlockDiagram"),
     // #2248 / #1269: fixture names only.
     ("assign_footprints", "AssignFootprints"),
     ("repair_pin_junctions", "RepairPinJunctions"),
@@ -836,9 +843,13 @@ fn reports_and_window_are_submenus_of_tools_and_view() {
             "Netlist (.NET)...",
             "ERC Report…",
             "---",
+            // #2923, mockup row 4 (Caner 2026-11-30): Board Print first,
+            // the net lengths CSV after Net Lengths.
+            "Board Print…",
             "Board Bill of Materials…",
             "Board Netlist…",
             "Net Lengths…",
+            "Export Net Lengths (CSV)…",
             "Component Report…",
             "Export Report as CSV…",
             "Assembly Drawings as SVG…",

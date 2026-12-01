@@ -122,10 +122,11 @@ fab-outputs-note-pocket-image = The { $side ->
     [top] top
    *[bottom] bottom
 } pockets are left out of the Gerber files: the Gerber layer list does not name { $layer }. Add { $layer } to the list to write the pocket image.
-# What the STEP model leaves out (#2489).
+# What the STEP model leaves out (#2489): holes that meet a hole cut
+# before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->
-    [one] One hole meets a hole cut before it and is left out of the STEP board body.
-   *[other] { $count } holes meet a hole cut before them and are left out of the STEP board body.
+    [one] One hole is left out of the STEP board body: it meets a hole cut before it, or it is a cutout that crosses the board outline.
+   *[other] { $count } holes are left out of the STEP board body: each meets a hole cut before it, or is a cutout that crosses the board outline.
 }
 # Board sketch pockets the STEP board body does not cut (#2595): no depth
 # inside the board's thickness, a ring crossing the board outline, or one

@@ -629,7 +629,7 @@ impl Signex {
 pub(super) fn details_read_task(
     key: crate::library::state::ComponentsPanelRowKey,
     own: std::sync::Arc<dyn signex_library::LibraryAdapter>,
-    libraries: crate::panels::components_panel::details::load::MountedAdapters,
+    libraries: crate::library::details_read::MountedAdapters,
     worker: &'static str,
     wrap: impl Fn(
         crate::library::state::ComponentsPanelRowKey,
@@ -642,12 +642,8 @@ pub(super) fn details_read_task(
     Task::perform(
         async move {
             tokio::task::spawn_blocking(move || {
-                crate::panels::components_panel::details::load::load_details(
-                    &read_key,
-                    own.as_ref(),
-                    &libraries,
-                )
-                .map_err(|e| e.to_string())
+                crate::library::details_read::load_details(&read_key, own.as_ref(), &libraries)
+                    .map_err(|e| e.to_string())
             })
             .await
             .unwrap_or_else(|e| Err(format!("{worker} failed: {e}")))

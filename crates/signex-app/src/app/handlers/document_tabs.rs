@@ -68,6 +68,10 @@ impl Signex {
                     self.park_active_schematic_session();
                     self.document_state.active_tab = idx;
                     self.sync_active_tab();
+                    // A block diagram brought to the front is checked
+                    // against its sheets (#3179).
+                    self.ui_state.tab_dragging = None;
+                    return self.check_focused_block_diagram();
                 }
                 // Always clear the drag state on release. The
                 // press-handler arms it on every mouse-down; if
@@ -135,12 +139,17 @@ impl Signex {
                 if !is_main || idx >= self.document_state.tabs.len() {
                     return Task::none();
                 }
+                let mut check = Task::none();
                 if idx != self.document_state.active_tab {
                     self.park_active_schematic_session();
                     self.document_state.active_tab = idx;
                     self.sync_active_tab();
+                    // As a click on its tab: a block diagram picked here is
+                    // checked against its sheets (#3179).
+                    check = self.check_focused_block_diagram();
                 }
-                crate::tab_bar::reveal_active_tab(idx, self.document_state.tabs.len())
+                let reveal = crate::tab_bar::reveal_active_tab(idx, self.document_state.tabs.len());
+                Task::batch([reveal, check])
             }
             // Find a tab belongs to the main window's strip (mockup row 5).
             TabMessage::FindQueryChanged(query) => {
@@ -472,6 +481,10 @@ impl Signex {
                 .forget_disk_records(&closing_path);
         }
         self.document_view.tab_placements.forget(&closing_path);
+        // A zone count, note box or rail rename still typed or waiting on a
+        // sheet that closed clean, or by a close that discards, goes with it
+        // (#3320).
+        self.drop_drafts_of_closed_sheets();
         // The remembered page setup is session memory for an open document;
         // once no tab holds the path any more it has nothing to restore into.
         // A dirty tab parked in the background comes back with its unsaved

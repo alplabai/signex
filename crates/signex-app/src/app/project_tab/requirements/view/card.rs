@@ -154,7 +154,9 @@ impl Card<'_> {
     }
 
     /// The kind, its id chip, the requirement id and the value summary,
-    /// filling the header between the switch and the outcome.
+    /// filling the header between the switch and the outcome. The summary is
+    /// one text; where it does not fit beside the id it moves whole to a
+    /// line under them rather than breaking up.
     fn header_info<'a>(&self, requirement: &Requirement, raw: &Value) -> Element<'a, Message> {
         let r = resolve(self.tokens);
         let name = requirement.kind.name();
@@ -178,15 +180,19 @@ impl Card<'_> {
         ]
         .spacing(HEADER_GAP)
         .align_y(Alignment::Center);
-        if let Some(words) = summary_words(requirement, raw, self.i18n) {
+        let summary = summary_words(requirement, raw, self.i18n);
+        let caption = match (summary, board_limit(requirement), self.measured) {
+            (Some(limit), Some(_), Some(measured)) => {
+                Some(board_size::measured_words(limit, measured, self.i18n))
+            }
+            (summary, _, _) => summary,
+        };
+        if let Some(words) = caption {
             info = info.push(text(words).size(TS.caption).color(r.ink3).boxed());
         }
-        if let (Some(_), Some(measured)) = (board_limit(requirement), self.measured) {
-            let words = board_size::measured_words(measured, self.i18n);
-            info = info.push(text(words).size(TS.caption).color(r.ink3).boxed());
-        }
-        info.push(Space::new().width(Length::Fill).boxed())
-            .width(Length::Fill)
+        info.width(Length::Fill)
+            .wrap()
+            .vertical_spacing(SP.xs)
             .boxed()
     }
 

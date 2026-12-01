@@ -184,6 +184,14 @@ profiles bind `F` there to Flip (`flip_board_3d`), and `F` stays Change
 Footprint on a flat board. Its rows show under the PCB chip in Preferences
 and the PCB scope of the shortcuts sheet.
 
+On a sheet (the `schematic` context) Signex Standard binds `Shift+N` to
+`toggle_part_fit` (#3137): every selected part toggles between fitted and
+not fitted in the active variant, as one undo step; a mixed selection all
+leaves the variant, and only a selection all not fitted comes back. Classic
+keeps `Shift+N` as its global Previous Grid and binds no fit key; Fitted
+has no key in either. The In variant flyout's Not fitted row shows
+whichever key the active profile binds (2026-11-30).
+
 ### One-time macOS prompt for a custom profile
 
 On macOS, when the active profile is a custom one that still binds standard-set
@@ -271,7 +279,16 @@ The page (`preferences/keymap/`) reads top to bottom:
   current keys, a help line, a warning when a fixed app key would swallow
   the recorded keys, and Clear, Stop (Record once stopped), Cancel and OK.
   OK puts the new keys in the working copy; like every Preferences change
-  they are saved by the dialog's Apply or OK. Every keystroke while
+  they are saved by the dialog's Apply or OK. That save writes the file in
+  the background (#2969) and the keys take effect when the write lands.
+  Meanwhile the page has no unsaved dot, the dialog's footer says
+  "Saving…" instead of "Unsaved changes" (it clears when the write lands;
+  a failure shows its error as before), a close (OK, the X, Esc) waits for
+  the write, and Discard is held until it lands. A failed write of a page
+  with edits keeps them, says why on the page and leaves the dialog open;
+  when the page had no edits (the save only replaced a file that failed to
+  load) there is nothing to keep, and OK closes with the reason in
+  Messages. Every keystroke while
   recording is recorded, Esc included; only Cancel closes the recorder.
   OK with nothing recorded (after Clear) takes the row's key away.
 - **Commands with no key** (#2495, Caner 2026-11-25): the table also lists
@@ -301,7 +318,8 @@ Two catalog commands edit a custom profile without the window, for
 
 Both edit the named profile with `KeymapEditorModel` (the active profile is
 not switched), write `keyboard_shortcuts.toml` through `atomic_write`, make
-the change the running keymap, and answer with JSON: `profile`, `command`,
+the change the running keymap of the process that ran them, and answer with
+JSON: `profile`, `command`,
 `keys`, `unchanged`, `file`, and `context` and `conflicts` (assign) or
 `removed` (clear). `conflicts` lists each clash the new key takes part in,
 as the page's State column marks it: its `keys`, `context`, the two
@@ -314,15 +332,38 @@ that finds no key writes nothing. They are refused, with nothing written:
 - while Preferences ▸ Keyboard shortcuts holds changes of its own or a
   typed trigger, since Apply would then write the page's copy over the
   command's edit ("save or discard the keyboard changes in Preferences
-  first").
+  first");
+- in a window, when the file changed on disk since the window read it
+  (another writer, such as a `signex-cli` run): writing the window's set
+  would lose that writer's edit (#3033).
 
-On a page with no changes of its own the command's edit shows at once, and
-an open recorder closes, since the rows it pointed at may have moved.
+Run in a window, on a page with no changes of its own, the command's edit
+shows on the page at once, and an open recorder closes, since the rows it
+pointed at may have moved.
 
 In a headless `signex-cli` run, which otherwise works under a throwaway
 config root, these two commands read and write the user's own
 `keyboard_shortcuts.toml` (the one carve-out, `docs/CLI.md`), read fresh for
-each command. Caner confirmed this carve-out on 2026-11-27 (#3036); the
+each command. The file is read again just before the write, and the write
+goes ahead only while it still holds what the command read; when another
+run changed it in between, the command reads it again and makes its edit
+again (up to three tries), so two runs at once both keep their key (#3033).
+Every write of the file (these commands, a Preferences save, the move to the
+Command key and Restore from backup) holds an exclusive lock on
+`keyboard_shortcuts.toml.lock` beside the file from the read to the rename,
+so no other write lands in between; the OS releases it when the writer ends,
+and the empty sidecar left behind blocks nothing. A headless run waits for
+the lock. A command run in a window, and Restore from backup, do not wait:
+while another program holds the lock they are refused with "another program
+is saving the keyboard shortcuts; try again". On a file system without file
+locks the write goes ahead with the content check alone.
+A Signex window that is already open does not see the change: it keeps the
+keymap it read at start until it is restarted. It does not write over the
+change either. Preferences writes the file only when the Keyboard shortcuts
+page has a change, and refuses that write when the file changed since the
+window read it. The page keeps its edits and says to use Export… on each
+changed profile, restart Signex to load the file, then Import… them; Messages
+says the same in short. Caner confirmed this carve-out on 2026-11-27 (#3036); the
 rows are in `docs/DECISIONS.md` (2026-11-26, `keymap_assign`). Import… and Export… of a profile file stay Preferences actions
 (`read_profile_file`, `write_profile_file`).
 

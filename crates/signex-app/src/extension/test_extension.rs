@@ -52,10 +52,10 @@ pub(crate) const GREETING_HELP: signex_i18n::MessageId =
         Some(id) => id,
         None => panic!("an extension message id"),
     };
-/// The catalog message every sample label uses ("Wiki").
-pub(crate) const LABEL: signex_i18n::MessageId = ids::PANELS_KIND_WIKI;
+/// The catalog message every sample label uses ("History").
+pub(crate) const LABEL: signex_i18n::MessageId = ids::PANELS_KIND_HISTORY;
 /// The catalog message of the button each sample surface draws.
-pub(crate) const BODY: signex_i18n::MessageId = ids::PANELS_STUB_WIKI;
+pub(crate) const BODY: signex_i18n::MessageId = ids::PANELS_HISTORY_LOADING;
 
 /// The sample's own message: a surface or the extension was pinged.
 #[derive(Debug, Clone, PartialEq)]

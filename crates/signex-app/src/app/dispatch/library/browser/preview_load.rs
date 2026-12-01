@@ -82,12 +82,8 @@ impl Signex {
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    crate::panels::components_panel::details::load::load_details(
-                        &read_key,
-                        own.as_ref(),
-                        &libraries,
-                    )
-                    .map_err(BrowserPreviewError::Unreadable)
+                    crate::library::details_read::load_details(&read_key, own.as_ref(), &libraries)
+                        .map_err(BrowserPreviewError::Unreadable)
                 })
                 .await
                 .unwrap_or_else(|e| Err(BrowserPreviewError::Interrupted(e.to_string())))
@@ -143,8 +139,8 @@ impl Signex {
 #[cfg(test)]
 mod tests {
     use crate::app::Signex;
+    use crate::library::details_read::RowReadError;
     use crate::library::state::{BrowserPreviewError, ComponentsPanelRowKey, LibraryBrowserState};
-    use crate::panels::components_panel::details::load::RowReadError;
 
     /// A failed read keeps its typed reason, never English text; a result
     /// of an older read is dropped.

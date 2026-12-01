@@ -377,7 +377,15 @@ pub fn sheet_symbol_from_sheet(
 /// `stem` when no sheet symbol of `parent` has that name, else the first
 /// free `stem_2`, `stem_3`, ...
 pub fn unused_sheet_symbol_name(parent: &SchematicSheet, stem: &str) -> String {
-    let taken = |name: &str| parent.child_sheets.iter().any(|symbol| symbol.name == name);
+    free_sheet_symbol_name(stem, |name| {
+        parent.child_sheets.iter().any(|symbol| symbol.name == name)
+    })
+}
+
+/// [`unused_sheet_symbol_name`] for a caller that knows more than one
+/// sheet or a looser rule: `stem` when `taken` refuses nothing, else the
+/// first `stem_2`, `stem_3`, ... that `taken` does not hold.
+pub fn free_sheet_symbol_name(stem: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(stem) {
         return stem.to_string();
     }

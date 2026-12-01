@@ -398,19 +398,23 @@ impl Signex {
         })
     }
 
-    /// The project's fab profile as the New Project cards name it: a tier
-    /// by its catalog name, a saved profile by its own. `None` when the
-    /// project names none or one that is gone.
+    /// The project's fab profile: a fab tier whose rules are in force, as
+    /// a Presets tier leaves them, by its catalog name, even when the
+    /// project names no profile (#2909); else the project's New Project
+    /// profile as the cards name it, a tier by its catalog name, a saved
+    /// profile by its own. `None` when neither names one.
     fn fab_profile_name(&self, id: ProjectId) -> Option<String> {
         let project = self.document_state.project_by_id(id)?;
-        let token = project.data.project_defaults.profile.as_deref()?;
-        let name = match resolve_profile(token, &self.document_state.setup_profiles)? {
-            ProfileRef::BuiltIn(tier) | ProfileRef::Edited { profile: tier, .. } => {
-                t!(self.ui_state.i18n, profile_name_id(tier)).into_string()
-            }
-            ProfileRef::User(profile) => profile.name.clone(),
-        };
-        Some(name)
+        self.fab_profile_in_force(&project.data, || {
+            let token = project.data.project_defaults.profile.as_deref()?;
+            let name = match resolve_profile(token, &self.document_state.setup_profiles)? {
+                ProfileRef::BuiltIn(tier) | ProfileRef::Edited { profile: tier, .. } => {
+                    t!(self.ui_state.i18n, profile_name_id(tier)).into_string()
+                }
+                ProfileRef::User(profile) => profile.name.clone(),
+            };
+            Some(name)
+        })
     }
 
     /// The fab tier of the project that owns the board at `path` (#2587):

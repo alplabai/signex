@@ -12,6 +12,16 @@ use signex_types::font::{BUNDLED_DEFAULT_FAMILY, requested_family};
 use signex_types::schematic::SchematicSheet;
 
 use super::catalog::FontCatalog;
+use super::project_fonts::ProjectFamilies;
+
+/// Whether `family` is drawn in a stand-in: not the bundled default, not
+/// installed, and not a project font (#3358). The one predicate the report
+/// and the Properties font row share.
+pub fn is_missing_family(family: &str, catalog: &FontCatalog, project: &ProjectFamilies) -> bool {
+    !family.eq_ignore_ascii_case(BUNDLED_DEFAULT_FAMILY)
+        && !catalog.has(family)
+        && !project.has(family)
+}
 
 /// A family the document names that this machine does not have, and how many
 /// text items asked for it (their own family or the document default).
@@ -43,15 +53,25 @@ impl MissingFont {
     }
 }
 
-/// Every missing family in `sheet`, most-used first, then by name.
+/// Every missing family in `sheet`, most-used first, then by name. The open
+/// projects' font families count as present.
 pub fn missing_fonts(sheet: &SchematicSheet, catalog: &FontCatalog) -> Vec<MissingFont> {
+    missing_fonts_in(sheet, catalog, &super::project_fonts::current())
+}
+
+/// [`missing_fonts`] against an explicit set of project families.
+pub fn missing_fonts_in(
+    sheet: &SchematicSheet,
+    catalog: &FontCatalog,
+    project: &ProjectFamilies,
+) -> Vec<MissingFont> {
     let document = sheet.font_family.as_deref();
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut count = |item: Option<&str>| {
         let Some(requested) = requested_family(item, document) else {
             return;
         };
-        if requested.eq_ignore_ascii_case(BUNDLED_DEFAULT_FAMILY) || catalog.has(requested) {
+        if !is_missing_family(requested, catalog, project) {
             return;
         }
         *counts.entry(requested.to_string()).or_default() += 1;
@@ -188,6 +208,34 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_project_font_is_not_missing_but_a_ghost_still_is() {
+        let sheet = SchematicSheet {
+            labels: vec![label(Some("project slab")), label(Some("Ghost Sans"))],
+            ..Default::default()
+        };
+        let project = ProjectFamilies::from_families(["Project Slab"]);
+        let missing = missing_fonts_in(&sheet, &catalog(), &project);
+        assert_eq!(
+            missing,
+            vec![MissingFont {
+                family: "Ghost Sans".into(),
+                item_count: 1
+            }]
+        );
+        assert!(!is_missing_family("Project Slab", &catalog(), &project));
+        assert!(is_missing_family(
+            "Project Slab",
+            &catalog(),
+            &Default::default()
+        ));
+        assert!(!is_missing_family(
+            "Iosevka",
+            &catalog(),
+            &Default::default()
+        ));
     }
 
     #[test]

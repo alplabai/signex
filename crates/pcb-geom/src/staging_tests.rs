@@ -151,6 +151,7 @@ fn a_circle_extends_a_footprint_to_its_rim() {
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

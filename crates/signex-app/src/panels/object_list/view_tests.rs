@@ -166,3 +166,57 @@ fn a_long_sheet_name_is_cut_inside_its_column_and_named_in_full_on_hover() {
     let tips: Vec<String> = probes[0].tips.iter().map(|t| clean(t)).collect();
     assert_eq!(tips, [LONG]);
 }
+
+/// #2926: a Name or Value cell narrower than its text is cut on one line
+/// inside its column, and a hover names it in full; an empty cell has no
+/// tooltip.
+#[test]
+fn a_long_name_or_value_is_cut_and_named_in_full_on_hover() {
+    const LONG: &str = "VOUT_3V3_FROM_THE_LINEAR_REGULATOR";
+    const COLUMN: f32 = 60.0;
+    let ctx = context(ObjectListView::default());
+    let window = iced::Size::new(400.0, 80.0);
+    let clean = |s: &str| s.replace(['\u{2068}', '\u{2069}'], "");
+    let cell = |full: &'static str| {
+        let label: signex_widgets::Label<'static> = UserText::new(full).into();
+        iced::Widget::boxed(
+            container(cut_cell(&ctx, text(label.clone()).size(TS.body), label))
+                .width(Length::Fixed(COLUMN))
+                .clip(true),
+        )
+    };
+    let shown = lay_out_texts(cell(LONG), window)
+        .into_iter()
+        .find(|t| clean(&t.text) == LONG)
+        .expect("the value is laid out")
+        .bounds;
+    assert!(shown.width <= COLUMN + 0.5, "{shown:?}");
+    let probes = crate::layout_probe::probe_points(cell(LONG), window, &[shown.center()]);
+    let tips: Vec<String> = probes[0].tips.iter().map(|t| clean(t)).collect();
+    assert_eq!(tips, [LONG]);
+    let empty =
+        crate::layout_probe::probe_points(cell(""), window, &[iced::Point::new(COLUMN / 2.0, 5.0)]);
+    assert!(empty[0].tips.is_empty(), "{:?}", empty[0].tips);
+}
+
+/// Caner 2026-11-30 (#2822, mockup row 51): the kind chips add up to All,
+/// Parts, Labels and Wires plus More ▾, which counts every other kind,
+/// under any filter; as drawn, All 11 = 2 + 1 + 1 + More 7.
+#[test]
+fn the_kind_chips_add_up_to_all() {
+    let rows = sheet_rows(
+        &power_sheet(),
+        &power_path(),
+        &SheetLook::default(),
+        &|_: uuid::Uuid| None,
+    );
+    for filter in ["", "u3", "vout", "no such object"] {
+        let counts = super::model::kind_counts(&rows, filter, signex_i18n::I18n::en_us_ref());
+        let main: usize = ObjectKind::MAIN.iter().map(|k| counts.of(*k)).sum();
+        assert_eq!(main + counts.more(), counts.total(), "{filter:?}");
+    }
+    let shown = texts(&listed(&[]));
+    for count in ["11", "2", "1", "7"] {
+        assert!(shown.iter().any(|t| t == count), "{count} in {shown:?}");
+    }
+}

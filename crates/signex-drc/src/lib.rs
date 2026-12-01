@@ -2,7 +2,8 @@
 //! unconnected nets and board-sketch keepouts (#2234), in integer nm, plus
 //! the limits of written rules (#2307, #2435): track width, via size,
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
-//! the parts' 3D bodies (#2939).
+//! the parts' 3D bodies (#2939), and pockets that overlap or cut through
+//! copper (#3201).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
@@ -22,6 +23,7 @@ mod limit_kind;
 mod limits;
 mod mask;
 mod near;
+mod pockets;
 mod profile;
 pub mod rooms;
 mod rule_notes;
@@ -110,6 +112,12 @@ pub enum ViolationKind {
     /// The 3D bodies of two parts on one side closer than a rule's
     /// minimum, measured in 3D (#2939).
     BodyClearance,
+    /// A pocket that overlaps another cutout or pocket, at least one of
+    /// them a placed part's own (#3201).
+    PocketOverlap,
+    /// A pocket that cuts through copper on the face it is milled from
+    /// (#3201).
+    PocketCopper,
 }
 
 /// One finding, sorted by `(kind, items, ..)` in a report.

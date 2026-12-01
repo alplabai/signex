@@ -213,7 +213,6 @@ pub(crate) fn panel_kind_key(k: crate::panels::PanelKind) -> &'static str {
         Variants => "variants",
         OutputJobs => "output_jobs",
         Todo => "todo",
-        Wiki => "wiki",
         LayerStack => "layer_stack",
         Layers => "layers",
         NetClasses => "net_classes",
@@ -253,7 +252,6 @@ pub(crate) fn parse_panel_kind(s: &str) -> Option<crate::panels::PanelKind> {
         "variants" => Variants,
         "output_jobs" => OutputJobs,
         "todo" => Todo,
-        "wiki" => Wiki,
         "layer_stack" => LayerStack,
         "layers" => Layers,
         "net_classes" => NetClasses,
@@ -366,7 +364,7 @@ mod tests {
         let notes = panels
             .add(
                 "ext.sample.notes",
-                signex_i18n::ids::PANELS_KIND_WIKI,
+                signex_i18n::ids::PANELS_KIND_HISTORY,
                 PanelPosition::Right,
                 Blank,
             )
@@ -707,5 +705,35 @@ mod tests {
             assert_ne!(panel_kind_key(*kind), "sch_filter", "{kind:?}");
         }
         assert_eq!(panel_kind_key(PanelKind::Filter), "filter");
+    }
+
+    /// #3189, mockup row 60b: the Wiki dock panel is retired. A layout saved
+    /// with a `wiki` tab loads without it (no alias, not kept for an
+    /// extension), the rest of the layout loads, and no panel saves as `wiki`.
+    #[test]
+    fn a_saved_wiki_tab_restores_to_nothing() {
+        assert_eq!(parse_panel_kind("wiki"), None);
+        let json = serde_json::json!({
+            "dock": {
+                "left": { "panels": ["projects", "wiki"], "collapsed": false },
+                "right": { "panels": ["wiki", "properties"], "collapsed": false },
+                "bottom": { "panels": ["messages"], "collapsed": false },
+            }
+        });
+        let dock = read_dock_layout_from(Some(&json)).expect("the layout loads");
+        assert_eq!(dock.panel_kinds(PanelPosition::Left), [PanelKind::Projects]);
+        assert_eq!(
+            dock.panel_kinds(PanelPosition::Right),
+            [PanelKind::Properties]
+        );
+        assert_eq!(
+            dock.panel_kinds(PanelPosition::Bottom),
+            [PanelKind::Messages]
+        );
+        let saved = snapshot_to_json(&DockLayoutSnapshot::capture(&dock));
+        assert!(!saved.to_string().contains("wiki"), "{saved}");
+        for kind in crate::panels::ALL_PANELS {
+            assert_ne!(panel_kind_key(*kind), "wiki", "{kind:?}");
+        }
     }
 }

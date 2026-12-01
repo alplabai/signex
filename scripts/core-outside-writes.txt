@@ -37,8 +37,9 @@ core crates/signex-app/src/app/state/document_load/
 
 # what: the test adapter, the harness that drives the app in tests.
 # evidence: crates/signex-app/src/lib.rs mounts it as
-#   `#[cfg(any(test, feature = "test-prefs-redirect"))] pub mod test_adapter;`;
-#   the feature is enabled only by the crate's own dev-dependency (#3304).
+#   `#[cfg(any(test, feature = "__internal_tests"))] pub mod test_adapter;`;
+#   the feature is test-only and enabled only by the crate's own
+#   dev-dependency (#3304, #2956).
 # principle: the count is of production writes; a test fixture sets state up.
 test crates/signex-app/src/test_adapter/
 # what: the sheet-hierarchy test fixture.
@@ -70,9 +71,12 @@ stays active_tab
 # what: a `&mut`, an assignment or a destructure of the whole document_state.
 # evidence: 37 on e72fe7d47, almost all `&mut self.document_state` handed to a
 #   free function or a split borrow (primitive_save.rs, project_tab/update.rs).
+#   36 after #2916 removed the `docs` alias and the board clear it fed in
+#   handlers/dock/panel_controls.rs `apply_command_to_sheet` (unreachable: a
+#   sheet path never names a PCB tab).
 # principle: an escape of the whole struct can write every group; it is
 #   counted once, where it starts.
-group whole_struct 37
+group whole_struct 36
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -100,6 +104,7 @@ field documents parked_pcb_boards
 field documents active_path
 field documents times
 field documents sheet_edit_epoch
+field documents sheet_content_epoch
 field documents documents_epoch
 field documents symbol_editors_opened
 field documents next_pcb_revision

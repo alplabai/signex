@@ -219,6 +219,7 @@ fn a_notice_raised_over_a_detached_dialog_gets_its_own_window() {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let _ = app.sync_detached_modals();
     app.document_view.error_notice = Some(crate::app::state::ErrorNotice::create(
@@ -321,6 +322,7 @@ fn the_locking_window_is_the_topmost_dialog_every_time() {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     raise_quit_confirm(&mut app, main);
     let quit = app

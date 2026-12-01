@@ -36,8 +36,10 @@ impl Signex {
         event: ReviewEvent,
     ) -> Task<Message> {
         if event == ReviewEvent::ApplyPressed {
+            // Apply finishes the Re-sync: the status is checked again
+            // (#3179), or it would still count the unlinks just made.
             self.apply_review(path);
-            return Task::none();
+            return self.check_block_diagram_sync(path);
         }
         let Some(tab) = self.open_diagram_view_mut(path) else {
             return Task::none();

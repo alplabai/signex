@@ -79,9 +79,10 @@ fn show_all_appears_only_when_recent_has_more_than_five() {
     let link = find(&texts, &label).bounds;
     assert!((link.center_y() - header.center_y()).abs() < BASE);
     assert!(link.x > header.x + header.width);
+    // Each row names its project on line 1 and its path below (#3308).
     let names = texts
         .iter()
-        .filter(|t| t.text.starts_with("proj"))
+        .filter(|t| t.text.starts_with("proj") && !t.text.ends_with(".snxprj"))
         .map(|t| t.text.as_str())
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(names.len(), MAX_START_RECENT, "Home lists five: {names:?}");
@@ -181,9 +182,10 @@ fn the_projects_page_lists_everything_and_says_when_nothing_matches() {
         &[("count", (MAX_START_RECENT + 2).into())],
     );
     assert!(texts.iter().any(|t| t.text == all), "{texts:#?}");
+    // Each row names its project on line 1 and its path below (#3308).
     let names = texts
         .iter()
-        .filter(|t| t.text.starts_with("proj"))
+        .filter(|t| t.text.starts_with("proj") && !t.text.ends_with(".snxprj"))
         .map(|t| t.text.as_str())
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(names.len(), MAX_START_RECENT + 2);
@@ -319,12 +321,9 @@ fn the_last_opened_time_reads_today_yesterday_a_date_or_a_dash() {
         .iter()
         .find(|t| plain(&t.text).starts_with("today "))
         .expect("the time column");
-    let path = texts
-        .iter()
-        .filter(|t| t.text == "proj0.snxprj")
-        .nth(1)
-        .expect("the path line")
-        .bounds;
+    // #3308: the name line is "proj0"; the path line is the one text that
+    // keeps `.snxprj`.
+    let path = find(&texts, "proj0.snxprj").bounds;
     assert!(when.bounds.x >= path.x + path.width - 0.5);
 }
 
@@ -586,7 +585,7 @@ fn a_pinned_row_shows_the_pin_mark_after_its_name() {
     let recent = paths(1);
     let after_name = |fx: &Fixture| {
         let texts = fx.texts(MOCK_WINDOW);
-        let name = find(&texts, &recent_label(&recent[0])).bounds;
+        let name = find(&texts, &project_name(&recent[0])).bounds;
         iced::Rectangle {
             x: name.x + name.width + 1.0,
             width: 2.0 * BASE,

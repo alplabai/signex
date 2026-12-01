@@ -109,6 +109,7 @@ fn arm_project_rename(app: &mut Signex, target: &Path, new_stem: &str) {
         is_project_rename: true,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
 }
 

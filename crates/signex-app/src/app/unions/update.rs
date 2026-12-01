@@ -64,6 +64,20 @@ impl Signex {
                     .clear_overlay_cache();
             }
             UnionsMsg::RenameEdited(name) => self.rename_picked_union(name),
+            UnionsMsg::GroupToggled(sheet) => {
+                let folded = &mut self.ui_state.unions.folded;
+                if !folded.remove(&sheet) {
+                    folded.insert(sheet);
+                }
+            }
+            UnionsMsg::AllGroupsExpanded => self.ui_state.unions.folded.clear(),
+            UnionsMsg::AllGroupsCollapsed => {
+                let groups = self.document_view.panel_ctx.unions.groups.iter();
+                let titled = groups
+                    .filter(|g| g.title.is_some())
+                    .map(|g| g.sheet.clone());
+                self.ui_state.unions.folded.extend(titled);
+            }
         }
         self.sync_unions_panel();
         Task::none()
@@ -441,6 +455,7 @@ impl Signex {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         (active, owner, state.scope, &state.filter).hash(&mut hasher);
         (&state.tags_on, &state.picked, &state.rename_draft).hash(&mut hasher);
+        state.folded.hash(&mut hasher);
         // Order-independent: the hidden unions, and the sheets in scope.
         let hidden = state.hidden.iter().map(stamp).fold(0u64, u64::wrapping_add);
         let project_wide = state.scope == UnionScope::Project && owner.is_some();

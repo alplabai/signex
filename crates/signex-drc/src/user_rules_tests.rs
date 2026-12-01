@@ -644,6 +644,8 @@ fn position(kind: ViolationKind) -> usize {
         ViolationKind::PartOutsideRoom => 18,
         ViolationKind::ComponentHeight => 19,
         ViolationKind::BodyClearance => 20,
+        ViolationKind::PocketOverlap => 21,
+        ViolationKind::PocketCopper => 22,
     }
 }
 
@@ -671,6 +673,8 @@ fn all_lists_every_kind_in_declaration_order() {
         ViolationKind::PartOutsideRoom,
         ViolationKind::ComponentHeight,
         ViolationKind::BodyClearance,
+        ViolationKind::PocketOverlap,
+        ViolationKind::PocketCopper,
     ];
     assert_eq!(ViolationKind::ALL.len(), every.len());
     for (i, kind) in every.into_iter().enumerate() {

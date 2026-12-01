@@ -675,6 +675,8 @@ pub(super) fn emit_overlays(snapshot: &PcbSnapshot, theme: &ResolvedTheme, scene
     super::board_features::emit(&snapshot.board_features, theme, scene);
     // Footprint and board drawings over the copper, under the ratsnest.
     super::graphics::emit(&snapshot.graphics, theme, scene);
+    // The crosses over not-fitted footprints, over their drawings (#3152).
+    super::not_fitted::emit(&snapshot.not_fitted, theme, scene);
 
     let ratsnest_color = with_alpha_mul(theme.color(ColorSlot::Ratsnest), 0.72);
 

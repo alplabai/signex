@@ -1,10 +1,11 @@
-//! Move, rotate, flip and lock one footprint. Pads, graphics and property texts
-//! are stored in the footprint's local frame, so none of the three rewrites
-//! their positions. The flip itself is `pcb_geom::flip_footprint`. Lock state
+//! Move, rotate, flip and lock one footprint. Pads, graphics, property texts
+//! and the part's own cutouts and pockets (#3201) are stored in the
+//! footprint's local frame, so none of the three rewrites their positions. The flip itself is `pcb_geom::flip_footprint`. Lock state
 //! is the caller's check, not this module's. The component settings (#2365)
 //! are set here too.
 
 use signex_types::pcb::{ComponentAttributes, Footprint, PcbBoard, Point};
+use signex_types::sketch::attr::PocketSide;
 use uuid::Uuid;
 
 use super::command::{Applied, BoardCommand, BoardPatch, BoardPatchKind};
@@ -136,9 +137,10 @@ pub(super) fn restore_face(
     })
 }
 
-/// The side-dependent state of a footprint: its rotation and every sided
-/// layer name. A flip stores the state it replaced, so undo puts back the
-/// exact rotation and layers instead of flipping again.
+/// The side-dependent state of a footprint: its rotation, every sided
+/// layer name and the face each of its cutouts is cut from (#3201). A flip
+/// stores the state it replaced, so undo puts back the exact rotation,
+/// layers and faces instead of flipping again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FootprintFace {
     layer: String,
@@ -146,6 +148,7 @@ pub struct FootprintFace {
     pad_layers: Vec<Vec<String>>,
     graphic_layers: Vec<String>,
     property_layers: Vec<Option<String>>,
+    cutout_sides: Vec<PocketSide>,
 }
 
 impl FootprintFace {
@@ -156,15 +159,17 @@ impl FootprintFace {
             pad_layers: fp.pads.iter().map(|p| p.layers.clone()).collect(),
             graphic_layers: fp.graphics.iter().map(|g| g.layer.clone()).collect(),
             property_layers: fp.properties.iter().map(|p| p.layer.clone()).collect(),
+            cutout_sides: fp.cutouts.iter().map(|c| c.side).collect(),
         }
     }
 
-    /// Whether the footprint still has the pads, graphics and properties
-    /// this face was taken from.
+    /// Whether the footprint still has the pads, graphics, properties and
+    /// cutouts this face was taken from.
     fn fits(&self, fp: &Footprint) -> bool {
         self.pad_layers.len() == fp.pads.len()
             && self.graphic_layers.len() == fp.graphics.len()
             && self.property_layers.len() == fp.properties.len()
+            && self.cutout_sides.len() == fp.cutouts.len()
     }
 
     fn write(self, fp: &mut Footprint) {
@@ -178,6 +183,9 @@ impl FootprintFace {
         }
         for (property, layer) in fp.properties.iter_mut().zip(self.property_layers) {
             property.layer = layer;
+        }
+        for (cutout, side) in fp.cutouts.iter_mut().zip(self.cutout_sides) {
+            cutout.side = side;
         }
     }
 }

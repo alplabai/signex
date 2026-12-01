@@ -3,7 +3,7 @@
 //! `export_block_diagram` through the translator with the popover's file,
 //! format and colours, the same handler the command line runs. Re-sync
 //! runs `regenerate_block_diagram apply=true` on this diagram
-//! (`BlockDiagramSyncMsg::Requested`), which merges into the open diagram
+//! (`Signex::request_block_diagram_sync`), which merges into the open diagram
 //! as one undo step (`block_diagram_sync`).
 
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use signex_i18n::{ids, t};
 use super::ExportEvent;
 use super::state::{ExportDraft, ExportKind};
 use crate::app::command::{CommandOutcome, OperandValue, translator};
-use crate::app::{BlockDiagramSyncMsg, Message, Signex};
+use crate::app::{Message, Signex};
 
 /// The file stem of `path`, which the popover's file is named after.
 fn stem(path: &Path) -> String {
@@ -34,13 +34,12 @@ fn export_path(diagram: &Path, file: &str) -> PathBuf {
 }
 
 impl Signex {
-    /// Re-sync from the toolbar: what the palette's regenerate sends, with
-    /// the changes applied.
-    pub(super) fn resync_block_diagram(&mut self) -> Task<Message> {
-        self.dispatch_block_diagram_sync_message(BlockDiagramSyncMsg::Requested {
-            regenerate: true,
-            apply: true,
-        })
+    /// Re-sync from the toolbar, the out-of-sync banner or a new diagram's
+    /// first fill: what the palette's regenerate sends, with the changes
+    /// applied, on the diagram at `path` (the tab that asked, whether or not
+    /// it is still in view).
+    pub(super) fn resync_block_diagram(&mut self, path: &Path) -> Task<Message> {
+        self.request_block_diagram_sync(Some(path.to_path_buf()), true, true)
     }
 
     pub(super) fn block_diagram_export_event(

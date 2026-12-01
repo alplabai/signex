@@ -55,8 +55,8 @@ use std::collections::{HashMap, HashSet};
 
 use signex_net::{SegmentIndex, SheetConnectivity, pt_key, uf::Key};
 use signex_types::schematic::{
-    LabelType, PartKey, PinDirection, Point, SelectedKind, entry_port_name, group_into_parts,
-    normalized_lib_id,
+    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, normalized_lib_id,
+    sheet_entry_port,
 };
 
 use crate::context::ErcContext;
@@ -584,9 +584,10 @@ pub(crate) fn bad_hier_sheet_pin(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
             .filter_map(|l| l.port_name())
             .collect();
 
-        // A `Repeat(<net>)` entry (#1279) is matched by the child's port `<net>`.
+        // On a repeated symbol a `Repeat(<net>)` entry (#1279) is matched by
+        // the child's port `<net>`; on a plain one it is just a name.
         for pin in &child.pins {
-            let matched = entry_port_name(&pin.name).is_some_and(|n| {
+            let matched = sheet_entry_port(&child.name, &pin.name).is_some_and(|n| {
                 hier_text.contains(n) || bus_hier::has_bus_counterpart(n, hier_text.iter().copied())
             });
             if !matched {
@@ -607,7 +608,7 @@ pub(crate) fn bad_hier_sheet_pin(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
         let parent_pins: HashSet<&str> = child
             .pins
             .iter()
-            .filter_map(|p| entry_port_name(&p.name))
+            .filter_map(|p| sheet_entry_port(&child.name, &p.name))
             .collect();
         for lbl in child_ctx
             .labels

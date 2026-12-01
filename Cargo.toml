@@ -160,6 +160,9 @@ typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
 typst-render = "0.15.1"
 typst-assets = "0.15.1"
+# The preview's page map: a point on a page to its source and a source line
+# to its page (Apache-2.0, the same Typst release; DECISIONS 2026-11-27).
+typst-ide = "0.15.1"
 
 # Library subsystem (v0.9 plan, restored at v0.11)
 chrono = { version = "0.4", features = ["serde"] }

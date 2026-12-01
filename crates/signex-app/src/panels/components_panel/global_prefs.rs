@@ -217,13 +217,10 @@ pub fn merge_path(list: &mut Vec<GlobalLibraryEntry>, path: PathBuf) {
     }
 }
 
-/// Remove a path from the global list and persist.
-pub fn remove_path(path: &Path) -> Result<Vec<GlobalLibraryEntry>, String> {
-    let prefs = prefs_path().ok_or_else(|| "no user config dir available".to_string())?;
-    remove_path_at(&prefs, path)
-}
-
-/// [`remove_path`] against an explicit prefs file.
+/// Remove a path from the global list in the prefs file `prefs` and persist;
+/// the resulting full list. The caller resolves `prefs` (with
+/// [`prefs_path`]) where it reads the list, never on the worker, so the
+/// write lands in the file it read (a test's isolated config root included).
 pub fn remove_path_at(prefs: &Path, path: &Path) -> Result<Vec<GlobalLibraryEntry>, String> {
     with_list_lock(prefs, || {
         let mut current = load_for_update_at(prefs)?;
@@ -239,6 +236,18 @@ pub fn remove_path_at(prefs: &Path, path: &Path) -> Result<Vec<GlobalLibraryEntr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #3246: the Start screen design names the removal the app runs,
+    /// `remove_path_at` against the prefs file the update resolved. The
+    /// helper that resolved it on the worker is gone; a call to it from a
+    /// test would bring back the shared-root race.
+    #[test]
+    fn the_start_screen_design_names_the_removal_the_app_runs() {
+        const DOC: &str =
+            include_str!("../../../../../docs/architecture/start-screen-libraries.md");
+        assert!(DOC.contains("`global_prefs::remove_path_at`"));
+        assert!(!DOC.contains("global_prefs::remove_path`"));
+    }
 
     /// #1352: an unparseable file must not be replaced by a near-empty list
     /// when the user adds or removes a library.

@@ -196,15 +196,43 @@ pub(super) fn measurement_rows(reader: &mut Reader) -> Vec<MeasurementRow> {
     let Some(value) = reader.value("rows") else {
         return rows;
     };
-    let read: Option<Vec<MeasurementRow>> = value.items().into_iter().map(row_of).collect();
-    match read {
-        Some(read) => rows.extend(read),
+    match rows_of(value) {
+        Some(read) => rows.extend(read.into_iter().map(|cells| cells.row)),
         None => reader.bad("rows"),
     }
     rows
 }
 
-fn row_of(item: &FieldValue) -> Option<MeasurementRow> {
+/// The band one `rows:` item is held against, as written.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum RowBand {
+    /// `5.00, 5%`: a nominal and its tolerance, a percentage of it when
+    /// `percent`.
+    Nominal {
+        nominal: f64,
+        tolerance: f64,
+        percent: bool,
+    },
+    /// `(max: 30)`, `(min: 90)` or both.
+    Limits(Limits),
+}
+
+/// One `rows:` item read: the row as the record keeps it and the band as
+/// written, which the readings (`crate::measurement`) keep too.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RowCells {
+    pub row: MeasurementRow,
+    pub band: RowBand,
+}
+
+/// The items of a `rows:` value, in the order written; `None` when one of
+/// them is not a row. The one reader of the row form: the record and the
+/// readings (#3096) both read rows here.
+pub(crate) fn rows_of(value: &FieldValue) -> Option<Vec<RowCells>> {
+    value.items().into_iter().map(row_of).collect()
+}
+
+fn row_of(item: &FieldValue) -> Option<RowCells> {
     let FieldValue::Array(cells) = item else {
         return None;
     };
@@ -212,23 +240,24 @@ fn row_of(item: &FieldValue) -> Option<MeasurementRow> {
         [what, nominal, tolerance, measured] => {
             let pair = FieldValue::Array(vec![nominal.clone(), tolerance.clone()]);
             let (nominal, limits) = band_of(&pair)?;
+            let (tolerance, unit) = tolerance.as_number()?;
             let (measured, _) = measured.as_number()?;
-            Some(MeasurementRow::new(
-                Some(what),
-                Some(nominal),
-                Some(limits),
-                measured,
-            ))
+            Some(RowCells {
+                row: MeasurementRow::new(Some(what), Some(nominal), Some(limits), measured),
+                band: RowBand::Nominal {
+                    nominal,
+                    tolerance,
+                    percent: unit == Some("%"),
+                },
+            })
         }
         [what, limits, measured] => {
             let limits = Limits::from_dict(limits)?;
             let (measured, _) = measured.as_number()?;
-            Some(MeasurementRow::new(
-                Some(what),
-                None,
-                Some(limits),
-                measured,
-            ))
+            Some(RowCells {
+                row: MeasurementRow::new(Some(what), None, Some(limits), measured),
+                band: RowBand::Limits(limits),
+            })
         }
         _ => None,
     }

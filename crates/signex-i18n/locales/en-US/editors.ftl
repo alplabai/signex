@@ -967,6 +967,8 @@ editors-role-cutout-side-top = Top
 editors-role-cutout-side-bottom = Bottom
 # A refused pocket depth: it would cut through the board.
 editors-role-cutout-depth-too-deep = Must be less than the board thickness
+# A refused pocket depth: the board's thickness is zero or below (#3320).
+editors-role-cutout-depth-no-thickness = The board has no thickness: set it before a pocket depth
 editors-role-pattern-title = Pattern
 editors-role-pattern-instances = { $count ->
     [one] { $count } instance
@@ -1327,6 +1329,10 @@ editors-role-pattern-kind-dropped-overrides = Pattern switched to { $kind }: the
 editors-role-pattern-kind-refused-missing = Pattern not switched to { $kind }: the pattern is no longer in the sketch.
 # Same, because the pattern already is that kind.
 editors-role-pattern-kind-refused-same = Pattern not switched to { $kind }: it already is one.
+# #3246 Messages panel: a click answered the Pattern form's Re-pick centre,
+# but the pattern is no longer a polar pattern (switched to another kind, or
+# no longer in the sketch), so the click changed nothing.
+editors-role-pattern-repick-dropped = Centre not re-picked: the pattern is no longer a polar pattern. The click changed nothing.
 # Messages panel (#3129): opening a symbol file removed a control character
 # that an older build had written into its pin table. $file is the file name,
 # $symbol the symbol's name, $pin the pin number, $column the pin table column
@@ -1419,3 +1425,5 @@ editors-renumber-apply = Apply
 editors-renumber-pins-ambiguous = { $count } parts use this footprint; pins not shown.
 editors-renumber-pins-no-part = No library part uses this footprint; pins not shown.
 editors-renumber-pins-read-failed = The part's symbol could not be read; pins not shown.
+# Label at the source pad of the sketch pad link: the pad the focused entity drives (mockup row 192).
+editors-fp-sketch-drives-pad = drives pad { $pad }

@@ -240,6 +240,11 @@
     "category": "pcb"
   },
   {
+    "id": "board_print",
+    "group": "Pcb",
+    "category": "reports"
+  },
+  {
     "id": "board_report_bom",
     "group": "Pcb",
     "category": "pcb"
@@ -746,6 +751,11 @@
   },
   {
     "id": "export_board_step",
+    "group": "Pcb",
+    "category": "reports"
+  },
+  {
+    "id": "export_net_lengths_csv",
     "group": "Pcb",
     "category": "reports"
   },
@@ -2878,6 +2888,11 @@
     "id": "toggle_origin_marker",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "toggle_part_fit",
+    "group": "Schematic",
+    "category": "design"
   },
   {
     "id": "toggle_properties_panel",

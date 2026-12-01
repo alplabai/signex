@@ -11,7 +11,7 @@
 
 use signex_library::{Footprint, FootprintFile};
 
-use super::documents::{FieldEditKey, FootprintHistorySnapshot};
+use super::footprint_history::{FieldEditKey, FootprintHistorySnapshot};
 
 #[derive(Debug)]
 pub struct FootprintDraft {

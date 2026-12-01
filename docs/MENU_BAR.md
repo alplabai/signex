@@ -98,6 +98,8 @@ greyed.
   [below](#project-compare-board))
 - Design Notebook ▸ Open Design Notebook, Generate from Project… (see
   [below](#project-design-notebook))
+- Block Diagram ▸ Generate Block Diagram, Regenerate Block Diagram (see
+  [below](#project-block-diagram))
 - Project Options... (greyed with no project, like Close Project)
 - Design Checklist (`open_design_checklist`, #1291, mockup row 206): the
   project's checklist as a document tab, greyed with no project open. See
@@ -172,6 +174,17 @@ Model… and Design Notebook PDF… (see
 Project tree actions with no menu message or command id (add or remove a
 document, Enable Version Control, History, Validate Project) stay in the tree's
 context menu; the menu gets no stub for them.
+
+**Tools ▸ Reports, mockup row 4** (#2923, Caner 2026-11-30): the board rows
+gain two rows and keep every existing one. Board Print… (`board_print`) comes
+first after the separator and opens Board Print / PDF on the board in view,
+as `export_board_pdf` does in a window. Export Net Lengths (CSV)…
+(`export_net_lengths_csv`) follows Net Lengths… and asks where to save the
+Net Lengths table of the board a CSV export writes from, whatever table
+Board Reports shows; the file is written as Export Report as CSV… writes it.
+Both are greyed without a board in view and have no headless form (the
+headless forms are `export_board_pdf` and `export_board_report`). Mockup row
+4's Board Reports… row is not built: the report rows open Board Reports.
 
 ## Extension rows {#extension-rows}
 
@@ -384,14 +397,39 @@ Each acts on the project of the active document, else the active project,
 by the same rule as Design ▸ Rules. The Projects tree reaches the same
 notebook for the project it is on: Add New ▸ Design Notebook (live since
 the notebook landed; before, a planned row) and a double-click on the
-notebook's row. The row shows under a Notebook group, after PCB, once the
-project probe finds the file; a notebook that was never saved has no row.
+notebook's row. The row shows under a Notebook group, after the PCB and
+Block Diagrams groups, once the project probe finds the file; a notebook
+that was never saved has no row. Block diagrams (`.snxblk`) have the Block
+Diagrams group, after PCB: they are not counted or numbered as sheets
+(#3177).
 A palette search for "notebook" or "wiki" finds `open_design_notebook`:
-"Wiki" is the old dock panel's name (mockup row 60b). Open Design Notebook
+"Wiki" is the name of the retired dock panel (mockup row 60b). There is no
+Wiki panel and no Wiki row in View ▸ Panels; a saved layout that docked it
+loads without it (#3189). Open Design Notebook
 and Notebook Badges are window-only, so a headless run is refused with a
 reason; `generate_design_notebook` and `export_notebook_pdf` also run
 headless with operands (`docs/DESIGN_NOTEBOOK_GENERATE.md`,
 `docs/NOTEBOOK_PDF.md`). Each request is also said in Messages.
+
+## Project ▸ Block Diagram {#project-block-diagram}
+
+A project's block diagrams are `.snxblk` files in its folder (mockup row
+171). The submenu puts the two commands that were palette-only in a menu
+(#3178):
+
+| Row | Command | Greyed |
+|---|---|---|
+| Project ▸ Block Diagram ▸ Generate Block Diagram | `generate_block_diagram` | with no project sheet |
+| Project ▸ Block Diagram ▸ Regenerate Block Diagram | `regenerate_block_diagram` | with no project sheet |
+
+Both run on the project in view, as from the palette: Generate writes
+`<project>.snxblk` (refused over a file already there), Regenerate lists
+its changes in Messages and applies nothing; the diagram tab's Re-sync is
+what applies them. File ▸ New ▸ Block Diagram and the Projects tree's Add
+New ▸ Block Diagram open a new, unsaved diagram filled from the sheet
+hierarchy at once (one undo step, nothing written), named after the
+project, or `<project>-2` and on when that name is taken. The
+`new_block_diagram` command run with operands keeps making an empty one.
 
 ## Board Properties: designator and value {#board-properties}
 
@@ -1185,7 +1223,12 @@ In variant: <name> (mockup row 62) names the project's active variant, Base
 when none is, and shows only when the project defines a variant. Its flyout is
 headed "<part> in <variant>" for one selected part. On a repeated sheet Fitted
 and Not fitted set this channel's copy or every channel's (#2662); on a sheet
-that is not repeated they are greyed with a "Planned" tooltip. Alternate…
+that is not repeated they set the selected part in the active variant, one
+undo step of the project's General history, and are greyed with the reason in
+Base or without one part selected (#3137). The rows only set; Not fitted
+shows the key the active profile gives `toggle_part_fit`, which toggles every
+selected part (`Shift+N` in Signex Standard, none in Classic, whose `Shift+N`
+stays Previous Grid). Fitted has no key. Alternate…
 opens the Alternate part picker and Edit value for this variant… a popover on
 the part (mockup rows 208, 209; `docs/PROJECT_TAB.md`, "Alternate part and
 variant value on the canvas"); both are greyed in Base, without one part

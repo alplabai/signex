@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Record one demo story (#2437): a virtual display, the release app with agent
 # connections on, an ffmpeg capture, the story's steps through signex-cli, then
-# render.py. Usage: record_story.sh <stories/name.py> <out dir>
-# Environment: SIGNEX_BIN, SIGNEX_CLI (release binaries), DEMO_SIZE (1920x1080),
-# DEMO_UI_SCALE (1.25), DEMO_KEEP_WORK=1 keeps the work folder.
-# See docs/DEMO_VIDEOS.md.
+# render.py and the edit pass (edit_story.sh).
+# Usage: record_story.sh <stories/name.py> <out dir>
+# Environment: SIGNEX_BIN, SIGNEX_CLI (release binaries), DEMO_SIZE (1280x720),
+# DEMO_UI_SCALE (1.5), DEMO_THEME (graphite_light | graphite_dark, default
+# graphite_light), DEMO_DOCKS (auto | open | collapsed), DEMO_EDIT=0 skips the
+# edit pass, DEMO_PHONE=1 and DEMO_GIF=1 add its phone cut and GIF preview
+# (edit_story.sh), DEMO_RAW_DIR (<out>/.raw) keeps the raw capture, DEMO_KEEP_WORK=1
+# keeps the work folder, DEMO_SKIP_FIT_CHECK=1 skips the window fit check (a
+# stopgap for a host without x11-utils). See docs/DEMO_VIDEOS.md.
 set -euo pipefail
 
 story=$(realpath "$1")
@@ -12,17 +17,46 @@ out=$(realpath -m "$2")
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 name=$(basename "$story" .py)
-size=${DEMO_SIZE:-1920x1080}
-width=${size%x*}
-height=${size#*x}
+size=${DEMO_SIZE:-1280x720}
+scale=${DEMO_UI_SCALE:-1.5}
+theme=${DEMO_THEME:-graphite_light}
 bin=${SIGNEX_BIN:-$repo/target/release/signex}
 cli=${SIGNEX_CLI:-$repo/target/release/signex-cli}
+
+# The theme ids the app reads (ThemeId::from_stored); it reads any other id
+# as its default without a word, so a typo is stopped here.
+case "$theme" in
+graphite_light | graphite_dark) ;;
+*) echo "DEMO_THEME must be graphite_light or graphite_dark, not '$theme'" >&2; exit 2 ;;
+esac
+# The window's size in logical pixels: the screen divided by the interface
+# scale (demo_window.py, "Geometry rule"). Exits 2 when it cannot fit.
+geometry=$(python3 "$here/demo_window.py" geometry --screen "$size" --scale "$scale")
+logical_width=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["width"])' "$geometry")
+# Written into prefs.json as a JSON number ("1." would not be one).
+scale=$(python3 -c 'import sys; print(float(sys.argv[1]))' "$scale")
 
 # Fail before anything starts when a tool is missing, naming its package.
 "$here/check_tools.sh" record
 for built in "$bin" "$cli"; do
 	[ -x "$built" ] || { echo "no $built: cargo build --release -p signex-app -p signex-cli" >&2; exit 2; }
 done
+
+# The side docks. Open, the left (240) and right (300) docks and the
+# canvas's minimum (360, all logical px) need about 910 px; a 1280x720
+# screen at 1.5 is 853 wide, so the app would narrow the docks and leave the
+# canvas its bare minimum. Below 1200 logical px both side docks start
+# collapsed to their rails and the canvas gets the width. DEMO_DOCKS=open or
+# collapsed overrides it.
+docks=${DEMO_DOCKS:-auto}
+if [ "$docks" = auto ]; then
+	if [ "$logical_width" -lt 1200 ]; then docks=collapsed; else docks=open; fi
+fi
+case "$docks" in
+open) side_collapsed=false ;;
+collapsed) side_collapsed=true ;;
+*) echo "DEMO_DOCKS must be auto, open or collapsed, not '$docks'" >&2; exit 2 ;;
+esac
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/signex-demo-$name.XXXXXX")
 # The runtime folder holds the agent socket, whose path must fit a Unix
@@ -51,21 +85,18 @@ cat >"$work/config/signex/prefs.json" <<EOF
 {
   "agent_connections_enabled": true,
   "first_run_tour_dismissed": true,
-  "theme": "graphite_dark",
-  "ui_scale": ${DEMO_UI_SCALE:-1.25},
+  "theme": "$theme",
+  "ui_scale": $scale,
   "remember_window_geometry": true,
   "autosave_enabled": false,
   "dock": {
-    "left": {"panels": ["projects"], "collapsed": false},
-    "right": {"panels": ["properties"], "collapsed": false},
+    "left": {"panels": ["projects"], "collapsed": $side_collapsed, "width": 240},
+    "right": {"panels": ["properties"], "collapsed": $side_collapsed, "width": 240},
     "bottom": {"panels": ["messages"], "collapsed": true}
   }
 }
 EOF
-cat >"$work/config/signex/window_geometry.json" <<EOF
-{"version": 1, "monitor_name": null, "monitor_index": 0, "x": 0, "y": 0,
- "width": $width, "height": $height, "maximized": false}
-EOF
+echo "$geometry" >"$work/config/signex/window_geometry.json"
 export XDG_CONFIG_HOME="$work/config" XDG_RUNTIME_DIR="$runtime"
 # Warnings and errors only: at info the window, D-Bus and settings dumps of
 # the libraries under the app run to megabytes. DEMO_LOG overrides it.
@@ -102,6 +133,18 @@ if [ "$ready" != 1 ]; then
 fi
 sleep 4 # the first frames under software rendering
 
+# The window must fit the screen, or the docks, the window controls and the
+# status bar are cut off the capture: stop before recording anything.
+# DEMO_SKIP_FIT_CHECK=1 skips it on a host without xwininfo (x11-utils): a
+# stopgap, so it says so loudly in the log.
+if [ "${DEMO_SKIP_FIT_CHECK:-0}" = 1 ]; then
+	echo "!!!! WARNING: DEMO_SKIP_FIT_CHECK=1: the window fit check was SKIPPED;" \
+		"the window may be larger than the $size screen and cut off !!!!" >&2
+elif ! python3 "$here/demo_window.py" check --screen "$size"; then
+	DEMO_KEEP_WORK=1
+	exit 1
+fi
+
 capture_start=$(date +%s.%N)
 ffmpeg -v error -f x11grab -draw_mouse 0 -framerate 15 -video_size "$size" -i ":$display" \
 	-c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p "$work/raw.mkv" &
@@ -122,3 +165,14 @@ nice -n 10 python3 "$here/render.py" story --raw "$work/raw.mkv" --steps "$work/
 	--title "$title" --out "$out" --name "$name"
 # The captionless cut, for the hero loop.
 cp "$work/$name.clean.mp4" "$out/.$name.clean.mp4"
+
+# Keep the raw capture and its step log: the edit pass reads them, and can be
+# run again on them without recording (edit_story.sh).
+raw_dir=$(realpath -m "${DEMO_RAW_DIR:-$out/.raw}")
+mkdir -p "$raw_dir"
+cp "$work/raw.mkv" "$raw_dir/$name.mkv"
+cp "$work/steps.json" "$raw_dir/$name.steps.json"
+if [ "${DEMO_EDIT:-1}" != 0 ]; then
+	DEMO_THEME=$theme "$here/edit_story.sh" "$raw_dir/$name.mkv" "$raw_dir/$name.steps.json" \
+		"$out" "$name" "$title"
+fi

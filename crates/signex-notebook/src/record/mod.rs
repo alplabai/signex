@@ -8,9 +8,12 @@
 //! approved it. Field names are in `docs/NOTEBOOK_ANNOTATIONS.md`,
 //! "Review records".
 
+mod inputs;
 mod kinds;
 mod measurement;
 pub(crate) mod value;
+
+pub use inputs::{CalculationInput, InputSource};
 
 use crate::annotation::AnnotationKind;
 use crate::id::BlockId;
@@ -18,6 +21,7 @@ use crate::reference::Reference;
 use value::FieldValue;
 
 pub use measurement::{Limits, MeasurementRow, VERDICT_WARN_MARGIN, Verdict, verdict_of};
+pub(crate) use measurement::{RowBand, rows_of};
 
 /// The record fields of one block, by its kind.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -47,8 +51,11 @@ pub struct CalculationRecord {
     pub result: Option<f64>,
     pub unit: Option<String>,
     pub requirements: Vec<String>,
-    /// The blocks whose values it reads (`inputs: ("MEAS-011",)`).
+    /// The blocks whose values it reads (`inputs: ("MEAS-011",)`, or a
+    /// block id as an input's source).
     pub inputs: Vec<BlockId>,
+    /// Every input in the order written: the inputs table (#3098).
+    pub input_rows: Vec<CalculationInput>,
     /// Pass, Warn or Fail of the result against the band.
     pub verdict: Option<Verdict>,
 }
@@ -70,6 +77,9 @@ pub struct MeasurementRecord {
     /// The board a reading was taken on (`board: "SN 0007"`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<String>,
+    /// The reading it corrects (`supersedes: "MEAS-001"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supersedes: Option<BlockId>,
 }
 
 impl MeasurementRecord {

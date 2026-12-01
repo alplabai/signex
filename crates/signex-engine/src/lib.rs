@@ -189,9 +189,9 @@ pub use sheet_placement::{
     unused_sheet_stem,
 };
 pub use sheet_sync::{
-    SheetSyncDirection, SheetSyncPreview, entry_changes_from_sheet, port_changes_from_symbol,
-    port_sync_commands, sheet_symbol_from_sheet, sheet_symbol_spot, sync_from_sheet_command,
-    unused_sheet_symbol_name,
+    SheetSyncDirection, SheetSyncPreview, entry_changes_from_sheet, free_sheet_symbol_name,
+    port_changes_from_symbol, port_sync_commands, sheet_symbol_from_sheet, sheet_symbol_spot,
+    sync_from_sheet_command, unused_sheet_symbol_name,
 };
 pub use sheet_sync_entries::{
     SheetEntryChange, SheetSyncEntry, sheet_ports_after_sync, symbol_entries_after_sync,

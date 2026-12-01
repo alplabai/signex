@@ -41,7 +41,8 @@ pub struct BoardStep {
     /// Component bodies written.
     pub parts: usize,
     /// Holes left out of the board body because each meets a hole cut
-    /// before it, as in the 3D view.
+    /// before it or, for a through cutout, crosses the board outline
+    /// (#3320), as in the 3D view.
     pub dropped_holes: usize,
     /// Board sketch pockets the body does not cut (#2595), as in the 3D
     /// view (`SlabOpenings::pockets_left_out`); never in `dropped_holes`.
