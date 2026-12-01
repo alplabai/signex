@@ -173,7 +173,7 @@ fn card<'a>(m: &Manager<'_>, look: NotFittedStyle, number: usize) -> Element<'a,
             VariantManagerMsg::NotFittedStylePicked { style: look },
         ))
         .interaction(iced::mouse::Interaction::Pointer)
-        .into()
+        .boxed()
 }
 
 const WIRES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48"><path d="M2 26h22M96 26h22" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>"#;

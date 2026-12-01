@@ -312,8 +312,10 @@ fn a_dnp_part_whose_library_is_missing_prints_its_box_crossed() {
 
 /// The DNP part U1 printed with the project's style `style` (#3393).
 fn printed_as(style: NotFittedStyle) -> (SvgRenderContext, SchematicPalette) {
-    let mut settings = VariantSettings::default();
-    settings.not_fitted_style = Some(signex_types::project::StoredNotFittedStyle::Known(style));
+    let settings = VariantSettings {
+        not_fitted_style: Some(signex_types::project::StoredNotFittedStyle::Known(style)),
+        ..VariantSettings::default()
+    };
     let opts = options(true, None);
     let (refdes, nets) = (HashMap::new(), HashMap::new());
     let inputs = SvgEvaluatorInputs {
