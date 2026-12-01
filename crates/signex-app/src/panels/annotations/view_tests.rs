@@ -239,7 +239,10 @@ fn placed_notes_replace_the_empty_card() {
         let import = t!(ctx.i18n, ids::ANNOTATIONS_EMPTY_IMPORT).into_string();
         let texts = lay_out_texts(view(&ctx), Size::new(300.0, HEIGHT));
         let has = |label: &str| texts.iter().any(|t| plain(&t.text).contains(label));
-        assert!(has("Check the LDO"), "{theme:?}: the placed note: {texts:#?}");
+        assert!(
+            has("Check the LDO"),
+            "{theme:?}: the placed note: {texts:#?}"
+        );
         assert!(!has(&new), "{theme:?}: no New Notebook: {texts:#?}");
         assert!(!has(&import), "{theme:?}: no Import .typ…: {texts:#?}");
     }
