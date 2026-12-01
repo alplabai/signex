@@ -198,7 +198,7 @@ impl Signex {
                 }
                 self.adopt_saved_keymap(set, backup.as_deref());
             }
-            Err(failure) => self.report_keymap_not_saved(failure),
+            Err(failure) => self.report_keymap_not_saved(failure, writing.discard_after),
         }
         if writing.discard_after {
             self.ui_state.preferences_keymap_editor =
@@ -236,7 +236,9 @@ impl Signex {
     }
 
     /// Say on the page, and in Messages, why the file was left as it was.
-    fn report_keymap_not_saved(&mut self, failure: KeymapDraftNotWritten) {
+    /// `discarded`: the page was discarded while the write ran, so it no
+    /// longer holds the edits and there is nothing to export.
+    fn report_keymap_not_saved(&mut self, failure: KeymapDraftNotWritten, discarded: bool) {
         // Messages cuts at 157 bytes, so the point comes first.
         let (id, error) = match failure {
             KeymapDraftNotWritten::BackupFailed(error) => {
@@ -248,6 +250,20 @@ impl Signex {
             }
             // Export… keeps the edits through a restart until Reload from
             // disk exists (#3325).
+            KeymapDraftNotWritten::ChangedOnDisk if discarded => {
+                tracing::error!(
+                    target: "signex::keymap",
+                    "Shortcuts not saved: the file changed outside this window. The edits you \
+                     discarded were not written."
+                );
+                (
+                    sids::PREF_KEYMAP_STATUS_SAVE_FAILED,
+                    format!(
+                        "{}. The edits you discarded were not written",
+                        ProfileLoadError::ChangedOnDisk
+                    ),
+                )
+            }
             KeymapDraftNotWritten::ChangedOnDisk => {
                 tracing::error!(
                     target: "signex::keymap",

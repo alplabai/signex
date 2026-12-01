@@ -81,6 +81,7 @@ define_ids! {
         PREF_KEYMAP_STATUS_EXPORTED = "pref-keymap-status-exported";
         PREF_KEYMAP_STATUS_EXPORT_FAILED = "pref-keymap-status-export-failed";
         PREF_KEYMAP_STATUS_RESTORE_UNREADABLE = "pref-keymap-status-restore-unreadable";
+        PREF_KEYMAP_STATUS_RESTORE_WRITING = "pref-keymap-status-restore-writing";
         PREF_KEYMAP_STATUS_RESTORE_NO_CONFIG = "pref-keymap-status-restore-no-config";
         PREF_KEYMAP_STATUS_RESTORE_WRITE_FAILED = "pref-keymap-status-restore-write-failed";
         PREF_KEYMAP_STATUS_RESTORED = "pref-keymap-status-restored";

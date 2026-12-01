@@ -207,6 +207,7 @@ pref-keymap-status-import-failed = Could not import keyboard shortcuts: { $error
 pref-keymap-status-exported = Exported keyboard shortcuts to { $path }.
 pref-keymap-status-export-failed = Could not export keyboard shortcuts: { $error }
 pref-keymap-status-restore-unreadable = Could not restore from the backup: { $error }. Both files were left as they are.
+pref-keymap-status-restore-writing = Could not restore from the backup: a save of the keyboard shortcuts is still being written. Try again when it finishes.
 pref-keymap-status-restore-no-config = Could not restore from the backup: there is no config directory to write to.
 pref-keymap-status-restore-write-failed = Could not restore from the backup: the profiles were read but could not be written ({ $error }).
 # { $kept } is pref-keymap-status-restored-kept or nothing; { $reset } is

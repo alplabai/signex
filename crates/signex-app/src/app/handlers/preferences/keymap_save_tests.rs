@@ -136,6 +136,37 @@ fn a_discard_held_over_a_failed_write_reseeds_the_page_from_the_live_set() {
     assert_eq!(app.ui_state.preferences_keymap_editor.profile_set(), &live);
 }
 
+/// Discard & Close, then the write is refused because the file changed: the
+/// page no longer holds the edits, so the status says they were not written
+/// instead of advising an Export (#3340).
+#[test]
+fn a_changed_file_after_a_discard_says_the_discarded_edits_were_not_written() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_keyboard_change();
+    let live = app.ui_state.keymap_profiles.clone();
+    let set = app
+        .ui_state
+        .preferences_keymap_editor
+        .clone()
+        .into_profiles();
+    let _ = send(&mut app, PrefMsg::Save);
+    let _ = send(&mut app, PrefMsg::DiscardAndClose);
+
+    let _ = send(
+        &mut app,
+        PrefMsg::KeymapDraftWritten(Box::new(KeymapDraftWritten {
+            base: live,
+            set,
+            backup: None,
+            outcome: Err(KeymapDraftNotWritten::ChangedOnDisk),
+        })),
+    );
+
+    let status = &app.ui_state.preferences_keymap_status;
+    assert!(status.contains("discarded were not written"), "{status:?}");
+    assert!(!status.contains("Export"), "{status:?}");
+}
+
 #[test]
 fn restore_from_backup_is_refused_while_the_write_runs() {
     let _root = IsolatedConfigRoot::new();
