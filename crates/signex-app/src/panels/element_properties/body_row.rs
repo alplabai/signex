@@ -130,20 +130,15 @@ pub(super) fn push_body_row<'a>(
             .style(form_look::value_tip),
         iced::widget::tooltip::Position::Bottom,
     );
-    let control = container(
+    let control = form_look::segmented_frame(
         row![
             container(normal).width(Length::FillPortion(1)),
             container(alternate).width(Length::FillPortion(1)),
         ]
         .spacing(SP.xs),
-    )
-    .padding(SP.xs)
-    .width(Length::Fill)
-    .style(form_look::segmented_frame);
-    c.push(labelled_row(
-        t!(i18n, ids::PROPERTIES_BODY),
-        control.boxed(),
-    ))
+        Length::Fill,
+    );
+    c.push(labelled_row(t!(i18n, ids::PROPERTIES_BODY), control))
 }
 
 #[cfg(test)]

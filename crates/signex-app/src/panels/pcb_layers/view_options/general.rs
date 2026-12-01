@@ -228,9 +228,5 @@ fn cell<'a>(
 
 /// The frame around the cells of a segmented switch, as wide as its column.
 fn segmented<'a>(cells: Vec<Element<'a, PanelMsg>>) -> Element<'a, PanelMsg> {
-    container(signex_widgets::FitRow::new(cells).spacing(SP.xs).fill(true))
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed()
+    form_look::segmented_row(cells, None)
 }
