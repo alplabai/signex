@@ -182,3 +182,31 @@ fn a_stale_open_solve_is_ignored() {
     assert_eq!(editor.draft.file, after_edit, "nor baked");
     assert_eq!(editor.is_dirty(), dirty, "nor does it touch the dirty flag");
 }
+
+/// Two reads of a solver's clock a few ms apart, in ms.
+fn clock_span_ms(solver: &signex_sketch::solver::Solver) -> u128 {
+    let before = (solver.clock)();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let after = (solver.clock)();
+    (after - before).as_millis()
+}
+
+#[test]
+fn the_editors_solver_reads_the_host_clock() {
+    // #3223: a solver left at `Solver::default()` carries the standing
+    // `NO_CLOCK`, and the Elapsed row and the DOF card show 0 ms.
+    let (editor, _path, _tick) = point_editor("host-clock");
+    assert!(
+        clock_span_ms(&editor.gui.state.sketch_solver) >= 5,
+        "the editor's solver clock advances with real time"
+    );
+}
+
+#[test]
+fn an_empty_editors_solver_reads_the_host_clock() {
+    let state = super::FootprintEditorState::empty();
+    assert!(
+        clock_span_ms(&state.sketch_solver) >= 5,
+        "the empty editor's solver clock advances with real time"
+    );
+}
