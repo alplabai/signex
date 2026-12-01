@@ -748,6 +748,8 @@ fn digikey_break_without_a_unit_price_is_not_a_free_part() {
 #[test]
 fn lcsc_and_jlcpcb_do_not_claim_prices_their_models_do_not_read() {
     use signex_library::distributors::{JlcpcbAdapter, LcscAdapter};
-    assert!(!LcscAdapter::with_base_url("http://unused.invalid", None).supports_pricing());
-    assert!(!JlcpcbAdapter::with_base_url("http://unused.invalid", None).supports_pricing());
+    assert!(!LcscAdapter::with_base_url("http://unused.invalid", None, http()).supports_pricing());
+    assert!(
+        !JlcpcbAdapter::with_base_url("http://unused.invalid", None, http()).supports_pricing()
+    );
 }
