@@ -90,7 +90,11 @@ fn a_started_compare_has_the_mask_and_paste_chip_off() {
 fn mask_and_paste_rows_are_listed_only_with_their_chip_on() {
     let rows = rows();
     let hidden = listed_places(&rows, KindFilter::All, false);
-    assert_eq!(hidden, vec![0, 1, 4, 5], "the mask and the paste row are out");
+    assert_eq!(
+        hidden,
+        vec![0, 1, 4, 5],
+        "the mask and the paste row are out"
+    );
     let shown = listed_places(&rows, KindFilter::All, true);
     assert_eq!(shown, vec![0, 1, 2, 3, 4, 5]);
     assert!(!listed(&rows[2], KindFilter::Copper, false));
@@ -138,7 +142,11 @@ fn the_selection_walks_the_listed_rows_and_stops_at_the_ends() {
     state.step(1);
     assert_eq!(state.selected, Some(1));
     state.step(1);
-    assert_eq!(state.selected, Some(4), "the hidden mask row is stepped over");
+    assert_eq!(
+        state.selected,
+        Some(4),
+        "the hidden mask row is stepped over"
+    );
     state.step(1);
     state.step(1);
     assert_eq!(state.selected, Some(5), "the end holds");
@@ -211,7 +219,10 @@ fn the_package_time_is_the_newest_file_of_its_folder() {
     let file = stale::modified(&dir.path().join("a.gbr"));
     assert!(written.is_some());
     assert_eq!(written, file);
-    assert_eq!(stale::package_written(&[PathBuf::from("/no/such/zip.zip")]), None);
+    assert_eq!(
+        stale::package_written(&[PathBuf::from("/no/such/zip.zip")]),
+        None
+    );
 }
 
 #[test]
@@ -312,7 +323,10 @@ fn escape_closes_the_picker_then_clears_the_row_and_then_stops() {
     assert_eq!(state.selected, Some(1));
     assert!(state.escape());
     assert_eq!(state.selected, None);
-    assert!(!state.escape(), "nothing left: the caller stops the compare");
+    assert!(
+        !state.escape(),
+        "nothing left: the caller stops the compare"
+    );
 }
 
 fn pressed(compare: &CompareState, key_: Key<&str>) -> Option<String> {

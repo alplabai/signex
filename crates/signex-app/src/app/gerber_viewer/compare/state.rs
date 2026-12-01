@@ -17,11 +17,10 @@ use crate::app::gerber_viewer::Camera;
 
 /// A file's name as the bar and the board row show it.
 pub fn file_name(path: &std::path::Path) -> String {
-    path.file_name()
-        .map_or_else(
-            || path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        )
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// Why the compare bar asks for a board.

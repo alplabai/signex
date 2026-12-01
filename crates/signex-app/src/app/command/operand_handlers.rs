@@ -109,7 +109,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #3310: Measure on the viewer's board.
     ("measure_gerber", gerber::measure_gerber),
     // Mockup row 193d: Compare with board, answered with the compare's state.
-    ("compare_gerber_with_board", gerber::compare_gerber_with_board),
+    (
+        "compare_gerber_with_board",
+        gerber::compare_gerber_with_board,
+    ),
     ("new_document", file::new_project),
     (
         "new_pcb_document",

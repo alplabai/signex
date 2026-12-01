@@ -38,10 +38,7 @@ pub(crate) fn compare_gerber_with_board(app: &mut Signex, args: &CommandArgs) ->
         (None, None) if app.gerber_compare_is_on() => app.stop_gerber_compare(),
         (None, None) => app.start_gerber_compare(None),
     };
-    (
-        CommandOutcome::Answered(app.gerber_viewer_answer()),
-        task,
-    )
+    (CommandOutcome::Answered(app.gerber_viewer_answer()), task)
 }
 
 /// The compare as `gerber_viewer_answer` states it under `view.compare`:

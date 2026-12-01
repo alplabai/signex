@@ -110,7 +110,10 @@ fn the_compare_task_makes_rows_from_the_saved_board_and_the_package() {
         (drill.size_in_file_nm, drill.size_on_board_nm),
         (Some(1_100_000), Some(1_000_000))
     );
-    assert!(run.package_written.is_none(), "no file of the package is on disk");
+    assert!(
+        run.package_written.is_none(),
+        "no file of the package is on disk"
+    );
 }
 
 /// The board on disk only: a board file changed after a compare is read
@@ -235,7 +238,15 @@ fn files_that_name_no_board_ask_for_one_without_a_search() {
     assert!(shows(&app, "Pick a board"));
     // Stop comparing is still there, and clears it.
     send(&mut app, CompareMsg::StopPressed);
-    assert!(app.document_view.gerber_viewer.open.as_ref().unwrap().compare.is_none());
+    assert!(
+        app.document_view
+            .gerber_viewer
+            .open
+            .as_ref()
+            .unwrap()
+            .compare
+            .is_none()
+    );
 }
 
 /// A file with no board layer is matched by hand: the choice is kept, the
@@ -245,7 +256,11 @@ fn a_layer_match_by_hand_runs_the_compare_again_with_the_override() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _board) = compared(dir.path());
     let notes = open(&app).layer_of_file(NOTES_FILE).expect("the notes");
-    assert_eq!(compare(&app).match_of(notes), None, "no board layer at first");
+    assert_eq!(
+        compare(&app).match_of(notes),
+        None,
+        "no board layer at first"
+    );
     let job = compare(&app).job;
     send(
         &mut app,
@@ -286,7 +301,11 @@ fn a_new_tolerance_applies_on_enter_and_compares_again() {
     let job = compare(&app).job;
     send(&mut app, CompareMsg::ToleranceEdited("0.05".into()));
     assert_eq!(compare(&app).tolerance_edit.as_deref(), Some("0.05"));
-    assert_eq!(compare(&app).tolerance_nm, 10_000, "not applied until Enter");
+    assert_eq!(
+        compare(&app).tolerance_nm,
+        10_000,
+        "not applied until Enter"
+    );
     send(&mut app, CompareMsg::ToleranceSubmitted);
     assert_eq!(compare(&app).tolerance_nm, 50_000);
     assert_eq!(compare(&app).tolerance_edit, None);
@@ -378,7 +397,10 @@ fn the_banner_shows_when_the_board_is_newer_than_the_package() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _board) = compared(dir.path());
     with_times(&mut app, Some(1_000_000_000), Some(2_000_000_000));
-    assert!(!shows(&app, "after this package was written"), "older board");
+    assert!(
+        !shows(&app, "after this package was written"),
+        "older board"
+    );
     with_times(&mut app, Some(2_000_000_000), Some(1_000_000_000));
     assert!(shows(&app, "after this package was written"));
     send(&mut app, CompareMsg::BannerHidden);
@@ -406,7 +428,8 @@ fn the_command_starts_and_stops_the_compare_and_answers_its_state() {
     let dir = tempfile::tempdir().unwrap();
     let mut empty = Signex::new().0;
     let args = CommandArgs::parse_operands(&id("compare_gerber_with_board"), &[]).unwrap();
-    let (outcome, _task) = empty.run_headless_command_in_test(&id("compare_gerber_with_board"), args);
+    let (outcome, _task) =
+        empty.run_headless_command_in_test(&id("compare_gerber_with_board"), args);
     match outcome {
         CommandOutcome::Disabled { reason } => {
             assert_eq!(reason.id(), Some(ids::GERBER_VIEWER_COMMAND_NO_PACKAGE));
@@ -511,7 +534,10 @@ fn the_cross_selection_names_the_net_and_the_part_of_the_pin() {
         .expect("the J2 hole");
     let selection = super::show_pcb::cross_selection(&edited_board(), drill);
     assert_eq!(selection.nets, vec!["VCC".to_string()]);
-    assert!(selection.parts.is_empty(), "the test board has no schematic link");
+    assert!(
+        selection.parts.is_empty(),
+        "the test board has no schematic link"
+    );
     let none = comparison
         .differences
         .iter()

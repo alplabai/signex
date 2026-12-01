@@ -69,15 +69,21 @@ fn draw_board(compare: &CompareState, frame: &mut Frame, fit: &BoardFit, slop: f
     };
     let overlay = &comparison.overlay;
     let thin = Stroke::default().with_width(slop / 5.0);
-    let white = |alpha: f32| thin.with_color(Color { a: alpha, ..colour(BOARD) });
+    let white = |alpha: f32| {
+        thin.with_color(Color {
+            a: alpha,
+            ..colour(BOARD)
+        })
+    };
     for (_, shapes) in &overlay.copper {
         for shape in shapes {
             frame.stroke(&polygon(fit, &shape.ring(ROUND_STEPS)), white(COPPER_ALPHA));
         }
     }
-    let outline = Stroke::default()
-        .with_width(slop / 3.0)
-        .with_color(Color { a: BOARD_ALPHA, ..colour(BOARD) });
+    let outline = Stroke::default().with_width(slop / 3.0).with_color(Color {
+        a: BOARD_ALPHA,
+        ..colour(BOARD)
+    });
     for ring in &overlay.outline {
         frame.stroke(&polygon(fit, ring), outline);
     }

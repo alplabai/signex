@@ -30,8 +30,8 @@ pub fn board_row<'a>(look: Look<'a>, compare: &CompareState) -> Element<'a, Gerb
         .unwrap_or_default();
     let side = TS.body * SWATCH_EMS;
     let edge = colours::colour(BOARD);
-    let swatch = container(Space::new().width(side).height(side)).style(move |_: &Theme| {
-        container::Style {
+    let swatch =
+        container(Space::new().width(side).height(side)).style(move |_: &Theme| container::Style {
             background: Some(Background::Color(iced::Color::TRANSPARENT)),
             border: Border {
                 color: edge,
@@ -39,8 +39,7 @@ pub fn board_row<'a>(look: Look<'a>, compare: &CompareState) -> Element<'a, Gerb
                 radius: (side / 4.0).into(),
             },
             ..Default::default()
-        }
-    });
+        });
     let eye = checkbox(compare.overlay)
         .on_toggle(|_| GerberViewerMsg::Compare(CompareMsg::OverlayToggled));
     let ink = if compare.overlay {

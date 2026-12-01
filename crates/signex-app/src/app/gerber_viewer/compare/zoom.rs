@@ -21,9 +21,7 @@ const MAX_ZOOM: f64 = 20_000.0;
 /// The camera that frames `difference` on a package inside `bounds`
 /// (min, max in nm).
 pub fn target(bounds: (PointNm, PointNm), difference: &Difference) -> Camera {
-    let (lo, hi) = difference
-        .extent
-        .unwrap_or((difference.at, difference.at));
+    let (lo, hi) = difference.extent.unwrap_or((difference.at, difference.at));
     let span = |a: i64, b: i64| ((b - a) as f64).max(MIN_SPAN_NM);
     let width = ((bounds.1.x - bounds.0.x) as f64).max(1.0);
     let height = ((bounds.1.y - bounds.0.y) as f64).max(1.0);

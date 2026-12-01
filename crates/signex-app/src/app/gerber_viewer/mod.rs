@@ -39,8 +39,8 @@ use std::sync::Arc;
 use pcb_geom::PointNm;
 
 pub(crate) use command::open_gerber_viewer;
-pub(crate) use compare::compare_gerber_with_board;
 pub use compare::CompareMsg;
+pub(crate) use compare::compare_gerber_with_board;
 pub use from_run::RunOrigin;
 pub(crate) use measure::measure_gerber;
 pub use measure::{MeasureMode, MeasureMsg, MeasureState};

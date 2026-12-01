@@ -37,8 +37,8 @@ use std::path::PathBuf;
 use super::state::OpenPackage;
 
 pub(super) use bar::{banner, bar};
-pub(crate) use command::compare_gerber_with_board;
 pub(super) use command::answer;
+pub(crate) use command::compare_gerber_with_board;
 pub(super) use filter::KindFilter;
 pub(super) use overlay_row::board_row;
 pub(super) use paint::{draw, fade};

@@ -85,7 +85,10 @@ pub fn candidates(
         .first()
         .and_then(|path| holding(path))
         .and_then(ProjectFacts::board));
-    if let (Some(name), Some(first)) = (name, package_paths.first()) {
+    // The package's files are untrusted: only a bare file stem is joined
+    // onto a folder, so a name like `../x` or `a/b` finds nothing there.
+    let stem = name.filter(|name| is_bare_stem(name));
+    if let (Some(name), Some(first)) = (stem, package_paths.first()) {
         // The first path itself is a folder, or a file whose own place
         // holds no board: its candidate is simply not there.
         for dir in first.ancestors().take(FOLDERS_ABOVE + 2) {
@@ -93,4 +96,34 @@ pub fn candidates(
         }
     }
     found
+}
+
+/// Whether `name` is one plain file-name component: no separator, drive,
+/// parent step or NUL.
+fn is_bare_stem(name: &str) -> bool {
+    !name.contains(['/', '\\', ':', '\0'])
+        && name != "."
+        && name != ".."
+        && matches!(
+            Path::new(name).components().collect::<Vec<_>>().as_slice(),
+            [std::path::Component::Normal(_)]
+        )
+}
+
+#[cfg(test)]
+mod stem_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_bare_stem_is_searched_beside_the_package() {
+        let package = vec![PathBuf::from("/w/out/gerbers/top.gbr")];
+        let near = candidates(&[], None, &package, Some("board"));
+        assert!(near.contains(&PathBuf::from("/w/out/gerbers/board.snxpcb")));
+        for bad in ["../secret", "a/b", "..", "c:\\x", "x\0y"] {
+            assert!(
+                candidates(&[], None, &package, Some(bad)).is_empty(),
+                "{bad:?}"
+            );
+        }
+    }
 }

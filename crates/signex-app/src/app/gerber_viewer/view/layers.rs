@@ -12,8 +12,8 @@ use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::{button, checkbox, text};
 
 use super::{Look, SP, TS};
-use crate::app::gerber_viewer::{GerberViewerMsg, compare};
 use crate::app::gerber_viewer::state::{OpenPackage, SWATCHES};
+use crate::app::gerber_viewer::{GerberViewerMsg, compare};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, ti};
