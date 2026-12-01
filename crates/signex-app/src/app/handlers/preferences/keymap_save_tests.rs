@@ -69,6 +69,28 @@ fn save_hands_the_keymap_write_back_as_a_task_and_leaves_the_file_alone() {
     );
 }
 
+/// The task Save itself returns (not one built again) writes the page and
+/// reports back: a Save that dropped the keymap write fails here (#3340).
+#[test]
+fn the_task_save_returns_writes_the_page_and_ends_the_write() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_keyboard_change();
+    let path = crate::keymap::config_path().unwrap();
+
+    let task = send(&mut app, PrefMsg::Save);
+    assert!(!path.exists(), "nothing is written before the task runs");
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("Save's task settles");
+
+    assert!(has_profile(
+        &crate::keymap::load_profile_set_at(&path).unwrap(),
+        CREATED
+    ));
+    assert!(has_profile(&app.ui_state.keymap_profiles, CREATED));
+    assert!(app.ui_state.preferences_keymap_writing.is_none());
+}
+
 /// Review finding: Discard & Close while the write runs, then reopen. The
 /// page must not show the set the write started from, or the next OK would
 /// write it back over the saved one.
