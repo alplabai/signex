@@ -76,6 +76,10 @@ pub enum ProjectFontsMsg {
     SetSchematicDefault {
         family: String,
     },
+    /// Use this family for new board text (#3379); `None` clears it.
+    SetBoardDefault {
+        family: Option<String>,
+    },
 }
 
 /// `msg` for the Fonts section of `project_id`.
@@ -106,6 +110,9 @@ pub(super) fn problem_words(problem: &ProjectFontProblem) -> Translatable {
                 .arg("max", MAX_FONT_LICENSE_CHARS)
         }
         ProjectFontProblem::NoFamily => Translatable::new(ids::PROJECT_FONTS_NO_FAMILY),
+        ProjectFontProblem::UnreadableBoardTextFont => {
+            Translatable::new(ids::PROJECT_FONTS_BOARD_TEXT_FONT_UNREADABLE)
+        }
     }
 }
 
@@ -157,6 +164,11 @@ impl Signex {
             ProjectFontsMsg::FaceLoaded { loaded } => self.finish_project_face_load(loaded),
             ProjectFontsMsg::SetSchematicDefault { family } => {
                 self.set_family_as_schematic_default(project_id, family);
+            }
+            ProjectFontsMsg::SetBoardDefault { family } => {
+                let command = ProjectFontCommand::SetBoardTextFont { family };
+                self.edit_fonts_from_tab(project_id, &command)
+                    .ignore("the refusal is kept in the tab and shown under the table");
             }
             ProjectFontsMsg::LicenseEdited { family, text } => {
                 let tab = self.fonts_tab(project_id);

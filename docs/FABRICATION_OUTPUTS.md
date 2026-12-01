@@ -262,8 +262,12 @@ non-plated), vias (plated) and the board sketch's mounting holes (as set).
 
 A pad's oval drill (`drill.shape = "oval"`) is a slot (`G85`) along the pad's
 longer side, keeping the ring the pad has across it: its length is the drill
-width plus the pad's length minus its width. A slot on a non-plated pad goes
-to the non-plated file.
+width plus the pad's length minus its width. A pad with an exact slot (a
+placed library slot, #3128, the `drill_slot` pad cell) is routed between its
+own ends instead: as long as stored, turned by its own rotation in the pad's
+frame, then with the pad and the part (`pcb_geom::pad_drill_slot`); one as
+long as its drill is a round hole. The IPC-2581 and ODB++ holes read the same
+list. A slot on a non-plated pad goes to the non-plated file.
 
 ### Via protection {#via-protection}
 

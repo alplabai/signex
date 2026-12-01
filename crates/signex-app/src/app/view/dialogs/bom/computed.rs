@@ -8,7 +8,7 @@ use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_output::ComputedCell;
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, raw, text, text_input};
+use signex_widgets::{button, text, text_input};
 
 use crate::app::state::{BomColumnSet, ComputedForm, NameProblem, name_problem};
 use crate::styles::tokens::resolve;
@@ -30,16 +30,16 @@ fn msg(m: BomColumnSetMsg) -> Message {
 /// it, and the row-menu button.
 pub(super) fn trail<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
     let r = resolve(tokens);
-    let accent = ti(tokens.accent);
+    // A kind chip: the neutral chip tokens, never the copper wash (#3245).
     let tag = button(
         container(
             text(t!(i18n, ids::BOM_COMPUTED_TAG))
                 .size(TS.caption)
-                .color(accent),
+                .color(r.chip_neutral_ink),
         )
         .padding([0.0, SP.s])
         .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.accent_soft)),
+            background: Some(Background::Color(r.chip_neutral)),
             border: Border {
                 radius: Radii::GRAPHITE.small.into(),
                 ..Border::default()
@@ -52,8 +52,9 @@ pub(super) fn trail<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
     .style(|_: &Theme, _: button::Status| button::Style::default());
     let ink4 = r.ink4;
     let menu = button(
-        // raw: an ellipsis glyph, not language.
-        text(raw("\u{22EF}")).size(TS.body).color(ink4),
+        text(t!(i18n, ids::BOM_COMPUTED_MORE))
+            .size(TS.body)
+            .color(ink4),
     )
     .on_press(msg(BomColumnSetMsg::RowMenuToggled(name.to_string())))
     .padding([0.0, SP.xs])
@@ -135,8 +136,8 @@ fn form_card<'a>(
     };
     let words = t!(i18n, heading).into_string();
     let mut body: Vec<Element<'a, Message>> = vec![
-        // raw: catalog text already rendered, then upper-cased for the locale.
-        text(raw(i18n.upper_for_display(&words)))
+        // Catalog text already rendered, then upper-cased for the locale.
+        text(UserText::new(i18n.upper_for_display(&words)))
             .size(TS.section)
             .style(crate::styles::section_label(tokens))
             .boxed(),
@@ -398,8 +399,8 @@ fn preview_box<'a>(
                 "designators" => failure.references.join(", "),
                 "why" => failure.error.clone()
             );
-            // raw: the em dash an empty cell is marked with, not language.
-            lines.push(preview_line(caption, raw("\u{2014}").into(), warn, tokens));
+            let empty = t!(i18n, ids::BOM_COMPUTED_NO_VALUE).into();
+            lines.push(preview_line(caption, empty, warn, tokens));
         }
     }
     Some(
@@ -446,7 +447,6 @@ fn cell_words(cell: &ComputedCell, i18n: &I18n) -> signex_widgets::Label<'static
     match cell {
         ComputedCell::Value { text } => UserText::new(text.clone()).into(),
         ComputedCell::Differs => t!(i18n, ids::BOM_COMPUTED_DIFFERS).into(),
-        // raw: the em dash an empty cell is marked with, not language.
-        ComputedCell::Error { .. } => raw("\u{2014}").into(),
+        ComputedCell::Error { .. } => t!(i18n, ids::BOM_COMPUTED_NO_VALUE).into(),
     }
 }

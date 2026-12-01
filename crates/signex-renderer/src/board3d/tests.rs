@@ -194,6 +194,7 @@ fn the_3d_copper_keeps_its_own_size_whatever_layer_is_active() {
     through.drill = Some(DrillDef {
         diameter: 0.8,
         shape: String::new(),
+        slot: None,
     });
     through.layers = vec!["TopCopper".into(), "BottomCopper".into()];
     through.layer_sizes = Some(LayerSizes::TopMiddleBottom {

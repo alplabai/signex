@@ -628,6 +628,24 @@ An optional top-level list of the font families the project carries in
   edit, and keys a newer build writes inside an entry are kept. The key is
   omitted when no font is listed (`project::fonts_tests`).
 
+## Board text font (`board_text_font`, #3379)
+
+An optional top-level text naming the family new board text is placed in,
+set from the Fonts section, added without a new token:
+
+```json
+"board_text_font": "Libertinus Mono"
+```
+
+- Any family, not only one of `fonts`; blank or absent means none. Written
+  only when set, so a project that never set it re-saves byte-identical.
+- Like `fonts`, it stays in the unknown-key bag and is read and written
+  through `ProjectData::board_text_font` and `set_board_text_font`, so an
+  older build keeps it. A value that is not a text reads as none, is kept
+  byte for byte, and refuses the edit (`project::fonts_tests`).
+- Board strings do not store a family yet: the value is the project
+  setting the board text pipeline will place and draw with.
+
 ## Known gaps (open questions)
 
 - **Unknown keys and the version token (#788, fixed).** `ProjectData`,

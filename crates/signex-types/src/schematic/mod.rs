@@ -879,6 +879,8 @@ pub use rich_note_layout::{
     DEFAULT_NOTE_HEIGHT_MM, DEFAULT_NOTE_WIDTH_MM, MIN_NOTE_EDGE_MM, NoteFrame, NoteSize,
     RichNoteLayout,
 };
+mod selected_objects;
+pub use selected_objects::selected_objects;
 mod sheet;
 pub use sheet::*;
 mod sheet_frame;

@@ -148,6 +148,8 @@ struct GeneralSnapshot {
     diff_pair_classes: Vec<signex_types::diff_pair_class::DiffPairClass>,
     /// The font list as stored (#1178), read or not.
     fonts: Option<serde_json::Value>,
+    /// The board text font as stored (#3379), read or not.
+    board_text_font: Option<serde_json::Value>,
     sections: SectionsSnapshot,
     /// The project's rules, held only by the two sides of a
     /// [`ProjectGeneralCommand::SetFabTier`] step.
@@ -166,6 +168,7 @@ impl GeneralSnapshot {
             fab_outputs: data.fab_outputs,
             diff_pair_classes: data.schematic_design.diff_pair_classes.clone(),
             fonts: data.project_fonts_raw().cloned(),
+            board_text_font: data.board_text_font_raw().cloned(),
             sections: SectionsSnapshot::of(data),
             rules: None,
         }
@@ -194,6 +197,7 @@ impl GeneralSnapshot {
         data.fab_outputs = self.fab_outputs;
         data.schematic_design.diff_pair_classes = self.diff_pair_classes;
         data.restore_project_fonts_raw(self.fonts);
+        data.restore_board_text_font_raw(self.board_text_font);
         self.sections.restore(data);
     }
 }

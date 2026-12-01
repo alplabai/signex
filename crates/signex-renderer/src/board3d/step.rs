@@ -107,7 +107,11 @@ pub fn board_step_watched(
                     pockets_left_out += 1;
                 }
             }
-            // Through the whole body, a pocket's floor included.
+            // Through the whole body, a pocket's floor included; an exact
+            // slot (#3128) as its outline.
+            Opening::Drill { slot, .. } if !slot.is_empty() => {
+                holes.push(Hole::Polygon(slot.iter().map(|&p| xy(p)).collect()))
+            }
             Opening::Drill {
                 center, diameter, ..
             } => holes.push(Hole::Round {

@@ -51,6 +51,7 @@ mod pdf_preview_raster;
 mod placement;
 mod preview;
 mod profile_update;
+pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
 pub(crate) mod project_fs;

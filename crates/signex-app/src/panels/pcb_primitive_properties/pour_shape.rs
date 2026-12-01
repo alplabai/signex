@@ -1,8 +1,9 @@
 //! A pour's Fill Mode with its hatch (#2579) and its Corners with the
 //! Corner Size (#2578), in the Pour section of the area panel (mockup row
-//! 99). Fill Mode offers Solid and Hatched and no None: the outline-only
-//! state is Shelve. Hatch Width and Hatch Gap show while the pours are
-//! hatched. Corner Size is greyed while Corners is Sharp.
+//! 99). Fill Mode offers Solid, Hatched and None; None is the pour's Shelve
+//! state, not a stored fill mode (#3380). Hatch Width and Hatch Gap show
+//! while the pours are hatched. Corner Size is greyed while Corners is
+//! Sharp.
 
 use iced::Element;
 use signex_i18n::{MessageId, UserText, ids};
@@ -12,7 +13,7 @@ use super::drawing::zone as dz;
 use super::linked::{Segment, linked_row, segments, unit, with_unit};
 use super::rows::{Look, labelled, mm_field, sunken_value, with_tip};
 use super::zone::{greyed, veiled};
-use super::{PcbPrimitiveMsg, PrimitiveField as F, ZoneFacts, format_number};
+use super::{PcbPrimitiveMsg, PourMsg, PrimitiveField as F, ZoneFacts, format_number};
 use crate::panels::PanelMsg;
 
 /// Fill Mode, then Hatch Width and Hatch Gap while the pours are hatched.
@@ -46,21 +47,41 @@ pub(super) fn fill_rows<'a>(
     rows
 }
 
-/// Fill Mode: Solid and Hatched, the one the pours have chosen; neither
-/// while they differ. No None (mockup row 99).
+/// Fill Mode: Solid, Hatched and None (mockup row 99). None is on while the
+/// pours are shelved, and then neither Solid nor Hatched is; otherwise the
+/// mode the pours have chosen is on, neither while they differ.
 pub(super) fn fill_mode<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
-    let cells = [
+    let shelved = f.shelved == Some(true);
+    let mut cells: Vec<Segment> = [
         (PourFillMode::Solid, ids::PCB_PRIM_POUR_FILL_SOLID),
         (PourFillMode::Hatched, ids::PCB_PRIM_POUR_FILL_HATCHED),
     ]
     .into_iter()
     .map(|(fill, id)| Segment {
         label: look.t(id),
-        is_on: f.fill_mode == Some(fill),
+        is_on: !shelved && f.fill_mode == Some(fill),
         msg: fill_message(f, fill),
     })
     .collect();
+    cells.push(Segment {
+        label: look.t(ids::PCB_PRIM_POUR_FILL_NONE),
+        is_on: shelved,
+        msg: fill_none_message(f),
+    });
     with_tip(look, segments(cells), ids::PCB_PRIM_POUR_HATCHED_TIP)
+}
+
+/// What picking None sends: Shelve, on pours that are not all shelved yet;
+/// nothing on a board that cannot be edited or for the area about to be
+/// placed, which cannot be shelved (#3380).
+pub(super) fn fill_none_message(f: &ZoneFacts) -> Option<PcbPrimitiveMsg> {
+    let common = &f.common;
+    (common.is_editable() && !common.target.is_placement() && f.shelved != Some(true)).then(|| {
+        PcbPrimitiveMsg::Pour(PourMsg::ShelveToggled {
+            target: common.target.clone(),
+            shelved: true,
+        })
+    })
 }
 
 /// Corners (Sharp, Rounded, Chamfer) and Corner Size: a typed size while
@@ -119,6 +140,7 @@ pub(super) fn corner_size_value<'a>(look: Look<'a>) -> Element<'a, PanelMsg> {
 }
 
 /// What picking `fill` sends: nothing on a board that cannot be edited.
+/// On shelved pours the pick unshelves them too, in the same step.
 pub(super) fn fill_message(f: &ZoneFacts, fill: PourFillMode) -> Option<PcbPrimitiveMsg> {
     let common = &f.common;
     common

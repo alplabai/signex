@@ -750,3 +750,13 @@ project-cross-refs-not-open = { $name } is not open; open it first (`open_docume
 project-cross-refs-not-a-sheet = `query_cross_references` reads a schematic sheet; this document is not one
 project-cross-refs-no-index = the project's net index could not be built; see Messages
 project-cross-refs-index-failed = the project's net index could not be built: { $reason }
+
+## The default board text font in the Fonts section (#3379). The badge marks
+## the family new board text is placed in; the buttons set or clear it.
+project-fonts-board-default = Board default
+project-fonts-use-for-board-text = Use for board text
+project-fonts-clear-board-default = Clear board default
+# $family is the board text font. Board strings are still drawn with the
+# built-in stroke font; only the project setting is stored.
+project-fonts-board-default-note = New board text font: { $family }. Board strings are drawn with the built-in stroke font until project fonts reach the board.
+project-fonts-board-text-font-unreadable = The project's board text font could not be read. It is kept as it is and cannot be changed.

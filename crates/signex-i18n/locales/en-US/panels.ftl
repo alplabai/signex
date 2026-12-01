@@ -1746,3 +1746,11 @@ panels-variants-cost-more = +{ $amount }
 panels-variants-hint = Click a variant to make it active. Click a change to go to its part.
 # Messages: a change row's part is not on the project's sheets any more.
 panels-variants-part-not-found = Variants: { $designator } is not placed on a sheet of the project.
+# Object List footer when the selection also holds $unlisted objects of a
+# kind the list does not list (no-connects, bus entries, harness parts), so
+# $selected plus $unlisted is the status bar's selection count (#3348).
+panels-object-list-footer-unlisted =
+    { $total ->
+        [one] { $total } object
+       *[other] { $total } objects
+    } · { $selected } selected · { $unlisted } not listed

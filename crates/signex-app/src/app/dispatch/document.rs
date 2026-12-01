@@ -277,6 +277,7 @@ impl Signex {
                     if !behind {
                         self.activate_tab_for_path(&path);
                     }
+                    self.resume_tree_room(&path);
                     return self.finish_update();
                 }
                 match result {
@@ -285,6 +286,7 @@ impl Signex {
                         if let Some(disk) = &disk
                             && self.alias_if_open(&path, disk, !behind)
                         {
+                            self.resume_tree_room(&path);
                             return self.finish_update();
                         }
                         if behind {
@@ -301,6 +303,8 @@ impl Signex {
                     }
                     Err(message) => self.report_open_failure(message),
                 }
+                // A room row clicked while the board was closed (#3381).
+                self.resume_tree_room(&path);
                 self.finish_update()
             }
         }
