@@ -97,7 +97,8 @@ fn needs_1_13(board: &PcbBoard) -> bool {
 /// constant is the only place the number is set.
 pub const SNXPCB_FORMAT_POCKETS: &str = "snxpcb/1.14";
 
-/// Whether the board sketch holds pocket data (#2595).
+/// Whether the board sketch holds pocket data (#2595). A through cutout's
+/// stale side or depth is none, as in the footprint file (#3320).
 fn board_has_pocket_data(board: &PcbBoard) -> bool {
     board.sketch.as_ref().is_some_and(|stored| {
         stored
@@ -109,7 +110,7 @@ fn board_has_pocket_data(board: &PcbBoard) -> bool {
                 .entities
                 .iter()
                 .filter_map(|e| e.board_cutout.as_ref())
-                .any(|attr| attr.has_pocket_data())
+                .any(|attr| !attr.through && attr.has_pocket_data())
     })
 }
 
@@ -182,9 +183,24 @@ fn board_has_end_caps(board: &PcbBoard) -> bool {
         || board.graphics.iter().any(|g| !g.end_cap.is_round())
 }
 
+/// Written while the board holds any 1.16 content ([`needs_1_16`]): a build
+/// that knows only 1.15 would keep a placed part's cutouts and pockets on
+/// save but cut none of them, so it opens 1.16 read-only. A board without
+/// any keeps its token, byte for byte. 1.15 is #3323's token (the P1
+/// batch); 1.16 follows it.
+pub const SNXPCB_FORMAT_V1_16: &str = "snxpcb/1.16";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_16`] carries. One
+/// rule for every 1.16 trigger: a placed footprint with a cutout or pocket
+/// of its own (#3201).
+fn needs_1_16(board: &PcbBoard) -> bool {
+    board.has_footprint_cutouts()
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: any 1.15 content needs [`SNXPCB_FORMAT_V1_15`]; a pocket depth
-/// needs [`SNXPCB_FORMAT_POCKETS`]; a board sketch's
+/// first: a placed part's own cutout or pocket needs
+/// [`SNXPCB_FORMAT_V1_16`]; any 1.15 content [`SNXPCB_FORMAT_V1_15`]; a
+/// pocket depth [`SNXPCB_FORMAT_POCKETS`]; a board sketch's
 /// linear suppression list or pour corners [`SNXPCB_FORMAT_V1_13`]; a
 /// layout plan, a length-matching group, a teardrop rule or a shaped pour
 /// (corners or hatch) [`SNXPCB_FORMAT_V1_12`]; a pour cutout, a
@@ -210,7 +226,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_1_15(board) {
+    if needs_1_16(board) {
+        SNXPCB_FORMAT_V1_16
+    } else if needs_1_15(board) {
         SNXPCB_FORMAT_V1_15
     } else if board_has_pocket_data(board) {
         SNXPCB_FORMAT_POCKETS
@@ -244,7 +262,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_15,
+    current: SNXPCB_FORMAT_V1_16,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -262,6 +280,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_13,
         SNXPCB_FORMAT_POCKETS,
         SNXPCB_FORMAT_V1_15,
+        SNXPCB_FORMAT_V1_16,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,

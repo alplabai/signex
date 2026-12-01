@@ -129,6 +129,84 @@ fn a_board_hole_pattern_glyph_opens_the_rectangular_pattern_form() {
     }
 }
 
+/// The main window at the mock-ups' size, as the headless capture takes it.
+const CAPTURE: Size = Size::new(1440.0, 900.0);
+
+/// The main window's texts and input values, isolation marks stripped.
+fn captured_words(app: &mut Signex) -> (Vec<String>, Vec<String>) {
+    let window = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(window);
+    let clean = |t: layout_probe::LaidOutText| t.text.replace(['\u{2068}', '\u{2069}'], "");
+    let texts = layout_probe::lay_out_texts(app.view(window), CAPTURE)
+        .into_iter()
+        .map(clean)
+        .collect();
+    let inputs = layout_probe::lay_out_inputs(app.view(window), CAPTURE)
+        .into_iter()
+        .map(clean)
+        .collect();
+    (texts, inputs)
+}
+
+/// The main window drawn by the headless renderer.
+fn captured_pixels(app: &mut Signex) -> Vec<u8> {
+    let window = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(window);
+    layout_probe::draw_pixels(app.view(window), CAPTURE)
+}
+
+/// #2932, mockup row 179e: the headless capture of the main window reaches
+/// the selected hole pattern. Properties shows the Rectangular pattern
+/// section with Spacing X and Y written as expressions of the size
+/// parameters beside what they resolve to, and the window draws apart from
+/// the one with nothing selected.
+#[test]
+fn the_main_window_capture_reaches_the_selected_hole_patterns_form() {
+    let (mut app, _tmp) = pattern_selected();
+    let (texts, inputs) = captured_words(&mut app);
+    for shown in [
+        "Rectangular pattern",
+        "Spacing X",
+        "53.00 mm",
+        "Spacing Y",
+        "33.00 mm",
+        "Bakes into 4 holes",
+    ] {
+        assert!(texts.iter().any(|t| t == shown), "{shown:?}: {texts:#?}");
+    }
+    for spacing in ["board_w - 2*hole_inset", "board_h - 2*hole_inset"] {
+        assert!(
+            inputs.iter().any(|t| t == spacing),
+            "{spacing:?}: {inputs:#?}"
+        );
+    }
+    let selected = captured_pixels(&mut app);
+
+    // Nothing selected: neither the pattern nor its source circle.
+    let path = app.active_tab_path().expect("the board tab");
+    sketch_edit(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchCanvas(SketchCanvasMsg::PatternSelected(None)),
+    );
+    sketch_edit(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchSelect {
+            id: None,
+            shift: false,
+        },
+    );
+    let (texts, _) = captured_words(&mut app);
+    assert!(
+        !texts.iter().any(|t| t == "Rectangular pattern"),
+        "{texts:#?}"
+    );
+    let unselected = captured_pixels(&mut app);
+    assert_eq!(selected.len(), unselected.len());
+    assert!(selected != unselected, "the form changes what is drawn");
+}
+
 #[test]
 fn a_board_hole_pattern_bakes_a_hole_per_instance_without_a_pad_warning() {
     let (mut app, _tmp) = pattern_selected();

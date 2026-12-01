@@ -44,6 +44,7 @@ fn footprint(n: u128, layer: &str, pads: Vec<Pad>) -> Footprint {
         rotation: 0.0,
         layer: layer.into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

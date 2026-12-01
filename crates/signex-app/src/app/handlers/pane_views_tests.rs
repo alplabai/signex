@@ -57,6 +57,7 @@ fn footprint(symbol: Uuid) -> Footprint {
         pads: vec![pad],
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [symbol])),
         library_ref: None,
         component: Default::default(),

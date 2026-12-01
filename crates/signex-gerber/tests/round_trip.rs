@@ -105,6 +105,7 @@ fn footprint(id: u128, reference: &str, at: Point, pads: Vec<Pad>) -> Footprint 
         pads,
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

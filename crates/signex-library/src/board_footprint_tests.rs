@@ -1,3 +1,4 @@
+use signex_types::object_id::UuidV7Ids;
 use signex_types::part::FootprintResolveError;
 use signex_types::pcb::{self, PadType};
 
@@ -24,7 +25,8 @@ fn library(pads: Vec<Pad>) -> Footprint {
 }
 
 fn convert_one(pad: Pad) -> Result<pcb::Pad, FootprintResolveError> {
-    board_footprint(&library(vec![pad])).map(|fp| fp.pads.into_iter().next().unwrap())
+    board_footprint(&library(vec![pad]), &mut UuidV7Ids)
+        .map(|fp| fp.pads.into_iter().next().unwrap())
 }
 
 #[test]
@@ -313,7 +315,7 @@ fn silk_fab_and_courtyard_land_on_their_board_layers() {
         false,
     )];
     fp.courtyard = Polygon::new(vec![[-2.0, -2.0], [2.0, -2.0], [2.0, 2.0]]);
-    let board = board_footprint(&fp).unwrap();
+    let board = board_footprint(&fp, &mut UuidV7Ids).unwrap();
     let layers: Vec<_> = board
         .graphics
         .iter()
@@ -345,7 +347,7 @@ fn the_courtyard_takes_the_footprint_courtyard_line_width() {
     use crate::primitive::footprint::DEFAULT_COURTYARD_LINE_WIDTH_MM;
     let mut fp = library(Vec::new());
     fp.courtyard = Polygon::new(vec![[-2.0, -2.0], [2.0, -2.0], [2.0, 2.0]]);
-    let width = |fp: &Footprint| board_footprint(fp).unwrap().graphics[0].width;
+    let width = |fp: &Footprint| board_footprint(fp, &mut UuidV7Ids).unwrap().graphics[0].width;
     assert_eq!(width(&fp), DEFAULT_COURTYARD_LINE_WIDTH_MM);
     fp.generated.courtyard_line_width_mm = 0.1524;
     assert_eq!(width(&fp), 0.1524);
@@ -364,7 +366,7 @@ fn an_arc_keeps_its_sweep_through_the_middle_point() {
         0.1,
         false,
     )];
-    let arc = &board_footprint(&fp).unwrap().graphics[0];
+    let arc = &board_footprint(&fp, &mut UuidV7Ids).unwrap().graphics[0];
     let mid = arc.mid.unwrap();
     // 300 -> 60 is the 120 degree sweep through 0, so the middle is at +x.
     assert!(
@@ -387,7 +389,7 @@ fn a_framed_text_and_a_feature_the_board_cannot_hold_are_refused() {
         false,
     )];
     assert!(matches!(
-        board_footprint(&fp),
+        board_footprint(&fp, &mut UuidV7Ids),
         Err(FootprintResolveError::Unconvertible {
             what: "framed footprint text",
             ..
@@ -401,38 +403,52 @@ fn a_framed_text_and_a_feature_the_board_cannot_hold_are_refused() {
         depth_mm: None,
         side: Default::default(),
     }];
+    // #3201: a cutout is carried, but one with no outline is refused.
     assert_eq!(
-        board_footprint(&fp),
+        board_footprint(&fp, &mut UuidV7Ids),
         Err(FootprintResolveError::Unconvertible {
-            what: "footprint cutouts",
-            value: "1".into()
+            what: "footprint cutout with fewer than three corners",
+            value: "0".into()
         })
     );
 }
 
-/// #2595 / #3201: a footprint with a pocket is refused on a board with a
-/// reason that names the pocket and the follow-up, before a through cutout
-/// beside it.
+fn rectangle() -> Polygon {
+    Polygon::new(vec![[-1.0, -0.5], [1.0, -0.5], [1.0, 0.5], [-1.0, 0.5]])
+}
+
+/// #3201 (footprint-owned, Caner 2026-11-30): a footprint's pockets and
+/// plain cutouts come onto the board footprint in its own frame, each with
+/// its depth, side and edge radius, so they move with the part.
 #[test]
-fn a_footprint_pocket_is_refused_on_a_board_naming_its_follow_up() {
-    let cutout = |depth_mm: Option<f64>| FpCutout {
-        boundary: Polygon::default(),
-        edge_radius_mm: 0.0,
+fn a_footprint_pocket_and_cutout_are_carried_in_the_footprint_frame() {
+    let cutout = |depth_mm: Option<f64>, side| FpCutout {
+        boundary: rectangle(),
+        edge_radius_mm: 0.2,
         through: depth_mm.is_none(),
         depth_mm,
-        side: Default::default(),
+        side,
     };
     let mut fp = library(Vec::new());
-    fp.cutouts = vec![cutout(None), cutout(Some(0.5))];
-    let error = board_footprint(&fp).unwrap_err();
+    fp.cutouts = vec![
+        cutout(None, PocketSide::Top),
+        cutout(Some(0.5), PocketSide::Bottom),
+    ];
+    let board = board_footprint(&fp, &mut UuidV7Ids).unwrap();
+    assert_eq!(board.cutouts.len(), 2);
+    let corners: Vec<[f64; 2]> = board.cutouts[1]
+        .boundary
+        .iter()
+        .map(|p| [p.x, p.y])
+        .collect();
+    assert_eq!(corners, rectangle().points, "the footprint frame, as drawn");
+    let kept = |c: &PcbCutout| (c.through, c.depth, c.side, c.edge_radius);
+    assert_eq!(kept(&board.cutouts[0]), (true, None, PocketSide::Top, 0.2));
     assert_eq!(
-        error,
-        FootprintResolveError::Unconvertible {
-            what: POCKETS_NOT_PLACED,
-            value: "1".into()
-        }
+        kept(&board.cutouts[1]),
+        (false, Some(0.5), PocketSide::Bottom, 0.2)
     );
-    assert!(error.to_string().contains("#3201"), "{error}");
+    assert_ne!(board.cutouts[0].uuid, board.cutouts[1].uuid);
 }
 
 /// A footprint whose sketch holds one Line tagged as a cutout with `attr`,
@@ -481,9 +497,9 @@ fn a_sketch_pocket_whose_depth_failed_to_bake_is_still_refused() {
     });
     assert!(fp.cutouts.is_empty(), "the bake left no cutout");
     assert_eq!(
-        board_footprint(&fp),
+        board_footprint(&fp, &mut UuidV7Ids),
         Err(FootprintResolveError::Unconvertible {
-            what: POCKETS_NOT_PLACED,
+            what: POCKET_NOT_BAKED,
             value: "1".into()
         })
     );
@@ -493,46 +509,60 @@ fn a_sketch_pocket_whose_depth_failed_to_bake_is_still_refused() {
 fn a_through_sketch_cutout_alone_is_not_a_pocket() {
     let fp = sketched_cutout(signex_sketch::attr::BoardCutoutAttr::default());
     let refused_as_pocket = matches!(
-        board_footprint(&fp),
-        Err(FootprintResolveError::Unconvertible { what, .. }) if what == POCKETS_NOT_PLACED
+        board_footprint(&fp, &mut UuidV7Ids),
+        Err(FootprintResolveError::Unconvertible { what, .. }) if what == POCKET_NOT_BAKED
     );
     assert!(!refused_as_pocket);
 }
 
-/// #3301 nits: a pocket with no depth yet is refused as a pocket, and a
-/// through cutout that kept a bottom side as a cutout.
+/// #3301 nits, now that cutouts are placed (#3201): a pocket with no depth
+/// yet is carried as a pocket with no depth (every output names it and
+/// leaves it out), and a through cutout that kept a bottom side or a depth
+/// is carried as a plain through cutout.
 #[test]
 fn a_cutout_is_a_pocket_by_not_being_through() {
-    let cutout = |through: bool, side| FpCutout {
-        boundary: Polygon::default(),
+    let cutout = |through: bool, depth_mm, side| FpCutout {
+        boundary: rectangle(),
         edge_radius_mm: 0.0,
         through,
-        depth_mm: None,
+        depth_mm,
         side,
     };
     let mut fp = library(Vec::new());
-    fp.cutouts = vec![cutout(false, Default::default())];
-    assert_eq!(
-        board_footprint(&fp),
+    fp.cutouts = vec![
+        cutout(false, None, PocketSide::Top),
+        cutout(true, Some(0.4), PocketSide::Bottom),
+    ];
+    let board = board_footprint(&fp, &mut UuidV7Ids).unwrap();
+    let kept = |c: &PcbCutout| (c.through, c.depth, c.side);
+    assert_eq!(kept(&board.cutouts[0]), (false, None, PocketSide::Top));
+    assert_eq!(kept(&board.cutouts[1]), (true, None, PocketSide::Top));
+}
+
+/// A cutout corner or depth that is not a number is refused, not placed.
+#[test]
+fn a_cutout_value_that_is_not_a_number_is_refused() {
+    let mut fp = library(Vec::new());
+    fp.cutouts = vec![FpCutout {
+        boundary: Polygon::new(vec![[0.0, 0.0], [f64::NAN, 0.0], [1.0, 1.0]]),
+        edge_radius_mm: 0.0,
+        through: true,
+        depth_mm: None,
+        side: PocketSide::Top,
+    }];
+    assert!(matches!(
+        board_footprint(&fp, &mut UuidV7Ids),
         Err(FootprintResolveError::Unconvertible {
-            what: POCKETS_NOT_PLACED,
-            value: "1".into()
+            what: "footprint cutout value that is not a number",
+            ..
         })
-    );
-    fp.cutouts = vec![cutout(true, signex_sketch::attr::PocketSide::Bottom)];
-    assert_eq!(
-        board_footprint(&fp),
-        Err(FootprintResolveError::Unconvertible {
-            what: "footprint cutouts",
-            value: "1".into()
-        })
-    );
+    ));
 }
 
 #[test]
 fn the_board_footprint_is_top_side_at_the_origin_with_empty_texts() {
     let lib = library(vec![pad("1", PadKind::Smd, PadShape::Rect, &["F.Cu"])]);
-    let board = board_footprint(&lib).unwrap();
+    let board = board_footprint(&lib, &mut UuidV7Ids).unwrap();
     assert_eq!(board.footprint_id, "SOT-23");
     assert_eq!(board.layer, "TopCopper");
     assert_eq!(
@@ -553,7 +583,7 @@ fn the_board_footprint_is_top_side_at_the_origin_with_empty_texts() {
         ]
     );
     assert_ne!(board.uuid, lib.uuid, "each placement gets its own uuid");
-    let again = board_footprint(&lib).unwrap();
+    let again = board_footprint(&lib, &mut UuidV7Ids).unwrap();
     assert_ne!(again.pads[0].uuid, board.pads[0].uuid);
 }
 
@@ -613,7 +643,7 @@ fn a_non_zero_anchor_is_refused() {
     let mut anchor = library(Vec::new());
     anchor.anchor = [0.5, 0.0];
     assert_eq!(
-        board_footprint(&anchor),
+        board_footprint(&anchor, &mut UuidV7Ids),
         Err(FootprintResolveError::Unconvertible {
             what: "footprint anchor",
             value: "[0.5, 0.0]".into()
@@ -634,14 +664,12 @@ fn a_3d_body_and_a_step_model_convert_without_being_copied() {
         offset_xyz: [0.0; 3],
         rotation_xyz: [0.0; 3],
     });
-    let plain = board_footprint(&library(vec![pad(
-        "1",
-        PadKind::Smd,
-        PadShape::Rect,
-        &["F.Cu"],
-    )]))
+    let plain = board_footprint(
+        &library(vec![pad("1", PadKind::Smd, PadShape::Rect, &["F.Cu"])]),
+        &mut UuidV7Ids,
+    )
     .unwrap();
-    let board = board_footprint(&fp).unwrap();
+    let board = board_footprint(&fp, &mut UuidV7Ids).unwrap();
     assert_eq!(board.pads.len(), 1);
     assert_eq!(
         (&board.graphics, &board.properties, &board.footprint_id),
@@ -675,11 +703,11 @@ fn a_drawn_footprint_keeps_every_pad_the_board_can_hold() {
         side: Default::default(),
     });
     assert!(
-        board_footprint(&fp).is_err(),
+        board_footprint(&fp, &mut UuidV7Ids).is_err(),
         "the board refuses to place it"
     );
 
-    let drawn = drawn_board_footprint(&fp);
+    let drawn = drawn_board_footprint(&fp, &mut UuidV7Ids);
     let numbers: Vec<&str> = drawn
         .footprint
         .pads
@@ -712,7 +740,7 @@ fn the_type_height_and_description_come_to_the_board() {
     fp.component_type = ComponentType::Mechanical;
     fp.height_mm = Some(1.8);
     fp.description = "Standoff M3".into();
-    let board = board_footprint(&fp).unwrap();
+    let board = board_footprint(&fp, &mut UuidV7Ids).unwrap();
     assert_eq!(
         *board.component,
         pcb::ComponentAttributes {
@@ -728,7 +756,13 @@ fn the_type_height_and_description_come_to_the_board() {
 fn a_negative_library_height_is_left_unset() {
     let mut fp = library(vec![pad("1", PadKind::Smd, PadShape::Rect, &["F.Cu"])]);
     fp.height_mm = Some(-2.0);
-    assert_eq!(board_footprint(&fp).unwrap().component.height_mm, 0.0);
+    assert_eq!(
+        board_footprint(&fp, &mut UuidV7Ids)
+            .unwrap()
+            .component
+            .height_mm,
+        0.0
+    );
 }
 
 /// Mockup row 124: the generated strokes reach the board's top layers.
@@ -744,7 +778,7 @@ fn generated_strokes_are_placed_on_the_top_silk_and_fab() {
     let mut fp = library(vec![pad("1", PadKind::Smd, PadShape::Rect, &["F.Cu"])]);
     fp.generated.silk = vec![stroke(0.12)];
     fp.generated.assembly = vec![stroke(0.1)];
-    let board = board_footprint(&fp).unwrap();
+    let board = board_footprint(&fp, &mut UuidV7Ids).unwrap();
     let layer_of = |width: f64| {
         let graphic = board.graphics.iter().find(|g| g.width == width).unwrap();
         graphic.layer.clone()
@@ -822,7 +856,7 @@ fn graphics_on_other_layers_land_on_the_same_board_layers() {
     .to_vec();
     fp.layer_graphics[1].graphic.filled = true;
     fp.courtyard = Polygon::new(vec![[-2.0, -2.0], [2.0, -2.0], [2.0, 2.0]]);
-    let board = board_footprint(&fp).unwrap();
+    let board = board_footprint(&fp, &mut UuidV7Ids).unwrap();
     let layers: Vec<_> = board.graphics.iter().map(|g| g.layer.as_str()).collect();
     assert_eq!(
         layers,
@@ -855,7 +889,7 @@ fn a_graphic_on_an_unknown_or_copper_layer_is_refused_naming_it() {
     ] {
         let mut fp = library(Vec::new());
         fp.layer_graphics = vec![layer_line(layer)];
-        match board_footprint(&fp) {
+        match board_footprint(&fp, &mut UuidV7Ids) {
             Err(FootprintResolveError::Unconvertible { what, value }) => {
                 assert_eq!((what, value.as_str()), (expected, layer));
             }
@@ -878,7 +912,7 @@ fn the_mechanical_layers_a_board_does_not_list_are_named_once() {
     ]
     .map(layer_line)
     .to_vec();
-    let board = board_footprint(&fp).unwrap();
+    let board = board_footprint(&fp, &mut UuidV7Ids).unwrap();
     let def = |id: u8, name: &str| LayerDef {
         id,
         name: name.into(),

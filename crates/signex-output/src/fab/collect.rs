@@ -667,13 +667,13 @@ fn stroke_mark(
     }))
 }
 
-/// The board outline and every through cutout, on the profile image.
+/// The board outline and every through cutout, the board sketch's and the
+/// placed parts' (#3201), on the profile image.
 fn profile(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+    let cutouts = board.cutouts();
     let rings = std::iter::once(board.outline.as_slice()).chain(
-        board
-            .sketch
+        cutouts
             .iter()
-            .flat_map(|s| s.cutouts.iter())
             .filter(|c| c.through)
             .map(|c| c.boundary.as_slice()),
     );

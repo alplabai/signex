@@ -22,8 +22,13 @@ pub(crate) const LIB_SYMBOLS_KEY: &str = "lib_symbols";
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProjectLibSymbols {
     /// Body ref -> body. A stored key is the identity sheets point at; it is
-    /// never re-keyed, since a closed sheet cannot follow a new key.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// never re-keyed, since a closed sheet cannot follow a new key. A body
+    /// holding NaN or infinity refuses the save ([`finite_bodies`]).
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        serialize_with = "finite_bodies"
+    )]
     bodies: BTreeMap<String, LibSymbol>,
     /// `lib_id` -> body ref of its current version. Absent while a library
     /// symbol holds several versions that no Update has brought together.
@@ -70,6 +75,28 @@ impl std::fmt::Display for HoistCollision {
 }
 
 impl std::error::Error for HoistCollision {}
+
+/// Serialise the bodies, or refuse when one holds NaN or infinity (#828).
+/// `serde_json` would write such a number as `null`, which no build reads
+/// back as a number: the whole table would then be unreadable and every
+/// `snxsch/1.6` sheet of the project would open read-only. The refusal
+/// fails `encode_project`, so no byte of the project file is written; it
+/// names the key path of the number, which starts with the body ref.
+fn finite_bodies<S: serde::Serializer>(
+    bodies: &BTreeMap<String, LibSymbol>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    // The TOML walk the `.snxsch` writer runs over the bodies a sheet
+    // embeds. Should TOML fail to express a body, the check cannot run and
+    // the save goes ahead as before.
+    if let Ok(Some(path)) = crate::numeric::first_non_finite_path(bodies) {
+        return Err(serde::ser::Error::custom(format!(
+            "lib_symbols.bodies.{path} holds a non-finite number (NaN or infinity); \
+             the project file cannot be saved"
+        )));
+    }
+    bodies.serialize(serializer)
+}
 
 /// The ref a sheet's body is held under in the table: its stored key, or its
 /// own body ref when the key is a plain `lib_id` (a body built in code).
