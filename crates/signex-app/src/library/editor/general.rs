@@ -604,7 +604,7 @@ mod tests {
         let column = 160.0;
         let framed: Element<'_, LibraryMessage> = container(mono_caption(caption, &tokens))
             .width(Length::Fixed(column))
-            .into();
+            .boxed();
         let laid = crate::layout_probe::lay_out_texts(framed, iced::Size::new(column, 100.0));
         let line = laid
             .iter()
