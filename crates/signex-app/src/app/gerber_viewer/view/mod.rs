@@ -9,6 +9,9 @@ mod properties;
 mod run_banner;
 mod toolbar;
 
+pub(super) use properties::type_name;
+pub(super) use toolbar::unit_label;
+
 use iced::widget::{Space, column, container, mouse_area, row, stack};
 use iced::{Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
@@ -17,6 +20,7 @@ use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer};
 use signex_widgets::{button, text};
 
 use super::canvas::{BoardView, board_view};
+use super::measure;
 use super::state::{GerberViewerState, OpenPackage};
 use super::{GerberViewerMsg, OpenKind};
 use crate::app::{Message, Signex};
@@ -91,7 +95,8 @@ pub(super) fn tab<'a>(
         .boxed()
 }
 
-/// Layers, board, Properties.
+/// Layers, board, Properties; while measuring, the measure bar over them
+/// and the Measurements list in Properties' place (mockup row 193c).
 fn package_body<'a>(
     look: Look<'a>,
     viewer: &'a GerberViewerState,
@@ -105,19 +110,29 @@ fn package_body<'a>(
         slop: TS.body * SLOP_EMS,
         line: TS.body * LINE_EMS,
         dash: DASH_EMS.map(|ems| TS.body * ems),
+        notes: measure::notes(look.i18n, viewer.unit, open),
     });
-    row![
+    let right = if open.measure.active {
+        measure::list(look, viewer.unit, open)
+    } else {
+        properties::view(look, viewer, open)
+    };
+    let panes = row![
         container(layers::view(look, open)).width(side).boxed(),
         container(board)
             .width(Length::Fill)
             .height(Length::Fill)
             .boxed(),
-        container(properties::view(look, viewer, open))
-            .width(side)
-            .boxed(),
+        container(right).width(side).boxed(),
     ]
-    .height(Length::Fill)
-    .boxed()
+    .height(Length::Fill);
+    if open.measure.active {
+        column![measure::bar(look, &open.measure), panes.boxed()]
+            .height(Length::Fill)
+            .boxed()
+    } else {
+        panes.boxed()
+    }
 }
 
 /// The Open menu over the body's top left while it is open (mockup row

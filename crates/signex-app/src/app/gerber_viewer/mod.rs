@@ -1,9 +1,9 @@
 //! The Gerber Viewer document tab (#2539, mockup rows 193 and 193f) over the
 //! UI-free `signex-gerber` reader: the layer list with its order, colours
 //! and eyes, the board view, the read-only Properties of the selected
-//! object, the toolbar (Open, Flip, Drills, mm / mil, Highlight net) and the
-//! empty state with its recent packages. Read only: nothing here writes a
-//! file. Rules: `docs/GERBER_VIEWER.md`, "The viewer tab".
+//! object, the toolbar (Open, Flip, Drills, mm / mil, Highlight net,
+//! Measure) and the empty state with its recent packages. Read only: nothing
+//! here writes a file. Rules: `docs/GERBER_VIEWER.md`, "The viewer tab".
 //!
 //! Open paths this round: a double-click on a `.gbr`, `.drl` or `.zip` row
 //! in Projects, files dropped on a window, the tab's own Open menu (Ctrl+O),
@@ -15,6 +15,7 @@
 mod canvas;
 mod command;
 mod from_run;
+mod measure;
 mod read;
 mod recent;
 mod state;
@@ -38,6 +39,8 @@ use pcb_geom::PointNm;
 
 pub(crate) use command::open_gerber_viewer;
 pub use from_run::RunOrigin;
+pub(crate) use measure::measure_gerber;
+pub use measure::{MeasureMode, MeasureMsg, MeasureState};
 pub use read::{PackageRead, ReadFailure};
 pub use recent::{RecentPackage, RecentPackages};
 pub use state::{
@@ -148,6 +151,8 @@ pub enum GerberViewerMsg {
         at: PointNm,
         tolerance: i64,
     },
+    /// Measure on the board (mockup row 193c).
+    Measure(MeasureMsg),
     /// The Export Job run banner's close (mockup row 193b).
     RunBannerClosed,
     /// The run banner's Back to run summary.

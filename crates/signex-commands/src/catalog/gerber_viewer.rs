@@ -31,6 +31,17 @@ const NET: &[Operand] = &[
     optional("on", OperandKind::Bool),
 ];
 
+/// Measure on the viewer's board (#3310): `on` starts or stops it, `mode`
+/// is `point` or `object`, `snap` the snap switch, `clear` is `all` or
+/// `selected`, the measurements to drop. Left out, Measure turns over, as
+/// its key does.
+const MEASURE: &[Operand] = &[
+    optional("on", OperandKind::Bool),
+    optional("mode", OperandKind::Text),
+    optional("snap", OperandKind::Bool),
+    optional("clear", OperandKind::Text),
+];
+
 pub(super) const GERBER_VIEWER: &[CommandMetadata] = &[
     CommandMetadata {
         id: "select_gerber_object",
@@ -85,6 +96,17 @@ pub(super) const GERBER_VIEWER: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: SWITCH,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "measure_gerber",
+        category: "view",
+        label: command_ids::CMD_MEASURE_GERBER,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: MEASURE,
         ..CommandMetadata::DEFAULT
     },
 ];

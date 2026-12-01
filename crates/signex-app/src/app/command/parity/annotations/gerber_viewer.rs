@@ -13,6 +13,7 @@ const SWITCHES: &[&str] = &[
     "flip_gerber_view",
     "show_gerber_drills_on_top",
     "show_gerber_open_menu",
+    "measure_gerber",
 ];
 
 pub(super) const GERBER_VIEWER: &[Annotation] = &[

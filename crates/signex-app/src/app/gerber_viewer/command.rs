@@ -157,6 +157,7 @@ fn view_answer(viewer: &GerberViewerState) -> Value {
         "open_menu": viewer.open_menu,
         "current_layer": open.and_then(|open| open.current).and_then(file),
         "selected": selected,
+        "measure": open.map(|open| super::measure::answer(&open.measure)),
     })
 }
 

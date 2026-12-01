@@ -1120,6 +1120,11 @@
     "category": "view"
   },
   {
+    "id": "measure_gerber",
+    "group": "General",
+    "category": "view"
+  },
+  {
     "id": "mirror_x",
     "group": "General",
     "category": "modify"

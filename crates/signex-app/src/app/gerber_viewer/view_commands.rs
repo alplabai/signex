@@ -16,7 +16,7 @@ use super::state::OpenPackage;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+pub(super) type Ran = (CommandOutcome, Task<Message>);
 
 /// How far from an object a point given by id may land, in nm: a point
 /// inside a pad or a region selects it; a marker (an object with no shape)
@@ -153,14 +153,14 @@ fn selected_net(open: &OpenPackage) -> Result<String, Translatable> {
         .ok_or_else(|| Translatable::new(ids::GERBER_VIEWER_HIGHLIGHT_NET_NO_NET))
 }
 
-fn bool_operand(args: &CommandArgs, name: &str) -> Option<bool> {
+pub(super) fn bool_operand(args: &CommandArgs, name: &str) -> Option<bool> {
     match args.operand(name) {
         Some(OperandValue::Bool(on)) => Some(*on),
         _ => None,
     }
 }
 
-fn text_operand<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
+pub(super) fn text_operand<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
         Some(OperandValue::Text(text)) => Some(text.as_str()),
         _ => None,
@@ -173,17 +173,17 @@ fn point_nm(x: f64, y: f64) -> PointNm {
     PointNm::new(nm(x), nm(y))
 }
 
-fn answered(app: &Signex) -> Ran {
+pub(super) fn answered(app: &Signex) -> Ran {
     (
         CommandOutcome::Answered(app.gerber_viewer_answer()),
         Task::none(),
     )
 }
 
-fn refused(reason: Translatable) -> Ran {
+pub(super) fn refused(reason: Translatable) -> Ran {
     (CommandOutcome::Disabled { reason }, Task::none())
 }
 
-fn no_package() -> Ran {
+pub(super) fn no_package() -> Ran {
     refused(Translatable::new(ids::GERBER_VIEWER_COMMAND_NO_PACKAGE))
 }

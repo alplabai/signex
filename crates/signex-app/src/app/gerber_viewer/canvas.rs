@@ -3,7 +3,9 @@
 //! draws at full strength and the far face darker; Highlight net dims what
 //! is not on the net; with Drills on, the holes draw over everything as
 //! rings. Wheel zooms at the pointer, a drag (left or middle button) pans,
-//! a left click selects. The camera lives in the slice state; the canvas
+//! a left click selects, or measures while Measure is on (its results draw
+//! over the cached picture, `measure/draw.rs`; a right click cancels a
+//! measurement half made). The camera lives in the slice state; the canvas
 //! state is the press being dragged and the cached picture, drawn again
 //! only when the package's `revision` (or the size, or the look) moves.
 
@@ -16,6 +18,7 @@ use pcb_geom::{PointNm, Shape};
 use signex_gerber::{FileFunction, Polarity};
 
 use super::GerberViewerMsg;
+use super::measure::{self, MeasureMsg, Notes};
 use super::state::{Camera, OpenPackage, is_drill};
 
 /// The share of the canvas the fitted board takes.
@@ -29,6 +32,8 @@ const ROUND_STEPS: usize = 8;
 /// Strength of the far face, and of what Highlight net dims.
 const FAR_ALPHA: f32 = 0.45;
 const DIM_ALPHA: f32 = 0.15;
+/// Measure's pinned dimensions, light on the board's own dark canvas.
+const DIMENSION_INK: Color = Color::from_rgb(0.94, 0.94, 0.94);
 
 /// Where the board sits on the canvas for one camera.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -126,6 +131,8 @@ pub struct BoardView<'a> {
     pub line: f32,
     /// The dash and gap of a non-plated hole's ring, in pixels.
     pub dash: [f32; 2],
+    /// The words Measure prints on the board.
+    pub notes: Notes,
 }
 
 /// A press on the board: where, with which button, the camera then, and
@@ -187,12 +194,34 @@ impl BoardView<'_> {
         if press.moved || !press.selects {
             return None;
         }
-        let fit = self.fit(size, press.camera)?;
-        let (x, y) = fit.to_world(press.at);
-        Some(GerberViewerMsg::BoardClicked {
-            at: PointNm::new(x.round() as i64, y.round() as i64),
-            tolerance: (f64::from(self.slop) / fit.scale).round() as i64,
-        })
+        let (at, tolerance) = self.world_point(press.at, size, press.camera)?;
+        if self.open.measure.active {
+            return Some(GerberViewerMsg::Measure(MeasureMsg::Clicked {
+                at,
+                tolerance,
+            }));
+        }
+        Some(GerberViewerMsg::BoardClicked { at, tolerance })
+    }
+
+    /// Where the pixel `at` is in the file frame, and the slop in nm.
+    fn world_point(&self, at: Point, size: Size, camera: Camera) -> Option<(PointNm, i64)> {
+        let fit = self.fit(size, camera)?;
+        let (x, y) = fit.to_world(at);
+        Some((
+            PointNm::new(x.round() as i64, y.round() as i64),
+            (f64::from(self.slop) / fit.scale).round() as i64,
+        ))
+    }
+
+    /// The pointer moved with no button held: while measuring after a
+    /// first point, the live readout follows it.
+    fn hovered(&self, at: Point, size: Size) -> Option<GerberViewerMsg> {
+        if !self.open.measure.has_pending() {
+            return None;
+        }
+        let (at, tolerance) = self.world_point(at, size, self.open.camera)?;
+        Some(GerberViewerMsg::Measure(MeasureMsg::Moved { at, tolerance }))
     }
 
     fn dragged(&self, press: &mut Press, at: Point, size: Size) -> Option<GerberViewerMsg> {
@@ -253,10 +282,18 @@ impl canvas::Program<GerberViewerMsg> for BoardView<'_> {
                 });
                 return Some(canvas::Action::capture());
             }
+            mouse::Event::ButtonPressed(mouse::Button::Right)
+                if self.open.measure.has_pending() =>
+            {
+                Some(GerberViewerMsg::Measure(MeasureMsg::Cancelled))
+            }
             mouse::Event::CursorMoved { position } => {
-                let press = state.press.as_mut()?;
                 let at = Point::new(position.x - bounds.x, position.y - bounds.y);
-                self.dragged(press, at, size)
+                match state.press.as_mut() {
+                    Some(press) => self.dragged(press, at, size),
+                    None if bounds.contains(position) => self.hovered(at, size),
+                    None => None,
+                }
             }
             mouse::Event::ButtonReleased(mouse::Button::Left | mouse::Button::Middle) => {
                 let press = state.press.take()?;
@@ -285,11 +322,17 @@ impl canvas::Program<GerberViewerMsg> for BoardView<'_> {
             state.drawn.set(Some(key));
         }
         let size = bounds.size();
-        vec![
-            state
-                .board
-                .draw(renderer, size, |frame| self.paint(frame, size)),
-        ]
+        let board = state
+            .board
+            .draw(renderer, size, |frame| self.paint(frame, size));
+        // Measure's dimensions draw over the cached picture, so the live
+        // readout following the pointer redraws no layer.
+        let mut dimensions = Frame::new(renderer, size);
+        if let Some(fit) = self.fit(size, self.open.camera) {
+            let style = self.dimension_style();
+            measure::paint(&mut dimensions, &fit, self.open, &self.notes, style);
+        }
+        vec![board, dimensions.into_geometry()]
     }
 
     fn mouse_interaction(
@@ -385,6 +428,17 @@ impl BoardView<'_> {
         }
     }
 
+    /// How Measure's dimensions are drawn on this board.
+    fn dimension_style(&self) -> measure::Style {
+        measure::Style {
+            ink: DIMENSION_INK,
+            accent: self.accent,
+            line: self.slop / 3.0,
+            text: self.slop * 3.0,
+            tick: self.slop * 0.8,
+        }
+    }
+
     fn draw_selection(&self, frame: &mut Frame, fit: &BoardFit) {
         let Some(object) = self.open.selected.and_then(|at| self.open.object(at)) else {
             return;
@@ -402,7 +456,7 @@ impl BoardView<'_> {
 }
 
 /// The closed outline of `shape` on the canvas.
-fn shape_path(fit: &BoardFit, shape: &Shape) -> Path {
+pub(super) fn shape_path(fit: &BoardFit, shape: &Shape) -> Path {
     let ring = shape.ring(ROUND_STEPS);
     Path::new(|b| {
         let mut points = ring.iter().map(|p| fit.to_screen(*p));
