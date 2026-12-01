@@ -49,8 +49,8 @@ impl Signex {
                 c.picking = (c.picking != Some(layer)).then_some(layer);
             }),
             M::MatchChosen { layer, choice } => {
-                self.on_compare(|c| c.choose_match(layer, choice));
-                self.compare_again(false)
+                let chosen = self.on_compare(|c| c.choose_match(layer, choice));
+                iced::Task::batch([chosen, self.compare_again(false)])
             }
         }
     }

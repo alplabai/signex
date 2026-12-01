@@ -6,7 +6,7 @@
 //! writes a file.
 
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_gerber::{
@@ -109,17 +109,17 @@ fn read_first(candidates: &[PathBuf]) -> Result<LoadedBoard, CompareFailure> {
     Err(CompareFailure::NotFound(candidates.to_vec()))
 }
 
-fn parse(path: &PathBuf, text: &str) -> Result<LoadedBoard, CompareFailure> {
+fn parse(path: &Path, text: &str) -> Result<LoadedBoard, CompareFailure> {
     let board = SnxPcb::parse(text)
         .map_err(|error| CompareFailure::NotABoard {
-            path: path.clone(),
+            path: path.to_path_buf(),
             why: error.to_string(),
         })?
         .board;
     Ok(LoadedBoard {
         layers: board_layers(&board),
         saved: stale::modified(path),
-        path: path.clone(),
+        path: path.to_path_buf(),
         board,
     })
 }
