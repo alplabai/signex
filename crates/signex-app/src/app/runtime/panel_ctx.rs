@@ -772,6 +772,8 @@ impl Signex {
             command_log: std::sync::Arc::clone(&self.document_view.panel_ctx.command_log),
             // Kept in step with the scan and filters by `handlers/annotations/`.
             annotations: std::sync::Arc::clone(&self.document_view.panel_ctx.annotations),
+            // Kept in step with the listing by `snippets_panel`.
+            snippets: std::sync::Arc::clone(&self.document_view.panel_ctx.snippets),
             notebook_badges: std::sync::Arc::clone(&self.ui_state.annotations.badges),
             pcb_board: self.pcb_board_summary().map(Box::new),
             pcb_frame_text,

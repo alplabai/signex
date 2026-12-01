@@ -75,9 +75,34 @@ project, named after the designators of its parts (`snippet` when it holds
 none); Place Snippet (`place_snippet`) opens a file dialog on the project's snippets
 folder (else the library's) and puts the picked snippet on the cursor.
 
+## The Snippets panel
+
+View ▸ Panels ▸ Snippets (#3141, mockup row 212; code:
+`signex-app/src/app/snippets_panel/` and `panels/snippets/`):
+
+- It lists what `list_snippets` lists, from the same folders: the project
+  in view's, then the user library's, one group per scope with its count.
+  A group heading folds the group. A file that cannot be read is still
+  listed, with why on its card.
+- The folders are read off the update thread when the panel is shown,
+  when the project in view changes, and after a snippet is saved. Each file
+  is read once per listing for its card: the part count (power ports left
+  out), the wire count, the net label count (power labels left out) and a
+  thumbnail of its wires and parts (`signex_types::reuse::summary`).
+- The search keeps the snippets whose name holds the text, in every group.
+- A card pressed and dragged onto a schematic sheet in the main window puts
+  the snippet on the cursor as soon as the pointer reaches the sheet; the
+  release places it there as one undo step, numbered as a paste is (what
+  `place_snippet` does). Released off the sheet, or Esc, places nothing. A
+  release before the file was read places it when the read lands.
+- A double click on a card puts the snippet on the cursor; the next click on
+  the sheet places it, as Place Snippet's dialog pick does.
+- With no snippet at all the panel shows the dashed empty card and the
+  search field drawn disabled.
+
 ## Not drawn yet
 
-The Snippets panel (mockup row 60) is still the planned card: the row draws
-no list. Its content (the `list_snippets` entries by scope, drag one onto a
-sheet, which places it as `place_snippet` does) and the template pickers of
-the New Project and Add New dialogs wait for their mockup rows.
+The card context menu (Rename, Delete, Show in folder) is not built: the
+mockup row draws none. The template pickers of the New Project and Add New
+dialogs wait for their mockup rows. A drag started in a panel of an undocked
+window places nothing.

@@ -153,6 +153,9 @@ pub struct PanelContext {
     /// The Annotations panel's rows (mockup row 165); built in `update` whenever its
     /// scan or filters change.
     pub annotations: std::sync::Arc<super::AnnotationsView>,
+    /// The Snippets panel's groups and cards (#3141); built in `update`
+    /// whenever its listing, search or drag change.
+    pub snippets: std::sync::Arc<crate::app::snippets_panel::SnippetsView>,
     /// The Notebook badges of the project in view, for Properties ▸ Design
     /// notes (mockup row 197); shared with the last notebook read.
     pub notebook_badges: std::sync::Arc<Vec<signex_notebook::Badge>>,
