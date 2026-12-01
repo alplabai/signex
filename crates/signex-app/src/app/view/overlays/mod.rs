@@ -39,6 +39,7 @@ mod save_failed_file_tests;
 mod save_project_as_offer_tests;
 mod symbol_hover;
 mod text_edit;
+mod toasts;
 mod variant_part_edit;
 #[cfg(test)]
 mod window_gate_tests;

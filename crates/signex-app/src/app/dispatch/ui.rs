@@ -375,6 +375,7 @@ impl Signex {
                 self.run_menu_command(&command, None)
             }
             UiMsg::HomeViewRequested => self.go_home_view(),
+            UiMsg::Toast(msg) => self.dispatch_toast_message(msg),
         }
     }
 
