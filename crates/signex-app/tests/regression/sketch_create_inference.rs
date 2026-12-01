@@ -179,9 +179,7 @@ fn create_labels(state: &FootprintEditorState) -> Vec<String> {
 #[test]
 fn create_offers_slot_and_polygon_after_point_on_the_footprint_and_the_board() {
     let footprint = FootprintEditorState::from_footprint(&Footprint::empty("t"));
-
     let mut board = FootprintEditorState::from_footprint(&Footprint::empty("t"));
-
     let pcb = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
@@ -409,7 +407,6 @@ fn ctrl_lands_no_inference_and_a_near_horizontal_line_gets_no_h() {
 /// snaps on.
 fn drawing() -> FootprintEditorState {
     let mut state = FootprintEditorState::empty();
-
     state.mode = EditorMode::Sketch;
     state.active_tool = SketchTool::Line;
     state.snap_options.snap_intersections = true;

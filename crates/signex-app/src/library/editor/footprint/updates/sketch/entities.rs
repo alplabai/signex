@@ -15,7 +15,6 @@
 //! that phase is its own [`propagate_line_drag_to_pad_bboxes`] helper.
 
 use crate::library::editor::footprint::state::FootprintContent;
-
 use crate::library::messages::FootprintEditorMsg;
 
 pub(in crate::library::editor::footprint::updates) fn apply(

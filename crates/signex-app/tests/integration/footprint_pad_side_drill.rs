@@ -39,7 +39,6 @@ fn through_hole_editor(stem: &str) -> (Signex, PathBuf) {
     mirror_add_pad_to_sketch(&mut pad, &mut fp);
     // A file on disk carries its pads in the primitive too; without
     // them an undo snapshot would be a footprint with no pads.
-
     let mut canvas_content = signex_app::app::FootprintContent::empty();
     canvas_content.pads = vec![pad.clone()];
     signex_app::app::FootprintContent::sync_pads_to_primitive(&canvas_content, &mut fp);

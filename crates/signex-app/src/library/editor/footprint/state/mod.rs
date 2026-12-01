@@ -695,7 +695,6 @@ mod tests {
             paste_margin: None,
             ..Pad::default()
         });
-
         let content =
             crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
         assert_eq!(content.pads.len(), 1);
@@ -707,7 +706,6 @@ mod tests {
     #[test]
     fn a_switch_carries_the_zoom_request() {
         let mut before = FootprintEditorState::empty();
-
         before.zoom_request.step(1.25);
         before.view_px_per_mm = 99.0;
         let after = FootprintEditorState::switched_to(&Footprint::empty("b"), &before);

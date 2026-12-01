@@ -345,7 +345,6 @@ fn the_place_pad_ghost_draws_the_next_pads_slot() {
     let at = show(&preview_of(&fixture()));
     let ghost = |slot: Option<f64>, hole_rotation: Option<f64>| {
         let mut editor = FootprintEditorState::from_footprint(&fp);
-
         editor.pads_tool = PadsTool::PlacePad;
         editor.cursor_mm = Some((0.0, 0.0));
         let next = &mut editor.next_pad_defaults;

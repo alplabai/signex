@@ -529,7 +529,6 @@ fn back_to_pad_returns_to_footprint_mode_with_the_pad_selected() {
     );
 
     let state = &editor(&app, &path).gui.state;
-
     assert_eq!(state.mode, EditorMode::Normal);
     assert_eq!(state.selected_pad, Some(0));
     assert_eq!(state.selected_sketch, None);
@@ -636,7 +635,6 @@ fn leaving_sketch_mode_closes_the_canvas_overlays() {
         FootprintEditorMsg::PadLink(PadLinkMsg::PadLinkPressed { entity: centre }),
     );
     let state = &editor(&app, &path).gui.state;
-
     assert_eq!(state.mode, EditorMode::Normal);
     assert_eq!(state.selected_pad, Some(0), "the pad is selected to act on");
     assert_eq!(

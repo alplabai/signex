@@ -421,7 +421,6 @@ mod tests {
     fn a_point_snap_names_its_pad_or_says_point() {
         let (sketch, [centre, corner, plain]) = sketch();
         let state = FootprintEditorState::empty();
-
         let target =
             |id| snap_badge_target(SnapKind::Point(id), (0.0, 0.0), &sketch, &state, &WORDS);
         assert_eq!(target(centre).as_deref(), Some("pad 1"));
@@ -484,7 +483,6 @@ mod tests {
             ..BoardBackdrop::default()
         };
         let mut state = FootprintEditorState::empty();
-
         state.board_backdrop = Some(Arc::new(board));
         let (sketch, _) = sketch();
         let pad = SnapKind::BoardFeature(BoardFeatureKind::Pad);
@@ -526,7 +524,6 @@ mod tests {
             pad.owned.push(arc);
         }
         let state = FootprintEditorState::empty();
-
         let named = |kind| {
             let target = snap_badge_target(kind, (0.0, 0.0), &sketch, &state, &WORDS);
             label(kind, target.as_deref())

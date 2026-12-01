@@ -236,7 +236,6 @@ mod tests {
     #[test]
     fn make_pad_from_profile_is_greyed_on_a_board_and_says_why() {
         let mut state = FootprintEditorState::from_footprint(&Footprint::empty("t"));
-
         assert!(!make_pad_row(&state).disabled, "a footprint can make pads");
 
         let board = signex_types::project::SetupProfile::Standard
@@ -254,7 +253,6 @@ mod tests {
     #[test]
     fn create_offers_point_on_both_hosts() {
         let state = FootprintEditorState::from_footprint(&Footprint::empty("t"));
-
         let labels: Vec<String> =
             create_entries(&state, PathBuf::from("t"), ThemeId::DEFAULT, &en_us())
                 .into_iter()

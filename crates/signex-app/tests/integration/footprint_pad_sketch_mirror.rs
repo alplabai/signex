@@ -107,7 +107,6 @@ fn issue142_reopened_pad_still_moves_its_whole_outline() {
 
     // The save/reopen boundary: rebuild editor state from the
     // primitive alone, exactly as opening the document does.
-
     let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
     assert!(
         content.pads[0].sketch_entity_id.is_some(),
@@ -142,7 +141,6 @@ fn issue142_reopened_pad_still_moves_its_whole_outline() {
 #[test]
 fn issue142_reopened_pad_delete_removes_its_geometry() {
     let mut fp = footprint_with_minted_pad(PadShape::RoundRect { radius_ratio: 0.25 }, (1.0, 1.0));
-
     let content = signex_app::app::FootprintContent::from_footprint(&fp);
     pad_to_sketch::mirror_delete_pad_from_sketch(&content.pads[0], &mut fp);
 
@@ -171,7 +169,6 @@ fn issue142_reopened_pad_delete_removes_its_geometry() {
 #[test]
 fn issue142_delete_does_not_eat_user_geometry_sharing_an_anchor() {
     let mut fp = footprint_with_minted_pad(PadShape::RoundRect { radius_ratio: 0.25 }, (0.0, 0.0));
-
     let content = signex_app::app::FootprintContent::from_footprint(&fp);
     let sketch = fp.sketch.as_mut().unwrap();
     let plane = sketch.planes[0].id;
@@ -273,7 +270,6 @@ fn issue142_move_repairs_drifted_bbox_corners() {
 #[test]
 fn issue142_duplicate_pad_numbers_do_not_alias_one_centre() {
     let fp = footprint_with_two_pads_sharing_a_number();
-
     let content = signex_app::app::FootprintContent::from_footprint(&fp);
 
     let (a, b) = (
@@ -300,7 +296,6 @@ fn issue142_duplicate_pad_numbers_do_not_alias_one_centre() {
 #[test]
 fn issue142_deleting_one_duplicate_numbered_pad_keeps_the_others_copper() {
     let mut fp = footprint_with_two_pads_sharing_a_number();
-
     let content = signex_app::app::FootprintContent::from_footprint(&fp);
     let b_centre = content.pads[1].sketch_entity_id.expect("pad B relinked");
     let b_owned: Vec<SketchEntityId> = fp
@@ -378,7 +373,6 @@ fn issue142_owned_ledger_survives_a_real_serde_round_trip() {
 
     // And it is still load-bearing after the trip: a delete off the
     // deserialised footprint clears the pad's whole outline.
-
     let content = signex_app::app::FootprintContent::from_footprint(&round_tripped);
     pad_to_sketch::mirror_delete_pad_from_sketch(&content.pads[0], &mut round_tripped);
     assert!(

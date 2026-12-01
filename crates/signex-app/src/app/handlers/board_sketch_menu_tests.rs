@@ -273,7 +273,6 @@ fn show_conflicts_selects_the_conflict_after_a_rejected_value() {
     send(&mut app, Message::Library(pressed));
 
     let state = footprint_state(&app, &path);
-
     assert!(state.sketch_overlay.menu.is_none(), "the menu closes");
     assert!(state.selected_sketch.is_some(), "the conflict is selected");
     assert!(state.sketch_overlay.frame_mm.is_some(), "and framed");

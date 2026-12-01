@@ -94,7 +94,6 @@ fn a_latin_letter_keeps_its_logical_meaning() {
 #[test]
 fn the_board_sketch_canvas_leaves_the_clipboard_keys_to_the_keymap() {
     let mut board = FootprintEditorState::empty();
-
     board.board_backdrop = Some(std::sync::Arc::new(BoardBackdrop::default()));
     for (letter, code) in [("x", Code::KeyX), ("c", Code::KeyC), ("v", Code::KeyV)] {
         let sent = published_on(&board, letter, code);

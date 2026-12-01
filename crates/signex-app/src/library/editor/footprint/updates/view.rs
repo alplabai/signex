@@ -8,7 +8,6 @@ use super::align_pads;
 use crate::library::editor::footprint::layers::FpLayer;
 use crate::library::editor::footprint::pad_to_sketch;
 use crate::library::editor::footprint::state::FootprintContent;
-
 use crate::library::messages::FootprintEditorMsg;
 
 pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEditorMsg) {

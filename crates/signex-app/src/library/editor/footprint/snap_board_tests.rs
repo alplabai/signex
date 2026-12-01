@@ -51,7 +51,6 @@ fn backdrop() -> BoardBackdrop {
 /// A board sketch's editor state over [`backdrop`].
 fn board_state() -> FootprintEditorState {
     let mut state = FootprintEditorState::empty();
-
     state.board_backdrop = Some(Arc::new(backdrop()));
     state
 }

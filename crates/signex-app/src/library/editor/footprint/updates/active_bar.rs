@@ -8,7 +8,6 @@ use super::footprint_nudge_selection;
 use crate::library::editor::footprint::pad_to_sketch;
 use crate::library::editor::footprint::snap::on_grid;
 use crate::library::editor::footprint::state::FootprintContent;
-
 use crate::library::messages::FootprintEditorMsg;
 
 pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEditorMsg) {

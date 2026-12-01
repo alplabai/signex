@@ -542,7 +542,6 @@ fn shape_change_preserves_corner_positions() {
     let before = snapshot_corner_pos(&fp);
 
     pad.shape = LibPadShape::Oval;
-
     let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
     content.pads = vec![pad.clone()];
     FootprintContent::sync_pads_to_primitive(&content, &mut fp);
@@ -741,7 +740,6 @@ fn sync_preserves_an_authored_rotation_expression() {
 
     set_expr(&mut fp, Some("= leg_angle".into()));
     pad.rotation_deg = 90.0;
-
     let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
     content.pads = vec![pad.clone()];
     FootprintContent::sync_pads_to_primitive(&content, &mut fp);
@@ -861,7 +859,6 @@ fn sync_preserves_a_bare_parameter_binding_with_no_eq_prefix() {
         .rotation_expr = Some("leg_angle".into());
 
     pad.rotation_deg = 90.0;
-
     let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
     content.pads = vec![pad];
     FootprintContent::sync_pads_to_primitive(&content, &mut fp);
@@ -903,7 +900,6 @@ fn sync_overwrites_every_bare_literal_form() {
             .rotation_expr = Some(literal.into());
 
         pad.rotation_deg = 90.0;
-
         let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
         content.pads = vec![pad.clone()];
         FootprintContent::sync_pads_to_primitive(&content, &mut fp);

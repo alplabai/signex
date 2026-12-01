@@ -173,7 +173,6 @@ fn place_text_frame_sets_frame_box() {
 fn apply_filter_preset_sets_state_filter() {
     use crate::library::editor::footprint::state::selection_filter::SelectionFilterKind as K;
     let mut s = FootprintEditorState::empty();
-
     s.selection_filter.set_all(true);
     let preset = crate::active_bar::FootprintFilterPreset {
         name: "pads".into(),

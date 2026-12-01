@@ -313,7 +313,6 @@ mod tests {
     /// The idle fill of the rectangle's one loop.
     fn fill_of(fp: &Footprint) -> Color {
         let sketch = fp.sketch.as_ref().expect("a sketch");
-
         let content =
             crate::library::editor::footprint::state::FootprintContent::from_footprint(fp);
         let loops = find_closed_loops(sketch, &content);
@@ -391,7 +390,6 @@ mod tests {
         let (mut fp, lines) = rectangle();
         set_entity_role(&mut fp, lines[0], SketchRole::Courtyard);
         let sketch = fp.sketch.as_ref().expect("a sketch");
-
         let content =
             crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
         let loops = find_closed_loops(sketch, &content);
@@ -411,7 +409,6 @@ mod tests {
         let (fp, _) = rectangle();
         assert_eq!(fill_of(&fp), IDLE_PLATE);
         let sketch = fp.sketch.as_ref().expect("a sketch");
-
         let content =
             crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
         let loops = find_closed_loops(sketch, &content);

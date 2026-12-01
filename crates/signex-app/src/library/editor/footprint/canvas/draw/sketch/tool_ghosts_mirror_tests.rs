@@ -80,7 +80,6 @@ fn plan(d: &Drawing, content: &FootprintContent, card: Option<&MirrorCard>) -> M
 #[test]
 fn the_ghost_draws_the_copies_ok_writes_about_the_cards_line() {
     let d = drawing();
-
     let content = crate::library::editor::footprint::state::FootprintContent::empty();
     let picked = vec![MirrorObject::Entity(d.line), MirrorObject::Entity(d.point)];
     let ghost = plan(&d, &content, Some(&card(picked, Some(d.centerline))));
@@ -115,7 +114,6 @@ fn without_a_line_on_the_card_the_ghost_draws_no_copy_whatever_is_selected() {
 #[test]
 fn the_ghost_shows_the_line_the_next_pick_takes() {
     let d = drawing();
-
     let content = crate::library::editor::footprint::state::FootprintContent::empty();
     let at = Positions {
         sketch: &d.sketch,
@@ -174,7 +172,6 @@ fn a_picked_pattern_draws_its_mirrored_instances() {
     let pattern = array.id;
     d.sketch.arrays.push(array);
     let params = signex_sketch::parameter::resolve(&d.sketch.parameters).expect("resolves");
-
     let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
     content.last_solve = Some(Solver::default().solve(&d.sketch, &params).expect("solves"));
 

@@ -233,7 +233,6 @@ fn a_footprint_sketch_keeps_its_origin_and_readouts() {
     use crate::library::editor::footprint::{EditorMode, FootprintEditorState};
     let footprint = signex_library::Footprint::empty("f");
     let mut state = FootprintEditorState::from_footprint(&footprint);
-
     state.mode = EditorMode::Sketch;
     assert_eq!(state.origin_marker_mm(), Some((0.0, 0.0)));
     assert_eq!(state.shown_mm([3.0, 4.0]), [3.0, 4.0]);
@@ -629,7 +628,6 @@ fn a_literal_angle_dimension_converts_only_at_the_boundary() {
 
     let footprint = signex_library::Footprint::empty("f");
     let plain = FootprintEditorState::from_footprint(&footprint);
-
     assert_eq!(*plain.shown_constraint(&stored), stored);
     assert_eq!(plain.angle_deg_mirrored(30.0), 30.0);
 }

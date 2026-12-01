@@ -41,7 +41,6 @@ fn the_base_grid_snaps_from_the_footprint_zero() {
 #[test]
 fn the_lattice_origin_is_the_active_grids_own() {
     let mut state = FootprintEditorState::empty();
-
     assert_eq!(state.grid_lattice_origin_mm(), (0.0, 0.0));
     state.add_grid();
     state.set_grid_origin(0, 0, 1.5);
