@@ -762,6 +762,8 @@ impl Signex {
             // Kept: `sync_unions_panel` and `refresh_harness_panel` own these.
             unions: self.document_view.panel_ctx.unions.clone(),
             harness: self.document_view.panel_ctx.harness.clone(),
+            // Kept: `sync_variants_panel` owns it.
+            variants: self.document_view.panel_ctx.variants.clone(),
             compiled_design: Box::new(self.compiled_design_view()),
             // Kept in step with the documents by `sync_object_list`.
             object_list: self.document_view.panel_ctx.object_list.clone(),

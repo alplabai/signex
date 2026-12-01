@@ -154,3 +154,37 @@ fn the_comparison_serializes_with_its_changes_tagged() {
     assert_eq!(json["parts"][1]["changes"][0]["parameter"], "Value");
     assert_eq!(json["to_fitted"], 3);
 }
+
+/// Two parts that share a designator (`R?`) keep their own placed part on
+/// their compared lines, so a click goes to the right one.
+#[test]
+fn a_compared_part_carries_its_rows_placed_part() {
+    let row = |unit: u128| VariantRow {
+        designator: "R?".into(),
+        link: Some(signex_types::pcb::SymbolLink::new(
+            InstancePath::root(),
+            [Uuid::from_u128(unit)],
+        )),
+        value: "10k".into(),
+        source_value: "10k".into(),
+        footprint: "R_0603".into(),
+        fitted: vec![true, false],
+        parameters: Vec::new(),
+        overridden: vec![false, false],
+        channel: None,
+        library_row: None,
+    };
+    let matrix = VariantMatrix {
+        variants: vec!["Lite".into()],
+        rows: vec![row(1), row(2)],
+    };
+    let compared = matrix
+        .compare(&VariantSettings::default(), None, Some("Lite"))
+        .expect("both sides are read");
+    let units: Vec<Uuid> = compared
+        .parts
+        .iter()
+        .filter_map(|part| part.link.as_ref()?.units.first().copied())
+        .collect();
+    assert_eq!(units, [Uuid::from_u128(1), Uuid::from_u128(2)]);
+}

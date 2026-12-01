@@ -126,6 +126,8 @@ pub struct PanelContext {
     pub compiled_design: Box<super::compiled_design::CompiledDesignView>,
     /// The Unions panel's rows and foot; filled only while it is open (mockup row 158).
     pub unions: Box<crate::app::unions::UnionsPanelView>,
+    /// The Variants panel (#3153); filled only while it is open.
+    pub variants: Box<super::VariantsPanelView>,
     /// The Object List's rows and picks; filled only while that panel is open
     /// (#1259).
     pub object_list: super::ObjectListView,

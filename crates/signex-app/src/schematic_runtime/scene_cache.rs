@@ -49,6 +49,7 @@ pub(crate) struct SceneInputs {
     rich_notes: Option<u64>,
     not_fitted: Option<HashSet<uuid::Uuid>>,
     variant_values: Option<signex_output::DrawnValueMap>,
+    variant_value_ink: Option<Color>,
 }
 
 struct Entry {
@@ -204,6 +205,7 @@ impl SceneInputs {
             rich_notes: overrides.rich_notes.map(|r| r.revision()),
             not_fitted: overrides.not_fitted.cloned(),
             variant_values: overrides.variant_values.cloned(),
+            variant_value_ink: overrides.variant_value_ink,
         }
     }
 
@@ -228,6 +230,7 @@ impl SceneInputs {
             && self.rich_notes == overrides.rich_notes.map(|r| r.revision())
             && self.not_fitted.as_ref() == overrides.not_fitted
             && self.variant_values.as_ref() == overrides.variant_values
+            && self.variant_value_ink == overrides.variant_value_ink
     }
 
     /// Like [`Self::fits`] but a pan of a pixel does not fit: for geometry

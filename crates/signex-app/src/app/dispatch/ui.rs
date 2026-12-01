@@ -301,6 +301,7 @@ impl Signex {
                 self.reopen_skipped_library();
                 Task::none()
             }
+            UiMsg::StatusBar(StatusBarRequest::Variant(event)) => self.variant_status_event(event),
             // `status_bar_message` names the window; a bare one is the main
             // window's.
             UiMsg::StatusBar(StatusBarRequest::GridReadoutRightClicked) => {
@@ -721,6 +722,16 @@ impl Signex {
             (StatusBarRequest::GridReadoutRightClicked, _) => {
                 Message::Overlay(OverlayMsg::GridSnapPopoverToggled(window))
             }
+            (
+                StatusBarRequest::Variant(crate::status_bar::VariantEvent::SegmentClicked {
+                    ..
+                }),
+                _,
+            ) => Message::Ui(UiMsg::StatusBar(StatusBarRequest::Variant(
+                crate::status_bar::VariantEvent::SegmentClicked {
+                    window: Some(window),
+                },
+            ))),
             (StatusBarRequest::GridCaretClicked { .. }, _) => {
                 Message::Ui(UiMsg::StatusBar(StatusBarRequest::GridCaretClicked {
                     window: Some(window),

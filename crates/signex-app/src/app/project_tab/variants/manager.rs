@@ -5,6 +5,7 @@
 //! variants, Open in BOM Studio, #2949).
 
 pub use super::view_state::{CompareSides, OverrideDraft, VariantCell};
+use signex_output::RowChannel;
 use signex_types::pcb::SymbolLink;
 
 /// Messages of the Variant Manager tab, namespaced under
@@ -65,4 +66,11 @@ pub enum VariantManagerMsg {
     /// Alternate… in the right pane: the Alternate part picker (mockup row
     /// 208) opens for the cell's part in the cell's variant.
     AlternateRequested { cell: VariantCell },
+    /// A line of Compare variants was clicked (#3136): the part is selected
+    /// and zoomed to on its sheet, a channel's copy on a channel tab.
+    ComparedPartClicked {
+        designator: String,
+        link: Option<SymbolLink>,
+        channel: Option<RowChannel>,
+    },
 }

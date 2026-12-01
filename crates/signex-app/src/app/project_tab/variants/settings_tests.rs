@@ -304,6 +304,7 @@ fn channel_copy(n: u128) -> VariantRow {
             ),
             designator: "U5".into(),
         }),
+        library_row: None,
     }
 }
 

@@ -84,6 +84,11 @@ impl Signex {
             VariantManagerMsg::AlternateRequested { cell } => {
                 return self.open_alternate_of_cell(project_id, &cell);
             }
+            VariantManagerMsg::ComparedPartClicked {
+                designator,
+                link,
+                channel,
+            } => return self.probe_compared_part(project_id, &designator, link, channel),
         }
         iced::Task::none()
     }
@@ -231,7 +236,7 @@ impl Signex {
         };
         let tab = self.document_view.project_tabs.get(&project_id);
         let Some(sheet_fits) = tab.and_then(|tab| {
-            sheet_fits_of(tab, project, self.document_state.sheet_edit_epoch, &from)
+            sheet_fits_of(tab, project, self.document_state.sheet_content_epoch, &from)
         }) else {
             return;
         };

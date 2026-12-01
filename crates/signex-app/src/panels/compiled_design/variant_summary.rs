@@ -18,6 +18,9 @@ pub struct ChannelCopies {
     pub shown: Option<(String, PartRef)>,
     /// Every channel's copy, in strip order; empty before a compile.
     pub all: Vec<PartRef>,
+    /// The repeated sheet is shown outside the main window, whose channel
+    /// strip alone lists the copies: none are listed here (#3137).
+    pub elsewhere: bool,
 }
 
 impl ChannelStripView {
@@ -41,6 +44,7 @@ impl ChannelStripView {
         ChannelCopies {
             shown,
             all: self.tabs.iter().filter_map(copy_of).collect(),
+            elsewhere: false,
         }
     }
 }

@@ -104,6 +104,7 @@ field documents parked_pcb_boards
 field documents active_path
 field documents times
 field documents sheet_edit_epoch
+field documents sheet_content_epoch
 field documents documents_epoch
 field documents symbol_editors_opened
 field documents next_pcb_revision

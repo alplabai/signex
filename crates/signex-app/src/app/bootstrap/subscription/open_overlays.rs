@@ -201,6 +201,8 @@ impl Signex {
                 .panes
                 .menu
                 .is_some_and(|pane| self.tiled_pane_view().is_some_and(|v| pane < v.tabs.len())),
+            // Painted only while its window shows a project's sheet or board.
+            variant_popover_open: self.variant_popover_shown(),
         }
     }
 }
