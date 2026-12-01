@@ -1276,6 +1276,9 @@ library-table-rename-while-saving = A row of this library is still being saved, 
 # A row save refused while its table is being renamed (#3260). $table is the
 # table's current name. The edit is kept.
 library-row-save-while-table-renaming = Table { $table } is being renamed, so this row was not saved. Your edit is kept; save again once the rename has finished.
+# A symbol or footprint bind refused because the row's table is being renamed
+# (#3351). $table is the table's current name. Nothing is bound.
+library-bind-while-table-renaming = Table { $table } is being renamed, so nothing was bound. Pick it again once the rename has finished.
 # A row save refused because a document newly pins a PDF the library does not
 # hold (#3262). $file is the pinned file's name. The fix comes first: the
 # Messages panel cuts a long line.
