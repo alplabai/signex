@@ -708,6 +708,23 @@ mod tests {
         );
     }
 
+    /// Mockup row 138: the Broken Binding caption names the mark Skip for now
+    /// leaves in the Browser.
+    #[test]
+    fn the_binding_skip_caption_names_the_broken_binding_mark() {
+        let i18n = I18n::en_us();
+        for dialog in &all_dialogs()[3..] {
+            let shown = caption(dialog, &i18n)
+                .into_string()
+                .replace(['\u{2068}', '\u{2069}'], "");
+            assert_eq!(
+                shown,
+                "Skip for now keeps the row as it is; it shows Broken binding in the \
+                 Browser until it is re-bound."
+            );
+        }
+    }
+
     /// Mockup row 138: the Library Missing caption names what Skip for now
     /// leaves behind, the embedded copies and the status-bar chip.
     #[test]

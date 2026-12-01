@@ -622,7 +622,7 @@ pub(super) fn binding_status(row: &ComponentRow, slot: RefSlot, dangling: bool) 
 
 /// The dot of a status cell with its tooltip; `pick` makes it a button
 /// (the primitive picker for an unbound side).
-fn status_dot<'a>(
+pub(super) fn status_dot<'a>(
     status: BindingStatus,
     is_symbol: bool,
     pick: Option<LibraryMessage>,
@@ -695,6 +695,14 @@ mod tests {
         );
         row.symbol_ref = signex_library::PrimitiveRef::new(uuid::Uuid::nil(), uuid::Uuid::nil());
         assert!(row.is_symbol_unbound());
+        let i18n = I18n::en_us();
+        for (id, word) in [
+            (ids::LIBRARY_BROWSER_SYMBOL_MISSING, "symbol"),
+            (ids::LIBRARY_BROWSER_FOOTPRINT_MISSING, "footprint"),
+        ] {
+            let tip = t!(&i18n, id).into_string().replace(['\u{2068}', '\u{2069}'], "");
+            assert_eq!(tip, format!("Broken binding: the bound {word} is missing"));
+        }
         assert_eq!(
             binding_status(&row, RefSlot::Symbol, true),
             BindingStatus::Unbound
