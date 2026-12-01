@@ -136,7 +136,11 @@ pub fn registered_by_other(project_dir: &Path, family: &str, content: Option<&st
         .by_project
         .iter()
         .filter(|(dir, _)| dir.as_path() != project_dir)
-        .filter(|(_, families)| families.iter().any(|f| f.trim().eq_ignore_ascii_case(family)))
+        .filter(|(_, families)| {
+            families
+                .iter()
+                .any(|f| f.trim().eq_ignore_ascii_case(family))
+        })
         .any(|(dir, _)| {
             let same = content.is_some_and(|content| {
                 registry
@@ -160,7 +164,10 @@ fn rebuild(registry: &mut Registry) {
 pub fn register(project_dir: &Path, families: Vec<String>) {
     register_sourced(
         project_dir,
-        families.into_iter().map(|family| (family, Vec::new())).collect(),
+        families
+            .into_iter()
+            .map(|family| (family, Vec::new()))
+            .collect(),
     );
 }
 
@@ -254,9 +261,20 @@ mod tests {
             a,
             vec![("Reg Same".into(), vec!["assets/fonts/aaa.ttf".into()])],
         );
-        assert!(!registered_by_other(b, "reg same", Some("assets/fonts/aaa.ttf")));
-        assert!(registered_by_other(b, "reg same", Some("assets/fonts/bbb.ttf")));
-        assert!(registered_by_other(b, "reg same", None), "content not loaded yet");
+        assert!(!registered_by_other(
+            b,
+            "reg same",
+            Some("assets/fonts/aaa.ttf")
+        ));
+        assert!(registered_by_other(
+            b,
+            "reg same",
+            Some("assets/fonts/bbb.ttf")
+        ));
+        assert!(
+            registered_by_other(b, "reg same", None),
+            "content not loaded yet"
+        );
         forget(a);
     }
 

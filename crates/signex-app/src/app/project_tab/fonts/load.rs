@@ -680,7 +680,10 @@ mod tests {
         assert_eq!(present_families(&fonts, &read), ["Roboto"]);
         assert_eq!(read.warnings.len(), 1);
         let why = read.warnings[0].why.render_en_us();
-        assert!(why.contains("Extra Name") && why.contains("not contain"), "{why}");
+        assert!(
+            why.contains("Extra Name") && why.contains("not contain"),
+            "{why}"
+        );
     }
 
     /// Content already in the font system is checked again: another project
@@ -715,13 +718,17 @@ mod tests {
 
         // It registered it from this very file: the glyphs are identical.
         let same_file = paths[0].clone();
-        let held_from_same = move |_: &str, content: Option<&str>| content != Some(same_file.as_str());
+        let held_from_same =
+            move |_: &str, content: Option<&str>| content != Some(same_file.as_str());
         let plan = ReadPlan {
             held_elsewhere: &held_from_same,
             ..ReadPlan::new(&fonts, &none, &loaded)
         };
         let read = read_font_files(dir.path(), &plan, &nothing_reserved);
-        assert_eq!(read.kept, paths, "the same file loads for the second project");
+        assert_eq!(
+            read.kept, paths,
+            "the same file loads for the second project"
+        );
         assert!(read.refused.is_empty());
         assert_eq!(present_families(&fonts, &read), ["Roboto"]);
     }
