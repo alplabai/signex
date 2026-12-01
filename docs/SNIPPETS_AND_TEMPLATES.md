@@ -75,9 +75,29 @@ project, named after the designators of its parts (`snippet` when it holds
 none); Place Snippet (`place_snippet`) opens a file dialog on the project's snippets
 folder (else the library's) and puts the picked snippet on the cursor.
 
+## Template pickers
+
+Mockup row 216 (#3150). New Project has **Start from: Profile | Template**.
+Template swaps the profile cards and Customize for template cards: Built-in
+(Blank project) and Library templates (the project templates of the user's
+library). Create passes the picked folder as the `template` of the plan,
+as `new_project_with_profile template=..` does; Blank project, or Profile,
+passes none.
+
+Add New to Project ▸ **Schematic from template...** opens the New
+Schematic dialog with sheet cards instead of the profile cards and fields:
+Built-in (Blank sheet), This project and Library templates. The picked file
+becomes the `SheetChoice` template, read when the sheet is written.
+
+The folders are read off the update thread when a picker first shows
+(`app/design_reuse/picker.rs`); until then the non-built-in groups say they
+are reading, and an empty group says it holds none. A pick the next listing
+no longer holds falls back to the blank card. Nothing is written until
+Create. The search field, the thumbnails and Save current as template... of
+the mockup are not built yet.
+
 ## Not drawn yet
 
 The Snippets panel (mockup row 60) is still the planned card: the row draws
 no list. Its content (the `list_snippets` entries by scope, drag one onto a
-sheet, which places it as `place_snippet` does) and the template pickers of
-the New Project and Add New dialogs wait for their mockup rows.
+sheet, which places it as `place_snippet` does) waits for its mockup row.
