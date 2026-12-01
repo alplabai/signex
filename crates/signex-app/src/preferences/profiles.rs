@@ -1,10 +1,12 @@
 //! Rule Profiles page (#1608, mockup rows 92 and 148): the profile list with
 //! its default radios and actions on the left (`list`), the selected
 //! profile's rule editor on the right (`editor`). The editor is the one the
-//! ERC dialog uses, shown one half at a time.
+//! ERC dialog uses, shown one half at a time. Above them, the live check
+//! switch (`live_erc`, mockup row 213).
 
 mod editor;
 mod list;
+mod live_erc;
 mod page_state;
 mod rule_list_filter;
 
@@ -78,6 +80,9 @@ pub enum ProfilesMsg {
     DeleteCancelled,
     /// A create / duplicate / rename / delete ended.
     ActionFinished(Arc<Result<ProfileAction, String>>),
+    /// "Check nets as you edit" was switched (#3142); carries the new state.
+    /// Saved at once, as `toggle_live_erc` does.
+    LiveErcToggled(bool),
 }
 
 /// The page's view state: the editor tab, the one open rule, the name field.
@@ -110,6 +115,7 @@ pub(super) fn content_profiles<'a>(
     saving: bool,
     machine_issue: Option<MachineRulesIssue<'a>>,
     default_profile: Option<&'a str>,
+    live_erc: bool,
     tokens: &'a signex_types::theme::ThemeTokens,
     i18n: &'a I18n,
 ) -> Element<'a, PrefMsg> {
@@ -124,7 +130,9 @@ pub(super) fn content_profiles<'a>(
     ]
     .padding([16, 20]);
 
-    let body = column![header].spacing(0);
+    // The live check row sits above the profiles (mockup row 213) and does
+    // not wait for the library to be read.
+    let body = column![header, live_erc::view(live_erc, tokens, i18n)].spacing(0);
     if !manager.loaded {
         return body
             .push(
@@ -249,6 +257,7 @@ mod tests {
                 !app.ui_state.profile_writes.is_idle(),
                 app.machine_rules_issue(),
                 None,
+                app.ui_state.live_erc.enabled,
                 &app.document_view.panel_ctx.tokens,
                 &app.ui_state.i18n,
             );
