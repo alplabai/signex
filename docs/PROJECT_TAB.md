@@ -427,9 +427,17 @@ puts the project fonts first under a Project fonts header, then the
 installed ones under On this computer; a text whose family is neither shows
 "Not installed, drawn with Iosevka" under the row.
 
+A family row also offers Use for board text, which makes it the board text
+font (`board_text_font`, #3379) as one Fonts step of the General history;
+that row then wears a Board default badge with Clear board default beside
+it, and a line under the table names the family. Board strings do not
+store a font yet, so the setting changes no board drawing: they stay in the
+built-in stroke font until the board text pipeline places and draws
+project fonts (the line says so).
+
 Not built yet: exporting text in a project font to PDF and SVG (not
 checked here), the Add to project action in the picker, silkscreen
-outlines, and the board text default (held).
+outlines, and board strings placed and drawn in the board text font.
 
 ## Preferences and the project
 

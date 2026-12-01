@@ -72,7 +72,7 @@ pub use erc_waiver::ErcWaiver;
 pub use fab_outputs::FabOutputKinds;
 pub use fab_tier::FabCapabilities;
 pub use fonts::{
-    FontEmbedding, FontFace, FontFileInfo, MAX_FONT_LICENSE_CHARS, MAX_PROJECT_FONT_BYTES,
+    BOARD_TEXT_FONT_KEY, FontEmbedding, FontFace, FontFileInfo, MAX_FONT_LICENSE_CHARS, MAX_PROJECT_FONT_BYTES,
     MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES, PROJECT_FONT_EXTENSIONS,
     PROJECT_FONTS_DIR, PROJECT_FONTS_KEY, ProjectFontFamily, ProjectFontFile, ProjectFontProblem,
     is_project_font_asset_path, project_font_asset_path, project_font_extension,
