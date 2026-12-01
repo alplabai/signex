@@ -466,6 +466,24 @@ the `snxprj/1` token. It sits beside `variant_definitions` and
   (`project::variant_settings_tests`).
 - A section this build cannot read opens the project, is not applied, is
   written back verbatim and refuses every variant settings edit.
+- `not_fitted_style` (#3393; Caner, 2026-12-01): how the project's sheets,
+  board and printouts draw a part not fitted in the active variant, chosen
+  in Variant Manager ▸ Settings.... One of `hidden`, `greyed`, `cross`,
+  `grey_cross`, `outline`, `marked`, `delta` (`NotFittedStyle`). Absent is
+  `grey_cross`, the default, and choosing the default removes the key, so a
+  project that never left it re-saves byte-identical.
+  ```json
+  "variant_settings": { "not_fitted_style": "outline" }
+  ```
+  A value this build does not know (a style a newer build added, or any
+  other JSON) does not make the section unreadable: it is kept as it is
+  (`StoredNotFittedStyle::Newer`), written back on save, and the parts draw
+  as Grey + cross; choosing a style here replaces it. The style alone does
+  not raise the token: a project whose only variant setting is the style
+  stays `snxprj/1` (a build that predates `variant_settings` keeps the whole
+  section in its unknown-key bag, one that predates the style keeps the key
+  in the section's bag; `project::not_fitted_style_tests`). With a default
+  variant or a part entry beside it the file is `snxprj/1.1`, as before.
 
 ## Library symbol bodies (`lib_symbols`, #2212)
 

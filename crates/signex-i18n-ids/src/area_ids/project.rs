@@ -282,7 +282,6 @@ define_ids! {
     VARIANT_MANAGER_SETTINGS = "variant-manager-settings";
     VARIANT_MANAGER_COMPARE = "variant-manager-compare";
     VARIANT_MANAGER_OPEN_BOM = "variant-manager-open-bom";
-    VARIANT_MANAGER_NOT_BUILT = "variant-manager-not-built";
     // Compare variants (#2949, mockup row 59, view d).
     VARIANT_MANAGER_COMPARE_SWAP = "variant-manager-compare-swap";
     VARIANT_MANAGER_COMPARE_SWAP_MARK = "variant-manager-compare-swap-mark";

@@ -5,11 +5,15 @@
 //! SVG file. Rules: `docs/BOARD_OUTPUT.md`, "Assembly drawings".
 
 mod collect;
+pub(crate) mod not_fitted;
+
+use std::collections::HashSet;
 
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_layer::{BoardSide, PcbLayer, TechnicalLayer};
 use signex_types::pcb_origin::EMPTY_BOARD_AREA;
+use uuid::Uuid;
 
 /// What a mark of an assembly drawing shows; each kind has its own ink.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -26,6 +30,9 @@ pub enum AssemblyInk {
     Fiducial,
     /// The side's Designator layer and each part's designator.
     Designator,
+    /// The cross over a part the printed variant leaves out (#3376): the
+    /// Graphite Light DRC error colour, as on the board view.
+    NotFitted,
 }
 
 impl AssemblyInk {
@@ -41,6 +48,8 @@ impl AssemblyInk {
             Self::Assembly => (0.12, 0.27, 0.78),
             Self::Fiducial => (0.10, 0.52, 0.22),
             Self::Designator => (0.78, 0.12, 0.12),
+            // #A8301F.
+            Self::NotFitted => (0.659, 0.188, 0.122),
         }
     }
 }
@@ -81,7 +90,7 @@ pub struct AssemblyDrawing {
     pub min: Point,
     pub max: Point,
     /// In drawing order: dimensions, fab, assembly, fiducial, designators,
-    /// then the outline on top.
+    /// the not-fitted crosses, then the outline on top.
     pub marks: Vec<AssemblyMark>,
 }
 
@@ -109,8 +118,18 @@ fn ink_of(side: BoardSide, layer: &str) -> Option<AssemblyInk> {
     parse_pcb_layer(layer).and_then(|l| assembly_ink(side, l))
 }
 
-/// The `side` assembly drawing of `board`.
+/// The `side` assembly drawing of `board`, every part fitted.
 pub fn assembly_drawing(board: &PcbBoard, side: BoardSide) -> AssemblyDrawing {
+    assembly_drawing_marked(board, side, &HashSet::new())
+}
+
+/// The `side` assembly drawing of `board`, the footprints `not_fitted` (by
+/// uuid) crossed out (#3376).
+pub fn assembly_drawing_marked(
+    board: &PcbBoard,
+    side: BoardSide,
+    not_fitted: &HashSet<Uuid>,
+) -> AssemblyDrawing {
     let mut marks = Vec::new();
     for ink in [
         AssemblyInk::Dimension,
@@ -122,6 +141,7 @@ pub fn assembly_drawing(board: &PcbBoard, side: BoardSide) -> AssemblyDrawing {
         collect::layer_marks(board, side, ink, &mut marks);
     }
     collect::designators(board, side, &mut marks);
+    not_fitted::marks(board, side, not_fitted, &mut marks);
     collect::outline(board, side, &mut marks);
     let (min, max) = extent(&marks);
     AssemblyDrawing {

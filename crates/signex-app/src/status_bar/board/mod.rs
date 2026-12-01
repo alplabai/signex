@@ -26,12 +26,15 @@ mod selection_popover;
 mod unrouted_popover;
 
 pub(crate) use anchor::{AnchorBar, popover_left};
+pub(super) use anchor::{panels_width, view_angle_width};
 pub(crate) use counters::grid_value as board_grid_value;
 pub(super) use counters::{
-    board_counters, board_grid_readout, grid_glyph, layer_chevron, layer_swatch,
+    board_counters, board_grid_readout, counters_width, grid_glyph, layer_chevron, layer_swatch,
+    variants_glyph,
 };
 pub(crate) use grid_popover::{custom_pitch, stepped_pitch};
 pub(crate) use kit::popover_view;
+pub(super) use kit::{BAR_GLYPH, drawn_width, ui_font};
 pub(crate) use layer_dropdown::{
     LAYER_DROPDOWN_WIDTH, LayerDropdownGroup, group_layers, two_column_card,
 };

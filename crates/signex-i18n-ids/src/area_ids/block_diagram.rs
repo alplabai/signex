@@ -252,4 +252,6 @@ define_ids! {
     BLOCK_DIAGRAM_PART = "block-diagram-part";
     BLOCK_DIAGRAM_PARTS_TWO = "block-diagram-parts-two";
     BLOCK_DIAGRAM_PARTS_MORE = "block-diagram-parts-more";
+    // The toast after the Re-sync review's Apply selected (#3051).
+    BLOCK_DIAGRAM_REVIEW_APPLIED_TOAST = "block-diagram-review-applied-toast";
 }

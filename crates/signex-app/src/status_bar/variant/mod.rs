@@ -2,7 +2,12 @@
 //! 59 a). "Variant: Lite ▾" names the active variant of the project whose
 //! sheet or board the window shows; a click opens the variant list, where a
 //! pick switches the project's active variant, and two rows below it open
-//! Compare variants and the Variant Manager.
+//! Compare variants and the Variant Manager. The card opens above the
+//! segment (`anchor.rs`).
+
+mod anchor;
+
+pub(crate) use anchor::{VariantAnchorBar, popover_left};
 
 use iced::widget::{Column, Widget, container, row, svg};
 use iced::{Background, Border, Element, Length, Theme};
@@ -21,6 +26,8 @@ use crate::styles::{HAIRLINE, ti};
 
 /// The check column at the left of a row.
 const CHECK_COLUMN: f32 = TS.body + SP.xs;
+/// The side padding of the segment, as of the bar's other pills.
+const SEGMENT_PADDING: f32 = 6.0;
 /// Theme the check is fetched for: it is tinted with an ink token, so any
 /// theme gives the same.
 const GLYPH_THEME: ThemeId = ThemeId::GraphiteDark;
@@ -50,23 +57,18 @@ pub enum VariantEvent {
     Dismissed,
 }
 
-/// The open Variant popover: the window whose bar opened it and the card's
-/// left edge there.
+/// The open Variant popover: the window whose bar opened it. The card's
+/// place is read from that bar each time it is drawn (`popover_left`), so
+/// it stays over the segment while the bar changes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VariantPopover {
     pub window: iced::window::Id,
-    pub left: f32,
 }
 
 impl VariantPopover {
-    /// The popover of `window`, centred under a click at `pointer_x` and
-    /// kept inside a window `window_width` wide.
-    pub fn new(window: iced::window::Id, pointer_x: f32, window_width: f32) -> Self {
-        let most = (window_width - POPUP_WIDTH - super::POPUP_RIGHT_MARGIN).max(0.0);
-        Self {
-            window,
-            left: (pointer_x - POPUP_WIDTH / 2.0).clamp(0.0, most),
-        }
+    /// The popover of `window`.
+    pub fn new(window: iced::window::Id) -> Self {
+        Self { window }
     }
 }
 
@@ -85,9 +87,10 @@ pub(super) fn segment_label(readout: &VariantReadout, i18n: &I18n) -> Localized 
     t!(i18n, ids::PANELS_STATUS_BAR_VARIANT, "name" => name.as_str())
 }
 
-/// The Variant segment: the active variant's name and a chevron. A named
-/// variant sits on the neutral chip fill, so the bar shows at a glance that
-/// the window is not on Base (a status chip is never the copper wash, #3245).
+/// The Variant segment: the variants glyph (#3373), the active variant's
+/// name and a chevron. A named variant sits on the neutral chip fill, so the
+/// bar shows at a glance that the window is not on Base (a status chip is
+/// never the copper wash, #3245).
 pub(super) fn segment<'a>(
     readout: &VariantReadout,
     tokens: &ThemeTokens,
@@ -101,6 +104,7 @@ pub(super) fn segment<'a>(
         ti(tokens.text)
     };
     let face = row![
+        super::board::variants_glyph(ink),
         text(segment_label(readout, i18n))
             .size(TS.body)
             .color(ink)
@@ -110,7 +114,7 @@ pub(super) fn segment<'a>(
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);
     button(face)
-        .padding([1.5, 6.0])
+        .padding([1.5, SEGMENT_PADDING])
         .style(segment_style(tokens, is_named))
         .on_press(StatusBarRequest::Variant(VariantEvent::SegmentClicked {
             window: None,
@@ -394,13 +398,64 @@ mod tests {
         assert_eq!(texts[at("Pro") + 1], "Compare variants…", "{texts:?}");
     }
 
-    /// A popover opened by a click near the right edge stays in the window.
+    /// #3373, mockup row 59 a: the segment starts with the variants glyph,
+    /// so its text sits a glyph and a gap after the padding, on Base and on
+    /// a named variant alike.
     #[test]
-    fn the_popover_stays_inside_the_window() {
+    fn the_segment_starts_with_the_variants_glyph() {
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let glyph = super::super::board::BAR_GLYPH;
+        for readout in [
+            VariantReadout::default(),
+            VariantReadout {
+                active: Some("Lite".into()),
+            },
+        ] {
+            let texts = crate::layout_probe::lay_out_texts(
+                segment(&readout, &tokens, &i18n),
+                iced::Size::new(400.0, 28.0),
+            );
+            let label = texts
+                .iter()
+                .find(|t| plain(&t.text).starts_with("Variant: "))
+                .expect("the label is drawn");
+            let wanted = SEGMENT_PADDING + glyph + SP.s;
+            assert!(
+                (label.bounds.x - wanted).abs() <= 0.5,
+                "{readout:?}: text at {}, wanted {wanted}",
+                label.bounds.x
+            );
+        }
+    }
+
+    /// #3373: the glyph is a 16 px monochrome stroke the segment tints
+    /// with its own ink, like the bar's other glyphs, and a drawing of its
+    /// own.
+    #[test]
+    fn the_variants_glyph_is_a_monochrome_stroke_of_its_own() {
+        let svg = include_str!("../../../assets/icons/status/variants.svg");
+        assert!(svg.starts_with("<svg "), "{svg}");
+        assert!(svg.contains(r#"viewBox="0 0 16 16""#), "{svg}");
+        assert!(svg.contains(r#"stroke="currentColor""#), "{svg}");
+        assert!(svg.contains(r#"fill="none""#), "{svg}");
+        assert!(!svg.contains("#f59e0b"), "no accent sentinel: {svg}");
+        assert!(svg.trim_end().ends_with("</svg>"), "{svg}");
+        for other in [
+            include_str!("../../../assets/icons/status/grid.svg"),
+            include_str!("../../../assets/icons/status/layers.svg"),
+            include_str!("../../../assets/icons/status/part.svg"),
+            include_str!("../../../assets/icons/chrome/git.svg"),
+        ] {
+            assert_ne!(svg, other);
+        }
+    }
+
+    /// #3374: the popover keeps only its window; where its card goes is
+    /// read from that window's bar when it is drawn (`anchor.rs`).
+    #[test]
+    fn the_popover_belongs_to_the_window_that_opened_it() {
         let window = iced::window::Id::unique();
-        let near_right = VariantPopover::new(window, 1390.0, 1400.0);
-        assert!(near_right.left + POPUP_WIDTH <= 1400.0);
-        let near_left = VariantPopover::new(window, 10.0, 1400.0);
-        assert_eq!(near_left.left, 0.0);
+        assert_eq!(VariantPopover::new(window).window, window);
     }
 }

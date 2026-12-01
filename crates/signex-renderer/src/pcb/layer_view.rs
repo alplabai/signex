@@ -564,16 +564,22 @@ impl PcbSnapshot {
     /// The snapshot of `board` as `view` shows it: hidden layers left out,
     /// copper off the active layer dimmed, the active layer drawn last.
     pub fn from_board_with_view(board: &PcbBoard, view: &PcbLayerView) -> Self {
-        Self::from_board_filtered(board, Some(view), &HashSet::new())
+        Self::from_board_filtered(board, Some(view), &HashSet::new(), Default::default())
     }
 
-    /// The footprints `not_fitted` draw faint under a cross
-    /// (`super::not_fitted`).
+    /// The footprints `not_fitted` draw in `style` (`super::not_fitted`).
     pub(super) fn from_board_filtered(
         board: &PcbBoard,
         view: Option<&PcbLayerView>,
         not_fitted: &HashSet<uuid::Uuid>,
+        style: signex_types::schematic::NotFittedStyle,
     ) -> Self {
+        // A not-fitted footprint keeps its pads and drawings unless its
+        // style draws no body; it keeps its texts unless it is hidden.
+        let left_out = |uuid: &uuid::Uuid| not_fitted.contains(uuid);
+        let dimmed = |uuid: &uuid::Uuid| left_out(uuid) && style.greys();
+        let dropped = |uuid: &uuid::Uuid| left_out(uuid) && !style.draws_body();
+        let unnamed = |uuid: &uuid::Uuid| left_out(uuid) && !style.draws_designator();
         let shown = |names: &[String]| view.is_none_or(|v| v.shows_any(names));
         let object = |kind| view.is_none_or(|v| v.shows_object(kind));
         let flipped = view.is_some_and(PcbLayerView::flipped);
@@ -622,10 +628,10 @@ impl PcbSnapshot {
         let mut pads: Vec<_> = board
             .footprints
             .iter()
-            .filter(|_| object(BoardObject::Pads))
+            .filter(|footprint| object(BoardObject::Pads) && !dropped(&footprint.uuid))
             .flat_map(|footprint| {
                 let mut own = footprint_pads(footprint, view);
-                if not_fitted.contains(&footprint.uuid) {
+                if dimmed(&footprint.uuid) {
                     super::not_fitted::dim_pads(&mut own);
                 }
                 own
@@ -643,7 +649,7 @@ impl PcbSnapshot {
             texts: board
                 .footprints
                 .iter()
-                .filter(|_| object(BoardObject::Texts))
+                .filter(|footprint| object(BoardObject::Texts) && !unnamed(&footprint.uuid))
                 .flat_map(|footprint| footprint_texts(footprint, view))
                 .collect(),
             ..Drawings::default()
@@ -652,7 +658,9 @@ impl PcbSnapshot {
         for footprint in &board.footprints {
             let start = drawings.graphics.len();
             footprint_drawings(footprint, view, &mut drawings);
-            if not_fitted.contains(&footprint.uuid) {
+            if dropped(&footprint.uuid) {
+                drawings.graphics.truncate(start);
+            } else if dimmed(&footprint.uuid) {
                 super::not_fitted::dim_graphics(&mut drawings.graphics[start..]);
             }
         }
@@ -709,7 +717,7 @@ impl PcbSnapshot {
             board_features,
             texts: drawings.texts,
             graphics: drawings.graphics,
-            not_fitted: super::not_fitted::crosses(board, not_fitted),
+            not_fitted: super::not_fitted::marks(board, not_fitted, style),
             paint: board_paint(view, board)
                 .with_board_dimmed(view.is_some_and(PcbLayerView::only_unrouted)),
         }

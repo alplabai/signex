@@ -75,6 +75,9 @@ pub(crate) enum OverlayId {
     FloatingPanels,
     /// The dock drop target's name, above the dragged panel (mockup row 8).
     DockDropTargetLabel,
+    /// The shell's toasts at the foot of the canvas (#3350): above the
+    /// panels, under the menus and dialogs.
+    ShellToasts,
 
     // Right-click menus and pickers: above the floating panels, so a menu
     // opened from one is not drawn under it (#2376).
@@ -208,7 +211,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 96] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 97] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -230,6 +233,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 96] = [
     OverlayId::ComponentsRowDragLabel,
     OverlayId::FloatingPanels,
     OverlayId::DockDropTargetLabel,
+    OverlayId::ShellToasts,
     // Every right-click menu and picker paints above the floating panels, so
     // one opened from a floating panel is on top and takes the clicks (#2376).
     OverlayId::FootprintContextMenu,
@@ -370,6 +374,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         // (`overlays::scroll_guard`).
         OverlayId::PlacementPaused
         | OverlayId::AgentApproval
+        | OverlayId::ShellToasts
         | OverlayId::SchematicActiveBar
         | OverlayId::FootprintActiveBar
         | OverlayId::SymbolEditorActiveBar
@@ -668,6 +673,7 @@ impl Signex {
             }
             OverlayId::FloatingPanels => layers.extend(self.floating_panels_overlay(window_id)),
             OverlayId::DockDropTargetLabel => layers.extend(self.dock_drop_target_label_overlay()),
+            OverlayId::ShellToasts => layers.extend(self.shell_toasts_overlay(window_id)),
             OverlayId::Preferences => layers.extend(self.preferences_overlay()),
             OverlayId::FindReplace => layers.extend(self.find_replace_overlay(window_id)),
             OverlayId::FindSimilar => layers.extend(self.find_similar_overlay()),

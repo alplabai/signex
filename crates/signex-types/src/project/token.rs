@@ -50,15 +50,16 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 /// The token a save of `data` writes: [`SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL`]
 /// when a table body has an explicit No fill, else
 /// [`SNXPRJ_FORMAT_LIB_SYMBOLS`] when it holds library symbol bodies, else
-/// [`SNXPRJ_FORMAT_V1_1`] when it has variant settings, else
-/// [`SNXPRJ_FORMAT_V1`]. From content, so a project whose table is emptied
-/// goes back to the lower token.
+/// [`SNXPRJ_FORMAT_V1_1`] when it has variant settings beyond the
+/// not-fitted style (#3393: an older build keeps a lone style in its
+/// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
+/// whose table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
     if data.lib_symbols.has_explicit_no_fill() {
         SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL
     } else if !data.lib_symbols.is_empty() || data.has_unreadable_lib_symbols() {
         SNXPRJ_FORMAT_LIB_SYMBOLS
-    } else if data.variant_settings.is_empty() {
+    } else if !data.variant_settings.holds_variant_edits() {
         SNXPRJ_FORMAT_V1
     } else {
         SNXPRJ_FORMAT_V1_1
