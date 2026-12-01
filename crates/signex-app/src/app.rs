@@ -201,6 +201,7 @@ pub use board_reuse::ReuseBlockMsg;
 pub use compare_board::{CompareBoardMsg, CompareBoardState, CompareRead, JumpSide};
 pub use compiled_design::CompiledDesignMsg;
 pub use contracts::Board3dShot;
+pub use contracts::BomColumnSetMsg;
 pub use contracts::ErcProfileAction;
 pub use contracts::PaneMsg;
 pub use contracts::{
