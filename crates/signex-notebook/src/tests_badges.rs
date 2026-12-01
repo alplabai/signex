@@ -228,3 +228,30 @@ fn a_failing_copy_under_the_same_id_is_not_hidden_by_a_passing_one() {
     assert_eq!(vbus.tone, BadgeTone::Failing);
     assert_eq!(vbus.blocks[0].file, "chapters/bench.snxnbk");
 }
+
+/// Decision 2026-12-01: a measurement is marked superseded before the
+/// duplicate-id rule (#3082) runs, so a superseded failing copy is a Note
+/// and never replaces the copy kept under its id. `supersedes:` names an
+/// id, so the kept copy is superseded too; the superseding reading keeps
+/// the badge green.
+#[test]
+fn a_superseded_failing_copy_does_not_replace_the_kept_one() {
+    let passing = "#measurement(id: \"MEAS-001\", status: \"done\", target: net(\"VBUS\"), value: 5.0, nominal: 5.0, tolerance: 5%)\n";
+    let failing = "#measurement(id: \"MEAS-001\", status: \"done\", target: net(\"VBUS\"), value: 4.5, nominal: 5.0, tolerance: 5%)\n";
+    let newer = "#measurement(id: \"MEAS-002\", supersedes: \"MEAS-001\", target: net(\"VBUS\"), value: 5.0, nominal: 5.0, tolerance: 5%)\n";
+    let (first, _) = scan(passing);
+    let (second, _) = scan(failing);
+    let (third, problems) = scan(newer);
+    assert!(problems.is_empty(), "{problems:?}");
+    let found = badges([
+        ("design.snxnbk", first.as_slice()),
+        ("chapters/bench.snxnbk", second.as_slice()),
+        ("chapters/power.snxnbk", third.as_slice()),
+    ]);
+    let vbus = badge_of(&found, &BadgeTarget::Net("VBUS".into())).expect("VBUS");
+    assert_eq!(vbus.count(), 2, "MEAS-001 once, MEAS-002 once");
+    assert_eq!(vbus.blocks[0].file, "design.snxnbk", "the kept copy stays");
+    assert!(!vbus.blocks[0].failing && vbus.blocks[0].superseded);
+    assert_eq!(vbus.blocks[0].tone(), BadgeTone::Notes);
+    assert_eq!(vbus.tone, BadgeTone::Pass);
+}

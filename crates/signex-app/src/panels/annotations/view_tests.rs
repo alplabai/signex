@@ -209,6 +209,42 @@ fn the_empty_card_offers_new_notebook_and_import() {
     }
 }
 
+/// Decision 2026-12-01: with no notebook, the empty card shows only while
+/// no notes are placed; a placed note lists instead, with no New Notebook
+/// or Import .typ… on the panel.
+#[test]
+fn placed_notes_replace_the_empty_card() {
+    for theme in THEMES {
+        let mut ctx = empty(theme);
+        ctx.annotations = Arc::new(AnnotationsView {
+            status: ListStatus::NoNotebook,
+            placed: vec![PlacedGroup {
+                label: "a.snxsch".into(),
+                kind: DesignNoteKind::Sheet,
+                rows: vec![PlacedRow {
+                    key: PlacedKey {
+                        document: PathBuf::from("/p/a.snxsch"),
+                        kind: DesignNoteKind::Sheet,
+                        object: uuid::Uuid::from_u128(7),
+                    },
+                    title: "Check the LDO".into(),
+                    snippet: String::new(),
+                }],
+            }],
+            placed_shown: 1,
+            placed_total: 1,
+            ..AnnotationsView::default()
+        });
+        let new = t!(ctx.i18n, ids::ANNOTATIONS_EMPTY_NEW).into_string();
+        let import = t!(ctx.i18n, ids::ANNOTATIONS_EMPTY_IMPORT).into_string();
+        let texts = lay_out_texts(view(&ctx), Size::new(300.0, HEIGHT));
+        let has = |label: &str| texts.iter().any(|t| plain(&t.text).contains(label));
+        assert!(has("Check the LDO"), "{theme:?}: the placed note: {texts:#?}");
+        assert!(!has(&new), "{theme:?}: no New Notebook: {texts:#?}");
+        assert!(!has(&import), "{theme:?}: no Import .typ…: {texts:#?}");
+    }
+}
+
 /// The expanded row's Open in notebook with the tab showing the file.
 #[test]
 fn open_in_notebook_is_live_while_the_tab_shows_the_notebook_file() {
