@@ -341,6 +341,12 @@ impl Signex {
                 }
             }
             Err(failure) => {
+                // The model was stored and its cascade ran before the row
+                // was refused: a library it skipped is owed, and the rows
+                // it moved are stale (#3351).
+                self.settle_model_debt(saved.row.sim_ref, &saved.cascaded_elsewhere);
+                model_refresh =
+                    self.refresh_moved_elsewhere(&address, &saved.cascaded_elsewhere.moved);
                 if current {
                     self.row_write_failed(&address, failure.row_changed);
                 }
