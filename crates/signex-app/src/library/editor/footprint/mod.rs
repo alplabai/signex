@@ -21,6 +21,7 @@ pub mod active_bar_dropdowns;
 pub mod align_modal;
 pub mod body3d_mint;
 pub mod canvas;
+mod canvas_text;
 pub mod context_menu;
 pub(crate) mod custom_shape_prompt;
 pub mod cutout_depth;
@@ -105,11 +106,11 @@ pub use renumber::{
 // edit handlers, the board sketch host and the regression tests read, named
 // here so they do not reach into `state` or `updates` (layer ratchet,
 // docs/architecture/layer-ratchet.md).
+pub use canvas_text::{ConflictSources, SketchCanvasText};
 pub use sketch_import::land_sketch_import;
 pub(crate) use state::COURTYARD_SLACK_MM;
 pub use state::board_checks::GapOffer;
 pub(crate) use state::board_checks::mm as format_check_mm;
-pub use state::canvas_text::ConflictSources;
 pub use state::mode::ModeSwitch;
 pub use state::pad_link::driving_profile;
 pub use state::pad_scope::PadScope;
@@ -120,8 +121,8 @@ pub use state::{
     COURTYARD_LINE_WIDTH_BUFFER, CheckLine, CheckStatus, EditorPad, FOOTPRINT_HEIGHT_BUFFER,
     FootprintEditorState, GridDef, GridDisplay, GridManagerView, PAD_CLEARANCE_BUFFER, PadInstance,
     PadLinkMsg, PadLinkOffer, PadPatternKind, PadSide, PadSketchSource, PadStackTab,
-    SILK_LINE_WIDTH_BUFFER, SketchCanvasText, SketchOverlay, SnapOptions, SnappingMode,
-    check_lines, check_lines_against, pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
+    SILK_LINE_WIDTH_BUFFER, SketchOverlay, SnapOptions, SnappingMode, check_lines,
+    check_lines_against, pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
 pub use state::{
     InstanceOverrides, LinkedPad, MoveByModal, PadAttribute, PadThermalField, ScopeMargin,

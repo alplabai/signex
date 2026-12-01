@@ -14,8 +14,8 @@ use signex_sketch::constraint::{ConstraintKind, DimTarget, parse_dimension_input
 use signex_sketch::expr::eval::{EvalContext, eval};
 use signex_sketch::id::ConstraintId;
 
+use crate::library::editor::footprint::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::state::FootprintEditorState;
-use crate::library::editor::footprint::state::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::state::sketch_overlay::{PatternField, ValueTarget};
 
 /// Longest text an in-place edit takes.

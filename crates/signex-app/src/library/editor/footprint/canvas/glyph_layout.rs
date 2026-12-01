@@ -15,9 +15,9 @@ use signex_sketch::entity::EntityKind;
 use signex_sketch::id::{ConstraintId, SketchEntityId};
 
 use super::FootprintCanvasState;
+use crate::library::editor::footprint::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::sketch_mode::value_edit;
 use crate::library::editor::footprint::state::FootprintEditorState;
-use crate::library::editor::footprint::state::canvas_text::SketchCanvasText;
 use crate::library::editor::footprint::state::sketch_overlay::{PatternField, ValueTarget};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;

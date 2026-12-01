@@ -1,7 +1,7 @@
 //! Render the sketch canvas's words into every footprint editor and the
 //! board sketch session, in the app's language. A canvas cannot read the
 //! `I18n`, so the words travel as plain strings in the editor state
-//! (`state/canvas_text.rs`). Each editor is re-rendered only when its words
+//! (`library/editor/footprint/canvas_text.rs`). Each editor is re-rendered only when its words
 //! are missing or in another language, and its conflicts are counted only
 //! when the constraint lists they come from change, so the per-update
 //! refresh is a comparison.
