@@ -468,4 +468,6 @@ define_ids! {
     LENGTH_MATCHING_NO_BOARD = "length-matching-no-board";
     LENGTH_MATCHING_NO_MATCH = "length-matching-no-match";
     LENGTH_MATCHING_EDIT = "length-matching-edit";
+    // #3380: Fill Mode None, the pour's Shelve state.
+    PCB_PRIM_POUR_FILL_NONE = "pcb-prim-pour-fill-none";
 }

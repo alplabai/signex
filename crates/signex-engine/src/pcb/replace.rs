@@ -427,6 +427,16 @@ fn check_pad(board: &PcbBoard, old: &Pad, new: &Pad) -> Result<(), BoardCommandE
         && let Some(drill) = new.drill.as_ref()
     {
         check_positive(drill.diameter, "pad hole size")?;
+        // An exact slot (#3128) cannot be narrower than its drill: the
+        // file would refuse to save it.
+        if let Some(slot) = drill.slot
+            && slot.fault(drill.diameter).is_some()
+        {
+            return Err(BoardCommandError::HoleWiderThanSlot {
+                hole: drill.diameter,
+                length: slot.length,
+            });
+        }
         let smaller = new.size.x.min(new.size.y);
         if drill.diameter > smaller {
             return Err(BoardCommandError::HoleTooLarge {

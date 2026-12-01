@@ -98,6 +98,7 @@ pub(super) fn pad_from_footprint(
             .collect(),
         pad_type: pad.pad_type,
         drill_mm: pad_drill_mm(pad),
+        drill_outline: pad_slot_outline(footprint, pad),
         net: pad.net.as_ref().map_or(0, |net| net.number),
         dimmed: false,
         ink: CopperInk::Unknown,
@@ -248,6 +249,33 @@ fn pad_drill_mm(pad: &Pad) -> f32 {
     }
 }
 
+/// The outline of a through-hole pad's exact slot (#3128) in board mm, from
+/// `pcb-geom`; empty for a round drill or a slot that cannot be cut.
+fn pad_slot_outline(footprint: &Footprint, pad: &Pad) -> Vec<[f32; 2]> {
+    if pad_drill_mm(pad) <= 0.0 {
+        return Vec::new();
+    }
+    match pcb_geom::pad_drill_slot(footprint, pad) {
+        Ok(Some(slot)) => slot
+            .ring(PAD_ARC_STEPS)
+            .into_iter()
+            .map(|p| point_to_xy(p.to_mm()))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The drilled opening of `pad` in board mm: its exact slot, or a circle of
+/// its drill about its centre.
+fn drill_opening(pad: &PadInput) -> Vec<[f32; 2]> {
+    if pad.drill_outline.is_empty() {
+        let radius = pad.drill_mm * 0.5;
+        ellipse_vertices(pad.center, [radius, radius], DRILL_SEGMENTS)
+    } else {
+        pad.drill_outline.clone()
+    }
+}
+
 /// The colour of copper drawn in `ink`; `fallback` for copper on no layer
 /// this build knows.
 pub(super) fn copper_color(theme: &ResolvedTheme, ink: CopperInk, fallback: ColorSlot) -> [f32; 4] {
@@ -377,8 +405,7 @@ pub(super) fn emit_static_polygons(
         // drill, or the pad's own shape when it gives no drill.
         if pad.pad_type == PadType::NpThru {
             let vertices = if pad.drill_mm > 0.0 {
-                let radius = pad.drill_mm * 0.5;
-                ellipse_vertices(pad.center, [radius, radius], DRILL_SEGMENTS)
+                drill_opening(pad)
             } else {
                 pad.outline.clone()
             };
@@ -410,10 +437,9 @@ pub(super) fn emit_static_polygons(
         });
         // The drill right after its pad, so it draws over the copper.
         if pad.drill_mm > 0.0 {
-            let radius = pad.drill_mm * 0.5;
             scene.top_polygons.push(GpuPolygon {
                 holes: Vec::new(),
-                vertices: ellipse_vertices(pad.center, [radius, radius], DRILL_SEGMENTS),
+                vertices: drill_opening(pad),
                 fill_color: opening,
                 stroke_color: None,
                 stroke_width: 0.0,

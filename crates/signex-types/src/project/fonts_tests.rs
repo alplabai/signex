@@ -246,3 +246,41 @@ fn the_strictest_permission_of_a_collection_wins() {
     assert!(PreviewAndPrint.allows_project_copy());
     assert!(!Restricted.allows_project_copy());
 }
+
+#[test]
+fn the_board_text_font_round_trips_and_an_untouched_project_writes_no_key() {
+    let mut data = project();
+    let before = encode_project(&data).unwrap();
+    assert!(
+        !String::from_utf8(before.clone())
+            .unwrap()
+            .contains(BOARD_TEXT_FONT_KEY)
+    );
+    assert_eq!(data.board_text_font(), None);
+    data.set_board_text_font(Some("  Libertinus Mono "))
+        .unwrap();
+    let back = reread(&data);
+    assert_eq!(back.board_text_font().as_deref(), Some("Libertinus Mono"));
+    assert_eq!(snxprj_token(&back), SNXPRJ_FORMAT_V1, "no token change");
+    let mut cleared = back.clone();
+    cleared.set_board_text_font(Some(" ")).unwrap();
+    assert_eq!(cleared.board_text_font_raw(), None);
+    assert_eq!(encode_project(&cleared).unwrap(), before, "byte for byte");
+}
+
+#[test]
+fn an_unreadable_board_text_font_is_kept_and_refuses_edits() {
+    let text = r#"{"name": "p", "dir": "", "schematic_root": null, "pcb_file": null,
+        "board_text_font": {"family": "House", "weight": 700}}"#;
+    let mut data =
+        parse_project_bytes(Path::new("/p/p.snxprj"), text.as_bytes(), |_| false).unwrap();
+    assert_eq!(data.board_text_font(), None);
+    assert_eq!(
+        data.set_board_text_font(Some("Other")),
+        Err(ProjectFontProblem::UnreadableBoardTextFont)
+    );
+    assert_eq!(
+        reread(&data).board_text_font_raw(),
+        Some(&json!({"family": "House", "weight": 700}))
+    );
+}

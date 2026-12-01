@@ -54,6 +54,7 @@ fn an_unplated_hole_has_no_annular_ring_but_has_a_size() {
     p.drill = Some(DrillDef {
         diameter: 0.9,
         shape: String::new(),
+        slot: None,
     });
     let b = board(vec![footprint(1, vec![p])], vec![], vec![]);
     let ring = rule("ring", vec![Limit::MinAnnularRing(500_000)]);
@@ -71,6 +72,7 @@ fn a_via_drill_under_both_a_via_and_a_hole_minimum_is_one_finding() {
     p.drill = Some(DrillDef {
         diameter: 0.2,
         shape: String::new(),
+        slot: None,
     });
     let b = board(vec![footprint(1, vec![p])], vec![], vec![v]);
     let both = || {

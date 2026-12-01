@@ -66,6 +66,7 @@ fn pad(uuid: Uuid, number: &str, x: f64, smd: bool) -> Pad {
         drill: (!smd).then(|| DrillDef {
             diameter: 0.5,
             shape: String::new(),
+            slot: None,
         }),
         layers: if smd {
             vec!["TopCopper".into()]

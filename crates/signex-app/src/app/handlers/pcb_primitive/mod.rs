@@ -223,13 +223,7 @@ impl Signex {
                     ids::PCB_PRIM_POUR_CORNERS,
                 );
             }
-            M::PourFillPicked { target, fill } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::PourFill(*fill),
-                    ids::PCB_PRIM_POUR_FILL_MODE,
-                );
-            }
+            M::PourFillPicked { target, fill } => self.pick_pour_fill(target, *fill),
             M::EndCapPicked { target, cap } => {
                 self.apply_primitive_edit(target, PrimitiveEdit::EndCap(*cap), ids::PCB_PRIM_ENDS);
             }
