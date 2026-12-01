@@ -214,6 +214,23 @@ impl RoomOutline {
         })
     }
 
+    /// The outline's area, mm²; a polygon's by its corners in order.
+    pub fn area_mm2(&self) -> f64 {
+        match self {
+            RoomOutline::Rect { w_mm, h_mm, .. } => w_mm * h_mm,
+            RoomOutline::Polygon(points) => {
+                let n = points.len();
+                let twice: f64 = (0..n)
+                    .map(|i| {
+                        let (a, b) = (points[i], points[(i + 1) % n]);
+                        a.x * b.y - b.x * a.y
+                    })
+                    .sum();
+                twice.abs() / 2.0
+            }
+        }
+    }
+
     /// The outline moved by `(dx, dy)` mm.
     pub fn translated(&self, dx: f64, dy: f64) -> Self {
         match *self {
@@ -354,6 +371,15 @@ impl Room {
         }
     }
 
+    /// The room's own colour as `[r, g, b]`; `None` when it is not `#RRGGBB`.
+    pub fn colour_rgb(&self) -> Option<[u8; 3]> {
+        if !is_room_colour(&self.colour) {
+            return None;
+        }
+        let channel = |at: usize| u8::from_str_radix(&self.colour[at..at + 2], 16).ok();
+        Some([channel(1)?, channel(3)?, channel(5)?])
+    }
+
     /// Whether `footprint` is a member: linked to a part on the room's
     /// sheet placement or a sheet below it. A room without a source holds
     /// none.
@@ -404,6 +430,35 @@ mod tests {
             }
         );
         assert!(r.has_area());
+    }
+
+    #[test]
+    fn the_area_of_a_rectangle_and_of_a_polygon() {
+        let rect = RoomOutline::Rect {
+            x_mm: 1.0,
+            y_mm: 2.0,
+            w_mm: 20.0,
+            h_mm: 15.0,
+        };
+        assert_eq!(rect.area_mm2(), 300.0);
+        let triangle = RoomOutline::Polygon(vec![
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 0.0),
+            Point::new(0.0, 10.0),
+        ]);
+        assert_eq!(triangle.area_mm2(), 50.0);
+        // The winding does not change the sign.
+        let reversed = RoomOutline::Polygon(triangle.corners().into_iter().rev().collect());
+        assert_eq!(reversed.area_mm2(), 50.0);
+    }
+
+    #[test]
+    fn a_room_colour_reads_as_rgb() {
+        let rect = RoomOutline::rect_between(Point::new(0.0, 0.0), Point::new(1.0, 1.0));
+        let mut room = Room::drawn(Uuid::nil(), "R".into(), "#2CA8B8", rect);
+        assert_eq!(room.colour_rgb(), Some([0x2C, 0xA8, 0xB8]));
+        room.colour = "teal".into();
+        assert_eq!(room.colour_rgb(), None);
     }
 
     #[test]

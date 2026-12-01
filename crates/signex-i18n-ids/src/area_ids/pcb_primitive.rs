@@ -198,6 +198,8 @@ define_ids! {
     PCB_PRIM_ANGLES = "pcb-prim-angles";
     PCB_PRIM_DRAWING_WIDTH_VALUE = "pcb-prim-drawing-width-value";
     PCB_PRIM_DRAWING_HEIGHT = "pcb-prim-drawing-height";
+    PCB_PRIM_DRAWING_GAP = "pcb-prim-drawing-gap";
+    PCB_PRIM_DRAWING_GAP_VALUE = "pcb-prim-drawing-gap-value";
     PCB_PRIM_DRAWING_LAYER_ENDS = "pcb-prim-drawing-layer-ends";
     PCB_PRIM_DRAWING_INNER_LAYER = "pcb-prim-drawing-inner-layer";
     PCB_PRIM_DRAWING_NEXT = "pcb-prim-drawing-next";

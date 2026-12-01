@@ -14,23 +14,6 @@ pub(super) fn point(board: &PcbBoard, p: Point) -> Value {
     json!([user.x, user.y])
 }
 
-/// The outline's area, mm²: a polygon's by its corners in order.
-fn area_mm2(outline: &RoomOutline) -> f64 {
-    match outline {
-        RoomOutline::Rect { w_mm, h_mm, .. } => w_mm * h_mm,
-        RoomOutline::Polygon(points) => {
-            let n = points.len();
-            let twice: f64 = (0..n)
-                .map(|i| {
-                    let (a, b) = (points[i], points[(i + 1) % n]);
-                    a.x * b.y - b.x * a.y
-                })
-                .sum();
-            twice.abs() / 2.0
-        }
-    }
-}
-
 /// The outline in the board's frame: a rectangle by its lower-left corner
 /// there.
 fn outline(board: &PcbBoard, outline: &RoomOutline) -> Value {
@@ -84,7 +67,7 @@ pub(super) fn room(room: &Room, board: &PcbBoard) -> Value {
         "channel": room.source.as_ref().and_then(|s| s.channel),
         "side": room.layer.token(),
         "outline": outline(board, &room.outline),
-        "area_mm2": area_mm2(&room.outline),
+        "area_mm2": room.outline.area_mm2(),
         "color": room.colour,
         "keep_parts_inside": room.keep_parts_inside,
         "margin_mm": room.margin_mm,

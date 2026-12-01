@@ -69,6 +69,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         .part(band(
             shape.points(),
             shape.ws,
+            super::cap_of(f.end_cap),
             super::layer_paint(layer),
             &[
                 keys::RADIUS,

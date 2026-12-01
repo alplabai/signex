@@ -147,6 +147,18 @@ pub struct SketchOverlay {
     /// sketch refusal's gap link (#3002) set it with `fit_pending`, and the
     /// fit takes it.
     pub frame_mm: Option<(f64, f64, f64, f64)>,
+    /// The gap a refused board sketch commit named (mockup row 110): the
+    /// canvas rings it while the refusal toast shows.
+    pub refusal_gap: Option<RefusalGapMarker>,
+}
+
+/// Where a refused profile is open, in sketch mm.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RefusalGapMarker {
+    /// The middle of the gap, or the end nothing pairs.
+    pub at: (f64, f64),
+    /// The gap's width; `None` for an end nothing pairs.
+    pub gap_mm: Option<f64>,
 }
 
 impl SketchOverlay {

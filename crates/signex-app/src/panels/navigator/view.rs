@@ -490,6 +490,7 @@ mod tests {
             pcb_file_missing: false,
             has_notebook: false,
             sheets: Vec::new(),
+            rooms: Vec::new(),
             libraries: Vec::new(),
             is_active: true,
             is_dirty: false,

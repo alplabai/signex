@@ -1,35 +1,84 @@
 //! The Track illustration (mockup row 95): a track run with its Width
-//! callout, its net and the "layer · round ends" note. While placing, a
-//! dashed run to the pointer and a cursor cross.
+//! callout, its net and the "layer · round ends" note; the run's ends take
+//! the Ends row's cap, and a pair adds its partner track and a Gap callout
+//! (#3361). While placing, a dashed run to the pointer and a cursor cross.
 
+use iced::Point;
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_widgets::Label;
-use signex_widgets::property_illustration::{Anchor, Illustration, TextRole};
+use signex_widgets::property_illustration::{Anchor, Illustration, Part, TextRole};
 
-use super::{at, band, callout, canvas, cross, dashed, keys, label, layer_ends_note, layer_label};
+use super::{
+    at, band, callout, canvas, cap_of, cross, dashed, keys, label, layer_ends_note, layer_label,
+};
 use crate::panels::pcb_primitive_properties::TrackFacts;
 use crate::panels::pcb_primitive_properties::rows::fixed_mm;
 
 /// The width a mixed or unknown selection is drawn with, mm.
 const STAND_IN_WIDTH_MM: f64 = 0.2;
-const LOWER_Y: f32 = 96.0;
-const UPPER_Y: f32 = 52.0;
+/// The gap between a pair's tracks drawn when it is unknown, mm.
+const STAND_IN_GAP_MM: f64 = 0.15;
+/// The drawn gap stays between these, view units, so it shows and fits.
+const GAP_VIEW_RANGE: (f32, f32) = (4.0, 16.0);
+
+/// Where the run's two levels sit: a pair's moves up to leave room for the
+/// partner track and the Gap callout below it.
+fn levels(is_pair: bool) -> (f32, f32) {
+    if is_pair { (74.0, 44.0) } else { (96.0, 52.0) }
+}
+
+/// `points` moved `distance` to the right of the run's direction, the
+/// corners mitred so the copy stays parallel.
+fn offset_run(points: &[Point], distance: f32) -> Vec<Point> {
+    let normal = |a: Point, b: Point| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let len = dx.hypot(dy).max(f32::EPSILON);
+        (-dy / len, dx / len)
+    };
+    (0..points.len())
+        .map(|i| {
+            let before = normal(points[i.saturating_sub(1)], points[i]);
+            let after = normal(points[i], points[(i + 1).min(points.len() - 1)]);
+            let (mx, my) = (before.0 + after.0, before.1 + after.1);
+            let scale = distance * 2.0 / (mx * mx + my * my).max(f32::EPSILON);
+            at(points[i].x + mx * scale, points[i].y + my * scale)
+        })
+        .collect()
+}
+
+/// The Gap callout across the space between a pair's tracks, from the first
+/// track's lower edge at `edge_y`; its label, "Gap 0.150" or, while the gap
+/// is not known (`gap_mm` is `None`), "Gap" alone, sits below the pair.
+fn gap_callout(i18n: &I18n, edge_y: f32, gap: f32, ws: f32, gap_mm: Option<f64>) -> Part {
+    let text: Label<'static> = match gap_mm {
+        Some(mm) => t!(i18n, ids::PCB_PRIM_DRAWING_GAP_VALUE, "value" => fixed_mm(mm)).into(),
+        None => t!(i18n, ids::PCB_PRIM_DRAWING_GAP).into(),
+    };
+    callout(
+        at(40.0, edge_y),
+        at(40.0, edge_y + gap),
+        Some((text, at(40.0, edge_y + gap + ws + 12.0), Anchor::Middle)),
+        &[keys::PAIR_GAP],
+    )
+}
 
 pub(in crate::panels::pcb_primitive_properties) fn illustration(
     i18n: &I18n,
     f: &TrackFacts,
 ) -> Illustration {
     let placing = f.common.target.is_placement();
+    let pair = f.pair.as_ref().filter(|_| !placing);
+    let (lower_y, upper_y) = levels(pair.is_some());
     let width = f.width.unwrap_or(STAND_IN_WIDTH_MM).max(0.01);
     let scale = (40.0_f64).min(20.0 / width);
     let ws = (width * scale) as f32;
     let end_x = if placing { 196.0 } else { 240.0 };
     let run = vec![
-        at(22.0, LOWER_Y),
-        at(96.0, LOWER_Y),
-        at(140.0, UPPER_Y),
-        at(end_x, UPPER_Y),
+        at(22.0, lower_y),
+        at(96.0, lower_y),
+        at(140.0, upper_y),
+        at(end_x, upper_y),
     ];
     let layer = f
         .layer
@@ -37,18 +86,36 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         .map_or(PcbLayer::Copper(CopperLayer::Top), |l| {
             PcbLayer::Copper(l.layer)
         });
+    let (paint, cap) = (super::layer_paint(layer), cap_of(f.end_cap));
+    let partner = pair.map(|p| {
+        let gap_mm = p.gap_mm.unwrap_or(STAND_IN_GAP_MM).max(0.0);
+        let gap = ((gap_mm * scale) as f32).clamp(GAP_VIEW_RANGE.0, GAP_VIEW_RANGE.1);
+        (offset_run(&run, ws + gap), gap, p.gap_mm)
+    });
     let mut drawing = canvas().part(band(
         run,
         ws,
-        super::layer_paint(layer),
+        cap,
+        paint,
         &[keys::WIDTH, keys::NET, keys::LAYER, keys::ENDS],
     ));
+    if let Some((points, gap, gap_mm)) = partner {
+        drawing = drawing
+            .part(band(
+                points,
+                ws,
+                cap,
+                paint,
+                &[keys::WIDTH, keys::LAYER, keys::ENDS],
+            ))
+            .part(gap_callout(i18n, lower_y + ws / 2.0, gap, ws, gap_mm));
+    }
     if placing {
         drawing = drawing
-            .part(dashed(at(196.0, UPPER_Y), at(240.0, UPPER_Y), &[]))
-            .parts(cross(at(240.0, UPPER_Y), 6.0, &[]))
+            .part(dashed(at(196.0, upper_y), at(240.0, upper_y), &[]))
+            .parts(cross(at(240.0, upper_y), 6.0, &[]))
             .part(label(
-                at(240.0, UPPER_Y - 10.0),
+                at(240.0, upper_y - 10.0),
                 t!(i18n, ids::PCB_PRIM_DRAWING_CURSOR),
                 Anchor::Middle,
                 TextRole::Note,
@@ -56,14 +123,16 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
             ));
     }
     let width_label = t!(i18n, ids::PCB_PRIM_DRAWING_WIDTH_VALUE, "value" => fixed_mm(width));
+    // A pair's Width label goes above the run: the Gap callout takes below.
+    let width_label_y = if pair.is_some() {
+        lower_y - ws / 2.0 - 6.0
+    } else {
+        lower_y + ws / 2.0 + 14.0
+    };
     drawing = drawing.part(callout(
-        at(60.0, LOWER_Y - ws / 2.0),
-        at(60.0, LOWER_Y + ws / 2.0),
-        Some((
-            width_label.into(),
-            at(60.0, LOWER_Y + ws / 2.0 + 14.0),
-            Anchor::Middle,
-        )),
+        at(60.0, lower_y - ws / 2.0),
+        at(60.0, lower_y + ws / 2.0),
+        Some((width_label.into(), at(60.0, width_label_y), Anchor::Middle)),
         &[keys::WIDTH],
     ));
     if let Some(name) = f.common.net_info.name.as_ref() {
@@ -75,7 +144,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         drawing = drawing.part(label(
             at(
                 if placing { 168.0 } else { 190.0 },
-                UPPER_Y - ws / 2.0 - 9.0,
+                upper_y - ws / 2.0 - 9.0,
             ),
             net,
             Anchor::Middle,
@@ -98,7 +167,8 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
 #[cfg(test)]
 mod tests {
     use pcb_geom::ItemRef;
-    use signex_widgets::property_illustration::{Primitive, TextRole};
+    use signex_types::pcb_end_cap::EndCap;
+    use signex_widgets::property_illustration::{Cap, Primitive, TextRole};
     use uuid::Uuid;
 
     use super::super::fixture::{common, lights};
@@ -144,6 +214,92 @@ mod tests {
             .filter(|p| matches!(&p.primitive, Primitive::Label(l) if l.role == TextRole::Note))
             .count();
         assert_eq!(notes, 2, "the cursor label and the layer note");
+    }
+
+    fn bands(drawing: &Illustration) -> Vec<Cap> {
+        drawing
+            .visible_parts()
+            .filter_map(|p| match p.primitive {
+                Primitive::Band { cap, .. } => Some(cap),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn paired(gap_mm: Option<f64>) -> TrackFacts {
+        use crate::panels::pcb_primitive_properties::PairFacts;
+        let mut f = facts(vec![ItemRef::Track(Uuid::nil())]);
+        f.pair = Some(PairFacts {
+            name: "USB_D".into(),
+            positive: "USB_D+".into(),
+            negative: "USB_D-".into(),
+            paired_net: Some("USB_D-".into()),
+            gap_mm,
+            tracks: Vec::new(),
+        });
+        f
+    }
+
+    fn gap_callout_of(drawing: &Illustration) -> Vec<&Part> {
+        drawing
+            .visible_parts()
+            .filter(|p| {
+                matches!(p.primitive, Primitive::Callout(_)) && p.is_linked_to(&keys::PAIR_GAP)
+            })
+            .collect()
+    }
+
+    /// #3361: the band's ends follow the Ends row; a mixed row stays round.
+    #[test]
+    fn the_band_takes_the_shared_end_cap() {
+        let i18n = I18n::en_us();
+        let caps = |cap: Option<EndCap>| {
+            let mut f = facts(vec![ItemRef::Track(Uuid::nil())]);
+            f.end_cap = cap;
+            bands(&illustration(&i18n, &f))
+        };
+        assert_eq!(caps(Some(EndCap::Square)), [Cap::Square]);
+        assert_eq!(caps(Some(EndCap::Flat)), [Cap::Flat]);
+        assert_eq!(caps(Some(EndCap::Round)), [Cap::Round]);
+        assert_eq!(caps(None), [Cap::Round]);
+    }
+
+    /// #3361: a pair draws its partner track and a Gap callout with the gap.
+    #[test]
+    fn a_pair_draws_two_tracks_and_a_gap_callout_with_its_value() {
+        let i18n = I18n::en_us();
+        let drawing = illustration(&i18n, &paired(Some(0.15)));
+        assert_eq!(bands(&drawing).len(), 2);
+        let gap = gap_callout_of(&drawing);
+        assert_eq!(gap.len(), 1);
+        let Primitive::Callout(c) = &gap[0].primitive else {
+            unreachable!()
+        };
+        let text = c.label.as_ref().expect("a label").as_str().to_string();
+        assert!(text.contains("0.150"), "{text}");
+        assert!(lights(&drawing, &keys::PAIR_GAP));
+        assert!(lights(&drawing, &keys::WIDTH));
+    }
+
+    #[test]
+    fn an_unknown_gap_keeps_the_callout_and_drops_its_value() {
+        let i18n = I18n::en_us();
+        let drawing = illustration(&i18n, &paired(None));
+        assert_eq!(bands(&drawing).len(), 2);
+        let gap = gap_callout_of(&drawing);
+        let Primitive::Callout(c) = &gap[0].primitive else {
+            unreachable!()
+        };
+        let text = c.label.as_ref().expect("a label").as_str().to_string();
+        assert!(!text.chars().any(|ch| ch.is_ascii_digit()), "{text}");
+    }
+
+    #[test]
+    fn a_single_track_draws_one_band_and_no_gap_callout() {
+        let i18n = I18n::en_us();
+        let drawing = illustration(&i18n, &facts(vec![ItemRef::Track(Uuid::nil())]));
+        assert_eq!(bands(&drawing).len(), 1);
+        assert!(gap_callout_of(&drawing).is_empty());
     }
 
     /// #2575: the layer note names the cap the tracks share.

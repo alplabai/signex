@@ -114,3 +114,61 @@ fn a_keep_wires_that_is_not_a_bool_is_refused() {
         }
     }
 }
+
+/// With `keep_wires` the answer names the wires the turn moved; none were
+/// removed (#2947).
+#[test]
+fn a_rotation_that_keeps_wires_names_the_moved_wires() {
+    let (sheet, r1) = wired_resistor();
+    let (mut app, _d) = app_with(sheet.clone());
+    let answer = agent_turn(&mut app, r1, &[]);
+
+    let moved = answer["moved_wires"].as_array().expect("a list");
+    assert!(!moved.is_empty(), "{answer}");
+    let changed: Vec<String> = doc(&app)
+        .wires
+        .iter()
+        .filter(|w| {
+            !sheet
+                .wires
+                .iter()
+                .any(|b| b.uuid == w.uuid && b.end == w.end)
+        })
+        .map(|w| w.uuid.to_string())
+        .collect();
+    let named: Vec<&str> = moved.iter().filter_map(Value::as_str).collect();
+    assert_eq!(named.len(), changed.len(), "{answer}");
+    assert!(changed.iter().all(|id| named.contains(&id.as_str())));
+    assert_eq!(answer["removed_wires"], serde_json::json!([]));
+    assert!(answer["fallbacks"].is_array(), "{answer}");
+}
+
+/// A turn that leaves the wires alone answers three empty lists.
+#[test]
+fn a_rotation_that_leaves_wires_answers_empty_lists() {
+    let (sheet, r1) = wired_resistor();
+    let (mut app, _d) = app_with(sheet);
+    let answer = agent_turn(&mut app, r1, &["keep_wires=false"]);
+
+    for key in ["moved_wires", "removed_wires", "fallbacks"] {
+        assert_eq!(answer[key], serde_json::json!([]), "{key}: {answer}");
+    }
+}
+
+/// A rotation of a locked part is refused with the lock's reason, before the
+/// gateway, so the part and the wires stay as they were.
+#[test]
+fn a_refused_rotation_names_the_lock_and_changes_nothing() {
+    let (mut sheet, r1) = wired_resistor();
+    sheet.symbols[0].locked = true;
+    let (mut app, _d) = app_with(sheet.clone());
+    let item = SelectedItem::new(r1, SelectedKind::Symbol);
+    let refusal = app
+        .set_placed_rotation(item, 90.0, true)
+        .expect_err("a locked part");
+
+    assert!(refusal.reason.contains("R1 is locked"), "{refusal:?}");
+    assert!(!refusal.logged, "{refusal:?}");
+    assert_eq!(rotation_of(&app, r1), 0.0);
+    assert_eq!(doc(&app).wires, sheet.wires);
+}

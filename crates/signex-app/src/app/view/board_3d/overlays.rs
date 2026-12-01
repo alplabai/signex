@@ -530,16 +530,16 @@ pub(super) fn hint<'a>(i18n: &I18n) -> Element<'a, Message> {
 mod tests {
     use super::*;
 
-    /// Mockup row 175: "Iso · 60.0 × 40.0 × 1.6 mm · 18 bodies"; a view
-    /// just opened names Iso in its status pill.
+    /// Mockup row 175: "Angled · 60.0 × 40.0 × 1.6 mm · 18 bodies"; a view
+    /// just opened names Angled in its status pill.
     #[test]
-    fn a_new_view_names_iso_in_the_status_pill() {
+    fn a_new_view_names_angled_in_the_status_pill() {
         let i18n = I18n::en_us_ref();
         let session = Board3dSession::open(std::path::Path::new("board.snxpcb"));
         let line = size_line(i18n, &session, &BoardScene3d::default())
             .into_string()
             .replace(['\u{2068}', '\u{2069}'], "");
-        assert!(line.starts_with("Iso · "), "{line}");
+        assert!(line.starts_with("Angled · "), "{line}");
     }
 
     #[test]

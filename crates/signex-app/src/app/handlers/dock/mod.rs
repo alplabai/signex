@@ -31,6 +31,8 @@ mod note_draft_persist_tests;
 mod note_draft_window_close_tests;
 pub(crate) mod panel_command;
 mod panel_controls;
+#[cfg(test)]
+mod panel_controls_tests;
 mod panel_open;
 mod part_actions;
 mod part_field_issues;

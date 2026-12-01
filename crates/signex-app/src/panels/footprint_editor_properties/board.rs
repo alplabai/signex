@@ -4,7 +4,7 @@
 //! Shown only while a board is in sketch mode; keepouts and cutouts are the
 //! Role picker's.
 
-use iced::widget::{Column, container};
+use iced::widget::{Column, column, container};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::coord::Unit;
@@ -16,10 +16,12 @@ use super::super::{
     PanelPalette,
 };
 use super::rows::value_row;
+use crate::panels::form_look::FormLook;
 use crate::panels::{
-    collapsible_section_header, form_check_row, form_edit_row, form_label, is_section_collapsed,
+    MountingHoleProps, collapsible_section_header, form_check_row, form_edit_row,
+    form_edit_row_placeholder, form_label, is_section_collapsed,
 };
-use crate::styles::{Spacing, TypeScale};
+use crate::styles::{HAIRLINE, Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -189,28 +191,36 @@ pub(super) fn view_board_section<'a>(
         ));
     }
     if let Some(hole) = board.hole.as_ref() {
-        col = col.push(form_edit_row(
-            t!(i18n, ids::BOARD_SKETCH_HOLE_DRILL),
-            &hole.drill,
-            muted,
-            move |value| PanelMsg::BoardSketch(M::HoleDrillEdited { id, value }),
-        ));
-        col = col.push(form_check_row(
-            t!(i18n, ids::BOARD_SKETCH_HOLE_PLATED),
-            hole.plated,
-            edit(M::HolePlatedToggled {
-                id,
-                on: !hole.plated,
-            }),
-            muted,
-            surface,
-        ));
-        col = col.push(form_edit_row(
-            t!(i18n, ids::BOARD_SKETCH_HOLE_NET),
-            &hole.net,
-            muted,
-            move |value| PanelMsg::BoardSketch(M::HoleNetEdited { id, value }),
-        ));
+        let rows = column![
+            form_edit_row_placeholder(
+                t!(i18n, ids::BOARD_SKETCH_HOLE_DRILL),
+                t!(
+                    i18n,
+                    ids::BOARD_SKETCH_HOLE_DRILL_PLACEHOLDER,
+                    "diameter" => drill_placeholder_diameter(hole)
+                ),
+                &hole.drill,
+                muted,
+                move |value| PanelMsg::BoardSketch(M::HoleDrillEdited { id, value }),
+            ),
+            form_check_row(
+                t!(i18n, ids::BOARD_SKETCH_HOLE_PLATED),
+                hole.plated,
+                edit(M::HolePlatedToggled {
+                    id,
+                    on: !hole.plated,
+                }),
+                muted,
+                surface,
+            ),
+            form_edit_row(
+                t!(i18n, ids::BOARD_SKETCH_HOLE_NET),
+                &hole.net,
+                muted,
+                move |value| PanelMsg::BoardSketch(M::HoleNetEdited { id, value }),
+            ),
+        ];
+        col = col.push(indented(rows.boxed()));
     }
     col = board_targets::view_board_targets(col, id, &board.target, palette, i18n);
     col.push(
@@ -225,13 +235,61 @@ pub(super) fn view_board_section<'a>(
     )
 }
 
+/// The circle's diameter as the Drill placeholder shows it: mm, 2 decimals.
+fn drill_placeholder_diameter(hole: &MountingHoleProps) -> String {
+    format!("{:.2}", hole.circle_diameter_mm)
+}
+
+/// `rows` under their checkbox: a hairline down the left edge and a step in
+/// (mockup row 110).
+fn indented<'a>(rows: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
+    let bar = container(iced::widget::Space::new())
+        .width(Length::Fixed(HAIRLINE))
+        .height(Length::Fill)
+        .style(|theme: &iced::Theme| container::Style {
+            background: Some(FormLook::of(theme).line_strong.into()),
+            ..Default::default()
+        });
+    container(
+        iced::widget::row![bar, rows]
+            .spacing(SP.s)
+            .height(Length::Shrink),
+    )
+    .padding([0.0, SP.m])
+    .width(Length::Fill)
+    .boxed()
+}
+
 #[cfg(test)]
 mod tests {
-    use signex_i18n::I18n;
+    use signex_i18n::{I18n, ids, t};
     use signex_types::coord::Unit;
 
-    use super::size_value;
-    use crate::panels::BoardSketchProps;
+    use super::{drill_placeholder_diameter, size_value};
+    use crate::panels::{BoardSketchProps, MountingHoleProps};
+
+    /// Mockup row 110: the empty Drill box hints the circle's diameter to
+    /// 2 decimals, and the row itself is just "Drill".
+    #[test]
+    fn the_drill_hint_reads_the_circle_diameter_and_the_label_is_drill() {
+        let hole = MountingHoleProps {
+            circle_diameter_mm: 3.2,
+            ..MountingHoleProps::default()
+        };
+        let i18n = I18n::en_us();
+        let hint = t!(
+            &i18n,
+            ids::BOARD_SKETCH_HOLE_DRILL_PLACEHOLDER,
+            "diameter" => drill_placeholder_diameter(&hole)
+        )
+        .into_string()
+        .replace(['\u{2068}', '\u{2069}'], "");
+        assert_eq!(hint, "3.20 (circle)");
+        let label = t!(&i18n, ids::BOARD_SKETCH_HOLE_DRILL)
+            .into_string()
+            .replace(['\u{2068}', '\u{2069}'], "");
+        assert_eq!(label, "Drill");
+    }
 
     fn size_in(board: &BoardSketchProps, unit: Unit) -> String {
         size_value(board, unit, &I18n::en_us()).replace(['\u{2068}', '\u{2069}'], "")

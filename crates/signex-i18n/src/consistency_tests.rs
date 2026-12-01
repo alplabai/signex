@@ -593,6 +593,17 @@ fn moved_dialog_button_labels_keep_their_english() {
             english
         );
     }
+    // #2924: the status bar's save segment names what it counts.
+    for (count, english) in [
+        (1_usize, "Saving 1 commit…"),
+        (2, "Saving 2 commits…"),
+        (1156, "Saving 1,156 commits…"),
+    ] {
+        assert_eq!(
+            shown(ids::PANELS_STATUS_BAR_SAVING, &[("count", count.into())]),
+            english
+        );
+    }
 }
 
 /// #2262: the Pad Properties header of a selected pad, singular and plural.
