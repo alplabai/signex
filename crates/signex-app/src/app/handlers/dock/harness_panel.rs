@@ -588,7 +588,10 @@ mod marker_caption_tests {
         let (app, _boot) = Signex::new();
         let v = finding(RuleKind::HarnessEntryMismatch, "far:sensor:SPI:CS");
         assert_eq!(far_side_mismatch(&v).map(|(_, far, _)| far), Some("sensor"));
-        assert_eq!(app.erc_marker_caption(&v).as_deref(), Some("expects SPI:CS"));
+        assert_eq!(
+            app.erc_marker_caption(&v).as_deref(),
+            Some("expects SPI:CS")
+        );
     }
 
     /// The sheet entry a far-side mismatch names as its peer is the one the

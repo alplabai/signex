@@ -9,9 +9,9 @@ use signex_types::schematic::{
 
 use crate::{
     Command, Engine, SheetEntryRename, SheetPort, SheetSyncPreview, SymbolEntryRenames,
-    entry_changes_from_sheet, exposed_sheet_ports, free_sheet_symbol_name, port_changes_from_symbol,
-    port_sync_commands, ports_for_pin_sync, sheet_symbol_from_sheet, sheet_symbol_spot,
-    sync_from_sheet_command, unused_sheet_symbol_name,
+    entry_changes_from_sheet, exposed_sheet_ports, free_sheet_symbol_name,
+    port_changes_from_symbol, port_sync_commands, ports_for_pin_sync, sheet_symbol_from_sheet,
+    sheet_symbol_spot, sync_from_sheet_command, unused_sheet_symbol_name,
 };
 
 const FILE: &str = "child.snxsch";

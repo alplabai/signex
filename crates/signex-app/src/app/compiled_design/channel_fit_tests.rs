@@ -128,11 +128,8 @@ fn canvas_fits(
 ) -> BTreeMap<String, bool> {
     let repeat = REPEAT.to_string();
     let placed = [(Uuid::from_u128(SHEET_SYMBOL), repeat.as_str())];
-    let names = ChannelDesignators::of_placements(
-        path,
-        placed.iter().copied(),
-        &ChannelNaming::default(),
-    );
+    let names =
+        ChannelDesignators::of_placements(path, placed.iter().copied(), &ChannelNaming::default());
     assert!(names.has_channels(), "{:?}", result.design.sheets);
     let mut stamped = SchematicSheet {
         symbols: child.to_vec(),

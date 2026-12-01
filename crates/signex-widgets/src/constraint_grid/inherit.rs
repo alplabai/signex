@@ -93,7 +93,9 @@ mod tests {
     fn values() -> InheritedValues {
         let mut values = InheritedValues::default();
         values.defaults.insert(WIDTH, CellValue::Length(0.2));
-        values.parents.extend([(ALL, None), (CLASS, Some(ALL)), (NET, Some(CLASS))]);
+        values
+            .parents
+            .extend([(ALL, None), (CLASS, Some(ALL)), (NET, Some(CLASS))]);
         values
     }
 
@@ -102,7 +104,9 @@ mod tests {
         let mut values = values();
         values.set(CellRef::new(CLASS, WIDTH), CellValue::Length(0.5));
         values.set(CellRef::new(NET, WIDTH), CellValue::Length(1.0));
-        let resolved = values.resolve(CellRef::new(NET, WIDTH)).expect("known cell");
+        let resolved = values
+            .resolve(CellRef::new(NET, WIDTH))
+            .expect("known cell");
         assert_eq!(resolved.value, CellValue::Length(1.0));
         assert_eq!(resolved.source, ValueSource::Own);
     }
@@ -112,7 +116,9 @@ mod tests {
         let mut values = values();
         values.set(CellRef::new(ALL, WIDTH), CellValue::Length(0.1));
         values.set(CellRef::new(CLASS, WIDTH), CellValue::Length(0.5));
-        let resolved = values.resolve(CellRef::new(NET, WIDTH)).expect("known cell");
+        let resolved = values
+            .resolve(CellRef::new(NET, WIDTH))
+            .expect("known cell");
         assert_eq!(resolved.value, CellValue::Length(0.5));
         assert_eq!(resolved.source, ValueSource::Inherited(CLASS));
     }
@@ -120,7 +126,9 @@ mod tests {
     #[test]
     fn falls_back_to_the_column_default() {
         let values = values();
-        let resolved = values.resolve(CellRef::new(NET, WIDTH)).expect("known cell");
+        let resolved = values
+            .resolve(CellRef::new(NET, WIDTH))
+            .expect("known cell");
         assert_eq!(resolved.value, CellValue::Length(0.2));
         assert_eq!(resolved.source, ValueSource::Default);
     }
