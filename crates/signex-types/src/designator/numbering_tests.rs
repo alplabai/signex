@@ -113,3 +113,22 @@ fn a_page_whose_block_passes_u32_max_is_refused() {
     let problem = NumberBlocks::new(NumberingScheme::PageThousands, &[Some(page)], []).unwrap_err();
     assert_eq!(problem, BlockProblem::PageTooHigh { page });
 }
+
+#[test]
+fn a_page_start_is_the_first_number_of_its_block_and_maps_back_to_its_page() {
+    assert_eq!(NumberingScheme::Continuous.page_start(2), None);
+    assert_eq!(NumberingScheme::PageHundreds.page_start(2), Some(201));
+    assert_eq!(NumberingScheme::PageThousands.page_start(2), Some(2001));
+    let too_high = (u32::MAX / 1000 + 1) as usize;
+    assert_eq!(NumberingScheme::PageThousands.page_start(too_high), None);
+    // The start agrees with the blocks a run numbers with.
+    let blocks = NumberBlocks::new(NumberingScheme::PageHundreds, &[Some(3)], [])
+        .unwrap()
+        .unwrap();
+    assert_eq!(blocks.start(0), NumberingScheme::PageHundreds.page_start(3));
+    assert_eq!(NumberingScheme::PageHundreds.page_of(201), Some(2));
+    assert_eq!(NumberingScheme::PageHundreds.page_of(299), Some(2));
+    assert_eq!(NumberingScheme::PageHundreds.page_of(200), None);
+    assert_eq!(NumberingScheme::PageThousands.page_of(2001), Some(2));
+    assert_eq!(NumberingScheme::Continuous.page_of(201), None);
+}

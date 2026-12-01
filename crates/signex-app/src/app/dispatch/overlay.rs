@@ -692,6 +692,12 @@ impl Signex {
                 self.recompute_annotate_entries();
                 Task::none()
             }
+            AnnotateMsg::NumberingPicked(scheme) => {
+                self.handle_annotate_numbering_picked(scheme);
+                // The scheme is in the preview's fingerprint: the Start
+                // column and the proposed numbers reload under it.
+                self.refresh_annotate_preview()
+            }
         }
     }
 

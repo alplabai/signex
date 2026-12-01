@@ -598,3 +598,18 @@ dialog-nb-generate-done = Design report generated: { $pages ->
 # $why says why nothing was generated.
 dialog-nb-generate-failed = The design report was not generated: { $why }
 dialog-rename-placed-by-none = No sheet symbols place this file.
+dialog-annotate-numbering-heading = Page Numbering
+dialog-annotate-numbering-continuous = Continuous
+dialog-annotate-numbering-continuous-result = R1, R2, R3 …
+dialog-annotate-numbering-hundreds = Per sheet, in 100s
+dialog-annotate-numbering-thousands = Per sheet, in 1000s
+# $page is a whole number; $designator is the first designator that page gets, such as R201.
+dialog-annotate-numbering-page-result = sheet { $page } → { $designator }
+# $sheet is the active sheet's file name; $designators lists what it gets, such as "R201, C201, U201".
+dialog-annotate-numbering-example = Example { $sheet }: { $designators }
+# $sheet is the active sheet's file name.
+dialog-annotate-numbering-example-continuous = Example { $sheet }: numbers run on across the project
+dialog-annotate-numbering-note = A project setting: each pick is one undo step, and Start below shows each sheet's first number.
+dialog-annotate-numbering-no-project = Page numbering is a project setting. Open this sheet in a project to choose it.
+# $why says why the picked scheme cannot number the ticked sheets.
+dialog-annotate-numbering-problem = This scheme cannot number the ticked sheets: { $why }
