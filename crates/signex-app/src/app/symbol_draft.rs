@@ -6,7 +6,7 @@
 use signex_library::{Symbol, SymbolFile};
 
 use super::SymbolHistorySnapshot;
-use super::documents::FieldEditKey;
+use super::footprint_history::FieldEditKey;
 
 #[derive(Debug, Clone)]
 pub struct SymbolDraft {
