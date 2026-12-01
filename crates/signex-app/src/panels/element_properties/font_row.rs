@@ -155,7 +155,7 @@ pub(in crate::panels) fn font_family_row<'a>(
         .as_deref()
         .and_then(|name| stand_in_line(name, i18n, muted))
     {
-        Some(line) => iced::widget::column![row, line].into(),
+        Some(line) => iced::widget::column![row, line].boxed(),
         None => row,
     }
 }
@@ -186,7 +186,7 @@ fn stand_in_line<'a>(
         container(text(words).size(ts.caption).color(muted))
             .padding([0.0, sp.m])
             .width(Length::Fill)
-            .into(),
+            .boxed(),
     )
 }
 
