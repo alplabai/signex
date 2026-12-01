@@ -150,11 +150,14 @@ impl Signex {
                 // The restore moves the file aside and writes in place; it
                 // must not interleave with a save's write (#2969).
                 if self.ui_state.preferences_keymap_writing.is_some() {
-                    self.ui_state.preferences_keymap_status.set(keymap_failure(
-                        sids::PREF_KEYMAP_STATUS_RESTORE_UNREADABLE,
-                        "a save of the keyboard shortcuts is still being written; try again \
-                         when it finishes",
-                    ));
+                    tracing::error!(
+                        target: "signex::keymap",
+                        "Restore from backup refused: a save of the keyboard shortcuts is \
+                         still being written"
+                    );
+                    self.ui_state
+                        .preferences_keymap_status
+                        .set(Translatable::new(sids::PREF_KEYMAP_STATUS_RESTORE_WRITING));
                     return Task::none();
                 }
                 let Some(bak) =

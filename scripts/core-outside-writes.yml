@@ -128,3 +128,41 @@ rule:
           stopBy: end
           kind: impl_item
           has: {field: type, regex: '(^|::)DocumentState(<.*>)?$'}
+---
+# self-launder: inside an `impl DocumentState` block outside the core, a call
+# of `self.<m>(..)` (the script keeps an accessor or a `*_mut` name) and a
+# `let <x> = self` alias. Without it an outside impl could write through its
+# own methods; the script counts them in `accessors` and `whole_struct`.
+id: self-launder
+language: rust
+rule:
+  all:
+    - any:
+        - kind: call_expression
+          has:
+            field: function
+            kind: field_expression
+            all:
+              - has: {field: value, kind: self}
+              - has: {field: field, pattern: $M}
+        - kind: let_declaration
+          has: {field: value, kind: self}
+    - inside:
+        stopBy: end
+        kind: impl_item
+        has: {field: type, regex: '(^|::)DocumentState(<.*>)?$'}
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: mod_item
+            - kind: function_item
+            - kind: impl_item
+          follows:
+            stopBy:
+              not:
+                any:
+                  - kind: attribute_item
+                  - kind: line_comment
+                  - kind: block_comment
+            pattern: '#[cfg(test)]'

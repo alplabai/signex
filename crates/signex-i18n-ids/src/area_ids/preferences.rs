@@ -200,6 +200,9 @@ define_ids! {
     PREFERENCES_KEYMAP_CMD_FILE_NOT_LOADED = "preferences-keymap-cmd-file-not-loaded";
     PREFERENCES_KEYMAP_CMD_NOT_SAVED = "preferences-keymap-cmd-not-saved";
     PREFERENCES_KEYMAP_CMD_PAGE_UNSAVED = "preferences-keymap-cmd-page-unsaved";
+    // The shortcuts file's lock file (#3340).
+    PREFERENCES_KEYMAP_LOCK_TIMEOUT = "preferences-keymap-lock-timeout";
+    PREFERENCES_KEYMAP_LOCK_FILE_FAILED = "preferences-keymap-lock-file-failed";
     // Component Classes page.
     PREFERENCES_CLASSES_FILTER = "preferences-classes-filter";
     PREFERENCES_CLASSES_COUNT = "preferences-classes-count";

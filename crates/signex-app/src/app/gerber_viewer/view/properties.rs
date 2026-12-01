@@ -14,8 +14,8 @@ use signex_widgets::{Label, text};
 use super::layers::layer_name;
 use super::toolbar::unit_label;
 use super::{Look, SP, TS};
-use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::state::{GerberViewerState, LengthUnit, OpenPackage};
+use crate::app::gerber_viewer::{GerberViewerMsg, compare};
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
@@ -23,6 +23,21 @@ use crate::styles::tokens::resolve;
 type Fact = (MessageId, Label<'static>);
 
 pub(super) fn view<'a>(
+    look: Look<'a>,
+    viewer: &'a GerberViewerState,
+    open: &'a OpenPackage,
+) -> Element<'a, GerberViewerMsg> {
+    // Compare with board (mockup row 193d): Differences and Properties tabs.
+    match open.compare.as_ref() {
+        Some(compare) => compare::side_view(look, viewer.unit, open, compare, || {
+            facts_panel(look, viewer, open)
+        }),
+        None => facts_panel(look, viewer, open),
+    }
+}
+
+/// The facts of the selected object, or of the current layer.
+fn facts_panel<'a>(
     look: Look<'a>,
     viewer: &'a GerberViewerState,
     open: &'a OpenPackage,
@@ -207,7 +222,7 @@ fn position(look: Look<'_>, unit: LengthUnit, at: PointNm) -> Label<'static> {
 }
 
 /// What an object is, as the Type row names it.
-fn type_name(kind: &ObjectKind) -> MessageId {
+pub(in crate::app::gerber_viewer) fn type_name(kind: &ObjectKind) -> MessageId {
     match kind {
         ObjectKind::Flash { .. } => ids::GERBER_VIEWER_TYPE_FLASH,
         ObjectKind::Line { .. } => ids::GERBER_VIEWER_TYPE_LINE,

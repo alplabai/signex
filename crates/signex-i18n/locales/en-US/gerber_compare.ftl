@@ -1,0 +1,97 @@
+## The Gerber Viewer's Compare with board (mockup row 193d, #3311): the
+## compare bar, the board row, the differences list, its detail and the
+## layer matching. $board is a board file name, $file a package file name.
+
+gerber-compare-tool = Compare with board
+gerber-compare-tool-tip = Draw the source board over the files and list what differs
+
+## The compare bar under the toolbar.
+gerber-compare-bar-comparing = Comparing with { $board }
+gerber-compare-bar-reading = Reading the board and comparing
+gerber-compare-bar-saved = saved { $time }
+gerber-compare-bar-tolerance = Tolerance
+gerber-compare-bar-tolerance-tip = How far shapes may differ before a row is made. Press Enter to apply.
+gerber-compare-bar-overlay = Board overlay
+gerber-compare-bar-overlay-tip = Show or hide the board over the files (B)
+gerber-compare-bar-differences-only = Differences only
+gerber-compare-bar-differences-only-tip = Fade the Gerber layers so the marks stand out
+gerber-compare-bar-again = Compare again
+gerber-compare-bar-again-tip = Read the board from disk again and compare
+gerber-compare-bar-stop = Stop comparing
+
+## The prompt when no board is found, and a board that cannot be read. $why
+## is the system's reason.
+gerber-compare-pick-not-found = The board { $board } was not found.
+gerber-compare-pick-unknown = These files do not say which board they came from.
+gerber-compare-pick-button = Pick a board...
+gerber-compare-pick-title = Pick the board to compare with
+gerber-compare-failed-read = Gerber Viewer: the board { $board } could not be read ({ $why }); nothing was compared.
+gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board Signex can read ({ $why }); nothing was compared.
+
+## The blue banner when the board was saved after the package was written.
+## $saved and $written are local times.
+gerber-compare-stale = { $board } was saved at { $saved }, after this package was written ({ $written }). Most differences are edits made since.
+gerber-compare-stale-hide = Hide
+
+## The board row at the top of the layer list.
+gerber-compare-board-row = Board: { $board }
+gerber-compare-board-row-tip = The source board, drawn over the files. Keep-outs are pink. Press B to show or hide it.
+
+## The differences tab, its filter chips and its rows.
+gerber-compare-tab-differences = Differences { $count }
+gerber-compare-chip-all = All
+gerber-compare-chip-copper = Copper
+gerber-compare-chip-drill = Drill
+gerber-compare-chip-layers = Layers
+gerber-compare-chip-not-readable = Not readable
+gerber-compare-chip-mask-paste = Mask and paste
+gerber-compare-chip-mask-paste-tip = Mask and paste differences stay out of the list until this is on, since small expansion changes can fill it
+gerber-compare-kind-missing = Missing copper
+gerber-compare-kind-missing-sub = On the board, not in the Gerber
+gerber-compare-kind-extra = Extra copper
+gerber-compare-kind-extra-sub = In the Gerber, not on the board
+gerber-compare-kind-drill = Drill size mismatch
+gerber-compare-kind-drill-sub = { $in_file } in the file, { $on_board } on the board
+gerber-compare-kind-unmatched = Unmatched layer
+gerber-compare-kind-unreadable = Not readable
+gerber-compare-kind-unreadable-sub = The reader could not build it; not counted as missing
+gerber-compare-list-none = No differences at this tolerance.
+gerber-compare-list-filtered = No differences match the filter.
+
+## The detail under the list.
+gerber-compare-detail-zoom = Zoom to
+gerber-compare-detail-show = Show on board
+gerber-compare-detail-pick = Pick a board layer...
+gerber-compare-row-file = File
+gerber-compare-row-layer = Layer
+gerber-compare-row-board-layer = Board layer
+gerber-compare-row-net = Net
+gerber-compare-row-pin = Pin
+gerber-compare-row-at = At
+gerber-compare-row-where = Where
+gerber-compare-row-in-file = In the file
+gerber-compare-row-on-board = On the board
+gerber-compare-row-difference = Difference
+gerber-compare-row-source = In the file at
+gerber-compare-row-result = Result
+gerber-compare-val-nothing = nothing
+gerber-compare-val-copper = copper
+gerber-compare-val-no-net = none (no X2 net)
+gerber-compare-val-keepout = inside a board keep-out
+gerber-compare-val-difference = { $delta } { $unit } (over { $tolerance } { $unit } tolerance)
+gerber-compare-val-pin = { $reference } pin { $pin }
+gerber-compare-val-at = { $x }, { $y } { $unit }
+gerber-compare-val-no-match = no match
+gerber-compare-val-drawn = drawn, not compared
+gerber-compare-val-unreadable = an object the reader could not build
+
+## Layer matching: each file and the board layer it is compared with.
+gerber-compare-match-title = Layer matching
+gerber-compare-match-count = { $matched } of { $total } files matched
+gerber-compare-match-not-compared = Not compared
+gerber-compare-match-change = Change
+gerber-compare-match-same = same
+gerber-compare-match-drawing = drawing
+gerber-compare-match-pick-head = Compare { $file } with
+gerber-compare-match-drawing-choice = Leave as a drawing
+gerber-compare-match-automatic = Match by its file function

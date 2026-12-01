@@ -106,6 +106,25 @@ pub struct Comparison {
     pub overlay: BoardOverlay,
 }
 
+/// The board layers a package layer may be compared with, as the exporter
+/// names them (copper L1..Ln, mask, paste, legend, the profile, each drill
+/// file), in the order of [`FileFunction`]; empty for a board the exporter
+/// refuses. The viewer's picker for a file with no match offers these.
+pub fn board_layers(board: &PcbBoard) -> Vec<FileFunction> {
+    let mut layers: Vec<FileFunction> = reference::of_board(board)
+        .map(|reference| {
+            reference
+                .layers
+                .into_iter()
+                .filter_map(|layer| layer.function)
+                .collect()
+        })
+        .unwrap_or_default();
+    layers.sort();
+    layers.dedup();
+    layers
+}
+
 /// Compare `package` with `board`. `by_hand` overrides the match of a
 /// package layer: `Some` compares it with that board layer, `None` leaves
 /// it as a drawing; the last entry for a layer wins. A board the exporter
