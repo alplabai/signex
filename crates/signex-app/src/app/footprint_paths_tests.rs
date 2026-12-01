@@ -17,7 +17,7 @@ use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
 use super::footprint_test_support::{
     courtyard_box, drag, editor, file_pad_positions, has_last_good_solve, has_solve, on_disk,
-    open_footprint, open_in, pad_centre, pad_count, pad_position, point_at, send,
+    open_footprint, open_in, pad_centre, pad_count, pad_position, point_at, redo, send,
     send_before_the_solve_lands, sketch_pad_footprint, solve_owed, undo, warning_count,
 };
 use crate::app::path_ops::settle;
@@ -101,8 +101,10 @@ fn a_library_delete_below_the_active_footprint_settles_through_its_undo_step_and
         ((5.0, 0.0), vec![(5.0, 0.0)]),
         "the delete's undo step settled the drag's solve, which re-baked pad 1"
     );
-    assert!(!has_solve(after), "the rebuilt view has no solve");
-    assert!(!solve_owed(after), "nor a solve owed");
+    // The old pin (no solve after the rebuild) was the issue's "may be
+    // wrong" behaviour; the switch owes the display solve again (#3343).
+    assert!(has_solve(after), "the rebuilt view's display solve landed");
+    assert!(!solve_owed(after), "and none is owed any more");
 }
 
 /// Project Save As copies a project library's footprint with the pad placed
@@ -210,11 +212,11 @@ fn courtyard(app: &Signex, path: &Path) -> Option<(f64, f64, f64, f64)> {
     courtyard_box(editor(app, path))
 }
 
-/// The auto-fit courtyard follows a placed pad; Undo gives the pads back
-/// but does not refit it, so it keeps the placed pad's box. Pinned as it is.
-/// Refs #3343.
+/// The auto-fit courtyard follows a placed pad, and Undo refits it to the
+/// pads it gives back. The old pin was the issue's "may be wrong" behaviour
+/// (Undo kept the placed pad's box); fixed in #3343.
 #[test]
-fn undo_keeps_the_courtyard_the_placed_pad_fitted() {
+fn undo_refits_the_courtyard_to_the_pads_it_gives_back() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = open_footprint(dir.path(), "Lib.snxfpt", &empty_file());
     send(&mut app, &path, FootprintEditorMsg::ToggleAutoFit);
@@ -226,7 +228,11 @@ fn undo_keeps_the_courtyard_the_placed_pad_fitted() {
     undo(&mut app);
 
     assert_eq!(pad_count(editor(&app, &path)), 0);
-    assert_eq!(courtyard(&app, &path), fitted, "undo does not refit it");
+    assert_eq!(courtyard(&app, &path), None, "undo refits it: no pads left");
+
+    redo(&mut app);
+
+    assert_eq!(courtyard(&app, &path), fitted, "and redo refits it back");
 }
 
 /// P1 and P2 fixed 8 mm apart, P3 5 mm from each: dragging P2 far
