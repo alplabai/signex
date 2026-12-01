@@ -70,6 +70,65 @@ fn a_variable_outside_the_signex_prefix_is_refused_before_it_is_read() {
     assert!(err.to_string().contains("SIGNEX_"), "{err}");
 }
 
+/// Fake keychain: one entry, or a fixed failure.
+fn fake_keychain(
+    entry: &'static str,
+    answer: Result<&'static str, KeychainReadError>,
+) -> impl Fn(&str) -> Result<String, KeychainReadError> {
+    move |asked| {
+        assert_eq!(asked, entry, "the adapter asked for the wrong entry");
+        answer.clone().map(str::to_string)
+    }
+}
+
+fn connect_via(
+    auth: &str,
+    store: impl Fn(&str) -> Result<String, KeychainReadError>,
+) -> Result<DatabaseAdapter, LibraryError> {
+    DatabaseAdapter::new_with_keychain(manifest_with_auth(auth), &store)
+}
+
+#[test]
+fn a_keychain_sigil_is_resolved_through_the_injected_store() {
+    let store = fake_keychain("team-lib", Ok("s3cret-token"));
+    let adapter = connect_via("@signex-keychain:team-lib", store).expect("a stored token resolves");
+    assert_eq!(adapter.token.as_deref(), Some("s3cret-token"));
+    assert!(!format!("{adapter:?}").contains("s3cret-token"));
+}
+
+#[test]
+fn a_missing_keychain_entry_refuses_and_names_the_entry() {
+    let store = fake_keychain("team-lib", Err(KeychainReadError::NotFound));
+    let err = connect_via("@signex-keychain:team-lib", store)
+        .err()
+        .expect("a missing entry must refuse");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("team-lib") && msg.contains("not found"),
+        "{msg}"
+    );
+}
+
+#[test]
+fn a_keychain_error_refuses_and_names_the_entry() {
+    let store = fake_keychain("team-lib", Err(KeychainReadError::Backend("locked".into())));
+    let err = connect_via("@signex-keychain:team-lib", store)
+        .err()
+        .expect("a store error must refuse");
+    let msg = err.to_string();
+    assert!(msg.contains("team-lib") && msg.contains("locked"), "{msg}");
+}
+
+#[test]
+fn an_empty_keychain_entry_name_or_token_refuses() {
+    let never = |_: &str| -> Result<String, KeychainReadError> {
+        panic!("an empty entry name must not reach the store")
+    };
+    assert!(connect_via("@signex-keychain:", never).is_err());
+    let store = fake_keychain("team-lib", Ok(""));
+    assert!(connect_via("@signex-keychain:team-lib", store).is_err());
+}
+
 #[test]
 fn redirect_downgrade_to_cleartext_is_refused() {
     let u = |s: &str| url::Url::parse(s).unwrap();
