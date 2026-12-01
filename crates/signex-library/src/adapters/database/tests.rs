@@ -28,9 +28,7 @@ fn keychain_sigil_is_rejected_with_the_sigil_error() {
         users: Default::default(),
         tables: Vec::new(),
     };
-    let err = DatabaseAdapter::new(manifest)
-        .err()
-        .expect("sigil must be refused");
+    let err = DatabaseAdapter::new(manifest).expect_err("sigil must be refused");
     assert!(err.to_string().contains("not resolved"), "{err}");
 }
 
@@ -54,8 +52,7 @@ fn manifest_with_auth(auth: &str) -> Manifest {
 #[test]
 fn an_unset_signex_variable_is_an_error_naming_it() {
     let err = DatabaseAdapter::new(manifest_with_auth("${env:SIGNEX_TEST_UNSET_VAR_9F3A}"))
-        .err()
-        .expect("an unset variable must refuse the connection");
+        .expect_err("an unset variable must refuse the connection");
     assert!(
         err.to_string().contains("SIGNEX_TEST_UNSET_VAR_9F3A"),
         "{err}"
@@ -65,8 +62,7 @@ fn an_unset_signex_variable_is_an_error_naming_it() {
 #[test]
 fn a_variable_outside_the_signex_prefix_is_refused_before_it_is_read() {
     let err = DatabaseAdapter::new(manifest_with_auth("${env:HOME}"))
-        .err()
-        .expect("HOME must not be readable from a manifest");
+        .expect_err("HOME must not be readable from a manifest");
     assert!(err.to_string().contains("SIGNEX_"), "{err}");
 }
 
@@ -101,8 +97,7 @@ fn a_keychain_token_is_bound_to_the_server_it_was_stored_for() {
         auth: "@signex-keychain:team-lib".into(),
     };
     let err = DatabaseAdapter::new_with_keychain(manifest, &store)
-        .err()
-        .expect("another server must not get the stored token");
+        .expect_err("another server must not get the stored token");
     assert!(!err.to_string().contains("s3cret-token"), "{err}");
     assert_ne!(
         keychain_account("https://lib.example.com:8443", "team-lib").ok(),
@@ -129,9 +124,8 @@ fn a_keychain_sigil_is_resolved_through_the_injected_store() {
 #[test]
 fn a_missing_keychain_entry_refuses_and_names_the_entry() {
     let store = fake_keychain("team-lib", Err(KeychainReadError::NotFound));
-    let err = connect_via("@signex-keychain:team-lib", store)
-        .err()
-        .expect("a missing entry must refuse");
+    let err =
+        connect_via("@signex-keychain:team-lib", store).expect_err("a missing entry must refuse");
     let msg = err.to_string();
     assert!(
         msg.contains("team-lib") && msg.contains("not found"),
@@ -142,9 +136,8 @@ fn a_missing_keychain_entry_refuses_and_names_the_entry() {
 #[test]
 fn a_keychain_error_refuses_and_names_the_entry() {
     let store = fake_keychain("team-lib", Err(KeychainReadError::Backend("locked".into())));
-    let err = connect_via("@signex-keychain:team-lib", store)
-        .err()
-        .expect("a store error must refuse");
+    let err =
+        connect_via("@signex-keychain:team-lib", store).expect_err("a store error must refuse");
     let msg = err.to_string();
     assert!(msg.contains("team-lib") && msg.contains("locked"), "{msg}");
 }
@@ -183,8 +176,7 @@ fn tokenless_client_may_follow_same_origin_cleartext_redirect() {
 #[test]
 fn refusal_error_does_not_leak_userinfo() {
     let err = DatabaseAdapter::with_token("http://alice:hunter2@lib.example.com:8080", "t", "h")
-        .err()
-        .expect("must refuse");
+        .expect_err("must refuse");
     let msg = err.to_string();
     assert!(!msg.contains("hunter2") && !msg.contains("alice"), "{msg}");
     assert!(msg.contains("http://lib.example.com:8080"), "{msg}");
