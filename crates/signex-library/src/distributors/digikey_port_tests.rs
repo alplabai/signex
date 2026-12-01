@@ -163,7 +163,7 @@ fn statuses_and_failures_map_onto_distributor_errors() {
         DistributorError::Network(m) if m == "reset"
     ));
     assert!(matches!(
-        err_for(Ok(HttpResponse::new(200, "[]"))),
+        err_for(Ok(HttpResponse::new(200, "not json"))),
         DistributorError::Backend(m) if m.starts_with("decode: ")
     ));
 }
