@@ -17,6 +17,9 @@ serde_json = { workspace = true }
 # The source hash a cached cell result keeps, and the PDF export's checksum
 # shown on its done card (mockup row 202).
 sha2 = { workspace = true }
+# The axes of a cell figure, for the out-of-date plot preview
+# (src/cell/figure_preview).
+roxmltree = { workspace = true }
 signex-types = { workspace = true }
 thiserror = { workspace = true }
 toml = { workspace = true }

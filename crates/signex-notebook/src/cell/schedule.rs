@@ -319,6 +319,23 @@ fn error_state(cell: &PythonCell, error: Option<&CellError>) -> CellState {
 
 /// The values of `read` that are not what they are in `design` now.
 fn input_changes(read: &[InputValue], design: &dyn DesignValues) -> Vec<InputChange> {
+    changed_inputs(read, design)
+        .into_iter()
+        .map(|(was, now)| InputChange {
+            designator: was.designator.clone(),
+            field: was.field.clone(),
+            was: was.display(),
+            now: now.display(),
+        })
+        .collect()
+}
+
+/// Each value of `read` whose text in `design` is not what the cell read,
+/// with the value it has now.
+pub(super) fn changed_inputs<'a>(
+    read: &'a [InputValue],
+    design: &dyn DesignValues,
+) -> Vec<(&'a InputValue, InputValue)> {
     let reads: Vec<ValueRead> = read
         .iter()
         .map(|input| ValueRead {
@@ -332,12 +349,6 @@ fn input_changes(read: &[InputValue], design: &dyn DesignValues) -> Vec<InputCha
     read.iter()
         .zip(now)
         .filter(|(was, now)| was.written != now.written)
-        .map(|(was, now)| InputChange {
-            designator: was.designator.clone(),
-            field: was.field.clone(),
-            was: was.display(),
-            now: now.display(),
-        })
         .collect()
 }
 
