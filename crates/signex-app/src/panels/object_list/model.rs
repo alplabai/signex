@@ -453,6 +453,27 @@ pub fn kind_counts(rows: &[ObjectRow], filter: &str, i18n: &I18n) -> KindCounts 
     counts
 }
 
+/// How many objects of `selected`, counted as the status bar counts them
+/// (`selected_objects`), have no row of `active_sheet` in `rows`.
+fn unlisted_objects(
+    rows: &[ObjectRow],
+    active_sheet: Option<&Path>,
+    selected: &[SelectedItem],
+) -> usize {
+    let Some(sheet) = active_sheet else {
+        return 0;
+    };
+    let listed: std::collections::HashSet<Uuid> = rows
+        .iter()
+        .filter(|r| r.target.sheet == sheet)
+        .map(|r| r.target.item.uuid)
+        .collect();
+    signex_types::schematic::selected_objects(selected)
+        .iter()
+        .filter(|item| !listed.contains(&item.uuid))
+        .count()
+}
+
 /// The panel's own state, kept in `UiState`: what the user picked, plus the
 /// rows of the current scope and what they were read from.
 #[derive(Debug, Clone, Default)]
@@ -602,6 +623,10 @@ pub struct ObjectListView {
     pub selected: Arc<std::collections::HashSet<Uuid>>,
     /// Selected objects among the listed ones.
     pub selected_count: usize,
+    /// Selected objects of a kind the list does not list (#3348), such as
+    /// no-connects and bus entries: the footer names them, so its count and
+    /// the status bar's add up.
+    pub selected_unlisted: usize,
     /// A newer project read is on its way.
     pub reading: bool,
     /// The cell being edited in place (#2953).
@@ -633,10 +658,14 @@ impl ObjectListView {
             active_sheet,
             selected: Arc::new(selected.iter().map(|s| s.uuid).collect()),
             selected_count: 0,
+            selected_unlisted: 0,
             reading: source.reading,
             editing: state.editing.clone(),
         };
         view.selected_count = view.rows.iter().filter(|r| view.is_selected(r)).count();
+        if status == ObjectListStatus::Ready {
+            view.selected_unlisted = unlisted_objects(all, view.active_sheet.as_deref(), selected);
+        }
         view
     }
 

@@ -424,6 +424,7 @@ fn hiding_the_multi_layer_hides_vias_and_through_hole_pads() {
     tht.drill = Some(signex_types::pcb::DrillDef {
         diameter: 1.0,
         shape: "circle".into(),
+        slot: None,
     });
     tht.layers = vec!["TopCopper".into(), "BottomCopper".into()];
     board.footprints[0].pads.push(tht);

@@ -3,7 +3,8 @@
 //! (micrometres). See `docs/FABRICATION_OUTPUTS.md`, "Drill".
 
 use pcb_geom::{
-    GeomError, PointNm, layer_bit, mm_to_nm, pad_world_center, pad_world_rotation_deg, via_layers,
+    GeomError, PointNm, Shape, layer_bit, mm_to_nm, pad_drill_slot, pad_world_center,
+    pad_world_rotation_deg, via_layers,
 };
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
 use signex_types::pcb_via_protection::{Ipc4761, ViaProtection};
@@ -206,9 +207,10 @@ fn via_span(via: &Via, stack: &CopperStack) -> Option<Span> {
     Some(Span { from, to })
 }
 
-/// A pad's hole. An oval drill is a slot along the pad's longer side,
-/// keeping the annular ring the pad has across it: its length is the
-/// drill width plus the pad's length minus its width.
+/// A pad's hole. An exact slot (#3128) is cut between its own ends
+/// (`pcb_geom::pad_drill_slot`). An older oval drill is a slot along the
+/// pad's longer side, keeping the annular ring the pad has across it: its
+/// length is the drill width plus the pad's length minus its width.
 fn pad_hole(
     footprint: &Footprint,
     pad: &Pad,
@@ -222,8 +224,18 @@ fn pad_hole(
     if diameter == 0 {
         return Ok(None);
     }
-    let center = pad_world_center(footprint, pad)?;
     let plated = pad.pad_type != PadType::NpThru;
+    if let Some(Shape::Capsule { a, b, .. }) = pad_drill_slot(footprint, pad)? {
+        return Ok(Some(Hole {
+            at: frame.point(a),
+            diameter,
+            plated,
+            span,
+            slot_to: (a != b).then(|| frame.point(b)),
+            protection: None,
+        }));
+    }
+    let center = pad_world_center(footprint, pad)?;
     let w = mm_to_nm(pad.size.x, "pad.size")?.abs();
     let h = mm_to_nm(pad.size.y, "pad.size")?.abs();
     let reach = (w.max(h) - w.min(h)) / 2;

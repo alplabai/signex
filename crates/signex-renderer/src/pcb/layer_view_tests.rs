@@ -645,6 +645,7 @@ fn free_pad(n: u128, x: f64, layers: &[&str], through: bool) -> signex_types::pc
         drill: through.then(|| DrillDef {
             diameter: 0.8,
             shape: String::new(),
+            slot: None,
         }),
         layers: layers.iter().map(|l| (*l).to_owned()).collect(),
         net: None,

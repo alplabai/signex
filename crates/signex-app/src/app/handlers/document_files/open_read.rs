@@ -146,6 +146,7 @@ impl Signex {
         self.document_state.pending_opens.cancel_all();
         self.ui_state.pending_create_sheet = None;
         self.ui_state.pending_tree_history = None;
+        self.ui_state.rooms.tree_select = None;
         self.ui_state.pending_sheet_opens.clear();
         self.document_state.pending_restores.cancel_all_retaining();
     }

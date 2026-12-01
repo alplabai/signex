@@ -79,15 +79,23 @@ pub(in crate::app::project_tab) fn view<'a>(
                 ),
                 tokens,
             ));
-            let default_family = project.data.schematic_defaults.placed_font_family();
+            let defaults = Defaults {
+                schematic: project.data.schematic_defaults.placed_font_family(),
+                board: project.data.board_text_font(),
+            };
             body.push(font_table(
-                project_id,
-                &fonts,
-                state,
-                default_family.as_deref(),
-                i18n,
-                tokens,
+                project_id, &fonts, state, &defaults, i18n, tokens,
             ));
+            if let Some(board) = &defaults.board {
+                body.push(note(
+                    t!(
+                        i18n,
+                        ids::PROJECT_FONTS_BOARD_DEFAULT_NOTE,
+                        "family" => board.clone()
+                    ),
+                    tokens,
+                ));
+            }
             let missing = state.map_or(&[][..], |state| &state.missing_files[..]);
             if fonts
                 .iter()
@@ -131,11 +139,18 @@ pub(in crate::app::project_tab) fn view<'a>(
     )
 }
 
+/// The families new text is placed in: the Schematic defaults font and the
+/// board text font (#3379).
+struct Defaults {
+    schematic: Option<String>,
+    board: Option<String>,
+}
+
 fn font_table<'a>(
     project_id: ProjectId,
     fonts: &[ProjectFontFamily],
     state: Option<&FontsTabState>,
-    default_family: Option<&str>,
+    defaults: &Defaults,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -169,7 +184,8 @@ fn font_table<'a>(
                         project_id,
                         family,
                         FamilyMarks {
-                            is_default: is_default_family(family, default_family),
+                            is_default: is_default_family(family, defaults.schematic.as_deref()),
+                            is_board_default: is_default_family(family, defaults.board.as_deref()),
                             file_missing: load::family_file_missing(family, missing),
                         },
                         i18n,
@@ -199,11 +215,13 @@ fn font_table<'a>(
 struct FamilyMarks {
     /// It is the Schematic defaults font.
     is_default: bool,
+    /// It is the board text font (#3379).
+    is_board_default: bool,
     /// A file the list names for it is not in the folder.
     file_missing: bool,
 }
 
-/// Whether `family` is the Schematic defaults font, named without case.
+/// Whether `family` is the default named `default_family`, without case.
 fn is_default_family(family: &ProjectFontFamily, default_family: Option<&str>) -> bool {
     default_family.is_some_and(|default| default.trim().eq_ignore_ascii_case(family.family.trim()))
 }
@@ -253,6 +271,7 @@ fn family_cell<'a>(
             tokens,
         ));
     }
+    tags = tags.push(board_default_tag(project_id, family, marks, i18n, tokens));
     if marks.file_missing {
         tags = tags.push(pill(
             t!(i18n, ids::PROJECT_FONTS_FILE_MISSING),
@@ -262,6 +281,50 @@ fn family_cell<'a>(
         ));
     }
     iced::widget::column![name, tags].spacing(SP.xs).boxed()
+}
+
+/// The Board default badge and the button that clears it, or the button that
+/// makes the family the board text font (#3379).
+fn board_default_tag<'a>(
+    project_id: ProjectId,
+    family: &ProjectFontFamily,
+    marks: FamilyMarks,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let set = |family: Option<String>| {
+        Some(message(
+            project_id,
+            ProjectFontsMsg::SetBoardDefault { family },
+        ))
+    };
+    if !marks.is_board_default {
+        return text_button(
+            None,
+            t!(i18n, ids::PROJECT_FONTS_USE_FOR_BOARD_TEXT),
+            set(Some(family.family.clone())),
+            ButtonKind::Small,
+            tokens,
+        );
+    }
+    row![
+        pill(
+            t!(i18n, ids::PROJECT_FONTS_BOARD_DEFAULT),
+            PillTone::Info,
+            None,
+            tokens,
+        ),
+        text_button(
+            None,
+            t!(i18n, ids::PROJECT_FONTS_CLEAR_BOARD_DEFAULT),
+            set(None),
+            ButtonKind::Small,
+            tokens,
+        ),
+    ]
+    .spacing(SP.s)
+    .align_y(Alignment::Center)
+    .boxed()
 }
 
 /// The styles of the family's files, each once, in file order.

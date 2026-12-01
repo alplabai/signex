@@ -89,15 +89,19 @@ pub(super) enum Opening {
         /// [`SlabOpenings::openings`]; `None` for a drill through the
         /// whole board.
         in_pocket: Option<usize>,
+        /// An exact slot's outline in the 3D frame (#3128); empty for a
+        /// round drill.
+        slot: Vec<[f32; 2]>,
     },
 }
 
 impl Opening {
-    /// The opening as a ring: a drill as a circle of `ROUND_SEGMENTS`
-    /// points.
+    /// The opening as a ring: a slot as its outline, a round drill as a
+    /// circle of `ROUND_SEGMENTS` points.
     pub(super) fn ring(&self) -> Vec<[f32; 2]> {
         match self {
             Self::Cutout(ring) | Self::Pocket { ring, .. } => ring.clone(),
+            Self::Drill { slot, .. } if !slot.is_empty() => slot.clone(),
             Self::Drill {
                 center, diameter, ..
             } => circle(*center, diameter * 0.5, ROUND_SEGMENTS),
@@ -239,25 +243,24 @@ pub(super) fn slab_openings(
     let drills: Vec<Opening> = features
         .holes
         .iter()
-        .map(|hole| (hole.center, hole.drill_mm, false))
-        .chain(
-            every
-                .pads
-                .iter()
-                .map(|pad| (pad.center, pad.drill_mm, pad.pad_type == PadType::Thru)),
-        )
+        .map(|hole| (hole.center, hole.drill_mm, false, &[][..]))
+        .chain(every.pads.iter().map(|pad| {
+            let plated = pad.pad_type == PadType::Thru;
+            (pad.center, pad.drill_mm, plated, &pad.drill_outline[..])
+        }))
         .chain(
             every
                 .vias
                 .iter()
-                .map(|via| (via.center, via.drill_mm, true)),
+                .map(|via| (via.center, via.drill_mm, true, &[][..])),
         )
-        .filter(|(_, drill, _)| drill.is_finite() && *drill > 0.0)
-        .map(|(center, drill, plated)| Opening::Drill {
+        .filter(|(_, drill, _, _)| drill.is_finite() && *drill > 0.0)
+        .map(|(center, drill, plated, slot)| Opening::Drill {
             center: board_xy(center),
             diameter: drill,
             plated,
             in_pocket: None,
+            slot: slot.iter().copied().map(board_xy).collect(),
         })
         .collect();
     // A pocket that crosses the outline (an edge rebate) or meets an

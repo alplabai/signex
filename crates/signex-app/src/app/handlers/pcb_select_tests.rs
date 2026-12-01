@@ -392,3 +392,70 @@ fn arming_a_tool_ends_a_pending_move() {
     rig.click(EMPTY);
     assert_eq!(rig.board().vias.len(), 1, "the click placed a via");
 }
+
+/// The layers of everything a String or Graphics tool can place: strings,
+/// drawings, tracks and track arcs.
+fn placed_layers(board: &PcbBoard) -> Vec<String> {
+    let texts = board.texts.iter().map(|t| t.layer.clone());
+    let drawings = board.graphics.iter().map(|g| g.layer.clone());
+    let tracks = board.segments.iter().map(|s| s.layer.clone());
+    let arcs = board.free.arcs.iter().map(|a| a.layer.clone());
+    texts.chain(drawings).chain(tracks).chain(arcs).collect()
+}
+
+/// #2869 — String and every Graphics tool, armed as the PCB Active Bar arms
+/// them, place from real pointer clicks on the canvas: on the board as it
+/// opens (top copper) and on the top overlay, on that layer, one undo step
+/// each, and the tool stays armed.
+#[test]
+fn string_and_graphics_tools_place_from_canvas_clicks() {
+    use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+    let overlay = PcbLayer::Technical(TechnicalLayer::SilkscreenTop);
+    let layers = [(None, "TopCopper"), (Some(overlay), "TopSilkscreen")];
+    let cases: [(&str, &[(f64, f64)]); 6] = [
+        ("place_board_string", &[(30.0, 22.0)]),
+        ("place_board_line", &[(26.0, 20.0), (34.0, 20.0)]),
+        (
+            "place_board_graphic_arc",
+            &[(30.0, 22.0), (34.0, 22.0), (30.0, 26.0)],
+        ),
+        ("place_board_circle", &[(30.0, 22.0), (33.0, 22.0)]),
+        ("place_board_rectangle", &[(26.0, 18.0), (34.0, 26.0)]),
+        ("place_board_text_frame", &[(26.0, 18.0), (34.0, 26.0)]),
+    ];
+    for ((command, points), (pick, layer)) in cases
+        .into_iter()
+        .flat_map(|case| layers.map(|layer| (case, layer)))
+    {
+        let mut rig = rig();
+        if let Some(pick) = pick {
+            let pick = crate::app::PcbViewMsg::ActiveLayerPicked(pick);
+            let _ = rig.app.update(Message::Pcb(crate::app::PcbMsg::View(pick)));
+        }
+        let before = serde_json::to_string(rig.board()).unwrap();
+        let id = AppCommandId::new(command).expect("a catalog id");
+        let _ = rig.app.update(Message::Menu(MenuMessage::Command(id)));
+        assert!(
+            rig.app.interaction_state.pcb_tool.is_some(),
+            "{command} armed"
+        );
+        for &at in points {
+            rig.click(at);
+        }
+        assert_eq!(
+            placed_layers(rig.board()),
+            [layer],
+            "{command} placed one object on {layer}"
+        );
+        assert!(
+            rig.app.interaction_state.pcb_tool.is_some(),
+            "{command} stays armed"
+        );
+        let _ = rig.app.update(Message::Edit(EditMsg::Undo));
+        assert_eq!(
+            serde_json::to_string(rig.board()).unwrap(),
+            before,
+            "{command} on {layer}: one undo step"
+        );
+    }
+}

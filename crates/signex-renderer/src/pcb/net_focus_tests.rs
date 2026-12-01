@@ -38,6 +38,7 @@ fn pad(net: u32) -> PadInput {
         outline: SQUARE.to_vec(),
         pad_type: PadType::Smd,
         drill_mm: 0.0,
+        drill_outline: Vec::new(),
         net,
         dimmed: false,
         ink: CopperInk::Unknown,

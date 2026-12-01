@@ -529,4 +529,10 @@ define_ids! {
     PROJECT_CROSS_REFS_NOT_A_SHEET = "project-cross-refs-not-a-sheet";
     PROJECT_CROSS_REFS_NO_INDEX = "project-cross-refs-no-index";
     PROJECT_CROSS_REFS_INDEX_FAILED = "project-cross-refs-index-failed";
+    // The default board text font in the Fonts section (#3379)
+    PROJECT_FONTS_BOARD_DEFAULT = "project-fonts-board-default";
+    PROJECT_FONTS_USE_FOR_BOARD_TEXT = "project-fonts-use-for-board-text";
+    PROJECT_FONTS_CLEAR_BOARD_DEFAULT = "project-fonts-clear-board-default";
+    PROJECT_FONTS_BOARD_DEFAULT_NOTE = "project-fonts-board-default-note";
+    PROJECT_FONTS_BOARD_TEXT_FONT_UNREADABLE = "project-fonts-board-text-font-unreadable";
 }

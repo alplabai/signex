@@ -11,12 +11,15 @@ use std::path::Path;
 use pcb_geom::{ItemRef, PickKind, ZoneFills};
 use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::pour_edit::shelve_all_pours;
-use signex_engine::pcb::primitive_edit::{PrimitiveEditRefusal, ZoneEdit, zone_edit_command};
+use signex_engine::pcb::primitive_edit::{
+    PrimitiveEditRefusal, ZoneEdit, zone_edit_command, zone_edits_command,
+};
 use signex_i18n::{I18n, ids};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use signex_types::zone_keepout::KEEPOUT_FILL;
+use signex_types::zone_pour_shape::PourFillMode;
 use uuid::Uuid;
 
 use super::PrimitiveEdit;
@@ -70,6 +73,24 @@ impl Signex {
                     .into_iter()
                     .collect(),
             )
+        });
+    }
+
+    /// Fill Mode Solid or Hatched on the selected pours, as one undo step
+    /// that also unshelves any shelved one: Fill Mode None is the Shelve
+    /// state (#3380). The area about to be placed takes the tool value.
+    pub(super) fn pick_pour_fill(&mut self, target: &PrimitiveTarget, fill: PourFillMode) {
+        let what = ids::PCB_PRIM_POUR_FILL_MODE;
+        if target.is_placement() {
+            self.apply_primitive_edit(target, PrimitiveEdit::PourFill(fill), what);
+            return;
+        }
+        let zones: Vec<_> = zone_ids(&target.items).collect();
+        let edits = [ZoneEdit::Shelved(false), ZoneEdit::FillMode(fill)];
+        self.run_guarded_board_step(&target.board, what, |board| {
+            Ok(zone_edits_command(board, &zones, &edits)?
+                .into_iter()
+                .collect())
         });
     }
 

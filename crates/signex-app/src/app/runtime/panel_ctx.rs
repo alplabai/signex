@@ -192,6 +192,7 @@ impl Signex {
             }
         }
         request.hierarchy = self.hierarchy_request();
+        request.boards = super::sheet_tree::closed_project_boards(&self.document_state);
         request.exists.extend(self.hierarchy_exists_paths());
         request.exists.sort();
         request.exists.dedup();
@@ -512,7 +513,7 @@ impl Signex {
                     pcb_file_missing,
                     has_notebook: crate::app::notebook_project::has_notebook(p, fs_facts),
                     sheets: super::sheet_tree::project_sheet_rows(p, fs_facts, &marks),
-                    rooms: super::sheet_tree::project_room_rows(&self.document_state, p),
+                    rooms: super::sheet_tree::project_room_rows(&self.document_state, fs_facts, p),
                     libraries,
                     is_active: Some(p.id) == active_id,
                     is_dirty: dirty_paths.contains(&p.path),
