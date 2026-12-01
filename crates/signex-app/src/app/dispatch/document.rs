@@ -440,6 +440,10 @@ impl Signex {
                 self.handle_bom_preview_set_rule(rule, enabled);
                 self.finish_update()
             }
+            BomPreviewMsg::ColumnSet(msg) => {
+                let task = self.handle_bom_column_set(msg);
+                iced::Task::batch([task, self.finish_update()])
+            }
             BomPreviewMsg::ToggleColumn(col) => {
                 self.handle_bom_preview_toggle_column(col);
                 self.finish_update()
