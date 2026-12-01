@@ -648,52 +648,6 @@ impl Signex {
                     crate::fonts::write_ui_font_pref(&name)
                 });
             }
-            crate::panels::PanelMsg::SetCanvasFont(name) => {
-                self.ui_state.canvas_font_name = name.clone();
-                self.document_view.panel_ctx.canvas_font_name = name.clone();
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_content_cache();
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_overlay_cache();
-            }
-            crate::panels::PanelMsg::SetCanvasFontSize(size) => {
-                self.ui_state.canvas_font_size = *size;
-                self.document_view.panel_ctx.canvas_font_size = *size;
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_content_cache();
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_overlay_cache();
-            }
-            crate::panels::PanelMsg::SetCanvasFontBold(is_bold) => {
-                self.ui_state.canvas_font_bold = *is_bold;
-                self.document_view.panel_ctx.canvas_font_bold = *is_bold;
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_content_cache();
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_overlay_cache();
-            }
-            crate::panels::PanelMsg::SetCanvasFontItalic(is_italic) => {
-                self.ui_state.canvas_font_italic = *is_italic;
-                self.document_view.panel_ctx.canvas_font_italic = *is_italic;
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_content_cache();
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_overlay_cache();
-            }
-            crate::panels::PanelMsg::OpenCanvasFontPopup => {
-                self.document_view.panel_ctx.canvas_font_popup_open = true;
-            }
-            crate::panels::PanelMsg::CloseCanvasFontPopup => {
-                self.document_view.panel_ctx.canvas_font_popup_open = false;
-            }
             crate::panels::PanelMsg::EditSheetFrame(edit) => {
                 self.apply_sheet_frame_edit(*edit);
             }
