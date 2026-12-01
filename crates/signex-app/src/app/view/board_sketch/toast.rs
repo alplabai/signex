@@ -38,8 +38,8 @@ pub(super) fn refusal_toast<'a>(
 ) -> Element<'a, Message> {
     let ink = ti(tokens.error);
     let fill = resolve(tokens).err_soft;
-    // The place link sits on its own line under the sentence, at the
-    // toast's full width: beside the sentence it was squeezed into a narrow
+    // The place link sits on its own line under the sentence, as wide as
+    // the sentence: beside it the link was squeezed into a narrow
     // column that wrapped over three lines (#3391). An inline link span
     // cannot carry its own hover tooltip.
     let mut message = column![
