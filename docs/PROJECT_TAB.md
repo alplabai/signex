@@ -506,9 +506,15 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   value. The marks are a layer of widgets over the canvas, placed through
   the live camera; Base marks nothing.
 
-Not built: the toast with Undo after Apply, which waits for the shared
-toast surface of #3002 (Messages says what changed meanwhile), and the stock
-and lifecycle of a manufacturer alternate (the library keeps them per row).
+- **Toast with Undo (#3051).** Apply, OK and Reset to base that change the
+  project also show the Messages line in a toast on the shared toast surface
+  (`docs/TOASTS.md`), with Undo. Undo takes back that one step of the General
+  history while it is still the newest; after a later edit it is greyed, and
+  an undo of the step by other means closes the toast. It names no key:
+  Ctrl+Z on a sheet steps the sheet.
+
+Not built: the stock and lifecycle of a manufacturer alternate (the library
+keeps them per row).
 
 The active variant on screen (#3152, mockup row 59 a): the status bar of a
 project's sheet or board reads "Variant: <name>"; its popover picks the

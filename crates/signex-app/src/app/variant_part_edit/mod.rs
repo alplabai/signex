@@ -6,7 +6,7 @@
 //! the General history each; Fitted and Not fitted set the part's fit the
 //! same way (`fit`, #3137). The canvas marks a part with an alternate
 //! (`alt`) or a value of its own (`Δ`) in the active variant (`markers`).
-//! See `docs/PROJECT_TAB.md`, "Alternate part and variant value on the
+//! An applied Apply, OK or Reset shows a toast with Undo (#3051). See `docs/PROJECT_TAB.md`, "Alternate part and variant value on the
 //! canvas".
 
 #[cfg(test)]
@@ -23,6 +23,8 @@ mod picker;
 mod picker_parts;
 mod popover;
 mod state;
+#[cfg(test)]
+mod toast_tests;
 mod update;
 #[cfg(test)]
 mod update_tests;
