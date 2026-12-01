@@ -150,6 +150,43 @@ fn the_timeline_shows_one_quantity_and_a_pick_shows_another() {
     assert!(!csv.contains("MEAS-001"), "the shown quantity only: {csv}");
 }
 
+/// #3390, Q10: an Export CSV pressed after a quantity pick and before the
+/// compile reading it lands writes nothing (the lane still holds the old
+/// quantity's readings) and says so in Messages.
+#[test]
+fn an_export_before_the_picked_quantity_is_read_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), &two_quantities());
+    open_rail(&mut app, id);
+    // The pick's compile is started and never lands.
+    let _in_flight = app.update(crate::app::Message::from(
+        NotebookMsg::TimelineQuantityPicked {
+            project_id: id,
+            quantity: "DC".to_string(),
+        },
+    ));
+    let lane = app.ui_state.notebook_tabs[&id]
+        .compile
+        .lane()
+        .expect("a compile");
+    let timeline = lane.timeline.as_ref().expect("the first compile read it");
+    assert_eq!(timeline.quantity, "ripple", "the compile has not landed");
+
+    // Fluent isolates the quantity argument, so the needle is the fixed text.
+    let needle = "the timeline is still being read; export again when it shows";
+    let before = crate::diagnostics::logged_count(needle);
+    let path = dir.path().join("early.csv");
+    send(
+        &mut app,
+        NotebookMsg::TimelineExportChosen {
+            project_id: id,
+            path: Some(path.clone()),
+        },
+    );
+    assert!(!path.exists(), "the old quantity's readings were written");
+    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+}
+
 /// #3390, Q8: opened from the lane's card, the timeline shows the quantity
 /// of the measurement the card names.
 #[test]

@@ -193,17 +193,23 @@ impl Signex {
                 return Task::none();
             }
         };
-        let csv = self
-            .ui_state
-            .notebook_tabs
-            .get(&id)
-            .and_then(|tab| tab.compile.lane())
-            .and_then(|lane| lane.timeline.as_ref())
-            .map(signex_notebook::measurement::Timeline::to_csv);
-        let Some(csv) = csv else {
-            return Task::none();
-        };
         let i18n = self.ui_state.i18n.clone();
+        let csv = match self.ui_state.notebook_tabs.get(&id).map(shown_timeline_csv) {
+            Some(Ok(Some(csv))) => csv,
+            Some(Err(picked)) => {
+                let quantity = if picked.is_empty() {
+                    t!(i18n, ids::NOTEBOOK_TIMELINE_QUANTITY_UNNAMED).into_string()
+                } else {
+                    picked
+                };
+                crate::diagnostics::log_info(
+                    t!(i18n, ids::NOTEBOOK_TIMELINE_EXPORT_UNREAD, "quantity" => quantity)
+                        .into_string(),
+                );
+                return Task::none();
+            }
+            Some(Ok(None)) | None => return Task::none(),
+        };
         Task::perform(
             async move {
                 let target = path.clone();
@@ -269,6 +275,33 @@ impl Signex {
         let marked = marked_valid(doc, file, source_file, &values)?;
         self.replace_notebook_tab_file_text(id, &marked)
     }
+}
+
+/// The CSV of the timeline `tab`'s lane shows, or `Err` with the picked
+/// quantity while the lane still holds the one shown before the pick: its
+/// compile has not landed (#3390, Q10). A picked quantity the target no
+/// longer has is shown by its fallback, so that timeline is the one written.
+fn shown_timeline_csv(tab: &super::NotebookTab) -> Result<Option<String>, String> {
+    let Some(lane) = tab.compile.lane() else {
+        return Ok(None);
+    };
+    let Some(timeline) = &lane.timeline else {
+        return Ok(None);
+    };
+    let picked = tab
+        .timeline
+        .as_ref()
+        .and_then(|open| open.quantity.as_deref());
+    if let Some(picked) = picked
+        && picked != timeline.quantity
+        && lane
+            .timeline_quantities
+            .iter()
+            .any(|quantity| quantity == picked)
+    {
+        return Err(picked.to_string());
+    }
+    Ok(Some(timeline.to_csv()))
 }
 
 /// The notebook file text of `doc` with the attachment `file` (written in
