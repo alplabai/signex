@@ -173,6 +173,59 @@ fn off_takes_a_free_name_when_the_file_stem_is_held() {
     assert_eq!(designator(&app), "child_2");
 }
 
+/// #2963: the Name edit compares names in any case, so a symbol named
+/// `Child` holds `child` too.
+#[test]
+fn off_avoids_a_name_held_in_another_case() {
+    let mut app = app_editing("Repeat(CH, 1, 4)", Some("Child"));
+
+    app.toggle_repeat(SYMBOL, false);
+
+    assert_eq!(designator(&app), "child_2");
+}
+
+/// #2963: a sheet symbol on another open sheet of the project holds its name
+/// against this one, as the Name edit refuses it.
+#[test]
+fn off_avoids_a_name_held_on_another_open_sheet() {
+    use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
+
+    let mut app = app_workspace("/w/rep", &["rep.snxsch", "other.snxsch"]);
+    let mut sheet = SchematicSheet {
+        paper_size: "A4".to_string(),
+        ..Default::default()
+    };
+    sheet
+        .child_sheets
+        .push(sheet_symbol(SYMBOL, "Repeat(CH, 1, 4)", "child.snxsch"));
+    let mut other = SchematicSheet {
+        paper_size: "A4".to_string(),
+        ..Default::default()
+    };
+    other
+        .child_sheets
+        .push(sheet_symbol(OTHER, "CHILD", "elsewhere.snxsch"));
+    let path = PathBuf::from("/w/rep/rep.snxsch");
+    open_with(&mut app.document_state, &path, sheet);
+    open_with(
+        &mut app.document_state,
+        &PathBuf::from("/w/rep/other.snxsch"),
+        other,
+    );
+    app.document_state.tabs.push(TabInfo {
+        title: "rep".to_string(),
+        path: path.clone(),
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = 0;
+    app.document_state.active_path = Some(path);
+
+    app.toggle_repeat(SYMBOL, false);
+
+    assert_eq!(designator(&app), "child_2");
+}
+
 #[test]
 fn a_clashing_to_is_refused_with_the_text_kept_and_marked() {
     let mut app = app_editing("Repeat(CH, 1, 4)", Some("Repeat(CH, 1, 6)"));
@@ -259,6 +312,7 @@ fn app_with_a_compile(path: &std::path::Path) -> Signex {
             paths: std::collections::HashMap::from([(key, path.to_path_buf())]),
             compiled_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
             miniatures: Default::default(),
+            channel_symbols: Default::default(),
             stale: Default::default(),
             has_unread_sheets: false,
             unread_paths: Vec::new(),

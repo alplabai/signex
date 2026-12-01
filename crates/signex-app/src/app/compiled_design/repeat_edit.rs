@@ -68,7 +68,8 @@ impl Signex {
     /// The plain designator in the sheet's undo history, so typing a repeat
     /// and undoing an off both keep it. With none there (the file already
     /// held the repeat), the file's stem, numbered (`stem_2`, ...) when
-    /// another sheet symbol holds it (#2790), as a symbol made from a sheet
+    /// another sheet symbol holds it, in any case, on this sheet or another
+    /// open one of the project (#2790, #2963), as a symbol made from a sheet
     /// is named; a file with no stem takes the channel name.
     fn plain_designator_for(&self, id: Uuid) -> String {
         let Some(engine) = self.document_state.edit_engine() else {
@@ -86,7 +87,11 @@ impl Signex {
             .filter(|stem| !stem.is_empty())
             .or_else(|| ChannelRepeat::parse(&cs.name).map(|repeat| repeat.channel))
             .unwrap_or_default();
-        signex_engine::unused_sheet_symbol_name(engine.document(), &stem)
+        // Free by the Name edit's own rule (any case, every open sheet of
+        // the project), or the edit would refuse it.
+        signex_engine::free_sheet_symbol_name(&stem, |name| {
+            self.name_used_by_another_open_sheet(id, name).is_some()
+        })
     }
 
     pub(super) fn type_repeat_field(&mut self, id: Uuid, field: RepeatField, text: String) {
