@@ -43,6 +43,15 @@ pub enum ProfileTarget {
     Saved(String),
 }
 
+/// What a new project starts from (mockup row 216): a profile brings the
+/// setup only; a template brings the setup of a project template.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StartFrom {
+    #[default]
+    Profile,
+    Template,
+}
+
 /// Why an imported rule file was not used.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RuleReadError {
@@ -131,6 +140,10 @@ pub enum NewProjectMsg {
         generation: u64,
         status: TargetStatus,
     },
+    /// Start from: Profile or Template was picked (mockup row 216).
+    StartFromPicked(StartFrom),
+    /// The template picker's listing landed or a card was picked.
+    Template(crate::app::design_reuse::TemplatePickerMsg),
     SubmitRequested,
     CancelRequested,
 }

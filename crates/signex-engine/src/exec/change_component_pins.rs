@@ -357,6 +357,23 @@ pub fn pin_table(
     rows
 }
 
+/// Whether `row`'s net would lose its only connection to the part (#3143):
+/// the old pin is on a net and maps to no new pin, and no other old pin on
+/// that net maps to one. Unnamed nets cannot be told apart, so an unmapped
+/// pin on one always counts.
+pub fn net_dropped(rows: &[PinMapRow], row: &PinMapRow) -> bool {
+    let Some(net) = row.net.as_deref() else {
+        return false;
+    };
+    if row.new.is_some() {
+        return false;
+    }
+    net.is_empty()
+        || !rows
+            .iter()
+            .any(|other| other.new.is_some() && other.net.as_deref() == Some(net))
+}
+
 /// The pins of the new part the placed units of `symbol_id` would show,
 /// each once, in drawing order: what an old pin can be mapped to.
 pub fn pin_choices(

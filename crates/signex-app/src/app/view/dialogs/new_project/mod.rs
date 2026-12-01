@@ -9,7 +9,7 @@ use signex_widgets::{CheckboxLabel as _, Label, checkbox, text, text_input};
 
 use super::sizes;
 use crate::app::new_project::{
-    Blocker, NameProblem, NewProjectMsg, NewProjectState, TargetProblem,
+    Blocker, NameProblem, NewProjectMsg, NewProjectState, StartFrom, TargetProblem,
 };
 use crate::app::{Message, Signex};
 use crate::styles::{
@@ -23,6 +23,9 @@ pub(crate) mod customize;
 mod document_setup;
 pub(crate) mod preview;
 mod summary;
+mod templates;
+#[cfg(test)]
+mod templates_tests;
 #[cfg(test)]
 mod tests;
 pub(crate) mod user_cards;
@@ -35,6 +38,10 @@ const PREVIEW_W: f32 = crate::app::new_project::preview::VIEW_W + 2.0 * SP.xl;
 
 fn np(msg: NewProjectMsg) -> Message {
     Message::from(msg)
+}
+
+fn template_msg(msg: crate::app::design_reuse::TemplatePickerMsg) -> Message {
+    np(NewProjectMsg::Template(msg))
 }
 
 /// A catalog message as the string the dialog button takes.
@@ -87,33 +94,48 @@ impl Signex {
                 tokens,
             )
         };
-        let left = scrollable(
-            container(
-                column![
-                    fields(state, i18n, tokens),
+        // Start from: Profile keeps the profile cards and Customize; Template
+        // shows the template cards and their preview (mockup row 216).
+        let from_template = state.start_from == StartFrom::Template;
+        let mut form = column![
+            fields(state, i18n, tokens),
+            templates::start_from(state.start_from, i18n, tokens).map(np),
+        ]
+        .spacing(SP.xl + SP.s);
+        if from_template {
+            form = form.push(
+                templates::picker(&state.templates, i18n, tokens)
+                    .map(template_msg)
+                    .boxed(),
+            );
+        } else {
+            form = form
+                .push(
                     cards::profiles(state, &self.document_state.setup_profiles, i18n, tokens)
-                        .map(np),
-                    customize::section(state, i18n, tokens).map(np),
-                ]
-                .spacing(SP.xl + SP.s),
-            )
-            .padding([SP.xl + SP.s, SP.xl + SP.m]),
-        )
-        .width(Length::Fill);
+                        .map(np)
+                        .boxed(),
+                )
+                .push(customize::section(state, i18n, tokens).map(np).boxed());
+        }
+        let left =
+            scrollable(container(form).padding([SP.xl + SP.s, SP.xl + SP.m])).width(Length::Fill);
         let canvas_colors = &self.document_view.panel_ctx.canvas_colors;
-        let columns: Element<'_, Message> = row![
-            left,
+        let pane: Element<'_, Message> = if from_template {
+            templates::preview(&state.templates, i18n, tokens)
+                .map(template_msg)
+                .boxed()
+        } else {
             preview::pane(
                 state,
                 ids::DIALOG_NEW_PROJECT_PREVIEW_NOTE,
                 Some(canvas_colors),
                 i18n,
-                tokens
+                tokens,
             )
             .map(np)
-        ]
-        .height(Length::Fill)
-        .boxed();
+            .boxed()
+        };
+        let columns: Element<'_, Message> = row![left, pane].height(Length::Fill).boxed();
         let body = with_larger_preview(
             columns,
             board_rules::expanded_layer(state, canvas_colors, i18n, tokens)

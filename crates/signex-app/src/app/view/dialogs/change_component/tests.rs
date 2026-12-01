@@ -548,3 +548,103 @@ fn both_steps_share_the_card_and_the_pick_step_has_the_preview_column() {
     let footprint = crate::layout_probe::find(&laid, "FOOTPRINT").bounds;
     assert!(symbol.y < footprint.y);
 }
+
+// Pin mapping (mockup row 214, #3143).
+
+/// [`on_two_nets`] with the new part's two pins offered and pin 2 left
+/// unconnected by hand, as mockup row 214 draws it.
+fn pin_2_unconnected(change: &mut ChangePreview) {
+    on_two_nets(change);
+    change.pin_choices = ["1", "2"]
+        .map(|key| signex_engine::PinChoice {
+            key: key.into(),
+            name: String::new(),
+        })
+        .to_vec();
+    change.pins[1].new = None;
+    let mut mapping = change.preview.mapping.clone();
+    mapping.pairs.truncate(1);
+    mapping.unmatched = vec!["2".into()];
+    change.preview.mapping = mapping.clone();
+    change.pin_map = Some(mapping);
+}
+
+fn reset_pressed(messages: &[LibraryMessage]) -> bool {
+    messages.iter().any(|m| {
+        matches!(
+            m,
+            LibraryMessage::PlacedPart(PlacedPartMsg::ChangePinMappingResetPressed)
+        )
+    })
+}
+
+#[test]
+fn the_pin_mapping_lists_each_old_pin_its_net_and_the_counts() {
+    let shown = texts(&compared_with(pin_2_unconnected));
+    let i18n = I18n::en_us_ref();
+    let heading =
+        i18n.upper_for_display(&i18n.message_plain(ids::LIBRARY_CHANGE_COMPONENT_PIN_MAPPING, &[]));
+    for label in [
+        heading.as_str(),
+        "Old pin",
+        "Net",
+        "New pin",
+        "1",
+        "2",
+        "VOUT_3V3",
+        "FB",
+        "net dropped",
+        "1 pin mapped, 1 left unconnected",
+        "Reset to match by number",
+        "Pins start matched by number. Pick another pin of the new part, or leave a pin \
+         unconnected; a net that would lose its only connection to this part is marked.",
+    ] {
+        assert!(shown.iter().any(|t| t == label), "{label:?} in {shown:#?}");
+    }
+    assert_eq!(
+        shown.iter().filter(|t| *t == "net dropped").count(),
+        1,
+        "only FB loses R5"
+    );
+}
+
+#[test]
+fn the_kept_line_follows_the_mapping_and_names_the_lost_net() {
+    let shown = texts(&compared_with(pin_2_unconnected));
+    let line = "Designator R5 · position and rotation · pin 1 on VOUT_3V3 \
+                (pins as mapped, 1 of 2) · pin 2 left unconnected: FB loses R5";
+    assert!(shown.iter().any(|t| t == line), "{line:?} in {shown:#?}");
+}
+
+#[test]
+fn no_pin_mapping_section_without_pins() {
+    let shown = texts(&compared());
+    for label in ["Old pin", "New pin", "Reset to match by number"] {
+        assert!(!shown.iter().any(|t| t == label), "{label:?} in {shown:#?}");
+    }
+}
+
+#[test]
+fn reset_acts_only_on_a_hand_mapping() {
+    let label = "Reset to match by number";
+    assert!(reset_pressed(&clicks(
+        &compared_with(pin_2_unconnected),
+        label
+    )));
+    let by_number = compared_with(on_two_nets);
+    assert!(texts(&by_number).iter().any(|t| t == label));
+    assert!(
+        !reset_pressed(&clicks(&by_number, label)),
+        "nothing to reset"
+    );
+}
+
+#[test]
+fn the_pin_mapping_builds_on_every_theme() {
+    let i18n = I18n::en_us_ref();
+    let state = compared_with(pin_2_unconnected);
+    for id in ThemeId::BUILTINS {
+        let tokens = theme_tokens(*id);
+        assert!(view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).is_some());
+    }
+}

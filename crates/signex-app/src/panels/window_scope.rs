@@ -41,6 +41,9 @@ impl PanelMsg {
             | Self::CompiledDesign { .. }
             | Self::Variants { .. }
             | Self::Annotations { .. }
+            // The project's and the library's snippets; a drag places on
+            // the main window's sheet only (#3141).
+            | Self::Snippets { .. }
             // The project's Design Notebook references and badges (mockup
             // rows 196 and 197).
             | Self::NotebookReferences { .. }

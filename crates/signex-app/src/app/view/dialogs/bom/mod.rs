@@ -10,6 +10,9 @@ use signex_i18n::{ids, t};
 use super::widgets::{draggable_header, os_title_bar_slot};
 
 #[cfg(test)]
+mod column_set_tests;
+mod computed;
+#[cfg(test)]
 mod computed_tests;
 mod footer;
 #[cfg(test)]
@@ -17,6 +20,7 @@ mod names_tests;
 mod rules;
 mod sidebar;
 mod table;
+mod template_menu;
 mod toolbar;
 #[cfg(test)]
 mod view_tests;

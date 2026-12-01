@@ -17,10 +17,12 @@ use crate::styles::PillTone;
 const KV_KEY_W: f32 = TS.body * 13.0;
 
 impl Signex {
-    /// The options column: order, sheets and fixed options, scrolling.
+    /// The options column: order, page numbering, sheets and fixed options,
+    /// scrolling.
     pub(super) fn annotate_options_column(&self) -> Element<'_, Message> {
         let blocks = column![
             self.annotate_order_block(),
+            self.annotate_numbering_block(),
             self.annotate_sheets_block(),
             self.annotate_fixed_options_block(),
         ]

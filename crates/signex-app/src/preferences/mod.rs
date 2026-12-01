@@ -516,6 +516,8 @@ pub struct PrefsView<'a> {
     pub machine_rules_issue: Option<crate::app::rule_profile_ui::MachineRulesIssue<'a>>,
     /// The profile new projects start from; `None` is automatic.
     pub default_profile: Option<&'a str>,
+    /// The `live_erc` preference as it is now, not a draft (#3142).
+    pub live_erc: bool,
     pub distributor_settings: &'a crate::library::state::DistributorSettings,
     /// The Python runtime and Notebook ▸ Python cells' draft (#2977).
     pub notebook_cells: &'a crate::app::notebook_cells::CellsShared,
@@ -609,10 +611,6 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     let PrefsView {
         nav,
         i18n,
-        profiles,
-        profiles_saving,
-        machine_rules_issue,
-        default_profile,
         panel_tokens,
         ..
     } = v;
@@ -639,10 +637,11 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             pcb_display::content_pcb_display(v.draft_pcb_dim_others_percent, panel_tokens, i18n)
         }
         PrefNav::RuleProfiles => content_profiles(
-            profiles,
-            profiles_saving,
-            machine_rules_issue,
-            default_profile,
+            v.profiles,
+            v.profiles_saving,
+            v.machine_rules_issue,
+            v.default_profile,
+            v.live_erc,
             panel_tokens,
             i18n,
         ),
