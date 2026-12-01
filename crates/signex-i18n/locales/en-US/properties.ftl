@@ -209,7 +209,6 @@ properties-unit-um = µm
 properties-visible-grid = Visible Grid
 properties-snap-grid = Snap Grid
 properties-snap-to-hotspots = Snap to Hotspots
-properties-canvas-font = Canvas Font
 properties-sheet-color = Sheet Color
 properties-sheet-color-default = Default
 properties-sheet-color-black = Black
