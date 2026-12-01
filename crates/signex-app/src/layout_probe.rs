@@ -293,37 +293,6 @@ pub(crate) fn messages_for_moves<M>(
         .collect()
 }
 
-/// Every text of the overlays `element` holds open (an open dropdown, a
-/// menu), laid out in a window of `window`, in window coordinates, in tree
-/// order. [`lay_out_texts`] lists the widget tree only.
-pub(crate) fn lay_out_overlay_texts<M>(
-    mut element: Element<'_, M, Theme, iced::Renderer>,
-    window: Size,
-) -> Vec<LaidOutText> {
-    let renderer = headless_renderer();
-    let mut tree = Tree::new(&element);
-    tree.diff(&mut element);
-    element.layout(
-        &mut tree,
-        &renderer,
-        &layout::Limits::new(Size::ZERO, window),
-    );
-    let layout = Layout::new(tree.size);
-    let viewport = Rectangle::with_size(window);
-    let mut collect = CollectTexts(Vec::new());
-    for mut overlay in element.overlay(
-        &mut tree,
-        layout,
-        &renderer,
-        &viewport,
-        iced::Vector::ZERO,
-        window,
-    ) {
-        overlay.as_overlay_mut().operate(&renderer, &mut collect);
-    }
-    collect.0
-}
-
 /// The messages a left click on the centre of the overlay text `label`
 /// publishes, from a press and a release delivered to the overlays the
 /// laid-out `element` holds open.
