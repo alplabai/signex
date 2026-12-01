@@ -32,6 +32,9 @@ pub struct RoomsUi {
     pub(crate) reads: u64,
     /// The board and project file the read in flight is for.
     pub(crate) pending: Option<(PathBuf, String)>,
+    /// A room row clicked while its board was closed: the board and the
+    /// room to select once the board's read lands (#3381).
+    pub(crate) tree_select: Option<(PathBuf, Uuid)>,
 }
 
 impl RoomsUi {
