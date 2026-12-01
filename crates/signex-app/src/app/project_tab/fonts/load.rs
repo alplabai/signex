@@ -460,7 +460,7 @@ mod tests {
         let two = "assets/fonts/two.ttf".to_string();
         let fonts = [
             family("A", &[one.clone(), two.clone()]),
-            family("B", &[one.clone()]),
+            family("B", std::slice::from_ref(&one)),
         ];
         assert_eq!(listed_paths(&fonts), [one, two]);
     }
@@ -653,7 +653,7 @@ mod tests {
         let c = "assets/fonts/c.ttf".to_string();
         let fonts = [
             family("Both", &[a.clone(), b.clone()]),
-            family("None", &[c.clone()]),
+            family("None", std::slice::from_ref(&c)),
         ];
         let read = ProjectFontRead {
             kept: vec![a.clone()],
