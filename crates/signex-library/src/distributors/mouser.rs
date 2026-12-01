@@ -134,6 +134,8 @@ impl MouserAdapter {
         // Mouser SearchAPI also accepts the key via the `apiKey` HTTP header,
         // which keeps the credential out of URL space.
         self.polite_wait();
+        // Blocking HTTP in a domain crate: allowlisted in
+        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
         let resp = self
             .http
             .get()?

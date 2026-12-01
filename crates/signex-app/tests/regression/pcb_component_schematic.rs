@@ -99,6 +99,7 @@ fn footprint(uuid: Uuid, symbol: Uuid, reference: &str, x: f64) -> Footprint {
         pads: vec![pad(1, -2.0), pad(2, 2.0)],
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [symbol])),
         library_ref: None,
         component: Default::default(),

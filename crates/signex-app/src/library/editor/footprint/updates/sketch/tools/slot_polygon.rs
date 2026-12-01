@@ -14,6 +14,7 @@ use crate::library::editor::footprint::state::{SketchTool, ToolPending};
 use signex_sketch::geom::shapes::{self, PlacedPoint, ShapeParts, ShapeRefusal};
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::plane::PlaneId;
+use signex_types::object_id::UuidV7Ids;
 
 /// The clicks that place a centre: the Slot's two, the Polygon's one.
 pub(super) fn apply(
@@ -100,7 +101,7 @@ fn close_slot(
     let half = shapes::slot_half_width(a_at, b_at, click);
     let a = PlacedPoint { id: a, at: a_at };
     let b = PlacedPoint { id: b, at: b_at };
-    match shapes::slot(plane, a, b, half) {
+    match shapes::slot(plane, a, b, half, &mut UuidV7Ids) {
         Ok(parts) => {
             add_parts(editor, parts, flags);
             editor.gui.state.tool_pending = ToolPending::Idle;
@@ -142,7 +143,8 @@ fn close_polygon(
         editor.gui.state.tool_pending = ToolPending::Idle;
         return false;
     };
-    match shapes::regular_polygon(plane, PlacedPoint { id: centre, at }, click, sides) {
+    let centre = PlacedPoint { id: centre, at };
+    match shapes::regular_polygon(plane, centre, click, sides, &mut UuidV7Ids) {
         Ok(parts) => {
             let first = parts.clicked_point;
             add_parts(editor, parts, flags);

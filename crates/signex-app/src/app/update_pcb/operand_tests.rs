@@ -44,6 +44,7 @@ fn r1_footprint() -> Footprint {
         pads: Vec::new(),
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [R1])),
         library_ref: None,
         component: Default::default(),

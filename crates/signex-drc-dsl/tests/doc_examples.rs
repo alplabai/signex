@@ -77,6 +77,7 @@ fn pad_at(n: u128, x: f64, net: u32) -> Footprint {
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

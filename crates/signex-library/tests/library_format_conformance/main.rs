@@ -342,9 +342,11 @@ fn every_fixture_footprint_converts_to_a_board_footprint() {
     let (_dir, adapter) = open_copy();
     for (fp, _) in footprints() {
         let address = lib_ref(&fp.uuid.to_string());
-        let resolved = signex_library::part_footprint::resolve_named_footprint(&address, |a, _| {
-            adapter.get_footprint(a.uuid).ok()
-        })
+        let resolved = signex_library::part_footprint::resolve_named_footprint(
+            &address,
+            |a, _| adapter.get_footprint(a.uuid).ok(),
+            &mut signex_types::object_id::UuidV7Ids,
+        )
         .unwrap_or_else(|e| panic!("{} does not convert: {e}", fp.name));
         let board = &resolved.footprint;
         assert_eq!(board.pads.len(), fp.pads.len(), "{}", fp.name);

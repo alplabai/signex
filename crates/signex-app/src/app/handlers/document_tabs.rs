@@ -472,6 +472,10 @@ impl Signex {
                 .forget_disk_records(&closing_path);
         }
         self.document_view.tab_placements.forget(&closing_path);
+        // A zone count, note box or rail rename still typed or waiting on a
+        // sheet that closed clean, or by a close that discards, goes with it
+        // (#3320).
+        self.drop_drafts_of_closed_sheets();
         // The remembered page setup is session memory for an open document;
         // once no tab holds the path any more it has nothing to restore into.
         // A dirty tab parked in the background comes back with its unsaved

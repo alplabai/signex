@@ -72,6 +72,8 @@ mod content_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
+mod footprint_cutouts_tests;
+#[cfg(test)]
 mod grid_tests;
 #[cfg(test)]
 mod pad_shape_tests;

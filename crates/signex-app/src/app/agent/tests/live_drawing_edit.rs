@@ -183,3 +183,20 @@ fn an_agent_close_of_the_sheet_being_typed_on_is_refused_and_the_typing_stays() 
     refused_leaving_the_preview(&mut app, &b, "close_active_document", args);
     assert!(app.document_state.tabs.iter().any(|t| t.path == b));
 }
+
+/// #3320: a sheet renamed while a drawing value is typed on it takes the open
+/// edit along, so leaving the box lands the value on the renamed sheet.
+#[test]
+fn a_rename_mid_typing_takes_the_drawing_edit_along() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, b) = typing_on_b(dir.path());
+    let moved = dir.path().join("moved.snxsch");
+    app.rekey_document(&b, &moved);
+    let live = app.document_view.live_drawing_edit.as_ref();
+    assert_eq!(live.map(|l| l.path.clone()), Some(moved.clone()));
+    assert!(!app.commit_live_drawing_edit(), "the value reads and lands");
+    assert_eq!(app.document_state.engines[&moved].live_edit_drawing(), None);
+    assert!(app.document_view.live_drawing_edit.is_none());
+    assert!(app.document_state.is_document_dirty(&moved));
+    assert_eq!(width(&app, &moved), 45.0);
+}

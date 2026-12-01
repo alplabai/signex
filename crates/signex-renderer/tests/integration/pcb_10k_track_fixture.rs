@@ -258,6 +258,7 @@ fn two_pad_part(
         pads,
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

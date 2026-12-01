@@ -15,8 +15,8 @@ use signex_types::schematic::{Aabb, LibSymbol};
 use signex_types::theme::CanvasColors;
 use uuid::Uuid;
 
-use super::details::load::MountedAdapters;
 use super::details::symbol_canvas::{preview_draw_options, preview_sheet};
+use crate::library::details_read::MountedAdapters;
 use crate::schematic_runtime::{
     SceneOverrides, ScreenTransform, build_schematic_scene, symbol_bounds,
 };
