@@ -105,8 +105,10 @@ impl KeyringStore {
 #[cfg(feature = "database")]
 const LIBRARY_TOKEN_SERVICE: &str = "signex-library-token";
 
-/// Read the library-server token stored under `entry`, for
-/// `DatabaseAdapter::new_with_keychain`. Never falls back to anything else.
+/// Read the library-server token stored under `entry`, the account
+/// `adapters::database::keychain_account` builds from the server origin and
+/// the entry name, for `DatabaseAdapter::new_with_keychain`. Never falls back
+/// to anything else.
 #[cfg(feature = "database")]
 pub fn read_library_token(
     entry: &str,

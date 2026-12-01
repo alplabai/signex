@@ -70,15 +70,45 @@ fn a_variable_outside_the_signex_prefix_is_refused_before_it_is_read() {
     assert!(err.to_string().contains("SIGNEX_"), "{err}");
 }
 
-/// Fake keychain: one entry, or a fixed failure.
+/// Fake keychain: one entry of the test server, or a fixed failure.
 fn fake_keychain(
     entry: &'static str,
     answer: Result<&'static str, KeychainReadError>,
 ) -> impl Fn(&str) -> Result<String, KeychainReadError> {
     move |asked| {
-        assert_eq!(asked, entry, "the adapter asked for the wrong entry");
+        let account = keychain_account("https://lib.example.com", entry).expect("an origin");
+        assert_eq!(asked, account, "the adapter asked for the wrong account");
         answer.clone().map(str::to_string)
     }
+}
+
+/// #3064: a manifest that names a stored entry but points at another server
+/// asks for another account, so the token stored for the first server is
+/// never read for the second.
+#[test]
+fn a_keychain_token_is_bound_to_the_server_it_was_stored_for() {
+    let stored = keychain_account("https://lib.example.com", "team-lib").expect("an origin");
+    let store = move |asked: &str| {
+        if asked == stored {
+            Ok("s3cret-token".to_string())
+        } else {
+            Err(KeychainReadError::NotFound)
+        }
+    };
+    let mut manifest = manifest_with_auth("@signex-keychain:team-lib");
+    manifest.mode = LibraryMode::Database {
+        url: "https://other.example.net".into(),
+        auth: "@signex-keychain:team-lib".into(),
+    };
+    let err = DatabaseAdapter::new_with_keychain(manifest, &store)
+        .err()
+        .expect("another server must not get the stored token");
+    assert!(!err.to_string().contains("s3cret-token"), "{err}");
+    assert_ne!(
+        keychain_account("https://lib.example.com:8443", "team-lib").ok(),
+        keychain_account("https://lib.example.com", "team-lib").ok(),
+        "the port is part of the origin"
+    );
 }
 
 fn connect_via(

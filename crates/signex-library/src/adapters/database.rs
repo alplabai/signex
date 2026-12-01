@@ -71,13 +71,36 @@ pub enum KeychainReadError {
     Unavailable,
 }
 
-/// Reads the secret stored under an entry name; injected by the host so this
-/// crate does not reach the OS keychain from the adapter.
+/// Reads the secret stored under a keychain account (see
+/// [`keychain_account`]); injected by the host so this crate does not reach
+/// the OS keychain from the adapter.
 pub type KeychainReader<'a> = &'a dyn Fn(&str) -> Result<String, KeychainReadError>;
 
-/// Resolve the entry named by a `@signex-keychain:` auth into the token.
+/// The keychain account a `@signex-keychain:` entry is stored under: the
+/// server's origin (`scheme://host[:port]`) and the entry name. A manifest
+/// that names an entry while pointing at another server therefore asks for
+/// another account and cannot read that entry's token (#3064). The host
+/// stores a token under the same account.
+pub fn keychain_account(base_url: &str, entry: &str) -> Result<String, LibraryError> {
+    let url = url::Url::parse(base_url)
+        .map_err(|e| LibraryError::Backend(format!("library url `{base_url}`: {e}")))?;
+    let origin = url.origin();
+    if !origin.is_tuple() {
+        return Err(LibraryError::Backend(format!(
+            "library url `{base_url}` has no server origin to hold a keychain token"
+        )));
+    }
+    Ok(format!("{} {entry}", origin.ascii_serialization()))
+}
+
+/// Resolve the entry named by a `@signex-keychain:` auth into the token,
+/// read from the keychain under `account`, which binds it to the server.
 /// The refusal text names the entry and never the token.
-fn read_keychain_token(entry: &str, keychain: KeychainReader<'_>) -> Result<String, LibraryError> {
+fn read_keychain_token(
+    entry: &str,
+    account: &str,
+    keychain: KeychainReader<'_>,
+) -> Result<String, LibraryError> {
     let refuse = |why: String| {
         LibraryError::Backend(format!(
             "library auth `{KEYCHAIN_SIGIL}{entry}` is not resolved: {why}; \
@@ -87,14 +110,14 @@ fn read_keychain_token(entry: &str, keychain: KeychainReader<'_>) -> Result<Stri
     if entry.is_empty() {
         return Err(refuse("the keychain entry name is empty".into()));
     }
-    match keychain(entry) {
+    match keychain(account) {
         Ok(token) if token.is_empty() => Err(refuse(format!(
             "keychain entry `{entry}` holds an empty token"
         ))),
         Ok(token) => Ok(token),
         Err(KeychainReadError::NotFound) => Err(refuse(format!(
-            "keychain entry `{entry}` was not found; store the token there or change the \
-             library auth"
+            "keychain entry `{entry}` was not found for this server (account `{account}`); \
+             store the token there or change the library auth"
         ))),
         Err(KeychainReadError::Backend(e)) => Err(refuse(format!(
             "keychain entry `{entry}` could not be read ({e})"
@@ -244,8 +267,10 @@ impl DatabaseAdapter {
     }
 
     /// Like [`Self::new`], and a `@signex-keychain:NAME` auth is read through
-    /// `keychain` (the host passes the OS keychain; tests pass a fake). A
-    /// missing entry or a read error refuses the connection and names the
+    /// `keychain` (the host passes the OS keychain; tests pass a fake), under
+    /// the account [`keychain_account`] builds from this server's origin and
+    /// `NAME`, so the token only ever goes to the server it was stored for.
+    /// A missing entry or a read error refuses the connection and names the
     /// entry; the sigil is never sent as a token and there is no plain-text
     /// fallback.
     pub fn new_with_keychain(
@@ -263,7 +288,10 @@ impl DatabaseAdapter {
             }
         };
         let auth = match auth.strip_prefix(KEYCHAIN_SIGIL) {
-            Some(entry) => read_keychain_token(entry, keychain)?,
+            Some(entry) => {
+                let account = keychain_account(&base_url, entry)?;
+                read_keychain_token(entry, &account, keychain)?
+            }
             None => resolve_auth(&auth, |name| std::env::var(name).ok())
                 .map_err(LibraryError::Backend)?,
         };
