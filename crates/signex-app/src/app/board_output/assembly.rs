@@ -10,7 +10,7 @@ use iced::Task;
 use serde_json::json;
 use signex_i18n::ids;
 use signex_output::{
-    AssemblySvgOptions, BoardLayerSet, BoardPrintOptions, assembly_drawing, assembly_svg,
+    AssemblySvgOptions, BoardLayerSet, BoardPrintOptions, assembly_drawing_marked, assembly_svg,
 };
 use signex_types::pcb_layer::BoardSide;
 
@@ -100,12 +100,13 @@ impl Signex {
         folder: &Path,
     ) -> Option<Vec<AssemblySvgFile>> {
         let pcb = self.document_state.pcb_board_shown(board)?;
+        let not_fitted = self.printed_not_fitted(board);
         let stem = super::file_title(board);
         let files = sides
             .iter()
             .map(|&side| {
                 let mirrored = options.mirrored && side == BoardSide::Bottom;
-                let drawing = assembly_drawing(&pcb, side);
+                let drawing = assembly_drawing_marked(&pcb, side, &not_fitted);
                 let look = AssemblySvgOptions {
                     mirrored,
                     ..options
@@ -293,7 +294,8 @@ pub(crate) fn board_assembly_drawing(app: &mut Signex, args: &CommandArgs) -> Ra
     };
     let mut options = look(args);
     options.mirrored &= side == BoardSide::Bottom;
-    let drawing = assembly_drawing(&pcb, side);
+    let not_fitted = app.printed_not_fitted(&board);
+    let drawing = assembly_drawing_marked(&pcb, side, &not_fitted);
     let answer = json!({
         "document": board.display().to_string(),
         "side": side_id(side),

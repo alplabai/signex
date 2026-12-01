@@ -273,3 +273,140 @@ fn an_undocked_board_follows_the_cross_out_preference() {
     app.refresh_all_not_fitted();
     assert_eq!(crosses_in(&app, window), 1, "and on again");
 }
+
+fn project_tab(app: &mut Signex, msg: crate::app::ProjectTabMsg) {
+    let message = crate::app::Message::Project(crate::app::ProjectMsg::Tab(msg));
+    let _ = app.update(message);
+}
+
+/// The parts read lands as if it had read R2 on a sheet that is not open:
+/// fitted in Base, left out of Lite.
+fn parts_read_with_r2_left_out_of_lite(app: &mut Signex) {
+    let project_id = app.document_state.projects[0].id;
+    app.document_view
+        .project_tabs
+        .entry(project_id)
+        .or_default();
+    project_tab(
+        app,
+        crate::app::ProjectTabMsg::VariantPartsReadRequested { project_id },
+    );
+    let generation = app.document_view.project_tabs[&project_id].variant_parts_generation;
+    let row = signex_output::VariantRow {
+        designator: "R2".to_string(),
+        link: None,
+        value: "10k".to_string(),
+        source_value: "10k".to_string(),
+        footprint: String::new(),
+        fitted: vec![true, false],
+        parameters: Vec::new(),
+        overridden: vec![false, false],
+        channel: None,
+        library_row: None,
+    };
+    let matrix = signex_output::VariantMatrix {
+        variants: vec!["Lite".to_string()],
+        rows: vec![row],
+    };
+    let epoch = app.document_state.sheet_content_epoch;
+    project_tab(
+        app,
+        crate::app::ProjectTabMsg::VariantPartsRead {
+            project_id,
+            generation,
+            epoch,
+            parts: std::sync::Arc::new(Ok(matrix)),
+        },
+    );
+}
+
+/// #3377: a part on a sheet that is not open is decided from that sheet
+/// once the project's parts read has read it, so the board agrees with the
+/// variant's counts; before the read only the variant settings decide it.
+#[test]
+fn a_part_on_a_closed_sheet_is_crossed_out_once_the_parts_read_lands() {
+    let (mut app, path, board, _dir) = app();
+    set_active(&mut app, Some("Lite"));
+    let (r1, r2) = (board.footprints[0].uuid, board.footprints[1].uuid);
+    assert_eq!(
+        app.board_not_fitted(&path, &board),
+        std::collections::HashSet::from([r1]),
+        "R2's sheet is not open and the settings say nothing of it"
+    );
+
+    parts_read_with_r2_left_out_of_lite(&mut app);
+
+    assert_eq!(
+        app.board_not_fitted(&path, &board),
+        std::collections::HashSet::from([r1, r2])
+    );
+}
+
+/// #3377: the project's settings decide over what the closed sheet says,
+/// as they do over an open sheet.
+#[test]
+fn the_variant_settings_decide_over_a_closed_sheet() {
+    let (mut app, path, board, _dir) = app();
+    set_active(&mut app, Some("Lite"));
+    parts_read_with_r2_left_out_of_lite(&mut app);
+    app.document_state.projects[0]
+        .data
+        .variant_settings
+        .parts
+        .push(VariantPart {
+            variant: "Lite".into(),
+            designator: "R2".into(),
+            fitted: Some(true),
+            ..VariantPart::default()
+        });
+    let r2 = board.footprints[1].uuid;
+    assert!(!app.board_not_fitted(&path, &board).contains(&r2));
+}
+
+/// #3377: the board in view with a footprint whose part is on no open sheet
+/// starts the project's parts read once; while it runs no other starts.
+#[test]
+fn the_board_in_view_starts_the_parts_read_for_its_closed_sheets() {
+    let (mut app, path, board, _dir) = app();
+    let project_id = app.document_state.projects[0].id;
+    app.open_pcb_tab(path, "board".into(), board);
+    app.refresh_board_not_fitted();
+    let reading = |app: &Signex| {
+        app.document_view
+            .project_tabs
+            .get(&project_id)
+            .map(|tab| (tab.variant_parts_generation, tab.variant_parts_reading))
+    };
+    let before = reading(&app).map_or(0, |(generation, _)| generation);
+    let _ = app.read_variant_parts_for_board();
+    let (generation, under_way) = reading(&app).expect("a read started");
+    assert!(under_way && generation > before);
+    let _ = app.read_variant_parts_for_board();
+    assert_eq!(
+        reading(&app),
+        Some((generation, true)),
+        "one read at a time"
+    );
+}
+
+/// #3377 with #3375: a board shown only in an undocked window takes the
+/// closed-sheet decision too: it starts the project's parts read, and once
+/// the read lands it crosses out the part its closed sheet leaves out.
+#[test]
+fn an_undocked_board_reads_and_follows_a_closed_sheet() {
+    let (mut app, path, board, _dir) = app();
+    let project_id = app.document_state.projects[0].id;
+    set_active(&mut app, Some("Lite"));
+    let window = undocked(&mut app, &path, board);
+    app.refresh_board_not_fitted();
+    assert_eq!(crosses_in(&app, window), 1, "R2's sheet is not read yet");
+
+    let _ = app.read_variant_parts_for_board();
+    assert!(
+        app.document_view.project_tabs[&project_id].variant_parts_reading,
+        "the undocked board started the parts read"
+    );
+
+    parts_read_with_r2_left_out_of_lite(&mut app);
+    assert_eq!(crosses_in(&app, window), 2, "R1 and R2 are left out");
+}

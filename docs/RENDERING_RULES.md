@@ -873,13 +873,24 @@ schematic (`Footprint::schematic_link`, a unit at a placement) and decided by
 the same `signex_output::PlacedFits` the canvas reads, across the project's
 open sheets the hierarchy reaches (`sch-not-fitted`, "Which parts"). A part
 whose sheet is not open, and a footprint with no link, is decided by the
-project's variant settings alone, found by the link or the designator; with
-no entry it is fitted. A board in no project crosses nothing out. The board
-in view is decided again when its revision, the active variant, the variant
-settings or the open sheets change (`app::runtime::board_not_fitted`). So is
-each board shown only in an undocked window or an unfocused tile pane, which
-keeps its own set and is repainted when that set changes, so a variant
-switch made while the main window shows a sheet reaches it (#3375).
+project's variant settings, found by the link or the designator; with no
+entry, by what its sheet says as the project's parts read found it (#3377:
+the Variant Manager's read, every sheet, closed ones from disk, the read the
+variant counts come from), found the same way; with neither it is fitted.
+While a board shown has such a footprint, it starts that read off the UI
+thread when none holds, and decides again when it lands; a sheet edit since
+does not drop the read for these parts. A board in no project crosses
+nothing out. The board in view is decided again when its revision, the
+active variant, the variant settings, the open sheets or the parts read
+change (`app::runtime::board_not_fitted`). So is each board shown only in an
+undocked window or an unfocused tile pane, on the same inputs and by the
+same rule (it starts the parts read too), which keeps its own set and is
+repainted when that set changes, so a variant switch made while the main
+window shows a sheet reaches it (#3375).
+
+Board Print / PDF, the assembly drawings (PDF pages and SVG files) and
+Generate's assembly documents mark the same footprints (#3376;
+`docs/BOARD_OUTPUT.md`, "Not-fitted parts").
 
 **How it draws.** The footprint's pads and drawings are drawn faint, as
 copper off the active layer is (`DIMMED_ALPHA`), and under the rest. A cross
@@ -890,7 +901,7 @@ other texts keep their colours, so the footprint still reads. Both mounts
 draw the one scene.
 
 Checks: `signex_renderer::pcb::not_fitted::tests`,
-`app::runtime::board_not_fitted_tests`.
+`app::runtime::board_not_fitted_tests`, `variant_fit::sheet_fit_tests`.
 
 ## Canvas cursor
 

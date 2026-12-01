@@ -3,12 +3,15 @@
 //! the same drawings Board Print / PDF and Export Assembly SVG make, and the
 //! board STEP model File ▸ Export ▸ STEP 3D Model makes. Made on the worker.
 
+use std::collections::HashSet;
+
 use signex_output::{
     AssemblySvgOptions, BoardLayerSet, BoardPrintOptions, BoardPrintPages, BoardPrintText,
-    assembly_drawing, assembly_svg, board_pdf,
+    assembly_drawing_marked, assembly_svg, board_pdf_marked,
 };
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::BoardSide;
+use uuid::Uuid;
 
 use super::{BoardNote, FabProblem};
 use crate::app::board_output::{StepContext, make_step_of};
@@ -21,6 +24,8 @@ pub(crate) struct DocumentsJob {
     pub svg: bool,
     /// What the STEP model is made from; `None` makes none.
     pub step: Option<StepContext>,
+    /// The footprints the assembly drawings cross out (#3376), by uuid.
+    pub not_fitted: HashSet<Uuid>,
 }
 
 /// One made file: its name in the output folder, its kind as the
@@ -65,7 +70,7 @@ pub(crate) fn make_documents(
 ) -> Result<Vec<MadeFile>, FabProblem> {
     let mut files = Vec::new();
     if let Some((options, text)) = &job.pdf {
-        let pdf = board_pdf(board, options, text)
+        let pdf = board_pdf_marked(board, options, text, &job.not_fitted)
             .map_err(|e| FabProblem::AssemblyRefused(e.to_string()))?;
         if !pdf.uncovered_chars.is_empty() {
             notes.push(BoardNote::CharsNotCovered(
@@ -84,7 +89,7 @@ pub(crate) fn make_documents(
                 mirrored: side == BoardSide::Bottom,
                 monochrome: false,
             };
-            let drawing = assembly_drawing(board, side);
+            let drawing = assembly_drawing_marked(board, side, &job.not_fitted);
             files.push(MadeFile {
                 name: svg_file_name(name, side),
                 kind: "assembly_svg",

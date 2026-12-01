@@ -13,6 +13,7 @@ use signex_types::designator::seed_counters;
 use super::book::ReplayInput;
 use super::scope::{ReplayScope, acts_on_all_when_empty, replay_scope};
 use super::selection::{Shown, TabKey, board_selection};
+use super::sheet_guard::TargetGuard;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::clipboard_workflows::{CopyOutcome, DEFAULT_PASTE_OFFSET_MM};
 use crate::app::project_sheets::{plan_project_sheets_for, resolve_child_reference_quiet};
@@ -134,6 +135,13 @@ impl Signex {
         let missing = self.missing_targets(document, targets);
         if !missing.is_empty() {
             self.refuse_replay(row, targets_gone(document, &missing));
+            return Task::none();
+        }
+        let guard = self.ui_state.command_replay.target_guard_of(row.seq);
+        if let Some(TargetGuard::Fit(fit)) = guard.as_deref()
+            && let Some(reason) = self.fit_target_moved(row, fit, document)
+        {
+            self.refuse_replay(row, reason);
             return Task::none();
         }
         if self.targets_changed(row, document) {

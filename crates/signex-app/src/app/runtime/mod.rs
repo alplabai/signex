@@ -134,6 +134,7 @@ impl Signex {
         let net_nav = self.refresh_net_nav();
         let object_list = self.sync_object_list();
         let variants_panel = self.sync_variants_panel();
+        let board_parts = self.read_variant_parts_for_board();
         let footprint_card = self.refresh_footprint_card();
         self.sync_label_class_pick();
         self.sync_diagnostics_panel_ctx();
@@ -185,6 +186,7 @@ impl Signex {
             net_nav,
             object_list,
             variants_panel,
+            board_parts,
             footprint_card,
         ])
     }
