@@ -2,12 +2,11 @@
 
 use signex_net::uf::Key;
 use signex_types::schematic::{Point, SelectedItem, SelectedKind, Wire};
-use uuid::Uuid;
 
 use super::{Env, key};
 use crate::transform::rubber_band::Follow;
 
-impl Env {
+impl Env<'_> {
     /// Drop exact duplicates and merge collinear overlaps between the wires
     /// this pass touched and any other wire; the older or untouched wire
     /// survives with the union span.
@@ -62,7 +61,7 @@ impl Env {
             }
             for (lo, hi) in pieces {
                 let mut wire = template.clone();
-                wire.uuid = Uuid::now_v7();
+                wire.uuid = self.ids.next_id();
                 wire.locked = false;
                 (wire.start, wire.end) = if oriented { (lo, hi) } else { (hi, lo) };
                 out.touched
@@ -83,7 +82,7 @@ impl Env {
     }
 }
 
-impl Env {
+impl Env<'_> {
     /// `free` overlaps the locked wire `locked`: cut `free` back to the parts
     /// outside the locked span (the locked wire is never touched), or drop it
     /// when nothing is left. The locked wire still carries every point the
@@ -127,7 +126,7 @@ impl Env {
         }
         for (lo, hi) in pieces {
             let mut wire = u.clone();
-            wire.uuid = Uuid::now_v7();
+            wire.uuid = self.ids.next_id();
             (wire.start, wire.end) = if oriented { (lo, hi) } else { (hi, lo) };
             out.touched
                 .push(SelectedItem::new(wire.uuid, SelectedKind::Wire));
@@ -175,10 +174,12 @@ pub(crate) fn wires_overlap(a: &Wire, b: &Wire) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_ids;
     use super::*;
     use crate::transform::rubber_band::Policy;
     use signex_types::schematic::SchematicSheet;
     use std::collections::HashSet;
+    use uuid::Uuid;
 
     fn horizontal(a: f64, b: f64, locked: bool) -> Wire {
         Wire {
@@ -191,7 +192,7 @@ mod tests {
     }
 
     /// An edited wire (5..15) over the stretch 0..10 of another wire.
-    fn env_over(other_locked: bool) -> Env {
+    fn env_over(other_locked: bool) -> Env<'static> {
         let sheet = SchematicSheet {
             wires: vec![
                 horizontal(5.0, 15.0, false),
@@ -205,6 +206,7 @@ mod tests {
             HashSet::new(),
             HashSet::new(),
             Policy::default(),
+            test_ids(),
         );
         env.edited.insert(0);
         env
@@ -246,6 +248,7 @@ mod tests {
             HashSet::new(),
             HashSet::new(),
             Policy::default(),
+            test_ids(),
         );
         env.edited.insert(0);
         env.merge_overlaps(&mut Follow::default());
@@ -259,6 +262,11 @@ mod tests {
         let ids: HashSet<Uuid> = env.wires.iter().map(|w| w.uuid).collect();
         assert_eq!(ids.len(), 3, "the new piece has an id of its own");
         assert!(!ids.contains(&Uuid::nil()));
+        assert_eq!(
+            spans[1].2,
+            Uuid::from_u128(1),
+            "drawn from the pass's source"
+        );
     }
 
     #[test]
@@ -273,6 +281,7 @@ mod tests {
             HashSet::new(),
             HashSet::new(),
             Policy::default(),
+            test_ids(),
         );
         env.edited.insert(0);
         env.merge_overlaps(&mut Follow::default());

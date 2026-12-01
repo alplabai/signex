@@ -5,6 +5,7 @@
 //! time, so a paste into another sheet brings the bodies with it instead of
 //! leaving parts that point at a body that sheet does not have.
 
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{Aabb, Point, SchematicSheet, SelectedItem};
 
 use crate::{Engine, EngineError, PlacementPayload};
@@ -26,13 +27,15 @@ pub struct CopiedSelection {
 impl Engine {
     /// Copy the carriable part of `items`, bodies included. `None` when there
     /// is nothing to carry. `grid_mm` snaps the anchor so an on-grid copy
-    /// stays on the grid wherever it is placed.
+    /// stays on the grid wherever it is placed. The copy's own sheet id comes
+    /// from `ids`.
     pub fn copy_selection(
         &self,
         items: &[SelectedItem],
         grid_mm: f64,
+        ids: &mut dyn IdSource,
     ) -> Result<Option<CopiedSelection>, EngineError> {
-        let fragment = self.selection_fragment(items, uuid::Uuid::now_v7());
+        let fragment = self.selection_fragment(items, ids.next_id());
         CopiedSelection::from_fragment(fragment, grid_mm)
     }
 
@@ -173,6 +176,7 @@ mod tests {
     use super::*;
     use crate::Command;
     use crate::test_support::test_sheet;
+    use signex_types::object_id::SequentialIds;
     use signex_types::schematic::{Junction, SelectedKind, Symbol, Wire};
     use uuid::Uuid;
 
@@ -210,7 +214,10 @@ mod tests {
     #[test]
     fn a_copy_carries_the_body_and_is_anchored_on_the_grid() {
         let (engine, items) = sheet_with_part_and_wire();
-        let copied = engine.copy_selection(&items, 1.27).unwrap().unwrap();
+        let copied = engine
+            .copy_selection(&items, 1.27, &mut SequentialIds::default())
+            .unwrap()
+            .unwrap();
         let fragment = copied.payload.fragment();
         assert!(fragment.body_of(&fragment.symbols[0]).is_some());
         assert_eq!(copied.payload.item_count(), 2);
@@ -240,7 +247,10 @@ mod tests {
     #[test]
     fn a_pasted_symbol_names_the_key_its_body_is_registered_under() {
         let (engine, items) = sheet_with_part_and_wire();
-        let copied = engine.copy_selection(&items, 1.27).unwrap().unwrap();
+        let copied = engine
+            .copy_selection(&items, 1.27, &mut SequentialIds::default())
+            .unwrap()
+            .unwrap();
         let mut target = Engine::new(test_sheet()).unwrap();
         target
             .execute_batch(
@@ -271,7 +281,10 @@ mod tests {
         sheet.no_erc_directives.push(marker);
         let engine = Engine::new(sheet).unwrap();
 
-        let copied = engine.copy_selection(&items, 1.27).unwrap().unwrap();
+        let copied = engine
+            .copy_selection(&items, 1.27, &mut SequentialIds::default())
+            .unwrap()
+            .unwrap();
         assert_eq!(copied.payload.item_count(), 1);
         let mut target = Engine::new(test_sheet()).unwrap();
         target
@@ -295,13 +308,17 @@ mod tests {
     #[test]
     fn nothing_selected_copies_nothing() {
         let (engine, _) = sheet_with_part_and_wire();
-        assert!(engine.copy_selection(&[], 1.27).unwrap().is_none());
+        let ids = &mut SequentialIds::default();
+        assert!(engine.copy_selection(&[], 1.27, ids).unwrap().is_none());
     }
 
     #[test]
     fn a_turned_group_keeps_its_points_on_the_grid() {
         let (engine, items) = sheet_with_part_and_wire();
-        let copied = engine.copy_selection(&items, 1.27).unwrap().unwrap();
+        let copied = engine
+            .copy_selection(&items, 1.27, &mut SequentialIds::default())
+            .unwrap()
+            .unwrap();
         let turned = copied.payload.rotate(false).unwrap();
         for w in &turned.fragment().wires {
             for p in [w.start, w.end] {
@@ -341,7 +358,10 @@ mod tests {
         sheet.junctions.push(dot);
         let engine = Engine::new(sheet).unwrap();
 
-        let copied = engine.copy_selection(&items, 1.27).unwrap().unwrap();
+        let copied = engine
+            .copy_selection(&items, 1.27, &mut SequentialIds::default())
+            .unwrap()
+            .unwrap();
         assert_eq!(copied.payload.fragment().junctions.len(), 1);
         for turned in [
             copied.payload.rotate(false).unwrap(),
@@ -376,7 +396,7 @@ mod tests {
         sheet.wires[0].end.x = f64::NAN;
         engine.set_document(sheet);
         assert!(matches!(
-            engine.copy_selection(&items, 1.27),
+            engine.copy_selection(&items, 1.27, &mut SequentialIds::default()),
             Err(EngineError::NonFiniteCoordinate)
         ));
     }
@@ -406,7 +426,10 @@ mod tests {
         let items = vec![SelectedItem::new(part.uuid, SelectedKind::Symbol)];
         sheet.symbols.push(part);
         let engine = Engine::new(sheet).unwrap();
-        let copied = engine.copy_selection(&items, 1.27).unwrap().unwrap();
+        let copied = engine
+            .copy_selection(&items, 1.27, &mut SequentialIds::default())
+            .unwrap()
+            .unwrap();
         let before = copied.payload.lone_symbol().unwrap().position;
         assert!(before.x != 0.0 || before.y != 0.0, "off the origin");
 

@@ -468,7 +468,13 @@ fn a_rubber_band_leg_is_not_born_locked() {
     let mut doc = engine.document().clone();
     doc.wires[0].locked = true;
     doc.child_sheets[0].pins[0].position.y += 8.0;
-    let follow = follow_moved_pins(&mut doc, &tips, &[item], &Policy::default());
+    let follow = follow_moved_pins(
+        &mut doc,
+        &tips,
+        &[item],
+        &Policy::default(),
+        &mut signex_types::object_id::SequentialIds::default(),
+    );
     assert!(!follow.touched.is_empty(), "the wire followed");
     for touched in &follow.touched {
         let wire = doc.wires.iter().find(|w| w.uuid == touched.uuid);

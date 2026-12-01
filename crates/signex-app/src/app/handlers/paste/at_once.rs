@@ -5,6 +5,7 @@
 //! anchor plus the offset, as the dialog's click places them.
 
 use signex_i18n::{Translatable, ids};
+use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::Point;
 
 use super::PasteSeed;
@@ -88,7 +89,7 @@ impl Signex {
         let not_placed =
             |why: String| Translatable::new(ids::SMART_PASTE_NOT_PLACED).arg("error", why);
         let commands = numbered
-            .place_commands(anchor, &mut signex_types::object_id::UuidV7Ids)
+            .place_commands(anchor, &mut UuidV7Ids)
             .map_err(|error| not_placed(error.to_string()))?;
         let (outcome, reason) = self.apply_engine_commands_reporting(commands, true, true);
         if outcome == MutationOutcome::Failed {

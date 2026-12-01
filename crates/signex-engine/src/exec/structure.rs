@@ -291,6 +291,7 @@ impl Engine {
                         &mut self.document.child_sheets[idx],
                         &ports,
                         &contacts,
+                        self.derived_ids.source(),
                     );
                 }
 

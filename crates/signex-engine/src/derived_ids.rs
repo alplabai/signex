@@ -1,29 +1,57 @@
 //! Where the ids of objects the engine derives come from (#2429, ADR-0006).
 //!
-//! A pin junction dot is made by the engine, not named by the caller's
+//! A junction dot, a rubber-band wire, an automatic sheet entry or a pin uuid
+//! a part swap splits off is made by the engine, not named by the caller's
 //! command, yet the engine mints no ids: it draws them from the host's
 //! [`IdSource`]. The production v7 source stands in until a host sets one
 //! ([`crate::Engine::set_id_source`]); a test sets a deterministic one.
 
 use signex_types::object_id::{IdSource, UuidV7Ids};
+use uuid::Uuid;
 
 /// The id source of an engine's derived objects.
-pub(crate) struct DerivedIds(Box<dyn IdSource + Send + Sync>);
+pub(crate) struct DerivedIds {
+    ids: Box<dyn IdSource + Send + Sync>,
+    /// Ids drawn while a batch runs, for its id index; `None` outside one.
+    drawn: Option<Vec<Uuid>>,
+}
 
 impl DerivedIds {
     pub(crate) fn new(ids: Box<dyn IdSource + Send + Sync>) -> Self {
-        Self(ids)
+        Self { ids, drawn: None }
     }
 
     /// The source to draw the next ids from.
     pub(crate) fn source(&mut self) -> &mut dyn IdSource {
-        &mut *self.0
+        self
+    }
+
+    /// Start (`true`) or stop noting the ids drawn; returns whether it was on.
+    pub(crate) fn note_drawn(&mut self, on: bool) -> bool {
+        let was = self.drawn.is_some();
+        self.drawn = on.then(Vec::new);
+        was
+    }
+
+    /// The ids drawn since the last call while noting is on.
+    pub(crate) fn take_drawn(&mut self) -> Vec<Uuid> {
+        self.drawn.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+}
+
+impl IdSource for DerivedIds {
+    fn next_id(&mut self) -> Uuid {
+        let id = self.ids.next_id();
+        if let Some(drawn) = &mut self.drawn {
+            drawn.push(id);
+        }
+        id
     }
 }
 
 impl Default for DerivedIds {
     fn default() -> Self {
-        Self(Box::new(UuidV7Ids))
+        Self::new(Box::new(UuidV7Ids))
     }
 }
 

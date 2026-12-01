@@ -125,6 +125,24 @@ fn the_same_commands_twice_give_the_same_document_and_ids() {
     assert_eq!(doc.child_sheets[0].pins[0].uuid, id(11));
 }
 
+/// The paste id map names, for every copied object, the new id its copy got.
+#[test]
+fn a_paste_returns_which_new_id_each_copied_object_got() {
+    let placed = payload()
+        .place_commands_mapped(Point::new(10.0, 10.0), &mut SequentialIds::default())
+        .unwrap();
+    let expected: Vec<(Uuid, Uuid)> = (1..=8).map(|n| (id(0xA00 + n), id(n))).collect();
+    assert_eq!(placed.id_map, expected);
+    let plain = payload()
+        .place_commands(Point::new(10.0, 10.0), &mut SequentialIds::default())
+        .unwrap();
+    assert_eq!(
+        format!("{:?}", placed.commands),
+        format!("{plain:?}"),
+        "the same commands as without the map"
+    );
+}
+
 #[test]
 fn undo_then_redo_keeps_every_id() {
     let mut engine = run_steps(&test_sheet(), &mut SequentialIds::default());

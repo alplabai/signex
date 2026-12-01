@@ -23,6 +23,31 @@ pub struct PlacementPayload {
     pub(crate) fragment: SchematicSheet,
 }
 
+/// The commands that place a payload ([`PlacementPayload::place_commands_mapped`])
+/// and the paste id map: `(source id, new id)` for every copied object,
+/// harness entries included, in the order the ids were drawn.
+#[derive(Debug, Clone)]
+pub struct PlacedCopy {
+    pub commands: Vec<Command>,
+    pub id_map: Vec<(Uuid, Uuid)>,
+}
+
+/// The caller's id source while a copy is placed, noting which source id
+/// each new id replaces.
+pub(crate) struct CopyIds<'i> {
+    ids: &'i mut dyn IdSource,
+    map: Vec<(Uuid, Uuid)>,
+}
+
+impl CopyIds<'_> {
+    /// A fresh id for the copy of the object `source`.
+    pub(crate) fn fresh(&mut self, source: Uuid) -> Uuid {
+        let id = self.ids.next_id();
+        self.map.push((source, id));
+        id
+    }
+}
+
 impl PlacementPayload {
     /// Wrap `fragment`, whose items are positioned relative to the cursor.
     pub fn new(mut fragment: SchematicSheet) -> Self {
@@ -179,7 +204,24 @@ impl PlacementPayload {
         at: Point,
         ids: &mut dyn IdSource,
     ) -> Result<Vec<Command>, EngineError> {
-        Ok(self.translated(at.x, at.y).fresh_place_commands(ids))
+        Ok(self.place_commands_mapped(at, ids)?.commands)
+    }
+
+    /// [`Self::place_commands`] plus which new id each copied object got.
+    pub fn place_commands_mapped(
+        &self,
+        at: Point,
+        ids: &mut dyn IdSource,
+    ) -> Result<PlacedCopy, EngineError> {
+        let mut ids = CopyIds {
+            ids,
+            map: Vec::new(),
+        };
+        let commands = self.translated(at.x, at.y).fresh_place_commands(&mut ids);
+        Ok(PlacedCopy {
+            commands,
+            id_map: ids.map,
+        })
     }
 
     /// Every coordinate of every item, for the finiteness check.
@@ -313,7 +355,7 @@ impl PlacementPayload {
         Ok(Self::new(turned))
     }
 
-    fn fresh_place_commands(&self, ids: &mut dyn IdSource) -> Vec<Command> {
+    fn fresh_place_commands(&self, ids: &mut CopyIds<'_>) -> Vec<Command> {
         let f = &self.fragment;
         let mut commands: Vec<Command> = f
             .lib_symbols
@@ -322,46 +364,46 @@ impl PlacementPayload {
             .map(|lib_symbol| Command::RegisterLibSymbol { lib_symbol })
             .collect();
         commands.extend(f.symbols.iter().cloned().map(|mut symbol| {
-            symbol.uuid = ids.next_id();
+            symbol.uuid = ids.fresh(symbol.uuid);
             // A placed copy is a new part: its designators come from its own
             // `reference`, never the original's per-placement entries (#1138).
             symbol.instances.clear();
             Command::PlaceSymbol { symbol }
         }));
         commands.extend(f.wires.iter().cloned().map(|mut wire| {
-            wire.uuid = ids.next_id();
+            wire.uuid = ids.fresh(wire.uuid);
             Command::PlaceWireSegmentAsIs { wire }
         }));
         commands.extend(f.buses.iter().cloned().map(|mut bus| {
-            bus.uuid = ids.next_id();
+            bus.uuid = ids.fresh(bus.uuid);
             Command::PlaceBus { bus }
         }));
         commands.extend(f.bus_entries.iter().cloned().map(|mut bus_entry| {
-            bus_entry.uuid = ids.next_id();
+            bus_entry.uuid = ids.fresh(bus_entry.uuid);
             Command::PlaceBusEntry { bus_entry }
         }));
         commands.extend(f.junctions.iter().cloned().map(|mut junction| {
-            junction.uuid = ids.next_id();
+            junction.uuid = ids.fresh(junction.uuid);
             Command::PlaceJunction { junction }
         }));
         commands.extend(f.no_connects.iter().cloned().map(|mut no_connect| {
-            no_connect.uuid = ids.next_id();
+            no_connect.uuid = ids.fresh(no_connect.uuid);
             Command::PlaceNoConnect { no_connect }
         }));
         commands.extend(f.no_erc_directives.iter().cloned().map(|mut directive| {
-            directive.uuid = ids.next_id();
+            directive.uuid = ids.fresh(directive.uuid);
             Command::PlaceNoErcDirective { directive }
         }));
         commands.extend(f.labels.iter().cloned().map(|mut label| {
-            label.uuid = ids.next_id();
+            label.uuid = ids.fresh(label.uuid);
             Command::PlaceLabel { label }
         }));
         commands.extend(f.text_notes.iter().cloned().map(|mut text_note| {
-            text_note.uuid = ids.next_id();
+            text_note.uuid = ids.fresh(text_note.uuid);
             Command::PlaceTextNote { text_note }
         }));
         commands.extend(f.drawings.iter().cloned().map(|mut drawing| {
-            drawing.set_uuid(ids.next_id());
+            drawing.set_uuid(ids.fresh(drawing.uuid()));
             Command::PlaceSchDrawing { drawing }
         }));
         commands.extend(crate::clipboard_harness::harness_place_commands(

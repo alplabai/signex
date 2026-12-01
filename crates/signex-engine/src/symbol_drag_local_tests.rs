@@ -434,7 +434,13 @@ fn a_far_net_the_candidate_touches_and_leaves_as_it_was_is_no_difference() {
         .position
         .y += 10.0;
     let mut candidate = plain.clone();
-    let follow = follow_moved_pins(&mut candidate, &tips, &items, &Policy::default());
+    let follow = follow_moved_pins(
+        &mut candidate,
+        &tips,
+        &items,
+        &Policy::default(),
+        &mut signex_types::object_id::SequentialIds::default(),
+    );
     // The far net (R2's) is split at its middle, the halves as good as one.
     let far = candidate
         .wires

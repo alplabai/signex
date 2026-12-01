@@ -8,7 +8,7 @@ use signex_types::schematic::{Point, SelectedItem, SelectedKind, Wire};
 use super::{Env, key, same_delta};
 use crate::transform::rubber_band::{Follow, Move, WireJoin};
 
-impl Env {
+impl Env<'_> {
     /// A wire whose two ends sit on moved pins that move alike translates
     /// whole, provided nothing stationary holds either tip or hangs on it.
     pub(in crate::transform::rubber_band) fn translate_whole_wires(

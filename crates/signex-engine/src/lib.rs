@@ -167,7 +167,7 @@ pub use placed_edit::{
     PlacedGeometry, move_to_command, placed_geometry, placed_item, rotate_to_command,
     run_end_command, run_ends, text_note_props_command,
 };
-pub use placement::PlacementPayload;
+pub use placement::{PlacedCopy, PlacementPayload};
 pub use placement_sources::DesignBlock;
 pub use power_port::{place_power_port, restyle_power_port};
 pub use project_general::{
@@ -1604,6 +1604,7 @@ mod tests {
             &mut child,
             &ports,
             &signex_net::SheetPinContacts::default(),
+            &mut signex_types::object_id::SequentialIds::default(),
         );
 
         assert!(changed);

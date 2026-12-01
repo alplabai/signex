@@ -88,8 +88,19 @@ impl Label {
     /// [`SCHEMATIC_TEXT_MM`] text, left-aligned, sitting on its anchor. Use
     /// struct update (`Label { rotation, ..Label::new(..) }`) to change more.
     pub fn new(text: impl Into<String>, position: Point, label_type: LabelType) -> Self {
+        Self::with_id(Uuid::now_v7(), text, position, label_type)
+    }
+
+    /// [`Label::new`] under the caller's id `uuid`: the engine mints none
+    /// (ADR-0006), so it builds labels this way.
+    pub fn with_id(
+        uuid: Uuid,
+        text: impl Into<String>,
+        position: Point,
+        label_type: LabelType,
+    ) -> Self {
         Self {
-            uuid: Uuid::now_v7(),
+            uuid,
             text: text.into(),
             position,
             rotation: 0.0,
