@@ -198,7 +198,7 @@ fn keychain_sigil_reported_before_transport_error() {
         users: Default::default(),
         tables: Vec::new(),
     };
-    let err = DatabaseAdapter::new(manifest).err().expect("refused");
+    let err = DatabaseAdapter::new(manifest).expect_err("refused");
     assert!(err.to_string().contains("not resolved"), "{err}");
 }
 
