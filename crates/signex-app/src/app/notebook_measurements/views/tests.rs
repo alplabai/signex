@@ -25,6 +25,7 @@ const READINGS: &str = "#measurement(id: \"MEAS-002\", target: net(\"+3V3\"), qu
 #[derive(Debug, Clone, PartialEq)]
 enum Probe {
     Target(Reference),
+    Quantity(String),
     Reading(String, u32),
     Export,
     Remeasure,
@@ -56,6 +57,7 @@ fn targets() -> Vec<Reference> {
 fn actions() -> TimelineActions<Probe> {
     TimelineActions {
         target_picked: Probe::Target,
+        quantity_picked: Probe::Quantity,
         reading_clicked: Probe::Reading,
         export_pressed: Probe::Export,
     }
@@ -77,6 +79,7 @@ fn the_timeline_lists_its_readings_newest_first_with_fail_and_stale() {
     let view = TimelineView {
         timeline: &line,
         targets: &targets,
+        quantities: &[],
         tokens: &tokens,
         i18n: &i18n,
     };
@@ -103,6 +106,31 @@ fn the_timeline_lists_its_readings_newest_first_with_fail_and_stale() {
     assert!(newest < oldest, "newest first: {shown:#?}");
 }
 
+/// #3390: with several quantities on the target the header names the
+/// target and offers the quantities in a pick list on the one shown.
+#[test]
+fn several_quantities_are_offered_in_the_header() {
+    let line = ripple();
+    let targets = targets();
+    let quantities = vec!["DC".to_string(), "ripple".to_string()];
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let i18n = I18n::en_us();
+    let view = TimelineView {
+        timeline: &line,
+        targets: &targets,
+        quantities: &quantities,
+        tokens: &tokens,
+        i18n: &i18n,
+    };
+    let shown = texts(timeline_panel(view, actions()));
+    assert!(shown.iter().any(|t| t == "+3V3"), "{shown:#?}");
+    assert!(
+        !shown.iter().any(|t| t == "+3V3 · ripple"),
+        "the quantity is in the pick list: {shown:#?}"
+    );
+    assert!(shown.iter().any(|t| t == "ripple"), "{shown:#?}");
+}
+
 #[test]
 fn the_timeline_publishes_its_tab_reading_and_export() {
     let line = ripple();
@@ -112,6 +140,7 @@ fn the_timeline_publishes_its_tab_reading_and_export() {
     let view = || TimelineView {
         timeline: &line,
         targets: &targets,
+        quantities: &[],
         tokens: &tokens,
         i18n: &i18n,
     };
@@ -143,6 +172,7 @@ fn a_target_with_no_readings_says_so() {
     let view = TimelineView {
         timeline: &empty,
         targets: &[],
+        quantities: &[],
         tokens: &tokens,
         i18n: &i18n,
     };
@@ -300,6 +330,7 @@ fn a_row_of_a_block_is_named_with_its_row() {
     let view = TimelineView {
         timeline: &line,
         targets: &targets,
+        quantities: &[],
         tokens: &tokens,
         i18n: &i18n,
     };

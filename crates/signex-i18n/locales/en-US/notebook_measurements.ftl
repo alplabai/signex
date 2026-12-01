@@ -62,3 +62,7 @@ notebook-failing-above = { $quantity } above limit
 notebook-failing-below = { $quantity } below limit
 # In Messages when the notebook tab wrote that Issue into the notebook text.
 notebook-failing-opened = Design Notebook: { $measurement } fails, so { $issue } was opened after it (written on Save)
+
+## One quantity at a time (#3390)
+# In the timeline header's quantity pick list: readings whose block names no quantity.
+notebook-timeline-quantity-unnamed = unnamed quantity

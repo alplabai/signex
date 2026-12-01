@@ -14,10 +14,10 @@ use iced::Task;
 use iced::widget::image;
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::measurement::Timeline;
-use signex_notebook::report::{AttachmentState, Summary, attachments_report, timeline_report};
+use signex_notebook::report::{AttachmentState, Summary, attachments_report, lane_timeline_report};
 use signex_notebook::{
     CompileOptions, CompiledNotebook, IsoDate, NotebookSources, NotebookStatus, PageColours,
-    PageImage, Reference, SourceSpot, compile_with_inputs, preview_inputs,
+    PageImage, SourceSpot, compile_with_inputs, preview_inputs,
 };
 
 use super::{NotebookMsg, NotebookTab};
@@ -38,8 +38,11 @@ pub struct Lane {
     pub summary: Summary,
     /// Every attachment with its stale mark.
     pub attachments: Vec<AttachmentState>,
-    /// The timeline of the target the lane shows, if one is open.
+    /// The timeline of the target the lane shows, if one is open: one
+    /// quantity at a time (#3390).
     pub timeline: Option<Timeline>,
+    /// Every quantity measured on that target, for the header's pick list.
+    pub timeline_quantities: Vec<String>,
     /// The part values the stale marks were judged against, which Mark
     /// still valid writes.
     pub values: DesignValues,
@@ -112,7 +115,7 @@ struct CompileJob {
     folder: PathBuf,
     /// What the part values are read from, on the worker (#3019).
     design: Option<crate::app::notebook_measurements::DesignInputs>,
-    timeline: Option<Reference>,
+    timeline: Option<super::TimelineTarget>,
     page: usize,
     /// The cursor's place when the preview follows it: the page drawn is
     /// the one it prints on (#3101).
@@ -182,13 +185,23 @@ impl CompileJob {
             _ => Vec::new(),
         };
         let report = attachments_report(&self.sources);
+        let timeline = self.timeline.as_ref().map(|open| {
+            lane_timeline_report(
+                &self.sources,
+                &open.shown,
+                open.quantity.as_deref(),
+                open.from.as_ref(),
+            )
+        });
+        let (timeline, timeline_quantities) = match timeline {
+            Some(report) => (Some(report.timeline), report.quantities),
+            None => (None, Vec::new()),
+        };
         let lane = Lane {
             summary: report.summary,
             attachments: report.attachments,
-            timeline: self
-                .timeline
-                .as_ref()
-                .map(|reference| timeline_report(&self.sources, reference, None).timeline),
+            timeline,
+            timeline_quantities,
             values,
         };
         CompileOutcome {
@@ -285,7 +298,7 @@ impl Signex {
                 .parent()
                 .map_or_else(PathBuf::new, std::path::Path::to_path_buf),
             design,
-            timeline: tab.timeline.as_ref().map(|open| open.shown.clone()),
+            timeline: tab.timeline.clone(),
             page: tab.page,
             follow,
             scale: tab.preview.zoom.render_pixels_per_pt(),

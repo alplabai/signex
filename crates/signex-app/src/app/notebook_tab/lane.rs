@@ -89,13 +89,42 @@ impl Signex {
         if !targets.contains(&reference) {
             targets.push(reference.clone());
         }
+        // The card in the lane names a measurement of this target: its
+        // quantity shows first (#3390, Q8).
+        let from = tab
+            .card
+            .as_ref()
+            .filter(|(card, _)| card.reference == reference)
+            .and_then(|(card, _)| card.last_measurement.as_ref())
+            .and_then(|block| block.id.clone());
         tab.timeline = Some(TimelineTarget {
             targets,
             shown: reference,
+            quantity: None,
+            from,
         });
         if tab.view == ViewMode::Source {
             tab.view = ViewMode::Split;
         }
+        self.request_notebook_compile(id)
+    }
+
+    /// A quantity was picked in the timeline's header: the lane shows its
+    /// readings only, read with a compile (#3390).
+    pub(super) fn notebook_timeline_quantity_picked(
+        &mut self,
+        id: ProjectId,
+        quantity: String,
+    ) -> Task<Message> {
+        let Some(open) = self
+            .ui_state
+            .notebook_tabs
+            .get_mut(&id)
+            .and_then(|tab| tab.timeline.as_mut())
+        else {
+            return Task::none();
+        };
+        open.quantity = Some(quantity);
         self.request_notebook_compile(id)
     }
 
