@@ -172,6 +172,8 @@ mod tests {
             timeline: Some(super::super::TimelineTarget {
                 targets: vec![net("+3V3")],
                 shown: net("+3V3"),
+                quantity: None,
+                from: None,
             }),
             ..NotebookTab::default()
         };

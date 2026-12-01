@@ -49,6 +49,18 @@ impl Signex {
         self.open_document_setup(crate::app::SetupKind::Sheet, Some(project_id))
     }
 
+    /// `Add New ▸ Schematic from template...` — the New Schematic dialog
+    /// with the sheet template cards (mockup row 216).
+    pub(crate) fn add_new_schematic_from_template(
+        &mut self,
+        tree_path: Vec<usize>,
+    ) -> iced::Task<Message> {
+        let Some(project_id) = self.project_id_for_tree_path(&tree_path) else {
+            return iced::Task::none();
+        };
+        self.open_sheet_template_setup(project_id)
+    }
+
     /// Save-As dialog scoped to the project directory; the result returns
     /// through [`ProjectMsg::AddNewSchematicPicked`] with `choice`. The
     /// handler writes a blank `.snxsch` and lists it in the saved `.snxprj`

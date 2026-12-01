@@ -104,6 +104,20 @@ impl Signex {
             ),
             PartPanelEffect::CopyToClipboard(text) => iced::clipboard::write(text).discard(),
             PartPanelEffect::ShowNet(net) => self.show_net_in_inspector(net),
+            PartPanelEffect::SetNetTie(part, on) => {
+                // The `set_net_tie` command's path: one undo step, a power
+                // port and a locked part refused (#3145).
+                let item = signex_types::schematic::SelectedItem::new(
+                    part,
+                    signex_types::schematic::SelectedKind::Symbol,
+                );
+                if let Err(refusal) = self.set_net_tie(item, on)
+                    && !refusal.logged
+                {
+                    crate::diagnostics::log_warning(format!("Properties: {}", refusal.reason));
+                }
+                Task::none()
+            }
         }
     }
 

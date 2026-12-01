@@ -332,3 +332,22 @@ fn a_part_whose_dnp_unit_is_on_the_parent_sheet_is_crossed_out_on_the_child() {
         "the BOM drops U9, so its unit on the child is crossed out too"
     );
 }
+
+/// #3393: the canvas draws its not-fitted parts in the project's style,
+/// Grey + cross until one is chosen; choosing one reaches the canvas with
+/// the same parts and redraws it.
+#[test]
+fn the_canvas_follows_the_projects_not_fitted_style() {
+    use signex_types::schematic::NotFittedStyle;
+    let (mut app, _dir) = app();
+    assert_eq!(crossed_out(&mut app), HashSet::from([U1]));
+    let canvas = app.interaction_state.active_canvas();
+    assert_eq!(canvas.not_fitted_style, NotFittedStyle::GreyCross);
+    app.document_state.projects[0]
+        .data
+        .set_not_fitted_style(NotFittedStyle::Outline)
+        .expect("readable settings");
+    assert_eq!(crossed_out(&mut app), HashSet::from([U1]), "the same parts");
+    let canvas = app.interaction_state.active_canvas();
+    assert_eq!(canvas.not_fitted_style, NotFittedStyle::Outline);
+}

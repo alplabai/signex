@@ -151,6 +151,12 @@ its Issue once while the tab is held: one taken back with Undo, or
 deleted, is not written again. A chapter's Measurements get theirs when the
 chapter is the file in the editor; a read-only notebook gets none.
 
+Writing the Issue does not move the cursor (#3389): the cursor and the
+selection keep their place in the text around the change. The same holds
+for every write the tab makes for the person rather than at the cursor: a
+reference fix, a cell label before a run, measurement operands and Mark
+still valid (`notebook_tab::edit::replace_in_editor`).
+
 ### Calculation inputs
 
 A Calculation names what it reads in `inputs:` (#3098, mockup row 198),
@@ -259,6 +265,9 @@ line:
   gone.
 
 ## The panel
+
+It opens from View ▸ Panels ▸ Annotations and from Annotations on the
+Design Notebook tab's toolbar (#3386), which runs the same menu message.
 
 - **Tools:** a search field (title, typed id, snippet and reference names,
   any case),

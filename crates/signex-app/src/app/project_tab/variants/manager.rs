@@ -7,6 +7,7 @@
 pub use super::view_state::{CompareSides, OverrideDraft, VariantCell};
 use signex_output::RowChannel;
 use signex_types::pcb::SymbolLink;
+use signex_types::schematic::NotFittedStyle;
 
 /// Messages of the Variant Manager tab, namespaced under
 /// `ProjectTabMsg::VariantManager`.
@@ -50,6 +51,9 @@ pub enum VariantManagerMsg {
     SettingsOpened,
     /// The picker's Close: the cards and the matrix again.
     SettingsClosed,
+    /// A card of the picker was clicked: the project's not-fitted parts
+    /// draw in `style` (#3393), one undo step.
+    NotFittedStylePicked { style: NotFittedStyle },
     /// Compare variants... in the top bar: the comparison shows, Base against
     /// the selected variant (the first definition while Base is selected).
     CompareOpened,

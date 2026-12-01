@@ -87,14 +87,17 @@ impl BoardNetTie {
     }
 }
 
-fn nets_of(pins: &[NetTiePin]) -> Vec<&str> {
+/// The distinct nets `pins` are on, sorted: what a tie with these pins
+/// joins. The Properties Joins row reads it too (#3145).
+pub fn nets_of(pins: &[NetTiePin]) -> Vec<&str> {
     let mut nets: Vec<&str> = pins.iter().map(|p| p.net.as_str()).collect();
     nets.sort_unstable();
     nets.dedup();
     nets
 }
 
-fn status_of(pins: &[NetTiePin]) -> NetTieStatus {
+/// What a tie whose on-net pins are `pins` does with its nets.
+pub fn status_of(pins: &[NetTiePin]) -> NetTieStatus {
     match (pins.len(), nets_of(pins).len()) {
         (0 | 1, _) => NetTieStatus::Open,
         (_, 1) => NetTieStatus::OneNet,

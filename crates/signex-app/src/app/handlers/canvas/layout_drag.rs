@@ -73,6 +73,7 @@ impl Signex {
     pub fn is_layout_drag_active(&self) -> bool {
         self.interaction_state.dragging.is_some()
             || self.library.components_panel.drag.is_some()
+            || self.ui_state.snippets.drag.is_some()
             || self.ui_state.modal_dragging.is_some()
             || self.ui_state.tab_dragging.is_some()
             || self.document_view.dock.tab_drag.is_some()

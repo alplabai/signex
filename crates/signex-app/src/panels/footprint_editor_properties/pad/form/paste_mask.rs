@@ -163,8 +163,7 @@ fn enable_layer<'a>(
         form.hover,
         form.i18n,
     );
-    let section = EnableSection::new(layer_title(form.i18n, layer.layer), layer.is_on)
-        .on_toggle(on_toggle)
-        .view(enable_section_style(form.tokens), row);
-    with_header_caption(section, caption, form.tokens)
+    let section =
+        EnableSection::new(layer_title(form.i18n, layer.layer), layer.is_on).on_toggle(on_toggle);
+    with_header_caption(section, caption, form.tokens).view(enable_section_style(form.tokens), row)
 }

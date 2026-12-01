@@ -453,3 +453,48 @@ fn a_folder_that_appeared_after_the_preview_keeps_it_for_another_try() {
     assert!(staged_dir(&app).is_none());
     assert!(!other.exists());
 }
+
+/// #3351: a target that gained a file after the dialog's own folder check,
+/// with the preview folder gone too, is refused with nothing touched. The
+/// dialog ends as Refused (the "nothing was changed" words), not Failed.
+#[test]
+fn a_changed_target_with_the_preview_gone_ends_refused_not_failed() {
+    signex_library::git_identity::test_identity::install();
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let source = dir.path().join("Passives.fakelib");
+    std::fs::write(&source, "source").unwrap();
+    let out = dir.path().join("libs").join("Passives");
+    let (mut app, _boot) = Signex::new();
+    import_through_the_dialog(&mut app, &bin, &source, &out);
+    let preview = {
+        let state = app.library.import_dialog.as_deref().unwrap();
+        state.staged.as_deref().unwrap().dir().to_path_buf()
+    };
+
+    std::fs::remove_dir_all(&preview).unwrap();
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("mine.txt"), "keep").unwrap();
+    // The folder check passed a moment before the file appeared.
+    let state = app.library.import_dialog.as_deref_mut().unwrap();
+    state.pending_run = Some(crate::library_import::RunMode::Import);
+    settle(
+        &mut app,
+        d(ImportDialogMsg::TargetChecked {
+            location: out.clone(),
+            check: super::TargetCheck::Free,
+        }),
+    );
+    let state = app.library.import_dialog.as_deref().unwrap();
+    assert!(
+        matches!(state.import_end, Some(super::ImportEnd::Refused { .. })),
+        "{:?}",
+        state.import_end
+    );
+    assert!(state.staged.is_none(), "no preview is left to try again");
+    assert_eq!(
+        std::fs::read_to_string(out.join("mine.txt")).unwrap(),
+        "keep"
+    );
+}

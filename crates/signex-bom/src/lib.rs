@@ -6,7 +6,7 @@ use signex_types::designator::compare_references;
 mod computed;
 pub use computed::{
     ComputedCell, ComputedColumn, ComputedColumnError, ComputedIssue, MemberVariables,
-    apply_computed_columns, computed_issues,
+    apply_computed_columns, computed_issues, line_fields,
 };
 mod priced;
 mod pricing;

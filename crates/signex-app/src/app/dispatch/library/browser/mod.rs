@@ -24,6 +24,7 @@ mod tables;
 mod trace_level_tests;
 
 use super::*;
+use crate::library::state::HeldAction;
 use crate::library::writes::AfterRowCreated;
 
 pub(super) use cell_commit::SavedCell;
@@ -335,6 +336,11 @@ impl Signex {
         if self.refuse_read_only_write(&library_path) {
             return Task::none();
         }
+        let address = EditorAddress::new(library_path.clone(), table.clone(), row_id);
+        // A dangling symbol or footprint asks first; Skip for now opens the modal.
+        if self.hold_for_broken_binding(&address, HeldAction::Edit(address.clone())) {
+            return Task::none();
+        }
         let row = self
             .library
             .library_at(&library_path)
@@ -351,7 +357,6 @@ impl Signex {
             );
             return Task::none();
         };
-        let address = EditorAddress::new(library_path.clone(), table, row_id);
         if let Some(state) = self.library.library_browsers.get_mut(&library_path) {
             state.edit_modal = Some(EditRowModalState::new(address, row));
         }
@@ -622,6 +627,10 @@ impl Signex {
         row_id: RowId,
     ) -> Task<Message> {
         let address = EditorAddress::new(library_path.clone(), table.clone(), row_id);
+        // A dangling symbol or footprint asks first; Skip for now opens the tab.
+        if self.hold_for_broken_binding(&address, HeldAction::Open(address.clone())) {
+            return Task::none();
+        }
         let synthetic_path = address.synthetic_tab_path();
 
         if let Some(idx) = self

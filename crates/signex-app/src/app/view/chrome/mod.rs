@@ -160,6 +160,7 @@ impl Signex {
             keymap_saving: ui.preferences_keymap_writing.is_some(),
             machine_rules_issue: self.machine_rules_issue(),
             default_profile: ui.default_rule_profile.as_deref(),
+            live_erc: ui.live_erc.enabled,
             distributor_settings: &self.library.settings,
             notebook_cells: &ui.notebook_tabs.cells,
             panel_tokens: &self.document_view.panel_ctx.tokens,

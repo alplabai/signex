@@ -89,8 +89,9 @@ fn a_latin_letter_keeps_its_logical_meaning() {
 }
 
 /// #3246: a board sketch has no pads, so its canvas sends no pad clipboard
-/// message and leaves Ctrl+X, Ctrl+C and Ctrl+V to the keymap, where they
-/// are grey while the sketch holds the board.
+/// message and leaves Ctrl+X, Ctrl+C and Ctrl+V to the keymap, where Cut and
+/// Paste say why they do nothing and Copy is grey while the sketch holds the
+/// board.
 #[test]
 fn the_board_sketch_canvas_leaves_the_clipboard_keys_to_the_keymap() {
     let mut board = FootprintEditorState::empty();

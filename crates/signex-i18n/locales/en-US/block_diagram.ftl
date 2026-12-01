@@ -325,3 +325,9 @@ block-diagram-parts-more = { $shown } … { $count ->
     [one] 1 part
    *[other] { $count } parts
 }
+# The toast with Undo after the Re-sync review's Apply selected (#3051,
+# mockup row 210). $blocks is how many blocks were unlinked.
+block-diagram-review-applied-toast = { $blocks ->
+    [one] 1 block unlinked from the sheets · layout kept
+   *[other] { $blocks } blocks unlinked from the sheets · layout kept
+}

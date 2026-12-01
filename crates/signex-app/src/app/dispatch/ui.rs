@@ -107,7 +107,10 @@ impl Signex {
                 let panel_detach = self.check_floating_panel_auto_detach(x, y);
                 let tab_detach = self.check_tab_auto_detach(x, y);
                 let arm = self.arm_components_row_drag();
-                let finish = Task::batch([arm, self.finish_update()]);
+                // A Snippets card dragged onto the sheet (#3141).
+                self.snippet_drag_moved(x, y);
+                let snippet = self.arm_snippet_drag();
+                let finish = Task::batch([arm, snippet, self.finish_update()]);
                 if let Some(modal) = modal_detach {
                     Task::batch([
                         finish,
@@ -135,6 +138,7 @@ impl Signex {
             }
             UiMsg::DragEnd(released_in) => {
                 let dropped = self.finish_components_row_drag(released_in);
+                let snippet = self.finish_snippet_drag(released_in);
                 if self.ui_state.pcb_board_panel.grid_drag.is_some() {
                     self.end_pcb_grid_drag();
                     self.sync_pcb_board_summary();
@@ -150,7 +154,14 @@ impl Signex {
                 let sized = self.end_pane_splitter_drag();
                 // A dock drag changed a preferred width the layout saves.
                 let persist = self.persist_dock_layout_soon();
-                Task::batch([dropped, split, sized, persist, self.finish_update()])
+                Task::batch([
+                    dropped,
+                    snippet,
+                    split,
+                    sized,
+                    persist,
+                    self.finish_update(),
+                ])
             }
             UiMsg::GridCycle => {
                 let cycled = self.cycle_grid_size(true);
@@ -375,6 +386,7 @@ impl Signex {
                 self.run_menu_command(&command, None)
             }
             UiMsg::HomeViewRequested => self.go_home_view(),
+            UiMsg::Toast(msg) => self.dispatch_toast_message(msg),
         }
     }
 

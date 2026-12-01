@@ -184,6 +184,7 @@ impl Message {
     }
 }
 
+mod bom_columns;
 mod cross_probe;
 mod dialogs;
 pub(crate) mod grid_properties;
@@ -197,6 +198,7 @@ mod placement_extras;
 mod project;
 mod state;
 
+pub use bom_columns::BomColumnSetMsg;
 pub use cross_probe::CrossProbeMsg;
 pub use dialogs::*;
 pub use layer_strip::{

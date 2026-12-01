@@ -104,6 +104,10 @@ impl Signex {
                 self.on_notebook(project_id, |tab| tab.timeline = None);
                 Task::none()
             }
+            M::TimelineQuantityPicked {
+                project_id,
+                quantity,
+            } => self.notebook_timeline_quantity_picked(project_id, quantity),
             M::TimelineReadingClicked {
                 project_id,
                 file,

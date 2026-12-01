@@ -1,6 +1,7 @@
 //! A table rename moves the open rows' drafts (#3260): the core holds the
-//! drafts, so the move runs through it.
+//! drafts, so it re-keys them; the library state re-keys its own maps.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use super::DocumentState;
@@ -17,6 +18,13 @@ impl DocumentState {
         old: &str,
         new: &str,
     ) -> Vec<(EditorAddress, EditorAddress)> {
-        library_state.retable_rows_with_drafts(library, old, new, &mut self.row_drafts)
+        let held: Vec<EditorAddress> = self.row_drafts.keys().cloned().collect();
+        let moved = library_state.retable_rows(library, old, new, &held);
+        let renamed: HashMap<EditorAddress, EditorAddress> = moved.iter().cloned().collect();
+        self.row_drafts = std::mem::take(&mut self.row_drafts)
+            .into_iter()
+            .map(|(key, draft)| (renamed.get(&key).cloned().unwrap_or(key), draft))
+            .collect();
+        moved
     }
 }

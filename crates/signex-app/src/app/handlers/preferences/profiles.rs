@@ -156,6 +156,8 @@ impl Signex {
                 })
             }
             ProfilesMsg::ActionFinished(result) => self.profile_action_finished(&result),
+            // The same setter as `toggle_live_erc`, so the two always agree.
+            ProfilesMsg::LiveErcToggled(on) => self.set_live_erc(on),
         }
     }
 

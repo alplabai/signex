@@ -2,7 +2,6 @@
 
 use iced::widget::{Column, Space, container, row, scrollable, svg};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
-use iced_aw::NumberInput;
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
@@ -140,6 +139,7 @@ pub use selection_filter::{
     FilterEditor, KindCounts, SchFilterMsg, SelectionFilterFacts, board_counts,
 };
 pub(crate) mod rotation_steps;
+pub(crate) mod snippets;
 mod symbol_context;
 pub(crate) mod unions;
 pub mod variants;
@@ -188,10 +188,9 @@ pub use properties_parameters::{
     shown_title_block_value, title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{
-    canvas_font_popup, empty_section_row, font_style_row, form_check_row, form_check_row_shortcut,
-    form_choice_row, form_edit_row, form_edit_row_placeholder, form_edit_row_refusable,
-    form_font_link_row, form_input_row, form_label, form_pick_row, justification_grid,
-    label_anchor, net_params_add_bar, net_params_tabs, thin_sep,
+    empty_section_row, font_style_row, form_check_row, form_check_row_shortcut, form_choice_row,
+    form_edit_row, form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label,
+    form_pick_row, justification_grid, label_anchor, net_params_add_bar, net_params_tabs, thin_sep,
 };
 use properties_parameters::{view_properties_general, view_properties_parameters};
 use symbol_editor_properties::view_symbol_editor_properties;
@@ -655,7 +654,8 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         PanelKind::Favorites => {
             view_stub(ids::PANELS_KIND_FAVORITES, ids::PANELS_STUB_FAVORITES, ctx)
         }
-        PanelKind::Snippets => view_stub(ids::PANELS_KIND_SNIPPETS, ids::PANELS_STUB_SNIPPETS, ctx),
+        // The search stays put and the list scrolls (#3141, mockup row 212).
+        PanelKind::Snippets => return snippets::view(ctx),
         PanelKind::Todo => view_stub(ids::PANELS_KIND_TODO, ids::PANELS_STUB_TODO, ctx),
         // The dock draws the Library panel and its aliases with
         // `library::panel::view`; this arm is only reached by a surface

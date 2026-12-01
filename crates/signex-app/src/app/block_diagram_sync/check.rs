@@ -2,7 +2,9 @@
 //! matches its sheet hierarchy. It is the listing regenerate run on a copy
 //! of the diagram as its tab holds it, off the update thread; the answer
 //! lands in the tab's view state (`BlockDiagramViewState::sync`) and the
-//! diagram, its history and its file are never touched. Each check has a
+//! diagram, its history and its file are never touched. The read also holds
+//! each sheet's parts, which the linked blocks list from the first check
+//! on, with no Re-sync (#3384). Each check has a
 //! generation from one app-wide counter, and the answer of a check
 //! overtaken by a newer one is dropped. When it runs: on open, when the tab
 //! is picked in the tab strip, after a sheet save or a folder probe that

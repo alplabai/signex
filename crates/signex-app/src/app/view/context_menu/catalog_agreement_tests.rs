@@ -107,6 +107,7 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("Open", "tree-addressed"),
     // The project root's Add New to Project flyout.
     ("Schematic", "tree-addressed"),
+    ("Schematic from template...", "tree-addressed"),
     ("PCB", "tree-addressed"),
     ("Component Library", "project action"),
     ("PCB Library", "tree-addressed"),

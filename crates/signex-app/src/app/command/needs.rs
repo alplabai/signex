@@ -229,12 +229,12 @@ impl Needs {
         match self {
             Self::CopyTarget if core.pcb.shown => ctx.pcb.copyable,
             Self::CopyTarget => ctx.has_selection,
-            // The footprint sketch's Cut takes pads only, which a board
-            // sketch has none of: grey while the sketch holds it (#3246).
-            Self::CutTarget if core.pcb.shown => ctx.pcb.deletable && !ctx.pcb.sketching,
+            // A board sketch has no pads to cut and takes no paste, and the
+            // board under it is hidden. Both stay live there and say why they
+            // do nothing, as on a board (#2361, #3351).
+            Self::CutTarget if core.pcb.shown => ctx.pcb.deletable || ctx.pcb.sketching,
             Self::CutTarget => editable_selection(ctx),
-            // Nothing is pasted under the hidden board of a sketch (#3246).
-            Self::PasteTarget if core.pcb.shown => ctx.pcb.pasteable && !ctx.pcb.sketching,
+            Self::PasteTarget if core.pcb.shown => ctx.pcb.pasteable || ctx.pcb.sketching,
             Self::PasteTarget => core.has_schematic,
             // Arrange acts on drawings only; a selection of circuit elements
             // leaves it nothing to do (#1583).

@@ -128,6 +128,27 @@ pub fn planned_card<'a, M: 'a>(
     planned: Localized,
     what: Localized,
 ) -> Element<'a, M> {
+    outlined_card(tokens, icon, name, Some(planned), what)
+}
+
+/// [`planned_card`] without the pill: the dashed empty card of a real
+/// panel that has nothing yet (the Snippets panel, #3141).
+pub fn dashed_card<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    icon: &'static [u8],
+    title: Localized,
+    what: Localized,
+) -> Element<'a, M> {
+    outlined_card(tokens, icon, title, None, what)
+}
+
+fn outlined_card<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    icon: &'static [u8],
+    name: Localized,
+    pill: Option<Localized>,
+    what: Localized,
+) -> Element<'a, M> {
     let r = resolve(tokens);
     let disc_fill = r.sunken;
     let disc = container(
@@ -149,10 +170,7 @@ pub fn planned_card<'a, M: 'a>(
         },
         ..container::Style::default()
     });
-    let pill = container(text(planned).size(TS.caption))
-        .padding([0.0, SP.m])
-        .style(styles::pill(tokens, PillTone::Warn));
-    let lines = column![
+    let mut lines = column![
         disc,
         text(name)
             .size(TS.label)
@@ -161,15 +179,26 @@ pub fn planned_card<'a, M: 'a>(
                 ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)
             })
             .color(ti(tokens.text)),
-        pill,
-        text(what)
-            .size(TS.body)
-            .color(r.ink3)
-            .align_x(iced::alignment::Horizontal::Center),
-    ]
-    .spacing(SP.s)
-    .align_x(Alignment::Center)
-    .width(Length::Fill);
+    ];
+    if let Some(pill) = pill {
+        lines = lines.push(
+            container(text(pill).size(TS.caption))
+                .padding([0.0, SP.m])
+                .style(styles::pill(tokens, PillTone::Warn))
+                .boxed(),
+        );
+    }
+    let lines = lines
+        .push(
+            text(what)
+                .size(TS.body)
+                .color(r.ink3)
+                .align_x(iced::alignment::Horizontal::Center)
+                .boxed(),
+        )
+        .spacing(SP.s)
+        .align_x(Alignment::Center)
+        .width(Length::Fill);
     let face = container(lines).width(Length::Fill).padding([SP.xl, SP.l]);
     let outline = Canvas::new(DashedOutline {
         color: r.line_strong,

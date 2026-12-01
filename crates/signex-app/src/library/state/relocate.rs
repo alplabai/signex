@@ -8,7 +8,7 @@
 //! library there on its next write.
 //!
 //! A table rename inside a library (#3260) moves the open rows of that
-//! table the same way: [`LibraryState::retable_rows_with_drafts`].
+//! table the same way: [`LibraryState::retable_rows`].
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -184,33 +184,32 @@ impl LibraryState {
 
     /// The table `old` of the library mounted at `library` is now called
     /// `new` (#3260). Every open row of that table moves to the new name,
-    /// dirty or not: its draft and its view together, and the addresses the
-    /// browser's edit modal, the primitive picker, the Close Library prompt,
-    /// the per-row generation maps, the footprint origins and the Components
-    /// panel hold. A row's identity is its address (#2326 slice 4a D2), so a
-    /// key left on `old` names a table that no longer exists: every save of
-    /// it would fail, and closing it would be the only way out, losing the
-    /// edit.
+    /// dirty or not: its view and the addresses the browser's edit modal,
+    /// the primitive picker, the Close Library prompt, the per-row
+    /// generation maps, the footprint origins and the Components panel
+    /// hold. The drafts are the core's: `drafts` only names the addresses
+    /// they are filed under, and the caller re-keys them by the result. A
+    /// row's identity is its address (#2326 slice 4a D2), so a key left on
+    /// `old` names a table that no longer exists: every save of it would
+    /// fail, and closing it would be the only way out, losing the edit.
     ///
     /// Returns each moved row as `(old address, new address)`, so the caller
     /// can move what is keyed by the row's tab path (the tab and its
     /// recovery copy). Row ids are unique within a library, so no moved key
     /// meets one already filed under `new`.
-    pub fn retable_rows_with_drafts(
+    pub fn retable_rows(
         &mut self,
         library: &Path,
         old: &str,
         new: &str,
-        drafts: &mut RowDrafts,
+        drafts: &[EditorAddress],
     ) -> Vec<(EditorAddress, EditorAddress)> {
         let moved: HashMap<EditorAddress, EditorAddress> = drafts
-            .keys()
+            .iter()
             .chain(self.editors.keys())
             .filter_map(|from| retabled(from, library, old, new).map(|to| (from.clone(), to)))
             .collect();
 
-        // A row's draft and its view move together.
-        *drafts = retable_keys(std::mem::take(drafts), library, old, new);
         self.editors = retable_keys(std::mem::take(&mut self.editors), library, old, new);
         self.editor_reload_generations = retable_keys(
             std::mem::take(&mut self.editor_reload_generations),
