@@ -615,8 +615,12 @@ impl Signex {
     ) -> bool {
         let mut all_applied = true;
         for r in reads {
-            for why in &r.skipped {
-                crate::diagnostics::log_warning(why);
+            for (part, why) in &r.skipped {
+                // Show selects the instance; the held-back summary has none.
+                match part {
+                    Some(part) => crate::diagnostics::log_part_warning(why, sheet, *part),
+                    None => crate::diagnostics::log_warning(why),
+                }
                 all_applied = false;
             }
             if r.held_back {

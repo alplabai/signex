@@ -430,8 +430,10 @@ pub struct SymbolRead {
     pub lib_id: String,
     pub symbol: Result<LibSymbol, String>,
     pub stamps: Vec<CapturedStamp>,
-    /// One line per instance whose version is not stamped, saying why.
-    pub skipped: Vec<String>,
+    /// One line per instance whose version is not stamped, saying why, with
+    /// the placed symbol it is about (Show selects it). The held-back summary
+    /// names a `lib_id`, not an instance, so it carries `None`.
+    pub skipped: Vec<(Option<Uuid>, String)>,
     /// Instances whose footprint, manufacturer or MPN differs from their row
     /// (#1867), applied in the same undo step as the copy.
     pub part_syncs: Vec<PartSync>,
@@ -645,7 +647,7 @@ fn row_offer(
 struct Decided {
     stamps: Vec<CapturedStamp>,
     part_syncs: Vec<PartSync>,
-    skipped: Vec<String>,
+    skipped: Vec<(Option<Uuid>, String)>,
     /// "U1 moved to X since you approved Y" per approved instance whose row
     /// moved (then nothing is stamped).
     moved: Vec<String>,
@@ -675,7 +677,7 @@ fn decide_stamps(
                 d.left.push(w.reference.clone());
             }
             Err(NoStamp::Unreadable(why)) => {
-                d.skipped.push(why);
+                d.skipped.push((Some(w.symbol), why));
                 d.left.push(w.reference.clone());
             }
             Err(NoStamp::Moved(what)) => d.moved.push(what),
@@ -730,7 +732,7 @@ pub fn read_symbols(input: ApplyInput, libs: &[MountedLibrary]) -> SymbolsRead {
             if held_back {
                 let name = read.as_ref().map_or(lib_id.as_str(), |(n, _)| n.as_str());
                 let line = held_back_summary(name, &decided.moved, &decided.left);
-                decided.skipped.push(line);
+                decided.skipped.push((None, line));
             }
             SymbolRead {
                 lib_id: lib_id.clone(),

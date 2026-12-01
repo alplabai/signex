@@ -966,18 +966,46 @@ fn missing_rows_and_unreadable_libraries_are_told_apart() {
     let (_task, input) = click_apply_input(&mut app);
     let mut gone = input.clone();
     gone.wanted[0].1[0].row_id = Uuid::now_v7();
+    let part = gone.wanted[0].1[0].symbol;
     let read = read_symbols(gone, &mounted(&app));
-    let line = &read.reads[0].skipped[0];
+    let (instance, line) = &read.reads[0].skipped[0];
+    assert_eq!(*instance, Some(part), "the line is about the instance");
     assert!(line.contains("version not stamped") && line.contains("is not in its library"));
     assert!(!line.contains("different symbol"), "{line}");
     assert!(read.reads[0].symbol.is_ok(), "copy still read");
     let mut unreadable = input;
     unreadable.wanted[0].1[0].library_id = Uuid::now_v7();
     let read = read_symbols(unreadable, &mounted(&app));
-    let line = &read.reads[0].skipped[0];
+    let (instance, line) = &read.reads[0].skipped[0];
+    assert_eq!(*instance, Some(part), "the line is about the instance");
     assert!(line.contains("version not stamped") && line.contains("is unreadable"));
     assert!(line.contains("its library is not open"), "{line}");
     assert!(read.reads[0].stamps.is_empty());
+}
+
+/// #3327: the line for an instance whose row is gone offers Show on that
+/// instance, with its sheet.
+#[test]
+fn an_unreadable_row_line_offers_show_on_the_instance() {
+    use signex_types::schematic::{SelectedItem, SelectedKind};
+    let _ = signex_app::diagnostics::init_logging();
+    let f = team_fixture();
+    let mut app = app_with_library(&f);
+    place(&mut app, &f);
+    make_version_stale(&mut app);
+    edit_library_symbol(&f, add_pin);
+    scan(&mut app);
+    select_all_updates(&mut app);
+    let (_task, mut input) = click_apply_input(&mut app);
+    input.wanted[0].1[0].row_id = Uuid::now_v7();
+    let shown = SelectedItem::new(input.wanted[0].1[0].symbol, SelectedKind::Symbol);
+    let read = read_symbols(input, &mounted(&app));
+    deliver(&mut app, read);
+    let entry = signex_app::diagnostics::recent_entries()
+        .into_iter()
+        .find(|e| e.message.contains("is not in its library") && e.object.as_ref() == Some(&shown))
+        .expect("the unreadable-row line offers Show on the instance");
+    assert!(entry.document.is_some(), "the line names its sheet");
 }
 
 /// Instances sharing the copy are refreshed regardless: a re-bound one gets
@@ -1168,10 +1196,11 @@ fn a_hold_back_logs_one_summary_and_the_next_scan_reoffers() {
     let summaries = read.reads[0]
         .skipped
         .iter()
-        .filter(|l| l.contains(HELD_BACK))
+        .filter(|(_, l)| l.contains(HELD_BACK))
         .count();
     assert_eq!(summaries, 1, "{:?}", read.reads[0].skipped);
     assert_eq!(read.reads[0].skipped.len(), 1, "exactly one line");
+    assert_eq!(read.reads[0].skipped[0].0, None, "the summary has no Show");
     deliver(&mut app, read);
     assert_eq!(pin_count(&app), before, "copy not adopted");
     assert_eq!(doc(&app).symbols[0].library_version, "0.0.1");
