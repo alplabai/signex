@@ -100,6 +100,27 @@ impl KeyringStore {
     }
 }
 
+/// Keychain service that holds library-server bearer tokens, one entry per
+/// `@signex-keychain:NAME` auth.
+#[cfg(feature = "database")]
+const LIBRARY_TOKEN_SERVICE: &str = "signex-library-token";
+
+/// Read the library-server token stored under `entry`, for
+/// `DatabaseAdapter::new_with_keychain`. Never falls back to anything else.
+#[cfg(feature = "database")]
+pub fn read_library_token(
+    entry: &str,
+) -> Result<String, crate::adapters::database::KeychainReadError> {
+    use crate::adapters::database::KeychainReadError;
+    let found = ::keyring::Entry::new(LIBRARY_TOKEN_SERVICE, entry)
+        .and_then(|e| e.get_password())
+        .map_err(KeyringError::from);
+    found.map_err(|e| match e {
+        KeyringError::NotFound => KeychainReadError::NotFound,
+        other => KeychainReadError::Backend(other.to_string()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -105,9 +105,9 @@ pub enum LibraryMode {
         url: String,
         /// Empty (no auth), an `${env:SIGNEX_NAME}` reference to an
         /// environment variable holding the token (the name must start with
-        /// `SIGNEX_`), a `@signex-keychain:` reference, or
-        /// a raw token. The database adapter cannot resolve keychain
-        /// references yet (#976). A raw token is written back as is so the
+        /// `SIGNEX_`), a `@signex-keychain:NAME` reference, or
+        /// a raw token. The database adapter reads a keychain reference
+        /// through the reader its host passes it. A raw token is written back as is so the
         /// manifest stays saveable; the library adapter warns once per
         /// session that it is stored in plain text. `Debug` never prints a
         /// raw token.
@@ -116,9 +116,8 @@ pub enum LibraryMode {
     },
 }
 
-/// Write the `auth` value as is. A raw token is written back because the
-/// keychain alternative does not work yet (#976); refusing would leave a
-/// working manifest unsaveable. Serialising is not the moment to warn (it
+/// Write the `auth` value as is. A raw token is written back; refusing would
+/// leave a working manifest unsaveable. Serialising is not the moment to warn (it
 /// runs for every encode); the adapter that saves the library does, once.
 fn serialize_auth_reference<S: serde::Serializer>(
     auth: &str,
