@@ -51,7 +51,11 @@ fn top() -> FileFunction {
 fn shows(app: &Signex, text: &str) -> bool {
     crate::layout_probe::lay_out_texts(app.view_gerber_viewer_tab(), TAB)
         .into_iter()
-        .any(|laid| laid.text.contains(text))
+        .any(|laid| {
+            laid.text
+                .replace(['\u{2068}', '\u{2069}'], "")
+                .contains(text)
+        })
 }
 
 /// The compare task for the open package against the board at `board`,
