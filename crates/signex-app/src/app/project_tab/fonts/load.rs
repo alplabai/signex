@@ -90,8 +90,16 @@ pub(super) struct ReadPlan<'a> {
     pub rejected: &'a HashSet<String>,
     /// The content already in the font system under a path (process-wide).
     pub loaded: &'a dyn Fn(&str) -> Option<LoadedContent>,
+    /// Whether another open project registered a family (first argument)
+    /// from different content than the file named by the second (`None`: a
+    /// file not loaded yet).
+    pub held_elsewhere: &'a dyn Fn(&str, Option<&str>) -> bool,
     pub max_files: usize,
     pub max_total_bytes: u64,
+}
+
+fn never_held(_: &str, _: Option<&str>) -> bool {
+    false
 }
 
 impl<'a> ReadPlan<'a> {
@@ -104,6 +112,7 @@ impl<'a> ReadPlan<'a> {
             fonts,
             rejected,
             loaded,
+            held_elsewhere: &never_held,
             max_files: MAX_PROJECT_FONT_FILES,
             max_total_bytes: MAX_PROJECT_FONT_TOTAL_BYTES,
         }
@@ -229,8 +238,13 @@ pub(super) fn read_font_files(
                 continue;
             }
             // The content passed this when it was loaded, but another project
-            // may hold one of its names now.
-            if let Some(name) = content.families.iter().find(|name| is_reserved(name)) {
+            // may hold one of its names now from different content. The same
+            // file under the same name in two projects is fine.
+            if let Some(name) = content
+                .families
+                .iter()
+                .find(|name| is_reserved(name) || (plan.held_elsewhere)(name, Some(&path)))
+            {
                 let why = Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_RESERVED)
                     .arg("family", name.trim().to_string());
                 read.refused.push(path.clone());
@@ -278,7 +292,9 @@ pub(super) fn read_font_files(
             let faces = registered_families(&bytes);
             let listed = families_listing(plan.fonts, &path);
             let why = if is_named_by_hash(&path, &bytes) {
-                judge(&faces, &listed, is_reserved)
+                judge(&faces, &listed, &|name| {
+                    is_reserved(name) || (plan.held_elsewhere)(name, None)
+                })
             } else {
                 Some(Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_NOT_HASHED))
             };
@@ -325,7 +341,19 @@ fn warn_absent_families(read: &mut ProjectFontRead, path: &str, listed: &[&str],
 /// The listed families with at least one accepted file on disk that really
 /// contains that family name: the ones that can draw. A listed name the file
 /// does not hold is left out. Each once, as the list spells it.
+#[cfg(test)]
 pub(super) fn present_families(fonts: &[ProjectFontFamily], read: &ProjectFontRead) -> Vec<String> {
+    present_sources(fonts, read)
+        .into_iter()
+        .map(|(family, _)| family)
+        .collect()
+}
+
+/// [`present_families`], each with the accepted files it is registered from.
+pub(super) fn present_sources(
+    fonts: &[ProjectFontFamily],
+    read: &ProjectFontRead,
+) -> Vec<(String, Vec<String>)> {
     let present = read.loaded_paths();
     let holds = |path: &str, family: &str| {
         read.names.get(path).is_some_and(|names| {
@@ -336,13 +364,15 @@ pub(super) fn present_families(fonts: &[ProjectFontFamily], read: &ProjectFontRe
     };
     fonts
         .iter()
-        .filter(|family| {
-            family
+        .filter_map(|family| {
+            let files: Vec<String> = family
                 .files
                 .iter()
-                .any(|file| present.contains(&file.path) && holds(&file.path, &family.family))
+                .filter(|file| present.contains(&file.path) && holds(&file.path, &family.family))
+                .map(|file| file.path.clone())
+                .collect();
+            (!files.is_empty()).then(|| (family.family.clone(), files))
         })
-        .map(|family| family.family.clone())
         .collect()
 }
 
@@ -654,9 +684,11 @@ mod tests {
     }
 
     /// Content already in the font system is checked again: another project
-    /// may hold one of its names by now.
+    /// may hold one of its names by now. Another project holding the name
+    /// from DIFFERENT content refuses it; from the same file it is fine (a
+    /// shared company font open in two projects).
     #[test]
-    fn kept_content_whose_name_another_project_holds_is_refused() {
+    fn kept_content_is_refused_for_a_name_held_from_other_content_but_not_the_same_file() {
         let (dir, paths) = folder_with(&[variant(0)]);
         let fonts = [family("Roboto", &paths)];
         let first = paths[0].clone();
@@ -667,13 +699,47 @@ mod tests {
             })
         };
         let none = HashSet::new();
-        let plan = ReadPlan::new(&fonts, &none, &loaded);
-        let read = read_font_files(dir.path(), &plan, &|name| name == "Roboto");
 
+        // The first project registered "Roboto" from some other file.
+        let other_file = |_: &str, _: Option<&str>| true;
+        let plan = ReadPlan {
+            held_elsewhere: &other_file,
+            ..ReadPlan::new(&fonts, &none, &loaded)
+        };
+        let read = read_font_files(dir.path(), &plan, &nothing_reserved);
         assert!(read.kept.is_empty());
         assert_eq!(read.refused, paths);
         assert!(present_families(&fonts, &read).is_empty());
         let why = read.warnings[0].why.render_en_us();
         assert!(why.contains("bundled or installed"), "{why}");
+
+        // It registered it from this very file: the glyphs are identical.
+        let same_file = paths[0].clone();
+        let held_from_same = move |_: &str, content: Option<&str>| content != Some(same_file.as_str());
+        let plan = ReadPlan {
+            held_elsewhere: &held_from_same,
+            ..ReadPlan::new(&fonts, &none, &loaded)
+        };
+        let read = read_font_files(dir.path(), &plan, &nothing_reserved);
+        assert_eq!(read.kept, paths, "the same file loads for the second project");
+        assert!(read.refused.is_empty());
+        assert_eq!(present_families(&fonts, &read), ["Roboto"]);
+    }
+
+    /// A NEW file claiming a name another project holds is refused: it can
+    /// only be different content.
+    #[test]
+    fn a_new_file_claiming_a_name_another_project_holds_is_refused() {
+        let (dir, paths) = folder_with(&[variant(0)]);
+        let fonts = [family("Roboto", &paths)];
+        let none = HashSet::new();
+        let held = |name: &str, content: Option<&str>| name == "Roboto" && content.is_none();
+        let plan = ReadPlan {
+            held_elsewhere: &held,
+            ..ReadPlan::new(&fonts, &none, &nothing_loaded)
+        };
+        let read = read_font_files(dir.path(), &plan, &nothing_reserved);
+        assert!(read.files.is_empty());
+        assert_eq!(read.refused, paths);
     }
 }

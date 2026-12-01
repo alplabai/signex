@@ -407,8 +407,10 @@ What was handed to the font system is remembered for the run
 (`fonts::project_fonts`), keyed by that hash name: closing and reopening a
 project, or another project listing the same file, does not load or read it
 again. Content already loaded is checked for reserved names again each time
-a project lists it, so a project cannot take a name another open project
-holds that way either. Known limitation: two projects whose reads run at the
+a project lists it: a name another open project registered from different
+content refuses it, so a project cannot take a name that way either, while
+the same file under the same name in two open projects (a shared company
+font) loads for both, as the glyphs are identical. Known limitation: two projects whose reads run at the
 same moment can each see a name as free, because the claim is made when the
 read lands, not while it runs. A project loads at most 64 font files and 64 MiB of them. A file
 already in the font system counts toward both for every project that lists

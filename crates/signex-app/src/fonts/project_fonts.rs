@@ -91,12 +91,16 @@ struct Registry {
     merged: Option<Arc<ProjectFamilies>>,
     /// Files handed to the font system, by hash name. Never shrinks.
     content: BTreeMap<String, LoadedContent>,
+    /// Per project, per family (lower case), the hash-named files it
+    /// registered the family from. Empty for a family registered without one.
+    sources: BTreeMap<PathBuf, BTreeMap<String, BTreeSet<String>>>,
 }
 
 static REGISTRY: RwLock<Registry> = RwLock::new(Registry {
     by_project: BTreeMap::new(),
     merged: None,
     content: BTreeMap::new(),
+    sources: BTreeMap::new(),
 });
 
 /// The content of the file named `name` (`assets/fonts/<sha256>.<ext>`) if
@@ -120,19 +124,28 @@ pub fn note_loaded(name: &str, content: LoadedContent) {
 }
 
 /// Whether a project other than the one in `project_dir` has registered
-/// `family`: a project may not shadow another project's font.
-pub fn registered_by_other(project_dir: &Path, family: &str) -> bool {
+/// `family` from different content than `content` (the hash-named file the
+/// caller means to register it from; `None` for content not loaded yet):
+/// a project may not shadow another project's font. The same file under the
+/// same name in two projects is not shadowing, the glyphs are identical.
+pub fn registered_by_other(project_dir: &Path, family: &str, content: Option<&str>) -> bool {
     let family = family.trim();
-    REGISTRY
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
+    let key = family.to_lowercase();
+    let registry = REGISTRY.read().unwrap_or_else(|e| e.into_inner());
+    registry
         .by_project
         .iter()
         .filter(|(dir, _)| dir.as_path() != project_dir)
-        .any(|(_, families)| {
-            families
-                .iter()
-                .any(|f| f.trim().eq_ignore_ascii_case(family))
+        .filter(|(_, families)| families.iter().any(|f| f.trim().eq_ignore_ascii_case(family)))
+        .any(|(dir, _)| {
+            let same = content.is_some_and(|content| {
+                registry
+                    .sources
+                    .get(dir)
+                    .and_then(|by_family| by_family.get(&key))
+                    .is_some_and(|files| files.contains(content))
+            });
+            !same
         })
 }
 
@@ -145,16 +158,36 @@ fn rebuild(registry: &mut Registry) {
 /// Make `families` the project fonts of the project in `project_dir`,
 /// replacing what that project registered before.
 pub fn register(project_dir: &Path, families: Vec<String>) {
+    register_sourced(
+        project_dir,
+        families.into_iter().map(|family| (family, Vec::new())).collect(),
+    );
+}
+
+/// [`register`] with, per family, the hash-named files it comes from, so
+/// another project loading the same file under the same name is recognised
+/// as not shadowing it ([`registered_by_other`]).
+pub fn register_sourced(project_dir: &Path, families: Vec<(String, Vec<String>)>) {
     let mut registry = REGISTRY.write().unwrap_or_else(|e| e.into_inner());
-    registry
-        .by_project
-        .insert(project_dir.to_path_buf(), families);
+    let mut sources: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (family, files) in &families {
+        sources
+            .entry(family.trim().to_lowercase())
+            .or_default()
+            .extend(files.iter().cloned());
+    }
+    registry.sources.insert(project_dir.to_path_buf(), sources);
+    registry.by_project.insert(
+        project_dir.to_path_buf(),
+        families.into_iter().map(|(family, _)| family).collect(),
+    );
     rebuild(&mut registry);
 }
 
 /// The project in `project_dir` closed: its families stop resolving.
 pub fn forget(project_dir: &Path) {
     let mut registry = REGISTRY.write().unwrap_or_else(|e| e.into_inner());
+    registry.sources.remove(project_dir);
     if registry.by_project.remove(project_dir).is_some() {
         rebuild(&mut registry);
     }
@@ -202,13 +235,29 @@ mod tests {
         let a = Path::new("/registry-test/shadow-a");
         let b = Path::new("/registry-test/shadow-b");
         register(a, vec!["Reg Shadow Alpha".into()]);
-        assert!(registered_by_other(b, "reg shadow alpha"));
+        assert!(registered_by_other(b, "reg shadow alpha", None));
         assert!(
-            !registered_by_other(a, "Reg Shadow Alpha"),
+            !registered_by_other(a, "Reg Shadow Alpha", None),
             "its own is fine"
         );
         forget(a);
-        assert!(!registered_by_other(b, "Reg Shadow Alpha"));
+        assert!(!registered_by_other(b, "Reg Shadow Alpha", None));
+    }
+
+    /// The same file under the same name in two projects is not shadowing;
+    /// another file claiming the name is.
+    #[test]
+    fn the_same_content_under_the_same_name_is_not_shadowing() {
+        let a = Path::new("/registry-test/same-a");
+        let b = Path::new("/registry-test/same-b");
+        register_sourced(
+            a,
+            vec![("Reg Same".into(), vec!["assets/fonts/aaa.ttf".into()])],
+        );
+        assert!(!registered_by_other(b, "reg same", Some("assets/fonts/aaa.ttf")));
+        assert!(registered_by_other(b, "reg same", Some("assets/fonts/bbb.ttf")));
+        assert!(registered_by_other(b, "reg same", None), "content not loaded yet");
+        forget(a);
     }
 
     #[test]

@@ -39,12 +39,18 @@ impl Signex {
                     // The scan (if it has not landed) runs here, not in
                     // `update`: a project font may not take an installed name.
                     let catalog = crate::fonts::catalog::installed_blocking();
-                    let plan =
-                        load::ReadPlan::new(&fonts, &rejected, &project_fonts::loaded_content);
-                    // Reserved: bundled, installed, or another project's.
+                    // Held: another project registered the name from other
+                    // content (the same file under the same name is fine).
+                    let held = |family: &str, content: Option<&str>| {
+                        project_fonts::registered_by_other(&dir, family, content)
+                    };
+                    let plan = load::ReadPlan {
+                        held_elsewhere: &held,
+                        ..load::ReadPlan::new(&fonts, &rejected, &project_fonts::loaded_content)
+                    };
+                    // Reserved: bundled or installed.
                     let read = load::read_font_files(&dir, &plan, &|family| {
                         load::is_reserved_family(catalog, family)
-                            || project_fonts::registered_by_other(&dir, family)
                     });
                     for file in &read.files {
                         // The measurer is a second font system: teach it too,
@@ -85,7 +91,7 @@ impl Signex {
         // The message is normally the only holder; a shared one is cloned
         // (the bytes inside are `Arc`s, so that copies no font).
         let read = Arc::try_unwrap(read).unwrap_or_else(|shared| (*shared).clone());
-        crate::fonts::project_fonts::register(&dir, load::present_families(&fonts, &read));
+        crate::fonts::project_fonts::register_sourced(&dir, load::present_sources(&fonts, &read));
         self.warn_refused_project_fonts(&read);
         let tab = self.fonts_tab(project_id);
         tab.missing_files = read.missing.clone();
