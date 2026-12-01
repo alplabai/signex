@@ -155,7 +155,8 @@ impl ProblemFix {
             | EcoBlock::PartNotRead
             | EcoBlock::PourNetMissing(_)
             | EcoBlock::NoBoardOutline
-            | EcoBlock::PourLocked => Self::None,
+            | EcoBlock::PourLocked
+            | EcoBlock::PlacedWithoutPart => Self::None,
         }
     }
 }

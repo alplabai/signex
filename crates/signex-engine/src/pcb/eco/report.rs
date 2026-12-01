@@ -137,6 +137,9 @@ pub fn blocked_text(why: &EcoBlock) -> String {
         }
         EcoBlock::NoBoardOutline => "the board has no outline for the pour to cover".into(),
         EcoBlock::PourLocked => "the pour is locked; unlock it to change or remove it".into(),
+        EcoBlock::PlacedWithoutPart => {
+            "placed on the board without a part; Update PCB keeps it".into()
+        }
     }
 }
 
