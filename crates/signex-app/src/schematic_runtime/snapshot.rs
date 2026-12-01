@@ -230,14 +230,20 @@ pub fn build_renderer_snapshot(
         } else {
             (&colors.body, &colors.pin, &colors.value)
         };
-        // A part that is not fitted draws greyed, under a cross (#1294); its
-        // designator and value keep their colours.
+        // A part that is not fitted draws in the project's style (#3393; by
+        // default greyed under a cross, #1294); its designator and value
+        // keep their colours.
         let not_fitted = overrides
             .not_fitted
-            .is_some_and(|set| set.contains(&symbol.uuid));
+            .is_some_and(|set| set.contains(&symbol.uuid))
+            .then_some(overrides.not_fitted_style);
+        if not_fitted.is_some_and(|look| !look.draws_designator()) {
+            continue;
+        }
+        let draws_body = not_fitted.is_none_or(|look| look.draws_body());
         let paper = to_iced(&colors.paper);
         let ink = |color: Color| {
-            if not_fitted {
+            if not_fitted.is_some_and(|look| look.greys()) {
                 symbol::not_fitted_ink(color, paper)
             } else {
                 color
@@ -263,7 +269,7 @@ pub fn build_renderer_snapshot(
         };
         // "Fill symbol bodies": the theme tint or the user's colour, `None`
         // when the preference is off.
-        if let Some(tint) = colors.body_tint {
+        if let Some(tint) = colors.body_tint.filter(|_| draws_body) {
             symbol::push_body_fills(
                 &signex_types::schematic::default_body_fill_shapes(
                     snapshot.body_of(symbol),
@@ -282,32 +288,52 @@ pub fn build_renderer_snapshot(
         if primitives.is_empty() {
             symbol::push_fallback_box(&bbox, &symbol.lib_id, &style, &mut sink);
         } else {
-            symbol::push_primitives(&primitives, &style, &mut sink);
-            if not_fitted {
-                // The cross is in the theme's error ink (decision of
-                // 2026-11-25), as SVG and PDF draw it.
-                symbol::push_not_fitted_cross(
+            if draws_body {
+                symbol::push_primitives(&primitives, &style, &mut sink);
+            }
+            if let Some(look) = not_fitted {
+                // The cross and the NF badge are in the theme's error ink
+                // (decision of 2026-11-25), as SVG and PDF draw them.
+                let inks = not_fitted_marks::MarkInks {
+                    error: focus_color(to_iced(&colors.erc_error), focus_set, symbol.uuid),
+                    outline: symbol::not_fitted_ink(
+                        focus_color(to_iced(body_rgb), focus_set, symbol.uuid),
+                        paper,
+                    ),
+                    delta: focus_color(
+                        overrides
+                            .variant_value_ink
+                            .unwrap_or_else(|| to_iced(value_rgb)),
+                        focus_set,
+                        symbol.uuid,
+                    ),
+                };
+                not_fitted_marks::push_marks(
                     snapshot.body_of(symbol),
                     symbol,
-                    focus_color(to_iced(&colors.erc_error), focus_set, symbol.uuid),
+                    look,
+                    &inks,
                     &style,
                     &mut sink,
+                    &mut wire_line_styles,
                 );
             }
         }
-        pin_texts.extend(symbol::pin_text_inputs(
-            snapshot.body_of(symbol),
-            symbol,
-            &symbol::PinTextStyle {
-                name: style.pin,
-                number: ink(focus_color(
-                    to_iced(&colors.reference),
-                    focus_set,
-                    symbol.uuid,
-                )),
-                family: style.family.clone(),
-            },
-        ));
+        if draws_body {
+            pin_texts.extend(symbol::pin_text_inputs(
+                snapshot.body_of(symbol),
+                symbol,
+                &symbol::PinTextStyle {
+                    name: style.pin,
+                    number: ink(focus_color(
+                        to_iced(&colors.reference),
+                        focus_set,
+                        symbol.uuid,
+                    )),
+                    family: style.family.clone(),
+                },
+            ));
+        }
 
         // A value the active variant gives the part draws in the chrome
         // accent (mockup row 209, #3140), on the CPU replay and the GPU path
@@ -345,7 +371,8 @@ pub fn build_renderer_snapshot(
             overrides.designator_standard,
             overrides.variant_values,
         );
-        if !symbol.value.is_empty()
+        if draws_body
+            && !symbol.value.is_empty()
             && let Some(text) = field_text_input(
                 symbol,
                 &value,

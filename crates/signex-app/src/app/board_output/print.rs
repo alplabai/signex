@@ -1,12 +1,16 @@
 //! Board Print / PDF: open with the options last used, change them, write
 //! the PDF.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{I18n, MessageId, Translatable, ids, t};
-use signex_output::{BoardLayerSet, BoardPdfOutput, BoardPrintOptions, BoardPrintText, board_pdf};
+use signex_output::{
+    BoardLayerSet, BoardPdfOutput, BoardPrintOptions, BoardPrintText, board_pdf_marked,
+};
 use signex_types::pcb_layer::BoardSide;
+use uuid::Uuid;
 
 use super::{BoardOutputDialog, BoardOutputMsg, BoardPrintState};
 use crate::app::{Message, Signex};
@@ -154,8 +158,21 @@ impl Signex {
             .find(|tab| tab.path.as_path() == board)
             .map_or_else(|| super::file_title(board), |tab| tab.title.clone());
         let text = print_text(&self.ui_state.i18n, &title);
-        board_pdf(&pcb, options, &text)
+        let not_fitted = self.printed_not_fitted(board);
+        board_pdf_marked(&pcb, options, &text, &not_fitted)
             .map_err(|e| Some(Translatable::new(ids::BOARD_PRINT_FAILED).arg("why", e.to_string())))
+    }
+
+    /// The footprints of the open board at `board` that a print or an
+    /// assembly drawing marks not fitted (#3376): the ones the board view
+    /// crosses out, for the project's active variant while "Cross out
+    /// not-fitted parts" is on. Decided on the stored board, whose
+    /// designators the variant settings name.
+    pub(in crate::app) fn printed_not_fitted(&self, board: &Path) -> HashSet<Uuid> {
+        match self.document_state.pcb_board(board) {
+            Some(pcb) => self.board_not_fitted(board, pcb),
+            None => HashSet::new(),
+        }
     }
 
     /// Write a made PDF to `path` off the UI thread.

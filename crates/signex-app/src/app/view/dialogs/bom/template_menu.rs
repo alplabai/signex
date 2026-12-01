@@ -9,7 +9,7 @@ use iced_aw::DropDown;
 use iced_aw::drop_down::Alignment as DropAlignment;
 use signex_i18n::{I18n, Localized, Translatable, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, raw, text};
+use signex_widgets::{button, text};
 
 use crate::app::state::{BomColumnSet, TemplateMenu};
 use crate::styles::tokens::resolve;
@@ -46,8 +46,9 @@ pub(super) fn template_button<'a>(
     };
     let face = row![
         text(t!(i18n, ids::BOM_TEMPLATE)).size(TS.body).color(ink),
-        // raw: a chevron glyph, not language.
-        text(raw("\u{25BE}")).size(TS.caption).color(r.ink4),
+        text(t!(i18n, ids::BOM_TEMPLATE_CARET))
+            .size(TS.caption)
+            .color(r.ink4),
     ]
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);

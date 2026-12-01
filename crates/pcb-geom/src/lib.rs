@@ -18,6 +18,7 @@ mod closed_path;
 mod connections;
 mod copper;
 mod drawn_copper;
+mod drill_slot;
 mod end_cap;
 mod flip;
 mod free;
@@ -71,6 +72,7 @@ pub use copper::{
     pad_layers, pad_pieces, pieces_on, via_layers, via_pieces,
 };
 pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
+pub use drill_slot::pad_drill_slot;
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use flip::flip_footprint;
 pub use free::{
@@ -105,7 +107,8 @@ pub use region::{
 };
 pub use route_rats::{RouteRats, route_rats};
 pub use selection::{
-    ClickMode, Selection, marquee_mode, marquee_select, pick, pick_filtered, pick_under_texts,
+    ClickMode, LayerOrder, LayerPlace, Selection, marquee_mode, marquee_select, pick,
+    pick_filtered, pick_stack, pick_under_texts,
 };
 pub use shape::Shape;
 pub use shape_gap::Separation;

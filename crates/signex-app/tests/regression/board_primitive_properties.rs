@@ -54,6 +54,7 @@ fn board() -> PcbBoard {
         drill: Some(DrillDef {
             diameter: 0.5,
             shape: String::new(),
+            slot: None,
         }),
         layers: vec!["TopCopper".into(), "BottomCopper".into()],
         net: None,

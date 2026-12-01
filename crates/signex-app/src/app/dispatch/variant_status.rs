@@ -51,10 +51,10 @@ impl Signex {
         }
     }
 
-    /// Open the Variant popover over `window`, under the pointer, or close
-    /// it when it is open there. One status-bar popup at a time. Opening it
-    /// starts the Variant Manager's parts read when none holds, for the
-    /// fitted counts its rows show once the read lands.
+    /// Open the Variant popover over `window`, above its Variant segment
+    /// (#3374), or close it when it is open there. One status-bar popup at a
+    /// time. Opening it starts the Variant Manager's parts read when none
+    /// holds, for the fitted counts its rows show once the read lands.
     fn toggle_variant_popover(&mut self, window: iced::window::Id) -> Task<Message> {
         let open_here = self
             .ui_state
@@ -68,10 +68,7 @@ impl Signex {
             self.ui_state.variant_popover = None;
             return Task::none();
         };
-        let (width, _) = self.ui_state.size_of_window(window);
-        let pointer_x = self.interaction_state.last_mouse_pos.0;
-        self.ui_state.variant_popover =
-            Some(Box::new(VariantPopover::new(window, pointer_x, width)));
+        self.ui_state.variant_popover = Some(Box::new(VariantPopover::new(window)));
         self.ui_state.grid_snap_popover = None;
         self.ui_state.board_status.popover = None;
         self.ui_state.panel_list_open = false;

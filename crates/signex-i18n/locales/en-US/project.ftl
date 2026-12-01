@@ -371,8 +371,6 @@ variant-manager-tab-kind = VAR
 variant-manager-settings = Settings...
 variant-manager-compare = Compare variants...
 variant-manager-open-bom = Open in BOM Studio
-# Tooltip of a not-fitted style card the drawing does not have yet.
-variant-manager-not-built = Not built yet
 # Compare variants (mockup row 59, view d): the button between the two
 # sides, its tooltip, a parameter other than the value, the line shown when
 # the two sides do not differ, a side the project does not define, the
@@ -392,11 +390,10 @@ variant-manager-compare-close = Close
 # not-fitted style picker's heading, where it is opened from, the note under
 # its cards and its Close; each card's number, name and line, the NF mark of
 # the "Fitted, marked" preview, and the designator and value of the sample
-# part every preview draws. The drawing has one style today, Grey + cross;
-# the other cards carry the "Not built yet" tooltip.
+# part every preview draws. A click on a card chooses the project's style.
 variant-manager-settings-heading = Not-fitted parts on the canvas
 variant-manager-settings-where = Variant Manager ▸ Settings...
-variant-manager-settings-note = Sheets and SVG and PDF export draw a part that is not fitted in the active variant as Grey + cross while Cross out not-fitted parts is on (Preferences ▸ Schematic ▸ Display). Choosing another style for the project is not built yet.
+variant-manager-settings-note = One style per project, stored in the project file. Sheets, the board, and SVG and PDF export draw a part that is not fitted in the active variant in it while Cross out not-fitted parts is on (Preferences ▸ Schematic ▸ Display). Click a card to choose; Grey + cross is the default.
 variant-manager-settings-close = Close
 variant-manager-style-number = { $number }
 variant-manager-style-nf-mark = NF
@@ -753,3 +750,13 @@ project-cross-refs-not-open = { $name } is not open; open it first (`open_docume
 project-cross-refs-not-a-sheet = `query_cross_references` reads a schematic sheet; this document is not one
 project-cross-refs-no-index = the project's net index could not be built; see Messages
 project-cross-refs-index-failed = the project's net index could not be built: { $reason }
+
+## The default board text font in the Fonts section (#3379). The badge marks
+## the family new board text is placed in; the buttons set or clear it.
+project-fonts-board-default = Board default
+project-fonts-use-for-board-text = Use for board text
+project-fonts-clear-board-default = Clear board default
+# $family is the board text font. Board strings are still drawn with the
+# built-in stroke font; only the project setting is stored.
+project-fonts-board-default-note = New board text font: { $family }. Board strings are drawn with the built-in stroke font until project fonts reach the board.
+project-fonts-board-text-font-unreadable = The project's board text font could not be read. It is kept as it is and cannot be changed.

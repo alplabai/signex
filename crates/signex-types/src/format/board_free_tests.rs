@@ -36,6 +36,7 @@ fn pad() -> Pad {
         drill: Some(DrillDef {
             diameter: 0.75,
             shape: String::new(),
+            slot: None,
         }),
         layers: vec!["TopCopper".into(), "BottomCopper".into()],
         net: Some(PadNet {

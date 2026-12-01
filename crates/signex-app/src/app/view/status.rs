@@ -63,11 +63,7 @@ impl Signex {
                 board: self.status_board(window_id),
                 no_document: self.status_shows_no_document(window_id),
                 missing_libraries: self.skipped_missing_libraries().len(),
-                missing_assets: if self.status_sheet_tab(window_id).is_some() {
-                    self.missing_asset_count()
-                } else {
-                    0
-                },
+                missing_assets: self.status_missing_assets(window_id),
                 focused_pin,
                 variant: self.status_variant(window_id),
             },
@@ -75,6 +71,55 @@ impl Signex {
         );
         bar.map(move |req| Signex::status_bar_message(window_id, symbol.as_deref(), req))
             .boxed()
+    }
+
+    /// Image files `window`'s sheet's project names and cannot show; none
+    /// off a sheet.
+    fn status_missing_assets(&self, window: iced::window::Id) -> usize {
+        if self.status_sheet_tab(window).is_some() {
+            self.missing_asset_count()
+        } else {
+            0
+        }
+    }
+
+    /// The left edge of the Variant card over `window`'s bar: above the
+    /// Variant segment (#3374), measured from the values `view_status_bar`
+    /// draws the bar from. `None` when the bar shows no Variant segment.
+    pub(in crate::app::view) fn variant_popover_left(
+        &self,
+        window: iced::window::Id,
+    ) -> Option<f32> {
+        let variant = self.status_variant(window)?;
+        let on_symbol = self.status_symbol_path(window).is_some();
+        let selected: &[signex_types::schematic::SelectedItem] = if on_symbol {
+            &[]
+        } else {
+            &self.interaction_state.canvas_for_window(window).selected
+        };
+        let focused_pin = if on_symbol {
+            None
+        } else {
+            self.status_focused_pin(window)
+        };
+        let board = self.status_board(window);
+        let view_angle = self.status_view_angle(window);
+        let (window_width, _) = self.ui_state.size_of_window(window);
+        let bar = crate::status_bar::VariantAnchorBar {
+            variant: &variant,
+            board: board.as_ref(),
+            selected,
+            focused_pin: focused_pin.as_deref(),
+            view_angle: view_angle.as_ref(),
+            missing_libraries: self.skipped_missing_libraries().len(),
+            missing_assets: self.status_missing_assets(window),
+            zoom: self.status_zoom(window),
+            window_width,
+        };
+        Some(crate::status_bar::variant_popover_left(
+            &bar,
+            &self.ui_state.i18n,
+        ))
     }
 
     /// The pin a click picked on the part that is `window`'s whole selection

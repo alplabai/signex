@@ -487,16 +487,27 @@ impl SvgRenderContext {
                     },
                 ));
             }
-            if not_fitted.drawn.contains(&sym.uuid) {
-                super::not_fitted::grey_elements(&mut elements[symbol_start..], palette.paper);
-                super::not_fitted::push_not_fitted_cross(
+            // A not-fitted part in the project's style (#3393): Hidden draws
+            // nothing of it, Outline a dashed box in place of its body.
+            let look = not_fitted.look_of(sym);
+            if let Some(look) = look {
+                if !look.draws_body() {
+                    elements.truncate(symbol_start);
+                } else if look.greys() {
+                    super::not_fitted::grey_elements(&mut elements[symbol_start..], palette.paper);
+                }
+                super::not_fitted::push_not_fitted_marks(
                     &mut elements,
                     sym,
                     lib.as_deref(),
+                    look,
                     &xform,
                     palette,
                     &opts.schematic_defaults,
                 );
+                if !look.draws_designator() {
+                    continue;
+                }
             }
 
             // Match canvas renderer parity:
@@ -531,7 +542,8 @@ impl SvgRenderContext {
 
             // A power port's text is fixed to the port (docs/DECISIONS.md).
             let drawn = crate::drawn_symbol(sym, drawn_values);
-            if !sym.value.is_empty()
+            if look.is_none_or(|look| look.draws_body())
+                && !sym.value.is_empty()
                 && let Some(val_text) = sheet.schematic.drawn_value_text(sym)
                 && !val_text.hidden
             {

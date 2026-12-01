@@ -138,8 +138,13 @@ bom-computed-row-menu = Computed column: Edit, Remove
 # A computed column's row menu.
 bom-computed-edit = Edit
 bom-computed-remove = Remove
+# The row's menu glyph, and the mark of a cell that exports empty.
+bom-computed-more = ⋯
+bom-computed-no-value = —
 # The footer's Template button and its menu.
 bom-template = Template
+# The Template button's dropdown caret.
+bom-template-caret = ▾
 # The menu's heading; $name is the template in use.
 bom-template-in-use = Template · { $name }
 # The template in use when none was loaded or saved.

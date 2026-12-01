@@ -2,16 +2,22 @@
 //! vias, drawings and texts, then the drill holes, the outline and the
 //! title block.
 
+use std::collections::HashSet;
+
 use pcb_geom::{GraphicShape, PlacedGraphic, PointNm, Polygon, ZoneFills, nm_to_mm};
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{Footprint, PcbBoard};
 use signex_types::pcb_end_cap::EndCap;
-use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
+use signex_types::schematic::greyed_ink;
+use uuid::Uuid;
 
 use super::super::font::{PdfFont, best_alias_for_text, normalize_pdf_text, text_advance_pt};
 use super::super::surface::PdfSurface;
 use super::frame::{MARGIN_MM, TITLE_BLOCK_MM};
 use super::{BoardLayerSet, BoardPrintOptions, PageFrame};
+use crate::assembly::AssemblyInk;
+use crate::assembly::not_fitted;
 use crate::pdf::MM_TO_PT;
 
 pub(crate) type Rgb = (f32, f32, f32);
@@ -48,7 +54,37 @@ fn ink(set: BoardLayerSet, monochrome: bool) -> Rgb {
     }
 }
 
-/// Draw `sets` of `board` on the page `frame` describes.
+/// The sets a page prints and the footprints it marks not fitted (#3376).
+pub(super) struct Marked<'a> {
+    pub(super) sets: &'a [BoardLayerSet],
+    pub(super) not_fitted: &'a HashSet<Uuid>,
+}
+
+/// A set's ink, and the ink of a not-fitted footprint's pads and drawings:
+/// faint, moved toward the paper as a sheet greys a not-fitted part; the
+/// same black in monochrome.
+#[derive(Clone, Copy)]
+struct SetInk {
+    full: Rgb,
+    faint: Rgb,
+}
+
+impl SetInk {
+    fn of(set: BoardLayerSet, monochrome: bool) -> Self {
+        let full = ink(set, monochrome);
+        if monochrome {
+            return Self { full, faint: full };
+        }
+        let [r, g, b] = greyed_ink([full.0, full.1, full.2], [PAPER.0, PAPER.1, PAPER.2]);
+        Self {
+            full,
+            faint: (r, g, b),
+        }
+    }
+}
+
+/// Draw `sets` of `board` on the page `frame` describes, every part fitted.
+#[cfg(test)]
 pub(super) fn page(
     s: &mut PdfSurface<'_>,
     board: &PcbBoard,
@@ -57,15 +93,35 @@ pub(super) fn page(
     frame: &PageFrame,
     sets: &[BoardLayerSet],
 ) {
+    let not_fitted = HashSet::new();
+    let marked = Marked {
+        sets,
+        not_fitted: &not_fitted,
+    };
+    page_marked(s, board, fills, options, frame, &marked);
+}
+
+/// Draw `marked`'s sets of `board` on the page `frame` describes.
+pub(super) fn page_marked(
+    s: &mut PdfSurface<'_>,
+    board: &PcbBoard,
+    fills: &ZoneFills,
+    options: &BoardPrintOptions,
+    frame: &PageFrame,
+    marked: &Marked<'_>,
+) {
+    let sets = marked.sets;
     // Round caps and joins, so a bent track has no notch.
     s.raw_operator("1 J 1 j\n");
     for set in DRAW_ORDER.into_iter().filter(|set| sets.contains(set)) {
-        draw_set(s, board, fills, frame, set, ink(set, options.monochrome));
+        let ink = SetInk::of(set, options.monochrome);
+        draw_set(s, board, fills, frame, set, ink, marked.not_fitted);
     }
     let copper = sets.iter().any(|set| copper_mask(*set) != 0);
     if options.drill_marks && copper {
         drill_holes(s, board, frame);
     }
+    not_fitted_crosses(s, board, frame, marked, options.monochrome);
     if options.outline {
         let edge = ink(BoardLayerSet::Mechanical, options.monochrome);
         let ring: Vec<Pt> = board
@@ -88,15 +144,64 @@ fn on_set(set: BoardLayerSet, layer: &str) -> bool {
     parse_pcb_layer(layer).is_some_and(|l| set.contains(l))
 }
 
+/// The cross over each not-fitted footprint whose side a set of the page
+/// prints (Top Side, Bottom Side), over the copper and drill holes.
+fn not_fitted_crosses(
+    s: &mut PdfSurface<'_>,
+    board: &PcbBoard,
+    frame: &PageFrame,
+    marked: &Marked<'_>,
+    monochrome: bool,
+) {
+    let sides: Vec<BoardSide> = [
+        (BoardLayerSet::Top, BoardSide::Top),
+        (BoardLayerSet::Bottom, BoardSide::Bottom),
+    ]
+    .into_iter()
+    .filter(|(set, _)| marked.sets.contains(set))
+    .map(|(_, side)| side)
+    .collect();
+    let width = frame.length_pt(not_fitted::CROSS_STROKE_MM);
+    let rgb = AssemblyInk::NotFitted.rgb(monochrome);
+    for [a, b] in not_fitted::crosses_on(board, marked.not_fitted, &sides) {
+        let ends = [frame.to_pt(a.x, a.y), frame.to_pt(b.x, b.y)];
+        stroke(s, &ends, false, width, rgb);
+    }
+}
+
+/// Each piece of a pad or via on the page's copper `mask`, filled.
+fn fill_pieces<E>(
+    s: &mut PdfSurface<'_>,
+    frame: &PageFrame,
+    pieces: Result<Vec<(u32, pcb_geom::Shape)>, E>,
+    mask: u32,
+    rgb: Rgb,
+) {
+    let mm = |p: PointNm| frame.to_pt(nm_to_mm(p.x), nm_to_mm(p.y));
+    for shape in pcb_geom::pieces_on(pieces.unwrap_or_default(), mask) {
+        let ring: Vec<Pt> = shape.ring(ROUND_STEPS).into_iter().map(mm).collect();
+        fill(s, &[ring], rgb);
+    }
+}
+
 fn draw_set(
     s: &mut PdfSurface<'_>,
     board: &PcbBoard,
     fills: &ZoneFills,
     frame: &PageFrame,
     set: BoardLayerSet,
-    rgb: Rgb,
+    ink: SetInk,
+    not_fitted: &HashSet<Uuid>,
 ) {
     let mm = |p: PointNm| frame.to_pt(nm_to_mm(p.x), nm_to_mm(p.y));
+    let rgb = ink.full;
+    let footprint_ink = |fp: &Footprint| {
+        if not_fitted.contains(&fp.uuid) {
+            ink.faint
+        } else {
+            rgb
+        }
+    };
     draw_zones(s, board, fills, frame, set, rgb);
     for track in board.segments.iter().filter(|t| on_set(set, &t.layer)) {
         let ends = [
@@ -118,24 +223,24 @@ fn draw_set(
     }
     let mask = copper_mask(set);
     if mask != 0 {
-        // Each pad and via at its size on this page's layers (#2401).
-        let pads = board
-            .footprints
-            .iter()
-            .flat_map(|fp| fp.pads.iter().map(move |pad| pcb_geom::pad_pieces(fp, pad)));
-        let vias = board.vias.iter().map(pcb_geom::via_pieces);
-        for pieces in pads.chain(vias) {
-            for shape in pcb_geom::pieces_on(pieces.unwrap_or_default(), mask) {
-                let ring: Vec<Pt> = shape.ring(ROUND_STEPS).into_iter().map(mm).collect();
-                fill(s, &[ring], rgb);
+        // Each pad and via at its size on this page's layers (#2401); a
+        // not-fitted footprint's pads faint (#3376).
+        for fp in &board.footprints {
+            let pad_ink = footprint_ink(fp);
+            for pad in &fp.pads {
+                fill_pieces(s, frame, pcb_geom::pad_pieces(fp, pad), mask, pad_ink);
             }
+        }
+        for via in &board.vias {
+            fill_pieces(s, frame, pcb_geom::via_pieces(via), mask, rgb);
         }
     }
     for fp in &board.footprints {
+        let drawing_ink = footprint_ink(fp);
         for graphic in fp.graphics.iter().filter(|g| on_set(set, &g.layer)) {
             if let Ok(Some(placed)) = pcb_geom::footprint_graphic_placement(fp, graphic) {
                 let text = (graphic.text.as_str(), graphic.font_size);
-                draw_graphic(s, frame, &placed, rgb, text);
+                draw_graphic(s, frame, &placed, drawing_ink, text);
             }
         }
         // The designator and comment (#2368), placed as the board draws them.

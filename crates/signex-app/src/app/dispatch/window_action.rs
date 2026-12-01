@@ -184,7 +184,8 @@ fn command_outputs_shown_board(message: &Message) -> bool {
 /// point or the selection, the selection's cross probe, the selected sheet
 /// symbol's child sheet and its entry sync, the sheet a new sheet symbol
 /// lands on, the sheet's project for Number Sheets, and the selected part's
-/// fit in the active variant (#3137).
+/// fit in the active variant (#3137; on the board a window shows, the parts
+/// of its selected footprints, #3371).
 fn command_reads_shown_sheet(message: &Message) -> bool {
     use crate::app::{
         ContextAction, ContextMenuMsg, CrossProbeMsg, EditMsg, NetNavMsg, ProjectMsg,

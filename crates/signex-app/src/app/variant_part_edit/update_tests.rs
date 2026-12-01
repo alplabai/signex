@@ -159,7 +159,7 @@ pub(super) fn alternate(mpn: &str) -> Candidate {
 }
 
 /// The candidates read the picker waits for, landing now.
-fn land(app: &mut Signex, candidates: Candidates) {
+pub(super) fn land(app: &mut Signex, candidates: Candidates) {
     let Some(VariantPartEdit::Alternate(picker)) = app.ui_state.variant_part_edit.as_deref() else {
         panic!("the picker is open");
     };

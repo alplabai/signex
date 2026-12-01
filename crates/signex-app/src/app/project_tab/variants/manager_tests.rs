@@ -352,21 +352,21 @@ fn set_as_default_moves_the_star_and_undo_moves_it_back() {
     assert_eq!(data(&app).default_variant(), Some("Lite"));
 }
 
-/// Settings opens the not-fitted style picker (#3238); the styles the
-/// drawing does not have yet carry the catalog's "not built yet" tooltip.
-/// Compare variants and Open in BOM Studio are built (#2949).
+/// Settings opens the not-fitted style picker (#3238); every one of its
+/// seven styles is drawn (#3393) and names itself from the catalog, in the
+/// mockup's order. Compare variants and Open in BOM Studio are built
+/// (#2949).
 #[test]
-fn the_not_built_styles_and_their_tooltip_read_from_the_catalog() {
-    use super::settings::NotFittedLook;
+fn the_style_names_read_from_the_catalog() {
+    use signex_types::schematic::NotFittedStyle;
     let i18n = signex_i18n::I18n::en_us();
     assert_eq!(
         i18n.message_plain(signex_i18n::ids::VARIANT_MANAGER_SETTINGS, &[]),
         "Settings..."
     );
-    let labels: Vec<String> = NotFittedLook::ALL
+    let labels: Vec<String> = NotFittedStyle::ALL
         .iter()
-        .filter(|look| **look != NotFittedLook::DRAWN)
-        .map(|look| i18n.message_plain(look.words().0, &[]))
+        .map(|look| i18n.message_plain(super::settings::style_words(*look).0, &[]))
         .collect();
     assert_eq!(
         labels,
@@ -374,14 +374,11 @@ fn the_not_built_styles_and_their_tooltip_read_from_the_catalog() {
             "Hidden",
             "Greyed",
             "Cross",
+            "Grey + cross",
             "Outline only",
             "Fitted, marked",
             "Normal + Δ"
         ]
-    );
-    assert_eq!(
-        i18n.message_plain(signex_i18n::ids::VARIANT_MANAGER_NOT_BUILT, &[]),
-        "Not built yet"
     );
 }
 

@@ -672,4 +672,5 @@ define_ids! {
     PANELS_VARIANTS_COST_MORE = "panels-variants-cost-more";
     PANELS_VARIANTS_HINT = "panels-variants-hint";
     PANELS_VARIANTS_PART_NOT_FOUND = "panels-variants-part-not-found";
+    PANELS_OBJECT_LIST_FOOTER_UNLISTED = "panels-object-list-footer-unlisted";
 }

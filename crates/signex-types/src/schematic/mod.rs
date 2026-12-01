@@ -867,6 +867,11 @@ mod not_fitted;
 pub use not_fitted::{
     NOT_FITTED_CROSS_WIDTH_SCALE, NOT_FITTED_PAPER_SHARE, greyed_ink, not_fitted_cross,
 };
+mod not_fitted_style;
+pub use not_fitted_style::{
+    NOT_FITTED_BADGE_TEXT_MM, NotFittedBadge, NotFittedStyle, aabb_edges, not_fitted_badge_anchor,
+    not_fitted_outline,
+};
 mod note_format;
 pub use note_format::TextNoteFormat;
 mod rich_note_layout;
@@ -874,6 +879,8 @@ pub use rich_note_layout::{
     DEFAULT_NOTE_HEIGHT_MM, DEFAULT_NOTE_WIDTH_MM, MIN_NOTE_EDGE_MM, NoteFrame, NoteSize,
     RichNoteLayout,
 };
+mod selected_objects;
+pub use selected_objects::selected_objects;
 mod sheet;
 pub use sheet::*;
 mod sheet_frame;

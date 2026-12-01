@@ -613,3 +613,55 @@ fn a_family_can_be_set_as_the_schematic_default_and_wears_the_badge() {
     );
     crate::fonts::project_fonts::forget(&dir);
 }
+
+/// #3379: a family can be made the board text font, one undoable step that
+/// dirties the project and leaves the Schematic defaults font alone; the row
+/// wears Board default and Clear board default drops it again.
+#[test]
+fn a_family_can_be_set_as_the_board_default_and_cleared() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(
+        &mut app,
+        id,
+        &source(outside.path(), "House.ttf", &spare_font('f')),
+    );
+    let board_font = |app: &Signex| app.document_state.projects[0].data.board_text_font();
+
+    let has = |texts: &[String], words: &str| texts.iter().any(|text| text == words);
+    let before = fonts_section_texts(&mut app, id);
+    assert!(has(&before, "Use for board text"), "{before:?}");
+    assert!(!has(&before, "Board default"), "{before:?}");
+
+    let set = ProjectFontsMsg::SetBoardDefault {
+        family: Some("Robotf".into()),
+    };
+    send(&mut app, id, set);
+    assert_eq!(board_font(&app).as_deref(), Some("Robotf"));
+    assert!(dirty(&app), "the .snxprj is dirty until Save");
+    let defaults = &app.document_state.projects[0].data.schematic_defaults;
+    assert_eq!(defaults.font_family, None, "the schematic default stays");
+    let after = fonts_section_texts(&mut app, id);
+    assert!(has(&after, "Board default"), "{after:?}");
+    assert!(has(&after, "Clear board default"), "{after:?}");
+    assert!(!has(&after, "Use for board text"), "{after:?}");
+    assert!(
+        after
+            .iter()
+            .any(|text| text.contains("Robotf") && text.contains("board")),
+        "{after:?}"
+    );
+
+    assert!(app.step_project_tab_history(id, true), "one undo step");
+    assert_eq!(board_font(&app), None);
+    assert!(app.step_project_tab_history(id, false));
+    let clear = ProjectFontsMsg::SetBoardDefault { family: None };
+    send(&mut app, id, clear);
+    assert_eq!(board_font(&app), None);
+    assert!(has(
+        &fonts_section_texts(&mut app, id),
+        "Use for board text"
+    ));
+    crate::fonts::project_fonts::forget(&dir);
+}

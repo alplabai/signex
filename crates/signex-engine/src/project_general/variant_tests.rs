@@ -283,3 +283,30 @@ fn every_channel_copys_alternate_is_one_step() {
     assert!(data.variant_settings.is_empty(), "one step takes all three");
     assert!(!history.can_undo());
 }
+
+/// #3393: choosing the not-fitted style is one step, a script can send it,
+/// choosing it again records nothing, and undo puts the old style back.
+#[test]
+fn a_not_fitted_style_is_one_undo_step() {
+    use signex_types::schematic::NotFittedStyle;
+    let command = ProjectSectionCommand::SetNotFittedStyle {
+        style: NotFittedStyle::Outline,
+    };
+    let json = serde_json::to_value(&command).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({"edit": "set_not_fitted_style", "style": "outline"})
+    );
+    let back: ProjectSectionCommand = serde_json::from_value(json).unwrap();
+    assert_eq!(back, command);
+
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    assert_eq!(apply(&mut history, &mut data, command.clone()), Ok(true));
+    assert_eq!(data.not_fitted_style(), NotFittedStyle::Outline);
+    assert_eq!(apply(&mut history, &mut data, command), Ok(false));
+    assert!(history.undo(&mut data));
+    assert_eq!(data.not_fitted_style(), NotFittedStyle::GreyCross);
+    assert!(data.variant_settings.is_empty());
+    assert!(!history.can_undo());
+}
