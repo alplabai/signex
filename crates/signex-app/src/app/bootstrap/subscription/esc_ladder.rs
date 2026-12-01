@@ -168,7 +168,9 @@ impl OpenOverlays {
             | OverlayId::DockDragZone
             | OverlayId::ComponentsRowDragLabel
             | OverlayId::FloatingPanels
-            | OverlayId::DockDropTargetLabel => None,
+            | OverlayId::DockDropTargetLabel
+            // A toast is not a modal: it times out, and Esc stays the canvas's.
+            | OverlayId::ShellToasts => None,
 
             // ── Dialogs ─────────────────────────────────────────────
             OverlayId::Preferences => self

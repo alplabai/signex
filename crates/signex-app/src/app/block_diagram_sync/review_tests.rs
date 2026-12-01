@@ -418,3 +418,47 @@ fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
         "nothing written"
     );
 }
+
+/// #3051: Apply selected shows a toast with Undo on the shared surface
+/// (#3350); its Undo takes the unlink back while the unlink is still the
+/// diagram's newest step, and is greyed once another edit follows.
+#[test]
+fn apply_selected_shows_a_toast_whose_undo_takes_the_unlink_back() {
+    use crate::app::UiMsg;
+    use crate::app::toast::ToastMsg;
+    use signex_i18n::RenderTranslatable as _;
+
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = generated(dir.path());
+    open(&mut app, &file);
+    change_hierarchy(dir.path());
+    send(&mut app, &file, TabEvent::ResyncPressed);
+    // Not settled: the driver would wait out the toast's timeout.
+    let _ = app.update(Message::from(BlockDiagramMsg::Tab {
+        path: file.clone(),
+        event: TabEvent::Review(ReviewEvent::ApplyPressed),
+    }));
+    assert_eq!(block_state(&app, &file, "Beta"), LinkState::Unlinked);
+    let toast = app
+        .ui_state
+        .toasts
+        .shown()
+        .last()
+        .cloned()
+        .expect("a toast");
+    assert_eq!(
+        toast.text.render_en_us(),
+        "1 block unlinked from the sheets · layout kept"
+    );
+    assert!(app.toast_undo_is_live(&toast.undo));
+
+    // Undo and Redo on the tab: the unlink is the newest step again.
+    send(&mut app, &file, TabEvent::UndoPressed);
+    assert!(!app.toast_undo_is_live(&toast.undo), "already undone");
+    send(&mut app, &file, TabEvent::RedoPressed);
+    assert!(app.toast_undo_is_live(&toast.undo));
+
+    let _ = app.update(Message::Ui(UiMsg::Toast(ToastMsg::UndoPressed(toast.id))));
+    assert!(app.ui_state.toasts.shown().is_empty(), "the toast closes");
+    assert_eq!(block_state(&app, &file, "Beta"), LinkState::Linked);
+}

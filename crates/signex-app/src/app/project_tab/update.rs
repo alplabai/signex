@@ -535,6 +535,11 @@ impl Signex {
                 self.invalidate_pending_profile_update();
             }
             self.after_project_general_change(defaults_moved);
+            // A toast of a step now undone closes (#3051).
+            if let Some(history) = self.document_state.general_history.get(&project_id) {
+                let position = history.position();
+                self.ui_state.toasts.drop_undone(project_id, position);
+            }
         }
         // A label opened on the old value must not write over the step.
         self.ui_state.project_preview.close_labels();

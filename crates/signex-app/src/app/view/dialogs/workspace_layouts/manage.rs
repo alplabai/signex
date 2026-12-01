@@ -641,45 +641,15 @@ fn layout_list<'a>(
         .boxed()
 }
 
-/// The dark toast: "Deleted layout “X”" and Undo.
+/// The dark toast: "Deleted layout “X”" and Undo, on the shared toast card
+/// (#3350).
 fn undo_toast<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
-    let r = tokens::resolve(tokens);
-    let (fill, ink) = (r.primary, r.primary_ink);
-    let shadow = crate::styles::floating_shadow(tokens);
-    let undo = button(
-        text(t!(i18n, ids::WORKSPACE_LAYOUTS_UNDO))
-            .size(TS.body)
-            .font(semibold())
-            .color(ink),
-    )
-    .padding(0)
-    .on_press(manage(ManageLayoutsMsg::UndoDeleteRequested))
-    .style(move |_: &Theme, _| iced::widget::button::Style {
-        background: None,
-        text_color: ink,
-        ..iced::widget::button::Style::default()
-    });
-    let line = Row::<Element<'a, Message>>::new()
-        .spacing(SP.m + SP.xs)
-        .align_y(iced::Alignment::Center)
-        .push(
-            text(t!(i18n, ids::WORKSPACE_LAYOUTS_DELETED, "name" => name))
-                .size(TS.body)
-                .color(ink)
-                .boxed(),
-        )
-        .push(undo.boxed());
-    container(line)
-        .padding([SP.s + SP.xs, SP.l])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            shadow,
-            ..container::Style::default()
+    use crate::app::toast::{ToastAction, ToastCard, ToastTone};
+    let said = t!(i18n, ids::WORKSPACE_LAYOUTS_DELETED, "name" => name);
+    ToastCard::new(ToastTone::Inverse, said)
+        .action(ToastAction {
+            label: t!(i18n, ids::WORKSPACE_LAYOUTS_UNDO),
+            on_press: Some(manage(ManageLayoutsMsg::UndoDeleteRequested)),
         })
-        .boxed()
+        .view(tokens)
 }

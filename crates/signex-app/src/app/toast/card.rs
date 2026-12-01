@@ -1,0 +1,304 @@
+//! The toast card every toast draws (#3350): a glyph, what happened, a link,
+//! an action and a close button, in one of three tones. The surface that
+//! shows a card places it; the card itself is data turned into widgets.
+
+use iced::widget::tooltip::Position;
+use iced::widget::{Row, container};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use signex_i18n::Localized;
+use signex_types::theme::{ThemeId, ThemeTokens};
+use signex_widgets::{button, text, tooltip};
+
+use crate::app::Message;
+use crate::styles::tokens::resolve;
+use crate::styles::{
+    DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_glyph,
+    floating_shadow, ti, tinted_glyph,
+};
+
+const TS: TypeScale = TypeScale::DEFAULT;
+const SP: Spacing = Spacing::DEFAULT;
+/// Any theme loads the monochrome glyphs; their style tints them.
+const GLYPH_THEME: ThemeId = ThemeId::GraphiteDark;
+
+/// The look of a toast, from the theme's tokens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ToastTone {
+    /// Something was done: a success check on the raised card, caption text
+    /// and a secondary Undo button (mockup rows 71 and 208).
+    Done,
+    /// The primary-filled toast with a text Undo (mockup row 166).
+    Inverse,
+    /// A refusal: the error glyph on the error tint (mockup row 110).
+    Error,
+}
+
+/// A button on the card: its label and what a press sends; `None` greys it.
+pub(crate) struct ToastAction {
+    pub label: Localized,
+    pub on_press: Option<Message>,
+}
+
+/// A link after the text, in the mono face, with a tooltip.
+pub(crate) struct ToastLink {
+    pub label: Localized,
+    pub tip: Localized,
+    pub on_press: Message,
+}
+
+/// The close glyph at the end of the card, with a tooltip.
+pub(crate) struct ToastDismiss {
+    pub tip: Localized,
+    pub on_press: Message,
+}
+
+/// One toast, as data; [`ToastCard::view`] draws it.
+pub(crate) struct ToastCard {
+    tone: ToastTone,
+    text: Localized,
+    link: Option<ToastLink>,
+    action: Option<ToastAction>,
+    dismiss: Option<ToastDismiss>,
+    width: Option<Length>,
+}
+
+impl ToastCard {
+    /// A card saying `text` in `tone`, as wide as its content.
+    pub fn new(tone: ToastTone, text: Localized) -> Self {
+        Self {
+            tone,
+            text,
+            link: None,
+            action: None,
+            dismiss: None,
+            width: None,
+        }
+    }
+
+    #[must_use]
+    pub fn link(mut self, link: ToastLink) -> Self {
+        self.link = Some(link);
+        self
+    }
+
+    #[must_use]
+    pub fn action(mut self, action: ToastAction) -> Self {
+        self.action = Some(action);
+        self
+    }
+
+    #[must_use]
+    pub fn dismiss(mut self, dismiss: ToastDismiss) -> Self {
+        self.dismiss = Some(dismiss);
+        self
+    }
+
+    /// The card's width; with `Fill` the text takes the space left.
+    #[must_use]
+    pub fn width(mut self, width: Length) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    pub fn view<'a>(self, tokens: &ThemeTokens) -> Element<'a, Message> {
+        let tone = self.tone;
+        let ink = ink_of(tone, tokens);
+        let fills = self.width == Some(Length::Fill);
+        let spacing = match tone {
+            ToastTone::Done => SP.m,
+            ToastTone::Inverse => SP.m + SP.xs,
+            ToastTone::Error => SP.s,
+        };
+        let mut line = Row::<Element<'a, Message>>::new()
+            .spacing(spacing)
+            .align_y(Alignment::Center);
+        if let Some(glyph) = glyph_of(tone, tokens) {
+            line = line.push(glyph);
+        }
+        let said = text(self.text).size(text_size_of(tone)).color(ink);
+        line = line.push(if fills {
+            said.width(Length::Fill).boxed()
+        } else {
+            said.boxed()
+        });
+        if let Some(link) = self.link {
+            line = line.push(link_button(link, ink, tokens));
+        }
+        if let Some(action) = self.action {
+            line = line.push(action_button(tone, action, tokens));
+        }
+        if let Some(dismiss) = self.dismiss {
+            line = line.push(close_button(dismiss, ink, tokens));
+        }
+        on_surface(tone, line, self.width, tokens)
+    }
+}
+
+/// The text colour of `tone`.
+fn ink_of(tone: ToastTone, tokens: &ThemeTokens) -> Color {
+    match tone {
+        ToastTone::Done => ti(tokens.text),
+        ToastTone::Inverse => resolve(tokens).primary_ink,
+        ToastTone::Error => ti(tokens.error),
+    }
+}
+
+/// A done toast speaks in captions (mockup row 208), the others in body
+/// text.
+fn text_size_of(tone: ToastTone) -> f32 {
+    match tone {
+        ToastTone::Done => TS.caption,
+        ToastTone::Inverse | ToastTone::Error => TS.body,
+    }
+}
+
+/// The leading glyph: the check of a done toast, the error mark.
+fn glyph_of<'a>(tone: ToastTone, tokens: &ThemeTokens) -> Option<Element<'a, Message>> {
+    match tone {
+        ToastTone::Done => Some(tinted_glyph(
+            crate::icons::icon_chrome_check(GLYPH_THEME),
+            TS.body,
+            ti(tokens.success),
+        )),
+        ToastTone::Inverse => None,
+        ToastTone::Error => Some(dialog_glyph(DialogIcon::Error, TS.body, tokens)),
+    }
+}
+
+/// The action: a secondary button on a done toast, bold text on the others.
+fn action_button<'a>(
+    tone: ToastTone,
+    action: ToastAction,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    if tone == ToastTone::Done {
+        return dialog_button(
+            action.label,
+            DialogButtonKind::Secondary,
+            action.on_press,
+            tokens,
+        );
+    }
+    let ink = ink_of(tone, tokens);
+    button(
+        text(action.label)
+            .size(text_size_of(tone))
+            .font(semibold())
+            .color(ink),
+    )
+    .padding(0)
+    .on_press_maybe(action.on_press)
+    .style(move |_: &Theme, _| iced::widget::button::Style {
+        background: None,
+        text_color: ink,
+        ..iced::widget::button::Style::default()
+    })
+    .boxed()
+}
+
+/// The link, in the mono face, with its tooltip above it.
+fn link_button<'a>(link: ToastLink, ink: Color, tokens: &ThemeTokens) -> Element<'a, Message> {
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let target = button(text(link.label).size(TS.body).font(mono).color(ink))
+        .padding(0)
+        .on_press(link.on_press)
+        .style(|_: &Theme, _| iced::widget::button::Style::default());
+    with_tip(target.boxed(), link.tip, tokens)
+}
+
+/// The close glyph, with its tooltip above it.
+fn close_button<'a>(
+    dismiss: ToastDismiss,
+    ink: Color,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let glyph = tinted_glyph::<Message>(
+        crate::icons::icon_chrome_window_close(GLYPH_THEME),
+        TS.body,
+        ink,
+    );
+    let close = button(glyph)
+        .padding(0)
+        .on_press(dismiss.on_press)
+        .style(|_: &Theme, _| iced::widget::button::Style::default());
+    with_tip(close.boxed(), dismiss.tip, tokens)
+}
+
+/// `target` with `tip` above it on hover, in the bar tooltip's look.
+fn with_tip<'a>(
+    target: Element<'a, Message>,
+    tip: Localized,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let r = resolve(tokens);
+    let hint = container(text(tip).size(TS.caption).color(ti(tokens.text)))
+        .padding([SP.xs, SP.m])
+        .style(signex_widgets::active_bar_dropdown::tooltip_style(
+            r.raised,
+            r.line_strong,
+        ));
+    tooltip(target, hint, Position::Top).gap(SP.xs).boxed()
+}
+
+/// `line` on `tone`'s surface, `width` wide (its content's width with
+/// none), with the floating shadow.
+fn on_surface<'a>(
+    tone: ToastTone,
+    line: Row<Element<'a, Message>>,
+    width: Option<Length>,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let shadow = floating_shadow(tokens);
+    let content = container(line);
+    let content = match width {
+        Some(width) => content.width(width),
+        None => content,
+    };
+    match tone {
+        ToastTone::Done => {
+            let surface = crate::styles::card(tokens);
+            content
+                .padding(Padding {
+                    top: SP.s,
+                    right: SP.s,
+                    bottom: SP.s,
+                    left: SP.m,
+                })
+                .style(move |theme: &Theme| container::Style {
+                    shadow,
+                    ..surface(theme)
+                })
+                .boxed()
+        }
+        ToastTone::Inverse | ToastTone::Error => {
+            let (fill, padding, radius) = if tone == ToastTone::Inverse {
+                let padding = Padding::from([SP.s + SP.xs, SP.l]);
+                (resolve(tokens).primary, padding, Radii::GRAPHITE.card)
+            } else {
+                let padding = Padding::from([SP.s, SP.m]);
+                (resolve(tokens).err_soft, padding, Radii::GRAPHITE.button)
+            };
+            let ink = ink_of(tone, tokens);
+            content
+                .padding(padding)
+                .style(move |_: &Theme| container::Style {
+                    background: Some(Background::Color(fill)),
+                    text_color: Some(ink),
+                    border: Border {
+                        radius: radius.into(),
+                        ..Border::default()
+                    },
+                    shadow,
+                    ..container::Style::default()
+                })
+                .boxed()
+        }
+    }
+}
+
+fn semibold() -> iced::Font {
+    iced::Font {
+        weight: iced::font::Weight::Semibold,
+        ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)
+    }
+}
