@@ -12,7 +12,7 @@ use signex_types::pcb_end_cap::EndCap;
 use signex_widgets::property_illustration::{
     FieldId, Illustration, IllustrationMsg, property_illustration,
 };
-use signex_widgets::{FitRow, Label, button, text};
+use signex_widgets::{Label, button, text};
 
 use super::rows::{Look, PAD_X, input, labelled, with_tip};
 use super::{PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, SP, TS, format_number};
@@ -156,8 +156,8 @@ pub(super) struct Segment {
     pub msg: Option<PcbPrimitiveMsg>,
 }
 
-/// A segmented row on the sunken frame: [`FitRow`] shares the width and
-/// folds the cells rather than overlap their labels.
+/// A segmented row on the sunken frame: the row shares the width and folds
+/// the cells rather than overlap their labels.
 pub(super) fn segments<'a>(cells: Vec<Segment>) -> Element<'a, PanelMsg> {
     segment_row(cells.into_iter().map(|cell| (cell, false)).collect())
 }
@@ -201,11 +201,7 @@ fn segment_row<'a>(cells: Vec<(Segment, bool)>) -> Element<'a, PanelMsg> {
         });
         line.push(cell.boxed());
     }
-    container(FitRow::new(line).spacing(SP.xs).fill(true))
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed()
+    form_look::segmented_row(line, None)
 }
 
 /// One end cap of the Ends row (#2575): copper and drawings alike take

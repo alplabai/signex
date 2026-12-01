@@ -54,6 +54,7 @@ fn format_row<'a>(
     current: TextNoteFormat,
     picked: impl Fn(NoteLayout) -> PanelMsg + 'a,
     st: PanelStyle,
+    tokens: &ThemeTokens,
     read_only: bool,
 ) -> Element<'a, PanelMsg> {
     let formats = [
@@ -72,6 +73,7 @@ fn format_row<'a>(
         Some(current),
         move |format| picked(NoteLayout::Format(format)),
         st,
+        tokens,
         read_only,
     )
 }
@@ -137,6 +139,7 @@ pub(super) fn push_text_note_sections<'a>(
                     quarter_turn(rotation),
                     move |degrees| picked(NoteLayout::Rotation(f64::from(degrees))),
                     st,
+                    &ctx.tokens,
                     read_only,
                 ))
             },
@@ -152,7 +155,7 @@ pub(super) fn push_text_note_sections<'a>(
             &ctx.collapsed_sections,
             move || {
                 let c = Column::new().spacing(0).width(Length::Fill);
-                let mut c = c.push(format_row(i18n, note_format, picked, st, read_only));
+                let mut c = c.push(format_row(i18n, note_format, picked, st, &ctx.tokens, read_only));
                 // A rich note is edited in place over the sheet (mockup row 203).
                 if note_format == TextNoteFormat::Typst {
                     c = c.push(super::rich_note::edit_row(ctx, item));
@@ -191,6 +194,7 @@ pub(super) fn push_text_note_sections<'a>(
                     Some(justify_h),
                     move |h| picked(NoteLayout::JustifyH(h)),
                     st,
+                    &ctx.tokens,
                     read_only,
                 ));
                 let down = [
@@ -204,6 +208,7 @@ pub(super) fn push_text_note_sections<'a>(
                     Some(justify_v),
                     move |v| picked(NoteLayout::JustifyV(v)),
                     st,
+                    &ctx.tokens,
                     read_only,
                 ));
                 if let Some(size_mm) = ctx.placed.note_size_mm {
@@ -358,27 +363,23 @@ pub(super) fn segmented_row<'a, V, const N: usize>(
     current: Option<V>,
     on_pick: impl Fn(V) -> PanelMsg + 'a,
     st: PanelStyle,
+    tokens: &ThemeTokens,
     read_only: bool,
 ) -> Element<'a, PanelMsg>
 where
     V: Copy + PartialEq + 'a,
 {
-    let cells: Vec<Element<'a, PanelMsg>> = options
+    let options = options
         .into_iter()
-        .map(|(value, name)| {
-            seg_btn(
-                name,
-                current == Some(value),
-                on_pick(value),
-                st.palette.input_bg,
-                st.primary,
-                st.muted,
-            )
-        })
-        .collect();
-    let control = container(signex_widgets::FitRow::new(cells).fill(true))
-        .padding(SP.xs)
-        .style(crate::panels::form_look::segmented_frame)
+        .map(|(value, name)| (Some(value), Label::from(name)));
+    let style = crate::styles::tokens::resolve(tokens)
+        .segmented(TS.body)
+        .fill_width(true);
+    // Every cell carries `Some`, so a pick always names a value.
+    let track = signex_widgets::segmented(options, current, style, move |pick| {
+        pick.map_or(PanelMsg::Noop, &on_pick)
+    });
+    let control = container(track)
         .width(Length::FillPortion(PROPERTY_CONTROL_PORTION))
         .boxed();
     let veil = signex_widgets::enable_section::dependents_veil(st.palette.panel_bg, false);

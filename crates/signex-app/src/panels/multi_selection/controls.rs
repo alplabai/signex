@@ -78,15 +78,7 @@ where
         };
         shown.push(cell);
     }
-    let lines = signex_widgets::FitRow::new(shown)
-        .spacing(SP.xs)
-        .fill(true)
-        .max_columns(columns.max(1));
-    container(lines)
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed()
+    form_look::segmented_row(shown, Some(columns))
 }
 
 /// A label | control row in the Properties column layout.

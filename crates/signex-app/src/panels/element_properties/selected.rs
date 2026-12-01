@@ -353,13 +353,21 @@ fn run_width_grid<'a>(
         .into_iter()
         .flatten()
         .map(|(preset, active)| {
-            seg_btn(
-                t!(i18n, super::super::wire_style_rows::preset_label(preset)),
+            let ink = crate::panels::properties_parameters::seg_text(
                 active,
-                width_picked(id, is_bus, preset),
-                st.palette.input_bg,
                 st.primary,
                 st.muted,
+                st.palette.input_bg,
+            );
+            let label = text(t!(i18n, super::super::wire_style_rows::preset_label(preset)))
+                .size(TS.body)
+                .color(ink)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .ellipsis(iced::widget::text::Ellipsis::End);
+            crate::panels::form_look::segment_button(
+                label.boxed(),
+                active,
+                Some(width_picked(id, is_bus, preset)),
             )
         })
         .collect();
@@ -370,10 +378,10 @@ fn run_width_grid<'a>(
     container(
         row![
             property_label(t!(i18n, ids::PROPERTIES_WIRE_WIDTH), st.muted),
-            container(grid)
-                .padding(SP.xs)
-                .style(crate::panels::form_look::segmented_frame)
-                .width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
+            crate::panels::form_look::segmented_frame(
+                grid,
+                Length::FillPortion(PROPERTY_CONTROL_PORTION)
+            ),
         ]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),

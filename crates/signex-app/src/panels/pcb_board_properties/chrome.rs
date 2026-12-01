@@ -444,14 +444,10 @@ impl<'a> Form<'a> {
                     .size(TS.body)
                     .wrapping(Wrapping::None)
                     .ellipsis(iced::widget::text::Ellipsis::End);
-                segment_cell(label.boxed(), active, msg)
+                form_look::segment_button(label.boxed(), active, msg)
             })
             .collect();
-        container(signex_widgets::FitRow::new(cells).fill(true))
-            .padding(SP.xs)
-            .width(Length::Fill)
-            .style(form_look::segmented_frame)
-            .boxed()
+        form_look::segmented_row(cells, None)
     }
 
     /// A small ghost button; `msg: None` draws it disabled with `why` on hover.
@@ -562,30 +558,6 @@ impl<'a> Form<'a> {
             .width(Length::Fill)
             .boxed()
     }
-}
-
-/// One cell of a segmented control: `content` on the cell look, active or
-/// not; `msg: None` greys it.
-pub(super) fn segment_cell<'a>(
-    content: Element<'a, PanelMsg>,
-    active: bool,
-    msg: Option<PanelMsg>,
-) -> Element<'a, PanelMsg> {
-    let enabled = msg.is_some();
-    // Sized by the `FitRow` around it: the content centres in what it gets.
-    let cell = container(content).align_x(iced::alignment::Horizontal::Center);
-    button(cell)
-        .padding([SP.s, SP.xs])
-        .on_press_maybe(msg)
-        .style(move |theme: &Theme, status: button::Status| {
-            let hovered = matches!(status, button::Status::Hovered);
-            let mut style = form_look::segment_cell(theme, active, hovered && !active);
-            if !enabled {
-                style.text_color = form_look::FormLook::of(theme).ink4;
-            }
-            style
-        })
-        .boxed()
 }
 
 /// The mono face of property values.

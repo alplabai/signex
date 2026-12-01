@@ -5,7 +5,7 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, container, pick_list, row};
-use iced::{Alignment, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{Localized, MessageId, t};
 use signex_types::schematic::SchDrawing;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -454,28 +454,21 @@ impl<'a> Rows<'a> {
         &self,
         options: Vec<(MessageId, bool, AnnotationEdit)>,
     ) -> Element<'a, PanelMsg> {
-        let mut cells: Vec<Element<'a, PanelMsg>> = Vec::with_capacity(options.len());
-        for (label, active, edit) in options {
-            let cell = button(
-                text(self.t(label))
-                    .size(TS.body)
-                    .align_x(iced::alignment::Horizontal::Center)
-                    .wrapping(Wrapping::None)
-                    .ellipsis(iced::widget::text::Ellipsis::End),
-            )
-            .padding([SP.s, SP.xs])
-            .on_press(picked(edit))
-            .style(move |theme: &Theme, status: button::Status| {
-                let hovered = matches!(status, button::Status::Hovered);
-                form_look::segment_cell(theme, active, hovered && !active)
-            });
-            cells.push(cell.boxed());
+        // Cells are keyed by position; no cell is on when none is chosen.
+        let mut chosen = usize::MAX;
+        let mut labels: Vec<(usize, Label<'a>)> = Vec::with_capacity(options.len());
+        let mut edits: Vec<AnnotationEdit> = Vec::with_capacity(options.len());
+        for (index, (label, active, edit)) in options.into_iter().enumerate() {
+            if active {
+                chosen = index;
+            }
+            labels.push((index, Label::from(self.t(label))));
+            edits.push(edit);
         }
-        container(signex_widgets::FitRow::new(cells).fill(true))
-            .padding(SP.xs)
-            .width(Length::Fill)
-            .style(form_look::segmented_frame)
-            .boxed()
+        let style = resolve(&self.ctx.tokens).segmented(TS.body).fill_width(true);
+        signex_widgets::segmented(labels, chosen, style, move |index| {
+            picked(edits[index].clone())
+        })
     }
 
     /// A dropdown of `choices`; picking one sends its edit.

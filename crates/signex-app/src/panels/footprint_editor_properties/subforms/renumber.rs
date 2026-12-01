@@ -235,11 +235,7 @@ fn choice_stack<'a, V: Copy + PartialEq>(
                 .boxed(),
         );
     }
-    container(stack)
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed()
+    form_look::segmented_frame(stack, Length::Fill)
 }
 
 fn reenumerate_rows<'a>(

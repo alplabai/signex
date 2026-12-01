@@ -138,7 +138,7 @@ fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
         style: iced::font::Style::Italic,
         ..signex_widgets::ui_font::regular()
     };
-    container(
+    crate::panels::form_look::segmented_frame(
         iced::widget::row![
             style_button(
                 ids::PROPERTIES_STYLE_BOLD_GLYPH,
@@ -163,11 +163,8 @@ fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
         ]
         .spacing(sp.xs)
         .width(Length::Fill),
+        Length::Fill,
     )
-    .padding(sp.xs)
-    .width(Length::Fill)
-    .style(crate::panels::form_look::segmented_frame)
-    .boxed()
 }
 
 /// A flat segment cell in the faint ink: how a disabled style button reads.
