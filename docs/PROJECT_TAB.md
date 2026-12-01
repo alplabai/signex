@@ -129,10 +129,15 @@ shows nothing until the first probe answers.
   the cards and the matrix, and closes Compare variants: seven cards
   (Hidden, Greyed, Cross, Grey + cross, Outline only, Fitted, marked and
   Normal + Δ), each with a small preview of a resistor not fitted. The
-  drawing has one style, Grey + cross (#1294), so its card is outlined in
-  the accent and the other six are greyed with a "Not built yet" tooltip;
-  a note says the look follows "Cross out not-fitted parts" in Preferences.
-  Close brings the matrix back; the picker changes nothing in the project.
+  project's style (#3393; Grey + cross, #1294, until another is chosen) is
+  the selected card, outlined in the accent; a click on another card
+  chooses it for the project, one step of the General history, stored in
+  the `.snxprj` (`variant_settings.not_fitted_style`). Sheets, the board
+  and SVG and PDF export draw in it (`docs/RENDERING_RULES.md`,
+  "sch-not-fitted"); a note says the look follows "Cross out not-fitted
+  parts" in Preferences. While the variant settings are unreadable no card
+  can be chosen. Close brings the matrix back; opening and closing the
+  picker changes nothing in the project.
   Compare variants... shows two variants side by side in place of
   the cards and the matrix (mockup row 59, view d): Base on the left, the
   selected variant on the right (the first one while Base is selected), a
@@ -187,8 +192,8 @@ shows nothing until the first probe answers.
   shows its reason and changes nothing. The schematic canvas, SVG, PDF and
   print draw a part's value as the active variant (on paper, the printed
   variant) gives it; Base, or a cleared value, draws the sheet's value
-  again (#2948). Choosing a not-fitted style, alternate parts, the cell menu and
-  the sheet preview are not built yet.
+  again (#2948). Alternate parts, the cell menu and the sheet preview are
+  not built yet.
   The parts read is stale only when what it was read from changes (#3135):
   a sheet's content (`DocumentState::sheet_content_epoch`, which every sheet
   edit moves and a project history step does not), or a project input of

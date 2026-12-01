@@ -188,3 +188,32 @@ fn base_crosses_out_the_footprint_of_a_dnp_part_and_no_other() {
         "R1's pad draws faint, R2's does not"
     );
 }
+
+/// #3393: the board draws the footprint the active variant leaves out in
+/// the project's not-fitted style: Outline leaves its pad out under a
+/// dashed frame, Hidden draws nothing of it.
+#[test]
+fn the_board_draws_in_the_projects_not_fitted_style() {
+    use signex_renderer::pcb::NotFittedMark;
+    use signex_types::schematic::NotFittedStyle;
+    let (mut app, path, board, _dir) = app();
+    set_active(&mut app, Some("Lite"));
+    let choose = |app: &mut Signex, style: NotFittedStyle| {
+        app.document_state.projects[0]
+            .data
+            .set_not_fitted_style(style)
+            .expect("readable settings");
+    };
+    choose(&mut app, NotFittedStyle::Outline);
+    assert_eq!(app.board_not_fitted_style(&path), NotFittedStyle::Outline);
+    let snapshot = app.pcb_snapshot_for(&path, &board);
+    assert_eq!(snapshot.pads.len(), 1, "only R2's pad");
+    assert!(snapshot.pads.iter().all(|pad| !pad.dimmed));
+    assert_eq!(snapshot.not_fitted.len(), 1);
+    assert_eq!(snapshot.not_fitted[0].mark, NotFittedMark::DashedBox);
+
+    choose(&mut app, NotFittedStyle::Hidden);
+    let snapshot = app.pcb_snapshot_for(&path, &board);
+    assert_eq!(snapshot.pads.len(), 1);
+    assert!(snapshot.not_fitted.is_empty(), "no mark");
+}

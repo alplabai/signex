@@ -11,6 +11,7 @@ use signex_types::project::{
     AnnotateUndo, BomLineAlternates, ChannelNaming, ListMove, PartRef, PlacedPart, ProjectData,
     RequirementEntry, SheetFit, VariantProblem, VariantSettings,
 };
+use signex_types::schematic::NotFittedStyle;
 
 /// One edit of a Project tab section. Plain data, so a script can emit it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +54,10 @@ pub enum ProjectSectionCommand {
     /// `None` makes Base the default variant (mockup row 32).
     SetDefaultVariant {
         name: Option<String>,
+    },
+    /// How the project's not-fitted parts draw (#3393, mockup row 32).
+    SetNotFittedStyle {
+        style: NotFittedStyle,
     },
     /// A part's fit in a variant; `None` follows the sheets (mockup row 32).
     /// `part` is the placed part, which keeps the setting on it through a
@@ -155,6 +160,7 @@ impl ProjectSectionCommand {
                 sheet_fits,
             } => data.duplicate_variant(from, name, sheet_fits)?,
             Self::SetDefaultVariant { name } => data.set_default_variant(name.as_deref())?,
+            Self::SetNotFittedStyle { style } => data.set_not_fitted_style(*style)?,
             Self::SetVariantPartFit {
                 variant,
                 designator,

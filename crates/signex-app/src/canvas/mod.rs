@@ -300,6 +300,8 @@ pub struct CanvasSlot {
     /// The symbols drawn greyed and crossed out, not fitted (#1294). Set by
     /// the app (`refresh_canvas_not_fitted`).
     pub not_fitted: std::collections::HashSet<uuid::Uuid>,
+    /// The project's style `not_fitted` draws in (#3393), set with it.
+    pub not_fitted_style: signex_types::schematic::NotFittedStyle,
     /// What `not_fitted` was last computed from; `None` before the first
     /// refresh.
     pub not_fitted_key: Option<NotFittedKey>,
@@ -427,6 +429,7 @@ impl CanvasSlot {
             designators: std::collections::HashMap::new(),
             designators_key: None,
             not_fitted: std::collections::HashSet::new(),
+            not_fitted_style: Default::default(),
             not_fitted_key: None,
             variant_values: std::collections::HashMap::new(),
             focused_pin: None,
@@ -799,6 +802,7 @@ impl<'a> SchematicCanvas<'a> {
             designator_standard: self.prefs.designator_standard,
             rich_notes: self.prefs.rich_notes,
             not_fitted: Some(&self.slot.not_fitted),
+            not_fitted_style: self.slot.not_fitted_style,
             variant_values: Some(&self.slot.variant_values),
             variant_value_ink: Some(self.prefs.graphite.variant_value),
         }

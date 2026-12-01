@@ -189,7 +189,12 @@ pub struct PcbSnapshot {
 
 impl PcbSnapshot {
     pub fn from_board(board: &PcbBoard) -> Self {
-        Self::from_board_filtered(board, None, &std::collections::HashSet::new())
+        Self::from_board_filtered(
+            board,
+            None,
+            &std::collections::HashSet::new(),
+            Default::default(),
+        )
     }
 
     pub fn with_ratsnest_lines(mut self, ratsnest_lines: Vec<RatsnestInput>) -> Self {
@@ -236,7 +241,7 @@ pub use layer_sets::{
 pub use layer_view::{
     BOARD_OUTLINE, DIMMED_ALPHA, Emphasis, PcbLayerView, board_paint, zone_object,
 };
-pub use not_fitted::NotFittedInput;
+pub use not_fitted::{NotFittedInput, NotFittedMark};
 pub use ratsnest::ratsnest_inputs;
 pub use used_layers::used_layers;
 pub use zone_fill::ZoneFillPiece;

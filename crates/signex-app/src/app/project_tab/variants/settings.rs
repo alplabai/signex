@@ -1,84 +1,57 @@
 //! The Variant Manager's Settings... (#3238): the not-fitted style picker of
 //! mockup row 59 ("Not-fitted parts on the canvas"), shown in place of the
 //! cards and the matrix. Seven cards, each with a small preview of R5 not
-//! fitted. The drawing has one style today, Grey + cross (#1294), so its
-//! card is the chosen one and the other six are greyed "Not built yet";
-//! nothing here changes the project. See `docs/PROJECT_TAB.md`, "Variants".
+//! fitted; the project's style (#3393, Grey + cross by default) is the
+//! chosen card, and a click on another card chooses it, one step of the
+//! General history. While the variant settings are unreadable no card can
+//! be chosen. See `docs/PROJECT_TAB.md`, "Variants".
 
-use iced::widget::{Row, Space, Stack, column, container, row, svg};
+use iced::widget::{Row, Space, Stack, column, container, mouse_area, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{MessageId, ids, t};
+use signex_types::schematic::NotFittedStyle;
 use signex_widgets::text;
 
 use super::super::ProjectTabMsg;
 use super::super::general::tab_message;
-use super::super::look::{ButtonKind, text_button, with_tip};
+use super::super::look::{ButtonKind, text_button};
 use super::super::table::{SP, TS, note};
 use super::{Manager, VariantManagerMsg, medium, mono};
 use crate::app::Message;
 use crate::styles::tokens::{composite_over, resolve};
 use crate::styles::{Radii, ti};
 
-/// How a part not fitted in the active variant is drawn: the seven styles
-/// of mockup row 59, in its order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum NotFittedLook {
-    Hidden,
-    Greyed,
-    Cross,
-    GreyCross,
-    Outline,
-    Marked,
-    Delta,
-}
-
-impl NotFittedLook {
-    /// Every style, in the mockup's order (card 1 first).
-    pub(super) const ALL: [Self; 7] = [
-        Self::Hidden,
-        Self::Greyed,
-        Self::Cross,
-        Self::GreyCross,
-        Self::Outline,
-        Self::Marked,
-        Self::Delta,
-    ];
-
-    /// The style the canvas, SVG and PDF draw today (#1294).
-    pub(super) const DRAWN: Self = Self::GreyCross;
-
-    /// The style's name and its one-line description.
-    pub(super) fn words(self) -> (MessageId, MessageId) {
-        match self {
-            Self::Hidden => (
-                ids::VARIANT_MANAGER_STYLE_HIDDEN,
-                ids::VARIANT_MANAGER_STYLE_HIDDEN_DETAIL,
-            ),
-            Self::Greyed => (
-                ids::VARIANT_MANAGER_STYLE_GREYED,
-                ids::VARIANT_MANAGER_STYLE_GREYED_DETAIL,
-            ),
-            Self::Cross => (
-                ids::VARIANT_MANAGER_STYLE_CROSS,
-                ids::VARIANT_MANAGER_STYLE_CROSS_DETAIL,
-            ),
-            Self::GreyCross => (
-                ids::VARIANT_MANAGER_STYLE_GREY_CROSS,
-                ids::VARIANT_MANAGER_STYLE_GREY_CROSS_DETAIL,
-            ),
-            Self::Outline => (
-                ids::VARIANT_MANAGER_STYLE_OUTLINE,
-                ids::VARIANT_MANAGER_STYLE_OUTLINE_DETAIL,
-            ),
-            Self::Marked => (
-                ids::VARIANT_MANAGER_STYLE_MARKED,
-                ids::VARIANT_MANAGER_STYLE_MARKED_DETAIL,
-            ),
-            Self::Delta => (
-                ids::VARIANT_MANAGER_STYLE_DELTA,
-                ids::VARIANT_MANAGER_STYLE_DELTA_DETAIL,
-            ),
-        }
+/// A style's name and its one-line description, as its card shows them.
+pub(super) fn style_words(style: NotFittedStyle) -> (MessageId, MessageId) {
+    match style {
+        NotFittedStyle::Hidden => (
+            ids::VARIANT_MANAGER_STYLE_HIDDEN,
+            ids::VARIANT_MANAGER_STYLE_HIDDEN_DETAIL,
+        ),
+        NotFittedStyle::Greyed => (
+            ids::VARIANT_MANAGER_STYLE_GREYED,
+            ids::VARIANT_MANAGER_STYLE_GREYED_DETAIL,
+        ),
+        NotFittedStyle::Cross => (
+            ids::VARIANT_MANAGER_STYLE_CROSS,
+            ids::VARIANT_MANAGER_STYLE_CROSS_DETAIL,
+        ),
+        NotFittedStyle::GreyCross => (
+            ids::VARIANT_MANAGER_STYLE_GREY_CROSS,
+            ids::VARIANT_MANAGER_STYLE_GREY_CROSS_DETAIL,
+        ),
+        NotFittedStyle::Outline => (
+            ids::VARIANT_MANAGER_STYLE_OUTLINE,
+            ids::VARIANT_MANAGER_STYLE_OUTLINE_DETAIL,
+        ),
+        NotFittedStyle::Marked => (
+            ids::VARIANT_MANAGER_STYLE_MARKED,
+            ids::VARIANT_MANAGER_STYLE_MARKED_DETAIL,
+        ),
+        NotFittedStyle::Delta => (
+            ids::VARIANT_MANAGER_STYLE_DELTA,
+            ids::VARIANT_MANAGER_STYLE_DELTA_DETAIL,
+        ),
     }
 }
 
@@ -111,7 +84,7 @@ pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     ]
     .spacing(SP.m)
     .align_y(Alignment::Center);
-    let cards: Row<Element<'a, Message>> = NotFittedLook::ALL
+    let cards: Row<Element<'a, Message>> = NotFittedStyle::ALL
         .iter()
         .zip(1usize..)
         .fold(Row::new().spacing(SP.m), |cards, (look, number)| {
@@ -137,18 +110,18 @@ fn manager_message(m: &Manager<'_>, msg: VariantManagerMsg) -> Message {
 }
 
 /// One style's card: its preview, name and number, and description. The
-/// drawn style's card is the selected card, outlined in the accent; the
-/// others are greyed with the "Not built yet" tooltip.
-fn card<'a>(m: &Manager<'_>, look: NotFittedLook, number: usize) -> Element<'a, Message> {
+/// project's style is the selected card, outlined in the accent; a click on
+/// another chooses it, unless the variant settings are unreadable.
+fn card<'a>(m: &Manager<'_>, look: NotFittedStyle, number: usize) -> Element<'a, Message> {
     let r = resolve(m.tokens);
-    let drawn = look == NotFittedLook::DRAWN;
-    let (name, detail) = look.words();
+    let drawn = look == m.settings.not_fitted_style();
+    let (name, detail) = style_words(look);
     // The chosen card is a selected card (#3245): the `selected` fill and its
     // inks, with the accent edge beside it.
     let (name_ink, quiet_ink) = if drawn {
         (r.selected_ink, r.selected_ink_muted)
     } else {
-        (r.ink4, r.ink4)
+        (ti(m.tokens.text), r.ink3)
     };
     let face = column![
         preview(m, look),
@@ -191,11 +164,16 @@ fn card<'a>(m: &Manager<'_>, look: NotFittedLook, number: usize) -> Element<'a, 
             ..container::Style::default()
         })
         .boxed();
-    if drawn {
-        boxed
-    } else {
-        with_tip(boxed, t!(m.i18n, ids::VARIANT_MANAGER_NOT_BUILT), m.tokens)
+    if drawn || m.settings_locked {
+        return boxed;
     }
+    mouse_area(boxed)
+        .on_press(manager_message(
+            m,
+            VariantManagerMsg::NotFittedStylePicked { style: look },
+        ))
+        .interaction(iced::mouse::Interaction::Pointer)
+        .into()
 }
 
 const WIRES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48"><path d="M2 26h22M96 26h22" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>"#;
@@ -205,7 +183,7 @@ const OUTLINE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 
 /// R5 not fitted in `look`, on the paper colour: the wires, then the body
 /// with its R5 and 47k labels, cross, outline or mark the style draws.
-fn preview<'a>(m: &Manager<'_>, look: NotFittedLook) -> Element<'a, Message> {
+fn preview<'a>(m: &Manager<'_>, look: NotFittedStyle) -> Element<'a, Message> {
     let r = resolve(m.tokens);
     let paper = ti(m.tokens.paper);
     let ink = ti(m.tokens.text);
@@ -213,26 +191,26 @@ fn preview<'a>(m: &Manager<'_>, look: NotFittedLook) -> Element<'a, Message> {
     let error = ti(m.tokens.error);
     let mut layers: Vec<Element<'a, Message>> = vec![layer(WIRES, r.info)];
     match look {
-        NotFittedLook::Hidden => {}
-        NotFittedLook::Greyed => {
+        NotFittedStyle::Hidden => {}
+        NotFittedStyle::Greyed => {
             layers.push(layer(BODY, faint));
             layers.push(labels(m, faint, true));
         }
-        NotFittedLook::Cross => {
+        NotFittedStyle::Cross => {
             layers.push(layer(BODY, ink));
             layers.push(labels(m, ink, true));
             layers.push(layer(CROSS, error));
         }
-        NotFittedLook::GreyCross => {
+        NotFittedStyle::GreyCross => {
             layers.push(layer(BODY, faint));
             layers.push(labels(m, faint, true));
             layers.push(layer(CROSS, error));
         }
-        NotFittedLook::Outline => {
+        NotFittedStyle::Outline => {
             layers.push(layer(OUTLINE, r.ink4));
             layers.push(labels(m, r.ink4, false));
         }
-        NotFittedLook::Marked => {
+        NotFittedStyle::Marked => {
             layers.push(layer(BODY, ink));
             layers.push(labels(m, ink, true));
             layers.push(mark(
@@ -242,7 +220,7 @@ fn preview<'a>(m: &Manager<'_>, look: NotFittedLook) -> Element<'a, Message> {
                 error,
             ));
         }
-        NotFittedLook::Delta => {
+        NotFittedStyle::Delta => {
             layers.push(layer(BODY, ink));
             layers.push(labels(m, ink, true));
             // The Δ badge is a kind chip, as the variant markers draw it

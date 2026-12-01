@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use signex_types::pcb::{Footprint, PcbBoard};
 use signex_types::project::{PlacedPart, VariantSettings};
+use signex_types::schematic::NotFittedStyle;
 use uuid::Uuid;
 
 use super::super::*;
@@ -58,11 +59,23 @@ impl Signex {
             (Some(key), Some(board)) => self.decide_board_not_fitted(key, board),
             _ => HashSet::new(),
         };
-        let changed = not_fitted != self.interaction_state.board_fits.not_fitted;
+        // A new not-fitted style (#3393) redraws the same footprints too.
+        let kept = &self.interaction_state.board_fits;
+        let changed =
+            not_fitted != kept.not_fitted || style_of(key.as_ref()) != style_of(kept.key.as_ref());
         *self.interaction_state.board_fits = BoardFits { key, not_fitted };
         if changed && self.active_pcb().is_some() {
             self.sync_pcb_canvas_from_visible_board();
         }
+    }
+
+    /// The style the not-fitted footprints of the board at `path` draw in:
+    /// its project's (#3393), Grey + cross for a board in no project.
+    pub(crate) fn board_not_fitted_style(&self, path: &Path) -> NotFittedStyle {
+        self.document_state
+            .document_project(path)
+            .map(|project| project.data.not_fitted_style())
+            .unwrap_or_default()
     }
 
     /// The footprints of `board`, the board at `path`, that draw faint under
@@ -134,6 +147,12 @@ impl Signex {
             .map(|footprint| footprint.uuid)
             .collect()
     }
+}
+
+/// The not-fitted style `key` was decided with; the default without one.
+fn style_of(key: Option<&BoardFitKey>) -> NotFittedStyle {
+    key.map(|key| key.settings.not_fitted_style())
+        .unwrap_or_default()
 }
 
 /// The sheet the fit is decided from: the project's root sheet, else the
