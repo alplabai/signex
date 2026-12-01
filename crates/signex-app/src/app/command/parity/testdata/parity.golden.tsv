@@ -769,6 +769,21 @@ length_matching	operand_handler	run_operands: named document	core	origin	handler
 length_matching	in_window_rewrite	document_window	gui	window	routing
 length_matching	refusal_needs	Pcb	gui	active document	routing
 length_matching	headless_missing_operand	needs `document`	core	none	routing
+library_add_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_add_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_add_row	headless_missing_operand	needs `library`	core	none	routing
+library_remove_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_remove_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_remove_row	headless_missing_operand	needs `library`	core	none	routing
+library_set_part	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_part	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_set_part	headless_missing_operand	needs `library`	core	none	routing
+library_set_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_set_row	headless_missing_operand	needs `library`	core	none	routing
+library_set_state	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_state	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_set_state	headless_missing_operand	needs `library`	core	none	routing
 list_annotations	query	run_query	core	origin	handler
 list_annotations	headless_missing_operand	needs `document`	core	none	routing
 list_diff_pairs	query	run_query	core	origin	handler

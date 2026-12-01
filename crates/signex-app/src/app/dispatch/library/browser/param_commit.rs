@@ -36,7 +36,7 @@ const MEASUREMENT_IN_MODAL: &str =
     "an edit in the Edit Component Details dialog (number, SI prefix and unit)";
 
 /// A refused commit — the buffer could not be read as the cell's type.
-pub(super) struct ParamRefusal {
+pub(in crate::app::dispatch::library) struct ParamRefusal {
     /// What the cell would have accepted. Static text for the report.
     pub expected: &'static str,
     /// The stored value that was kept, rendered for the report.
@@ -49,7 +49,7 @@ pub(super) struct ParamRefusal {
 /// (`None` for a key the row does not have yet). Returns `Err` when the
 /// cell is typed and `buf` cannot be read as that type — the caller must
 /// then leave the stored value untouched.
-pub(super) fn param_value_for_commit(
+pub(in crate::app::dispatch::library) fn param_value_for_commit(
     existing: Option<&ParamValue>,
     buf: &str,
     in_measurement_slot: bool,
@@ -117,7 +117,10 @@ fn measurement_slot<'t>(
 }
 
 /// Whether `key` is a measurement slot with a known unit in `template`.
-pub(super) fn is_measurement_slot(template: Option<&ParameterTemplate>, key: &str) -> bool {
+pub(in crate::app::dispatch::library) fn is_measurement_slot(
+    template: Option<&ParameterTemplate>,
+    key: &str,
+) -> bool {
     measurement_slot(template, key).is_some()
 }
 

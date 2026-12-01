@@ -92,6 +92,7 @@ mod registration;
 mod rename_guard;
 #[cfg(test)]
 mod row_flows_tests;
+pub(crate) mod row_command;
 mod row_summary;
 #[cfg(test)]
 mod row_summary_tests;
