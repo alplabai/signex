@@ -141,6 +141,22 @@ fn a_command_line_update_pcb_on_it_is_refused_with_the_reason() {
     );
 }
 
+/// Its Update PCB is always blocked, so the command line's answer does not
+/// say it removes from the board.
+#[test]
+fn its_answer_does_not_say_it_removes_from_the_board() {
+    let report = compare(&eco_with_kept(), &BackChangeList::default());
+    assert!(!kept_row(&report).removes_from_board);
+    let answer = report.answer();
+    let extra = answer["differences"]
+        .as_array()
+        .expect("the differences")
+        .iter()
+        .find(|row| row["kind"] == "extra_on_board")
+        .expect("the TP1 row");
+    assert_eq!(extra["removes_from_board"], false);
+}
+
 #[test]
 fn a_design_read_lists_it_and_a_refresh_keeps_its_choice() {
     let parts = vec![part("R1", &[0x101], "10k", Ok(r0603()))];

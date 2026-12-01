@@ -156,6 +156,15 @@ pub struct TimelineTarget {
     pub from: Option<signex_notebook::BlockId>,
 }
 
+impl TimelineTarget {
+    /// Whether a compile reading `self` shows the same timeline as one
+    /// reading `other`: the same target, picked quantity and opening card
+    /// (the tabs beside it do not matter).
+    pub fn reads_as(&self, other: &Self) -> bool {
+        self.shown == other.shown && self.quantity == other.quantity && self.from == other.from
+    }
+}
+
 /// One project's notebook tab: what the editor, the preview, the side
 /// panel and the margin lane show.
 #[derive(Debug, Default)]

@@ -28,8 +28,12 @@ notebook-timeline-export = export CSV
 notebook-timeline-export-title = Export the timeline as CSV
 notebook-timeline-exported = Design Notebook: the timeline was written to { $path }
 notebook-timeline-export-failed = Design Notebook: the timeline could not be written to { $path }: { $why }
-# A quantity was picked and the compile reading it has not landed yet.
-notebook-timeline-export-unread = Design Notebook: the timeline is still being read; export again when it shows { $quantity }.
+# Another target tab or quantity was picked and the compile reading it has
+# not landed yet. $quantity is "none" when no quantity was picked.
+notebook-timeline-export-unread = Design Notebook: the timeline's target or quantity is still being read; export again when it shows { $quantity ->
+        [none] { $target }
+       *[other] { $quantity } of { $target }
+    }.
 notebook-timeline-close = Close
 
 ## Stale attachment

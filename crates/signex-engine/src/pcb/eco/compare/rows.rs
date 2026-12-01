@@ -183,7 +183,8 @@ fn designator(s: &str) -> CompareObject {
 /// The Extra on board row of a footprint Update PCB keeps unlinked (#3394):
 /// keyed as its removal would be, so its take (Add to schematic) pairs with
 /// it, but that removal is blocked, as Update PCB keeps the footprint on
-/// purpose (#2505). It starts skipped, as every Extra on board row does.
+/// purpose (#2505), so it never removes from the board. It starts skipped,
+/// as every Extra on board row does.
 fn kept_unlinked_row(footprint: Uuid, reference: &str) -> CompareRow {
     CompareRow {
         kind: CompareKind::ExtraOnBoard,
@@ -199,7 +200,7 @@ fn kept_unlinked_row(footprint: Uuid, reference: &str) -> CompareRow {
         pcb_action: Some(CompareAction::RemoveFromBoard),
         schematic_action: None,
         direction: Direction::Skip,
-        removes_from_board: true,
+        removes_from_board: false,
         jump: CompareJump {
             footprint: Some(footprint),
             ..CompareJump::default()

@@ -2796,7 +2796,8 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
   row that starts skipped. `removes_from_schematic` is true for a row whose
   Update schematic deletes a part. A footprint placed on the board without
   a part is an `extra_on_board` row (#3394) whose `update_pcb` is under
-  `blocked` ("placed on the board without a part; Update PCB keeps it").
+  `blocked` ("placed on the board without a part; Update PCB keeps it")
+  and whose `removes_from_board` is false.
 - `board_item` (a footprint uuid), `schematic_part` (`sheet` as the
   placement path, `symbol` uuid), `schematic_net` and `board_net` say where
   the difference is on each side.

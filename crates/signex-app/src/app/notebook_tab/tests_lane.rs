@@ -171,20 +171,64 @@ fn an_export_before_the_picked_quantity_is_read_writes_nothing() {
         .expect("a compile");
     let timeline = lane.timeline.as_ref().expect("the first compile read it");
     assert_eq!(timeline.quantity, "ripple", "the compile has not landed");
+    assert_export_refused(&mut app, id, &dir.path().join("early.csv"));
+}
 
-    // Fluent isolates the quantity argument, so the needle is the fixed text.
-    let needle = "the timeline is still being read; export again when it shows";
+/// Export CSV to `path` writes nothing and says in Messages that the
+/// timeline is still being read.
+fn assert_export_refused(
+    app: &mut crate::app::Signex,
+    id: crate::app::state::ProjectId,
+    path: &std::path::Path,
+) {
+    // Fluent isolates the arguments, so the needle is the fixed text.
+    let needle = "is still being read; export again when it shows";
     let before = crate::diagnostics::logged_count(needle);
-    let path = dir.path().join("early.csv");
+    let said = crate::diagnostics::said_on_this_thread();
     send(
-        &mut app,
+        app,
         NotebookMsg::TimelineExportChosen {
             project_id: id,
-            path: Some(path.clone()),
+            path: Some(path.to_path_buf()),
         },
     );
-    assert!(!path.exists(), "the old quantity's readings were written");
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert!(!path.exists(), "a timeline not shown was written");
+    assert_eq!(crate::diagnostics::said_on_this_thread(), said + 1);
+    assert!(crate::diagnostics::logged_count(needle) > before);
+}
+
+/// #3390, Q10: another target's tab pressed, Export CSV before the compile
+/// reading it lands writes nothing: the lane still holds the first
+/// target's readings.
+#[test]
+fn an_export_before_the_picked_target_is_read_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = format!(
+        "{MEASURED}#measurement(id: \"MEAS-004\", target: net(\"+5V\"), quantity: \"ripple\", \
+         value: 40.0, unit: \"mV\", timestamp: \"2026-11-01\")\n"
+    );
+    let (mut app, id) = app_with_notebook(dir.path(), &text);
+    let five = Reference::Net("+5V".to_string());
+    send(
+        &mut app,
+        NotebookMsg::TimelineOpened {
+            project_id: id,
+            reference: five.clone(),
+        },
+    );
+    open_rail(&mut app, id);
+    // The +5V tab is pressed; its compile is started and never lands.
+    let _in_flight = app.update(crate::app::Message::from(NotebookMsg::TimelineOpened {
+        project_id: id,
+        reference: five,
+    }));
+    let lane = app.ui_state.notebook_tabs[&id]
+        .compile
+        .lane()
+        .expect("a compile");
+    let timeline = lane.timeline.as_ref().expect("the last compile read it");
+    assert_eq!(timeline.reference, rail(), "the compile has not landed");
+    assert_export_refused(&mut app, id, &dir.path().join("five.csv"));
 }
 
 /// #3390, Q8: opened from the lane's card, the timeline shows the quantity

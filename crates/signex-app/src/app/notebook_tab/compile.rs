@@ -43,6 +43,9 @@ pub struct Lane {
     pub timeline: Option<Timeline>,
     /// Every quantity measured on that target, for the header's pick list.
     pub timeline_quantities: Vec<String>,
+    /// The open timeline this compile read; Export CSV compares it with
+    /// the one open now (#3390).
+    pub timeline_read: Option<super::TimelineTarget>,
     /// The part values the stale marks were judged against, which Mark
     /// still valid writes.
     pub values: DesignValues,
@@ -202,6 +205,7 @@ impl CompileJob {
             attachments: report.attachments,
             timeline,
             timeline_quantities,
+            timeline_read: self.timeline.clone(),
             values,
         };
         CompileOutcome {
