@@ -259,6 +259,7 @@ fn app_with_a_compile(path: &std::path::Path) -> Signex {
             paths: std::collections::HashMap::from([(key, path.to_path_buf())]),
             compiled_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
             miniatures: Default::default(),
+            channel_symbols: Default::default(),
             stale: Default::default(),
             has_unread_sheets: false,
             unread_paths: Vec::new(),

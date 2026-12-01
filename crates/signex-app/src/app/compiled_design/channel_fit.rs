@@ -42,8 +42,8 @@ impl Signex {
 
     /// Every part of channel `index` of the sheet at `path` in the last
     /// compile, with its fit in `variant` (`None` is Base). Empty before a
-    /// compile. A sheet that is not open lists its parts by the settings
-    /// alone.
+    /// compile. A sheet that is not open is read as the compile read it; one
+    /// the compile kept no symbols of lists its parts by the settings alone.
     pub(super) fn channel_part_fits(
         &self,
         result: &CompiledResult,
@@ -65,7 +65,14 @@ impl Signex {
             .compile_target()
             .and_then(|id| self.document_state.project_by_id(id))
             .map_or(&sheets_only, |project| &project.data.variant_settings);
-        let Some(engine) = self.document_state.engines.get(path) else {
+        // An open sheet is read live; a closed one as the compile read it.
+        let document = self
+            .document_state
+            .engines
+            .get(path)
+            .map(|engine| engine.document())
+            .or_else(|| result.channel_symbols.get(&sheet.key).map(|s| &**s));
+        let Some(document) = document else {
             return sheet
                 .components
                 .iter()
@@ -85,7 +92,7 @@ impl Signex {
             let occurrence = &component.target.occurrence;
             let copy = copies.entry(occurrence).or_insert_with(|| {
                 let parts = &sheet.components;
-                ChannelCopy::new(engine.document(), occurrence, parts, variant, settings)
+                ChannelCopy::new(document, occurrence, parts, variant, settings)
             });
             out.extend(copy.fit_of(component));
         }

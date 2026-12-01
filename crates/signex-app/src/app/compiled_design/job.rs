@@ -53,6 +53,9 @@ pub struct Compiled {
     pub bare_links_missing: Vec<PathBuf>,
     /// The card miniature of each channel row, by row index of `design`.
     pub miniatures: HashMap<usize, Arc<SheetMiniature>>,
+    /// The symbols of each repeated sheet, as the compile read them: what a
+    /// card's fit reads of a sheet that is not open (#2963).
+    pub channel_symbols: HashMap<SheetKey, Arc<SchematicSheet>>,
     /// The clock when the compile finished, read here off the UI thread.
     pub finished_at: DateTime<Utc>,
 }
@@ -107,6 +110,7 @@ impl CompileJob {
             crate::app::unread_sheets::bare_links_missing_on_disk(&self.open, self.fold)
         };
         let miniatures = channel_miniatures(&design, &graph.sheets);
+        let channel_symbols = channel_symbols(&design, &graph.sheets);
         let compiled = Compiled {
             design,
             paths: graph.paths.clone(),
@@ -114,10 +118,32 @@ impl CompileJob {
             unread_paths,
             bare_links_missing,
             miniatures,
+            channel_symbols,
             finished_at: Utc::now(),
         };
         outcome(Ok(compiled), warnings)
     }
+}
+
+/// The symbols of every sheet a channel row of `design` is a copy of; only
+/// the symbols decide a fit, so the rest of the sheet is not kept.
+fn channel_symbols(
+    design: &CompiledDesign,
+    sheets: &HashMap<SheetKey, SchematicSheet>,
+) -> HashMap<SheetKey, Arc<SchematicSheet>> {
+    design
+        .sheets
+        .iter()
+        .filter(|row| row.channel.is_some())
+        .filter_map(|row| {
+            let sheet = sheets.get(&row.key)?;
+            let symbols = SchematicSheet {
+                symbols: sheet.symbols.clone(),
+                ..SchematicSheet::default()
+            };
+            Some((row.key.clone(), Arc::new(symbols)))
+        })
+        .collect()
 }
 
 /// The miniature of every channel row of `design` whose sheet draws

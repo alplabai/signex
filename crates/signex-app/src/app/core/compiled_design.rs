@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use signex_net::{CompiledDesign, SheetKey, SheetMiniature};
+use signex_types::schematic::SchematicSheet;
 
 use super::project_id::ProjectId;
 
@@ -24,6 +25,9 @@ pub struct CompiledResult {
     /// The card miniature of each channel row, by row index of `design`
     /// (#2658).
     pub miniatures: HashMap<usize, Arc<SheetMiniature>>,
+    /// The symbols of each repeated sheet as the compile read them: what a
+    /// channel card's fit reads of a sheet that is not open (#2963).
+    pub channel_symbols: HashMap<SheetKey, Arc<SchematicSheet>>,
     /// Sheets edited since the compile.
     pub stale: BTreeSet<PathBuf>,
     /// A sheet could not be read, or a sheet symbol places a missing file, so

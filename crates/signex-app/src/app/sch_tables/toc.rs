@@ -548,6 +548,7 @@ mod tests {
                 paths: Default::default(),
                 compiled_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
                 miniatures: Default::default(),
+                channel_symbols: Default::default(),
                 stale: Default::default(),
                 has_unread_sheets: false,
                 unread_paths: Vec::new(),
