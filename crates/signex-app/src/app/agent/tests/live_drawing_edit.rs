@@ -8,7 +8,7 @@ use signex_types::schematic::{FillType, Point, SchDrawing, SelectedItem, Selecte
 
 use super::super::Input;
 use super::{app_in, ask_with_task, call, line};
-use crate::app::{EditMsg, InputMsg, Message, Signex};
+use crate::app::{EditMsg, Message, Signex};
 use crate::dock::DockMessage;
 use crate::panels::{DrawingFieldId as F, PanelMsg};
 
@@ -256,6 +256,12 @@ fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
 
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, b) = typing_on_b(dir.path());
+    // `app_in` leaves a wire preview on `b` with no wire begun, a state no
+    // input reaches and no Esc ends; a revert waits for a wire, so this
+    // probe's person draws nothing.
+    let canvas = app.interaction_state.active_canvas_mut();
+    canvas.wire_preview.clear();
+    canvas.drawing_mode = false;
     app.agent.journals_on = true;
     let depth = app.document_state.engines[&b].undo_position();
     let junctions = app.document_state.engines[&b].document().junctions.len();
@@ -285,13 +291,10 @@ fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
         "the person's step, then the agent's"
     );
 
-    // A revert refuses while the person is at work on the sheet, so the probe
-    // asks once they are done: they leave the Width box, and Esc ends the
-    // wire the fixture has them drawing on `b`.
+    // The person leaves the Width box: a revert refuses while they are still
+    // at work on the sheet, so the probe asks once they are done.
     let left = PanelMsg::DrawingFieldLeft(F::RectWidth);
     let _ = app.update(Message::Dock(DockMessage::Panel(left)));
-    let esc = InputMsg::EscapePressed { window: None };
-    let _ = app.update(Message::Input(esc));
     let reverted = ask(&mut app, "revert", json!({"document": doc, "group": group}));
     let canvas = app.interaction_state.active_canvas();
     let flags = format!(
