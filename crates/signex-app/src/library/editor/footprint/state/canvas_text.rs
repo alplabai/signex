@@ -64,6 +64,12 @@ pub struct SketchCanvasText {
     /// What `conflict_count` was counted from.
     pub conflict_sources: ConflictSources,
 
+    /// The pad link's "drives pad N" label (mockup row 192); empty when no
+    /// pad is linked.
+    pub pad_link_label: String,
+    /// The pad number `pad_link_label` was rendered for.
+    pub pad_link_pad: Option<String>,
+
     /// Unit after a length on the drawing ("mm").
     pub unit_mm: String,
     /// Sign after an angle on the drawing ("°").
@@ -105,6 +111,19 @@ impl SketchCanvasText {
             .iter()
             .find(|(h, r, _)| *h == host && *r == role)
             .map(|(_, _, word)| word.as_str())
+    }
+
+    /// Render the pad link's label for pad `number` in `i18n`'s language,
+    /// unless it already names that pad. Returns whether it changed.
+    pub fn set_pad_link_pad(&mut self, i18n: &I18n, number: Option<&str>) -> bool {
+        if self.pad_link_pad.as_deref() == number {
+            return false;
+        }
+        self.pad_link_pad = number.map(str::to_owned);
+        self.pad_link_label = number.map_or_else(String::new, |pad| {
+            i18n.message_plain(ids::EDITORS_FP_SKETCH_DRIVES_PAD, &[("pad", Arg::from(pad))])
+        });
+        true
     }
 
     /// Render the badge for `count` conflicts in `i18n`'s language, unless

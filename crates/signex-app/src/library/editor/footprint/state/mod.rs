@@ -69,7 +69,8 @@ pub use pad::{
 pub use pad_link::{LinkedPad, PadLinkFocus, PadLinkMsg, PadLinkOffer};
 pub use pad_scope_values::{ScopeMargin, ScopeNumber, ScopeValue, ScopeValues};
 pub use pad_source::{
-    InstanceOverrides, PadAttribute, PadInstance, PadPatternKind, PadSketchSource,
+    InstanceOverrides, PadAttribute, PadInstance, PadLinkOutline, PadPatternKind,
+    PadSketchSource,
 };
 pub use pad_thermal::PadThermalField;
 pub use placement::{PlaceArcPending, PlacementInput, PlacementInputKind};

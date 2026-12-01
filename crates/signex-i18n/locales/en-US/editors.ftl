@@ -1423,3 +1423,5 @@ editors-renumber-apply = Apply
 editors-renumber-pins-ambiguous = { $count } parts use this footprint; pins not shown.
 editors-renumber-pins-no-part = No library part uses this footprint; pins not shown.
 editors-renumber-pins-read-failed = The part's symbol could not be read; pins not shown.
+# Label at the source pad of the sketch pad link: the pad the focused entity drives (mockup row 192).
+editors-fp-sketch-drives-pad = drives pad { $pad }
