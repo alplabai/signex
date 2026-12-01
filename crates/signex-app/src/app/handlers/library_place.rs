@@ -97,7 +97,7 @@ impl Signex {
         let can_start = self.has_active_pcb() || self.document_state.active_path.is_some();
         let held = HeldAction::Place {
             address: address.clone(),
-            footprint: footprint.clone(),
+            footprint,
         };
         if can_start && self.hold_for_broken_binding(&address, held) {
             return None;
