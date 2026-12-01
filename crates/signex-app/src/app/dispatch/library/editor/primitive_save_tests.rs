@@ -494,28 +494,10 @@ fn a_late_save_as_completion_still_attempts_the_library_attach() {
 /// first, or the container is written with the previous solve's pads (#1047).
 #[test]
 fn a_footprint_save_settles_the_drag_solve_it_owes() {
-    use signex_sketch::SketchData;
-    use signex_sketch::entity::{Entity, EntityKind};
-    use signex_sketch::id::SketchEntityId;
-    use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
-
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let path = dir.path().join("Lib.snxfpt");
-    let (plane, point) = (PlaneId::new(), SketchEntityId::new());
-    let mut fp = signex_library::Footprint::empty("Fp1");
-    fp.sketch = Some(SketchData {
-        planes: vec![Plane {
-            id: plane,
-            kind: PlaneKind::BoardTop,
-        }],
-        entities: vec![Entity::new(
-            point,
-            plane,
-            EntityKind::Point { x: 0.0, y: 0.0 },
-        )],
-        ..SketchData::default()
-    });
+    let (fp, point) = crate::app::footprint_test_support::one_point_footprint("Fp1");
     let mut editor = crate::app::FootprintDocument::new(
         path.clone(),
         signex_library::FootprintFile::from_footprint(fp),

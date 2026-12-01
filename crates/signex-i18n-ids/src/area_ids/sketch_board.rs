@@ -14,6 +14,7 @@ define_ids! {
     BOARD_SKETCH_OUTLINE = "board-sketch-outline";
     BOARD_SKETCH_HOLE = "board-sketch-hole";
     BOARD_SKETCH_HOLE_DRILL = "board-sketch-hole-drill";
+    BOARD_SKETCH_HOLE_DRILL_PLACEHOLDER = "board-sketch-hole-drill-placeholder";
     BOARD_SKETCH_HOLE_PLATED = "board-sketch-hole-plated";
     BOARD_SKETCH_HOLE_NET = "board-sketch-hole-net";
     BOARD_SKETCH_ROLES_HINT = "board-sketch-roles-hint";

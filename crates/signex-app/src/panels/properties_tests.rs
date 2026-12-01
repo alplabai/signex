@@ -1089,6 +1089,7 @@ fn page_tab_in_front(name: Option<&str>) -> PanelContext {
             pcb_file_missing: false,
             has_notebook: false,
             sheets: Vec::new(),
+            rooms: Vec::new(),
             libraries: Vec::new(),
             is_active: true,
             is_dirty: false,

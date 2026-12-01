@@ -280,6 +280,10 @@ pcb-prim-angles = Angles
 # $value is already formatted.
 pcb-prim-drawing-width-value = Width { $value }
 pcb-prim-drawing-height = Height
+# The pair's copper gap callout: with the value, or alone while the pair's
+# gap is not shared.
+pcb-prim-drawing-gap = Gap
+pcb-prim-drawing-gap-value = Gap { $value }
 # $layer is the layer's name; $ends is round, square, flat or mixed (a
 # selection whose ends differ).
 pcb-prim-drawing-layer-ends = { $layer } · { $ends ->
@@ -442,8 +446,12 @@ pcb-prim-pour-drawing-direct = direct connect
 pcb-prim-pour-drawing-other-net = other net
 pcb-prim-pour-drawing-shelved = Shelved · outline kept, no copper
 pcb-prim-pour-drawing-keepout = Keepout · all copper
-# $net is the pour's net name, $layer its layer's name.
-pcb-prim-pour-drawing-note = { $net } · { $layer } · solid
+# $net is the pour's net name, $layer its layer's name; $mode is solid or
+# hatched.
+pcb-prim-pour-drawing-note = { $net } · { $layer } · { $mode ->
+    [hatched] hatched
+   *[solid] solid
+}
 # A string's location; its two fields are marked X and Y.
 pcb-prim-string-position = Position
 pcb-prim-string-quick-rotation = Quick rotation

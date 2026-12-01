@@ -159,6 +159,39 @@ fn a_dirty_editor_gets_a_sidecar_and_the_real_file_is_untouched() {
     });
 }
 
+/// A placed footprint pad reaches the recovery copy and the real file is
+/// untouched (#3314). The recovery copy syncs the editor's pads into a copy
+/// of the file first; that sync is defensive, as no GUI path leaves a pad
+/// edit unsynced.
+#[test]
+fn a_footprint_recovery_copy_carries_a_placed_pad() {
+    use signex_app::library::messages::FootprintEditorMsg;
+
+    let mut f = fixture(Kind::Footprint);
+    let before = std::fs::read(&f.doc).unwrap();
+    let task = f
+        .app
+        .update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            path: f.doc.clone(),
+            msg: PrimitiveEdit::Footprint(FootprintEditorMsg::AddPad {
+                x_mm: 1.5,
+                y_mm: 0.0,
+            }),
+        }));
+    complete(&mut f.app, task);
+    tick(&mut f.app);
+
+    let copy = std::fs::read_to_string(sidecar_of(&f)).unwrap();
+    let copy = signex_library::FootprintFile::from_toml_str(&copy).unwrap();
+    assert_eq!(copy.footprints[0].pads.len(), 1, "the copy has the pad");
+    assert_eq!(copy.footprints[0].pads[0].position[0], 1.5);
+    assert_eq!(
+        std::fs::read(&f.doc).unwrap(),
+        before,
+        "the real file is untouched"
+    );
+}
+
 #[test]
 fn a_clean_editor_gets_no_sidecar() {
     each_kind(|kind| {

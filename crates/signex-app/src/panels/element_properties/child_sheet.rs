@@ -620,6 +620,7 @@ pub(super) mod tests {
             in_project_list: false,
             unreadable: false,
             children: Vec::new(),
+            placements: Vec::new(),
         }
     }
 

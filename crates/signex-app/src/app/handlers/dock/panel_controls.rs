@@ -193,10 +193,6 @@ impl Signex {
                 // Recorded in the sheet's history: undo back to the save
                 // point clears the mark.
                 self.document_state.mark_history_edit_dirty(sheet);
-                let docs = &mut self.document_state;
-                if let Some(idx) = docs.tabs.iter().position(|t| t.path == sheet) {
-                    docs.take_tab_board_engine(idx);
-                }
             }
             Ok(_) => {}
             Err(error) => crate::diagnostics::log_warning(format!(

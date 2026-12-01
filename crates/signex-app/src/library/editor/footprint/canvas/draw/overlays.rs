@@ -336,6 +336,8 @@ impl FootprintCanvas<'_> {
         ) && let Some(sketch) = self.sketch
         {
             super::sketch::draw_failure_marks(frame, cstate, sketch, self.state, conflict_colour);
+            // mockup row 110 — the refused outline's gap, while its toast shows.
+            super::sketch::draw_refusal_gap(frame, cstate, sketch, self.state, conflict_colour);
         }
     }
 }
