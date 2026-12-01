@@ -130,7 +130,6 @@ pub use state::{
 };
 pub(crate) use updates::drop_stale_centre_pick;
 pub(crate) use updates::hold_custom_shape_change;
-pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;
 pub(crate) use updates::reset_overrides;
 
