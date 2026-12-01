@@ -1,14 +1,19 @@
 //! LCSC adapter integration tests using wiremock.
 
-#![cfg(feature = "distributors-community")]
-
 use std::future::Future;
 
 use serde_json::json;
+use signex_app::library::http_transport::ReqwestTransport;
+use signex_library::SharedTransport;
 use signex_library::distributor::{DistributorAdapter, DistributorSource};
 use signex_library::distributors::lcsc::LcscAdapter;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// The real HTTP adapter, as the app hands it to every client.
+fn http() -> SharedTransport {
+    ReqwestTransport::shared()
+}
 
 fn fixture_response(mpn: &str) -> serde_json::Value {
     json!({
@@ -73,7 +78,7 @@ fn lookup_by_mpn_parses_wiremock_fixture() {
             })
         },
         |base| {
-            let adapter = LcscAdapter::with_base_url(base, None);
+            let adapter = LcscAdapter::with_base_url(base, None, http());
             let parts = adapter.lookup_by_mpn("RC0805FR-0710KL").unwrap();
             assert_eq!(parts.len(), 1);
             let p = &parts[0];
@@ -107,7 +112,7 @@ fn lookup_by_mpn_returns_empty_on_empty_product_list() {
             })
         },
         |base| {
-            let adapter = LcscAdapter::with_base_url(base, None);
+            let adapter = LcscAdapter::with_base_url(base, None, http());
             let parts = adapter.lookup_by_mpn("UNKNOWN-MPN").unwrap();
             assert!(parts.is_empty());
         },
@@ -127,7 +132,7 @@ fn http_429_surfaces_rate_limited_with_retry_after() {
             })
         },
         |base| {
-            let adapter = LcscAdapter::with_base_url(base, None);
+            let adapter = LcscAdapter::with_base_url(base, None, http());
             let err = adapter.lookup_by_mpn("X").unwrap_err();
             let msg = err.to_string();
             assert!(
@@ -175,7 +180,7 @@ fn cache_hit_short_circuits_network() {
             })
         },
         move |base| {
-            let adapter = LcscAdapter::with_base_url(base, Some(cache_for_test));
+            let adapter = LcscAdapter::with_base_url(base, Some(cache_for_test), http());
             let parts = adapter.lookup_by_mpn(mpn).unwrap();
             assert_eq!(parts.len(), 1);
             assert_eq!(parts[0].description, "Pre-cached");
@@ -187,7 +192,7 @@ fn cache_hit_short_circuits_network() {
 #[ignore = "live API — requires network access; opt-in via --ignored"]
 fn live_lookup_smoke() {
     // Hits the real LCSC search endpoint. Skipped in CI.
-    let adapter = LcscAdapter::new(None);
+    let adapter = LcscAdapter::new(None, http());
     let parts = adapter.lookup_by_mpn("RC0805FR-0710KL").expect("network");
     assert!(
         !parts.is_empty(),
@@ -255,7 +260,7 @@ fn a_corrupt_cache_entry_falls_through_to_the_live_lookup_and_warns() {
             })
         },
         move |base| {
-            let adapter = LcscAdapter::with_base_url(base, Some(cache));
+            let adapter = LcscAdapter::with_base_url(base, Some(cache), http());
             let mut parts = Vec::new();
             let warned = count_warnings(|| parts = adapter.lookup_by_mpn(mpn).unwrap());
             assert_eq!(parts.len(), 1, "the live result is returned");
@@ -300,7 +305,7 @@ fn lookup_by_url_picks_the_hit_with_the_url_code_not_the_last() {
             })
         },
         |base| {
-            let adapter = LcscAdapter::with_base_url(base, None);
+            let adapter = LcscAdapter::with_base_url(base, None, http());
             let url = url::Url::parse(
                 "https://www.lcsc.com/product-detail/Resistors_YAGEO-RC0805FR-0710KL_C17414.html",
             )
@@ -314,7 +319,7 @@ fn lookup_by_url_picks_the_hit_with_the_url_code_not_the_last() {
 #[test]
 fn refresh_pricing_reports_that_lcsc_has_no_pricing() {
     // No mock mounted: the refusal must not need the network.
-    let adapter = LcscAdapter::with_base_url("http://unused.invalid", None);
+    let adapter = LcscAdapter::with_base_url("http://unused.invalid", None, http());
     let err = adapter.refresh_pricing(&part_for_refresh()).unwrap_err();
     assert!(
         err.to_string().contains("pricing not available from LCSC"),

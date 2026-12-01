@@ -1,14 +1,19 @@
 //! Mouser adapter integration tests using wiremock.
 
-#![cfg(feature = "distributors-community")]
-
 use std::future::Future;
 
 use serde_json::json;
+use signex_app::library::http_transport::ReqwestTransport;
+use signex_library::SharedTransport;
 use signex_library::distributor::{DistributorAdapter, DistributorSource};
 use signex_library::distributors::mouser::MouserAdapter;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// The real HTTP adapter, as the app hands it to every client.
+fn http() -> SharedTransport {
+    ReqwestTransport::shared()
+}
 
 fn fixture_response(mpn: &str) -> serde_json::Value {
     json!({
@@ -69,7 +74,7 @@ fn lookup_by_mpn_passes_apikey_header() {
             })
         },
         |base| {
-            let adapter = MouserAdapter::with_api_key(base, "DEADBEEF-1234", None);
+            let adapter = MouserAdapter::with_api_key(base, "DEADBEEF-1234", None, http());
             let parts = adapter.lookup_by_mpn("RC0805FR-0710KL").unwrap();
             assert_eq!(parts.len(), 1);
             let p = &parts[0];
@@ -98,7 +103,7 @@ fn http_401_surfaces_auth_error() {
             })
         },
         |base| {
-            let adapter = MouserAdapter::with_api_key(base, "BAD-KEY", None);
+            let adapter = MouserAdapter::with_api_key(base, "BAD-KEY", None, http());
             let err = adapter.lookup_by_mpn("X").unwrap_err();
             assert!(
                 err.to_string().contains("auth"),
@@ -123,7 +128,7 @@ fn empty_search_results_returns_empty_vec() {
             })
         },
         |base| {
-            let adapter = MouserAdapter::with_api_key(base, "K", None);
+            let adapter = MouserAdapter::with_api_key(base, "K", None, http());
             let parts = adapter.lookup_by_mpn("UNKNOWN").unwrap();
             assert!(parts.is_empty());
         },
@@ -136,6 +141,6 @@ fn live_lookup_smoke() {
     use signex_library::distributors::keyring::KeyringStore;
     let store = KeyringStore::for_provider("mouser", "default").expect("keyring backend available");
     let _key = store.get_secret().expect("Mouser API key in keyring");
-    let adapter = MouserAdapter::from_keyring(None).expect("keyring backend available");
+    let adapter = MouserAdapter::from_keyring(None, http()).expect("keyring backend available");
     let _ = adapter.lookup_by_mpn("RC0805FR-0710KL").expect("network");
 }
