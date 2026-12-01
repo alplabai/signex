@@ -345,7 +345,10 @@ fn a_nested_room_sits_under_its_nearest_listed_ancestor() {
     let mut project = ctx.projects[0].clone();
     project.sheets = vec![parent];
     // Two levels below the middle sheet (C is not listed), and no source.
-    project.rooms = vec![room(1, Some(vec![id(0xA), id(0xB), id(0xC)])), room(2, None)];
+    project.rooms = vec![
+        room(1, Some(vec![id(0xA), id(0xB), id(0xC)])),
+        room(2, None),
+    ];
     ctx.projects = vec![project];
     let tree = crate::panels::build_project_tree(&ctx);
 

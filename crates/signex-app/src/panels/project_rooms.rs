@@ -52,7 +52,12 @@ impl RoomRow {
     /// is nested deeper than the tree lists, or deduped under another
     /// parent, so goes under its nearest listed ancestor.
     pub fn owned_by(mut self, listed: &[Uuid]) -> Self {
-        self.placement = self.chain.iter().rev().find(|p| listed.contains(p)).copied();
+        self.placement = self
+            .chain
+            .iter()
+            .rev()
+            .find(|p| listed.contains(p))
+            .copied();
         self
     }
 }
