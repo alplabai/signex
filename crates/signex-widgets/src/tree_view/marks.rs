@@ -59,6 +59,7 @@ pub(super) fn swatch(fill: Color, size: f32) -> Element<'static, TreeMsg> {
                 radius: 2.0.into(),
                 width: 1.0,
                 color: Color::from_rgba(0.0, 0.0, 0.0, 0.25),
+                ..iced::Border::default()
             },
             ..container::Style::default()
         })
