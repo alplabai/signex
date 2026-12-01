@@ -220,3 +220,48 @@ fn the_kind_chips_add_up_to_all() {
         assert!(shown.iter().any(|t| t == count), "{count} in {shown:?}");
     }
 }
+
+/// #3348: the status bar and the Object List count a mixed selection the
+/// same way. A part's fields go with the part, and the objects the list
+/// has no row for are named in its footer, so its selected and not listed
+/// counts add up to the status bar's.
+#[test]
+fn the_status_bar_and_the_footer_count_a_mixed_selection_alike() {
+    let id = uuid::Uuid::from_u128;
+    let selected = [
+        SelectedItem::new(id(1), SelectedKind::Symbol),
+        SelectedItem::new(id(1), SelectedKind::SymbolRefField),
+        SelectedItem::new(id(1), SelectedKind::SymbolValField),
+        SelectedItem::new(id(2), SelectedKind::SymbolRefField),
+        SelectedItem::new(id(4), SelectedKind::Label),
+        SelectedItem::new(id(8), SelectedKind::Wire),
+        SelectedItem::new(id(10), SelectedKind::Junction),
+        SelectedItem::new(id(20), SelectedKind::NoConnect),
+        SelectedItem::new(id(21), SelectedKind::BusEntry),
+    ];
+    let ctx = listed(&selected);
+    assert_eq!(ctx.object_list.selected_count, 5);
+    assert_eq!(ctx.object_list.selected_unlisted, 2);
+    let status = crate::status_bar::selection_summary(&selected, None, &ctx.i18n)
+        .map(|text| text.into_string().replace(['\u{2068}', '\u{2069}'], ""));
+    assert_eq!(
+        status.as_deref(),
+        Some("Sel: 7 (1 component, 2 wires, 1 label, 3 other)")
+    );
+    let shown = texts(&ctx);
+    assert!(
+        shown
+            .iter()
+            .any(|t| t == "11 objects · 5 selected · 2 not listed"),
+        "{shown:?}"
+    );
+
+    // With every selected object listed the footer reads as before.
+    let listed_only = listed(&selected[..7]);
+    assert_eq!(listed_only.object_list.selected_unlisted, 0);
+    assert!(
+        texts(&listed_only)
+            .iter()
+            .any(|t| t == "11 objects · 5 selected")
+    );
+}
