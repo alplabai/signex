@@ -2106,6 +2106,9 @@ toggle_origin_marker	bridge	Pcb(View(OriginMarkerVisibilityToggled))	gui	active 
 toggle_origin_marker	in_window_rewrite	board_view_in_window|document_window	gui	window	routing
 toggle_origin_marker	refusal_needs	Pcb	gui	active document	routing
 toggle_origin_marker	headless_refusal	headless_refusal	gui	none	routing
+toggle_part_fit	bridge	ContextMenu(Action(ToggleSelectedPartsFit))	core	active document,selection	handler
+toggle_part_fit	in_window_rewrite	document_window	gui	window	routing
+toggle_part_fit	headless_refusal	headless_refusal	core	none	routing
 toggle_properties_panel	bridge	Overlay(PanelToggled(Properties))	gui	window	handler
 toggle_properties_panel	in_window_rewrite	document_window	gui	window	routing
 toggle_properties_panel	headless_refusal	headless_refusal	gui	none	routing

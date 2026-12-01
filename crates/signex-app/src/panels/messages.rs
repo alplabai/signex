@@ -745,6 +745,8 @@ pub enum PanelMsg {
     CompiledDesign(crate::app::CompiledDesignMsg),
     /// The Unions panel (mockup row 158).
     Unions(crate::app::unions::UnionsMsg),
+    /// The Variants panel (#3153).
+    Variants(super::VariantsPanelMsg),
     /// The PCB panel (mockup row 106).
     PcbPanel(super::PcbPanelMsg),
     /// The Object List panel (#1259).

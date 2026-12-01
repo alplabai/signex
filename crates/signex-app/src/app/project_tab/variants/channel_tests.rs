@@ -51,6 +51,7 @@ fn copy(n: u128) -> VariantRow {
             part: r5(),
             designator: "R5".into(),
         }),
+        library_row: None,
     }
 }
 

@@ -309,14 +309,14 @@ pub fn build_renderer_snapshot(
             },
         ));
 
-        // A value the active variant gives the part draws in the accent
-        // (mockup row 209), on the CPU replay and the GPU path alike.
-        let value_rgb = if super::drawn_value::is_variant_value(symbol, overrides.variant_values) {
-            &colors.selection
-        } else {
-            value_rgb
-        };
-        let value_color = focus_color(to_iced(value_rgb), focus_set, symbol.uuid);
+        // A value the active variant gives the part draws in the chrome
+        // accent (mockup row 209, #3140), on the CPU replay and the GPU path
+        // alike.
+        let value_ink = overrides
+            .variant_value_ink
+            .filter(|_| super::drawn_value::is_variant_value(symbol, overrides.variant_values))
+            .unwrap_or_else(|| to_iced(value_rgb));
+        let value_color = focus_color(value_ink, focus_set, symbol.uuid);
         let reference = overrides
             .designators
             .and_then(|d| d.get(&symbol.uuid))

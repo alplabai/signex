@@ -12,6 +12,7 @@ use signex_types::project::{
     FOOTPRINT_PARAMETER, PlacedPart, VALUE_PARAMETER, VariantSettings, is_base_variant,
 };
 
+use super::channels::RowChannel;
 use super::matrix::{VariantMatrix, VariantRow};
 
 /// One part in one variant, as the comparison shows it.
@@ -41,6 +42,13 @@ pub struct ComparedPart {
     pub from: PartInVariant,
     pub to: PartInVariant,
     pub changes: Vec<PartChange>,
+    /// The placed part, as the matrix row has it: what a click goes to, so
+    /// two parts sharing a designator (`R?`) are told apart.
+    #[serde(skip)]
+    pub link: Option<signex_types::pcb::SymbolLink>,
+    /// The channel, for one channel's copy of a part on a repeated sheet.
+    #[serde(skip)]
+    pub channel: Option<RowChannel>,
 }
 
 /// Two variants side by side: the parts they differ on, in designator order,
@@ -80,17 +88,9 @@ impl VariantMatrix {
         from: Option<&str>,
         to: Option<&str>,
     ) -> Result<VariantComparison, CompareProblem> {
-        let column = |variant: Option<&str>| {
-            self.column(variant)
-                .ok_or_else(|| CompareProblem::Unknown(variant.unwrap_or_default().to_string()))
-        };
-        let (from_column, to_column) = (column(from)?, column(to)?);
+        let (from_column, to_column) = (self.read_column(from)?, self.read_column(to)?);
         let shown = self.with_settings(settings);
-        let name = |column: usize| match column {
-            0 => signex_types::project::BASE_VARIANT.to_string(),
-            n => self.variants[n - 1].clone(),
-        };
-        let (from_name, to_name) = (name(from_column), name(to_column));
+        let (from_name, to_name) = (self.column_name(from_column), self.column_name(to_column));
         let side = |row: &VariantRow, column: usize, variant: &str| PartInVariant {
             fitted: row.fitted.get(column).copied().unwrap_or(true),
             parameters: parameters_in(row, settings, variant),
@@ -107,6 +107,8 @@ impl VariantMatrix {
                     from,
                     to,
                     changes,
+                    link: row.link.clone(),
+                    channel: row.channel.clone(),
                 })
             })
             .collect();
@@ -118,11 +120,26 @@ impl VariantMatrix {
             parts,
         })
     }
+
+    /// The column of `variant` (`None` or Base's name is Base), or why it
+    /// has none.
+    pub(super) fn read_column(&self, variant: Option<&str>) -> Result<usize, CompareProblem> {
+        self.column(variant)
+            .ok_or_else(|| CompareProblem::Unknown(variant.unwrap_or_default().to_string()))
+    }
+
+    /// The variant name of `column` as read; Base's for Base.
+    pub(super) fn column_name(&self, column: usize) -> String {
+        match column {
+            0 => signex_types::project::BASE_VARIANT.to_string(),
+            n => self.variants[n - 1].clone(),
+        }
+    }
 }
 
 /// The value, footprint and fields of `row`'s part in `variant`: the sheets'
 /// with the variant's own values in their place.
-fn parameters_in(
+pub(super) fn parameters_in(
     row: &VariantRow,
     settings: &VariantSettings,
     variant: &str,

@@ -861,6 +861,34 @@ Checks: `schematic::not_fitted_tests` (types), `variant_fit::drawn_tests`,
 `signex_output::svg::not_fitted::tests`, `schematic_runtime::not_fitted_tests`,
 `app::runtime::not_fitted_tests`, `handlers::menu::export::tests::not_fitted`.
 
+## pcb-not-fitted — Not-fitted footprints on the board (#3152)
+
+The board follows the active variant (laptop call, 2026-11-30, Q6): a
+footprint whose part the project's active variant leaves out draws the way
+the sheet draws that part, under the same "Cross out not-fitted parts"
+preference. The rest of this section is implementation.
+
+**Which footprints.** The footprint's part is found through its link to the
+schematic (`Footprint::schematic_link`, a unit at a placement) and decided by
+the same `signex_output::PlacedFits` the canvas reads, across the project's
+open sheets the hierarchy reaches (`sch-not-fitted`, "Which parts"). A part
+whose sheet is not open, and a footprint with no link, is decided by the
+project's variant settings alone, found by the link or the designator; with
+no entry it is fitted. A board in no project crosses nothing out. The board
+in view is decided again when its revision, the active variant, the variant
+settings or the open sheets change (`app::runtime::board_not_fitted`).
+
+**How it draws.** The footprint's pads and drawings are drawn faint, as
+copper off the active layer is (`DIMMED_ALPHA`), and under the rest. A cross
+in the DRC error colour runs corner to corner over the box around its pads,
+widened by 0.25 mm, its strokes 0.2 mm wide, in the overlay over the
+drawings (`signex_renderer::pcb::NotFittedInput`). The designator and the
+other texts keep their colours, so the footprint still reads. Both mounts
+draw the one scene.
+
+Checks: `signex_renderer::pcb::not_fitted::tests`,
+`app::runtime::board_not_fitted_tests`.
+
 ## Canvas cursor
 
 Decided by Caner, 2026-11-21. One rule for the schematic, board, footprint

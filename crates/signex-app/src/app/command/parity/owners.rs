@@ -389,6 +389,7 @@ const MENU_DOCUMENT: &[&str] = &[
     "snap_board_origin_to_corner",
     "stitch_vias",
     "sync_sheet_pins",
+    "toggle_part_fit",
     "tune_diff_pair",
     "tune_net_length",
     "undo",

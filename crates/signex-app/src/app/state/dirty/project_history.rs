@@ -63,7 +63,7 @@ impl DocumentState {
         // The epoch tracks the content changing, not the dirty mark: a step
         // that lands back on the saved rules still outdates ERC results.
         if affects_erc {
-            self.note_sheet_edit();
+            self.note_project_edit();
         }
     }
 

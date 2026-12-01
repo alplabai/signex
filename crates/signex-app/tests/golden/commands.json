@@ -2890,6 +2890,11 @@
     "category": "view"
   },
   {
+    "id": "toggle_part_fit",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
     "id": "toggle_properties_panel",
     "group": "General",
     "category": "panels"

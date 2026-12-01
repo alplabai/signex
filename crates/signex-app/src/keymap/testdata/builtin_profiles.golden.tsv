@@ -122,6 +122,7 @@ signex_standard	bind	Footprint	1	command:footprint_mode_sketch
 signex_standard	bind	Footprint	2	command:footprint_mode_pads
 signex_standard	bind	Footprint	3	command:footprint_mode_view_3d
 signex_standard	bind	Footprint	Shift+R	command:footprint_renumber_pads
+signex_standard	bind	Schematic	Shift+N	command:toggle_part_fit
 signex_standard	hint	-	Ctrl+N	new_document
 signex_standard	hint	-	-	new_project_with_profile
 signex_standard	hint	-	-	new_schematic_sheet
@@ -182,6 +183,7 @@ signex_standard	hint	-	-	project_set_variant_fit
 signex_standard	hint	-	-	project_set_variant_alternate
 signex_standard	hint	-	-	project_set_variant_override
 signex_standard	hint	-	-	project_duplicate_variant
+signex_standard	hint	-	Shift+N	toggle_part_fit
 signex_standard	hint	-	-	project_move_library
 signex_standard	hint	-	-	project_set_annotate_undo
 signex_standard	hint	-	-	project_set_annotate_numbering
@@ -917,6 +919,7 @@ classic	hint	-	-	project_set_variant_fit
 classic	hint	-	-	project_set_variant_alternate
 classic	hint	-	-	project_set_variant_override
 classic	hint	-	-	project_duplicate_variant
+classic	hint	-	-	toggle_part_fit
 classic	hint	-	-	project_move_library
 classic	hint	-	-	project_set_annotate_undo
 classic	hint	-	-	project_set_annotate_numbering
