@@ -916,6 +916,7 @@ fn renaming_a_closed_sheet_mid_flight_refuses_the_replace() {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let before = app.document_state.documents_epoch;
     let rename = app.update(crate::app::Message::Rename(crate::app::RenameMsg::Submit));

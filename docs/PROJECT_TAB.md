@@ -318,7 +318,10 @@ run checked, or hold a typed value or a refusal, until the next run.
 
 The Board size card's Measured from names the board outline, the one
 reference the check measures, and its preview is read-only: the limits are
-typed in their fields (DECISIONS 2026-11-24, #2815).
+typed in their fields (DECISIONS 2026-11-24, #2815). After a run its header
+caption reads the limit and the measured size as one line, "≤ 50 × 40 mm ·
+measured 48.5 × 36 mm"; a card's value summary that does not fit beside the
+ids moves whole to a line under them (#3151).
 
 ## Fonts (#1178)
 

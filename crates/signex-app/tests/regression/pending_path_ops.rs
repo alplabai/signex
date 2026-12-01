@@ -145,6 +145,7 @@ fn open_rename_dialog(app: &mut Signex, target: &Path, buffer: &str) {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
 }
 

@@ -286,4 +286,5 @@ define_ids! {
     DIALOG_NB_GENERATE_DONE = "dialog-nb-generate-done";
     DIALOG_NB_GENERATE_FAILED = "dialog-nb-generate-failed";
     DIALOG_ANNOTATE_COMMAND_REFUSED = "dialog-annotate-command-refused";
+    DIALOG_RENAME_PLACED_BY_NONE = "dialog-rename-placed-by-none";
 }

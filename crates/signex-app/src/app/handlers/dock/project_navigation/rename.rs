@@ -30,7 +30,8 @@ impl Signex {
             .unwrap_or("")
             .to_string();
         let project_id = self.project_id_at_tree_path(&tree_path);
-        let placing_symbols = self.own_project_placing_symbols(&target_path, project_id);
+        let (placing_symbols, placing_known) =
+            self.own_project_placing_symbols(&target_path, project_id);
         self.ui_state.rename_dialog = Some(Box::new(crate::app::RenameDialogState {
             target_path,
             tree_path,
@@ -40,6 +41,7 @@ impl Signex {
             is_project_rename: false,
             placing_symbols,
             name_clash: None,
+            placing_known,
         }));
         rename_field_focus()
     }
@@ -61,24 +63,28 @@ impl Signex {
     /// The sheet symbols of `owner`'s own project that place `target`: the
     /// ones a file rename re-points (`sheet_references`). Read from the Model
     /// (the walked hierarchies and the open sheets), no disk. Only a
-    /// schematic sheet can be placed.
+    /// schematic sheet can be placed. The flag says whether the list is
+    /// complete: every hierarchy walked and every sheet read.
     pub(crate) fn own_project_placing_symbols(
         &self,
         target: &std::path::Path,
         owner: Option<crate::app::state::ProjectId>,
-    ) -> Vec<crate::app::path_ops::PlacingSymbol> {
+    ) -> (Vec<crate::app::path_ops::PlacingSymbol>, bool) {
         let Some(owner) = owner else {
-            return Vec::new();
+            return (Vec::new(), false);
         };
         if !crate::app::file_extension::has_extension(target, "snxsch") {
-            return Vec::new();
+            return (Vec::new(), true);
         }
         let elsewhere = self.sheet_users(target, Some(owner)).symbols;
-        self.sheet_users(target, None)
+        let users = self.sheet_users(target, None);
+        let known = users.unknown.is_none();
+        let symbols = users
             .symbols
             .into_iter()
             .filter(|s| !elsewhere.contains(s))
-            .collect()
+            .collect();
+        (symbols, known)
     }
 
     /// The Rename field changed: keep the text, clear the last refusal and
@@ -177,6 +183,7 @@ impl Signex {
             is_project_rename: true,
             placing_symbols: Vec::new(),
             name_clash: None,
+            placing_known: true,
         }));
         rename_field_focus()
     }
@@ -549,6 +556,19 @@ impl Signex {
     }
 }
 
+impl crate::app::RenameDialogState {
+    /// A sheet of a project that no symbol of it places: the dialog says so
+    /// (mockup row 23), as it names the ones that do. Only once every
+    /// hierarchy was walked: an incomplete walk cannot rule a symbol out.
+    pub(crate) fn says_no_symbols_place_it(&self) -> bool {
+        !self.is_project_rename
+            && self.project_id.is_some()
+            && self.placing_known
+            && self.placing_symbols.is_empty()
+            && crate::app::file_extension::has_extension(&self.target_path, "snxsch")
+    }
+}
+
 /// Focus the Rename name field and select its text. The field holds only
 /// the stem (the extension is a fixed suffix), so the stem is selected.
 pub(super) fn rename_field_focus() -> iced::Task<Message> {
@@ -563,3 +583,7 @@ pub(super) fn rename_field_focus() -> iced::Task<Message> {
 #[cfg(test)]
 #[path = "rename_dialog_tests.rs"]
 mod rename_dialog_tests;
+
+#[cfg(test)]
+#[path = "rename_selection_tests.rs"]
+mod rename_selection_tests;
