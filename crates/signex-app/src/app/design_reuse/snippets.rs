@@ -80,13 +80,20 @@ impl Signex {
                 not_written(&saved, why.clone())
             }
         };
-        match waiting {
+        // The Snippets panel lists the new snippet (#3141).
+        let relist = if result.is_ok() {
+            self.relist_snippets_after_save()
+        } else {
+            Task::none()
+        };
+        let answered = match waiting {
             Some(waiting) => {
                 let document = saved.document.clone();
                 self.finish_waiting_command(waiting, &document, |_| outcome)
             }
             None => Task::none(),
-        }
+        };
+        Task::batch([answered, relist])
     }
 
     /// `save_snippet` from the palette or a menu: the selection on the sheet

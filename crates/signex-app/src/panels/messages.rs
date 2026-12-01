@@ -755,6 +755,8 @@ pub enum PanelMsg {
     CommandLog(super::CommandLogMsg),
     /// The Annotations panel and its scans (mockup row 165).
     Annotations(super::AnnotationsMsg),
+    /// The Snippets panel and its listings (#3141, mockup row 212).
+    Snippets(crate::app::snippets_panel::SnippetsMsg),
     /// Notebook references, their cards, the Notebook badges and
     /// Properties ▸ Design notes (mockup rows 196 and 197).
     NotebookReferences(crate::app::notebook_references::NotebookReferenceMsg),

@@ -11,6 +11,8 @@ impl Signex {
     pub fn is_pointer_drag_active(&self) -> bool {
         self.interaction_state.dragging.is_some()
             || self.library.components_panel.drag.is_some()
+            // A Snippets card pressed: its drop lands on the sheet (#3141).
+            || self.ui_state.snippets.drag.is_some()
             // A footprint Grid Manager row dragged by its handle: the
             // release may land off the rows.
             || self

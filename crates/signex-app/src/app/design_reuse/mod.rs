@@ -121,7 +121,7 @@ impl Signex {
 
     /// The folders a listing reads: the project in view's, when one is
     /// open, and the user's library.
-    fn reuse_roots_in_view(&self) -> Vec<(ReuseScope, PathBuf)> {
+    pub(crate) fn reuse_roots_in_view(&self) -> Vec<(ReuseScope, PathBuf)> {
         [ReuseScope::Project, ReuseScope::Library]
             .into_iter()
             .filter_map(|scope| self.reuse_root(scope, None).ok().map(|root| (scope, root)))

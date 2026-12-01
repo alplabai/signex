@@ -140,6 +140,7 @@ pub use selection_filter::{
     FilterEditor, KindCounts, SchFilterMsg, SelectionFilterFacts, board_counts,
 };
 pub(crate) mod rotation_steps;
+pub(crate) mod snippets;
 mod symbol_context;
 pub(crate) mod unions;
 pub mod variants;
@@ -655,7 +656,8 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         PanelKind::Favorites => {
             view_stub(ids::PANELS_KIND_FAVORITES, ids::PANELS_STUB_FAVORITES, ctx)
         }
-        PanelKind::Snippets => view_stub(ids::PANELS_KIND_SNIPPETS, ids::PANELS_STUB_SNIPPETS, ctx),
+        // The search stays put and the list scrolls (#3141, mockup row 212).
+        PanelKind::Snippets => return snippets::view(ctx),
         PanelKind::Todo => view_stub(ids::PANELS_KIND_TODO, ids::PANELS_STUB_TODO, ctx),
         // The dock draws the Library panel and its aliases with
         // `library::panel::view`; this arm is only reached by a surface
