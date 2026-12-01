@@ -210,6 +210,7 @@ impl Signex {
             }
             LibraryMessage::ClosePicker => {
                 self.library.picker = None;
+                self.note_placement_cancelled();
                 Task::none()
             }
 

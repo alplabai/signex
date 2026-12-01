@@ -36,7 +36,7 @@ fn four_layer_board() -> PcbBoard {
     .expect("a board")
 }
 
-fn app_with_four_layers(dir: &Path) -> (Signex, PathBuf) {
+pub(super) fn app_with_four_layers(dir: &Path) -> (Signex, PathBuf) {
     let mut app =
         crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);
     let path = dir.join("board.snxpcb");
@@ -45,7 +45,7 @@ fn app_with_four_layers(dir: &Path) -> (Signex, PathBuf) {
 }
 
 /// The operands of `set_layer_stack` with the two inner copper rows swapped.
-fn swapped_stack_args(app: &Signex, path: &Path) -> CommandArgs {
+pub(super) fn swapped_stack_args(app: &Signex, path: &Path) -> CommandArgs {
     let board = app.document_state.pcb_board(path).expect("the board");
     let mut stack = LayerStack::derived(&board.layers, 1.6);
     let copper: Vec<usize> = (stack.layers.iter().enumerate())
@@ -60,7 +60,7 @@ fn swapped_stack_args(app: &Signex, path: &Path) -> CommandArgs {
 }
 
 /// Run `id` from `args` as a logged command: its row's number.
-fn run_logged(app: &mut Signex, id: &str, args: &CommandArgs) -> u64 {
+pub(super) fn run_logged(app: &mut Signex, id: &str, args: &CommandArgs) -> u64 {
     let command = AppCommandId::new(id).expect("an id");
     let _ = app.logged_command(&command, operands_of(args), None, |app| {
         app.run_operands(&command, args)

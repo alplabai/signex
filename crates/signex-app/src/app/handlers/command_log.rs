@@ -157,6 +157,21 @@ impl Signex {
             if let Some(seq) = seq {
                 if let CommandOutcome::Answered(answer) = &outcome {
                     self.note_result_line(seq, Some(answer));
+                } else if ran
+                    && let Some(acted) = targets.as_ref().filter(|t| !t.is_empty())
+                {
+                    // A replay-safe command run on the selection says how
+                    // many items it acted on, as its operand run's answer
+                    // does (#3290).
+                    let answer = serde_json::json!({ "edits": acted.len() });
+                    self.note_result_line(seq, Some(&answer));
+                }
+                // No part in hand: the picker opened and the part lands on a
+                // later click, which writes this row's result line (#3290).
+                if command.as_str() == "place_component"
+                    && matches!(outcome, CommandOutcome::Ran)
+                {
+                    self.ui_state.command_log.log.await_placement(seq);
                 }
                 self.keep_replay_input(seq, command, targets, captured, ran);
                 if let Some(guard) = target_guard {
@@ -231,6 +246,22 @@ impl Signex {
             }
             self.sync_command_log_panel_ctx();
         }
+    }
+
+    /// A part placed from the window landed: the row of the command that
+    /// started the placement shows the part's designator and position
+    /// (#3290). Nothing when no row waits.
+    pub(crate) fn note_placement_committed(&mut self, designator: &str, at: [f64; 2]) {
+        let Some(seq) = self.ui_state.command_log.log.take_placement() else {
+            return;
+        };
+        let answer = serde_json::json!({ "designator": designator, "at": at });
+        self.note_result_line(seq, Some(&answer));
+    }
+
+    /// The placement ended without a part: its row keeps no result line.
+    pub(crate) fn note_placement_cancelled(&mut self) {
+        self.ui_state.command_log.log.cancel_placement();
     }
 
     /// Show what `answer` said that matters under the command of row `seq`

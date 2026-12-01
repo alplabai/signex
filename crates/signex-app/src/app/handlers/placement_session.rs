@@ -57,6 +57,7 @@ impl Signex {
     /// flight. Returns whether a session was armed.
     pub(crate) fn drop_placement_session(&mut self) -> bool {
         self.interaction_state.placement_epoch += 1;
+        self.note_placement_cancelled();
         self.interaction_state.placement.take().is_some()
     }
 
@@ -222,6 +223,9 @@ impl Signex {
                 Some(part) => crate::diagnostics::log_part_warning(line, &target, *part),
                 None => crate::diagnostics::log_warning(line),
             }
+        }
+        if let Some(designator) = reference.as_deref() {
+            self.note_placement_committed(designator, [x, y]);
         }
         self.after_placement_commit(reference.as_deref());
         Task::none()
