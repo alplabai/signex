@@ -46,6 +46,8 @@ pub(crate) fn render_sketch_canvas_text(i18n: &I18n) -> SketchCanvasText {
         conflict_badge: String::new(),
         conflict_count: 0,
         conflict_sources: Default::default(),
+        pad_link_label: String::new(),
+        pad_link_pad: None,
         unit_mm: w(ids::SKETCH_CANVAS_UNIT_MM),
         unit_deg: w(ids::SKETCH_CANVAS_UNIT_DEG),
         value_unresolved: w(ids::SKETCH_CANVAS_VALUE_UNRESOLVED),
@@ -124,7 +126,17 @@ pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -
         text.conflict_sources = sources;
         text.set_conflict_count(i18n, count)
     };
-    let changed = relanguaged || recounted;
+    let linked_pad = editor
+        .gui
+        .state
+        .pad_link_label_number()
+        .map(str::to_owned);
+    let relabelled = editor
+        .gui
+        .state
+        .canvas_text
+        .set_pad_link_pad(i18n, linked_pad.as_deref());
+    let changed = relanguaged || recounted || relabelled;
     if changed {
         editor.gui.canvas_cache.clear();
     }
@@ -179,6 +191,23 @@ mod tests {
             assert_eq!(text.conflict_badge, badge);
             assert!(!has_isolation_marks(&text.conflict_badge));
         }
+    }
+
+    /// Mockup row 192: the "drives pad N" label follows the pad number of
+    /// the highlight, is rendered again only when that number changes, and
+    /// carries no isolation marks.
+    #[test]
+    fn the_pad_link_label_follows_the_highlighted_pad() {
+        let mut text = render_sketch_canvas_text(&en_us());
+        assert!(text.pad_link_label.is_empty());
+        assert!(text.set_pad_link_pad(&en_us(), Some("12")));
+        assert_eq!(text.pad_link_label, "drives pad 12");
+        assert!(!has_isolation_marks(&text.pad_link_label));
+        assert!(!text.set_pad_link_pad(&en_us(), Some("12")), "same pad");
+        assert!(text.set_pad_link_pad(&en_us(), Some("3")));
+        assert_eq!(text.pad_link_label, "drives pad 3");
+        assert!(text.set_pad_link_pad(&en_us(), None));
+        assert!(text.pad_link_label.is_empty());
     }
 
     #[test]
