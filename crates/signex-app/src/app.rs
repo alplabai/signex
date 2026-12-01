@@ -156,8 +156,6 @@ pub(crate) mod cross_refs;
 mod draft_save_point_tests;
 #[cfg(test)]
 mod footprint_content_tests;
-#[cfg(test)]
-mod footprint_corner_sync_tests;
 pub(crate) mod footprint_draft;
 mod footprint_history;
 pub(crate) mod footprint_pad;

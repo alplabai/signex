@@ -700,7 +700,11 @@ fn save_while_the_rows_table_is_being_renamed_starts_no_write() {
     open_modal(&mut app, &root, row_id);
     let _ = app.update(edit(&root, BrowserEditMsg::SetInternalPn("R-1501".into())));
     {
-        let browser = app.library.library_browsers.get_mut(&root).expect("browser");
+        let browser = app
+            .library
+            .library_browsers
+            .get_mut(&root)
+            .expect("browser");
         browser.renaming_table = Some((TABLE.into(), "Q".into()));
         browser.rename_saving = true;
     }
