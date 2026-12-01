@@ -21,11 +21,13 @@ impl Signex {
 
     /// Select `key` and start reading its details off-thread. Selecting the
     /// row already shown keeps what is there.
-    fn select_components_panel_row(
+    pub(super) fn select_components_panel_row(
         &mut self,
         key: crate::library::state::ComponentsPanelRowKey,
     ) -> Task<Message> {
         let panel = &mut self.library.components_panel;
+        // The part takes the highlight back from a group line.
+        panel.table.cursor = None;
         if panel
             .footprint_pick
             .as_ref()
@@ -491,7 +493,11 @@ impl Signex {
         };
         // Mount the library — same idempotent path the legacy
         // File ▸ Library ▸ Open Library… flow uses.
-        if let Err(e) = commands::open_library(&mut self.library, path.clone()) {
+        if let Err(e) = commands::open_library_with_drafts(
+            &mut self.library,
+            path.clone(),
+            &mut self.document_state.row_drafts,
+        ) {
             tracing::warn!(
                 target: "signex::library",
                 error = %e,
@@ -623,7 +629,7 @@ impl Signex {
 pub(super) fn details_read_task(
     key: crate::library::state::ComponentsPanelRowKey,
     own: std::sync::Arc<dyn signex_library::LibraryAdapter>,
-    libraries: crate::panels::components_panel::details::load::MountedAdapters,
+    libraries: crate::library::details_read::MountedAdapters,
     worker: &'static str,
     wrap: impl Fn(
         crate::library::state::ComponentsPanelRowKey,
@@ -636,12 +642,8 @@ pub(super) fn details_read_task(
     Task::perform(
         async move {
             tokio::task::spawn_blocking(move || {
-                crate::panels::components_panel::details::load::load_details(
-                    &read_key,
-                    own.as_ref(),
-                    &libraries,
-                )
-                .map_err(|e| e.to_string())
+                crate::library::details_read::load_details(&read_key, own.as_ref(), &libraries)
+                    .map_err(|e| e.to_string())
             })
             .await
             .unwrap_or_else(|e| Err(format!("{worker} failed: {e}")))
@@ -649,6 +651,10 @@ pub(super) fn details_read_task(
         move |result| wrap(key.clone(), result.map(Box::new)),
     )
 }
+
+#[cfg(test)]
+#[path = "components_panel_copy_tests.rs"]
+mod copy_tests;
 
 #[cfg(test)]
 mod tests {

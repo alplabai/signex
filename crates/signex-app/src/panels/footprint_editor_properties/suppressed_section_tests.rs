@@ -174,7 +174,12 @@ fn the_section_lists_a_suppressed_constraint_and_unticking_clears_it() {
             "{theme:?}: {shown:?}"
         );
         assert!(
-            shown.iter().any(|t| t.starts_with("DistancePtPt — 5.00")),
+            shown.iter().any(|t| t.starts_with("Distance — 5.00")),
+            "{theme:?}: {shown:?}"
+        );
+        // #3242: the catalog name, never the solver's.
+        assert!(
+            !shown.iter().any(|t| t.contains("DistancePtPt")),
             "{theme:?}: {shown:?}"
         );
         let pressed = messages_on_click(section_of(&app, &fp, &tokens, &i18n), DOCK, "Suppressed");
@@ -250,7 +255,7 @@ fn a_conflict_row_offers_show_conflicts_and_greys_it_without_one() {
     let constraint = ConstraintId::new();
     let row = ConflictRowView {
         constraint,
-        label: "DistancePtPt — rejected edit".into(),
+        label: "Distance".into(),
         focus: None,
         dimension: false,
     };
@@ -280,17 +285,17 @@ fn the_row_button_selects_and_frames_the_conflict() {
     );
     canvas(&mut editor, SketchCanvasMsg::ValueTyped('9'));
     canvas(&mut editor, SketchCanvasMsg::ValueCommitted);
-    assert!(!editor.state.conflict.is_empty(), "the 9 mm clashed");
-    editor.state.fit_pending = false;
+    assert!(!editor.gui.state.conflict.is_empty(), "the 9 mm clashed");
+    editor.gui.state.fit_pending = false;
     let mut app = app_with(editor);
 
     send(&mut app, SketchFixMsg::ConflictsShowClicked(second));
     let editor = the_editor(&mut app);
     assert!(
-        editor.state.selected_sketch.is_some(),
+        editor.gui.state.selected_sketch.is_some(),
         "the conflict is selected"
     );
-    assert!(editor.state.selected_sketch_secondary.is_some());
-    assert!(editor.state.fit_pending, "a fit is asked for");
-    assert!(editor.state.sketch_overlay.frame_mm.is_some(), "framed");
+    assert!(editor.gui.state.selected_sketch_secondary.is_some());
+    assert!(editor.gui.state.fit_pending, "a fit is asked for");
+    assert!(editor.gui.state.sketch_overlay.frame_mm.is_some(), "framed");
 }

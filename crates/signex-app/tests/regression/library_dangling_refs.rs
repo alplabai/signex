@@ -195,7 +195,7 @@ fn saving_a_symbol_refreshes_a_preview_that_already_resolved_it() {
         .unwrap();
     assert_eq!(preview.gui.symbol.as_ref().unwrap().description, "");
     let address = EditorAddress::new(f.library_file.clone(), "R".into(), RowId::from_uuid(row_id));
-    f.app.library.open_row_editor(address.clone(), preview);
+    f.app.open_row_editor(address.clone(), preview);
 
     // Edit and save the symbol in its own editor.
     let mut edited = file.clone();
@@ -279,7 +279,7 @@ fn saving_a_symbol_refreshes_a_preview_bound_across_libraries() {
         .unwrap();
     assert_eq!(preview.gui.symbol.as_ref().unwrap().description, "");
     let address = EditorAddress::new(f.library_file.clone(), "R".into(), RowId::from_uuid(row_id));
-    f.app.library.open_row_editor(address.clone(), preview);
+    f.app.open_row_editor(address.clone(), preview);
 
     let mut edited = file.clone();
     edited.symbols[0].description = "edited in the other library".into();

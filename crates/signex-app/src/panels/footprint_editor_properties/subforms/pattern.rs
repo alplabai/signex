@@ -19,7 +19,7 @@ use super::helpers::{
     ghost_action, header, illustration, is_open, note, pair, section_header, segmented, value_box,
 };
 use super::pattern_drawing::drawing;
-use signex_bake::array::{ArrayPreview, NumberMaskRefusal, instances_numbered, suppressed_numbers};
+use signex_bake::array::{ArrayPreview, MaskPlaces, NumberMask, NumberMaskRefusal};
 use signex_sketch::array::GridSweep;
 
 const LAYOUT_SECTION: &str = "fp_role_pattern_layout";
@@ -101,7 +101,13 @@ pub(super) fn view<'a>(
     collapsed: &'a CollapsedSections,
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
-    let shown = &pattern.preview;
+    // The drawing and the range show the numbers the pattern's choice gives.
+    let numbered = signex_bake::array::numbered_by(
+        pattern.suppressed_pads,
+        &pattern.preview,
+        pattern.sweep.unwrap_or_default(),
+    );
+    let shown = &numbered;
     let pill = shown
         .kept()
         .map(|n| t!(i18n, ids::EDITORS_ROLE_PATTERN_INSTANCES, "count" => n));
@@ -523,7 +529,7 @@ fn sweep_row<'a>(
 
 /// The instances on a pattern's suppressed list, as `(i, j)` (`j` is 0 on
 /// a linear or a polar pattern).
-fn suppressed_cells(pattern: &ArraySummary) -> Vec<(u32, u32)> {
+pub(super) fn suppressed_cells(pattern: &ArraySummary) -> Vec<(u32, u32)> {
     match &pattern.kind {
         ArrayKindSummary::Grid {
             suppressed_instances,
@@ -540,18 +546,39 @@ fn suppressed_cells(pattern: &ArraySummary) -> Vec<(u32, u32)> {
     }
 }
 
+/// The pattern's Numbering Mask over its instances and its suppressed list
+/// `suppressed` (#3280): numbers as drawn, a suppressed pad by place under
+/// Close up.
+pub(super) fn number_mask<'a>(
+    pattern: &'a ArraySummary,
+    suppressed: &'a [(u32, u32)],
+) -> NumberMask<'a> {
+    NumberMask {
+        preview: &pattern.preview,
+        suppressed,
+        mode: pattern.suppressed_pads,
+        sweep: pattern.sweep.unwrap_or_default(),
+        places: MaskPlaces::of(
+            kind_of(pattern) == PatternKind::Grid,
+            pattern.is_pattern_of_pattern,
+        ),
+    }
+}
+
 /// What the Numbering Mask shows: the typed text while it is refused or
-/// skips what the pattern skips, else the skipped pads' numbers.
+/// skips what the pattern skips, else the suppressed pads as the mask writes
+/// them.
 pub(super) fn shown_number_mask(
     pattern: &ArraySummary,
     typed: Option<&String>,
 ) -> (String, Option<NumberMaskRefusal>) {
     let mut suppressed = suppressed_cells(pattern);
-    let stored = suppressed_numbers(&pattern.preview, &suppressed).join(", ");
+    let stored = number_mask(pattern, &suppressed).shown().join(", ");
     let Some(text) = typed else {
         return (stored, None);
     };
-    match instances_numbered(&pattern.preview, text) {
+    let typed_cells = number_mask(pattern, &suppressed).instances(text);
+    match typed_cells {
         Err(refusal) => (text.clone(), Some(refusal)),
         Ok(mut cells) => {
             cells.sort_unstable();
@@ -589,6 +616,10 @@ fn number_mask_row<'a>(
             t!(i18n, ids::EDITORS_PATTERN_MASK),
             field,
             tokens,
+        ))
+        .push(note(
+            t!(i18n, ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_PLACES),
+            tokens,
         ));
     if let Some(refusal) = refusal {
         let reason = match &refusal {
@@ -601,6 +632,21 @@ fn number_mask_row<'a>(
                 i18n,
                 ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE,
                 "number" => number.as_str()
+            ),
+            NumberMaskRefusal::PlaceNotInPattern(place) => t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_NO_PLACE,
+                "place" => place.as_str()
+            ),
+            NumberMaskRefusal::PlaceIsSource(place) => t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE_PLACE,
+                "place" => place.as_str()
+            ),
+            NumberMaskRefusal::PlaceNeedsRow(place) => t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_PLACE_NEEDS_ROW,
+                "place" => place.as_str()
             ),
             NumberMaskRefusal::Unresolved => {
                 t!(i18n, ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_UNRESOLVED)
@@ -676,6 +722,12 @@ fn numbering_rows<'a>(
     );
     rows.push(gated(start, enabled, tokens));
     rows.push(number_mask_row(pattern, mask, tokens, i18n));
+    rows.extend(super::pattern_suppressed::suppressed_pads_rows(
+        pattern, tokens, i18n,
+    ));
+    rows.extend(super::pattern_suppressed::suppressed_row(
+        pattern, tokens, i18n,
+    ));
     let skip_row = field_row(
         UserText::new(String::new()),
         check(
@@ -687,5 +739,6 @@ fn numbering_rows<'a>(
         tokens,
     );
     rows.push(gated(skip_row, enabled, tokens));
+    rows.push(super::pattern_suppressed::pin_hint(tokens, i18n));
     rows
 }

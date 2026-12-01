@@ -190,8 +190,12 @@ enum Found<'a> {
 /// under another designator of the same channel renamed. Every placement
 /// of a reused sheet carries the same id, so a rename resolves only within
 /// the channel the name is in (`R1_B` to `R2_B`, never to `R1_A`); with no
-/// one carrier left in that channel the part is gone (#3021). With no id,
-/// or one no part carries, the name decides.
+/// one carrier left in that channel the part is gone (#3021). The channel
+/// is read by the project's channel designator format when the design
+/// knows it (`CH2` of `CH2_R1`), else as the designator's suffix. A part
+/// one placement carries is renamed (`U1A` to `U2`) unless the name and the
+/// part each have a channel and the two differ (#3082). With no id, or one
+/// no part carries, the name decides.
 fn find_part<'a>(name: &str, stored: Option<Uuid>, design: &'a DesignIndex) -> Found<'a> {
     if let Some(id) = stored {
         let carrying: Vec<&DesignPart> = design.parts_with_id(id).collect();
@@ -199,11 +203,23 @@ fn find_part<'a>(name: &str, stored: Option<Uuid>, design: &'a DesignIndex) -> F
             if let Some(named) = carrying.iter().copied().find(|p| p.designator == name) {
                 return Found::Named(named);
             }
-            let channel = channel_of(name);
+            let format = design.channel_format();
+            if let [only] = carrying.as_slice() {
+                let only: &'a DesignPart = only;
+                let was = channel_of(name, format);
+                let now = channel_of(&only.designator, format);
+                let other_channel = !was.is_empty() && !now.is_empty() && was != now;
+                return if other_channel {
+                    Found::None
+                } else {
+                    Found::Renamed(only)
+                };
+            }
+            let channel = channel_of(name, format);
             let mut same = carrying
                 .iter()
                 .copied()
-                .filter(|p| channel_of(&p.designator) == channel);
+                .filter(|p| channel_of(&p.designator, format) == channel);
             return match (same.next(), same.next()) {
                 (Some(part), None) => Found::Renamed(part),
                 _ => Found::None,
@@ -216,9 +232,44 @@ fn find_part<'a>(name: &str, stored: Option<Uuid>, design: &'a DesignIndex) -> F
     }
 }
 
-/// The channel suffix of a designator: what follows its prefix letters and
-/// number (`_B` of `R1_B`; empty for `R7`).
-fn channel_of(designator: &str) -> &str {
-    let rest = designator.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-    rest.trim_start_matches(|c: char| c.is_ascii_digit())
+/// The channel of a designator: as `format` names it, else its suffix,
+/// what follows its prefix letters and number (`_B` of `R1_B`; empty for
+/// `R7`).
+fn channel_of<'d>(designator: &'d str, format: Option<&str>) -> &'d str {
+    channel_named(designator, format).unwrap_or_else(|| {
+        let rest = designator.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+        rest.trim_start_matches(|c: char| c.is_ascii_digit())
+    })
+}
+
+/// The `${Channel}` part of `designator` under the channel designator
+/// `format`: `CH2` of `CH2_R1` under `${Channel}_${Designator}`, `B` of
+/// `R1_B` under `${Designator}_${Channel}`. `None` with no format, or when
+/// the format does not split the designator (no text between the two, or
+/// a designator of no channel).
+fn channel_named<'d>(designator: &'d str, format: Option<&str>) -> Option<&'d str> {
+    const CHANNEL: &str = "${Channel}";
+    const DESIGNATOR: &str = "${Designator}";
+    let format = format?;
+    let at_channel = format.find(CHANNEL)?;
+    let at_designator = format.find(DESIGNATOR)?;
+    let channel_first = at_channel < at_designator;
+    let (first, first_len, second, second_len) = if channel_first {
+        (at_channel, CHANNEL.len(), at_designator, DESIGNATOR.len())
+    } else {
+        (at_designator, DESIGNATOR.len(), at_channel, CHANNEL.len())
+    };
+    let between = format.get(first + first_len..second)?;
+    if between.is_empty() {
+        return None;
+    }
+    let rest = designator
+        .strip_prefix(&format[..first])?
+        .strip_suffix(&format[second + second_len..])?;
+    let channel = if channel_first {
+        rest.split_once(between)?.0
+    } else {
+        rest.rsplit_once(between)?.1
+    };
+    (!channel.is_empty()).then_some(channel)
 }

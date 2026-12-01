@@ -71,6 +71,7 @@ fn fixture() -> Fixture {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     // The linear array's own source starts at the centre; linking it to the
     // polar array points it at the innermost source.
@@ -84,6 +85,7 @@ fn fixture() -> Fixture {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     Fixture {
         sketch,
@@ -202,6 +204,7 @@ fn a_mirror_of_a_pattern_of_a_pattern_is_allowed() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     f.sketch.set_pattern_source(outer, mirror).unwrap();
     assert!(f.sketch.remove_pattern_mirror(mirror));

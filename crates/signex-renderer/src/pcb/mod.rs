@@ -41,6 +41,10 @@ pub struct TraceInput {
     /// The View Options row it belongs to, Tracks or Arcs: its
     /// transparency (#2363).
     pub object: BoardObject,
+    /// Cut square at `p0` and `p1` instead of round past them: a piece of a
+    /// Square or Flat track or arc (#2575), its square reach already in the
+    /// points.
+    pub flat_ends: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -210,7 +214,7 @@ mod only_unrouted;
 mod ratsnest;
 mod used_layers;
 mod zone_fill;
-pub use board_features::{BoardFeaturesInput, HoleInput};
+pub use board_features::{BoardFeaturesInput, HoleInput, PocketInput};
 pub use board_paint::{BoardObject, BoardPaint, NetFocus};
 use emit::*;
 pub use footprint_text::{FootprintTextInput, TextFace};
@@ -583,6 +587,7 @@ mod tests {
                     dimmed: false,
                     ink: CopperInk::Unknown,
                     object: super::BoardObject::Tracks,
+                    flat_ends: false,
                 })
                 .collect(),
             ..PcbSnapshot::default()

@@ -1,51 +1,108 @@
 //! The floating pad links on the footprint canvas (mockup row 192). On the
-//! sketch canvas: "◂ Back to pad N" after Edit in Sketch from a pad, "Jump
-//! to pad ▸" while a pad's driving entity is selected; both show that pad
-//! in Footprint mode. On the Footprint canvas: "Edit in Sketch ▸" while a
-//! selected pad has sketch geometry behind it. Nothing shows on a board
-//! sketch or without a pad to go to.
+//! sketch canvas: "◂ Back to pad N" after Edit in Sketch from a pad,
+//! anchored beside that pad, above-right of it or below a bottom-row pad
+//! (Caner 2026-11-28, #3244); Jump to pad is the Linked pad row in
+//! Properties. On the Footprint canvas: "Edit in Sketch ▸" while a selected
+//! pad has sketch geometry behind it. Nothing shows on a board sketch or
+//! without a pad to go to.
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Space, button as button_widget, container};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Background, Border, Element, Length, Padding, Point, Rectangle, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, theme_ext};
 
 use crate::app::FootprintDocument;
-use crate::library::editor::footprint::state::{PadLinkMsg, PadLinkOffer};
+use crate::library::editor::footprint::state::{
+    EditorPad, FootprintEditorState, PadLinkMsg, PadLinkOffer,
+};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::styles::tokens::{Overlay, composite_over, overlay, resolve};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
+/// The link's left edge right of the pad's centre, px (the mockup's 14).
+const LINK_SHIFT_X: f32 = 14.0;
+/// The room between the pad and the link, px.
+const LINK_GAP: f32 = SP.m;
+/// iced's default line height, as a multiple of the font size.
+const LINE_HEIGHT: f32 = 1.3;
 
-/// The link button; `None` when there is nothing to link to. The mode bar's
-/// column (`sketch_exit::footprint_overlay`) stacks it first, so it sits just
-/// above the mode bar, left-aligned, never covering Bake (mockup row 192).
-/// The open bake preview's card is in Properties (mockup row 190).
-pub fn link_button<'a>(
+/// The height of the link button: one label line, its padding and rim.
+fn link_height() -> f32 {
+    TS.label * LINE_HEIGHT + 2.0 * SP.xs + 2.0
+}
+
+/// Pad `pad`'s rectangle on the canvas, px, by the camera the canvas last
+/// reported (`view_px_per_mm`, `view_offset_px`).
+pub(crate) fn pad_screen_rect(state: &FootprintEditorState, pad: &EditorPad) -> Rectangle {
+    let scale = state.view_px_per_mm;
+    let [ox, oy] = state.view_offset_px;
+    let corners = pad.rotated_corners_mm();
+    let xs = corners.iter().map(|c| c.0 as f32 * scale + ox);
+    let ys = corners.iter().map(|c| c.1 as f32 * scale + oy);
+    let (x0, x1) = xs.fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(x), b.max(x)));
+    let (y0, y1) = ys.fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(y), b.max(y)));
+    Rectangle::new(Point::new(x0, y0), iced::Size::new(x1 - x0, y1 - y0))
+}
+
+/// Whether `pad` is on the footprint's bottom row: its centre within half
+/// its height of the lowest pad centre (y grows down the canvas).
+fn is_bottom_row(state: &FootprintEditorState, pad: &EditorPad) -> bool {
+    let lowest = state
+        .pads
+        .iter()
+        .map(|p| p.position_mm.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    pad.position_mm.1 >= lowest - pad.size_mm.1 / 2.0
+}
+
+/// Where the link's top-left corner sits, px: right of pad `pad_idx`'s
+/// centre and above the pad, or below it on the bottom row (mockup row
+/// 192), kept inside the canvas's top.
+pub(crate) fn link_origin(state: &FootprintEditorState, pad_idx: usize) -> Option<Point> {
+    let pad = state.pads.get(pad_idx)?;
+    let rect = pad_screen_rect(state, pad);
+    let y = if is_bottom_row(state, pad) {
+        rect.y + rect.height + LINK_GAP
+    } else {
+        rect.y - LINK_GAP - link_height()
+    };
+    Some(Point::new(rect.center_x() + LINK_SHIFT_X, y.max(0.0)))
+}
+
+/// "◂ Back to pad N" beside its pad, or nothing while the canvas offers no
+/// way back (Caner 2026-11-28, #3244).
+pub fn back_to_pad_overlay<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
-) -> Option<Element<'a, LibraryMessage>> {
-    let offer = editor.state.pad_link_offer()?;
-    let label = match offer {
-        PadLinkOffer::BackToPad { pad_idx, .. } => {
-            let designator = editor
-                .state
-                .pads
-                .get(pad_idx)
-                .map(|pad| pad.number.as_str())
-                .unwrap_or_default();
-            t!(i18n, ids::SKETCH_TOOLS_BACK_TO_PAD, "designator" => designator)
-        }
-        PadLinkOffer::JumpToPad { .. } => t!(i18n, ids::SKETCH_TOOLS_JUMP_TO_PAD),
+) -> Element<'a, LibraryMessage> {
+    let Some(PadLinkOffer::BackToPad { pad_idx, entity }) = editor.gui.state.pad_link_offer()
+    else {
+        return Space::new().boxed();
     };
-    let msg = PadLinkMsg::PadLinkPressed {
-        entity: offer.entity(),
+    let (Some(pad), Some(at)) = (
+        editor.gui.state.pads.get(pad_idx),
+        link_origin(&editor.gui.state, pad_idx),
+    ) else {
+        return Space::new().boxed();
     };
-    Some(floating_link(editor, label, msg, tokens))
+    let label = t!(i18n, ids::SKETCH_TOOLS_BACK_TO_PAD, "designator" => pad.number.as_str());
+    let msg = PadLinkMsg::PadLinkPressed { entity };
+    container(floating_link(editor, label, msg, tokens))
+        .padding(Padding {
+            top: at.y,
+            right: 0.0,
+            bottom: 0.0,
+            left: at.x.max(0.0),
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Horizontal::Left)
+        .align_y(Vertical::Top)
+        .boxed()
 }
 
 /// The Footprint-mode overlay with the floating "Edit in Sketch ▸" link at
@@ -57,6 +114,7 @@ pub fn edit_in_sketch_overlay<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let offer = editor
+        .gui
         .state
         .edit_in_sketch_offer(editor.primitive().sketch.as_ref());
     let Some(pad_idx) = offer else {
@@ -125,25 +183,41 @@ mod tests {
     use super::*;
     use crate::layout_probe::{find, lay_out_texts};
     use crate::library::editor::footprint::EditorMode;
+    use crate::library::editor::footprint::state::PadLinkFocus;
 
-    /// A footprint in sketch mode with pad 1's driving entity selected, so
-    /// the link offers Jump to pad.
-    fn jump_offer() -> FootprintDocument {
-        let entity = SketchEntityId::new();
+    /// A footprint in sketch mode at the default zoom with a top-row pad
+    /// "1" at (0, -2) and a bottom-row pad "2" at (0, 2), 1 × 0.5 mm, after
+    /// Edit in Sketch from pad `from`, so the canvas offers Back to pad.
+    fn back_to_pad(from: usize) -> FootprintDocument {
         let mut fp = Footprint::empty("link");
-        fp.pads.push(Pad {
-            number: "1".into(),
-            ..Pad::default()
-        });
+        for (number, y) in [("1", -2.0), ("2", 2.0)] {
+            fp.pads.push(Pad {
+                number: number.into(),
+                position: [0.0, y],
+                size: [1.0, 0.5],
+                ..Pad::default()
+            });
+        }
         let mut editor = FootprintDocument::new(
             PathBuf::from("link.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.state.mode = EditorMode::Sketch;
-        if let Some(pad) = editor.state.pads.first_mut() {
-            pad.sketch_entity_id = Some(entity);
-        }
-        editor.state.selected_sketch = Some(entity);
+        editor.gui.state.mode = EditorMode::Sketch;
+        editor.gui.state.view_px_per_mm =
+            crate::library::editor::footprint::state::DEFAULT_PX_PER_MM;
+        editor.gui.state.view_offset_px = [240.0, 180.0];
+        let entity = SketchEntityId::new();
+        editor.gui.state.pads[from].sketch_entity_id = Some(entity);
+        editor.gui.state.selected_sketch = Some(entity);
+        editor.gui.state.pad_link = Some(PadLinkFocus {
+            pad_idx: from,
+            entity,
+            is_instance: false,
+        });
+        assert!(matches!(
+            editor.gui.state.pad_link_offer(),
+            Some(PadLinkOffer::BackToPad { .. })
+        ));
         editor
     }
 
@@ -160,11 +234,11 @@ mod tests {
             PathBuf::from("link.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.state.mode = EditorMode::Normal;
-        if let Some(pad) = editor.state.pads.first_mut() {
+        editor.gui.state.mode = EditorMode::Normal;
+        if let Some(pad) = editor.gui.state.pads.first_mut() {
             pad.sketch_entity_id = Some(SketchEntityId::new());
         }
-        editor.state.selected_pad = selected.then_some(0);
+        editor.gui.state.selected_pad = selected.then_some(0);
         editor
     }
 
@@ -214,38 +288,91 @@ mod tests {
         a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
     }
 
-    /// Mockup row 192: on a narrow canvas the link sits above the mode bar,
-    /// left-aligned with it, and covers neither Bake nor any other part of
-    /// the bar.
+    /// The link's button rectangle: its label grown by the button padding.
+    fn button_rect(label: Rectangle) -> Rectangle {
+        Rectangle::new(
+            iced::Point::new(label.x - SP.l, label.y - SP.xs),
+            iced::Size::new(label.width + 2.0 * SP.l, label.height + 2.0 * SP.xs),
+        )
+    }
+
+    /// Caner 2026-11-28, #3244 (mockup row 192): "◂ Back to pad" sits
+    /// above-right of a top-row pad and below a bottom-row pad, and at the
+    /// default zoom its rectangle never overlaps the pad, in both Graphite
+    /// themes; a click still goes back to the pad.
     #[test]
-    fn the_link_sits_above_the_mode_bar_and_never_covers_bake() {
-        let editor = jump_offer();
+    fn back_to_pad_sits_beside_its_pad_without_covering_it() {
+        let i18n = I18n::en_us();
+        let window = iced::Size::new(480.0, 360.0);
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(theme);
+            for (from, below) in [(0, false), (1, true)] {
+                let editor = back_to_pad(from);
+                let pad = editor.gui.state.pads[from].clone();
+                let label =
+                    t!(i18n, ids::SKETCH_TOOLS_BACK_TO_PAD, "designator" => pad.number.as_str())
+                        .into_string();
+                let texts = lay_out_texts(back_to_pad_overlay(&editor, &tokens, &i18n), window);
+                let link = button_rect(find(&texts, &label).bounds);
+                let rect = pad_screen_rect(&editor.gui.state, &pad);
+                assert!(
+                    !overlaps(link, rect),
+                    "{theme:?}: {link:?} covers pad {} at {rect:?}",
+                    pad.number
+                );
+                assert!(
+                    link.x > rect.center_x(),
+                    "{theme:?}: {link:?} is not right of {rect:?}"
+                );
+                if below {
+                    assert!(
+                        link.y >= rect.y + rect.height,
+                        "{theme:?}: {link:?} not below {rect:?}"
+                    );
+                } else {
+                    assert!(
+                        link.y + link.height <= rect.y,
+                        "{theme:?}: {link:?} not above {rect:?}"
+                    );
+                }
+                let sent = crate::layout_probe::messages_on_click(
+                    back_to_pad_overlay(&editor, &tokens, &i18n),
+                    window,
+                    &label,
+                );
+                assert!(
+                    sent.iter().any(|m| matches!(
+                        m,
+                        LibraryMessage::PrimitiveEditorEvent {
+                            msg: PrimitiveEdit::Footprint(FootprintEditorMsg::PadLink(
+                                PadLinkMsg::PadLinkPressed { .. }
+                            )),
+                            ..
+                        }
+                    )),
+                    "{theme:?}: {sent:?}"
+                );
+            }
+        }
+    }
+
+    /// Jump to pad is no longer on the canvas: a selected driving entity
+    /// without an Edit in Sketch focus shows nothing there (it has the
+    /// Linked pad row in Properties).
+    #[test]
+    fn jump_to_pad_is_not_on_the_canvas() {
+        let mut editor = back_to_pad(0);
+        editor.gui.state.pad_link = None;
         assert!(matches!(
-            editor.state.pad_link_offer(),
+            editor.gui.state.pad_link_offer(),
             Some(PadLinkOffer::JumpToPad { .. })
         ));
         let tokens = theme_tokens(ThemeId::GraphiteDark);
         let i18n = I18n::en_us();
-        let overlay = super::super::sketch_exit::footprint_overlay(&editor, &tokens, &i18n);
-        let width = 480.0;
-        let texts = lay_out_texts(overlay, iced::Size::new(width, 360.0));
-        let word = |id: signex_i18n::MessageId| t!(i18n, id).into_string();
-        let link = find(&texts, &word(ids::SKETCH_TOOLS_JUMP_TO_PAD)).bounds;
-        let bake = find(&texts, &word(ids::EDITORS_SKETCH_BAKE)).bounds;
-        let title = find(&texts, &word(ids::EDITORS_SKETCH_MODE_TITLE)).bounds;
-        assert!(!overlaps(link, bake), "{link:?} covers Bake at {bake:?}");
-        assert!(
-            link.y + link.height <= title.y,
-            "{link:?} is not above the mode bar title {title:?}"
+        let texts = lay_out_texts(
+            back_to_pad_overlay(&editor, &tokens, &i18n),
+            iced::Size::new(480.0, 360.0),
         );
-        assert!(link.x < width / 2.0, "{link:?} is not left-aligned");
-        for laid in texts.iter().filter(|t| t.bounds != link) {
-            assert!(
-                !overlaps(link, laid.bounds),
-                "{link:?} covers {:?} at {:?}",
-                laid.text,
-                laid.bounds
-            );
-        }
+        assert!(texts.is_empty(), "{texts:?}");
     }
 }

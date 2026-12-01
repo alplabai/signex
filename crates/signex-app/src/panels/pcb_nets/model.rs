@@ -11,6 +11,7 @@ use signex_i18n::{I18n, MessageId, ids};
 use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
 use uuid::Uuid;
 
@@ -105,6 +106,8 @@ pub struct PcbNetsSummary {
     pub pairs: Vec<PcbDiffPairRow>,
     /// The polygon pours, in board order.
     pub pours: Vec<PcbPourRow>,
+    /// The board's copper by stack place: the layer names (#2569).
+    pub copper: CopperOrder,
 }
 
 /// The polygon pours of `board`, in board order.
@@ -223,6 +226,7 @@ impl PcbNetsSummary {
             unrouted_known: false,
             pairs: Vec::new(),
             pours: pours_of(board),
+            copper: board.copper_order(),
         }
     }
 

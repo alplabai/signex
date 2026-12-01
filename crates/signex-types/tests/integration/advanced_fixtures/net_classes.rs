@@ -67,6 +67,7 @@ fn main(ids: &mut Ids) -> SchematicSheet {
         track_width: Some(0.5),
         pour: BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     });
     s.directives.push(SchDirective::NetParameters {
         uuid: ids.next(),

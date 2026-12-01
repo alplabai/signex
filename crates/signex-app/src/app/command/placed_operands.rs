@@ -42,12 +42,17 @@ impl PlacedRefusal {
 type Placed = Result<Value, PlacedRefusal>;
 
 /// `set_object_position id=.. at=x,y [keep_wires=..] [wiring=..] [document=..]`.
+/// A wire's or bus's position is its start, and setting it stretches the
+/// start only, the end kept, as the Properties Start row does (#2640).
 pub(super) fn set_object_position(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let item = app.placed_item_operand(args)?;
         let at = coordinate(args, "at")?;
         let wiring = super::placed_move::wiring(args)?;
         let keep_wires = super::placed_move::keep_wires(args);
+        if matches!(item.kind, SelectedKind::Wire | SelectedKind::Bus) {
+            return answered(app.set_run_end(item, true, at));
+        }
         answered(app.move_placed(item, at, keep_wires, wiring))
     })
 }

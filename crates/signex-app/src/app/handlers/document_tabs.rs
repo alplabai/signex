@@ -52,6 +52,9 @@ impl Signex {
                             &mut self.document_state.tabs,
                             active,
                         );
+                    // A pinned Project tab stays first: no tab drops before
+                    // it, and a pinned tab dragged right goes back.
+                    self.keep_pinned_tabs_first();
                     self.ui_state.tab_dragging = None;
                     return Task::none();
                 }
@@ -148,7 +151,54 @@ impl Signex {
                 let reveal = crate::tab_bar::reveal_active_tab(idx, self.document_state.tabs.len());
                 Task::batch([reveal, check])
             }
+            // Find a tab belongs to the main window's strip (mockup row 5).
+            TabMessage::FindQueryChanged(query) => {
+                if is_main {
+                    self.ui_state.tab_find.query = query;
+                }
+                Task::none()
+            }
+            TabMessage::FindCleared => {
+                if is_main {
+                    self.ui_state.tab_find.query.clear();
+                }
+                Task::none()
+            }
+            TabMessage::FindSubmitted => {
+                if !is_main {
+                    return Task::none();
+                }
+                self.activate_first_found_tab()
+            }
         }
+    }
+
+    /// Enter in Find a tab: the first tab of the main strip that matches
+    /// the field becomes active and the field empties, so the whole strip
+    /// shows again with that tab in view. A blank field or no match changes
+    /// nothing.
+    fn activate_first_found_tab(&mut self) -> Task<Message> {
+        let query = self.ui_state.tab_find.query.clone();
+        if query.trim().is_empty() {
+            return Task::none();
+        }
+        let tabs = &self.document_state.tabs;
+        let projects = &self.document_state.projects;
+        let i18n = &self.ui_state.i18n;
+        let found = self
+            .main_strip_tab_indices()
+            .into_iter()
+            .find(|&i| crate::tab_bar::find::tab_matches(&tabs[i], &query, projects, i18n));
+        let Some(idx) = found else {
+            return Task::none();
+        };
+        self.ui_state.tab_find.query.clear();
+        if idx != self.document_state.active_tab {
+            self.park_active_schematic_session();
+            self.document_state.active_tab = idx;
+            self.sync_active_tab();
+        }
+        crate::tab_bar::reveal_active_tab(idx, self.document_state.tabs.len())
     }
 
     /// Activate the next (or previous) schematic tab, wrapping at the ends
@@ -369,7 +419,7 @@ impl Signex {
 
         // Drop the editor state when the tab is a Component Preview,
         // unless the user asked to close a dirty one: that draft is parked
-        // (it stays in `library.row_drafts`, where Save All / Close Library
+        // (it stays in `document_state.row_drafts`, where Save All / Close Library
         // find it).
         if let crate::app::TabKind::ComponentEditor(ref ce) = closing_kind {
             let address = crate::library::state::EditorAddress::new(
@@ -377,9 +427,9 @@ impl Signex {
                 ce.table.clone(),
                 ce.row_id,
             );
-            let parked = park_dirty && self.library.row_has_unsaved_edits(&address);
+            let parked = park_dirty && self.row_has_unsaved_edits(&address);
             if !parked {
-                self.library.close_row_editor(&address);
+                self.close_row_editor(&address);
                 self.library.alternate_generations.remove(&address);
             }
         }
@@ -431,6 +481,10 @@ impl Signex {
                 .forget_disk_records(&closing_path);
         }
         self.document_view.tab_placements.forget(&closing_path);
+        // A zone count, note box or rail rename still typed or waiting on a
+        // sheet that closed clean, or by a close that discards, goes with it
+        // (#3320).
+        self.drop_drafts_of_closed_sheets();
         // The remembered page setup is session memory for an open document;
         // once no tab holds the path any more it has nothing to restore into.
         // A dirty tab parked in the background comes back with its unsaved
@@ -441,9 +495,14 @@ impl Signex {
             .tabs
             .iter()
             .any(|tab| tab.path == closing_path);
-        // A Mirror card is session state of the tab's editor (#2859).
+        // A Mirror card is session state of the tab's editor (#2859), and so
+        // is its Import DXF card (#2818).
         if no_tab_left {
             self.library.mirror_cards.remove(&closing_path);
+            self.library.footprint_origins.remove(&closing_path);
+            self.interaction_state
+                .footprint_dxf_dialogs
+                .remove(&closing_path);
         }
         // Nothing of the document is left: its save failure or queued save
         // must not name a later document at the same path.
@@ -549,6 +608,10 @@ impl Signex {
                 None => Task::none(),
             },
             A::RevealInProjects(idx) => self.reveal_tab_in_projects(idx),
+            A::TogglePin(idx) => {
+                self.toggle_tab_pin(idx);
+                Task::none()
+            }
         }
     }
 
@@ -559,6 +622,20 @@ impl Signex {
         self.ui_state.windows.values().any(
             |kind| matches!(kind, WindowKind::UndockedTab { path: shown, .. } if shown == path),
         )
+    }
+
+    /// The indices, in strip order, of the tabs the main window's strip
+    /// holds: every tab but an undocked one, a document page tab staying
+    /// while its owner is undocked. The one rule for the strip's Find a tab
+    /// field and its "+N" menu.
+    pub(crate) fn main_strip_tab_indices(&self) -> Vec<usize> {
+        let tabs = &self.document_state.tabs;
+        let docked: std::collections::HashSet<std::path::PathBuf> = tabs
+            .iter()
+            .filter(|tab| !self.tab_is_undocked(&tab.path))
+            .map(|tab| tab.path.clone())
+            .collect();
+        crate::tab_bar::visible_tab_indices(tabs, &docked, true)
     }
 
     /// The indices, ascending, of the tabs after `idx` that the main tab

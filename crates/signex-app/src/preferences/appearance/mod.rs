@@ -8,9 +8,11 @@ pub(in crate::preferences) mod grid_preview;
 use super::pages_view::PreviewKind;
 use super::pages_view::controls::{readout, segmented_choice, slider_style, toggle};
 use super::setting_row::{
-    SettingRow, help_text, page, page_heading, section_header, setting_row, tone_pill,
+    SettingRow, help_text, help_text_marked, page, page_heading, section_header, setting_row,
+    tone_pill,
 };
 use super::{PrefMsg, PrefsView};
+use crate::active_bar::ActiveBarSize;
 use crate::canvas::WheelMode;
 use crate::canvas::grid::{GRID_SIZE_LABELS, GRID_SIZES_MM};
 use crate::choice::{Choice, chosen};
@@ -72,6 +74,7 @@ enum PageItem {
     Font,
     UiScale,
     SelectedSegment,
+    ActiveBarSize,
     GridStyle,
     GridPreview,
     SymbolGrid,
@@ -94,6 +97,7 @@ const PAGE_LAYOUT: &[PageItem] = &[
     PageItem::Font,
     PageItem::UiScale,
     PageItem::SelectedSegment,
+    PageItem::ActiveBarSize,
     PageItem::Heading(Section::Canvas),
     PageItem::GridStyle,
     PageItem::GridPreview,
@@ -121,6 +125,7 @@ fn page_item<'a>(v: PrefsView<'a>, item: PageItem) -> Element<'a, PrefMsg> {
         PageItem::Font => font_row(v),
         PageItem::UiScale => ui_scale_row(v),
         PageItem::SelectedSegment => selected_segment_row(v),
+        PageItem::ActiveBarSize => active_bar_size_row(v),
         PageItem::GridStyle => grid_style_row(v),
         PageItem::GridPreview => grid_preview::grid_preview(v, false),
         PageItem::SymbolGrid => symbol_grid_row(v),
@@ -428,10 +433,53 @@ fn selected_segment_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         t,
         PrefMsg::DraftSelectedSegment,
     );
+    setting_row(
+        SettingRow {
+            label: t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_LABEL),
+            pills: Vec::new(),
+            help: Some(help_text_marked(selected_segment_help_runs(i18n), t)),
+            control,
+            error: None,
+        },
+        t,
+    )
+}
+
+/// The Selected option help cut into runs with the two looks in bold, as the
+/// segmented control names them (mockup row 144). A translation that words a
+/// look differently keeps that part plain.
+fn selected_segment_help_runs(i18n: &I18n) -> Vec<(Localized, bool)> {
+    let neutral = t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_NEUTRAL);
+    let accent = t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_ACCENT);
+    t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_HELP).runs_marking(&[&neutral, &accent])
+}
+
+/// The catalog name of an Active bar size.
+fn active_bar_size_label(size: ActiveBarSize) -> MessageId {
+    match size {
+        ActiveBarSize::Small => ids::PREFERENCES_ACTIVE_BAR_SIZE_SMALL,
+        ActiveBarSize::Medium => ids::PREFERENCES_ACTIVE_BAR_SIZE_MEDIUM,
+        ActiveBarSize::Large => ids::PREFERENCES_ACTIVE_BAR_SIZE_LARGE,
+    }
+}
+
+/// Active bar size (#2710): Small, Medium or Large, applied on Save.
+fn active_bar_size_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
+    let (t, i18n) = (v.panel_tokens, v.i18n);
+    let choices = ActiveBarSize::ALL
+        .into_iter()
+        .map(|size| (size, t!(i18n, active_bar_size_label(size))))
+        .collect();
+    let control = segmented_choice(
+        choices,
+        v.draft_active_bar_size,
+        t,
+        PrefMsg::DraftActiveBarSize,
+    );
     row_with(
-        t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_LABEL),
+        t!(i18n, ids::PREFERENCES_ACTIVE_BAR_SIZE_LABEL),
         Vec::new(),
-        t!(i18n, ids::PREFERENCES_SELECTED_SEGMENT_HELP),
+        t!(i18n, ids::PREFERENCES_ACTIVE_BAR_SIZE_HELP),
         control,
         t,
     )
@@ -556,6 +604,32 @@ mod tests {
         }
     }
 
+    /// Mockup row 144: the Selected option help bolds the two looks it
+    /// explains and keeps the whole sentence.
+    #[test]
+    fn the_selected_option_help_bolds_the_two_looks() {
+        let i18n = I18n::en_us();
+        let runs: Vec<(String, bool)> = selected_segment_help_runs(&i18n)
+            .into_iter()
+            .map(|(run, is_mark)| (run.into_string(), is_mark))
+            .collect();
+        let joined: String = runs.iter().map(|(run, _)| run.as_str()).collect();
+        assert_eq!(
+            joined,
+            i18n.message_plain(ids::PREFERENCES_SELECTED_SEGMENT_HELP, &[])
+        );
+        let marked: Vec<&str> = runs
+            .iter()
+            .filter(|(_, is_mark)| *is_mark)
+            .map(|(run, _)| run.as_str())
+            .collect();
+        assert!(marked.starts_with(&["Neutral", "Accent"]), "{marked:?}");
+        assert!(
+            marked.iter().all(|run| ["Neutral", "Accent"].contains(run)),
+            "{marked:?}"
+        );
+    }
+
     /// The settings under one section heading, in page order.
     fn section_items(section: Section) -> Vec<PageItem> {
         PAGE_LAYOUT
@@ -626,11 +700,28 @@ mod tests {
                 PageItem::Font,
                 PageItem::UiScale,
                 PageItem::SelectedSegment,
+                PageItem::ActiveBarSize,
             ]
         );
         assert_eq!(
             section_items(Section::Window),
             vec![PageItem::WindowButtons, PageItem::RememberGeometry]
+        );
+    }
+
+    /// #2710: the Active bar size control offers Small, Medium and Large in
+    /// that order, each under its catalog name.
+    #[test]
+    fn the_active_bar_size_offers_small_medium_and_large() {
+        let en = I18n::en_us();
+        let names: Vec<String> = ActiveBarSize::ALL
+            .iter()
+            .map(|&size| en.message_plain(active_bar_size_label(size), &[]))
+            .collect();
+        assert_eq!(names, ["Small", "Medium", "Large"]);
+        assert_eq!(
+            en.message_plain(ids::PREFERENCES_ACTIVE_BAR_SIZE_LABEL, &[]),
+            "Active bar size"
         );
     }
 

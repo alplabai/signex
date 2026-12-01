@@ -199,6 +199,7 @@ fn the_drc_header_says_when_it_ran_and_the_edits_since() {
         running: false,
         rows: Vec::new(),
         more: 0,
+        copper: Default::default(),
     };
     assert_eq!(
         plain(drc_popover::last_run_text(&list, &i18n)),
@@ -248,6 +249,8 @@ fn every_popover_draws() {
             refused: true,
             snap: true,
             cycle_key: "G".into(),
+            visible: false,
+            track: iced::Color::from_rgb(0.8, 0.25, 0.25),
         }),
         BoardPopoverModel::Unrouted(UnroutedList {
             unrouted: 1,
@@ -265,6 +268,7 @@ fn every_popover_draws() {
             running: true,
             rows: Vec::new(),
             more: 0,
+            copper: Default::default(),
         }),
         BoardPopoverModel::Selection(SelectionList {
             count: 2,
@@ -388,6 +392,7 @@ fn the_selection_card_ends_8px_inside_its_laid_out_counter() {
         selection: None,
         pending_git_commits: 0,
         board_import: None,
+        step_export: None,
         activity: None,
         surface: SurfaceReadout {
             view_angle: Some(angle.clone()),

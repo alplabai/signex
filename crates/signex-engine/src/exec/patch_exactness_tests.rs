@@ -195,6 +195,7 @@ fn blanket(n: u128, class: &str) -> SchDirective {
         track_width: None,
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }
 }
 
@@ -1492,10 +1493,10 @@ fn keep_wires_edits_wires_for_the_kinds_that_carry_pins() {
     }
 }
 
-#[test]
-fn the_fallback_sample_really_falls_back_with_a_notice() {
-    let mut engine = Engine::new(fixture()).expect("engine");
-    engine
+/// Symbol 2 moved by (2.54, 2.54) with keep wires.
+fn move_symbol_2(sheet: SchematicSheet) -> (Engine, crate::CommandResult) {
+    let mut engine = Engine::new(sheet).expect("engine");
+    let done = engine
         .execute(Command::MoveSelection {
             items: vec![SelectedItem::new(uid(SYMBOL, 2), SelectedKind::Symbol)],
             dx: 2.54,
@@ -1504,10 +1505,65 @@ fn the_fallback_sample_really_falls_back_with_a_notice() {
             wiring: signex_types::corner::DragWiringMode::Auto,
         })
         .expect("move");
+    (engine, done)
+}
+
+/// The fixture with the foreign wire moved off symbol 2's landing point: a
+/// wire of NET3 with its ends on both L routes and on both new paths its
+/// pin could take, and nothing where the pin lands. Every route crosses
+/// NET3, so the pin is left as a plain move, on no net.
+fn fallback_fixture() -> SchematicSheet {
+    let mut s = fixture();
+    let tip = pin_tip(2);
+    s.wires.retain(|w| w.uuid != uid(WIRE, 6));
+    s.wires.push(Wire {
+        uuid: uid(WIRE, 6),
+        start: pt(tip.x + 1.0, tip.y),
+        end: pt(tip.x + 1.0, tip.y + 2.54),
+        ..Default::default()
+    });
+    for label in &mut s.labels {
+        if label.uuid == uid(LABEL, 3) {
+            label.position = pt(tip.x + 1.0, tip.y + 2.54);
+        }
+    }
+    s
+}
+
+#[test]
+fn the_fallback_sample_really_falls_back_with_a_notice() {
+    let (mut engine, done) = move_symbol_2(fallback_fixture());
+    assert!(done.changed);
     let notices = engine.take_warnings();
     assert_eq!(notices.len(), 1, "{notices:?}");
     assert!(
         notices[0].pins_not_kept().iter().any(|p| p == "U? pin 1"),
+        "{notices:?}"
+    );
+}
+
+/// On the fixture itself the plain fallback would put symbol 2's pin on the
+/// end of the foreign wire, joining NET3 through it, so the move is refused
+/// and changes nothing (Caner, 2026-11-27, #3198).
+#[test]
+fn the_fallback_sample_onto_a_wire_end_is_refused() {
+    // One sheet for both sides: a fresh fixture mints a fresh schematic id.
+    let sheet = fixture();
+    let text = Engine::new(sheet.clone())
+        .expect("engine")
+        .serialize()
+        .expect("serialize");
+    let (mut engine, done) = move_symbol_2(sheet);
+    assert!(!done.changed);
+    assert_eq!(engine.serialize().expect("serialize"), text);
+    assert!(!engine.can_undo());
+    assert!(engine.take_warnings().is_empty());
+    let notices = engine.take_notices();
+    assert!(
+        (notices.iter()).any(|n| matches!(
+            n,
+            crate::EngineNotice::MoveRefused { pin, .. } if pin == "U? pin 1"
+        )),
         "{notices:?}"
     );
 }

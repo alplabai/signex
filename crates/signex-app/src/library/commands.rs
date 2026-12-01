@@ -22,7 +22,7 @@ use signex_library::{
 use signex_types::project::{LibraryEntry, ProjectData};
 use uuid::Uuid;
 
-use super::state::LibraryState;
+use super::state::{LibraryState, RowDrafts};
 use crate::app::CaseFold;
 use crate::app::library_entry::library_entry_location;
 
@@ -48,22 +48,49 @@ use crate::app::library_entry::library_entry_location;
 /// which is why this is a guard and not a deletion. Reachable from every
 /// caller: `self.library` is app-global, so re-opening an
 /// already-mounted library lands here.
-pub fn open_library(state: &mut LibraryState, root: PathBuf) -> Result<(), LibraryError> {
-    open_library_among(state, root, &[])
+///
+/// `drafts` is the core map of open rows (`DocumentState::row_drafts`), for
+/// the library a shared id may replace.
+pub fn open_library_with_drafts(
+    state: &mut LibraryState,
+    root: PathBuf,
+    drafts: &mut RowDrafts,
+) -> Result<(), LibraryError> {
+    open_library_among_with_drafts(state, root, &[], drafts)
 }
 
-/// [`open_library`] knowing which paths the open projects list (#1908).
+/// [`open_library_with_drafts`] knowing which paths the open projects list
+/// (#1908).
+pub fn open_library_among_with_drafts(
+    state: &mut LibraryState,
+    root: PathBuf,
+    project_paths: &[PathBuf],
+    drafts: &mut RowDrafts,
+) -> Result<(), LibraryError> {
+    let already_open = state.library_at(&root).is_some();
+    state.open_library_among_with_drafts(root.clone(), project_paths, drafts)?;
+    if already_open && let Err(e) = state.refresh_components(&root) {
+        tracing::warn!(target: "signex::library", path = %root.display(), error = %e, "refresh_components failed; UI starts with empty list");
+    }
+    Ok(())
+}
+
+/// [`open_library_with_drafts`] for a test with no open rows in a core map:
+/// production always hands the map over.
+#[cfg(any(test, feature = "__internal_tests"))]
+pub fn open_library(state: &mut LibraryState, root: PathBuf) -> Result<(), LibraryError> {
+    open_library_with_drafts(state, root, &mut RowDrafts::new())
+}
+
+/// [`open_library_among_with_drafts`] for a test with no open rows in a
+/// core map.
+#[cfg(any(test, feature = "__internal_tests"))]
 pub fn open_library_among(
     state: &mut LibraryState,
     root: PathBuf,
     project_paths: &[PathBuf],
 ) -> Result<(), LibraryError> {
-    let already_open = state.library_at(&root).is_some();
-    state.open_library_among(root.clone(), project_paths)?;
-    if already_open && let Err(e) = state.refresh_components(&root) {
-        tracing::warn!(target: "signex::library", path = %root.display(), error = %e, "refresh_components failed; UI starts with empty list");
-    }
-    Ok(())
+    open_library_among_with_drafts(state, root, project_paths, &mut RowDrafts::new())
 }
 
 // ── Library lifecycle helpers ────────────────────────────────────────
@@ -199,7 +226,12 @@ pub fn register_pending_library(
 /// `update` registers and mounts the library only if the project still wants
 /// it (`docs/architecture/path-ops.md`, "Project file save"). On failure the
 /// entry stays pending so the user can retry on the next save.
-pub(crate) fn create_pending_library(
+///
+/// The mount that follows needs no `refresh_components` chaser (#530): the
+/// library this creates is empty and was not mounted before, the prepared
+/// mount primes its caches, and a refresh could only recompute them empty
+/// again (`tests/integration/library_open_cache.rs` pins this).
+pub fn create_pending_library(
     library_id: Uuid,
     spec: &PendingLibrarySpec,
     defaults: &super::state::NewLibraryDefaults,
@@ -319,91 +351,6 @@ pub(crate) fn register_library_entry(
         library_id: Some(library_id),
         unknown: Default::default(),
     });
-}
-
-/// Create a fresh `.snxlib/` library at `lib_path`. The directory's
-/// final filename stem (`<name>.snxlib`) becomes the library's
-/// display name in the manifest. The library is registered on
-/// `project.libraries` as `ProjectLocal` when `lib_path` lives
-/// inside `project.dir`, otherwise `Shared` — so the same call site
-/// handles both the right-click "Add New ▸ Component Library"
-/// project-local case and "save my new symbol into a global library
-/// directory" shared case.
-///
-/// `use_lfs` (Stage 11 of `v0.9-snxlib-as-file-plan.md`) controls
-/// whether `LocalGitAdapter::init` writes a `.gitattributes` opting
-/// `*.step` / `*.stp` / `*.wrl` / `*.iges` into Git LFS at create
-/// time. The library-create UI surfaces this through the "Library
-/// Options" modal that pops up after the Save-As dialog; non-UI
-/// callers (tests, fixtures) pass `false` to stay independent of a
-/// local `git lfs` install.
-pub fn create_library_at(
-    state: &mut LibraryState,
-    project: &mut ProjectData,
-    lib_path: PathBuf,
-    enable_git: bool,
-    use_lfs: bool,
-    fold: CaseFold,
-) -> Result<Uuid, LibraryError> {
-    validate_new_library_path(&lib_path)?;
-    let stem = lib_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or_default()
-        .to_string();
-
-    let library_id = Uuid::now_v7();
-    let manifest = seed_manifest(library_id, stem, &state.new_library_defaults);
-
-    // LFS opt-in (Stage 11): the New Library dialog that pops up
-    // after the New Library Save-As dialog feeds `use_lfs` here. The
-    // adapter writes `.gitattributes` for `*.step`/`*.stp`/`*.wrl`/
-    // `*.iges` and stages it into the initial commit when `true`.
-    let _adapter = LocalGitAdapter::init(
-        &lib_path,
-        manifest,
-        LibraryInitOptions {
-            enable_git,
-            // LFS only matters when version control is on; force off
-            // when git is disabled so `.gitattributes` doesn't appear
-            // in a non-git directory.
-            use_lfs: enable_git && use_lfs,
-        },
-    )?;
-
-    // Register the library on the project FIRST — the on-disk
-    // `.snxlib` is the source of truth, and the project should
-    // reference it whether the runtime open/refresh succeeds or
-    // not. Putting open_library before this push meant any
-    // open-time error (LFS not installed, transient git lock,
-    // permission glitch on a fresh dir) bailed the function early
-    // with the file already on disk but no LibraryEntry — so the
-    // tree never showed the new library and the user had to delete
-    // the orphan folder manually.
-    register_library_entry(project, &lib_path, library_id, fold);
-
-    // Best-effort runtime mount. Errors here downgrade to warnings so
-    // the entry stays registered and the user can retry from the tree
-    // later.
-    //
-    // No `refresh_components` chaser (#530) — same proof as
-    // `create_pending_library`: `lib_path` was rejected above if it
-    // existed, `LocalGitAdapter::init` created it moments ago, and a path
-    // that did not exist cannot already be mounted. So the mount is
-    // provably cold (the warm branch in `open_library` is unreachable)
-    // and the library is provably empty (zero rows, no primitive files).
-    // A refresh could only recompute the empty caches `open_library` just
-    // primed.
-    if let Err(e) = state.open_library(lib_path.clone()) {
-        tracing::warn!(
-            target: "signex::library",
-            path = %lib_path.display(),
-            error = %e,
-            "freshly-created library failed initial open — entry registered, retry from tree"
-        );
-    }
-
-    Ok(library_id)
 }
 
 /// What one `auto_mount_project_libraries` pass decided — issue #99

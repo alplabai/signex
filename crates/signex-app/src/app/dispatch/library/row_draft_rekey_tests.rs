@@ -1,8 +1,10 @@
 //! #2326 slice 4a (R0): a row draft across the events that change where it
 //! lives or bring it back (library rename, table rename, autosave restore),
-//! pinned before the draft moves into the core. `_today` tests pin
-//! behaviour believed wrong; their comments name the issue: #3260 (table
-//! rename), #3262 (autosave restore of a staged-PDF pin). #3261 (a library
+//! pinned before the draft moves into the core. A restored row whose
+//! staged-PDF pin the library does not hold is refused on Save and stays
+//! dirty (#3262). A table rename (#3260) moves
+//! every open row of the table, and its recovery copy, to the new name,
+//! and is refused while a row of the library is being saved. #3261 (a library
 //! rename during a Save All PDF store) did not reproduce through the rename
 //! gate, which refuses until the store's report is handled; the gate test
 //! below pins that.
@@ -38,7 +40,7 @@ fn pick(app: &mut Signex, address: &EditorAddress) -> String {
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     ));
     run_task(app, task);
-    let picked_for = app.library.row_drafts[address].row.documents()[0].clone();
+    let picked_for = app.document_state.row_drafts[address].row.documents()[0].clone();
     let file = picked_file(PDF.to_vec(), "ds.pdf".into());
     let task = app.update(editor_event(
         address,
@@ -180,7 +182,7 @@ fn a_library_rename_moves_the_draft_and_its_tab_to_the_new_path() {
     // The draft's identity is its key (#2326 slice 4a D2): it is keyed at
     // the new path.
     assert!(
-        f.app.library.row_drafts.contains_key(&address),
+        f.app.document_state.row_drafts.contains_key(&address),
         "keyed at the new path"
     );
     assert_eq!(row_tab_library(&f.app, &address), Some(new));
@@ -290,46 +292,208 @@ fn rename_table(f: &mut Fixture, to: &str) {
     );
 }
 
-#[test]
-fn a_table_rename_leaves_an_edited_draft_on_the_old_table_name_today() {
-    // #3260: `table_renamed` re-keys the browser only. The draft stays
-    // keyed under the old table name (its key is its identity, #2326 slice
-    // 4a D2), though the message doc says "swaps every in-memory reference
-    // to the table".
+/// The new table name the table rename tests use.
+const RENAMED_TABLE: &str = "Q";
+
+/// Row `row` of `f`'s library, addressed under the renamed table.
+fn retabled(f: &Fixture, row: usize) -> EditorAddress {
+    EditorAddress::new(f.file.clone(), RENAMED_TABLE.into(), f.rows[row])
+}
+
+/// The address the row tab of `address` carries in its kind.
+fn row_tab_address(app: &Signex, address: &EditorAddress) -> Option<EditorAddress> {
+    let path = address.synthetic_tab_path();
+    app.document_state
+        .tabs
+        .iter()
+        .find(|tab| tab.path == path)
+        .and_then(|tab| match &tab.kind {
+            TabKind::ComponentEditor(editor) => Some(EditorAddress::new(
+                editor.library_path.clone(),
+                editor.table.clone(),
+                editor.row_id,
+            )),
+            _ => None,
+        })
+}
+
+/// An edited row 0, its table renamed through the browser.
+fn edited_then_retabled() -> (Fixture, EditorAddress) {
     let mut f = fixture();
-    let address = open_from_browser(&mut f, 0);
-    edit_mpn(&mut f, &address);
-
-    rename_table(&mut f, "Q");
-
-    let renamed = EditorAddress::new(f.file.clone(), "Q".into(), f.rows[0]);
-    assert!(!f.app.library.row_drafts.contains_key(&renamed));
-    assert!(
-        f.app.library.row_drafts.contains_key(&address),
-        "keyed under the old table"
-    );
-    assert_eq!(seen(&mut f.app, &address), EDITED);
-    assert_eq!(seen(&mut f.app, &renamed), GONE_HERE);
+    let old = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &old);
+    rename_table(&mut f, RENAMED_TABLE);
+    let address = retabled(&f, 0);
+    assert_eq!(seen(&mut f.app, &old), GONE_HERE);
+    (f, address)
 }
 
 #[test]
-fn saving_a_draft_after_its_table_was_renamed_is_refused_and_keeps_the_edit_today() {
-    // #3260 (same root as above): the save targets the old table
-    // name, which no longer exists, so the draft cannot be saved at all
-    // until it is closed and reopened, which discards the edit.
-    let mut f = fixture();
-    let address = open_from_browser(&mut f, 0);
-    edit_mpn(&mut f, &address);
-    rename_table(&mut f, "Q");
+fn a_table_rename_moves_an_edited_draft_and_its_tab_to_the_new_table_name() {
+    // #3260: the draft's key is its identity (#2326 slice 4a D2), so it
+    // moves to the new table name, still dirty, and nothing is left under
+    // the old one.
+    let (mut f, address) = edited_then_retabled();
+
+    assert!(
+        f.app.document_state.row_drafts.contains_key(&address),
+        "keyed under the new table"
+    );
+    assert_eq!(row_tab_address(&f.app, &address), Some(address.clone()));
+    assert_eq!(seen(&mut f.app, &address), EDITED);
+}
+
+#[test]
+fn saving_a_draft_after_its_table_was_renamed_lands_in_the_renamed_table() {
+    // #3260: the save names the new table, so the edit is stored there and
+    // the draft is clean.
+    let (mut f, address) = edited_then_retabled();
 
     save(&mut f, &address);
 
-    assert!(f.app.document_view.error_notice.is_some(), "Save Failed");
-    assert_ne!(
-        stored_at(&f.file, "Q", f.rows[0]).primary_mpn.mpn,
+    assert!(f.app.document_view.error_notice.is_none(), "no Save Failed");
+    assert_eq!(
+        stored_at(&f.file, RENAMED_TABLE, f.rows[0]).primary_mpn.mpn,
         EDITED_MPN
     );
-    assert_eq!(seen(&mut f.app, &address), EDITED);
+    assert!(!seen(&mut f.app, &address).dirty);
+}
+
+#[test]
+fn after_a_table_rename_save_from_the_row_tab_lands_in_the_renamed_table_on_disk() {
+    let (mut f, address) = edited_then_retabled();
+    // The row tab's own Save button, addressed from the tab.
+    let from_tab = row_tab_address(&f.app, &address).expect("the row tab moved");
+    let task = f.app.update(editor_event(&from_tab, EditorMsg::SaveDraft));
+    run_task(&mut f.app, task);
+
+    // Read back from the library file, not from the cache.
+    assert_eq!(
+        stored_at(&f.file, RENAMED_TABLE, f.rows[0]).primary_mpn.mpn,
+        EDITED_MPN
+    );
+    assert_ne!(
+        stored_at(&f.file, RENAMED_TABLE, f.rows[1]).primary_mpn.mpn,
+        EDITED_MPN,
+        "only the edited row changed"
+    );
+    assert!(!seen(&mut f.app, &address).dirty);
+}
+
+#[test]
+fn after_a_table_rename_save_all_lands_in_the_renamed_table() {
+    let (mut f, address) = edited_then_retabled();
+
+    save_all(&mut f);
+
+    assert_eq!(
+        stored_at(&f.file, RENAMED_TABLE, f.rows[0]).primary_mpn.mpn,
+        EDITED_MPN
+    );
+    assert!(!seen(&mut f.app, &address).dirty);
+}
+
+#[test]
+fn an_open_draft_with_no_edit_also_follows_a_table_rename() {
+    let mut f = fixture();
+    let old = open_from_browser(&mut f, 0);
+
+    rename_table(&mut f, RENAMED_TABLE);
+
+    let address = retabled(&f, 0);
+    assert!(f.app.document_state.row_drafts.contains_key(&address));
+    assert!(!f.app.document_state.row_drafts.contains_key(&old));
+    assert_eq!(row_tab_address(&f.app, &address), Some(address.clone()));
+    assert_eq!(seen(&mut f.app, &address), CLEAN);
+    // An edit made after the rename saves into the renamed table.
+    edit_mpn(&mut f, &address);
+    save(&mut f, &address);
+    assert_eq!(
+        stored_at(&f.file, RENAMED_TABLE, f.rows[0]).primary_mpn.mpn,
+        EDITED_MPN
+    );
+}
+
+#[test]
+fn a_table_rename_is_refused_while_a_row_of_its_library_is_being_saved() {
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &address);
+    // Save pressed; the row write has not run yet.
+    let saving = f.app.update(editor_event(&address, EditorMsg::SaveDraft));
+    let since = crate::diagnostics::newest_entry_id();
+
+    rename_table(&mut f, RENAMED_TABLE);
+
+    // The rename UI names the reason, and so does Messages.
+    let refusal = f
+        .browser()
+        .rename_error
+        .clone()
+        .expect("the rename field shows why");
+    assert!(refusal.contains("still being saved"), "{refusal}");
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|e| Some(e.id) > since && e.message.contains(&refusal)),
+        "Messages names the reason"
+    );
+    assert!(f.browser().renaming_table.is_some(), "the field stays open");
+    assert!(!f.browser().rename_saving);
+    assert!(f.app.document_state.row_drafts.contains_key(&address));
+
+    // The save lands in the table as it was named.
+    run_task(&mut f.app, saving);
+    assert_eq!(
+        stored_at(&f.file, TABLE, f.rows[0]).primary_mpn.mpn,
+        EDITED_MPN
+    );
+    assert!(!seen(&mut f.app, &address).dirty);
+
+    // Once the save has finished, the same rename goes through.
+    rename_table(&mut f, RENAMED_TABLE);
+    assert!(
+        f.app
+            .document_state
+            .row_drafts
+            .contains_key(&retabled(&f, 0))
+    );
+}
+
+#[test]
+fn a_row_save_while_its_table_is_being_renamed_is_refused_and_keeps_the_edit() {
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &address);
+    f.browser().renaming_table = Some((TABLE.into(), RENAMED_TABLE.into()));
+    // The rename is written; its result has not landed yet.
+    let renaming = f.app.update(Message::Library(
+        LibraryMessage::BrowserConfirmRenameTable {
+            library_path: f.file.clone(),
+        },
+    ));
+
+    save(&mut f, &address);
+
+    let notice = f.app.document_view.error_notice.clone().expect("a card");
+    let detail = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
+    assert!(detail.contains("is being renamed"), "{}", detail);
+    let draft = &f.app.document_state.row_drafts[&address];
+    assert!(
+        draft.dirty && draft.saving_row.is_none(),
+        "the edit is kept"
+    );
+
+    // The rename lands and the draft follows it; its save then goes through.
+    run_task(&mut f.app, renaming);
+    let renamed = retabled(&f, 0);
+    assert_eq!(seen(&mut f.app, &renamed), EDITED);
+    save(&mut f, &renamed);
+    assert_eq!(
+        stored_at(&f.file, RENAMED_TABLE, f.rows[0]).primary_mpn.mpn,
+        EDITED_MPN
+    );
 }
 
 // ── Autosave restore (handlers/autosave_row.rs) ────────────────────────
@@ -348,16 +512,21 @@ fn tick(app: &mut Signex) {
 /// A second run: a fresh app mounting the same library, the row opened,
 /// and the recovery offer answered with Restore.
 fn restore_in_next_run(f: &Fixture, recovery: &Path) -> (Signex, EditorAddress) {
+    restore_in_next_run_from(f, recovery, TABLE)
+}
+
+/// [`restore_in_next_run`] with row 0 opened from `table`.
+fn restore_in_next_run_from(f: &Fixture, recovery: &Path, table: &str) -> (Signex, EditorAddress) {
     let (mut app, _boot) = Signex::new();
     autosave_into(&mut app, recovery);
     app.library.open_library(f.file.clone()).expect("mount");
     let task = app.update(Message::Library(LibraryMessage::OpenComponentRow {
         library_path: f.file.clone(),
-        table: TABLE.into(),
+        table: table.into(),
         row_id: f.rows[0],
     }));
     run_task(&mut app, task);
-    let address = f.address(0);
+    let address = EditorAddress::new(f.file.clone(), table.into(), f.rows[0]);
     assert!(
         app.document_state.autosave.current_offer().is_some(),
         "offered"
@@ -381,7 +550,7 @@ fn a_restored_row_is_an_unsaved_edit_that_undo_can_step_and_save_writes() {
     let (mut next, address) = restore_in_next_run(&f, &recovery);
 
     assert_eq!(
-        next.library.row_drafts[&address].row.primary_mpn.mpn,
+        next.document_state.row_drafts[&address].row.primary_mpn.mpn,
         EDITED_MPN
     );
     assert_eq!(seen(&mut next, &address), EDITED);
@@ -395,11 +564,43 @@ fn a_restored_row_is_an_unsaved_edit_that_undo_can_step_and_save_writes() {
 }
 
 #[test]
-fn a_restored_row_pinning_a_staged_pdf_saves_a_pin_with_no_pdf_today() {
+fn a_table_rename_moves_an_open_rows_recovery_copy_to_the_new_table_name() {
+    // #3260 with the row part of #2970: the copy is keyed by the row's tab
+    // path, which names the table; it moves with the rename, so a crash
+    // after it still offers the edit.
+    let mut f = fixture();
+    let recovery = f._dir.path().join("recovery");
+    autosave_into(&mut f.app, &recovery);
+    let old = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &old);
+    tick(&mut f.app);
+
+    rename_table(&mut f, RENAMED_TABLE);
+
+    // The next run opens the row from the renamed table and is offered the
+    // copy.
+    let (mut next, address) = restore_in_next_run_from(&f, &recovery, RENAMED_TABLE);
+    assert_eq!(address, retabled(&f, 0));
+    assert_eq!(
+        next.document_state.row_drafts[&address].row.primary_mpn.mpn,
+        EDITED_MPN
+    );
+    assert_eq!(seen(&mut next, &address), EDITED);
+    let task = next.update(editor_event(&address, EditorMsg::SaveDraft));
+    run_task(&mut next, task);
+    assert_eq!(
+        stored_at(&f.file, RENAMED_TABLE, f.rows[0]).primary_mpn.mpn,
+        EDITED_MPN
+    );
+}
+
+#[test]
+fn a_restored_row_pinning_a_staged_pdf_is_refused_and_stays_dirty() {
     // #3262, data loss: the recovery copy keeps the row's hash pin but
     // not the staged PDF bytes (autosave_row.rs). After Restore nothing is
-    // staged, so the save's missing-asset check (`row_write_of`) has nothing
-    // to compare and writes a row whose datasheet points at no file.
+    // staged, and the row write refuses the pin (`writes/datasheet_pin.rs`):
+    // the draft keeps its pin and stays unsaved, and the refusal names the
+    // PDF and the fix. Clearing the pin then saves.
     let mut f = fixture();
     let recovery = f._dir.path().join("recovery");
     autosave_into(&mut f.app, &recovery);
@@ -409,28 +610,53 @@ fn a_restored_row_pinning_a_staged_pdf_saves_a_pin_with_no_pdf_today() {
 
     let (mut next, address) = restore_in_next_run(&f, &recovery);
     assert!(
-        next.library.row_drafts[&address]
+        next.document_state.row_drafts[&address]
             .staged_datasheets
             .is_empty()
     );
+    let advice = "ds.pdf again or clear its pin";
+    let logged = crate::diagnostics::logged_count(advice);
     let task = next.update(editor_event(&address, EditorMsg::SaveDraft));
     run_task(&mut next, task);
 
+    let notice = next
+        .document_view
+        .error_notice
+        .as_ref()
+        .expect("the refused save raises the Save Failed card");
+    let detail = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
+    assert!(detail.contains(advice), "{detail}");
     assert!(
-        next.document_view.error_notice.is_none(),
-        "saved, no warning"
+        crate::diagnostics::logged_count(advice) > logged,
+        "Messages names the PDF"
     );
     let stored = stored_at(&f.file, TABLE, f.rows[0]);
-    let signex_library::DatasheetRef::HashPinned { hash: pinned, .. } = stored.datasheet else {
-        panic!("the pin was not saved");
-    };
-    assert_eq!(pinned, hash);
     assert!(
-        !signex_library::datasheet_asset_path(&f.file, &hash)
-            .unwrap()
-            .exists(),
-        "the pinned PDF is not in the library"
+        !matches!(
+            stored.datasheet,
+            signex_library::DatasheetRef::HashPinned { .. }
+        ),
+        "no pin without its PDF was written"
     );
+    assert_eq!(
+        next.document_state.row_drafts[&address].row.datasheet,
+        signex_library::DatasheetRef::hash_pinned(hash, "ds.pdf"),
+        "the draft keeps its pin"
+    );
+    assert_eq!(seen(&mut next, &address), EDITED);
+
+    let task = next.update(editor_event(
+        &address,
+        EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::Url)),
+    ));
+    run_task(&mut next, task);
+    let task = next.update(editor_event(&address, EditorMsg::SaveDraft));
+    run_task(&mut next, task);
+
+    assert!(!matches!(
+        stored_at(&f.file, TABLE, f.rows[0]).datasheet,
+        signex_library::DatasheetRef::HashPinned { .. }
+    ));
     assert_eq!(
         seen(&mut next, &address),
         Seen {

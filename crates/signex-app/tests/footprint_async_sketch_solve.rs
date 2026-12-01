@@ -44,7 +44,12 @@ fn solve_now(app: &Signex, path: &Path) -> FootprintEditorMsg {
 
 /// Where the last applied solve put `id`.
 fn solved_x(e: &FootprintDocument, id: SketchEntityId) -> f64 {
-    let solve = e.state.last_solve.as_ref().expect("a solve was applied");
+    let solve = e
+        .gui
+        .state
+        .last_solve
+        .as_ref()
+        .expect("a solve was applied");
     signex_sketch::solver::state::point_xy(
         id,
         &solve.result.state,
@@ -129,7 +134,7 @@ fn fixture(stem: &str) -> Fixture {
     let (st, primitive) = state.parts_mut();
     apply_sketch_edit_with_warnings(st, primitive, SketchEdit::ForceRebuild);
     assert!(
-        state.state.last_solve.is_some(),
+        state.gui.state.last_solve.is_some(),
         "the starting sketch solves"
     );
     state.set_dirty(false);
@@ -164,8 +169,12 @@ fn solve_inline(app: &mut Signex, path: &Path) {
 
 /// Put the editor's file on disk and make it the saved baseline.
 fn write_to_disk(state: &mut FootprintDocument) {
-    std::fs::write(&state.path, state.file.to_toml_string().expect("serialise")).expect("write");
-    state.baseline = state.file.clone();
+    std::fs::write(
+        &state.path,
+        state.draft.file.to_toml_string().expect("serialise"),
+    )
+    .expect("write");
+    state.draft.baseline = state.draft.file.clone();
 }
 
 fn drag(id: SketchEntityId, dx: f64) -> FootprintEditorMsg {
@@ -180,7 +189,7 @@ fn a_drag_tick_moves_the_geometry_at_once_and_owes_a_solve() {
         p2,
         _dir,
     } = fixture("tick-owes");
-    let solved_before = editor(&app, &path).state.last_solve.clone();
+    let solved_before = editor(&app, &path).gui.state.last_solve.clone();
 
     dispatch(&mut app, &path, drag(p2, 0.5));
 
@@ -189,9 +198,12 @@ fn a_drag_tick_moves_the_geometry_at_once_and_owes_a_solve() {
         point(e.primitive().sketch.as_ref().unwrap(), p2),
         (8.5, 0.0)
     );
-    assert!(e.state.sketch_solve.is_in_flight(), "the solve was started");
+    assert!(
+        e.gui.state.sketch_solve.is_in_flight(),
+        "the solve was started"
+    );
     assert_eq!(
-        e.state.last_solve.as_ref().map(|s| s.jacobian.len()),
+        e.gui.state.last_solve.as_ref().map(|s| s.jacobian.len()),
         solved_before.as_ref().map(|s| s.jacobian.len()),
         "the tick itself did not run the solver: the last applied solve is still shown"
     );
@@ -209,8 +221,8 @@ fn a_stale_result_after_a_newer_edit_is_dropped() {
     let stale = solve_now(&app, &path);
     dispatch(&mut app, &path, drag(p2, 0.5));
     let pads_before = editor(&app, &path).primitive().pads.clone();
-    let warnings_before = editor(&app, &path).state.solve_warnings.clone();
-    let history_before = editor(&app, &path).history.undo_len();
+    let warnings_before = editor(&app, &path).gui.state.solve_warnings.clone();
+    let history_before = editor(&app, &path).draft.history.undo_len();
 
     dispatch(&mut app, &path, stale);
 
@@ -220,10 +232,14 @@ fn a_stale_result_after_a_newer_edit_is_dropped() {
         pads_before,
         "a stale answer bakes nothing"
     );
-    assert_eq!(e.state.solve_warnings, warnings_before);
-    assert_eq!(e.history.undo_len(), history_before, "and records nothing");
+    assert_eq!(e.gui.state.solve_warnings, warnings_before);
+    assert_eq!(
+        e.draft.history.undo_len(),
+        history_before,
+        "and records nothing"
+    );
     assert!(
-        e.state.sketch_solve.is_solve_owed(),
+        e.gui.state.sketch_solve.is_solve_owed(),
         "the newer sketch is still owed its solve"
     );
 }
@@ -245,7 +261,7 @@ fn a_drag_applies_only_the_newest_result() {
     for old in stale {
         dispatch(&mut app, &path, old);
         assert!(
-            editor(&app, &path).state.sketch_solve.is_solve_owed(),
+            editor(&app, &path).gui.state.sketch_solve.is_solve_owed(),
             "an older answer must not settle the newer sketch"
         );
     }
@@ -253,7 +269,7 @@ fn a_drag_applies_only_the_newest_result() {
     dispatch(&mut app, &path, newest);
 
     let e = editor(&app, &path);
-    assert!(!e.state.sketch_solve.is_solve_owed());
+    assert!(!e.gui.state.sketch_solve.is_solve_owed());
     assert!(
         (solved_x(e, p2) - 8.75).abs() < 1e-6,
         "the applied solve is the one for all three ticks"
@@ -270,7 +286,7 @@ fn undo_history_and_dirty_flag_match_the_inline_path() {
         _dir,
     } = fixture("undo-equiv");
     let original = editor(&app, &path).primitive().sketch.clone();
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert!(!editor(&app, &path).is_dirty());
 
     for _ in 0..2 {
@@ -281,7 +297,7 @@ fn undo_history_and_dirty_flag_match_the_inline_path() {
 
     let e = editor(&app, &path);
     assert_eq!(
-        e.history.undo_len(),
+        e.draft.history.undo_len(),
         2,
         "applying a result adds no step of its own"
     );
@@ -315,13 +331,17 @@ fn undo_history_and_dirty_flag_match_the_inline_path() {
         reference.set_dirty(true);
     }
     let moved = |sk: &Option<SketchData>, id| point(sk.as_ref().unwrap(), id);
-    assert_eq!(e.history.undo_len(), reference.history.undo_len());
+    assert_eq!(
+        e.draft.history.undo_len(),
+        reference.draft.history.undo_len()
+    );
     assert_eq!(e.is_dirty(), reference.is_dirty());
     for (got, want) in e
+        .draft
         .history
         .undo_steps()
         .iter()
-        .zip(reference.history.undo_steps())
+        .zip(reference.draft.history.undo_steps())
     {
         assert_eq!(
             moved(&got.file.footprints[0].sketch, p2),
@@ -329,7 +349,10 @@ fn undo_history_and_dirty_flag_match_the_inline_path() {
             "each undo step restores the same sketch the inline path would"
         );
     }
-    assert_eq!(e.history.redo_len(), reference.history.redo_len());
+    assert_eq!(
+        e.draft.history.redo_len(),
+        reference.draft.history.redo_len()
+    );
     assert_eq!(
         moved(&e.primitive().sketch, p2),
         moved(&reference.primitive().sketch, ref_p2),
@@ -358,7 +381,7 @@ fn a_result_for_a_closed_editor_never_lands_on_its_reopened_successor() {
     // path, which has made exactly as many edits as the answer's sketch
     // had, so only the editor's identity tells the two apart.
     let closed = app.document_state.footprint_editors.remove(&path).unwrap();
-    let reopened = FootprintDocument::new(path.clone(), closed.baseline.clone());
+    let reopened = FootprintDocument::new(path.clone(), closed.draft.baseline.clone());
     app.document_state
         .footprint_editors
         .insert(path.clone(), reopened);
@@ -368,16 +391,17 @@ fn a_result_for_a_closed_editor_never_lands_on_its_reopened_successor() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .gui
         .state
         .last_solve = None;
 
     dispatch(&mut app, &path, answer);
 
     assert!(
-        editor(&app, &path).state.last_solve.is_none(),
+        editor(&app, &path).gui.state.last_solve.is_none(),
         "an answer for the closed editor was applied to its successor"
     );
-    assert!(editor(&app, &path).state.sketch_solve.is_solve_owed());
+    assert!(editor(&app, &path).gui.state.sketch_solve.is_solve_owed());
 }
 
 #[test]
@@ -427,19 +451,23 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
         "the sketch is back at its last good state"
     );
     assert_eq!(
-        e.history.undo_len(),
+        e.draft.history.undo_len(),
         0,
         "a rejected drag leaves no undo step"
     );
     assert!(!e.is_dirty(), "and does not dirty the document");
-    assert!(!e.state.conflict.is_empty(), "the conflict is highlighted");
     assert!(
-        e.state
+        !e.gui.state.conflict.is_empty(),
+        "the conflict is highlighted"
+    );
+    assert!(
+        e.gui
+            .state
             .solve_warnings
             .iter()
             .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("over-constrained"))),
         "the Properties strip says why: {:?}",
-        e.state.solve_warnings
+        e.gui.state.solve_warnings
     );
     assert!(
         signex_app::diagnostics::recent_entries()
@@ -448,7 +476,7 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
         "and so does the Messages panel"
     );
     assert!(
-        e.state.sketch_solve.is_solve_owed(),
+        e.gui.state.sketch_solve.is_solve_owed(),
         "the restored sketch is solved again"
     );
 
@@ -456,11 +484,12 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
     dispatch(&mut app, &path, again);
     let e = editor(&app, &path);
     assert!(
-        e.state.last_solve.is_some(),
+        e.gui.state.last_solve.is_some(),
         "the canvas shows the good state again"
     );
     assert!(
-        e.state
+        e.gui
+            .state
             .solve_warnings
             .iter()
             .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("over-constrained"))),
@@ -518,6 +547,7 @@ fn saving_while_a_rejected_drag_is_pending_writes_the_good_sketch() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .draft
         .file
         .footprints[0]
         .name
@@ -559,7 +589,7 @@ fn saving_while_a_drag_solve_is_pending_writes_the_solved_geometry() {
     let file = FootprintFile::from_toml_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let live = editor(&app, &path);
     let anchor = |sketch: &SketchData, e: &FootprintDocument| {
-        sidecar_point(sketch, &e.state.pads[0], "chamfer_ne_anchor1")
+        sidecar_point(sketch, &e.gui.state.pads[0], "chamfer_ne_anchor1")
     };
     let saved_anchor = anchor(file.footprints[0].sketch.as_ref().unwrap(), live);
     assert!(
@@ -600,9 +630,13 @@ fn an_edit_between_a_rejected_drag_and_its_result_keeps_its_own_undo_step() {
         e.is_dirty(),
         "the rename is unsaved, so the document is dirty"
     );
-    assert_eq!(e.history.undo_len(), 1, "exactly the rename's step is left");
     assert_eq!(
-        e.history.undo_steps()[0].file.footprints[0].name,
+        e.draft.history.undo_len(),
+        1,
+        "exactly the rename's step is left"
+    );
+    assert_eq!(
+        e.draft.history.undo_steps()[0].file.footprints[0].name,
         "interleaved",
         "and it is the step that undoes the rename"
     );
@@ -623,41 +657,48 @@ fn a_rejected_drag_gives_back_the_redo_stack_and_the_evicted_history() {
     {
         let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
         for i in 0..FootprintDocument::HISTORY_DEPTH {
-            e.file.footprints[0].name = format!("n{i}");
+            e.draft.file.footprints[0].name = format!("n{i}");
             e.push_history();
         }
         // A full history, and one undone step waiting to be redone.
-        assert_eq!(e.history.undo_len(), FootprintDocument::HISTORY_DEPTH);
-        let mut undone = e.history.undo_steps()[0].clone();
+        assert_eq!(e.draft.history.undo_len(), FootprintDocument::HISTORY_DEPTH);
+        let mut undone = e.draft.history.undo_steps()[0].clone();
         undone.file.footprints[0].name = "undone".into();
-        e.history.redo_steps_mut().push(undone);
+        e.draft.history.redo_steps_mut().push(undone);
         e.set_dirty(false);
     }
     let (first, redo_name) = {
         let e = editor(&app, &path);
         (
-            e.history.undo_steps()[0].file.footprints[0].name.clone(),
-            e.history.redo_steps()[0].file.footprints[0].name.clone(),
+            e.draft.history.undo_steps()[0].file.footprints[0]
+                .name
+                .clone(),
+            e.draft.history.redo_steps()[0].file.footprints[0]
+                .name
+                .clone(),
         )
     };
 
     dispatch(&mut app, &path, drag(p2, 12.0));
     assert!(
-        !editor(&app, &path).history.can_redo(),
+        !editor(&app, &path).draft.history.can_redo(),
         "the tick cleared redo"
     );
     let answer = solve_now(&app, &path);
     dispatch(&mut app, &path, answer);
 
     let e = editor(&app, &path);
-    assert_eq!(e.history.undo_len(), FootprintDocument::HISTORY_DEPTH);
+    assert_eq!(e.draft.history.undo_len(), FootprintDocument::HISTORY_DEPTH);
     assert_eq!(
-        e.history.undo_steps()[0].file.footprints[0].name,
+        e.draft.history.undo_steps()[0].file.footprints[0].name,
         first,
         "the evicted step is back"
     );
-    assert_eq!(e.history.redo_len(), 1, "the redo step is back");
-    assert_eq!(e.history.redo_steps()[0].file.footprints[0].name, redo_name);
+    assert_eq!(e.draft.history.redo_len(), 1, "the redo step is back");
+    assert_eq!(
+        e.draft.history.redo_steps()[0].file.footprints[0].name,
+        redo_name
+    );
 }
 
 #[test]
@@ -690,6 +731,7 @@ fn a_stale_answer_cannot_land_after_switching_away_and_back() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .draft
         .file
         .footprints
         .push(Footprint::empty("other"));
@@ -706,6 +748,7 @@ fn a_stale_answer_cannot_land_after_switching_away_and_back() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .gui
         .state
         .last_solve = None;
 
@@ -713,10 +756,10 @@ fn a_stale_answer_cannot_land_after_switching_away_and_back() {
 
     let e = editor(&app, &path);
     assert!(
-        e.state.last_solve.is_none(),
+        e.gui.state.last_solve.is_none(),
         "an answer for the state before the switch was applied to the one after it"
     );
-    assert!(e.state.sketch_solve.is_solve_owed());
+    assert!(e.gui.state.sketch_solve.is_solve_owed());
     assert_eq!(
         point(e.primitive().sketch.as_ref().unwrap(), p2),
         (10.5, 0.0)
@@ -735,6 +778,7 @@ fn switching_footprint_finishes_the_owed_solve_first() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .draft
         .file
         .footprints
         .push(Footprint::empty("other"));
@@ -746,7 +790,7 @@ fn switching_footprint_finishes_the_owed_solve_first() {
 
     let e = editor(&app, &path);
     assert_eq!(
-        point(e.file.footprints[0].sketch.as_ref().unwrap(), p2),
+        point(e.draft.file.footprints[0].sketch.as_ref().unwrap(), p2),
         (8.0, 0.0),
         "the rejection was applied before the editor moved on"
     );
@@ -774,8 +818,8 @@ fn chamfered_pad_editor(stem: &str) -> (Signex, PathBuf, SketchEntityId, tempfil
     mirror_add_pad_to_sketch(&mut pad, &mut fp);
     let centre = pad.sketch_entity_id.expect("the pad minted a centre point");
     let mut state = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    state.state.pads = vec![pad];
-    state.state.selected_pad = Some(0);
+    state.gui.state.pads = vec![pad];
+    state.gui.state.selected_pad = Some(0);
     write_to_disk(&mut state);
     install(state, stem, path, dir, centre)
 }
@@ -827,7 +871,7 @@ impl CloneForCompare for FootprintDocument {
         Option<SketchData>,
         Vec<signex_app::library::editor::footprint::state::EditorPad>,
     ) {
-        (self.primitive().sketch.clone(), self.state.pads.clone())
+        (self.primitive().sketch.clone(), self.gui.state.pads.clone())
     }
 }
 
@@ -835,7 +879,7 @@ impl CloneForCompare for FootprintDocument {
 fn settle_solves(app: &mut Signex, path: &Path) {
     for _ in 0..4 {
         let e = editor(app, path);
-        if !e.state.sketch_solve.is_solve_owed() {
+        if !e.gui.state.sketch_solve.is_solve_owed() {
             return;
         }
         let msg = solve_now(app, path);
@@ -861,7 +905,7 @@ fn a_corner_drag_on_a_constrained_rect_pad_ends_where_the_inline_path_did() {
     mirror_add_pad_to_sketch(&mut pad, &mut fp);
     let ne = pad.corner_entity_ids.expect("a pad mints bbox corners")[0];
     let mut state = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    state.state.pads = vec![pad];
+    state.gui.state.pads = vec![pad];
     let (mut app, path, _, _dir) = install(state, "corner", path, dir, ne);
 
     type Pt = (f64, f64);
@@ -882,7 +926,7 @@ fn a_corner_drag_on_a_constrained_rect_pad_ends_where_the_inline_path_did() {
         let e = editor(&app, &path);
         let close =
             |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9;
-        let pad = &e.state.pads[0];
+        let pad = &e.gui.state.pads[0];
         let baked = &e.primitive().pads[0];
         let got_ne = point(e.primitive().sketch.as_ref().unwrap(), ne);
         assert!(
@@ -929,7 +973,7 @@ fn saved_centre_and_anchor(
     let sketch = file.footprints[0].sketch.as_ref().unwrap();
     (
         point(sketch, centre),
-        sidecar_point(sketch, &live.state.pads[0], "chamfer_ne_anchor1"),
+        sidecar_point(sketch, &live.gui.state.pads[0], "chamfer_ne_anchor1"),
     )
 }
 
@@ -950,7 +994,7 @@ fn undo_after_a_drag_batch_restores_the_last_solved_state_and_saves_it() {
     let (mut app, path, centre, _dir) = chamfered_pad_editor("undo-save");
     three_ticks_with_two_solves(&mut app, &path, centre);
     // Tick 1 was solved alone; ticks 2 and 3 were one batch: two steps.
-    assert_eq!(editor(&app, &path).history.undo_len(), 2);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 2);
 
     assert!(
         app.document_state
@@ -997,7 +1041,7 @@ fn a_long_drag_is_one_undo_step() {
     } = fixture("long-collapse");
     for i in 0..3 {
         let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        e.file.footprints[0].name = format!("pre{i}");
+        e.draft.file.footprints[0].name = format!("pre{i}");
         e.push_history();
     }
     for _ in 0..30 {
@@ -1008,12 +1052,12 @@ fn a_long_drag_is_one_undo_step() {
 
     let e = editor(&app, &path);
     assert_eq!(
-        e.history.undo_len(),
+        e.draft.history.undo_len(),
         4,
         "three earlier steps and one for the drag"
     );
     assert!(e.is_dirty());
-    let drag_step = &e.history.undo_steps()[3];
+    let drag_step = &e.draft.history.undo_steps()[3];
     assert_eq!(
         point(drag_step.file.footprints[0].sketch.as_ref().unwrap(), p2),
         (8.0, 0.0),
@@ -1036,7 +1080,7 @@ fn a_drag_through_a_conflict_and_back_undoes_to_the_pre_drag_state() {
     let answer = solve_now(&app, &path);
     dispatch(&mut app, &path, answer);
     assert_eq!(
-        editor(&app, &path).history.undo_len(),
+        editor(&app, &path).draft.history.undo_len(),
         1,
         "one step for the drag"
     );
@@ -1076,7 +1120,7 @@ fn undo_after_a_collapsed_drag_restores_the_pre_drag_sketch_and_pads() {
     }
     let answer = solve_now(&app, &path);
     dispatch(&mut app, &path, answer);
-    assert_eq!(editor(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1);
 
     assert!(
         app.document_state
@@ -1088,7 +1132,7 @@ fn undo_after_a_collapsed_drag_restores_the_pre_drag_sketch_and_pads() {
 
     let e = editor(&app, &path);
     assert_eq!(e.primitive().sketch, before.0, "the pre-drag sketch");
-    assert_eq!(e.state.pads, before.1, "the pre-drag pads");
+    assert_eq!(e.gui.state.pads, before.1, "the pre-drag pads");
 }
 
 #[test]
@@ -1103,15 +1147,16 @@ fn a_rejected_drag_longer_than_the_history_restores_the_pre_drag_history() {
     {
         let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
         for i in 0..PRE {
-            e.file.footprints[0].name = format!("pre{i}");
+            e.draft.file.footprints[0].name = format!("pre{i}");
             e.push_history();
         }
-        let mut undone = e.history.undo_steps()[0].clone();
+        let mut undone = e.draft.history.undo_steps()[0].clone();
         undone.file.footprints[0].name = "undone".into();
-        e.history.redo_steps_mut().push(undone);
+        e.draft.history.redo_steps_mut().push(undone);
         e.set_dirty(false);
     }
     let before: Vec<String> = editor(&app, &path)
+        .draft
         .history
         .undo_steps()
         .iter()
@@ -1123,7 +1168,7 @@ fn a_rejected_drag_longer_than_the_history_restores_the_pre_drag_history() {
         dispatch(&mut app, &path, drag(p2, 0.1));
     }
     assert_eq!(
-        editor(&app, &path).history.undo_len(),
+        editor(&app, &path).draft.history.undo_len(),
         FootprintDocument::HISTORY_DEPTH,
         "the ticks filled the history"
     );
@@ -1132,6 +1177,7 @@ fn a_rejected_drag_longer_than_the_history_restores_the_pre_drag_history() {
 
     let e = editor(&app, &path);
     let after: Vec<String> = e
+        .draft
         .history
         .undo_steps()
         .iter()
@@ -1143,13 +1189,14 @@ fn a_rejected_drag_longer_than_the_history_restores_the_pre_drag_history() {
         (8.0, 0.0)
     );
     assert!(
-        e.history
+        e.draft
+            .history
             .undo_steps()
             .iter()
             .all(|s| point(s.file.footprints[0].sketch.as_ref().unwrap(), p2) == (8.0, 0.0)),
         "no undo step holds the rejected geometry"
     );
-    assert_eq!(e.history.redo_len(), 1, "the redo step is back");
+    assert_eq!(e.draft.history.redo_len(), 1, "the redo step is back");
     assert!(!e.is_dirty());
 }
 
@@ -1165,6 +1212,7 @@ fn a_rejection_settled_by_a_footprint_switch_leaves_the_document_clean() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .draft
         .file
         .footprints
         .push(Footprint::empty("other"));
@@ -1227,7 +1275,7 @@ fn drag_with_idle_ticks(stem: &str, idle_between: usize, idle_last: usize) {
     dispatch(&mut app, &path, answer);
 
     assert_eq!(
-        editor(&app, &path).history.undo_len(),
+        editor(&app, &path).draft.history.undo_len(),
         1,
         "the drag is one undo step however many idle ticks it had"
     );
@@ -1277,13 +1325,13 @@ fn a_drag_of_only_zero_motion_ticks_records_nothing() {
 
     let e = editor(&app, &path);
     assert_eq!(
-        e.history.undo_len(),
+        e.draft.history.undo_len(),
         0,
         "no undo step for a drag that moved nothing"
     );
     assert!(!e.is_dirty(), "and the document stays clean");
     assert!(
-        !e.state.sketch_solve.is_solve_owed(),
+        !e.gui.state.sketch_solve.is_solve_owed(),
         "and nothing is solved"
     );
 }
@@ -1300,10 +1348,11 @@ fn a_drag_longer_than_the_history_collapses_without_a_warning() {
     const PRE: usize = 5;
     for i in 0..PRE {
         let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        e.file.footprints[0].name = format!("pre{i}");
+        e.draft.file.footprints[0].name = format!("pre{i}");
         e.push_history();
     }
     let before: Vec<String> = editor(&app, &path)
+        .draft
         .history
         .undo_steps()
         .iter()
@@ -1320,6 +1369,7 @@ fn a_drag_longer_than_the_history_collapses_without_a_warning() {
 
     let e = editor(&app, &path);
     let names: Vec<String> = e
+        .draft
         .history
         .undo_steps()
         .iter()
@@ -1333,7 +1383,7 @@ fn a_drag_longer_than_the_history_collapses_without_a_warning() {
     assert_eq!(names[..PRE], before[..], "the earlier steps are back");
     assert_eq!(
         point(
-            e.history.undo_steps()[PRE].file.footprints[0]
+            e.draft.history.undo_steps()[PRE].file.footprints[0]
                 .sketch
                 .as_ref()
                 .unwrap(),
@@ -1365,10 +1415,10 @@ fn a_mode_switch_during_an_accepted_drag_keeps_no_unsolved_step() {
     dispatch(&mut app, &path, set_mode_normal());
 
     let e = editor(&app, &path);
-    assert_eq!(e.history.undo_len(), 1, "the drag is one undo step");
+    assert_eq!(e.draft.history.undo_len(), 1, "the drag is one undo step");
     assert_eq!(
         point(
-            e.history.undo_steps()[0].file.footprints[0]
+            e.draft.history.undo_steps()[0].file.footprints[0]
                 .sketch
                 .as_ref()
                 .unwrap(),
@@ -1379,7 +1429,7 @@ fn a_mode_switch_during_an_accepted_drag_keeps_no_unsolved_step() {
     );
     let live = sidecar_point(
         e.primitive().sketch.as_ref().unwrap(),
-        &e.state.pads[0],
+        &e.gui.state.pads[0],
         "chamfer_ne_anchor1",
     );
     assert!(
@@ -1416,14 +1466,14 @@ fn a_mode_switch_during_a_conflicting_drag_rolls_the_drag_back() {
     {
         // One undone edit leaves a redo step for the drag to park and give back.
         let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        e.file.footprints[0].name.push_str("-edited");
+        e.draft.file.footprints[0].name.push_str("-edited");
         e.push_history();
         assert!(e.undo());
-        assert_eq!(e.history.redo_len(), 1);
+        assert_eq!(e.draft.history.redo_len(), 1);
         e.set_dirty(false);
     }
     let good = editor(&app, &path).primitive().sketch.clone();
-    let history_before = editor(&app, &path).history.undo_len();
+    let history_before = editor(&app, &path).draft.history.undo_len();
 
     dispatch(&mut app, &path, drag(p2, 12.0));
     dispatch(&mut app, &path, set_mode_normal());
@@ -1435,11 +1485,15 @@ fn a_mode_switch_during_a_conflicting_drag_rolls_the_drag_back() {
         "the sketch is back at its last good state"
     );
     assert_eq!(
-        e.history.undo_len(),
+        e.draft.history.undo_len(),
         history_before,
         "the drag left no undo step"
     );
-    assert_eq!(e.history.redo_len(), 1, "the redo stack was given back");
+    assert_eq!(
+        e.draft.history.redo_len(),
+        1,
+        "the redo stack was given back"
+    );
 
     save(&mut app, &path);
     assert_eq!(
@@ -1459,7 +1513,7 @@ fn an_answer_addressed_to_a_rekeyed_editors_old_path_still_frees_its_slot() {
     } = fixture("rekeyed");
     dispatch(&mut app, &path, drag(p2, 0.5));
     let answer = solve_now(&app, &path);
-    assert!(editor(&app, &path).state.sketch_solve.is_in_flight());
+    assert!(editor(&app, &path).gui.state.sketch_solve.is_in_flight());
 
     // Save As / a project-tree rename re-key the live editor; the running
     // task still carries the old path.
@@ -1474,7 +1528,7 @@ fn an_answer_addressed_to_a_rekeyed_editors_old_path_still_frees_its_slot() {
 
     let e = editor(&app, &new_path);
     assert!(
-        !e.state.sketch_solve.is_in_flight(),
+        !e.gui.state.sketch_solve.is_in_flight(),
         "the answer found its editor by instance and freed the slot"
     );
     assert!(
@@ -1484,7 +1538,11 @@ fn an_answer_addressed_to_a_rekeyed_editors_old_path_still_frees_its_slot() {
 
     dispatch(&mut app, &new_path, drag(p2, 0.5));
     assert!(
-        editor(&app, &new_path).state.sketch_solve.is_in_flight(),
+        editor(&app, &new_path)
+            .gui
+            .state
+            .sketch_solve
+            .is_in_flight(),
         "the next drag starts a new solve"
     );
     let next = solve_now(&app, &new_path);
@@ -1501,7 +1559,7 @@ fn cursor_tracking_during_a_drag_neither_solves_nor_settles() {
         _dir,
     } = fixture("cursor-exempt");
     dispatch(&mut app, &path, drag(p2, 0.5));
-    let solved_before = editor(&app, &path).state.last_solve.clone();
+    let solved_before = editor(&app, &path).gui.state.last_solve.clone();
 
     dispatch(
         &mut app,
@@ -1510,16 +1568,17 @@ fn cursor_tracking_during_a_drag_neither_solves_nor_settles() {
             x_mm: 1.0,
             y_mm: 2.0,
             px_per_mm: 30.0,
+            offset_px: [0.0, 0.0],
         },
     );
 
     let e = editor(&app, &path);
     assert!(
-        e.state.sketch_solve.is_solve_owed(),
+        e.gui.state.sketch_solve.is_solve_owed(),
         "the solve is still owed"
     );
     assert_eq!(
-        e.state.last_solve.as_ref().map(|s| s.jacobian.len()),
+        e.gui.state.last_solve.as_ref().map(|s| s.jacobian.len()),
         solved_before.as_ref().map(|s| s.jacobian.len()),
         "no inline solve ran"
     );
@@ -1544,6 +1603,7 @@ fn an_exhausted_work_budget_in_the_async_solve_is_reported_and_keeps_the_edit() 
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .gui
         .state
         .sketch_solver
         .work_budget = 1;
@@ -1553,12 +1613,12 @@ fn an_exhausted_work_budget_in_the_async_solve_is_reported_and_keeps_the_edit() 
     dispatch(&mut app, &path, answer);
 
     let e = editor(&app, &path);
-    assert!(!e.state.sketch_solve.is_in_flight(), "the slot is free");
+    assert!(!e.gui.state.sketch_solve.is_in_flight(), "the slot is free");
     assert!(
-        !e.state.solve_warnings.is_empty(),
+        !e.gui.state.solve_warnings.is_empty(),
         "the failure reaches the Properties strip"
     );
-    assert!(e.state.last_solve.is_none(), "no stale solve is shown");
+    assert!(e.gui.state.last_solve.is_none(), "no stale solve is shown");
     assert_eq!(
         point(e.primitive().sketch.as_ref().unwrap(), p2),
         (8.5, 0.0),
@@ -1580,6 +1640,7 @@ fn pick(app: &mut Signex, path: &Path, picks: Picks) {
         .footprint_editors
         .get_mut(path)
         .unwrap()
+        .gui
         .state;
     state.selected_pad = picks.0;
     state.selected_sketch = picks.1;
@@ -1587,7 +1648,7 @@ fn pick(app: &mut Signex, path: &Path, picks: Picks) {
 }
 
 fn picks(app: &Signex, path: &Path) -> Picks {
-    let state = &editor(app, path).state;
+    let state = &editor(app, path).gui.state;
     (
         state.selected_pad,
         state.selected_sketch,
@@ -1618,7 +1679,11 @@ fn undo_after_a_collapsed_drag_gives_back_the_pre_drag_selection() {
     pick(&mut app, &path, (Some(2), None, Some(p2)));
     let answer = solve_now(&app, &path);
     dispatch(&mut app, &path, answer);
-    assert_eq!(editor(&app, &path).history.undo_len(), 1, "one drag step");
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        1,
+        "one drag step"
+    );
     let at_undo = picks(&app, &path);
 
     let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
@@ -1642,12 +1707,12 @@ fn a_rejected_drag_gives_back_the_selection_of_every_step_it_put_back() {
     {
         let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
         for i in 0..depth {
-            e.state.selected_pad = Some(i);
-            e.file.footprints[0].name = format!("n{i}");
+            e.gui.state.selected_pad = Some(i);
+            e.draft.file.footprints[0].name = format!("n{i}");
             e.push_history();
         }
         // One undone step waits to be redone, with the pick held at undo.
-        e.state.selected_pad = Some(500);
+        e.gui.state.selected_pad = Some(500);
         assert!(e.undo());
         e.set_dirty(false);
     }
@@ -1671,13 +1736,13 @@ fn a_rejected_drag_gives_back_the_selection_of_every_step_it_put_back() {
 
     let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
     assert!(e.redo(), "the redo step is back");
-    assert_eq!(e.state.selected_pad, Some(500));
+    assert_eq!(e.gui.state.selected_pad, Some(500));
     assert!(e.undo());
     assert_eq!(picks(&app, &path), at_redo, "the pick held when redo ran");
     let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
     for i in (0..depth - 1).rev() {
         assert!(e.undo());
-        assert_eq!(e.state.selected_pad, Some(i), "step {i} kept its pick");
+        assert_eq!(e.gui.state.selected_pad, Some(i), "step {i} kept its pick");
     }
     assert!(!e.undo());
 }

@@ -52,15 +52,23 @@ file(s) it derives from in its header.
   embedded in `signex-notebook` (and so in the app and `signex-cli`).
 - Source: <https://crates.io/crates/typst-assets>
 - Licence: the crate is Apache-2.0; its fonts are licensed on their own terms,
-  each shipped in full in `licenses/fonts/` (from `crates/signex-notebook/fonts/`):
+  each shipped in full (from `crates/signex-notebook/fonts/`) in
+  `licenses/fonts/` (Windows, macOS and the tarball) or
+  `/usr/share/doc/signex/fonts/` (the .deb and the AppImage):
   - Libertinus Serif: SIL Open Font License 1.1,
     `OFL-LibertinusSerif.md`. Copyright © 2012-2024 The Libertinus Project
     Authors, with Reserved Font Name "Linux Libertine", "Biolinum", "STIX Fonts".
-  - New Computer Modern (NewCM10, NewCMMath): GUST Font License 1.0,
-    `GUST-NewComputerModern.md`.
+  - New Computer Modern Math (NewCMMath): GUST Font License 1.0,
+    `GUST-NewComputerModern.md`. The NewCM10 text family is not shipped:
+    NewCM10-Regular is GPL-3.0-or-later with font exceptions (#3081).
   - DejaVu Sans Mono: the Bitstream Vera and Arev font licences,
     `BitstreamVera-DejaVuSansMono.md`. Copyright (c) 2003 by Bitstream, Inc.;
     Copyright (c) 2006 by Tavmjong Bah; DejaVu changes are in the public domain.
+  - The 14 PDF standard fonts (`Foxit*.pfb`, `typst_assets::pdf`): the
+    3-clause BSD licence, `BSD-Foxit-PDFium.md`. Copyright 2014 PDFium
+    Authors. typst-render draws PDF images with them, so they are linked into
+    every binary that renders notebook pages, with or without the `fonts`
+    feature.
 
 ## The Python runtime download (#2977)
 

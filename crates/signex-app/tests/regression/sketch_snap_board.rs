@@ -18,7 +18,7 @@ fn snap_at(f: &Fixture, raw: (f64, f64)) -> SnapKind {
         .board_sketch
         .as_ref()
         .expect("sketch mode");
-    snap_cursor(raw, None, &session.editor.state, None).kind
+    snap_cursor(raw, None, &session.editor.gui.state, None).kind
 }
 
 /// The undo depth and dirty flag of the board's sketch editor.
@@ -29,7 +29,10 @@ fn history(f: &Fixture) -> (usize, bool) {
         .board_sketch
         .as_ref()
         .expect("sketch mode");
-    (session.editor.history.undo_len(), session.editor.is_dirty())
+    (
+        session.editor.draft.history.undo_len(),
+        session.editor.is_dirty(),
+    )
 }
 
 #[test]

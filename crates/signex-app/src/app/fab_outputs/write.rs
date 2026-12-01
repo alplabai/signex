@@ -354,4 +354,52 @@ mod path_tests {
         );
         assert!(!out.exists(), "nothing was written");
     }
+
+    /// A folder link at `at` to `target`; `false` (skip) on Windows without
+    /// the privilege to create one.
+    fn dir_link(target: &std::path::Path, at: &std::path::Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(target, at);
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_dir(target, at);
+        match made {
+            Ok(()) => true,
+            Err(e) if cfg!(windows) && e.raw_os_error() == Some(1314) => {
+                eprintln!("skipped: cannot create symlinks ({e})");
+                false
+            }
+            Err(e) => panic!("link {at:?}: {e}"),
+        }
+    }
+
+    /// #2983: a link on a file's way below the output folder is refused
+    /// before anything is written, so no file lands where the link points
+    /// and none lands in the folder either.
+    #[test]
+    fn a_link_on_the_way_below_the_folder_writes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("out");
+        let elsewhere = tmp.path().join("elsewhere");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        if !dir_link(&elsewhere, &out.join("b-odb")) {
+            return;
+        }
+        assert!(file_path(&out, "b-odb/b/misc/info").is_err());
+        assert!(file_path(&out, "b-ok.gbr").is_ok(), "a plain name passes");
+        let result = write_made(
+            vec![made("b-ok.gbr"), made("b-odb/b/misc/info")],
+            &out,
+            "b",
+            Vec::new(),
+            Vec::new(),
+        );
+        assert!(
+            matches!(result, Err(FabProblem::WriteFailed(_))),
+            "{result:?}"
+        );
+        assert!(!out.join("b-ok.gbr").exists(), "nothing in the folder");
+        let through = std::fs::read_dir(&elsewhere).unwrap().count();
+        assert_eq!(through, 0, "nothing through the link");
+    }
 }

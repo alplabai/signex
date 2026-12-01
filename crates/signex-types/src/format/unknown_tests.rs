@@ -234,6 +234,7 @@ pub(super) fn plain_board() -> PcbBoard {
         thermal: Default::default(),
     };
     let footprint = Footprint {
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -453,7 +454,9 @@ fn unknown_zone_keys_survive_a_round_trip() {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     });
     let text = save_pcb(&board);
     let marker = "min_thickness = 0.0\n";

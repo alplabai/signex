@@ -434,7 +434,11 @@ fn deliver(
             corner_rule: Default::default(),
             drag_wiring: Default::default(),
             current_tool: signex_app::app::Tool::Select,
-            window_width: 1400.0,
+            active_bar_span: signex_app::active_bar::BarSpan {
+                x: 0.0,
+                width: 1400.0,
+                window_width: 1400.0,
+            },
             wire_color_overrides: &overrides,
             wire_class_styles: &class_styles,
             wire_class_revision: 0,
@@ -456,6 +460,7 @@ fn deliver(
             rich_notes: None,
             device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
             image_cache: None,
+            active_bar_size: Default::default(),
         };
         let view = SchematicCanvas::new(app.interaction_state.active_canvas(), prefs);
         view.update(state, &event, BOUNDS, mouse::Cursor::Available(at))

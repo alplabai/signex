@@ -66,11 +66,13 @@ fn dimension_form(
         has_to: to.is_some(),
         is_to_following: following.is_some(),
         is_paused,
+        is_held_elsewhere: false,
     })
 }
 
 /// The form of a window that does not hold the dimension under way: the
-/// tool's settings, without that dimension's points and Override.
+/// tool's settings, without that dimension's points and Override, whose box
+/// is read-only here.
 fn form_without_points(
     tool: Tool,
     style: &DimensionToolStyle,
@@ -78,7 +80,9 @@ fn form_without_points(
 ) -> Box<DimensionToolForm> {
     let mut settings = style.clone();
     settings.end_dimension();
-    dimension_form(tool, &settings, &[], None, is_paused)
+    let mut form = dimension_form(tool, &settings, &[], None, is_paused);
+    form.is_held_elsewhere = true;
+    form
 }
 
 impl Signex {
@@ -97,7 +101,7 @@ impl Signex {
         let state = &self.interaction_state;
         let is_paused = state.active_canvas().placement_paused;
         let annotation = &state.annotation_tool;
-        if state.is_dimension_held_elsewhere() && !state.is_sheet_pause_elsewhere() {
+        if state.is_annotation_held_elsewhere() && !state.is_sheet_pause_elsewhere() {
             return Some(form_without_points(tool, &annotation.dimension, is_paused));
         }
         // Paused, nothing follows the pointer, as on the canvas.
@@ -134,8 +138,8 @@ impl Signex {
         &self,
     ) -> Option<(Option<iced::window::Id>, Box<DimensionToolForm>)> {
         let state = &self.interaction_state;
-        let owner = state.dimension_points_window()?;
-        if state.paused_annotation_window().is_some() {
+        let owner = state.annotation_points_window()?;
+        if state.pause_owner().is_some() {
             return None;
         }
         let form = form_without_points(state.current_tool, &state.annotation_tool.dimension, false);
@@ -151,7 +155,7 @@ impl Signex {
     /// window: its points, its Override text.
     fn edits_dimension_held_elsewhere(&self, msg: &AnnotationPanelMsg) -> bool {
         use AnnotationField::{DimensionPoint, OverrideText};
-        self.interaction_state.is_dimension_held_elsewhere()
+        self.interaction_state.is_annotation_held_elsewhere()
             && matches!(
                 msg,
                 AnnotationPanelMsg::FieldTyped(DimensionPoint(..) | OverrideText, _)
@@ -271,7 +275,7 @@ impl Signex {
             return;
         };
         // This window's form has no Override of the dimension held elsewhere.
-        let keeps_override = self.interaction_state.is_dimension_held_elsewhere();
+        let keeps_override = self.interaction_state.is_annotation_held_elsewhere();
         let tool = &mut self.interaction_state.annotation_tool;
         match edit {
             // A pick pins the direction even when it matches the drag's.
@@ -325,7 +329,7 @@ impl Signex {
         }
         if !self.interaction_state.active_canvas().placement_paused
             && !self.interaction_state.is_sheet_pause_elsewhere()
-            && !self.interaction_state.is_dimension_held_elsewhere()
+            && !self.interaction_state.is_annotation_held_elsewhere()
         {
             let style = &mut self.interaction_state.annotation_tool.dimension;
             style.flipped = !style.flipped;

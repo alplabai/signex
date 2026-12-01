@@ -27,6 +27,7 @@ mod fast_grids;
 mod interaction;
 mod keymap_recorder;
 mod keymap_status;
+mod keymap_writing;
 pub(crate) mod library_entry;
 mod link_policy;
 pub(crate) mod navigator_job;
@@ -49,10 +50,12 @@ mod pdf_preview_raster;
 mod placement;
 mod preview;
 mod profile_update;
+mod project_bodies;
 pub(crate) mod project_case;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod reference_policy;
+mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
 pub(crate) mod scope;
@@ -76,7 +79,7 @@ pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
 pub use board_sketch_dxf::{
-    DXF_LAYER_TARGETS, DxfImportMode, DxfLayerTarget, SketchDxfDialog, SketchDxfMsg,
+    DxfImportMode, DxfLayerTarget, DxfSketchTarget, SketchDxfDialog, SketchDxfMsg,
     SketchDxfProblem, SketchDxfResult, SketchDxfStep,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
@@ -86,6 +89,7 @@ pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, 
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
+pub use keymap_writing::KeymapWriting;
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
@@ -156,7 +160,7 @@ pub enum WindowKind {
     /// reattaches the panel to its last dock region.
     DetachedPanel(crate::panels::PanelKind),
     /// v0.9-refactor-2 Component Preview — one window per open row.
-    /// The preview's state lives in `Signex::library.row_drafts` (the
+    /// The preview's state lives in `Signex::document_state.row_drafts` (the
     /// draft) and `Signex::library.editors` (its view), both keyed by
     /// `EditorAddress(library_path, table, row_id)`.
     ComponentEditor {
@@ -463,6 +467,11 @@ pub struct DocumentState {
     /// Per-tab state for open `.snxfpt` document tabs. Keyed the same
     /// way as `symbol_editors`.
     pub footprint_editors: std::collections::HashMap<PathBuf, super::FootprintDocument>,
+    /// The draft of each open Component row, by its address: the one owner
+    /// of which rows are open. Each draft's view sits in
+    /// `LibraryState::editors` under the same key and follows this map
+    /// (`library/state/row_editor.rs`).
+    pub row_drafts: crate::library::state::RowDrafts,
     /// The path of the schematic the main window is currently editing.
     /// `active_engine()` reads `engines.get(active_path)`. `None` means
     /// no schematic tab is active (e.g. a PCB tab is active, or nothing

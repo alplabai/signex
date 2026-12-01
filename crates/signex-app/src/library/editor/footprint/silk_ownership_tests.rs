@@ -120,7 +120,11 @@ fn a_pre_1718_file_is_classified_on_open_and_a_move_neither_doubles_nor_drops_si
         .collect();
     assert_eq!(baked, vec![true, false, false]);
     assert!(
-        editor.file.changed_since(&editor.baseline).is_empty(),
+        editor
+            .draft
+            .file
+            .changed_since(&editor.draft.baseline)
+            .is_empty(),
         "a save must not treat the markers as an edit"
     );
 
@@ -163,7 +167,7 @@ fn an_unsolvable_legacy_sketch_marks_nothing_deletes_nothing_and_warns_once() {
 fn markers_an_older_build_stripped_are_recovered_on_reopen() {
     let mut editor = reopen(&legacy_with_hand_silk(|_| {}), "strip-1718");
     drag_bar(&mut editor);
-    let saved = editor.file.to_toml_string().unwrap();
+    let saved = editor.draft.file.to_toml_string().unwrap();
     assert!(saved.contains("sketch_entity = "));
 
     // An older build drops the field it does not know on save.
@@ -254,7 +258,7 @@ fn a_file_this_build_saved_is_not_classified_again_on_open() {
     let stem = "this-build-1718";
     let mut editor = reopen(&legacy_with_hand_silk(|_| {}), "this-build-1718-first");
     drag_bar(&mut editor);
-    let mut file = editor.file.clone();
+    let mut file = editor.draft.file.clone();
     // Classifying would have to solve it, and say it could not.
     make_unsolvable(&mut file.footprints[0]);
     let text = file.to_toml_string().unwrap();
@@ -294,7 +298,10 @@ fn a_refused_delete_of_baked_silk_keeps_the_redo_step() {
     };
     apply_footprint_primitive_edit(&mut editor, add);
     assert!(editor.undo());
-    let (history, redo) = (editor.history.undo_len(), editor.history.redo_len());
+    let (history, redo) = (
+        editor.draft.history.undo_len(),
+        editor.draft.history.redo_len(),
+    );
     assert_eq!(redo, 1);
 
     apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SelectSilkF(Some(0)));
@@ -302,8 +309,16 @@ fn a_refused_delete_of_baked_silk_keeps_the_redo_step() {
     apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::DeleteSilkF);
 
     assert_eq!(editor.primitive().silk_f, before, "the baked bar stays");
-    assert_eq!(editor.history.undo_len(), history, "no empty undo step");
-    assert_eq!(editor.history.redo_len(), redo, "Redo is still available");
+    assert_eq!(
+        editor.draft.history.undo_len(),
+        history,
+        "no empty undo step"
+    );
+    assert_eq!(
+        editor.draft.history.redo_len(),
+        redo,
+        "Redo is still available"
+    );
     assert!(editor.redo());
 }
 

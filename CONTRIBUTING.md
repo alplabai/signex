@@ -129,6 +129,8 @@ bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine
 bash scripts/check_domain_io.sh       # DOMAIN crates: IO, clock and ids only at scripts/domain-io-allowlist.txt (builds; needs jq)
 bash scripts/check_app_catch_unwind.sh # app catch_unwind count may only fall (needs ast-grep, jq)
 bash scripts/check_projector_writes.sh # app/projector writes no core state and calls no wrapper (needs ast-grep, jq)
+bash scripts/check_core_outside_writes.sh # writes to the slice 4 field groups from outside the core match scripts/core-outside-writes.txt (needs ast-grep, jq)
+bash scripts/check_seam_tab_reads.sh  # tabs / active_tab uses in the seam modules match scripts/seam-tab-reads-baseline.txt (needs ast-grep, jq)
 bash scripts/check_document_load_seam.sh # only the load wrappers call app/state/document_load (needs ast-grep, jq)
 bash scripts/changelog_assemble.sh --check   # changelog.d fragments
 ```
@@ -446,6 +448,10 @@ them, so the rest is on the author.
   `crates/signex-app/src/app/command/bridge.rs`, a ratchet that only shrinks.
   Ids are public API: never renamed or removed without an alias. A command is
   not a `Message`.
+- **Widget ids** ([docs/WIDGET_IDS.md](docs/WIDGET_IDS.md)): a chrome widget
+  a test or an agent finds by name carries a stable id, `<surface>.<command
+  id>` for a command button, built by `widget_ids::command_widget_id` and
+  never written as an ad hoc string.
 - **Decided behaviour** ([docs/DECISIONS.md](docs/DECISIONS.md)): golden tests
   pin the menus, command catalog and built-in shortcuts; changing one needs a
   maintainer decision that names it.

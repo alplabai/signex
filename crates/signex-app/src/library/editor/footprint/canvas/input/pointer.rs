@@ -95,6 +95,11 @@ impl FootprintCanvas<'_> {
                         Some(EditorMsg::Footprint(FootprintEditorMsg::SetPadsTool(
                             PadsTool::Select,
                         )))
+                    } else if self.state.renumber.is_some() {
+                        // A right click finishes Renumber Pads (mockup row 220).
+                        Some(EditorMsg::Footprint(FootprintEditorMsg::Renumber(
+                            crate::library::editor::footprint::RenumberMsg::Finished,
+                        )))
                     } else {
                         None
                     }
@@ -143,6 +148,10 @@ impl FootprintCanvas<'_> {
     ) -> Option<canvas::Action<LibraryMessage>> {
         // An armed centre pick takes the click before any tool does (#3232).
         if let Some(a) = self.try_centre_pick(cstate, cursor_pos) {
+            return Some(a);
+        }
+        // Click to renumber owns the left press (mockup row 220).
+        if let Some(a) = self.try_renumber_click(cstate, cursor_pos) {
             return Some(a);
         }
         if let Some(a) = self.try_lasso_add_vertex(cstate, cursor_pos) {
@@ -507,7 +516,7 @@ impl FootprintCanvas<'_> {
         if let Some(a) = self.on_pointer_drag_tick(cstate, cursor_pos, world) {
             return Some(a);
         }
-        self.cursor_move_cache_and_hover(world, cstate.scale)
+        self.cursor_move_cache_and_hover(world, cstate.scale, [cstate.offset.x, cstate.offset.y])
     }
 
     /// v0.18.8 / v0.27 — resolve the move-tick world position. Select
@@ -767,6 +776,7 @@ impl FootprintCanvas<'_> {
         &self,
         world: (f64, f64),
         px_per_mm: f32,
+        offset_px: [f32; 2],
     ) -> Option<canvas::Action<LibraryMessage>> {
         use crate::library::editor::footprint::state::{EditorMode, PadsTool, ToolPending};
         let in_sketch_with_anchor = matches!(self.state.mode, EditorMode::Sketch)
@@ -787,7 +797,10 @@ impl FootprintCanvas<'_> {
         // v0.27 — Sketch mode also redraws every cursor tick so the
         // custom crosshair tracks the cursor smoothly.
         let in_sketch_mode_for_cursor = matches!(self.state.mode, EditorMode::Sketch);
+        // Renumber Pads redraws the "next: N" tag and the target outline.
+        let in_renumber = self.state.renumber.is_some();
         if in_sketch_with_anchor
+            || in_renumber
             || in_pads_place
             || in_text_frame_place
             || in_lasso
@@ -807,6 +820,7 @@ impl FootprintCanvas<'_> {
                 x_mm: world.0,
                 y_mm: world.1,
                 px_per_mm,
+                offset_px,
             }),
         }))
     }

@@ -1,6 +1,6 @@
 //! The Paste Array preview (#2527, mockup row 69): a line-art drawing of
 //! where the copies land, on the sheet grid, the original in the accent, with
-//! X / Y spacing callouts and the copies and step values. Dragging copy 2 sets
+//! X / Y spacing callouts and the copies and step values. Dragging copy 1 sets
 //! the spacing; a click on a drawn value edits it on the drawing
 //! (`pointer.rs`). The fields stay in sync: both edit the same text.
 
@@ -22,7 +22,7 @@ pub const FIELD_X: FieldId = FieldId::new("paste-array-x");
 /// The Y spacing field and its callout.
 pub const FIELD_Y: FieldId = FieldId::new("paste-array-y");
 
-/// Dragging copy 2 steps the spacing by this much, in mm.
+/// Dragging copy 1 (the first new copy) steps the spacing by this much, in mm.
 pub const DRAG_SNAP_MM: f64 = 1.27;
 /// A drag sets no spacing further than this either way, in mm.
 pub const DRAG_REACH_MM: f64 = 254.0;
@@ -47,7 +47,7 @@ const VALUE_HIT_EM: f32 = 8.0;
 /// ... from this many captions above its anchor to this many below.
 const VALUE_HIT_ABOVE_EM: f32 = 1.6;
 const VALUE_HIT_BELOW_EM: f32 = 0.8;
-/// Copy 2 takes a press this many captions past its outline.
+/// Copy 1 takes a press this many captions past its outline.
 const GRAB_PAD_EM: f32 = 0.5;
 
 /// The drawing's height in captions.
@@ -62,7 +62,7 @@ pub fn height_em(expanded: bool) -> f32 {
 /// How many positions the preview draws, and how many it only counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PreviewPlan {
-    /// Drawn positions, copy 1 (the original) first.
+    /// Drawn positions, the original first, then copy 1, the first new copy.
     pub drawn: usize,
     /// Positions past [`PREVIEW_MAX_DRAWN`], named "+N more".
     pub more: usize,
@@ -101,9 +101,10 @@ pub struct PreviewSpec {
     pub x_label: Text,
     pub y_label: Text,
     pub more_label: Text,
-    /// The Copies value drawn on the drawing ("4 copies").
+    /// The Copies value drawn on the drawing: the new copies, the original
+    /// left out ("3 copies" for four positions, #3157).
     pub copies_label: Text,
-    /// The step value drawn under copy 2 ("+1 per copy"); `None` while label
+    /// The step value drawn under copy 1 ("+1 per copy"); `None` while label
     /// numbers are not counted up.
     pub step_label: Option<Text>,
 }
@@ -140,8 +141,8 @@ impl PreviewLayout {
         iced::Size::new(self.view_w as f32, self.view_h as f32)
     }
 
-    /// Copy 2's outline, when it is drawn.
-    fn copy_two(&self) -> Option<Rectangle> {
+    /// Copy 1's outline (the first new copy), when it is drawn.
+    fn first_copy(&self) -> Option<Rectangle> {
         (self.plan.drawn >= 2).then(|| {
             let (x, y) = (
                 self.origin.0 + self.spacing.0,
@@ -182,9 +183,9 @@ impl PreviewLayout {
             .map(|value| (fit.point(value.at), value.anchor))
     }
 
-    /// Whether `screen` is on copy 2, the copy a drag moves.
-    pub fn is_on_copy_two(&self, fit: &Fit, text_size: f32, screen: Point) -> bool {
-        self.copy_two().is_some_and(|rect| {
+    /// Whether `screen` is on copy 1, the first new copy, which a drag moves.
+    pub fn is_on_first_copy(&self, fit: &Fit, text_size: f32, screen: Point) -> bool {
+        self.first_copy().is_some_and(|rect| {
             let rect = fit.rect(rect);
             let pad = text_size * GRAB_PAD_EM;
             Rectangle::new(
@@ -196,7 +197,7 @@ impl PreviewLayout {
     }
 }
 
-/// Copy 2 held on the preview.
+/// Copy 1 held on the preview.
 ///
 /// The drawing refits as the spacing grows, so a move read through the new
 /// fit would feed the spacing back into itself. Every move reads through
@@ -211,7 +212,7 @@ pub struct PreviewDrag {
     pub start: (f64, f64),
 }
 
-/// The spacing with the held copy 2 moved to `at`, in pixels in the drawing:
+/// The spacing with the held copy 1 moved to `at`, in pixels in the drawing:
 /// the spacing at the press plus the move, snapped to [`DRAG_SNAP_MM`] and
 /// kept within [`DRAG_REACH_MM`] either way.
 pub fn dragged_spacing(drag: PreviewDrag, at: (f64, f64)) -> (f64, f64) {
@@ -399,7 +400,7 @@ pub(crate) fn grid(grid_mm: f64, ox: f64, oy: f64, view_w: f64, view_h: f64) -> 
     parts
 }
 
-/// Copy `k` (0 is the original): its outline and its label text. Copy 2,
+/// Copy `k` (0 is the original): its outline and its label text. Copy 1,
 /// the one a drag moves, is outlined dashed.
 fn copy_parts(spec: &PreviewSpec, k: usize, (x, y): (f64, f64), (w, h): (f64, f64)) -> Vec<Part> {
     let original = k == 0;
@@ -516,7 +517,7 @@ mod tests {
             x_label: UserText::new("X 10.16 mm".to_owned()).into(),
             y_label: UserText::new("Y 0 mm".to_owned()).into(),
             more_label: UserText::new("+N more".to_owned()).into(),
-            copies_label: UserText::new(format!("{positions} copies")).into(),
+            copies_label: UserText::new(format!("{} copies", positions - 1)).into(),
             step_label: Some(UserText::new("+1 per copy".to_owned()).into()),
         }
     }
@@ -610,7 +611,7 @@ mod tests {
     fn every_value_is_drawn_on_the_drawing() {
         let ill = illustration(spec(4));
         let texts = label_texts(&ill);
-        for wanted in ["4 copies", "Y 0 mm", "+1 per copy"] {
+        for wanted in ["3 copies", "Y 0 mm", "+1 per copy"] {
             assert!(texts.iter().any(|t| t == wanted), "{wanted:?} in {texts:?}");
         }
         let fields: Vec<_> = layout(&spec(4)).values.iter().map(|v| v.field).collect();
@@ -633,9 +634,9 @@ mod tests {
         );
     }
 
-    /// Copy 2, the one a drag moves, is outlined dashed; no other copy is.
+    /// Copy 1, the first new copy, which a drag moves, is outlined dashed.
     #[test]
-    fn copy_two_is_drawn_dashed() {
+    fn first_copy_is_drawn_dashed() {
         let ill = illustration(spec(4));
         let dashed: Vec<bool> = ill
             .visible_parts()
@@ -645,9 +646,9 @@ mod tests {
         assert_eq!(dashed, [false, true, false, false]);
     }
 
-    /// A press on a drawn value names its field; a press on copy 2 is a grab.
+    /// A press on a drawn value names its field; a press on copy 1 is a grab.
     #[test]
-    fn a_press_finds_the_value_or_copy_two_under_it() {
+    fn a_press_finds_the_value_or_first_copy_under_it() {
         let layout = layout(&spec(4));
         let fit = fit(&layout);
         for value in &layout.values {
@@ -667,19 +668,19 @@ mod tests {
                 oy + k * layout.spacing.1 + h / 2.0,
             ))
         };
-        assert!(layout.is_on_copy_two(&fit, 11.0, centre_of(1.0)));
+        assert!(layout.is_on_first_copy(&fit, 11.0, centre_of(1.0)));
         assert!(
-            !layout.is_on_copy_two(&fit, 11.0, centre_of(0.0)),
+            !layout.is_on_first_copy(&fit, 11.0, centre_of(0.0)),
             "the original stays"
         );
         assert!(
-            !layout.is_on_copy_two(&fit, 11.0, centre_of(2.0)),
+            !layout.is_on_first_copy(&fit, 11.0, centre_of(2.0)),
             "copy 3 is not grabbed"
         );
         assert_eq!(layout.value_at(&fit, 11.0, centre_of(0.0)), None);
     }
 
-    /// Mockup row 69: dragging copy 2 sets the spacing, snapped to 1.27 mm.
+    /// Mockup row 69: dragging copy 1 sets the spacing, snapped to 1.27 mm.
     #[test]
     fn a_drag_sets_the_spacing_on_a_1_27_mm_step() {
         // Pressed at 10 px per mm with the spacing at (10, 1), moved 2.5 mm

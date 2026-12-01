@@ -16,14 +16,21 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub use signex_types::sketch::attr::PocketSide;
+
 use crate::param::ParamMap;
 
+#[cfg(test)]
+mod format_pocket_tests;
 mod format_token;
 #[cfg(test)]
 mod format_token_tests;
 #[cfg(test)]
 mod format_version_tests;
 mod generated;
+mod grid;
+#[cfg(test)]
+mod grid_format_tests;
 mod layer_graphic;
 #[cfg(test)]
 mod layer_graphic_tests;
@@ -48,6 +55,8 @@ mod step_file_tests;
 #[cfg(test)]
 mod suppressed_constraint_tests;
 #[cfg(test)]
+mod suppressed_pads_format_tests;
+#[cfg(test)]
 mod tests;
 mod textconv;
 #[cfg(test)]
@@ -61,6 +70,7 @@ pub use generated::{
     DEFAULT_COURTYARD_LINE_WIDTH_MM, DEFAULT_PAD_CLEARANCE_MM, DEFAULT_SILK_LINE_WIDTH_MM,
     GeneratedFeatures,
 };
+pub use grid::{FpGrid, FpGridDisplay};
 pub use layer_graphic::{FpLayerGraphic, layer_graphics_extent_mm};
 pub use load_repair::LoadRepair;
 pub use models::{
@@ -333,6 +343,33 @@ pub struct FpCutout {
     /// reads this to choose between routing and milling.
     #[serde(default = "default_true")]
     pub through: bool,
+    /// Pocket depth in mm from [`Self::side`] (#2595), read only while
+    /// `through` is false. A file with a depth writes `snxfpt/1.11`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_mm: Option<f64>,
+    /// The side a pocket is cut from (#2595). Written only when Bottom.
+    #[serde(default, skip_serializing_if = "PocketSide::is_top")]
+    pub side: PocketSide,
+}
+
+impl FpCutout {
+    /// Whether the cutout holds pocket data a 1.4 build would drop: a
+    /// pocket (not through the board) with a depth or a bottom side. A
+    /// through cutout's leftover depth or side is no pocket (#3320).
+    pub fn has_pocket_data(&self) -> bool {
+        !self.through && (self.depth_mm.is_some() || !self.side.is_top())
+    }
+
+    /// The cutout as a save writes it: a through cutout's leftover side is
+    /// cleared (Caner, 2026-11-30, #3320), as on its sketch attribute
+    /// (`BoardCutoutAttr::as_saved`).
+    pub fn as_saved(&self) -> Self {
+        let mut saved = self.clone();
+        if saved.through {
+            saved.side = PocketSide::Top;
+        }
+        saved
+    }
 }
 
 fn default_true() -> bool {
@@ -608,6 +645,11 @@ pub struct FootprintFile {
     /// All footprints in this file. Order is the Footprint Library
     /// panel order.
     pub footprints: Vec<Footprint>,
+    /// The footprint editor's snap grids, first the highest priority, the
+    /// last the base grid (#3284). Empty means [`FpGrid::default_list`];
+    /// written only while it differs from that, as `snxfpt/1.10`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grids: Vec<FpGrid>,
     pub created: DateTime<Utc>,
     pub updated: DateTime<Utc>,
     /// STEP models the footprints attach, by hash (`[[models]]`, #3107).
@@ -656,6 +698,7 @@ impl FootprintFile {
             display_name: footprint.name.clone(),
             copied_from: None,
             footprints: vec![footprint],
+            grids: Vec::new(),
             created: timestamp,
             updated: timestamp,
             models: EmbeddedModels::default(),

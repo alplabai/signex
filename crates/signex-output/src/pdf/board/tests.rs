@@ -424,3 +424,49 @@ fn pads_and_vias_print_at_their_size_on_each_page() {
     );
     assert!(near(top, 0.8) && near(inner, 1.2), "pad: {top} {inner}");
 }
+
+/// #2575: a Square track prints with PDF's projecting square cap and a
+/// Flat one with the butt cap, each for that stroke alone; a Round track
+/// keeps the page's round cap. A free arc prints with its cap too.
+#[test]
+fn a_track_prints_with_its_end_cap() {
+    use signex_types::pcb_end_cap::EndCap;
+    let track = |cap: EndCap| {
+        let mut board = bare_board();
+        board.segments.push(signex_types::pcb::Segment {
+            uuid: uuid::Uuid::from_u128(0x61),
+            start: signex_types::pcb::Point::new(10.0, 10.0),
+            end: signex_types::pcb::Point::new(20.0, 10.0),
+            width: 0.5,
+            layer: "TopCopper".into(),
+            net: 0,
+            locked: false,
+            attributes: signex_types::pcb::TrackAttributes {
+                end_cap: cap,
+                ..Default::default()
+            },
+            unknown_columns: Default::default(),
+        });
+        top_page_ops(&board)
+    };
+    let round = track(EndCap::Round);
+    assert!(!round.contains("2 J") && !round.contains("0 J"), "{round}");
+    let square = track(EndCap::Square);
+    assert!(square.contains("2 J\n"), "{square}");
+    assert!(square.contains("1 J\n"), "the round cap comes back");
+    assert!(track(EndCap::Flat).contains("0 J\n"));
+
+    let mut board = bare_board();
+    board.free.arcs.push(signex_types::pcb_arc::TrackArc {
+        uuid: uuid::Uuid::from_u128(0x62),
+        start: signex_types::pcb::Point::new(10.0, 10.0),
+        mid: signex_types::pcb::Point::new(15.0, 15.0),
+        end: signex_types::pcb::Point::new(20.0, 10.0),
+        width: 0.3,
+        layer: "TopCopper".into(),
+        net: 0,
+        locked: false,
+        end_cap: EndCap::Flat,
+    });
+    assert!(top_page_ops(&board).contains("0 J\n"));
+}

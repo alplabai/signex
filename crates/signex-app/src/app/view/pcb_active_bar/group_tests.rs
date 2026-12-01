@@ -4,6 +4,7 @@ use super::tests::{bar_of, board_app, button_for, buttons, entries, rows, runs};
 use super::*;
 use crate::app::pcb_bar_groups::PcbBarRow;
 use signex_types::pcb_dimension_kind::DimensionKind;
+use signex_widgets::active_bar::Metrics;
 
 /// The button whose right-click opens `group`'s dropdown.
 fn group_button_of(app: &Signex, group: PcbBarGroup) -> ActiveBarButton<Message> {
@@ -507,7 +508,7 @@ fn the_route_row_routes_from_a_pad_as_one_undo_step() {
 fn clicked_on_group(app: &Signex, group: PcbBarGroup, at: iced::Point) -> Vec<Message> {
     let tokens = signex_types::theme::theme_tokens(app.ui_state.effective_theme_id());
     let item = ActiveBarItem::Button(group_button_of(app, group));
-    let bar = signex_widgets::active_bar::view(vec![item], &tokens);
+    let bar = signex_widgets::active_bar::view(vec![item], &tokens, &Metrics::GRAPHITE);
     crate::layout_probe::messages_on_click_at(bar, iced::Size::new(200.0, 100.0), None, at)
 }
 
@@ -596,7 +597,7 @@ fn a_click_on_the_move_or_view_chevron_opens_its_dropdown() {
                 unreachable!("opens matches only a button");
             };
             let run = format!("{:?}", button.on_press);
-            let bar = signex_widgets::active_bar::view(vec![item], &tokens);
+            let bar = signex_widgets::active_bar::view(vec![item], &tokens, &Metrics::GRAPHITE);
             let size = iced::Size::new(200.0, 100.0);
             let sent = crate::layout_probe::messages_on_click_at(bar, size, None, at);
             (run, sent)

@@ -228,7 +228,7 @@ impl Signex {
         for (path, editor) in &docs.footprint_editors {
             entries.push(self.entry_of_held(
                 DocumentKey::Footprint(path.clone()),
-                DocumentId::from_uuid(editor.file.file_uuid),
+                DocumentId::from_uuid(editor.draft.file.file_uuid),
                 DocumentKind::Footprint,
                 Some(path.clone()),
                 file_stem(path),
@@ -245,7 +245,7 @@ impl Signex {
                 false,
             ));
         }
-        for address in self.library.row_drafts.keys() {
+        for address in self.document_state.row_drafts.keys() {
             let name = docs
                 .tabs
                 .iter()

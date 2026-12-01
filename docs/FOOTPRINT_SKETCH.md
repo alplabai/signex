@@ -131,9 +131,32 @@ to the board's top silkscreen and fab layers.
 `FullSolveOutput.redundant_constraints` names consistent constraints whose
 every Jacobian row is implied by the EARLIER constraints (and the arc
 closures), so the verdict depends on constraint order and names the later
-duplicate. They are listed under "Redundant" in the Sketch solve section
-of the footprint editor's Properties panel. Conflicts are reported
-separately as over-constrained.
+duplicate. The Properties panel does not list them: they are a solver
+diagnostic, and the Sketch solve section shows only what mockup rows 179
+and 187 show (#3242). Conflicts are reported separately as
+over-constrained.
+
+## The Grid Manager
+
+The Snap & Grid section's Grid Manager is a table of the editor's grids and
+works as the board's (`docs/PCB_BOARD_OPTIONS.md`). The order is the
+priority, top highest, and a caption under the rows says so; the last row is
+the footprint's base grid, which has no handle and takes no move or delete.
+A row has a handle (drag it onto another row to put it in that place of the
+order, one undo step; a release anywhere else moves nothing), the active
+column, a swatch (a click steps its colour), Name, Step and Display, and a ⋯
+menu: Color, Origin (X and Y in mm), Properties (Name, Origin, and a button
+for the Grid Properties dialog's Display and multiplier), Move Up, Move Down
+and Delete; the base grid's menu is Properties only. Add puts a new grid at
+the top. Every change is one undo step and marks the footprint changed. The
+list is stored in the `.snxfpt` as `[[grids]]`, only while it differs from the
+defaults, which makes the file `snxfpt/1.10` (`docs/LIBRARY_FORMAT.md`,
+section 4; DECISIONS 2026-11-29, #3284). The canvas draws every grid, lowest
+priority first so the top one draws on top: an extra grid in its saved colour,
+the base grid in the theme's grid colour, each with its own step, displays and
+multiplier and counted from its own origin. The cursor, Align To Grid and the
+off-grid pad filter use the active grid's step and count from its origin (on a
+board sketch, from the board origin plus the grid's own).
 
 ## The sketch in the Properties panel
 
@@ -143,10 +166,39 @@ sections hold the solve state and the sketch parameters:
 
 - **Sketch solve**: a pill in the header names the state (DOF 0 in green when
   fully constrained, Under-constrained in blue, Over-constrained in red, or
-  No sketch / Sketch not solved), then the entity and constraint counts and
-  the last solve's iterations, residual, time and over-constrained count,
-  the redundant constraints and the conflicting ones. A conflict or redundant
-  row selects its entity.
+  No sketch / Sketch not solved), then the DOF card (the free degrees of
+  freedom, or minus the conflict count, the constraint count and the solve
+  time), one row per free motion ("Slot: slides along X", "Line 3: rotates
+  about Point 1"; see "Free motions" below), the solve time under an over-constrained
+  card (whose second line says "last good solve kept" instead), and the
+  conflicting constraints with the suggestion's Remove and Convert to
+  reference. Before a first solve it shows the constraint count and "Not
+  solved yet". No solver diagnostics (entity count, iterations, residual,
+  over-constrained count, redundant constraints) are shown (#3242). A
+  conflict row selects its entity.
+  - **One conflict count.** The canvas badge, the DOF chip and card and
+    the board's section title show one number, `panels::conflict_count`:
+    the last solve's over-constrained constraints, else one for an edit the
+    solver refused (Caner 2026-11-25), however many constraints it names.
+    The conflict list names every constraint of the conflict once
+    (`panels::conflict_ids`), so a rejected edit reads "1 conflict" above
+    the constraint it changed and the ones it fights, as mockup row 187
+    does.
+  - **Free motions** (Caner 2026-11-28). Each free degree of freedom is
+    one motion; `FreeMotion` keeps how each point moves (`PointMove`) and
+    `free_motion::classify` reads it as slides along X, slides along Y,
+    slides along its line (a line the point lies on), rotates about a point
+    the motion leaves still, or changes size (a radius change or a
+    stretch); any other common direction reads "slides at N°". The line
+    names what moves with one function (`dof_card::object_name`): the
+    closed shape holding everything that moves, by its role ("Slot") or as
+    the Roles rows name it ("Profile 2 · 4 edges"), else the line that
+    turns or slides whole, else the first entity, by kind and creation
+    order ("Line 3", "Point 2"). A turn names its pivot the same way.
+  - **Plain names.** A conflict row and a Suppressed constraints row name
+    their constraint as the constraint menu does (`constraint_menu::kind_name`,
+    "Distance", "Horizontal"), then a dimension's value as the drawing shows
+    it ("Distance — 0.70 mm"), never the solver's kind name.
 - **Parameters**: one editable expression per sketch parameter.
 - **Solve warnings**: the notes of the last solve, what the bake left out
   and the tool clicks that changed nothing. Each warning comes from the
@@ -155,9 +207,14 @@ sections hold the solve state and the sketch parameters:
   warnings with their values, never finished text (#2571). The Messages
   panel gets each new warning once, in en-US, as every log line.
 
-In Sketch mode the same sections also follow a selected sketch entity, under
-its Entity section (kind, Role, position, construction, attached constraints
-and a banner with the entity's constraint state) and Snap Options.
+In Sketch mode the Sketch solve section (and Suppressed constraints, while
+any) comes right under the panel's header, with Parameters under it, above
+the Footprint and Snap Options sections, so the conflict fixes show without
+scrolling (mockup row 187, #3242). Under a selected sketch entity it comes
+under the selection's header, above its Entity section (kind, Role,
+position, construction, attached constraints and a banner with the entity's
+constraint state); Parameters follows the Entity section, and Solve warnings
+stays at the bottom, under Snap Options.
 
 ## Role sub-forms
 
@@ -346,14 +403,51 @@ Centerline; it replaces the click-to-cycle pill.
 
 With nothing selected, Properties in a footprint sketch has a **Roles**
 section: one row per closed profile with its role, then Solder mask (from the
-pad rule, no entity), the centerlines (they never bake), and Bake preview and
-Bake (mockup row 190). A role picked on a row applies to the whole profile as
-one undo step.
+pad rule, no entity) and the centerlines (they never bake) (mockup row 190).
+Bake preview and Bake are on the mode bar only, not repeated under the
+section (#3244). A role picked on a row applies to the whole profile as one
+undo step.
 
 A closed profile of lines and arcs can take the **Pad** role: a centre Point
 carries the pad, and its custom shape is traced from the loop. Picking Pad on
 any edge of the loop does the same, and an edge of that loop reads Pad. Another
 role on the loop removes the pad. A Point stays a simple pad.
+
+### Custom pads from profiles {#custom-pads-from-profiles}
+
+A custom pad shape is authored in sketch mode only (mockup row 219): the
+Pads view shows it as "Custom (from sketch)" and links to the profile, and no
+outline editor exists. What a profile pad bakes as:
+
+- A plain axis-aligned rectangle (four lines) bakes as a Rect pad at the
+  profile's centre, an axis-aligned slot (two lines, two arcs, the board's
+  slot rule) as an Oval pad. Any other outline, and a turned one, bakes as a
+  custom pad whose points are relative to the pad's own point.
+- A pattern of a profile pad bakes every instance with the source's outline,
+  moved by the pattern, as its own pad; "This pad" overrides apply as for any
+  patterned pad.
+- A profile that does not close, branches or crosses itself bakes no pad.
+  An open one gives one warning per gap naming its place, as the other
+  profiles do (`ProfileAttr::Pad`); a crossing one gives the custom-outline
+  fault.
+- Pad Actions ▸ Custom Pad selects the pad's source profile in sketch mode;
+  the profile and its pad are linked as in "Pads and the sketch".
+- The **Bake as list** in the Roles section lists each profile pad as
+  Profile · No. · Name · Bakes as (Rect, Oval or Custom); the Name is typed
+  there. The pad's name is stored on its `PadAttr` as `name`, written only
+  when set, which needs `snxfpt/1.9` (`SketchData::has_pad_name`, a trigger
+  of `FootprintFile::needs_1_9`). The baked library pad keeps no name and no
+  net.
+- While any profile is open the mode bar says "Open profile · nothing bakes",
+  the canvas rings each open end, and Bake stays in sketch mode and shows
+  the ends. The bake warning names the pad by number and, when set, name.
+- In the Pads view a custom pad reads "Custom (from sketch)" with its size,
+  read-only, and Edit in sketch ▸ to its profile; the shape picker lists Oval.
+  Picking another shape on a pad drawn from a profile asks "Replace outline /
+  Keep outline": Keep drops the pick, Replace gives the pad the picked shape
+  (one undo step) and frees the profile. Other field edits keep the outline.
+- Opening a footprint never rebakes it: a stored pad stays as stored, and the
+  document stays clean, until the user rebakes and saves.
 
 ## Parameters {#parameters}
 
@@ -375,16 +469,24 @@ While an expression does not read, it keeps the last good bake, marked,
 and hides the pads, since their angles cannot be read, saying so. When a
 solve fails (the canvas then shows the sketch unsolved), the preview keeps
 the last solve that succeeded, dimmed, under "The sketch does not solve:
-this is the last good bake.", with its pads hidden until the sketch solves
-(Caner, 2026-11-27, #2856). The next successful solve replaces it; the
-copy lives in the editor tab and goes with it. Between an edit and the solve
-that lands for it (a drag solves off the UI thread), the preview hides
-the pads, saying "Pads are hidden until the sketch solves.": the last
-solve's numbers would be read with the table's new units (Caner,
-2026-11-27, #2859). Live checks sits beside it,
+this is the last good bake." (Caner, 2026-11-27, #2856). The next
+successful solve replaces it; the copy lives in the editor tab and goes with
+it. A solve records the unit family of each value it ran with (length,
+angle, count; runtime only, not saved), and the preview draws the pads of a
+solve that is not the sketch's now whenever those units match the table's.
+Between an edit and the solve that lands for it (a drag solves off the UI
+thread), the pads and values of the last solve are drawn greyed under
+"Older solve: the sketch is solving again."; when the units differ they stay
+hidden, saying "Pads are hidden until the sketch solves." (#3200, Caner,
+2026-11-29). Live checks sits beside it,
 parameter errors first.
 
-**The table** is a card over the canvas with one row per parameter:
+**The table** docks at the bottom of the canvas area (Caner, 2026-11-28,
+#3244): the canvas shrinks above it and keeps the sketch mode bar, and
+nothing of the table is drawn over the canvas, on the footprint and the
+board sketch alike. Value stays on one line; a value too long for its
+column is cut with an ellipsis, and a row in error shows its whole
+"N last good" in a tooltip. The table has one row per parameter:
 
 - **Name**, **Expression**, **Value**, **Unit** (mm, deg or count, the unit
   family the expression resolves to) and **Used by** (the parameters,
@@ -524,7 +626,9 @@ sketch with one as `snxpcb/1.13` (`docs/FORMAT_VERSIONS.md`). The pattern form's
 Numbering Mask (mockup row 126, #2845) edits the same list by pad number
 (`4,5`, `A2,B4`; commas or spaces): it shows the numbers of the suppressed
 instances, and a typed list replaces the list in one undo step
-(`signex_bake::array::instances_numbered`, `ArrayKind::set_suppressed_instances`).
+(`signex_bake::array::NumberMask`, `ArrayKind::set_suppressed_instances`).
+A number is the drawn one; under Close up a suppressed instance is written by
+its place (see "Suppressed pads in a pattern's numbering", #3280).
 A number the pattern does not have is refused and the text stays in the field.
 The source's own slot is
 not offered: it is the source pad. The canvas draws no ring on it, and the
@@ -735,11 +839,17 @@ A pad made in the sketch keeps the id of the entity that drives it
 - The sketch canvas draws the driving profile in the selection colour: the
   entity, the Lines of the pad outline, and the closed loop it lies in. It
   also outlines the pad that entity drives, with the same halo
-  (`FootprintEditorState::pad_link_highlight`). A floating link reads
-  **◂ Back to pad N** and returns to the pads view with that pad selected.
-- With a pad's driving entity selected in sketch mode and no focus, the
-  link reads **Jump to pad ▸** and does the same; the profile and the pad
-  outline are highlighted then too.
+  (`FootprintEditorState::pad_link_highlight`). A floating link
+  **◂ Back to pad N** returns to the pads view with that pad selected. It is
+  anchored beside the pad, above it and right of its centre, or below it for
+  a pad on the bottom row (Caner, 2026-11-28, #3244), by the camera the
+  canvas reports with every cursor, zoom and fit event and on the redraw
+  after a resize that keeps the view's centre (`view_px_per_mm`,
+  `view_offset_px`); it never covers the pad.
+- With a pad's driving entity selected in sketch mode, Properties shows a
+  **Linked pad** section, "Pad N · instance" with **Jump to pad ▸**, which
+  does the same (mockup row 192, item D6); the profile and the pad outline
+  are highlighted then too. Jump to pad is no longer on the canvas.
 - The focus ends when the mode changes or the selection moves to another
   entity. The links change the mode and the selection only, so they record
   no undo step and do not mark the document changed. A board sketch has no
@@ -812,12 +922,31 @@ with the per-instance spacing and the sweep's written unit; a slot the
 suppression list holds back draws as suppressed, and a slot the mask drops
 has no ring.
 
+### What a pattern repeats {#what-a-pattern-repeats}
+
+A footprint pattern repeats what its source bakes alone (mockup row 191,
+#3244). A pad source bakes a pad per instance. A silk source (a circle,
+line or arc on Top or Bottom silk) bakes the same silk graphic per
+instance, each marked with the source entity, so a re-bake replaces them
+all (`signex_bake::silk`, through `array::source_places`, the walk the board
+bake uses for its patterned items). A reflected arc keeps its sweep. A
+pattern that does not expand bakes its silk source once, as a pad source
+does. Only a pad and silk bake per entity in a footprint: every other role
+refuses a lone circle, so a pattern of any other source is skipped with "the
+source is neither a pad nor silk" (`BakeWarning::SourceNotPadOrSilk`; it read
+"the source is not a pad" before, and a silk circle's pattern baked one
+circle).
+
 ## Per-pad overrides {#per-pad-overrides}
 
 Decision 9 (Caner, 2026-11-20, mockup row 192, item D1). Editing a Pads-mode
 attribute of a pad that is an instance of a pattern (not the pattern's
 source pad) asks, each time, **This pad / All pads / Cancel**; no answer is
-remembered. The edit shows in the Properties panel while the card waits; a
+remembered unless the scope switch above the attribute table is lit (mockup
+row 221, Caner 2026-11-28): a lit **This pad** or **All pads in pattern**
+answers every such edit without asking, and nothing lit asks as before. The
+switch is editor state (`FootprintEditorState::pad_scope_switch`); moving it
+stores nothing and records no undo step. The edit shows in the Properties panel while the card waits; a
 change of size or position, which an override does not hold, does not ask.
 The held value lives only in the card (`PadScopePrompt`), never in the
 editor's pad list, so a Save, Save All or autosave while the card waits
@@ -835,11 +964,85 @@ as it was until the answer.
   so every instance changes.
 - **Cancel**, or Esc, drops the edit.
 
+A selected patterned pad's Properties shows the attribute scope table,
+**Attribute · Pad N · Sketch · Scope** (Caner, 2026-11-28, #3244): Pad N is
+what the baked pad holds, Sketch the pattern source's attribute with this
+instance's override applied (the designator is the pattern's numbering unless
+the override holds one), and Scope whether the source shares it or this pad
+overrides it. Shape and rotation read "from sketch". A footprint bakes on
+every solve, so the two value columns agree after a bake and differ while one
+is owed (`FootprintEditorState::pad_scope_values`).
+
 Each answer that changes the sketch is one undo step and re-bakes. The key
 of an instance (`signex_bake::instance_at`) is `(array, i, j)` for a plain
 array, `(array, outer slot, inner instance)` for a pattern of a pattern and
 `(mirror, mirrored instance, 0)` for a mirror. An override of a pattern
 that is deleted goes with it.
+
+Mockup row 221 (#3257) makes an override visible and removable. A row of the
+scope table whose Scope is **This pad** carries a ↺ that gives that attribute
+back to the pattern, and **↺ Reset all** (with "N fields differ from the
+pattern") above the table gives back every one, each one undo step
+(`pad_reset::reset_overrides`, through the override store above; the stack
+is stored whole, so a reset puts back only its own parts of it). X and Y
+stay read-only on a patterned pad: the pattern places it. The canvas draws a
+small dot at the top-right corner of a pad whose instance holds an override,
+whatever pattern places it: a plain array, a pattern of a pattern or a mirror
+(#3279). It finds the pad through `signex_bake::instance_position`, the
+inverse of `instance_at`: the place an override key's pad bakes at (a
+profile pad that bakes as a rectangle or a slot at its profile's centre
+shifted by the instance's offset, as the bake places it). The canvas takes
+every override's place from `signex_bake::instance_positions`, which walks
+each pattern holding an override once per redraw. The pad form ends with "Pad numbers map to symbol pins by
+number."
+
+## Suppressed pads in a pattern's numbering {#suppressed-pads}
+
+Mockup row 221 (#3257). A suppressed instance keeps its place in the
+numbering and bakes no pad. **Skip their numbers** (the default, and what
+the bake has always done) leaves its number unused, so the others keep
+theirs; **Close up** numbers the kept instances one after another in the
+numbering's order (a grid's sweep). The choice is `Array::suppressed_pads`,
+written only for Close up, which makes the footprint file `snxfpt/1.9`
+(`docs/FORMAT_VERSIONS.md`); a board pattern never holds it and its form has
+no Numbering section. One function decides it: `signex_bake::array`
+(`SuppressedPads`, `numbered_by`, `number_indices`), read by the form's two
+previews and, for the bake, `overrides::bake_instances`; only a plain pattern
+closes up (a pattern of a pattern and a mirror keep the gap). Close up
+changes numbers, so the form says "N pads change number; pins mapped to them
+follow." A per-instance number override still wins. The suppressed
+instances are listed as chips by row and column (a line or a ring by pad
+number); a click on a chip restores one, and so does a right-click on its
+ring on the sketch canvas (a left click toggles it too).
+
+The Numbering Mask reads and writes the numbers as drawn (#3280,
+`signex_bake::array::NumberMask`). A bare number is always the number a pad
+is drawn with: a per-instance number override first, as the bake draws it
+(`InstancePreview::drawn_number`), so with instance 4 drawn as 20, "20"
+names it and "4" names no pad. Otherwise, under Skip that is the slot
+number, as before. Under Close up a bare number is the closed-up number, and a
+suppressed instance, which has no drawn number there, is written by its
+place: `c8` on a line or a ring (the 1-based instance along it), `r2c3` on a
+grid (1-based row and column); the field shows the suppressed instances that
+way and takes the places typed back, in either case and mixed with numbers.
+A pattern of a pattern is always drawn with the gaps, so the mask, the chips
+and the form read it under Skip whatever it stores
+(`signex_bake::array::drawn_suppressed_pads`), and its form does not offer
+Close up but says why; a place typed there is still read, as `r2c3`. The numbers of a text are read in the numbering
+its own places leave (exactly those instances suppressed, the depopulation
+mask's dropped ones kept dropped, a listed one too: the preview carries the
+mask's drop apart from the list's, `InstancePreview::is_masked`), so the text means the same after it is
+applied and typing a number of more than one digit is not cut short. An
+entry that is a pad number of the pattern is read as a number first. A place
+outside the pattern or at the source is refused like an unknown number, and
+a column alone (`c8`) on a grid or a pattern of a pattern is refused because
+it names no row. A line under the field says what a number and a place are,
+and which place form belongs to which pattern (`c8` on a line or a ring,
+`r2c3` on a grid or a pattern of a pattern). Under Close up the Suppressed
+chips name their pads by the same place (`NumberMask::written`), a listed
+instance the preview does not hold (the count lowered, or more instances
+than it walks) too, so the chips and the field never disagree; under Skip
+they keep "No. N".
 
 ## Reference dimensions in the file
 

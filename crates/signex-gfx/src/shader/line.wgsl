@@ -44,6 +44,9 @@ struct VertexOut {
 const STYLE_DASHED: u32 = 1u;
 // Bit 1 selects the dotted pattern - mirrors `LineSegment::STYLE_DOTTED`.
 const STYLE_DOTTED: u32 = 2u;
+// Bit 2 ends the segment square at its points - mirrors
+// `LineSegment::STYLE_FLAT_ENDS`.
+const STYLE_FLAT_ENDS: u32 = 4u;
 
 fn sdf_segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
     let pa = p - a;
@@ -111,6 +114,24 @@ fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
     let edge_soft = camera.mm_per_px * 0.4;
     let d = sdf_segment(input.world_pos, input.p0, input.p1);
     var alpha = 1.0 - smoothstep(input.half_width - edge_soft, input.half_width + edge_soft, d);
+
+    // A flat-ended segment is its rectangle: cut square at p0 and p1, no
+    // half circle past them (a Square or Flat track end, #2575).
+    if ((input.style & STYLE_FLAT_ENDS) != 0u) {
+        let ba = input.p1 - input.p0;
+        let len = length(ba);
+        if (len > 0.000001) {
+            let dir = ba / len;
+            let rel = input.world_pos - input.p0;
+            let along = dot(rel, dir);
+            let across = abs(dot(rel, vec2<f32>(-dir.y, dir.x)));
+            let past = max(-along, along - len);
+            alpha = (1.0 - smoothstep(input.half_width - edge_soft, input.half_width + edge_soft, across))
+                * (1.0 - smoothstep(-edge_soft, edge_soft, past));
+        } else {
+            alpha = 0.0;
+        }
+    }
 
     // Mark/gap lengths in screen px, mirroring `LineSegment::pattern_px`
     // (dashed wins over dotted). Converted to world mm via `camera.mm_per_px`

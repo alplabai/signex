@@ -567,8 +567,9 @@ fn managed(ctx: &mut PanelContext) -> uuid::Uuid {
     id
 }
 
-/// #2386: the board's own grid card offers Edit only; an extra grid's card
-/// offers Edit, Move Up, Move Down and Delete. No table header is drawn.
+/// #2386, #2600: the board's own grid card offers Properties only; an extra
+/// grid's card offers Color, Origin, Properties, Move Up, Move Down and
+/// Delete. No table header is drawn.
 #[test]
 fn the_global_grid_card_cannot_be_moved_or_deleted() {
     let mut ctx = context(0);
@@ -581,17 +582,38 @@ fn the_global_grid_card_cannot_be_moved_or_deleted() {
         board.view.grid_menu = Some(GridCard::Global);
     }
     let shown = texts(&ctx);
-    assert!(shown.iter().any(|t| t == "Edit"), "{shown:?}");
-    for gone in ["Move Up", "Move Down", "Delete"] {
+    assert!(shown.iter().any(|t| t == "Properties"), "{shown:?}");
+    for gone in ["Color", "Move Up", "Move Down", "Delete"] {
         assert!(!shown.iter().any(|t| t == gone), "{gone} in {shown:?}");
     }
     if let Some(board) = ctx.pcb_board.as_mut() {
         board.view.grid_menu = Some(GridCard::Extra(id));
     }
     let shown = texts(&ctx);
-    for wanted in ["Edit", "Move Up", "Move Down", "Delete"] {
+    for wanted in [
+        "Color",
+        "Origin",
+        "Properties",
+        "Move Up",
+        "Move Down",
+        "Delete",
+    ] {
         assert!(shown.iter().any(|t| t == wanted), "{wanted} in {shown:?}");
     }
+}
+
+/// #2600: a caption under the grid cards says the order is the priority.
+#[test]
+fn the_grid_manager_explains_the_priority() {
+    let mut ctx = context(0);
+    managed(&mut ctx);
+    let shown = texts(&ctx);
+    assert!(
+        shown
+            .iter()
+            .any(|t| t.starts_with("Priority follows the order")),
+        "{shown:?}"
+    );
 }
 
 /// #2386: the grid and guide cards, the Other rows and the Sheet card keep
@@ -691,6 +713,48 @@ fn the_panel_section_shows_only_on_a_panelized_board() {
     for wanted in ["PANEL", "Remove Panel"] {
         assert!(shown.iter().any(|t| t == wanted), "{wanted} in {shown:?}");
     }
+}
+
+/// #2909: Panelize Board scrolls Properties to the Panel section's header,
+/// which sits above Other, not to the panel's end, where Other is.
+#[test]
+fn panelize_scrolls_to_the_panel_section_not_to_other() {
+    use super::super::scroll::{PANEL_SECTION_ID, PROPERTIES_SCROLL_ID, SectionTop};
+    let mut ctx = context(0);
+    open_all(&mut ctx);
+    let mut panelized = board();
+    panelized.options.panel = Some(signex_types::pcb_panel::BoardPanel::default());
+    ctx.pcb_board = Some(Box::new(PcbBoardSummary::of(
+        &panelized,
+        "panelized".into(),
+        0,
+    )));
+    let window = iced::Size::new(NARROW_DOCK, 600.0);
+    let panel = || super::super::view_panel(super::super::PanelKind::Properties, &ctx);
+    let mut find = SectionTop::new(PROPERTIES_SCROLL_ID, PANEL_SECTION_ID);
+    crate::layout_probe::operate_laid_out(panel(), window, &mut find);
+    let offset = find.offset().expect("the Panel section is laid out");
+    let content = find.content.expect("the Properties scroller is laid out");
+
+    let laid = lay_out_texts(panel(), window);
+    let y_of = |label: &str| {
+        laid.iter()
+            .find(|t| t.text == label)
+            .unwrap_or_else(|| panic!("{label} in {laid:?}"))
+            .bounds
+            .y
+    };
+    let top = content.y + offset;
+    let header = y_of("PANEL");
+    assert!(
+        header >= top && header - top < 40.0,
+        "the Panel header at {header} is not at the scrolled-to top {top}"
+    );
+    let other = y_of("Pour Names");
+    assert!(
+        other > header,
+        "Other's Pour Names row {other} is above Panel {header}"
+    );
 }
 
 /// #2523 (mockup row 93): Selection Filter, Snap Options and Guide Manager,
@@ -890,4 +954,24 @@ fn the_health_check_tab_has_a_card_per_check() {
             .any(|m| matches!(m, PanelMsg::PcbBoard(PcbBoardMsg::DrcResultsOpened))),
         "{sent:?}"
     );
+}
+
+/// #2583: the Design rules card says Never run before the board's first
+/// check, and the time of the latest run once one has finished.
+#[test]
+fn the_design_rules_card_shows_when_drc_last_ran() {
+    let mut ctx = context(0);
+    if let Some(board) = ctx.pcb_board.as_mut() {
+        board.view.tab = BoardTab::HealthCheck;
+    }
+    let shown = texts(&ctx);
+    assert!(shown.iter().any(|t| t == "Never run"), "{shown:?}");
+    ctx.pcb_drc = Some(crate::panels::DrcPanel {
+        ran: true,
+        last_run: Some("14:02:19".into()),
+        ..crate::panels::DrcPanel::default()
+    });
+    let shown = texts(&ctx);
+    assert!(shown.iter().any(|t| t == "Last run 14:02:19"), "{shown:?}");
+    assert!(!shown.iter().any(|t| t == "Never run"), "{shown:?}");
 }

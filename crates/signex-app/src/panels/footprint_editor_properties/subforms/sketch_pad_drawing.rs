@@ -12,8 +12,8 @@ use signex_widgets::property_illustration::{
 use super::super::super::SketchPadAttrSummary;
 use super::super::pad::layer_title;
 use super::drawing::{canvas, centred, corner_note, label};
-use super::expansion::literal_mm;
-use crate::pcb_canvas::layer_style::layer_name;
+use crate::library::editor::footprint::length_literal::literal_mm;
+use crate::pcb_canvas::layer_style::role_layer_name;
 use crate::styles::board_palette::BoardPalette;
 
 pub(super) const DESIGNATOR: FieldId = FieldId::new("sketch_pad.designator");
@@ -137,7 +137,7 @@ pub(super) fn drawing(pad: &SketchPadAttrSummary, i18n: &I18n) -> Illustration {
     let side = t!(
         i18n,
         ids::EDITORS_ROLE_SKETCH_PAD_CORNER,
-        "layer" => layer_name(i18n, PcbLayer::Copper(CopperLayer::Top)).into_string(),
+        "layer" => role_layer_name(i18n, PcbLayer::Copper(CopperLayer::Top)).into_string(),
         "number" => pad.number.as_str()
     );
     let mut drawing = drawing

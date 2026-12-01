@@ -8,12 +8,13 @@
 //! "Switching a pattern's kind".
 
 use signex_bake::array::{
-    KindSwitchRefused, KindSwitched, KindTarget, PatternKind, remove_unused_point,
-    switch_pattern_kind,
+    KindSwitchRefused, KindSwitched, KindTarget, PatternKind, kind_switch_refusal,
+    remove_unused_point, switch_pattern_kind,
 };
 use signex_i18n::{I18n, ids};
 use signex_sketch::array::{ArrayId, ArrayKind};
 use signex_sketch::id::SketchEntityId;
+use signex_sketch::sketch::SketchData;
 
 use crate::app::FootprintDocument;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
@@ -45,29 +46,66 @@ pub(crate) fn kind_picked(
         PatternKind::Linear => KindTarget::Linear,
         PatternKind::Grid => KindTarget::Grid,
         PatternKind::Polar => {
-            editor.state.tool_pending = ToolPending::RepickPolarCenter {
+            editor.gui.state.tool_pending = ToolPending::RepickPolarCenter {
                 array_id,
                 is_kind_switch: true,
             };
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
             return true;
         }
     };
     editor.record_edit(None, |editor| switch_kind(editor, array_id, target)) || cancelled
 }
 
-/// Drop a centre pick that would switch `array_id` to Polar. Returns
-/// whether one was waiting.
+/// Drop a centre pick still waiting on `array_id`: a switch to Polar, or a
+/// Re-pick centre that a switch away from Polar leaves with nothing to pick
+/// (#3246). Returns whether one was waiting.
 fn cancel_centre_pick(editor: &mut FootprintDocument, array_id: ArrayId) -> bool {
     let waiting = matches!(
-        editor.state.tool_pending,
-        ToolPending::RepickPolarCenter { array_id: id, is_kind_switch: true } if id == array_id
+        editor.gui.state.tool_pending,
+        ToolPending::RepickPolarCenter { array_id: id, .. } if id == array_id
     );
     if waiting {
-        editor.state.tool_pending = ToolPending::Idle;
-        editor.canvas_cache.clear();
+        editor.gui.state.tool_pending = ToolPending::Idle;
+        editor.gui.canvas_cache.clear();
     }
     waiting
+}
+
+/// Drop an armed centre pick that no longer applies: a Re-pick centre whose
+/// pattern is gone or no longer Polar, or a switch to Polar whose pattern is
+/// gone or already Polar. Runs after every footprint edit and after a
+/// pattern is deleted, so the next press reaches the active tool instead of
+/// a pick that would drop it (#3246). Returns whether a pick was dropped.
+pub(crate) fn drop_stale_centre_pick(editor: &mut FootprintDocument) -> bool {
+    let ToolPending::RepickPolarCenter {
+        array_id,
+        is_kind_switch,
+    } = editor.gui.state.tool_pending
+    else {
+        return false;
+    };
+    let applies = editor.primitive().sketch.as_ref().is_some_and(|sketch| {
+        if is_kind_switch {
+            kind_switch_refusal(sketch, array_id, PatternKind::Polar).is_none()
+        } else {
+            is_polar(sketch, array_id)
+        }
+    });
+    if applies {
+        return false;
+    }
+    editor.gui.state.tool_pending = ToolPending::Idle;
+    editor.gui.canvas_cache.clear();
+    true
+}
+
+/// Whether `array_id` is a polar pattern of `sketch`.
+pub(super) fn is_polar(sketch: &SketchData, array_id: ArrayId) -> bool {
+    sketch
+        .arrays
+        .iter()
+        .any(|a| a.id == array_id && matches!(a.kind, ArrayKind::Polar { .. }))
 }
 
 /// Switch `array_id` to `target` and re-solve, naming in the Messages
@@ -80,8 +118,8 @@ pub(crate) fn switch_kind(
     array_id: ArrayId,
     target: KindTarget,
 ) -> bool {
-    let minted_centre =
-        polar_centre(editor, array_id).filter(|c| editor.state.switch_minted_centres.contains(c));
+    let minted_centre = polar_centre(editor, array_id)
+        .filter(|c| editor.gui.state.switch_minted_centres.contains(c));
     let Some(sketch) = editor.primitive_mut().sketch.as_mut() else {
         return false;
     };
@@ -94,16 +132,16 @@ pub(crate) fn switch_kind(
     };
     let removed = minted_centre.filter(|&c| remove_unused_point(sketch, c));
     if let Some(centre) = removed {
-        editor.state.switch_minted_centres.remove(&centre);
-        if editor.state.selected_sketch == Some(centre) {
-            editor.state.selected_sketch = None;
+        editor.gui.state.switch_minted_centres.remove(&centre);
+        if editor.gui.state.selected_sketch == Some(centre) {
+            editor.gui.state.selected_sketch = None;
         }
     }
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     report_dropped(target.kind(), &switched);
     true
 }
@@ -140,6 +178,17 @@ pub(super) fn refused_line(i18n: &I18n, kind: PatternKind, refused: KindSwitchRe
     };
     let name = i18n.message_plain(kind_label(kind), &[]);
     i18n.message_plain(id, &[("kind", name.as_str().into())])
+}
+
+/// The Messages line for a click a Re-pick centre took when its pattern was
+/// no longer polar (#3246). English under any UI language, as
+/// [`report_dropped`].
+pub(super) fn report_repick_dropped() {
+    crate::diagnostics::log_warning(repick_dropped_line(&I18n::en_us()));
+}
+
+fn repick_dropped_line(i18n: &I18n) -> String {
+    i18n.message_plain(ids::EDITORS_ROLE_PATTERN_REPICK_DROPPED, &[])
 }
 
 pub(super) fn dropped_lines(

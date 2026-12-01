@@ -383,7 +383,9 @@ fn opening_a_board_with_an_unusable_zone_hole_warns_once() {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     });
     let warnings = || {
         signex_app::diagnostics::recent_entries()

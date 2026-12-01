@@ -29,14 +29,20 @@ impl BarSlot {
         match self {
             Self::Trigger(_) => m.btn,
             Self::Separator => m.sep_w,
-            Self::DrawModePill => DRAW_MODE_PILL_WIDTH_PX,
+            Self::DrawModePill => draw_mode_pill_width(m),
         }
     }
 }
 
-/// Declared width of the corner-mode pill: three cells ("90°" / "45°" /
-/// "Any") at the body size inside a 2 px inset frame.
+/// Declared width of the corner-mode pill under the Graphite metrics: three
+/// cells ("90°" / "45°" / "Any") at the body size inside a 2 px inset frame.
 pub(crate) const DRAW_MODE_PILL_WIDTH_PX: f32 = 96.0;
+
+/// Width of the corner-mode pill under `m`: [`DRAW_MODE_PILL_WIDTH_PX`]
+/// grown with the buttons, in whole pixels.
+pub(crate) fn draw_mode_pill_width(m: &Metrics) -> f32 {
+    (DRAW_MODE_PILL_WIDTH_PX * m.btn / Metrics::GRAPHITE.btn).round()
+}
 
 /// Select: [Filter] | [Move][Select][Align] | Place: [Wire][Power][Harness]
 /// [Sheet][Port][Dir] | Annotate: [Text][Shapes][NetColor]
@@ -85,10 +91,10 @@ pub(crate) fn bar_width_for(tool: Tool, m: &Metrics) -> f32 {
     offsets_for_widths(&widths, m).1
 }
 
-/// Window-space x of the bar's left edge: the bar is centred on the
-/// full window width (the overlay layer spans the window, not the canvas).
-pub(crate) fn bar_left_in_window(tool: Tool, window_width: f32, m: &Metrics) -> f32 {
-    (window_width - bar_width_for(tool, m)) / 2.0
+/// Window-space x of the bar's left edge: centred on the canvas `span`
+/// covers and kept inside the window (#2854).
+pub(crate) fn bar_left_in(tool: Tool, span: super::BarSpan, m: &Metrics) -> f32 {
+    span.bar_left(bar_width_for(tool, m))
 }
 
 /// Bar height under `m`: one button row plus the container padding
@@ -107,10 +113,11 @@ pub(crate) fn bar_top_margin() -> f32 {
     BAR_TOP_MARGIN_PX
 }
 
-/// Canvas-local y where the Graphite bar's band ends: its top margin plus
-/// its height. Canvas chrome that must never sit under the bar starts here.
-pub(crate) fn bar_band_bottom() -> f32 {
-    BAR_TOP_MARGIN_PX + bar_height_for(&Metrics::GRAPHITE)
+/// Canvas-local y where the band of a bar drawn under `m` ends: its top
+/// margin plus its height. Canvas chrome that must never sit under the bar
+/// starts here.
+pub(crate) fn bar_band_bottom(m: &Metrics) -> f32 {
+    BAR_TOP_MARGIN_PX + bar_height_for(m)
 }
 
 /// Extra drop of the symbol editor's floating bar so it sits below the

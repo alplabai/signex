@@ -199,7 +199,9 @@ fn drawn_by_hand(case: &Case) -> (Signex, PathBuf) {
             ThemeId::GraphiteDark,
             &tokens,
             0,
+            crate::active_bar::BarSpan::window(900.0),
             &i18n,
+            crate::active_bar::ActiveBarSize::Small,
         )
         .expect("the Shapes menu is open");
         crate::layout_probe::messages_on_click(menu, Size::new(900.0, 700.0), case.row)

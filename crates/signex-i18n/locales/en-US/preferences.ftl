@@ -45,8 +45,15 @@ preferences-subtitle = { $group } / { $page }
 # Footer pill while there are changes not applied yet.
 preferences-unsaved = Unsaved changes
 
+# Footer note while a save of the keyboard shortcuts is being written.
+preferences-keymap-saving = Saving…
+
 # Footer hint on the Appearance page.
 preferences-theme-preview-hint = Theme changes preview live
+
+# Footer button: sets every setting on the open page back to its default.
+# Nothing is saved until Apply or OK.
+preferences-restore-defaults = Restore defaults
 
 # Page names in the page list.
 preferences-page-theme = Appearance
@@ -507,6 +514,12 @@ preferences-selected-segment-label = Selected option
 preferences-selected-segment-neutral = Neutral
 preferences-selected-segment-accent = Accent
 preferences-selected-segment-help = How every selected chip, row, tab and cell looks, and the selected option of a segmented control. Neutral: a neutral fill, #E9E6DF with dark text in Graphite Light and #3D4047 with text #FFFFFF in Graphite Dark. Accent: fill #C2552D, text #FFFFFF. The segmented control follows in Graphite Dark only, with the chip shadow under Neutral and none under Accent; Graphite Light keeps its own segmented chip.
+# How large the floating Active Bar over the canvas draws.
+preferences-active-bar-size-label = Active bar size
+preferences-active-bar-size-small = Small
+preferences-active-bar-size-medium = Medium
+preferences-active-bar-size-large = Large
+preferences-active-bar-size-help = The size of the Active Bar's buttons, icons and menus in every editor. Small is the standard size.
 preferences-appearance-trackpad-pan-short-help = A two-finger trackpad scroll pans instead of zooming. Pinch and Ctrl/Cmd + scroll still zoom. Only used when Mouse wheel is Zoom.
 preferences-appearance-remember-geometry-short-help = Reopen the main window at the size and position it had when you last closed it.
 
@@ -647,6 +660,22 @@ preferences-general-intro = Settings that cover every editor: recovery copies of
 preferences-net-hover-help-summary = Resting the pointer on a wire, pin or label shows a card with the net's name, net class and pins.
 ## Rule Profiles page (mockup row 148): the action that asks before it deletes.
 preferences-profiles-delete-action = Delete…
+## System ▸ General page (#2274): what agents may do in the project in view,
+## and a mode for one connection while it lasts.
+preferences-agent-mode-label = Agent permission mode
+# $project is the project's name.
+preferences-agent-mode-help = What an agent may do in { $project } without asking you. Plan: it only reads and proposes. Manual: it asks before each edit and each write. Auto-edit: it edits, and asks before it writes to disk. Full auto: it edits and writes inside the project's folders. Kept in your preferences, not in the project. Manual unless you pick another mode.
+preferences-agent-mode-no-project = Open a project to choose what agents may do in it.
+preferences-agent-mode-plan = Plan
+preferences-agent-mode-manual = Manual
+preferences-agent-mode-auto-edit = Auto-edit
+preferences-agent-mode-full-auto = Full auto
+preferences-agent-peers-heading = Connected agents
+preferences-agent-peers-help = A mode for one connection until it closes; Project follows the mode above. An agent cannot change either.
+preferences-agent-peers-none = No agent is connected.
+preferences-agent-peer-project = Project
+# One connected agent's row; $client is its name or process.
+preferences-agent-peer = { $client }
 ## Notebook ▸ Python cells (mockup row 200, #2977): the runtime, the time limits, agents, and the run answers.
 preferences-group-notebook = Notebook
 preferences-group-notebook-heading = NOTEBOOK

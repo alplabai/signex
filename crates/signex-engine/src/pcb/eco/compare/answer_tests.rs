@@ -133,16 +133,23 @@ fn the_answer_lists_each_difference_with_both_sides_and_its_fixes() {
     assert_eq!(value["blocked"].as_array().map(Vec::len), Some(0));
 }
 
-#[test]
-fn a_board_only_part_says_why_it_cannot_go_to_the_schematic() {
-    let answer = sample().answer();
-    let extra = answer["differences"]
+fn extra_of(report: &CompareReport) -> serde_json::Value {
+    report.answer()["differences"]
         .as_array()
         .unwrap()
         .iter()
         .find(|row| row["kind"] == "extra_on_board")
         .cloned()
-        .expect("the extra row");
+        .expect("the extra row")
+}
+
+/// Retargeted for #2691 (Caner, 2026-11-29): with no take attached a
+/// board-only part still says why it cannot go to the schematic; with its
+/// take attached, as the dialog and the command always do, the answer
+/// offers Add to schematic and blocks nothing.
+#[test]
+fn a_board_only_part_offers_add_to_schematic_once_its_take_is_attached() {
+    let extra = extra_of(&sample());
     assert_eq!(extra["default"], "skip", "a board deletion starts skipped");
     assert_eq!(extra["removes_from_board"], true);
     assert_eq!(extra["schematic"], serde_json::Value::Null);
@@ -150,6 +157,34 @@ fn a_board_only_part_says_why_it_cannot_go_to_the_schematic() {
     assert_eq!(
         extra["blocked"][0]["reason"],
         "taking this difference into the schematic is not built yet"
+    );
+
+    let mut report = sample();
+    report.attach_takes(crate::pcb::eco::TakeList {
+        rows: vec![crate::pcb::eco::TakeRow {
+            key: crate::pcb::eco::TakeKey::AddPart(u(0xa4)),
+            change: crate::pcb::eco::TakeChange::AddPart {
+                footprint: u(0xa4),
+                sheet: root(),
+                unit: None,
+                reference: "TP3".into(),
+                value: "TP".into(),
+                footprint_name: "TP_1mm".into(),
+                pads: vec!["1".into()],
+            },
+            blocked: None,
+        }],
+    });
+    let extra = extra_of(&report);
+    assert_eq!(extra["default"], "skip", "never a default");
+    let blocked = extra["blocked"].as_array().expect("blocked");
+    assert!(blocked.is_empty(), "{extra}");
+    let fixes = extra["fixes"].as_array().expect("fixes");
+    assert!(
+        fixes
+            .iter()
+            .any(|f| f["direction"] == "update_schematic" && f["action"] == "add_to_schematic"),
+        "{extra}"
     );
 }
 

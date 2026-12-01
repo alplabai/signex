@@ -230,7 +230,6 @@ fn back_footprint_l1() -> BackRow {
         },
     );
     row.on = false;
-    row.blocked = Some(BackBlock::FootprintFromBoard);
     row
 }
 
@@ -469,26 +468,98 @@ fn a_blocked_side_keeps_its_reason_and_is_never_chosen() {
     assert_eq!(report.rows[0].direction, Direction::Skip);
     assert!(!report.eco().rows[0].on);
 
-    // The footprint mismatch's board side is not wired yet (#2653).
+    // A footprint mismatch's Update schematic is Assign Footprints (#2653):
+    // never a staged direction, and a command is refused naming it.
     let report = sample();
     let footprint = by_pcb(&report, &EcoKey::ChangeFootprint(u(0xa2)));
     assert_eq!(
         footprint.unavailable(Direction::UpdateSchematic),
-        Some(Unavailable::Schematic(BackBlock::FootprintFromBoard))
+        Some(Unavailable::AssignFootprints)
     );
+    assert!(!footprint.allows(Direction::UpdateSchematic));
 }
 
-/// #3240 (mockup row 162): only value and designator rows offer Update
-/// schematic; the kinds that cannot be taken into the schematic yet offer
-/// no dead choice. A value row Back Annotate has nothing for says so,
-/// rather than "not built".
+/// #2653: the schematic takes a board footprint in Assign Footprints, so the
+/// row's Update schematic is never staged, and a command's refusal names it.
 #[test]
-fn only_value_rows_offer_update_schematic() {
-    let report = sample();
+fn update_schematic_on_a_footprint_mismatch_is_never_staged_and_names_assign_footprints() {
+    let mut report = sample();
+    let footprint = by_pcb(&report, &EcoKey::ChangeFootprint(u(0xa2))).clone();
+    let before = footprint.direction;
+    assert!(!report.set_direction(&footprint.id(), Direction::UpdateSchematic));
+    assert_eq!(report.row(&footprint.id()).unwrap().direction, before);
+    report.set_shown(
+        Some(CompareKind::FootprintMismatch),
+        Direction::UpdateSchematic,
+    );
+    assert_eq!(report.row(&footprint.id()).unwrap().direction, before);
+    let (_, back) = report.ticks();
+    assert!(
+        back.rows
+            .iter()
+            .all(|r| !r.applies() || !r.is_assign_footprints())
+    );
+    let why = unavailable_text(&Unavailable::AssignFootprints);
+    assert!(why.contains("Assign Footprints"), "{why}");
+}
+
+/// The takes the dialog attaches to `sample()` (#2691): C6 removed from
+/// the schematic, TP3 added to it.
+fn sample_takes() -> crate::pcb::eco::TakeList {
+    use crate::pcb::eco::{TakeChange, TakeKey, TakeRow};
+    let remove_c6 = TakeRow {
+        key: TakeKey::RemovePart {
+            sheet: root(),
+            part: u(0x301),
+        },
+        change: TakeChange::RemovePart {
+            sheet: root(),
+            units: vec![u(0x301)],
+            designator: "C6".into(),
+        },
+        blocked: None,
+    };
+    let add_tp3 = TakeRow {
+        key: TakeKey::AddPart(u(0xa4)),
+        change: TakeChange::AddPart {
+            footprint: u(0xa4),
+            sheet: root(),
+            unit: None,
+            reference: "TP3".into(),
+            value: "TP".into(),
+            footprint_name: "TP_1mm".into(),
+            pads: vec!["1".into()],
+        },
+        blocked: None,
+    };
+    crate::pcb::eco::TakeList {
+        rows: vec![remove_c6, add_tp3],
+    }
+}
+
+/// #3240 (mockup row 162), retargeted for #2691 (Caner, 2026-11-29): with
+/// its takes attached, as the dialog always does, value rows and the
+/// Missing and Extra on board rows offer Update schematic; link, net-table
+/// and footprint rows offer no dead choice. Without a take a Missing or
+/// Extra row reads "not built yet" (`SchematicLater`), never a silent
+/// fallback. A value row Back Annotate has nothing for says so, rather
+/// than "not built".
+#[test]
+fn with_its_takes_value_missing_and_extra_rows_offer_update_schematic() {
+    let mut report = sample();
+    let extra = by_pcb(&report, &remove_tp3().key);
+    assert_eq!(
+        extra.unavailable(Direction::UpdateSchematic),
+        Some(Unavailable::SchematicLater),
+        "no take attached"
+    );
+    report.attach_takes(sample_takes());
+    let taken = [add_c6().key, remove_tp3().key];
     for row in &report.rows {
+        let has_take = row.pcb.as_ref().is_some_and(|k| taken.contains(k));
         assert_eq!(
             row.offers(Direction::UpdateSchematic),
-            row.kind == CompareKind::ValueChange,
+            row.kind == CompareKind::ValueChange || has_take,
             "{:?} {:?}",
             row.kind,
             row.object
@@ -497,6 +568,10 @@ fn only_value_rows_offer_update_schematic() {
     }
     let value = by_pcb(&report, &value_r4().key);
     assert!(value.allows(Direction::UpdateSchematic), "wired");
+    for key in &taken {
+        let row = by_pcb(&report, key);
+        assert!(row.allows(Direction::UpdateSchematic), "{key:?}");
+    }
 
     let unpaired = compare(&eco_list(vec![value_r4()]), &back_list(Vec::new()));
     assert_eq!(
@@ -724,8 +799,10 @@ fn the_report_text_lists_each_kind_and_choice() {
     );
     assert!(
         text.contains(
-            "Update schematic blocked: taking a footprint from the board is not built yet"
-        )
+            "Update schematic blocked: the schematic takes the board's footprint in Assign \
+             Footprints (the assign_footprint command sets it headless)"
+        ),
+        "{text}"
     );
     // A value row whose Back Annotate side is blocked names its reason too.
     let mut shared = back_value_r4();

@@ -23,8 +23,8 @@ use crate::library::messages::{LibraryMessage, PrimitiveEdit, SymbolEditorMsg, S
 mod dropdowns;
 
 /// Build the SchLib bar items only — caller mounts via
-/// `signex_widgets::active_bar::view(items, tokens)` so the chain is
-/// identical to the schematic.
+/// `signex_widgets::active_bar::view(items, tokens, metrics)` so the chain
+/// is identical to the schematic.
 pub fn bar_items(
     editor: &SymbolDocument,
     theme_id: ThemeId,
@@ -103,16 +103,19 @@ fn filter_tooltip(i18n: &I18n) -> String {
 /// the currently-open menu. `None` when no menu open.
 ///
 /// `top_padding_px`: see [`crate::library::editor::footprint::unified_active_bar::dropdown_overlay`].
+/// The panel lands under its trigger on the bar placed in `span`, and draws
+/// at the Active bar `size`.
 pub fn dropdown_overlay<'a>(
     editor: &'a SymbolDocument,
     theme_id: ThemeId,
     tokens: &'a ThemeTokens,
     top_padding_px: u16,
+    span: crate::active_bar::BarSpan,
     i18n: &I18n,
+    size: crate::active_bar::ActiveBarSize,
 ) -> Option<iced::Element<'a, LibraryMessage>> {
-    use iced::Length;
     use iced::Widget as _;
-    use iced::widget::{Stack, container, mouse_area};
+    use iced::widget::{Stack, mouse_area};
 
     let menu = editor.gui.active_bar_menu?;
     let entries = dropdowns::entries(
@@ -133,12 +136,23 @@ pub fn dropdown_overlay<'a>(
         SymActiveBarMenu::Pin => Some(220.0),
         SymActiveBarMenu::Text => Some(180.0),
         SymActiveBarMenu::Shapes => Some(220.0),
-    };
-    let panel = signex_widgets::active_bar_dropdown::view(entries, tokens, width_hint);
-    let panel_anchor = container(panel)
-        .padding([top_padding_px, 10])
-        .center_x(Length::Fill)
-        .align_y(iced::alignment::Vertical::Top);
+    }
+    .map(|w| size.px(w));
+    let panel = signex_widgets::active_bar_dropdown::view_sized(
+        entries,
+        tokens,
+        width_hint,
+        &size.menu_metrics(),
+    );
+    // Under its own trigger, measured from the items the drawn bar is built
+    // from, and kept on the canvas (#2854).
+    let placed = span.place(
+        &bar_items(editor, theme_id, i18n),
+        &size.metrics(),
+        |item| opens(item, menu),
+    );
+    let panel_x = span.dropdown_x(&placed, width_hint.unwrap_or(size.px(220.0)))?;
+    let panel_anchor = signex_widgets::Translate::new(panel, (panel_x, f32::from(top_padding_px)));
     // Dimmed as every menu dims the window behind it (mockup rows 53, 61).
     let backstop = mouse_area(crate::app::view::menu_scrim_fill()).on_press(
         LibraryMessage::PrimitiveEditorEvent {
@@ -152,6 +166,20 @@ pub fn dropdown_overlay<'a>(
             .push(backstop.boxed())
             .push(panel_anchor.boxed())
             .boxed(),
+    )
+}
+
+/// Whether `item` is the trigger whose right-click opens `menu`.
+fn opens(item: &ActiveBarItem<LibraryMessage>, menu: SymActiveBarMenu) -> bool {
+    let ActiveBarItem::Button(button) = item else {
+        return false;
+    };
+    matches!(
+        &button.on_right_press,
+        Some(LibraryMessage::PrimitiveEditorEvent {
+            msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ToggleActiveBarMenu(open)),
+            ..
+        }) if *open == menu
     )
 }
 

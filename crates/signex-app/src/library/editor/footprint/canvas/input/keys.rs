@@ -39,6 +39,9 @@ impl FootprintCanvas<'_> {
         typed_char: Option<char>,
         repeat: bool,
     ) -> Option<canvas::Action<LibraryMessage>> {
+        if let Some(a) = self.key_renumber(key, modifiers) {
+            return Some(a);
+        }
         if let Some(a) = self.key_canvas_overlay(key, modifiers, typed_char) {
             return Some(a);
         }
@@ -101,11 +104,16 @@ impl FootprintCanvas<'_> {
     /// v0.26-F — Ctrl+X / Ctrl+C / Ctrl+V clipboard shortcuts.
     /// Mode-agnostic (works in Normal AND Sketch). Captures the event
     /// so iced's global key subscription doesn't fire a duplicate.
+    /// A board sketch has no pads: the keys pass to the keymap, where Cut,
+    /// Copy and Paste are grey while the sketch holds the board (#3246).
     fn key_clipboard(
         &self,
         letter: Option<char>,
         modifiers: &keyboard::Modifiers,
     ) -> Option<canvas::Action<LibraryMessage>> {
+        if self.state.sketch_host() == signex_types::sketch::SketchHost::Board {
+            return None;
+        }
         if modifiers.command()
             && !modifiers.shift()
             && !modifiers.alt()

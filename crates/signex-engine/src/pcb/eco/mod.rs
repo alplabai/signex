@@ -40,7 +40,10 @@ mod compare;
 mod diff;
 mod lower;
 mod nets;
+// #2664: the board pours the schematic's Net Blankets ask for.
+mod pours;
 mod report;
+mod take;
 
 pub use back::{
     BackBlock, BackChange, BackChangeList, BackGroup, BackInput, BackKey, BackNote, BackPart,
@@ -56,10 +59,15 @@ pub use compare::{
     compare, unavailable_text,
 };
 pub use diff::diff_board;
-pub(crate) use diff::remint_pads;
+pub(crate) use diff::remint_pads_and_cutouts;
 pub use lower::{EcoRefusal, check, lower};
 pub use nets::refresh_nets;
+pub use pours::{BlanketPourWant, blanket_pour_wants};
 pub use report::{blocked_text, note_text, report_text};
+pub use take::{
+    PinMove, TakeBlock, TakeChange, TakeInput, TakeKey, TakeList, TakeRow, TakeSheet, diff_takes,
+    take_commands,
+};
 
 #[cfg(test)]
 mod fixture;
@@ -71,6 +79,8 @@ mod net_tests;
 mod net_tie_tests;
 #[cfg(test)]
 mod pad_lock_tests;
+#[cfg(test)]
+mod pour_tests;
 #[cfg(test)]
 mod reannotate_tests;
 #[cfg(test)]
@@ -138,6 +148,9 @@ pub struct EcoInput<'a> {
     pub netlist: &'a Netlist,
     /// Sheets that could not be read; nothing linked under one is removed.
     pub unreadable: &'a [InstancePath],
+    /// The board pours the design's Net Blankets ask for
+    /// ([`blanket_pour_wants`], #2664).
+    pub pours: &'a [BlanketPourWant],
     pub staging: Staging,
 }
 
@@ -174,10 +187,12 @@ fn eco_parts_of(
     parts
         .into_iter()
         .map(|part| {
+            // Root pages share the empty path: look on every sheet placed
+            // at the part's path, not only the first.
             let first = sheets
                 .iter()
-                .find(|(path, _)| *path == part.sheet)
-                .and_then(|(_, sheet)| {
+                .filter(|(path, _)| *path == part.sheet)
+                .find_map(|(_, sheet)| {
                     sheet
                         .symbols
                         .iter()

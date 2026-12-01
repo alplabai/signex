@@ -82,6 +82,8 @@ define_ids! {
         CTX_TAB_CLOSE_RIGHT = "ctx-tab-close-right";
         CTX_TAB_COPY_PATH = "ctx-tab-copy-path";
         CTX_TAB_REVEAL_IN_PROJECTS = "ctx-tab-reveal-in-projects";
+        CTX_TAB_PIN = "ctx-tab-pin";
+        CTX_TAB_UNPIN = "ctx-tab-unpin";
         CTX_TAB_OVERFLOW_BUTTON = "ctx-tab-overflow-button";
         CTX_TAB_OVERFLOW_CAPTION = "ctx-tab-overflow-caption";
         CTX_DOCK_CLOSE = "ctx-dock-close";
@@ -167,13 +169,17 @@ define_ids! {
         CTX_FP_TRACK = "ctx-fp-track";
         CTX_FP_POLYGON_REGION = "ctx-fp-polygon-region";
         CTX_FP_STRING_TEXT = "ctx-fp-string-text";
-        CTX_FP_SELECTION = "ctx-fp-selection";
+        CTX_FP_GRID = "ctx-fp-grid";
+        CTX_FP_PASTE_NO_PAD = "ctx-fp-paste-no-pad";
         CTX_FP_PAD_HEADER = "ctx-fp-pad-header";
         CTX_FP_PAD_ACTIONS = "ctx-fp-pad-actions";
         CTX_FP_ROTATE_90 = "ctx-fp-rotate-90";
         CTX_FP_FLIP_LAYER = "ctx-fp-flip-layer";
         CTX_FP_CUSTOM_PAD = "ctx-fp-custom-pad";
         CTX_FP_THERMAL_POINTS = "ctx-fp-thermal-points";
+        CTX_FP_THERMAL_POINTS_IN_PROPERTIES = "ctx-fp-thermal-points-in-properties";
+        CTX_FP_FIND_SIMILAR_UNAVAILABLE = "ctx-fp-find-similar-unavailable";
+        CTX_FP_SILK_BAKED = "ctx-fp-silk-baked";
         CTX_FP_SILK_HEADER = "ctx-fp-silk-header";
         CTX_FP_SILK_UNKNOWN = "ctx-fp-silk-unknown";
         CTX_FP_SILK_STRING = "ctx-fp-silk-string";

@@ -1,6 +1,7 @@
 //! The confirmation before Apply when a chosen row deletes from the board
-//! (mockup row 162): "Apply N changes?", one line per deletion ("Removes TP3 from
-//! the board"), Cancel / Apply. Cancel applies nothing.
+//! (mockup row 162) or a part from the schematic (#2691): "Apply N
+//! changes?", one line per deletion ("Removes TP3 from the board", "Removes
+//! C6 from the schematic"), Cancel / Apply. Cancel applies nothing.
 
 use iced::widget::{Column, Space, column, container};
 use iced::{Element, Length, Widget as _};
@@ -32,6 +33,15 @@ fn deletion_text(i18n: &I18n, row: &CompareRow) -> Localized {
     }
 }
 
+/// A part Update schematic deletes from its sheet.
+fn schematic_deletion_text(i18n: &I18n, row: &CompareRow) -> Localized {
+    let object = match &row.object {
+        CompareObject::Designator(object) | CompareObject::Net(object) => object.clone(),
+        CompareObject::Pin { reference, .. } => reference.clone(),
+    };
+    t!(i18n, ids::COMPARE_BOARD_CONFIRM_REMOVES_FROM_SCHEMATIC, "object" => object)
+}
+
 impl Signex {
     pub(in crate::app::view) fn view_compare_board_confirm(&self) -> Element<'_, Message> {
         self.wrap_centred_dialog(self.view_compare_board_confirm_card(), SIZE)
@@ -53,6 +63,13 @@ impl Signex {
         for row in report.board_deletions() {
             lines = lines.push(
                 text(deletion_text(i18n, row))
+                    .size(TS.body)
+                    .color(ti(tokens.text)),
+            );
+        }
+        for row in report.schematic_deletions() {
+            lines = lines.push(
+                text(schematic_deletion_text(i18n, row))
                     .size(TS.body)
                     .color(ti(tokens.text)),
             );

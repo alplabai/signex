@@ -20,15 +20,16 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// The last solve's DOF state, which the chip, the Sketch DOF section and
 /// its card all read (mockup row 179): its conflicts, a rejected edit, then
-/// the free motions' count. These are the row-reduction reading of the
-/// solve; the QR entity colours stay with the canvas (#2855). `None` with
-/// no sketch or no solve yet.
+/// the free motions' count. The canvas badge counts the conflicts the same
+/// way ([`crate::panels::conflict_count`], #3242). These are the
+/// row-reduction reading of the solve; the QR entity colours stay with the
+/// canvas (#2855). `None` with no sketch or no solve yet.
 pub(crate) fn sketch_dof(editor: &FootprintDocument) -> Option<SketchDof> {
     editor.primitive().sketch.as_ref()?;
-    let solve = editor.state.last_solve.as_ref()?;
+    let solve = editor.gui.state.last_solve.as_ref()?;
     Some(SketchDof::of(
         solve.over_constraints.len(),
-        !editor.state.conflict.is_empty(),
+        !editor.gui.state.conflict.is_empty(),
         solve.free_motions.dof,
     ))
 }
@@ -91,12 +92,14 @@ fn pill<'a>(
 /// a board's sketch info bar) at the right of one row under the Active
 /// Bar's band (mockup rows 179 and 187, #2882). The Active Bar can be as
 /// wide as the canvas, so nothing of this row starts inside its band, and
-/// one row cannot lay the chips and the bar over each other.
+/// one row cannot lay the chips and the bar over each other. The band is
+/// that of an Active Bar drawn at `bar_size`.
 pub fn chrome_row<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     bar: Element<'a, LibraryMessage>,
+    bar_size: crate::active_bar::ActiveBarSize,
 ) -> Element<'a, LibraryMessage> {
     let line = row![
         chips(editor, tokens, i18n),
@@ -105,7 +108,7 @@ pub fn chrome_row<'a>(
     ]
     .spacing(SP.m);
     container(column![
-        Space::new().height(crate::active_bar::bar_band_bottom()),
+        Space::new().height(crate::active_bar::bar_band_bottom(&bar_size.metrics())),
         line
     ])
     .padding([0.0, SP.m])
@@ -127,14 +130,14 @@ fn chips<'a>(
     let dof = pill(t!(i18n, label).into(), dot, fill, ink, line);
 
     // A board sketch has no pads: its pill names the board only (#2234).
-    let info: Label<'static> = if editor.state.sketch_host() == SketchHost::Board {
+    let info: Label<'static> = if editor.gui.state.sketch_host() == SketchHost::Board {
         UserText::new(editor.primitive().name.as_str()).into()
     } else {
         t!(
             i18n,
             ids::EDITORS_FOOTPRINT_NAME_PADS,
             "name" => editor.primitive().name.as_str(),
-            "pads" => editor.state.pads.len()
+            "pads" => editor.gui.state.pads.len()
         )
         .into()
     };
@@ -149,7 +152,7 @@ fn chips<'a>(
 }
 
 /// Scale factor of one zoom-pill click, the symbol editor's step.
-const ZOOM_PILL_STEP: f32 = 1.25;
+pub(crate) const ZOOM_PILL_STEP: f32 = 1.25;
 
 /// The Graphite zoom pill at the canvas's bottom right: `-` / `+` zoom about
 /// the canvas centre, Fit arms the one-shot fit. The readout is the model's
@@ -164,7 +167,7 @@ pub fn zoom_pill_overlay<'a>(
     };
     let pill = crate::canvas::zoom_pill::view(
         tokens,
-        editor.state.zoom_percent(),
+        editor.gui.state.zoom_percent(),
         fp(FootprintEditorMsg::ZoomPillStepped {
             factor: 1.0 / ZOOM_PILL_STEP,
         }),

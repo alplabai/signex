@@ -30,10 +30,13 @@ pub struct NotebookRead {
 }
 
 /// Blocking: read the notebook in `folder` (the project's `notebook/`) and
-/// its chapters. Run from `spawn_blocking`.
-pub(super) fn read_notebook(folder: &Path) -> Result<NotebookRead, String> {
+/// its chapters. Run from `spawn_blocking`. With `confine` (the project
+/// folder, for a headless or agent run) each file read must be a regular
+/// file inside it, reached through no link out of it (#3080).
+pub(super) fn read_notebook(folder: &Path, confine: Option<&Path>) -> Result<NotebookRead, String> {
+    use crate::app::notebook_project::read_notebook_file;
     let main = folder.join(MAIN_FILE);
-    match std::fs::read(&main) {
+    match read_notebook_file(confine, &main) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(NotebookRead {
             text: None,
             sources: NotebookSources::new(MAIN_FILE, Vec::new()),
@@ -41,8 +44,9 @@ pub(super) fn read_notebook(folder: &Path) -> Result<NotebookRead, String> {
         }),
         Err(error) => Err(format!("{}: {error}", main.display())),
         Ok(_) => {
-            let (sources, problems) =
-                NotebookSources::load(MAIN_FILE, |path| std::fs::read(folder.join(path)));
+            let (sources, problems) = NotebookSources::load(MAIN_FILE, |path| {
+                read_notebook_file(confine, &folder.join(path))
+            });
             let bytes = sources.get(MAIN_FILE).unwrap_or_default().to_vec();
             // A file that is not UTF-8 is not edited: a save would change
             // bytes the person never touched.
@@ -138,7 +142,8 @@ impl Signex {
         let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_notebook(&folder))
+                // The tab's read is a person's: it opens the notebook they asked for.
+                tokio::task::spawn_blocking(move || read_notebook(&folder, None))
                     .await
                     .map_err(|error| format!("the notebook read did not finish: {error}"))
                     .and_then(|read| read)

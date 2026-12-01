@@ -2,8 +2,11 @@
 //! over files that silently miss copper.
 
 use pcb_geom::DrawnCopperFault;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
+use signex_types::pcb_sketch::PocketFault;
+use signex_types::sketch::attr::PocketSide;
 use uuid::Uuid;
 
 /// Something the fabrication files do not hold. The app words it; this
@@ -27,8 +30,22 @@ pub enum FabNote {
     DrawnCopperSkipped {
         item: DrawnCopperItem,
         layer: CopperLayer,
+        /// The layer's stack number, 1 for the top copper: the name the
+        /// note gives it (#2569).
+        number: u32,
         fault: DrawnCopperFault,
     },
+    /// A board sketch pocket (#2595) left off its depth-routing image,
+    /// by the cutout's uuid: it has no depth, or its depth is not inside
+    /// the board's thickness. The 3D view and the STEP model do not cut
+    /// it either.
+    PocketSkipped { id: Uuid, fault: PocketFault },
+    /// The depth-routing Gerber image of `side` holds pockets but the
+    /// Export Job's Gerber layer list does not name it (#3301): a list
+    /// saved before the `depthrout-*` ids existed names neither, and the
+    /// list does not say when it was saved. IPC-2581 and ODB++ carry the
+    /// pockets either way.
+    PocketImageNotListed { side: PocketSide },
 }
 
 /// A board drawing or string, by identity, as a note names it.
@@ -50,11 +67,16 @@ pub(crate) struct Tally {
     pub skipped: usize,
     /// Every [`FabNote::DrawnCopperSkipped`], in board order, each once.
     pub drawn_copper_skipped: Vec<FabNote>,
+    /// Every [`FabNote::PocketSkipped`], in board order, each once.
+    pub pockets_skipped: Vec<FabNote>,
+    /// Every [`FabNote::PocketImageNotListed`], top first.
+    pub pocket_images_not_listed: Vec<FabNote>,
 }
 
 impl Tally {
     /// The notes, in a fixed order, leaving out every zero count; the
-    /// drawn copper left out follows, one note per item.
+    /// drawn copper left out follows, one note per item, then the pockets
+    /// left out, then the pocket images the Gerber layer list leaves out.
     pub(crate) fn notes(&self, zones_not_filled: usize) -> Vec<FabNote> {
         [
             FabNote::ZonesNotFilled {
@@ -70,24 +92,53 @@ impl Tally {
         .into_iter()
         .filter(|note| note.count() > 0)
         .chain(self.drawn_copper_skipped.iter().copied())
+        .chain(self.pockets_skipped.iter().copied())
+        .chain(self.pocket_images_not_listed.iter().copied())
         .collect()
     }
 
-    /// Note that `item` on `layer` was left out of the copper for `fault`.
+    /// Note that the pocket image of `side` was left out by the layer list.
+    pub(crate) fn pocket_image_not_listed(&mut self, side: PocketSide) {
+        let note = FabNote::PocketImageNotListed { side };
+        if !self.pocket_images_not_listed.contains(&note) {
+            self.pocket_images_not_listed.push(note);
+        }
+    }
+
+    /// Note that the pocket `id` was left out for `fault`.
+    pub(crate) fn skip_pocket(&mut self, id: Uuid, fault: PocketFault) {
+        let note = FabNote::PocketSkipped { id, fault };
+        if !self.pockets_skipped.contains(&note) {
+            self.pockets_skipped.push(note);
+        }
+    }
+
+    /// Note that `item` on `layer` of `copper` was left out of the copper
+    /// for `fault`.
     pub(crate) fn skip_drawn_copper(
         &mut self,
         item: DrawnCopperItem,
-        layer: CopperLayer,
+        (layer, copper): (CopperLayer, &CopperOrder),
         fault: DrawnCopperFault,
     ) {
-        self.note_drawn_copper(FabNote::DrawnCopperSkipped { item, layer, fault });
+        self.note_drawn_copper(FabNote::DrawnCopperSkipped {
+            item,
+            layer,
+            number: copper.number(layer),
+            fault,
+        });
     }
 
-    /// Take the drawn copper notes of another output's tally: the copper
-    /// images of every output skip the same items, named once.
-    pub(crate) fn merge_drawn_copper(&mut self, other: &Tally) {
+    /// Take the per-item notes (drawn copper, pockets) of another output's
+    /// tally: the images of every output skip the same items, named once.
+    pub(crate) fn merge_named(&mut self, other: &Tally) {
         for note in &other.drawn_copper_skipped {
             self.note_drawn_copper(*note);
+        }
+        for note in &other.pockets_skipped {
+            if let FabNote::PocketSkipped { id, fault } = *note {
+                self.skip_pocket(id, fault);
+            }
         }
     }
 
@@ -105,7 +156,9 @@ impl FabNote {
             FabNote::ZonesNotFilled { count }
             | FabNote::PartsWithoutDesignator { count }
             | FabNote::ItemsSkipped { count } => count,
-            FabNote::DrawnCopperSkipped { .. } => 1,
+            FabNote::DrawnCopperSkipped { .. }
+            | FabNote::PocketSkipped { .. }
+            | FabNote::PocketImageNotListed { .. } => 1,
         }
     }
 }

@@ -11,7 +11,7 @@ use signex_bake::board::{
     CheckState, FabLimits, Finding, NotChecked, OutlineCheck, OutlineChecks,
     outline_checks_with_fab,
 };
-use signex_bake::open_ends::{OpenEnd, bakes_a_profile, open_ends};
+use signex_bake::open_ends::{OpenEnd, bakes_a_profile_of, open_ends};
 use signex_i18n::{MessageId, Translatable, ids};
 use signex_sketch::SketchData;
 use signex_sketch::baked_kinds::BakedKind;
@@ -47,7 +47,8 @@ impl FootprintEditorState {
     /// when every profile is closed or nothing is solved.
     pub fn gap_offer(&self, sketch: Option<&SketchData>) -> Option<GapOffer> {
         let solve = self.last_solve.as_ref()?;
-        open_ends(sketch?, solve, bakes_a_profile)
+        let sketch = sketch?;
+        open_ends(sketch, solve, bakes_a_profile_of(sketch))
             .iter()
             .find_map(GapOffer::of)
     }
@@ -73,7 +74,7 @@ impl FootprintEditorState {
             }
         }
         if let Some(solve) = self.last_solve.as_ref() {
-            for end in open_ends(sketch, solve, bakes_a_profile) {
+            for end in open_ends(sketch, solve, bakes_a_profile_of(sketch)) {
                 let Some(at) = end.at else { continue };
                 let label = end
                     .gap_mm
@@ -120,7 +121,7 @@ impl FootprintEditorState {
                 &stored
             }
         };
-        open_ends(sketch, positions, bakes_a_profile)
+        open_ends(sketch, positions, bakes_a_profile_of(sketch))
     }
 }
 
@@ -163,6 +164,7 @@ fn stored_positions(sketch: &SketchData) -> FullSolveOutput {
         jacobian: Vec::new(),
         free_motions: Default::default(),
         params: Default::default(),
+        param_units: Default::default(),
     }
 }
 

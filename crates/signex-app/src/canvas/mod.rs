@@ -5,6 +5,8 @@
 //!   and rebuilt when its inputs change;
 //! - content (`content_surface`): retained across pans and moved by a
 //!   translation; cleared when the document changes (see `draw::retained`);
+//! - rotated and oversize texts (`outline_text_surface`): retained like the
+//!   content, on a layer of their own above it (#2128);
 //! - autofocus dim: drawn over the content when autofocus is active;
 //! - selection overlay (`overlay_cache`): cached, cleared on input events and
 //!   whenever the camera differs from `overlay_cache_camera`;
@@ -176,6 +178,9 @@ pub struct CanvasSlot {
     pub content_cache: canvas::Cache,
     /// The CPU content layer, retained across pans (#2078).
     content_surface: std::cell::RefCell<draw::RetainedContent>,
+    /// The rotated and oversize texts of the CPU content, on a layer of their
+    /// own above it and retained the same way (#2128).
+    outline_text_surface: std::cell::RefCell<draw::RetainedContent>,
     /// The rotated-text layer of a GPU-mounted sheet, retained across pans
     /// the same way (#2128); apart from `content_surface`, which holds
     /// everything else.
@@ -382,6 +387,7 @@ impl CanvasSlot {
             bg_cache: canvas::Cache::default(),
             content_cache: canvas::Cache::default(),
             content_surface: std::cell::RefCell::new(Default::default()),
+            outline_text_surface: std::cell::RefCell::new(Default::default()),
             gpu_text_surface: std::cell::RefCell::new(Default::default()),
             background_surface: std::cell::RefCell::new(Default::default()),
             overlay_cache: canvas::Cache::default(),
@@ -472,6 +478,7 @@ impl CanvasSlot {
         }
         self.content_cache.clear();
         self.content_surface.get_mut().clear();
+        self.outline_text_surface.get_mut().clear();
         self.gpu_text_surface.get_mut().clear();
         self.content_scene.get_mut().invalidate();
         self.drag_layers.get_mut().clear();
@@ -676,9 +683,13 @@ pub struct CanvasViewPrefs<'a> {
     /// Active tool; decides whether the Active Bar shows the draw-mode pill,
     /// which widens the bar the right-click hit-test must centre.
     pub current_tool: crate::app::Tool,
-    /// Full window width. The Active Bar is centred on the window, not on
-    /// this canvas, so docked side panels do not move it.
-    pub window_width: f32,
+    /// Where the Active Bar sits across the window: centred on the canvas
+    /// between the docks and kept inside the window (#2854). The overlay
+    /// draws the bar from the same span.
+    pub active_bar_span: crate::active_bar::BarSpan,
+    /// The Active bar size, which sizes the bar the right-click hit-test
+    /// measures.
+    pub active_bar_size: crate::active_bar::ActiveBarSize,
     /// The Active Bar took the last right press, so its release is not a
     /// canvas right-click.
     pub swallow_right_release: bool,
@@ -1135,6 +1146,8 @@ pub(crate) mod render_bench_tests;
 #[cfg(test)]
 mod rotated_label_pixel_tests;
 #[cfg(test)]
+mod rotated_text_reuse_tests;
+#[cfg(test)]
 mod sheet_color_tests;
 #[cfg(test)]
 mod view_gesture_tests;
@@ -1192,7 +1205,8 @@ mod tests {
             corner_rule: Default::default(),
             drag_wiring: Default::default(),
             current_tool: crate::app::Tool::Select,
-            window_width: 1400.0,
+            active_bar_span: crate::active_bar::BarSpan::window(1400.0),
+            active_bar_size: crate::active_bar::ActiveBarSize::Small,
             swallow_right_release: false,
             wire_color_overrides: overrides,
             wire_class_styles: class_styles,

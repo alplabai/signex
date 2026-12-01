@@ -1,6 +1,9 @@
 //! Snap-related configuration types: `SnapOptions`, `SnapSubTab`,
 //! `SnappingMode`, `GridDisplay`, `GridDef`, `Guide`, `GuideAxis`.
 
+use signex_types::pcb_options::MARK_COLORS;
+use signex_types::theme::Color;
+
 /// v0.17.0 — per-priority snap toggles surfaced on the empty-canvas
 /// Properties panel. Mirrors Altium's "Snap Options" checklist.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -156,7 +159,9 @@ pub enum GuideAxis {
 }
 
 /// v0.18.21 — One row in the Cartesian Grid Manager. Each grid is a
-/// named (step / fine_display / coarse_display / multiplier) bundle.
+/// named (step / fine_display / coarse_display / multiplier / colour /
+/// origin) bundle. The list's order is the priority (#3284); the last row is
+/// the footprint's own base grid.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GridDef {
     pub name: String,
@@ -164,6 +169,10 @@ pub struct GridDef {
     pub fine_display: GridDisplay,
     pub coarse_display: GridDisplay,
     pub coarse_multiplier: u32,
+    /// The swatch, stepped through `MARK_COLORS` like a board grid's.
+    pub color: Color,
+    /// The point the grid counts from, footprint mm.
+    pub origin: [f64; 2],
 }
 
 impl Default for GridDef {
@@ -174,6 +183,8 @@ impl Default for GridDef {
             fine_display: GridDisplay::Lines,
             coarse_display: GridDisplay::Lines,
             coarse_multiplier: 5,
+            color: MARK_COLORS[0],
+            origin: [0.0, 0.0],
         }
     }
 }
@@ -189,6 +200,8 @@ impl GridDef {
             fine_display: opts.fine_grid_display,
             coarse_display: opts.coarse_grid_display,
             coarse_multiplier: opts.coarse_multiplier,
+            color: MARK_COLORS[0],
+            origin: [0.0, 0.0],
         }
     }
 }

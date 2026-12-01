@@ -91,6 +91,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     drawing.part(layer_ends_note(
         i18n,
         &layer_label(i18n, layer, place, name),
+        f.end_cap,
     ))
 }
 
@@ -110,6 +111,7 @@ mod tests {
             layer: None,
             layers: Vec::new(),
             width: Some(0.25),
+            end_cap: Some(signex_types::pcb_end_cap::EndCap::Round),
             start: (None, None),
             end: (None, None),
             length_mm: None,
@@ -142,5 +144,32 @@ mod tests {
             .filter(|p| matches!(&p.primitive, Primitive::Label(l) if l.role == TextRole::Note))
             .count();
         assert_eq!(notes, 2, "the cursor label and the layer note");
+    }
+
+    /// #2575: the layer note names the cap the tracks share.
+    #[test]
+    fn the_layer_note_names_the_shared_end_cap() {
+        use signex_types::pcb_end_cap::EndCap;
+        let i18n = I18n::en_us();
+        let note_of = |cap: Option<EndCap>| {
+            let mut f = facts(vec![ItemRef::Track(Uuid::nil())]);
+            f.end_cap = cap;
+            let drawing = illustration(&i18n, &f);
+            drawing
+                .visible_parts()
+                .filter_map(|p| match &p.primitive {
+                    // Fluent isolates the layer and the cap selector in
+                    // FSI/PDI marks; read the text as drawn without them.
+                    Primitive::Label(l) if l.role == TextRole::Note => {
+                        Some(l.text.as_str().replace(['\u{2068}', '\u{2069}'], ""))
+                    }
+                    _ => None,
+                })
+                .find(|note| note.contains(" · "))
+                .expect("a layer note")
+        };
+        assert!(note_of(Some(EndCap::Square)).ends_with("square ends"));
+        assert!(note_of(Some(EndCap::Flat)).ends_with("flat ends"));
+        assert!(note_of(None).ends_with("mixed ends"));
     }
 }

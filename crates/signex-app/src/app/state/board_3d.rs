@@ -105,6 +105,9 @@ pub struct Board3dSession {
     pub lighting_toast: Option<u64>,
     /// The screenshot menu is open.
     pub shot_menu_open: bool,
+    /// The screenshot menu's Transparent background option (#2624): Copy
+    /// and Save capture the view over no backdrop. Off when the view opens.
+    pub shot_transparent: bool,
     /// Parts whose model could not be read since the toast was dismissed:
     /// the source, as text, and why.
     pub unread: Vec<(String, String)>,
@@ -148,6 +151,7 @@ impl Board3dSession {
             lighting: LightingPreset::default(),
             lighting_toast: None,
             shot_menu_open: false,
+            shot_transparent: false,
             unread: Vec::new(),
             toast_generation: 0,
             flip: None,
@@ -219,9 +223,16 @@ impl Board3dSession {
         };
         if scene.scene.dropped_holes > 0 {
             crate::diagnostics::log_debug(format!(
-                "[board-3d] {} left {} holes out of the board: each meets a hole cut before it",
+                "[board-3d] {} left {} holes out of the board: each meets a hole cut before it or is a cutout crossing the board outline",
                 self.board_path.display(),
                 scene.scene.dropped_holes
+            ));
+        }
+        if scene.scene.pockets_left_out > 0 {
+            crate::diagnostics::log_warning(format!(
+                "[board-3d] {} left {} pocket(s) uncut: no depth inside the board thickness, crossing the board outline, or meeting a cutout or pocket cut before it",
+                self.board_path.display(),
+                scene.scene.pockets_left_out
             ));
         }
         *built = Some((key, scene.clone()));
@@ -317,10 +328,10 @@ impl Board3dSession {
     }
 
     /// Start a screenshot with a transparent backdrop, written to `save_to`
-    /// (mockup row 175): like [`Self::begin_capture`], over black and then
-    /// over white.
-    pub fn begin_transparent_capture(&mut self, save_to: PathBuf) {
-        self.begin_capture(Some(save_to));
+    /// or copied when `None` (#2624): like [`Self::begin_capture`], over
+    /// black and then over white.
+    pub fn begin_transparent_capture(&mut self, save_to: Option<PathBuf>) {
+        self.begin_capture(save_to);
         if let Some(capture) = self.capture.as_mut() {
             capture.transparent = true;
         }

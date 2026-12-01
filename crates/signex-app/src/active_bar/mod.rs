@@ -17,13 +17,16 @@ mod glyphs;
 mod layout;
 mod planned;
 pub mod presets;
+mod size;
+mod span;
 
 pub use action::{ActiveBarAction, requires_net_color, requires_selection};
 pub(crate) use action::{DIRECTIVES_DEFAULT_ACTION, action_enabled};
-use bar::bar_items;
+use bar::{bar_items, slot_ids};
 #[cfg(test)]
 pub(crate) use bar::{
-    drawn_trigger_centres, drawn_trigger_centres_for, drawn_trigger_centres_with,
+    drawn_trigger_centres_for, drawn_trigger_centres_in, drawn_trigger_centres_sized,
+    drawn_trigger_centres_with,
 };
 pub use filter::SelectionFilter;
 
@@ -37,10 +40,14 @@ pub(crate) use dropdown::{
 };
 pub use dropdown::{SchematicFilterState, dropdown_x_offset, view_dropdown};
 pub(crate) use layout::{
-    BAR_DROPDOWN_GAP_PX, bar_band_bottom, bar_height_for, bar_left_in_window, bar_top_margin,
+    BAR_DROPDOWN_GAP_PX, bar_band_bottom, bar_height_for, bar_left_in, bar_top_margin,
     bar_width_for, bar_zone_height_for, menu_at, shows_draw_mode_pill, symbol_editor_bar_drop,
 };
 pub use planned::{PLANNED_TOOLS, is_planned, planned_name, refusal_line};
+pub use size::ActiveBarSize;
+#[cfg(test)]
+pub(crate) use span::PANEL_EDGE_MARGIN;
+pub use span::{BarSpan, PlacedBar};
 
 // ─── Messages ────────────────────────────────────────────────
 
@@ -116,10 +123,10 @@ pub struct FootprintFilterPreset {
 
 // ─── View: Active Bar ────────────────────────────────────────
 
-/// Render the Active Bar (the floating toolbar strip).
+/// Render the Active Bar (the floating toolbar strip) at `size`.
 #[expect(
     clippy::too_many_arguments,
-    reason = "8 arguments: the bar reads independent slices of app state and owns none of them"
+    reason = "9 arguments: the bar reads independent slices of app state and owns none of them"
 )]
 pub fn view_bar<'a>(
     current_tool: crate::app::Tool,
@@ -130,7 +137,9 @@ pub fn view_bar<'a>(
     has_selection: bool,
     has_net_colors: bool,
     i18n: &I18n,
+    size: ActiveBarSize,
 ) -> Element<'a, ActiveBarMsg> {
+    let metrics = size.metrics();
     let state = bar::BarState {
         current_tool,
         corner_mode,
@@ -138,8 +147,11 @@ pub fn view_bar<'a>(
         tid,
         has_selection,
         has_net_colors,
+        metrics,
     };
     let mut items = bar_items(&state, tokens, i18n);
+    // Named before the right press is remapped below: the ids key on it.
+    let ids = slot_ids(&items);
     for item in &mut items {
         if let signex_widgets::active_bar::ActiveBarItem::Button(button) = item
             && let Some(ActiveBarMsg::ToggleMenu(menu)) = button.on_right_press
@@ -149,10 +161,14 @@ pub fn view_bar<'a>(
     }
     // Buttons take their own right press first; this takes the rest of the
     // bar (the corner pill, separators, padding).
-    iced::widget::mouse_area(signex_widgets::active_bar::view(items, tokens))
+    let bar =
+        signex_widgets::active_bar::view_with_ids(items.into_iter().zip(ids), tokens, &metrics);
+    iced::widget::mouse_area(bar)
         .on_right_press(ActiveBarMsg::RightPressTaken)
         .boxed()
 }
 
 #[cfg(test)]
 mod layout_tests;
+#[cfg(all(test, debug_assertions))]
+mod toolbar_simulator_tests;

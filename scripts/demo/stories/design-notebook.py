@@ -49,13 +49,29 @@ def reported(result):
     return f"Design report generated from the project: {plural(len(sections), 'section')}"
 
 
+def show_panel(ctx, panel):
+    """Open `panel` and expand the region it lands in: a recording at
+    1280x720 starts its side docks collapsed (record_story.sh, DEMO_DOCKS),
+    and a panel opened into a collapsed region stays hidden behind its rail.
+    The open answers `collapsed`; the expand runs only when it is true."""
+    opened = ctx.window("set_dock_panel", panel=panel, state="open")
+    if opened and (opened.get("data") or {}).get("collapsed"):
+        return ctx.window("set_dock_panel", panel=panel, state="expand")
+    return opened
+
+
 def run(ctx):
-    project = str(ctx.project)
+    # The notebook commands take the project or any of its documents. The
+    # agent channel's document gate resolves the project file itself to no
+    # project ("not part of a project open in this app"), while a headless
+    # run takes it, so the board, open in the window, names the project.
+    project = str(ctx.project.with_suffix(".snxpcb"))
     ctx.step("A regulator board and its bring-up notebook", hold=2.0)
     ctx.step("Frame the whole board", lambda: ctx.window("zoom_to_fit"), hold=1.5)
     ctx.step(
         "Show the notebook's annotations beside the board",
-        lambda: ctx.window("set_dock_panel", panel="annotations", state="open"),
+        lambda: show_panel(ctx, "annotations"),
+        highlight=True,
     )
     ctx.step(compiled, lambda: ctx.ask("notebook_compile", document=project), visual=False)
     ctx.step(

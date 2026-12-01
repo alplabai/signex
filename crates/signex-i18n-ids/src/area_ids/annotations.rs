@@ -95,4 +95,10 @@ define_ids! {
     ANNOTATIONS_OPEN_IN_NOTEBOOK = "annotations-open-in-notebook";
     ANNOTATIONS_OPEN_IN_NOTEBOOK_CHAPTER = "annotations-open-in-notebook-chapter";
     ANNOTATIONS_OPEN_IN_NOTEBOOK_NOT_OPEN = "annotations-open-in-notebook-not-open";
+    ANNOTATIONS_PLACED_SHEET_NOTE = "annotations-placed-sheet-note";
+    ANNOTATIONS_PLACED_BOARD_NOTE = "annotations-placed-board-note";
+    ANNOTATIONS_PLACED_GO_TO = "annotations-placed-go-to";
+    ANNOTATIONS_PLACED_EMPTY = "annotations-placed-empty";
+    ANNOTATIONS_PLACED_GONE = "annotations-placed-gone";
+    ANNOTATIONS_PLACED_HIDDEN = "annotations-placed-hidden";
 }

@@ -102,7 +102,7 @@ pub enum FootprintEditorMsg {
     /// active bar. Mirrors the panel-side
     /// `PanelMsg::FpEditorToggleSelectionFilter` but flows through
     /// the per-tab editor dispatch so the active bar can mutate
-    /// `editor.state.selection_filter` directly.
+    /// `editor.gui.state.selection_filter` directly.
     ToggleSelectionFilter(crate::library::editor::footprint::state::SelectionFilterKind),
 
     /// Drag the pad at `idx` to a new world position. With
@@ -118,11 +118,14 @@ pub enum FootprintEditorMsg {
     /// Cursor moved over the canvas — drives the footer X/Y readout.
     /// `px_per_mm` is the canvas camera's scale at that moment: the camera
     /// lives in the widget, so this is how the model (and the status bar's
-    /// zoom readout) learns it (#1789).
+    /// zoom readout) learns it (#1789). `offset_px` is the camera's
+    /// offset, `screen = world · px_per_mm + offset_px`, which places the
+    /// floating pad link beside its pad (Caner 2026-11-28, #3244).
     CursorAt {
         x_mm: f64,
         y_mm: f64,
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// The canvas fitted its camera on the first draw, so the scale changed
@@ -130,6 +133,7 @@ pub enum FootprintEditorMsg {
     /// from the model (#1808).
     ViewScaleChanged {
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// Select / deselect a pad. `None` deselects everything.
@@ -230,6 +234,7 @@ pub enum FootprintEditorMsg {
     /// `px_per_mm` is the scale the fit settled on (the status bar reads it).
     FitConsumed {
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// The zoom pill's `-` or `+` was clicked: zoom about the canvas centre
@@ -302,12 +307,6 @@ pub enum FootprintEditorMsg {
 
     /// Close any open active-bar dropdown (item picked / click-outside).
     CloseActiveBarMenu,
-
-    /// Stub for "coming soon" Place / Move / Drag / Selection / 3D
-    /// Body / Text / Shapes dropdown items. Carries the label so the
-    /// dispatcher can log a single warn() per click without minting
-    /// a separate variant per item.
-    ActiveBarStub(&'static str),
 
     /// v0.14 (Task 6) — apply footprint filter preset `idx` from the
     /// persisted `footprint_filter_presets` list. No-op if `idx` is
@@ -641,6 +640,15 @@ pub enum FootprintEditorMsg {
     /// mockup row 192, item D1 — the answer to "This pad / All pads" after an edit of a
     /// patterned pad.
     PadScopeAnswered(crate::library::editor::footprint::state::pad_scope::PadScope),
+    /// Mockup row 219 — the answer to "Replace outline / Keep outline" after
+    /// a shape pick on a custom pad: `true` replaces the outline.
+    CustomShapeChangeAnswered(bool),
+    /// Mockup row 219 — the Name field of a profile's Bake as: Pad row was
+    /// edited: the pad of the profile through `seed` takes `name`.
+    SketchProfilePadNameEdited {
+        seed: signex_sketch::id::SketchEntityId,
+        name: String,
+    },
     /// Convert to reference, Make driving and Delete mirror, from the
     /// constraint and pattern menus and the Properties conflict rows
     /// (mockup row 187, mockup row 188).
@@ -678,8 +686,8 @@ pub enum FootprintEditorMsg {
         seed: signex_sketch::id::SketchEntityId,
         role: RoleTag,
     },
-    /// Import DXF… was pressed on a board sketch's bar (mockup row 179c).
-    /// The board host answers it with the file dialog.
+    /// Import DXF… was pressed on a sketch bar (mockup rows 179c and 219).
+    /// The board host or the footprint tab answers it with the file dialog.
     SketchImportDxfRequested,
     /// The Mirror options card (mockup row 191): answered by
     /// `sketch_mode::mirror_card::route` before the editor; the editor
@@ -692,4 +700,7 @@ pub enum FootprintEditorMsg {
     /// and Tools ▸ Attach STEP Model…, the file pick and read, and Remove.
     /// Answered by the host before the router.
     StepModel(crate::library::editor::footprint::step_attach::StepModelMsg),
+    /// The Renumber Pads tool (mockup row 220): its start, settings, clicks,
+    /// Apply and finish. It records its own undo steps.
+    Renumber(crate::library::editor::footprint::RenumberMsg),
 }

@@ -10,7 +10,7 @@ use signex_types::pcb_stack::LayerStack;
 use super::xml::{Xml, qualified};
 use crate::fab::drill::DrillFile;
 use crate::fab::frame::millionths;
-use crate::fab::layers::CopperStack;
+use crate::fab::layers::{CopperStack, Face};
 use crate::fab::roles::{LayerPlace, LayerRole, StackRow, layer_label, plane_layers, stack_rows};
 
 /// What a declared layer is.
@@ -19,6 +19,8 @@ pub(crate) enum Source {
     Board(PcbLayer),
     /// The `k`-th dielectric row of the stack, from 1.
     Dielectric(usize),
+    /// The pockets cut from one side (#2595).
+    DepthRout(Face),
     VScore,
     Drill(DrillFile),
 }
@@ -41,6 +43,8 @@ pub(crate) struct LayerPlan<'a> {
     pub stack: &'a LayerStack,
     /// Board layers that carry marks or are in the layer table.
     pub used: Vec<PcbLayer>,
+    /// The sides that have pockets, top first.
+    pub depth_rout: Vec<Face>,
     pub v_score: bool,
     pub drills: &'a [DrillFile],
 }
@@ -48,7 +52,8 @@ pub(crate) struct LayerPlan<'a> {
 impl LayerPlan<'_> {
     /// The declared layers: the stack's rows top to bottom, copper the
     /// stack does not list, every other used layer in `PcbLayer::all`
-    /// order, the V-score layer, then one drill layer per drilled span.
+    /// order, a depth-routing layer per side with pockets, the V-score
+    /// layer, then one drill layer per drilled span.
     pub(crate) fn declare(&self) -> Vec<Declared> {
         let planes = plane_layers(self.stack);
         let mut out: Vec<Declared> = Vec::new();
@@ -87,6 +92,19 @@ impl LayerPlan<'_> {
         }
         for layer in PcbLayer::all().filter(|l| self.used.contains(l)) {
             add(&mut out, layer);
+        }
+        for face in &self.depth_rout {
+            let (name, side) = match face {
+                Face::Top => ("DepthRout_Top", "TOP"),
+                Face::Bottom => ("DepthRout_Bottom", "BOTTOM"),
+            };
+            out.push(Declared {
+                name: name.into(),
+                source: Source::DepthRout(*face),
+                function: "ROUT",
+                side,
+                span: None,
+            });
         }
         if self.v_score {
             out.push(Declared {

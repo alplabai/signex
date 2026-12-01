@@ -91,6 +91,7 @@ mod pin_table_tab;
 mod polygon_manager_tab;
 // #1313: the power tree run behind `query_power_tree`.
 mod power_tree;
+pub(crate) mod project_bodies;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
 pub(crate) mod project_save_as;
@@ -98,9 +99,11 @@ mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+pub(crate) mod reserved_variables;
 // Mockup row 203 (#1114): rich text notes, their compiles and the editor.
 pub mod rich_note;
 pub(crate) mod rooms;
+mod row_editors;
 mod rules_tab;
 pub(crate) mod sch_tables;
 pub(crate) mod sheet_numbering;
@@ -151,8 +154,11 @@ pub(crate) use state::ModalId;
 pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
+mod footprint_draft;
 #[cfg(test)]
 mod footprint_selection_undo_tests;
+#[cfg(test)]
+mod footprint_split_tests;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;
@@ -208,15 +214,16 @@ pub use contracts::{
 pub(crate) use document::{Document, DocumentKey};
 pub use document_setup::{DocumentSetupMsg, DocumentSetupState, SetupKind, SheetChoice};
 pub use documents::{
-    ComponentEditorTab, FootprintDocument, FootprintHistorySnapshot, GraphicFillPicker,
-    LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView, SymbolViewRequest, TabInfo,
-    TabKind, Tool,
+    ComponentEditorTab, FootprintDocument, FootprintEditorView, FootprintHistorySnapshot,
+    GraphicFillPicker, LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView,
+    SymbolViewRequest, TabInfo, TabKind, Tool,
 };
 pub use fab_outputs::{BoardNote, FabOutput, FabOutputsMsg, FabOutputsState, FabProblem};
 // The Annotations panel's view model, for the panel's own layout tests.
 #[cfg(test)]
 pub(crate) use handlers::annotations::build_view as build_annotations_view;
 // A workspace with one project, for the Import Library dialog's tests.
+pub use footprint_draft::FootprintDraft;
 pub(crate) use handlers::document_files::is_pcb_path;
 #[cfg(test)]
 pub(crate) use handlers::menu::export::tests::app_workspace;
@@ -243,7 +250,8 @@ pub use state::pcb_edit::{BoardEditError, CheckedStep};
 pub use state::project_case::CaseProbeOutcome;
 pub use state::{
     CaseFold, DocumentState, DocumentViewState, InteractionState, KeymapRecorderState,
-    KeymapStatus, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex, UiState,
+    KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex,
+    UiState,
 };
 pub use symbol_draft::SymbolDraft;
 pub use symbol_history::SymbolHistorySnapshot;
@@ -271,7 +279,7 @@ impl Signex {
             self.expire_replay_pending();
         }
         // A row view exists exactly when its draft does (#2326 slice 4a).
-        self.library.reconcile_row_views();
+        self.reconcile_row_views();
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();
@@ -314,6 +322,8 @@ impl Signex {
         self.sync_undo_depth();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
+        // The project hint reads its recent documents each time it shows.
+        tasks.push(self.sync_hint_recent_documents());
         // A resize, a dock collapsed or expanded, or a panel docked into an
         // empty side all change the room beside the canvas (#2347).
         self.fit_side_docks_to_window();

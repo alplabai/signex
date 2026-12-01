@@ -61,6 +61,16 @@ impl Signex {
             SketchFixMsg::EditInSketchClicked => self.send_to_footprint_editor(
                 FootprintEditorMsg::SetMode(crate::library::editor::footprint::EditorMode::Sketch),
             ),
+            SketchFixMsg::ProfilePadNameEdited { seed, ref value } => self
+                .send_to_footprint_editor(FootprintEditorMsg::SketchProfilePadNameEdited {
+                    seed,
+                    name: value.clone(),
+                }),
+            SketchFixMsg::JumpToPadClicked { entity } => {
+                self.send_to_footprint_editor(FootprintEditorMsg::PadLink(
+                    crate::library::editor::footprint::PadLinkMsg::PadLinkPressed { entity },
+                ))
+            }
         })
     }
 
@@ -72,6 +82,15 @@ impl Signex {
             FpModelMsg::RemoveClicked => StepModelMsg::RemoveRequested,
         };
         self.send_to_footprint_editor(FootprintEditorMsg::StepModel(step))
+    }
+
+    /// A press in the Renumber Pads panel (mockup row 220): the editor's own
+    /// message.
+    pub(super) fn handle_fp_renumber_press(
+        &mut self,
+        press: crate::library::editor::footprint::RenumberMsg,
+    ) -> Task<Message> {
+        self.send_to_footprint_editor(FootprintEditorMsg::Renumber(press))
     }
 
     /// `msg` for the footprint editor in view; nothing without one.

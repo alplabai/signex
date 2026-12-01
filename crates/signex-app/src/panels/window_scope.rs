@@ -213,6 +213,7 @@ impl PanelMsg {
             | Self::HistoryRestoreCancelled { .. }
             | Self::History(..)
             | Self::FpEditorRestorePadStackDefaults { .. }
+            | Self::FpEditorFixPadStack { .. }
             | Self::FpEditorDismissPadStackOffer { .. }
             | Self::FpEditorHoverOverConstraint { .. }
             | Self::FpEditorSetPourNet { .. }
@@ -221,9 +222,14 @@ impl PanelMsg {
             | Self::FpEditorSetKeepoutKind { .. }
             | Self::FpEditorSetCutoutEdgeRadius { .. }
             | Self::FpEditorSetCutoutThrough { .. }
+            | Self::FpEditorSetCutoutDepth { .. }
+            | Self::FpEditorSetCutoutSide { .. }
             | Self::FpEditorEditArrayParam { .. }
             | Self::FpEditorSetArrayNumberingScheme { .. }
             | Self::FpEditorSetArraySweep { .. }
+            | Self::FpEditorSetArraySuppressedPads { .. }
+            | Self::FpEditorResetPadOverride(_)
+            | Self::FpEditorSetPadScopeSwitch(_)
             | Self::FpEditorPickNextPadTemplate { .. }
             | Self::FpEditorPickSelectedPadTemplate { .. }
             | Self::FpEditorSetBgaSkipLetters { .. }
@@ -242,10 +248,7 @@ impl PanelMsg {
             | Self::FpEditorOpenSelectionFilterCustom { .. }
             | Self::FpEditorSetSnapSubTab { .. }
             | Self::FpEditorSetSnappingMode { .. }
-            | Self::FpEditorGridManagerAdd { .. }
-            | Self::FpEditorGridManagerProperties { .. }
-            | Self::FpEditorGridManagerDelete { .. }
-            | Self::FpEditorGridSetActive { .. }
+            | Self::FpEditorGrid { .. }
             | Self::FpEditorSetSilkText { .. }
             | Self::FpEditorDeleteSelectedSilk { .. }
             | Self::FpEditorGuideManagerAdd { .. }

@@ -26,7 +26,9 @@ export_board_pdf	reports	Print the board's layers to a PDF file	Board Print / PD
 export_schematic_pdf	reports	Export the schematic's sheets to a PDF file	Schematic PDF…	Schematic	-	-	RequiresDocument(Schematic)	-	document:document,path:path,pages:text?,layers:text?,variant:text?,watermark:text?,watermark_color:color?,watermark_opacity:text?,watermark_angle:text?,watermark_pages:text?,watermark_revision:bool?,links:bool?
 export_assembly_svg	reports	Write the board's top and bottom assembly drawings as SVG files	Assembly Drawings as SVG…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,sides:text?,mirror_bottom:bool?,monochrome:bool?
 board_assembly_drawing	pcb	Open Board Print / PDF for an assembly drawing	Assembly Drawing…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,side:text,mirror_bottom:bool?,monochrome:bool?
-export_board_step	reports	Export the board and its parts as a STEP 3D model	STEP 3D Model…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,schema:text?
+export_board_step	reports	Export the board and its parts as a STEP 3D model	STEP 3D Model…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,schema:text?,vias:bool?
+board_print	reports	Open Board Print / PDF on the board in view	Board Print…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+export_net_lengths_csv	reports	Export the board's net lengths as a CSV file	Export Net Lengths (CSV)…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 export_sheet_png	reports	Export the schematic's pages as PNG images	-	Schematic	-	-	RequiresDocument(Schematic)	-	document:document,path:path,dpi:text?
 run_output_job	reports	Run an Export Job: write the outputs its file lists	-	General	-	-	Always	-	path:path,name:text?,profile:text?,selected:bool?
 new_output_job	file	New Export Job	-	General	-	-	Always	-	path:path?
@@ -119,7 +121,7 @@ autoplace_fields	edit	Autoplace fields	Autoplace Fields	General	-	-	RequiresSele
 open_datasheet	edit	Open datasheet	Open Datasheet	General	-	-	RequiresSelection	gui_only	-
 change_component	edit	Change the selected part's component	Change Component…	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,id:text,library:text,part:text,pins:text?,drop:text?,dry_run:bool?
 open_parameter_manager	design	Open Parameter Manager	Parameter Manager...	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-export_parameters	design	Export the active sheet's parameters to a CSV file	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
+export_parameters	design	Export the parameters of the sheets the Parameter Manager lists to a CSV file	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
 import_parameters	design	Import parameters from a CSV file, with a preview to apply	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
 set_symbol_parameter	edit	Set a parameter of a placed part	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,name:text,value:text?,document:document?
 set_object_text	edit	Set a part's designator or value, a label's name or a text note's text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,field:text,value:text?,document:document?
@@ -134,8 +136,8 @@ wrap_rich_note_selection	edit	Wrap the selection of a rich text note in Typst ma
 open_rich_note_link	edit	Open a link of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,target:text
 compile_rich_note	edit	Compile a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text
 set_net_tie	edit	Mark a placed part as a net tie	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,on:bool,document:document?
-lock_board_items	modify	Lock the selected tracks and vias	Lock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
-unlock_board_items	modify	Unlock the selected tracks and vias	Unlock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
+lock_board_items	modify	Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas	Lock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
+unlock_board_items	modify	Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas	Unlock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
 create_union	edit	Create a union from the selection	Create Union…	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
 add_to_union	edit	Add the selection to the selected union	Add Selection to Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
 remove_from_union	edit	Remove the selection from its union	Remove Selection from Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
@@ -174,10 +176,10 @@ flip_selected_y	modify	Flip selected y	Flip Selected Sheet Symbols Along Y	Schem
 mirror_x	modify	Mirror along X-axis	Mirror X	General	-	-	RequiresSelection	mutates_doc,undoable	-
 mirror_y	modify	Mirror along Y-axis	Mirror Y	General	-	-	RequiresSelection	mutates_doc,undoable	-
 flip_selection	modify	Flip selection to the other board side	Flip Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	-
-set_object_position	edit	Set the position of a placed object	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,at:point/mm,keep_wires:bool?,wiring:text?,document:document?
+set_object_position	edit	Set the position of a placed object (a wire's or bus's start)	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,at:point/mm,keep_wires:bool?,wiring:text?,document:document?
 set_object_rotation	edit	Set the rotation of a placed part or label	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,rotation:angle/deg,keep_wires:bool?,document:document?
 set_footprint_position	edit	Move a component on the board to a point	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,at:point/mm?,points:text?,corner:text?
-set_footprint_rotation	edit	Set the rotation of a component on the board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,rotation:angle/deg
+set_footprint_rotation	edit	Set the rotation of a component on the board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,degrees:turn/deg
 set_footprint_side	edit	Put a component on the top or bottom side of the board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,side:text
 place_component	place	Place component	Part	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	library:text,part:text,at:point/mm,unit:text?,designator:text?,value:text?,rotation:angle/deg?,mirror:text?,document:document?
 place_symbol	place	Place symbol	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
@@ -478,7 +480,7 @@ center_view_at_cursor	view	Center/redraw view around cursor	-	General	-	-	Always
 refresh_view	view	Refresh/redraw	-	General	-	-	Always	gui_only	-
 show_all_design_objects	view	Show all design objects	-	General	-	-	Always	gui_only	-
 toggle_auto_focus	view	Toggle AutoFocus	AutoFocus (dim unselected)	General	-	-	Always	gui_only	-
-view_rotate	view	Rotate the board view clockwise	Rotate View 90° Clockwise	PCB	-	-	RequiresDocument(Pcb)	-	degrees:turn/deg?
+view_rotate	view	Rotate the board view clockwise	Rotate View 90° Clockwise	PCB	-	-	RequiresDocument(Pcb)	gui_only	document:document?,degrees:turn/deg?
 view_rotate_ccw	view	Rotate the board view 90° counter-clockwise	Rotate View 90° Counter-Clockwise	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 view_rotate_180	view	Rotate the board view 180°	Rotate View 180°	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 view_rotate_reset	view	Reset the board view rotation to 0°	Reset View Rotation	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
@@ -529,6 +531,7 @@ apply_library_updates	modify	Apply the library updates waiting for a sheet	-	Gen
 copy_stock_to_library	file	Copy a stock symbol or footprint to a library	-	General	-	-	Always	-	name:text,kind:text,path:path
 recover_library	file	Recover a library that is missing or has lost its history	-	General	-	-	Always	mutates_doc	path:path,action:text,located:path?
 new_library	file	Create a library for a project	-	General	-	-	Always	mutates_doc	document:document,path:path,git:bool?,lfs:bool?
+footprint_renumber_pads	library	Renumber the pads of the footprint being edited	Renumber Pads…	3D	-	-	RequiresDocument(Footprint)	gui_only	-
 open_command_palette	commands	Open command palette	-	General	-	-	Always	gui_only	-
 open_preferences	preferences	Open preferences	Preferences...	General	-	-	Always	gui_only	-
 open_schematic_preferences	preferences	Open schematic preferences	-	General	-	-	Always	gui_only	-
@@ -603,3 +606,7 @@ bom_remove_alternate	design	Remove an alternate part from a BOM line	-	General	-
 bom_set_alternate_order	design	Move an alternate part in a BOM line's order	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text,position:text
 query_bom	design	Query the priced BOM	-	General	-	-	Always	-	document:document,quantity:text?,currency:text?,variant:text?
 search_parts	library	Search parts by parameters	-	General	-	-	Always	-	query:text?,value:text?,package:text?,tolerance:text?,rating:text?,min_stock:text?,quantity:text?,refresh:bool?,limit:text?
+show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	-	path:path
+copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	-	path:path
+remove_recent_project	file	Remove a project from the recent list	-	General	-	-	Always	-	path:path
+locate_project	file	Point a recent or pinned project at its moved file	-	General	-	-	Always	-	path:path,located:path?

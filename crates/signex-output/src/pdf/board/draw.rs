@@ -5,6 +5,7 @@
 use pcb_geom::{GraphicShape, PlacedGraphic, PointNm, Polygon, ZoneFills, nm_to_mm};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use super::super::font::{PdfFont, best_alias_for_text, normalize_pdf_text, text_advance_pt};
@@ -102,7 +103,18 @@ fn draw_set(
             frame.to_pt(track.start.x, track.start.y),
             frame.to_pt(track.end.x, track.end.y),
         ];
-        stroke(s, &ends, false, frame.length_pt(track.width), rgb);
+        let width = frame.length_pt(track.width);
+        stroke_capped(s, &ends, width, rgb, track.attributes.end_cap);
+    }
+    // Free arcs (#2373) along their chords, ending in their cap (#2575).
+    for arc in board.free.arcs.iter().filter(|a| on_set(set, &a.layer)) {
+        let points: Vec<Pt> = arc
+            .points(pcb_geom::ARC_CHORD_ERROR_MM)
+            .into_iter()
+            .map(|p| frame.to_pt(p.x, p.y))
+            .collect();
+        let width = frame.length_pt(arc.width.abs());
+        stroke_capped(s, &points, width, rgb, arc.end_cap);
     }
     let mask = copper_mask(set);
     if mask != 0 {
@@ -134,8 +146,18 @@ fn draw_set(
         }
     }
     for graphic in board.graphics.iter().filter(|g| on_set(set, &g.layer)) {
-        if let Ok(Some(placed)) = pcb_geom::board_graphic_placement(graphic) {
-            draw_graphic(s, frame, &placed, rgb, ("", 0.0));
+        let cap = graphic.drawn_end_cap();
+        match pcb_geom::board_graphic_placement(graphic) {
+            Ok(Some(PlacedGraphic {
+                shape: GraphicShape::Line { a, b },
+                width,
+                ..
+            })) if !cap.is_round() => {
+                let width = frame.length_pt(nm_to_mm(width));
+                stroke_capped(s, &[mm(a), mm(b)], width, rgb, cap);
+            }
+            Ok(Some(placed)) => draw_graphic(s, frame, &placed, rgb, ("", 0.0)),
+            _ => {}
         }
         // A text frame's lines (#2424), placed as the board draws them.
         let size = pcb_geom::text_frame_size_mm(graphic);
@@ -347,6 +369,24 @@ pub(crate) fn stroke(s: &mut PdfSurface<'_>, points: &[Pt], closed: bool, width_
     s.set_stroke_width(width_pt.max(MIN_LINE_PT));
     path(s, points, closed);
     s.raw_operator("S\n");
+}
+
+/// An open stroke that ends in `cap` (#2575): the page's round cap, or for
+/// this stroke alone PDF's projecting square cap (Square, half the width
+/// past each end) or butt cap (Flat).
+fn stroke_capped(s: &mut PdfSurface<'_>, points: &[Pt], width_pt: f32, rgb: Rgb, cap: EndCap) {
+    let style = match cap {
+        EndCap::Round => None,
+        EndCap::Square => Some("2 J\n"),
+        EndCap::Flat => Some("0 J\n"),
+    };
+    if let Some(op) = style {
+        s.raw_operator(op);
+    }
+    stroke(s, points, false, width_pt, rgb);
+    if style.is_some() {
+        s.raw_operator("1 J\n");
+    }
 }
 
 fn path(s: &mut PdfSurface<'_>, points: &[Pt], closed: bool) {

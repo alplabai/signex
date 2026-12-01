@@ -13,6 +13,8 @@ mod extension_names;
 mod mod_migration;
 mod physical;
 mod profile;
+#[cfg(test)]
+pub(crate) mod write_hooks;
 
 pub use backup::{
     back_up_profile_file, back_up_profile_file_at, discard_profile_backup_at,
@@ -55,13 +57,15 @@ pub use mod_migration::{
 };
 pub use physical::shortcut_char;
 pub use profile::{
-    BindingConflict, BuiltInProfile, CompiledKeymap, KeyLookup, ProfileLoadError, RestoredProfiles,
-    ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet, TomlShortcutProfile, config_path,
-    config_path_for_dir, export_custom_profile, export_custom_profiles, import_custom_profile,
-    load_profile_set, load_profile_set_at, read_backup_profiles_at, read_profile_file,
-    save_profile_set, save_profile_set_at, user_config_path, write_profile_file,
+    BindingConflict, BuiltInProfile, CompiledKeymap, KeyLookup, LockWait, ProfileLoadError,
+    RestoredProfiles, ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet,
+    TomlShortcutProfile, config_path, config_path_for_dir, export_custom_profile,
+    export_custom_profiles, import_custom_profile, load_profile_set, load_profile_set_at,
+    read_backup_profiles_at, read_profile_file, save_profile_set, save_profile_set_at,
+    save_profile_set_over_at, save_profile_set_over_at_with, user_config_path,
+    with_profile_file_locked, write_profile_file,
 };
-pub use signex_commands::{AppCommandId, Platform};
+pub use signex_commands::{AppCommandId, Platform, capability, permission};
 
 #[cfg(test)]
 mod assign_tests;
@@ -87,5 +91,7 @@ mod mod_migration_tests;
 mod mod_token_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod save_over_tests;
 #[cfg(test)]
 mod schematic_binding_tests;

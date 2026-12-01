@@ -1,7 +1,8 @@
 //! The status bar's panel list (mockup row 7): the panels grouped under Project,
 //! Inspect, Verify, Library and PCB captions, an open panel marked with a
-//! check and the place it is open in. Panels that need a schematic or a
-//! board nobody opened are left out, and so is a group left empty.
+//! check and the place it is open in. A panel that needs a board nobody
+//! opened is listed greyed with the reason "PCB only" (#2698); one that
+//! needs a missing schematic is left out, and so is a group left empty.
 
 use super::*;
 use iced::widget::{Column, container, row, svg};
@@ -82,27 +83,39 @@ impl Signex {
             footprint: self.active_footprint_editor_path().is_some(),
         };
         let groups = with_extension_panels(
-            grouped_panels(|kind| open.offers(kind)),
+            grouped_panels(|kind| open.lists(kind)),
             &self.extensions.panels(),
         );
         let mut list: Column<Element<'_, Message>> = Column::new().spacing(0);
         for (group, kinds) in &groups {
             list = list.push(group_caption(&ui.i18n, group.caption(), tokens));
             for &kind in kinds {
-                list = list.push(panel_row(kind, self.panel_region(kind), tokens, &ui.i18n));
+                list = list.push(if open.greys(kind) {
+                    greyed_row(kind, tokens, &ui.i18n)
+                } else {
+                    panel_row(kind, self.panel_region(kind), tokens, &ui.i18n)
+                });
             }
         }
         list = list.push(foot_caption(&ui.i18n, tokens));
-        let popup = container(
-            list.width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING),
-        )
-        .padding(crate::status_bar::POPUP_PADDING)
-        .style(crate::status_bar::popup(tokens));
-        let at = card_origin(
-            ui.window_size,
-            card_height(&groups),
-            crate::status_bar::status_bar_height(tokens),
-        );
+        let list =
+            list.width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING);
+        let status_h = crate::status_bar::status_bar_height(tokens);
+        let height = card_height(&groups);
+        let shown = shown_height(ui.window_size, height, status_h);
+        // A list taller than the room above the bar scrolls inside the card.
+        let body: Element<'_, Message> = if shown < height {
+            iced::widget::scrollable(list)
+                .height((shown - 2.0 * crate::status_bar::POPUP_PADDING).max(0.0))
+                .direction(crate::styles::thin_vertical())
+                .boxed()
+        } else {
+            list.boxed()
+        };
+        let popup = container(body)
+            .padding(crate::status_bar::POPUP_PADDING)
+            .style(crate::status_bar::popup(tokens));
+        let at = card_origin(ui.window_size, shown, status_h);
         Self::dismiss_and_place(
             Message::Overlay(OverlayMsg::TogglePanelList),
             popup.boxed(),
@@ -117,6 +130,14 @@ fn card_height(groups: &[(PanelGroup, Vec<PanelKind>)]) -> f32 {
     let rows = groups.iter().map(|(_, kinds)| kinds.len()).sum();
     crate::status_bar::panel_list_height(rows, groups.len())
         + crate::status_bar::panel_list_foot_height()
+}
+
+/// How tall the card listing `height` of rows is drawn in `window`: all of
+/// it, or the room between the window top and the popover gap above a status
+/// bar `status_h` tall, the list then scrolling (#2698).
+fn shown_height(window: (f32, f32), height: f32, status_h: f32) -> f32 {
+    let room = (window.1 - status_h - crate::status_bar::POPUP_GAP).max(0.0);
+    height.min(room)
 }
 
 /// Top-left corner of a card `height` tall in `window` (mockup row 7): at
@@ -151,6 +172,21 @@ impl OpenDocuments {
         let board_met =
             !kind.needs_pcb() || self.pcb || (kind == PanelKind::Layers && self.footprint);
         (!kind.needs_schematic() || self.schematic) && board_met
+    }
+
+    /// Whether `kind` is listed greyed: a board panel the list does not
+    /// offer because no board is open, while its other needs are met
+    /// (#2698, mockup row 7). Layer Stack is a tab, never a row.
+    fn greys(self, kind: PanelKind) -> bool {
+        kind.needs_pcb()
+            && kind != PanelKind::LayerStack
+            && !self.offers(kind)
+            && (!kind.needs_schematic() || self.schematic)
+    }
+
+    /// Whether the list has a row for `kind`, live or greyed.
+    fn lists(self, kind: PanelKind) -> bool {
+        self.offers(kind) || self.greys(kind)
     }
 }
 
@@ -231,6 +267,34 @@ fn panel_row<'a>(
         .padding([0.0, SP.m])
         .height(crate::status_bar::popup_row_height())
         .style(crate::status_bar::popup_row(tokens))
+        .boxed()
+}
+
+/// A row the list cannot open yet: the name in the faint ink, "PCB only" at
+/// the right where an open panel's place goes, and no press (#2698).
+fn greyed_row<'a>(
+    kind: PanelKind,
+    tokens: &signex_types::theme::ThemeTokens,
+    i18n: &signex_i18n::I18n,
+) -> Element<'a, Message> {
+    let faint = crate::styles::tokens::resolve(tokens).ink4;
+    let line = row![
+        iced::widget::Space::new().width(CHECK_COLUMN),
+        signex_widgets::text(t!(i18n, kind.list_message()))
+            .size(TS.body)
+            .color(faint)
+            .width(Length::Fill),
+        signex_widgets::text(t!(i18n, ids::PANELS_LIST_PCB_ONLY))
+            .size(TS.caption)
+            .color(faint),
+    ]
+    .spacing(SP.m)
+    .align_y(iced::Alignment::Center);
+    container(line)
+        .width(Length::Fill)
+        .padding([0.0, SP.m])
+        .height(crate::status_bar::popup_row_height())
+        .align_y(iced::alignment::Vertical::Center)
         .boxed()
 }
 
@@ -353,7 +417,7 @@ mod tests {
             pcb: false,
             footprint: false,
         };
-        let groups = grouped_panels(|kind| sheet.offers(kind));
+        let groups = grouped_panels(|kind| sheet.lists(kind));
         let project = groups
             .iter()
             .find(|(g, _)| *g == PanelGroup::Project)
@@ -435,6 +499,191 @@ mod tests {
         }
     }
 
+    /// #2698, mockup row 7: with a sheet and no board the board panels are
+    /// listed greyed, so the PCB group reads Layers, Nets, Length Matching
+    /// and Verify keeps DRC; Layer Stack stays a tab, never a row.
+    #[test]
+    fn a_sheet_lists_the_board_panels_greyed() {
+        let sheet = OpenDocuments {
+            schematic: true,
+            pcb: false,
+            footprint: false,
+        };
+        for kind in [
+            PanelKind::Layers,
+            PanelKind::PcbNets,
+            PanelKind::LengthMatching,
+            PanelKind::Drc,
+        ] {
+            assert!(sheet.greys(kind), "{kind:?} greyed without a board");
+            assert!(sheet.lists(kind), "{kind:?} listed");
+            assert!(!sheet.offers(kind), "{kind:?} not offered");
+        }
+        assert!(!sheet.lists(PanelKind::LayerStack));
+        assert!(!sheet.greys(PanelKind::Properties));
+        let groups = grouped_panels(|kind| sheet.lists(kind));
+        let pcb = groups
+            .iter()
+            .find(|(g, _)| *g == PanelGroup::Pcb)
+            .map(|(_, kinds)| kinds.clone())
+            .unwrap_or_default();
+        assert_eq!(
+            pcb,
+            [
+                PanelKind::Layers,
+                PanelKind::PcbNets,
+                PanelKind::LengthMatching
+            ]
+        );
+    }
+
+    /// A board open greys nothing; a footprint tab offers its Layers panel
+    /// live and greys the other board panels.
+    #[test]
+    fn a_board_greys_nothing_and_a_footprint_keeps_layers_live() {
+        let board = OpenDocuments {
+            schematic: true,
+            pcb: true,
+            footprint: false,
+        };
+        assert!(crate::panels::ALL_PANELS.iter().all(|&k| !board.greys(k)));
+        let footprint = OpenDocuments {
+            schematic: false,
+            pcb: false,
+            footprint: true,
+        };
+        assert!(!footprint.greys(PanelKind::Layers));
+        assert!(footprint.offers(PanelKind::Layers));
+        assert!(footprint.greys(PanelKind::PcbNets));
+    }
+
+    /// The reason a greyed row gives.
+    #[test]
+    fn a_greyed_row_says_pcb_only() {
+        let i18n = signex_i18n::I18n::en_us();
+        assert_eq!(
+            t!(i18n, ids::PANELS_LIST_PCB_ONLY).into_string(),
+            "PCB only"
+        );
+    }
+
+    /// The card counts the greyed rows: with a sheet open it is taller than
+    /// the live rows alone.
+    #[test]
+    fn the_card_height_counts_the_greyed_rows() {
+        let sheet = OpenDocuments {
+            schematic: true,
+            pcb: false,
+            footprint: false,
+        };
+        let live = card_height(&grouped_panels(|kind| sheet.offers(kind)));
+        let listed = card_height(&grouped_panels(|kind| sheet.lists(kind)));
+        assert!(listed > live, "{listed} vs {live}");
+    }
+
+    /// A list taller than the room above the status bar is drawn as tall as
+    /// the room, its bottom a popover gap above the bar and its top at the
+    /// window top, and scrolls; a short one keeps its own height.
+    #[test]
+    fn a_list_taller_than_the_room_is_cut_to_it() {
+        let window = (1400.0, 600.0);
+        let status_h = 24.0;
+        let room = window.1 - status_h - crate::status_bar::POPUP_GAP;
+        assert_eq!(shown_height(window, 2000.0, status_h), room);
+        let (_, top) = card_origin(window, room, status_h);
+        assert!(top.abs() < 1e-3, "{top}");
+        assert_eq!(shown_height(window, 300.0, status_h), 300.0);
+    }
+
+    /// With no document open the panels that need a board are listed greyed
+    /// too: the issue greys every row that needs a PCB while none is open.
+    #[test]
+    fn nothing_open_greys_the_board_panels() {
+        let nothing = OpenDocuments {
+            schematic: false,
+            pcb: false,
+            footprint: false,
+        };
+        for kind in [
+            PanelKind::Layers,
+            PanelKind::PcbNets,
+            PanelKind::LengthMatching,
+            PanelKind::Drc,
+        ] {
+            assert!(nothing.greys(kind), "{kind:?} greyed with nothing open");
+        }
+        assert!(
+            !nothing.lists(PanelKind::Properties),
+            "a sheet panel stays hidden"
+        );
+    }
+
+    /// A window tall enough for the whole list, so no row scrolls away.
+    const TALL_WINDOW: iced::Size = iced::Size::new(1400.0, 1200.0);
+
+    /// The panel list overlay of an app with a sheet open and no board, in
+    /// [`TALL_WINDOW`], as `collect_overlays` wraps it.
+    fn sheet_list_app() -> Signex {
+        let (mut app, _boot) = Signex::new();
+        app.ui_state.first_run_tour_open = false;
+        app.ui_state.window_size = (TALL_WINDOW.width, TALL_WINDOW.height);
+        app.document_view.panel_ctx.has_schematic = true;
+        app.document_view.panel_ctx.has_pcb = false;
+        app.ui_state.panel_list_open = true;
+        app
+    }
+
+    fn list_layer(app: &Signex) -> Element<'_, Message> {
+        let mut layers = app.panel_list_overlay();
+        assert_eq!(layers.len(), 1, "one layer: backdrop and card together");
+        super::super::scroll_guard(layers.pop().expect("one layer"))
+    }
+
+    /// #2698, mockup row 7: the drawn list shows the board panels with "PCB
+    /// only" while a sheet is open and no board; a press on a greyed row
+    /// opens nothing and keeps the list open, while a live row opens its
+    /// panel.
+    #[test]
+    fn the_drawn_list_shows_the_board_panels_greyed() {
+        let app = sheet_list_app();
+        let i18n = signex_i18n::I18n::en_us();
+        let label = |kind: PanelKind| t!(i18n, kind.list_message()).into_string();
+        let texts = crate::layout_probe::lay_out_texts(list_layer(&app), TALL_WINDOW);
+        let shown: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
+        for kind in [
+            PanelKind::Layers,
+            PanelKind::PcbNets,
+            PanelKind::LengthMatching,
+            PanelKind::Drc,
+        ] {
+            assert!(
+                shown.contains(&label(kind).as_str()),
+                "{kind:?} in {shown:?}"
+            );
+        }
+        let reasons = shown.iter().filter(|t| **t == "PCB only").count();
+        assert_eq!(reasons, 4, "one reason per greyed row: {shown:?}");
+
+        let greyed = label(PanelKind::LengthMatching);
+        let sent = crate::layout_probe::messages_on_click(list_layer(&app), TALL_WINDOW, &greyed);
+        assert!(
+            !sent.iter().any(|m| matches!(
+                m,
+                Message::Overlay(OverlayMsg::OpenPanel(_) | OverlayMsg::TogglePanelList)
+            )),
+            "a greyed row opens nothing and keeps the list: {sent:?}"
+        );
+        let live = label(PanelKind::Messages);
+        let sent = crate::layout_probe::messages_on_click(list_layer(&app), TALL_WINDOW, &live);
+        assert!(
+            sent.iter().any(|m| matches!(
+                m,
+                Message::Overlay(OverlayMsg::OpenPanel(PanelKind::Messages))
+            )),
+            "a live row opens its panel: {sent:?}"
+        );
+    }
+
     /// Length Matching needs a board, like the other board panels.
     #[test]
     fn length_matching_needs_a_board() {
@@ -470,8 +719,9 @@ mod tests {
         assert!(foot.contains("command palette"), "{foot}");
     }
 
-    /// Mockup row 7: in the default window with a sheet open, the card lists
-    /// every offered panel and its foot without reaching the window top; it
+    /// Mockup row 7: in the default window with a sheet open, the card the
+    /// sheet shows (its live and greyed rows and its foot, cut to the room
+    /// when taller, #2698) reaches the window top only when it is cut; it
     /// sits at the bottom right over the Panels button, its bottom edge a
     /// popover gap above the status bar.
     #[test]
@@ -484,9 +734,15 @@ mod tests {
             pcb: false,
             footprint: false,
         };
-        let height = card_height(&grouped_panels(|kind| sheet.offers(kind)));
+        let full = card_height(&grouped_panels(|kind| sheet.lists(kind)));
+        let height = shown_height(window, full, status_h);
         let (left, top) = card_origin(window, height, status_h);
-        assert!(top > 0.0, "card {height} tall in {window:?}");
+        assert!(top >= 0.0, "card {height} tall in {window:?}");
+        assert_eq!(
+            top.abs() < 1e-3,
+            height < full,
+            "the card reaches the window top only when it is cut: {height} of {full} in {window:?}"
+        );
         let bottom_gap = window.1 - (top + height) - status_h;
         assert!((bottom_gap - crate::status_bar::POPUP_GAP).abs() < 1e-3);
         let right_edge = left + crate::status_bar::POPUP_WIDTH;

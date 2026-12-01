@@ -323,11 +323,20 @@ jobs:
   # holds every merge of the burst. What the skip gives up is which merge
   # broke it, found with one bisect. What it saves is two runner slots, one
   # of them macOS (5 org-wide), per queued PR.
-  test-os:
-    name: test · ${{ matrix.os }}
+  #
+  # Build once, run in parts: compiling the workspace's test binaries took
+  # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build`
+  # compiles once per OS into a nextest archive; `test-os` runs that archive
+  # in three partitions in parallel. Line tables only, instead of full debug
+  # info, cuts compile and link time; panics and backtraces keep file:line.
+  test-os-build:
+    name: test build · ${{ matrix.os }}
     needs: changes
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     strategy:
       fail-fast: false
       matrix:
@@ -346,11 +355,48 @@ jobs:
         with:
           tool: cargo-nextest
 
-      - name: Test
-        run: cargo nextest run --workspace --profile ci
+      - name: Build the test archive
+        run: cargo nextest archive --workspace --profile ci --archive-file nextest-${{ matrix.os }}.tar.zst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextest-${{ matrix.os }}
+          path: nextest-${{ matrix.os }}.tar.zst
+          retention-days: 1
 
       - name: Doctests
         run: cargo test --workspace --doc
+
+  test-os:
+    name: test · ${{ matrix.os }} · ${{ matrix.part }}/3
+    needs: [changes, test-os-build]
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        part: [1, 2, 3]
+    steps:
+      # Tests read fixtures from the source tree; the archive holds only binaries.
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextest-${{ matrix.os }}
+
+      # Tests that spawn a workspace binary use `env!("CARGO_BIN_EXE_…")`,
+      # an absolute path baked in at build time. Extracting the archive into
+      # this checkout puts `target/` at that same path (the build job checked
+      # out to the same directory on the same runner image).
+      - name: Test (part ${{ matrix.part }} of 3)
+        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/3
 
   # Library-server Postgres integration test (#113). Non-required: the
   # default `cargo test --workspace` stays hermetic (SQLite); this job
@@ -798,6 +844,50 @@ jobs:
       - name: Projector write guard controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_projector_writes.sh
+
+      # Writes to the slice 4 field groups from outside the core (#2326 D5):
+      # an exact count per group in scripts/core-outside-writes.txt, 0 at the
+      # end of slice 6; a baseline may only shrink, also against the base: a
+      # group above its baseline there fails. Rules and blind spots live in
+      # the script. Hard gate.
+      - name: Outside-write count
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step: HEAD^1 for a pull_request or
+          # merge_group run, the tip before the push for a push.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_core_outside_writes.sh --no-growth "$base"
+
+      - name: Outside-write count controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_core_outside_writes.sh
+
+      # Uses of `tabs` / `active_tab` in the seam modules (#2326 D11): an
+      # exact count whose baseline may only shrink, also against the base;
+      # tabs leave before DocumentState lifts. Rules and blind spots live in
+      # the script. Hard gate.
+      - name: Seam tab-read count
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_seam_tab_reads.sh --no-growth "$base"
+
+      - name: Seam tab-read count controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_seam_tab_reads.sh
 
       # `signex-app` cannot say `[lints] workspace = true` — cargo rejects
       # mixing inheritance with per-lint overrides, and that crate carries its

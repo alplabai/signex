@@ -170,7 +170,7 @@ impl Fixture {
     fn open_preview(&mut self, row: usize) -> EditorAddress {
         let address = self.address(row);
         let preview = ComponentPreviewState::from_row(self.cached_row(row));
-        self.app.library.open_row_editor(address.clone(), preview);
+        self.app.open_row_editor(address.clone(), preview);
         address
     }
 
@@ -279,7 +279,7 @@ fn start_preview_bind(f: &mut Fixture) -> Task<Message> {
 
 fn start_preview_save(f: &mut Fixture) -> Task<Message> {
     let address = f.open_preview(0);
-    let state = f.app.library.row_editor_mut(&address).unwrap();
+    let state = f.app.row_editor_mut(&address).unwrap();
     state.draft.row.description = "edited in the preview".into();
     state.draft.dirty = true;
     f.app.handle_save_row(&address)
@@ -791,7 +791,7 @@ fn a_rebased_cell_write_caches_the_row_it_wrote_so_a_later_write_keeps_the_bind(
 
 fn description_dirty_preview(f: &mut Fixture, row: usize, text: &str) -> EditorAddress {
     let address = f.open_preview(row);
-    let state = f.app.library.row_editor_mut(&address).unwrap();
+    let state = f.app.row_editor_mut(&address).unwrap();
     state.draft.row.description = text.into();
     state.draft.dirty = true;
     address
@@ -831,7 +831,7 @@ fn a_save_all_behind_a_cell_edit_is_refused_visibly_and_keeps_the_draft() {
     let stored = stored_row(&f, 0);
     assert_eq!(stored.primary_mpn.mpn, "CELL-MPN", "the cell edit landed");
     assert_ne!(stored.description, "from the preview");
-    let editor = f.app.library.row_editor(&address).unwrap();
+    let editor = f.app.row_editor(&address).unwrap();
     assert!(editor.draft.dirty, "the draft stays for the user");
     assert_eq!(
         f.app.library.batch_row_failures.len(),
@@ -860,8 +860,15 @@ fn a_bind_and_a_save_all_of_one_preview_end_up_consistent() {
     let stored = stored_row(&f, 0);
     assert_eq!(stored.footprint_ref, Some(primitive));
     assert_eq!(stored.description, "from the preview");
-    assert!(!f.app.library.row_drafts.get(&address).unwrap().dirty);
-    assert!(!f.app.library.row_drafts.get(&address).unwrap().stale_base);
+    assert!(!f.app.document_state.row_drafts.get(&address).unwrap().dirty);
+    assert!(
+        !f.app
+            .document_state
+            .row_drafts
+            .get(&address)
+            .unwrap()
+            .stale_base
+    );
 }
 
 #[test]
@@ -896,8 +903,14 @@ mod close_ownership_tests;
 #[path = "nested_unmounted_tests.rs"]
 mod nested_unmounted_tests;
 
+#[path = "library_rename_recovery_tests.rs"]
+mod library_rename_recovery_tests;
+
 #[path = "spice_model_save_tests.rs"]
 mod spice_model_save_tests;
+
+#[path = "spice_model_cascade_tests.rs"]
+mod spice_model_cascade_tests;
 
 #[path = "row_draft_lifecycle_tests.rs"]
 mod row_draft_lifecycle_tests;
@@ -907,6 +920,9 @@ mod row_draft_rekey_tests;
 
 #[path = "row_draft_save_entry_tests.rs"]
 mod row_draft_save_entry_tests;
+
+#[path = "datasheet_pin_guard_tests.rs"]
+mod datasheet_pin_guard_tests;
 
 // Unix only: the test makes its unreadable file with `chmod 000`.
 #[cfg(unix)]

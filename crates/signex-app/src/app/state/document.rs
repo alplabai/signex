@@ -183,6 +183,12 @@ impl DocumentState {
         self.engines.insert(path, engine)
     }
 
+    /// A sheet was renamed or moved: its waiting and running power rail
+    /// renames follow it (#3320).
+    pub(crate) fn rekey_rail_renames(&mut self, old: &std::path::Path, new: &std::path::Path) {
+        self.rail_rename.rekey_sheet(old, new);
+    }
+
     /// Drop the engine for `path`; see [`DocumentState::insert_engine`].
     pub fn remove_engine(&mut self, path: &std::path::Path) -> Option<signex_engine::Engine> {
         self.note_documents_changed();
@@ -199,6 +205,40 @@ impl DocumentState {
     pub fn note_document_written_behind_engines(&mut self) {
         self.note_documents_changed();
         self.note_sheet_edit();
+    }
+
+    /// The block diagram at `path` is held now: it gets its first-seen
+    /// order, so a copy opened later yields the id to it (#3053).
+    pub(crate) fn note_block_diagram_seen(&mut self, path: &std::path::Path) {
+        self.document_ids.diagram_seen_order(path);
+    }
+
+    /// Give the held block diagram at `path` the new id `id` (the id
+    /// repair, #3053).
+    pub(crate) fn reassign_block_diagram_id(
+        &mut self,
+        path: &std::path::Path,
+        id: signex_types::document_id::DocumentId,
+    ) {
+        if let Some(editor) = self.block_diagrams.editors.get_mut(path) {
+            editor.reassign_id(id);
+        }
+    }
+
+    /// The open in flight at `path`, started behind the person's tab, is
+    /// theirs now: it comes to the front when its read lands (#3044).
+    pub(crate) fn bring_pending_open_forward(&mut self, path: &std::path::Path) {
+        self.pending_opens.clear_behind(path);
+    }
+
+    /// Make `project` the active project again after an open behind the
+    /// person's tab took it (#3044). Whether it changed.
+    pub(crate) fn restore_active_project(&mut self, project: Option<ProjectId>) -> bool {
+        if project.is_none() || self.active_project == project {
+            return false;
+        }
+        self.active_project = project;
+        true
     }
 
     pub fn active_engine(&self) -> Option<&signex_engine::Engine> {

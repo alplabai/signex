@@ -9,10 +9,8 @@
 //! primitive and emits the real `FootprintEditorMsg` (Selection Filter
 //! pills, Snap toggles, snap-mode picks, Place tools, Drag Track End,
 //! Break Track, Body3D, Extruded 3D Body, Move Selection by X,Y, the
-//! Align… dialog, Text Frame). The [`stub`] helper + the
-//! `FootprintEditorMsg::ActiveBarStub` "coming soon" variant are retained
-//! (removing the variant is out of #372's scope) for any future
-//! not-yet-implemented row, even though no current dropdown row uses them.
+//! Align… dialog, Text Frame). A row with no working message is left out,
+//! never shown as a placeholder (#2599).
 
 use std::path::PathBuf;
 
@@ -37,19 +35,6 @@ fn fp(path: PathBuf, msg: FootprintEditorMsg) -> LibraryMessage {
         path,
         msg: PrimitiveEdit::Footprint(msg),
     }
-}
-
-/// "Coming soon" stub item — no icon. Retained as the sole constructor of
-/// `FootprintEditorMsg::ActiveBarStub` now that every footprint dropdown
-/// row is wired to a real message (Break Track was the last, #372).
-/// Removing the variant is out of #372's scope, so the helper stays for
-/// future not-yet-implemented rows rather than orphaning the variant.
-#[expect(
-    dead_code,
-    reason = "kept for future not-yet-implemented dropdown rows rather than orphaning ActiveBarStub"
-)]
-fn stub(label: &'static str, path: PathBuf) -> DropdownItem<LibraryMessage> {
-    DropdownItem::new(label, fp(path, FootprintEditorMsg::ActiveBarStub(label)))
 }
 
 /// v0.14 — real Align/Distribute/Spacing item, no icon. Emits

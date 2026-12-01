@@ -1,11 +1,11 @@
 //! Details section of the Components panel: the selected row's header,
 //! Symbol and Footprint previews and Parameters table. View-only; the data
-//! is read off-thread by [`load::load_details`] and held in
-//! `ComponentsPanelState::details`, keyed by the row it was read for.
+//! is read off-thread by [`crate::library::details_read::load_details`] and
+//! held in `ComponentsPanelState::details`, keyed by the row it was read for.
 
+mod actions;
 pub(crate) mod footprint_canvas;
 mod graphite;
-pub mod load;
 pub mod preview_view;
 pub(crate) mod symbol_canvas;
 
@@ -25,6 +25,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
 
 use self::preview_view::PreviewPane;
+use super::table::FootprintView;
 use super::{HINT_TEXT_SIZE, ROW_TEXT_SIZE, SP};
 use crate::library::messages::LibraryMessage;
 use crate::library::state::{ComponentsPanelRowKey, ComponentsPanelState};
@@ -284,6 +285,7 @@ pub(crate) fn view<'a>(
         |key| place_button(key, tokens, i18n),
     );
     col = col.push(graphite::header_card(d, maker, subtitle, place, tokens));
+    col = col.push(actions::buttons(panel, tokens, i18n));
     let title = |label| graphite::section_label(t!(i18n, label), tokens);
 
     // Symbol and Footprint side by side, each under its label.
@@ -316,7 +318,15 @@ pub(crate) fn view<'a>(
     let shown = d.shown_footprint(pick, i18n);
     let choices = d.footprint_choices(i18n);
     let preview = d.footprint_preview(shown.as_ref().map(|c| &c.reference));
+    let isometric = panel.table.footprint_view == FootprintView::Isometric;
     let footprint_preview = match preview {
+        Some(fp) if isometric => preview_box(
+            container(fp.isometric())
+                .width(Length::Fill)
+                .height(PREVIEW_HEIGHT)
+                .boxed(),
+            tokens,
+        ),
         Some(fp) => preview_box(
             footprint_canvas::viewed_footprint(
                 fp,
@@ -337,18 +347,25 @@ pub(crate) fn view<'a>(
         ),
         None => empty(note(ids::PANELS_COMPONENTS_DETAILS_NO_FOOTPRINT), muted),
     };
-    let half = |label: signex_i18n::MessageId,
+    let half = |head: Element<'a, LibraryMessage>,
                 preview: Element<'a, LibraryMessage>|
      -> Element<'a, LibraryMessage> {
-        column![title(label), preview]
+        column![head, preview]
             .spacing(SP.xs)
             .width(Length::FillPortion(1))
             .boxed()
     };
+    // The Footprint label carries the 2D / 3D switch at its right end.
+    let footprint_head = row![
+        title(ids::PANELS_COMPONENTS_DETAILS_FOOTPRINT),
+        actions::footprint_switch(panel.table.footprint_view, tokens, i18n),
+    ]
+    .align_y(iced::Alignment::Center)
+    .boxed();
     col = col.push(
         row![
-            half(ids::PANELS_COMPONENTS_DETAILS_SYMBOL, symbol_preview),
-            half(ids::PANELS_COMPONENTS_DETAILS_FOOTPRINT, footprint_preview),
+            half(title(ids::PANELS_COMPONENTS_DETAILS_SYMBOL), symbol_preview),
+            half(footprint_head, footprint_preview),
         ]
         .spacing(SP.m)
         .width(Length::Fill)

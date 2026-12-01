@@ -318,7 +318,7 @@ fn edit_and_delete_are_off_while_the_filter_hides_the_highlighted_footprint() {
     file.footprints
         .push(signex_library::Footprint::empty("QFN-16"));
     let mut doc = FootprintDocument::new(path.clone(), file);
-    doc.panel_selected_idx = Some(0);
+    doc.gui.panel_selected_idx = Some(0);
     app.document_state
         .footprint_editors
         .insert(path.clone(), doc);
@@ -477,7 +477,7 @@ fn place_and_edit_follow_the_highlighted_footprint() {
 fn place_is_off_with_its_reason_in_footprints_and_symbols() {
     let mut app = app_with_one_footprint();
     if let Some(doc) = app.document_state.footprint_editors.values_mut().next() {
-        doc.panel_selected_idx = Some(0);
+        doc.gui.panel_selected_idx = Some(0);
     }
     app.refresh_panel_ctx();
     let ctx = &app.document_view.panel_ctx;
@@ -739,4 +739,120 @@ fn the_kind_chips_stay_on_one_line_at_the_default_dock_width() {
         gap(&wide) > gap(&tight),
         "the padding gives way only when needed"
     );
+}
+
+/// The bundled stock library, mounted read-only and expanded in the Parts
+/// view, as the first run shows it.
+fn app_with_stock_parts() -> Signex {
+    let stock = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("assets")
+        .join("stock-library")
+        .join("Stock.snxlib");
+    let (mut app, _boot) = Signex::new();
+    app.library.pending_mounts.clear();
+    app.library.stock_library_root = Some(stock.clone());
+    app.library
+        .open_library_read_only(stock.clone())
+        .expect("mount the stock library read-only");
+    app.library.panel_expanded.insert(stock);
+    app.library.touch_data();
+    app.library.sync_view_caches();
+    app.refresh_panel_ctx();
+    assert_eq!(app.library_panel_kind(), LibraryPanelKind::Parts);
+    app
+}
+
+/// Each stock row's laid-out part number and description, at `width`: the
+/// part number's text and the caption that follows it in tree order.
+fn stock_cells(app: &Signex, width: f32) -> Vec<(String, iced::Rectangle, iced::Rectangle)> {
+    let texts: Vec<crate::layout_probe::LaidOutText> = lay_out_texts(
+        view(&app.library, &app.document_view.panel_ctx),
+        iced::Size::new(width, 2000.0),
+    )
+    .into_iter()
+    .map(|t| crate::layout_probe::LaidOutText {
+        text: t.text.replace(['\u{2068}', '\u{2069}'], ""),
+        bounds: t.bounds,
+    })
+    .collect();
+    let lib = app
+        .library
+        .open_libraries
+        .iter()
+        .find(|lib| lib.root.ends_with("Stock.snxlib"))
+        .expect("the stock library is open");
+    let mut cells = Vec::new();
+    for (_, rows) in lib.panel_tables() {
+        for part in rows {
+            let pn = part.internal_pn.as_str();
+            let at = texts
+                .iter()
+                .position(|t| t.text == pn)
+                .unwrap_or_else(|| panic!("{pn} not laid out at {width}"));
+            let caption = &texts[at + 1];
+            assert_eq!(caption.text, part.description, "{pn}: its caption");
+            cells.push((pn.to_owned(), texts[at].bounds, caption.bounds));
+        }
+    }
+    assert!(!cells.is_empty(), "the stock library has parts");
+    cells
+}
+
+/// Mockup row 119 (#2850, Caner 2026-11-29): in the compact Parts view at
+/// the mockup's 300 px the part number keeps its own width and the
+/// description is what gets cut; a wide panel lays out as before, the
+/// description at the right end of the row.
+#[test]
+fn compact_part_rows_keep_the_part_number_and_cut_the_description() {
+    let app = app_with_stock_parts();
+    let wide = stock_cells(&app, 1200.0);
+    let narrow = stock_cells(&app, 300.0);
+
+    // Wide: every name at its natural width, every caption whole and ending
+    // at the same right edge.
+    let right_end = wide[0].2.x + wide[0].2.width;
+    for (pn, name, caption) in &wide {
+        assert!(name.width < frame::NAME_MAX_W - 0.5, "{pn}: {name:?}");
+        assert!(caption.x > name.x + name.width, "{pn}: {caption:?}");
+        assert!(
+            (caption.x + caption.width - right_end).abs() < 0.5,
+            "{pn}: the caption ends at the row's right end: {caption:?}"
+        );
+        assert!((name.x - wide[0].1.x).abs() < 0.5, "{pn}: {name:?}");
+    }
+
+    // 300 px: the same name widths, the captions cut inside the row.
+    let mut cut = 0;
+    for ((pn, name, caption), (_, wide_name, wide_caption)) in narrow.iter().zip(&wide) {
+        assert!(
+            name.width >= wide_name.width - 0.5,
+            "{pn}: the part number is laid out in full: {name:?} vs {wide_name:?}"
+        );
+        assert!((name.x - wide_name.x).abs() < 0.5, "{pn}: {name:?}");
+        assert!(
+            caption.x >= name.x + name.width,
+            "{pn}: the caption starts after the name: {caption:?}"
+        );
+        assert!(
+            caption.x + caption.width <= 300.0,
+            "{pn}: the caption stays inside the panel: {caption:?}"
+        );
+        assert!(
+            caption.width <= wide_caption.width + 0.5,
+            "{pn}: {caption:?}"
+        );
+        if caption.width < wide_caption.width - 0.5 {
+            cut += 1;
+        }
+    }
+    assert!(
+        cut * 2 > narrow.len(),
+        "most stock descriptions are cut at 300 px: {cut} of {}",
+        narrow.len()
+    );
+    for pn in ["STOCK-R", "STOCK-C_Polarized"] {
+        assert!(narrow.iter().any(|(p, ..)| p == pn), "{pn} is a stock row");
+    }
 }

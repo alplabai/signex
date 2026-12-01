@@ -61,7 +61,6 @@ impl Default for LibraryState {
             set: LibrarySet::new(),
             open_libraries: Vec::new(),
             uncommitted: Default::default(),
-            row_drafts: HashMap::new(),
             editors: HashMap::new(),
             where_used: WhereUsedIndex::new(),
             picker: None,
@@ -129,18 +128,29 @@ impl Default for LibraryState {
             import_menu: None,
             symbol_props: HashMap::new(),
             mirror_cards: HashMap::new(),
+            footprint_origins: HashMap::new(),
         }
+    }
+}
+
+/// Human label for an editor row in a confirm modal: its part number and
+/// table, falling back to the raw address when the row is already closed.
+/// `drafts` is the core map of open rows (`DocumentState::row_drafts`).
+pub fn editor_label(drafts: &RowDrafts, address: &EditorAddress) -> String {
+    match drafts.get(address) {
+        Some(draft) => format!("{} ({})", draft.row.internal_pn.as_str(), address.table),
+        None => format!("{} ({})", address.row_id, address.table),
     }
 }
 
 impl LibraryState {
     /// Labels of the rows of Save All `batch` still writing, comma separated.
-    pub fn batch_rows_in_flight_labels(&self, batch: u64) -> String {
+    pub fn batch_rows_in_flight_labels(&self, drafts: &RowDrafts, batch: u64) -> String {
         let mut labels: Vec<String> = self
             .batch_rows_in_flight
             .values()
             .filter(|(b, _)| *b == batch)
-            .map(|(_, address)| self.editor_label(address))
+            .map(|(_, address)| editor_label(drafts, address))
             .collect();
         labels.sort();
         labels.join(", ")
@@ -381,26 +391,55 @@ impl LibraryState {
     /// exposes. Read errors warn through `tracing` and the affected
     /// entries are left empty — one bad table doesn't sink the open
     /// flow.
-    pub fn open_library(&mut self, root: PathBuf) -> Result<(), LibraryError> {
-        self.open_library_marked(root, false, &[])
+    ///
+    /// `drafts` is the core map of open rows (`DocumentState::row_drafts`):
+    /// a library this one replaces on a shared id is closed only when none
+    /// of its rows holds unsaved work, and its rows close with it.
+    pub fn open_library_with_drafts(
+        &mut self,
+        root: PathBuf,
+        drafts: &mut RowDrafts,
+    ) -> Result<(), LibraryError> {
+        self.open_library_marked(root, false, &[], drafts)
     }
 
-    /// [`Self::open_library`] knowing which paths the open projects list,
-    /// so a shared `library_id` is settled by source (#1908).
+    /// [`Self::open_library_with_drafts`] knowing which paths the open
+    /// projects list, so a shared `library_id` is settled by source (#1908).
+    pub fn open_library_among_with_drafts(
+        &mut self,
+        root: PathBuf,
+        project_paths: &[PathBuf],
+        drafts: &mut RowDrafts,
+    ) -> Result<(), LibraryError> {
+        self.open_library_marked(root, false, project_paths, drafts)
+    }
+
+    /// [`Self::open_library_with_drafts`] for a test with no open rows in a
+    /// core map: production always hands the map over.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn open_library(&mut self, root: PathBuf) -> Result<(), LibraryError> {
+        self.open_library_with_drafts(root, &mut RowDrafts::new())
+    }
+
+    /// [`Self::open_library_among_with_drafts`] for a test with no open
+    /// rows in a core map.
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn open_library_among(
         &mut self,
         root: PathBuf,
         project_paths: &[PathBuf],
     ) -> Result<(), LibraryError> {
-        self.open_library_marked(root, false, project_paths)
+        self.open_library_among_with_drafts(root, project_paths, &mut RowDrafts::new())
     }
 
     /// Mount the library at `root` read-only — the stock library that
     /// ships with Signex. Every write through the mounted adapter fails
     /// with `LibraryError::ReadOnly` whatever the install directory's
-    /// permissions are. Idempotent like [`Self::open_library`].
+    /// permissions are. Idempotent like [`Self::open_library_with_drafts`].
+    /// For a test with no open rows in a core map.
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn open_library_read_only(&mut self, root: PathBuf) -> Result<(), LibraryError> {
-        self.open_library_marked(root, true, &[])
+        self.open_library_marked(root, true, &[], &mut RowDrafts::new())
     }
 
     /// True when the library mounted at `root` is read-only.
@@ -414,27 +453,32 @@ impl LibraryState {
         self.history_missing.contains(root) && self.is_read_only(root)
     }
 
-    /// True when `path` is, or lies inside, a library mounted read-only
-    /// because its Git history is missing.
+    /// True when `path` is one of the files a library mounted read-only
+    /// because its Git history is missing lists: a symbol, footprint or
+    /// sim file in its primitive folders.
     pub fn is_history_missing_target(&self, path: &Path) -> bool {
         let path = resolved_path(path);
-        self.open_libraries.iter().any(|lib| {
-            self.is_history_missing(&lib.root)
-                && lib
-                    .root_dir()
-                    .is_some_and(|dir| path.starts_with(resolved_path(dir)))
-        })
+        self.open_libraries
+            .iter()
+            .any(|lib| self.is_history_missing(&lib.root) && lib_contains(lib, &path))
     }
 
     /// Display name of a library mounted read-only because its Git history
-    /// is missing whose `.snxlib` is `path` or lies under the folder `path`,
-    /// so deleting `path` would remove it.
-    pub fn history_missing_library_under(&self, path: &Path) -> Option<String> {
+    /// is missing that `path` touches either way: `path` is a file the
+    /// library lists, or its `.snxlib` or one of its primitive folders is
+    /// `path` or lies under the folder `path`. Deleting or moving `path`
+    /// would then write into that library. Other files in the library's
+    /// folder, such as project sheets beside a `.snxlib` in the project
+    /// root, are not the library's (Caner, 2026-11-27).
+    pub fn history_missing_library_touching(&self, path: &Path) -> Option<String> {
         let path = resolved_path(path);
         self.open_libraries
             .iter()
             .find(|lib| {
-                self.is_history_missing(&lib.root) && resolved_path(&lib.root).starts_with(&path)
+                self.is_history_missing(&lib.root)
+                    && (resolved_path(&lib.root).starts_with(&path)
+                        || primitive_dirs(lib).any(|dir| dir.starts_with(&path))
+                        || lib_contains(lib, &path))
             })
             .map(|lib| lib.display_name.clone())
     }
@@ -504,6 +548,7 @@ impl LibraryState {
         root: PathBuf,
         read_only: bool,
         project_paths: &[PathBuf],
+        drafts: &mut RowDrafts,
     ) -> Result<(), LibraryError> {
         if self.library_at(&root).is_some() {
             self.note_reopened(&root);
@@ -518,7 +563,7 @@ impl LibraryState {
         let library_id = manifest.library.library_id;
         let provenance = adapter.provenance();
         self.refuse_stock_copy(&root, library_id)?;
-        self.resolve_id_clash(&root, library_id, project_paths)?;
+        self.resolve_id_clash(&root, library_id, project_paths, drafts)?;
         // `LibrarySet::mount` refuses this path if it is already mounted.
         let read_only = read_only || self.is_locked_stock_root(&root);
         if read_only {
@@ -652,50 +697,26 @@ impl LibraryState {
     }
 
     /// Editor addresses currently pointing at `root` that have unsaved work,
-    /// a half-typed parameter value included (#2132).
-    pub fn dirty_editors_for_library(&self, root: &Path) -> Vec<EditorAddress> {
-        self.collect_dirty_editors(|key| key.library_path == root)
+    /// a half-typed parameter value included (#2132). `drafts` is the core
+    /// map of open rows (`DocumentState::row_drafts`).
+    pub fn dirty_editors_for_library(&self, drafts: &RowDrafts, root: &Path) -> Vec<EditorAddress> {
+        dirty_rows(drafts, &self.editors, |key| key.library_path == root)
     }
 
     /// Dirty editors whose library path `in_library` accepts; for a caller
     /// that compares paths by its own case policy.
-    pub fn dirty_editors_matching(&self, in_library: impl Fn(&Path) -> bool) -> Vec<EditorAddress> {
-        self.collect_dirty_editors(|key| in_library(&key.library_path))
+    pub fn dirty_editors_matching(
+        &self,
+        drafts: &RowDrafts,
+        in_library: impl Fn(&Path) -> bool,
+    ) -> Vec<EditorAddress> {
+        dirty_rows(drafts, &self.editors, |key| in_library(&key.library_path))
     }
 
     /// Every dirty editor address across all open libraries — the rows
     /// an app-quit prompt has to account for.
-    pub fn dirty_editors(&self) -> Vec<EditorAddress> {
-        self.collect_dirty_editors(|_| true)
-    }
-
-    fn collect_dirty_editors(
-        &self,
-        include: impl Fn(&EditorAddress) -> bool,
-    ) -> Vec<EditorAddress> {
-        let mut keys: Vec<EditorAddress> = self
-            .row_drafts
-            .keys()
-            .filter(|key| self.row_has_unsaved_edits(key) && include(key))
-            .cloned()
-            .collect();
-        keys.sort_by(|a, b| {
-            a.library_path
-                .cmp(&b.library_path)
-                .then_with(|| a.table.cmp(&b.table))
-                .then_with(|| a.row_id.cmp(&b.row_id))
-        });
-        keys
-    }
-
-    /// Human label for an editor row in a confirm modal: its part
-    /// number and table, falling back to the raw address when the
-    /// editor is already gone.
-    pub fn editor_label(&self, address: &EditorAddress) -> String {
-        match self.row_drafts.get(address) {
-            Some(draft) => format!("{} ({})", draft.row.internal_pn.as_str(), address.table),
-            None => format!("{} ({})", address.row_id, address.table),
-        }
+    pub fn dirty_editors(&self, drafts: &RowDrafts) -> Vec<EditorAddress> {
+        dirty_rows(drafts, &self.editors, |_| true)
     }
 
     /// Classify how a mounted library got there — drives the
@@ -979,6 +1000,22 @@ impl std::fmt::Debug for OpenLibrary {
             .field("total_rows", &self.total_rows())
             .finish()
     }
+}
+
+/// True when the already resolved `path` lies inside one of `lib`'s
+/// primitive folders, among the files the library lists.
+fn lib_contains(lib: &OpenLibrary, path: &Path) -> bool {
+    primitive_dirs(lib).any(|dir| path.starts_with(dir))
+}
+
+/// `lib`'s resolved symbol, footprint and sim folders.
+fn primitive_dirs(lib: &OpenLibrary) -> impl Iterator<Item = PathBuf> + '_ {
+    use signex_library::writer::{FOOTPRINTS_DIR, SIMS_DIR, SYMBOLS_DIR};
+    lib.root_dir().into_iter().flat_map(|dir| {
+        [SYMBOLS_DIR, FOOTPRINTS_DIR, SIMS_DIR]
+            .into_iter()
+            .map(move |sub| resolved_path(&dir.join(sub)))
+    })
 }
 
 /// `path` with symlinks, `..` and case differences resolved. A path

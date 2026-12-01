@@ -175,7 +175,7 @@ fn exclude_with_a_dirty_editor_asks_instead_of_dropping_it() {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.open_row_editor(address, preview);
+    f.app.open_row_editor(address, preview);
 
     remove(&mut f, RemoveChoice::ExcludeFromProject);
 
@@ -198,7 +198,7 @@ fn parked_row(f: &mut Fixture) -> crate::library::state::EditorAddress {
         signex_library::RowId::from_uuid(row.row_id),
     );
     let preview = crate::library::state::ComponentPreviewState::from_row(row);
-    f.app.library.open_row_editor(address.clone(), preview);
+    f.app.open_row_editor(address.clone(), preview);
     address
 }
 
@@ -217,13 +217,13 @@ fn half_typed_preview(f: &mut Fixture) -> crate::library::state::EditorAddress {
         },
     }));
     crate::app::path_ops::settle_task(&mut f.app, task);
-    assert!(!f.app.library.row_drafts[&address].dirty);
+    assert!(!f.app.document_state.row_drafts[&address].dirty);
     assert!(typed_text_kept(&f.app, &address));
     address
 }
 
 fn typed_text_kept(app: &Signex, address: &crate::library::state::EditorAddress) -> bool {
-    app.library.row_editor(address).is_some_and(|editor| {
+    app.row_editor(address).is_some_and(|editor| {
         editor.gui.params_edit_buf.get("tcr").map(String::as_str) == Some("1.2.3")
     })
 }
@@ -283,7 +283,7 @@ fn exclude_then_discard_all_drops_the_row_and_unmounts() {
 
     exclude_then(&mut f, CloseLibraryChoice::DiscardAll);
 
-    assert!(!f.app.library.row_drafts.contains_key(&address));
+    assert!(!f.app.document_state.row_drafts.contains_key(&address));
     assert!(f.app.library.library_at(&f.manifest).is_none());
 }
 
@@ -308,7 +308,7 @@ fn exclude_drops_a_clean_row_editor_with_the_library() {
 
     assert!(f.app.library.close_library_confirm.is_none());
     assert!(f.app.library.library_at(&f.manifest).is_none());
-    assert!(!f.app.library.row_drafts.contains_key(&address));
+    assert!(!f.app.document_state.row_drafts.contains_key(&address));
 }
 
 #[test]
@@ -335,6 +335,48 @@ fn the_libraries_lock_files_go_with_it() {
     assert!(!f.dir.join(".Power.snxlib.signex-writelock.queue").exists());
 }
 
+/// #2652: a library Delete sends the manifest, its lock files and its known
+/// files to the bin; the user's own file stays.
+#[test]
+fn a_library_delete_moves_the_manifest_and_its_lock_files_to_the_bin() {
+    let mut f = fixture();
+    let lock = f.dir.join(".Power.snxlib.signex-writelock");
+    let queue = f.dir.join(".Power.snxlib.signex-writelock.queue");
+    fs::write(&lock, b"").unwrap();
+    fs::write(&queue, b"").unwrap();
+    let fake = crate::io_ports::FakeBin::default();
+    f.app.ui_state.io.bin = crate::io_ports::RecycleBin::Fake(fake.clone());
+
+    remove(&mut f, RemoveChoice::DeleteFile);
+
+    let moved = fake.moved();
+    assert_eq!(moved[..3], [f.manifest.clone(), lock, queue]);
+    assert!(moved.contains(&f.dir.join("symbols/a.snxsym")), "{moved:?}");
+    assert!(
+        moved.contains(&f.dir.join("assets/datasheets/d.pdf")),
+        "{moved:?}"
+    );
+    assert!(!moved.contains(&f.dir.join("my-notes.txt")), "{moved:?}");
+    assert_eq!(fs::read(f.dir.join("my-notes.txt")).unwrap(), b"keep me");
+}
+
+/// #2652: a bin that refuses the manifest keeps the library on disk and in
+/// the project.
+#[test]
+fn a_library_the_bin_refuses_stays_on_disk() {
+    let mut f = fixture();
+    let refusal = crate::io_ports::BinRefusal::NoBin;
+    let fake = crate::io_ports::FakeBin::refusing(refusal);
+    f.app.ui_state.io.bin = crate::io_ports::RecycleBin::Fake(fake);
+
+    remove(&mut f, RemoveChoice::DeleteFile);
+
+    assert!(f.manifest.exists());
+    assert!(f.dir.join("symbols/a.snxsym").exists());
+    assert_eq!(f.app.document_state.projects[0].data.libraries.len(), 1);
+    assert!(f.app.document_view.error_notice.is_some());
+}
+
 /// A saved project listing `libs/Power/Power.snxlib`, plus a delete job for it.
 fn job_with_saved_project(f: &Fixture) -> (crate::app::path_op_jobs::DeleteJob, PathBuf) {
     let project_dir = f.dir.parent().unwrap().parent().unwrap().to_path_buf();
@@ -342,6 +384,7 @@ fn job_with_saved_project(f: &Fixture) -> (crate::app::path_op_jobs::DeleteJob, 
     signex_types::project::write_project(&project_file, &f.app.document_state.projects[0].data)
         .unwrap();
     let job = crate::app::path_op_jobs::DeleteJob {
+        bin: crate::io_ports::RecycleBin::default(),
         target: f.manifest.clone(),
         project_root: Some(project_dir),
         shared_libraries: Vec::new(),
@@ -509,7 +552,7 @@ fn delete_with_a_dirty_component_editor_is_refused() {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.open_row_editor(address, preview);
+    f.app.open_row_editor(address, preview);
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
@@ -549,6 +592,38 @@ fn an_editor_dirtied_while_the_delete_ran_is_reported_not_dropped_silently() {
         lost_edit_lines(&f),
         1,
         "the discarded edits are named in Messages, with this library's path"
+    );
+}
+
+/// #2326 slice 4a (R2c): a deleted library's rows leave the core map, the
+/// clean one open before the delete and the one dirtied while it ran, so
+/// neither Save All nor the quit prompt can list a row of a library that
+/// is gone.
+#[test]
+fn a_delete_drops_the_library_rows_from_the_core_map() {
+    let mut f = fixture();
+    let clean = parked_row(&mut f);
+    let delete = start_delete(&mut f);
+    let row = crate::library::component_preview::test_row();
+    let dirtied = crate::library::state::EditorAddress::new(
+        f.manifest.clone(),
+        "components".into(),
+        signex_library::RowId::from_uuid(row.row_id),
+    );
+    let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
+    preview.draft.dirty = true;
+    f.app.open_row_editor(dirtied.clone(), preview);
+    crate::app::path_ops::settle_task(&mut f.app, delete);
+
+    assert!(f.app.library.library_at(&f.manifest).is_none());
+    assert!(!f.app.document_state.row_drafts.contains_key(&clean));
+    assert!(!f.app.document_state.row_drafts.contains_key(&dirtied));
+    assert!(
+        f.app
+            .library
+            .dirty_editors(&f.app.document_state.row_drafts)
+            .is_empty(),
+        "nothing left for Save All or the quit prompt"
     );
 }
 
@@ -595,7 +670,7 @@ fn dirty_preview(f: &mut Fixture) {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.open_row_editor(address, preview);
+    f.app.open_row_editor(address, preview);
 }
 
 /// Messages that name the library at `f.manifest` and say edits were lost.

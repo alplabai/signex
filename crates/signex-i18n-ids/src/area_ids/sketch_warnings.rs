@@ -18,9 +18,11 @@ define_ids! {
     SKETCH_WARNING_PROFILE_MASK_OPENING = "sketch-warning-profile-mask-opening";
     SKETCH_WARNING_PROFILE_MASK_EXCLUDE = "sketch-warning-profile-mask-exclude";
     SKETCH_WARNING_PROFILE_PASTE_APERTURE = "sketch-warning-profile-paste-aperture";
+    SKETCH_WARNING_PROFILE_PAD = "sketch-warning-profile-pad";
     SKETCH_WARNING_COURTYARD_EXTRA = "sketch-warning-courtyard-extra";
     SKETCH_WARNING_COURTYARD_CIRCLE = "sketch-warning-courtyard-circle";
     SKETCH_WARNING_CUTOUT_RADIUS_FAILED = "sketch-warning-cutout-radius-failed";
+    SKETCH_WARNING_CUTOUT_DEPTH_FAILED = "sketch-warning-cutout-depth-failed";
     SKETCH_WARNING_POUR_CLEARANCE_FAILED = "sketch-warning-pour-clearance-failed";
     SKETCH_WARNING_POUR_MIN_THICKNESS_FAILED = "sketch-warning-pour-min-thickness-failed";
     SKETCH_WARNING_POUR_CORNERS_UNSHAPEABLE = "sketch-warning-pour-corners-unshapeable";
@@ -55,6 +57,7 @@ define_ids! {
     SKETCH_WARNING_FAULT_OUTLINE_HAS_NO_AREA = "sketch-warning-fault-outline-has-no-area";
     SKETCH_WARNING_CUSTOM_PROFILE_EMPTY = "sketch-warning-custom-profile-empty";
     SKETCH_WARNING_CUSTOM_PROFILE_TRACE_FAILED = "sketch-warning-custom-profile-trace-failed";
+    SKETCH_WARNING_CUSTOM_PROFILE_OPEN = "sketch-warning-custom-profile-open";
     SKETCH_WARNING_ARRAY_LINEAR = "sketch-warning-array-linear";
     SKETCH_WARNING_ARRAY_GRID = "sketch-warning-array-grid";
     SKETCH_WARNING_ARRAY_POLAR = "sketch-warning-array-polar";
@@ -70,8 +73,8 @@ define_ids! {
     SKETCH_WARNING_POLAR_SOURCE_UNPLACED = "sketch-warning-polar-source-unplaced";
     SKETCH_WARNING_PATTERN_SOURCE_UNPLACED = "sketch-warning-pattern-source-unplaced";
     SKETCH_WARNING_ARRAY_SOURCE_MISSING = "sketch-warning-array-source-missing";
-    SKETCH_WARNING_ARRAY_NOT_A_PAD = "sketch-warning-array-not-a-pad";
-    SKETCH_WARNING_PATTERN_NOT_A_PAD = "sketch-warning-pattern-not-a-pad";
+    SKETCH_WARNING_ARRAY_NOT_PAD_OR_SILK = "sketch-warning-array-not-pad-or-silk";
+    SKETCH_WARNING_PATTERN_NOT_PAD_OR_SILK = "sketch-warning-pattern-not-pad-or-silk";
     SKETCH_WARNING_SOURCE_MISSING = "sketch-warning-source-missing";
     SKETCH_WARNING_SOURCE_AT = "sketch-warning-source-at";
     SKETCH_WARNING_SOURCE_UNPLACED = "sketch-warning-source-unplaced";

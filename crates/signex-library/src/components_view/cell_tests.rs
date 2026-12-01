@@ -275,3 +275,18 @@ fn without_a_template_a_range_name_is_just_a_parameter() {
         }
     ));
 }
+
+/// A text chip matches text by its trimmed, lower-cased spelling and a
+/// cell with no value as "Not set"; a number never matches one.
+#[test]
+fn a_text_chip_key_folds_case_and_reads_a_missing_cell_as_not_set() {
+    assert_eq!(
+        CellValue::Text(" 0805 Wide ".into())
+            .text_chip_key()
+            .as_deref(),
+        Some("0805 wide")
+    );
+    assert_eq!(CellValue::Missing.text_chip_key().as_deref(), Some(""));
+    assert_eq!(CellValue::Number(3.0).text_chip_key(), None);
+    assert_eq!(CellValue::Bool(true).text_chip_key(), None);
+}

@@ -365,3 +365,80 @@ fn committed_footprints_equal_the_generator_output() {
         );
     }
 }
+
+// ── Held lands (#3285) ───────────────────────────────────────────────
+
+/// The SOIC-14/16 and pin-header lands are held: the generator writes no
+/// file for them, so the library gains no footprint until #3285 releases
+/// them by moving their ids into `STOCK_IDS`.
+#[test]
+fn held_lands_are_not_generated() {
+    for file in stock_gen::render_all().expect("render") {
+        let name = &file.footprint_name;
+        assert!(
+            !name.starts_with("SOIC-1") && !name.starts_with("PinHeader"),
+            "{name} is held but generated"
+        );
+    }
+    for held in stock_gen::ids::HELD_IDS {
+        for id in held.all_ids() {
+            assert!(
+                stock_gen::ids::STOCK_IDS
+                    .iter()
+                    .all(|row| !row.all_ids().contains(&id)),
+                "held id {id} is also a shipped id"
+            );
+        }
+    }
+}
+
+/// The held lands still build, and their pads follow the inputs table in
+/// docs/STOCK_LIBRARY.md: SOIC pad 2.18 x 0.61 on rows 4.74 apart at 1.27
+/// pitch; header pad 1.7 over a 1.1 hole at 2.54 pitch.
+#[test]
+fn held_lands_follow_the_inputs_table() {
+    use signex_library::PadKind;
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let lands = stock_gen::build_held();
+    let land = |name: &str| {
+        lands
+            .iter()
+            .find(|fp| fp.name == name)
+            .unwrap_or_else(|| panic!("held land {name}"))
+    };
+    for (name, pins) in [("SOIC-14", 14), ("SOIC-16", 16)] {
+        let fp = land(name);
+        assert_eq!(fp.pads.len(), pins, "{name}");
+        for pad in &fp.pads {
+            assert_eq!(pad.kind, PadKind::Smd, "{name}");
+            assert!(near(pad.size[0], 2.18) && near(pad.size[1], 0.61), "{name}");
+            assert!(near(pad.position[0].abs(), 2.37), "{name} rows 4.74 apart");
+        }
+        let top = ((pins / 2) as f64 - 1.0) / 2.0 * 1.27;
+        let y1 = fp.pads.iter().find(|p| p.number == "1").expect("pin 1");
+        assert!(near(y1.position[1], top), "{name} pin 1 is top left");
+    }
+    let mut headers = 0;
+    for fp in lands.iter().filter(|fp| fp.name.starts_with("PinHeader-")) {
+        headers += 1;
+        let dual = fp.name.starts_with("PinHeader-2x");
+        let rows: usize = fp.name[12..14].parse().expect("row count in the name");
+        assert_eq!(
+            fp.pads.len(),
+            rows * if dual { 2 } else { 1 },
+            "{}",
+            fp.name
+        );
+        for pad in &fp.pads {
+            assert_eq!(pad.kind, PadKind::Tht, "{}", fp.name);
+            assert!(
+                near(pad.size[0], 1.7) && near(pad.size[1], 1.7),
+                "{}",
+                fp.name
+            );
+            let drill = pad.drill.as_ref().expect("drilled");
+            assert!(near(drill.diameter, 1.1), "{}", fp.name);
+        }
+    }
+    assert_eq!(headers, 11, "1x02 to 1x10 and 2x05, 2x10");
+}

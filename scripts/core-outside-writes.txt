@@ -1,0 +1,229 @@
+# Outside-write count of the slice 4 field groups (scripts/check_core_outside_writes.sh,
+# #2326 D5, ADR-0006 "Stage C"). Owned by the maintainers (CODEOWNERS): a raised
+# count needs Caner's or Hakan's approval. The counts are exact and reach 0 at the
+# end of slice 6; the PR that removes a write lowers its group here.
+#
+# Every line but `field` has a comment block right above it with what:,
+# evidence: and principle:. Each count was measured on trunk e72fe7d47 with
+# `bash scripts/check_core_outside_writes.sh --list`, which lists every counted
+# write by group. Under `--no-growth` a raised count or a wider scope fails
+# unless this change adds an `approved` line for it (the script header).
+
+# --- Inside the core: nothing under these paths is counted. -----------------
+
+# what: the application core module.
+# evidence: ADR-0006 "Enforcement", scripts/check_core_guard.sh and
+#   scripts/check_core_closure.sh scope the core as app/core/ (and app/core.rs).
+# principle: H1, the core is inside; its own writes are core ops.
+core crates/signex-app/src/app/core/
+# what: the core module's root file.
+# evidence: scripts/check_core_closure.sh reads app/core.rs as core.
+# principle: H1, as above.
+core crates/signex-app/src/app/core.rs
+# what: the edit-tail seam, the core half of slice 2.
+# evidence: ADR-0006 "Stage C": the seam modules lift into app/core/ together
+#   with DocumentState; scripts/check_sheet_change_seam.sh keeps every other
+#   caller out of it.
+# principle: H1; a seam module is core code that has not moved yet.
+core crates/signex-app/src/app/state/sheet_change/
+# what: the load seam, the core half of slice 3.
+# evidence: ADR-0006 "Stage C", as above; scripts/check_document_load_seam.sh.
+# principle: H1, as above.
+core crates/signex-app/src/app/state/document_load/
+# An `impl DocumentState` block under app/state/ is core too (the script); one
+# anywhere else counts unless a `core` line names its file.
+
+# --- Test-only modules: mounted under a test cfg in another file. ------------
+
+# what: the test adapter, the harness that drives the app in tests.
+# evidence: crates/signex-app/src/lib.rs mounts it as
+#   `#[cfg(any(test, feature = "__internal_tests"))] pub mod test_adapter;`;
+#   the feature is test-only and enabled only by the crate's own
+#   dev-dependency (#3304, #2956).
+# principle: the count is of production writes; a test fixture sets state up.
+test crates/signex-app/src/test_adapter/
+# what: the sheet-hierarchy test fixture.
+# evidence: crates/signex-app/src/app.rs mounts it as
+#   `#[cfg(test)] pub(crate) mod hierarchy_fixture;`.
+# principle: as above.
+test crates/signex-app/src/app/hierarchy_fixture.rs
+# what: the net-colour test driver.
+# evidence: crates/signex-app/src/app/handlers/editing_commands.rs mounts it as
+#   `#[cfg(test)] pub(crate) mod net_color_driver;`.
+# principle: as above.
+test crates/signex-app/src/app/handlers/editing_commands/net_color_driver.rs
+
+# --- Fields slice 4 does not move. ------------------------------------------
+
+# what: the open tabs, GUI layout state that sits in DocumentState.
+# evidence: D11 of 2026-11-28 (#2326 comment 7239602985): tabs move in slice 6
+#   with the active document as an operand and must leave before DocumentState
+#   lifts; their reads in the seams are counted by scripts/check_seam_tab_reads.sh.
+# principle: H7, adapter state stays in the adapter; it is not a slice 4 group.
+stays tabs
+# what: the active tab index.
+# evidence: D11, as above.
+# principle: H7, as above.
+stays active_tab
+
+# --- Field groups (ADR-0006 slice table, 4a "documents"). --------------------
+
+# what: a `&mut`, an assignment or a destructure of the whole document_state.
+# evidence: 37 on e72fe7d47, almost all `&mut self.document_state` handed to a
+#   free function or a split borrow (primitive_save.rs, project_tab/update.rs).
+# principle: an escape of the whole struct can write every group; it is
+#   counted once, where it starts.
+group whole_struct 37
+
+# what: a call on the whole document_state of an accessor that hands a `&mut`
+#   out: an `impl DocumentState` fn whose return type holds `&mut`
+#   (project_by_id_mut, active_engine_mut, prepare_edit_engine, editable_board,
+#   board_engine_mut, ..) or any `*_mut` name; the write is chained onto it.
+# evidence: 8 on e72fe7d47 (project_by_id_mut 4, edit_engine_mut 2,
+#   active_engine_mut 1, and one split over lines in project_save.rs); the other
+#   production calls go through a `&mut self.document_state` alias (`docs.`,
+#   `ds.`), counted once in whole_struct.
+# principle: one group, not the field each accessor returns: the script finds
+#   accessors by their return type, not by the field they borrow, and a
+#   hand-kept accessor-to-field map would drift as accessors change; the
+#   count stays exact either way.
+group accessors 8
+
+# what: the open documents, their engines, ids, epochs and caches.
+# evidence: 110 on e72fe7d47, one of them in the `impl DocumentState` block of
+#   app/compiled_design/stale.rs, which is outside app/state/.
+# principle: ADR-0006 slice 4a moves the documents; writes go through the core.
+group documents 110
+field documents document_ids
+field documents engines
+field documents boards
+field documents parked_pcb_boards
+field documents active_path
+field documents times
+field documents sheet_edit_epoch
+field documents documents_epoch
+field documents symbol_editors_opened
+field documents next_pcb_revision
+field documents pcb_revisions
+field documents block_diagrams
+field documents notebooks
+field documents generated_reports
+field documents output_jobs
+field documents compiled_design
+field documents designator_cache
+field documents ownership
+field documents reuse_blocks
+
+# what: the editor drafts: symbol, footprint and component row.
+# evidence: 112 on e72fe7d47: 21 calls of the three counted-method row
+#   accessors below (row_editor_mut 18, close_row_editor 2, open_row_editor 1),
+#   the three `&mut self.document_state.row_drafts` inside them
+#   (app/row_editors.rs), and 88 field writes.
+# principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
+group drafts 112
+field drafts symbol_editors
+field drafts footprint_editors
+field drafts row_drafts
+# what: the Signex accessor that hands an open row's draft out for editing.
+# evidence: app/row_editors.rs (#3304): `row_editor_mut` takes `&mut
+#   self.document_state.row_drafts`; it is a `Signex` method, so no
+#   DocumentState rule sees its callers.
+# principle: D1, row_drafts is the single owner of a row draft; a write
+#   through its accessor is an outside write until S-L moves the row ops.
+counted-method drafts row_editor_mut
+# what: the Signex op that opens a row draft in the core map.
+# evidence: app/row_editors.rs (#3304), as above.
+# principle: D1, as above.
+counted-method drafts open_row_editor
+# what: the Signex op that closes a row draft in the core map.
+# evidence: app/row_editors.rs (#3304), as above.
+# principle: D1, as above.
+counted-method drafts close_row_editor
+
+# what: the dirty set no draft holds.
+# evidence: 0 on e72fe7d47: dirty_docs is pub(crate) and written only by
+#   app/state/dirty.rs inside `impl DocumentState` (#3103).
+# principle: dirty state is core state (ADR-0006 slice table).
+group dirty 0
+field dirty dirty_docs
+
+# what: the project histories and undo groups.
+# evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
+#   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
+# principle: histories are core state (ADR-0006 slice table, #2975).
+group histories 17
+field histories rules_history
+field histories general_history
+field histories net_class_history
+field histories undo_groups
+field histories next_undo_group
+field histories undo_depth
+
+# what: the agent journal.
+# evidence: 37 on e72fe7d47, mostly app/command/agent_edits/.
+# principle: the agent journal is core state (ADR-0006 slice table, #2178).
+group agent_journal 37
+field agent_journal agent_edits
+
+# what: the kept ERC check runs.
+# evidence: 3 on e72fe7d47.
+# principle: check results are core state (ADR-0006 slice table, #2199).
+group check_results 3
+field check_results check_runs
+
+# what: the loaded projects, their ids and the setup profiles.
+# evidence: 33 on e72fe7d47.
+# principle: ADR-0006 slice 4a; the profiles moved in by #3103 (#2412 item 2).
+group projects 33
+field projects projects
+field projects active_project
+field projects next_project_id
+field projects project_fs
+field projects setup_profiles
+field projects removed_profile_names
+
+# what: the once-per-open notice ledgers and due flags.
+# evidence: 11 on e72fe7d47.
+# principle: ledgers are core state (ADR-0006 slice table).
+group ledgers 11
+field ledgers erc_fallback_noted
+field ledgers profile_drift_noted
+field ledgers read_only_refusal_noted
+field ledgers missing_profiles_warned
+field ledgers instance_note_scopes
+field ledgers instance_note_due
+field ledgers recovery_check_due
+
+# what: owed work: saves, reads, restores, path moves, imports, probes.
+# evidence: 182 on e72fe7d47, most through the `&mut self` methods of
+#   document_saves, autosave and pending_path_ops.
+# principle: owed work is core state (ADR-0006 slice table, ADR-0003).
+group owed_work 182
+field owed_work document_saves
+field owed_work parked_save_all_settles
+field owed_work autosave
+field owed_work disk_poll
+field owed_work pending_opens
+field owed_work pending_restores
+field owed_work pending_path_ops
+field owed_work new_project_writes
+field owed_work altium_import_running
+field owed_work project_folder_renames
+field owed_work project_writes
+field owed_work moved_project_dirs
+field owed_work image_copies
+field owed_work branch_switch
+field owed_work dir_case
+field owed_work rail_rename
+
+# what: the git commit queue and its in-flight bookkeeping.
+# evidence: 20 on e72fe7d47.
+# principle: owed work is core state (ADR-0006 slice table).
+group git 20
+field git pending_git_commits
+field git inflight_git_commits
+field git unbound_git_commits
+field git git_commit_sequences
+field git active_git_repos
+field git paused_git_projects
+field git deferred_git_commits

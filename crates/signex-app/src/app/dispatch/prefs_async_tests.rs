@@ -279,36 +279,6 @@ fn quitting_right_after_save_waits_for_the_preference_writes() {
     releaser.join().expect("releaser thread");
 }
 
-fn blank_project() -> signex_types::project::ProjectData {
-    signex_types::project::ProjectData {
-        document_id: None,
-        description: None,
-        name: "p".into(),
-        dir: String::new(),
-        schematic_root: None,
-        pcb_file: None,
-        sheets: Vec::new(),
-        variant_definitions: Vec::new(),
-        active_variant: None,
-        variant_settings: Default::default(),
-        libraries: Vec::new(),
-        enable_git: false,
-        net_classes: Vec::new(),
-        rules: None,
-        annotation: None,
-        schematic_defaults: Default::default(),
-        project_defaults: Default::default(),
-        agent_journal: Default::default(),
-        schematic_design: Default::default(),
-        fab_outputs: None,
-        router_tool_diameter: None,
-        bom_alternates: Vec::new(),
-        requirements: Default::default(),
-        parameters: Default::default(),
-        unknown: Default::default(),
-    }
-}
-
 /// hkngln #1602 item 2: right after a Save the prefs write may not have
 /// landed. A library opened, mounted or created then must still start from the
 /// saved values, not from what `prefs.json` holds. The Save tasks are never
@@ -321,17 +291,9 @@ fn a_library_opened_right_after_save_takes_the_saved_defaults() {
     let existing = dir.path().join("existing.snxlib");
     let mounted = dir.path().join("mounted.snxlib");
     let created = dir.path().join("created.snxlib");
-    let fold = crate::app::CaseFold::default();
     for path in [&existing, &mounted] {
-        crate::library::commands::create_library_at(
-            &mut crate::library::LibraryState::default(),
-            &mut blank_project(),
-            path.clone(),
-            false,
-            false,
-            fold,
-        )
-        .expect("fixture library");
+        crate::library::commands::create_library_file(path, &Default::default())
+            .expect("fixture library");
     }
 
     let (mut app, _task) = Signex::new();
@@ -375,15 +337,15 @@ fn a_library_opened_right_after_save_takes_the_saved_defaults() {
     );
     assert_eq!(mounted_entry.display.pin_selection, new_pins, "mount: pins");
 
-    let id = crate::library::commands::create_library_at(
-        &mut app.library,
-        &mut blank_project(),
-        created.clone(),
-        false,
-        false,
-        fold,
-    )
-    .expect("create");
+    // New Library's own path: register it pending, create it at the project
+    // save with the defaults the save hands the worker, then mount it.
+    let (id, spec) =
+        crate::library::commands::register_pending_library(created.clone(), false, false)
+            .expect("register");
+    crate::library::commands::create_pending_library(id, &spec, &app.library.new_library_defaults)
+        .expect("create");
+    let prepared = crate::library::mount::prepare_mount(&created).expect("prepare created");
+    app.library.mount_prepared(prepared).expect("mount created");
     let adapter = app.library.set.get(id).expect("created library is mounted");
     let keys: Vec<String> = adapter
         .library_classes()

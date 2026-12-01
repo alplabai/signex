@@ -1,5 +1,6 @@
-//! A paused dimension or Bezier belongs to its window (mockup row 157). Each
-//! test runs with the owner in main and in an undocked window.
+//! A paused sheet tool belongs to its window (mockup row 157; every tool
+//! since #2842). Each test runs with the owner in main and in an undocked
+//! window.
 
 use iced::advanced::shell::{Bus, Waker};
 use iced::advanced::widget::operation::{Operation, focusable};
@@ -7,7 +8,9 @@ use iced::keyboard::{self, Key, key::Named};
 use iced_runtime::UserInterface;
 use iced_runtime::user_interface::Cache;
 
-use super::dimension_tool_pause_tests::{app_on_sheet_a, click_in, tab_key, undocked_over};
+use super::dimension_tool_pause_tests::{
+    app_on_sheet_a, click_in, show_tab, tab_key, undocked_over,
+};
 use super::placement_tests::click;
 use crate::app::state::WindowKind;
 use crate::app::{ContextMenuMsg, InputMsg, Message, Signex, Tool, ToolMessage};
@@ -93,7 +96,7 @@ impl Paused {
 
     fn is_paused(&self) -> bool {
         self.slot(self.owner).placement_paused
-            && self.app.interaction_state.paused_annotation_window() == Some(self.owner)
+            && self.app.interaction_state.pause_owner() == Some(self.owner)
     }
 
     fn points(&self) -> usize {
@@ -310,19 +313,19 @@ fn a_double_click_after_the_resume_feeds_the_tool_again() {
     });
 }
 
+/// #2842 (Caner, 2026-11-27): a paused wire belongs to its window too, so a
+/// click on another canvas starts no wire there.
 #[test]
-fn a_paused_wire_still_answers_a_click_on_another_canvas() {
+fn a_paused_wire_ignores_a_click_on_another_canvas() {
     let (mut app, paths) = app_on_sheet_a(&["b.snxsch"]);
     let window = undocked_over(&mut app, &paths[1]);
     let _ = app.update(Message::Tool(ToolMessage::SelectTool(Tool::Wire)));
     tab_key(&mut app);
     assert!(app.interaction_state.canvas.placement_paused);
     click_in(&mut app, window, ELSEWHERE);
-    assert!(
-        app.interaction_state.wire_drawing,
-        "the wire tool is as it was"
-    );
-    assert_eq!(app.interaction_state.wire_window, Some(window));
+    assert!(!app.interaction_state.wire_drawing, "no wire was started");
+    assert!(app.interaction_state.canvas.placement_paused);
+    assert_eq!(app.interaction_state.pause_owner(), Some(None));
 }
 
 #[test]
@@ -451,4 +454,296 @@ fn picking_the_same_tool_keeps_the_pause() {
         assert!(p.is_paused(), "{tool:?}");
         assert_eq!(p.points(), 2);
     });
+}
+
+// #2842 (Caner, 2026-11-27): one rule for every sheet tool. A pause belongs
+// to the window that started it, wires and parts included.
+
+/// Arms the wire tool.
+fn arm_wire(app: &mut Signex) {
+    let _ = app.update(Message::Tool(ToolMessage::SelectTool(Tool::Wire)));
+}
+
+/// Arms a GND power port, a part placed by a click.
+fn arm_power_port(app: &mut Signex) {
+    let _ = app.update(Message::Tool(ToolMessage::SelectTool(Tool::Component)));
+    app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
+}
+
+/// A named way to arm a tool.
+type Arm = (&'static str, fn(&mut Signex));
+
+const ARMS: [Arm; 2] = [("wire", arm_wire), ("part", arm_power_port)];
+
+/// A tool `arm` picks, paused by Tab with nothing clicked in `owner`; the
+/// other window is `other` (`None` is main).
+struct SheetPaused {
+    p: Paused,
+}
+
+impl SheetPaused {
+    fn new(arm: fn(&mut Signex), in_window: bool) -> Self {
+        let (mut app, paths) = app_on_sheet_a(&["b.snxsch"]);
+        let window = undocked_over(&mut app, &paths[1]);
+        arm(&mut app);
+        let _ = app.run_in_window(window, true, |_| iced::Task::none());
+        if in_window {
+            let _ = app.run_in_window_document(window, |app| {
+                app.update(Message::Tool(ToolMessage::PrePlacementTab))
+            });
+        } else {
+            tab_key(&mut app);
+        }
+        app.sync_window_panel_ctx_shared();
+        let (owner, other) = if in_window {
+            (Some(window), None)
+        } else {
+            (None, Some(window))
+        };
+        let tool = app.interaction_state.current_tool;
+        let p = Paused {
+            app,
+            tool,
+            owner,
+            other,
+        };
+        assert!(p.is_paused(), "{tool:?} owner {owner:?}");
+        Self { p }
+    }
+
+    fn each(mut check: impl FnMut(&str, Self)) {
+        for (name, arm) in ARMS {
+            for in_window in [false, true] {
+                check(name, Self::new(arm, in_window));
+            }
+        }
+    }
+
+    fn click_in(&mut self, window: WindowId, at: (f64, f64)) {
+        match window {
+            Some(id) => click_in(&mut self.p.app, id, at),
+            None => click(&mut self.p.app, at),
+        }
+    }
+
+    /// Power ports on every open sheet.
+    fn power_ports(&self) -> usize {
+        let engines = self.p.app.document_state.engines.values();
+        let symbols = engines.flat_map(|engine| engine.document().symbols.iter());
+        symbols.filter(|s| s.is_power).count()
+    }
+}
+
+#[test]
+fn a_paused_wire_or_part_ignores_esc_and_clicks_from_another_window() {
+    SheetPaused::each(|name, mut s| {
+        let (owner, other) = (s.p.owner, s.p.other);
+        s.p.escape_in(other);
+        assert!(s.p.is_paused(), "{name}: Esc elsewhere, owner {owner:?}");
+        s.click_in(other, ELSEWHERE);
+        assert!(
+            s.p.is_paused(),
+            "{name}: a click elsewhere, owner {owner:?}"
+        );
+        assert!(!s.p.app.interaction_state.wire_drawing, "{name}: no wire");
+        assert_eq!(s.power_ports(), 0, "{name}: no part placed");
+        let tool = s.p.tool;
+        s.p.escape_in(owner);
+        assert!(!s.p.slot(owner).placement_paused, "{name}: owner {owner:?}");
+        assert!(s.p.app.interaction_state.placement_pause.is_none());
+        assert_eq!(s.p.app.interaction_state.current_tool, tool, "{name}");
+    });
+}
+
+#[test]
+fn a_tool_pick_in_either_window_ends_a_paused_wire_or_part() {
+    for picked_in_owner in [true, false] {
+        SheetPaused::each(|name, mut s| {
+            let picker = if picked_in_owner {
+                s.p.owner
+            } else {
+                s.p.other
+            };
+            s.p.pick_tool_in(picker, Tool::Line);
+            let state = &s.p.app.interaction_state;
+            assert!(state.placement_pause.is_none(), "{name} from {picker:?}");
+            assert_eq!(state.current_tool, Tool::Line);
+            assert!(!s.p.slot(s.p.owner).placement_paused, "{name}: unfrozen");
+            // The old tool's form shows no longer, on the former owner too.
+            s.p.app.sync_window_panel_ctx_shared();
+            let ctx = s.p.ctx(s.p.owner);
+            assert!(
+                ctx.pre_placement.is_none() || ctx.annotation.is_placement_form_idle,
+                "{name}: no {name} form under the Line tool"
+            );
+        });
+    }
+}
+
+#[test]
+fn tab_in_a_detached_properties_resumes_in_the_owners_window() {
+    let arms: [Arm; 2] = [("wire", arm_wire), ("dimension", arm_dimension)];
+    for (name, arm) in arms {
+        for in_window in [false, true] {
+            let mut s = SheetPaused::new(arm, in_window);
+            let owner = s.p.owner;
+            let detached = s.p.detached_properties();
+            let id = crate::keymap::AppCommandId::new("placement_properties").unwrap();
+            let args = crate::app::command::CommandArgs::none();
+            let _ = s.p.app.dispatch_command(&id, args, Some(detached));
+            assert!(!s.p.slot(owner).placement_paused, "{name}: owner {owner:?}");
+            assert!(
+                s.p.app.interaction_state.placement_pause.is_none(),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// Arms the linear dimension tool.
+fn arm_dimension(app: &mut Signex) {
+    let _ = app.update(Message::Tool(ToolMessage::SelectTool(
+        Tool::LinearDimension,
+    )));
+}
+
+/// `ctx`'s Properties as drawn.
+fn properties_pixels(ctx: &PanelContext) -> Vec<u8> {
+    let view = crate::panels::view_panel(PanelKind::Properties, ctx);
+    crate::layout_probe::draw_pixels(view, SIZE)
+}
+
+#[test]
+fn the_override_box_is_read_only_in_a_window_that_does_not_hold_the_dimension() {
+    for in_window in [false, true] {
+        let (mut app, paths) = app_on_sheet_a(&["b.snxsch"]);
+        let window = undocked_over(&mut app, &paths[1]);
+        arm_dimension(&mut app);
+        let _ = app.run_in_window(window, true, |_| iced::Task::none());
+        app.sync_annotation_draft();
+        let _ = app.run_in_window_document(window, |app| {
+            app.sync_annotation_draft();
+            iced::Task::none()
+        });
+        let (holder, other) = if in_window {
+            click_in(&mut app, window, FIRST);
+            (Some(window), None)
+        } else {
+            click(&mut app, FIRST);
+            (None, Some(window))
+        };
+        app.sync_window_panel_ctx_shared();
+        let ctx = |app: &Signex, w: WindowId| {
+            let mut ctx = match w {
+                Some(id) => app.document_view.window_panel_ctx[&id].clone(),
+                None => app.document_view.panel_ctx.clone(),
+            };
+            ctx.has_schematic = true;
+            ctx
+        };
+        let held = ctx(&app, holder);
+        let form = held.annotation.dimension_tool.as_ref();
+        assert!(!form.expect("the holder's form").is_held_elsewhere);
+        let elsewhere = ctx(&app, other);
+        let form = elsewhere.annotation.dimension_tool.as_ref();
+        assert!(form.expect("the other form").is_held_elsewhere, "{other:?}");
+        // The Override row is veiled: the same form drawn unveiled differs.
+        let mut open = elsewhere.clone();
+        if let Some(form) = open.annotation.dimension_tool.as_mut() {
+            form.is_held_elsewhere = false;
+        }
+        assert_ne!(
+            properties_pixels(&elsewhere),
+            properties_pixels(&open),
+            "the read-only look, holder {holder:?}"
+        );
+    }
+}
+
+#[test]
+fn a_beziers_first_point_does_not_continue_from_another_windows_click() {
+    for first_in_window in [false, true] {
+        let (mut app, paths) = app_on_sheet_a(&["b.snxsch"]);
+        let window = undocked_over(&mut app, &paths[1]);
+        let _ = app.update(Message::Tool(ToolMessage::SelectTool(Tool::Bezier)));
+        let (first, second) = if first_in_window {
+            (Some(window), None)
+        } else {
+            (None, Some(window))
+        };
+        for (at, w) in [(FIRST, first), (SECOND, second)] {
+            match w {
+                Some(id) => click_in(&mut app, id, at),
+                None => click(&mut app, at),
+            }
+        }
+        let state = &app.interaction_state;
+        assert_eq!(state.annotation_tool.points.len(), 1, "a fresh curve");
+        assert_eq!(state.annotation_points_window(), Some(second));
+    }
+}
+
+/// Every sheet buffer and sheet, to tell that a double-click changed
+/// nothing.
+fn sheet_work(app: &Signex) -> String {
+    let state = &app.interaction_state;
+    let sheets: std::collections::BTreeMap<_, _> = app
+        .document_state
+        .engines
+        .iter()
+        .map(|(path, engine)| (path.clone(), serde_json::to_value(engine.document()).ok()))
+        .collect();
+    format!(
+        "{sheets:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+        state.wire_drawing,
+        state.wire_points,
+        state.shape_anchor,
+        state.polyline_points,
+        state.arc_points,
+        state.annotation_tool.points,
+    )
+}
+
+#[test]
+fn a_double_click_on_a_paused_canvas_reaches_no_tool() {
+    let tools = [
+        Tool::Sheet,
+        Tool::HarnessConnector,
+        Tool::Blanket,
+        Tool::CompileMask,
+        Tool::Line,
+        Tool::Rectangle,
+        Tool::Polyline,
+        Tool::Wire,
+    ];
+    for tool in tools {
+        let (mut app, paths) = app_on_sheet_a(&["b.snxsch"]);
+        let window = undocked_over(&mut app, &paths[1]);
+        let _ = app.update(Message::Tool(ToolMessage::SelectTool(tool)));
+        click(&mut app, FIRST);
+        tab_key(&mut app);
+        assert!(app.interaction_state.canvas.placement_paused, "{tool:?}");
+        let before = sheet_work(&app);
+        let double = |world_x, world_y| CanvasEvent::DoubleClicked {
+            world_x,
+            world_y,
+            screen_x: 0.0,
+            screen_y: 0.0,
+        };
+        let _ = app.update(Message::CanvasEvent(double(SECOND.0, SECOND.1)));
+        let _ = app.update(Message::CanvasEventInWindow {
+            window_id: window,
+            event: double(ELSEWHERE.0, ELSEWHERE.1),
+        });
+        assert_eq!(sheet_work(&app), before, "{tool:?}: nothing changed");
+        assert!(app.interaction_state.canvas.placement_paused, "{tool:?}");
+    }
+}
+
+#[test]
+fn a_main_tab_sync_that_keeps_mains_sheet_keeps_an_undocked_pause() {
+    let mut s = SheetPaused::new(arm_wire, true);
+    let main_sheet = s.p.app.document_state.tabs[0].path.clone();
+    show_tab(&mut s.p.app, &main_sheet);
+    assert!(s.p.is_paused(), "the window's pause stays");
 }

@@ -14,6 +14,7 @@ use crate::library::editor::footprint::state::{SketchTool, ToolPending};
 use signex_sketch::geom::shapes::{self, PlacedPoint, ShapeParts, ShapeRefusal};
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::plane::PlaneId;
+use signex_types::object_id::UuidV7Ids;
 
 /// The clicks that place a centre: the Slot's two, the Polygon's one.
 pub(super) fn apply(
@@ -22,7 +23,7 @@ pub(super) fn apply(
     tool: SketchTool,
 ) {
     let clicked = ctx.resolved_id;
-    editor.state.tool_pending = match (tool, editor.state.tool_pending.clone()) {
+    editor.gui.state.tool_pending = match (tool, editor.gui.state.tool_pending.clone()) {
         (SketchTool::Slot, ToolPending::SlotFirst { a }) if a != clicked => {
             ToolPending::SlotSecond { a, b: clicked }
         }
@@ -63,7 +64,10 @@ pub(super) fn try_closing_click(
     flags: (bool, bool),
     inference: Option<SketchInference>,
 ) -> Option<bool> {
-    match (editor.state.active_tool, editor.state.tool_pending.clone()) {
+    match (
+        editor.gui.state.active_tool,
+        editor.gui.state.tool_pending.clone(),
+    ) {
         (SketchTool::Slot, ToolPending::SlotFirst { .. }) => {
             match super::typed_dimension_input_mm(editor) {
                 Some(super::ToolDimension::Rejected { buffer }) => {
@@ -91,16 +95,16 @@ fn close_slot(
     flags: (bool, bool),
 ) -> bool {
     let (Some(a_at), Some(b_at)) = (position(editor, a), position(editor, b)) else {
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return false;
     };
     let half = shapes::slot_half_width(a_at, b_at, click);
     let a = PlacedPoint { id: a, at: a_at };
     let b = PlacedPoint { id: b, at: b_at };
-    match shapes::slot(plane, a, b, half) {
+    match shapes::slot(plane, a, b, half, &mut UuidV7Ids) {
         Ok(parts) => {
             add_parts(editor, parts, flags);
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             true
         }
         Err(ShapeRefusal::NoWidth) => {
@@ -109,7 +113,7 @@ fn close_slot(
         }
         Err(_) => {
             refuse(editor, ToolRefusal::SlotSameCentres);
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             false
         }
     }
@@ -123,7 +127,7 @@ fn close_polygon(
     flags: (bool, bool),
     inference: Option<SketchInference>,
 ) -> bool {
-    let typed = editor.state.dimension_input.trim().to_string();
+    let typed = editor.gui.state.dimension_input.trim().to_string();
     let Some(sides) = shapes::parse_side_count(&typed) else {
         refuse(
             editor,
@@ -136,17 +140,18 @@ fn close_polygon(
         return false;
     };
     let Some(at) = position(editor, centre) else {
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return false;
     };
-    match shapes::regular_polygon(plane, PlacedPoint { id: centre, at }, click, sides) {
+    let centre = PlacedPoint { id: centre, at };
+    match shapes::regular_polygon(plane, centre, click, sides, &mut UuidV7Ids) {
         Ok(parts) => {
             let first = parts.clicked_point;
             add_parts(editor, parts, flags);
             if let Some(first) = first {
                 super::inference::land(editor, first, inference);
             }
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             true
         }
         Err(_) => {
@@ -190,9 +195,9 @@ fn add_parts(
 /// Say why the click placed nothing, in Properties and the log.
 fn refuse(editor: &mut crate::app::FootprintDocument, refusal: ToolRefusal) {
     tracing::warn!(target: "signex::sketch_tools", refusal = ?refusal, "a sketch tool click changed nothing");
-    editor.state.solve_warnings.push(refusal.into());
+    editor.gui.state.solve_warnings.push(refusal.into());
 }
 
 fn position(editor: &crate::app::FootprintDocument, id: SketchEntityId) -> Option<(f64, f64)> {
-    point_pos(id, editor.primitive().sketch.as_ref(), &editor.state)
+    point_pos(id, editor.primitive().sketch.as_ref(), &editor.gui.state)
 }

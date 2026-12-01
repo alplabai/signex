@@ -50,7 +50,7 @@ pub(super) fn rebuild_sketch(editor: &mut FootprintDocument) {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 impl Signex {
@@ -179,7 +179,7 @@ impl Signex {
     ) -> bool {
         use crate::panels::SnapOptionFlag;
         if let Some(editor) = self.active_footprint_editor_mut() {
-            let opts = &mut editor.state.snap_options;
+            let opts = &mut editor.gui.state.snap_options;
             match flag {
                 SnapOptionFlag::PointHit => opts.point_hit = !opts.point_hit,
                 SnapOptionFlag::HorizontalVertical => {
@@ -209,7 +209,7 @@ impl Signex {
                 SnapOptionFlag::SnapToGuides => opts.snap_to_guides = !opts.snap_to_guides,
                 SnapOptionFlag::SnapToAxes => opts.snap_to_axes = !opts.snap_to_axes,
             }
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -243,12 +243,13 @@ impl Signex {
         if let Some(editor) = self.active_footprint_editor_mut() {
             match typed {
                 Some(value) => {
-                    editor.state.numeric_buffers.remove(buffer);
-                    store(&mut editor.state.snap_options, value);
-                    editor.canvas_cache.clear();
+                    editor.gui.state.numeric_buffers.remove(buffer);
+                    store(&mut editor.gui.state.snap_options, value);
+                    editor.gui.canvas_cache.clear();
                 }
                 None => {
                     editor
+                        .gui
                         .state
                         .numeric_buffers
                         .insert(buffer.to_owned(), raw.to_owned());
@@ -271,14 +272,11 @@ impl Signex {
             _ => return true,
         };
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.snap_options.grid_step_mm = parsed;
-            // v0.18.21 — mirror onto the active grid row so the
-            // Manager view + the canvas stay aligned.
-            let idx = editor.state.active_grid_idx;
-            if let Some(row) = editor.state.grids.get_mut(idx) {
-                row.step_mm = parsed;
-            }
-            editor.canvas_cache.clear();
+            // The active grid takes the step; typing is one undo step.
+            let key = Some(("grid.step", editor.gui.state.active_grid_idx as u128));
+            crate::library::editor::footprint::grid_store::edit_grids(editor, key, |state| {
+                state.set_active_grid_step(parsed)
+            });
         }
         self.refresh_panel_ctx();
         true
@@ -302,6 +300,91 @@ impl Signex {
         }
         self.refresh_panel_ctx();
         true
+    }
+
+    /// #2595 — the pocket's Depth field. A taken depth is one undo step
+    /// (typing into the field coalesces); a refused one stays in the field
+    /// with its reason and leaves the cutout as it was. On a board sketch
+    /// the depth must also be less than the board's thickness.
+    pub(crate) fn fp_editor_set_cutout_depth(
+        &mut self,
+        id: signex_sketch::id::SketchEntityId,
+        value: &str,
+    ) -> bool {
+        use crate::library::editor::footprint::cutout_depth::{
+            DepthEntry, depth_buffer_key, read_depth,
+        };
+        let thickness = self.pocket_board_thickness();
+        let entry = read_depth(value, thickness);
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            let key = depth_buffer_key(id);
+            let depth = match entry {
+                DepthEntry::Refused(_) => {
+                    editor
+                        .gui
+                        .state
+                        .numeric_buffers
+                        .insert(key.clone(), value.to_owned());
+                    None
+                }
+                DepthEntry::Clear => Some(None),
+                DepthEntry::Expr(expr) => Some(Some(expr)),
+            };
+            if let Some(depth) = depth {
+                editor.gui.state.numeric_buffers.remove(&key);
+                editor.record_edit(Some(("cutout_depth", id.0.as_u128())), |editor| {
+                    let Some(c) =
+                        sketch_entity_mut(editor, id).and_then(|e| e.board_cutout.as_mut())
+                    else {
+                        return false;
+                    };
+                    if c.depth_expr == depth {
+                        return false;
+                    }
+                    c.depth_expr = depth;
+                    rebuild_sketch(editor);
+                    true
+                });
+            }
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// #2595 — the face the pocket is cut from, one undo step.
+    pub(crate) fn fp_editor_set_cutout_side(
+        &mut self,
+        id: signex_sketch::id::SketchEntityId,
+        value: signex_sketch::attr::PocketSide,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.record_edit(None, |editor| {
+                let Some(c) = sketch_entity_mut(editor, id).and_then(|e| e.board_cutout.as_mut())
+                else {
+                    return false;
+                };
+                if c.side == value {
+                    return false;
+                }
+                c.side = value;
+                rebuild_sketch(editor);
+                true
+            });
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// The thickness of the board whose sketch is in view, as every output
+    /// cuts pockets against it (`PcbBoard::effective_thickness_mm`, the
+    /// default when the stored one is not above zero), so the Depth field
+    /// and the outputs agree (Caner, 2026-11-30, #3320); `None` for a
+    /// footprint, which has no board.
+    pub(crate) fn pocket_board_thickness(&self) -> Option<f64> {
+        let session = self.board_sketch_in_view()?;
+        self.document_state
+            .pcb_board(&session.board_path)
+            .map(|board| board.effective_thickness_mm())
     }
 
     /// v0.23 — Pattern sub-form text-input edit. Walks `sketch.arrays`
@@ -468,6 +551,64 @@ impl Signex {
         true
     }
 
+    /// What a pattern's numbering does with its suppressed instances (mockup
+    /// row 221, #3257), one undo step. A board pattern has no such choice.
+    pub(crate) fn fp_editor_set_array_suppressed_pads(
+        &mut self,
+        array_id: signex_sketch::array::ArrayId,
+        value: signex_sketch::array::SuppressedPads,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.record_edit(None, |editor| {
+                if editor.gui.state.sketch_host() != signex_types::sketch::SketchHost::Footprint {
+                    return false;
+                }
+                let Some(array) = sketch_array_mut(editor, array_id) else {
+                    return false;
+                };
+                if array.suppressed_pads == value {
+                    return false;
+                }
+                array.suppressed_pads = value;
+                rebuild_sketch(editor);
+                true
+            });
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// Remember the scope switch's answer (mockup row 221): `This pad` or
+    /// `All pads` answers each patterned pad edit; `None` asks each time.
+    /// Editor state only: nothing is stored, no undo step.
+    pub(crate) fn fp_editor_set_pad_scope_switch(
+        &mut self,
+        scope: Option<crate::library::editor::footprint::PadScope>,
+    ) -> bool {
+        use crate::library::editor::footprint::PadScope;
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.gui.state.pad_scope_switch =
+                scope.filter(|s| matches!(s, PadScope::ThisPad | PadScope::AllPads));
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// Give the selected pattern instance back one attribute, or all of them
+    /// (`None`), as one undo step (mockup row 221, #3257).
+    pub(crate) fn fp_editor_reset_pad_overrides(
+        &mut self,
+        attr: Option<crate::library::editor::footprint::PadAttribute>,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut()
+            && let Some(idx) = editor.gui.state.selected_pad
+        {
+            crate::library::editor::footprint::reset_overrides(editor, idx, attr);
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
     pub(crate) fn fp_editor_set_bga_skip_letters(
         &mut self,
         array_id: signex_sketch::array::ArrayId,
@@ -578,6 +719,9 @@ impl Signex {
                 rebuild_sketch(editor);
                 true
             });
+            // A centre pick armed on the deleted pattern goes with it, so
+            // the next press reaches the tool (#3246).
+            crate::library::editor::footprint::drop_stale_centre_pick(editor);
         }
         self.refresh_panel_ctx();
         true
@@ -594,11 +738,11 @@ impl Signex {
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
             use crate::library::editor::footprint::state::ToolPending;
-            editor.state.tool_pending = ToolPending::RepickPolarCenter {
+            editor.gui.state.tool_pending = ToolPending::RepickPolarCenter {
                 array_id,
                 is_kind_switch: false,
             };
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true

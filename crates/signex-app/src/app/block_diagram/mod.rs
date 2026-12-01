@@ -31,6 +31,8 @@ mod view_state;
 #[cfg(test)]
 mod command_tests;
 #[cfg(test)]
+mod doc_id_tests;
+#[cfg(test)]
 mod on_demand_tests;
 #[cfg(test)]
 mod page_tests;

@@ -537,6 +537,9 @@ pub enum BomPreviewMsg {
     /// The table body scrolled; carries its horizontal offset so the sticky
     /// header follows it.
     BodyScrolled(f32),
+    /// The user scrolled the header strip sideways (shift-wheel or a touchpad
+    /// swipe over it); carries its offset so the lines follow (#2615).
+    HeaderScrolled(f32),
     /// User toggled a single column on / off in the BOM preview
     /// column picker. The handler flips the column's presence in
     /// `BomOptions.columns`, preserving the existing display order
@@ -849,4 +852,8 @@ pub enum InputMsg {
     /// Tools ▸ Attach STEP Model… (#3132): the STEP file dialog of the
     /// active footprint editor tab; a no-op on any other tab.
     FootprintStepAttachRequested,
+    /// Pad Actions ▸ Renumber Pads… (mockup row 220, `Shift+R`): starts the
+    /// Renumber Pads tool of the active footprint editor tab; a no-op on any
+    /// other tab.
+    FootprintRenumberRequested,
 }

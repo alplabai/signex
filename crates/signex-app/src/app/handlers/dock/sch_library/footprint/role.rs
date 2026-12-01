@@ -42,6 +42,8 @@ impl Signex {
             FpSubformMsg::SketchPadMaskExpansionEdited { id, side, value } => {
                 self.fp_sketch_pad_expansion_edited(*id, Expansion::Mask, *side, value)
             }
+            // Sent to the editor before this, in `handle_dock_sch_library_message`.
+            FpSubformMsg::Renumber(_) => false,
         }
     }
 
@@ -97,11 +99,15 @@ impl Signex {
             return true;
         };
         let Some(size) = size else {
-            editor.state.numeric_buffers.insert(key, value.to_owned());
+            editor
+                .gui
+                .state
+                .numeric_buffers
+                .insert(key, value.to_owned());
             self.refresh_panel_ctx();
             return true;
         };
-        editor.state.numeric_buffers.remove(&key);
+        editor.gui.state.numeric_buffers.remove(&key);
         editor.record_edit(Some(("pour_corner_size", id.0.as_u128())), |editor| {
             let Some(p) = sketch_entity_mut(editor, id).and_then(|e| e.pour.as_mut()) else {
                 return false;
@@ -139,13 +145,14 @@ impl Signex {
             .unwrap_or_default();
         let Some(expr) = expansion_expr(value, &parameters) else {
             editor
+                .gui
                 .state
                 .numeric_buffers
                 .insert(buffer_key, value.to_owned());
             self.refresh_panel_ctx();
             return true;
         };
-        editor.state.numeric_buffers.remove(&buffer_key);
+        editor.gui.state.numeric_buffers.remove(&buffer_key);
         let field = match (which, side) {
             (Expansion::Paste, BoardSide::Top) => "sketch_pad_paste_top",
             (Expansion::Paste, BoardSide::Bottom) => "sketch_pad_paste_bottom",

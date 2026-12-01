@@ -72,7 +72,11 @@ fn a_footprint_panel_edit_changes_only_the_windows_footprint() {
     let editors = &app.document_state.footprint_editors;
     assert_eq!(editors[&b].primitive().description, "edited");
     assert_eq!(editors[&a].primitive().description, "");
-    assert_eq!(editors[&a].history.undo_len(), 0, "A has no undo step");
+    assert_eq!(
+        editors[&a].draft.history.undo_len(),
+        0,
+        "A has no undo step"
+    );
     assert!(!app.document_state.is_document_dirty(&a), "A stays clean");
     assert!(app.document_state.is_document_dirty(&b));
 }
@@ -367,6 +371,7 @@ fn two_footprints() -> (Signex, PathBuf, PathBuf, iced::window::Id) {
 
 fn grid_step(app: &Signex, path: &Path) -> f64 {
     app.document_state.footprint_editors[path]
+        .gui
         .state
         .snap_options
         .grid_step_mm
@@ -377,7 +382,11 @@ fn grid_properties_opened_in_a_window_applies_to_its_footprint() {
     use crate::app::GridPropertiesMsg as G;
     let (mut app, a, b, window) = two_footprints();
     let before = grid_step(&app, &a);
-    send_from(&mut app, window, PanelMsg::FpEditorGridManagerProperties);
+    send_from(
+        &mut app,
+        window,
+        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::DisplayDialogOpened(0)),
+    );
     let _ = app.update(Message::GridProperties(G::SetStep("2.5".into())));
     let _ = app.update(Message::GridProperties(G::Apply));
     assert_eq!(grid_step(&app, &b), 2.5);
@@ -398,8 +407,8 @@ fn a_custom_filter_opened_in_a_window_applies_to_its_footprint() {
     let _ = app.update(Message::SelectionFilter(toggle));
     let _ = app.update(Message::SelectionFilter(S::ApplyCustom));
     let editors = &app.document_state.footprint_editors;
-    assert!(!editors[&b].state.selection_filter.pads);
-    assert!(editors[&a].state.selection_filter.pads, "main's stays");
+    assert!(!editors[&b].gui.state.selection_filter.pads);
+    assert!(editors[&a].gui.state.selection_filter.pads, "main's stays");
 }
 
 /// Two footprints, B in a window, with main on a sheet.
@@ -534,7 +543,11 @@ fn grid_properties_apply_does_nothing_once_its_footprint_is_closed() {
     use crate::app::GridPropertiesMsg as G;
     let (mut app, a, b, window) = two_footprints();
     let before = grid_step(&app, &a);
-    send_from(&mut app, window, PanelMsg::FpEditorGridManagerProperties);
+    send_from(
+        &mut app,
+        window,
+        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::DisplayDialogOpened(0)),
+    );
     app.document_state.footprint_editors.remove(&b);
     let _ = app.update(Message::GridProperties(G::SetStep("2.5".into())));
     let _ = app.update(Message::GridProperties(G::Apply));

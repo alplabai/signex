@@ -7,21 +7,23 @@
 //! corner indicator.
 //!
 //! The public surface is `bar_items()` + `dropdown_overlay()`, so the
-//! mounting code calls `signex_widgets::active_bar::view(items, tokens)`
-//! exactly as the schematic active bar does; a different `Element::map`
+//! mounting code calls `signex_widgets::active_bar::view_within` with the
+//! Active bar size's metrics exactly as the schematic active bar draws with
+//! them; a different `Element::map`
 //! nesting shifted the bar by 2 px.
 
 use signex_types::theme::{ThemeId, ThemeTokens};
-use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
+use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem, Metrics};
 
+use crate::active_bar::ActiveBarSize;
 use crate::app::FootprintDocument;
 use crate::icons as ic;
 use crate::library::editor::footprint::state::{EditorMode, FpActiveBarMenu};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
 /// Build the bar items only — caller mounts via
-/// `signex_widgets::active_bar::view(items, tokens)` so the chain is
-/// identical to the schematic.
+/// `signex_widgets::active_bar::view_within(items, run, max, tokens, metrics)`
+/// so the chain is identical to the schematic.
 pub fn bar_items(
     editor: &FootprintDocument,
     theme_id: ThemeId,
@@ -31,7 +33,7 @@ pub fn bar_items(
     // Sketch mode shows the one sketch bar on both hosts (#2518): a board
     // sketch is always in sketch mode, and a footprint in sketch mode gets
     // the same tools, ending in its own Snap ▾.
-    if editor.state.mode == EditorMode::Sketch {
+    if editor.gui.state.mode == EditorMode::Sketch {
         return crate::library::editor::footprint::sketch_mode::active_bar::items(
             editor, theme_id, tokens, i18n,
         );
@@ -47,7 +49,7 @@ pub fn bar_items(
             TriggerGroup::Sketch => sketch.push(item),
         }
     }
-    let is_pads = editor.state.mode == EditorMode::Normal;
+    let is_pads = editor.gui.state.mode == EditorMode::Normal;
 
     // Selection: Filter, Snap, Move, Select, Align, then the Pads-mode
     // Select tool.
@@ -72,97 +74,47 @@ pub fn bar_items(
 /// The slots that scroll in a window too narrow for the bar: the sketch
 /// bar's constraint strip; no other bar has a run.
 pub fn scrolling_slots(editor: &FootprintDocument) -> std::ops::Range<usize> {
-    if editor.state.mode == EditorMode::Sketch {
+    if editor.gui.state.mode == EditorMode::Sketch {
         crate::library::editor::footprint::sketch_mode::active_bar::CONSTRAINT_SLOTS
     } else {
         0..0
     }
 }
 
-/// The widest the bar may draw in a canvas `canvas_width` wide.
-pub fn bar_max_width(canvas_width: f32) -> f32 {
-    canvas_width - 2.0 * signex_widgets::active_bar::Metrics::GRAPHITE.padding
+/// The widest a bar drawn under `m` may be in a canvas `canvas_width` wide.
+pub fn bar_max_width(canvas_width: f32, m: &Metrics) -> f32 {
+    canvas_width - 2.0 * m.padding
 }
 
-/// Gap kept between a dropdown panel and the canvas's right edge.
-const PANEL_EDGE_MARGIN: f32 = 4.0;
+// The canvas placement every Active Bar shares (#2854).
+#[cfg(test)]
+use crate::active_bar::PANEL_EDGE_MARGIN;
+pub use crate::active_bar::{BarSpan, PlacedBar};
 
-/// The horizontal run of the canvas between the docks, in window
-/// coordinates, and the window it sits in. The bar centres on the canvas;
-/// one wider than the canvas stays whole and is kept inside the window.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct BarSpan {
-    pub x: f32,
-    pub width: f32,
-    pub window_width: f32,
-}
-
-impl BarSpan {
-    /// Window x of a bar `bar_width` wide: centred on the canvas, then
-    /// moved as little as keeps it inside the window.
-    fn bar_left(self, bar_width: f32) -> f32 {
-        let centred = self.x + (self.width - bar_width) / 2.0;
-        centred.min(self.window_width - bar_width).max(0.0)
-    }
-
-    /// This span grown to cover `bar`, so a dropdown of a bar wider than
-    /// the canvas can stay under its trigger.
-    fn covering(self, bar: &PlacedBar) -> Self {
-        let left = self.x.min(bar.left);
-        let right = (self.x + self.width).max(bar.left + bar.width);
-        Self {
-            x: left,
-            width: right - left,
-            ..self
-        }
-    }
-
-    /// Window x of a dropdown panel under a trigger at `trigger_x`, moved
-    /// left when it would pass the span's right edge, and kept in the window.
-    fn panel_x(self, trigger_x: f32, panel_width: f32) -> f32 {
-        let right = self.x + self.width;
-        let x = if trigger_x + panel_width + PANEL_EDGE_MARGIN > right {
-            (right - panel_width - PANEL_EDGE_MARGIN).max(self.x)
-        } else {
-            trigger_x
-        };
-        x.min(self.window_width - panel_width - PANEL_EDGE_MARGIN)
-            .max(0.0)
-    }
-}
-
-/// Window x of the bar `items` draw in `span`, with the slots of `run`
-/// scrolling when it does not fit the canvas.
+/// Window x of the bar `items` draw in `span` under `m`, with the slots of
+/// `run` scrolling when it does not fit the canvas.
 pub fn bar_left_in(
     items: &[ActiveBarItem<LibraryMessage>],
     run: std::ops::Range<usize>,
     span: BarSpan,
+    m: &Metrics,
 ) -> f32 {
-    let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
-    let max_width = bar_max_width(span.width);
-    let (_, width) =
-        signex_widgets::active_bar::slot_offsets_within(items, run, max_width, &metrics);
+    let max_width = bar_max_width(span.width, m);
+    let (_, width) = signex_widgets::active_bar::slot_offsets_within(items, run, max_width, m);
     span.bar_left(width)
 }
 
-/// The bar as drawn in a [`BarSpan`], in window coordinates.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PlacedBar {
-    pub left: f32,
-    pub width: f32,
-    /// Window x of the menu's trigger; `None` when the bar has none.
-    pub trigger_x: Option<f32>,
-}
-
-/// Where the bar and `menu`'s trigger land in `span`, with the slots of
-/// `run` scrolling when the bar does not fit.
+/// Where the bar drawn under `m` and `menu`'s trigger land in `span`, with
+/// the slots of `run` scrolling when the bar does not fit.
 pub fn place_bar(
     items: &[ActiveBarItem<LibraryMessage>],
     menu: FpActiveBarMenu,
     run: std::ops::Range<usize>,
     span: BarSpan,
+    m: &Metrics,
 ) -> PlacedBar {
-    let (offset, width) = menu_trigger_geometry_within(items, menu, run, bar_max_width(span.width));
+    let max_width = bar_max_width(span.width, m);
+    let (offset, width) = menu_trigger_geometry_within(items, menu, run, max_width, m);
     let left = span.bar_left(width);
     PlacedBar {
         left,
@@ -187,17 +139,17 @@ pub fn place_bar(
 /// while the left-press action varies (Place / Select / Text arm a tool
 /// instead). Nothing else on the bar sends that message.
 ///
-/// Measured as drawn inside `max_width`, with the slots of `run` scrolling
-/// when the bar does not fit.
+/// Measured as drawn under `m` inside `max_width`, with the slots of `run`
+/// scrolling when the bar does not fit.
 fn menu_trigger_geometry_within(
     items: &[ActiveBarItem<LibraryMessage>],
     menu: FpActiveBarMenu,
     run: std::ops::Range<usize>,
     max_width: f32,
+    m: &Metrics,
 ) -> (Option<f32>, f32) {
-    let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
     let (offsets, total) =
-        signex_widgets::active_bar::slot_offsets_within(items, run, max_width, &metrics);
+        signex_widgets::active_bar::slot_offsets_within(items, run, max_width, m);
     let opens = |item: &ActiveBarItem<LibraryMessage>| -> bool {
         let ActiveBarItem::Button(b) = item else {
             return false;
@@ -213,13 +165,13 @@ fn menu_trigger_geometry_within(
     (items.iter().position(opens).map(|i| offsets[i]), total)
 }
 
-/// The geometry of the whole bar, unconstrained by a window.
+/// The geometry of the whole Small bar, unconstrained by a window.
 #[cfg(test)]
 fn menu_trigger_geometry(
     items: &[ActiveBarItem<LibraryMessage>],
     menu: FpActiveBarMenu,
 ) -> (Option<f32>, f32) {
-    menu_trigger_geometry_within(items, menu, 0..0, f32::INFINITY)
+    menu_trigger_geometry_within(items, menu, 0..0, f32::INFINITY, &Metrics::GRAPHITE)
 }
 
 /// Build the dropdown overlay (panel + click-outside backstop) for
@@ -236,7 +188,12 @@ fn menu_trigger_geometry(
 /// the panel touches the bar's bottom edge regardless of whether the
 /// tab strip is showing.
 ///
-/// `span` is the canvas between the docks, where the bar is centred.
+/// `span` is the canvas between the docks, where the bar is centred; `size`
+/// is the Active bar size the bar and its panel draw at.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the editor, its theme, the presets, the placement and the bar size are separate inputs of one overlay"
+)]
 pub fn dropdown_overlay<'a>(
     editor: &'a FootprintDocument,
     theme_id: ThemeId,
@@ -245,15 +202,16 @@ pub fn dropdown_overlay<'a>(
     top_padding_px: u16,
     span: BarSpan,
     i18n: &signex_i18n::I18n,
+    size: ActiveBarSize,
 ) -> Option<iced::Element<'a, LibraryMessage>> {
     use iced::Widget as _;
     use iced::widget::{mouse_area, stack};
 
-    let menu = editor.state.active_bar_menu?;
+    let menu = editor.gui.state.active_bar_menu?;
 
     let entries = crate::library::editor::footprint::active_bar_dropdowns::entries(
         menu,
-        &editor.state,
+        &editor.gui.state,
         editor.path.clone(),
         theme_id,
         footprint_filter_presets,
@@ -272,8 +230,14 @@ pub fn dropdown_overlay<'a>(
         // "Make Pad from Profile" plus the leading icon.
         FpActiveBarMenu::SketchCreate => Some(230.0),
         FpActiveBarMenu::SketchModify => Some(250.0),
-    };
-    let panel = signex_widgets::active_bar_dropdown::view(entries, tokens, width_hint);
+    }
+    .map(|w| size.px(w));
+    let panel = signex_widgets::active_bar_dropdown::view_sized(
+        entries,
+        tokens,
+        width_hint,
+        &size.menu_metrics(),
+    );
 
     // v0.26-H — the panel lands under its own trigger button, measured
     // from the items this same bar just built, and stays on the canvas
@@ -283,6 +247,7 @@ pub fn dropdown_overlay<'a>(
         menu,
         scrolling_slots(editor),
         span,
+        &size.metrics(),
     );
     // No trigger on the current bar means nothing to anchor to — a
     // stale menu key from a mode switch. Draw nothing rather than
@@ -290,7 +255,7 @@ pub fn dropdown_overlay<'a>(
     let trigger_x = placed.trigger_x?;
     let abs_x = span
         .covering(&placed)
-        .panel_x(trigger_x, width_hint.unwrap_or(220.0));
+        .panel_x(trigger_x, width_hint.unwrap_or(size.px(220.0)));
 
     let panel_anchor = signex_widgets::Translate::new(panel, (abs_x, top_padding_px as f32));
 
@@ -323,7 +288,7 @@ fn dropdown_trigger_items(
     tid: ThemeId,
 ) -> Vec<(TriggerGroup, ActiveBarItem<LibraryMessage>)> {
     let path = editor.path.clone();
-    let active = editor.state.active_bar_menu;
+    let active = editor.gui.state.active_bar_menu;
 
     let dual = |label: &str,
                 icon: ActiveBarIcon,
@@ -381,9 +346,7 @@ fn dropdown_trigger_items(
                 // A footprint has no separate move tool: pad movement IS
                 // drag-under-Select (see `active_bar_dropdowns.rs`'s
                 // `place_entries` — every row in this menu arms Select).
-                // Left-click therefore arms Select directly instead of
-                // routing through `ActiveBarStub`, which only logged
-                // "coming soon" and never opened the menu either.
+                // Left-click therefore arms Select directly.
                 Some(FootprintEditorMsg::SetPadsTool(
                     crate::library::editor::footprint::state::PadsTool::Select,
                 )),
@@ -444,14 +407,13 @@ fn dropdown_trigger_items(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use signex_widgets::active_bar::Metrics;
 
     fn editor_in(mode: crate::library::editor::footprint::state::EditorMode) -> FootprintDocument {
         use signex_library::{Footprint, FootprintFile};
         let file = FootprintFile::from_footprint(Footprint::empty("t"));
         let mut editor =
             crate::app::FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
-        editor.state.mode = mode;
+        editor.gui.state.mode = mode;
         editor
     }
 
@@ -520,7 +482,7 @@ mod tests {
         let pcb = signex_types::project::SetupProfile::Standard
             .pcb(2)
             .new_board();
-        board.state.board_backdrop = Some(std::sync::Arc::new(
+        board.gui.state.board_backdrop = Some(std::sync::Arc::new(
             crate::library::editor::footprint::BoardBackdrop::from_board(&pcb),
         ));
         let shape = |items: &[ActiveBarItem<LibraryMessage>]| -> Vec<String> {
@@ -638,14 +600,14 @@ mod tests {
         assert!(full > NARROW, "the full bar is {full} px wide");
 
         let run = scrolling_slots(&editor);
-        let max = bar_max_width(NARROW);
+        let max = bar_max_width(NARROW, &m);
         let (snap, fitted) =
-            menu_trigger_geometry_within(&items, FpActiveBarMenu::Snap, run.clone(), max);
+            menu_trigger_geometry_within(&items, FpActiveBarMenu::Snap, run.clone(), max, &m);
         let snap = snap.expect("Snap trigger");
         assert!(fitted <= max, "{fitted} fits {max}");
         assert!(snap + m.btn <= fitted, "Snap at {snap} is inside {fitted}");
         let (create, _) =
-            menu_trigger_geometry_within(&items, FpActiveBarMenu::SketchCreate, run, max);
+            menu_trigger_geometry_within(&items, FpActiveBarMenu::SketchCreate, run, max, &m);
         assert_eq!(
             create,
             menu_trigger_geometry(&items, FpActiveBarMenu::SketchCreate).0
@@ -733,7 +695,7 @@ mod tests {
         let x = offsets[RUN.start] + m.btn / 2.0;
         let click = |y: f32| {
             crate::layout_probe::messages_on_click_at(
-                view_within(bar(), RUN, max, &tokens),
+                view_within(bar(), RUN, max, &tokens, &m),
                 window,
                 None,
                 iced::Point::new(x, y),
@@ -747,8 +709,8 @@ mod tests {
             "the rail"
         );
 
-        let scrolling = view_within(bar(), RUN, max, &tokens);
-        let fitting = view_within(bar(), RUN, full, &tokens);
+        let scrolling = view_within(bar(), RUN, max, &tokens, &m);
+        let fitting = view_within(bar(), RUN, full, &tokens, &m);
         assert_eq!(
             crate::layout_probe::root_size(scrolling, window).height,
             crate::layout_probe::root_size(fitting, window).height,

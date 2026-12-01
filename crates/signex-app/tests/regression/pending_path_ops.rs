@@ -71,6 +71,7 @@ fn fixture(dirty: bool) -> Fixture {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -533,7 +534,8 @@ fn saving_or_renaming_a_file_that_is_being_deleted_is_refused() {
     assert!(other.exists(), "an unrelated file is untouched");
 }
 
-/// A read-only parent folder: `remove_file` fails with a permission error.
+/// A read-only parent folder: the move to the (test) bin fails with a
+/// permission error, or the project file cannot be written first (#2652).
 #[cfg(unix)]
 #[test]
 fn a_delete_the_os_refuses_keeps_the_file_and_reports_it() {
@@ -547,7 +549,7 @@ fn a_delete_the_os_refuses_keeps_the_file_and_reports_it() {
 
     assert!(f.old.exists(), "a refused delete keeps the file");
     assert!(f.app.document_view.error_notice.is_some());
-    assert!(logged("Failed to delete project file"));
+    assert!(logged("Failed to delete project file") || logged("could not be moved to the"));
 }
 
 #[test]

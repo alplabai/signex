@@ -52,6 +52,7 @@ fn app_with_linear(stem: &str) -> (Signex, PathBuf, ArrayId) {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         }],
         ..SketchData::default()
     });
@@ -72,7 +73,10 @@ fn app_with_linear(stem: &str) -> (Signex, PathBuf, ArrayId) {
 }
 
 fn sketch(app: &Signex, path: &PathBuf) -> SketchData {
-    app.document_state.footprint_editors[path].file.footprints[0]
+    app.document_state.footprint_editors[path]
+        .draft
+        .file
+        .footprints[0]
         .sketch
         .clone()
         .expect("the sketch")

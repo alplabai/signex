@@ -34,7 +34,7 @@ use std::sync::{Arc, Mutex};
 
 use signex_library::{LibraryAdapter, LibraryError, LocalGitAdapter};
 
-use super::state::{LibraryDisplaySettings, LibraryState, OpenLibrary};
+use super::state::{LibraryDisplaySettings, LibraryState, OpenLibrary, RowDrafts};
 
 /// Why a mount was requested — decides what the completion handler does
 /// once the library is on [`LibraryState`].
@@ -273,20 +273,39 @@ impl LibraryState {
     /// Finish a mount prepared off-thread. Cheap: a `LibrarySet::mount`
     /// plus two pushes, no disk IO.
     ///
-    /// Idempotent in the same way [`LibraryState::open_library`] is — a
-    /// path already present wins and the prepared adapter is dropped.
-    /// That is reachable: a synchronous `open_library` call site can
-    /// mount the same path while this preparation was in flight.
+    /// For a test with no open rows in a core map; production uses
+    /// [`Self::mount_prepared_among_with_drafts`].
+    ///
+    /// Idempotent in the same way [`LibraryState::open_library_with_drafts`]
+    /// is — a path already present wins and the prepared adapter is dropped.
+    /// That is reachable: a synchronous open call site can mount the same
+    /// path while this preparation was in flight.
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn mount_prepared(&mut self, prepared: PreparedMount) -> Result<(), LibraryError> {
         self.mount_prepared_among(prepared, &[])
     }
 
-    /// [`Self::mount_prepared`] knowing which paths the open projects list,
-    /// so a shared `library_id` is settled by source (#1908).
+    /// [`Self::mount_prepared_among_with_drafts`] for a test with no open
+    /// rows in a core map.
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn mount_prepared_among(
         &mut self,
         prepared: PreparedMount,
         project_paths: &[PathBuf],
+    ) -> Result<(), LibraryError> {
+        self.mount_prepared_among_with_drafts(prepared, project_paths, &mut RowDrafts::new())
+    }
+
+    /// Finish a mount prepared off-thread, knowing which paths the open
+    /// projects list, so a shared `library_id` is settled by source (#1908).
+    /// `drafts` is the core map of open rows (`DocumentState::row_drafts`):
+    /// a library this one replaces is closed only when none of its rows
+    /// holds unsaved work, and its rows close with it.
+    pub fn mount_prepared_among_with_drafts(
+        &mut self,
+        prepared: PreparedMount,
+        project_paths: &[PathBuf],
+        drafts: &mut RowDrafts,
     ) -> Result<(), LibraryError> {
         if self.library_at(&prepared.entry.root).is_some() {
             return Ok(());
@@ -296,6 +315,7 @@ impl LibraryState {
             &prepared.entry.root,
             prepared.entry.library_id,
             project_paths,
+            drafts,
         )?;
         // A `Conflict` here means this path is already mounted.
         // The bundled stock library is read-only, whichever request

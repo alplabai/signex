@@ -178,6 +178,7 @@ fn graphite_power_icon(last: Option<ActiveBarAction>) -> iced::widget::svg::Hand
         tid,
         has_selection: false,
         has_net_colors: false,
+        metrics: signex_widgets::active_bar::Metrics::GRAPHITE,
     };
     let items = bar_items(&state, &tokens, &signex_i18n::I18n::en_us());
     items

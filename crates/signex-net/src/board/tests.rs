@@ -117,6 +117,7 @@ fn footprint(reference: &str, pads: &[&str]) -> Footprint {
         pads: pads.iter().map(|n| pad(n)).collect(),
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -552,7 +553,9 @@ fn copper_on(pcb: &mut PcbBoard, number: u32, name: &str) {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     });
 }
 

@@ -58,7 +58,7 @@ pub(super) fn live_row<'a>(
 ) -> Element<'a, LibraryMessage> {
     let preview = of_editor(editor);
     let is_last_good = preview.as_ref().is_some_and(|p| p.is_last_good);
-    let checks = super::checks::section(problems, &editor.state.pads, look, i18n);
+    let checks = super::checks::section(problems, &editor.gui.state.pads, look, i18n);
     row![
         live_card(
             preview_card(preview, look, tokens, i18n),
@@ -126,6 +126,12 @@ fn preview_card<'a>(
     if preview.is_unsolved {
         card = card.push(caption(
             t!(i18n, ids::SKETCH_PARAMETERS_PREVIEW_UNSOLVED),
+            look.muted,
+        ));
+    }
+    if preview.is_older_solve {
+        card = card.push(caption(
+            t!(i18n, ids::SKETCH_PARAMETERS_PREVIEW_OLDER_SOLVE),
             look.muted,
         ));
     }
@@ -205,6 +211,9 @@ impl PreviewDrawing {
     /// last good bake of a sketch that does not solve.
     pub(super) fn of(preview: BakePreview, labels: Vec<String>, ground: Color, look: Look) -> Self {
         let dim = preview.is_unsolved;
+        // Values of an older solve are greyed; its edges stay at full
+        // strength.
+        let grey = dim || preview.is_older_solve;
         let ink = |colour: Color| {
             if dim {
                 colour.scale_alpha(UNSOLVED_ALPHA)
@@ -212,11 +221,18 @@ impl PreviewDrawing {
                 colour
             }
         };
+        let value_ink = |colour: Color| {
+            if grey {
+                colour.scale_alpha(UNSOLVED_ALPHA)
+            } else {
+                colour
+            }
+        };
         Self {
             edge: ink(look.ink),
-            pad: ink(look.name),
-            label: ink(look.muted),
-            last_good: ink(look.error),
+            pad: value_ink(look.name),
+            label: value_ink(look.muted),
+            last_good: value_ink(look.error),
             preview,
             labels,
             ground,

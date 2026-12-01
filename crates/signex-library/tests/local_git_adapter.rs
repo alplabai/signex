@@ -599,6 +599,7 @@ fn list_primitives_rejects_zero_primitive_envelope() {
         display_name: "empty".into(),
         copied_from: None,
         footprints: Vec::new(),
+        grids: Vec::new(),
         created: now,
         updated: now,
         models: Default::default(),

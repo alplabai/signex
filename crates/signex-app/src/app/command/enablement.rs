@@ -83,8 +83,10 @@ pub(crate) struct CommandContext {
     /// against. False in a Component Preview and in an undocked window whose
     /// tab is gone, which refuse Save whatever the project holds.
     pub document_has_file: bool,
-    /// Some document or Component Preview row has unsaved edits, or a drawing
-    /// value is still being typed (#3194), which File ▸ Save All writes.
+    /// Some document or Component Preview row has unsaved edits, a drawing
+    /// value is still being typed (#3194), or a title-block field, sheet
+    /// variable or note text is typed without Enter (#3222), which
+    /// File ▸ Save All commits and writes.
     pub has_dirty_documents: bool,
     /// A document tab is open, which Close Document closes.
     pub has_document: bool,
@@ -188,8 +190,9 @@ pub(crate) fn explains_refusal_in(command: &AppCommandId, ctx: &CommandContext) 
         );
         return ctx.selection_all_locked && placement && !board_only;
     }
-    // A paste with no board objects on the clipboard says why (#2361).
-    (ctx.pcb.any && placement) || pastes
+    // A paste with no board objects on the clipboard says why (#2361); in
+    // sketch mode it is dropped, as nothing is pasted under the sketch.
+    (ctx.pcb.any && placement) || (pastes && !ctx.pcb.sketching)
 }
 
 /// An Active Bar command whose tool is a planned placeholder (#1249). It is
@@ -303,7 +306,8 @@ impl Signex {
             project_dirty: self.active_project_is_dirty(),
             document_has_file: own.has_file,
             has_dirty_documents: !self.unsaved_set().is_empty()
-                || (document.engines.values()).any(|e| e.live_edit_drawing().is_some()),
+                || (document.engines.values()).any(|e| e.live_edit_drawing().is_some())
+                || self.has_typed_sheet_draft(),
             has_document: !document.tabs.is_empty(),
             has_open_project: document.active_project.is_some(),
             has_parent_sheet: self.active_sheet_has_parent(),
@@ -594,6 +598,7 @@ mod tests {
 
         assert!(
             !app.document_state.footprint_editors[&path]
+                .draft
                 .history
                 .can_undo()
         );
@@ -642,6 +647,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),
@@ -1089,6 +1095,7 @@ mod tests {
         assert!(engine.can_redo(), "the undocked sheet was undone");
         assert!(
             app.document_state.footprint_editors[&footprint]
+                .draft
                 .history
                 .can_undo(),
             "the main window's footprint editor kept its step"
@@ -1304,8 +1311,9 @@ mod tests {
 
     /// ADR-0006 slice 7: no `CoreContext` fact is read from a panel, from the
     /// rest of the document view or from the interaction state; resetting
-    /// them leaves the core half as it was. The one exception is the board
-    /// sketch session (decision 8), pinned by the next test.
+    /// them leaves the core half as it was. The exceptions are the board
+    /// sketch session (decision 8), pinned by the next test, and a typed
+    /// sheet draft (#3222), pinned in `sheet_draft_save_all_tests.rs`.
     #[test]
     fn core_facts_ignore_panel_and_interaction_state() {
         let fixtures: [fn() -> Signex; 5] = [

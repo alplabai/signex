@@ -15,7 +15,7 @@ use signex_sketch::id::SketchEntityId;
 
 use super::tests::{app_on_a_linear, editor, is_idle, kind, send, sketch, sketch_mut};
 use crate::app::Signex;
-use crate::library::editor::footprint::{EditorMode, SketchTool};
+use crate::library::editor::footprint::{EditorMode, SketchTool, ToolPending};
 use crate::library::editor::footprint::{FootprintCanvas, FootprintCanvasState};
 use crate::library::messages::{EditorMsg, LibraryMessage};
 use crate::library::state::EditorAddress;
@@ -40,9 +40,9 @@ fn sketching_with(path: &Path, tool: SketchTool) -> (Signex, ArrayId, SketchEnti
         EntityKind::Point { x: 3.0, y: 4.0 },
     ));
     let doc = app.document_state.footprint_editors.get_mut(path).unwrap();
-    doc.state.mode = EditorMode::Sketch;
-    doc.state.active_tool = tool;
-    doc.state.fit_pending = false;
+    doc.gui.state.mode = EditorMode::Sketch;
+    doc.gui.state.active_tool = tool;
+    doc.gui.state.fit_pending = false;
     (app, array_id, drawn)
 }
 
@@ -94,7 +94,7 @@ fn deliver(
         let doc = editor(app, path);
         let cache = canvas::Cache::new();
         let fpc = FootprintCanvas {
-            state: &doc.state,
+            state: &doc.gui.state,
             address: EditorAddress::new(
                 path.to_path_buf(),
                 String::new(),
@@ -151,7 +151,7 @@ fn the_pick_takes_a_click_on_a_point(tool: SketchTool, name: &str) {
         "{name}: the pick adds no Point"
     );
     assert!(is_idle(&app, &path), "{name}: the pick is answered");
-    assert_eq!(editor(&app, &path).history.undo_len(), 1, "{name}");
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1, "{name}");
 }
 
 #[test]
@@ -197,7 +197,11 @@ fn an_undo_drops_an_armed_pick() {
     );
     assert_eq!(editor(&app, &path).is_dirty(), dirty);
     assert!(!dirty, "back at the saved state");
-    assert_eq!(editor(&app, &path).history.undo_len(), 0, "no undo step");
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        0,
+        "no undo step"
+    );
 }
 
 /// A pick whose pattern is gone mints no centre and records no step.
@@ -217,6 +221,45 @@ fn a_pick_for_a_pattern_that_is_gone_changes_nothing() {
         entities,
         "no stray Point"
     );
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert!(!editor(&app, &path).is_dirty());
+}
+
+/// #3246: a Re-pick centre armed on a Polar pattern goes when the pattern
+/// switches to Linear, and the next press reaches the active tool: the
+/// Point tool places its Point.
+#[test]
+fn after_a_switch_away_from_polar_the_press_reaches_the_tool() {
+    let path = PathBuf::from("kind-repick-press.snxfpt");
+    let (mut app, array_id, drawn) = sketching_with(&path, SketchTool::Point);
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Polar);
+    click_canvas(&mut app, &path, (3.0, 4.0));
+    assert!(matches!(
+        kind(&app, &path, array_id),
+        ArrayKind::Polar { center, .. } if *center == drawn
+    ));
+    app.fp_editor_begin_repick_polar_center(array_id);
+    assert!(matches!(
+        editor(&app, &path).gui.state.tool_pending,
+        ToolPending::RepickPolarCenter {
+            array_id: id,
+            is_kind_switch: false,
+        } if id == array_id
+    ));
+
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Linear);
+    assert!(is_idle(&app, &path), "the switch drops the Re-pick");
+    let entities = sketch(&app, &path).entities.len();
+
+    click_canvas(&mut app, &path, (5.0, 6.0));
+
+    assert!(matches!(
+        kind(&app, &path, array_id),
+        ArrayKind::Linear { .. }
+    ));
+    assert_eq!(
+        sketch(&app, &path).entities.len(),
+        entities + 1,
+        "the Point tool places its Point"
+    );
 }

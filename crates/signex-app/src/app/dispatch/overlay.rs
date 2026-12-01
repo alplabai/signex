@@ -310,7 +310,7 @@ impl Signex {
         if self.close_board_region() || self.step_back_board_tool() {
             return Task::none();
         }
-        if self.is_annotation_pause_of_another(window) {
+        if self.is_pause_of_another(window) {
             return Task::none();
         }
         let canvas = self.interaction_state.active_canvas();

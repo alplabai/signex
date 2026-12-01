@@ -39,6 +39,7 @@ mod links;
 mod links_tests;
 #[cfg(test)]
 mod literal_context_tests;
+mod number_mask;
 mod numbering;
 #[cfg(test)]
 mod one_walk_tests;
@@ -48,22 +49,29 @@ mod placements;
 #[cfg(test)]
 mod polar_tests;
 mod preview;
+#[cfg(test)]
+mod silk_pattern_tests;
 mod slots;
+#[cfg(test)]
+mod suppressed_numbers_tests;
+mod suppressed_pads;
 mod walk;
 
-pub use instance_at::instance_at;
+pub use instance_at::{instance_at, instance_position, instance_positions};
 pub use kind_switch::{
     KindSwitchRefused, KindSwitched, KindTarget, PatternKind, kind_switch_refusal,
     remove_unused_point, switch_pattern_kind,
 };
-pub use numbering::{
-    NumberMaskRefusal, instances_numbered, number_mask_entries, suppressed_numbers,
-};
+pub use number_mask::{MaskPlaces, NumberMask, NumberMaskRefusal, number_mask_entries};
 pub(crate) use placements::{
     InstanceBudget, PlacesRefused, SourcePlace, is_patterned, source_places,
 };
 pub use preview::{ArrayPreview, InstancePreview, preview_array};
 pub use slots::{PatternSlot, pattern_slots};
+pub use suppressed_pads::{
+    SuppressedPads, drawn_suppressed_pads, is_pattern_of_pattern, number_indices, numbered_by,
+    pads_changing_number,
+};
 
 /// How a bake warning names a pattern source: its kind and where it sits,
 /// not its id (mockup row 179e, #2772).
@@ -92,15 +100,16 @@ fn source_name(
     }
 }
 
-/// The warning for a pattern whose source carries no pad: a footprint
-/// pattern repeats pads only.
-fn not_a_pad(
+/// The warning for a pattern whose source is neither a pad nor silk: a
+/// footprint pattern repeats what its source bakes alone, and only a pad
+/// and silk bake per entity (#3244).
+fn not_pad_or_silk(
     pattern: PatternLabel,
     sketch: &SketchData,
     solve: &FullSolveOutput,
     source: signex_sketch::id::SketchEntityId,
 ) -> BakeWarning {
-    BakeWarning::SourceNotAPad {
+    BakeWarning::SourceNotPadOrSilk {
         pattern,
         name: source_name(sketch, solve, source),
     }

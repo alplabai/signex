@@ -319,7 +319,7 @@ fn a_footprint_with_an_open_profile_offers_close_gap_and_closes_it() {
     let mut footprint = Footprint::empty("open");
     footprint.sketch = Some(sketch);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(footprint));
-    editor.state.last_solve = Some(solve);
+    editor.gui.state.last_solve = Some(solve);
     let docs = &mut f.app.document_state;
     docs.footprint_editors.insert(path.clone(), editor);
     docs.tabs.push(TabInfo {
@@ -332,6 +332,7 @@ fn a_footprint_with_an_open_profile_offers_close_gap_and_closes_it() {
 
     let editor = &f.app.document_state.footprint_editors[&path];
     let offer = editor
+        .gui
         .state
         .gap_offer(editor.primitive().sketch.as_ref())
         .expect("the bake preview offers Close gap");
@@ -354,7 +355,7 @@ fn a_footprint_with_an_open_profile_offers_close_gap_and_closes_it() {
     let sketch = editor.primitive().sketch.as_ref().unwrap();
     assert!(sketch.entities.iter().all(|e| e.id != offer.merge));
     assert_eq!(
-        editor.state.gap_offer(Some(sketch)),
+        editor.gui.state.gap_offer(Some(sketch)),
         None,
         "the profile is closed"
     );
@@ -404,6 +405,44 @@ fn the_corner_and_min_slot_checks_name_the_projects_fab_profile() {
     );
     assert!(
         lines.contains(&"Slots: none narrower than the Standard 4-layer min slot".to_string()),
+        "{lines:#?}"
+    );
+}
+
+/// #2909: once a fab tier's limits replaced the seeded profile's, as a
+/// Presets tier does, the Fab profile group and the checks name the tier,
+/// not the profile the rules were seeded from.
+#[test]
+fn the_fab_profile_follows_a_tier_that_replaced_the_limits() {
+    let mut f = board_of_standard_project();
+    let project = f.app.document_state.projects.last_mut().unwrap();
+    let hdi = signex_drc_dsl::table::presets::with_tier(&Default::default(), FabTemplate::Hdi)
+        .expect("the HDI tier merges");
+    let rules = signex_types::project::ProjectRules {
+        profile: Some(signex_types::project::RuleProfileRef {
+            name: "Standard 4-layer".into(),
+            ..Default::default()
+        }),
+        drc: hdi,
+        ..Default::default()
+    };
+    project.data.rules = Some(rules);
+    let l_board = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 10.0),
+        (10.0, 10.0),
+        (10.0, 20.0),
+        (0.0, 20.0),
+    ];
+    let (sketch, _, edges) = polyline(&l_board, true);
+    sketch_in(&mut f, sketch, edges[0]);
+
+    let board = props(&f);
+    assert_eq!(board.fab_profile.as_deref(), Some("HDI"));
+    let lines = texts(&board.outline_checks);
+    assert!(
+        lines.iter().any(|l| l.contains("of the HDI router")),
         "{lines:#?}"
     );
 }

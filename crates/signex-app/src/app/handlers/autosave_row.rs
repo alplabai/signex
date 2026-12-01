@@ -25,7 +25,7 @@ impl Signex {
         if !EditorAddress::is_synthetic_tab_path(path) {
             return None;
         }
-        self.library
+        self.document_state
             .row_drafts
             .iter()
             .find(|(address, _)| address.synthetic_tab_path() == path)
@@ -59,7 +59,7 @@ impl Signex {
     /// of writing over the newer row.
     pub(super) fn restore_row_copy(&mut self, path: &Path, row: ComponentRow) -> bool {
         let Some(address) = self
-            .library
+            .document_state
             .row_drafts
             .keys()
             .find(|address| address.synthetic_tab_path() == path)
@@ -67,7 +67,7 @@ impl Signex {
         else {
             return false;
         };
-        let Some(draft) = self.library.row_drafts.get_mut(&address) else {
+        let Some(draft) = self.document_state.row_drafts.get_mut(&address) else {
             return false;
         };
         let scope = draft.begin_edit();

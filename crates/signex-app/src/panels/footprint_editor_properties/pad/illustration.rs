@@ -342,7 +342,7 @@ pub(super) fn pad_illustration(form: &Form<'_>) -> Illustration {
     drawing = drawing.parts(leaders(form, class, c, half, (me, pe), mask_fields));
     let layer = match class {
         PadClass::Smd(side) => {
-            crate::pcb_canvas::layer_style::copper_name(form.i18n, smd_layer(side))
+            crate::pcb_canvas::layer_style::role_copper_name(form.i18n, smd_layer(side))
         }
         _ => t!(form.i18n, ids::PCB_LAYER_MULTI_LAYER),
     };

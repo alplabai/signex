@@ -565,9 +565,10 @@ fn the_filter_badge_counts_the_kinds_that_are_off() {
     use pcb_geom::{PickFilter, PickKind};
 
     let mut app = board_app();
+    app.ui_state.window_size = (WINDOW.width, WINDOW.height);
     app.ui_state.pcb_pick_filter = PickFilter::default();
     let bar_texts = |app: &Signex| {
-        crate::layout_probe::lay_out_texts(app.pcb_active_bar(true), WINDOW)
+        crate::layout_probe::lay_out_texts(app.pcb_active_bar(), WINDOW)
             .into_iter()
             .map(|t| (t.text.replace(['\u{2068}', '\u{2069}'], ""), t.bounds))
             .collect::<Vec<_>>()
@@ -587,8 +588,9 @@ fn the_filter_badge_counts_the_kinds_that_are_off() {
     let m = signex_widgets::active_bar::Metrics::GRAPHITE;
     let items = bar_of(&app);
     let (offsets, bar_width) = signex_widgets::active_bar::slot_offsets(&items, &m);
-    let slot_left = (WINDOW.width - bar_width) / 2.0 + offsets[0];
-    let top = crate::active_bar::bar_top_margin() + m.padding;
+    // The bar centres on the canvas between the docks (#2854).
+    let slot_left = app.active_bar_span_in(None).bar_left(bar_width) + offsets[0];
+    let top = app.canvas_bounds().y + crate::active_bar::bar_top_margin() + m.padding;
     let badge = texts[0].1;
     assert!(badge.x >= slot_left + m.btn / 2.0, "{badge:?}");
     assert!(badge.x + badge.width <= slot_left + m.btn, "{badge:?}");

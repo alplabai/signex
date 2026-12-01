@@ -60,6 +60,7 @@ use signex_types::pcb_pad_shape::trapezoid_corners;
 
 use crate::eval_util::{eval_length, opt_eval_length, parse_in, strip_eq_prefix};
 use crate::layer_label::layer_id;
+use crate::pad_profile::{BakesAs, refuses_profile, standard_pad};
 use crate::warning::BakeWarning;
 
 /// Bake every entity tagged with [`PadAttr`] into a [`LibPad`]. Adds a
@@ -97,6 +98,10 @@ pub fn bake_pads(
             None => continue,
         };
 
+        // An open or self-crossing profile bakes no pad (mockup row 219).
+        if refuses_profile(pad_attr, &pad_attr.number, sketch, solve, warnings) {
+            continue;
+        }
         let pad = bake_one_pad(
             entity.id, pad_attr, &ctx, 0.0, 0.0, None, sketch, solve, warnings,
         )?;
@@ -173,10 +178,27 @@ pub(crate) fn bake_one_pad(
     // Position = sketch point + array offset + per-pad authored offset.
     let ox = opt_eval_length(&pad_attr.offset_x_expr, ctx)?.unwrap_or(0.0);
     let oy = opt_eval_length(&pad_attr.offset_y_expr, ctx)?.unwrap_or(0.0);
-    let position = [px + extra_dx + ox, py + extra_dy + oy];
+    // A profile pad's outline is drawn in the sketch, so the pattern's shift
+    // moves the pad and not the outline's reference: every instance gets the
+    // source's outline (mockup row 219).
+    let source_position = [px + ox, py + oy];
+    let standard = if pad_attr.kind == PadKind::Fiducial {
+        None
+    } else {
+        standard_pad(pad_attr, sketch, solve)
+    };
+    let position = match &standard {
+        Some(s) => [s.centre[0] + extra_dx, s.centre[1] + extra_dy],
+        None => [source_position[0] + extra_dx, source_position[1] + extra_dy],
+    };
 
-    let size_x = eval_length(&pad_attr.size_x_expr, ctx)?;
-    let size_y = eval_length(&pad_attr.size_y_expr, ctx)?;
+    let (size_x, size_y) = match &standard {
+        Some(s) => (s.size[0], s.size[1]),
+        None => (
+            eval_length(&pad_attr.size_x_expr, ctx)?,
+            eval_length(&pad_attr.size_y_expr, ctx)?,
+        ),
+    };
 
     let rotation = rotation_deg(&pad_attr.rotation_expr, ctx)?;
 
@@ -221,6 +243,11 @@ pub(crate) fn bake_one_pad(
             });
         }
         LibPadShape::Round
+    } else if let Some(s) = &standard {
+        match s.shape {
+            BakesAs::Oval => LibPadShape::Oval,
+            BakesAs::Rect | BakesAs::Custom => LibPadShape::Rect,
+        }
     } else {
         bake_shape(
             &pad_attr.shape,
@@ -229,7 +256,7 @@ pub(crate) fn bake_one_pad(
             &pad_number,
             sketch,
             solve,
-            position,
+            source_position,
         )?
     };
     warn_trapezoid_without_copper(&shape, [size_x, size_y], &pad_number, warnings);

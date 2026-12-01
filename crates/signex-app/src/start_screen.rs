@@ -33,13 +33,20 @@ mod hint;
 mod kit;
 mod libraries_page;
 mod nav_strip;
+mod project_counts;
 mod projects;
 mod projects_page;
+mod recent_documents;
 
-pub use hint::{HintFacts, hint_view};
+pub use hint::{HintFacts, HintRecent, hint_view, hint_view_with_recent};
 pub use libraries_page::{LoadedLibrary, is_removable, library_folder, loaded_libraries};
+pub use project_counts::{ProjectCounts, counts_label, read_project_counts};
 pub use projects::opened_label;
-pub use projects_page::{ProjectListing, project_listing};
+pub use projects_page::{ProjectListing, listed_projects, project_listing};
+pub use recent_documents::{
+    MAX_RECENT_DOCUMENTS, RecentDocument, RecentDocumentKind, RecentDocuments, newest_documents,
+    project_documents, read_modified,
+};
 
 /// How many recent projects Home lists; the Projects page lists them all
 /// (File ▸ Open Recent keeps more).
@@ -112,7 +119,7 @@ pub enum ProjectScope {
     #[default]
     All,
     Pinned,
-    /// Pinned projects whose file is not on disk.
+    /// Listed projects whose file is not on disk (#2696: recent ones too).
     Missing,
 }
 
@@ -142,6 +149,35 @@ pub struct StartScreenState {
     /// Close Library to unmount them. Each leaves when its own close
     /// finishes or is cancelled, so a second removal never drops a first.
     pub removing_libraries: BTreeSet<PathBuf>,
+    /// The sheet and board count of each project the Projects page lists,
+    /// read off the UI thread when the page opens (#2696). `None` is a
+    /// project file that could not be read; a project not read yet has no
+    /// entry.
+    pub project_counts: BTreeMap<PathBuf, Option<ProjectCounts>>,
+    /// Bumped by every read of [`Self::project_counts`]; an older read's
+    /// answer is dropped.
+    pub project_counts_generation: u64,
+    /// The project hint's recent documents (#2696): read off the UI thread
+    /// each time the hint shows, dropped while it does not.
+    pub recent_documents: Option<RecentDocuments>,
+    /// The recent projects found missing on disk by the start-up check
+    /// (#2696). A pin's own mark is in [`PinnedProjects`]; read both through
+    /// [`is_project_missing`].
+    pub missing_recent: BTreeSet<PathBuf>,
+}
+
+/// Whether the listed project `path` was last found missing on disk: a pin by
+/// its own mark, a project only on the recent list by `missing_recent`.
+pub fn is_project_missing(
+    path: &Path,
+    pinned: &PinnedProjects,
+    missing_recent: &BTreeSet<PathBuf>,
+) -> bool {
+    if pinned.contains(path) {
+        pinned.is_missing(path)
+    } else {
+        missing_recent.contains(path)
+    }
 }
 
 impl StartScreenState {
@@ -249,6 +285,10 @@ pub enum StartScreenMsg {
     /// The start-up check of the pins finished off the UI thread: the pins
     /// whose file is not on disk, or why the check could not run.
     PinsChecked(Result<Vec<PathBuf>, String>),
+    /// The start-up check of the recent projects finished off the UI thread
+    /// (#2696): the recent projects whose file is not on disk, or why the
+    /// check could not run.
+    RecentChecked(Result<Vec<PathBuf>, String>),
     /// A navigation row, the Libraries card or "Show all" picked a page.
     PageSelected(StartPage),
     /// The Projects page filter text changed.
@@ -277,11 +317,48 @@ pub enum StartScreenMsg {
     LibraryRemoveRequested(PathBuf),
     /// The Remove from Signex confirm was accepted for this library file.
     LibraryRemoveConfirmed(PathBuf),
-    /// A removed library's entry left `global_libraries.toml` on a worker:
-    /// the list now saved, or why the write failed.
-    GlobalLibraryUnregistered(
-        Result<Vec<crate::panels::components_panel::global_prefs::GlobalLibraryEntry>, String>,
-    ),
+    /// Removed libraries' entries left `global_libraries.toml` on a worker,
+    /// one write each: the list saved by the last write that landed (`None`
+    /// when none did), and each library whose write failed, with why.
+    GlobalLibraryUnregistered {
+        saved: Option<Vec<crate::panels::components_panel::global_prefs::GlobalLibraryEntry>>,
+        failed: Vec<(PathBuf, String)>,
+    },
+    /// Show in Folder was picked in a project row's menu (#2696).
+    ShowInFolderClicked(PathBuf),
+    /// The file manager launch for a project finished: why it failed, if it
+    /// did.
+    FolderShown {
+        path: PathBuf,
+        result: Result<(), String>,
+    },
+    /// Copy Path was picked in a project row's menu.
+    CopyPathClicked(PathBuf),
+    /// Remove from Recent was picked in a project row's menu.
+    RemoveFromRecentClicked(PathBuf),
+    /// Locate… was picked in the menu of a project missing on disk.
+    LocateClicked(PathBuf),
+    /// Locate…'s file came back off the UI thread for the listed project
+    /// `old`: `None` when the dialog was cancelled, `Ok` with the project
+    /// file as the lists spell it, `Err` with a pick that is not a project
+    /// file on disk.
+    ProjectLocated {
+        old: PathBuf,
+        located: Option<Result<PathBuf, PathBuf>>,
+    },
+    /// Locate…'s check of the file `picked` could not run: its worker died.
+    LocateCheckFailed { picked: PathBuf, reason: String },
+    /// The Projects page's read of the sheet and board counts finished.
+    ProjectCountsRead {
+        generation: u64,
+        result: Result<Vec<(PathBuf, Option<ProjectCounts>)>, String>,
+    },
+    /// The project hint's read of its recent documents finished for the
+    /// project file `project`.
+    RecentDocumentsRead {
+        project: PathBuf,
+        result: Result<Vec<RecentDocument>, String>,
+    },
 }
 
 /// How often the last-opened column ("today 14:05", "yesterday") is
@@ -315,11 +392,26 @@ pub enum StartRowKind {
     Library,
 }
 
+/// A recent document's label: its file name.
 fn recent_label(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
 }
+
+/// A project row's name: the file name without `.snxprj`; the path line
+/// under it keeps the full path (#3308).
+fn project_name(path: &Path) -> String {
+    let is_project = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(PROJECT_EXTENSION));
+    match path.file_stem() {
+        Some(stem) if is_project => stem.to_string_lossy().into_owned(),
+        _ => recent_label(path),
+    }
+}
+
+const PROJECT_EXTENSION: &str = "snxprj";
 
 /// What the Start screen draws, read from the model by the caller.
 pub struct StartScreenData<'a> {
@@ -356,6 +448,8 @@ pub(crate) fn strip_centre_from_hero(hero_left: f32) -> f32 {
     hero_left - graphite::MAIN_PAD_X - nav_strip::STRIP_W / 2.0
 }
 
+#[cfg(test)]
+mod counts_hint_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]

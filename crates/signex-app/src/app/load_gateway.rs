@@ -86,6 +86,7 @@ impl Signex {
             // The new file is not what any sheet symbol places.
             self.document_view.tab_placements.forget(&old_path);
             self.rekey_undocked_windows(&old_path, &to);
+            self.rekey_message_links(&old_path, &to);
         }
         // Write back only a change `finish` made: a dirty mark re-written
         // here would count as one from outside the history and keep undo
@@ -223,6 +224,10 @@ impl Signex {
         report_unrecognized_sheet_size(&path, &sheet.paper_size);
         // Pins touching a wire with no dot are reported, never fixed on open.
         super::pin_junction_repair::report_bare_pin_taps(&path, &sheet);
+        // A variable named `pi` keeps its value and is said once (#2684).
+        let reserved =
+            super::reserved_variables::sheet_lines(&path, &sheet.variables, &self.ui_state.i18n);
+        super::reserved_variables::report(reserved);
         // A read-only sheet cannot be saved, so a repair to it stays a report.
         let repaired = super::sheet_repairs::log_sheet_repairs(&path, &sheet.take_load_repairs())
             && !sheet.is_read_only();
@@ -301,13 +306,20 @@ impl Signex {
         }
         let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
         let engine = self.document_state.new_board_engine(&path, board);
+        // A board already open at `path` is kept and no second tab aliases
+        // it; the copy just read is dropped (no path reaches it, #2971).
+        if self
+            .document_state
+            .push_pcb_tab(title, path.clone(), project_id, engine)
+            .is_err()
+        {
+            return;
+        }
         // An earlier run's recovery copy of this board (#1185): hold
         // autosave back and let `update` start the check, as for a sheet.
         self.document_state.autosave.begin_check(&path);
         self.document_state.recovery_check_due.push(path.clone());
-        let dirty_path = path.clone();
-        self.document_state
-            .push_pcb_tab(title, path, project_id, engine);
+        let dirty_path = path;
         if front {
             self.document_state.active_tab = self.document_state.tabs.len() - 1;
             self.apply_loaded_pcb_document(true, true);
@@ -485,10 +497,15 @@ impl Signex {
         refresh_panel_ctx: bool,
     ) -> bool {
         let installed = match schematic {
-            Some(schematic) => logged_active_install(
-                self.document_state
-                    .sync_engine_from_schematic(Some(schematic)),
-            ),
+            Some(mut schematic) => {
+                // A 1.6 sheet whose project file is not where it says takes
+                // its bodies from the open project that owns it (#2212).
+                self.hydrate_from_owning_project(&mut schematic);
+                logged_active_install(
+                    self.document_state
+                        .sync_engine_from_schematic(Some(schematic)),
+                )
+            }
             None => false,
         };
         if !self.document_state.has_active_engine() {

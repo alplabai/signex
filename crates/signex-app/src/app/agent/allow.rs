@@ -17,7 +17,8 @@ pub(super) const PERSON_ONLY: &[&str] = &["undo", "redo"];
 /// The window-layout commands (#2249, #2470): they name no document and act
 /// on the main window's layout, its view or its dock, open to agents by the
 /// maintainer's rule that everything is AI-controllable. Each answers with
-/// what it left (`window_layout.rs`).
+/// what it left (`window_layout.rs`). `view_rotate` turns the view of the
+/// board it names in the window that shows it (#2550, Caner 2026-11-27).
 pub(super) const WINDOW_LAYOUT: &[&str] = &[
     "tile_windows_horizontally",
     "tile_windows_vertically",
@@ -33,6 +34,7 @@ pub(super) const WINDOW_LAYOUT: &[&str] = &[
     "equalize_panes",
     "zoom_to_fit",
     "set_dock_panel",
+    "view_rotate",
 ];
 
 /// Commands whose `document` is optional in the catalog, for a script's old
@@ -64,6 +66,12 @@ pub(super) const EXTENSION_COMMANDS_CLOSED: &str =
 /// Is `command` one of [`WINDOW_LAYOUT`]?
 pub(in crate::app) fn is_window_layout(command: &AppCommandId) -> bool {
     WINDOW_LAYOUT.contains(&command.as_str())
+}
+
+/// Does the window-layout `command` name its document (the board whose view
+/// it turns), so the document gate checks it like any other (#2550)?
+pub(super) fn names_its_view(command: &AppCommandId) -> bool {
+    command.as_str() == "view_rotate"
 }
 
 /// Is `id` a window-layout command, which the channel takes though it only
@@ -481,6 +489,9 @@ mod tests {
                 // answered with the change list.
                 "update_pcb_from_schematic",
                 "variant_bom",
+                // #2550: the view of the named board, in the window that
+                // shows it.
+                "view_rotate",
                 "waive_drc_violation",
                 // #2470: Fit on the main window's view.
                 "zoom_to_fit",

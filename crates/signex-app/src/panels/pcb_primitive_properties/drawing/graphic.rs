@@ -42,7 +42,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     let layer = layer_label(i18n, layer, None, name);
     // Only a line has an Ends row, so only its note names the ends.
     let note = if f.kind == Some(BoardGraphicKind::Line) {
-        layer_ends_note(i18n, &layer)
+        layer_ends_note(i18n, &layer, f.end_cap)
     } else {
         layer_note(layer)
     };
@@ -276,6 +276,7 @@ mod tests {
             layer: None,
             layers: Vec::new(),
             width: Some(0.15),
+            end_cap: Some(signex_types::pcb_end_cap::EndCap::Round),
             start: (None, None),
             end: (None, None),
             center: (None, None),

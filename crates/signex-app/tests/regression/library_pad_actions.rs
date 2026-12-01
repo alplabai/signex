@@ -25,7 +25,7 @@ fn fixture_footprint_with_pads(stem: &str, count: usize) -> (Signex, PathBuf) {
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
     for i in 0..count {
-        editor.state.pads.push(EditorPad::new_default(
+        editor.gui.state.pads.push(EditorPad::new_default(
             (i + 1).to_string(),
             (i as f64 * 2.0, 0.0),
         ));
@@ -47,6 +47,7 @@ fn v026e_copy_with_no_selection_is_noop() {
             .footprint_editors
             .get(&path)
             .unwrap()
+            .gui
             .state
             .selected_pad
             .is_none()
@@ -69,6 +70,7 @@ fn v026e_copy_populates_clipboard_with_selected_pad() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .gui
         .state
         .selected_pad = Some(1);
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
@@ -87,6 +89,7 @@ fn v026e_copy_populates_clipboard_with_selected_pad() {
             .footprint_editors
             .get(&path)
             .unwrap()
+            .gui
             .state
             .pads
             .len(),
@@ -103,6 +106,7 @@ fn v026e_cut_removes_pad_populates_clipboard_and_pushes_history() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .gui
         .state
         .selected_pad = Some(0);
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
@@ -119,12 +123,12 @@ fn v026e_cut_removes_pad_populates_clipboard_and_pushes_history() {
     // Pad list shrunk and history grew so Ctrl+Z restores it.
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.state.pads.len(),
+        editor.gui.state.pads.len(),
         1,
         "Cut must remove the pad from the canvas"
     );
     assert_eq!(
-        editor.history.undo_len(),
+        editor.draft.history.undo_len(),
         1,
         "Cut must snapshot history so undo can restore the pad"
     );
@@ -138,7 +142,7 @@ fn v026e_paste_at_cursor_with_bumped_designator() {
     let (mut app, path) = fixture_footprint_with_pads("v026e-paste-cursor", 2);
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.cursor_mm = Some((10.0, 5.0));
+        editor.gui.state.cursor_mm = Some((10.0, 5.0));
     }
     // Stash a pad in the clipboard directly — Paste reads it, no
     // need to drive Copy first.
@@ -149,11 +153,11 @@ fn v026e_paste_at_cursor_with_bumped_designator() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.state.pads.len(),
+        editor.gui.state.pads.len(),
         3,
         "Paste must append a new pad to the canvas"
     );
-    let pasted = editor.state.pads.last().unwrap();
+    let pasted = editor.gui.state.pads.last().unwrap();
     // designator = max-existing + 1 (existing 1 + 2 → 3), NOT the
     // template's "99".
     assert_eq!(
@@ -166,7 +170,7 @@ fn v026e_paste_at_cursor_with_bumped_designator() {
         "Paste must place the pad at the cursor"
     );
     assert_eq!(
-        editor.state.selected_pad,
+        editor.gui.state.selected_pad,
         Some(2),
         "Pasted pad must be selected"
     );
@@ -194,7 +198,7 @@ fn v026e_paste_resets_sketch_entity_links() {
         msg: PrimitiveEdit::Footprint(FootprintEditorMsg::PastePad),
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pasted = editor.state.pads.last().unwrap();
+    let pasted = editor.gui.state.pads.last().unwrap();
     assert!(
         pasted.sketch_entity_id.is_none(),
         "Paste must clear sketch_entity_id so the new pad re-mirrors"
@@ -215,6 +219,7 @@ fn v026e_paste_with_empty_clipboard_is_noop() {
         .footprint_editors
         .get(&path)
         .unwrap()
+        .gui
         .state
         .pads
         .len();
@@ -227,6 +232,7 @@ fn v026e_paste_with_empty_clipboard_is_noop() {
             .footprint_editors
             .get(&path)
             .unwrap()
+            .gui
             .state
             .pads
             .len(),
@@ -248,8 +254,8 @@ fn v026g_rotate_selection_increments_rotation_by_90_degrees() {
     let (mut app, path) = fixture_footprint_with_pads("v026g-rotate", 1);
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.selected_pad = Some(0);
-        editor.state.pads[0].rotation_deg = 0.0;
+        editor.gui.state.selected_pad = Some(0);
+        editor.gui.state.pads[0].rotation_deg = 0.0;
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -257,7 +263,7 @@ fn v026g_rotate_selection_increments_rotation_by_90_degrees() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.state.pads[0].rotation_deg, 90.0,
+        editor.gui.state.pads[0].rotation_deg, 90.0,
         "Rotate must increment rotation_deg by 90"
     );
     assert!(editor.is_dirty(), "Rotate marks the editor dirty");
@@ -269,8 +275,8 @@ fn v026g_rotate_selection_wraps_at_360() {
     let (mut app, path) = fixture_footprint_with_pads("v026g-rotate-wrap", 1);
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.selected_pad = Some(0);
-        editor.state.pads[0].rotation_deg = 270.0;
+        editor.gui.state.selected_pad = Some(0);
+        editor.gui.state.pads[0].rotation_deg = 270.0;
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -278,7 +284,7 @@ fn v026g_rotate_selection_wraps_at_360() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.state.pads[0].rotation_deg, 0.0,
+        editor.gui.state.pads[0].rotation_deg, 0.0,
         "Rotate from 270° must wrap to 0° via rem_euclid(360)"
     );
 }
@@ -290,10 +296,10 @@ fn v026g_flip_selection_swaps_top_to_bottom_layers() {
     let (mut app, path) = fixture_footprint_with_pads("v026g-flip", 1);
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.selected_pad = Some(0);
+        editor.gui.state.selected_pad = Some(0);
         // Default new_default layers: F.Cu / F.Mask / F.Paste.
         // Sanity-check before the flip.
-        let before: Vec<&str> = editor.state.pads[0]
+        let before: Vec<&str> = editor.gui.state.pads[0]
             .layers
             .iter()
             .map(|l| l.as_str())
@@ -305,7 +311,7 @@ fn v026g_flip_selection_swaps_top_to_bottom_layers() {
         msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ActiveBarFlipSelection),
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let after: Vec<String> = editor.state.pads[0]
+    let after: Vec<String> = editor.gui.state.pads[0]
         .layers
         .iter()
         .map(|l| l.as_str().to_string())
@@ -325,7 +331,7 @@ fn v026g_flip_selection_swaps_top_to_bottom_layers() {
         msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ActiveBarFlipSelection),
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let round_trip: Vec<&str> = editor.state.pads[0]
+    let round_trip: Vec<&str> = editor.gui.state.pads[0]
         .layers
         .iter()
         .map(|l| l.as_str())
@@ -345,8 +351,8 @@ fn v026g_rotate_with_no_selection_is_noop() {
     let (mut app, path) = fixture_footprint_with_pads("v026g-rotate-noop", 1);
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.selected_pad = None;
-        editor.state.pads[0].rotation_deg = 45.0;
+        editor.gui.state.selected_pad = None;
+        editor.gui.state.pads[0].rotation_deg = 45.0;
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -354,7 +360,7 @@ fn v026g_rotate_with_no_selection_is_noop() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.state.pads[0].rotation_deg, 45.0,
+        editor.gui.state.pads[0].rotation_deg, 45.0,
         "Rotate with no selection must not touch any pad"
     );
 }
@@ -378,13 +384,16 @@ fn v026c_fit_to_window_action_arms_fit_pending_and_closes_menu() {
     // has something visible to clear.
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.context_menu = Some(FootprintContextMenuState {
+        editor.gui.state.context_menu = Some(FootprintContextMenuState {
             x: 0.0,
             y: 0.0,
             target: FootprintContextTarget::Empty,
             submenu: None,
         });
-        assert!(!editor.state.fit_pending, "fresh editor: fit_pending=false");
+        assert!(
+            !editor.gui.state.fit_pending,
+            "fresh editor: fit_pending=false"
+        );
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -394,11 +403,11 @@ fn v026c_fit_to_window_action_arms_fit_pending_and_closes_menu() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert!(
-        editor.state.fit_pending,
+        editor.gui.state.fit_pending,
         "FitToWindow action must arm fit_pending for the canvas to consume"
     );
     assert!(
-        editor.state.context_menu.is_none(),
+        editor.gui.state.context_menu.is_none(),
         "FitToWindow action must close the context menu"
     );
 }
@@ -411,17 +420,22 @@ fn v026c_fit_consumed_clears_fit_pending() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .gui
         .state
         .fit_pending = true;
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
-        msg: PrimitiveEdit::Footprint(FootprintEditorMsg::FitConsumed { px_per_mm: 42.0 }),
+        msg: PrimitiveEdit::Footprint(FootprintEditorMsg::FitConsumed {
+            px_per_mm: 42.0,
+            offset_px: [0.0, 0.0],
+        }),
     }));
     let state = &app
         .document_state
         .footprint_editors
         .get(&path)
         .unwrap()
+        .gui
         .state;
     assert!(
         !state.fit_pending,
@@ -452,7 +466,7 @@ fn footprint_zoom_pill_records_a_zoom_request_and_arms_fit() {
         &mut app,
         FootprintEditorMsg::ZoomPillStepped { factor: 1.25 },
     );
-    let state = &app.document_state.footprint_editors[&path].state;
+    let state = &app.document_state.footprint_editors[&path].gui.state;
     assert_eq!(state.zoom_request.seq, 1, "the click is recorded");
     let first = state.zoom_request;
     assert!((first.factor_since(&Default::default()) - 1.25).abs() < 1e-6);
@@ -461,14 +475,14 @@ fn footprint_zoom_pill_records_a_zoom_request_and_arms_fit() {
         &mut app,
         FootprintEditorMsg::ZoomPillStepped { factor: 0.8 },
     );
-    let state = &app.document_state.footprint_editors[&path].state;
+    let state = &app.document_state.footprint_editors[&path].gui.state;
     assert_eq!(state.zoom_request.seq, 2, "every click gets a new number");
     assert!((state.zoom_request.factor_since(&first) - 0.8).abs() < 1e-6);
     assert!(!state.fit_pending);
 
     send(&mut app, FootprintEditorMsg::ZoomPillFitClicked);
     let editor = &app.document_state.footprint_editors[&path];
-    assert!(editor.state.fit_pending, "Fit arms the one-shot fit");
+    assert!(editor.gui.state.fit_pending, "Fit arms the one-shot fit");
     assert_eq!(
         editor.is_dirty(),
         dirty_before,
@@ -489,7 +503,7 @@ fn v026i_auto_fit_courtyard_default_is_false_after_from_footprint() {
     let (app, path) = fixture_footprint_with_pads("v026i-default", 0);
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert!(
-        !editor.state.auto_fit_courtyard,
+        !editor.gui.state.auto_fit_courtyard,
         "v0.26-I flipped the default to false (courtyards are authored, not auto-derived)"
     );
 }
@@ -498,11 +512,11 @@ fn v026i_auto_fit_courtyard_default_is_false_after_from_footprint() {
 fn v026i_recompute_courtyard_with_auto_fit_off_does_not_overwrite_courtyard() {
     let (mut app, path) = fixture_footprint_with_pads("v026i-noop", 2);
     let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-    editor.state.auto_fit_courtyard = false;
-    editor.state.courtyard_mm = None;
-    editor.state.recompute_courtyard();
+    editor.gui.state.auto_fit_courtyard = false;
+    editor.gui.state.courtyard_mm = None;
+    editor.gui.state.recompute_courtyard();
     assert!(
-        editor.state.courtyard_mm.is_none(),
+        editor.gui.state.courtyard_mm.is_none(),
         "recompute_courtyard must early-return when auto_fit_courtyard is off"
     );
 }
@@ -513,11 +527,11 @@ fn v026i_recompute_courtyard_with_auto_fit_on_still_computes_pad_bbox() {
     let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
     // Pads are placed at (0, 0) and (2, 0) by the fixture; explicit
     // opt-in must still compute a non-empty bbox.
-    editor.state.auto_fit_courtyard = true;
-    editor.state.courtyard_mm = None;
-    editor.state.recompute_courtyard();
+    editor.gui.state.auto_fit_courtyard = true;
+    editor.gui.state.courtyard_mm = None;
+    editor.gui.state.recompute_courtyard();
     assert!(
-        editor.state.courtyard_mm.is_some(),
+        editor.gui.state.courtyard_mm.is_some(),
         "with auto_fit_courtyard explicitly on, recompute must populate courtyard_mm"
     );
 }
@@ -538,8 +552,8 @@ fn v026b_show_context_menu_pad_target_selects_pad_and_clears_silk() {
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         // Pre-state: a silk graphic is selected; no pad selected.
-        editor.state.selected_pad = None;
-        editor.state.selected_silk_f = Some(7);
+        editor.gui.state.selected_pad = None;
+        editor.gui.state.selected_silk_f = Some(7);
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -551,15 +565,16 @@ fn v026b_show_context_menu_pad_target_selects_pad_and_clears_silk() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.state.selected_pad,
+        editor.gui.state.selected_pad,
         Some(2),
         "Pad target must select the right-clicked pad (Altium parity)"
     );
     assert_eq!(
-        editor.state.selected_silk_f, None,
+        editor.gui.state.selected_silk_f, None,
         "Pad target must clear silk-graphic selection so Properties acts on the pad"
     );
     let menu = editor
+        .gui
         .state
         .context_menu
         .as_ref()
@@ -577,8 +592,8 @@ fn v026d_show_context_menu_silk_target_selects_silk_and_clears_pad() {
     let (mut app, path) = fixture_footprint_with_pads("v026d-silk-target", 1);
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.selected_pad = Some(0);
-        editor.state.selected_silk_f = None;
+        editor.gui.state.selected_pad = Some(0);
+        editor.gui.state.selected_silk_f = None;
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -590,15 +605,16 @@ fn v026d_show_context_menu_silk_target_selects_silk_and_clears_pad() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.state.selected_silk_f,
+        editor.gui.state.selected_silk_f,
         Some(5),
         "SilkF target must select the right-clicked silk graphic"
     );
     assert_eq!(
-        editor.state.selected_pad, None,
+        editor.gui.state.selected_pad, None,
         "SilkF target must clear pad selection so Delete acts on the silk graphic"
     );
     let menu = editor
+        .gui
         .state
         .context_menu
         .as_ref()
@@ -613,7 +629,7 @@ fn v026b_show_context_menu_empty_target_preserves_selection_and_opens_menu() {
     let (mut app, path) = fixture_footprint_with_pads("v026b-empty-target", 2);
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.selected_pad = Some(1);
+        editor.gui.state.selected_pad = Some(1);
     }
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
@@ -625,12 +641,12 @@ fn v026b_show_context_menu_empty_target_preserves_selection_and_opens_menu() {
     }));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
     assert_eq!(
-        editor.state.selected_pad,
+        editor.gui.state.selected_pad,
         Some(1),
         "Empty target must preserve the prior pad selection"
     );
     assert!(
-        editor.state.context_menu.is_some(),
+        editor.gui.state.context_menu.is_some(),
         "Empty target still opens the menu"
     );
 }

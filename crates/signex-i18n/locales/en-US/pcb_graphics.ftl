@@ -38,4 +38,4 @@ pcb-prim-graphic-center = Centre (X/Y)
 pcb-prim-graphic-radius = Radius
 pcb-prim-graphic-text = Text
 pcb-prim-graphic-text-height = Text Height
-pcb-prim-graphic-text-hint = Type \n for a new line; the text wraps to the box.
+pcb-prim-graphic-text-hint = Enter starts a new line and Ctrl+Enter applies; the text wraps to the box.

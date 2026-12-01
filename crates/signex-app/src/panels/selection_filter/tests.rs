@@ -325,6 +325,38 @@ fn rename_and_delete_keep_the_edited_preset_in_range() {
     assert_eq!(app.interaction_state.custom_filter_presets.len(), 2);
 }
 
+/// #2632: a rename started in SCH Filter follows its preset when Properties
+/// deletes one before it, so Enter renames that preset and C keeps its name;
+/// deleting the preset being renamed ends the rename.
+#[test]
+fn a_rename_follows_its_preset_through_a_properties_delete() {
+    let names = |app: &Signex| -> Vec<String> {
+        (app.interaction_state.custom_filter_presets.iter())
+            .map(|preset| preset.name.clone())
+            .collect()
+    };
+    let mut app = app_with_presets(&["A", "B", "C"]);
+    send(&mut app, SchFilterMsg::PresetRenameStarted(1));
+    send(&mut app, SchFilterMsg::PresetRenameTyped("Pwr".to_string()));
+    let _ = app.update(Message::Dock(DockMessage::Panel(
+        PanelMsg::RemoveCustomFilterPreset(0),
+    )));
+    app.refresh_panel_ctx();
+    let rename = app.document_view.panel_ctx.selection_filter.rename.clone();
+    assert_eq!(rename, Some((0, "Pwr".to_string())), "still on B");
+    // Enter in the field sends the rename the panel shows.
+    let (idx, text) = rename.expect("a rename");
+    send(&mut app, SchFilterMsg::PresetRenamed(idx, text));
+    assert_eq!(names(&app), ["Pwr", "C"]);
+
+    send(&mut app, SchFilterMsg::PresetRenameStarted(1));
+    let _ = app.update(Message::Dock(DockMessage::Panel(
+        PanelMsg::RemoveCustomFilterPreset(1),
+    )));
+    assert_eq!(app.interaction_state.filter_preset_rename, None);
+    assert_eq!(names(&app), ["Pwr"]);
+}
+
 #[test]
 fn the_presets_section_names_the_edited_preset_and_its_kinds() {
     let mut app = app_with_presets(&["Wiring"]);
@@ -586,6 +618,7 @@ fn a_preset_click_applies_it_and_selects_it_for_editing() {
             false,
             false,
             &|_| String::new(),
+            crate::active_bar::ActiveBarSize::Small,
         );
         let laid = crate::layout_probe::lay_out_texts(dropdown, WINDOW);
         let dropdown: Vec<String> = laid

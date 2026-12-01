@@ -33,8 +33,8 @@ pub(super) fn apply(
 
 /// Report why a click changed nothing and drop any half-made gesture.
 fn refuse(editor: &mut crate::app::FootprintDocument, why: ToolRefusal) -> bool {
-    editor.state.solve_warnings.push(why.into());
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.solve_warnings.push(why.into());
+    editor.gui.state.tool_pending = ToolPending::Idle;
     false
 }
 
@@ -88,15 +88,15 @@ fn chamfer(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> boo
         .sketch
         .as_ref()
         .and_then(|sketch| super::pick_line_at(sketch, click.0, click.1));
-    match (editor.state.tool_pending.clone(), picked) {
+    match (editor.gui.state.tool_pending.clone(), picked) {
         (ToolPending::ChamferFirst { line: first }, Some(second)) if second != first => {
             let changed = chamfer_corner(editor, first, second, distance);
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             changed
         }
         (ToolPending::ChamferFirst { .. }, _) => refuse(editor, ToolRefusal::ChamferSecondMissed),
         (_, Some(line)) => {
-            editor.state.tool_pending = ToolPending::ChamferFirst { line };
+            editor.gui.state.tool_pending = ToolPending::ChamferFirst { line };
             false
         }
         (_, None) => refuse(editor, ToolRefusal::ChamferMissed),
@@ -266,7 +266,7 @@ fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool
         );
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));
     });
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
     true
 }
 

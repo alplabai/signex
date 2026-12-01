@@ -288,7 +288,7 @@ cmd-repair-pin-junctions = Add a junction where a pin end touches a wire
 cmd-menu-repair-pin-junctions = Repair Pin Junctions
 cmd-open-parameter-manager = Open Parameter Manager
 cmd-menu-open-parameter-manager = Parameter Manager...
-cmd-export-parameters = Export the active sheet's parameters to a CSV file
+cmd-export-parameters = Export the parameters of the sheets the Parameter Manager lists to a CSV file
 cmd-import-parameters = Import parameters from a CSV file, with a preview to apply
 cmd-open-rules = Open the design rules of the project
 cmd-menu-open-rules = Rules...
@@ -515,7 +515,7 @@ cmd-menu-clear-all-net-colors = Clear All Net Colors
 cmd-assign-net-class = Assign net to class
 cmd-set-selection-filters = Set the schematic selection filter
 cmd-apply-selection-filter-preset = Apply a selection filter preset
-cmd-set-object-position = Set the position of a placed object
+cmd-set-object-position = Set the position of a placed object (a wire's or bus's start)
 cmd-set-object-rotation = Set the rotation of a placed part or label
 cmd-set-sheet-symbol-size = Set the size of a sheet symbol
 cmd-set-symbol-parameter = Set a parameter of a placed part
@@ -534,6 +534,11 @@ cmd-set-image = Set one field of a placed image
 cmd-relink-image = Point images at another image file
 cmd-show-image-in-folder = Show an image's file in its folder
 cmd-list-image-assets = List the project's image assets
+# The Start screen project row actions (#2696).
+cmd-show-project-in-folder = Show a recent or pinned project in its folder
+cmd-copy-project-path = Copy the path of a recent or pinned project
+cmd-remove-recent-project = Remove a project from the recent list
+cmd-locate-project = Point a recent or pinned project at its moved file
 cmd-set-net-tie = Mark a placed part as a net tie
 cmd-menu-assign-net-class = Assign Net Class...
 cmd-place-component = Place component
@@ -673,9 +678,10 @@ cmd-board-layer-stack = Open the layer stack manager of the board
 cmd-menu-board-layer-stack = Layer Stack Manager...
 cmd-set-layer-stack = Replace the layer stack of a board
 # #2407: track and via locks, the via span and per-layer copper sizes.
-cmd-lock-board-items = Lock the selected tracks and vias
+# #2582: arcs, strings, dimensions, drawings and copper areas lock too.
+cmd-lock-board-items = Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas
 cmd-menu-lock-board-items = Lock
-cmd-unlock-board-items = Unlock the selected tracks and vias
+cmd-unlock-board-items = Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas
 cmd-menu-unlock-board-items = Unlock
 cmd-set-via-span = Set the copper layers vias span
 cmd-set-layer-sizes = Set the per-layer copper sizes of vias or pads
@@ -843,6 +849,9 @@ cmd-apply-library-updates = Apply the library updates waiting for a sheet
 cmd-copy-stock-to-library = Copy a stock symbol or footprint to a library
 cmd-recover-library = Recover a library that is missing or has lost its history
 cmd-new-library = Create a library for a project
+# Mockup row 220: Pad Actions ▸ Renumber Pads…, the tool that renumbers pads by click or in one go.
+cmd-footprint-renumber-pads = Renumber the pads of the footprint being edited
+cmd-menu-footprint-renumber-pads = Renumber Pads…
 
 cmd-category-edit = Edit
 cmd-category-modify = Modify
@@ -988,3 +997,9 @@ cmd-notebook-attachments = List the notebook's attachments and their stale marks
 cmd-export-notebook-timeline = Export a measurement timeline as a CSV file
 cmd-mark-notebook-attachment-valid = Mark a stale attachment or reading as still valid
 cmd-attach-notebook-file = Copy a file into the notebook as an attachment
+# reports-rows
+# #2923, mockup row 4: Tools ▸ Reports rows for the board in view.
+cmd-board-print = Open Board Print / PDF on the board in view
+cmd-menu-board-print = Board Print…
+cmd-export-net-lengths-csv = Export the board's net lengths as a CSV file
+cmd-menu-export-net-lengths-csv = Export Net Lengths (CSV)…

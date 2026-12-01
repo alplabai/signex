@@ -222,7 +222,13 @@ impl RowEditorMut<'_> {
         };
         crate::library::preview_rebase::rebase_onto_cascade(&mut target, &draft.row);
         draft.row = target;
-        // The buffers hold text typed against the row that was just replaced.
+        // The buffers hold state set against the row that was just replaced.
+        // `params_edit_buf` is empty here (the branch above returned), so what
+        // this clears is the rest: a picked SI prefix and slot with no typed
+        // number (a later commit would scale by that prefix), the field
+        // errors and notes, and an open pin-map override edit (its Save
+        // would apply the buffered pad to the stepped row). Pinned by
+        // `a_step_closes_an_open_override_edit_and_forgets_a_picked_prefix`.
         self.clear_edit_buffers();
         self.draft.note_edit();
         self.draft.sync_dirty();
@@ -256,7 +262,7 @@ mod tests {
         assert!(state.draft.dirty);
         assert!(state.editor_mut().step_history(true));
         assert!(
-            !state.draft.dirty && !state.has_unsaved_edits(),
+            !state.draft.dirty && !state.editor().has_unsaved_edits(),
             "back at the file"
         );
         assert!(state.editor_mut().step_history(false));
@@ -327,7 +333,7 @@ mod tests {
     fn a_half_typed_value_still_counts_as_unsaved_at_the_saved_position() {
         let mut state = preview();
         state.gui.params_edit_buf.insert("v".into(), "1.".into());
-        assert!(!state.draft.dirty && state.has_unsaved_edits());
+        assert!(!state.draft.dirty && state.editor().has_unsaved_edits());
     }
 
     #[test]
@@ -412,5 +418,82 @@ mod tests {
             state.draft.history.can_redo(),
             "the undone step is still there"
         );
+    }
+
+    /// #3288: the clear after a step, with no typed number pending (so the
+    /// half-typed branch does not run). An open pin-map override edit and a
+    /// picked prefix are state set against the replaced row: the step drops
+    /// both, so neither reaches the stepped row.
+    #[test]
+    fn a_step_closes_an_open_override_edit_and_forgets_a_picked_prefix() {
+        use signex_library::ParamValue;
+        use signex_types::quantity::SiPrefix;
+
+        let mut state = preview();
+        set_state(&mut state, LifecycleState::Released);
+        // An override edit opened and typed into, not saved.
+        apply_inline_edit(
+            &mut state.editor_mut(),
+            EditorMsg::PinMapOpenOverrideEdit("1".into()),
+        );
+        apply_inline_edit(
+            &mut state.editor_mut(),
+            EditorMsg::PinMapOverrideBufChanged {
+                pin: "1".into(),
+                value: "7".into(),
+            },
+        );
+        // A prefix picked for a parameter with no stored value and nothing
+        // typed: it is remembered, with no number to commit yet.
+        apply_inline_edit(
+            &mut state.editor_mut(),
+            EditorMsg::ParamPrefixPicked {
+                name: "r".into(),
+                unit: "ohm".into(),
+                prefix: SiPrefix::Kilo,
+                slot: None,
+            },
+        );
+        assert!(state.gui.params_edit_buf.is_empty(), "nothing typed");
+        assert_eq!(state.gui.params_prefix.get("r"), Some(&SiPrefix::Kilo));
+        assert_eq!(state.gui.pin_map_state.override_buf, "7");
+
+        assert!(state.editor_mut().step_history(true));
+        assert_eq!(state.gui.pin_map_state, PinMapInlineState::default());
+        assert!(state.gui.params_prefix.is_empty());
+        assert!(state.gui.params_slot.is_empty());
+
+        // What the override editor's Save would send, if it were still open.
+        if let Some(pin) = state.gui.pin_map_state.expanded_row.clone() {
+            let pad = state.gui.pin_map_state.override_buf.clone();
+            apply_inline_edit(
+                &mut state.editor_mut(),
+                EditorMsg::PinMapAddOverride { pin, pad },
+            );
+        }
+        assert!(state.draft.row.pin_map_overrides.is_empty());
+
+        // A number typed afterwards commits in no prefix, not the old pick.
+        apply_inline_edit(
+            &mut state.editor_mut(),
+            EditorMsg::ParamSetMeasurementBuf {
+                name: "r".into(),
+                buf: "4.7".into(),
+                slot: None,
+            },
+        );
+        apply_inline_edit(
+            &mut state.editor_mut(),
+            EditorMsg::ParamCommitMeasurement {
+                name: "r".into(),
+                unit: "ohm".into(),
+            },
+        );
+        match state.draft.row.parameters.get("r") {
+            Some(ParamValue::Measurement { value, .. }) => {
+                assert!((value - 4.7).abs() < 1e-9, "stored {value}, not 4.7 kΩ");
+            }
+            other => panic!("expected a measurement, got {other:?}"),
+        }
     }
 }

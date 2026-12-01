@@ -102,6 +102,8 @@ pub(crate) enum Bounded<T> {
     Done(T),
     /// The limit passed first; the thread was left behind.
     Stopped,
+    /// The work panicked: its thread ended without an answer (#3080).
+    Panicked,
     /// Every slot stayed taken: nothing was started.
     Busy,
     /// No thread could be started.
@@ -157,7 +159,9 @@ pub(crate) fn run_bounded<T: Send + 'static>(
     }
     match received.recv_timeout(limit) {
         Ok(done) => Bounded::Done(done),
-        Err(_) => {
+        // The sender is dropped unsent only when `work` panics.
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Bounded::Panicked,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
             if let Some(slots) = &slots {
                 slots.left_behind(&state);
             }
@@ -197,6 +201,28 @@ mod tests {
         settle(&slots);
         assert_eq!(slots.count().overdue, 0);
         assert_eq!(slots.count().ended, 2);
+    }
+
+    /// A panic is told apart from a run past its limit, at once, and the
+    /// slot frees (#3080).
+    #[test]
+    fn a_panicking_run_is_reported_as_panicked_not_stopped() {
+        let slots = Arc::new(Slots::new(1));
+        let started = std::time::Instant::now();
+        let run = run_bounded(
+            "probe",
+            Duration::from_secs(30),
+            Some(slots.clone()),
+            || -> u8 { panic!("probe panic") },
+        );
+        assert!(matches!(run, Bounded::Panicked));
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "not waited out"
+        );
+        settle(&slots);
+        let count = slots.count();
+        assert_eq!((count.running, count.overdue, count.ended), (0, 0, 1));
     }
 
     /// Many callers at once on two slots: two threads start, the others are

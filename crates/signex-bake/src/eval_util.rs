@@ -79,6 +79,25 @@ pub(crate) fn opt_eval_mm(expr: &Option<String>, ctx: &EvalContext) -> Result<Op
     }
 }
 
+/// The baked pocket depth of a cutout in mm (#2595): `None` for a cutout
+/// through the board or a pocket with no depth given. A depth that does
+/// not evaluate, or is not finite and above zero, is an error; the board
+/// thickness check runs where the thickness is known.
+pub(crate) fn pocket_depth_mm(
+    attr: &signex_sketch::attr::BoardCutoutAttr,
+    ctx: &EvalContext,
+) -> Result<Option<f64>, String> {
+    if attr.through {
+        return Ok(None);
+    }
+    match opt_eval_mm(&attr.depth_expr, ctx)? {
+        Some(depth) => signex_sketch::attr::check_pocket_depth(depth, None)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
+}
+
 /// Evaluate a dimensionless (count) expression.
 pub(crate) fn eval_dimensionless(expr: &str, ctx: &EvalContext) -> Result<f64, String> {
     eval_quantity(expr, ctx)?

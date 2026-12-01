@@ -305,6 +305,7 @@ impl OpenOverlays {
             // when both are open. Arguably a fix — align does paint on
             // top — but a behaviour change, and part 2 is a derivation.
             OverlayId::PlacementPaused
+            | OverlayId::AgentApproval
             | OverlayId::SchematicActiveBar
             | OverlayId::CanvasZoomPill
             | OverlayId::CanvasOrientation
@@ -313,6 +314,7 @@ impl OpenOverlays {
             | OverlayId::FootprintMoveBy
             | OverlayId::FootprintAlign
             | OverlayId::SymbolEditorActiveBar
+            | OverlayId::PcbActiveBar
             | OverlayId::SymbolMoveBy
             | OverlayId::SymbolContextMenu
             | OverlayId::ActiveBarMenu
@@ -746,9 +748,19 @@ impl Signex {
     pub fn is_pointer_drag_active(&self) -> bool {
         self.interaction_state.dragging.is_some()
             || self.library.components_panel.drag.is_some()
+            // A footprint Grid Manager row dragged by its handle: the
+            // release may land off the rows.
+            || self
+                .document_state
+                .footprint_editors
+                .values()
+                .any(|editor| editor.gui.state.grid_view.drag.is_some())
             || self.document_view.dock.tab_drag.is_some()
             || self.ui_state.modal_dragging.is_some()
             || self.ui_state.tab_dragging.is_some()
+            // A Grid Manager card dragged by its handle: the release may
+            // land outside the card.
+            || self.ui_state.pcb_board_panel.grid_drag.is_some()
             || self.document_view
                 .dock
                 .floating
@@ -756,11 +768,14 @@ impl Signex {
                 .any(|fp| fp.dragging)
             // A BOM column resize, docked or detached: its handle is 4 px
             // wide, so the release usually lands elsewhere and only the
-            // global `DragEnd` can end it.
+            // global `DragEnd` can end it. A column drag (a head or a
+            // Columns-tab grip) likewise ends on a release anywhere (#2616).
             || self.document_view
                 .bom_preview
                 .as_ref()
-                .is_some_and(|preview| preview.column_resize.is_some())
+                .is_some_and(|preview| {
+                    preview.column_resize.is_some() || preview.column_drag.is_some()
+                })
             // Mockup row 207: a splitter between document panes.
             || self.ui_state.workspace_layouts.panes.splitter_drag.is_some()
     }
@@ -786,11 +801,8 @@ impl Signex {
         // / recorder / shortcuts open-close tore down and respawned the
         // keyboard stream. This subscription's identity is now constant
         // for the process lifetime.
-        let kbd = iced::event::listen_with(|event, status, window| match (event, status) {
-            (iced::Event::Keyboard(event), iced::event::Status::Ignored) => {
-                Some(Message::Input(InputMsg::KeyInput { window, event }))
-            }
-            _ => None,
+        let kbd = iced::event::listen_with(|event, status, window| {
+            crate::app::dispatch::input::forwarded_key(event, status, window)
         });
 
         // Mouse events for drag-to-resize/floating-drag.
@@ -972,6 +984,9 @@ impl Signex {
             ),
             window_subscriptions::column_resize_end(
                 self.library.components_panel.table.resize.is_some(),
+            ),
+            window_subscriptions::table_drag_end(
+                self.library.components_panel.table.drag.is_some(),
             ),
             chord_cancel,
             chord_timeout,

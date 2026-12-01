@@ -1,6 +1,6 @@
 //! The board as Gerber images: every item on the image of its layer, in a
 //! fixed order (zone fills, footprints, tracks, vias, board graphics, texts,
-//! extra strokes, the profile, then the V-score lines), so one board gives
+//! extra strokes, the profile, the pockets, then the V-score lines), so one board gives
 //! the same bytes.
 
 use std::collections::BTreeMap;
@@ -13,6 +13,7 @@ use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segm
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use super::draw::{Drawing, Drawn, Pen, draw};
+use super::end_caps::capped_marks;
 use super::frame::{FabFrame, fab_angle_udeg, is_quarter_turn, swaps_axes};
 use super::layers::{CopperStack, FabLayer, Face};
 use super::marks::{ApertureShape, Attributes, Function, Mark, PadKey, Step, doubled_area};
@@ -60,6 +61,7 @@ pub(crate) fn collect(
     super::text::texts(&mut images, board, frame, tally);
     extra_strokes(&mut images, extras, frame, tally);
     profile(&mut images, board, frame, tally);
+    super::pockets::pockets(&mut images, board, frame, tally);
     v_scores(&mut images, board, frame, tally);
     images
 }
@@ -102,7 +104,7 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
     named.chain(extra).collect()
 }
 
-fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
+pub(super) fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
     images.entry(layer).or_default().push(mark);
 }
 
@@ -419,6 +421,7 @@ fn pad_marks(
             net: net.clone(),
             pin: pin.clone(),
             pad: key,
+            depth: None,
         };
         push(
             images,
@@ -451,19 +454,21 @@ fn tracks(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Ta
         let Some(layer) = FabLayer::of_token(&segment.layer) else {
             continue;
         };
-        match track_mark(board, segment, layer, frame) {
-            Ok(mark) => push(images, layer, mark),
+        match track_marks(board, segment, layer, frame) {
+            Ok(marks) => marks.into_iter().for_each(|mark| push(images, layer, mark)),
             Err(_) => tally.skipped += 1,
         }
     }
 }
 
-fn track_mark(
+/// A track's marks: one round-pen stroke, or for a Square or Flat end
+/// (#2575) its rectangle.
+fn track_marks(
     board: &PcbBoard,
     segment: &Segment,
     layer: FabLayer,
     frame: FabFrame,
-) -> Result<Mark, GeomError> {
+) -> Result<Vec<Mark>, GeomError> {
     let start = frame.of_mm(segment.start, "track.start")?;
     let end = frame.of_mm(segment.end, "track.end")?;
     let width = mm_to_nm(segment.width, "track.width")?.abs();
@@ -473,13 +478,19 @@ fn track_mark(
     } else {
         (graphic_function(layer), Attributes::default())
     };
-    Ok(Mark::Stroke {
+    let cap = segment.attributes.end_cap;
+    if !cap.is_round() {
+        let points = [segment.start, segment.end];
+        let to_fab = |p: Point| frame.of_mm(p, "track");
+        return capped_marks(&points, width, cap, function, &attributes, &to_fab);
+    }
+    Ok(vec![Mark::Stroke {
         width,
         function,
         start,
         steps: vec![Step::Line(end)],
         attributes,
-    })
+    }])
 }
 
 /// Free arcs (#2373) as strokes along their chords, within the error the
@@ -511,6 +522,17 @@ fn arcs(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tall
         } else {
             (graphic_function(layer), Attributes::default())
         };
+        // A Square or Flat arc (#2575) is its pieces.
+        if !arc.end_cap.is_round() {
+            let model = arc.points(pcb_geom::ARC_CHORD_ERROR_MM);
+            let to_fab = |p: Point| frame.of_mm(p, "arc");
+            let cap = arc.end_cap;
+            match capped_marks(&model, width.abs(), cap, function, &attributes, &to_fab) {
+                Ok(marks) => marks.into_iter().for_each(|mark| push(images, layer, mark)),
+                Err(_) => tally.skipped += 1,
+            }
+            continue;
+        }
         push(
             images,
             layer,
@@ -578,7 +600,7 @@ fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally:
                 id: graphic.uuid,
                 kind: graphic.kind(),
             };
-            tally.skip_drawn_copper(item, copper, fault);
+            tally.skip_drawn_copper(item, (copper, &board.copper_order()), fault);
             continue;
         }
         let pen = Pen {
@@ -587,6 +609,18 @@ fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally:
             function: board_drawing_function(layer),
             width_override: (layer == FabLayer::Profile).then_some(PROFILE_WIDTH_NM),
         };
+        // A line that ends Square or Flat (#2575) is its rectangle; the
+        // profile keeps its router pen.
+        let cap = graphic.drawn_end_cap();
+        let line = graphic.start.zip(graphic.end);
+        if let (false, Some((start, end)), None) = (cap.is_round(), line, pen.width_override) {
+            let drawn = mm_to_nm(graphic.width, "graphic.width").and_then(|width| {
+                let (points, plain, pen_fn) = ([start, end], Attributes::default(), pen.function);
+                capped_marks(&points, width.abs(), cap, pen_fn, &plain, &board_to_fab)
+            });
+            place_drawing(images, layer, drawn.map(Drawn::Marks), tally);
+            continue;
+        }
         // A text frame's box; its lines are written by `fab::text`. A board
         // drawing of kind `text` is not one the board draws, and `fab::text`
         // does not write it: it is counted as skipped, never dropped.
@@ -633,13 +667,13 @@ fn stroke_mark(
     }))
 }
 
-/// The board outline and every through cutout, on the profile image.
+/// The board outline and every through cutout, the board sketch's and the
+/// placed parts' (#3201), on the profile image.
 fn profile(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+    let cutouts = board.cutouts();
     let rings = std::iter::once(board.outline.as_slice()).chain(
-        board
-            .sketch
+        cutouts
             .iter()
-            .flat_map(|s| s.cutouts.iter())
             .filter(|c| c.through)
             .map(|c| c.boundary.as_slice()),
     );

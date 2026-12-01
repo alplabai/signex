@@ -42,9 +42,17 @@ pub(crate) mod project_navigation;
 mod property_editor;
 mod sch_library;
 mod search_prefs_persist;
+#[cfg(test)]
+mod sheet_draft_save_all_tests;
 mod sheet_variables;
 #[cfg(test)]
 mod title_block_persist_tests;
+mod title_menu;
+#[cfg(test)]
+mod title_menu_tests;
+#[cfg(test)]
+mod zone_draft_persist_tests;
+mod zone_drafts;
 
 impl Signex {
     pub(crate) fn handle_dock_message(&mut self, msg: DockMessage) -> Task<Message> {
@@ -60,6 +68,9 @@ impl Signex {
         // An extension panel's message goes to its extension alone (#2495).
         if let DockMessage::Extension(extension_msg) = msg {
             return self.extensions.route(extension_msg);
+        }
+        if let Some(task) = self.handle_dock_title_menu_message(&msg) {
+            return Task::batch([task, self.finish_update()]);
         }
 
         if let DockMessage::Panel(panel_msg) = &msg {

@@ -7,6 +7,7 @@ use iced::widget::{Column, container};
 use iced::{Element, Length, Widget as _};
 use signex_engine::pcb::eco::{EcoChangeList, EcoRow};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
@@ -29,6 +30,12 @@ pub(super) fn body<'a>(
 ) -> Element<'a, Message> {
     let mut col = Column::new();
     let mut any = false;
+    // A pour row names its copper layer by the board's stack place (#2569).
+    let copper = state
+        .snapshot
+        .as_ref()
+        .map(|s| s.board.copper_order())
+        .unwrap_or_default();
     for group in TableGroup::ALL {
         let shown: Vec<&EcoRow> = rows_of(list, group)
             .filter(|r| state.table.shows(r))
@@ -43,7 +50,7 @@ pub(super) fn body<'a>(
             continue;
         }
         for r in shown {
-            col = col.push(row_view(state, list, r, i18n, tokens));
+            col = col.push(row_view(state, list, r, &copper, i18n, tokens));
         }
     }
     if !any && !list.rows.is_empty() {
@@ -146,6 +153,7 @@ fn row_view<'a>(
     state: &UpdatePcbState,
     list: &EcoChangeList,
     r: &EcoRow,
+    copper: &CopperOrder,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -163,7 +171,7 @@ fn row_view<'a>(
             })
         }))
     };
-    let detail = texts::detail(i18n, &r.change);
+    let detail = texts::detail(i18n, copper, &r.change);
     change_row(
         ChangeRow {
             on: r.on,
@@ -179,7 +187,7 @@ fn row_view<'a>(
             caption: None,
             status,
             status_tip: Some(status_tip),
-            sentence: Some(texts::change(i18n, &r.change)),
+            sentence: Some(texts::change(i18n, copper, &r.change)),
             focused: state.table.focused.as_ref() == Some(&r.key),
             on_press: Some(up(UpdatePcbMsg::RowFocused(r.key.clone()))),
             dimmed: problem,

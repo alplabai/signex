@@ -265,6 +265,10 @@ pub struct UiState {
     pub selected_segment: signex_types::theme::SelectedSegmentLook,
     /// Draft mirror of [`Self::selected_segment`] for the Preferences dialog.
     pub preferences_draft_selected_segment: signex_types::theme::SelectedSegmentLook,
+    /// How large every editor's Active Bar and its flyouts draw (#2710).
+    pub active_bar_size: crate::active_bar::ActiveBarSize,
+    /// Draft mirror of [`Self::active_bar_size`] for the Preferences dialog.
+    pub preferences_draft_active_bar_size: crate::active_bar::ActiveBarSize,
     /// The locale in force: its catalog bundle and the Language list. Shared
     /// with the menus; replaced by `Signex::set_language` (#2055).
     pub i18n: std::sync::Arc<signex_i18n::I18n>,
@@ -502,6 +506,8 @@ pub struct UiState {
     /// strokes to the recorder instead of the live keymap resolver
     /// while it is open.
     pub preferences_keymap_recorder: Option<KeymapRecorderState>,
+    /// `Some` while a Preferences save's keymap write runs (#2969).
+    pub preferences_keymap_writing: Option<super::KeymapWriting>,
     pub preferences_dirty: bool,
     /// Rename-sheet modal state. Opened from the Projects-panel tree
     /// context menu; `None` when the modal is closed. Boxed: a closed dialog
@@ -857,6 +863,9 @@ pub struct UiState {
     /// The tab strip's "+N" overflow menu is open (mockup row 5); it lists the tabs
     /// the main window's strip has no room for.
     pub tab_overflow_menu_open: bool,
+    /// The Find a tab field of the main window's strip (mockup row 5).
+    /// Boxed: a pointer of the size budget (#2412).
+    pub tab_find: Box<crate::tab_bar::find::TabFindState>,
     /// The Command Log (#2458): every command this session ran and what its
     /// panel shows. Session only; boxed, a pointer of the size budget (#2412).
     pub command_log: Box<crate::panels::CommandLogState>,

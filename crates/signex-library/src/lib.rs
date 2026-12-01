@@ -140,7 +140,7 @@ pub use param_edit::{
 pub use placed_value::VALUE_PARAM;
 pub use pricing::{
     CachedPricing, DroppedUpdate, PricingError, PricingUpdate, RowPricing, StoreOutcome, age_label,
-    best_stock, current_pricing, distributor_key, format_price,
+    best_stock, best_stock_offer, current_pricing, distributor_key, format_price,
 };
 pub use pricing_refresh::{
     ClientResult, ClientUnavailable, FailureKind, PricingRefreshReport, RowFailure,
@@ -150,13 +150,13 @@ pub use primitive::{
     BODY_ALTERNATE, BODY_COMMON, BODY_NORMAL, Body3D, BodyShape, CHAIN_ARC_SAMPLES,
     CHAIN_ENDPOINT_EPSILON_MM, ChainError, ChainSegment, ComponentType, ContainerMerge, Drill,
     DuplicatedUuid, EmbeddedModel, EmbeddedModels, Footprint, FootprintFile, FootprintFileError,
-    FpGraphic, FpGraphicKind, LayerId, LoadRepair, MAX_MODEL_BYTES, ModelError, ModelFault, Pad,
-    PadKind, PadShape, PinDirection, PinOrientation, PinSymbolKind, Polygon, PrimitiveKind,
-    PrimitiveRef, SimKind, SimModel, StepAttachment, StepFileRefusal, Symbol, SymbolFile,
-    SymbolGraphic, SymbolGraphicKind, SymbolLoadRepair, SymbolPin, UnstorablePinText,
-    chain_into_closed_contour, check_step_bytes, duplicate_pin_numbers, has_step_extension,
-    normalize_arc_endpoints_deg, refuse_size, step_model_hash, textconv_footprint_text,
-    unique_copy_name,
+    FpGraphic, FpGraphicKind, FpGrid, FpGridDisplay, LayerId, LoadRepair, MAX_MODEL_BYTES,
+    ModelError, ModelFault, Pad, PadKind, PadShape, PinDirection, PinOrientation, PinSymbolKind,
+    Polygon, PrimitiveKind, PrimitiveRef, SimKind, SimModel, StepAttachment, StepFileRefusal,
+    Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind, SymbolLoadRepair, SymbolPin,
+    UnstorablePinText, chain_into_closed_contour, check_step_bytes, duplicate_pin_numbers,
+    has_step_extension, normalize_arc_endpoints_deg, refuse_size, step_model_hash,
+    textconv_footprint_text, unique_copy_name,
 };
 pub use range_filter::{
     EQUALS_RELATIVE_TOLERANCE, FilterBound, RangeFilter, RangeOn, RangeOp, RangeVerdict,

@@ -156,6 +156,10 @@ pub struct PanelContext {
     pub notebook_badges: std::sync::Arc<Vec<signex_notebook::Badge>>,
     /// The active PCB tab's board facts, for the Properties panel.
     pub pcb_board: Option<Box<super::PcbBoardSummary>>,
+    /// The multi-line Text box of the text frames Properties shows (#2586):
+    /// its content and cursor, synced to them by the app, moved (never
+    /// copied) across context rebuilds.
+    pub pcb_frame_text: Option<super::pcb_primitive_properties::FrameTextBox>,
     /// The active PCB tab's layer stack, for the Layer Stack manager (#2401).
     pub layer_stack: Option<super::LayerStackFacts>,
     /// The pours of the board in view, for the Polygon Manager tab and the

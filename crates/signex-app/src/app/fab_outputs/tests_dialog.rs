@@ -100,6 +100,18 @@ fn the_odb_folder_box_waits_for_odb() {
     );
 }
 
+/// #2498: the box that leaves the vias out of the STEP model waits for
+/// STEP.
+#[test]
+fn the_step_vias_box_waits_for_step() {
+    let mut app = app_with_dialog(mockup_kinds());
+    let _ = send(&mut app, FabOutputsMsg::StepViasToggled);
+    assert!(!shown(&app).step_without_vias, "greyed while STEP is off");
+    let _ = send(&mut app, FabOutputsMsg::OutputToggled(FabOutput::Step));
+    let _ = send(&mut app, FabOutputsMsg::StepViasToggled);
+    assert!(shown(&app).step_without_vias, "live once STEP is ticked");
+}
+
 #[test]
 fn a_finished_run_is_timed_in_update_and_an_edit_clears_it() {
     let mut app = app_with_dialog(mockup_kinds());
@@ -191,4 +203,29 @@ fn stale_files_are_the_last_note_and_an_error() {
             .iter()
             .all(|(s, _)| *s == NoteSeverity::Warning)
     );
+}
+
+#[test]
+fn a_left_out_pocket_is_named_with_its_reason_and_the_step_count_said() {
+    let i18n = signex_i18n::I18n::en_us();
+    let mut set = written(&[]);
+    set.notes.clear();
+    let id = uuid::Uuid::from_u128(81);
+    set.notes.push(FabNote::PocketSkipped {
+        id,
+        fault: signex_types::pcb_sketch::PocketFault::NotLessThanThickness,
+    });
+    set.board_notes.push(BoardNote::PocketsLeftOut(2));
+    let notes = outcome_notes(&set, &i18n);
+    assert_eq!(notes.len(), 2);
+    let plain = |s: String| s.replace(['\u{2068}', '\u{2069}'], "");
+    let pocket = plain(notes[0].1.to_string());
+    assert!(pocket.contains(&id.to_string()), "{pocket}");
+    assert!(
+        pocket.contains("not less than the board thickness"),
+        "{pocket}"
+    );
+    let step = plain(notes[1].1.to_string());
+    assert!(step.contains("2 pockets"), "{step}");
+    assert!(notes.iter().all(|(s, _)| *s == NoteSeverity::Warning));
 }

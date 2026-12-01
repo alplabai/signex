@@ -124,6 +124,11 @@ pub enum BoardCommandError {
     StaleRevision { expected: u64, current: u64 },
     #[error("row {} of the layer stack has a number that is negative or not finite", .row + 1)]
     StackRowInvalid { row: usize },
+    #[error(
+        "via type {} needs a positive diameter and drill, the drill no wider than the pad, and two different copper layers of the board",
+        .index + 1
+    )]
+    ViaTypeInvalid { index: usize },
     #[error("a layer stack needs 2 to 32 copper layers, not {0}")]
     CopperLayerCount(usize),
     #[error("{0} is named by two rows of the layer stack")]

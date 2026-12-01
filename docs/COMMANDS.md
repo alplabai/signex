@@ -142,6 +142,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `compare_variants` | Compare two variants of the project | design | — | — |
 | `copy` | Copy | edit | `Mod+C` | `Mod+C` |
 | `copy_attributes_or_add_vertex` | Copy attributes from object under cursor or add vertex while drawing | interactive | `Insert`, `Alt+I` (macOS) | — |
+| `copy_project_path` | Copy the path of a recent or pinned project | file | — | — |
 | `copy_stock_to_library` | Copy a stock symbol or footprint to a library | file | — | — |
 | `cross_probe` | Cross probe the selection to the board or schematic | select | `T C` | `Shift+C` |
 | `cut` | Cut | edit | `Mod+X` | `Mod+X` |
@@ -191,6 +192,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `list_image_assets` | List the project's image assets | file | — | — |
 | `list_snippets` | List the snippets of the project and the library | file | — | — |
 | `list_templates` | List the sheet and project templates | file | — | — |
+| `locate_project` | Point a recent or pinned project at its moved file | file | — | — |
 | `manage_workspace_layouts` | Manage workspace layouts | window | — | — |
 | `mark_notebook_attachment_valid` | Mark a stale attachment or reading as still valid | design | — | — |
 | `measure_distance` | Measure distance | view | `Ctrl+M` | `Ctrl+M` |
@@ -295,6 +297,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `redo` | Redo | edit | `Mod+Shift+Z` (macOS), `Ctrl+Shift+Z`, `Ctrl+Y` | `Ctrl+Shift+Z`, `Mod+Shift+Z` (macOS), `Ctrl+Y` |
 | `refresh_view` | Refresh/redraw | view | `End` | `F5` |
 | `remove_last_vertex` | Remove last placed vertex while drawing | interactive | `Backspace` | — |
+| `remove_recent_project` | Remove a project from the recent list | file | — | — |
 | `repeat_last_item` | Repeat last item | edit | — | `Insert` |
 | `report_manager_bom` | Report Manager / BOM | reports | `R I` | — |
 | `reset_local_coordinates` | Reset local coordinates | view | — | `Space` |
@@ -331,6 +334,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `show_current_command_shortcuts` | Show valid shortcuts for the current interactive command | help | `Shift+F1` | — |
 | `show_gerber_drills_on_top` | Draw the Gerber holes over everything | view | — | — |
 | `show_gerber_open_menu` | Show the Gerber Viewer's Open menu | file | — | — |
+| `show_project_in_folder` | Show a recent or pinned project in its folder | file | — | — |
 | `smart_paste` | Smart Paste | edit | `Mod+Shift+V` | — |
 | `split_pane_down` | Move the document into a new pane below | window | — | — |
 | `split_pane_right` | Move the document into a new pane on the right | window | — | — |
@@ -423,7 +427,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `edit_blanket` | Edit net blanket parameters | place | — | — |
 | `edit_no_erc_rules` | Edit No ERC rules | place | — | — |
 | `edit_rich_note` | Edit a rich text note in place | edit | — | — |
-| `export_parameters` | Export the active sheet's parameters to a CSV file | design | — | — |
+| `export_parameters` | Export the parameters of the sheets the Parameter Manager lists to a CSV file | design | — | — |
 | `export_schematic_pdf` | Export the schematic's sheets to a PDF file | reports | — | — |
 | `export_sheet_png` | Export the schematic's pages as PNG images | reports | — | — |
 | `flip_selected_x` | Flip selected x | modify | — | — |
@@ -509,7 +513,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `send_to_back_of` | Send to back of | modify | — | — |
 | `set_image` | Set one field of a placed image | edit | — | — |
 | `set_net_tie` | Mark a placed part as a net tie | edit | — | — |
-| `set_object_position` | Set the position of a placed object | edit | — | — |
+| `set_object_position` | Set the position of a placed object (a wire's or bus's start) | edit | — | — |
 | `set_object_rotation` | Set the rotation of a placed part or label | edit | — | — |
 | `set_object_text` | Set a part's designator or value, a label's name or a text note's text | edit | — | — |
 | `set_selection_filters` | Set the schematic selection filter | select | — | — |
@@ -545,6 +549,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `board_assembly_drawing` | Open Board Print / PDF for an assembly drawing | pcb | — | — |
 | `board_layer_stack` | Open the layer stack manager of the board | design | — | — |
 | `board_panel` | Describe the board's panel | pcb | — | — |
+| `board_print` | Open Board Print / PDF on the board in view | reports | — | — |
 | `board_report_bom` | Show the board's bill of materials: its components grouped by value and footprint | pcb | — | — |
 | `board_report_components` | Show each component's designator, footprint, position, rotation and side | pcb | — | — |
 | `board_report_net_length` | Show each net's routed length, tracks and vias | pcb | — | — |
@@ -565,6 +570,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `export_board_pdf` | Print the board's layers to a PDF file | reports | — | — |
 | `export_board_report` | Export a board report as a CSV file | reports | — | — |
 | `export_board_step` | Export the board and its parts as a STEP 3D model | reports | — | — |
+| `export_net_lengths_csv` | Export the board's net lengths as a CSV file | reports | — | — |
 | `fabrication_outputs` | Generate the board's fabrication outputs | file | — | — |
 | `filter_drc_results` | Filter the DRC results by rule, layer and severity | pcb | — | — |
 | `find_similar_items` | Find similar items on a board | search | — | — |
@@ -585,7 +591,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `layout_plan_set` | Change a stage of the board's layout plan | pcb | — | — |
 | `layout_plan_status` | Say how far each stage of the board's layout plan is | pcb | — | — |
 | `length_matching` | Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band | pcb | — | — |
-| `lock_board_items` | Lock the selected tracks and vias | modify | — | — |
+| `lock_board_items` | Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `measure_board` | Measure on a board | search | — | — |
 | `new_pcb_document` | New PCB in the project | file | — | — |
 | `next_layer` | Make the next layer of the board active | view | `+`, `Shift++` | `+`, `Shift++` |
@@ -699,7 +705,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `tune_diff_pair` | Lengthen the shorter net of a differential pair with meanders to match the longer one | pcb | — | — |
 | `tune_net_length` | Lengthen the selected tracks' nets with meanders to a target length, or to the longest of them | pcb | — | — |
 | `unfill_selected` | Clear the copper of the selected polygon pours until the next repour | pcb | — | — |
-| `unlock_board_items` | Unlock the selected tracks and vias | modify | — | — |
+| `unlock_board_items` | Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `unwaive_drc_violation` | Take back the waiver of a DRC violation | pcb | — | — |
 | `view_board_3d` | Show the board in 3D, or flat again | view | `3` | `3` |
 | `view_rotate` | Rotate the board view clockwise | view | — | — |
@@ -719,3 +725,4 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `footprint_mode_view_3d` | Switch footprint editor to 3D View mode | library | `3` | `3` |
 | `footprint_move_pads` | Move footprint pads by an offset | modify | — | — |
 | `footprint_recompute_courtyard_outline` | Recompute footprint courtyard outline from pads | library | — | — |
+| `footprint_renumber_pads` | Renumber the pads of the footprint being edited | library | `Shift+R` | — |

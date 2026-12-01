@@ -64,7 +64,9 @@ it works in a short window (#2371).
 - **Status** is blank until Validate passes, then a green check on every
   row that applies. A ticked row that needs an unticked one reads Skipped.
 - **Groups**: Components (every footprint row: add, remove, change,
-  designator, value, link), Nets and Pad nets. Each folds behind a chevron,
+  designator, value, link), Nets, Pad nets and Net Blanket pours (the pours
+  the schematic's Net Blankets ask for, #2664;
+  [SCHEMATIC_DIRECTIVES.md](SCHEMATIC_DIRECTIVES.md), "Board pours"). Each folds behind a chevron,
   and has a box: solid accent with a white tick when every row that can be
   ticked is, solid accent with a white dash when some are; a click ticks them
   all, or unticks them all when all are ticked. Its
@@ -179,10 +181,10 @@ with no board or no root sheet is refused with a notice.
 
 | Kind | From | Update PCB does | Update schematic does |
 |---|---|---|---|
-| Missing on board | Add footprints, Links | Add to board, Link to its part | not available yet |
-| Extra on board | Remove footprints | Remove from board | not available yet |
-| Net differences | Nets, Pad nets | Add, remove or rename a net; move, connect or disconnect a pin | not available yet |
-| Footprint mismatches | Change footprints (+ Back Annotate's footprint row) | Swap footprint | not available yet (#2653 wires it through Assign Footprints) |
+| Missing on board | Add footprints, Links | Add to board, Link to its part | Remove from schematic (a part with no footprint); none on a link row |
+| Extra on board | Remove footprints | Remove from board | Add to schematic |
+| Net differences | Nets, Pad nets | Add, remove or rename a net; move, connect or disconnect a pin | a pin row: the pin goes on the board's net; none on a net-table row |
+| Footprint mismatches | Change footprints (+ Back Annotate's footprint row) | Swap footprint | opens Assign Footprints with the part ticked (not a staged choice) |
 | Value changes | Values, Designators (+ Back Annotate's rows) | Set value, Set designator | Take board value, Take board designator |
 
 An Update PCB row and the Back Annotate row that change the same field of
@@ -190,11 +192,12 @@ the same footprint are one row with two possible directions. A side that is
 blocked keeps its reason, shown as the tooltip of its greyed choice, and is
 never chosen. The notes of both lists are listed under the rows.
 
-A row of a kind marked "not available yet" above has no Update schematic
-choice at all, only Update PCB and Skip, so the dialog shows no choice that
-can never be taken (#3240). Blank room of the missing segment's width keeps
-every row's Action caption at one x. The command-line answer still lists
-Update schematic under `blocked` for those rows, with its reason, and Export
+A row marked "none" above (a link row, a net-table row) has no Update
+schematic choice at all, only Update PCB and Skip, so the dialog shows no
+choice that can never be taken (#3240); the pin rows carry a net-table
+row's change. Blank room of the missing segment's width keeps every row's
+Action caption at one x. The command-line answer still lists Update
+schematic under `blocked` for those rows, with its reason, and Export
 report keeps the "Update schematic blocked" line of a footprint row, so an
 agent or a reader sees why the direction is refused. A value row keeps the choice; when
 Back Annotate has no row for it (the footprint is not linked, or its part
@@ -216,6 +219,38 @@ stays drawn with its reason, so the row that needs it shows why it waits. A
 pad moving between two net numbers of one name with no row tied to it is a
 real move and stays listed.
 
+### Update schematic on parts and pins
+
+Update schematic on a Missing on board, Extra on board or pin row (#2691)
+is a "take" (`signex_engine::pcb::eco::take`), read with Back Annotate's
+design read and paired with the row by its Update PCB key:
+
+- **Add to schematic** (Extra on board): a generated box part, one pin per
+  pad number, with the board's designator and value, off the page (25.4 mm
+  right of the page edge, below any part already there). It goes on the
+  placement the footprint's stale link names, under the link's unit uuid,
+  so the link holds again; when that placement is gone, on the root sheet.
+  It binds no footprint: Assign Footprints gives it one (#2653).
+- **Remove from schematic** (a part with no footprint): every unit of the
+  part is deleted at its placement. The confirmation before Apply lists it
+  ("Removes C6 from the schematic").
+- **A pin row**: what ties the pin alone comes off (`signex_net::pin_detach`:
+  a label or no-connect on the bare tip, or its own wire run up to the first
+  point where anything else connects, or to a loose end with the labels
+  there); then a copy of a label of the board's net from the same sheet
+  goes on the tip. A net the schematic does not have gets a new net label on
+  the root sheet, a global label below it. A pad on no net on the board just
+  disconnects the pin.
+
+A take that cannot be made keeps its choice greyed with the reason: an empty
+or `?` board designator, a designator a schematic part already has, an
+unread part or root sheet, a sheet placed more than once or reached by
+another open project, a locked part, wire or label it would delete, a pad no
+pin or several pins land on, a hidden pin, a pin whose wire or label also
+connects other pins (rewire it on its sheet), or a board net the schematic
+has with no label on the pin's sheet (a net named only by a power port
+included). Decisions: `DECISIONS.md`, 2026-11-29, #2691.
+
 ### Directions
 
 Each row has a three-way choice: Update PCB (the schematic wins), Update
@@ -226,7 +261,8 @@ schematic (the board wins) or Skip. The defaults:
 - A row Update PCB starts unticked (a locked footprint, another library
   version) starts skipped.
 - Any other row takes Update PCB when it can, else Update schematic, else
-  Skip.
+  Skip; an Update schematic of a part or pin row (a take) is never a
+  default.
 
 "Set shown rows" sets every row the kind chip shows; a row that does not
 allow the direction keeps its own. A footprint row's direction changes the
@@ -238,16 +274,17 @@ take no pick, so a landing job cannot overwrite one or supersede a read.
 
 ### Apply
 
-When a chosen row deletes from the board (a footprint or a net), a
-confirmation lists every deletion first ("Removes TP3 from the board");
-Cancel applies nothing. Apply then runs:
+When a chosen row deletes from the board (a footprint or a net) or a part
+from the schematic, a confirmation lists every deletion first ("Removes TP3
+from the board", "Removes C6 from the schematic"); Cancel applies nothing.
+Apply then runs:
 
 1. the PCB side: the Update PCB rows of the rows set to Update PCB, through
    Update PCB's Execute path, as one labelled board undo step at the read's
    revision. A board that moved since the read refuses it, and nothing is
    applied;
-2. the schematic side: the Back Annotate rows of the rows set to Update
-   schematic, as one Back Annotate undo group across the changed sheets. A
+2. the schematic side: the Back Annotate rows and the takes of the rows set
+   to Update schematic, as one undo group across the changed sheets. A
    closed sheet is stated again off the update thread first; one that
    changed on disk refuses Apply before anything is applied.
 
@@ -264,10 +301,10 @@ board undo step, one schematic undo group). `board_status` counts the same
 differences. Operands, answers and limits: [CLI.md](CLI.md), "Board against
 schematic" and "Board status".
 
-### Not yet
+### Footprint mismatches
 
-Update schematic is not available for Missing on board, Extra on board and
-net rows: placing a board-only part on a sheet and carrying a board net to
-the schematic need their own design (#2691). The command line refuses
-those directions with the same reason. Taking a footprint mismatch into the
-schematic through Assign Footprints is #2653 (Caner, 2026-11-20).
+Update schematic on a footprint
+mismatch opens Assign Footprints with that part ticked and closes the
+dialog; the person picks and applies the footprint there. It is not a staged
+choice, so Apply and "Set shown rows" never carry it; the command line
+refuses it, naming Assign Footprints and the `assign_footprint` command.

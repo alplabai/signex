@@ -9,7 +9,7 @@ use super::*;
 use crate::library::messages::DatasheetMsg;
 use crate::library::refresh::RefreshFollowUp;
 use crate::library::writes::{
-    PreviewRowSave, RowEdit, RowStart, WriteFailure, WriteKind, row_edit_task,
+    ModelSave, PreviewRowSave, RowEdit, RowStart, WriteFailure, WriteKind, row_edit_task,
 };
 
 /// One Component Preview row save, ready to run.
@@ -23,7 +23,7 @@ struct RowWrite {
     /// Hashes of the staged PDFs the row pins.
     saved_hashes: Vec<String>,
     /// The edited SPICE model the row points at, written before it.
-    sim: Option<crate::library::writes::ModelWrite>,
+    sim: Option<ModelSave>,
 }
 
 impl Signex {
@@ -100,7 +100,7 @@ impl Signex {
                 return self.handle_save_row(&address);
             }
             EditorMsg::ReloadRequested | EditorMsg::ReloadConfirmed
-                if self.library.row_editor(&address).is_some_and(|state| {
+                if self.row_editor(&address).is_some_and(|state| {
                     state.draft.saving_row.is_some() || state.draft.binding_primitive
                 }) =>
             {
@@ -114,9 +114,9 @@ impl Signex {
             }
             EditorMsg::ReloadRequested => {
                 // Nothing to lose when the copy is clean: reload at once.
-                let needs_confirm = self.library.row_has_unsaved_edits(&address);
+                let needs_confirm = self.row_has_unsaved_edits(&address);
                 if needs_confirm {
-                    if let Some(state) = self.library.row_editor_mut(&address) {
+                    if let Some(state) = self.row_editor_mut(&address) {
                         state.gui.reload_confirming = true;
                     }
                     return Task::none();
@@ -128,13 +128,13 @@ impl Signex {
             EditorMsg::ReloadConfirmed => {
                 // The bar goes at once; the read that replaces the copy
                 // lands later (#1756).
-                if let Some(state) = self.library.row_editor_mut(&address) {
+                if let Some(state) = self.row_editor_mut(&address) {
                     state.gui.reload_confirming = false;
                 }
                 return self.reload_editor_from_server(&address, false);
             }
             EditorMsg::ReloadCancelled => {
-                if let Some(state) = self.library.row_editor_mut(&address) {
+                if let Some(state) = self.row_editor_mut(&address) {
                     state.gui.reload_confirming = false;
                 }
                 return Task::none();
@@ -144,7 +144,7 @@ impl Signex {
                 return self.show_first_unparsed_field(&address);
             }
             EditorMsg::OpenWhereUsedTab => {
-                if let Some(state) = self.library.row_editor_mut(&address) {
+                if let Some(state) = self.row_editor_mut(&address) {
                     state.gui.active_tab = PreviewTab::Preview;
                 }
                 return Task::none();
@@ -182,7 +182,7 @@ impl Signex {
             .library
             .library_at(&address.library_path)
             .map(|lib| lib.library_id);
-        let Some(mut state) = self.library.row_editor_mut(&address) else {
+        let Some(mut state) = self.row_editor_mut(&address) else {
             return Task::none();
         };
         state.draft.home_library_id = home;
@@ -197,17 +197,22 @@ impl Signex {
         address: &EditorAddress,
         tab: PreviewTab,
     ) -> Task<Message> {
-        let Some(state) = self.library.row_editor_mut(address) else {
+        let Some(state) = self.row_editor_mut(address) else {
             return Task::none();
         };
         state.gui.active_tab = tab;
-        crate::library::preview_reads::tab_resolve_task(&mut self.library, address, tab)
+        crate::library::preview_reads::tab_resolve_task(
+            &mut self.library,
+            &self.document_state.row_drafts,
+            address,
+            tab,
+        )
     }
 
     /// The header's parse pill (mockup row 128): switch to the Parameters tab, where
     /// every field that can fail to parse lives, and focus the first one.
     fn show_first_unparsed_field(&mut self, address: &EditorAddress) -> Task<Message> {
-        let Some(name) = self.library.row_editor(address).and_then(|state| {
+        let Some(name) = self.row_editor(address).and_then(|state| {
             state
                 .first_unparsed_field()
                 .map(|(name, _)| name.to_string())
@@ -263,7 +268,6 @@ impl Signex {
             return Ok(Task::none());
         };
         let generation = self
-            .library
             .row_editor(address)
             .map_or(0, |state| state.draft.saving_generation);
         let RowWrite {
@@ -281,7 +285,8 @@ impl Signex {
             saved: Box::new(PreviewRowSave {
                 row: row.clone(),
                 saved_hashes,
-                sim: sim.as_ref().map(|model| model.sim.clone()),
+                sim: sim.as_ref().and_then(ModelSave::edited).cloned(),
+                cascaded_elsewhere: Default::default(),
             }),
         };
         let edit = RowEdit {
@@ -310,27 +315,27 @@ impl Signex {
         // closed (and maybe reopened, even saved again) meanwhile: the
         // editor then holds a different live row, which this result must
         // not settle.
-        let current = self.library.row_editor(&address).is_some_and(|state| {
+        let current = self.row_editor(&address).is_some_and(|state| {
             state.draft.saving_row.is_some() && state.draft.saving_generation == generation
         });
         let mut cleanup = Task::none();
         let mut model_refresh = Task::none();
         match outcome {
             Ok(revision) => {
-                if saved.sim.is_some() {
-                    let sim_ref = saved.row.sim_ref;
-                    model_refresh = self.refresh_model_editors(&address, sim_ref);
-                }
+                let sim_ref = saved.row.sim_ref;
+                self.settle_model_debt(sim_ref, &saved.cascaded_elsewhere);
+                let moved = &saved.cascaded_elsewhere.moved;
+                model_refresh = if saved.sim.is_some() {
+                    self.refresh_model_editors(&address, sim_ref, moved)
+                } else {
+                    self.refresh_moved_elsewhere(&address, moved)
+                };
                 if current {
                     let row = written.map_or(saved.row, |row| *row);
                     let sim = saved.sim.as_ref();
                     self.apply_row_written(&address, row, &saved.saved_hashes, sim, revision);
                     // The library holds what the recovery copy held (#2141).
-                    if self
-                        .library
-                        .row_editor(&address)
-                        .is_some_and(|s| !s.draft.dirty)
-                    {
+                    if self.row_editor(&address).is_some_and(|s| !s.draft.dirty) {
                         cleanup = self.autosave_after_save(&address.synthetic_tab_path());
                     }
                 }
@@ -366,14 +371,17 @@ impl Signex {
         address: &EditorAddress,
         written_assets: &[String],
     ) -> anyhow::Result<Option<RowWrite>> {
-        if !self.library.row_drafts.contains_key(address) {
+        if !self.document_state.row_drafts.contains_key(address) {
             return Ok(None);
         }
         let library_path = address.library_path.clone();
         // The mounted adapter still points at the old path while the library
-        // is being renamed (#859).
-        let refusal = self.refuse_while_path_op(&library_path, "saved");
-        let Some(mut state) = self.library.row_editor_mut(address) else {
+        // is being renamed (#859); a row write names its table, which a
+        // table rename running would take away (#3260).
+        let refusal = self
+            .refuse_while_path_op(&library_path, "saved")
+            .and_then(|()| self.refuse_while_table_renames(address));
+        let Some(mut state) = self.row_editor_mut(address) else {
             return Ok(None);
         };
         let prepared = refusal
@@ -382,17 +390,22 @@ impl Signex {
                 write.sim = match (sim, write.row.sim_ref) {
                     (Some(sim), Some(sim_ref)) => {
                         let base = self
-                            .library
                             .row_editor(address)
                             .and_then(|state| state.draft.sim_base.clone());
-                        Some(self.model_write_of(&library_path, sim, base, sim_ref)?)
+                        let model = self.model_write_of(&library_path, sim, base, sim_ref)?;
+                        Some(ModelSave::Edited(Box::new(model)))
                     }
+                    // A model not edited again may still owe rows of another
+                    // library their update (#3271).
+                    (None, Some(sim_ref)) => self
+                        .model_debt_of(&library_path, sim_ref)
+                        .map(ModelSave::Owed),
                     _ => None,
                 };
                 Ok(write)
             });
         if prepared.is_err()
-            && let Some(state) = self.library.row_editor_mut(address)
+            && let Some(state) = self.row_editor_mut(address)
         {
             state.draft.abort_save();
         }
@@ -450,7 +463,7 @@ impl Signex {
     /// A row save was refused or failed: the editor is no longer saving, and
     /// offers "Reload saved version" when the row moved on.
     fn row_write_failed(&mut self, address: &EditorAddress, stale: bool) {
-        if let Some(state) = self.library.row_editor_mut(address) {
+        if let Some(state) = self.row_editor_mut(address) {
             state.draft.abort_save();
             if stale {
                 state.draft.stale_base = true;
@@ -468,7 +481,7 @@ impl Signex {
         revision: Option<u64>,
     ) {
         row.server_revision = revision;
-        let Some(state) = self.library.row_editor_mut(address) else {
+        let Some(state) = self.row_editor_mut(address) else {
             return;
         };
         let snapshot = state.draft.saving_row.take();
@@ -522,6 +535,7 @@ impl Signex {
     ) -> Task<Message> {
         let task = crate::library::preview_reads::reload_task(
             &mut self.library,
+            &self.document_state.row_drafts,
             address,
             require_clean,
             true,
@@ -548,7 +562,13 @@ impl Signex {
         let tasks: Vec<_> = clean
             .iter()
             .map(|address| {
-                crate::library::preview_reads::reload_task(&mut self.library, address, true, false)
+                crate::library::preview_reads::reload_task(
+                    &mut self.library,
+                    &self.document_state.row_drafts,
+                    address,
+                    true,
+                    false,
+                )
             })
             .collect();
         self.sync_diagnostics_panel_ctx();
@@ -564,7 +584,11 @@ impl Signex {
     ) {
         self.forget_dirty_editors_of(library_path, rows);
         for address in self.clean_editors_of(library_path, rows) {
-            self.library.reload_editor_blocking(&address, true);
+            self.library.reload_editor_blocking(
+                &mut self.document_state.row_drafts,
+                &address,
+                true,
+            );
         }
     }
 
@@ -581,7 +605,13 @@ impl Signex {
         let dirty = self.dirty_editors_of(library_path, rows);
         let tasks: Vec<_> = dirty
             .iter()
-            .map(|address| crate::library::preview_reads::rebase_task(&mut self.library, address))
+            .map(|address| {
+                crate::library::preview_reads::rebase_task(
+                    &mut self.library,
+                    &self.document_state.row_drafts,
+                    address,
+                )
+            })
             .collect();
         self.sync_diagnostics_panel_ctx();
         Task::batch(tasks)
@@ -594,7 +624,8 @@ impl Signex {
         rows: &[RowId],
     ) {
         for address in self.dirty_editors_of(library_path, rows) {
-            self.library.rebase_editor_blocking(&address);
+            self.library
+                .rebase_editor_blocking(&mut self.document_state.row_drafts, &address);
         }
     }
 
@@ -603,13 +634,13 @@ impl Signex {
         library_path: &std::path::Path,
         rows: &[RowId],
     ) -> Vec<EditorAddress> {
-        self.library
+        self.document_state
             .row_drafts
             .keys()
             .filter(|a| {
                 a.library_path == library_path
                     && rows.contains(&a.row_id)
-                    && self.library.row_has_unsaved_edits(a)
+                    && self.row_has_unsaved_edits(a)
             })
             .cloned()
             .collect()
@@ -621,7 +652,7 @@ impl Signex {
     /// not read it clean. An editor whose own save is in flight is left
     /// alone.
     fn forget_dirty_editors_of(&mut self, library_path: &std::path::Path, rows: &[RowId]) {
-        for (a, draft) in self.library.row_drafts.iter_mut() {
+        for (a, draft) in self.document_state.row_drafts.iter_mut() {
             if a.library_path == library_path
                 && rows.contains(&a.row_id)
                 && draft.saving_row.is_none()
@@ -636,13 +667,13 @@ impl Signex {
         library_path: &std::path::Path,
         rows: &[RowId],
     ) -> Vec<EditorAddress> {
-        self.library
+        self.document_state
             .row_drafts
             .keys()
             .filter(|a| {
                 a.library_path == library_path
                     && rows.contains(&a.row_id)
-                    && !self.library.row_has_unsaved_edits(a)
+                    && !self.row_has_unsaved_edits(a)
             })
             .cloned()
             .collect()
@@ -655,7 +686,7 @@ impl Signex {
         if let Some(idx) = self.component_preview_tab(address) {
             return self.close_tab_now(idx);
         }
-        self.library.close_row_editor(address);
+        self.close_row_editor(address);
         self.library.alternate_generations.remove(address);
         Task::none()
     }
@@ -694,10 +725,10 @@ impl Signex {
                 preview.table.clone(),
                 preview.row_id,
             );
-            let Some(editor) = self.library.row_editor(&address) else {
+            let Some(draft) = self.document_state.row_drafts.get(&address) else {
                 continue;
             };
-            let part_number = editor.draft.row.internal_pn.as_str();
+            let part_number = draft.row.internal_pn.as_str();
             if tab.title != part_number {
                 tab.title = part_number.to_string();
             }

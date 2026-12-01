@@ -273,6 +273,9 @@ impl Signex {
             // The Component Preview's Open Symbol / Footprint Editor buttons
             // share the one open path, stock copy diversion included (#1891).
             LibraryMessage::OpenPrimitiveEditor { path } => self.handle_open_primitive(path),
+            LibraryMessage::OpenFootprintEditorFromRow { path, row } => {
+                self.handle_open_footprint_from_row(path, row)
+            }
             LibraryMessage::EditorEvent {
                 library_path,
                 table,
@@ -305,6 +308,9 @@ impl Signex {
             }
             LibraryMessage::LibraryUpdateSymbolsRead(read) => {
                 self.handle_library_update_symbols_read(*read)
+            }
+            LibraryMessage::LibraryUpdateClosedSheetsChecked(checked) => {
+                self.handle_library_update_closed_sheets_checked(*checked)
             }
             LibraryMessage::BoardPartResolved {
                 board,
@@ -434,6 +440,16 @@ impl Signex {
             }
             LibraryMessage::PreviewTabResolved { readout } => {
                 self.handle_preview_tab_resolved(readout);
+                self.close_libraries_whose_writes_are_done();
+                Task::none()
+            }
+            LibraryMessage::RenumberSymbolRead {
+                path,
+                address,
+                symbol,
+                readout,
+            } => {
+                self.handle_renumber_symbol_read(&path, &(address, symbol), readout);
                 self.close_libraries_whose_writes_are_done();
                 Task::none()
             }
@@ -738,6 +754,12 @@ impl Signex {
             } => {
                 if let Some(browser) = self.library.library_browsers.get_mut(&library_path) {
                     browser.toggle_column(column_key);
+                }
+                Task::none()
+            }
+            LibraryMessage::BrowserPreviewToggled { library_path } => {
+                if let Some(browser) = self.library.library_browsers.get_mut(&library_path) {
+                    browser.preview_open = !browser.preview_open;
                 }
                 Task::none()
             }

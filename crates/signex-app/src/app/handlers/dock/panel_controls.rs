@@ -37,7 +37,7 @@ impl Signex {
     /// Apply one Page Options frame change (border, title block, zone
     /// counts) to the engine's settings, not the panel's copy, so two edits
     /// in one frame both land. One undo step.
-    fn apply_sheet_frame_edit(&mut self, edit: crate::panels::SheetFrameEdit) {
+    pub(super) fn apply_sheet_frame_edit(&mut self, edit: crate::panels::SheetFrameEdit) {
         if let Some(engine) = self.document_state.active_engine() {
             let settings = edit.apply(engine.document().frame);
             self.apply_engine_command(
@@ -112,17 +112,34 @@ impl Signex {
         self.commit_sheet_variable_drafts_where(&matches);
         // So is text typed into a note's Text box.
         self.commit_note_drafts_where(&matches);
+        self.commit_zone_drafts_where(&matches);
     }
 
     /// Every sheet a draft is pending on: a title-block field, a sheet
-    /// variable, typed note text or a drawing value still being typed.
+    /// variable, typed note text, a zone value or a drawing value still being
+    /// typed.
     pub(crate) fn sheets_with_pending_drafts(&self) -> Vec<std::path::PathBuf> {
+        (self.sheets_with_typed_drafts().into_iter())
+            .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
+            .collect()
+    }
+
+    /// Every sheet a typed draft waits on: a title-block field, a sheet
+    /// variable, note text or a zone value typed without Enter.
+    fn sheets_with_typed_drafts(&self) -> Vec<std::path::PathBuf> {
         let drafts = &self.document_view.drafts;
         (drafts.title_block_sheets().into_iter())
             .chain(drafts.sheet_variable_sheets())
             .chain(self.typed_note_sheets())
-            .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
+            .chain(self.zone_draft_sheets())
             .collect()
+    }
+
+    /// Whether a typed draft waits on an open sheet: unsaved work that
+    /// File ▸ Save All commits and writes (#3222).
+    pub(crate) fn has_typed_sheet_draft(&self) -> bool {
+        (self.sheets_with_typed_drafts().iter())
+            .any(|sheet| self.document_state.engines.contains_key(sheet))
     }
 
     /// Commit the pending drafts (title-block fields, sheet variables, typed
@@ -599,19 +616,8 @@ impl Signex {
                 }
             }
             crate::panels::PanelMsg::ConfirmPrePlacement => {
-                // OK / Enter: resume placement and keep pre_placement so the
-                // next click uses the values the user just edited; a typed
-                // position places the next object there at once (#2532). A
-                // Location field that does not read refuses OK: the form
-                // stays up with the field marked, and the pause (what Esc
-                // restores) stays too.
-                let refused = (self.document_view.panel_ctx.pre_placement.as_ref())
-                    .is_some_and(|pp| pp.position.has_invalid());
-                if !refused {
-                    self.interaction_state.active_canvas_mut().placement_paused = false;
-                    self.interaction_state.end_sheet_placement_pause();
-                }
-                follow = self.place_at_typed_position();
+                // OK / Enter (#2532, #2640): see `confirm_pre_placement`.
+                follow = self.confirm_pre_placement();
             }
             crate::panels::PanelMsg::PrePlacementPosition(msg) => {
                 self.handle_pre_placement_position(msg);

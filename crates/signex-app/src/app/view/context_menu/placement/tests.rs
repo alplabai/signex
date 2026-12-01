@@ -381,7 +381,7 @@ fn menu_layers(app: &Signex, which: usize, main: iced::window::Id) -> Vec<Elemen
         0 => app.context_menu_overlay(main),
         1 => app.components_row_context_menu_overlay(main),
         2 => app.active_bar_menu_overlay(main),
-        3 => vec![app.pcb_active_bar(true)],
+        3 => vec![app.pcb_active_bar()],
         _ => app.part_menu_overlay(main),
     }
 }
@@ -526,7 +526,7 @@ fn editors() -> Editors {
         crate::app::FootprintDocument::new(path, file)
     };
     let mut footprint = footprint_doc("menu");
-    footprint.state.active_bar_menu = Some(FpActiveBarMenu::Filter);
+    footprint.gui.state.active_bar_menu = Some(FpActiveBarMenu::Filter);
     let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("menu"));
     let mut symbol = crate::app::SymbolDocument::new("menu.snxsym".into(), file);
     symbol.gui.active_bar_menu = Some(crate::library::editor::symbol::SymActiveBarMenu::Filter);
@@ -545,7 +545,7 @@ fn editors() -> Editors {
         }],
         ..signex_sketch::SketchData::default()
     });
-    sketch.state.sketch_overlay.menu = Some(CanvasMenu {
+    sketch.gui.state.sketch_overlay.menu = Some(CanvasMenu {
         target: MenuTarget::Constraint(id),
         x: 100.0,
         y: 100.0,
@@ -565,6 +565,7 @@ fn in_canvas_menu<'a>(
     which: usize,
     canvas: iced::Size,
 ) -> Element<'a, Message> {
+    use crate::active_bar::ActiveBarSize;
     use crate::library::editor::footprint::unified_active_bar::{BarSpan, dropdown_overlay};
     let theme = ThemeId::GraphiteLight;
     let i18n = signex_i18n::I18n::en_us_ref();
@@ -574,13 +575,24 @@ fn in_canvas_menu<'a>(
         window_width: canvas.width,
     };
     let overlay = match which {
-        0 => dropdown_overlay(&editors.footprint, theme, tokens, &[], 40, span, i18n),
+        0 => dropdown_overlay(
+            &editors.footprint,
+            theme,
+            tokens,
+            &[],
+            40,
+            span,
+            i18n,
+            ActiveBarSize::Small,
+        ),
         1 => crate::library::editor::symbol::active_bar::dropdown_overlay(
             &editors.symbol,
             theme,
             tokens,
             40,
+            span,
             i18n,
+            ActiveBarSize::Small,
         ),
         _ => Some(
             crate::library::editor::footprint::sketch_mode::constraint_menu::overlay(

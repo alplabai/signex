@@ -66,6 +66,7 @@ define_ids! {
     PROPERTIES_RAIL_RENAMED = "properties-rail-renamed";
     PROPERTIES_RAIL_RENAME_WAITS = "properties-rail-rename-waits";
     PROPERTIES_RAIL_RENAME_REFUSED = "properties-rail-rename-refused";
+    PROPERTIES_RAIL_RENAME_DROPPED = "properties-rail-rename-dropped";
     PROPERTIES_RAIL_WHY_EMPTY = "properties-rail-why-empty";
     PROPERTIES_RAIL_WHY_PORT_GONE = "properties-rail-why-port-gone";
     PROPERTIES_RAIL_WHY_STALE = "properties-rail-why-stale";
@@ -117,6 +118,8 @@ define_ids! {
     PROPERTIES_COLOR_RESET = "properties-color-reset";
     PROPERTIES_UNIT_MM = "properties-unit-mm";
     PROPERTIES_UNIT_MILS = "properties-unit-mils";
+    PROPERTIES_UNIT_INCH = "properties-unit-inch";
+    PROPERTIES_UNIT_UM = "properties-unit-um";
     PROPERTIES_VISIBLE_GRID = "properties-visible-grid";
     PROPERTIES_SNAP_GRID = "properties-snap-grid";
     PROPERTIES_SNAP_TO_HOTSPOTS = "properties-snap-to-hotspots";
@@ -154,6 +157,8 @@ define_ids! {
     PROPERTIES_SHEET_VARIABLE_REMOVE = "properties-sheet-variable-remove";
     PROPERTIES_SHEET_VARIABLE_SHOWS = "properties-sheet-variable-shows";
     PROPERTIES_SHEET_VARIABLE_ERROR = "properties-sheet-variable-error";
+    PROPERTIES_SHEET_VARIABLE_NAME_RESERVED = "properties-sheet-variable-name-reserved";
+    PROPERTIES_SHEET_VARIABLE_RESERVED_ON_OPEN = "properties-sheet-variable-reserved-on-open";
     PROPERTIES_PARAMETER_DOCUMENT_NAME = "properties-parameter-document-name";
     PROPERTIES_PARAMETER_SHEET_NAME = "properties-parameter-sheet-name";
     PROPERTIES_PARAMETER_SHEET_NUMBER = "properties-parameter-sheet-number";
@@ -346,6 +351,9 @@ define_ids! {
     PROPERTIES_ZONES_V_SHORT = "properties-zones-v-short";
     PROPERTIES_ZONES_H_SHORT = "properties-zones-h-short";
     PROPERTIES_ZONES_CLAMPED = "properties-zones-clamped";
+    PROPERTIES_ZONES_NOT_WRITTEN = "properties-zones-not-written";
+    PROPERTIES_ZONES_CLAMPED_WRITTEN = "properties-zones-clamped-written";
+    PROPERTIES_ZONES_DROPPED = "properties-zones-dropped";
     PROPERTIES_PAPER_W_SHORT = "properties-paper-w-short";
     PROPERTIES_PAPER_H_SHORT = "properties-paper-h-short";
     PROPERTIES_PAPER_CHOICE = "properties-paper-choice";
@@ -382,6 +390,11 @@ define_ids! {
     PROPERTIES_PRE_PLACEMENT_LENGTH_DERIVED = "properties-pre-placement-length-derived";
     PROPERTIES_PRE_PLACEMENT_NO_OPTIONS = "properties-pre-placement-no-options";
     PROPERTIES_PRE_PLACEMENT_NO_OPTIONS_HINT = "properties-pre-placement-no-options-hint";
+    PROPERTIES_PRE_PLACEMENT_FIELD_NOT_LENGTH = "properties-pre-placement-field-not-length";
+    PROPERTIES_PRE_PLACEMENT_FIELD_TOO_FAR = "properties-pre-placement-field-too-far";
+    PROPERTIES_PRE_PLACEMENT_ENDS_MEET = "properties-pre-placement-ends-meet";
+    PROPERTIES_PRE_PLACEMENT_WIRE_NOT_PLACED = "properties-pre-placement-wire-not-placed";
+    PROPERTIES_PLACED_COORDINATE_TOO_FAR = "properties-placed-coordinate-too-far";
     PROPERTIES_ANCHOR_TOP_LEFT = "properties-anchor-top-left";
     PROPERTIES_ANCHOR_TOP = "properties-anchor-top";
     PROPERTIES_ANCHOR_TOP_RIGHT = "properties-anchor-top-right";
@@ -577,4 +590,21 @@ define_ids! {
     PROPERTIES_CURVE_OPPOSITE_CORNER = "properties-curve-opposite-corner";
     PROPERTIES_CURVE_CORNER_RADIUS = "properties-curve-corner-radius";
     PROPERTIES_CURVE_ANGLES_NOTE = "properties-curve-angles-note";
+    PROPERTIES_FP_PAD_SCOPE_PAD = "properties-fp-pad-scope-pad";
+    PROPERTIES_FP_PAD_SCOPE_SKETCH = "properties-fp-pad-scope-sketch";
+    PROPERTIES_FP_PAD_SCOPE_YES = "properties-fp-pad-scope-yes";
+    PROPERTIES_FP_PAD_SCOPE_NO = "properties-fp-pad-scope-no";
+    PROPERTIES_FP_PAD_SCOPE_OFF = "properties-fp-pad-scope-off";
+    PROPERTIES_FP_PAD_SCOPE_RULE = "properties-fp-pad-scope-rule";
+    PROPERTIES_FP_PAD_SCOPE_UNSET = "properties-fp-pad-scope-unset";
+    PROPERTIES_FP_PAD_SCOPE_MM = "properties-fp-pad-scope-mm";
+    PROPERTIES_FP_PAD_SCOPE_FROM_SKETCH = "properties-fp-pad-scope-from-sketch";
+    PROPERTIES_FP_PAD_SCOPE_SIDES = "properties-fp-pad-scope-sides";
+    PROPERTIES_FP_PAD_SCOPE_DIFFER = "properties-fp-pad-scope-differ";
+    PROPERTIES_FP_PAD_SCOPE_RESET_ALL = "properties-fp-pad-scope-reset-all";
+    PROPERTIES_FP_PAD_SCOPE_RESET = "properties-fp-pad-scope-reset";
+    PROPERTIES_FP_PAD_SCOPE_ALL_PADS = "properties-fp-pad-scope-all-pads";
+    PROPERTIES_FP_LINKED_PAD_TITLE = "properties-fp-linked-pad-title";
+    PROPERTIES_FP_LINKED_PAD_ROW = "properties-fp-linked-pad-row";
+    PROPERTIES_FP_LINKED_PAD_CAPTION = "properties-fp-linked-pad-caption";
 }

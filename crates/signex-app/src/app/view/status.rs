@@ -49,6 +49,11 @@ impl Signex {
             &document_view.panel_ctx.tokens,
             document.inflight_git_commits.len(),
             board_import_name.as_deref(),
+            self.ui_state
+                .board_output
+                .step_export
+                .as_ref()
+                .map(|run| run.percent),
             activity.as_ref(),
             SurfaceReadout {
                 active_layer: self.status_layer(window_id),
@@ -278,7 +283,7 @@ mod tests {
             .footprint_editors
             .get_mut(&path)
             .expect("the footprint is open");
-        editor.state.snap_options.grid_step_mm = 0.5;
+        editor.gui.state.snap_options.grid_step_mm = 0.5;
         assert_ne!(app.ui_state.grid_size_mm, 0.5);
         assert_eq!(app.status_grid(window).size_mm, 0.5);
     }

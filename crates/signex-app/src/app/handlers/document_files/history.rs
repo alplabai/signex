@@ -11,7 +11,7 @@ use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile,
 };
 
-#[cfg(any(test, feature = "test-prefs-redirect"))]
+#[cfg(any(test, feature = "__internal_tests"))]
 impl Signex {
     /// Test seam: show the active tab's history as a finished load leaves it,
     /// then click Restore, so a test of the restore itself need not load a
@@ -516,7 +516,7 @@ impl Signex {
                     .insert(path.clone(), state);
                 self.set_reloaded_dirty(&path, dirty);
                 if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-                    editor.canvas_cache.clear();
+                    editor.gui.canvas_cache.clear();
                 }
                 if commit {
                     self.commit_restore(&path, restored_bytes);
@@ -582,8 +582,9 @@ impl Signex {
     }
 
     /// A restored sheet was just installed (`installed`) or the install
-    /// failed and an older engine still sits at `path`: mark only a fresh
-    /// engine saved, and treat a read-only one as matching disk.
+    /// failed and an older engine still sits at `path`: only a fresh engine
+    /// is marked saved, reads clean and gets its "Restore" commit (#2668).
+    /// A sheet repaired on load stays modified: the caller marks it again.
     pub(crate) fn settle_restored_schematic(
         &mut self,
         path: &std::path::Path,
@@ -593,21 +594,16 @@ impl Signex {
     ) {
         // The restored bytes are on disk and are what the engine holds.
         self.mark_installed_engine_saved(path, installed);
-        // A restored sheet from a newer Signex is read-only and can never be
-        // saved: leaving it dirty would make quit ask to save an unsaveable
-        // file (#1402). It matches disk, so commit the restored bytes as
-        // they are, as the PCB does. Only the engine just installed says so.
-        let read_only = installed
-            && self
-                .document_state
-                .engines
-                .get(path)
-                .is_some_and(|engine| engine.document().is_read_only());
-        if read_only {
-            self.set_reloaded_dirty(path, false);
-            if commit {
-                self.commit_restore(path, restored_bytes);
-            }
+        // The older engine still holds what it held before the restore.
+        if !installed {
+            return;
+        }
+        // The tab matches disk, editable or read-only (#1402), so it reads
+        // clean and the restored bytes are committed as they are, as the
+        // PCB, footprint and symbol restores do (#1025).
+        self.set_reloaded_dirty(path, false);
+        if commit {
+            self.commit_restore(path, restored_bytes);
         }
     }
 

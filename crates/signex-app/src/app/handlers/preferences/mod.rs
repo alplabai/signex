@@ -1,10 +1,18 @@
 use iced::Task;
 
+#[cfg(test)]
+mod active_bar_size_tests;
 mod body_fill;
 mod committed_writes;
 mod component_classes;
+mod defaults;
+#[cfg(test)]
+mod defaults_tests;
 mod drafts;
 mod keymap;
+mod keymap_save;
+#[cfg(test)]
+mod keymap_save_tests;
 #[cfg(test)]
 mod keymap_tests;
 pub(crate) mod language;
@@ -75,6 +83,11 @@ impl Signex {
         }
         self.ui_state.preferences_open = true;
         self.seed_preferences_drafts_from_live();
+        // Reopened while a save's write runs: the page shows what is being
+        // written, so a Discard before the close no longer applies.
+        if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+            writing.discard_after = false;
+        }
         self.ui_state.preferences_keymap_search.clear();
         self.ui_state.preferences_nav_search.clear();
         // The pages' view state (search, open sections, ...) is per session.
@@ -108,6 +121,12 @@ impl Signex {
             );
             return Task::none();
         }
+        // A keymap save is still being written: close when it lands, or stay
+        // open on its error with the page's edits (#2969).
+        if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+            writing.close_after = true;
+            return Task::none();
+        }
         self.ui_state.preferences_open = false;
         self.ui_state.preferences_keymap_recorder = None;
         self.close_detached_modal(super::super::state::ModalId::Preferences)
@@ -139,6 +158,7 @@ impl Signex {
         self.ui_state.preferences_draft_wheel_mode = self.ui_state.wheel_mode;
         self.ui_state.preferences_draft_layer_switcher = self.ui_state.layer_switcher;
         self.ui_state.preferences_draft_selected_segment = self.ui_state.selected_segment;
+        self.ui_state.preferences_draft_active_bar_size = self.ui_state.active_bar_size;
         self.ui_state.preferences_draft_remember_window_geometry =
             self.ui_state.remember_window_geometry;
         self.ui_state.preferences_draft_drag_direction_select = self.ui_state.drag_direction_select;
@@ -149,6 +169,8 @@ impl Signex {
         self.ui_state.preferences_draft_autosave_enabled = self.ui_state.autosave_enabled;
         self.ui_state.preferences_draft_agent_connections_enabled =
             self.ui_state.agent_connections_enabled;
+        // #2274: the mode of the project in view when the dialog opens.
+        self.ui_state.preferences_pages.agent_mode = self.agent_mode_draft();
         // #629 — the three Symbol Editor settings. Before they had
         // committed fields there was nothing to seed them from, so a
         // Discard left them showing (and rendering) the abandoned value.
@@ -166,9 +188,13 @@ impl Signex {
         // Mockup row 144a — the language in force, its preview and the system name.
         self.seed_language_draft();
         // Fresh working copy of the live profile set for the Keyboard
-        // Shortcuts pane; drop any stale recorder / status with it.
-        self.ui_state.preferences_keymap_editor =
-            crate::keymap::KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
+        // Shortcuts pane; drop any stale recorder / status with it. Not while
+        // a save's write runs: the live set is about to become what the page
+        // holds, and its result reseeds the page (#2969).
+        if self.ui_state.preferences_keymap_writing.is_none() {
+            self.ui_state.preferences_keymap_editor =
+                crate::keymap::KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
+        }
         self.ui_state.preferences_keymap_status.clear();
         self.ui_state.preferences_keymap_recorder = None;
         // The Rule Profiles status line is transient feedback about one
@@ -276,6 +302,11 @@ impl Signex {
     /// safe to call more than once.
     pub(crate) fn revert_preferences_drafts(&mut self) {
         self.seed_preferences_drafts_from_live();
+        // The keyboard page is held while a save's write runs; its result
+        // reseeds it from the live set (#2969).
+        if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+            writing.discard_after = true;
+        }
         // Revert the live-preview GPU flag to the saved value; the content
         // cache clear below repaints the PCB canvas so a discarded toggle
         // takes no effect.
@@ -337,9 +368,14 @@ impl Signex {
                 if held {
                     return saved;
                 }
+                // With a keymap write running, the close waits for it.
                 return Task::batch([saved, self.handle_preferences_close_requested()]);
             }
             PrefMsg::Save => return self.handle_preferences_save(),
+            PrefMsg::KeymapDraftWritten(written) => {
+                return self.handle_keymap_draft_written(*written);
+            }
+            PrefMsg::RestoreDefaults(page) => self.restore_preferences_page_defaults(page),
             // The drafts and the component-class edits live in `drafts`.
             // Listed one by one rather than caught by a `_ =>`, so this
             // match stays exhaustive over `PrefMsg`: a new variant is a
@@ -361,12 +397,14 @@ impl Signex {
             | PrefMsg::DraftWheelMode(..)
             | PrefMsg::DraftLayerSwitcher(..)
             | PrefMsg::DraftSelectedSegment(..)
+            | PrefMsg::DraftActiveBarSize(..)
             | PrefMsg::DraftRememberWindowGeometry(..)
             | PrefMsg::DraftIncrementStep(..)
             | PrefMsg::DraftPasteDesignators(..)
             | PrefMsg::DraftWindowControlsPlacement(..)
             | PrefMsg::DraftAutosaveEnabled(..)
             | PrefMsg::DraftAgentConnectionsEnabled(..)
+            | PrefMsg::DraftAgentPermissionMode(..)
             | PrefMsg::DraftSymbolGridSize(..)
             | PrefMsg::DraftFastGrid(..)
             | PrefMsg::DraftSymbolGridStyle(..)
@@ -381,6 +419,10 @@ impl Signex {
             | PrefMsg::ComponentClassRemove { .. }
             | PrefMsg::ComponentClassResetDefaults) => {
                 return self.handle_preferences_draft(msg);
+            }
+            // #2274: live, for this session only, so not a draft.
+            PrefMsg::AgentConnectionModeChosen(peer, mode) => {
+                return self.choose_agent_connection_mode(peer, mode);
             }
             PrefMsg::PcbDefaults(msg) => self.handle_pcb_defaults_message(msg),
             PrefMsg::Profiles(msg) => return self.handle_profiles_message(msg),

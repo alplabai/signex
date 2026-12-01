@@ -37,7 +37,7 @@ impl Signex {
             editor.draft.history.set_cap(depth);
         }
         for editor in docs.footprint_editors.values_mut() {
-            editor.history.set_cap(depth);
+            editor.draft.history.set_cap(depth);
         }
         for history in docs.net_class_history.values_mut() {
             history.set_undo_depth(depth);
@@ -48,7 +48,7 @@ impl Signex {
         for history in docs.general_history.values_mut() {
             history.set_undo_depth(depth);
         }
-        for draft in self.library.row_drafts.values_mut() {
+        for draft in self.document_state.row_drafts.values_mut() {
             draft.history.set_undo_depth(depth);
         }
     }
@@ -81,7 +81,8 @@ mod tests {
             PathBuf::from("/p/open.snxpcb"),
             None,
             signex_engine::pcb::BoardEngine::new(board, 1),
-        );
+        )
+        .expect("the path holds no board");
         let symbol = PathBuf::from("/p/a.snxsym");
         let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("S"));
         docs.symbol_editors
@@ -103,7 +104,7 @@ mod tests {
         let row = crate::library::state::ComponentPreviewState::from_row(
             crate::library::component_preview::test_row(),
         );
-        app.library.open_row_editor(address, row);
+        app.open_row_editor(address, row);
         app
     }
 
@@ -118,12 +119,12 @@ mod tests {
                 .map(|e| e.undo_depth()),
         );
         all.extend(d.symbol_editors.values().map(|e| e.draft.history.cap()));
-        all.extend(d.footprint_editors.values().map(|e| e.history.cap()));
+        all.extend(d.footprint_editors.values().map(|e| e.draft.history.cap()));
         all.extend(d.net_class_history.values().map(|h| h.undo_depth()));
         all.extend(d.rules_history.values().map(|h| h.undo_depth()));
         all.extend(d.general_history.values().map(|h| h.undo_depth()));
         all.extend(
-            app.library
+            app.document_state
                 .row_drafts
                 .values()
                 .map(|p| p.history.undo_depth()),

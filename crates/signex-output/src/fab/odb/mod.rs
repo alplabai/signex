@@ -23,9 +23,10 @@ use super::layers::{CopperStack, FabLayer};
 use super::marks::Mark;
 use super::notes::Tally;
 use super::parts::Parts;
+use super::pockets::pocket_faces;
 use super::roles::board_stack;
 use eda::{CopperFeatures, Eda};
-use features::{Features, round_symbol};
+use features::{Features, ipc_4761_userattr, pocket_depth_userattr, round_symbol};
 use matrix::{MatrixPlan, Source, write_matrix};
 use text::{entity_name, um};
 
@@ -74,6 +75,7 @@ pub(crate) fn write_odb(
                 .iter()
                 .any(|p| p.package.is_some() && Side::of_layer(&p.footprint.layer) == side)
         }),
+        depth_rout: pocket_faces(&images),
         v_score: images.contains_key(&FabLayer::VScore),
         drills: &drills,
     };
@@ -88,12 +90,27 @@ pub(crate) fn write_odb(
             profile(board, frame, &mut tally.skipped),
         ),
     ];
+    // The pockets' depth (#2595) and the vias' IPC-4761 type (#2576) are
+    // user attributes, each declared once.
+    let mut userattr = String::new();
+    if !plan.depth_rout.is_empty() {
+        userattr.push_str(&pocket_depth_userattr(board.effective_thickness_mm()));
+    }
+    if holes.iter().any(|hole| hole.protection.is_some()) {
+        userattr.push_str(&ipc_4761_userattr());
+    }
+    if !userattr.is_empty() {
+        files.push(("misc/userattr".into(), userattr));
+    }
     let mut copper_features = Vec::new();
     for layer in &layers {
         let dir = format!("{step}/layers/{}", layer.name);
         let marks: &[Mark] = match layer.source {
             Source::Board(board_layer) => board_marks(&images, &documents, board_layer),
             Source::VScore => images.get(&FabLayer::VScore).map_or(&[][..], Vec::as_slice),
+            Source::DepthRout(face) => images
+                .get(&FabLayer::DepthRout(face))
+                .map_or(&[][..], Vec::as_slice),
             Source::Dielectric => &[],
             Source::Drill(file) => {
                 files.push((format!("{dir}/features"), drill_features(file, &holes)));
@@ -157,12 +174,8 @@ fn profile(board: &PcbBoard, frame: FabFrame, skipped: &mut usize) -> String {
         return features.finish();
     };
     let mut cutouts = Vec::new();
-    let through = board
-        .sketch
-        .iter()
-        .flat_map(|s| s.cutouts.iter())
-        .filter(|c| c.through);
-    for cutout in through {
+    let every = board.cutouts();
+    for cutout in every.iter().filter(|c| c.through) {
         match ring(&cutout.boundary) {
             Ok(points) => cutouts.push(points),
             Err(_) => *skipped += 1,
@@ -179,7 +192,7 @@ fn drill_features(file: DrillFile, holes: &[Hole]) -> String {
     for hole in holes.iter().filter(|hole| file.holds(hole)) {
         match hole.slot_to {
             Some(to) => features.line(hole.at, to, hole.diameter),
-            None => features.pad(hole.at, round_symbol(hole.diameter), 0, None),
+            None => features.hole(hole.at, round_symbol(hole.diameter), hole.protection),
         }
     }
     features.finish()

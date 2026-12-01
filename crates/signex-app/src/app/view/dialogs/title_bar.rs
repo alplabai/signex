@@ -80,7 +80,8 @@ pub(crate) fn dialog_title_bar<'a>(
 impl Signex {
     /// The whole of the dialog window `window` showing `modal`: the body on
     /// the dialog surface, under the title bar (and inside resize edges for
-    /// a resizable dialog) when the window was opened borderless.
+    /// a resizable dialog) when the window was opened borderless. The net
+    /// colour palette keeps its card size in a larger window.
     pub(in crate::app::view) fn view_dialog_window(
         &self,
         window: iced::window::Id,
@@ -92,8 +93,16 @@ impl Signex {
             .height(Length::Fill)
             .style(crate::styles::modal_card(theme_tokens))
             .boxed();
-        if !self.dialog_window_is_borderless(window) {
-            return body;
+        let borderless = self.dialog_window_is_borderless(window);
+        let carded = |framed| {
+            if modal == crate::app::state::ModalId::NetColorPalette {
+                self.view_net_color_palette_window(framed, borderless)
+            } else {
+                framed
+            }
+        };
+        if !borderless {
+            return carded(body);
         }
         let bar = dialog_title_bar(
             window,
@@ -101,10 +110,12 @@ impl Signex {
             self.detached_modal_subtitle(modal),
             theme_tokens,
         );
-        let framed = iced::widget::column![bar, body]
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .boxed();
+        let framed = carded(
+            iced::widget::column![bar, body]
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .boxed(),
+        );
         if crate::app::handlers::erc::modal_is_fixed(modal) {
             return framed;
         }

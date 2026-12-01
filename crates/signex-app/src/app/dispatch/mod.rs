@@ -413,7 +413,7 @@ impl Signex {
                         // main window; its state outlasts the
                         // detached OS window. Closing the OS window
                         // re-docks the editor to the main-window tab
-                        // bar — `library.row_drafts` keeps the in-flight
+                        // bar — `document_state.row_drafts` keeps the in-flight
                         // edits keyed by `(library_path, table,
                         // row_id)`, and the main-window tab
                         // already exists, so there's nothing to do
@@ -617,6 +617,8 @@ impl Signex {
                 }
                 // No edge pan behind Alt+Tab (#2872).
                 self.forget_edge_pan_pointers();
+                // A BOM column drag does not outlive the focus (#2616).
+                self.end_bom_column_drag();
                 self.end_pcb_drag_on_focus_loss(id)
             }
             WindowMsg::NativeMenuRowChosen(action) => self.handle_native_menu_row_chosen(action),

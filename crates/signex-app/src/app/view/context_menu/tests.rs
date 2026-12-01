@@ -20,6 +20,8 @@ mod project_tree_rows;
 mod row_effects;
 mod sheet_rules;
 mod tab_menu_rows;
+mod tab_strip_marks;
+mod title_menu_rows;
 mod update_pcb_rows;
 
 const TID: ThemeId = ThemeId::GraphiteDark;
@@ -610,7 +612,7 @@ fn sheet_actions_open_is_greyed_with_the_reason_when_the_file_is_missing() {
 
 /// The document tab menu for tab `tab_idx` of `total_tabs`, with the file in
 /// an open project, every tab on the main strip and `Ctrl+W` bound to
-/// `close_active_document`.
+/// `close_active_document`. Not a Project tab, so no pin row.
 fn tab_facts(title: &str, tab_idx: usize, total_tabs: usize) -> super::menus::TabMenuFacts<'_> {
     super::menus::TabMenuFacts {
         title,
@@ -621,6 +623,7 @@ fn tab_facts(title: &str, tab_idx: usize, total_tabs: usize) -> super::menus::Ta
         has_file: true,
         in_project: true,
         close_shortcut: "Ctrl+W",
+        pin: None,
     }
 }
 

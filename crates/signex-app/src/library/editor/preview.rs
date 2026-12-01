@@ -140,14 +140,12 @@ pub(super) fn pin_lines<'p>(
     overrides: &[signex_library::PinPadOverride],
 ) -> Vec<PinLine> {
     pins.map(|(number, name)| {
-        let over = overrides.iter().find(|o| o.symbol_pin_number == number);
+        let (pad, is_override) = signex_library::PinPadOverride::pad_for_pin(overrides, number);
         PinLine {
             number: number.to_string(),
             name: name.to_string(),
-            pad: over
-                .map(|o| o.footprint_pad_number.clone())
-                .unwrap_or_else(|| number.to_string()),
-            is_override: over.is_some(),
+            pad: pad.to_string(),
+            is_override,
         }
     })
     .collect()

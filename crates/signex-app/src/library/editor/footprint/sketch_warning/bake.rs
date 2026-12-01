@@ -42,6 +42,7 @@ fn profile_object(attr: ProfileAttr) -> Translatable {
         ProfileAttr::MaskOpening => ids::SKETCH_WARNING_PROFILE_MASK_OPENING,
         ProfileAttr::MaskExclude => ids::SKETCH_WARNING_PROFILE_MASK_EXCLUDE,
         ProfileAttr::PasteAperture => ids::SKETCH_WARNING_PROFILE_PASTE_APERTURE,
+        ProfileAttr::Pad => ids::SKETCH_WARNING_PROFILE_PAD,
     })
 }
 
@@ -157,6 +158,10 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
             on_entity(ids::SKETCH_WARNING_CUTOUT_RADIUS_FAILED, entity)
                 .arg("detail", detail.as_str())
         }
+        W::CutoutDepthFailed { entity, detail } => {
+            on_entity(ids::SKETCH_WARNING_CUTOUT_DEPTH_FAILED, entity)
+                .arg("detail", detail.as_str())
+        }
         W::PourClearanceFailed { entity, detail } => {
             on_entity(ids::SKETCH_WARNING_POUR_CLEARANCE_FAILED, entity)
                 .arg("detail", detail.as_str())
@@ -229,6 +234,10 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
             on_pad(ids::SKETCH_WARNING_CUSTOM_PROFILE_TRACE_FAILED, pad)
                 .arg("error", format!("{error:?}"))
         }
+        W::CustomProfileOpen { pad } => on_pad(ids::SKETCH_WARNING_CUSTOM_PROFILE_OPEN, pad),
+        W::CustomProfileRefused { pad, fault } => {
+            on_pad(ids::SKETCH_WARNING_PAD_SHAPE_FAULT, pad).arg("fault", pad_shape_fault(*fault))
+        }
 
         W::ArrayOverCap {
             label,
@@ -278,12 +287,12 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
         W::ArraySourceMissing { label, source } => {
             on_kind(ids::SKETCH_WARNING_ARRAY_SOURCE_MISSING, *label, source)
         }
-        W::SourceNotAPad { pattern, name } => match pattern {
-            PatternLabel::Array(label) => msg(ids::SKETCH_WARNING_ARRAY_NOT_A_PAD)
+        W::SourceNotPadOrSilk { pattern, name } => match pattern {
+            PatternLabel::Array(label) => msg(ids::SKETCH_WARNING_ARRAY_NOT_PAD_OR_SILK)
                 .arg("kind", array_label(*label))
                 .arg("name", source_name(name)),
             PatternLabel::Pattern => {
-                msg(ids::SKETCH_WARNING_PATTERN_NOT_A_PAD).arg("name", source_name(name))
+                msg(ids::SKETCH_WARNING_PATTERN_NOT_PAD_OR_SILK).arg("name", source_name(name))
             }
         },
         W::PatternLoops { pattern } => {

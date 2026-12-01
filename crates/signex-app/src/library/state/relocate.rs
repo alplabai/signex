@@ -6,13 +6,16 @@
 //! to the new path together. A key left on the old path points at a file
 //! that no longer exists, and the adapter behind it would recreate the
 //! library there on its next write.
+//!
+//! A table rename inside a library (#3260) moves the open rows of that
+//! table the same way: [`LibraryState::retable_rows_with_drafts`].
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_library::LibraryError;
 
-use super::{ComponentsPanelRowKey, EditorAddress, LibraryState, PrimitivePickerTarget};
+use super::{ComponentsPanelRowKey, EditorAddress, LibraryState, PrimitivePickerTarget, RowDrafts};
 
 /// `path` moved from under `old` to under `new`, or `None` when it does
 /// not live at or below `old`. A library's own key equals `old`; the
@@ -47,15 +50,19 @@ fn rebase_key(key: &mut ComponentsPanelRowKey, old: &Path, new: &Path) {
     key.library_path = rebased_or_same(&key.library_path, old, new);
 }
 
-fn rebase_picker_target(target: &mut PrimitivePickerTarget, old: &Path, new: &Path) {
+/// Apply `change` to every row address `target` holds.
+fn change_picker_target(
+    target: &mut PrimitivePickerTarget,
+    mut change: impl FnMut(&mut EditorAddress),
+) {
     match target {
         PrimitivePickerTarget::PreviewRow(address)
         | PrimitivePickerTarget::EditRowModal(address)
         | PrimitivePickerTarget::BrowserRow(address)
-        | PrimitivePickerTarget::PreviewAlternate(address) => rebase_address(address, old, new),
+        | PrimitivePickerTarget::PreviewAlternate(address) => change(address),
         PrimitivePickerTarget::BrowserRows { rows, .. } => {
             for address in rows {
-                rebase_address(address, old, new);
+                change(address);
             }
         }
         PrimitivePickerTarget::DesignPart { .. }
@@ -71,8 +78,15 @@ impl LibraryState {
     /// browser state all carry over.
     ///
     /// A path that is not mounted has nothing to move and succeeds. A
-    /// failure leaves every key on `old`.
-    pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
+    /// failure leaves every key on `old`. `drafts` is the core map of open
+    /// rows (`DocumentState::row_drafts`): each row's draft and view move
+    /// together.
+    pub fn relocate_library_with_drafts(
+        &mut self,
+        old: &Path,
+        new: &Path,
+        drafts: &mut RowDrafts,
+    ) -> Result<(), LibraryError> {
         if self.pending_mounts.contains_key(old) {
             return Err(LibraryError::Conflict(format!(
                 "{} is still opening",
@@ -101,7 +115,7 @@ impl LibraryState {
         self.touch_data();
 
         // A row's draft and its view move together.
-        self.row_drafts = rebase_keys(std::mem::take(&mut self.row_drafts), old, new);
+        *drafts = rebase_keys(std::mem::take(drafts), old, new);
         self.editors = rebase_keys(std::mem::take(&mut self.editors), old, new);
 
         let browsers = std::mem::take(&mut self.library_browsers);
@@ -145,7 +159,9 @@ impl LibraryState {
             }
         }
         if let Some(picker) = self.primitive_picker.as_mut() {
-            rebase_picker_target(&mut picker.target, old, new);
+            change_picker_target(&mut picker.target, |address| {
+                rebase_address(address, old, new);
+            });
         }
         if let Some(updates) = self.library_updates.as_mut() {
             for entry in &mut updates.entries {
@@ -159,10 +175,100 @@ impl LibraryState {
         Ok(())
     }
 
+    /// [`Self::relocate_library_with_drafts`] for a test with no open rows
+    /// in a core map: production always hands the map over.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
+        self.relocate_library_with_drafts(old, new, &mut RowDrafts::new())
+    }
+
+    /// The table `old` of the library mounted at `library` is now called
+    /// `new` (#3260). Every open row of that table moves to the new name,
+    /// dirty or not: its draft and its view together, and the addresses the
+    /// browser's edit modal, the primitive picker, the Close Library prompt,
+    /// the per-row generation maps, the footprint origins and the Components
+    /// panel hold. A row's identity is its address (#2326 slice 4a D2), so a
+    /// key left on `old` names a table that no longer exists: every save of
+    /// it would fail, and closing it would be the only way out, losing the
+    /// edit.
+    ///
+    /// Returns each moved row as `(old address, new address)`, so the caller
+    /// can move what is keyed by the row's tab path (the tab and its
+    /// recovery copy). Row ids are unique within a library, so no moved key
+    /// meets one already filed under `new`.
+    pub fn retable_rows_with_drafts(
+        &mut self,
+        library: &Path,
+        old: &str,
+        new: &str,
+        drafts: &mut RowDrafts,
+    ) -> Vec<(EditorAddress, EditorAddress)> {
+        let moved: HashMap<EditorAddress, EditorAddress> = drafts
+            .keys()
+            .chain(self.editors.keys())
+            .filter_map(|from| retabled(from, library, old, new).map(|to| (from.clone(), to)))
+            .collect();
+
+        // A row's draft and its view move together.
+        *drafts = retable_keys(std::mem::take(drafts), library, old, new);
+        self.editors = retable_keys(std::mem::take(&mut self.editors), library, old, new);
+        self.editor_reload_generations = retable_keys(
+            std::mem::take(&mut self.editor_reload_generations),
+            library,
+            old,
+            new,
+        );
+        self.alternate_generations = retable_keys(
+            std::mem::take(&mut self.alternate_generations),
+            library,
+            old,
+            new,
+        );
+        self.tab_resolve_generations = retable_keys(
+            std::mem::take(&mut self.tab_resolve_generations),
+            library,
+            old,
+            new,
+        );
+        for origin in self.footprint_origins.values_mut() {
+            retable_address(origin, library, old, new);
+        }
+        for browser in self.library_browsers.values_mut() {
+            if let Some(modal) = browser.edit_modal.as_mut() {
+                retable_address(&mut modal.address, library, old, new);
+            }
+        }
+        if let Some(picker) = self.primitive_picker.as_mut() {
+            change_picker_target(&mut picker.target, |address| {
+                retable_address(address, library, old, new);
+            });
+        }
+        if let Some(confirm) = self.close_library_confirm.as_mut() {
+            for address in &mut confirm.dirty_editors {
+                retable_address(address, library, old, new);
+            }
+        }
+        self.change_panel_keys(|key| {
+            if key.library_path == library && key.table == old {
+                key.table = new.to_string();
+            }
+        });
+        moved.into_iter().collect()
+    }
+
     /// Move what the Components and Library panels hold for the library at
     /// `old` (selection, details, row menu, drag, hover, expand state and
     /// the last click) to `new`.
     fn rekey_panel_state(&mut self, old: &Path, new: &Path) {
+        self.change_panel_keys(|key| rebase_key(key, old, new));
+        if self.panel_expanded.remove(old) {
+            self.panel_expanded.insert(new.to_path_buf());
+        }
+    }
+
+    /// Apply `change` to every row key the Components and Library panels
+    /// hold: selection, details, row menu, drag, hover and the last click.
+    fn change_panel_keys(&mut self, mut change: impl FnMut(&mut ComponentsPanelRowKey)) {
         let panel = &mut self.components_panel;
         for key in [
             panel.selected.as_mut(),
@@ -175,11 +281,46 @@ impl LibraryState {
         .into_iter()
         .flatten()
         {
-            rebase_key(key, old, new);
+            change(key);
         }
-        self.panel_last_click.rekey(|key| rebase_key(key, old, new));
-        if self.panel_expanded.remove(old) {
-            self.panel_expanded.insert(new.to_path_buf());
-        }
+        self.panel_last_click.rekey(&mut change);
     }
+}
+
+/// `address` once the table `old` of the library at `library` is called
+/// `new`, or `None` when it names another table or library.
+fn retabled(
+    address: &EditorAddress,
+    library: &Path,
+    old: &str,
+    new: &str,
+) -> Option<EditorAddress> {
+    (address.library_path == library && address.table == old).then(|| {
+        EditorAddress::new(
+            address.library_path.clone(),
+            new.to_string(),
+            address.row_id,
+        )
+    })
+}
+
+fn retable_address(address: &mut EditorAddress, library: &Path, old: &str, new: &str) {
+    if let Some(moved) = retabled(address, library, old, new) {
+        *address = moved;
+    }
+}
+
+/// `map` with every row address of the table `old` moved to `new`.
+fn retable_keys<V>(
+    map: HashMap<EditorAddress, V>,
+    library: &Path,
+    old: &str,
+    new: &str,
+) -> HashMap<EditorAddress, V> {
+    map.into_iter()
+        .map(|(mut key, value)| {
+            retable_address(&mut key, library, old, new);
+            (key, value)
+        })
+        .collect()
 }

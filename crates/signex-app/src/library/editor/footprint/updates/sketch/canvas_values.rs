@@ -37,15 +37,15 @@ pub(in crate::library::editor::footprint::updates) fn apply(
             next.pop().map(|_| next)
         }),
         SketchCanvasMsg::ValueCommitted => commit_value(editor),
-        SketchCanvasMsg::ValueEditCancelled => editor.state.sketch_overlay.value_edit = None,
+        SketchCanvasMsg::ValueEditCancelled => editor.gui.state.sketch_overlay.value_edit = None,
         SketchCanvasMsg::ConstraintMenuOpened { constraint, x, y } => {
             open_menu(editor, MenuTarget::Constraint(constraint), x, y)
         }
         SketchCanvasMsg::PatternMenuOpened { array, x, y } => {
-            editor.state.sketch_overlay.selected_pattern = Some(array);
+            editor.gui.state.sketch_overlay.selected_pattern = Some(array);
             open_menu(editor, MenuTarget::Pattern(array), x, y)
         }
-        SketchCanvasMsg::MenuClosed => editor.state.sketch_overlay.menu = None,
+        SketchCanvasMsg::MenuClosed => editor.gui.state.sketch_overlay.menu = None,
         SketchCanvasMsg::ConstrainedEntitiesSelected(id) => {
             let ids = constrained_entities(editor, id);
             select_entities(editor, ids)
@@ -63,7 +63,7 @@ pub(in crate::library::editor::footprint::updates) fn apply(
             toggle_instance(editor, array, i, j)
         }
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// Run `change` on the sketch as one undo step. Returns whether the
@@ -76,7 +76,7 @@ pub(super) fn record_sketch_change(
         let before = editor.primitive().sketch.clone();
         let result = editor.with_parts(change);
         if let Err(error) = &result {
-            report_solve_failure(&mut editor.state, error);
+            report_solve_failure(&mut editor.gui.state, error);
         }
         let changed = editor.primitive().sketch != before;
         if changed {
@@ -95,7 +95,7 @@ fn open_value_edit(editor: &mut FootprintDocument, target: ValueTarget) {
     let shown = sketch(editor).and_then(|s| match target {
         ValueTarget::Constraint(id) => {
             let constraint = s.constraints.iter().find(|c| c.id == id)?;
-            value_edit::constraint_buffer(&editor.state.shown_constraint(&constraint.kind))
+            value_edit::constraint_buffer(&editor.gui.state.shown_constraint(&constraint.kind))
         }
         ValueTarget::Pattern(..) => value_edit::initial_buffer(target, s),
     });
@@ -108,7 +108,7 @@ fn open_value_edit(editor: &mut FootprintDocument, target: ValueTarget) {
     {
         return;
     }
-    let overlay = &mut editor.state.sketch_overlay;
+    let overlay = &mut editor.gui.state.sketch_overlay;
     overlay.menu = None;
     if let ValueTarget::Pattern(array, _) = target {
         overlay.selected_pattern = Some(array);
@@ -122,7 +122,7 @@ fn open_value_edit(editor: &mut FootprintDocument, target: ValueTarget) {
 
 /// Replace the open edit's text with `next(text)`, when it gives one.
 fn edit_buffer(editor: &mut FootprintDocument, next: impl FnOnce(&str) -> Option<String>) {
-    if let Some(edit) = editor.state.sketch_overlay.value_edit.as_mut()
+    if let Some(edit) = editor.gui.state.sketch_overlay.value_edit.as_mut()
         && let Some(buffer) = next(&edit.buffer)
     {
         edit.buffer = buffer;
@@ -153,16 +153,17 @@ fn prepared_write(editor: &FootprintDocument, edit: &ValueEdit) -> Option<ValueW
     match edit.target {
         ValueTarget::Constraint(id) => {
             let constraint = sketch.constraints.iter().find(|c| c.id == id)?;
-            let params = value_edit::resolved_params(sketch, &editor.state);
+            let params = value_edit::resolved_params(sketch, &editor.gui.state);
             let typed =
                 value_edit::parse_constraint_buffer(&edit.buffer, &constraint.kind, &params)?;
             if editor
+                .gui
                 .state
                 .retypes_shown_angle(&constraint.kind, &typed, &params)
             {
                 return Some(ValueWrite::Unchanged);
             }
-            let target = editor.state.stored_target(&constraint.kind, typed);
+            let target = editor.gui.state.stored_target(&constraint.kind, typed);
             Some(ValueWrite::Constraint(id, target))
         }
         ValueTarget::Pattern(array, field) => {
@@ -202,20 +203,20 @@ fn write_value(fp: &mut Footprint, write: &ValueWrite) {
 /// Enter: write the value as one undo step and solve. Unreadable text
 /// keeps the edit open, marked; a gone target just closes it.
 fn commit_value(editor: &mut FootprintDocument) {
-    let Some(edit) = editor.state.sketch_overlay.value_edit.clone() else {
+    let Some(edit) = editor.gui.state.sketch_overlay.value_edit.clone() else {
         return;
     };
     if !target_exists(editor, edit.target) {
-        editor.state.sketch_overlay.value_edit = None;
+        editor.gui.state.sketch_overlay.value_edit = None;
         return;
     }
     let Some(write) = prepared_write(editor, &edit) else {
-        if let Some(open) = editor.state.sketch_overlay.value_edit.as_mut() {
+        if let Some(open) = editor.gui.state.sketch_overlay.value_edit.as_mut() {
             open.invalid = true;
         }
         return;
     };
-    editor.state.sketch_overlay.value_edit = None;
+    editor.gui.state.sketch_overlay.value_edit = None;
     if matches!(write, ValueWrite::Unchanged) {
         return;
     }
@@ -225,7 +226,7 @@ fn commit_value(editor: &mut FootprintDocument) {
 }
 
 fn open_menu(editor: &mut FootprintDocument, target: MenuTarget, x: f32, y: f32) {
-    let overlay = &mut editor.state.sketch_overlay;
+    let overlay = &mut editor.gui.state.sketch_overlay;
     overlay.value_edit = None;
     overlay.menu = Some(CanvasMenu { target, x, y });
 }
@@ -244,14 +245,14 @@ fn conflict_entities(editor: &FootprintDocument) -> Vec<SketchEntityId> {
     let Some(sketch) = sketch(editor) else {
         return Vec::new();
     };
-    let conflicts = value_edit::conflicting_constraints(&editor.state);
+    let conflicts = value_edit::conflicting_constraints(&editor.gui.state);
     let mut ids: Vec<SketchEntityId> = Vec::new();
     let named = sketch
         .constraints
         .iter()
         .filter(|c| conflicts.contains(&c.id))
         .flat_map(|c| c.kind.entity_refs());
-    let rejected = editor.state.conflict.entities(sketch);
+    let rejected = editor.gui.state.conflict.entities(sketch);
     for id in named.chain(rejected) {
         if !ids.contains(&id) {
             ids.push(id);
@@ -270,7 +271,7 @@ const FRAME_MARGIN_MM: f64 = 1.0;
 fn show_conflicts(editor: &mut FootprintDocument) {
     let ids = conflict_entities(editor);
     if ids.is_empty() {
-        editor.state.sketch_overlay.menu = None;
+        editor.gui.state.sketch_overlay.menu = None;
         return;
     }
     let frame = sketch(editor)
@@ -281,18 +282,18 @@ fn show_conflicts(editor: &mut FootprintDocument) {
         });
     select_entities(editor, ids);
     if let Some(frame) = frame {
-        editor.state.sketch_overlay.frame_mm = Some(frame);
-        editor.state.fit_pending = true;
+        editor.gui.state.sketch_overlay.frame_mm = Some(frame);
+        editor.gui.state.fit_pending = true;
     }
 }
 
 fn select_entities(editor: &mut FootprintDocument, ids: Vec<SketchEntityId>) {
-    editor.state.sketch_overlay.menu = None;
+    editor.gui.state.sketch_overlay.menu = None;
     super::ui::apply(editor, FootprintEditorMsg::SketchSelectMany(ids));
 }
 
 fn delete_constraint(editor: &mut FootprintDocument, id: ConstraintId) {
-    let overlay = &mut editor.state.sketch_overlay;
+    let overlay = &mut editor.gui.state.sketch_overlay;
     overlay.menu = None;
     if overlay.is_editing(ValueTarget::Constraint(id)) {
         overlay.value_edit = None;
@@ -308,7 +309,7 @@ fn delete_constraint(editor: &mut FootprintDocument, id: ConstraintId) {
 /// Make parameter: handed to the sketch parameters table, which names the
 /// parameter and binds the dimension to it.
 fn request_parameter(editor: &mut FootprintDocument, id: ConstraintId) {
-    editor.state.sketch_overlay.menu = None;
+    editor.gui.state.sketch_overlay.menu = None;
     crate::library::editor::footprint::updates::apply_footprint_primitive_edit(
         editor,
         crate::library::editor::footprint::sketch_mode::constraint_menu::parameter_request(id),
@@ -330,7 +331,7 @@ fn select_pattern(editor: &mut FootprintDocument, array: Option<ArrayId>) {
             .map(|a| a.kind.source())
     });
     if let Some(source) = source
-        && matches!(editor.state.active_tool, SketchTool::Select)
+        && matches!(editor.gui.state.active_tool, SketchTool::Select)
     {
         super::ui::apply(
             editor,
@@ -340,7 +341,7 @@ fn select_pattern(editor: &mut FootprintDocument, array: Option<ArrayId>) {
             },
         );
     }
-    let overlay = &mut editor.state.sketch_overlay;
+    let overlay = &mut editor.gui.state.sketch_overlay;
     overlay.selected_pattern = array;
     let editing_other_pattern = overlay
         .value_edit
@@ -352,7 +353,7 @@ fn select_pattern(editor: &mut FootprintDocument, array: Option<ArrayId>) {
 }
 
 fn delete_pattern(editor: &mut FootprintDocument, array: ArrayId) {
-    let overlay = &mut editor.state.sketch_overlay;
+    let overlay = &mut editor.gui.state.sketch_overlay;
     overlay.menu = None;
     if overlay.selected_pattern == Some(array) {
         overlay.selected_pattern = None;
@@ -463,6 +464,7 @@ mod tests {
                         depopulation: None,
                     },
                     numbering: NumberingScheme::default(),
+                    suppressed_pads: Default::default(),
                 },
                 Array {
                     id: linear,
@@ -474,6 +476,7 @@ mod tests {
                         depopulation: None,
                     },
                     numbering: NumberingScheme::default(),
+                    suppressed_pads: Default::default(),
                 },
             ],
             ..SketchData::default()
@@ -502,6 +505,7 @@ mod tests {
 
     fn type_text(editor: &mut FootprintDocument, text: &str) {
         while editor
+            .gui
             .state
             .sketch_overlay
             .value_edit
@@ -545,13 +549,14 @@ mod tests {
             ..
         } = fixture();
         // Both distances move together, or the sketch over-constrains.
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
 
         send(
             &mut editor,
             SketchCanvasMsg::ValueEditOpened(ValueTarget::Constraint(second)),
         );
         let open = editor
+            .gui
             .state
             .sketch_overlay
             .value_edit
@@ -560,7 +565,7 @@ mod tests {
         assert_eq!(open.buffer, "5");
         send(&mut editor, SketchCanvasMsg::ConstraintDeleted(first));
         assert_eq!(
-            editor.history.undo_len(),
+            editor.draft.history.undo_len(),
             undo_before + 1,
             "the delete is one step"
         );
@@ -569,11 +574,11 @@ mod tests {
 
         assert_eq!(target_of(&editor, second), DimTarget::Literal(7.0));
         assert!(
-            editor.state.sketch_overlay.value_edit.is_none(),
+            editor.gui.state.sketch_overlay.value_edit.is_none(),
             "Enter closes the edit"
         );
         assert_eq!(
-            editor.history.undo_len(),
+            editor.draft.history.undo_len(),
             undo_before + 2,
             "the value is one more step"
         );
@@ -585,7 +590,7 @@ mod tests {
         let Fixture {
             mut editor, second, ..
         } = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
 
         send(
             &mut editor,
@@ -594,9 +599,9 @@ mod tests {
         type_text(&mut editor, "9");
         send(&mut editor, SketchCanvasMsg::ValueEditCancelled);
 
-        assert!(editor.state.sketch_overlay.value_edit.is_none());
+        assert!(editor.gui.state.sketch_overlay.value_edit.is_none());
         assert_eq!(target_of(&editor, second), DimTarget::Literal(5.0));
-        assert_eq!(editor.history.undo_len(), undo_before);
+        assert_eq!(editor.draft.history.undo_len(), undo_before);
         assert!(!editor.is_dirty());
     }
 
@@ -605,7 +610,7 @@ mod tests {
         let Fixture {
             mut editor, second, ..
         } = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
 
         send(
             &mut editor,
@@ -619,9 +624,12 @@ mod tests {
             DimTarget::Literal(5.0),
             "reverted"
         );
-        assert!(!editor.state.conflict.is_empty(), "the conflict is named");
+        assert!(
+            !editor.gui.state.conflict.is_empty(),
+            "the conflict is named"
+        );
         assert_eq!(
-            editor.history.undo_len(),
+            editor.draft.history.undo_len(),
             undo_before,
             "a rejected edit records no step"
         );
@@ -636,8 +644,11 @@ mod tests {
             mut editor, second, ..
         } = fixture();
         send(&mut editor, SketchCanvasMsg::ConflictsShown(second));
-        assert!(editor.state.selected_sketch.is_none(), "no conflict yet");
-        assert_eq!(editor.state.sketch_overlay.frame_mm, None);
+        assert!(
+            editor.gui.state.selected_sketch.is_none(),
+            "no conflict yet"
+        );
+        assert_eq!(editor.gui.state.sketch_overlay.frame_mm, None);
 
         send(
             &mut editor,
@@ -645,29 +656,30 @@ mod tests {
         );
         type_text(&mut editor, "9");
         send(&mut editor, SketchCanvasMsg::ValueCommitted);
-        assert!(!editor.state.conflict.is_empty(), "the 9 mm clashed");
-        editor.state.fit_pending = false;
+        assert!(!editor.gui.state.conflict.is_empty(), "the 9 mm clashed");
+        editor.gui.state.fit_pending = false;
 
         send(&mut editor, SketchCanvasMsg::ConflictsShown(second));
         let mut selected: Vec<SketchEntityId> = editor
+            .gui
             .state
             .selected_sketch
             .into_iter()
-            .chain(editor.state.selected_sketch_secondary)
-            .chain(editor.state.selected_sketch_extra.iter().copied())
+            .chain(editor.gui.state.selected_sketch_secondary)
+            .chain(editor.gui.state.selected_sketch_extra.iter().copied())
             .collect();
         selected.sort_by_key(|id| id.0);
         let mut both = constrained_entities(&editor, second);
         both.sort_by_key(|id| id.0);
         assert_eq!(selected, both, "the two points of the clash");
-        assert!(editor.state.fit_pending, "a fit is asked for");
+        assert!(editor.gui.state.fit_pending, "a fit is asked for");
         let m = FRAME_MARGIN_MM;
         assert_eq!(
-            editor.state.sketch_overlay.frame_mm,
+            editor.gui.state.sketch_overlay.frame_mm,
             Some((-m, -m, 5.0 + m, m)),
             "framed on the two points"
         );
-        assert!(editor.state.sketch_overlay.menu.is_none());
+        assert!(editor.gui.state.sketch_overlay.menu.is_none());
     }
 
     #[test]
@@ -683,6 +695,7 @@ mod tests {
         send(&mut editor, SketchCanvasMsg::ValueCommitted);
 
         let open = editor
+            .gui
             .state
             .sketch_overlay
             .value_edit
@@ -693,6 +706,7 @@ mod tests {
         send(&mut editor, SketchCanvasMsg::ValueTyped('x'));
         assert!(
             !editor
+                .gui
                 .state
                 .sketch_overlay
                 .value_edit
@@ -710,12 +724,12 @@ mod tests {
         } = fixture();
         let count =
             |e: &FootprintDocument| e.primitive().sketch.as_ref().expect("s").constraints.len();
-        let (before, undo_before) = (count(&editor), editor.history.undo_len());
+        let (before, undo_before) = (count(&editor), editor.draft.history.undo_len());
 
         send(&mut editor, SketchCanvasMsg::ConstraintDeleted(first));
 
         assert_eq!(count(&editor), before - 1);
-        assert_eq!(editor.history.undo_len(), undo_before + 1);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 1);
         assert!(editor.undo(), "the step undoes");
         assert_eq!(count(&editor), before);
     }
@@ -725,7 +739,7 @@ mod tests {
         let Fixture {
             mut editor, grid, ..
         } = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
         let toggle = SketchCanvasMsg::InstanceSuppressionToggled {
             array: grid,
             i: 1,
@@ -734,7 +748,7 @@ mod tests {
 
         send(&mut editor, toggle.clone());
         assert!(array_kind(&editor, grid).is_instance_suppressed(1, 0));
-        assert_eq!(editor.history.undo_len(), undo_before + 1);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 1);
 
         send(&mut editor, toggle);
         assert!(!array_kind(&editor, grid).is_instance_suppressed(1, 0));
@@ -748,7 +762,7 @@ mod tests {
             ),
             "an emptied list with a blank mask leaves no depopulation behind"
         );
-        assert_eq!(editor.history.undo_len(), undo_before + 2);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 2);
     }
 
     /// #2688: a linear pattern's instance toggles as a grid's does, one undo
@@ -759,7 +773,7 @@ mod tests {
             mut editor, linear, ..
         } = fixture();
         let before = array_kind(&editor, linear);
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
 
         send(
             &mut editor,
@@ -771,7 +785,7 @@ mod tests {
         );
 
         assert!(array_kind(&editor, linear).is_instance_suppressed(1, 0));
-        assert_eq!(editor.history.undo_len(), undo_before + 1);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 1);
         assert!(editor.undo(), "the step undoes");
         assert_eq!(array_kind(&editor, linear), before);
     }
@@ -785,7 +799,10 @@ mod tests {
             &mut editor,
             SketchCanvasMsg::ValueEditOpened(ValueTarget::Pattern(linear, PatternField::Count)),
         );
-        assert_eq!(editor.state.sketch_overlay.selected_pattern, Some(linear));
+        assert_eq!(
+            editor.gui.state.sketch_overlay.selected_pattern,
+            Some(linear)
+        );
         type_text(&mut editor, "6");
         send(&mut editor, SketchCanvasMsg::ValueCommitted);
 
@@ -802,12 +819,15 @@ mod tests {
         let Fixture {
             mut editor, linear, ..
         } = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
         send(&mut editor, SketchCanvasMsg::PatternSelected(Some(linear)));
         let source = array_kind(&editor, linear).source();
-        assert_eq!(editor.state.sketch_overlay.selected_pattern, Some(linear));
-        assert_eq!(editor.state.selected_sketch, Some(source));
-        assert_eq!(editor.history.undo_len(), undo_before);
+        assert_eq!(
+            editor.gui.state.sketch_overlay.selected_pattern,
+            Some(linear)
+        );
+        assert_eq!(editor.gui.state.selected_sketch, Some(source));
+        assert_eq!(editor.draft.history.undo_len(), undo_before);
         assert!(!editor.is_dirty());
     }
 
@@ -817,10 +837,13 @@ mod tests {
         let Fixture {
             mut editor, linear, ..
         } = fixture();
-        editor.state.active_tool = SketchTool::Mirror;
+        editor.gui.state.active_tool = SketchTool::Mirror;
         send(&mut editor, SketchCanvasMsg::PatternSelected(Some(linear)));
-        assert_eq!(editor.state.sketch_overlay.selected_pattern, Some(linear));
-        assert_eq!(editor.state.selected_sketch, None);
+        assert_eq!(
+            editor.gui.state.sketch_overlay.selected_pattern,
+            Some(linear)
+        );
+        assert_eq!(editor.gui.state.selected_sketch, None);
     }
 
     /// #2859 (decision 16): selecting an entity, by click or by box, drops
@@ -844,13 +867,16 @@ mod tests {
         ];
         for select in select_p1 {
             send(&mut editor, SketchCanvasMsg::PatternSelected(Some(linear)));
-            assert_eq!(editor.state.sketch_overlay.selected_pattern, Some(linear));
+            assert_eq!(
+                editor.gui.state.sketch_overlay.selected_pattern,
+                Some(linear)
+            );
             apply_footprint_primitive_edit(&mut editor, select.clone());
             assert_eq!(
-                editor.state.sketch_overlay.selected_pattern, None,
+                editor.gui.state.sketch_overlay.selected_pattern, None,
                 "{select:?}"
             );
-            let state = &editor.state;
+            let state = &editor.gui.state;
             let selected = [state.selected_sketch, state.selected_sketch_secondary];
             assert!(selected.contains(&Some(p1)), "{select:?}");
         }
@@ -870,7 +896,7 @@ mod tests {
             linear,
             ..
         } = fixture();
-        editor.state.mode = EditorMode::Sketch;
+        editor.gui.state.mode = EditorMode::Sketch;
         let path = editor.path.clone();
         let (mut app, _task) = Signex::new();
         app.document_state
@@ -909,7 +935,7 @@ mod tests {
         let Fixture {
             mut editor, first, ..
         } = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
         send(
             &mut editor,
             SketchCanvasMsg::ConstraintMenuOpened {
@@ -918,10 +944,10 @@ mod tests {
                 y: 20.0,
             },
         );
-        assert!(editor.state.sketch_overlay.menu.is_some());
+        assert!(editor.gui.state.sketch_overlay.menu.is_some());
         send(&mut editor, SketchCanvasMsg::MenuClosed);
-        assert!(editor.state.sketch_overlay.menu.is_none());
-        assert_eq!(editor.history.undo_len(), undo_before);
+        assert!(editor.gui.state.sketch_overlay.menu.is_none());
+        assert_eq!(editor.draft.history.undo_len(), undo_before);
         assert!(!editor.is_dirty());
     }
 }

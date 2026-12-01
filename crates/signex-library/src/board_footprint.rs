@@ -1,6 +1,7 @@
 //! A library footprint as a board footprint (#663, #1312): the stored pads,
-//! silkscreen, fab, courtyard and the graphics on other board layers (#3133),
-//! read as they are. The sketch solver never
+//! silkscreen, fab, courtyard, the graphics on other board layers (#3133)
+//! and the footprint's own cutouts and pockets (#3201, footprint-owned:
+//! Caner, 2026-11-30), read as they are. The sketch solver never
 //! runs here; the footprint is what its last bake stored.
 //!
 //! Nothing is guessed. A layer token, pad shape, drill or pad setting the
@@ -17,34 +18,36 @@
 //! Mapping rules: `docs/architecture/library-footprint-bindings.md`, "Board footprints".
 
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
+use signex_types::object_id::IdSource;
 use signex_types::part::FootprintResolveError;
 use signex_types::pcb::{self, DrillDef, LayerDef, PadType, Point};
 use signex_types::pcb_layer::{
     CopperLayer, InnerCopper, MechanicalLayer, PcbLayer, TechnicalLayer,
 };
 use signex_types::pcb_pad_shape::pad_shape_fault;
+use signex_types::pcb_sketch::PcbCutout;
 use signex_types::property::PcbProperty;
-use uuid::Uuid;
 
 use crate::primitive::footprint::{
-    ComponentType, Drill, Footprint, FpGraphic, FpGraphicKind, FpLayerGraphic, LayerId, Pad,
-    PadKind, PadShape,
+    ComponentType, Drill, Footprint, FpCutout, FpGraphic, FpGraphicKind, FpLayerGraphic, LayerId,
+    Pad, PadKind, PadShape, PocketSide,
 };
 
 /// The board form of `footprint`: top side, origin at (0, 0), rotation 0,
 /// no link and no library identity (the resolver sets that). The footprint
-/// and its pads get fresh uuids, since one library footprint is placed many
-/// times. Reference and Value texts are created empty. Crate-private: a
+/// and its pads get fresh uuids from `ids`, since one library footprint is
+/// placed many times. Reference and Value texts are created empty. Crate-private: a
 /// caller goes through `resolve_part_footprint`, which sets the library
 /// identity, so no placed footprint loses its library link (#1312 review).
 pub(crate) fn board_footprint(
     footprint: &Footprint,
+    ids: &mut impl IdSource,
 ) -> Result<pcb::Footprint, FootprintResolveError> {
     refuse_unheld_features(footprint)?;
     let pads = footprint
         .pads
         .iter()
-        .map(board_pad)
+        .map(|pad| board_pad(pad, ids))
         .collect::<Result<Vec<_>, _>>()?;
     let mut graphics = Vec::new();
     for (list, layer) in [
@@ -68,7 +71,15 @@ pub(crate) fn board_footprint(
             footprint.generated.courtyard_line_width_mm,
         ));
     }
-    Ok(top_side_footprint(footprint, pads, graphics))
+    let cutouts = footprint
+        .cutouts
+        .iter()
+        .map(|cutout| board_cutout(cutout, ids))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(pcb::Footprint {
+        cutouts,
+        ..top_side_footprint(footprint, pads, graphics, ids)
+    })
 }
 
 /// The board copper of `footprint`, for a view that places nothing (#2348).
@@ -86,18 +97,21 @@ pub struct DrawnBoardFootprint {
 /// What the board draws of `footprint`'s copper, for a library preview.
 /// Unlike `board_footprint` nothing refuses the whole footprint, and pad
 /// settings that leave the copper alone (mask, paste, test point) are not
-/// checked: the result is drawn, never placed.
-pub fn drawn_board_footprint(footprint: &Footprint) -> DrawnBoardFootprint {
+/// checked: the result is drawn, never placed. Uuids come from `ids`.
+pub fn drawn_board_footprint(
+    footprint: &Footprint,
+    ids: &mut impl IdSource,
+) -> DrawnBoardFootprint {
     let mut pads = Vec::new();
     let mut unheld_pads = Vec::new();
     for (index, pad) in footprint.pads.iter().enumerate() {
-        match copper_pad(pad) {
+        match copper_pad(pad, ids) {
             Ok(held) => pads.push(held),
             Err(_) => unheld_pads.push(index),
         }
     }
     DrawnBoardFootprint {
-        footprint: top_side_footprint(footprint, pads, Vec::new()),
+        footprint: top_side_footprint(footprint, pads, Vec::new(), ids),
         unheld_pads,
     }
 }
@@ -106,9 +120,10 @@ fn top_side_footprint(
     footprint: &Footprint,
     pads: Vec<pcb::Pad>,
     graphics: Vec<pcb::FpGraphic>,
+    ids: &mut impl IdSource,
 ) -> pcb::Footprint {
     pcb::Footprint {
-        uuid: Uuid::now_v7(),
+        uuid: ids.next_id(),
         reference: String::new(),
         value: String::new(),
         footprint_id: footprint.name.clone(),
@@ -122,6 +137,7 @@ fn top_side_footprint(
             text_property("Reference", TechnicalLayer::SilkscreenTop),
             text_property("Value", TechnicalLayer::FabTop),
         ],
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Box::new(component_attributes(footprint)),
@@ -203,9 +219,15 @@ fn unconvertible(what: &'static str, value: impl Into<String>) -> FootprintResol
     }
 }
 
-/// A board footprint holds pads, graphics and texts only. Copper pours,
-/// keepouts, cutouts, v-scores and standalone mask or paste shapes would be
-/// lost, so a footprint that has any is refused, not carried over without.
+/// What a footprint is refused as when its sketch marks a pocket that its
+/// last bake left no pocket for (a depth that failed to evaluate, #3301):
+/// placing it would drop the pocket without a word.
+pub(crate) const POCKET_NOT_BAKED: &str = "footprint pocket that did not bake";
+
+/// A board footprint holds pads, graphics, texts and its own cutouts and
+/// pockets (#3201). Copper pours, keepouts, v-scores and standalone mask or
+/// paste shapes would be lost, so a footprint that has any is refused, not
+/// carried over without.
 fn refuse_unheld_features(footprint: &Footprint) -> Result<(), FootprintResolveError> {
     if footprint.anchor != [0.0, 0.0] {
         return Err(unconvertible(
@@ -216,7 +238,7 @@ fn refuse_unheld_features(footprint: &Footprint) -> Result<(), FootprintResolveE
     let features = [
         ("footprint copper pours", footprint.pours.len()),
         ("footprint keepouts", footprint.keepouts.len()),
-        ("footprint cutouts", footprint.cutouts.len()),
+        (POCKET_NOT_BAKED, usize::from(has_unbaked_pocket(footprint))),
         ("footprint v-scores", footprint.v_scores.len()),
         ("footprint mask openings", footprint.mask_openings.len()),
         ("footprint mask exclusions", footprint.mask_excludes.len()),
@@ -228,19 +250,71 @@ fn refuse_unheld_features(footprint: &Footprint) -> Result<(), FootprintResolveE
     }
 }
 
+/// Whether the sketch of `footprint` marks a pocket (#2595) while its baked
+/// cutouts hold none: a depth that failed to evaluate leaves no cutout
+/// (#3301), so such a footprint is refused, not placed without its pocket.
+/// A pocket is a cutout not through the board, with or without a depth
+/// yet.
+fn has_unbaked_pocket(footprint: &Footprint) -> bool {
+    let sketched = footprint.sketch.as_ref().is_some_and(|sketch| {
+        sketch
+            .entities
+            .iter()
+            .filter(|e| !e.bake_skipped())
+            .filter_map(|e| e.board_cutout.as_ref())
+            .any(|attr| !attr.through)
+    });
+    sketched && footprint.cutouts.iter().all(|c| c.through)
+}
+
+/// The board form of a library cutout or pocket (#3201), in the footprint's
+/// frame with a fresh uuid. A through cutout drops a stale depth or side,
+/// which no output reads. A boundary with fewer than three corners or a
+/// value that is not a number is refused, naming it.
+fn board_cutout(
+    cutout: &FpCutout,
+    ids: &mut impl IdSource,
+) -> Result<PcbCutout, FootprintResolveError> {
+    let corners = &cutout.boundary.points;
+    if corners.len() < 3 {
+        return Err(unconvertible(
+            "footprint cutout with fewer than three corners",
+            corners.len().to_string(),
+        ));
+    }
+    let finite = corners.iter().flatten().all(|v| v.is_finite())
+        && cutout.edge_radius_mm.is_finite()
+        && cutout.depth_mm.is_none_or(f64::is_finite);
+    if !finite {
+        return Err(unconvertible(
+            "footprint cutout value that is not a number",
+            format!("{corners:?}"),
+        ));
+    }
+    let pocket = !cutout.through;
+    Ok(PcbCutout {
+        uuid: ids.next_id(),
+        boundary: corners.iter().copied().map(point).collect(),
+        edge_radius: cutout.edge_radius_mm,
+        through: cutout.through,
+        depth: cutout.depth_mm.filter(|_| pocket),
+        side: if pocket { cutout.side } else { PocketSide::Top },
+    })
+}
+
 fn point(xy: [f64; 2]) -> Point {
     Point { x: xy[0], y: xy[1] }
 }
 
-fn board_pad(pad: &Pad) -> Result<pcb::Pad, FootprintResolveError> {
+fn board_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintResolveError> {
     // The shape is named before the pad settings when both refuse.
     pad_shape(&pad.shape)?;
     refuse_pad_settings(pad)?;
-    copper_pad(pad)
+    copper_pad(pad, ids)
 }
 
 /// The board pad of `pad`'s copper: shape, place, size, drill and layers.
-fn copper_pad(pad: &Pad) -> Result<pcb::Pad, FootprintResolveError> {
+fn copper_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintResolveError> {
     let BoardShape {
         shape,
         roundrect_ratio,
@@ -255,7 +329,7 @@ fn copper_pad(pad: &Pad) -> Result<pcb::Pad, FootprintResolveError> {
         ));
     }
     let board = pcb::Pad {
-        uuid: Uuid::now_v7(),
+        uuid: ids.next_id(),
         number: pad.number.clone(),
         pad_type: pad_type(pad.kind),
         shape,

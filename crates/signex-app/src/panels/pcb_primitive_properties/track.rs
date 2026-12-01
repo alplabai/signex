@@ -106,7 +106,7 @@ fn properties<'a>(look: Look<'a>, f: &'a TrackFacts) -> Option<Element<'a, Panel
             common,
             keys::ENDS,
             ids::PCB_PRIM_ENDS,
-            linked::ends(look, true),
+            linked::ends(look, common, f.end_cap),
         ),
     );
     // The geometry of a track not placed yet is its clicks' (#2393).

@@ -60,6 +60,7 @@ fn edge_blanket(a: Point, b: Point, class: Option<&str>, include_edge_nets: bool
         track_width: None,
         pour: BlanketPour::Normal,
         include_edge_nets,
+        board_pour: None,
     }
 }
 

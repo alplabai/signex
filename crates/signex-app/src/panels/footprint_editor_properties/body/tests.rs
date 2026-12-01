@@ -1,6 +1,6 @@
 //! The footprint Properties body (mockup row 124): every section in one scroll with
 //! nothing selected and the pad stack check above them, the snap fields
-//! greyed while snapping is Off, the sketch solve statistics, and a role
+//! greyed while snapping is Off, the sketch solve card, and a role
 //! sub-form above the Entity section.
 
 use std::path::PathBuf;
@@ -314,6 +314,48 @@ fn the_pad_stack_check_sits_above_every_section() {
     assert!(has(&texts, "Keep as is"));
 }
 
+/// #2597 — Fix sits on the offer's action row beside Restore and Keep as
+/// is, and the no-paste warning carries its own Fix below it.
+#[test]
+fn the_pad_stack_check_offers_fix_beside_restore_and_under_the_warning() {
+    let app = app_with_eight_pads();
+    let fixes = |texts: &[LaidOutText]| -> Vec<f32> {
+        texts
+            .iter()
+            .filter(|t| t.text == "Fix")
+            .map(|t| t.bounds.y)
+            .collect()
+    };
+
+    let mut fp = panel_ctx(&app);
+    fp.legacy_pad_stack_offer = Some(3);
+    fp.paste_disabled_smd_pads.clear();
+    let offer = texts(&app, &fp);
+    let restore = top_of(&offer, "Enable paste and thermal relief on 3 pads");
+    assert_eq!(fixes(&offer), [restore], "{offer:#?}");
+    assert_eq!(top_of(&offer, "Keep as is"), restore);
+
+    let mut fp = panel_ctx(&app);
+    fp.legacy_pad_stack_offer = None;
+    fp.paste_disabled_smd_pads = vec!["1".into(), "2".into()];
+    let warning = texts(&app, &fp);
+    let warned = warning
+        .iter()
+        .find(|t| t.text.starts_with("Warning: 2 SMD pads"))
+        .unwrap_or_else(|| panic!("warning missing: {warning:#?}"))
+        .bounds
+        .y;
+    let fix = fixes(&warning);
+    assert_eq!(fix.len(), 1, "{warning:#?}");
+    assert!(fix[0] > warned, "Fix sits under the warning");
+    assert!(!has(&warning, "Keep as is"));
+
+    let mut fp = panel_ctx(&app);
+    fp.legacy_pad_stack_offer = None;
+    fp.paste_disabled_smd_pads.clear();
+    assert!(fixes(&texts(&app, &fp)).is_empty(), "no problem, no Fix");
+}
+
 #[test]
 fn nothing_selected_shows_the_snap_fields_and_the_grid_manager() {
     let app = app_with_eight_pads();
@@ -338,8 +380,10 @@ fn nothing_selected_shows_the_snap_fields_and_the_grid_manager() {
         "GRID MANAGER",
         "+ Add",
         "Step",
+        "Name",
         "Display",
-        "Properties…",
+        // Properties sits in each row's ⋯ menu (#3284).
+        "⋯",
     ] {
         assert!(has(&texts, label), "{label:?} missing: {texts:#?}");
     }
@@ -377,17 +421,17 @@ fn snapping_off_greys_the_snap_fields_and_they_take_no_clicks() {
     assert!(has(&texts, "All Layers"));
 }
 
+/// #3242, mockup rows 179 and 187: the Sketch solve section shows the DOF
+/// card and no solver diagnostics (entity count, iterations, residual,
+/// elapsed time, over-constrained count, redundant rows).
 #[test]
-fn the_sketch_sections_show_the_solve_statistics_and_parameters() {
+fn the_sketch_sections_show_the_card_and_parameters_without_solver_diagnostics() {
     let app = app_with_eight_pads();
     let mut fp = panel_ctx(&app);
+    fp.sketch_constraint_count = 7;
     fp.last_solve = Some(FootprintSolveSummary {
-        iterations: 6,
         elapsed_ms: 2,
-        final_residual_norm: 3.1e-11,
-        over_constraint_count: 0,
         over_constraints: Vec::new(),
-        redundant_constraints: Vec::new(),
         dof: 0,
         free_motions: Vec::new(),
     });
@@ -395,17 +439,24 @@ fn the_sketch_sections_show_the_solve_statistics_and_parameters() {
     let texts = texts(&app, &fp);
     for label in [
         "SKETCH SOLVE",
-        "ITERATIONS",
-        "6",
-        "RESIDUAL",
-        "3.100e-11",
-        "ELAPSED",
-        "2 ms",
+        "Fully constrained",
+        "7 constraints · solved in 2 ms",
         "PARAMETERS",
         "pitch",
         "SOLVE WARNINGS",
     ] {
         assert!(has(&texts, label), "{label:?} missing: {texts:#?}");
+    }
+    for gone in [
+        "ENTITIES",
+        "CONSTRAINTS",
+        "ITERATIONS",
+        "RESIDUAL",
+        "ELAPSED",
+        "OVER-CONSTRAINED",
+        "REDUNDANT",
+    ] {
+        assert!(!has(&texts, gone), "{gone:?} shown: {texts:#?}");
     }
 }
 
@@ -417,17 +468,17 @@ fn the_sketch_solve_section_leads_with_the_dof_card_and_the_free_motions() {
     let mut fp = panel_ctx(&app);
     fp.sketch_constraint_count = 46;
     fp.last_solve = Some(FootprintSolveSummary {
-        iterations: 6,
         elapsed_ms: 3,
-        final_residual_norm: 0.0,
-        over_constraint_count: 0,
         over_constraints: Vec::new(),
-        redundant_constraints: Vec::new(),
         dof: 2,
         free_motions: vec![crate::panels::FreeMotionSummary {
             focus_entity_id: signex_sketch::id::SketchEntityId::new(),
-            entity_count: 4,
-            kind: signex_sketch::solver::free_motion::MotionKind::Slide { dx: 1.0, dy: 0.0 },
+            object: crate::panels::MotionObject::Entity(crate::panels::EntityOrdinal {
+                kind: crate::panels::EntityNameKind::Point,
+                ordinal: 4,
+            }),
+            kind: signex_sketch::solver::free_motion::MotionKind::SlideX,
+            pivot: None,
         }],
     });
     let texts = texts(&app, &fp);
@@ -435,13 +486,13 @@ fn the_sketch_solve_section_leads_with_the_dof_card_and_the_free_motions() {
         "2",
         "Under-constrained · 2 DOF",
         "46 constraints · solved in 3 ms",
-        "4 points slide along X",
+        "Point 4: slides along X",
         "Show",
     ] {
         assert!(has(&texts, label), "{label:?} missing: {texts:#?}");
     }
     assert!(top_of(&texts, "SKETCH SOLVE") < top_of(&texts, "Under-constrained · 2 DOF"));
-    assert!(top_of(&texts, "4 points slide along X") < top_of(&texts, "ITERATIONS"));
+    assert!(!has(&texts, "ITERATIONS"), "{texts:#?}");
 }
 
 /// Mockup row 179: a board sketch with nothing selected leads with the
@@ -457,12 +508,8 @@ fn a_board_sketch_leads_with_the_sketch_dof_section() {
     fp.sketch_host = signex_types::sketch::SketchHost::Board;
     fp.board = Some(crate::panels::BoardSketchProps::default());
     fp.last_solve = Some(FootprintSolveSummary {
-        iterations: 6,
         elapsed_ms: 3,
-        final_residual_norm: 0.0,
-        over_constraint_count: 0,
         over_constraints: Vec::new(),
-        redundant_constraints: Vec::new(),
         dof: 2,
         free_motions: Vec::new(),
     });
@@ -507,12 +554,8 @@ fn a_failing_outline_check_and_add_fillets_lead_the_board_sketch() {
         ..crate::panels::BoardSketchProps::default()
     });
     fp.last_solve = Some(FootprintSolveSummary {
-        iterations: 6,
         elapsed_ms: 3,
-        final_residual_norm: 0.0,
-        over_constraint_count: 0,
         over_constraints: Vec::new(),
-        redundant_constraints: Vec::new(),
         dof: 2,
         free_motions: Vec::new(),
     });
@@ -530,12 +573,11 @@ fn a_failing_outline_check_and_add_fillets_lead_the_board_sketch() {
     assert_eq!(sections, 1, "{texts:#?}");
 }
 
-/// Mockup row 179: on a board the DOF card carries the constraint count and
-/// the solve time, so the Sketch DOF section drops those two rows and keeps
-/// the others. The footprint host keeps them (see
-/// the_sketch_sections_show_the_solve_statistics_and_parameters).
+/// Mockup row 179, #3242: on a board the DOF card carries the constraint
+/// count and the solve time, so no row repeats them, and no solver
+/// diagnostic row follows it.
 #[test]
-fn a_board_sketch_dof_section_does_not_repeat_the_card_counts() {
+fn a_board_sketch_dof_section_shows_the_card_and_no_solver_rows() {
     let app = app_with_eight_pads();
     let mut fp = panel_ctx(&app);
     fp.mode_kind = FootprintModeKind::Sketch;
@@ -543,28 +585,29 @@ fn a_board_sketch_dof_section_does_not_repeat_the_card_counts() {
     fp.board = Some(crate::panels::BoardSketchProps::default());
     fp.sketch_constraint_count = 46;
     fp.last_solve = Some(FootprintSolveSummary {
-        iterations: 6,
         elapsed_ms: 3,
-        final_residual_norm: 0.0,
-        over_constraint_count: 0,
         over_constraints: Vec::new(),
-        redundant_constraints: Vec::new(),
         dof: 2,
         free_motions: Vec::new(),
     });
     let texts = texts(&app, &fp);
     assert!(has(&texts, "46 constraints · solved in 3 ms"), "{texts:#?}");
-    for gone in ["CONSTRAINTS", "ELAPSED", "3 ms"] {
-        assert!(!has(&texts, gone), "{gone:?} repeats the card: {texts:#?}");
-    }
-    for kept in ["ENTITIES", "ITERATIONS", "RESIDUAL"] {
-        assert!(has(&texts, kept), "{kept:?} missing: {texts:#?}");
+    for gone in [
+        "CONSTRAINTS",
+        "ELAPSED",
+        "3 ms",
+        "ITERATIONS",
+        "RESIDUAL",
+        "OVER-CONSTRAINED",
+    ] {
+        assert!(!has(&texts, gone), "{gone:?} shown: {texts:#?}");
     }
 }
 
 /// Mockup row 179: an over-constrained board card says "last good solve
-/// kept" with no time, so the Elapsed row stays; the count is on the card,
-/// so the Constraints row still goes.
+/// kept" with no time, so the Elapsed row stays (Caner 2026-11-25); the
+/// count is on the card, so no Constraints row, and no solver diagnostic
+/// shows (#3242).
 #[test]
 fn an_over_constrained_board_sketch_keeps_the_elapsed_row() {
     let app = app_with_eight_pads();
@@ -573,13 +616,10 @@ fn an_over_constrained_board_sketch_keeps_the_elapsed_row() {
     fp.sketch_host = signex_types::sketch::SketchHost::Board;
     fp.board = Some(crate::panels::BoardSketchProps::default());
     fp.sketch_constraint_count = 46;
+    fp.sketch_state.dof = Some(crate::panels::SketchDof::Over { conflicts: 1 });
     fp.last_solve = Some(FootprintSolveSummary {
-        iterations: 6,
         elapsed_ms: 3,
-        final_residual_norm: 0.0,
-        over_constraint_count: 1,
         over_constraints: Vec::new(),
-        redundant_constraints: Vec::new(),
         dof: 0,
         free_motions: Vec::new(),
     });
@@ -588,10 +628,12 @@ fn an_over_constrained_board_sketch_keeps_the_elapsed_row() {
         has(&texts, "46 constraints · last good solve kept"),
         "{texts:#?}"
     );
-    for kept in ["ELAPSED", "3 ms", "ENTITIES", "ITERATIONS", "RESIDUAL"] {
+    for kept in ["ELAPSED", "3 ms"] {
         assert!(has(&texts, kept), "{kept:?} missing: {texts:#?}");
     }
-    assert!(!has(&texts, "CONSTRAINTS"), "{texts:#?}");
+    for gone in ["CONSTRAINTS", "ENTITIES", "ITERATIONS", "RESIDUAL"] {
+        assert!(!has(&texts, gone), "{gone:?} shown: {texts:#?}");
+    }
 }
 
 /// Mockup row 179: before a first solve a board sketch has no card, so the
@@ -606,9 +648,10 @@ fn an_unsolved_board_sketch_keeps_the_constraints_row() {
     fp.sketch_constraint_count = 46;
     fp.last_solve = None;
     let texts = texts(&app, &fp);
-    for kept in ["ENTITIES", "CONSTRAINTS", "46", "Not solved yet"] {
+    for kept in ["CONSTRAINTS", "46", "Not solved yet"] {
         assert!(has(&texts, kept), "{kept:?} missing: {texts:#?}");
     }
+    assert!(!has(&texts, "ENTITIES"), "{texts:#?}");
 }
 
 /// Mockup row 179e: the Parameters list stays under a selected entity's

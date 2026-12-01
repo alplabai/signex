@@ -4,7 +4,9 @@
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
 mod copper_drawings;
+mod end_caps;
 pub(crate) mod fixture;
+mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
 mod layer_sizes;
@@ -12,8 +14,10 @@ mod odb;
 mod odb_eda;
 mod origin;
 mod panel;
+mod pockets;
 mod reference_sign;
 mod same_net;
+mod via_protection;
 
 use std::path::PathBuf;
 
@@ -251,7 +255,9 @@ fn zone(layer: &str) -> Zone {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 
@@ -345,6 +351,7 @@ fn board_text_is_written_on_its_legend_in_the_stroke_font() {
         layer: "TopSilkscreen".into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     });
     let set = generated(&board);
     assert!(set.notes.is_empty(), "{:?}", set.notes);
@@ -425,6 +432,42 @@ fn a_full_width_text_frame_line_stays_inside_its_box() {
         }
     }
     assert!(written > 0, "the line is written");
+}
+
+/// #2586: a line break typed into a text frame is written as a second line
+/// under the first, so the text reaches further down than on one line.
+#[test]
+fn a_text_frame_line_break_writes_a_second_line_below_the_first() {
+    // A board with the frame's text alone, so no other text is measured.
+    let height = |text: &str| {
+        let mut board = fixture::empty_board();
+        board.outline = vec![p(0.0, 0.0), p(20.0, 0.0), p(20.0, 10.0), p(0.0, 10.0)];
+        board.graphics.push(board_drawing("text_frame", text));
+        let frame = super::frame::FabFrame::of(&board);
+        let mut images = super::collect::Images::new();
+        let mut tally = super::notes::Tally::default();
+        super::text::texts(&mut images, &board, frame, &mut tally);
+        assert_eq!(tally.skipped, 0, "{text:?}");
+        let mut ys: Vec<f64> = Vec::new();
+        for mark in images.values().flatten() {
+            let super::marks::Mark::Stroke { start, steps, .. } = mark else {
+                continue;
+            };
+            ys.push(start.y as f64);
+            for step in steps {
+                if let super::marks::Step::Line(point) = step {
+                    ys.push(point.y as f64);
+                }
+            }
+        }
+        assert!(!ys.is_empty(), "{text:?} is written");
+        let low = ys.iter().copied().fold(f64::INFINITY, f64::min);
+        let high = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        high - low
+    };
+    let one = height("REV A BOARD");
+    let two = height("REV A\nBOARD");
+    assert!(two > one * 1.5, "two lines {two}, one line {one}");
 }
 
 #[test]

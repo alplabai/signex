@@ -99,7 +99,10 @@ impl Nets<'_> {
             return true;
         }
         // A power port names its net across the sheet: its pin here joins it.
-        let ports = (sheet.symbols.iter()).filter(|s| s.is_power && Some(s.uuid) != own);
+        // A power flag names none (`signex_net::is_power_flag`): a dot on its
+        // bare pin merges nothing (#2684).
+        let ports = (sheet.symbols.iter())
+            .filter(|s| s.is_power && !signex_net::is_power_flag(&s.lib_id) && Some(s.uuid) != own);
         for port in ports {
             for tip in symbol_pin_tips(sheet, port) {
                 if pt_key(&tip) == k && nets.root_of(&tip) != root {
@@ -112,11 +115,30 @@ impl Nets<'_> {
 }
 
 /// The pin ends inside a wire that may join it, and those refused because
-/// a dot there would merge two nets (`Nets::merges_at`).
+/// a dot there would merge two nets (`Nets::merges_at`), each with the part
+/// whose pin end it is.
 #[derive(Default)]
 struct Taps {
-    safe: Vec<Point>,
-    crossed: Vec<Point>,
+    safe: Vec<(Point, uuid::Uuid)>,
+    crossed: Vec<(Point, uuid::Uuid)>,
+}
+
+/// Whether a dot at `k` would short `symbol`, whose pin end sits there: the
+/// no-short rules of [`safe_taps`] for its pin ends. A dot joins every pin
+/// end at its point, so a moved part's dot is checked for the others too.
+fn shorts_part(
+    sheet: &SchematicSheet,
+    lines: &WireLines<'_>,
+    nets: &mut Nets<'_>,
+    symbol: &Symbol,
+    k: Key,
+) -> bool {
+    let through = lines.through(k);
+    let Some(&wire) = through.first() else {
+        return false;
+    };
+    let tips = symbol_pin_tips(sheet, symbol);
+    through.iter().any(|w| holds_another(w, k, &tips)) || nets.net_holds_another(wire, k, &tips)
 }
 
 /// The pin ends of the symbols of `sheet` that `pick` keeps which lie strictly
@@ -145,7 +167,7 @@ fn safe_taps(
                 continue;
             };
             if nets.merges_at(tip, wire, &through[1..], Some(symbol.uuid)) {
-                out.crossed.push(*tip);
+                out.crossed.push((*tip, symbol.uuid));
                 continue;
             }
             let shorts = through.iter().any(|w| holds_another(w, k, &tips))
@@ -153,7 +175,7 @@ fn safe_taps(
                 || joined.iter().any(|other| nets.same_net(other, wire));
             if !shorts {
                 joined.push(wire);
-                out.safe.push(*tip);
+                out.safe.push((*tip, symbol.uuid));
             }
         }
     }
@@ -225,6 +247,7 @@ pub fn bare_pin_taps(sheet: &SchematicSheet) -> Vec<Point> {
     safe_taps(sheet, &lines, |_| true)
         .safe
         .into_iter()
+        .map(|(tip, _)| tip)
         .filter(|tip| {
             let k = pt_key(tip);
             !dots.contains(&k) && seen.insert(k)
@@ -259,14 +282,27 @@ pub(crate) fn pin_dot(position: Point, ids: &mut dyn IdSource) -> Junction {
 /// Where a pin end touches a wire strictly inside it with no dot: the bare
 /// contacts a sheet holds, read before an edit so the edit leaves them be.
 #[must_use]
-pub fn bare_tap_keys(sheet: &SchematicSheet) -> HashSet<Key> {
+#[cfg(test)]
+pub(crate) fn bare_tap_keys(sheet: &SchematicSheet) -> HashSet<Key> {
+    bare_tap_owners(sheet).into_keys().collect()
+}
+
+/// [`bare_tap_keys`] with the parts whose pin ends touch there, so an edit
+/// can tell a contact it made from one a part already had.
+#[must_use]
+pub(crate) fn bare_tap_owners(sheet: &SchematicSheet) -> HashMap<Key, Vec<uuid::Uuid>> {
     let dots = dot_keys(sheet);
     let lines = WireLines::of(&sheet.wires);
-    (sheet.symbols.iter())
-        .flat_map(|symbol| symbol_pin_tips(sheet, symbol))
-        .map(|tip| pt_key(&tip))
-        .filter(|k| !dots.contains(k) && !lines.through(*k).is_empty())
-        .collect()
+    let mut owners: HashMap<Key, Vec<uuid::Uuid>> = HashMap::new();
+    for symbol in &sheet.symbols {
+        for tip in symbol_pin_tips(sheet, symbol) {
+            let k = pt_key(&tip);
+            if !dots.contains(&k) && !lines.through(k).is_empty() {
+                owners.entry(k).or_default().push(symbol.uuid);
+            }
+        }
+    }
+    owners
 }
 
 /// What a reconcile decides for the pin ends an edit put inside a wire.
@@ -275,20 +311,29 @@ pub(crate) struct PinDots {
     /// The dots to mint.
     pub(crate) dots: Vec<Junction>,
     /// Pin ends left bare because a dot there would merge two nets.
-    pub(crate) crossed: Vec<Point>,
+    pub(crate) crossed: Vec<CrossedTap>,
+}
+
+/// A pin end left bare because a dot there would merge two nets.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CrossedTap {
+    pub(crate) at: Point,
+    /// The moved part whose pin end it is; `None` for a wire edit's. The
+    /// notice names a moved part's pin first (#2684).
+    pub(crate) moved: Option<uuid::Uuid>,
 }
 
 /// The dots an edit needs because a pin end now lies strictly inside a wire:
 /// the pins of the `items` symbols on any wire, and any pin on the `items`
 /// wires. Only places with no dot yet; called with the edit applied. A pin end
-/// that touched a wire bare before the edit (`before`, see [`bare_tap_keys`])
+/// that touched a wire bare before the edit (`before`, see [`bare_tap_owners`])
 /// stays bare: the edit did not make that contact, and only Repair Pin
 /// Junctions turns an old bare touch into a connection. The dots' ids come
 /// from `ids`.
 pub(crate) fn pin_dots_for(
     sheet: &SchematicSheet,
     items: &[SelectedItem],
-    before: Option<&HashSet<Key>>,
+    before: Option<&HashMap<Key, Vec<uuid::Uuid>>>,
     ids: &mut dyn IdSource,
 ) -> PinDots {
     let kinds = |kind: SelectedKind| -> HashSet<uuid::Uuid> {
@@ -304,9 +349,16 @@ pub(crate) fn pin_dots_for(
     let lines = WireLines::of(&sheet.wires);
     let mut candidates = safe_taps(sheet, &lines, |symbol| symbols.contains(&symbol.uuid));
     // A moved part's pin end is a contact the edit made, even where another
-    // part's pin already touched bare (`before` keys points, not pins): its
-    // refused dot is told. Only a wire edit's refusals go through `before`.
-    let moved_crossed = std::mem::take(&mut candidates.crossed);
+    // part's pin already touched bare: its dot is minted, or its refused dot
+    // is told (#2684). Not where that same part's pin already touched bare
+    // (a turn about it): the edit did not make that contact.
+    let moved_safe = moved_dots(sheet, &lines, std::mem::take(&mut candidates.safe), before);
+    let moved_crossed: Vec<CrossedTap> = (std::mem::take(&mut candidates.crossed).into_iter())
+        .map(|(at, part)| CrossedTap {
+            at,
+            moved: Some(part),
+        })
+        .collect();
     if !wires.is_empty() {
         let touched: Vec<&Wire> = (sheet.wires.iter())
             .filter(|wire| wires.contains(&wire.uuid))
@@ -319,25 +371,64 @@ pub(crate) fn pin_dots_for(
         let all = safe_taps(sheet, &lines, |_| true);
         candidates
             .safe
-            .extend(all.safe.into_iter().filter(on_touched));
+            .extend((all.safe.into_iter()).filter(|(tip, _)| on_touched(tip)));
         candidates
             .crossed
-            .extend(all.crossed.into_iter().filter(on_touched));
+            .extend((all.crossed.into_iter()).filter(|(tip, _)| on_touched(tip)));
     }
-    let made_here = |tip: &Point| before.is_none_or(|old| !old.contains(&pt_key(tip)));
+    let made_here = |tip: &Point| before.is_none_or(|old| !old.contains_key(&pt_key(tip)));
     let mut taken = dot_keys(sheet);
-    let dots = (candidates.safe.into_iter())
-        .filter(made_here)
+    let wire_safe = (candidates.safe.into_iter())
+        .map(|(tip, _)| tip)
+        .filter(made_here);
+    let dots = (moved_safe.into_iter())
+        .chain(wire_safe)
         .filter(|tip| taken.insert(pt_key(tip)))
         .map(|tip| pin_dot(tip, ids))
         .collect();
     let mut seen: HashSet<Key> = HashSet::new();
-    let crossed = (candidates.crossed.into_iter())
-        .filter(made_here)
-        .chain(moved_crossed)
-        .filter(|tip| !taken.contains(&pt_key(tip)) && seen.insert(pt_key(tip)))
+    let wire_crossed = (candidates.crossed.into_iter())
+        .filter(|(tip, _)| made_here(tip))
+        .map(|(at, _)| CrossedTap { at, moved: None });
+    let crossed = (moved_crossed.into_iter())
+        .chain(wire_crossed)
+        .filter(|tap| !taken.contains(&pt_key(&tap.at)) && seen.insert(pt_key(&tap.at)))
         .collect();
     PinDots { dots, crossed }
+}
+
+/// The moved parts' pin ends of `safe` that get a dot. Not one where that
+/// part's own pin already touched bare before the edit (`before`): rotating
+/// a part about such a pin leaves it bare. Nor one whose dot would short
+/// another part with a pin end at the same point (`shorts_part`): the dot
+/// joins that pin too, so it stays bare, as an own-part short does.
+fn moved_dots(
+    sheet: &SchematicSheet,
+    lines: &WireLines<'_>,
+    safe: Vec<(Point, uuid::Uuid)>,
+    before: Option<&HashMap<Key, Vec<uuid::Uuid>>>,
+) -> Vec<Point> {
+    let owned_before = |k: Key, part: uuid::Uuid| {
+        before.is_some_and(|old| old.get(&k).is_some_and(|ids| ids.contains(&part)))
+    };
+    let mut nets = Nets { sheet, cache: None };
+    let mut owners: Option<HashMap<Key, Vec<uuid::Uuid>>> = None;
+    let mut out = Vec::new();
+    for (tip, part) in safe {
+        let k = pt_key(&tip);
+        if owned_before(k, part) {
+            continue;
+        }
+        let owners = owners.get_or_insert_with(|| pin_owners(sheet));
+        let others = (owners.get(&k).into_iter().flatten()).filter(|id| **id != part);
+        let shorts = others
+            .filter_map(|id| sheet.symbols.iter().find(|s| s.uuid == *id))
+            .any(|other| shorts_part(sheet, lines, &mut nets, other, k));
+        if !shorts {
+            out.push(tip);
+        }
+    }
+    out
 }
 
 /// The notice for the pin ends of `crossed` that `sheet` still leaves bare
@@ -345,7 +436,7 @@ pub(crate) fn pin_dots_for(
 /// netlist names them. `None` when none is left.
 pub(crate) fn crossed_taps_notice(
     sheet: &SchematicSheet,
-    crossed: &[Point],
+    crossed: &[CrossedTap],
 ) -> Option<crate::EngineNotice> {
     if crossed.is_empty() {
         return None;
@@ -353,11 +444,19 @@ pub(crate) fn crossed_taps_notice(
     let dots = dot_keys(sheet);
     let lines = WireLines::of(&sheet.wires);
     let mut nets = Nets { sheet, cache: None };
+    // The moved parts at each place, named before the parts already there.
+    let movers = |k: Key| -> Vec<uuid::Uuid> {
+        (crossed.iter())
+            .filter(|tap| pt_key(&tap.at) == k)
+            .filter_map(|tap| tap.moved)
+            .collect()
+    };
     // Per bare place: the wire through it, and a wire of the other net there
     // (through it, or ending on it in a bare T), when one is.
     let mut pairs: Vec<(Key, uuid::Uuid, Option<uuid::Uuid>)> = Vec::new();
     let mut seen: HashSet<Key> = HashSet::new();
-    for tip in crossed {
+    for tap in crossed {
+        let tip = &tap.at;
         let k = pt_key(tip);
         if !seen.insert(k) || dots.contains(&k) {
             continue;
@@ -399,7 +498,7 @@ pub(crate) fn crossed_taps_notice(
             Some(wire) => net_of(*wire),
             None => label_at(*k),
         };
-        for pin in pin_labels_at(sheet, *k) {
+        for pin in pin_labels_at(sheet, *k, &movers(*k)) {
             pins.push(crate::RefusedPinDot {
                 pin,
                 through: through.clone(),
@@ -410,14 +509,109 @@ pub(crate) fn crossed_taps_notice(
     (!pins.is_empty()).then_some(crate::EngineNotice::PinDotRefused { pins })
 }
 
+/// The notice for the pins of `pins` (left as a plain move by keep wires,
+/// each with whether its plain dot was left out) that `after` leaves alone
+/// on their net where the plain move `plain` dots them into a wire or puts
+/// them on a net with something else (narrowed (b), #2680, #3198): each with
+/// that net and the net it was on in `before`, as the netlist names them.
+/// A left-out dot is told even into a bare run of wire, or for a power
+/// port's pin. `None` when there are none.
+pub(crate) fn left_bare_notice(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    after: &SchematicSheet,
+    pins: &[(&crate::PinTip, bool)],
+) -> Option<crate::EngineNotice> {
+    if pins.is_empty() {
+        return None;
+    }
+    let holds = |net: &signex_net::NetSignature, ident: &crate::PinIdent| match ident {
+        crate::PinIdent::Terminal(s, p) => net.terminals.contains(&(*s, p.clone())),
+        crate::PinIdent::SheetPin(u) => net.sheet_pins.contains(u),
+    };
+    let others = |net: &signex_net::NetSignature| {
+        net.terminals.len() + net.sheet_pins.len() + net.labels.len() - 1
+    };
+    let (now, then) = (
+        signex_net::net_signatures(after),
+        signex_net::net_signatures(plain),
+    );
+    let net_in = |nets: &[signex_net::NetSignature], ident: &crate::PinIdent| {
+        nets.iter().find(|net| holds(net, ident)).cloned()
+    };
+    let left: Vec<&crate::PinTip> = (pins.iter().copied())
+        .filter(|(tip, _)| net_in(&now[..], tip.ident()).is_none_or(|net| others(&net) == 0))
+        .filter(|(tip, dot_left_out)| {
+            *dot_left_out || net_in(&then[..], tip.ident()).is_some_and(|net| others(&net) > 0)
+        })
+        .map(|(tip, _)| tip)
+        .collect();
+    if left.is_empty() {
+        return None;
+    }
+    let (plain_netlist, was) = (
+        signex_net::build_netlist(plain),
+        signex_net::build_netlist(before),
+    );
+    let bare = (left.into_iter())
+        .map(|tip| crate::BarePin {
+            pin: tip.label().to_string(),
+            other_net: net_now(&plain_netlist, tip).or_else(|| {
+                net_in(&then[..], tip.ident())
+                    .map(|net| net.name)
+                    .filter(|name| !name.is_empty())
+            }),
+            was_on: net_before(before, &was, tip),
+        })
+        .collect();
+    Some(crate::EngineNotice::PinsLeftBare { pins: bare })
+}
+
+/// The name of the net of `netlist` that the terminal of `tip` is on; `None`
+/// for a sheet pin.
+fn net_now(netlist: &signex_types::net::Netlist, tip: &crate::PinTip) -> Option<String> {
+    let crate::PinIdent::Terminal(symbol, pin) = tip.ident() else {
+        return None;
+    };
+    (netlist.nets.iter())
+        .find(|net| (net.terminals.iter()).any(|t| t.symbol == *symbol && t.pin == *pin))
+        .map(|net| net.name.clone())
+}
+
+/// The name of the net of `netlist` that `wire` is on.
+fn net_of_wire(netlist: &signex_types::net::Netlist, wire: uuid::Uuid) -> Option<String> {
+    (netlist.nets.iter())
+        .find(|net| net.wires.contains(&wire))
+        .map(|net| net.name.clone())
+}
+
+/// The name of the net `tip` was on in `before`: its terminal's, or for a
+/// sheet pin the net of a wire at its old place.
+fn net_before(
+    before: &SchematicSheet,
+    netlist: &signex_types::net::Netlist,
+    tip: &crate::PinTip,
+) -> Option<String> {
+    if matches!(tip.ident(), crate::PinIdent::Terminal(..)) {
+        return net_now(netlist, tip);
+    }
+    let k = tip.old_key();
+    (before.wires.iter())
+        .find(|w| point_on_segment(k, pt_key(&w.start), pt_key(&w.end)))
+        .and_then(|w| net_of_wire(netlist, w.uuid))
+}
+
 /// "R1 pin 2" for every pin end of `sheet` at `k` that a refused dot left
 /// unjoined. A power port's pin there is the other net, not a pin the edit
 /// placed, so it is named only when no other part's pin is at `k` (a power
-/// port moved onto the point itself).
-fn pin_labels_at(sheet: &SchematicSheet, k: Key) -> Vec<String> {
+/// port moved onto the point itself). The pins of `moved` parts come first,
+/// so the notice leads with the part the user moved.
+fn pin_labels_at(sheet: &SchematicSheet, k: Key, moved: &[uuid::Uuid]) -> Vec<String> {
     let mut parts = Vec::new();
     let mut ports = Vec::new();
-    for symbol in &sheet.symbols {
+    let (first, rest): (Vec<&Symbol>, Vec<&Symbol>) =
+        (sheet.symbols.iter()).partition(|symbol| moved.contains(&symbol.uuid));
+    for symbol in first.into_iter().chain(rest) {
         let out = if symbol.is_power {
             &mut ports
         } else {

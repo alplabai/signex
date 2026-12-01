@@ -35,6 +35,7 @@ impl UiState {
                     || self.preferences_draft_wheel_mode != self.wheel_mode
                     || self.preferences_draft_layer_switcher != self.layer_switcher
                     || self.preferences_draft_selected_segment != self.selected_segment
+                    || self.preferences_draft_active_bar_size != self.active_bar_size
                     || self.preferences_draft_trackpad_pan != self.trackpad_pan
                     || self.preferences_draft_zoom_step_percent != self.zoom_step_percent
                     || self.preferences_draft_window_controls_placement
@@ -43,13 +44,23 @@ impl UiState {
                         != self.remember_window_geometry
             }
             PrefNav::Language => self.preferences_pages.draft_language != *self.i18n.pref(),
-            PrefNav::Keyboard => self
-                .preferences_keymap_editor
-                .differs_from(&self.keymap_profiles),
+            // While a save's write runs the page is saving, not unsaved
+            // (#2969): its result settles it.
+            PrefNav::Keyboard => {
+                self.preferences_keymap_writing.is_none()
+                    && self
+                        .preferences_keymap_editor
+                        .differs_from(&self.keymap_profiles)
+            }
             PrefNav::General => {
                 self.preferences_draft_autosave_enabled != self.autosave_enabled
                     || self.preferences_draft_agent_connections_enabled
                         != self.agent_connections_enabled
+                    || self
+                        .preferences_pages
+                        .agent_mode
+                        .as_ref()
+                        .is_some_and(|mode| mode.draft != mode.saved)
             }
             PrefNav::Annotation => self.preferences_draft_annotate_undo != self.annotate_undo,
             PrefNav::Editing => {
@@ -157,6 +168,11 @@ impl Signex {
             PrefMsg::DraftAgentConnectionsEnabled(enabled) => {
                 self.ui_state.preferences_draft_agent_connections_enabled = enabled;
             }
+            PrefMsg::DraftAgentPermissionMode(mode) => {
+                if let Some(draft) = self.ui_state.preferences_pages.agent_mode.as_mut() {
+                    draft.draft = mode;
+                }
+            }
             PrefMsg::DraftDragDirectionSelect(enabled) => {
                 self.ui_state.preferences_draft_drag_direction_select = enabled;
             }
@@ -182,6 +198,9 @@ impl Signex {
             }
             PrefMsg::DraftSelectedSegment(look) => {
                 self.ui_state.preferences_draft_selected_segment = look;
+            }
+            PrefMsg::DraftActiveBarSize(size) => {
+                self.ui_state.preferences_draft_active_bar_size = size;
             }
             PrefMsg::DraftRememberWindowGeometry(enabled) => {
                 self.ui_state.preferences_draft_remember_window_geometry = enabled;

@@ -1,8 +1,8 @@
 //! Reading a parameter table file back: the records, then the columns.
 
 use super::{
-    FOOTPRINT_COLUMN, ParameterCsvError, REFERENCE_COLUMN, SHEET_COLUMN, UNIQUE_ID_COLUMN,
-    VALUE_COLUMN, unguarded,
+    FOOTPRINT_COLUMN, PARAMETER_PREFIX, ParameterCsvError, REFERENCE_COLUMN, SHEET_COLUMN,
+    UNIQUE_ID_COLUMN, VALUE_COLUMN, unguarded,
 };
 
 /// A parameter table file as read.
@@ -43,7 +43,8 @@ enum Column {
 
 /// Read a parameter table file. The Unique Id, Reference, Sheet, Value and
 /// Footprint titles match in any case, with spaces around them; parameter
-/// titles match as written. A file needs a Unique Id or a Reference column.
+/// titles match as written, a title starting with [`PARAMETER_PREFIX`] naming
+/// the parameter after it. A file needs a Unique Id or a Reference column.
 pub fn parse(bytes: &[u8]) -> Result<ParameterCsv, ParameterCsvError> {
     let text = std::str::from_utf8(bytes).map_err(|_| ParameterCsvError::NotUtf8)?;
     let mut records = records(text).into_iter();
@@ -56,7 +57,17 @@ pub fn parse(bytes: &[u8]) -> Result<ParameterCsv, ParameterCsvError> {
     for title in titles {
         let title = unguarded(title);
         let fixed = title.trim();
-        let column = if fixed.eq_ignore_ascii_case(UNIQUE_ID_COLUMN) {
+        let column = if let Some(key) = title.strip_prefix(PARAMETER_PREFIX) {
+            // A parameter whose bare name would read as a fixed column.
+            if key.trim().is_empty() {
+                Column::Ignored
+            } else if keys.iter().any(|k| k == key) {
+                return Err(ParameterCsvError::DuplicateColumn(title));
+            } else {
+                keys.push(key.to_string());
+                Column::Parameter(keys.len() - 1)
+            }
+        } else if fixed.eq_ignore_ascii_case(UNIQUE_ID_COLUMN) {
             if has_unique_id {
                 return Err(ParameterCsvError::DuplicateColumn(title));
             }
@@ -114,8 +125,10 @@ pub fn parse(bytes: &[u8]) -> Result<ParameterCsv, ParameterCsvError> {
 }
 
 /// The RFC 4180 records of `text`: a quoted field keeps its commas, line
-/// breaks and doubled quotes; an empty line is no record.
-fn records(text: &str) -> Vec<Vec<String>> {
+/// breaks and doubled quotes; an empty line is no record; a byte-order mark
+/// in front and a carriage return outside quotes are dropped. The one CSV
+/// reader: a typed table's import reads through it too.
+pub fn records(text: &str) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();

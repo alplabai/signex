@@ -12,7 +12,7 @@ use iced::widget::{Column, Row, Space, container, row, scrollable, tooltip as ti
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Shadow, Theme, Vector};
 use signex_engine::pcb::eco::{
     CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareValue, Direction,
-    Unavailable,
+    TakeBlock, Unavailable,
 };
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -80,6 +80,32 @@ fn action_id(action: CompareAction) -> MessageId {
         A::TakeBoardValue => ids::COMPARE_BOARD_ACTION_TAKE_VALUE,
         A::SetDesignator => ids::COMPARE_BOARD_ACTION_SET_DESIGNATOR,
         A::TakeBoardDesignator => ids::COMPARE_BOARD_ACTION_TAKE_DESIGNATOR,
+        A::AddToSchematic => ids::COMPARE_BOARD_ACTION_ADD_TO_SCHEMATIC,
+        A::RemoveFromSchematic => ids::COMPARE_BOARD_ACTION_REMOVE_FROM_SCHEMATIC,
+    }
+}
+
+/// Why a take cannot be made (#2691), for the greyed Update schematic.
+fn take_block_text(i18n: &I18n, why: &TakeBlock) -> Localized {
+    use TakeBlock as B;
+    match why {
+        B::BoardNotAnnotated => t!(i18n, ids::COMPARE_BOARD_TAKE_BOARD_NOT_ANNOTATED),
+        B::DuplicateDesignator(designator) => t!(
+            i18n,
+            ids::COMPARE_BOARD_TAKE_DUPLICATE_DESIGNATOR,
+            "designator" => designator.clone()
+        ),
+        B::NoRootSheet => t!(i18n, ids::COMPARE_BOARD_TAKE_NO_ROOT_SHEET),
+        B::SharedSheet => t!(i18n, ids::COMPARE_BOARD_TAKE_SHARED_SHEET),
+        B::PartNotRead => t!(i18n, ids::COMPARE_BOARD_TAKE_PART_NOT_READ),
+        B::Locked => t!(i18n, ids::COMPARE_BOARD_TAKE_LOCKED),
+        B::PinNotFound => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_NOT_FOUND),
+        B::SeveralPins => t!(i18n, ids::COMPARE_BOARD_TAKE_SEVERAL_PINS),
+        B::PinHidden => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_HIDDEN),
+        B::PinWired => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_WIRED),
+        B::NetNotOnSheet(net) => {
+            t!(i18n, ids::COMPARE_BOARD_TAKE_NET_NOT_ON_SHEET, "net" => net.clone())
+        }
     }
 }
 
@@ -88,12 +114,14 @@ fn unavailable_text(i18n: &I18n, why: &Unavailable) -> Localized {
     match why {
         Unavailable::NoBoardChange => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_BOARD_CHANGE),
         Unavailable::Board(block) => super::super::update_pcb::texts::blocked(i18n, block),
+        Unavailable::AssignFootprints => t!(i18n, ids::COMPARE_BOARD_ASSIGN_FOOTPRINTS_TIP),
         // SchematicLater only comes from a kind with no Update schematic
         // segment (`CompareRow::offers`), so the dialog never shows it.
         Unavailable::NoSchematicChange | Unavailable::SchematicLater => {
             t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_SCHEMATIC_CHANGE)
         }
         Unavailable::Schematic(block) => super::super::back_annotate::block_text(i18n, block),
+        Unavailable::Take(block) => take_block_text(i18n, block),
     }
 }
 
@@ -507,8 +535,13 @@ fn direction_control<'a>(
     for direction in Direction::ALL.into_iter().filter(|d| row.offers(*d)) {
         let is_on = row.direction == direction;
         let why = row.unavailable(direction);
+        // Update schematic on a footprint mismatch opens Assign Footprints
+        // (#2653): live, though never a chosen direction.
+        let opens_assign = direction == Direction::UpdateSchematic
+            && matches!(why, Some(Unavailable::AssignFootprints));
         let can_pick = live && why.is_none();
-        let ink = match (is_on && live, can_pick) {
+        let can_press = can_pick || (live && opens_assign);
+        let ink = match (is_on && live, can_press) {
             (true, _) => ti(tokens.text),
             (false, true) => r.ink3,
             (false, false) => Color {
@@ -521,11 +554,15 @@ fn direction_control<'a>(
         let segment = button(face)
             .padding([0.0, m.segment_pad_h])
             .height(Length::Fixed(m.segment_height))
-            .on_press_maybe(can_pick.then(|| {
-                cb(CompareBoardMsg::RowDirectionPicked {
-                    row: row.id(),
-                    direction,
-                })
+            .on_press_maybe(can_press.then(|| {
+                if opens_assign {
+                    cb(CompareBoardMsg::AssignFootprintsRequested(row.id()))
+                } else {
+                    cb(CompareBoardMsg::RowDirectionPicked {
+                        row: row.id(),
+                        direction,
+                    })
+                }
             }))
             .style(move |_: &Theme, _| signex_widgets::button::Style {
                 background: is_on.then_some(Background::Color(fill)),
@@ -631,10 +668,11 @@ fn hint<'a>(label: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
 mod tests {
     use iced::widget::{Space, container, row};
     use iced::{Color, Element, Length, Size, Widget as _};
-    use signex_i18n::UserText;
+    use signex_engine::pcb::eco::Unavailable;
+    use signex_i18n::{I18n, UserText};
     use signex_widgets::text;
 
-    use super::{TS, action_caption, action_line};
+    use super::{TS, action_caption, action_line, unavailable_text};
     use crate::app::Message;
     use crate::layout_probe::{draw_pixels, find, lay_out_texts};
 
@@ -687,5 +725,14 @@ mod tests {
             .enumerate()
             .filter(|(i, px)| xs.contains(&(i % width)) && px[..3].iter().any(|c| *c > 64))
             .count()
+    }
+
+    #[test]
+    fn a_footprint_mismatch_tooltip_names_assign_footprints() {
+        let text =
+            unavailable_text(I18n::en_us_ref(), &Unavailable::AssignFootprints).into_string();
+        assert!(text.contains("Assign Footprints"), "{text}");
+        // No issue number in the text the user reads.
+        assert!(!text.contains('#'), "{text}");
     }
 }

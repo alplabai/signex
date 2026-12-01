@@ -1,6 +1,6 @@
 //! The Suppressed constraints section of the footprint sketch (#2687, Caner
 //! 2026-11-28): every suppressed constraint, named as a conflict row names
-//! a constraint (its kind, a dimension with its value), each with its
+//! a constraint (its catalog name, a dimension with its value), each with its
 //! Suppressed check box. Unticking it switches the constraint on again as
 //! one undo step, with the menu row's over-constraint revert. Shown only
 //! while a constraint is suppressed, and only on a footprint sketch.
@@ -53,20 +53,13 @@ pub(super) fn view<'a>(
     col
 }
 
-/// The text a row names its constraint by: the kind, then the value of a
-/// dimension, as a conflict row reads.
-pub(super) fn row_label(summary: &SuppressedConstraintSummary) -> String {
-    match &summary.value {
-        Some(value) => format!("{} — {value}", summary.kind_label),
-        None => summary.kind_label.to_string(),
-    }
-}
-
 fn suppressed_row<'a>(
     summary: &SuppressedConstraintSummary,
     cx: Ctx<'a, '_>,
 ) -> Element<'a, PanelMsg> {
-    let name = container(conflicts::row_text(row_label(summary), false))
+    // Named as a conflict row names a constraint (#3242).
+    let label = conflicts::constraint_label(&summary.naming, cx.i18n);
+    let name = container(conflicts::row_text(label, false))
         .padding([SP.xs, SP.m])
         .width(Length::Fill);
     row![

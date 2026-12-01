@@ -1,16 +1,26 @@
 //! Footprint-editor grid / guide / snap-view handlers — the methods
 //! behind the `FpEditor*` dock-panel messages that manage the Snap
-//! Options sub-tab + snapping mode, the multi-grid Manager (add /
-//! properties / delete / activate), and the guide Manager (add /
-//! delete / toggle / reposition) on the active `.snxfpt` editor. The
-//! dispatcher in `mod.rs` routes these panel messages here.
+//! Options sub-tab + snapping mode, the multi-grid Manager (`FpGridMsg`:
+//! add / activate / menu / color / origin / properties / move / delete /
+//! drag to reorder), and the guide Manager (add / delete / toggle /
+//! reposition) on the active `.snxfpt` editor. The dispatcher in `mod.rs`
+//! routes these panel messages here.
 //!
-//! Pure code motion out of the former `sch_library.rs` god-file
-//! (ADR-0001 #163); zero behaviour change.
+//! A change to the grid list is one undo step and is stored in the file
+//! (`grid_store::edit_grids`, #3284).
 
 use iced::Task;
 
 use super::super::*;
+use crate::library::editor::footprint::grid_store::edit_grids;
+use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::panels::FpGridMsg;
+
+/// What a typed Origin or Name keeps one undo step for: the row and the
+/// field, so typing "12.5" is one step.
+fn field_key(field: &'static str, idx: usize) -> Option<(&'static str, u128)> {
+    Some((field, idx as u128))
+}
 
 impl Signex {
     pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_set_snap_subtab(
@@ -18,7 +28,7 @@ impl Signex {
         tab: &crate::library::editor::footprint::state::SnapSubTab,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.snap_subtab = *tab;
+            editor.gui.state.snap_subtab = *tab;
         }
         self.refresh_panel_ctx();
         true
@@ -29,110 +39,107 @@ impl Signex {
         mode: &crate::library::editor::footprint::state::SnappingMode,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.snapping_mode = *mode;
-            editor.canvas_cache.clear();
+            editor.gui.state.snapping_mode = *mode;
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
     }
 
-    pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_grid_manager_add(
+    /// One Grid Manager message: view state changes stay out of history;
+    /// every change to the list is one undo step.
+    pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_grid_msg(
         &mut self,
-    ) -> bool {
-        // v0.18.21 — append a fresh `GridDef` clone of the
-        // active row (so the new grid inherits the user's last
-        // step + display picks). The new row activates so the
-        // user can immediately retune via Ctrl+G.
-        //
-        // v0.18.25.1 — fall back to the live `snap_options`
-        // (not `GridDef::default()`) when `active_grid_idx`
-        // is out of range, so a misindex doesn't drop the
-        // user's current step/display pickers on the floor.
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            let seed = editor
-                .state
-                .grids
-                .get(editor.state.active_grid_idx)
-                .cloned()
-                .unwrap_or_else(|| {
-                    crate::library::editor::footprint::state::GridDef::from_snap_options(
-                        &editor.state.snap_options,
-                    )
-                });
-            let mut next = seed;
-            next.name = format!("Grid {}", editor.state.grids.len() + 1);
-            editor.state.grids.push(next);
-            let new_idx = editor.state.grids.len() - 1;
-            editor.state.active_grid_idx = new_idx;
-            // Mirror onto SnapOptions so the canvas picks up
-            // the new active row immediately.
-            let row = &editor.state.grids[new_idx];
-            editor.state.snap_options.grid_step_mm = row.step_mm;
-            editor.state.snap_options.fine_grid_display = row.fine_display;
-            editor.state.snap_options.coarse_grid_display = row.coarse_display;
-            editor.state.snap_options.coarse_multiplier = row.coarse_multiplier;
-            editor.canvas_cache.clear();
-        }
-        self.refresh_panel_ctx();
-        true
-    }
-
-    pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_grid_manager_properties(
-        &mut self,
+        msg: &FpGridMsg,
     ) -> Task<Message> {
-        // Reuses the Ctrl+G modal so the user can edit the
-        // active grid via the same dialog. The modal open
-        // handler reads `snap_options.grid_step_mm` and seeds
-        // the buffers; the commit path mirrors back to
-        // `grids[active_grid_idx]` (see GridPropertiesCommit).
-        self.update(Message::GridProperties(GridPropertiesMsg::Open))
-    }
-
-    pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_grid_manager_delete(
-        &mut self,
-    ) -> bool {
-        // v0.18.21 — remove the active row. Always keep at
-        // least one grid (UI gates the button when only one
-        // remains, so this branch should normally only fire
-        // when len > 1).
-        if let Some(editor) = self.active_footprint_editor_mut()
-            && editor.state.grids.len() > 1
-        {
-            let idx = editor.state.active_grid_idx;
-            editor.state.grids.remove(idx);
-            if editor.state.active_grid_idx >= editor.state.grids.len() {
-                editor.state.active_grid_idx = editor.state.grids.len() - 1;
+        let mut open_dialog = false;
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            match msg {
+                FpGridMsg::Added => {
+                    edit_grids(editor, None, |state| {
+                        state.add_grid();
+                        true
+                    });
+                }
+                FpGridMsg::ActiveSet(idx) => {
+                    if editor.gui.state.activate_grid(*idx) {
+                        editor.gui.canvas_cache.clear();
+                    }
+                }
+                FpGridMsg::MenuToggled(idx) => {
+                    let view = &mut editor.gui.state.grid_view;
+                    view.menu = (view.menu != Some(*idx)).then_some(*idx);
+                }
+                FpGridMsg::ColorStepped(idx) => {
+                    edit_grids(editor, None, |state| state.step_grid_color(*idx));
+                    editor.gui.state.grid_view.menu = None;
+                }
+                FpGridMsg::OriginToggled(idx) => {
+                    let view = &mut editor.gui.state.grid_view;
+                    view.menu = None;
+                    view.origin_editing = (view.origin_editing != Some(*idx)).then_some(*idx);
+                }
+                FpGridMsg::PropertiesToggled(idx) => {
+                    let view = &mut editor.gui.state.grid_view;
+                    view.menu = None;
+                    view.properties_editing =
+                        (view.properties_editing != Some(*idx)).then_some(*idx);
+                }
+                FpGridMsg::Moved { idx, up } => {
+                    edit_grids(editor, None, |state| state.move_grid(*idx, *up));
+                }
+                FpGridMsg::Deleted(idx) => {
+                    edit_grids(editor, None, |state| state.delete_grid(*idx));
+                }
+                FpGridMsg::NameTyped(idx, name) => {
+                    let key = FootprintEditorState::grid_buffer_key("name", *idx);
+                    editor.gui.state.numeric_buffers.insert(key, name.clone());
+                    edit_grids(editor, field_key("grid.name", *idx), |state| {
+                        state.rename_grid(*idx, name)
+                    });
+                }
+                FpGridMsg::OriginXTyped(idx, text) => origin_typed(editor, *idx, 0, text),
+                FpGridMsg::OriginYTyped(idx, text) => origin_typed(editor, *idx, 1, text),
+                FpGridMsg::DisplayDialogOpened(idx) => {
+                    if editor.gui.state.activate_grid(*idx) {
+                        editor.gui.canvas_cache.clear();
+                        open_dialog = true;
+                    }
+                }
+                FpGridMsg::DragStarted(idx) => {
+                    let view = &mut editor.gui.state.grid_view;
+                    view.menu = None;
+                    view.drag = Some(*idx);
+                }
+                FpGridMsg::RowEntered(idx) => editor.gui.state.grid_view.hover = Some(*idx),
+                FpGridMsg::RowLeft(idx) => {
+                    let view = &mut editor.gui.state.grid_view;
+                    if view.hover == Some(*idx) {
+                        view.hover = None;
+                    }
+                }
+                FpGridMsg::DragEnded => end_drag(editor),
+                FpGridMsg::Dropped { from, to } => {
+                    end_drag(editor);
+                    edit_grids(editor, None, |state| state.drop_grid(*from, *to));
+                }
             }
-            // Mirror new active onto SnapOptions.
-            let row = &editor.state.grids[editor.state.active_grid_idx];
-            editor.state.snap_options.grid_step_mm = row.step_mm;
-            editor.state.snap_options.fine_grid_display = row.fine_display;
-            editor.state.snap_options.coarse_grid_display = row.coarse_display;
-            editor.state.snap_options.coarse_multiplier = row.coarse_multiplier;
-            editor.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
-        true
+        if open_dialog {
+            // The Ctrl+G dialog reads the active grid's step and styles.
+            return self.update(Message::GridProperties(GridPropertiesMsg::Open));
+        }
+        Task::none()
     }
 
-    pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_grid_set_active(
-        &mut self,
-        idx: &usize,
-    ) -> bool {
-        let idx = *idx;
-        if let Some(editor) = self.active_footprint_editor_mut()
-            && idx < editor.state.grids.len()
-        {
-            editor.state.active_grid_idx = idx;
-            let row = &editor.state.grids[idx];
-            editor.state.snap_options.grid_step_mm = row.step_mm;
-            editor.state.snap_options.fine_grid_display = row.fine_display;
-            editor.state.snap_options.coarse_grid_display = row.coarse_display;
-            editor.state.snap_options.coarse_multiplier = row.coarse_multiplier;
-            editor.canvas_cache.clear();
+    /// A mouse release anywhere ends a Grid Manager drag in every footprint
+    /// editor: a release off the rows moves nothing.
+    pub(crate) fn end_fp_grid_drags(&mut self) {
+        for editor in self.document_state.footprint_editors.values_mut() {
+            end_drag(editor);
         }
         self.refresh_panel_ctx();
-        true
     }
 
     pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_guide_manager_add(
@@ -163,8 +170,9 @@ impl Signex {
         axis: crate::library::editor::footprint::state::GuideAxis,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            let position_mm = editor.state.guide_model_mm(axis, 0.0);
+            let position_mm = editor.gui.state.guide_model_mm(axis, 0.0);
             editor
+                .gui
                 .state
                 .guides
                 .push(crate::library::editor::footprint::state::Guide {
@@ -172,7 +180,7 @@ impl Signex {
                     position_mm,
                     enabled: true,
                 });
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -184,10 +192,10 @@ impl Signex {
     ) -> bool {
         let idx = *idx;
         if let Some(editor) = self.active_footprint_editor_mut()
-            && idx < editor.state.guides.len()
+            && idx < editor.gui.state.guides.len()
         {
-            editor.state.guides.remove(idx);
-            editor.canvas_cache.clear();
+            editor.gui.state.guides.remove(idx);
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -199,10 +207,10 @@ impl Signex {
     ) -> bool {
         let idx = *idx;
         if let Some(editor) = self.active_footprint_editor_mut()
-            && let Some(g) = editor.state.guides.get_mut(idx)
+            && let Some(g) = editor.gui.state.guides.get_mut(idx)
         {
             g.enabled = !g.enabled;
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -216,11 +224,11 @@ impl Signex {
         let idx = *idx;
         if let Some(parsed) = crate::numeric_field::parse_field_f64(raw) {
             if let Some(editor) = self.active_footprint_editor_mut()
-                && let Some(axis) = editor.state.guides.get(idx).map(|g| g.axis)
+                && let Some(axis) = editor.gui.state.guides.get(idx).map(|g| g.axis)
             {
-                let position_mm = editor.state.guide_model_mm(axis, parsed);
-                editor.state.guides[idx].position_mm = position_mm;
-                editor.canvas_cache.clear();
+                let position_mm = editor.gui.state.guide_model_mm(axis, parsed);
+                editor.gui.state.guides[idx].position_mm = position_mm;
+                editor.gui.canvas_cache.clear();
             }
             self.refresh_panel_ctx();
         }
@@ -228,4 +236,33 @@ impl Signex {
         // so the input keeps capturing keystrokes.
         true
     }
+}
+
+/// The drag over: forget the dragged and the hovered row.
+fn end_drag(editor: &mut crate::app::FootprintDocument) {
+    let view = &mut editor.gui.state.grid_view;
+    view.drag = None;
+    view.hover = None;
+}
+
+/// A typed Origin coordinate of row `idx` (`axis` 0: x, 1: y). Text that is
+/// not a finite number changes nothing, so the field keeps taking keystrokes.
+fn origin_typed(editor: &mut crate::app::FootprintDocument, idx: usize, axis: usize, text: &str) {
+    let (buffer, field) = if axis == 0 {
+        ("origin_x", "grid.origin_x")
+    } else {
+        ("origin_y", "grid.origin_y")
+    };
+    let key = FootprintEditorState::grid_buffer_key(buffer, idx);
+    editor
+        .gui
+        .state
+        .numeric_buffers
+        .insert(key, text.to_string());
+    let Some(mm) = crate::numeric_field::parse_field_f64(text) else {
+        return;
+    };
+    edit_grids(editor, field_key(field, idx), |state| {
+        state.set_grid_origin(idx, axis, mm)
+    });
 }

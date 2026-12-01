@@ -3,7 +3,7 @@
 //! sorted, grouped and filtered rows live in [`TableCache`], rebuilt in
 //! `update` only (docs/architecture/library-scale-bench.md).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use signex_library::components_view::{GroupPath, ViewSetup};
 use signex_library::templates::ColumnKey;
@@ -51,20 +51,46 @@ impl CategoryKey {
     }
 }
 
-/// The filters of one category: its range filters and In stock only.
-/// Session-scoped; only column, sort and group setups are saved
-/// (mockup row 52).
+/// The filters of one category: its range filters, its text-value chips
+/// and In stock only. Session-scoped; only column, sort and group setups
+/// are saved (mockup row 52).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TableFilters {
     pub range: RangeFilters,
+    /// The chips picked per text column, by column key
+    /// (`ColumnKey::as_str`), each chip a `CellValue::text_chip_key`. A
+    /// part passes a column when its value is any of the column's chips.
+    /// A column without a chip has no entry.
+    pub text: BTreeMap<String, BTreeSet<String>>,
     pub in_stock: bool,
 }
 
 impl TableFilters {
-    /// How many filters are active, for the Filter button's badge.
+    /// How many filters are active, for the Filter button's badge: each
+    /// range filter, each text column with a chip, and In stock only.
     pub fn active_count(&self) -> usize {
-        self.range.active().len() + usize::from(self.in_stock)
+        self.range.active().len() + self.text.len() + usize::from(self.in_stock)
     }
+
+    /// Pick or drop the chip `value` of text column `column`.
+    pub(super) fn toggle_text(&mut self, column: &str, value: &str) {
+        let chips = self.text.entry(column.to_owned()).or_default();
+        if !chips.remove(value) {
+            chips.insert(value.to_owned());
+        }
+        if chips.is_empty() {
+            self.text.remove(column);
+        }
+    }
+}
+
+/// How the Details footprint preview draws (mockup row 52's 2D / 3D
+/// switch). Session-scoped, like the list-only switch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FootprintView {
+    #[default]
+    Flat,
+    Isometric,
 }
 
 /// The popover open over the table, if any.
@@ -86,6 +112,24 @@ pub struct ColumnResize {
     pub start_width: f32,
     pub start_x: Option<f32>,
     pub width: f32,
+}
+
+/// A header or a group chip being dragged to a new place (mockup row 52).
+/// `over` is the header or chip the pointer is on now, `None` between two
+/// or outside them. For a header, `left` turns true once the pointer
+/// leaves the pressed one: a release before that is a click, a release
+/// after it only moves when `over` is another header.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TableDrag {
+    Column {
+        column: ColumnKey,
+        over: Option<ColumnKey>,
+        left: bool,
+    },
+    Group {
+        level: usize,
+        over: Option<usize>,
+    },
 }
 
 /// Narrowest and widest a dragged column gets, in logical pixels.
@@ -120,11 +164,21 @@ pub struct ComponentsTable {
     /// Shift is held: a header click adds a nested sort key.
     pub shift_held: bool,
     pub resize: Option<ColumnResize>,
+    /// A header or group chip is being dragged.
+    pub drag: Option<TableDrag>,
+    /// The group line the keyboard highlight is on; `None` means the
+    /// selected part row is the highlight.
+    pub cursor: Option<GroupPath>,
+    /// The pointer is over the table: the arrow keys and the place key
+    /// are the table's while it is.
+    pub pointer_inside: bool,
     pub scroll: TableScroll,
     /// The view switch: the list without the details pane.
     pub list_only: bool,
     /// Details lists every parameter, not only the pinned ones.
     pub show_all_parameters: bool,
+    /// The Details footprint preview: flat (2D) or isometric (3D).
+    pub footprint_view: FootprintView,
     pub cache: TableCache,
 }
 

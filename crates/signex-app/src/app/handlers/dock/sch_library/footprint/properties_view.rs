@@ -13,7 +13,7 @@ impl Signex {
         if let Some(editor) = self.active_footprint_editor_mut() {
             match msg {
                 FpPropertiesMsg::Illustration(hover) => {
-                    editor.state.properties_hover.update(hover.clone());
+                    editor.gui.state.properties_hover.update(hover.clone());
                 }
             }
         }
@@ -80,10 +80,10 @@ mod tests {
         );
 
         let ed = editor(&app);
-        assert!(ed.state.properties_hover.is_field_highlighted(&field));
+        assert!(ed.gui.state.properties_hover.is_field_highlighted(&field));
         assert!(!ed.is_dirty(), "view state must not dirty the tab");
         assert!(
-            !ed.history.can_undo(),
+            !ed.draft.history.can_undo(),
             "view state must not record an undo step"
         );
 
@@ -101,6 +101,7 @@ mod tests {
         );
         assert!(
             !editor(&app)
+                .gui
                 .state
                 .properties_hover
                 .is_field_highlighted(&field)

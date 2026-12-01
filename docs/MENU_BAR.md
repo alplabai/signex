@@ -175,6 +175,17 @@ Project tree actions with no menu message or command id (add or remove a
 document, Enable Version Control, History, Validate Project) stay in the tree's
 context menu; the menu gets no stub for them.
 
+**Tools ▸ Reports, mockup row 4** (#2923, Caner 2026-11-30): the board rows
+gain two rows and keep every existing one. Board Print… (`board_print`) comes
+first after the separator and opens Board Print / PDF on the board in view,
+as `export_board_pdf` does in a window. Export Net Lengths (CSV)…
+(`export_net_lengths_csv`) follows Net Lengths… and asks where to save the
+Net Lengths table of the board a CSV export writes from, whatever table
+Board Reports shows; the file is written as Export Report as CSV… writes it.
+Both are greyed without a board in view and have no headless form (the
+headless forms are `export_board_pdf` and `export_board_report`). Mockup row
+4's Board Reports… row is not built: the report rows open Board Reports.
+
 ## Extension rows {#extension-rows}
 
 A binary built on `signex-app` can install extensions that add rows (#2495,
@@ -786,8 +797,10 @@ A panel row (`MenuMessage::OpenAnnotationsPanel`, mockup row 165) right under
 Navigator: it opens (or reveals) the Annotations panel, docked on the right
 by default, and is checked while the panel is open anywhere. Always
 available, like the other panel rows; without a project in view the panel
-says so. It has no command id and no default key. The panel lists the
-annotation blocks of the project's `notebook/*.snxnbk` files; see
+says so. It has no command id and no default key; `set_dock_panel
+panel=annotations state=open` opens the panel from the command line or an
+agent. The panel lists the annotation blocks of the project's
+`notebook/*.snxnbk` files and the notes placed on its sheets and board (#2679); see
 [NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md).
 
 ## View ▸ Notebook Badges {#view-notebook-badges}
@@ -795,9 +808,10 @@ annotation blocks of the project's `notebook/*.snxnbk` files; see
 A toggle row (`toggle_notebook_badges`, mockup row 197) after AutoFocus: it
 shows or hides the Notebook badges on every sheet and is checked while they
 show, which they do by default. It is greyed with no sheet in view, as the
-Design Notebook rows table above says; the catalog gives the command the
-same rule (`RequiresDocument(Schematic)`), so the command palette greys it
-too. B in the Signex Standard
+Design Notebook rows table above says. The menu and the command palette
+both grey it through the one command-needs table (`Needs::Schematic` in
+`app/command/needs.rs`); the catalog's `RequiresDocument(Schematic)` is
+metadata that says the same. B in the Signex Standard
 profile, on a schematic; Classic keeps B for Place Bus. See
 [NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md), "Notebook badges".
 
@@ -814,7 +828,11 @@ holds such touches never changes it: Messages says "N pins touch a wire without
 a junction", and that row has a Repair Pin Junctions link. The link carries the
 sheet the row names (`diagnostics::MessageLink`): it brings that sheet's tab to
 the front and repairs it, whatever sheet is in view; a sheet closed since is
-refused with a notice (`panels::messages_row::row_action`).
+refused with a notice (`panels::messages_row::row_action`). After a rename or
+a Save As the link follows the sheet to its new name (#2684). The menu row and
+the command run one repair (`Signex::repair_pin_junctions_on_target`): a
+read-only sheet is refused before anything is computed, and both say in
+Messages what they added.
 
 ## Tools ▸ Attach STEP Model… {#tools-attach-step-model}
 

@@ -147,6 +147,7 @@ pub(crate) fn push_project(app: &mut Signex, dir: &Path, name: &str) {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -210,7 +211,7 @@ pub(crate) fn preview_edit_in(mut app: Signex, library_path: PathBuf) -> Signex 
     let row = preview_row();
     let row_id = RowId::from_uuid(row.row_id);
     let table = "generics".to_string();
-    app.library.open_row_editor(
+    app.open_row_editor(
         EditorAddress::new(library_path.clone(), table.clone(), row_id),
         ComponentPreviewState::from_row(row),
     );
@@ -229,7 +230,7 @@ pub(crate) fn preview_edit_in(mut app: Signex, library_path: PathBuf) -> Signex 
 #[test]
 fn component_preview_edit_makes_quit_prompt_instead_of_closing() {
     let mut app = app_with_preview_edit();
-    assert!(app.library.row_drafts.values().any(|s| s.dirty));
+    assert!(app.document_state.row_drafts.values().any(|s| s.dirty));
 
     request_quit(&mut app);
 
@@ -254,7 +255,7 @@ fn quit_save_all_never_loses_a_row_it_cannot_save() {
     );
 
     assert!(app.document_view.error_notice.is_some());
-    assert!(app.library.row_drafts.values().all(|s| s.dirty));
+    assert!(app.document_state.row_drafts.values().all(|s| s.dirty));
 }
 
 #[test]
@@ -275,7 +276,10 @@ fn project_close_prompts_for_a_preview_row_under_the_project_and_discard_drops_i
         ProjectCloseChoice::DiscardAll,
     )));
     assert!(app.document_state.projects.is_empty());
-    assert!(app.library.row_drafts.is_empty(), "Discard drops the draft");
+    assert!(
+        app.document_state.row_drafts.is_empty(),
+        "Discard drops the draft"
+    );
 }
 
 #[test]
@@ -292,7 +296,7 @@ fn project_close_save_all_keeps_the_project_when_a_row_cannot_be_saved() {
 
     assert_eq!(app.document_state.projects.len(), 1, "project stays open");
     assert!(app.document_view.error_notice.is_some());
-    assert!(app.library.row_drafts.values().all(|s| s.dirty));
+    assert!(app.document_state.row_drafts.values().all(|s| s.dirty));
 }
 
 #[test]
@@ -312,7 +316,10 @@ fn project_close_keeps_a_preview_row_of_a_project_nested_in_its_folder() {
         "the nested project's row is not A's to save or discard",
     );
     assert_eq!(app.document_state.projects.len(), 1, "A closes, B stays");
-    assert!(app.library.row_drafts.values().all(|s| s.dirty), "row kept");
+    assert!(
+        app.document_state.row_drafts.values().all(|s| s.dirty),
+        "row kept"
+    );
 }
 
 #[test]
@@ -328,5 +335,8 @@ fn project_close_keeps_a_listed_library_row_that_sits_inside_another_projects_fo
     crate::close_support::close_first_project(&mut app);
 
     assert!(app.ui_state.project_close_confirm.is_none());
-    assert!(app.library.row_drafts.values().all(|s| s.dirty), "row kept");
+    assert!(
+        app.document_state.row_drafts.values().all(|s| s.dirty),
+        "row kept"
+    );
 }

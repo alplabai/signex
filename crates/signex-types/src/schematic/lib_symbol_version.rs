@@ -179,8 +179,26 @@ impl SchematicSheet {
         touched: &std::collections::HashSet<uuid::Uuid>,
     ) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
+        for (reference, _) in self.mixed_version_part_units_among(touched) {
+            if !out.contains(&reference) {
+                out.push(reference);
+            }
+        }
+        out
+    }
+
+    /// The parts [`Self::mixed_version_parts_among`] names, each as its
+    /// designator and its first unit, in sheet order. Two parts that share
+    /// a designator (a duplicate, or another library symbol) are listed
+    /// each with its own unit, so a link to the part finds that part.
+    pub fn mixed_version_part_units_among(
+        &self,
+        touched: &std::collections::HashSet<uuid::Uuid>,
+    ) -> Vec<(String, uuid::Uuid)> {
+        let mut out = Vec::new();
         for part in super::group_into_parts(self.symbols.iter().map(Symbol::part_key)) {
-            let reference = self.symbols[part[0]].reference.trim();
+            let first_unit = &self.symbols[part[0]];
+            let reference = first_unit.reference.trim();
             if reference.is_empty() || reference.ends_with('?') {
                 continue;
             }
@@ -192,8 +210,8 @@ impl SchematicSheet {
             }
             let mut keys = part.iter().map(|&i| self.symbols[i].body_key());
             let Some(first) = keys.next() else { continue };
-            if keys.any(|k| k != first) && !out.iter().any(|r| r == reference) {
-                out.push(reference.to_owned());
+            if keys.any(|k| k != first) {
+                out.push((reference.to_owned(), first_unit.uuid));
             }
         }
         out

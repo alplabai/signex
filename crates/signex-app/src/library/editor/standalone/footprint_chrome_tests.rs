@@ -7,8 +7,9 @@
 use iced::{Rectangle, Size};
 use signex_types::theme::{ThemeId, theme_tokens};
 use signex_widgets::Label;
-use signex_widgets::active_bar::{Metrics, slot_offsets_within};
+use signex_widgets::active_bar::slot_offsets_within;
 
+use crate::active_bar::ActiveBarSize;
 use crate::app::FootprintDocument;
 use crate::layout_probe::{LaidOutText, find, lay_out_texts};
 use crate::library::editor::footprint::state::EditorMode;
@@ -22,13 +23,23 @@ fn editor(mode: EditorMode) -> FootprintDocument {
     let file =
         signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("Untitled"));
     let mut editor = FootprintDocument::new(std::path::PathBuf::from("Untitled.snxfpt"), file);
-    editor.state.mode = mode;
+    editor.gui.state.mode = mode;
     editor
 }
 
 /// The Active Bar of `editor` in a canvas `width` wide at the window's left
 /// edge, as `footprint_active_bar_overlay` places it.
 fn active_bar_rect(editor: &FootprintDocument, theme: ThemeId, width: f32) -> Rectangle {
+    sized_active_bar_rect(editor, theme, width, ActiveBarSize::Small)
+}
+
+/// [`active_bar_rect`] for a bar drawn at `size`.
+fn sized_active_bar_rect(
+    editor: &FootprintDocument,
+    theme: ThemeId,
+    width: f32,
+    size: ActiveBarSize,
+) -> Rectangle {
     let tokens = theme_tokens(theme);
     let i18n = signex_i18n::I18n::en_us();
     let items = bar::bar_items(editor, theme, &tokens, &i18n);
@@ -38,9 +49,10 @@ fn active_bar_rect(editor: &FootprintDocument, theme: ThemeId, width: f32) -> Re
         width,
         window_width: width,
     };
-    let left = bar::bar_left_in(&items, run.clone(), span);
-    let metrics = Metrics::GRAPHITE;
-    let (_, bar_width) = slot_offsets_within(&items, run, bar::bar_max_width(width), &metrics);
+    let metrics = size.metrics();
+    let left = bar::bar_left_in(&items, run.clone(), span, &metrics);
+    let (_, bar_width) =
+        slot_offsets_within(&items, run, bar::bar_max_width(width, &metrics), &metrics);
     Rectangle {
         x: left,
         y: crate::active_bar::bar_top_margin(),
@@ -52,10 +64,20 @@ fn active_bar_rect(editor: &FootprintDocument, theme: ThemeId, width: f32) -> Re
 /// The texts of the footprint editor laid out `width` x 800, without
 /// Fluent's isolation marks.
 fn editor_texts(editor: &FootprintDocument, theme: ThemeId, width: f32) -> Vec<LaidOutText> {
+    sized_editor_texts(editor, theme, width, ActiveBarSize::Small)
+}
+
+/// [`editor_texts`] under an Active Bar drawn at `size`.
+fn sized_editor_texts(
+    editor: &FootprintDocument,
+    theme: ThemeId,
+    width: f32,
+    size: ActiveBarSize,
+) -> Vec<LaidOutText> {
     let tokens = theme_tokens(theme);
     let i18n = signex_i18n::I18n::en_us();
     lay_out_texts(
-        super::super::view_footprint(editor, &tokens, theme, &i18n, false, "Inter", None),
+        super::super::view_footprint(editor, &tokens, size, &i18n, false, "Inter", None),
         Size::new(width, 800.0),
     )
     .into_iter()
@@ -138,6 +160,35 @@ fn the_active_bar_covers_neither_the_chips_nor_the_editor_bar() {
                 }
             }
         }
+    }
+}
+
+/// #2710: at every Active bar size, in both modes, the chips and the editor
+/// bar start below the bar, which grows with the size.
+#[test]
+fn every_active_bar_size_keeps_the_chips_and_the_editor_bar_below_it() {
+    let (theme, width) = (ThemeId::GraphiteDark, 1600.0);
+    for mode in MODES {
+        let editor = editor(mode);
+        let pill = pill_label(&editor);
+        let mut heights = Vec::new();
+        for size in ActiveBarSize::ALL {
+            let bar = sized_active_bar_rect(&editor, theme, width, size);
+            heights.push(bar.height);
+            let texts = sized_editor_texts(&editor, theme, width, size);
+            let mut chrome = chips(&texts, &pill).to_vec();
+            chrome.extend(editor_bar(&texts, mode));
+            for t in chrome {
+                assert!(
+                    !overlaps(&t.bounds, &bar) && t.bounds.y >= bar.y + bar.height,
+                    "{mode:?} {size:?}: {t:?} is under the Active Bar {bar:?}"
+                );
+            }
+        }
+        assert!(
+            heights[0] < heights[1] && heights[1] < heights[2],
+            "{heights:?}"
+        );
     }
 }
 

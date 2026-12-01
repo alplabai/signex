@@ -33,6 +33,7 @@ use crate::naming::FaceName;
 use crate::solid::Solid;
 use crate::tessellate::{Mesh, TessellationTolerance, cross3, dot3, sub, tessellate, unit};
 use crate::topology::{edge_faces, edgeuse_edge, face_loops, runs_backward};
+use crate::watch::{BuildStage, BuildWatch, checkpoint};
 
 /// How finely edges are sampled to read their shape, and faces tessellated
 /// to tell their outside.
@@ -74,14 +75,25 @@ fn refused(reason: impl Into<String>) -> McadError {
     }
 }
 
+/// How many faces of a file's solids are written, of how many.
+pub(crate) struct FaceCount {
+    pub(crate) done: usize,
+    pub(crate) total: usize,
+}
+
 /// Writes `solid` and returns its `MANIFOLD_SOLID_BREP`s, one per
-/// connected shell, named `name` (numbered when there are several).
+/// connected shell, named `name` (numbered when there are several). Each
+/// face written counts in `count`, which `watch` hears of.
 pub(crate) fn write_solid(
     data: &mut Data,
     solid: &Solid,
     name: &str,
+    count: &mut FaceCount,
+    watch: &mut dyn BuildWatch,
 ) -> Result<Vec<Ref>, McadError> {
-    contained("write STEP solid", || {
+    const OP: &str = "write STEP solid";
+    contained(OP, || {
+        checkpoint(watch, OP, BuildStage::StepFaces, count.done, count.total)?;
         let kernel = new_kernel();
         let mesh = tessellate(solid, SAMPLING)?;
         let edges = sample_edges(&kernel, &solid.brep)?;
@@ -97,6 +109,8 @@ pub(crate) fn write_solid(
         for (index, &f) in face_list.iter().enumerate() {
             let triangles = face_triangles(&mesh, index);
             faces.push(writer.face(f, &triangles)?);
+            count.done += 1;
+            checkpoint(watch, OP, BuildStage::StepFaces, count.done, count.total)?;
         }
         let groups = shells(&solid.brep, &face_list)?;
         let several = groups.len() > 1;
@@ -591,6 +605,7 @@ fn face_label(names: &[FaceName]) -> String {
             FaceName::OutlineSide(n) => format!("Outline side {n}"),
             FaceName::HoleWall(n) => format!("Hole {n} wall"),
             FaceName::CutoutWall(n) => format!("Cut-out {n} wall"),
+            FaceName::PocketFloor(n) => format!("Pocket {n} floor"),
         })
         .collect();
     parts.join("; ")

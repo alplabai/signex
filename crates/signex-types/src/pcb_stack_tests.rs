@@ -287,3 +287,23 @@ fn the_default_finish_matches_the_mockup_and_checks_its_numbers() {
     bad.mask.over_laminate_mm = f64::INFINITY;
     assert!(!bad.numbers_valid());
 }
+
+/// #2587: no via plating by default; one set must be finite and positive,
+/// and the stack names only a usable one.
+#[test]
+fn a_via_plating_is_positive_and_finite() {
+    let mut finish = BoardFinish::default();
+    assert_eq!(finish.plating_mm, None);
+    finish.plating_mm = Some(0.02);
+    assert!(finish.numbers_valid());
+    let mut stack = LayerStack::derived(&[], 1.6);
+    assert_eq!(stack.plating_mm(), None, "no finish");
+    stack.finish = Some(finish.clone());
+    assert_eq!(stack.plating_mm(), Some(0.02));
+    for bad in [0.0, -0.01, f64::NAN, f64::INFINITY] {
+        finish.plating_mm = Some(bad);
+        assert!(!finish.numbers_valid(), "{bad}");
+        stack.finish = Some(finish.clone());
+        assert_eq!(stack.plating_mm(), None, "{bad}");
+    }
+}

@@ -32,7 +32,10 @@ impl Signex {
             }
             None => {
                 if let Some(editor) = self.active_footprint_editor_mut() {
-                    which.copy(&typed, &mut editor.state.next_pad_defaults.stack.thermal);
+                    which.copy(
+                        &typed,
+                        &mut editor.gui.state.next_pad_defaults.stack.thermal,
+                    );
                 }
                 self.refresh_panel_ctx();
             }

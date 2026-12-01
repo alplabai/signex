@@ -15,7 +15,7 @@ the sketch-mode UI ([Sketch mode](#sketch-mode)).
 |---|---|---|
 | `board_outline = true` | a loop of lines and arcs, or one circle | the board outline (`PcbBoard::outline`) |
 | `keepout` (`KeepoutAttr`: layer, forbidden kinds) | a loop or a circle | a `PcbKeepout` |
-| `board_cutout` (`BoardCutoutAttr`: edge radius, through) | a loop or a circle | a `PcbCutout`, an opening in the board |
+| `board_cutout` (`BoardCutoutAttr`: edge radius, through, and for a pocket its depth and side, #2595) | a loop or a circle | a `PcbCutout`: an opening in the board, or a pocket cut to its depth from one face |
 | `mounting_hole` (`MountingHoleAttr`: drill, plated, net name) | a circle | a `PcbHole` at the circle's centre |
 | `v_score` (`VScoreHintAttr`) | a line | a `PcbVScore` |
 
@@ -56,7 +56,7 @@ unseen. `BoardBakeError` names the problem:
 | `VScoreNotALine` | a V-score on an arc or circle |
 | `NotPatternable` | a pattern repeats the board outline or a component anchor, which cannot be instanced |
 | `TooManyInstances` | the sketch's patterns together write more than `MAX_ARRAY_INSTANCES` items |
-| `Expression` | a cutout radius, drill or V-score depth that does not evaluate to a finite number, or a board item's pattern that does not expand |
+| `Expression` | a cutout radius, drill or V-score depth that does not evaluate to a finite number, a pocket depth that is not above zero, or a board item's pattern that does not expand |
 
 **The outline is owned like a footprint's baked fields.** With an edge
 tagged `board_outline`, the bake returns the profile. With none tagged, it
@@ -105,7 +105,7 @@ layers = ["TopCopper"]                     # board-layer tokens
 no_routing = true
 ...
 
-[[board_sketch.cutouts]]                    # uuid, boundary, edge_radius (mm), through
+[[board_sketch.cutouts]]                    # uuid, boundary, edge_radius (mm), through, depth (mm, a pocket), side
 [[board_sketch.v_scores]]                   # uuid, from, to, depth_fraction, min_web (mm), side
 
 [board_sketch.holes]
@@ -491,6 +491,12 @@ arc's centre connects nothing, and a circle is a shape of its own (Caner,
   A spacing that names parameters (`board_w - 2*hole_inset`) shows the value
   it resolves to beside it. A board item has no pad number, so the footprint
   form's Numbering section is not offered on a board.
+- **Bake as counts the instances** (#3243). The row of a profile a pattern
+  repeats reads "Profile 1 · 1 edge · pattern of 4": the items the bake
+  writes for it, one per instance, counted from the same places the bake
+  walks (`signex_bake::board::profile_place_count`). Its one picker sets the
+  role of every instance. A profile whose target refuses a pattern (the
+  outline, an anchor) shows no count.
 
 ## Targets {#targets}
 

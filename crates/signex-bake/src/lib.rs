@@ -24,16 +24,20 @@ pub mod layer_label;
 pub mod mask;
 pub mod open_ends;
 pub mod pad;
+pub mod pad_profile;
 pub(crate) mod params;
 pub mod pour;
 pub mod profile;
+pub mod renumber;
 pub mod silk;
 pub mod silk_ownership;
 pub mod traced_loops;
 pub mod vscore;
 pub mod warning;
 
-pub use array::{PatternSlot, bake_arrays, instance_at, pattern_slots};
+pub use array::{
+    PatternSlot, bake_arrays, instance_at, instance_position, instance_positions, pattern_slots,
+};
 pub use board::{BoardBakeError, OutlineChecks, bake_board, outline_checks};
 pub use body3d::bake_body3d;
 pub use courtyard::bake_courtyard;
@@ -42,6 +46,7 @@ pub use generated::{bake_generated, body_extent, pin_one_dot_is_missing};
 pub use keepout::bake_keepouts;
 pub use mask::{bake_mask_excludes, bake_mask_openings, bake_paste_apertures};
 pub use pad::bake_pads;
+pub use pad_profile::{BakesAs, bakes_as};
 pub use pour::bake_pours;
 pub use profile::{ARC_SAMPLES, TraceError, TraceResult, trace_closed_profile};
 pub use silk::bake_silk;

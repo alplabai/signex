@@ -72,6 +72,9 @@ impl Signex {
         if let PanelMsg::FpModel(press) = panel_msg {
             return Some(self.handle_fp_model_press(*press));
         }
+        if let PanelMsg::FpSubform(crate::panels::FpSubformMsg::Renumber(press)) = panel_msg {
+            return Some(self.handle_fp_renumber_press(press.clone()));
+        }
         let mut follow = Task::none();
         let handled = match panel_msg {
             PanelMsg::FpLibraryOpenSibling(sibling_path) => {
@@ -136,7 +139,7 @@ impl Signex {
             }
             // v0.20 — Altium-parity Pad Properties / Pad Stack / Pad
             // Features form for the next placed pad. Each handler
-            // mutates the matching slice of `editor.state.next_pad_defaults`
+            // mutates the matching slice of `editor.gui.state.next_pad_defaults`
             // (and its `stack` sub-struct) so the next placement
             // click picks up the new value.
             PanelMsg::FpEditorSetNextPadShape(shape) => {
@@ -552,6 +555,7 @@ impl Signex {
             PanelMsg::FpEditorRestorePadStackDefaults => {
                 self.fp_editor_restore_pad_stack_defaults()
             }
+            PanelMsg::FpEditorFixPadStack => self.fp_editor_fix_pad_stack(),
             PanelMsg::FpEditorDismissPadStackOffer => self.fp_editor_dismiss_pad_stack_offer(),
             PanelMsg::FpEditorHoverOverConstraint { constraint } => {
                 self.handle_fp_editor_hover_over_constraint(constraint)
@@ -575,6 +579,12 @@ impl Signex {
             PanelMsg::FpEditorSetCutoutThrough { id, value } => {
                 self.fp_editor_set_cutout_through(*id, *value)
             }
+            PanelMsg::FpEditorSetCutoutDepth { id, value } => {
+                self.fp_editor_set_cutout_depth(*id, value)
+            }
+            PanelMsg::FpEditorSetCutoutSide { id, value } => {
+                self.fp_editor_set_cutout_side(*id, *value)
+            }
             PanelMsg::FpSubform(msg) => self.fp_subform_edited(msg),
             PanelMsg::BoardSketch(edit) => self.board_sketch_attr_edited(edit),
             PanelMsg::FpEditorEditArrayParam {
@@ -587,6 +597,13 @@ impl Signex {
             }
             PanelMsg::FpEditorSetArraySweep { array_id, sweep } => {
                 self.fp_editor_set_array_sweep(*array_id, *sweep)
+            }
+            PanelMsg::FpEditorResetPadOverride(attr) => self.fp_editor_reset_pad_overrides(*attr),
+            PanelMsg::FpEditorSetPadScopeSwitch(scope) => {
+                self.fp_editor_set_pad_scope_switch(*scope)
+            }
+            PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode } => {
+                self.fp_editor_set_array_suppressed_pads(*array_id, *mode)
             }
             PanelMsg::FpEditorSetNextPadTemplateLibrary(v) => {
                 self.fp_editor_set_next_pad_template_library(v.clone())
@@ -646,13 +663,10 @@ impl Signex {
             PanelMsg::FpEditorSetSnappingMode(mode) => {
                 self.handle_fp_editor_set_snapping_mode(mode)
             }
-            PanelMsg::FpEditorGridManagerAdd => self.handle_fp_editor_grid_manager_add(),
-            PanelMsg::FpEditorGridManagerProperties => {
-                follow = self.handle_fp_editor_grid_manager_properties();
+            PanelMsg::FpEditorGrid(grid) => {
+                follow = self.handle_fp_editor_grid_msg(grid);
                 true
             }
-            PanelMsg::FpEditorGridManagerDelete => self.handle_fp_editor_grid_manager_delete(),
-            PanelMsg::FpEditorGridSetActive(idx) => self.handle_fp_editor_grid_set_active(idx),
             PanelMsg::FpEditorGuideManagerAdd => self.handle_fp_editor_guide_manager_add(),
             PanelMsg::FpEditorGuideAddVertical => self.handle_fp_editor_guide_add_vertical(),
             PanelMsg::FpEditorGuideAddHorizontal => self.handle_fp_editor_guide_add_horizontal(),

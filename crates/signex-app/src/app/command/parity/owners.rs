@@ -315,6 +315,19 @@ pub(super) const WRITES: &[(&[&str], Surface, Writes)] = &[
     // A dock panel by its key (#2470): the dock, saved to the prefs as the
     // panel list's open and close are.
     (&["set_dock_panel"], Operand, Settings),
+    // #2696: a Start screen project's folder shown and its path copied are
+    // session state; Remove from Recent and Locate… write the recent and
+    // pinned lists to the prefs.
+    (
+        &["show_project_in_folder", "copy_project_path"],
+        Operand,
+        Session,
+    ),
+    (
+        &["remove_recent_project", "locate_project"],
+        Operand,
+        Settings,
+    ),
     (OPERAND_DOCUMENT, Operand, Document),
     // A read of the named board answered as a query is (#2939): it waits
     // for the library models off the UI thread, so it is an operand
@@ -392,6 +405,7 @@ const MENU_SESSION: &[&str] = &[
     "back_annotate_schematics",
     "board_assembly_drawing",
     "board_layer_stack",
+    "board_print",
     "board_report_bom",
     "board_report_components",
     "board_report_net_length",
@@ -456,6 +470,7 @@ const MENU_SESSION: &[&str] = &[
     "export_board_pdf",
     "export_board_report",
     "export_board_step",
+    "export_net_lengths_csv",
     "export_schematic_pdf",
     "export_sheet_png",
     "export_notebook_pdf",
@@ -478,6 +493,8 @@ const MENU_SESSION: &[&str] = &[
     "footprint_mode_pads",
     "footprint_mode_sketch",
     "footprint_mode_view_3d",
+    // Mockup row 220: starts the Renumber Pads tool of the footprint editor.
+    "footprint_renumber_pads",
     // #2945: the Generate options dialog.
     "generate_design_notebook",
     "go_to_net_partner",

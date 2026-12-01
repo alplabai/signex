@@ -121,6 +121,7 @@ pub enum AttributeField {
     ThermalGap,
     ThermalSpokeWidth,
     CutoutEdgeRadius,
+    CutoutDepth,
     MountingHoleDrill,
     VScoreDepth,
     VScoreMinWeb,
@@ -226,7 +227,13 @@ macro_rules! expression_walker {
                     ),
                 }
             }
-            for Array { id, kind, numbering } in arrays {
+            for Array {
+                id,
+                kind,
+                numbering,
+                ..
+            } in arrays
+            {
                 let array = *id;
                 match kind {
                     ArrayKind::Linear { source: _, count_expr, dx_expr, dy_expr, depopulation } => {
@@ -359,6 +366,7 @@ macro_rules! expression_walker {
                     copper_offset_x_mm: _,
                     copper_offset_y_mm: _,
                     owned: _,
+                    name: _,
                 }) = pad
                 {
                     let number = number.clone();
@@ -443,8 +451,9 @@ macro_rules! expression_walker {
                     visit_some!(visit, site(AttributeField::PourClearance), clearance_expr);
                     visit_some!(visit, site(AttributeField::PourMinThickness), min_thickness_expr);
                 }
-                if let Some(BoardCutoutAttr { edge_radius_expr: Some(source), through: _ }) = board_cutout {
-                    visit(site(AttributeField::CutoutEdgeRadius), source);
+                if let Some(BoardCutoutAttr { edge_radius_expr, through: _, depth_expr, side: _ }) = board_cutout {
+                    visit_some!(visit, site(AttributeField::CutoutEdgeRadius), edge_radius_expr);
+                    visit_some!(visit, site(AttributeField::CutoutDepth), depth_expr);
                 }
                 if let Some(MountingHoleAttr { drill_expr: Some(source), plated: _, net: _ }) = mounting_hole {
                     visit(site(AttributeField::MountingHoleDrill), source);

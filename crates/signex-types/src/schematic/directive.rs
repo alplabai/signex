@@ -41,6 +41,40 @@ impl BlanketPour {
     }
 }
 
+/// The board pour a Net Blanket asks for (#2664): Update PCB keeps one pour
+/// of `net` over the board outline on each of `layers`, at `priority`.
+/// Design note: `docs/SCHEMATIC_DIRECTIVES.md`, "Board pours".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlanketBoardPour {
+    /// The net the pours carry, by its design name.
+    pub net: String,
+    /// The copper layers, by their board layer token (`TopCopper`,
+    /// `Inner1Copper`, `BottomCopper`).
+    pub layers: Vec<String>,
+    /// The pour priority the board's pours take.
+    #[serde(default)]
+    pub priority: u32,
+}
+
+impl BlanketBoardPour {
+    /// The layer a new board pour gets when none is picked.
+    pub const DEFAULT_LAYER: &'static str = "TopCopper";
+
+    /// A pour of `net` on the top copper at priority 0.
+    pub fn of_net(net: impl Into<String>) -> Self {
+        Self {
+            net: net.into(),
+            layers: vec![Self::DEFAULT_LAYER.to_string()],
+            priority: 0,
+        }
+    }
+
+    /// The net trimmed, `None` when blank.
+    pub fn net_name(&self) -> Option<&str> {
+        Some(self.net.trim()).filter(|n| !n.is_empty())
+    }
+}
+
 /// The routing rules a Net Parameters directive gives its net, in mm and A.
 /// A rule left `None` is not set.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -105,6 +139,9 @@ pub enum SchDirective {
         /// Whether a net whose wires only cross the edge is caught too.
         #[serde(default, skip_serializing_if = "is_false")]
         include_edge_nets: bool,
+        /// The board pour Update PCB keeps for it; `None` asks for none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        board_pour: Option<BlanketBoardPour>,
     },
     /// A region whose contents ERC and the netlist skip.
     CompileMask {
@@ -292,6 +329,21 @@ impl SchDirective {
             Self::DiffPair { class, .. } => class.is_some(),
             Self::CompileMask { .. } => false,
         }
+    }
+
+    /// The board pour a Net Blanket asks for (#2664); `None` for any other
+    /// directive.
+    pub fn board_pour(&self) -> Option<&BlanketBoardPour> {
+        match self {
+            Self::Blanket { board_pour, .. } => board_pour.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Whether a sheet holding this directive needs `snxsch/1.8`: a Net
+    /// Blanket asking for a board pour. An older build would drop it.
+    pub fn needs_board_pour_format(&self) -> bool {
+        self.board_pour().is_some()
     }
 }
 

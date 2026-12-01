@@ -21,7 +21,9 @@ mod pcb_layers;
 mod placed_edit;
 pub mod pre_placement;
 mod scroll;
-pub(crate) use scroll::{PROPERTIES_SCROLL_ID, panel_scrollable, snap_properties_to_end};
+pub(crate) use scroll::{
+    PANEL_SECTION_ID, PROPERTIES_SCROLL_ID, panel_scrollable, reveal_properties_section,
+};
 mod properties_parameters;
 mod symbol_editor_properties;
 
@@ -35,9 +37,9 @@ pub use board_bake_preview::{
 mod board_sketch_props;
 pub use board_sketch_props::{BoardSketchProps, MountingHoleProps};
 mod free_motion_summary;
-pub use free_motion_summary::FreeMotionSummary;
+pub use free_motion_summary::{EntityNameKind, EntityOrdinal, FreeMotionSummary, MotionObject};
 mod sketch_dof;
-pub use sketch_dof::{ConflictSuggestion, SketchDof};
+pub use sketch_dof::{ConflictSuggestion, SketchDof, conflict_count, conflict_ids};
 mod sketch_fix;
 pub use sketch_fix::SketchFixMsg;
 mod board_net_classes;
@@ -89,8 +91,12 @@ pub use validation_state::ValidationPanels;
 mod waiver_form;
 pub use waiver_form::{UserIdentity, WaiverReason};
 mod footprint_context;
+mod fp_grid_msg;
+pub use fp_grid_msg::FpGridMsg;
 mod footprint_model;
 pub use footprint_model::{FootprintModelSummary, FpModelMsg};
+mod footprint_renumber;
+pub use footprint_renumber::RenumberPanel;
 mod footprint_outline;
 mod footprint_place_block;
 mod footprint_properties_msg;
@@ -176,8 +182,8 @@ pub use numeric_draft::{
 };
 pub use properties_parameters::{
     BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, PaperEdge, PaperEdgeDraft,
-    SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource, shown_title_block_value,
-    title_block_source, typed_mm,
+    SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource, ZoneAxis, ZoneTake,
+    shown_title_block_value, title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{
     canvas_font_popup, empty_section_row, font_style_row, form_check_row, form_check_row_shortcut,
@@ -200,12 +206,13 @@ pub use context::{
 };
 pub use erc_waivers::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
 pub use footprint_context::{
-    ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, CutoutSummary,
-    FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling, FootprintModeKind,
-    FootprintPadSummary, FootprintSelectedSilkSummary, FootprintSketchEntitySummary,
-    FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary, NumberingSchemeKindUi,
-    OverConstraintSummary, PadShapeParamSummary, PourSummary, RejectedConflictSummary,
-    SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag, SuppressedConstraintSummary,
+    ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, ConstraintNaming,
+    CutoutSummary, FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling,
+    FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
+    FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
+    NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PourSummary,
+    RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    SuppressedConstraintSummary,
 };
 pub use footprint_context::{
     PATTERN_PREVIEW_MAX_INSTANCES, SketchStateSummary, number_mask_buffer_key,
@@ -256,8 +263,8 @@ pub use placed_edit::{
     PortNameDraft, RunNet,
 };
 pub use pre_placement::{
-    PlacementPosition, PositionField, PrePlacementData, PrePlacementKind, PrePlacementPositionMsg,
-    PrePlacementStyle,
+    CoordinateReader, PlacementPosition, PositionField, PrePlacementData, PrePlacementKind,
+    PrePlacementPositionMsg, PrePlacementStyle,
 };
 #[cfg(test)]
 pub(crate) use projects::NOTEBOOK_ROW_KEY;
@@ -511,6 +518,17 @@ pub struct TitleAction {
     pub tip: signex_i18n::Localized,
     /// `None` draws the action disabled.
     pub on_press: Option<PanelMsg>,
+}
+
+/// Whether `kind`'s title bar ends in a ⋯ menu after its actions: Compiled
+/// Design, and Unions while a sheet is in view (mockup rows 154 and 158).
+/// The dock lists its rows (`DockMenuRows::Title`).
+pub fn has_title_menu(kind: PanelKind, ctx: &PanelContext) -> bool {
+    match kind {
+        PanelKind::CompiledDesign => true,
+        PanelKind::Unions => ctx.unions.has_sheet,
+        _ => false,
+    }
 }
 
 /// The title-bar actions of `kind`: Clear of the ERC panel (#85) while it

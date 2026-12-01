@@ -13,7 +13,6 @@ use super::super::*;
 use crate::library::editor::footprint::ConflictSources;
 use crate::library::editor::footprint::SketchCanvasText;
 use crate::library::editor::footprint::sketch_mode::roles::role_label_id;
-use crate::library::editor::footprint::sketch_mode::value_edit::conflicting_constraints;
 
 /// `id` as plain canvas text: no bidi isolation marks.
 fn word(i18n: &I18n, id: MessageId) -> String {
@@ -84,11 +83,17 @@ thread_local! {
     pub(crate) static CONFLICT_COUNTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// How many constraints of `state` are in conflict.
+/// How many conflicts `state` has, counted as the DOF chip and card count
+/// them (#3242): the solve's over-constrained constraints, else one for a
+/// rejected edit.
 fn count_conflicts(state: &crate::library::editor::footprint::FootprintEditorState) -> usize {
     #[cfg(test)]
     CONFLICT_COUNTS.with(|n| n.set(n.get() + 1));
-    conflicting_constraints(state).len()
+    let over = state
+        .last_solve
+        .as_ref()
+        .map_or(0, |s| s.over_constraints.len());
+    crate::panels::conflict_count(over, !state.conflict.is_empty())
 }
 
 /// Put the words in `i18n`'s language into `editor`, unless they already
@@ -97,11 +102,11 @@ fn count_conflicts(state: &crate::library::editor::footprint::FootprintEditorSta
 /// update that touched no sketch (a resize, a hover) only compares them.
 /// Returns whether the words changed.
 pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -> bool {
-    let relanguaged = !editor.state.canvas_text.is_rendered_for(i18n.locale());
+    let relanguaged = !editor.gui.state.canvas_text.is_rendered_for(i18n.locale());
     if relanguaged {
-        editor.state.canvas_text = render_sketch_canvas_text(i18n);
+        editor.gui.state.canvas_text = render_sketch_canvas_text(i18n);
     }
-    let state = &editor.state;
+    let state = &editor.gui.state;
     let solved = state
         .last_solve
         .as_ref()
@@ -114,14 +119,14 @@ pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -
             solved: solved.to_vec(),
             rejected: rejected.to_vec(),
         };
-        let count = count_conflicts(&editor.state);
-        let text = &mut editor.state.canvas_text;
+        let count = count_conflicts(&editor.gui.state);
+        let text = &mut editor.gui.state.canvas_text;
         text.conflict_sources = sources;
         text.set_conflict_count(i18n, count)
     };
     let changed = relanguaged || recounted;
     if changed {
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
     }
     changed
 }
@@ -222,6 +227,6 @@ mod tests {
         let i18n = en_us();
         assert!(refresh_canvas_text(&mut editor, &i18n), "first render");
         assert!(!refresh_canvas_text(&mut editor, &i18n), "same language");
-        assert_eq!(editor.state.canvas_text.unit_mm, "mm");
+        assert_eq!(editor.gui.state.canvas_text.unit_mm, "mm");
     }
 }

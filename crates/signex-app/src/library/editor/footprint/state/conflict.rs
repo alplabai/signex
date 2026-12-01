@@ -10,12 +10,19 @@ use std::collections::HashSet;
 use signex_sketch::SketchData;
 use signex_sketch::id::{ConstraintId, SketchEntityId};
 
+use crate::library::editor::footprint::sketch_mode::constraint_menu::kind_name;
+
 /// One conflicting constraint as the constraints panel lists it. Captured
 /// before the revert: a rejected edit's own constraint is gone afterwards.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConflictRow {
     pub constraint: ConstraintId,
+    /// The engine's kind name, for the conflict key only; never shown.
     pub kind_label: &'static str,
+    /// The kind's catalog name, as every constraint row names it (#3242).
+    pub kind_name: signex_i18n::MessageId,
+    /// The constraint is a dimension, so it can become a reference.
+    pub dimension: bool,
     /// The entity a click on the row selects.
     pub focus: Option<SketchEntityId>,
 }
@@ -36,6 +43,8 @@ pub fn name_conflict(
         rows.push(ConflictRow {
             constraint: c.id,
             kind_label: c.kind.label(),
+            kind_name: kind_name(&c.kind),
+            dimension: c.kind.dim_target().is_some(),
             focus: c.kind.focus_entity(),
         });
         entities.extend(c.kind.entity_refs());

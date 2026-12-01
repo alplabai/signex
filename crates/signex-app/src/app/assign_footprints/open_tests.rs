@@ -77,6 +77,7 @@ fn project_data(dir: &Path) -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         requirements: Default::default(),
         unknown: Default::default(),
     }
@@ -180,6 +181,22 @@ fn assert_dialog_read(app: &Signex) {
         assert_eq!(part.offers.len(), 7, "the row's default and six alternates");
         assert_eq!(part.row_label.as_deref(), Some("STOCK-R"));
     }
+}
+
+/// Update schematic on a Compare row opens the dialog for the compared
+/// project and only then closes Compare.
+#[test]
+fn compare_hands_a_designator_over_and_closes_once_the_dialog_opens() {
+    let (mut app, tmp) = rig();
+    let project = app.document_state.projects[0].id;
+    let board = tmp.path().join("p.snxpcb");
+    let state =
+        crate::app::compare_board::CompareBoardState::new(project, "a.snxsch".into(), board);
+    app.ui_state.compare_board = Some(Box::new(state));
+    let _ = app.hand_designator_to_assign("R2".to_string());
+    assert!(app.ui_state.compare_board.is_none(), "Compare closed");
+    let dialog = app.ui_state.assign_footprints.as_ref().expect("opened");
+    assert_eq!(dialog.preselect, ["R2"]);
 }
 
 #[test]

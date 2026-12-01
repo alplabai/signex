@@ -9,6 +9,7 @@ mod check_erc;
 mod check_requirements;
 #[cfg(unix)]
 mod client;
+mod command_log_script;
 mod deferred;
 #[cfg(unix)]
 mod hold;
@@ -22,6 +23,7 @@ mod opened;
 mod opened_deferred;
 mod origin;
 mod owed_repaint;
+mod permission;
 mod placed_move;
 #[cfg(unix)]
 mod presence;
@@ -31,6 +33,7 @@ mod request_path;
 mod round_trip;
 mod sheet_entry_sync;
 mod update_pcb;
+mod view_rotate;
 mod window_layout;
 
 use serde_json::{Value, json};
@@ -103,6 +106,7 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -126,6 +130,13 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
     ));
     app.ui_state.agent_connections_enabled = true;
     app.agent.endpoint = Some("test-endpoint".into());
+    // The person trusts this project's agents fully, so the channel's
+    // tests run each request at once; the permission tests pick their own
+    // mode (#2274, `permission.rs`).
+    app.agent.permission.project_modes.insert(
+        dir.join("P.snxprj"),
+        crate::keymap::permission::AgentPermissionMode::FullAuto,
+    );
     app
 }
 
@@ -247,4 +258,14 @@ pub(super) fn revision(app: &Signex, file: &str) -> u64 {
 
 pub(super) fn snapshot(app: &Signex) -> String {
     interaction_snapshot(app)
+}
+
+/// Leave one `color_net` of process 4242 waiting for the person's approval,
+/// the project back on its Manual default (#2274); for a view's test.
+pub(in crate::app) fn park_a_request(app: &mut Signex) {
+    app.agent.permission.project_modes.clear();
+    let doc = path("b.snxsch").display().to_string();
+    let args = json!({"document": doc, "at": [5, 0], "color": "#336699"});
+    let _waiting = call_pending(app, "color_net", args);
+    assert_eq!(app.agent.permission.pending.len(), 1, "one request waits");
 }

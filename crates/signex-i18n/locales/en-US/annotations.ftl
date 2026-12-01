@@ -135,3 +135,13 @@ annotations-empty-import = Import .typ…
 annotations-open-in-notebook = Open in notebook
 annotations-open-in-notebook-chapter = Open in notebook · this block is in a chapter file, which the notebook tab does not show
 annotations-open-in-notebook-not-open = Open in notebook · open the notebook tab first
+
+## Notes placed on sheets and boards (#2679): the kind marker of a row, its
+## tooltip, an empty note's title, and the Messages lines of a go-to.
+annotations-placed-sheet-note = Sheet note
+annotations-placed-board-note = Board note
+annotations-placed-go-to = Go to this note
+annotations-placed-empty = Empty note
+# $file is the board's file name.
+annotations-placed-gone = The note is no longer on { $file }. Refresh the Annotations panel.
+annotations-placed-hidden = The note on { $file } is on a hidden layer, so it was not selected. Show the Notes layer to select it.

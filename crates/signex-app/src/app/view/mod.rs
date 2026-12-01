@@ -86,7 +86,7 @@ impl Signex {
                         table.clone(),
                         *row_id,
                     );
-                    if let Some(editor) = self.library.row_editor(&address) {
+                    if let Some(editor) = self.row_editor(&address) {
                         crate::library::editor::view(
                             editor,
                             &self.library,
@@ -557,6 +557,7 @@ impl Signex {
                 overlays::read_only_badge::read_only_badge(
                     &self.document_view.panel_ctx.tokens,
                     &self.ui_state.i18n,
+                    self.ui_state.active_bar_size,
                 )
             } else {
                 iced::widget::Space::new().boxed()
@@ -645,8 +646,8 @@ impl Signex {
                 .with_rotation(pcb_canvas.view_rotation()))
                 .width(Length::Fill)
                 .height(Length::Fill);
-                let bar = self.pcb_active_bar(is_main);
-                let layers = stack![base, content_shader, texts, highlight, bar];
+                // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
+                let layers = stack![base, content_shader, texts, highlight];
                 pcb_strip::with_strip(layers.boxed(), strip)
             } else {
                 // The CPU mount: the board as its own layer where the GPU
@@ -655,8 +656,7 @@ impl Signex {
                     pcb_canvas,
                     self.ui_state.device_px_per_logical_px(window_id),
                 );
-                let bar = self.pcb_active_bar(is_main);
-                let layers = stack![base, content, texts, highlight, bar];
+                let layers = stack![base, content, texts, highlight];
                 pcb_strip::with_strip(layers.boxed(), strip)
             }
         } else {
@@ -666,10 +666,11 @@ impl Signex {
             let tokens = &self.document_view.panel_ctx.tokens;
             let i18n = &self.ui_state.i18n;
             match Surface::select(self.document_state.active_project.is_some()) {
-                Surface::ProjectHint => start_screen::hint_view(
+                Surface::ProjectHint => start_screen::hint_view_with_recent(
                     tokens,
                     i18n,
                     HintFacts::of(self.document_state.active_loaded_project()),
+                    self.hint_recent(),
                 ),
                 Surface::Start => start_screen::view(
                     tokens,
@@ -768,9 +769,13 @@ impl Signex {
 #[cfg(test)]
 mod active_bar_dismiss_tests;
 #[cfg(test)]
+mod active_bar_span_tests;
+#[cfg(test)]
 mod canvas_wheel_tests;
 #[cfg(test)]
 mod dock_layout_tests;
+#[cfg(test)]
+mod editor_bar_size_tests;
 #[cfg(test)]
 mod editor_bar_wheel_tests;
 #[cfg(test)]

@@ -279,7 +279,7 @@ impl Signex {
 
     /// A test's way past the headless check, for an app made by `Signex::new`
     /// (and the test adapter's agent calls, `crate::test_adapter`).
-    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub(crate) fn run_headless_command_in_test(
         &mut self,
         command: &AppCommandId,

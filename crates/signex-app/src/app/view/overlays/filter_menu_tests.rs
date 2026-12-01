@@ -3,7 +3,7 @@
 //! the bar.
 
 use super::*;
-use crate::active_bar::{ActiveBarMenu, bar_left_in_window, dropdown_x_offset};
+use crate::active_bar::{ActiveBarMenu, bar_left_in, bar_width_for, dropdown_x_offset};
 use crate::layout_probe::lay_out_texts;
 
 /// Texts every Selection Filter card shows, left to right and top to bottom.
@@ -30,11 +30,13 @@ fn control_bounds(app: &Signex, window: iced::Size) -> Vec<(&'static str, iced::
         .collect()
 }
 
-/// The Filter trigger's left edge in window space, as the bar draws it.
-fn trigger_left(app: &Signex, window: iced::Size) -> f32 {
+/// The Filter trigger's left edge in window space, as the bar draws it:
+/// centred on the canvas and kept inside the window (#2854).
+fn trigger_left(app: &Signex, _window: iced::Size) -> f32 {
     let m = signex_widgets::active_bar::Metrics::GRAPHITE;
-    dropdown_x_offset(ActiveBarMenu::Filter, &m)
-        + bar_left_in_window(app.interaction_state.current_tool, window.width, &m)
+    let span = app.active_bar_span_in(None);
+    let bar_left = bar_left_in(app.interaction_state.current_tool, span, &m);
+    dropdown_x_offset(ActiveBarMenu::Filter, &m) + bar_left
 }
 
 #[test]
@@ -61,8 +63,18 @@ fn the_filter_card_opens_under_its_button_at_1440_by_900() {
 fn the_filter_card_stays_inside_a_window_narrower_than_the_bar() {
     let window = iced::Size::new(360.0, 600.0);
     let app = app_with_filter_open(window);
-    // The bar is centred, so here its left edge is off the window.
-    assert!(trigger_left(&app, window) < 0.0, "the window is too wide");
+    // The bar is wider than the window, so it is kept at the window's left
+    // edge (#2854).
+    let m = signex_widgets::active_bar::Metrics::GRAPHITE;
+    let tool = app.interaction_state.current_tool;
+    assert!(
+        bar_width_for(tool, &m) > window.width,
+        "the window is too wide"
+    );
+    assert_eq!(
+        trigger_left(&app, window),
+        dropdown_x_offset(ActiveBarMenu::Filter, &m)
+    );
     let card = crate::active_bar::filter_card_width();
     let shown = control_bounds(&app, window);
     for (label, at) in &shown {

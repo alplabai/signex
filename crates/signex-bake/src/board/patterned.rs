@@ -6,14 +6,17 @@
 use signex_sketch::baked_kinds::BakedKind;
 use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::SketchEntityId;
+use signex_sketch::sketch::SketchData;
+use signex_sketch::solver::FullSolveOutput;
 use signex_types::pcb::Point;
 use uuid::Uuid;
 
 use super::features::{expression, finite};
-use super::geometry::point;
+use super::geometry::{boundary, point};
 use super::{BoardBakeError, Context};
 use crate::array::{MAX_ARRAY_INSTANCES, PlacesRefused, SourcePlace, is_patterned, source_places};
 use crate::profile::trace_closed_profile_entities;
+use crate::traced_loops::TracedLoops;
 
 /// One place a board item is written; the source's own when no pattern
 /// repeats it.
@@ -121,6 +124,31 @@ pub(super) fn boundary_places(
         _ => ring.to_vec(),
     };
     places(ctx, seed, &profile_sources(ctx, seed), &shape, what)
+}
+
+/// How many `kind` items the closed profile through `seed` bakes into at
+/// `solve` when a pattern repeats it, from the same places the bake writes,
+/// for the Bake as row ("pattern of 4", mockup row 179e). `None` when no
+/// pattern repeats it, or when it does not trace or expand.
+pub fn profile_place_count(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    seed: SketchEntityId,
+    kind: BakedKind,
+) -> Option<usize> {
+    let entity = sketch.entities.iter().find(|e| e.id == seed)?;
+    super::at_solve(sketch, solve, &solve.params, |ctx| {
+        if !is_patterned(sketch, &profile_sources(ctx, entity)) {
+            return Ok(None);
+        }
+        let mut loops = TracedLoops::default();
+        let Some(ring) = boundary(ctx, &mut loops, "places", entity, kind)? else {
+            return Ok(None);
+        };
+        boundary_places(ctx, entity, &ring, kind, "pattern").map(|places| Some(places.len()))
+    })
+    .ok()
+    .flatten()
 }
 
 /// The entity and the points that define it.

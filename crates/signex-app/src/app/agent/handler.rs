@@ -74,6 +74,10 @@ impl Signex {
             AgentMsg::AnnotationsListed(listed) => self.handle_annotations_listed(*listed),
             AgentMsg::NotebookRead(read) => self.handle_notebook_read(*read),
             AgentMsg::QueryAnswered(answered) => self.handle_query_answered(*answered),
+            AgentMsg::ApprovalAnswered { ticket, answer } => {
+                self.handle_approval_answered(ticket, answer)
+            }
+            AgentMsg::ApprovalTimedOut { ticket } => self.handle_approval_timed_out(ticket),
             AgentMsg::PeerRefused { pid, reason } => {
                 let reason = printable(&reason);
                 crate::diagnostics::log_warning(format!(
@@ -120,6 +124,8 @@ impl Signex {
                 {
                     self.agent.connections.remove(&pid);
                     self.agent.grants_seen.retain(|(who, _), _| *who != pid);
+                    // Its session allowances and own modes end with it (#2274).
+                    self.forget_agent_pid(pid);
                 }
                 let still_open: Vec<_> = self
                     .open_project_files()
@@ -245,7 +251,7 @@ impl Signex {
         } else {
             Subscription::none()
         };
-        Subscription::batch([listening, retry])
+        Subscription::batch([listening, retry, self.approval_timers()])
     }
 
     /// The Save of Preferences committed the draft of "Allow agent
@@ -497,7 +503,7 @@ impl Signex {
             call.pid,
             input,
             id.as_deref(),
-            (status, reason),
+            (status, reason, verdict.2.as_ref()),
             waits,
         );
         // A command waiting for its reads answers when they land (#2199), with
@@ -551,7 +557,7 @@ impl Signex {
         reply: &super::AgentReply,
     ) {
         if let Some(id) = id {
-            self.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref());
+            self.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref(), verdict.2.as_ref());
         }
         self.answer_agent(id, pid, mark, before, verdict, reply);
     }
@@ -638,14 +644,22 @@ impl Signex {
         (Some(id), verdict, Task::batch([task, identity]))
     }
 
-    /// The client's name goes on the origin of this request; what it says it
-    /// may do is recorded when it first says it or changes it.
+    /// The client's name goes on the origin of this request, the one its
+    /// process gave first (#3301); what it says it may do is recorded when it
+    /// first says it or changes it.
     fn note_agent_identity(&mut self, request: &Request) -> Task<Message> {
-        let super::Origin::Agent { pid, client } = &mut self.agent.origin else {
+        let super::Origin::Agent { pid, .. } = self.agent.origin else {
             return Task::none();
         };
-        *client = request.client.clone();
-        let (pid, client) = (*pid, client.clone());
+        let named = self
+            .agent
+            .permission
+            .client_name(pid, request.client.as_deref());
+        if let super::Origin::Agent { client, .. } = &mut self.agent.origin {
+            *client = named.clone();
+        }
+        let client = named;
+        self.note_agent_peer((pid, client.clone()));
         if request.grants.is_empty() {
             return Task::none();
         }
@@ -686,16 +700,25 @@ impl Signex {
             Ok(args) => args,
             Err(error) => return (refused(error.to_string()), none()),
         };
-        // The window layout names no document (#2249): the request path
+        // The window layout names no document (#2249), but for `view_rotate`,
+        // which names the board whose view turns (#2550): the request path
         // refuses its `if_revision`, and its runner marks the handler reached.
-        if !allow::is_window_layout(&command) {
-            if let Err(why) = self.check_agent_document(&command, &args) {
-                return (refused(why), none());
-            }
+        let window_layout = allow::is_window_layout(&command);
+        if (!window_layout || allow::names_its_view(&command))
+            && let Err(why) = self.check_agent_document(&command, &args)
+        {
+            return (refused(why), none());
+        }
+        let (if_revision, asked) = (request.if_revision, request.mode);
+        let request = CommandRequest::new(command, args).with_if_revision(if_revision);
+        // The person's permission mode (#2274); a refusal here is an access
+        // event, like the gates above.
+        if let Some(gated) = self.permission_gate(&request, asked) {
+            return gated;
+        }
+        if !window_layout {
             self.agent.reached_handler = true;
         }
-        let if_revision = request.if_revision;
-        let request = CommandRequest::new(command, args).with_if_revision(if_revision);
         let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
         match self.run_command_request(surface, request) {
             (RequestOutcome::Waiting { ticket }, task) => {

@@ -46,7 +46,8 @@ Signex".
 | `--attach` | only work through a running Signex; fail (exit 2) if none has the project open |
 | `--headless` | only run headless; fail (exit 2) if a running Signex has the project open |
 | `--keep-going` | run the rest after a refused or failed command (default: stop at the first) |
-| `--save` | allow commands that write files (capability `save`) |
+| `--mode <mode>` | what the run may do without a person's yes (#2274): `plan` (reads only), `manual` (edits and writes ask the person of a running Signex; refused headless), `auto-edit` (the default: reads and edits) or `full-auto` (also saves). See "Permission modes" |
+| `--save` | the same as `--mode full-auto`: also allow commands that write files (capability `save`) |
 | `--dry-run` | run every command with `dry_run=true`: a wire or bus run reports and changes nothing. A read-only query and `open_document` run as given; any other command without that operand is refused, and so is `--dry-run` together with `--save` or `--allow save`. `--dry-run` cannot dry-run a placement in an attached run (placements reach a running Signex only through `apply_edits`, which has no `dry_run` operand); put `dry_run=true` on a wire or bus edit inside `apply_edits` instead (the other placements take no `dry_run`) |
 | `--allow <caps>` | also allow capabilities (comma list) |
 | `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable) |
@@ -818,8 +819,8 @@ set_symbol_parameter id=<uuid> name=Manufacturer [value=..] [document=..]
 ```
 
 - `set_object_position` moves a part, label, sheet symbol, sheet entry, wire
-  or bus (its start), bus entry, junction, no-connect, No-ERC directive or
-  text note so its position is `at`. Its wire handling is in its operands,
+  or bus (its start only, see below), bus entry, junction, no-connect,
+  No-ERC directive or text note so its position is `at`. Its wire handling is in its operands,
   never the person's settings (#2552): `keep_wires` (default `true`) makes
   the wires on a moved part follow it, and `wiring` (default `auto`) bends
   them as the drag wiring mode of that name does (`angle45_start` and
@@ -835,7 +836,10 @@ set_symbol_parameter id=<uuid> name=Manufacturer [value=..] [document=..]
   their Messages line waits for the list's commit. A sheet entry stays on
   its symbol's border. A pin reference is refused here. The Position row in
   Properties makes the same move with the "keep wires" preference and
-  `auto`.
+  `auto`. On a wire or bus, `at` sets its start only and the end stays, as
+  the Start row in Properties does (#2640): `keep_wires` and `wiring` have
+  nothing to bend, the answer has no wire fields, and an `at` on the end is
+  refused because the two ends would meet.
 - `set_object_rotation` turns a part in place or sets a label's angle. A
   part's wires follow it when `keep_wires` (default `true`) is set; the
   operand, never the person's "keep wires" preference, decides (#2326). The
@@ -923,7 +927,9 @@ the text as stored after the edit.
 one variable of the sheet (what `${NAME}` and expressions on it resolve), as
 the Sheet Variables rows in Properties do, in one undo step. A left-out or
 empty `value` keeps the variable with no value; `remove=true` deletes it and
-takes no `value`. A name is letters, digits and `_` and does not start with a
+takes no `value`. A new variable named `pi` is refused, because expressions
+read the constant π; one the sheet already has can still be set or removed.
+A name is letters, digits and `_` and does not start with a
 digit. Variables that then do not evaluate (a cycle, an unknown name) are
 reported in Messages. The answer is `{"name", "value", "variables"}`.
 
@@ -933,7 +939,8 @@ Junctions does, in one undo step; the answer is `{"added"}`.
 `reset_board_origin document=..` and `reset_layer_colors document=..` are
 the Reset rows of the board menus on the board named: the origin to the
 bottom-left of the outline (answer `{"document", "origin"}`), and every
-layer back to the palette colour. A read-only board is refused.
+layer back to the palette colour. A read-only board is refused, by
+`reset_layer_colors` and by `set_layer_color` alike (#2684).
 
 A locked object is refused with the lock's reason before anything is sent.
 Without operands (the palette, a key) each says which Properties row to use.
@@ -1089,6 +1096,34 @@ These library dialog actions are not commands here, each for its reason:
   the primitive picker, a window.
 - Broken Binding's Remove row deletes a library row: a library row write,
   #2944's `library_remove_row`.
+
+## Start screen projects
+
+The Start screen project row menu's actions (mockup row 3, #2696). `path`
+is a recent or pinned project as the lists spell it; any other path is
+refused.
+
+```text
+show_project_in_folder path=<.snxprj>
+copy_project_path path=<.snxprj>
+remove_recent_project path=<.snxprj>
+locate_project path=<.snxprj> [located=<.snxprj>]
+```
+
+- `show_project_in_folder` answers `{"path", "folder", "shown"}`; in a
+  window the file manager shows the file, a headless run launches nothing.
+- `copy_project_path` puts the path on the clipboard and answers
+  `{"path", "copied"}`.
+- `remove_recent_project` takes the project off the recent list (a pin
+  stays) and answers `{"path", "removed"}`. The project must be on the
+  recent list. It needs `save`: the list is saved in the preferences.
+- `locate_project` points the project, in place, at the `.snxprj` it moved
+  to, in the pinned and recent lists, as a renamed project's entries
+  follow it. The file is checked off the UI thread, so the command answers
+  `{"path", "located", "started"}` and the lists change before the next
+  command of a headless run; a file that is not a project on disk changes
+  nothing and is said in Messages. Without `located` a window asks for the
+  file; a headless run is refused. It needs `save`.
 
 ## Curve drawings
 
@@ -1493,7 +1528,9 @@ checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, on by default) on or off: `enabled` sets it, and without it
 the command flips it, as its palette row does. It needs no capability beyond
 `read`; a headless run writes the preference under its own config root,
-never the user's. It names no document, so the agent channel refuses it: a
+never the user's (the one exception is the keyboard profile file that
+`keymap_assign` and `keymap_clear` write, see "No code execution, no
+network" below). It names no document, so the agent channel refuses it: a
 person's preference is theirs. The answer is the preference after the call
 and whether the call changed it:
 
@@ -1682,8 +1719,10 @@ The answer:
   board the fixes would leave): the open findings in the same shape, their
   `count`, and how many are `waived`. A rule switched `off` is not listed.
   When a part's 3D model could not be read, that part was judged on its
-  stored height: `complete` is `false` and `count` is `null`, never a 0 the
-  check could not vouch for (#2986).
+  stored height; when the rule text was not applied (a syntax error) or a
+  written rule was not applied, those rules were not checked. Either way
+  `complete` is `false` and `count` is `null`, never a 0 the check could
+  not vouch for (#2986, #3044).
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
   error), written rules not applied, and each 3D model it could not read.
@@ -1946,7 +1985,10 @@ The result line's `data` is the summary:
 
 - Exit code 0 when the report was made, a failing requirement included.
   `--fail-on requirements` exits 1 when a requirement fails, `--fail-on
-  checks` when ERC or DRC has an error; the summary then says
+  checks` when ERC or DRC has an error or was never run or read. A project
+  with no board leaves DRC out (`"drc": null` with `"drc_does_not_apply":
+  true`), so a schematic-only design with no ERC error passes; a board
+  whose DRC never ran still fails. The summary then says
   `"status": "fail"` and names them in `failed_on`. A report that does not
   compile is `"status": "error"`, exit 1.
 - A report that is already there is never replaced without `--force`: the
@@ -2331,8 +2373,11 @@ The answer:
   `change_footprint` (a footprint swap, with `reason` `footprint` or
   `other_version`; another library version starts unticked),
   `set_designator`, `set_value`, `link`, `add_net`, `remove_net`,
-  `rename_net` (with the board `net` number) and `pad_net` (a pad's net,
-  with `locked`). `action` is `add`, `change` or `remove`: a pad that gets
+  `rename_net` (with the board `net` number), `pad_net` (a pad's net,
+  with `locked`), and `add_pour`, `change_pour` and `remove_pour` (a Net
+  Blanket's board pour, #2664, with the pour's `zone` uuid and its copper
+  `layer` token; `object` is the net, and a change's `from` / `to` the old
+  and new net). `action` is `add`, `change` or `remove`: a pad that gets
   its first net is an add and one that loses it a remove. `object` is a
   designator, a net name, or a pad as `R1.2`. `footprint` is the board
   footprint's uuid (for an add, the uuid the new footprint gets), `pad` the
@@ -2394,7 +2439,9 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
   `{kind, footprint, designator, old, new, placement, sheet, applies,
   blocked}`: `kind` is `designator`, `value` or `footprint`, `placement` the
   part's place in the hierarchy, `sheet` its sheet file, `blocked` why a row
-  cannot apply, or `null`), `applied` and `sheets_changed`. `dry_run=true`
+  cannot apply, or `null`; a `footprint` row is always
+  `footprint_from_board`: take it with `assign_footprint`), `applied` and
+  `sheets_changed`. `dry_run=true`
   lists the rows and changes nothing. A sheet that changed on disk since the
   read, or a board or sheet edited meanwhile, refuses the whole write.
 - `reannotate_board` and `back_annotate_schematics` are on the agent channel
@@ -2524,7 +2571,7 @@ locked`) and nothing changes.
 ```text
 set_footprint_position document=<board> id=<uuid> at=x,y
 set_footprint_position document=<board> ids=<uuid>,<uuid> points=x,y;x,y
-set_footprint_rotation document=<board> id=<uuid> rotation=0|90|180|270
+set_footprint_rotation document=<board> id=<uuid> degrees=<degrees>
 set_footprint_side document=<board> id=<uuid> side=top|bottom
 ```
 
@@ -2536,7 +2583,14 @@ set_footprint_side document=<board> id=<uuid> side=top|bottom
   follows both.
 - `set_footprint_rotation` turns each footprint about its own origin to the
   rotation the Component view's Rotation row sets; the tracks on its pads
-  stay, as they do for a rotation in the window.
+  stay, as they do for a rotation in the window. `degrees` is any angle
+  within ±360 (`45`, `-30`), named as every free-angle operand is (#3027);
+  the old `rotation` operand is refused on this command
+  (`` `set_footprint_rotation` takes no operand `rotation` ``), while the
+  commands that take right angles only keep `rotation`. `degrees` is
+  read as the Rotation row reads it and stored in 0..360 (`-90` reads back as
+  `270`); its pads, courtyard and silkscreen turn with it, and DRC checks the
+  part turned.
 - `set_footprint_side` flips each footprint onto that side about its origin,
   as the Component view's Layer row does.
 
@@ -2624,7 +2678,9 @@ and `to`.
 - `place_board_room` answers `document` and the `room` it placed. Without
   `name` it is `Room N`, the lowest free number; a name the board already
   has is refused. `sheet` links the room to a sheet placement, so the parts
-  of that sheet and the sheets below it are its members.
+  of that sheet and the sheets below it are its members. An outline with
+  no area is refused, and so is one the board file cannot store: a corner,
+  or a rectangle's width or height, beyond its range (#3044).
 - `create_rooms_from_sheets` reads the sheets of the board's project off
   the UI thread, as the dialog does, and answers once the rooms are made:
   `document`, `rooms` (each room made), `moved` (the parts packed into
@@ -2693,10 +2749,11 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
    {"id": "5f0c2a9e41d7b3c8", "kind": "extra_on_board",
     "object": {"designator": "TP3"}, "label": "TP3",
     "schematic": null, "board": {"value": "TestPoint", "footprint": "TP_1mm"},
-    "fixes": [{"direction": "update_pcb", "action": "remove_from_board"}],
-    "blocked": [{"direction": "update_schematic",
-      "reason": "taking this difference into the schematic is not built yet"}],
+    "fixes": [{"direction": "update_pcb", "action": "remove_from_board"},
+      {"direction": "update_schematic", "action": "add_to_schematic"}],
+    "blocked": [],
     "default": "skip", "waits": false, "removes_from_board": true,
+    "removes_from_schematic": false,
     "board_item": "<footprint uuid>", "schematic_part": null,
     "schematic_net": null, "board_net": null},
    {"id": "...", "kind": "value_change", "object": {"designator": "R1"},
@@ -2725,10 +2782,19 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
   (`add_to_board`, `link_footprint`, `remove_from_board`, `add_net`,
   `remove_net`, `rename_net`, `move_pin`, `connect_pin`, `disconnect_pin`,
   `swap_footprint`, `take_board_footprint`, `set_value`, `take_board_value`,
-  `set_designator`, `take_board_designator`); `blocked` the directions it
-  does not, with the reason in the dialog's words. `default` is the
-  dialog's starting choice; `waits` is true for a row whose change needs a
-  row that starts skipped.
+  `set_designator`, `take_board_designator`, `add_to_schematic`,
+  `remove_from_schematic`); `blocked` the directions it does not, with the
+  reason in the dialog's words. Update schematic on a Missing on board,
+  Extra on board or pin row (#2691) adds the board-only part off the page
+  (on the root sheet, or the placement its footprint's link names), removes
+  the part the board lacks, or moves the pin
+  to the board's net (`move_pin`, `connect_pin`, `disconnect_pin` then name
+  what happens to the schematic pin); a link row and a net-table row
+  (`add_net`, `remove_net`, `rename_net`) have none, as the pin rows carry
+  their change. `default` is the dialog's starting choice, never an Update
+  schematic of those rows; `waits` is true for a row whose change needs a
+  row that starts skipped. `removes_from_schematic` is true for a row whose
+  Update schematic deletes a part.
 - `board_item` (a footprint uuid), `schematic_part` (`sheet` as the
   placement path, `symbol` uuid), `schematic_net` and `board_net` say where
   the difference is on each side.
@@ -2738,11 +2804,13 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
 rows named: each id in `to_board` takes Update PCB, each in `to_schematic`
 Update schematic, and every other row is skipped. The PCB side is one
 labelled board undo step ("Compare Board with Schematic") and the schematic
-side one Back Annotate undo group, as from the dialog; Messages gets the
-dialog's line. Naming a deletion in `to_board` is its confirmation. It is
-refused, with nothing applied, when no id is named, an id is unknown or
-named twice, a direction is one the row does not allow (Update schematic for
-a board-only part or a net row is not built yet, #2691), a row named
+side (values, designators, parts added or removed, pins moved) one undo
+group across its sheets, as from the dialog; Messages gets the dialog's
+line. Naming a deletion in `to_board` or `to_schematic` is its
+confirmation. It is refused, with nothing applied, when no id is named, an
+id is unknown or named twice, a direction is one the row does not allow
+(its `blocked` reason, for example a pin whose wire also connects other
+pins), a row named
 `to_board` needs a row that is not named, the board is not at
 `expect_revision` (the `revision` the check answered), the board or a sheet
 the read used changed since, a closed sheet changed on disk, or the board is
@@ -2754,12 +2822,15 @@ check again. Capability `edit`; it cannot be one of the edits of an
 ```json
 {"board": "/abs/demo.snxpcb", "read_at": 12, "revision": 13,
  "to_board": ["<id>"], "to_schematic": ["<id>"], "removed_from_board": [],
+ "removed_from_schematic": [],
  "board_changes": 1, "schematic_changes": 1, "sheets": 1}
 ```
 
 `board_changes` and `schematic_changes` count the change list rows applied
 each way (a row of the report can carry more than one), `sheets` the sheets
 the schematic side changed, `revision` the board's revision after it.
+`removed_from_schematic` lists the rows whose part was deleted from the
+schematic.
 
 ## Board status
 
@@ -2792,12 +2863,12 @@ changes nothing. Capability `read`.
   (`layout_plan_status`, "Layout plan"), which asks that a part's whole
   body box lie inside the outline, or inside its room for the rooms the
   plan names: a part can be on the board here and not placed there.
-- `drc` is the last Run DRC of the board, as the DRC counter shows it:
-  `violations` counts the waived ones too, `waived` how many of them are
-  waived (every finding of the report whose rule is on, not only the rows
-  the DRC panel lists, #2986), `edits_since` the board's edits since the
-  run. Before any run
-  `ran` is `false`. It does not run DRC; `check_drc` does.
+- `drc` is the last Run DRC of the board: `violations` counts every
+  finding of the report whose rule is on, the waived ones too, not only
+  the rows the DRC panel lists; `waived` how many of those are waived
+  (#2986). A finding of a rule switched `off` counts in neither (#3044).
+  `edits_since` is the board's edits since the run. Before any run `ran`
+  is `false`. It does not run DRC; `check_drc` does.
 - `routed_length_mm` sums the routed length of every named net, as
   `query_board_nets` gives it per net.
 - `schematic` is the board against its schematic, the count
@@ -3106,7 +3177,11 @@ fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] 
 
 - `path` is the output folder, made when missing; a relative one is read
   against the project folder. Files of the same name are replaced; older
-  files of the same stem are listed, never deleted.
+  files of the same stem are listed, never deleted. A symbolic link inside
+  the folder on a file's way (a `<name>-odb` folder link, or a link left
+  in place of one output file) refuses the whole run before anything is
+  written (#2983); a link swapped in between that check and the write is
+  not caught.
 - `kinds` lists what to write, comma separated: `gerber`, `drill` (Excellon,
   with its drill table), `centroid` (pick and place), `test_netlist`
   (IPC-D-356), `ipc2581`, `odb` (the ODB++ archive), `odb_folder` (the ODB++
@@ -3481,6 +3556,41 @@ run holds exclusively in another one. Known limit: a lock is only looked at in
 those other folders, not taken, so two apps that name different folders and
 start at the same moment can still both pass.
 
+## Permission modes
+
+`--mode` (#2274, decided by Caner on 2026-11-27) is the run's side of the
+agent channel's permission modes ([AGENT_SOCKET.md](AGENT_SOCKET.md),
+"Permission modes"). It picks the capabilities the run holds; `--allow`
+adds groups on top:
+
+| `--mode` | Holds | Headless | Attached to a running Signex |
+|---|---|---|---|
+| `plan` | `read` | edits and writes refused | the same |
+| `manual` | `read` | edits and writes refused: there is no person to ask | edits and saves are sent, and the app asks its person for each; exports and library writes are refused here and never reach the app |
+| `auto-edit` (default) | `read`, `edit` | writes refused unless `--allow` names them | the same |
+| `full-auto` (`--save`) | `read`, `edit`, `save` | as headless runs with `--save` always did | the same |
+
+- With no `--mode` and no `--save` a run is `auto-edit`: the `read,edit` it
+  always held, so a script that ran before still runs.
+- `--save` is `--mode full-auto`; giving both is fine, but `--save` (or
+  `--mode full-auto`) with another `--mode` is refused, and so is
+  `--dry-run` with either ("--dry-run changes nothing").
+- `plan` and `manual` take no `--allow` of a group they would refuse or ask
+  about (`--allow read` is accepted). So an attached `manual` run is
+  stricter than the app's own Manual mode: the app would ask about an
+  export or a library write, but the run never sends one (`export` and
+  `library-write` need `auto-edit` or `full-auto` with `--allow`).
+- A refused command names the mode and the flag that gives its capability:
+  "`save_document` needs the `save` capability; pass --save (--mode
+  full-auto)", or "...; the run's mode is plan, which only reads; pass
+  --mode auto-edit". The end-of-run log names the mode when it did not save.
+- Attached, each request carries the run's mode and the app applies the
+  stricter of it and the person's mode for the project, so neither side can
+  widen the other: a `full-auto` run in a Manual project still asks before
+  each edit, and a `plan` run in a Full auto project still only reads. A
+  request the app asks about is answered when the person answers, or refused
+  after 60 s.
+
 ## Security
 
 The input may come from an agent that read untrusted text, so every rule below
@@ -3550,13 +3660,18 @@ is enforced before the app sees a command.
   document with unsaved changes closes its tab and parks the edits in memory,
   as in the GUI; the end-of-run log lists the sheet as unsaved.
 - **No code execution, no network.** The run uses a throwaway config root,
-  never the user's, with one carve-out (#2495, decided for Caner overnight
-  2026-11-26, to confirm): `keymap_assign` and `keymap_clear` read and write
+  never the user's, with one carve-out (#2495, confirmed by Caner on
+  2026-11-27, #3036): `keymap_assign` and `keymap_clear` read and write
   the user's own `keyboard_shortcuts.toml`, the file the app loads its
   keyboard profiles from, through `atomic_write`. They need the `save`
   capability, refuse a built-in profile and refuse a file that does not
   load; and the agent socket still refuses both (they name no document).
-  See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
+  They write only over a file that still holds what they read, under an
+  exclusive lock on the `keyboard_shortcuts.toml.lock` sidecar from the read
+  to the rename, and read it again when another run changed it in between,
+  so runs at once keep each other's keys (#3033). A Signex window already open does not pick the
+  change up until it is restarted, and does not write its older keymap over
+  it. See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
   read-only one (#2977): a run that holds `run-cells` reads the Python-cell
   answers kept in the user's `prefs.json`, so its export runs only the
   cells the person allowed for that project folder. Nothing else in the run

@@ -240,6 +240,11 @@
     "category": "pcb"
   },
   {
+    "id": "board_print",
+    "group": "Pcb",
+    "category": "reports"
+  },
+  {
     "id": "board_report_bom",
     "group": "Pcb",
     "category": "pcb"
@@ -443,6 +448,11 @@
     "id": "copy_board_3d_screenshot",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "copy_project_path",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "copy_stock_to_library",
@@ -745,6 +755,11 @@
     "category": "reports"
   },
   {
+    "id": "export_net_lengths_csv",
+    "group": "Pcb",
+    "category": "reports"
+  },
+  {
     "id": "export_notebook_pdf",
     "group": "General",
     "category": "file"
@@ -901,6 +916,11 @@
   },
   {
     "id": "footprint_recompute_courtyard_outline",
+    "group": "ThreeD",
+    "category": "library"
+  },
+  {
+    "id": "footprint_renumber_pads",
     "group": "ThreeD",
     "category": "library"
   },
@@ -1066,6 +1086,11 @@
   },
   {
     "id": "list_templates",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "locate_project",
     "group": "General",
     "category": "file"
   },
@@ -2095,6 +2120,11 @@
     "category": "pcb"
   },
   {
+    "id": "remove_recent_project",
+    "group": "General",
+    "category": "file"
+  },
+  {
     "id": "remove_teardrops",
     "group": "Pcb",
     "category": "pcb"
@@ -2693,6 +2723,11 @@
     "id": "show_layer_set",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "show_project_in_folder",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "show_used_layers_only",

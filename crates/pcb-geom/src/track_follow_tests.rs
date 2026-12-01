@@ -43,6 +43,7 @@ fn footprint() -> Footprint {
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -184,6 +185,8 @@ fn arc(n: u128, start: (f64, f64), end: (f64, f64), net: u32, layer: &str) -> Tr
         width: 0.25,
         layer: layer.into(),
         net,
+        locked: false,
+        end_cap: Default::default(),
     }
 }
 

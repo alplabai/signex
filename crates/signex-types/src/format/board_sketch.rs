@@ -23,6 +23,7 @@ use super::{FormatError, SnxTable, TsvBody, UnknownColumns, UnknownFields, build
 use crate::pcb::{PcbBoard, Point};
 use crate::pcb_sketch::{BoardSketch, PcbCutout, PcbHole, PcbKeepout, PcbVScore};
 use crate::sketch::SketchData;
+use crate::sketch::attr::PocketSide;
 
 /// Name of the mounting-hole TSV block, as written and in errors.
 pub(in crate::format) const HOLES_BLOCK: &str = "board_sketch.holes";
@@ -59,6 +60,7 @@ pub(in crate::format) fn read(
         .collect();
     let mut sketch = raw.sketch;
     sketch.clear_suppressed();
+    sketch.clear_close_up();
     let stored = BoardSketch {
         sketch,
         keepouts: raw.keepouts,
@@ -97,11 +99,12 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
         unknown: &'a UnknownFields,
     }
     let sketch = board_sketch_data(&stored.sketch);
+    let cutouts = written_cutouts(&stored.cutouts);
     let wrapper = Wrapper {
         board_sketch: Section {
             sketch: &sketch,
             keepouts: &stored.keepouts,
-            cutouts: &stored.cutouts,
+            cutouts: &cutouts,
             v_scores: &stored.v_scores,
             unknown,
         },
@@ -116,16 +119,46 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
     Ok(())
 }
 
-/// The sketch as a board file stores it: without suppressed constraints,
-/// which only a footprint sketch keeps (#2687). Borrowed when there is
-/// nothing to strip.
+/// The sketch as a board file stores it: without suppressed constraints
+/// (#2687) and Close up patterns (#3257), which only a footprint sketch
+/// keeps. Borrowed when there is nothing to strip.
 fn board_sketch_data(sketch: &SketchData) -> std::borrow::Cow<'_, SketchData> {
-    if !sketch.has_suppressed_constraint() {
+    let stale_side = |e: &crate::sketch::entity::Entity| {
+        e.board_cutout
+            .as_ref()
+            .is_some_and(|attr| attr.through && !attr.side.is_top())
+    };
+    let stale = sketch.entities.iter().any(stale_side);
+    if !stale && !sketch.has_suppressed_constraint() && !sketch.has_close_up_pattern() {
         return std::borrow::Cow::Borrowed(sketch);
     }
     let mut stripped = sketch.clone();
     stripped.clear_suppressed();
+    stripped.clear_close_up();
+    for attr in stripped
+        .entities
+        .iter_mut()
+        .filter_map(|e| e.board_cutout.as_mut())
+        .filter(|attr| attr.through)
+    {
+        attr.side = PocketSide::Top;
+    }
     std::borrow::Cow::Owned(stripped)
+}
+
+/// The baked cutouts as a board file stores them: a through cutout's stale
+/// side is cleared (as in the footprint file, #3320), since no
+/// output reads it and it must not hold the board at the pocket token.
+/// Borrowed when there is nothing to clear.
+fn written_cutouts(cutouts: &[PcbCutout]) -> std::borrow::Cow<'_, [PcbCutout]> {
+    if !cutouts.iter().any(|c| c.through && !c.side.is_top()) {
+        return std::borrow::Cow::Borrowed(cutouts);
+    }
+    let mut cleared = cutouts.to_vec();
+    for cutout in cleared.iter_mut().filter(|c| c.through) {
+        cutout.side = PocketSide::Top;
+    }
+    std::borrow::Cow::Owned(cleared)
 }
 
 /// `skip_serializing_if` for a borrowed list: an empty one is not written.

@@ -196,6 +196,8 @@ impl Builder {
             points: Vec::new(),
             text: String::new(),
             font_size: 0.0,
+            locked: false,
+            end_cap: Default::default(),
         });
     }
 
@@ -208,6 +210,7 @@ impl Builder {
             layer: layer.to_string(),
             font_size: size,
             rotation,
+            locked: false,
         });
     }
 
@@ -266,6 +269,7 @@ impl Builder {
             pads,
             graphics,
             properties: Vec::new(),
+            cutouts: Vec::new(),
             schematic_link: None,
             library_ref: None,
             component: Default::default(),
@@ -404,7 +408,9 @@ impl Builder {
             fill_mode: Default::default(),
             hatch_width: 0.0,
             hatch_gap: 0.0,
+            blanket: None,
             unknown: Default::default(),
+            locked: false,
         });
     }
 

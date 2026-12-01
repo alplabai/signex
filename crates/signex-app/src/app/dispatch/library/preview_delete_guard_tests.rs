@@ -21,7 +21,7 @@ fn preview_event(address: &EditorAddress, msg: EditorMsg) -> Message {
 
 fn app_with_clean_preview() -> (Signex, EditorAddress) {
     let (mut app, address) = app_with_row(1, 1);
-    app.library.row_editor_mut(&address).unwrap().draft.dirty = false;
+    app.row_editor_mut(&address).unwrap().draft.dirty = false;
     (app, address)
 }
 
@@ -107,38 +107,4 @@ fn footprint_view_events_pass_a_delete_but_footprint_edits_are_refused() {
 
     let edit = EditorMsg::Footprint(FootprintEditorMsg::DeleteSelected);
     assert!(app.preview_edit_refusal(&address, &edit).is_some());
-}
-
-#[test]
-fn a_step_pick_answered_during_a_delete_names_the_file() {
-    let _ = crate::diagnostics::init_logging();
-    let (mut app, address) = app_with_clean_preview();
-    begin_op(&mut app, &address, PathOpKind::Delete);
-    let since = crate::diagnostics::newest_entry_id();
-
-    let _task = app.update(preview_event(
-        &address,
-        EditorMsg::StepAttachResult(Some((vec![1], "body.step".into()))),
-    ));
-    assert!(
-        warnings_since(since)
-            .iter()
-            .any(|m| m.contains("body.step was not attached") && m.contains("is being deleted")),
-        "Messages names the picked file"
-    );
-
-    // A cancelled dialog picked nothing: no refusal line, nothing changes.
-    let before = editor(&app, &address).draft.row.clone();
-    let since = crate::diagnostics::newest_entry_id();
-    let none = EditorMsg::StepAttachResult(None);
-    assert!(app.preview_edit_refusal(&address, &none).is_none());
-    let _task = app.update(preview_event(&address, none));
-    assert!(
-        warnings_since(since)
-            .iter()
-            .all(|m| !m.contains("was not attached")),
-        "a cancelled pick logs no refusal"
-    );
-    assert_eq!(editor(&app, &address).draft.row, before);
-    assert!(!editor(&app, &address).draft.dirty);
 }

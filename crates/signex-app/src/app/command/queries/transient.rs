@@ -15,10 +15,11 @@ use crate::app::document_ids::{DocumentEntry, DocumentKind};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
-/// Read and parse the sheet at `path`.
+/// Read and parse the sheet at `path`, a 1.6 sheet with its project's
+/// bodies (#2212).
 fn read_sheet(path: &Path) -> Result<signex_types::schematic::SchematicSheet, String> {
     let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
-    signex_types::format::SnxSchematic::parse(&text)
+    crate::app::project_bodies::parse_sheet(&text, path)
         .map(|parsed| parsed.sheet)
         .map_err(|error| error.to_string())
 }

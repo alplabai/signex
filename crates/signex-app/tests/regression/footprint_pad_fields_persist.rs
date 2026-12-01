@@ -103,6 +103,7 @@ fn pad_panel_edits_survive_save_reopen_and_next_edit() {
         .footprint_editors
         .get(&path)
         .unwrap()
+        .draft
         .file
         .to_toml_string()
         .expect("serialise");
@@ -159,6 +160,7 @@ fn pad_stack_edits_survive_a_sketch_solve() {
         .footprint_editors
         .get_mut(&path)
         .unwrap()
+        .gui
         .state
         .pads = vec![pad];
 
@@ -332,7 +334,7 @@ fn pre_960_file_keeps_sketch_only_pad_state_through_a_pads_edit() {
     assert_sketch_only_state(sketch_attr(&mut fp), "after the Pads-mode edit");
 
     // Save, reopen, edit again: still intact, and the Pad list now carries it.
-    let saved = editor.file.to_toml_string().unwrap();
+    let saved = editor.draft.file.to_toml_string().unwrap();
     let (mut app, path) = open_editor(
         "pre960-reopened",
         FootprintFile::from_toml_str(&saved).unwrap(),

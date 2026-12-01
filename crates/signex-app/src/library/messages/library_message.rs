@@ -191,6 +191,12 @@ pub enum LibraryMessage {
     OpenPrimitiveEditor {
         path: PathBuf,
     },
+    /// [`Self::OpenPrimitiveEditor`] for a footprint, remembering the row
+    /// the button was on: Renumber Pads names that row's symbol pins (#3286).
+    OpenFootprintEditorFromRow {
+        path: PathBuf,
+        row: EditorAddress,
+    },
     /// Inner Component Preview message — keyed by
     /// `(library_path, table, row_id)`.
     EditorEvent {
@@ -333,6 +339,17 @@ pub enum LibraryMessage {
     PreviewTabResolved {
         readout: crate::library::shared_resolver::OneShotCell<
             crate::library::preview_reads::TabResolveOutcome,
+        >,
+    },
+    /// The symbol Renumber Pads read for its Mapped pin column landed
+    /// (#3286): the footprint editor at `path`, the row and the symbol the
+    /// read was asked for.
+    RenumberSymbolRead {
+        path: PathBuf,
+        address: EditorAddress,
+        symbol: signex_library::PrimitiveRef,
+        readout: crate::library::shared_resolver::OneShotCell<
+            crate::library::editor::footprint::PinNames,
         >,
     },
     /// The two symbols of an alternate-symbol pick were looked up off the UI
@@ -649,6 +666,9 @@ pub enum LibraryMessage {
     /// The off-thread library read behind the Library Updates modal's Apply
     /// finished; the update itself is applied from this result.
     LibraryUpdateSymbolsRead(Box<crate::library::drift::SymbolsRead>),
+    /// The closed sheets of the project that read loaded were stated again
+    /// before the project-wide update loads them (#2212).
+    LibraryUpdateClosedSheetsChecked(Box<crate::library::drift::ClosedSheetsChecked>),
     /// The background Refresh All Pricing walk finished. `Err` is a failure
     /// of the walk as a whole (library unreadable, write refused); per-row
     /// failures are inside the report.
@@ -701,6 +721,11 @@ pub enum LibraryMessage {
     BrowserColumnToggled {
         library_path: PathBuf,
         column_key: String,
+    },
+    /// The toggle on the folded preview's rail was pressed: the pane shows
+    /// again, or folds back (#2701).
+    BrowserPreviewToggled {
+        library_path: PathBuf,
     },
 }
 

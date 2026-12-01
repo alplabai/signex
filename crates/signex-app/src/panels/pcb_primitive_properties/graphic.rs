@@ -11,7 +11,7 @@ use signex_types::pcb_graphic::BoardGraphicKind;
 
 use super::drawing::{self, keys};
 use super::linked::{self, linked_row, prefixed, two_fields, unit};
-use super::rows::{Look, PAD_X, Section, any_layer_value, field, stack};
+use super::rows::{Look, PAD_X, Section, any_layer_value, stack};
 use super::{GraphicFacts, PrimitiveField as F, SP, TS};
 use crate::panels::{PanelContext, PanelMsg};
 use signex_widgets::property_illustration::FieldId;
@@ -65,8 +65,7 @@ fn properties<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, Pan
             linked::mm(look, common, F::Width, f.width),
         ),
     );
-    // A line's ends; the board stores no cap for a drawing, so they are
-    // round and Square and Flat wait greyed.
+    // A line's ends (#2575); other kinds have no Ends row.
     if f.kind == Some(BoardGraphicKind::Line) {
         s.push(
             common,
@@ -76,7 +75,7 @@ fn properties<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, Pan
                 common,
                 keys::ENDS,
                 ids::PCB_PRIM_ENDS,
-                linked::ends(look, false),
+                linked::ends(look, common, f.end_cap),
             ),
         );
     }
@@ -166,10 +165,11 @@ fn text_section<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, P
         None,
     );
     let hot = linked::is_hot(common, &keys::TEXT);
+    // #2586: several lines, Enter between them.
     let wide = container(linked::ring(
         look,
         hot,
-        field(common, F::Text, f.text.clone(), None, look),
+        super::frame_text::text_box(look, f),
     ))
     .padding([SP.xs, PAD_X])
     .width(Length::Fill)

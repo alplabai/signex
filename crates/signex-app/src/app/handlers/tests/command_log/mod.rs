@@ -595,7 +595,7 @@ fn a_pad_drag_is_one_row_and_its_replay_is_refused() {
     assert_eq!(now[1], start[1], "the pad selected now stayed");
     let editor = &app.document_state.footprint_editors[&path];
     assert_eq!(
-        editor.state.selected_pad,
+        editor.gui.state.selected_pad,
         Some(1),
         "the selection came back"
     );
@@ -772,4 +772,31 @@ fn a_command_with_no_target_is_refused() {
     let again = log.rows().next_back().expect("the new row");
     assert_eq!(again.command, "cycle_selection_mode");
     assert_eq!(again.source, LogSource::Gui { window: None });
+}
+
+/// #2172, #2692: a query run from the window is refused, never answered, so
+/// its row is a refusal with no result line under it.
+#[test]
+fn a_query_run_from_the_window_is_refused_with_no_result_line() {
+    use crate::app::command::CommandOutcome;
+    use crate::app::command::queries::tests::{app_with, path};
+    let mut app = app_with(&[("a.snxsch", 100)]);
+    let sheet = path("a.snxsch");
+    let command = crate::keymap::AppCommandId::new("document_info").expect("a catalog id");
+    let operand = format!("document={}", sheet.display());
+    let args = crate::app::command::CommandArgs::parse_operands(&command, &[operand.as_str()])
+        .expect("operands parse");
+    let (outcome, _task) = app.dispatch_command_reporting(&command, args, None);
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    let row = newest(&app);
+    assert_eq!(row.command, "document_info");
+    assert_eq!(row.source, LogSource::Gui { window: None });
+    assert_eq!(
+        failure(&row),
+        "`document_info` is for agents and the CLI: it answers with data"
+    );
+    assert_eq!(row.result_line, None);
 }

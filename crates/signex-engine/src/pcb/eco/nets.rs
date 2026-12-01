@@ -24,7 +24,8 @@ use super::change::{EcoChange, EcoChangeList, EcoGroup, EcoKey, EcoNote, EcoRow,
 use super::lower::footprint_commands;
 
 /// Recompute the net rows of `list` for its current footprint ticks, keeping
-/// the ticks of net rows that are still there with the same change. Call
+/// the ticks of net rows that are still there with the same change, then
+/// the Net Blanket pour rows that need them (#2664). Call
 /// after a footprint row is ticked or unticked ([`EcoChangeList::set_on`]
 /// says when).
 pub fn refresh_nets(list: &mut EcoChangeList, input: &EcoInput) {
@@ -65,6 +66,8 @@ pub fn refresh_nets(list: &mut EcoChangeList, input: &EcoInput) {
             .filter_map(|issue| issue_text(&projected, issue))
             .map(EcoNote::Net),
     );
+    // #2664: the blanket pours need the net rows just made.
+    super::pours::refresh_pours(list, input, &previous);
 }
 
 /// The sync key with the footprints of parts whose pin map is unknown

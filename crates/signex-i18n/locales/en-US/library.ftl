@@ -1247,6 +1247,12 @@ library-supply-manual-over-fetched = Entered by hand in the library; { $distribu
 library-supply-none = No value yet: Refresh All Pricing asks the distributors the row lists
 # The Supply tab's lifecycle picker: no hand-entered value, the fetched one is used.
 library-supply-lifecycle-fetched = From distributor
+# Messages lines of the Components panel's Distributor and Datasheet buttons
+# (#3199); $part is the part number, $why what the launcher reported.
+library-distributor-link-fix = Fix the distributor link of { $part }: it must start with https:// or http://.
+library-distributor-not-opened = The distributor page of { $part } was not opened: { $why }.
+library-distributor-browser-failed = Set a default browser to open the distributor page of { $part }: it did not launch ({ $why }).
+library-datasheet-link-fix = Fix the datasheet link of { $part }: it must start with https:// or http://.
 # The footprint Properties panel's 3D model section (#3132).
 library-step-title = 3D model
 library-step-attach = Attach STEP…
@@ -1262,3 +1268,50 @@ library-step-too-large = { $file } was not attached: it is { $size } bytes, over
 # $why is the system's reason.
 library-step-unreadable = { $file } was not attached: { $why }
 library-step-footprint-gone = { $file } was not attached: its footprint is no longer open.
+# A table rename refused while a row of its library is being saved (#3260).
+# $table is the table's current name.
+library-table-rename-while-saving = A row of this library is still being saved, so table { $table } was not renamed. Rename it once the save has finished.
+# A row save refused while its table is being renamed (#3260). $table is the
+# table's current name. The edit is kept.
+library-row-save-while-table-renaming = Table { $table } is being renamed, so this row was not saved. Your edit is kept; save again once the rename has finished.
+# A row save refused because a document newly pins a PDF the library does not
+# hold (#3262). $file is the pinned file's name. The fix comes first: the
+# Messages panel cuts a long line.
+library-datasheet-pin-missing = Attach the datasheet PDF { $file } again or clear its pin, then save: the library does not hold it.
+# A row saved with a pin it already had, whose PDF the library does not hold.
+library-datasheet-pin-missing-kept = Attach the datasheet PDF { $file } again or clear its pin: the row was saved, but the library does not hold that PDF.
+# library-browser-narrow
+# Tooltips of the toggle on the rail a narrow Library Browser folds its
+# preview pane into (#2701).
+library-browser-preview-show = Show preview
+library-browser-preview-hide = Hide preview
+# Tooltip of a read-only library's icon on the rail a narrow Library Browser
+# folds its sidebar into (#2701). $name is the library's name.
+library-browser-rail-read-only = { $name } · read-only
+
+## Project-wide Update from library and the project's body table (#2212)
+
+# $name is the library symbol, $sheets how many sheets of the project changed.
+library-update-project-done = Update from library: { $name } changed on { $sheets ->
+    [one] 1 sheet
+   *[other] { $sheets } sheets
+} of the project, as one undo step; save the sheets to keep them.
+# $path is the sheet that stopped the update; nothing was changed.
+library-update-project-busy = Update from library changed nothing: { $path } is being saved or moved.
+library-update-project-read-only = Update from library changed nothing: { $path } is read-only.
+library-update-project-not-loaded = Update from library changed nothing: { $path } could not be loaded.
+library-update-project-not-changed = Update from library changed nothing: { $path } refused the change.
+# $path is a sheet of the project the update could not read, $why the reason.
+library-update-project-unreadable = Update from library left { $path } as it was: it could not be read ({ $why }).
+# $path is a sheet of the project, open or closed, that is read-only; the update still changed the others.
+library-update-project-left-read-only = Update from library left { $path } as it was: it is read-only.
+# $ref is a library symbol body version id.
+library-update-project-collision = Update from library changed nothing: the project already holds a different body under { $ref }.
+# $path is a closed sheet of the project whose file changed after the update read it; nothing was changed.
+library-update-project-disk-changed = Update from library changed nothing: { $path } changed on disk after it was read. Run the update again.
+# $why is why the closed sheets of the project could not be checked again; nothing was changed.
+library-update-project-check-failed = Update from library changed nothing: the project's closed sheets could not be checked again ({ $why }).
+# $sheet is a sheet, $ref a body version id. The sheet keeps its bodies in its own file.
+project-bodies-collision = { $sheet } holds a library symbol body under { $ref } that differs from the project's; the sheet keeps its bodies in its own file.
+# $path is a sheet whose library symbol bodies are kept in its project file, which does not hold all of them.
+project-bodies-not-held = { $path } opens read-only: its project does not hold every library symbol body the sheet draws with.

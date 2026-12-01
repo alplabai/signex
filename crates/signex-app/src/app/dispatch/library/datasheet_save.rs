@@ -84,7 +84,6 @@ impl Signex {
         index: usize,
     ) -> Task<Message> {
         let Some(picked_for) = self
-            .library
             .row_editor(address)
             .and_then(|state| state.draft.row.documents().into_iter().nth(index))
         else {
@@ -120,7 +119,7 @@ impl Signex {
         address: &EditorAddress,
         index: usize,
     ) -> Task<Message> {
-        let Some(state) = self.library.row_editor(address) else {
+        let Some(state) = self.row_editor(address) else {
             return Task::none();
         };
         let Some(doc) = state.draft.row.documents().into_iter().nth(index) else {
@@ -178,7 +177,7 @@ impl Signex {
         &mut self,
         address: &EditorAddress,
     ) -> anyhow::Result<Task<Message>> {
-        let Some(state) = self.library.row_editor(address) else {
+        let Some(state) = self.row_editor(address) else {
             return Ok(Task::none());
         };
         if state.draft.binding_primitive {
@@ -207,7 +206,7 @@ impl Signex {
         address: &EditorAddress,
         batch: u64,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        let Some(state) = self.library.row_editor(address) else {
+        let Some(state) = self.row_editor(address) else {
             return Ok(None);
         };
         if state.draft.saving_row.is_some() || state.draft.binding_primitive {
@@ -227,7 +226,7 @@ impl Signex {
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
         let generation = self.document_state.document_saves.mint_generation();
-        let Some(mut state) = self.library.row_editor_mut(address) else {
+        let Some(mut state) = self.row_editor_mut(address) else {
             return Ok(Task::none());
         };
         // A typed number still in its edit buffer is part of this save;
@@ -247,7 +246,7 @@ impl Signex {
         address: &EditorAddress,
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
-        if !self.library.row_drafts.contains_key(address) {
+        if !self.document_state.row_drafts.contains_key(address) {
             return Ok(Task::none());
         }
         let library_path = address.library_path.clone();
@@ -256,10 +255,12 @@ impl Signex {
         // A rename or delete of the library would be raced by the PDF write
         // (#859).
         self.refuse_while_path_op(&library_path, "saved")?;
+        // So would a rename of the row's table (#3260).
+        self.refuse_while_table_renames(address)?;
         // A typed number still in its edit buffer is part of this save;
         // the copy saved is the row as it is now.
         let Some(mut state) = row_editor_mut(
-            &mut self.library.row_drafts,
+            &mut self.document_state.row_drafts,
             &mut self.library.editors,
             address,
         ) else {
@@ -322,7 +323,7 @@ impl Signex {
         // editor now holds a different live row, or a newer save, so this
         // completion must not act on it. The written PDFs stay beside the
         // library, unreferenced.
-        let still_saving = self.library.row_editor(address).is_some_and(|state| {
+        let still_saving = self.row_editor(address).is_some_and(|state| {
             state.draft.saving_row.is_some() && state.draft.saving_generation == generation
         });
         if !still_saving {
@@ -336,12 +337,11 @@ impl Signex {
             return self.resume_parked_settle(batch.map(|(batch, _)| batch));
         }
         let batch = self
-            .library
             .row_editor_mut(address)
             .and_then(|state| state.draft.saving_batch.take());
         let stored = result
             .inspect_err(|_| {
-                if let Some(state) = self.library.row_editor_mut(address) {
+                if let Some(state) = self.row_editor_mut(address) {
                     state.draft.abort_save();
                 }
             })
@@ -370,7 +370,8 @@ impl Signex {
             // A Save All is waiting on this row: its settle step
             // reports the failure and keeps the window / library open.
             Some(batch) => {
-                let label = self.library.editor_label(address);
+                let label =
+                    crate::library::state::editor_label(&self.document_state.row_drafts, address);
                 crate::diagnostics::log_error(&format!("Save All: could not save {label}"), e);
                 self.library
                     .batch_row_failures

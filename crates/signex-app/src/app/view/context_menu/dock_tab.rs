@@ -1,11 +1,13 @@
 //! Right-click menu of a dock panel tab (Projects, Library, Properties, ...):
-//! float it, move it to another dock region, or close it.
+//! float it, move it to another dock region, or close it. The same slot
+//! holds a panel's title-bar ⋯ menu (mockup rows 154 and 158).
 
 use super::*;
 
-use super::items::{dd_msg, text};
-use crate::dock::{DockMessage, DockTabAction, PanelPosition};
+use super::items::{dd_cmd, dd_cmd_disabled, dd_disabled, dd_msg, text};
+use crate::dock::{DockMenuRows, DockMessage, DockTabAction, PanelPosition, PanelTitleRow};
 use crate::icons as ic;
+use crate::panels::PanelKind;
 use iced::Widget as _;
 use signex_i18n::{I18n, menu_ids};
 use signex_types::theme::ThemeId;
@@ -55,22 +57,113 @@ pub(super) fn dock_tab_menu_entries(
     entries
 }
 
+/// What a panel's ⋯ menu needs to know to grey its rows: whether its
+/// command row can run, whether there is anything to expand or collapse,
+/// and the command row's shortcut hint.
+#[derive(Debug, Clone, Default)]
+pub(super) struct TitleMenuFacts {
+    pub(super) command_live: bool,
+    pub(super) can_fold: bool,
+    pub(super) hint: String,
+}
+
+/// The rows of `kind`'s title-bar ⋯ menu (mockup rows 154 and 158): its
+/// command (Compile Project, Create Union…) then Expand All and Collapse
+/// All. Empty for a panel with no such menu.
+pub(super) fn title_menu_entries(
+    i18n: &I18n,
+    tid: ThemeId,
+    kind: PanelKind,
+    facts: &TitleMenuFacts,
+) -> Vec<DropdownEntry<Message>> {
+    let (command, row, icon) = match kind {
+        PanelKind::CompiledDesign => (
+            "compile_project",
+            PanelTitleRow::CompileProject,
+            ic::icon_menu_sync(tid),
+        ),
+        PanelKind::Unions => (
+            "create_union",
+            PanelTitleRow::CreateUnion,
+            ic::icon_menu_plus(tid),
+        ),
+        _ => return Vec::new(),
+    };
+    let pick = |row| Message::Dock(DockMessage::TitleMenuRowPicked(row));
+    let command_row = if facts.command_live {
+        dd_cmd(i18n, Some(icon), command, &facts.hint, pick(row))
+    } else {
+        dd_cmd_disabled(i18n, Some(icon), command, &facts.hint)
+    };
+    let fold_row = |label, row| {
+        let label = text(i18n, label);
+        if facts.can_fold {
+            dd_msg(None, &label, "", pick(row))
+        } else {
+            dd_disabled(None, &label, None)
+        }
+    };
+    vec![
+        command_row,
+        DropdownEntry::Separator,
+        fold_row(menu_ids::CTX_TREE_EXPAND_ALL, PanelTitleRow::ExpandAll),
+        fold_row(menu_ids::CTX_TREE_COLLAPSE_ALL, PanelTitleRow::CollapseAll),
+    ]
+}
+
 impl Signex {
-    /// The open dock tab menu, or an empty element when none is open.
+    /// The open dock tab or title-bar ⋯ menu, or an empty element when none
+    /// is open.
     pub(in crate::app::view) fn view_dock_tab_context_menu(&self) -> Element<'_, Message> {
         let Some(menu) = self.document_view.dock.tab_menu else {
             return iced::widget::Space::new().boxed();
         };
         let panel_ctx = &self.document_view.panel_ctx;
-        super::placement::menu_card(
-            dock_tab_menu_entries(
-                &self.ui_state.i18n,
-                self.ui_state.effective_theme_id(),
-                menu.position,
+        let i18n = &self.ui_state.i18n;
+        let tid = self.ui_state.effective_theme_id();
+        let entries = match menu.rows {
+            DockMenuRows::Tab(position) => dock_tab_menu_entries(i18n, tid, position),
+            DockMenuRows::Title => {
+                let facts = self.title_menu_facts(menu.kind, menu.window);
+                title_menu_entries(i18n, tid, menu.kind, &facts)
+            }
+        };
+        super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
+    }
+
+    /// [`TitleMenuFacts`] of `kind` in `window` (`None`: the main window):
+    /// the command row follows the title-bar button it stands beside and the
+    /// command's own rule; the fold rows need a compile, or sheet groups in
+    /// Project scope.
+    pub(super) fn title_menu_facts(
+        &self,
+        kind: PanelKind,
+        window: Option<iced::window::Id>,
+    ) -> TitleMenuFacts {
+        use crate::panels::compiled_design::CompiledStatus;
+        let ctx = window.map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
+        let (command, applies, can_fold) = match kind {
+            PanelKind::CompiledDesign => {
+                let status = ctx.compiled_design.panel.status;
+                (
+                    "compile_project",
+                    status != CompiledStatus::NoProject,
+                    status == CompiledStatus::Ready,
+                )
+            }
+            PanelKind::Unions => (
+                "create_union",
+                ctx.unions.has_sheet && ctx.unions.can_create,
+                ctx.unions.groups.iter().any(|g| g.title.is_some()),
             ),
-            &panel_ctx.tokens,
-            &panel_ctx.ui_font_name,
-        )
-        .element
+            _ => return TitleMenuFacts::default(),
+        };
+        let allowed = crate::keymap::AppCommandId::new(command)
+            .is_ok_and(|id| crate::app::command::is_enabled(&id, &self.command_context(window)));
+        TitleMenuFacts {
+            command_live: applies && allowed,
+            can_fold,
+            hint: self.keymap_shortcut_label(command),
+        }
     }
 }

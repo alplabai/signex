@@ -358,7 +358,20 @@ pub(super) fn acquire_lock_with(
     how: Lock,
     attempts: u32,
     pause: std::time::Duration,
+    before_verify: impl FnMut(),
+) -> Result<std::fs::File, LockError> {
+    acquire_lock_observed(path, how, attempts, pause, before_verify, || {})
+}
+
+/// [`acquire_lock_with`], with `on_held` run after each attempt that finds the
+/// lock held and before its pause (a test releases a reader there, #2955).
+fn acquire_lock_observed(
+    path: &Path,
+    how: Lock,
+    attempts: u32,
+    pause: std::time::Duration,
     mut before_verify: impl FnMut(),
+    mut on_held: impl FnMut(),
 ) -> Result<std::fs::File, LockError> {
     for attempt in 1..=attempts {
         let mut options = std::fs::OpenOptions::new();
@@ -396,6 +409,7 @@ pub(super) fn acquire_lock_with(
                 }
             }
             Err(std::fs::TryLockError::WouldBlock) => {
+                on_held();
                 if attempt < attempts {
                     std::thread::sleep(pause);
                 }
@@ -1192,7 +1206,9 @@ mod tests {
     }
 
     /// A reader's momentary lock must not make a starting run think the
-    /// project is held: the attempt is repeated a few times.
+    /// project is held: the attempt is repeated a few times. The reader lets
+    /// go when the run's first attempt has found it held, not after a wall
+    /// clock wait, so a slow runner cannot reorder the two (#2955).
     #[cfg(unix)]
     #[test]
     fn a_readers_momentary_lock_does_not_fail_a_starting_run() {
@@ -1204,16 +1220,27 @@ mod tests {
 
         let reader = std::fs::File::open(&path).unwrap();
         reader.try_lock().expect("the reader's lock");
-        let releaser = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(40));
-            drop(reader);
-        });
-        // One attempt finds it held; the run's own few attempts outlast it.
+        // One attempt finds it held.
         let once = acquire_lock_with(&path, Lock::Exclusive, 1, std::time::Duration::ZERO, || {});
         assert!(matches!(once.unwrap_err(), LockError::Held));
-        let held = acquire_lock(&path);
-        releaser.join().unwrap();
+        // The run's own attempts (as `acquire_lock` makes them) outlast it.
+        let mut reader = Some(reader);
+        let mut found_held = 0;
+        let held = acquire_lock_observed(
+            &path,
+            Lock::Exclusive,
+            LOCK_ATTEMPTS,
+            LOCK_PAUSE,
+            || {},
+            || {
+                found_held += 1;
+                drop(reader.take());
+            },
+        );
         assert!(held.is_ok(), "a reader's momentary lock failed the run");
+        assert_eq!(found_held, 1, "the run tried again only while it was held");
+        drop(held);
+        assert!(acquire_lock(&path).is_ok());
     }
 
     /// An entry in a format newer than this app's is not its to judge: it is

@@ -53,6 +53,7 @@ fn row() -> (Footprint, ArrayId) {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         }],
         ..SketchData::default()
     };
@@ -99,6 +100,7 @@ fn editor<'a>(app: &'a Signex, path: &PathBuf) -> &'a FootprintDocument {
 /// The index of the pad numbered `number`.
 fn idx_of(app: &Signex, path: &PathBuf, number: &str) -> usize {
     editor(app, path)
+        .gui
         .state
         .pads
         .iter()
@@ -149,11 +151,12 @@ fn expected(gnd: &[&str]) -> Vec<(String, String)> {
 #[test]
 fn editing_the_net_of_a_patterned_pad_asks_first() {
     let (mut app, path, array) = open("scope-ask");
-    let undo_before = editor(&app, &path).history.undo_len();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
 
     set_net(&mut app, &path, "3", "GND");
 
     let prompt = editor(&app, &path)
+        .gui
         .state
         .pad_scope
         .as_deref()
@@ -164,9 +167,9 @@ fn editing_the_net_of_a_patterned_pad_asks_first() {
         expected(&[]),
         "nothing written yet"
     );
-    assert_eq!(editor(&app, &path).history.undo_len(), undo_before);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), undo_before);
     let idx = idx_of(&app, &path, "3");
-    let state = &editor(&app, &path).state;
+    let state = &editor(&app, &path).gui.state;
     assert_eq!(
         state.pads[idx].net, "",
         "the pad list keeps the pad as it was"
@@ -193,7 +196,7 @@ fn a_save_while_the_question_waits_never_writes_the_held_value() {
         PanelMsg::FpEditorSetFootprintDescription("edited".into()),
     ))));
     set_net(&mut app, &path, "3", "GND");
-    assert!(editor(&app, &path).state.pad_scope.is_some());
+    assert!(editor(&app, &path).gui.state.pad_scope.is_some());
 
     crate::settle_support::settle(&mut app, Message::File(FileMsg::Save));
 
@@ -205,7 +208,7 @@ fn a_save_while_the_question_waits_never_writes_the_held_value() {
 
     answer(&mut app, &path, PadScope::Cancel);
     let doc = editor(&app, &path);
-    assert!(doc.state.pad_scope.is_none());
+    assert!(doc.gui.state.pad_scope.is_none());
     assert!(
         !doc.is_dirty(),
         "Cancel after the save leaves nothing unsaved"
@@ -216,14 +219,18 @@ fn a_save_while_the_question_waits_never_writes_the_held_value() {
 #[test]
 fn this_pad_writes_one_override_and_only_that_pad_changes_through_a_reload() {
     let (mut app, path, array) = open("scope-this");
-    let undo_before = editor(&app, &path).history.undo_len();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
 
     set_net(&mut app, &path, "3", "GND");
     answer(&mut app, &path, PadScope::ThisPad);
 
     let doc = editor(&app, &path);
-    assert!(doc.state.pad_scope.is_none());
-    assert_eq!(doc.history.undo_len(), undo_before + 1, "one undo step");
+    assert!(doc.gui.state.pad_scope.is_none());
+    assert_eq!(
+        doc.draft.history.undo_len(),
+        undo_before + 1,
+        "one undo step"
+    );
     let sketch = doc.primitive().sketch.as_ref().unwrap();
     assert_eq!(sketch.pad_overrides.len(), 1);
     let o = sketch
@@ -233,7 +240,7 @@ fn this_pad_writes_one_override_and_only_that_pad_changes_through_a_reload() {
     assert_eq!(o.number, None, "only what changed is stored");
     assert_eq!(nets(doc.primitive()), expected(&["3"]));
 
-    let text = doc.file.to_toml_string().expect("saves");
+    let text = doc.draft.file.to_toml_string().expect("saves");
     assert!(text.starts_with("format = \"snxfpt/1.2\"\n"), "{text}");
     let back = FootprintFile::from_toml_str(&text).expect("reads back");
     let sketch = back.footprints[0].sketch.as_ref().unwrap();
@@ -259,20 +266,139 @@ fn all_pads_changes_every_instance() {
     assert_eq!(nets(doc.primitive()), expected(&["1", "2", "3", "4"]));
 }
 
+fn switch(app: &mut Signex, scope: Option<PadScope>) {
+    drop(app.update(Message::Dock(DockMessage::Panel(
+        PanelMsg::FpEditorSetPadScopeSwitch(scope),
+    ))));
+}
+
+/// Mockup row 221 (Caner 2026-11-28): a lit "This pad" is a remembered
+/// answer, so a patterned pad edit lands as one override, one undo step,
+/// without the question.
+#[test]
+fn a_lit_this_pad_applies_without_asking() {
+    let (mut app, path, array) = open("scope-switch-this");
+    switch(&mut app, Some(PadScope::ThisPad));
+    let undo_before = editor(&app, &path).draft.history.undo_len();
+
+    set_net(&mut app, &path, "3", "GND");
+
+    let doc = editor(&app, &path);
+    assert!(doc.gui.state.pad_scope.is_none(), "no question");
+    assert_eq!(doc.draft.history.undo_len(), undo_before + 1);
+    let sketch = doc.primitive().sketch.as_ref().unwrap();
+    assert_eq!(
+        sketch
+            .override_for(array, 2, 0)
+            .and_then(|o| o.net.as_deref()),
+        Some("GND")
+    );
+    assert_eq!(nets(doc.primitive()), expected(&["3"]));
+}
+
+/// A lit "All pads in pattern" writes onto the pattern's source pad.
+#[test]
+fn a_lit_all_pads_applies_to_every_instance_without_asking() {
+    let (mut app, path, _) = open("scope-switch-all");
+    switch(&mut app, Some(PadScope::AllPads));
+
+    set_net(&mut app, &path, "3", "GND");
+
+    let doc = editor(&app, &path);
+    assert!(doc.gui.state.pad_scope.is_none(), "no question");
+    assert!(
+        doc.primitive()
+            .sketch
+            .as_ref()
+            .unwrap()
+            .pad_overrides
+            .is_empty()
+    );
+    assert_eq!(nets(doc.primitive()), expected(&["1", "2", "3", "4"]));
+}
+
+/// Nothing lit asks, as decision 9 says, also after the switch is put out
+/// again; moving the switch itself changes no stored data.
+#[test]
+fn nothing_lit_asks_and_the_switch_changes_no_stored_data() {
+    let (mut app, path, _) = open("scope-switch-none");
+    let file_before = editor(&app, &path).draft.file.clone();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
+    switch(&mut app, Some(PadScope::ThisPad));
+    switch(&mut app, None);
+    let doc = editor(&app, &path);
+    assert_eq!(doc.draft.file, file_before, "nothing stored");
+    assert_eq!(doc.draft.history.undo_len(), undo_before, "no undo step");
+    assert!(!doc.is_dirty());
+    assert!(doc.gui.state.pad_scope_switch.is_none());
+
+    set_net(&mut app, &path, "3", "GND");
+
+    assert!(editor(&app, &path).gui.state.pad_scope.is_some(), "asks");
+    assert_eq!(nets(editor(&app, &path).primitive()), expected(&[]));
+}
+
+/// Mockup row 221: the ↺ of an overridden attribute, and Reset all, give an
+/// instance back its pattern's value, one undo step each.
+#[test]
+fn reset_gives_an_instance_back_its_pattern_value() {
+    for reset in [
+        None,
+        Some(signex_app::library::editor::footprint::PadAttribute::Designator),
+    ] {
+        let (mut app, path, array) = open("scope-reset");
+        set_net(&mut app, &path, "3", "GND");
+        answer(&mut app, &path, PadScope::ThisPad);
+        let idx = idx_of(&app, &path, "3");
+        drop(
+            app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+                path: path.clone(),
+                msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SelectPad(Some(idx))),
+            })),
+        );
+        assert!(
+            editor(&app, &path)
+                .primitive()
+                .sketch
+                .as_ref()
+                .unwrap()
+                .override_for(array, 2, 0)
+                .is_some()
+        );
+        let undo_before = editor(&app, &path).draft.history.undo_len();
+
+        drop(app.update(Message::Dock(DockMessage::Panel(
+            PanelMsg::FpEditorResetPadOverride(reset),
+        ))));
+
+        let doc = editor(&app, &path);
+        let sketch = doc.primitive().sketch.as_ref().unwrap();
+        if reset.is_none() {
+            assert!(sketch.pad_overrides.is_empty(), "Reset all clears it");
+            assert_eq!(nets(doc.primitive()), expected(&[]));
+            assert_eq!(doc.draft.history.undo_len(), undo_before + 1);
+        } else {
+            // The net is not a table attribute: resetting the designator
+            // leaves the net override alone and records nothing.
+            assert_eq!(nets(doc.primitive()), expected(&["3"]));
+        }
+    }
+}
+
 #[test]
 fn cancel_changes_nothing() {
     let (mut app, path, _) = open("scope-cancel");
-    let before = editor(&app, &path).file.clone();
-    let undo_before = editor(&app, &path).history.undo_len();
+    let before = editor(&app, &path).draft.file.clone();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
 
     set_net(&mut app, &path, "3", "GND");
     answer(&mut app, &path, PadScope::Cancel);
 
     let doc = editor(&app, &path);
-    assert!(doc.state.pad_scope.is_none());
-    assert_eq!(doc.file, before);
-    assert_eq!(doc.history.undo_len(), undo_before);
-    let pad = &doc.state.pads[idx_of(&app, &path, "3")];
+    assert!(doc.gui.state.pad_scope.is_none());
+    assert_eq!(doc.draft.file, before);
+    assert_eq!(doc.draft.history.undo_len(), undo_before);
+    let pad = &doc.gui.state.pads[idx_of(&app, &path, "3")];
     assert_eq!(pad.net, "", "the panel shows the pad as it was");
 }
 
@@ -285,11 +411,11 @@ fn the_question_comes_back_on_the_next_edit() {
     set_net(&mut app, &path, "3", "VCC");
 
     assert!(
-        editor(&app, &path).state.pad_scope.is_some(),
+        editor(&app, &path).gui.state.pad_scope.is_some(),
         "no answer is remembered"
     );
     set_net(&mut app, &path, "2", "VCC");
-    let prompt = editor(&app, &path).state.pad_scope.as_deref().unwrap();
+    let prompt = editor(&app, &path).gui.state.pad_scope.as_deref().unwrap();
     assert_eq!(prompt.instance.1, 1, "an edit of another pad asks about it");
 }
 
@@ -299,16 +425,16 @@ fn the_source_pad_is_edited_without_a_question() {
 
     set_net(&mut app, &path, "1", "GND");
 
-    assert!(editor(&app, &path).state.pad_scope.is_none());
+    assert!(editor(&app, &path).gui.state.pad_scope.is_none());
 }
 
 #[test]
 fn esc_closes_the_question_and_changes_nothing() {
     let (mut app, path, _) = open("scope-esc");
-    let before = editor(&app, &path).file.clone();
+    let before = editor(&app, &path).draft.file.clone();
 
     set_net(&mut app, &path, "2", "GND");
-    assert!(editor(&app, &path).state.pad_scope.is_some());
+    assert!(editor(&app, &path).gui.state.pad_scope.is_some());
     drop(
         app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
             path: path.clone(),
@@ -317,7 +443,10 @@ fn esc_closes_the_question_and_changes_nothing() {
     );
 
     let doc = editor(&app, &path);
-    assert!(doc.state.pad_scope.is_none(), "Esc answers Cancel first");
-    assert_eq!(doc.file, before);
-    assert_eq!(doc.state.pads[idx_of(&app, &path, "2")].net, "");
+    assert!(
+        doc.gui.state.pad_scope.is_none(),
+        "Esc answers Cancel first"
+    );
+    assert_eq!(doc.draft.file, before);
+    assert_eq!(doc.gui.state.pads[idx_of(&app, &path, "2")].net, "");
 }

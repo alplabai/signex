@@ -141,8 +141,10 @@ fn a_reference_is_named_by_kind_and_name() {
     assert!(parsed(&["kind=sheet", "name=x"]).is_err());
 }
 
+/// The rerun once the read lands is pinned by
+/// `a_command_for_another_project_answers_from_its_own_read` (#3083).
 #[test]
-fn a_command_reads_the_notebook_first_and_runs_again_when_it_lands() {
+fn a_command_reads_the_notebook_for_itself_not_through_the_panel() {
     let mut app = app();
     let generation = app.ui_state.annotations.generation;
     let outcome = run(&mut app, "notebook_references", &[]);

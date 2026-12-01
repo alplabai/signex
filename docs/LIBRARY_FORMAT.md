@@ -712,6 +712,15 @@ layer = "Mechanical1"
 ...
 
 [footprints.pcb_params]             # always written, may be empty
+
+[[grids]]                           # omitted unless the list differs from the defaults;
+name = "<text>"                     # snxfpt/1.10, after the last [[footprints]] table
+step_mm = 1.0
+fine_display = "lines"              # lines, dots or hidden
+coarse_display = "lines"
+coarse_multiplier = 5
+color = "#2ec4d8ff"                 # #rrggbbaa
+origin = [x, y]                     # mm, the point the grid counts from
 ```
 
 - The four graphic lists are front silkscreen, back silkscreen, front
@@ -736,6 +745,14 @@ layer = "Mechanical1"
   and names the mechanical layers the board's layer table does not list.
   A converter writes a mechanical or assembly graphic here instead of
   dropping it.
+- `grids` (#3284) is the footprint editor's Grid Manager list, a file-level
+  array of tables after `[[footprints]]`. Its order is the priority (first is
+  highest) and the last entry is the footprint's base grid. The defaults are
+  one grid, `Global Snap Grid`, 1 mm, `lines` and `lines`, multiplier 5, the
+  first of the board's mark colours (`#2ec4d8ff`) and origin `[0, 0]`. A list
+  equal to the defaults is never written, so a file that never changed its
+  grids is unchanged; any other list is written whole and makes the file
+  `snxfpt/1.10` (section 4.4). A converter omits it.
 - `courtyard` is one polygon on the top courtyard. **It is always written**,
   even when empty: an empty courtyard is `[footprints.courtyard]` followed by
   `points = []` and a blank line, in the same place as a non-empty one.
@@ -865,7 +882,10 @@ footprint is saved; it never deletes the `step/` file.
 
 | Token | When |
 |---|---|
-| `snxfpt/1.8` | any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
+| `snxfpt/1.11` | any footprint cutout is a pocket with a depth or a bottom side (`depth_mm` / `side`, or the sketch attribute's `depth_expr` / `side`; #2595), whatever else the file holds |
+| `snxfpt/1.10` | else, the stored `grids` list differs from the defaults (#3284); the minor is a number, so 1.10 is above 1.9, and a token above 1.11 is refused |
+| `snxfpt/1.9` | else, any footprint sketch has a pattern with `suppressed_pads = "CloseUp"` (the numbers of its suppressed instances are closed up, written only then; #3257) or a sketch pad with a name (#3255) |
+| `snxfpt/1.8` | else, any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
 | `snxfpt/1.7` | else, any footprint has graphics in `layer_graphics` (#3133) |
 | `snxfpt/1.5` | else, any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
 | `snxfpt/1.4` | else, the file embeds a STEP model (section 8) |
@@ -873,8 +893,8 @@ footprint is saved; it never deletes the `step/` file.
 | `snxfpt/1.2` | else, any sketch holds reference dimensions, pattern links or per-instance pad overrides |
 | `snxfpt/1.1` | otherwise |
 
-`snxfpt/1` is read but never written; `snxfpt/1.6` is another change's
-token. A file whose footprints have no sketch, no generated features, no
+`snxfpt/1` is read but never written; `snxfpt/1.6` is retired (the first
+pockets number, Caner 2026-11-29) and refused by name. A file whose footprints have no sketch, no generated features, no
 model and no `layer_graphics` always writes `snxfpt/1.1`. A
 build that does not know a token refuses the file by name. The 1.5 content
 lives in the sketch, which this document does not specify (section 9, item

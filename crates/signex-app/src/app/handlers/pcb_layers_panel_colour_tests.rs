@@ -245,3 +245,64 @@ fn a_switch_of_board_closes_the_colour_card() {
     assert_eq!(board_colour(&app, &first, BOTTOM), None);
     assert_eq!(board_colour(&app, &second, BOTTOM), None);
 }
+
+/// Every message a click publishes left of the last text `label` of the
+/// Layers panel: the eye and the colour chip of that row.
+fn left_of_row(app: &Signex, label: &str) -> Vec<PanelMsg> {
+    let ctx = app.document_view.panel_ctx.clone();
+    let texts = crate::layout_probe::lay_out_texts(view_panel(PanelKind::Layers, &ctx), PANEL);
+    let row = texts
+        .iter()
+        .rev()
+        .find(|t| t.text == label)
+        .unwrap_or_else(|| panic!("no row {label}"))
+        .bounds;
+    let mut sent = Vec::new();
+    let mut x = 0.0;
+    while x < row.x {
+        let at = iced::Point::new(x, row.center_y());
+        let view = view_panel(PanelKind::Layers, &ctx);
+        sent.extend(crate::layout_probe::messages_on_click_at(
+            view, PANEL, None, at,
+        ));
+        x += 1.0;
+    }
+    sent
+}
+
+fn opens_a_card(sent: &[PanelMsg]) -> bool {
+    sent.iter().any(|m| {
+        matches!(
+            m,
+            PanelMsg::LayersPanel(LayersPanelMsg::ColourChipToggled(_))
+        )
+    })
+}
+
+/// #2684: on a board written by a newer version the colour chips are inert,
+/// and neither a toggle nor Layer colour... opens a card.
+#[test]
+fn a_read_only_boards_colour_chip_is_inert() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with_board(dir.path());
+    assert!(
+        opens_a_card(&left_of_row(&app, "L2 (Bottom)")),
+        "an editable board's chip opens its card"
+    );
+
+    let mut newer = board();
+    newer.unknown.newer_minor_source = Some("snxpcb/1.99".into());
+    let read_only = dir.path().join("newer.snxpcb");
+    app.open_pcb_tab(read_only.clone(), "newer".into(), newer);
+    assert_eq!(app.active_tab_path(), Some(read_only.clone()));
+    assert!(app.document_view.panel_ctx.pcb_layers.read_only);
+    let sent = left_of_row(&app, "L2 (Bottom)");
+    assert!(!opens_a_card(&sent), "{sent:?}");
+
+    layers(&mut app, LayersPanelMsg::ColourChipToggled(BOTTOM));
+    assert_eq!(app.document_view.panel_ctx.pcb_layers_ui.picker, None);
+    let _ = app.open_layer_colour(BOTTOM);
+    assert_eq!(app.document_view.panel_ctx.pcb_layers_ui.picker, None);
+    layers(&mut app, LayersPanelMsg::HexEdited("#FF00FF".to_string()));
+    assert_eq!(board_colour(&app, &read_only, BOTTOM), None);
+}

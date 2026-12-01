@@ -23,7 +23,7 @@ fn live_indices(editor: &FootprintDocument, indices: &[usize]) -> Vec<usize> {
     let mut live = indices.to_vec();
     live.sort_unstable();
     live.dedup();
-    live.retain(|&i| i < editor.state.pads.len());
+    live.retain(|&i| i < editor.gui.state.pads.len());
     live
 }
 
@@ -62,7 +62,7 @@ pub(super) fn move_pads(
         let moved = state.nudge_pads(&indices, dx, dy);
         settle_moved(state, primitive, &moved);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
     true
 }
@@ -94,7 +94,7 @@ pub(super) fn align_pads_on_axes(
         }
         settle_moved(state, primitive, &indices);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
     true
 }

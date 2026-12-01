@@ -200,21 +200,27 @@ fn the_pinned_section_shows_above_recent_only_when_something_is_pinned() {
     fx.pinned.set_missing(&PathBuf::from("gone.snxprj"), true);
     let texts = fx.texts(MOCK_WINDOW);
     let top = |label: &str| find(&texts, label).bounds.y;
-    assert!(top("PINNED PROJECTS") < top("proj1.snxprj"));
-    assert!(top("proj1.snxprj") < top("gone.snxprj"));
-    assert!(top("gone.snxprj") < top("RECENT PROJECTS"));
-    assert!(top("RECENT PROJECTS") < top("proj0.snxprj"));
+    // Names drop `.snxprj` (#3308).
+    assert!(top("PINNED PROJECTS") < top("proj1"));
+    assert!(top("proj1") < top("gone"));
+    assert!(top("gone") < top("RECENT PROJECTS"));
+    assert!(top("RECENT PROJECTS") < top("proj0"));
     // proj1 is pinned, so Recent does not list it again.
     assert!(
         texts
             .iter()
-            .filter(|t| t.text == "proj1.snxprj")
+            .filter(|t| t.text == "proj1" || t.text == "proj1.snxprj")
             .all(|t| t.bounds.y < top("RECENT PROJECTS"))
     );
     // The mark sits beside the name, above the path line, in a wide row.
-    let gone_lines: Vec<_> = texts.iter().filter(|t| t.text == "gone.snxprj").collect();
-    assert_eq!(gone_lines.len(), 2, "name and path: {gone_lines:#?}");
-    let (name_line, path_line) = (gone_lines[0].bounds, gone_lines[1].bounds);
+    for line in ["gone", "gone.snxprj"] {
+        let count = texts.iter().filter(|t| t.text == line).count();
+        assert_eq!(count, 1, "{line}: one name and one path line: {texts:#?}");
+    }
+    let (name_line, path_line) = (
+        find(&texts, "gone").bounds,
+        find(&texts, "gone.snxprj").bounds,
+    );
     let mark = find(&texts, "Missing on disk").bounds;
     assert!(
         mark.x + 0.5 >= name_line.x + name_line.width,
@@ -242,20 +248,54 @@ fn the_pinned_section_shows_above_recent_only_when_something_is_pinned() {
     );
 }
 
+/// #2696: a recent project found missing on disk says so beside its name, as
+/// a missing pin does, and keeps Remove from Recent in view; a recent project
+/// on disk does not.
+#[test]
+fn a_recent_project_found_missing_says_so_and_offers_remove_from_recent() {
+    let recent = paths(2);
+    let mut fx = Fixture::new(&recent);
+    fx.state.missing_recent.insert(recent[1].clone());
+    let texts = fx.texts(MOCK_WINDOW);
+    let marks: Vec<_> = texts
+        .iter()
+        .filter(|t| t.text == "Missing on disk")
+        .collect();
+    assert_eq!(marks.len(), 1, "{marks:#?}");
+    let name = texts
+        .iter()
+        .find(|t| t.text == "proj1")
+        .expect("the missing row's name");
+    let mid = |b: iced::Rectangle| b.y + b.height / 2.0;
+    assert!(
+        (mid(marks[0].bounds) - mid(name.bounds)).abs() < BASE,
+        "the mark {:?} is not on the name line {:?}",
+        marks[0].bounds,
+        name.bounds
+    );
+    let remove = fx.click(MOCK_WINDOW, "Remove from Recent");
+    assert!(
+        sent(
+            &remove,
+            &StartScreenMsg::RemoveFromRecentClicked(recent[1].clone())
+        ),
+        "{remove:?}"
+    );
+}
+
 #[test]
 fn recent_section_is_absent_without_entries_and_present_with_them() {
     let empty = Fixture::new(&[]).texts(SMALL_WINDOW);
     assert!(empty.iter().all(|t| !t.text.starts_with("proj")));
 
     let texts = Fixture::new(&paths(2)).texts(SMALL_WINDOW);
-    // A row names its project and shows its path.
-    let mut order: Vec<_> = texts
+    // A row names its project (no `.snxprj`, #3308), then shows its path.
+    let order: Vec<_> = texts
         .iter()
         .filter(|t| t.text.starts_with("proj"))
         .map(|t| t.text.as_str())
         .collect();
-    order.dedup();
-    assert_eq!(order, ["proj0.snxprj", "proj1.snxprj"]);
+    assert_eq!(order, ["proj0", "proj0.snxprj", "proj1", "proj1.snxprj"]);
     assert!(texts.iter().any(|t| t.text == "RECENT PROJECTS"));
 }
 
@@ -302,9 +342,9 @@ fn labels_stay_on_one_line_and_inside_a_small_window() {
     let checks: [(iced::Size, &[&str]); 2] = [
         (
             NARROWEST_FULL_NAV,
-            &["New project", "Keyboard Shortcuts", "proj0.snxprj"],
+            &["New project", "Keyboard Shortcuts", "proj0"],
         ),
-        (SMALL_WINDOW, &["proj0.snxprj"]),
+        (SMALL_WINDOW, &["proj0"]),
     ];
     for (window, labels) in checks {
         assert_labels_fit(&fx, window, labels);
@@ -322,7 +362,7 @@ fn assert_labels_fit(fx: &Fixture, window: iced::Size, labels: &[&str]) {
         // Project names are drawn in Inter Medium (mockup row 1): measure them
         // in the font they are drawn in.
         let mut probe = text(raw(label.to_string())).size(label_size(label));
-        if label.ends_with(".snxprj") {
+        if label.starts_with("proj") {
             probe = probe.font(super::kit::weighted(iced::font::Weight::Medium));
         }
         let natural = crate::layout_probe::natural::<()>(probe.boxed(), label);
@@ -435,7 +475,7 @@ fn every_button_label_fits_at_small_window_sizes() {
     ];
     let list_labels: Vec<(String, f32)> = visible_recent(&recent)
         .iter()
-        .map(|p| (recent_label(p), ts.label))
+        .map(|p| (project_name(p), ts.label))
         .collect();
 
     for window in [MIN_SENSIBLE_WINDOW, NARROWEST_FULL_NAV, SMALL_WINDOW] {
@@ -470,9 +510,10 @@ fn every_button_label_fits_at_small_window_sizes() {
                 "{label:?} overflows {window:?}: {bounds:?}"
             );
         }
+        // Each row names its project on line 1 and its path below (#3308).
         let mut names: Vec<_> = texts
             .iter()
-            .filter(|t| t.text.starts_with("proj"))
+            .filter(|t| t.text.starts_with("proj") && !t.text.ends_with(".snxprj"))
             .map(|t| t.text.as_str())
             .collect();
         names.dedup();

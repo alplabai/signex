@@ -164,12 +164,18 @@ impl Signex {
         self.park_active_schematic_session();
         let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
         let revision = self.document_state.stamp_pcb_revision(&path);
-        self.document_state.push_pcb_tab(
+        let pushed = self.document_state.push_pcb_tab(
             file_name(&path),
             path.clone(),
             project_id,
             BoardEngine::unsaved(board, revision),
         );
+        // The caller refused a path already open; a board that slips through
+        // is kept and the new one is refused the same way (#2971).
+        if pushed.is_err() {
+            self.refuse_new_pcb_taken(&path, false);
+            return;
+        }
         self.document_state.active_tab = self.document_state.tabs.len() - 1;
         self.apply_loaded_pcb_document(true, true);
         self.document_state.mark_document_dirty(&path);

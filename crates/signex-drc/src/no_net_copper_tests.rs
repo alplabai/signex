@@ -151,6 +151,7 @@ fn copper_of_no_net_keeps_the_edge_clearance() {
         layer: "TopCopper".into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     });
     let report = run(&b, &edge_rules(&b));
     let edge = |item: ItemRef| {

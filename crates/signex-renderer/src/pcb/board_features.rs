@@ -12,12 +12,16 @@ use signex_gfx::primitive::polygon::GpuPolygon;
 use signex_gfx::scene::Scene;
 use signex_gfx::style::ColorSlot;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_sketch::PocketFault;
+use signex_types::sketch::attr::PocketSide;
 
 use super::emit::{point_to_xy, with_alpha_mul};
 use crate::theme::ResolvedTheme;
 
 /// How much fainter a keepout's hatch is than its outline.
 const KEEPOUT_HATCH_ALPHA: f32 = 0.5;
+/// How much fainter a pocket's fill is than an opening's.
+const POCKET_FILL_ALPHA: f32 = 0.5;
 /// Stroke widths in board mm.
 const EDGE_WIDTH_MM: f32 = 0.15;
 const HATCH_WIDTH_MM: f32 = 0.08;
@@ -33,12 +37,29 @@ pub struct HoleInput {
     pub drill_mm: f32,
 }
 
+/// A pocket (#2595): a board sketch cutout that stops short of the far
+/// side, cut from the top unless `from_bottom`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PocketInput {
+    pub ring: Vec<[f32; 2]>,
+    /// The depth in mm; `None` while no depth is given.
+    pub depth_mm: Option<f32>,
+    pub from_bottom: bool,
+    /// Why the pocket is not cut in the board's thickness
+    /// (`PcbCutout::pocket_cut_depth`, the fabrication files' check);
+    /// `None` for a pocket the 3D view and the STEP model cut.
+    pub fault: Option<PocketFault>,
+}
+
 /// The outline, openings and keepouts of a board, in board mm.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BoardFeaturesInput {
     /// The board outline, closing vertex not repeated; empty when unset.
     pub outline: Vec<[f32; 2]>,
+    /// The cutouts through the board.
     pub cutouts: Vec<Vec<[f32; 2]>>,
+    /// The cutouts that stop at a depth (#2595): not openings.
+    pub pockets: Vec<PocketInput>,
     pub holes: Vec<HoleInput>,
     pub keepouts: Vec<Vec<[f32; 2]>>,
     /// The Board Outline row is hidden: no edge stroke on the outline, the
@@ -55,12 +76,22 @@ impl BoardFeaturesInput {
             outline: polygon(&board.outline),
             ..Self::default()
         };
+        // The board sketch's cutouts and the placed parts' (#3201). A
+        // pocket is not cut through: it is not an opening (#2595).
+        let every = board.cutouts();
+        let (through, pockets): (Vec<_>, Vec<_>) = every.iter().partition(|c| c.through);
+        features.cutouts = through.iter().map(|c| polygon(&c.boundary)).collect();
+        let thickness = board.effective_thickness_mm();
+        features.pockets = pockets
+            .iter()
+            .map(|c| PocketInput {
+                ring: polygon(&c.boundary),
+                depth_mm: c.depth.map(|d| d as f32),
+                from_bottom: c.side == PocketSide::Bottom,
+                fault: c.pocket_cut_depth(thickness).err(),
+            })
+            .collect();
         if let Some(sketch) = board.sketch.as_ref() {
-            features.cutouts = sketch
-                .cutouts
-                .iter()
-                .map(|c| polygon(&c.boundary))
-                .collect();
             features.keepouts = sketch
                 .keepouts
                 .iter()
@@ -92,6 +123,17 @@ pub(super) fn emit(features: &BoardFeaturesInput, theme: &ResolvedTheme, scene: 
             vertices: cutout.clone(),
             holes: Vec::new(),
             fill_color: opening,
+            stroke_color: edge_shown.then_some(edge),
+            stroke_width: if edge_shown { EDGE_WIDTH_MM } else { 0.0 },
+        });
+    }
+    // A pocket keeps board under it: a fainter fill than an opening.
+    let pocket_fill = with_alpha_mul(opening, POCKET_FILL_ALPHA);
+    for pocket in features.pockets.iter().filter(|p| p.ring.len() >= 3) {
+        scene.overlay_polygons.push(GpuPolygon {
+            vertices: pocket.ring.clone(),
+            holes: Vec::new(),
+            fill_color: pocket_fill,
             stroke_color: edge_shown.then_some(edge),
             stroke_width: if edge_shown { EDGE_WIDTH_MM } else { 0.0 },
         });
@@ -193,6 +235,26 @@ mod tests {
         vec![[0.0, 0.0], [size, 0.0], [size, size], [0.0, size]]
     }
 
+    /// #2595: a pocket draws with a fainter fill than an opening.
+    #[test]
+    fn a_pocket_draws_fainter_than_an_opening() {
+        let features = BoardFeaturesInput {
+            cutouts: vec![square(5.0)],
+            pockets: vec![PocketInput {
+                ring: square(3.0),
+                depth_mm: Some(0.5),
+                from_bottom: false,
+                fault: None,
+            }],
+            ..BoardFeaturesInput::default()
+        };
+        let mut scene = Scene::default();
+        emit(&features, &ResolvedTheme::builtin_default(), &mut scene);
+        assert_eq!(scene.overlay_polygons.len(), 2);
+        let (opening, pocket) = (&scene.overlay_polygons[0], &scene.overlay_polygons[1]);
+        assert!(pocket.fill_color[3] < opening.fill_color[3]);
+    }
+
     #[test]
     fn hatch_lines_stay_inside_the_region() {
         let lines = hatch(&square(10.0));
@@ -221,6 +283,7 @@ mod tests {
         let features = BoardFeaturesInput {
             outline: square(50.0),
             cutouts: vec![square(5.0)],
+            pockets: Vec::new(),
             holes: vec![HoleInput {
                 center: [4.0, 4.0],
                 drill_mm: 3.2,

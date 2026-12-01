@@ -25,6 +25,7 @@ fn blanket(class: Option<&str>) -> SchDirective {
         track_width: None,
         pour: BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }
 }
 

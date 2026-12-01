@@ -357,7 +357,7 @@ define_ids! {
     BACK_ANNOTATE_BLOCK_BOARD_NOT_ANNOTATED = "back-annotate-block-board-not-annotated";
     BACK_ANNOTATE_BLOCK_SHARED_SHEET = "back-annotate-block-shared-sheet";
     BACK_ANNOTATE_BLOCK_CHANNEL = "back-annotate-block-channel";
-    BACK_ANNOTATE_BLOCK_FOOTPRINT = "back-annotate-block-footprint";
+    BACK_ANNOTATE_FOOTPRINT_ASSIGN = "back-annotate-footprint-assign";
     BACK_ANNOTATE_NOTES_HEADING = "back-annotate-notes-heading";
     BACK_ANNOTATE_NOTE_UNREADABLE = "back-annotate-note-unreadable";
     BACK_ANNOTATE_NOTE_UNLINKED = "back-annotate-note-unlinked";
@@ -792,6 +792,7 @@ define_ids! {
     PREFERENCES_SEARCH = "preferences-search";
     PREFERENCES_SUBTITLE = "preferences-subtitle";
     PREFERENCES_UNSAVED = "preferences-unsaved";
+    PREFERENCES_KEYMAP_SAVING = "preferences-keymap-saving";
     PREFERENCES_THEME_PREVIEW_HINT = "preferences-theme-preview-hint";
     PREFERENCES_PAGE_THEME = "preferences-page-theme";
     PREFERENCES_PAGE_KEYBOARD = "preferences-page-keyboard";
@@ -1085,6 +1086,8 @@ define_ids! {
     OVERLAY_PALETTE_GROUP_NETS = "overlay-palette-group-nets";
     OVERLAY_PALETTE_GROUP_SHEETS = "overlay-palette-group-sheets";
     OVERLAY_PALETTE_GROUP_FILES = "overlay-palette-group-files";
+    OVERLAY_PALETTE_GROUP_RULES = "overlay-palette-group-rules";
+    OVERLAY_PALETTE_RULE_LIMIT = "overlay-palette-rule-limit";
     OVERLAY_PALETTE_NO_RESULTS = "overlay-palette-no-results";
     OVERLAY_PALETTE_WINDOW_SEARCH = "overlay-palette-window-search";
     OVERLAY_PALETTE_MORE_RESULTS = "overlay-palette-more-results";

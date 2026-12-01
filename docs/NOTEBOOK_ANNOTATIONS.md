@@ -13,7 +13,7 @@ annotation block of every notebook file of the project, and the
 
 The reading rules live in the UI-free crate `signex-notebook`
 (`crates/signex-notebook`); the panel is `panels/annotations/` and its scan
-and actions are `app/handlers/annotations.rs`.
+and actions are `app/handlers/annotations/`.
 
 ## The file
 
@@ -289,7 +289,8 @@ line:
 - **Footer:** "N of M annotations" and the number of notebook files.
 - **No notebook:** with no `notebook/` folder, or no `.snxnbk` file in it,
   the panel shows "No notebook in this project" at the top, with New
-  Notebook and Import .typ… (mockup row 165).
+  Notebook and Import .typ… (mockup row 165), unless the design has notes
+  on its sheets or board, which are then listed.
 - **Width (#3188):** the list scrolls with an embedded scrollbar, so no row
   runs under it. In a row the title ends in an ellipsis and the snippet
   wraps, breaking a long word too; the date, the file header's count and
@@ -314,6 +315,37 @@ The line is the block's line as the last scan read the file on disk; after
 unsaved edits above the block the cursor can land a few lines off until
 Refresh reads the saved file.
 
+## Notes on sheets and boards
+
+The panel also lists the notes placed on the design itself (#2679, decision
+2026-11-29), above the notebook's files:
+
+- **What counts:** every text note on a sheet of the project (plain or rich;
+  marked **Sheet note**) and every string on the board's **Notes** layer
+  (marked **Board note**). A string on any other board layer (silkscreen,
+  copper, fabrication) is part of the product, not a note about it, and is
+  not listed. The UI-free rule is `signex_notebook::{sheet_notes,
+  board_notes}`.
+- **Groups:** one header per sheet, then the board, each with its file name
+  and how many rows it shows; a sheet or board without notes has no header.
+  A row shows the kind marker, the note's first line that is not blank and
+  the lines after it on one line.
+- **When:** the same read as the notebook files reads the sheets (open ones
+  with their unsaved edits) and the project's board (the open board, else
+  its file). While the panel is shown, a note added, edited or deleted on an
+  open sheet or board shows at once; a closed one is read again on Refresh.
+  A board file that cannot be read is a Messages line.
+- **Filters:** the search field reads a note's whole text. A placed note
+  names no part, has no status and is undated, so the Part, Status and Date
+  filters leave it out; the kind chips are the notebook's kinds and do not
+  apply to it.
+- **A row click** goes to the note: a sheet note opens its sheet, selects
+  the note and centres the view on it; a board note opens the board (or
+  brings its tab forward), selects the string and centres the view on it.
+  A note on a hidden layer is centred but not selected, and Messages says
+  so; a note deleted since the read is a Messages line.
+- **Footer:** "N of M annotations" counts the placed notes with the blocks.
+
 Kind colours: Note the secondary ink, Calculation the info blue,
 Measurement the success green, Issue the error red, Decision purple (Light
 `#7A3EA8`, Dark `#D2A8F0`); `signex_widgets::theme_ext::annotation_kind_colour`.
@@ -328,8 +360,9 @@ Signex Standard profile) hides or shows them on every sheet.
 - One badge per part, at its top-right corner, and one on each label of a
   net. A badge is a pole with a notched pennant that holds how many blocks
   name the part (or one of its pins) or the net. A block naming the part
-  twice (`#component("U1")` and `#pin("U1", "3")`) counts once. Power
-  ports carry none.
+  twice (`#component("U1")` and `#pin("U1", "3")`) counts once, and so do
+  blocks under one id in several files; of those, the one with the worst
+  status is the one the badge shows (#3021, #3082). Power ports carry none.
 - The colour is the worst of those blocks: red for a failing measurement,
   else amber for an open issue, else green when there are measurements and
   every one passes, else blue (notes and calculations only). A measurement
@@ -421,6 +454,13 @@ design reads; with a sheet missing no reference is checked.
 - A part reference is found by the id the file's header stored for it, then
   by its name. A pin needs its part and the pin (by number, then by name).
   A net is found by name; it has no stored id.
+- Every placement of a reused sheet carries the same id, so a rename is
+  found only in the reference's own channel, read by the project's channel
+  designator format (`CH2` of `CH2_R1` under `${Channel}_${Designator}`),
+  else as the designator's suffix (`_B` of `R1_B`). A channel that is gone
+  reads as not in the design. A part that only one placement carries reads
+  as renamed (`U1A` to `U2`) unless both names have a channel and the two
+  differ (#3021, #3082).
 - A reference that no longer reads as the design does is **stale**, for one
   of three reasons, each with its fixes: **renamed** (the stored id finds
   the part under another designator: Update to the new name), **not in the

@@ -226,6 +226,9 @@ pub struct LibraryBrowserState {
     /// Columns turned on or off in the chooser, by sort key; any other
     /// column keeps its default, see [`COLUMNS_HIDDEN_BY_DEFAULT`].
     pub column_choice: std::collections::BTreeMap<String, bool>,
+    /// On a tab too narrow for the preview pane, its rail's toggle shows the
+    /// pane again (#2701). A wide tab always shows it.
+    pub preview_open: bool,
 }
 
 /// Sort keys of the grid columns the chooser starts with off: Rev and Tags
@@ -266,6 +269,7 @@ impl LibraryBrowserState {
             more_menu_open: false,
             columns_menu_open: false,
             column_choice: std::collections::BTreeMap::new(),
+            preview_open: false,
         }
     }
 
@@ -511,12 +515,9 @@ pub struct LibraryState {
     /// root path. The adapter for each entry is mounted on `set`
     /// under its `library_id`.
     pub open_libraries: Vec<OpenLibrary>,
-    /// The drafts of the open Component Preview rows, keyed by
-    /// `(library_path, table, row_id)` per the DBLib row identity. Which
-    /// rows are open is decided here; see `row_editor.rs`.
-    pub row_drafts: HashMap<EditorAddress, RowDraft>,
-    /// The view of each open row, one per draft under the same key
-    /// (`row_editor.rs`). Component Preview tabs are read-only for
+    /// The view of each open Component Preview row, one per draft in
+    /// `DocumentState::row_drafts` under the same `(library_path, table,
+    /// row_id)` key (`row_editor.rs`). Component Preview tabs are read-only for
     /// Symbol+Footprint; editing happens via standalone `.snxsym` /
     /// `.snxfpt` document tabs.
     pub editors: HashMap<EditorAddress, RowEditorView>,
@@ -772,6 +773,10 @@ pub struct LibraryState {
     /// tab closes or its board sketch session ends (#2859).
     pub mirror_cards:
         HashMap<PathBuf, crate::library::editor::footprint::sketch_mode::mirror_card::MirrorCard>,
+    /// The library row each footprint editor was last opened from, by the
+    /// `.snxfpt` path (Renumber Pads reads the row's symbol pins, #3286).
+    /// Session only, never saved; an entry goes when its tab closes.
+    pub footprint_origins: HashMap<PathBuf, EditorAddress>,
 }
 
 /// Three mount sources surfaced as collapsible sections inside the
@@ -1023,10 +1028,10 @@ pub struct DocumentOptionsModalState {
 
 /// State for the New Library dialog that pops up between the
 /// Save-As dialog (where the user picked the `.snxlib` filename) and
-/// the actual `LocalGitAdapter::init` call. Carries the project the
-/// library should attach to + the chosen `.snxlib` path so the
-/// dispatcher can finalise `commands::create_library_at` once the user
-/// confirms.
+/// the pending registration. Carries the project the library should
+/// attach to + the chosen `.snxlib` path so the dispatcher can register
+/// it pending (`commands::register_pending_library`) once the user
+/// confirms; the project save creates it on disk.
 ///
 /// Two user-facing toggles: `enable_git` (opt-in to version control
 /// — default off, fresh libraries land as plain files) and `use_lfs`
@@ -1118,8 +1123,11 @@ pub use preview_history::{EditScope, RowHistory};
 pub use refresh::{LibrarySnapshot, RefreshFinish, RefreshStart};
 pub use relocate::rebase_path;
 pub use row_draft::RowDraft;
-pub(crate) use row_editor::row_editor_mut;
-pub use row_editor::{RowEditor, RowEditorMut};
+pub use row_editor::{RowDrafts, RowEditor, RowEditorMut};
+pub(crate) use row_editor::{
+    close_row_editor, close_rows_of_library, dirty_rows, open_row_editor, reconcile_views,
+    row_editor, row_editor_mut, row_has_unsaved_edits,
+};
 pub use stock_copy::STOCK_LIBRARY_ID;
 pub use symbol_choice::SymbolChoiceRequests;
 pub use uncommitted::{CommitNowReport, UncommittedState};

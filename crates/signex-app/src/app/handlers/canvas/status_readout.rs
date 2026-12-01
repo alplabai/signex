@@ -161,7 +161,7 @@ impl Signex {
             Surface::FootprintEditor(editor) => {
                 return StatusGrid {
                     visible: ui.grid_visible,
-                    size_mm: editor.state.snap_options.grid_step_mm as f32,
+                    size_mm: editor.gui.state.snap_options.grid_step_mm as f32,
                     unit: ui.unit,
                     extra: false,
                 };
@@ -198,7 +198,7 @@ impl Signex {
     pub(crate) fn status_zoom(&self, window_id: iced::window::Id) -> f64 {
         match self.status_surface(window_id) {
             Surface::SymbolEditor(editor) => editor.gui.camera.zoom_percent(),
-            Surface::FootprintEditor(editor) => editor.state.zoom_percent(),
+            Surface::FootprintEditor(editor) => editor.gui.state.zoom_percent(),
             Surface::NoCamera => NO_CAMERA_ZOOM_PERCENT,
             Surface::Pcb => self
                 .interaction_state
@@ -220,7 +220,7 @@ impl Signex {
         let (x, y) = (self.ui_state.cursor_x, self.ui_state.cursor_y);
         match self.status_surface(window_id) {
             Surface::SymbolEditor(editor) => editor.gui.cursor_mm.unwrap_or_default(),
-            Surface::FootprintEditor(editor) => editor.state.cursor_mm.unwrap_or_default(),
+            Surface::FootprintEditor(editor) => editor.gui.state.cursor_mm.unwrap_or_default(),
             Surface::NoCamera => (0.0, 0.0),
             // On a board, from its origin with Y up (#2384).
             Surface::Pcb => self.pcb_for_window(window_id).map_or((x, y), |board| {
@@ -228,7 +228,7 @@ impl Signex {
                 let (x, y) = self
                     .board_sketch_in_view()
                     .filter(|_| self.ui_state.main_window_id == Some(window_id))
-                    .and_then(|session| session.editor.state.cursor_mm)
+                    .and_then(|session| session.editor.gui.state.cursor_mm)
                     .unwrap_or((x, y));
                 let shown = board
                     .options
@@ -294,8 +294,8 @@ mod tests {
         let file =
             signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"));
         let mut editor = FootprintDocument::new(path.clone(), file);
-        editor.state.view_px_per_mm *= 3.0;
-        editor.state.cursor_mm = Some((4.0, 5.0));
+        editor.gui.state.view_px_per_mm *= 3.0;
+        editor.gui.state.cursor_mm = Some((4.0, 5.0));
         app.document_state.footprint_editors.insert(path, editor);
 
         assert_eq!(app.status_zoom(window), SCHEMATIC_ZOOM * 3.0);
@@ -318,6 +318,7 @@ mod tests {
                         x_mm: 0.0,
                         y_mm: 0.0,
                         px_per_mm: 60.0,
+                        offset_px: [0.0, 0.0],
                     },
                 ),
             },

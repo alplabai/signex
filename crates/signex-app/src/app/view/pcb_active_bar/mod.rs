@@ -12,13 +12,12 @@
 //! (`filter.rs`) and carries a badge with the number of kinds that are off
 //! (`badge.rs`).
 
-use iced::alignment::Horizontal;
-use iced::widget::{Space, column, container, row, stack, svg};
-use iced::{Element, Length, Widget as _};
+use iced::widget::{Space, column, row, stack, svg};
+use iced::{Element, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
-use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem, Metrics};
-use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics};
+use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
+use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use crate::active_bar::CustomFilterPreset;
 use crate::app::command::{CommandContext, is_enabled};
@@ -36,18 +35,69 @@ mod groups;
 #[cfg(test)]
 mod extension_row_tests;
 #[cfg(test)]
+mod filter_anchor_tests;
+#[cfg(test)]
 mod group_tests;
+#[cfg(test)]
+mod size_tests;
 #[cfg(test)]
 mod tests;
 
+/// The PCB Active Bar in its own frame: the bar, and under it the open
+/// dropdown.
+pub(in crate::app::view) struct PcbBarStrip<'a> {
+    pub(in crate::app::view) element: Element<'a, Message>,
+    /// The drawn bar's width, which the strip is placed by.
+    pub(in crate::app::view) bar_width: f32,
+    /// A dropdown is open, so a click-outside layer goes under the strip.
+    pub(in crate::app::view) open: bool,
+}
+
 impl Signex {
-    /// The PCB Active Bar of the main window, with its open dropdown under
-    /// its button and a click-outside layer that closes it. Nothing in an
-    /// undocked window.
-    pub(in crate::app::view) fn pcb_active_bar(&self, is_main: bool) -> Element<'_, Message> {
-        if !is_main {
-            return Space::new().boxed();
+    /// The PCB Active Bar over the board the main window shows, at the
+    /// window's overlay layer as the other editors' bars are (#2854). Nothing
+    /// in an undocked window, in the board's sketch mode or in its 3D view.
+    pub(in crate::app::view) fn pcb_active_bar_overlay(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Option<Element<'_, Message>> {
+        let shown = self.ui_state.main_window_id == Some(window_id)
+            && self.has_active_pcb()
+            && !self.has_active_schematic()
+            && self.board_sketch_in_view().is_none()
+            && self.board_3d_in_view().is_none();
+        shown.then(|| self.pcb_active_bar())
+    }
+
+    /// The main window's PCB Active Bar in window coordinates: centred on
+    /// the canvas between the docks, kept whole and inside the window, with
+    /// its open dropdown under its button and a click-outside layer that
+    /// closes it.
+    pub(in crate::app::view) fn pcb_active_bar(&self) -> Element<'_, Message> {
+        let strip = self.pcb_bar_strip();
+        let span = self.active_bar_span_in(None);
+        let at = (
+            span.bar_left(strip.bar_width),
+            self.canvas_bounds().y + crate::active_bar::bar_top_margin(),
+        );
+        // Translated, not centred in a `Fill` row, so a bar wider than the
+        // canvas keeps its last buttons.
+        let placed =
+            signex_widgets::Translate::new(super::overlays::scroll_guard(strip.element), at)
+                .boxed();
+        if !strip.open {
+            return placed;
         }
+        let dismiss = Self::flyout_dismiss_layer(
+            bar_message(PcbBarMsg::MenuDismissed),
+            bar_message(PcbBarMsg::FlyoutRightPressed),
+            crate::app::view::menu_scrim(),
+        );
+        stack![dismiss, placed].boxed()
+    }
+
+    /// The bar and its open dropdown, its left edge at x = 0.
+    pub(in crate::app::view) fn pcb_bar_strip(&self) -> PcbBarStrip<'_> {
         let tid = self.ui_state.effective_theme_id();
         let tokens = &self.document_view.panel_ctx.tokens;
         let open = self.interaction_state.pcb_bar_menu;
@@ -58,8 +108,9 @@ impl Signex {
             &self.ui_state.pcb_bar_last_tools,
             self.main_window_board_tool(),
         );
-        let (offsets, bar_width) =
-            signex_widgets::active_bar::slot_offsets(&items, &Metrics::GRAPHITE);
+        let size = self.ui_state.active_bar_size;
+        let metrics = size.metrics();
+        let (offsets, bar_width) = signex_widgets::active_bar::slot_offsets(&items, &metrics);
         let anchor = open.and_then(|menu| {
             let slot = items.iter().position(|item| opens(item, menu))?;
             Some((menu, offsets[slot]))
@@ -69,12 +120,13 @@ impl Signex {
             .position(|item| opens(item, PcbBarMenu::Filter))
             .map(|slot| offsets[slot]);
         let bar = badge::with_filter_badge(
-            signex_widgets::active_bar::view(holding_right_release(items), tokens),
+            signex_widgets::active_bar::view(holding_right_release(items), tokens, &metrics),
             filter_x,
             badge::off_count(&self.ui_state.pcb_pick_filter),
             tokens,
             &self.ui_state.i18n,
             &self.document_view.panel_ctx.ui_font_name,
+            size,
         );
         // Buttons take their own right press first. The rest of the bar
         // holds the release; with a dropdown open it counts as outside it.
@@ -86,15 +138,12 @@ impl Signex {
         let bar = iced::widget::mouse_area(bar)
             .on_right_press(bar_message(bar_right_press))
             .boxed();
-        let top = Space::new().height(crate::active_bar::bar_top_margin());
         let Some((menu, trigger_x)) = anchor else {
-            return column![
-                top,
-                container(bar)
-                    .width(Length::Fill)
-                    .align_x(Horizontal::Center),
-            ]
-            .boxed();
+            return PcbBarStrip {
+                element: bar,
+                bar_width,
+                open: false,
+            };
         };
         let ctx = self.command_context(None);
         let sources = MenuSources {
@@ -107,17 +156,19 @@ impl Signex {
         };
         let entries = pcb_bar_menu_entries(menu, &self.ui_state.i18n, tokens, tid, &sources);
         // The Selection Filter's chip grid sizes itself, as on the schematic.
+        let menu_metrics = size.menu_metrics();
         let panel_width = (menu != PcbBarMenu::Filter).then(|| {
-            MenuMetrics::GRAPHITE.fitted_width(
+            menu_metrics.fitted_width(
                 &entries,
                 bar_width,
                 &self.document_view.panel_ctx.ui_font_name,
             )
         });
-        let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view(
+        let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view_sized(
             entries,
             tokens,
             panel_width,
+            &menu_metrics,
         ))
         .on_right_press(bar_message(PcbBarMsg::RightPressTaken));
         // The panel stays inside the bar's width, so the centred bar does not
@@ -127,25 +178,15 @@ impl Signex {
             .max(0.0);
         let bar_and_panel = column![
             bar,
-            Space::new().height(crate::active_bar::BAR_DROPDOWN_GAP_PX),
+            Space::new().height(size.px(crate::active_bar::BAR_DROPDOWN_GAP_PX)),
             row![Space::new().width(panel_x), panel],
         ]
         .width(bar_width);
-        let dismiss = Self::flyout_dismiss_layer(
-            bar_message(PcbBarMsg::MenuDismissed),
-            bar_message(PcbBarMsg::FlyoutRightPressed),
-            crate::app::view::menu_scrim(),
-        );
-        stack![
-            dismiss,
-            column![
-                top,
-                container(bar_and_panel)
-                    .width(Length::Fill)
-                    .align_x(Horizontal::Center),
-            ],
-        ]
-        .boxed()
+        PcbBarStrip {
+            element: bar_and_panel.boxed(),
+            bar_width,
+            open: true,
+        }
     }
 
     /// The tool armed on the board the main window shows, whose group button

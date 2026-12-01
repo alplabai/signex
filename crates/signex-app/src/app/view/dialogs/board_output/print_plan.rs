@@ -44,6 +44,7 @@ pub(super) fn page_cards(
     board: Option<&PcbBoard>,
     i18n: &I18n,
 ) -> Vec<PageCard> {
+    let order = board.map(PcbBoard::copper_order).unwrap_or_default();
     options
         .page_plan()
         .into_iter()
@@ -58,7 +59,9 @@ pub(super) fn page_cards(
                 .map(|board| options.page_layers(board, &sets))
                 .unwrap_or_default()
                 .into_iter()
-                .map(|layer| crate::pcb_canvas::layer_style::layer_name(i18n, layer).into_string())
+                .map(|layer| {
+                    crate::pcb_canvas::layer_style::layer_name(i18n, &order, layer).into_string()
+                })
                 .collect::<Vec<_>>()
                 .join(" · ");
             PageCard {

@@ -11,6 +11,17 @@ chrome-window-title = { $count ->
        *[other] • { -brand-name } { $version } — { $count } unsaved
     }
 
+## Title bar
+
+# The title-bar pill counting the documents with unsaved changes, left of the
+# theme toggle. $count is at least 1; at 0 the pill is not shown.
+chrome-unsaved-pill = { $count } unsaved
+# Hover text of the unsaved pill. A click on the pill saves everything.
+chrome-unsaved-pill-tooltip = { $count ->
+        [one] 1 document has unsaved changes. Click to save all.
+       *[other] { $count } documents have unsaved changes. Click to save all.
+    }
+
 ## Tab strip
 
 # Hover text of a document tab whose sheet was written by a newer Signex.
@@ -18,6 +29,11 @@ chrome-window-title = { $count ->
 chrome-tab-read-only-tooltip =
     { $path }
     Read-only: written by a newer { -brand-name }. Edit it in that version.
+# Placeholder of the field at the right of the tab strip that filters the
+# open tabs by name or kind code.
+chrome-tab-find-placeholder = Find a tab…
+# Hover text of the cross that empties the Find a tab field.
+chrome-tab-find-clear = Clear the filter
 
 ## Schematic Active Bar: the hover text of each button
 

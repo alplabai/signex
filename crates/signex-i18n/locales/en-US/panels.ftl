@@ -300,7 +300,35 @@ start-unpin = Unpin
 start-remove = Remove
 # Right-click menu row that opens the project.
 start-open-project = Open
-# Shown on a pinned project whose file is no longer on disk.
+# Right-click menu rows of a project (#2696): open the file manager on the
+# project file, copy its path, take it off the recent list, and for a
+# project missing on disk pick the file it moved to.
+start-show-in-folder = Show in Folder
+start-copy-path = Copy Path
+start-remove-from-recent = Remove from Recent
+start-locate = Locate…
+# Messages panel warning when the file manager could not be opened. $path
+# is the project file's path, $reason the system's reason.
+start-folder-failed = Could not show { $path } in its folder: { $reason }
+# Locate… was given a file that is not a project on disk. $path is the
+# file picked.
+start-locate-not-project = { $path } is not a { -brand-name } project file on disk
+# Messages panel warning when Locate… could not check the file picked.
+# $path is the file picked, $reason the error text.
+start-locate-failed = Could not check { $path }: { $reason }
+# Messages panel warning when the start-up check of the recent projects
+# could not run. $reason is the error text.
+start-recent-check-failed = Could not check the recent projects on disk: { $reason }
+# A project row command named a project that is neither recent nor pinned.
+# $path is the path given.
+start-project-not-listed = { $path } is not a recent or pinned project
+# Messages panel warning when the Projects page could not read the sheet
+# and board counts. $reason is the error text.
+start-project-counts-failed = Could not read the projects' sheet and board counts: { $reason }
+# Messages panel warning when old project previews could not be removed.
+# $reason is the error text.
+start-thumbnail-prune-failed = Could not remove old project previews: { $reason }
+# Shown on a pinned or recent project whose file is no longer on disk.
 start-project-missing = Missing on disk
 # Messages panel warning when a pinned project is clicked but its file is
 # gone. $path is the project file's path.
@@ -312,9 +340,9 @@ start-pin-check-failed = Could not check the pinned projects on disk: { $reason 
 # so keep it short.
 start-thumbnail-none = No preview yet
 # Tooltips of the project tile.
-start-thumbnail-board-hint = Board preview (cached on save)
+start-thumbnail-board-hint = Board preview (redrawn on save and at start-up)
 start-thumbnail-sheet-hint = Root sheet preview (no board yet)
-start-thumbnail-none-hint = Preview is written the next time the project is saved
+start-thumbnail-none-hint = Preview is drawn from the board or root sheet at start-up and on save
 start-thumbnail-missing-hint = Project file not found
 # Messages panel warning when a project preview could not be saved. $project
 # is the project file's path, $reason the error text.
@@ -322,6 +350,10 @@ start-thumbnail-write-failed = Could not save the preview of { $project }: { $re
 # Messages panel warning when the cached project previews could not be read
 # at start-up. $reason is the error text.
 start-thumbnail-read-failed = Could not read the cached project previews: { $reason }
+# Messages panel warning when the start-up refresh could not redraw a
+# project's preview from its board or root sheet. $project is the project
+# file's path, $reason the error text.
+start-thumbnail-refresh-failed = Could not redraw the preview of { $project }: { $reason }
 # Link at the right of RECENT PROJECTS that opens the Projects page.
 # $count is how many projects that page lists, a whole number.
 start-show-all = Show all { $count } ›
@@ -348,7 +380,7 @@ start-clear-filter = Clear filter
 start-projects-none-pinned = No pinned projects
 start-projects-none-pinned-body = Pin a project from its row on Home or from its right-click menu.
 start-projects-none-missing = No missing projects
-start-projects-none-missing-body = Every pinned project is on disk.
+start-projects-none-missing-body = Every pinned and recent project is on disk.
 # Libraries page: the line under the title, the toolbar and the table.
 start-libraries-body = Libraries loaded for every project. A project can add its own in Project Options.
 start-libraries-filter = Filter libraries
@@ -402,6 +434,17 @@ start-hint-empty-body = Start with a schematic sheet; add the PCB once the schem
 start-hint-new-sheet = New sheet
 start-hint-new-pcb = New PCB
 start-hint-project-options = Project Options…
+# Heading over the project's most recently edited documents (#2696).
+# $project is the project's name.
+start-hint-recent = { $project } · recent in this project
+# When a recent document was last edited. $time is the local clock time,
+# hours and minutes; $date an earlier day in the user's locale.
+start-hint-edited-today = edited today { $time }
+start-hint-edited-yesterday = edited yesterday
+start-hint-edited-date = { $date }
+# Messages panel warning when the recent documents could not be read.
+# $reason is the error text.
+start-hint-recent-failed = Could not read the project's recent documents: { $reason }
 
 ## Projects panel
 
@@ -660,6 +703,9 @@ panels-list-region-window = window
 panels-list-row-nets = Nets
 # Foot of the panel list: where the tool documents went.
 panels-list-foot = Layer Stack, Rules and other tool documents open as tabs, from menus or the command palette.
+# Why a greyed row of the panel list cannot be opened: the panel needs a
+# board, and none is open.
+panels-list-pcb-only = PCB only
 panels-erc-running = Running…
 panels-erc-no-findings-left = No findings left since the last run
 panels-erc-empty-hint = Run ERC to populate project-wide diagnostics
@@ -889,6 +935,8 @@ panels-net-inspector-empty-parts-body = Nothing named { $filter } in { $total ->
 panels-net-inspector-clear-filter = Clear filter
 # Under a no-match title while the filter is empty: the project lists nothing.
 panels-net-inspector-empty-none = The project has nothing to list here yet.
+# Title of the empty card while no filter is typed (both tabs).
+panels-net-inspector-empty-title = No nets yet
 
 ## Components panel rows, chips, Recently placed and empty states (#2535)
 
@@ -1129,6 +1177,17 @@ panels-messages-pin-dot-refused-one = could not join { $pin } to the wires it en
 panels-messages-pin-dot-refused-many = could not join { $count } pins to wires of two nets they end on: { $names }
 # One entry of that list: a pin and the two nets.
 panels-messages-pin-dot-refused-entry = { $pin } ({ $through }, { $other })
+# "Keep wires" left a pin as a plain move where it would have joined another
+# net, and left it on no net instead. $other is the net it would have
+# joined, $net the net the pin was on before the move.
+panels-messages-pin-left-bare-one = left { $pin } unconnected instead of joining { $other }; it was on { $net }
+# The same for several pins; each entry of $names is "C1 pin 1 (GND, was +5V)".
+panels-messages-pin-left-bare-many = left { $count } pins unconnected instead of joining other nets: { $names }
+# One entry of that list: a pin, the net it would have joined and its old net.
+panels-messages-pin-left-bare-entry = { $pin } ({ $other }, was { $net })
+# A "keep wires" move was refused and changed nothing: left as a plain move,
+# $pin would join $net through the end of one of its wires.
+panels-messages-move-refused = { $pin } would join { $net }; move refused
 # "Keep wires" left a connected pin as a plain move: keeping it connected
 # would cross another net.
 panels-messages-pins-not-kept-one = could not keep { $name } connected without crossing another net
@@ -1319,6 +1378,13 @@ panels-blanket-include-edge = Include nets that only cross the edge
 panels-blanket-hover-hint = Hover a net row to highlight it on the sheet. Power nets (GND) are never caught.
 # Note under the illustration.
 panels-blanket-caught-note = accent = caught by the blanket
+# The Board pour section (#2664): the net, layers and priority of the pour
+# Update PCB keeps on the board for this blanket.
+panels-blanket-board-pour = Board pour
+panels-blanket-board-pour-net = Net
+panels-blanket-board-pour-none = None (no board pour)
+panels-blanket-board-pour-priority = Priority
+panels-blanket-board-pour-note = Update PCB keeps one pour of this net over the board outline on each ticked layer, follows later changes here, and removes the pour when the net is set to None.
 # Messages line: the Net Parameters tool was clicked away from a wire.
 panels-np-off-wire = Net Parameters sit on a wire: click on a wire. Nothing was placed.
 
@@ -1612,6 +1678,16 @@ panels-components-show-all = Show all ({ $count })
 panels-components-show-less = Show less
 # Section labels of the selected component's details, in capitals.
 panels-components-details-references = REFERENCES
+panels-components-details-placed = PLACED
+# Under PLACED: a sheet of the open project and how many of the part it holds
+# ($sheet is the sheet's name, $count the number placed).
+panels-components-placed-sheet = { $sheet } ({ $count })
+# Under PLACED when no project is open, or the open project holds none.
+panels-components-placed-no-project = Open a project to see where this part is placed.
+panels-components-placed-none = Not placed in the open project.
+# The details buttons beside Place: open the part's datasheet, or its distributor page.
+panels-components-details-datasheet = Datasheet
+panels-components-details-distributor = Distributor
 panels-components-details-choices = PART CHOICES
 # A part choice's stock: $count parts, or none.
 panels-components-in-stock = { $count } in stock
@@ -1621,3 +1697,8 @@ panels-components-recent-category = Recently placed
 # A Columns picker entry for a column only a library's own class template
 # offers: $column is its caption, $library the library.
 panels-components-column-from = { $column } ({ $library } template)
+
+## Panel title bar
+
+# Tooltip of the ⋯ button at the end of a panel's title bar (Compiled Design, Unions).
+panels-title-more = More actions

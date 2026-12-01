@@ -87,12 +87,14 @@ mod card;
 mod compile;
 mod date;
 mod design;
+mod design_notes;
 mod design_picker;
 mod design_read;
 mod document;
 mod file;
 mod filter;
 mod fix;
+mod fonts;
 mod header;
 mod highlight;
 mod id;
@@ -130,6 +132,7 @@ pub use compile::{
 };
 pub use date::IsoDate;
 pub use design::{DesignIndex, DesignNet, DesignPart, DesignPin, PinName, natural_order};
+pub use design_notes::{DesignNote, DesignNoteKind, board_notes, sheet_notes};
 pub use design_picker::{PICKER_LIMIT, PickerEntry, picker_entries};
 pub use design_read::{PlacedSheet, design_index, placed_values};
 pub use document::{NotebookDocument, NotebookLoad};
@@ -204,6 +207,8 @@ mod tests_cells_sandbox;
 mod tests_compile;
 #[cfg(test)]
 mod tests_design;
+#[cfg(test)]
+mod tests_design_notes;
 #[cfg(test)]
 mod tests_file;
 #[cfg(test)]

@@ -84,8 +84,17 @@ fn read_only_while_paused_elsewhere<'a>(
     ctx: &PanelContext,
     form: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
+    read_only_unless(ctx, form, !ctx.annotation.is_tool_paused_elsewhere)
+}
+
+/// `form` veiled and deaf unless `is_editable`: the look of a tool's form
+/// whose tool another window holds (mockup row 157).
+pub(in crate::panels) fn read_only_unless<'a>(
+    ctx: &PanelContext,
+    form: Element<'a, PanelMsg>,
+    is_editable: bool,
+) -> Element<'a, PanelMsg> {
     let panel = crate::styles::ti(ctx.tokens.panel_bg);
-    let is_editable = !ctx.annotation.is_tool_paused_elsewhere;
     match signex_widgets::enable_section::dependents_veil(panel, is_editable) {
         Some(veil) => signex_widgets::inert::Inert::new(form, veil).into(),
         None => form,

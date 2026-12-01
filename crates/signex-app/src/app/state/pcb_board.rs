@@ -131,8 +131,38 @@ impl DocumentState {
         self.parked_pcb_boards.remove(path)
     }
 
-    /// Move a parked board to the path its file was renamed to.
+    /// Does a PCB tab, an open board or a parked board hold `path`?
+    fn pcb_path_taken(&self, path: &Path) -> bool {
+        self.has_pcb_tab(path)
+            || self.boards.contains_key(path)
+            || self.parked_pcb_boards.contains_key(path)
+    }
+
+    /// Would moving the board held at `from` (open or parked) to `to` meet
+    /// another board held there? A rename that would is refused before any
+    /// record moves, so the board, its tab and its dirty mark stay together
+    /// (#2971).
+    pub(crate) fn pcb_path_clash(&self, from: &Path, to: &Path) -> bool {
+        from != to
+            && (self.boards.contains_key(from) || self.parked_pcb_boards.contains_key(from))
+            && self.pcb_path_taken(to)
+    }
+
+    /// Move a parked board to the path its file was renamed to. A board
+    /// already held at `to` is not overwritten: the parked board stays at
+    /// `from` and the clash is logged (#2971).
     pub(crate) fn rekey_parked_pcb_board(&mut self, from: &Path, to: &Path) {
+        if from == to || !self.parked_pcb_boards.contains_key(from) {
+            return;
+        }
+        if self.pcb_path_taken(to) {
+            log::warn!(
+                "PCB board rename: a board is already held at {}; the parked board at {} was not moved",
+                to.display(),
+                from.display()
+            );
+            return;
+        }
         if let Some(board) = self.parked_pcb_boards.remove(from) {
             self.parked_pcb_boards.insert(to.to_path_buf(), board);
         }
@@ -141,9 +171,8 @@ impl DocumentState {
     /// Move the open board at `from` to `to`, where its tab now points.
     /// A board already open at `to` is not overwritten: the moved board stays
     /// at `from` and the clash is logged. That only bounds the store; the
-    /// callers have already re-pointed the tab, so a clash still needs a
-    /// pre-check there (#2971). No path reaches it: a rename refuses a
-    /// destination that exists.
+    /// callers check [`Self::pcb_path_clash`] before they move any record
+    /// (#2971).
     pub(crate) fn rekey_open_pcb_board(&mut self, from: &Path, to: &Path) {
         if self.boards.contains_key(to) {
             log::warn!(
@@ -205,32 +234,33 @@ impl DocumentState {
     }
 
     /// Append a PCB tab holding `engine`; the caller makes it active.
+    ///
+    /// One PCB tab per path: every open dedupes on the path first. If one
+    /// ever slips through, no tab is pushed, the stored board is kept, the
+    /// clash is logged and `engine` comes back in the `Err`, so the caller
+    /// can keep it (a parked dirty board) instead of losing it (#2971).
     pub(crate) fn push_pcb_tab(
         &mut self,
         title: String,
         path: PathBuf,
         project_id: Option<ProjectId>,
         engine: BoardEngine,
-    ) {
-        // One PCB tab per path: every open dedupes on the path first. If one
-        // ever slips through, the stored board is not overwritten and the
-        // clash is logged; the incoming engine is dropped and the new tab
-        // shares the stored board, so callers must keep deduping (#2971).
-        match self.boards.entry(path.clone()) {
-            std::collections::hash_map::Entry::Vacant(slot) => {
-                slot.insert(engine);
-            }
-            std::collections::hash_map::Entry::Occupied(_) => log::warn!(
+    ) -> Result<(), Box<BoardEngine>> {
+        if self.boards.contains_key(&path) {
+            log::warn!(
                 "PCB open: a board is already open at {}; kept the open board",
                 path.display()
-            ),
+            );
+            return Err(Box::new(engine));
         }
+        self.boards.insert(path.clone(), engine);
         self.tabs.push(TabInfo {
             title,
             path,
             project_id,
             kind: TabKind::Pcb,
         });
+        Ok(())
     }
 
     pub(crate) fn has_pcb_tab(&self, path: &Path) -> bool {

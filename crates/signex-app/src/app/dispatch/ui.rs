@@ -135,6 +135,11 @@ impl Signex {
             }
             UiMsg::DragEnd(released_in) => {
                 let dropped = self.finish_components_row_drag(released_in);
+                if self.ui_state.pcb_board_panel.grid_drag.is_some() {
+                    self.end_pcb_grid_drag();
+                    self.sync_pcb_board_summary();
+                }
+                self.end_fp_grid_drags();
                 // Mockup row 207: a document tab let go on an edge splits.
                 let pane_drop = self.pane_drop_on_release(released_in);
                 self.handle_layout_drag_finished();
@@ -226,13 +231,13 @@ impl Signex {
                     && step_mm > 0.0
                     && step_mm.is_finite()
                 {
-                    editor.state.snap_options.grid_step_mm = step_mm;
-                    // v0.18.21 — mirror onto active grid row.
-                    let idx = editor.state.active_grid_idx;
-                    if let Some(row) = editor.state.grids.get_mut(idx) {
-                        row.step_mm = step_mm;
-                    }
-                    editor.canvas_cache.clear();
+                    // The active grid takes the step: one undo step, stored.
+                    crate::library::editor::footprint::grid_store::edit_grids(
+                        editor,
+                        None,
+                        |state| state.set_active_grid_step(step_mm),
+                    );
+                    editor.gui.canvas_cache.clear();
                 }
                 self.refresh_panel_ctx();
                 self.finish_update()
@@ -249,8 +254,8 @@ impl Signex {
                 // with the schematic + PCB canvases.
                 let disabled = !self.ui_state.snap_enabled;
                 for editor in self.document_state.footprint_editors.values_mut() {
-                    editor.state.global_snap_disabled = disabled;
-                    editor.canvas_cache.clear();
+                    editor.gui.state.global_snap_disabled = disabled;
+                    editor.gui.canvas_cache.clear();
                 }
                 Task::batch([save, self.finish_update()])
             }
@@ -288,6 +293,9 @@ impl Signex {
             UiMsg::StatusBar(StatusBarRequest::CancelBoardImport) => {
                 self.handle_altium_import_cancel();
                 Task::none()
+            }
+            UiMsg::StatusBar(StatusBarRequest::CancelStepExport) => {
+                self.dispatch_board_output_message(crate::app::BoardOutputMsg::StepCancelRequested)
             }
             UiMsg::StatusBar(StatusBarRequest::LibraryMissingChipClicked) => {
                 self.reopen_skipped_library();
@@ -380,7 +388,7 @@ impl Signex {
             SelectionFilterMsg::OpenCustom => {
                 let filter = self
                     .active_footprint_editor()
-                    .map(|editor| editor.state.selection_filter);
+                    .map(|editor| editor.gui.state.selection_filter);
                 if let (Some(filter), Some(target)) = (filter, self.footprint_dialog_target()) {
                     self.ui_state.selection_filter_custom = Some(Box::new(
                         crate::app::SelectionFilterCustomState::from_filter(filter, target),
@@ -441,9 +449,9 @@ impl Signex {
             ));
             return Task::none();
         };
-        editor.state.selection_filter = draft.to_filter();
-        editor.canvas_cache.clear();
-        let preset = capture_preset(&editor.state, name);
+        editor.gui.state.selection_filter = draft.to_filter();
+        editor.gui.canvas_cache.clear();
+        let preset = capture_preset(&editor.gui.state, name);
         let i18n = &self.ui_state.i18n;
         if let Some(twin) = existing_twin(&presets, &preset, typed) {
             crate::diagnostics::log_info(
@@ -477,7 +485,7 @@ impl Signex {
         let editor_snap = target
             .as_deref()
             .and_then(|target| self.footprint_editor_at(target))
-            .map(|e| e.state.snap_options);
+            .map(|e| e.gui.state.snap_options);
         tracing::debug!(
             target: "signex::ui",
             has_snap = editor_snap.is_some(),
@@ -619,26 +627,15 @@ impl Signex {
                     None => None,
                 };
                 if let (Some(d), Some(editor)) = (&draft, editor) {
-                    let opts = &mut editor.state.snap_options;
-                    if let Some(step) = step {
-                        opts.grid_step_mm = step;
-                    }
-                    opts.fine_grid_display = d.fine_display;
-                    opts.coarse_grid_display = d.coarse_display;
-                    opts.coarse_multiplier = d.multiplier.max(1);
-                    // v0.18.21 — mirror onto the active grid row so
-                    // multi-grid CRUD stays consistent. The Manager
-                    // displays per-row values from `grids[idx]`, so a
-                    // commit through the legacy modal must update the
-                    // matching row too.
-                    let active_idx = editor.state.active_grid_idx;
-                    if let Some(row) = editor.state.grids.get_mut(active_idx) {
-                        row.step_mm = opts.grid_step_mm;
-                        row.fine_display = opts.fine_grid_display;
-                        row.coarse_display = opts.coarse_grid_display;
-                        row.coarse_multiplier = opts.coarse_multiplier;
-                    }
-                    editor.canvas_cache.clear();
+                    // The active grid row takes the dialog's values (the
+                    // Manager reads its rows): one undo step, stored.
+                    let style = (d.fine_display, d.coarse_display, d.multiplier);
+                    crate::library::editor::footprint::grid_store::edit_grids(
+                        editor,
+                        None,
+                        |state| state.set_active_grid_style(step, Some(style)),
+                    );
+                    editor.gui.canvas_cache.clear();
                 } else if let Some(d) = &draft {
                     crate::diagnostics::log_warning(format!(
                         "Grid not applied: {} is no longer open for editing.",
@@ -838,11 +835,10 @@ impl Signex {
         // The window's panel context goes into the main slot with its canvas,
         // so the panels and the handlers see the sheet the window shows.
         let fresh_ctx = !self.document_view.window_panel_ctx.contains_key(&window_id);
-        let mut swapped_ctx = self
-            .document_view
-            .window_panel_ctx
-            .remove(&window_id)
-            .unwrap_or_else(|| self.new_window_panel_ctx(window_id));
+        let mut swapped_ctx = match self.document_view.window_panel_ctx.remove(&window_id) {
+            Some(ctx) => ctx,
+            None => self.new_window_panel_ctx(window_id),
+        };
         std::mem::swap(&mut self.document_view.panel_ctx, &mut swapped_ctx);
         // So does its History panel state (generation, pending restore).
         let mut swapped_history = self
@@ -877,8 +873,10 @@ impl Signex {
         std::mem::swap(&mut self.document_view.history, &mut swapped_history);
         // The handler may have closed the window (Close Document): its
         // context and canvas are then dropped, not put back; its typed note
-        // boxes are still owed to their sheets (#2649).
+        // boxes are still owed to their sheets (#2649), and its typed zone
+        // count is written once main's slots are back (#2637).
         let window_alive = self.ui_state.windows.contains_key(&window_id);
+        let mut closed_options = None;
         if window_alive {
             self.document_view
                 .window_history
@@ -887,6 +885,7 @@ impl Signex {
                 .window_panel_ctx
                 .insert(window_id, swapped_ctx);
         } else {
+            closed_options = Some(std::mem::take(&mut swapped_ctx.document_options));
             self.owe_note_drafts_of(swapped_ctx);
         }
 
@@ -968,6 +967,10 @@ impl Signex {
         } else if main_shows_board {
             // A net highlighted from the window is board-wide (#2514).
             self.sync_board_net_focus();
+        }
+
+        if let Some(mut options) = closed_options {
+            self.commit_zone_draft_of(&mut options);
         }
 
         match task_result {

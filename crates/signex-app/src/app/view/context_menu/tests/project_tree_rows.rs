@@ -223,16 +223,25 @@ fn with_no_project_the_title_bar_plus_runs_new_project() {
     assert!(app.ui_state.new_project.is_some());
 }
 
-/// Decision 2026-11-22: the Compiled Design and Unions headers keep their
-/// one action and have no three-dot menu (mockup rows 154 and 158).
+/// Decision 2026-11-30 (Caner; supersedes the 2026-11-22 row): the Compiled
+/// Design and Unions headers keep their one action and end in a three-dot
+/// menu (mockup rows 154 and 158); a detached panel window draws no menu.
 #[test]
-fn compiled_design_and_unions_have_no_more_menu() {
-    use crate::panels::{PanelKind, title_actions};
+fn compiled_design_and_unions_have_a_more_menu() {
+    use crate::panels::{PanelKind, has_title_menu, title_actions};
     let (app, _boot) = Signex::new();
     let mut ctx = app.document_view.panel_ctx.clone();
     ctx.unions.has_sheet = true;
     assert_eq!(title_actions(PanelKind::CompiledDesign, &ctx).len(), 1);
     assert_eq!(title_actions(PanelKind::Unions, &ctx).len(), 1);
+    for kind in [PanelKind::CompiledDesign, PanelKind::Unions] {
+        assert!(has_title_menu(kind, &ctx), "{kind:?}");
+        assert_eq!(crate::dock::title_actions(kind, &ctx, true).len(), 2);
+        assert_eq!(crate::dock::title_actions(kind, &ctx, false).len(), 1);
+    }
+    assert!(!has_title_menu(PanelKind::Projects, &ctx));
+    ctx.unions.has_sheet = false;
+    assert!(!has_title_menu(PanelKind::Unions, &ctx));
 }
 
 /// Mockup row 20: Variant Manager is a live row. Since mockup row 32 it

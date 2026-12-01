@@ -211,6 +211,32 @@ fn place_board_room_refuses_an_outline_side_sheet_or_name_it_cannot_take() {
     assert_eq!(rooms, 1, "nothing refused was placed");
 }
 
+/// #3044: a rectangle whose corners the file can store but whose width it
+/// cannot is refused for its range, and nothing lands as an undo step that
+/// every later Save would fail on.
+#[test]
+fn place_board_room_refuses_a_rectangle_wider_than_the_file_can_store() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    let steps = undo_len(&app, &path);
+    let outcome = headless(
+        &mut app,
+        &path,
+        "place_board_room",
+        &["start=-5e12,0", "end=5e12,10"],
+    );
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    assert_eq!(
+        reason.id(),
+        Some(signex_i18n::ids::ROOMS_OUT_OF_RANGE),
+        "refused for its range, not its area"
+    );
+    assert!(live(&app, &path).rooms.is_empty(), "nothing was placed");
+    assert_eq!(undo_len(&app, &path), steps, "no undo step");
+}
+
 /// Place ▸ Room's second click runs the operand handler.
 #[test]
 fn the_place_room_tool_runs_the_operand_handler() {
@@ -422,4 +448,31 @@ fn a_room_and_a_footprint_from_operands_share_the_board_frame() {
         (outline["x"].as_f64(), outline["y"].as_f64()),
         (Some(0.0), Some(0.0))
     );
+}
+
+/// #3044: each length the file saves and a rectangle's far corner must fit
+/// the file; 5e12 mm is 5e18 nm, inside `i64`, and 1e13 mm is not.
+#[test]
+fn an_outline_is_storable_only_when_every_saved_length_and_far_corner_fits() {
+    use super::operands::storable;
+    use signex_types::pcb::RoomOutline;
+
+    let rect = |x_mm, w_mm| RoomOutline::Rect {
+        x_mm,
+        y_mm: 0.0,
+        w_mm,
+        h_mm: 10.0,
+    };
+    assert!(storable(&rect(0.0, 10.0)));
+    assert!(!storable(&rect(-5e12, 1e13)), "the width");
+    assert!(!storable(&rect(5e12, 5e12)), "the far corner");
+    let triangle = |far| {
+        RoomOutline::Polygon(vec![
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 0.0),
+            Point::new(far, 10.0),
+        ])
+    };
+    assert!(storable(&triangle(5.0)));
+    assert!(!storable(&triangle(1e13)), "a far corner");
 }

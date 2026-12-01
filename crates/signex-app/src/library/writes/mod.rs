@@ -4,6 +4,7 @@
 //! [`LibraryMessage::WriteFinished`]. Design, ordering and the rebase rule:
 //! `docs/architecture/library-writes.md`.
 
+mod datasheet_pin;
 pub mod gate;
 mod part_version;
 #[cfg(test)]
@@ -13,7 +14,9 @@ mod sim_model;
 pub(crate) mod test_support;
 
 pub use gate::{IdleWaiter, LibraryWrites, OwnRevisions, Turn, WriteGate};
-pub use sim_model::ModelWrite;
+pub use sim_model::{
+    CascadedElsewhere, ModelDebt, ModelSave, ModelWrite, MovedRows, OtherLibrariesCascade,
+};
 
 use std::path::{Path, PathBuf};
 
@@ -100,6 +103,9 @@ pub struct PreviewRowSave {
     pub saved_hashes: Vec<String>,
     /// The SPICE model written with the row, if it was edited.
     pub sim: Option<SimModel>,
+    /// What the model's cascade into the other open libraries did (#3271);
+    /// filled from the write's result when it lands.
+    pub cascaded_elsewhere: CascadedElsewhere,
 }
 
 /// Why a write failed, in a form a message can carry.
@@ -152,12 +158,16 @@ pub struct WriteDone {
     /// The row a row edit wrote, as stored (after any rebase), carrying the
     /// revision the write produced.
     pub row: Option<Box<ComponentRow>>,
+    /// What the cascade of the SPICE model saved with a row did in the
+    /// other open libraries (#3271).
+    pub cascaded_elsewhere: CascadedElsewhere,
 }
 
 /// What a write hands back besides its outcome.
 struct Written {
     revision: Option<u64>,
     row: Option<ComponentRow>,
+    cascaded_elsewhere: CascadedElsewhere,
 }
 
 /// Run `write` against the library at `root` on the blocking pool, after
@@ -178,6 +188,7 @@ where
         write(adapter).map(|revision| Written {
             revision,
             row: None,
+            cascaded_elsewhere: CascadedElsewhere::default(),
         })
     })
 }
@@ -213,8 +224,9 @@ pub struct RowEdit {
     pub patch: Option<RowPatch>,
     /// Library-relative paths of pinned PDFs committed with the row.
     pub assets: Vec<String>,
-    /// The SPICE model the row points at, written before the row (#3259).
-    pub sim: Option<ModelWrite>,
+    /// The SPICE model the row points at, written before the row (#3259),
+    /// or the cascade its earlier save still owes (#3271).
+    pub sim: Option<ModelSave>,
     pub message: &'static str,
 }
 
@@ -237,17 +249,32 @@ pub fn row_edit_task(
             sim,
             message,
         } = edit;
+        // A row adding a pin to a PDF the library lacks writes nothing, not
+        // even its model (#3262); the row as finally written is checked
+        // again below, where its warnings are kept.
+        if sim.is_some()
+            && let RowStart::Full(row) | RowStart::FullOverCascade(row) = &start
+        {
+            let stored = adapter.read_row(&table, row_id).ok();
+            datasheet_pin::refuse_missing_datasheet(adapter, stored.as_ref(), row)?;
+        }
         // The model goes first, so the row never points at a model not stored.
+        let base = match &start {
+            RowStart::Full(row) | RowStart::FullOverCascade(row) => row.server_revision,
+            RowStart::FromStored { base_revision } => *base_revision,
+        };
+        let saver = (table.as_str(), row_id, base);
+        let mut cascaded_elsewhere = CascadedElsewhere::default();
         let model = match sim {
-            Some(model) => {
+            Some(ModelSave::Edited(model)) => {
                 let (uuid, name) = (model.sim.uuid, model.sim.name.clone());
-                let base = match &start {
-                    RowStart::Full(row) | RowStart::FullOverCascade(row) => row.server_revision,
-                    RowStart::FromStored { base_revision } => *base_revision,
-                };
-                let saver = (row_id, base);
-                let version = sim_model::store_before_row(adapter, own, model, saver, message)?;
-                Some((uuid, name, version))
+                let stored = sim_model::store_before_row(adapter, own, *model, saver, message)?;
+                cascaded_elsewhere = stored.moved_elsewhere;
+                Some((uuid, name, stored.version))
+            }
+            Some(ModelSave::Owed(debt)) => {
+                cascaded_elsewhere = sim_model::pay_debt(adapter, own, debt, saver);
+                None
             }
             None => None,
         };
@@ -337,6 +364,8 @@ pub fn row_edit_task(
             hash(&mut to_write)?;
         }
         sim_model::refuse_missing_model(adapter, before.as_ref(), &to_write)?;
+        let kept_missing =
+            datasheet_pin::refuse_missing_datasheet(adapter, before.as_ref(), &to_write)?;
         let revision = adapter
             .update_row_with_assets(&table, to_write.clone(), message, &assets)
             .inspect_err(|e| {
@@ -348,11 +377,16 @@ pub fn row_edit_task(
                 }
             })?;
         own.record(row_id, revision);
+        // A pin the stored row already had is saved as it was, and named.
+        for warning in kept_missing {
+            crate::diagnostics::log_warning(warning);
+        }
         let mut written = to_write;
         written.server_revision = revision;
         Ok(Written {
             revision,
             row: Some(written),
+            cascaded_elsewhere,
         })
     })
 }
@@ -367,7 +401,8 @@ where
         .and_then(|lib| state.set.get_shared(lib.library_id));
     let Some(adapter) = adapter else {
         let error = LibraryError::NotFound(root.display().to_string());
-        return Task::done(finished(path, kind, Err(WriteFailure::of(&error)), None));
+        let failed = (Err(WriteFailure::of(&error)), None, Default::default());
+        return Task::done(finished(path, kind, failed));
     };
     let turn = state.writes.turn(root);
     let done_path = path.clone();
@@ -377,8 +412,12 @@ where
             tokio::task::spawn_blocking(move || {
                 turn.wait();
                 match run(adapter.as_ref(), &turn) {
-                    Ok(written) => (Ok(written.revision), written.row.map(Box::new)),
-                    Err(e) => (Err(WriteFailure::of(&e)), None),
+                    Ok(written) => (
+                        Ok(written.revision),
+                        written.row.map(Box::new),
+                        written.cascaded_elsewhere,
+                    ),
+                    Err(e) => (Err(WriteFailure::of(&e)), None, Default::default()),
                 }
             })
             .await
@@ -388,23 +427,28 @@ where
                         "the library write task failed: {join_error}"
                     ))),
                     None,
+                    Default::default(),
                 )
             })
         },
-        move |(outcome, row)| finished(done_path.clone(), done_kind.clone(), outcome, row),
+        move |landed| finished(done_path.clone(), done_kind.clone(), landed),
     )
 }
+
+/// What a finished write reports: its outcome, the row it wrote, and what
+/// the cascade of a SPICE model saved with it did elsewhere.
+type Landed = (WriteOutcome, Option<Box<ComponentRow>>, CascadedElsewhere);
 
 fn finished(
     library_path: PathBuf,
     kind: WriteKind,
-    outcome: WriteOutcome,
-    row: Option<Box<ComponentRow>>,
+    (outcome, row, cascaded_elsewhere): Landed,
 ) -> Message {
     Message::Library(LibraryMessage::WriteFinished(Box::new(WriteDone {
         library_path,
         kind,
         outcome,
         row,
+        cascaded_elsewhere,
     })))
 }

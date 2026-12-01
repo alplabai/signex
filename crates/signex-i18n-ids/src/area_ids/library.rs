@@ -600,6 +600,22 @@ define_ids! {
     LIBRARY_SUPPLY_MANUAL_OVER_FETCHED = "library-supply-manual-over-fetched";
     LIBRARY_SUPPLY_NONE = "library-supply-none";
     LIBRARY_SUPPLY_LIFECYCLE_FETCHED = "library-supply-lifecycle-fetched";
+    LIBRARY_UPDATE_PROJECT_DONE = "library-update-project-done";
+    LIBRARY_UPDATE_PROJECT_BUSY = "library-update-project-busy";
+    LIBRARY_UPDATE_PROJECT_READ_ONLY = "library-update-project-read-only";
+    LIBRARY_UPDATE_PROJECT_NOT_LOADED = "library-update-project-not-loaded";
+    LIBRARY_UPDATE_PROJECT_NOT_CHANGED = "library-update-project-not-changed";
+    LIBRARY_UPDATE_PROJECT_UNREADABLE = "library-update-project-unreadable";
+    LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY = "library-update-project-left-read-only";
+    LIBRARY_UPDATE_PROJECT_COLLISION = "library-update-project-collision";
+    LIBRARY_UPDATE_PROJECT_DISK_CHANGED = "library-update-project-disk-changed";
+    LIBRARY_UPDATE_PROJECT_CHECK_FAILED = "library-update-project-check-failed";
+    PROJECT_BODIES_COLLISION = "project-bodies-collision";
+    PROJECT_BODIES_NOT_HELD = "project-bodies-not-held";
+    LIBRARY_DISTRIBUTOR_LINK_FIX = "library-distributor-link-fix";
+    LIBRARY_DISTRIBUTOR_NOT_OPENED = "library-distributor-not-opened";
+    LIBRARY_DISTRIBUTOR_BROWSER_FAILED = "library-distributor-browser-failed";
+    LIBRARY_DATASHEET_LINK_FIX = "library-datasheet-link-fix";
     LIBRARY_STEP_TITLE = "library-step-title";
     LIBRARY_STEP_ATTACH = "library-step-attach";
     LIBRARY_STEP_REMOVE = "library-step-remove";
@@ -610,4 +626,12 @@ define_ids! {
     LIBRARY_STEP_TOO_LARGE = "library-step-too-large";
     LIBRARY_STEP_UNREADABLE = "library-step-unreadable";
     LIBRARY_STEP_FOOTPRINT_GONE = "library-step-footprint-gone";
+    LIBRARY_TABLE_RENAME_WHILE_SAVING = "library-table-rename-while-saving";
+    LIBRARY_ROW_SAVE_WHILE_TABLE_RENAMING = "library-row-save-while-table-renaming";
+    LIBRARY_DATASHEET_PIN_MISSING = "library-datasheet-pin-missing";
+    LIBRARY_DATASHEET_PIN_MISSING_KEPT = "library-datasheet-pin-missing-kept";
+    // library-browser-narrow
+    LIBRARY_BROWSER_PREVIEW_SHOW = "library-browser-preview-show";
+    LIBRARY_BROWSER_PREVIEW_HIDE = "library-browser-preview-hide";
+    LIBRARY_BROWSER_RAIL_READ_ONLY = "library-browser-rail-read-only";
 }

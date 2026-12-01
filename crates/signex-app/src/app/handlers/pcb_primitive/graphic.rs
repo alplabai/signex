@@ -31,13 +31,14 @@ fn graphic_layers(board: &PcbBoard, i18n: &I18n) -> Vec<AreaLayerChoice> {
         .filter_map(|def| def.pcb_layer())
         .filter(|layer| matches!(layer, PcbLayer::Mechanical(_)));
     let technical = PcbLayer::all().filter(|layer| matches!(layer, PcbLayer::Technical(_)));
+    let order = board.copper_order();
     copper
         .chain(technical)
         .chain(mechanical)
         .filter(|layer| takes_board_graphics(*layer))
         .map(|layer| AreaLayerChoice {
             layer,
-            label: layer_style::layer_name(i18n, layer).into_string(),
+            label: layer_style::layer_name(i18n, &order, layer).into_string(),
         })
         .collect()
 }
@@ -56,13 +57,14 @@ pub(super) fn graphic_facts(
         .and_then(parse_pcb_layer)
         .map(|layer| AreaLayerChoice {
             layer,
-            label: layer_style::layer_name(i18n, layer).into_string(),
+            label: layer_style::layer_name(i18n, &board.copper_order(), layer).into_string(),
         });
     GraphicFacts {
         kind: shared(graphics.iter().map(|g| g.kind())).flatten(),
         layer,
         layers: graphic_layers(board, i18n),
         width: shared(graphics.iter().map(|g| g.width)),
+        end_cap: shared(graphics.iter().map(|g| g.end_cap)),
         start: (
             shared(graphics.iter().map(|g| x(g.start))).flatten(),
             shared(graphics.iter().map(|g| y(g.start))).flatten(),
@@ -99,6 +101,7 @@ pub(crate) fn graphic_edit(edit: &PrimitiveEdit) -> Option<GraphicEdit> {
         PrimitiveEdit::Number(F::Radius, v) => GraphicEdit::Radius(*v),
         PrimitiveEdit::Number(F::TextHeight, v) => GraphicEdit::TextHeight(*v),
         PrimitiveEdit::Text(text) => GraphicEdit::Text(text.clone()),
+        PrimitiveEdit::EndCap(cap) => GraphicEdit::EndCap(*cap),
         _ => return None,
     })
 }

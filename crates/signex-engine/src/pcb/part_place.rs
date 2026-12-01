@@ -82,7 +82,8 @@ impl PartToPlace {
 
     /// The footprint as it lands with its origin at `at`, as `uuid`, named
     /// `reference`. Its pads get uuids that follow from `uuid` and carry no
-    /// net.
+    /// net; its cutouts and pockets (#3201) get uuids that follow from
+    /// `uuid` too, so two placements never share one.
     pub fn footprint_at(&self, uuid: Uuid, at: Point, reference: &str) -> Footprint {
         let mut fp = self.template.clone();
         fp.uuid = uuid;
@@ -97,6 +98,10 @@ impl PartToPlace {
             pad.uuid = stable_uuid(&[b"placed-pad", uuid.as_bytes(), &(i as u64).to_le_bytes()]);
             pad.net = None;
             pad.net_locked = false;
+        }
+        for (i, cutout) in fp.cutouts.iter_mut().enumerate() {
+            cutout.uuid =
+                stable_uuid(&[b"placed-cutout", uuid.as_bytes(), &(i as u64).to_le_bytes()]);
         }
         if self.bottom {
             pcb_geom::flip_footprint(&mut fp);

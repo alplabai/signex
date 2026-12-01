@@ -69,16 +69,18 @@ fn format_row<'a>(
     segmented_row(
         t!(i18n, ids::PROPERTIES_NOTE_FORMAT),
         formats,
-        current,
+        Some(current),
         move |format| picked(NoteLayout::Format(format)),
         st,
         read_only,
     )
 }
 
-/// The quarter turn nearest `degrees`, as every Rotation control marks it.
-fn nearest_quarter_turn(degrees: f64) -> u32 {
-    crate::panels::rotation_steps::nearest_rotation_step(degrees) as u32
+/// The quarter turn `degrees` sits on, `None` off the quarter turns (a note
+/// at 45° from a file): the Rotation row then marks no step, as the Tab
+/// form does (#2640).
+fn quarter_turn(degrees: f64) -> Option<u32> {
+    crate::panels::rotation_steps::exact_rotation_step(degrees).map(|step| step as u32)
 }
 
 pub(super) fn push_text_note_sections<'a>(
@@ -132,7 +134,7 @@ pub(super) fn push_text_note_sections<'a>(
                 c.push(segmented_row(
                     t!(i18n, ids::PANELS_PLACED_ROTATION),
                     steps,
-                    nearest_quarter_turn(rotation),
+                    quarter_turn(rotation),
                     move |degrees| picked(NoteLayout::Rotation(f64::from(degrees))),
                     st,
                     read_only,
@@ -186,7 +188,7 @@ pub(super) fn push_text_note_sections<'a>(
                 c = c.push(segmented_row(
                     t!(i18n, ids::PROPERTIES_JUSTIFY_H),
                     across,
-                    justify_h,
+                    Some(justify_h),
                     move |h| picked(NoteLayout::JustifyH(h)),
                     st,
                     read_only,
@@ -199,7 +201,7 @@ pub(super) fn push_text_note_sections<'a>(
                 c = c.push(segmented_row(
                     t!(i18n, ids::PROPERTIES_JUSTIFY_V),
                     down,
-                    justify_v,
+                    Some(justify_v),
                     move |v| picked(NoteLayout::JustifyV(v)),
                     st,
                     read_only,
@@ -277,34 +279,10 @@ fn text_size_row<'a>(
     labelled_row(t!(i18n, ids::PROPERTIES_TEXT_SIZE), control)
 }
 
-/// The Text box drawn as a form field (mockup row 47): the field ground
-/// and hairline of every other box, the accent border while focused. A
-/// locked note's box takes the read-only look of its locked Text Size
-/// (`sunken_value`): the sunken fill, no border, the value in ink3.
+/// The Text box drawn as a form field (mockup row 47): the shared
+/// multi-line box look, `form_look::text_editor_style`.
 fn note_box_style(theme: &Theme, status: text_editor::Status) -> text_editor::Style {
-    use crate::panels::form_look::{FormLook, text_input_style};
-    use iced::widget::text_input::Status as Field;
-    let as_field = match status {
-        text_editor::Status::Active => Field::Active,
-        text_editor::Status::Hovered => Field::Hovered,
-        text_editor::Status::Focused { is_hovered } => Field::Focused { is_hovered },
-        text_editor::Status::Disabled => Field::Disabled,
-    };
-    let field = text_input_style(theme, as_field);
-    let mut style = text_editor::Style {
-        background: field.background,
-        border: field.border,
-        placeholder: field.placeholder,
-        value: field.value,
-        selection: field.selection,
-    };
-    if matches!(status, text_editor::Status::Disabled) {
-        let look = FormLook::of(theme);
-        style.background = iced::Background::Color(look.sunken);
-        style.border.width = 0.0;
-        style.value = look.ink3;
-    }
-    style
+    crate::panels::form_look::text_editor_style(theme, status)
 }
 
 /// The tallest the Text box gets: `NoteDraft::MAX_VISIBLE_LINES` lines and
@@ -372,12 +350,12 @@ fn note_binding(key: KeyPress, item: SelectedItem) -> Option<Binding<PanelMsg>> 
     Binding::from_key_press(key)
 }
 
-/// A label and a segmented control over `options`, `current` on. Read-only
-/// rows (a locked note) are veiled and take no input.
+/// A label and a segmented control over `options`, `current` on (`None`:
+/// none on). Read-only rows (a locked note) are veiled and take no input.
 pub(super) fn segmented_row<'a, V, const N: usize>(
     label: Localized,
     options: [(V, Localized); N],
-    current: V,
+    current: Option<V>,
     on_pick: impl Fn(V) -> PanelMsg + 'a,
     st: PanelStyle,
     read_only: bool,
@@ -390,7 +368,7 @@ where
         .map(|(value, name)| {
             seg_btn(
                 name,
-                value == current,
+                current == Some(value),
                 on_pick(value),
                 st.palette.input_bg,
                 st.primary,
@@ -617,11 +595,14 @@ mod tests {
         assert!(texts.iter().any(|t| inside(&t)), "{field:?} {texts:?}");
     }
 
+    /// #2640: the Rotation row marks the step a note sits on, rounded to
+    /// whole degrees, and none off the quarter turns.
     #[test]
-    fn rotation_shows_the_nearest_quarter_turn() {
-        assert_eq!(nearest_quarter_turn(0.0), 0);
-        assert_eq!(nearest_quarter_turn(89.6), 90);
-        assert_eq!(nearest_quarter_turn(-90.0), 270);
-        assert_eq!(nearest_quarter_turn(359.0), 0);
+    fn rotation_shows_the_quarter_turn_it_sits_on() {
+        assert_eq!(quarter_turn(0.0), Some(0));
+        assert_eq!(quarter_turn(89.6), Some(90));
+        assert_eq!(quarter_turn(-90.0), Some(270));
+        assert_eq!(quarter_turn(359.0), None);
+        assert_eq!(quarter_turn(45.0), None);
     }
 }

@@ -77,6 +77,8 @@ fn v3_cutout_v_score_mask_paste_round_trip() {
         boundary: Polygon::new(vec![[0.0, 0.0], [3.0, 0.0], [3.0, 3.0], [0.0, 3.0]]),
         edge_radius_mm: 0.0,
         through: true,
+        depth_mm: None,
+        side: Default::default(),
     });
     fp.v_scores.push(FpVScore {
         line: [[0.0, 0.0], [10.0, 0.0]],

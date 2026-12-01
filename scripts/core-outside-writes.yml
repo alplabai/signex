@@ -1,0 +1,130 @@
+# ast-grep rules for scripts/check_core_outside_writes.sh (#2326 D5), run in
+# one pass over signex-app with the script's `counted-call` rule. Code nodes
+# only, so a comment never matches. Kept out of ast-grep/rules on purpose,
+# like scripts/projector-writes.yml.
+#
+# core-outside-write: every place a write to DocumentState can start. `$PLACE`
+# is the written place: `<..>.document_state`, `<..>.document_state.<field>`,
+# or `self.<field>` inside an `impl DocumentState` block, through any field,
+# index or parenthesis chain below it; `$M` is the method of a call. The
+# script drops the matches inside the core and in test files, keeps a method
+# call only when its method writes, and counts the rest per field group of
+# scripts/core-outside-writes.txt.
+id: core-outside-write
+language: rust
+utils:
+  in-state-impl:
+    inside:
+      stopBy: end
+      kind: impl_item
+      has: {field: type, regex: '(^|::)DocumentState(<.*>)?$'}
+  base:
+    any:
+      # `<..>.document_state`
+      - kind: field_expression
+        has: {field: field, regex: '^document_state$'}
+      # `<..>.document_state.<field>`
+      - kind: field_expression
+        has:
+          field: value
+          kind: field_expression
+          has: {field: field, regex: '^document_state$'}
+      # `self.<field>` in an `impl DocumentState` block
+      - kind: field_expression
+        all:
+          - has: {field: value, kind: self}
+          - matches: in-state-impl
+  # A place whose root is `base`: `base`, `place.x`, `place[i]`, `(place)`.
+  place:
+    any:
+      - matches: base
+      - kind: field_expression
+        has: {field: value, matches: place}
+      - kind: index_expression
+        has: {nthChild: 1, matches: place}
+      - kind: parenthesized_expression
+        has: {nthChild: 1, matches: place}
+rule:
+  all:
+    - any:
+        # `place = ..` and `place += ..`.
+        - any:
+            - kind: assignment_expression
+            - kind: compound_assignment_expr
+          has: {field: left, pattern: $PLACE, matches: place}
+        # `&mut place`: `mem::take` / `replace` / `swap`, a call argument, a
+        # `let` alias, `for x in &mut place`.
+        - kind: reference_expression
+          all:
+            - has: {kind: mutable_specifier}
+            - has: {field: value, pattern: $PLACE, matches: place}
+        # `place.m(..)`: the script keeps it only when `m` writes.
+        - kind: call_expression
+          has:
+            field: function
+            kind: field_expression
+            all:
+              - has: {field: value, pattern: $PLACE, matches: place}
+              - has: {field: field, pattern: $M}
+        # A destructure of `Signex` (or `Self`) that binds `document_state`:
+        # the writes through the binding name no field, so the binding is
+        # counted. A plain `ref` binding and `document_state: _` are reads.
+        - kind: field_pattern
+          all:
+            - has: {field: name, regex: '^document_state$'}
+            - inside:
+                kind: struct_pattern
+                has: {field: type, regex: '^(Self|(.*::)?Signex)$'}
+            - not: {regex: '^ref\s+document_state$'}
+            - not:
+                has: {field: pattern, regex: '^_$'}
+    # Not test code: an item under `#[cfg(test)]`.
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: mod_item
+            - kind: function_item
+            - kind: impl_item
+          follows:
+            stopBy:
+              not:
+                any:
+                  - kind: attribute_item
+                  - kind: line_comment
+                  - kind: block_comment
+            pattern: '#[cfg(test)]'
+---
+# The name of every `&mut self` method of an impl in the crate.
+id: mut-self-fn
+language: rust
+rule:
+  kind: identifier
+  inside:
+    field: name
+    kind: function_item
+    all:
+      - has:
+          field: parameters
+          has:
+            kind: self_parameter
+            regex: '^&.*\bmut\s+self$'
+      - inside: {kind: impl_item, stopBy: end}
+---
+# The name of every `impl DocumentState` fn whose return type holds a `&mut`:
+# an accessor that hands a field out for writing.
+id: state-mut-accessor
+language: rust
+rule:
+  kind: identifier
+  inside:
+    field: name
+    kind: function_item
+    all:
+      - has:
+          field: return_type
+          has: {stopBy: end, kind: mutable_specifier}
+      - inside:
+          stopBy: end
+          kind: impl_item
+          has: {field: type, regex: '(^|::)DocumentState(<.*>)?$'}

@@ -52,6 +52,7 @@ fn board() -> PcbBoard {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     let mut board = empty_board();
     board.sketch = Some(BoardSketch {

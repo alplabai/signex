@@ -22,4 +22,5 @@ mod layer_graphics;
 mod middle_zoom;
 mod pointer;
 mod release;
+mod renumber;
 mod tools;

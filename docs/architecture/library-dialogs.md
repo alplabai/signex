@@ -232,13 +232,21 @@ a lock on a file beside it (`.<name>.signex-preview-<id>.lock`,
 `library_import::preview_lock`; `flock` on Unix, `LockFileEx` on Windows,
 through std) from right after the folder is made until the preview is
 discarded, moved into place or dropped, and the system lets go of it when
-the process ends, a crash included. A sweep leaves a folder whose lock it
-cannot take, whatever its age, so another running Signex's preview stays;
-it removes the lock file with a folder whose owner is gone, and a lock
-file left without its folder. A preview without a lock file (an older
-build's, or a file system that could not make one) goes by age alone. An
-Import whose staging folder has gone meanwhile does not offer another try
-(#3234).
+the process ends, a crash included. A sweep opens the lock file for
+reading and writing (a Linux NFS client locks through `fcntl`, which
+refuses a read-only descriptor) and leaves a folder whose lock another
+process holds, whatever its age, so another running Signex's preview
+stays; a lock file this account cannot open counts as held too (Caner,
+2026-11-29). It removes the lock file with a folder whose owner is gone,
+and a lock file left without its folder. A preview without a lock file
+(an older build's, or a file system that could not make one), or whose
+lock a Linux NFS client refuses as on a read-only descriptor (`EBADF`),
+goes by age alone; any other lock error, a lock service that is down
+included, keeps the preview as held. On a
+read-only file system a sweep tries nothing and logs that the preview is
+on one, never that it is in use (#3246). An Import whose staging folder
+has gone meanwhile does not offer another try, whether the target changed
+or the move failed (#3234, #3246).
 
 **Import** checks the folder again. For a staged preview the job adopts it
 (`ImportJob::adopt`) instead of running the converter: just before the move

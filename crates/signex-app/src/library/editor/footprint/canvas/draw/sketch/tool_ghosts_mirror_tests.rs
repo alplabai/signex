@@ -165,6 +165,7 @@ fn a_picked_pattern_draws_its_mirrored_instances() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     assert!(array.kind.set_instance_suppressed(2, 0, true));
     let pattern = array.id;
@@ -196,6 +197,7 @@ fn with_pattern(d: &mut Drawing, kind: ArrayKind) -> (ArrayId, FootprintEditorSt
         id: ArrayId::new(),
         kind,
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     let id = array.id;
     d.sketch.arrays.push(array);

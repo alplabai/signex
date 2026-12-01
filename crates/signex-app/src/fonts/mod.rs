@@ -166,7 +166,7 @@ pub fn system_font_families() -> &'static Vec<String> {
 ///
 /// The directory itself comes from [`crate::config_root::config_root`],
 /// shared by the other three config-file resolvers. Under
-/// `cfg(test)`/`test-prefs-redirect` that resolves to a per-process
+/// `cfg(test)`/`__internal_tests` that resolves to a per-process
 /// tempdir, and this function returns *before* touching
 /// `legacy_posix_prefs_path()` at all — so the legacy migration never
 /// runs and never reads/writes the developer's real config directory.
@@ -749,6 +749,7 @@ pub fn write_symbol_pin_selection_pref(mode: PinSelectionMode) {
     })
 }
 
+mod agent_modes;
 mod board_views;
 pub mod bundled;
 pub mod catalog;
@@ -781,7 +782,7 @@ pub(crate) use prefs_file::PrefsIoHold;
 /// the sibling modules pick it up through their own `use super::*;`.
 use prefs_file::{try_update_prefs_json, update_prefs_json, update_prefs_json_checked};
 
-#[cfg(feature = "test-prefs-redirect")]
+#[cfg(feature = "__internal_tests")]
 pub use prefs_file::replace_prefs_file_for_test;
 /// The prefs file's health probe and its one in-app recovery (#602).
 /// Re-exported because the app shell owns the reporting: `Signex::new`
@@ -794,6 +795,7 @@ pub use prefs_file::{
     move_prefs_file_aside_at, prefs_file_path,
 };
 
+pub use agent_modes::*;
 pub use board_views::*;
 pub use components_views::*;
 pub use dock_layout::*;

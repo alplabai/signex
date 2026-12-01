@@ -538,6 +538,7 @@ pub(in crate::format) fn row_to_footprint(
         locked: extras.locked,
         pads: Vec::new(),
         graphics: extras.graphics,
+        cutouts: extras.cutouts,
         properties: extras.properties,
         schematic_link,
         library_ref,

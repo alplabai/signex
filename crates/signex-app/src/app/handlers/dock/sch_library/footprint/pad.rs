@@ -49,8 +49,9 @@ impl Signex {
                 crate::app::TabKind::FootprintEditor(p) => Some(p.clone()),
                 _ => None,
             })?;
-        // Refused while the editor's library is being deleted.
-        if !self.editor_edit_allowed(&path) {
+        // Refused while the editor's library is being deleted, or while its
+        // Import DXF card holds the sketch (#2818).
+        if !self.editor_edit_allowed(&path) || self.footprint_dxf_holds(&path) {
             return None;
         }
         self.document_state.footprint_editors.get_mut(&path)
@@ -92,7 +93,7 @@ impl Signex {
             }
             return Some(&mut *session.editor);
         }
-        if !self.editor_edit_allowed(target) {
+        if !self.editor_edit_allowed(target) || self.footprint_dxf_holds(target) {
             return None;
         }
         self.document_state.footprint_editors.get_mut(target)
@@ -100,7 +101,7 @@ impl Signex {
 
     pub(crate) fn fp_editor_set_next_pad_designator(&mut self, value: String) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.designator_override =
+            editor.gui.state.next_pad_defaults.designator_override =
                 if value.is_empty() { None } else { Some(value) };
         }
         self.refresh_panel_ctx();
@@ -113,7 +114,7 @@ impl Signex {
         let parsed = crate::numeric_field::parse_field_f64(&value).filter(|v| *v > 0.0);
         let taken = parsed.is_some_and(|parsed| {
             self.active_footprint_editor_mut().is_some_and(|editor| {
-                let defaults = &mut editor.state.next_pad_defaults;
+                let defaults = &mut editor.gui.state.next_pad_defaults;
                 let fits = size_fits_shape(&defaults.shape, (parsed, defaults.size_y_mm));
                 if fits {
                     defaults.size_x_mm = parsed;
@@ -130,7 +131,7 @@ impl Signex {
         let parsed = crate::numeric_field::parse_field_f64(&value).filter(|v| *v > 0.0);
         let taken = parsed.is_some_and(|parsed| {
             self.active_footprint_editor_mut().is_some_and(|editor| {
-                let defaults = &mut editor.state.next_pad_defaults;
+                let defaults = &mut editor.gui.state.next_pad_defaults;
                 let fits = size_fits_shape(&defaults.shape, (defaults.size_x_mm, parsed));
                 if fits {
                     defaults.size_y_mm = parsed;
@@ -148,7 +149,7 @@ impl Signex {
         side: crate::library::editor::footprint::state::PadSide,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.side = side;
+            editor.gui.state.next_pad_defaults.side = side;
         }
         self.refresh_panel_ctx();
         true
@@ -159,7 +160,7 @@ impl Signex {
         if let Some(parsed) = parsed
             && let Some(editor) = self.active_footprint_editor_mut()
         {
-            editor.state.next_pad_defaults.rotation_deg = parsed;
+            editor.gui.state.next_pad_defaults.rotation_deg = parsed;
         }
         let refused = parsed.is_none().then_some(value.as_str());
         self.pad_field_typed(None, pad_field::ROTATION, refused);
@@ -179,7 +180,7 @@ impl Signex {
             && let Some(editor) = self.active_footprint_editor_mut()
         {
             editor.record_edit(Some(("pad_rotation", idx as u128)), |editor| {
-                if editor.state.pads.get(idx).is_none() {
+                if editor.gui.state.pads.get(idx).is_none() {
                     return false;
                 }
                 editor.with_parts(|state, primitive| {
@@ -203,7 +204,7 @@ impl Signex {
                     crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(state, primitive);
                 });
                 editor.mark_dirty();
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 true
             });
         }
@@ -213,25 +214,25 @@ impl Signex {
 
     // v0.20 — Altium-parity Pad Properties / Pad Stack / Pad Features
     // form handlers. Each method mutates a slice of
-    // `editor.state.next_pad_defaults` so the next `add_pad_at` mints
+    // `editor.gui.state.next_pad_defaults` so the next `add_pad_at` mints
     // a pad with the user-selected stack / feature / testpoint
     // configuration. None of these are dirty-marking on their own —
     // they're "pre-placement defaults" — but the panel `refresh` runs
     // so the form re-reads the new value.
     pub(crate) fn fp_editor_set_next_pad_shape(&mut self, shape: signex_library::PadShape) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            let defaults = &mut editor.state.next_pad_defaults;
+            let defaults = &mut editor.gui.state.next_pad_defaults;
             defaults.shape =
                 super::pad_trapezoid::seeded_trapezoid(shape, &defaults.shape, defaults.size_x_mm);
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
     }
     pub(crate) fn fp_editor_set_next_pad_kind(&mut self, kind: signex_library::PadKind) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.kind = kind;
-            editor.canvas_cache.clear();
+            editor.gui.state.next_pad_defaults.kind = kind;
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -247,7 +248,7 @@ impl Signex {
         match optional_mm_edit(value) {
             Some(parsed) => {
                 if let Some(editor) = self.active_footprint_editor_mut() {
-                    set(&mut editor.state.next_pad_defaults, parsed);
+                    set(&mut editor.gui.state.next_pad_defaults, parsed);
                 }
                 self.pad_field_typed(None, field, None);
             }
@@ -280,7 +281,7 @@ impl Signex {
         if let Some(stored) = stored
             && let Some(editor) = self.active_footprint_editor_mut()
         {
-            editor.state.next_pad_defaults.stack.corner_radius_pct = stored;
+            editor.gui.state.next_pad_defaults.stack.corner_radius_pct = stored;
         }
         let refused = stored.is_none().then_some(value.as_str());
         self.pad_field_typed(None, pad_field::CORNER_RADIUS, refused);
@@ -289,7 +290,7 @@ impl Signex {
     }
     pub(crate) fn fp_editor_set_next_pad_template(&mut self, value: String) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.template = value;
+            editor.gui.state.next_pad_defaults.template = value;
         }
         self.refresh_panel_ctx();
         true
@@ -306,14 +307,19 @@ impl Signex {
     }
     pub(crate) fn fp_editor_toggle_next_pad_paste_enabled_top(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.stack.paste_enabled_top = on;
+            editor.gui.state.next_pad_defaults.stack.paste_enabled_top = on;
         }
         self.refresh_panel_ctx();
         true
     }
     pub(crate) fn fp_editor_toggle_next_pad_paste_enabled_bottom(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.stack.paste_enabled_bottom = on;
+            editor
+                .gui
+                .state
+                .next_pad_defaults
+                .stack
+                .paste_enabled_bottom = on;
         }
         self.refresh_panel_ctx();
         true
@@ -330,21 +336,21 @@ impl Signex {
     }
     pub(crate) fn fp_editor_toggle_next_pad_mask_tented_top(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.stack.mask_tented_top = on;
+            editor.gui.state.next_pad_defaults.stack.mask_tented_top = on;
         }
         self.refresh_panel_ctx();
         true
     }
     pub(crate) fn fp_editor_toggle_next_pad_mask_tented_bottom(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.stack.mask_tented_bottom = on;
+            editor.gui.state.next_pad_defaults.stack.mask_tented_bottom = on;
         }
         self.refresh_panel_ctx();
         true
     }
     pub(crate) fn fp_editor_toggle_next_pad_thermal_relief(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.stack.thermal_relief = on;
+            editor.gui.state.next_pad_defaults.stack.thermal_relief = on;
         }
         self.refresh_panel_ctx();
         true
@@ -354,7 +360,7 @@ impl Signex {
         f: signex_sketch::attr::PadFeature,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.feature_top = f;
+            editor.gui.state.next_pad_defaults.feature_top = f;
         }
         self.refresh_panel_ctx();
         true
@@ -364,35 +370,35 @@ impl Signex {
         f: signex_sketch::attr::PadFeature,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.feature_bottom = f;
+            editor.gui.state.next_pad_defaults.feature_bottom = f;
         }
         self.refresh_panel_ctx();
         true
     }
     pub(crate) fn fp_editor_toggle_next_pad_testpoint_top_assembly(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.testpoint.top_assembly = on;
+            editor.gui.state.next_pad_defaults.testpoint.top_assembly = on;
         }
         self.refresh_panel_ctx();
         true
     }
     pub(crate) fn fp_editor_toggle_next_pad_testpoint_top_fab(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.testpoint.top_fab = on;
+            editor.gui.state.next_pad_defaults.testpoint.top_fab = on;
         }
         self.refresh_panel_ctx();
         true
     }
     pub(crate) fn fp_editor_toggle_next_pad_testpoint_bottom_assembly(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.testpoint.bottom_assembly = on;
+            editor.gui.state.next_pad_defaults.testpoint.bottom_assembly = on;
         }
         self.refresh_panel_ctx();
         true
     }
     pub(crate) fn fp_editor_toggle_next_pad_testpoint_bottom_fab(&mut self, on: bool) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.testpoint.bottom_fab = on;
+            editor.gui.state.next_pad_defaults.testpoint.bottom_fab = on;
         }
         self.refresh_panel_ctx();
         true
@@ -438,7 +444,7 @@ impl Signex {
         if let Some(editor) = self.active_footprint_editor_mut() {
             let key = field.map(|name| (name, idx as u128));
             editor.record_edit(key, |editor| {
-                if editor.state.pads.get(idx).is_none() {
+                if editor.gui.state.pads.get(idx).is_none() {
                     return false;
                 }
                 editor.with_parts(|state, primitive| {
@@ -476,7 +482,7 @@ impl Signex {
                     crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(state, primitive);
                 });
                 editor.mark_dirty();
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 true
             });
         }
@@ -528,7 +534,7 @@ impl Signex {
                 };
                 f(attr);
                 editor.mark_dirty();
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 true
             });
         }
@@ -569,7 +575,7 @@ impl Signex {
         };
         let default_drill = self
             .active_footprint_editor_mut()
-            .and_then(|editor| editor.state.next_pad_defaults.drill_diameter_mm)
+            .and_then(|editor| editor.gui.state.next_pad_defaults.drill_diameter_mm)
             .unwrap_or(crate::library::editor::footprint::state::DEFAULT_THROUGH_HOLE_DRILL_MM);
         self.with_selected_pad(idx, |pad| {
             pad.layers = layers;
@@ -582,6 +588,15 @@ impl Signex {
         idx: usize,
         shape: signex_library::PadShape,
     ) -> bool {
+        // A pad drawn from a sketch profile asks before its outline is
+        // replaced (mockup row 219).
+        if crate::library::editor::footprint::hold_custom_shape_change(
+            self.active_footprint_editor_mut(),
+            idx,
+            &shape,
+        ) {
+            return true;
+        }
         self.with_selected_pad(idx, |pad| {
             pad.shape = super::pad_trapezoid::seeded_trapezoid(shape, &pad.shape, pad.size_mm.0);
         });
@@ -615,7 +630,7 @@ impl Signex {
         let parsed = crate::numeric_field::parse_field_f64(value).filter(|v| *v > 0.0);
         let fits = parsed.is_some_and(|v| {
             self.active_footprint_editor()
-                .and_then(|editor| editor.state.pads.get(idx))
+                .and_then(|editor| editor.gui.state.pads.get(idx))
                 .is_some_and(|pad| size_fits_shape(&pad.shape, with_axis(pad.size_mm, v)))
         });
         match parsed {
@@ -718,8 +733,8 @@ impl Signex {
         library: String,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.template = template;
-            editor.state.next_pad_defaults.template_library = library;
+            editor.gui.state.next_pad_defaults.template = template;
+            editor.gui.state.next_pad_defaults.template_library = library;
         }
         self.refresh_panel_ctx();
         true
@@ -868,7 +883,7 @@ impl Signex {
 
     // v0.20/v0.21 — Pad Stack tab + placement-default Net / Locked /
     // Electrical Type / Hole detail / Plated toggles. Each mutates a
-    // slice of `editor.state.next_pad_defaults` (or `pad_stack_tab`)
+    // slice of `editor.gui.state.next_pad_defaults` (or `pad_stack_tab`)
     // so the next placement click picks up the new value; the panel
     // refresh re-reads the form.
     pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_set_pad_stack_tab(
@@ -876,7 +891,7 @@ impl Signex {
         tab: &crate::library::editor::footprint::state::PadStackTab,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.pad_stack_tab = *tab;
+            editor.gui.state.pad_stack_tab = *tab;
         }
         self.refresh_panel_ctx();
         true
@@ -887,7 +902,7 @@ impl Signex {
         v: &signex_sketch::attr::ElectricalType,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.electrical_type = *v;
+            editor.gui.state.next_pad_defaults.electrical_type = *v;
         }
         self.refresh_panel_ctx();
         true
@@ -898,7 +913,7 @@ impl Signex {
         v: &str,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.net = v.to_string();
+            editor.gui.state.next_pad_defaults.net = v.to_string();
         }
         self.refresh_panel_ctx();
         true
@@ -909,7 +924,7 @@ impl Signex {
         on: &bool,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.locked = *on;
+            editor.gui.state.next_pad_defaults.locked = *on;
         }
         self.refresh_panel_ctx();
         true
@@ -926,7 +941,7 @@ impl Signex {
             fp_resolve_optional_number("Hole rotation (°), new pad default", v, edit)
             && let Some(editor) = self.active_footprint_editor_mut()
         {
-            editor.state.next_pad_defaults.hole_rotation_deg = stored;
+            editor.gui.state.next_pad_defaults.hole_rotation_deg = stored;
         }
         self.refresh_panel_ctx();
         true
@@ -938,7 +953,7 @@ impl Signex {
     ) -> bool {
         use signex_library::PadKind as Pk;
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.next_pad_defaults.kind = if *plated { Pk::Tht } else { Pk::NptHole };
+            editor.gui.state.next_pad_defaults.kind = if *plated { Pk::Tht } else { Pk::NptHole };
         }
         self.refresh_panel_ctx();
         true

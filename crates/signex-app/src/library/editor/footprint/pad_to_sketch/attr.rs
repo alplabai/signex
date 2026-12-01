@@ -128,20 +128,17 @@ fn seed_margin(slot: &mut Option<f64>, expr: &Option<String>) {
     }
 }
 
-fn literal_mm(expr: &str) -> Option<f64> {
-    use signex_expr::parse;
-    use signex_sketch::expr::eval::{EvalContext, eval};
+/// The millimetres of `expr` when it is a bare number with an optional
+/// unit suffix; `None` for anything that reads a parameter. The shared
+/// reader (`length_literal::literal_mm`) gives its value, and a number the
+/// expression parser does not take (`1e3`) still reads as mm.
+pub fn literal_mm(expr: &str) -> Option<f64> {
     if !is_numeric_literal(expr) {
         return None;
     }
     let body = expr.trim().trim_start_matches('=').trim();
-    let mm = parse(body)
-        .ok()
-        .and_then(|ast| eval(&ast, &EvalContext::default()).ok())
-        .and_then(|q| q.as_mm().ok())
-        // Unitless: the evaluator calls it dimensionless; read it as mm.
-        .or_else(|| body.parse::<f64>().ok());
-    mm.filter(|v| v.is_finite())
+    super::super::length_literal::literal_mm(expr)
+        .or_else(|| body.parse::<f64>().ok().filter(|v| v.is_finite()))
 }
 
 /// Pad-stack overrides onto `PadAttr.stack`. `signex_bake::pad` rebuilds

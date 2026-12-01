@@ -187,7 +187,8 @@ fn the_commands_need_the_save_capability() {
     );
     assert_eq!(out.lines[0]["status"], "refused", "{}", out.stdout);
     assert_eq!(
-        out.lines[0]["reason"], "`generate_block_diagram` needs the `save` capability; pass --save",
+        out.lines[0]["reason"],
+        "`generate_block_diagram` needs the `save` capability; pass --save (--mode full-auto)",
         "{}",
         out.stdout
     );

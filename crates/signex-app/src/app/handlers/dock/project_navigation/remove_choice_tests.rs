@@ -135,16 +135,20 @@ fn a_sheet_offers_exclude_then_delete_with_exclude_selected() {
         content.footer_action(),
         Some((ids::DIALOG_REMOVE_ACTION_EXCLUDE, DialogButtonKind::Primary))
     );
+    // The bin's name is an argument: drop Fluent's isolation marks round it.
+    let plain = |text: String| text.replace(['\u{2068}', '\u{2069}'], "");
     let said: Vec<String> = content
         .cards
         .iter()
-        .map(|c| c.description.to_string())
+        .map(|c| plain(c.description.to_string()))
         .collect();
+    // Delete moves to the platform's bin, never permanently (#2652).
+    let bin = en.message_plain(crate::io_ports::bin_name(), &[]);
     assert_eq!(
         said,
         [
-            "The file stays on disk, but the project no longer lists it.",
-            "The file is removed from the project and permanently deleted.",
+            "The file stays on disk, but the project no longer lists it.".to_string(),
+            format!("The file is removed from the project and moved to the {bin}."),
         ]
     );
     assert!(content.notes.is_empty());

@@ -75,6 +75,42 @@ impl FootprintCanvas<'_> {
         draw_pads(frame, cstate, &self.layer_input());
     }
 
+    /// A small dot at the top-right corner of each pad whose pattern instance
+    /// holds an override of its pattern (mockup row 221), whatever pattern
+    /// places it (#3279): see [`override_dot_places`].
+    pub(in crate::library::editor::footprint::canvas) fn draw_override_dots(
+        &self,
+        frame: &mut canvas::Frame,
+        cstate: &FootprintCanvasState,
+    ) {
+        let (Some(sketch), Some(solve)) = (self.sketch, self.state.last_solve.as_ref()) else {
+            return;
+        };
+        if sketch.pad_overrides.is_empty() || cstate.scale < 12.0 {
+            return;
+        }
+        for at in override_dot_places(sketch, solve) {
+            let Some(pad) = self.state.pads.iter().find(|p| {
+                (p.position_mm.0 - at.0).abs() < 1e-6 && (p.position_mm.1 - at.1).abs() < 1e-6
+            }) else {
+                continue;
+            };
+            if !self.state.layer_visibility.get(pad.primary_layer()) {
+                continue;
+            }
+            let (_, _, x1, y1) = pad.rotated_aabb_mm();
+            let corner = cstate.world_to_screen((x1, y1));
+            let dot = Path::circle(Point::new(corner.x + 3.0, corner.y - 3.0), 3.5);
+            frame.fill(&dot, Color::from_rgb8(0xEC, 0xEA, 0xE5));
+            frame.stroke(
+                &dot,
+                Stroke::default()
+                    .with_width(1.0)
+                    .with_color(Color::from_rgb8(0x11, 0x12, 0x14)),
+            );
+        }
+    }
+
     /// v0.25 — Array source-pad indicator: a "+N" badge at the
     /// top-right of a pad that is the `source` of an Array, showing the
     /// replica count.
@@ -163,4 +199,21 @@ impl FootprintCanvas<'_> {
             }
         }
     }
+}
+
+/// Where (mm) each pad whose pattern instance holds an override bakes, so
+/// it carries the override dot: a plain array's instance, a pattern of a
+/// pattern's and a mirror's alike (#3279). An override whose instance no
+/// longer bakes (its pattern shrank or went) has no place. Each pattern
+/// that holds an override is walked once per redraw.
+pub(super) fn override_dot_places(
+    sketch: &signex_sketch::sketch::SketchData,
+    solve: &signex_sketch::solver::FullSolveOutput,
+) -> Vec<(f64, f64)> {
+    let keys: Vec<_> = sketch
+        .pad_overrides
+        .iter()
+        .map(|held| (held.array, held.i, held.j))
+        .collect();
+    signex_bake::instance_positions(sketch, solve, &keys)
 }

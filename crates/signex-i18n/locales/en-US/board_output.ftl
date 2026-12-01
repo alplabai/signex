@@ -112,3 +112,8 @@ board-print-mirrored = mirrored
 board-print-failed = The board PDF could not be made: { $why }
 board-step-export-title = Export STEP 3D Model
 board-step-failed = The board STEP model could not be made: { $why }
+# The status bar while a board STEP export runs; a click cancels it.
+# $percent is a whole number from 0 to 100.
+board-step-progress = STEP export { $percent }% ✕
+board-step-cancelled = The STEP export of { $board } was cancelled; nothing was written.
+board-step-running = A STEP export is already running; cancel it in the status bar or wait for it.

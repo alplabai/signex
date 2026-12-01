@@ -68,7 +68,13 @@ impl Signex {
             ActiveBarMsg::ApplyCustomFilter(idx) => self.handle_click_custom_filter_preset(idx),
             ActiveBarMsg::FilterPresetSavePicked => self.handle_save_current_filter_preset(),
             ActiveBarMsg::CornerModePicked(mode) => {
-                self.interaction_state.corner_rule.mode = mode;
+                // The one path a corner change takes (#2632): the preview,
+                // and a board track run's highlight, follow at once.
+                let rule = signex_types::corner::CornerRule {
+                    mode,
+                    ..self.interaction_state.corner_rule
+                };
+                self.set_corner_rule(rule);
                 Task::none()
             }
             ActiveBarMsg::Action(action) => self.handle_active_bar_action(action),

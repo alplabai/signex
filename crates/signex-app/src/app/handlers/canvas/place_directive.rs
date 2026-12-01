@@ -5,7 +5,7 @@
 //! `docs/SCHEMATIC_DIRECTIVES.md`.
 
 use signex_types::schematic::{
-    BlanketPour, NetRules, PageOrigin, Point, SchDirective, SchematicSheet,
+    BlanketBoardPour, BlanketPour, NetRules, PageOrigin, Point, SchDirective, SchematicSheet,
 };
 
 use super::super::super::*;
@@ -30,6 +30,7 @@ pub(crate) fn blanket_directive(
         track_width: None,
         pour: BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }
 }
 
@@ -96,6 +97,7 @@ pub(crate) fn blanket_edited(
         track_width,
         pour,
         include_edge_nets,
+        board_pour,
         ..
     } = &mut out
     else {
@@ -120,8 +122,28 @@ pub(crate) fn blanket_edited(
             let value = outline_value(*field, text)?;
             outline_edited(start, end, *field, value, page);
         }
+        BlanketEdit::PourNet(None) => *board_pour = None,
+        BlanketEdit::PourNet(Some(net)) => {
+            let pour = board_pour.get_or_insert_with(|| BlanketBoardPour::of_net(net.clone()));
+            pour.net = net.clone();
+        }
+        BlanketEdit::PourLayer { layer, on } => {
+            let layers = &mut board_pour.as_mut()?.layers;
+            layers.retain(|l| l != layer);
+            if *on {
+                layers.push(layer.clone());
+            }
+        }
+        BlanketEdit::PourPriority(text) => {
+            board_pour.as_mut()?.priority = pour_priority(text)?;
+        }
     }
     Some(out)
+}
+
+/// A typed pour priority: a whole number from 0 (#2664).
+pub(crate) fn pour_priority(text: &str) -> Option<u32> {
+    text.trim().parse::<u32>().ok()
 }
 
 /// What an Outline box can store of typed `text`: a corner is any finite
@@ -303,7 +325,10 @@ impl Signex {
                 });
         let typing = matches!(
             edit,
-            BlanketEdit::NetClass(_) | BlanketEdit::TrackWidth(_) | BlanketEdit::Outline(..)
+            BlanketEdit::NetClass(_)
+                | BlanketEdit::TrackWidth(_)
+                | BlanketEdit::Outline(..)
+                | BlanketEdit::PourPriority(_)
         );
         let Some(edited) = blanket_edited(&directive, edit, page) else {
             return;

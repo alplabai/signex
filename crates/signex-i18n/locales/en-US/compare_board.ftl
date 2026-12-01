@@ -65,11 +65,36 @@ compare-board-action-set-value = Set value
 compare-board-action-take-value = Take board value
 compare-board-action-set-designator = Set designator
 compare-board-action-take-designator = Take board designator
+# Update schematic on an Extra on board row: the part goes on the root sheet,
+# off the page, for the person to place.
+compare-board-action-add-to-schematic = Add to schematic
+# Update schematic on a Missing on board row: the part is deleted.
+compare-board-action-remove-from-schematic = Remove from schematic
 compare-board-action-skip = No change
 # An Update PCB row that needs another row the user skipped.
 compare-board-action-waits = Skipped: a row it needs is skipped
 # Tooltips of a direction that cannot be chosen.
 compare-board-unavailable-no-board-change = Update PCB has nothing to change for this row.
+# Tooltips of an Update schematic that cannot be made on a Missing on board,
+# Extra on board or pin row.
+compare-board-take-board-not-annotated = The board designator is empty or holds ?.
+# $designator: the board designator a schematic part already carries.
+compare-board-take-duplicate-designator = A part of the schematic is already { $designator }. Link the footprint to it instead.
+compare-board-take-no-root-sheet = The project's root sheet could not be read.
+compare-board-take-shared-sheet = The sheet is placed more than once or reached by another open project, so the change would reach every placement.
+compare-board-take-part-not-read = The part could not be read back from its sheet.
+compare-board-take-locked = A part, wire or label this would delete is locked.
+compare-board-take-pin-not-found = No pin of the part lands on this pad.
+compare-board-take-several-pins = Several pins of the part land on this pad.
+compare-board-take-pin-hidden = The pin is hidden, so no label can go on it.
+compare-board-take-pin-wired = The pin's wire or label also connects other pins. Rewire it on its sheet.
+# $net: the board's net, which the schematic has elsewhere.
+compare-board-take-net-not-on-sheet = Net { $net } has no label on the pin's sheet. Place one there, then compare again.
+# Tooltip of Update schematic on a footprint mismatch: it opens a dialog.
+compare-board-assign-footprints-tip = Opens Assign Footprints with this part ticked. Pick the footprint there and apply.
+# Messages line when Assign Footprints opened from a footprint mismatch could
+# not tick the row's part; $part is its designator.
+compare-board-assign-footprints-not-ticked = Assign Footprints did not tick { $part }: it cannot be edited here (its sheet is closed or read-only, its library is not open, or its row offers one footprint only).
 compare-board-unavailable-no-schematic-change = Back Annotate has nothing to change for this row; the notes below say why.
 
 compare-board-export = Export report…
@@ -92,13 +117,15 @@ compare-board-reading = Comparing the board with the schematic…
 compare-board-filtered-empty = No rows of this kind.
 compare-board-stale = The board or a sheet changed since this comparison. Compare again.
 
-# The confirmation before Apply when a chosen row deletes from the board.
+# The confirmation before Apply when a chosen row deletes from the board or
+# a part from the schematic.
 compare-board-confirm-title = Apply { $count ->
     [one] 1 change
    *[other] { $count } changes
 }?
 compare-board-confirm-removes = Removes { $object } from the board
 compare-board-confirm-removes-net = Removes net { $net } from the board
+compare-board-confirm-removes-from-schematic = Removes { $object } from the schematic
 compare-board-confirm-cancel = Cancel
 compare-board-confirm-apply = Apply
 
@@ -115,6 +142,10 @@ compare-board-done = Compare Board with Schematic: { $pcb } changes to { $board 
 compare-board-library-not-opened = Compare Board with Schematic: library { $library } could not be opened ({ $why }); its parts have no footprint.
 compare-board-report-saved = Comparison report saved to { $path }.
 compare-board-report-failed = The comparison report could not be written: { $why }
+# Update schematic on a footprint row hands it to Assign Footprints; when that
+# cannot open, Compare stays open and Messages says why.
+compare-board-assign-open = Update schematic for { $designator }: Assign Footprints is already open. Close it and try again.
+compare-board-assign-no-schematic = Update schematic for { $designator }: the project's schematic could not be found, so Assign Footprints did not open.
 # A `check_board_against_schematic` or `apply_board_schematic_differences`
 # run that answered nothing; $why is the reason in words.
 compare-board-command-refused = Board against schematic did not run: { $why }
