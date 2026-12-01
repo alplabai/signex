@@ -403,3 +403,47 @@ The check of which recent packages are still on disk runs on a worker.
 When the worker cannot run, Messages shows a Gerber Viewer warning worded
 by the catalog (`gerber-viewer-recent-check-failed`), and the list and its
 clock stay as they were.
+
+## Measure
+
+Mockup row 193c (#3310). The toolbar's Measure, or M on the tab, starts it;
+a measure bar appears under the toolbar and the right column becomes the
+Measurements list. Results live on the open package (`OpenPackage::measure`):
+tab only, never saved, dropped with the package. Done stops measuring and
+keeps the results on the board; Clear all drops them.
+
+- **Point to point.** Each click snaps to the nearest pad or hole centre,
+  or track end or region vertex, within three times the click's slop; else
+  to the nearest point of an outline within the same reach; else it stays
+  where it landed. Only visible layers snap, and clear-polarity objects
+  never. With Snap off every click stays where it landed. After the first
+  click the readout follows the pointer: dX, dY, distance and angle (0 to
+  the right, counter-clockwise, 0 to 360). The second click pins it as a
+  labelled dimension.
+- **Object to object.** Two clicks pick two visible objects; a plane (a
+  region) and a clear cut-out cannot be picked, so a pad or a track inside a
+  plane is. The result is the edge-to-edge gap (`signex_gerber::edge_gap`,
+  on `pcb_geom::shape_gap`) and, where both have a centre (a pad, a hole,
+  the middle of a slot), the centre-to-centre distance. Both objects get an
+  outline. There is no minimum-gap scan between two nets: that is Compare
+  and DRC's.
+- **The geometry** is `signex_gerber::measure` (snap, `Reading`, `Gap`); the
+  app holds state, words and drawing. Results are in the file frame, so
+  Flip and zoom keep them in place on the board.
+- **Units** follow the toolbar: mm with three decimals, mil with one.
+- **List.** One row per result; a click on a row, or on a pinned label,
+  selects it. The selected row shows both ends with X and Y and the
+  readout, with Copy (the same lines as text on the clipboard) and Delete.
+- **Keys on the tab.** M start or stop, P point to point, O object to
+  object, S snap, Delete removes the selected result, Ctrl+C copies it, Esc
+  or a right-click cancels a measurement half made (Esc then clears the
+  selection as before). They are the tab's, like Ctrl+O, and not in the
+  keymap profiles: classic binds M, O, P and S globally.
+- **By id.** `measure_gerber [on] [mode=point|object] [snap] [clear=all|selected]`
+  (General group, no key, no menu row): without operands it turns Measure
+  over; a `mode` starts it unless `on=false`; `clear` starts nothing. The
+  answer's `view.measure` holds `active`, `mode`, `snap`, `pending`,
+  `selected` and every result with its ends, dX, dY, distance and angle in
+  mm (and `gap_mm` and `centre_distance_mm` for an object pair).
+- **Drawing.** The dimensions draw over the board's cached picture, so the
+  live readout following the pointer redraws no layer.

@@ -941,6 +941,7 @@ cmd-flip-gerber-view = Show the Gerber board from the bottom
 cmd-show-gerber-drills-on-top = Draw the Gerber holes over everything
 cmd-highlight-gerber-net = Highlight a net in the Gerber Viewer
 cmd-show-gerber-open-menu = Show the Gerber Viewer's Open menu
+cmd-measure-gerber = Measure on the Gerber board
 # block-diagram
 # The block diagram document (mockup row 171, #2796): File ▸ New ▸ Block
 # Diagram and the edits its tab and the command line make.

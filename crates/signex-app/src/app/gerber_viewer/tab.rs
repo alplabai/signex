@@ -144,6 +144,11 @@ impl Signex {
                 && self.escape_overlay_message().is_none();
             return ours.then(|| Message::from(GerberViewerMsg::EscapePressed));
         }
+        if let Some(open) = self.document_view.gerber_viewer.open.as_ref()
+            && let Some(msg) = super::measure::measure_key(key, *modifiers, &open.measure)
+        {
+            return Some(Message::from(GerberViewerMsg::Measure(msg)));
+        }
         let is_open_key = matches!(key.as_ref(), Key::Character(c) if c.eq_ignore_ascii_case(OPEN_KEY))
             && modifiers.command()
             && !modifiers.shift()

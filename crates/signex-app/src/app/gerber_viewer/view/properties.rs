@@ -207,7 +207,7 @@ fn position(look: Look<'_>, unit: LengthUnit, at: PointNm) -> Label<'static> {
 }
 
 /// What an object is, as the Type row names it.
-fn type_name(kind: &ObjectKind) -> MessageId {
+pub(in crate::app::gerber_viewer) fn type_name(kind: &ObjectKind) -> MessageId {
     match kind {
         ObjectKind::Flash { .. } => ids::GERBER_VIEWER_TYPE_FLASH,
         ObjectKind::Line { .. } => ids::GERBER_VIEWER_TYPE_LINE,

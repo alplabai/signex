@@ -56,6 +56,7 @@ impl Signex {
             M::BoardClicked { at, tolerance } => {
                 self.on_gerber_package(|o| o.click_at(at, tolerance))
             }
+            M::Measure(msg) => self.dispatch_gerber_measure_message(msg),
             M::RunBannerClosed => self.close_gerber_run_banner(),
             M::BackToRunPressed => self.back_to_gerber_run(),
         }

@@ -154,6 +154,9 @@ pub struct OpenPackage {
     /// Counts every change to what the board draws; the board view redraws
     /// its cached picture when it moves.
     pub revision: u64,
+    /// Measure (mockup row 193c): tab only, never saved. It draws over the
+    /// cached picture, so it does not move `revision`.
+    pub measure: super::MeasureState,
     /// The box of every layer, found once at open.
     bounds: Option<(PointNm, PointNm)>,
 }
@@ -183,6 +186,7 @@ impl OpenPackage {
             colour_open: None,
             grip: None,
             revision: 0,
+            measure: super::MeasureState::default(),
         }
     }
 
@@ -401,7 +405,7 @@ fn package_bounds(package: &Package) -> Option<(PointNm, PointNm)> {
 
 /// Whether `object` covers `at`: one of its shapes, or the points that
 /// place it when it has none (drawn as a marker).
-fn covers(object: &signex_gerber::Object, at: PointNm, tolerance: i64) -> bool {
+pub(super) fn covers(object: &signex_gerber::Object, at: PointNm, tolerance: i64) -> bool {
     if !object.shapes.is_empty() {
         return object
             .shapes
@@ -452,18 +456,18 @@ impl GerberViewerState {
         self.open.is_some()
     }
 
-    /// Whether Esc on the tab has something to undo: the Open menu, a held
-    /// row or a selection.
+    /// Whether Esc on the tab has something to undo: the Open menu, a
+    /// measurement half made, a held row or a selection.
     pub fn has_escape(&self) -> bool {
         self.open_menu
-            || self
-                .open
-                .as_ref()
-                .is_some_and(|open| open.grip.is_some() || open.selected.is_some())
+            || self.open.as_ref().is_some_and(|open| {
+                open.measure.has_pending() || open.grip.is_some() || open.selected.is_some()
+            })
     }
 
-    /// Esc on the tab: the Open menu closes first, then a held row is let
-    /// go where it was, then the selection clears.
+    /// Esc on the tab: the Open menu closes first, then a measurement half
+    /// made is cancelled, then a held row is let go where it was, then the
+    /// selection clears.
     pub fn escape(&mut self) {
         if self.open_menu {
             self.open_menu = false;
@@ -472,6 +476,9 @@ impl GerberViewerState {
         let Some(open) = self.open.as_mut() else {
             return;
         };
+        if open.measure.cancel_pending() {
+            return;
+        }
         if open.grip.take().is_none() {
             open.selected = None;
         }

@@ -80,6 +80,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("field", OperandKind::Text),
     ("requirement", OperandKind::Text),
     ("on", OperandKind::Bool),
+    // #3310: the Gerber Viewer's Measure snap switch.
+    ("snap", OperandKind::Bool),
     ("scope", OperandKind::Text),
     ("values", OperandKind::Text),
     ("pair", OperandKind::Text),

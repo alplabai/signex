@@ -225,6 +225,7 @@ manage_workspace_layouts
 mark_notebook_attachment_valid
 measure_board
 measure_distance
+measure_gerber
 mirror_x
 mirror_y
 move_object
