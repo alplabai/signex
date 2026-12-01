@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use signex_engine::ProjectSectionCommand;
-use signex_net::CompiledPart;
+use signex_net::{ChannelDesignators, CompiledPart};
 use signex_types::pcb::SymbolLink;
 use signex_types::project::{PartRef, VariantSettings, is_base_variant};
 use signex_types::schematic::{InstancePath, SchematicSheet};
@@ -42,8 +42,8 @@ impl Signex {
 
     /// Every part of channel `index` of the sheet at `path` in the last
     /// compile, with its fit in `variant` (`None` is Base). Empty before a
-    /// compile. A sheet that is not open lists its parts by the settings
-    /// alone.
+    /// compile. A sheet that is not open is read as the compile read it; one
+    /// the compile kept no symbols of lists its parts by the settings alone.
     pub(super) fn channel_part_fits(
         &self,
         result: &CompiledResult,
@@ -65,7 +65,14 @@ impl Signex {
             .compile_target()
             .and_then(|id| self.document_state.project_by_id(id))
             .map_or(&sheets_only, |project| &project.data.variant_settings);
-        let Some(engine) = self.document_state.engines.get(path) else {
+        // An open sheet is read live; a closed one as the compile read it.
+        let document = self
+            .document_state
+            .engines
+            .get(path)
+            .map(|engine| engine.document())
+            .or_else(|| result.channel_symbols.get(&sheet.key).map(|s| &**s));
+        let Some(document) = document else {
             return sheet
                 .components
                 .iter()
@@ -79,13 +86,23 @@ impl Signex {
                 })
                 .collect();
         };
+        let naming = self
+            .compile_target()
+            .and_then(|id| self.document_state.project_by_id(id))
+            .map(|project| project.data.schematic_design.channel_naming.clone())
+            .unwrap_or_default();
+        let repeats = repeated_symbols(result);
         let mut copies: HashMap<&InstancePath, ChannelCopy> = HashMap::new();
         let mut out = Vec::new();
         for component in &sheet.components {
             let occurrence = &component.target.occurrence;
             let copy = copies.entry(occurrence).or_insert_with(|| {
-                let parts = &sheet.components;
-                ChannelCopy::new(engine.document(), occurrence, parts, variant, settings)
+                let names = ChannelDesignators::of_placements(
+                    occurrence,
+                    repeats.iter().map(|(uuid, text)| (*uuid, text.as_str())),
+                    &naming,
+                );
+                ChannelCopy::new(document, occurrence, &names, variant, settings)
             });
             out.extend(copy.fit_of(component));
         }
@@ -143,6 +160,20 @@ impl Signex {
     }
 }
 
+/// The repeated sheet symbols of the compile (uuid, `Repeat(...)` text): what
+/// tells a channel's placement step which symbol and channel it is.
+fn repeated_symbols(result: &CompiledResult) -> Vec<(uuid::Uuid, String)> {
+    result
+        .design
+        .sheets
+        .iter()
+        .filter_map(|row| {
+            let repeat = row.repeat.as_ref()?;
+            Some((*row.path.chain().last()?, repeat.to_designator()))
+        })
+        .collect()
+}
+
 /// One channel's copy of a sheet as the BOM reads it: every unit of a part
 /// under the channel designator the compile gives it at `occurrence`, and
 /// which symbols are not fitted there.
@@ -153,36 +184,22 @@ struct ChannelCopy {
 }
 
 impl ChannelCopy {
-    /// `document`'s symbols at `occurrence`, named by `parts` (one unit of
-    /// each part, as the compile lists them), decided in `variant`. A
-    /// throwaway copy: nothing of it reaches a file.
+    /// `document`'s symbols at `occurrence`, named as `names` stamps them
+    /// (the canvas's cross-out names them the same way), decided in
+    /// `variant`. A throwaway copy: nothing of it reaches a file.
     fn new(
         document: &SchematicSheet,
         occurrence: &InstancePath,
-        parts: &[CompiledPart],
+        names: &ChannelDesignators,
         variant: Option<&str>,
         settings: &VariantSettings,
     ) -> Self {
-        let named: HashMap<String, &str> = parts
-            .iter()
-            .filter(|part| part.target.occurrence == *occurrence)
-            .filter_map(|part| {
-                let unit = document.symbols.iter().find(|s| s.uuid == part.target.id)?;
-                let base = unit.designator_in(occurrence).trim().to_string();
-                Some((base, part.designator.as_str()))
-            })
-            .collect();
         // Only the symbols decide a fit; the rest of the sheet is not copied.
         let mut sheet = SchematicSheet {
             symbols: document.symbols.clone(),
             ..SchematicSheet::default()
         };
-        for symbol in &mut sheet.symbols {
-            let base = symbol.designator_in(occurrence).trim().to_string();
-            if let Some(name) = named.get(&base) {
-                symbol.set_instance_designator(occurrence, (*name).to_string());
-            }
-        }
+        names.stamp(&mut sheet, occurrence);
         let not_fitted = signex_output::not_fitted_symbols(&sheet, occurrence, variant, settings);
         Self {
             occurrence: occurrence.clone(),

@@ -9,9 +9,9 @@ use signex_types::schematic::{
 
 use crate::{
     Command, Engine, SheetEntryRename, SheetPort, SheetSyncPreview, SymbolEntryRenames,
-    entry_changes_from_sheet, exposed_sheet_ports, port_changes_from_symbol, port_sync_commands,
-    ports_for_pin_sync, sheet_symbol_from_sheet, sheet_symbol_spot, sync_from_sheet_command,
-    unused_sheet_symbol_name,
+    entry_changes_from_sheet, exposed_sheet_ports, free_sheet_symbol_name,
+    port_changes_from_symbol, port_sync_commands, ports_for_pin_sync, sheet_symbol_from_sheet,
+    sheet_symbol_spot, sync_from_sheet_command, unused_sheet_symbol_name,
 };
 
 const FILE: &str = "child.snxsch";
@@ -372,6 +372,16 @@ fn a_symbol_from_a_sheet_has_an_entry_for_every_port_and_places_as_one_step() {
     assert_eq!(engine.document().child_sheets, vec![made]);
     engine.undo().expect("undo");
     assert!(engine.document().child_sheets.is_empty());
+}
+
+/// #2963: a caller's own rule (another case, another sheet) decides what is
+/// taken; the numbering is the same.
+#[test]
+fn a_callers_rule_decides_which_symbol_names_are_taken() {
+    let held = ["Child", "child_2"];
+    let taken = |name: &str| held.iter().any(|h| h.eq_ignore_ascii_case(name));
+    assert_eq!(free_sheet_symbol_name("child", taken), "child_3");
+    assert_eq!(free_sheet_symbol_name("power", taken), "power");
 }
 
 #[test]

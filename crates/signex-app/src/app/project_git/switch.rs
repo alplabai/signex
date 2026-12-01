@@ -284,7 +284,11 @@ impl Signex {
     /// waiting. Pending drafts become edits first, so the block below sees
     /// them.
     pub(crate) fn request_branch_switch(&mut self, request: SwitchRequest) -> Task<Message> {
+        // The latest pick wins: a Save and switch still writing loses its
+        // switch, and its Save All lands without one. The new pick is
+        // checked below by the usual rule (work running / unsaved edits).
         self.ui_state.project_git.parked = None;
+        self.ui_state.project_git.saving.clear();
         self.commit_pending_title_block_drafts();
         if !self.settle_board_sketch_of(None) {
             return Task::none();

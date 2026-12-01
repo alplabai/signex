@@ -1,0 +1,54 @@
+//! Project setup and rule-profile ids, split out of `lib.rs` (#2566).
+
+define_ids! {
+    SETUP_PROFILES;
+    SETUP_PROFILE_SAVED = "setup-profile-saved";
+    SETUP_PROFILE_REMOVED = "setup-profile-removed";
+    SETUP_PROFILE_MISSING = "setup-profile-missing";
+    SETUP_PROFILES_HEADING = "setup-profiles-heading";
+    SETUP_PROFILES_NONE = "setup-profiles-none";
+    SETUP_PROFILE_SAVE_AS = "setup-profile-save-as";
+    SETUP_PROFILE_NAME_PLACEHOLDER = "setup-profile-name-placeholder";
+    SETUP_PROFILE_SAVE = "setup-profile-save";
+    SETUP_PROFILE_CANCEL = "setup-profile-cancel";
+    SETUP_PROFILE_REMOVE = "setup-profile-remove";
+    SETUP_PROFILE_ERR_NAME_EMPTY = "setup-profile-err-name-empty";
+    SETUP_PROFILE_ERR_NAME_TOO_LONG = "setup-profile-err-name-too-long";
+    SETUP_SHEET_ORIENTATION = "setup-sheet-orientation";
+    SETUP_SHEET_LANDSCAPE = "setup-sheet-landscape";
+    SETUP_SHEET_PORTRAIT = "setup-sheet-portrait";
+    SETUP_SHEET_NO_PROJECT = "setup-sheet-no-project";
+    SETUP_SHEET_TITLE = "setup-sheet-title";
+    SETUP_PCB_INTRO = "setup-pcb-intro";
+    SETUP_PCB_INTRO_NO_SETUP = "setup-pcb-intro-no-setup";
+    SETUP_SHEET_INTRO = "setup-sheet-intro";
+    SETUP_CREATE_PCB = "setup-create-pcb";
+    SETUP_CREATE_SHEET = "setup-create-sheet";
+    SETUP_PCB_PREVIEW_NOTE = "setup-pcb-preview-note";
+    SETUP_PROFILE_REMOVE_CONFIRM = "setup-profile-remove-confirm";
+    SETUP_PROFILE_KEEP = "setup-profile-keep";
+    SETUP_PROFILE_ERR_RULES = "setup-profile-err-rules";
+    SETUP_PROFILE_WRITE_FAILED = "setup-profile-write-failed";
+    SETUP_PROFILES_SKIPPED = "setup-profiles-skipped";
+    SETUP_PROFILE_MISSING_UNKNOWN = "setup-profile-missing-unknown";
+    SETUP_PROJECT_CLOSED = "setup-project-closed";
+    SETUP_SHEET_NAME_FAILED = "setup-sheet-name-failed";
+    SETUP_PROFILE_EDITED = "setup-profile-edited";
+    SETUP_PROFILE_RESET = "setup-profile-reset";
+    SETUP_PROFILE_RENAMED = "setup-profile-renamed";
+    SETUP_PROFILE_DUPLICATED = "setup-profile-duplicated";
+    SETUP_PROFILE_RENAME = "setup-profile-rename";
+    SETUP_PROFILE_DUPLICATE = "setup-profile-duplicate";
+    SETUP_PROFILE_DELETE = "setup-profile-delete";
+    SETUP_PROFILE_COPY_NAME = "setup-profile-copy-name";
+    SETUP_PROFILE_ERR_NAME_TAKEN = "setup-profile-err-name-taken";
+    SETUP_PROFILE_UCARD_PCB = "setup-profile-ucard-pcb";
+    SETUP_PROFILE_UCARD_SHEET = "setup-profile-ucard-sheet";
+    SETUP_SUMMARY_HEADING = "setup-summary-heading";
+    SETUP_SUMMARY_PCB = "setup-summary-pcb";
+    SETUP_SUMMARY_SHEET = "setup-summary-sheet";
+    SETUP_SUMMARY_BLOCK_DEFAULT = "setup-summary-block-default";
+    SETUP_SUMMARY_BLOCK_NONE = "setup-summary-block-none";
+    SETUP_SUMMARY_OTHER = "setup-summary-other";
+    SETUP_SUMMARY_KEEP = "setup-summary-keep";
+}

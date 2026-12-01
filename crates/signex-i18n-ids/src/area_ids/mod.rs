@@ -69,6 +69,43 @@ mod sketch_warnings;
 mod update_pcb;
 mod workspace_layouts;
 
+// Ids split out of `lib.rs` (#2566).
+mod back_annotate;
+mod cross_probe;
+mod dialog_annotate;
+mod dialog_assign_footprints;
+mod dialog_erc_profile;
+mod dialog_misc;
+mod dialog_new_project;
+mod dialog_sheet_numbering;
+mod drc_panel;
+mod editors_component;
+mod editors_footprint;
+mod editors_symbol;
+mod library_browser;
+mod library_preview;
+mod overlay_palette;
+mod panels_components;
+mod panels_dock;
+mod panels_erc;
+mod panels_libraries;
+mod panels_messages;
+mod panels_net_classes;
+mod panels_pcb_filters;
+mod panels_project_summary;
+mod panels_properties;
+mod pcb_layers;
+mod pcb_properties;
+mod pcb_reannotate;
+mod preferences_appearance;
+mod preferences_pages;
+mod project_agent_journals;
+mod properties_library;
+mod setup_profiles;
+mod sketch_board;
+mod start_page;
+mod update_pcb_dialog;
+
 pub use annotations::*;
 pub use assign_footprints::*;
 pub use block_diagram::*;
@@ -135,6 +172,42 @@ pub use sketch_tools::*;
 pub use sketch_warnings::*;
 pub use update_pcb::*;
 pub use workspace_layouts::*;
+
+pub use back_annotate::*;
+pub use cross_probe::*;
+pub use dialog_annotate::*;
+pub use dialog_assign_footprints::*;
+pub use dialog_erc_profile::*;
+pub use dialog_misc::*;
+pub use dialog_new_project::*;
+pub use dialog_sheet_numbering::*;
+pub use drc_panel::*;
+pub use editors_component::*;
+pub use editors_footprint::*;
+pub use editors_symbol::*;
+pub use library_browser::*;
+pub use library_preview::*;
+pub use overlay_palette::*;
+pub use panels_components::*;
+pub use panels_dock::*;
+pub use panels_erc::*;
+pub use panels_libraries::*;
+pub use panels_messages::*;
+pub use panels_net_classes::*;
+pub use panels_pcb_filters::*;
+pub use panels_project_summary::*;
+pub use panels_properties::*;
+pub use pcb_layers::*;
+pub use pcb_properties::*;
+pub use pcb_reannotate::*;
+pub use preferences_appearance::*;
+pub use preferences_pages::*;
+pub use project_agent_journals::*;
+pub use properties_library::*;
+pub use setup_profiles::*;
+pub use sketch_board::*;
+pub use start_page::*;
+pub use update_pcb_dialog::*;
 
 /// Every id of every area list.
 #[cfg(any(test, feature = "test-support"))]
@@ -206,6 +279,41 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         sketch_bake::SKETCH_BAKE,
         sketch_tools::SKETCH_TOOLS,
         sketch_warnings::SKETCH_WARNINGS,
+        back_annotate::BACK_ANNOTATE,
+        cross_probe::CROSS_PROBE,
+        dialog_annotate::DIALOG_ANNOTATE,
+        dialog_assign_footprints::DIALOG_ASSIGN_FOOTPRINTS,
+        dialog_erc_profile::DIALOG_ERC_PROFILE,
+        dialog_misc::DIALOG_MISC,
+        dialog_new_project::DIALOG_NEW_PROJECT,
+        dialog_sheet_numbering::DIALOG_SHEET_NUMBERING,
+        drc_panel::DRC_PANEL,
+        editors_component::EDITORS_COMPONENT,
+        editors_footprint::EDITORS_FOOTPRINT,
+        editors_symbol::EDITORS_SYMBOL,
+        library_browser::LIBRARY_BROWSER,
+        library_preview::LIBRARY_PREVIEW,
+        overlay_palette::OVERLAY_PALETTE,
+        panels_components::PANELS_COMPONENTS,
+        panels_dock::PANELS_DOCK,
+        panels_erc::PANELS_ERC,
+        panels_libraries::PANELS_LIBRARIES,
+        panels_messages::PANELS_MESSAGES,
+        panels_net_classes::PANELS_NET_CLASSES,
+        panels_pcb_filters::PANELS_PCB_FILTERS,
+        panels_project_summary::PANELS_PROJECT_SUMMARY,
+        panels_properties::PANELS_PROPERTIES,
+        pcb_layers::PCB_LAYERS,
+        pcb_properties::PCB_PROPERTIES,
+        pcb_reannotate::PCB_REANNOTATE,
+        preferences_appearance::PREFERENCES_APPEARANCE,
+        preferences_pages::PREFERENCES_PAGES,
+        project_agent_journals::PROJECT_AGENT_JOURNALS,
+        properties_library::PROPERTIES_LIBRARY_IDS,
+        setup_profiles::SETUP_PROFILES,
+        sketch_board::SKETCH_BOARD,
+        start_page::START_PAGE,
+        update_pcb_dialog::UPDATE_PCB_DIALOG,
     ]
     .concat()
 }

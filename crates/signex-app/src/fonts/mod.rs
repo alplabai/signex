@@ -771,6 +771,7 @@ mod pcb_bar;
 pub(crate) use ordered_write::pref_slots_taken_on_this_thread;
 mod prefs_file;
 mod presets;
+pub mod project_fonts;
 mod recent;
 pub mod resolve;
 mod setup_profiles;

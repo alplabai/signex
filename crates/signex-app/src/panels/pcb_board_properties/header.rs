@@ -9,7 +9,7 @@ use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::{button, text, text_input};
 
 use super::super::form_look;
-use super::chrome::{Form, mono, segment_cell};
+use super::chrome::{Form, mono};
 use super::{BoardTab, PanelMsg, PcbBoardMsg, PcbBoardSummary, SP, filter, info};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, TypeScale};
@@ -69,13 +69,13 @@ pub(super) fn search<'a>(form: &Form<'a>, board: &'a PcbBoardSummary) -> Element
 fn tabs<'a>(form: &Form<'a>, active: BoardTab) -> Element<'a, PanelMsg> {
     let findings = info::drc_violations(form).unwrap_or(0) + form.ctx.erc_diagnostics.len();
     let label = |id| text(form.t(id)).size(TS.body).wrapping(Wrapping::None);
-    let general = segment_cell(
+    let general = form_look::segment_button(
         label(ids::PCB_BOARD_TAB_GENERAL).boxed(),
         active == BoardTab::General,
         Some(msg(PcbBoardMsg::TabPicked(BoardTab::General))),
     );
     let parameters = form.tip(
-        segment_cell(label(ids::PCB_BOARD_TAB_PARAMETERS).boxed(), false, None),
+        form_look::segment_button(label(ids::PCB_BOARD_TAB_PARAMETERS).boxed(), false, None),
         form.t(ids::PCB_BOARD_PARAMETERS_UNAVAILABLE),
     );
     let mut health: Row<Element<'a, PanelMsg>> = Row::new()
@@ -86,16 +86,12 @@ fn tabs<'a>(form: &Form<'a>, active: BoardTab) -> Element<'a, PanelMsg> {
         let badge = t!(form.i18n, ids::PCB_BOARD_HEALTH_BADGE, "count" => findings);
         health = health.push(form.pill(badge, PillTone::Err));
     }
-    let health = segment_cell(
+    let health = form_look::segment_button(
         health.boxed(),
         active == BoardTab::HealthCheck,
         Some(msg(PcbBoardMsg::TabPicked(BoardTab::HealthCheck))),
     );
-    container(signex_widgets::FitRow::new(vec![general, parameters, health]).fill(true))
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed()
+    form_look::segmented_row(vec![general, parameters, health], None)
 }
 
 /// The Selection Filter button (#2383): the Active Bar's filter icon and how

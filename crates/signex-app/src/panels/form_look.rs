@@ -274,16 +274,66 @@ pub(in crate::panels) fn scrollbar_style(
     crate::styles::scrollbar_style(&tokens)(theme, status)
 }
 
-/// Frame of a segmented control: sunken fill, radius 8, 2 px inset.
-pub(in crate::panels) fn segmented_frame(theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(FormLook::of(theme).sunken)),
-        border: Border {
-            radius: SEGMENT_FRAME_RADIUS.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
+/// The one frame of a segmented control whose cells hold more than a label
+/// (icons, tooltips, a disabled cell, a grid): `content` on the sunken fill,
+/// inset by the cell gap. Text-only controls use [`signex_widgets::segmented`].
+pub(in crate::panels) fn segmented_frame<'a>(
+    content: impl Into<Element<'a, PanelMsg>>,
+    width: Length,
+) -> Element<'a, PanelMsg> {
+    let content: Element<'a, PanelMsg> = content.into();
+    container(content)
+        .padding(crate::styles::Spacing::DEFAULT.xs)
+        .width(width)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(FormLook::of(theme).sunken)),
+            border: Border {
+                radius: SEGMENT_FRAME_RADIUS.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
+        .boxed()
+}
+
+/// `cells` on [`segmented_frame`] at the full width, at most `max_columns`
+/// to a line (`None`: as many as fit) and fewer when their labels need it.
+pub(in crate::panels) fn segmented_row<'a>(
+    cells: Vec<Element<'a, PanelMsg>>,
+    max_columns: Option<usize>,
+) -> Element<'a, PanelMsg> {
+    let mut lines = signex_widgets::FitRow::new(cells)
+        .spacing(crate::styles::Spacing::DEFAULT.xs)
+        .fill(true);
+    if let Some(columns) = max_columns {
+        lines = lines.max_columns(columns.max(1));
     }
+    segmented_frame(lines, Length::Fill)
+}
+
+/// One cell of a segmented control: `content` on the [`segment_cell`] look,
+/// centred; `msg: None` takes no press and greys the text unless on.
+pub(in crate::panels) fn segment_button<'a>(
+    content: Element<'a, PanelMsg>,
+    active: bool,
+    msg: Option<PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    let sp = crate::styles::Spacing::DEFAULT;
+    let enabled = msg.is_some();
+    // Sized by the `FitRow` around it: the content centres in what it gets.
+    let cell = container(content).align_x(iced::alignment::Horizontal::Center);
+    button(cell)
+        .padding([sp.s, sp.xs])
+        .on_press_maybe(msg)
+        .style(move |theme: &Theme, status: iced::widget::button::Status| {
+            let hovered = matches!(status, iced::widget::button::Status::Hovered);
+            let mut style = segment_cell(theme, active, hovered && !active);
+            if !enabled {
+                style.text_color = FormLook::of(theme).ink4;
+            }
+            style
+        })
+        .boxed()
 }
 
 /// One cell of a Graphite segmented control: raised and bold-ink when on,
