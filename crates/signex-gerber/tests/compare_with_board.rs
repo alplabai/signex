@@ -397,3 +397,22 @@ fn a_board_with_no_outline_leaves_every_layer_unmatched() {
     );
     assert!(comparison.overlay.outline.is_empty());
 }
+
+#[test]
+fn the_board_layers_are_the_ones_the_exporter_writes() {
+    let layers = signex_gerber::board_layers(&board(written_board()));
+    assert!(layers.contains(&top()));
+    assert!(layers.contains(&bottom()));
+    assert!(
+        layers
+            .iter()
+            .any(|f| matches!(f, FileFunction::Profile { .. }))
+    );
+    let mut sorted = layers.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(layers, sorted, "sorted, each layer once");
+    let mut value = written_board();
+    value["outline"] = json!([]);
+    assert!(signex_gerber::board_layers(&board(value)).is_empty());
+}
