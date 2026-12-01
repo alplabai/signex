@@ -43,6 +43,10 @@ fn library_on_disk(path: &Path, count: usize) -> (Uuid, Vec<RowId>) {
         .map(|n| {
             let mut row = test_row();
             row.internal_pn = InternalPn::new(format!("R-{n}"));
+            // `test_row` binds a random symbol that no library holds, which
+            // the sweep reports. A nil symbol is unbound and never dangles,
+            // so only the injected footprint refs below are broken.
+            row.symbol_ref = PrimitiveRef::new(adapter.library_id(), Uuid::nil());
             let id = RowId::from_uuid(row.row_id);
             adapter.insert_row(TABLE, row, "seed").expect("insert row");
             id
