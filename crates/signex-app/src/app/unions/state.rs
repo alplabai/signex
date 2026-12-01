@@ -77,6 +77,9 @@ pub struct UnionsState {
     /// The foot's name field while a rename is typed; the foot shows it in
     /// place of the stored name.
     pub rename_draft: Option<RenameDraft>,
+    /// Sheets whose group of rows is folded in Project scope (the group
+    /// chevron, Expand All and Collapse All). A view setting, not saved.
+    pub folded: BTreeSet<PathBuf>,
 }
 
 impl UnionsState {
@@ -146,6 +149,12 @@ pub enum UnionsMsg {
     },
     /// The panel foot's name field of the picked union changed.
     RenameEdited(String),
+    /// The chevron of a sheet's group in Project scope: fold or unfold it.
+    GroupToggled(PathBuf),
+    /// Expand All of the panel's ⋯ menu: every sheet group unfolded.
+    AllGroupsExpanded,
+    /// Collapse All of the panel's ⋯ menu: every listed sheet group folded.
+    AllGroupsCollapsed,
 }
 
 /// What happened in the Create Union popover.
@@ -177,8 +186,11 @@ pub struct UnionRow {
 /// The rows of one sheet; `title` is the sheet's file name in Project scope.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnionGroup {
+    pub sheet: PathBuf,
     pub title: Option<String>,
     pub rows: Vec<UnionRow>,
+    /// The group is titled and folded: the panel draws its title only.
+    pub folded: bool,
 }
 
 /// The picked union, for the panel foot.
@@ -355,8 +367,10 @@ pub fn panel_view(
             .collect();
         if !rows.is_empty() || !grouped {
             groups.push(UnionGroup {
+                sheet: s.path.to_path_buf(),
                 title: grouped.then(|| s.name.clone()),
                 rows,
+                folded: grouped && state.folded.contains(s.path),
             });
         }
     }

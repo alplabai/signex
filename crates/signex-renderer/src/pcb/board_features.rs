@@ -76,21 +76,22 @@ impl BoardFeaturesInput {
             outline: polygon(&board.outline),
             ..Self::default()
         };
+        // The board sketch's cutouts and the placed parts' (#3201). A
+        // pocket is not cut through: it is not an opening (#2595).
+        let every = board.cutouts();
+        let (through, pockets): (Vec<_>, Vec<_>) = every.iter().partition(|c| c.through);
+        features.cutouts = through.iter().map(|c| polygon(&c.boundary)).collect();
+        let thickness = board.effective_thickness_mm();
+        features.pockets = pockets
+            .iter()
+            .map(|c| PocketInput {
+                ring: polygon(&c.boundary),
+                depth_mm: c.depth.map(|d| d as f32),
+                from_bottom: c.side == PocketSide::Bottom,
+                fault: c.pocket_cut_depth(thickness).err(),
+            })
+            .collect();
         if let Some(sketch) = board.sketch.as_ref() {
-            // A pocket is not cut through: it is not an opening (#2595).
-            let (through, pockets): (Vec<_>, Vec<_>) =
-                sketch.cutouts.iter().partition(|c| c.through);
-            features.cutouts = through.iter().map(|c| polygon(&c.boundary)).collect();
-            let thickness = board.effective_thickness_mm();
-            features.pockets = pockets
-                .iter()
-                .map(|c| PocketInput {
-                    ring: polygon(&c.boundary),
-                    depth_mm: c.depth.map(|d| d as f32),
-                    from_bottom: c.side == PocketSide::Bottom,
-                    fault: c.pocket_cut_depth(thickness).err(),
-                })
-                .collect();
             features.keepouts = sketch
                 .keepouts
                 .iter()

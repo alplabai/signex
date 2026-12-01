@@ -1,11 +1,13 @@
 //! Board canvas palette and line-art inks, to check against the mockup
 //! (#2523). Board colours are the same in both themes; the line-art inks
-//! follow the selected chrome theme.
+//! follow the selected chrome theme. Both are read from the palette types
+//! the app draws with (#2562), so this page cannot drift from the canvas.
 
 use iced::Widget;
 use iced::widget::{Space, column, container, row};
 use iced::{Background, Border, Color, Element, Length, Theme};
-use signex_types::theme::{ThemeId, ThemeTokens, canvas_colors, theme_tokens};
+use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
+use signex_widgets::board_palette::{BoardPalette, BoardSwatch, LineArtPalette, LineArtRole};
 use signex_widgets::theme_ext::{Spacing, TypeScale};
 use signex_widgets::{Label, raw, text};
 
@@ -31,36 +33,61 @@ pub(crate) fn view<'a>(tokens: &ThemeTokens) -> Element<'a, Message> {
         .boxed()
 }
 
+/// The sample name a legend entry is shown under.
+fn swatch_name(swatch: BoardSwatch) -> &'static str {
+    match swatch {
+        BoardSwatch::TopCopper => "Top",
+        BoardSwatch::BottomCopper => "Bottom",
+        BoardSwatch::MidLayer1 => "Mid 1",
+        BoardSwatch::MidLayer2 => "Mid 2",
+        BoardSwatch::SolderMask => "Mask",
+        BoardSwatch::Paste => "Paste",
+        BoardSwatch::Courtyard => "Courtyard",
+        BoardSwatch::Fab => "Fab",
+        BoardSwatch::Body3d => "3D Body",
+        BoardSwatch::KeepOut => "Keep-Out",
+        BoardSwatch::BoardEdge => "Board edge",
+    }
+}
+
+/// The sample name a line-art ink is shown under.
+fn role_name(role: LineArtRole) -> &'static str {
+    match role {
+        LineArtRole::Outline => "Outline",
+        LineArtRole::Detail => "Detail",
+        LineArtRole::Mark => "Mark",
+        LineArtRole::Guide => "Guide",
+        LineArtRole::Callout => "Callout",
+    }
+}
+
+/// The chips the legend shows: each entry's name, its colour and, for a
+/// sided pair, its bottom colour, in the app's legend order.
+fn legend_entries(palette: &BoardPalette) -> Vec<(&'static str, Color, Option<Color>)> {
+    palette
+        .legend()
+        .into_iter()
+        .map(|(swatch, top, bottom)| (swatch_name(swatch), top, bottom))
+        .collect()
+}
+
 /// The board legend on the board canvas ground; a sided pair shows its
 /// darker bottom chip after the top.
 fn board_legend<'a>() -> Element<'a, Message> {
-    let board = canvas_colors(ThemeId::GraphiteDark);
-    let layers = board.board_layer_colors();
-    let t = layers.technical;
-    let entries = [
-        ("Top", layers.top_copper, None),
-        ("Bottom", layers.bottom_copper, None),
-        ("Mid 1", layers.layer_cycle[0], None),
-        ("Mid 2", layers.layer_cycle[1], None),
-        ("Mask", layers.solder_mask, None),
-        ("Paste", layers.paste, None),
-        ("Courtyard", t.courtyard.top, Some(t.courtyard.bottom)),
-        ("Fab", t.fab.top, Some(t.fab.bottom)),
-        ("3D Body", t.body_3d.top, Some(t.body_3d.bottom)),
-        ("Keep-Out", board.keepout_color(), None),
-        ("Board edge", board.board_edge_color(), None),
-    ];
-    let ground = theme::color(theme_tokens(ThemeId::GraphiteDark).bg);
+    let palette = BoardPalette::new();
+    let ground = palette.canvas;
     let label = theme::color(theme_tokens(ThemeId::GraphiteDark).text);
-    let chips = entries.into_iter().map(|(name, top, bottom)| {
-        let mut pair = row![chip(theme::color(top))].spacing(GAP / 4.0);
-        if let Some(bottom) = bottom {
-            pair = pair.push(chip(theme::color(bottom)));
-        }
-        column![pair, text(sample_text(name)).size(BODY).color(label)]
-            .spacing(GAP / 2.0)
-            .boxed()
-    });
+    let chips = legend_entries(&palette)
+        .into_iter()
+        .map(|(name, top, bottom)| {
+            let mut pair = row![chip(top)].spacing(GAP / 4.0);
+            if let Some(bottom) = bottom {
+                pair = pair.push(chip(bottom));
+            }
+            column![pair, text(sample_text(name)).size(BODY).color(label)]
+                .spacing(GAP / 2.0)
+                .boxed()
+        });
     container(row(chips).spacing(PAD).wrap())
         .padding(PAD)
         .width(Length::Fill)
@@ -73,20 +100,12 @@ fn board_legend<'a>() -> Element<'a, Message> {
 
 /// The line-art inks of the selected chrome theme, strongest first.
 fn line_art<'a>(tokens: &ThemeTokens) -> Element<'a, Message> {
-    let e = &tokens.extended;
-    let pick = |set: Option<signex_types::theme::Color>, fallback| set.unwrap_or(fallback);
-    let inks = [
-        ("Outline", tokens.text),
-        ("Detail", tokens.text_secondary),
-        ("Mark", pick(e.ink3, tokens.text_secondary)),
-        ("Guide", pick(e.ink4, tokens.text_secondary)),
-        ("Callout", pick(e.accent_text, tokens.accent)),
-    ];
+    let inks = LineArtPalette::from_tokens(tokens);
     let label = theme::color(tokens.text);
-    let chips = inks.into_iter().map(|(name, ink)| {
+    let chips = LineArtRole::ALL.into_iter().map(|role| {
         row![
-            stroke(theme::color(ink)),
-            text(sample_text(name)).size(BODY).color(label)
+            stroke(inks.stroke(role)),
+            text(sample_text(role_name(role))).size(BODY).color(label)
         ]
         .spacing(GAP / 2.0)
         .boxed()
@@ -119,4 +138,28 @@ fn stroke<'a>(color: Color) -> Element<'a, Message> {
             ..container::Style::default()
         })
         .boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The page lists exactly the app's swatches, in the app's order and
+    /// colours, each under its own name.
+    #[test]
+    fn the_page_lists_exactly_the_apps_swatches() {
+        let palette = BoardPalette::new();
+        let shown = legend_entries(&palette);
+        assert_eq!(shown.len(), BoardSwatch::ALL.len());
+        for (swatch, (name, top, bottom)) in BoardSwatch::ALL.into_iter().zip(shown) {
+            assert_eq!(name, swatch_name(swatch));
+            assert_eq!(top, palette.swatch(swatch), "{swatch:?}");
+            let app_bottom = swatch.bottom_layer().map(|l| palette.layer(l));
+            assert_eq!(bottom, app_bottom, "{swatch:?}");
+        }
+        let mut names: Vec<&str> = BoardSwatch::ALL.into_iter().map(swatch_name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), BoardSwatch::ALL.len(), "one name per swatch");
+    }
 }

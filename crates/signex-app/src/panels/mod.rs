@@ -522,6 +522,17 @@ pub struct TitleAction {
     pub on_press: Option<PanelMsg>,
 }
 
+/// Whether `kind`'s title bar ends in a ⋯ menu after its actions: Compiled
+/// Design, and Unions while a sheet is in view (mockup rows 154 and 158).
+/// The dock lists its rows (`DockMenuRows::Title`).
+pub fn has_title_menu(kind: PanelKind, ctx: &PanelContext) -> bool {
+    match kind {
+        PanelKind::CompiledDesign => true,
+        PanelKind::Unions => ctx.unions.has_sheet,
+        _ => false,
+    }
+}
+
 /// The title-bar actions of `kind`: Clear of the ERC panel (#85) while it
 /// holds results, Copy and Clear of the Messages panel (#86), Recompile of
 /// Compiled Design (mockup row 154), Refresh of Annotations (mockup row 165),

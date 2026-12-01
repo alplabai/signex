@@ -229,6 +229,9 @@ impl BoardClipboard {
             if linked_elsewhere {
                 fp.schematic_link = None;
             }
+            for cutout in &mut fp.cutouts {
+                cutout.uuid = new_id();
+            }
             for pad in &mut fp.pads {
                 pad.uuid = new_id();
                 pad.net = pad.net.take().and_then(|net| {

@@ -683,9 +683,22 @@ impl Default for BoardCutoutAttr {
 
 impl BoardCutoutAttr {
     /// Whether the attribute holds pocket data an older build would drop:
-    /// a depth or a bottom side (#2595).
+    /// a pocket (not through the board) with a depth or a bottom side
+    /// (#2595). A through cutout's leftover depth or side is no pocket: no
+    /// output reads it (#3320).
     pub fn has_pocket_data(&self) -> bool {
-        self.depth_expr.is_some() || !self.side.is_top()
+        !self.through && (self.depth_expr.is_some() || !self.side.is_top())
+    }
+
+    /// The attribute as a save writes it: a through cutout's leftover side
+    /// is cleared, so it neither reaches the file nor raises its token
+    /// (Caner, 2026-11-30, #3320).
+    pub fn as_saved(&self) -> Self {
+        let mut saved = self.clone();
+        if saved.through {
+            saved.side = PocketSide::Top;
+        }
+        saved
     }
 }
 
@@ -719,10 +732,26 @@ pub enum PocketDepthError {
     NotPositive,
     #[error("the pocket depth {depth} mm is not less than the board thickness {thickness} mm")]
     NotLessThanThickness { depth: f64, thickness: f64 },
+    /// The board's thickness is not finite and above zero, so no depth is
+    /// inside it (#3320).
+    #[error("the board thickness {thickness} mm is not above zero, so no pocket depth fits in it")]
+    NoBoardThickness { thickness: f64 },
+}
+
+/// Check the thickness in mm of the board a pocket is cut into (`None`: no
+/// board, as in a footprint): finite and above zero (#3320).
+pub fn check_pocket_board(thickness: Option<f64>) -> Result<(), PocketDepthError> {
+    match thickness {
+        Some(thickness) if !(thickness.is_finite() && thickness > 0.0) => {
+            Err(PocketDepthError::NoBoardThickness { thickness })
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Check a pocket depth in mm: finite, above zero and, when the board
-/// thickness is known, below it.
+/// thickness is known, below it. A known thickness that is not finite and
+/// above zero refuses every depth ([`check_pocket_board`]).
 pub fn check_pocket_depth(depth: f64, thickness: Option<f64>) -> Result<f64, PocketDepthError> {
     if !depth.is_finite() {
         return Err(PocketDepthError::NotFinite);
@@ -730,7 +759,8 @@ pub fn check_pocket_depth(depth: f64, thickness: Option<f64>) -> Result<f64, Poc
     if depth <= 0.0 {
         return Err(PocketDepthError::NotPositive);
     }
-    if let Some(thickness) = thickness.filter(|t| t.is_finite() && *t > 0.0)
+    check_pocket_board(thickness)?;
+    if let Some(thickness) = thickness
         && depth >= thickness
     {
         return Err(PocketDepthError::NotLessThanThickness { depth, thickness });
@@ -836,6 +866,54 @@ mod pad_stack_default_tests {
         assert!(from_serde.is_default());
         assert!(PadStackOverrides::default().paste_top_enabled);
         assert!(PadStackOverrides::default().thermal_relief);
+    }
+}
+
+#[cfg(test)]
+mod pocket_tests {
+    use super::*;
+
+    /// #3320: a board whose thickness is not finite and above zero takes
+    /// no depth, with its own reason; with no board, any finite depth above
+    /// zero is taken.
+    #[test]
+    fn a_board_with_no_thickness_refuses_every_depth() {
+        for thickness in [0.0, -1.6, f64::NAN, f64::INFINITY] {
+            let refused = check_pocket_depth(0.6, Some(thickness)).expect_err("refused");
+            assert!(
+                matches!(refused, PocketDepthError::NoBoardThickness { .. }),
+                "{thickness}: {refused:?}"
+            );
+        }
+        assert_eq!(check_pocket_depth(0.6, None), Ok(0.6));
+        assert_eq!(check_pocket_depth(0.6, Some(1.6)), Ok(0.6));
+        assert_eq!(
+            check_pocket_depth(f64::INFINITY, Some(0.0)),
+            Err(PocketDepthError::NotFinite),
+            "the depth's own fault comes first"
+        );
+    }
+
+    /// #3320: a through cutout's leftover depth or bottom side is no pocket
+    /// data, and a save clears the side (Caner, 2026-11-30).
+    #[test]
+    fn a_through_cutout_with_a_stale_side_holds_no_pocket_data() {
+        let stale = BoardCutoutAttr {
+            through: true,
+            depth_expr: Some("0.6mm".into()),
+            side: PocketSide::Bottom,
+            ..BoardCutoutAttr::default()
+        };
+        assert!(!stale.has_pocket_data());
+        let saved = stale.as_saved();
+        assert_eq!(saved.side, PocketSide::Top);
+        assert_eq!(saved.depth_expr, stale.depth_expr, "only the side goes");
+        let pocket = BoardCutoutAttr {
+            through: false,
+            ..stale
+        };
+        assert!(pocket.has_pocket_data());
+        assert_eq!(pocket.as_saved(), pocket, "a pocket keeps its side");
     }
 }
 

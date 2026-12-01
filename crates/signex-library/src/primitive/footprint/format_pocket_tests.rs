@@ -272,6 +272,53 @@ fn a_footprint_without_a_depth_stays_snxfpt_1_1_byte_for_byte() {
     }
 }
 
+/// #3320 (Caner, 2026-11-30): a through cutout that kept `side = Bottom`
+/// from when it was a pocket has the side cleared on save, on the baked
+/// cutout and on its sketch attribute, so the file keeps its lower token.
+#[test]
+fn a_through_cutout_with_a_stale_bottom_side_saves_without_it_and_keeps_the_lower_token() {
+    let cutout = FpCutout {
+        side: PocketSide::Bottom,
+        ..through_cutout()
+    };
+    let attr = BoardCutoutAttr {
+        side: PocketSide::Bottom,
+        ..BoardCutoutAttr::default()
+    };
+    let file = file_with(cutout, attr);
+    assert_eq!(file.format_token(), "snxfpt/1.1");
+    let (text, back, same) = round_trip(&file);
+    assert_eq!(token_line(&text), "snxfpt/1.1");
+    let written = ["\nside =", " side ="]
+        .iter()
+        .any(|needle| text.contains(needle));
+    assert!(!written, "a stale side is written: {text}");
+    let fp = &back.footprints[0];
+    assert_eq!(fp.cutouts, vec![through_cutout()]);
+    let read_attr = fp
+        .sketch
+        .as_ref()
+        .and_then(|s| s.entities.iter().find_map(|e| e.board_cutout.clone()))
+        .expect("the cutout attribute is kept");
+    assert_eq!(read_attr, BoardCutoutAttr::default());
+    assert!(same, "a re-save is byte-identical");
+}
+
+/// #3320, implementation note: a through cutout's leftover depth is no
+/// pocket either, so it does not raise the token.
+#[test]
+fn a_through_cutout_with_a_stale_depth_keeps_the_lower_token() {
+    let cutout = FpCutout {
+        depth_mm: Some(0.6),
+        ..through_cutout()
+    };
+    let attr = BoardCutoutAttr {
+        depth_expr: Some("0.6mm".into()),
+        ..BoardCutoutAttr::default()
+    };
+    assert_eq!(file_with(cutout, attr).format_token(), "snxfpt/1.1");
+}
+
 #[test]
 fn a_file_whose_last_depth_goes_saves_with_the_lower_token() {
     let (cutout, attr) = pocket(PocketSide::Top);

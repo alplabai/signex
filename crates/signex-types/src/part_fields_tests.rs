@@ -219,6 +219,21 @@ fn a_deep_part_field_body_at_the_end_of_two_full_chain_links_is_too_deep() {
     }
 }
 
+/// #2897: an issue names the unit it is reported on, the part's first unit,
+/// so its Messages row can select it.
+#[test]
+fn an_issue_names_the_first_unit_of_its_part() {
+    let mut unit_a = part("U1", "= R9.Value");
+    unit_a.unit = 1;
+    let mut unit_b = part("U1", "= R9.Value");
+    unit_b.unit = 2;
+    let first = unit_a.uuid;
+    let issues = part_field_issues(&[unit_a, unit_b], &[], false);
+    assert_eq!(issues.len(), 1, "one issue per part: {issues:?}");
+    assert_eq!(issues[0].part, "U1");
+    assert_eq!(issues[0].symbol, first);
+}
+
 #[test]
 fn a_shallow_link_to_a_deep_part_field_body_still_evaluates() {
     let symbols = vec![

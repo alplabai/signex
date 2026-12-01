@@ -134,7 +134,8 @@ impl Opening {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct SlabOpenings {
     pub openings: Vec<Opening>,
-    /// Holes left out because each meets a hole cut before it.
+    /// Holes left out because each meets a hole cut before it, and through
+    /// cutouts left out because each crosses the outline (#3320).
     pub dropped: usize,
     /// Pockets not cut (#2595): no depth, a depth not inside the board's
     /// thickness, fewer than three points, a ring crossing the outline, or
@@ -200,7 +201,8 @@ pub(super) fn slab_outline(every: &PcbSnapshot) -> Option<Vec<[f32; 2]>> {
 /// inside `outline`. A cutout or pocket that meets one before it is left
 /// out (`disjoint_holes`), as is a drill that meets a cutout or a drill
 /// before it or crosses a pocket's edge; a drill wholly inside a pocket is
-/// drilled through its floor. A pocket whose `PocketInput::fault` is set,
+/// drilled through its floor. A through cutout that crosses the outline is
+/// left out and counted in `dropped` (#3320). A pocket whose `PocketInput::fault` is set,
 /// whose depth the `f32` rounding puts at `thickness`, that crosses the
 /// outline or that meets an opening before it is not cut and is counted in
 /// `pockets_left_out`, never in `dropped`.
@@ -260,14 +262,17 @@ pub(super) fn slab_openings(
         .collect();
     // A pocket that crosses the outline (an edge rebate) or meets an
     // opening before it (a top and a bottom pocket stacked) is a pocket
-    // left out, not a hole.
+    // left out, not a hole. A through cutout that crosses the outline, or
+    // lies outside it, is a hole left out (#3320).
     let shaped: Vec<Opening> = cutouts.chain(pockets).collect();
     let pockets_shaped = pocket_count(&shaped);
+    let cutouts_shaped = shaped.len() - pockets_shaped;
     let inside = keep_inside(outline, shaped);
     let pockets_inside = pocket_count(&inside);
+    let cutouts_outside = cutouts_shaped - (inside.len() - pockets_inside);
     let (mut openings, mut dropped) = keep_disjoint(inside);
     let pockets_met = pockets_inside - pocket_count(&openings);
-    dropped = dropped.saturating_sub(pockets_met);
+    dropped = dropped.saturating_sub(pockets_met) + cutouts_outside;
     pockets_left_out += pockets_shaped - pockets_inside + pockets_met;
     // The drills against the cutouts and each other; the pockets apart.
     let through: Vec<Opening> = openings

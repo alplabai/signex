@@ -59,6 +59,7 @@ fn part(id: Uuid, reference: &str, x: f64, pad_id: u128) -> Footprint {
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

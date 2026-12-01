@@ -60,6 +60,8 @@ impl JlcpcbAdapter {
         body: &B,
     ) -> Result<T, DistributorError> {
         self.polite_wait();
+        // Blocking HTTP in a domain crate: allowlisted in
+        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
         let resp = self
             .http
             .get()?

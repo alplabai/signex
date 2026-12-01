@@ -375,13 +375,16 @@ impl Signex {
         true
     }
 
-    /// The thickness of the board whose sketch is in view; `None` for a
+    /// The thickness of the board whose sketch is in view, as every output
+    /// cuts pockets against it (`PcbBoard::effective_thickness_mm`, the
+    /// default when the stored one is not above zero), so the Depth field
+    /// and the outputs agree (Caner, 2026-11-30, #3320); `None` for a
     /// footprint, which has no board.
     pub(crate) fn pocket_board_thickness(&self) -> Option<f64> {
         let session = self.board_sketch_in_view()?;
         self.document_state
             .pcb_board(&session.board_path)
-            .map(|board| board.thickness)
+            .map(|board| board.effective_thickness_mm())
     }
 
     /// v0.23 — Pattern sub-form text-input edit. Walks `sketch.arrays`
