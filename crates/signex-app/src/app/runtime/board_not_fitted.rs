@@ -5,9 +5,11 @@
 //! (`signex_output::PlacedFits` over the project's open sheets, through the
 //! footprint's link to its part); a part whose sheet is not open is decided
 //! by the project's variant settings alone. Rule: `docs/RENDERING_RULES.md`,
-//! "pcb-not-fitted".
+//! "pcb-not-fitted". A board shown only in an undocked window or an
+//! unfocused tile pane keeps its own set and follows a variant switch too
+//! (#3375).
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_types::pcb::{Footprint, PcbBoard};
@@ -35,13 +37,22 @@ pub(crate) struct BoardFitKey {
 pub(crate) struct BoardFits {
     key: Option<BoardFitKey>,
     not_fitted: HashSet<Uuid>,
+    /// The same, per board an undocked window or an unfocused tile pane
+    /// shows while it is not the board in view (#3375).
+    elsewhere: HashMap<PathBuf, BoardFits>,
 }
 
 impl Signex {
     /// Decide the board in view's not-fitted footprints again when what they
     /// depend on moved, and redraw its canvases when they changed: a variant
-    /// switch, a fit edit or a sheet edit reaches the board from here.
+    /// switch, a fit edit or a sheet edit reaches the board from here. The
+    /// boards shown only in undocked windows or tile panes follow.
     pub(crate) fn refresh_board_not_fitted(&mut self) {
+        self.refresh_active_board_not_fitted();
+        self.refresh_boards_elsewhere_not_fitted();
+    }
+
+    fn refresh_active_board_not_fitted(&mut self) {
         let path = self
             .active_tab_path()
             .filter(|_| self.active_pcb().is_some());
@@ -59,9 +70,57 @@ impl Signex {
             _ => HashSet::new(),
         };
         let changed = not_fitted != self.interaction_state.board_fits.not_fitted;
-        *self.interaction_state.board_fits = BoardFits { key, not_fitted };
+        let fits = &mut self.interaction_state.board_fits;
+        fits.key = key;
+        fits.not_fitted = not_fitted;
         if changed && self.active_pcb().is_some() {
             self.sync_pcb_canvas_from_visible_board();
+        }
+    }
+
+    /// Decide again the not-fitted footprints of each board an undocked
+    /// window or an unfocused tile pane shows while it is not the board in
+    /// view, and repaint those whose set changed (#3375). The board in view
+    /// repaints its own windows through `sync_pcb_canvas_from_visible_board`.
+    fn refresh_boards_elsewhere_not_fitted(&mut self) {
+        let in_view = self
+            .active_tab_path()
+            .filter(|_| self.active_pcb().is_some());
+        let mut paths: Vec<PathBuf> = self
+            .ui_state
+            .windows
+            .keys()
+            .filter_map(|id| self.undocked_pcb_path(*id))
+            .chain(self.interaction_state.tile_panes.board.keys().cloned())
+            .filter(|path| Some(path) != in_view.as_ref())
+            .collect();
+        paths.sort();
+        paths.dedup();
+        let mut kept = std::mem::take(&mut self.interaction_state.board_fits.elsewhere);
+        kept.retain(|path, _| paths.contains(path));
+        let mut repaint: Vec<PathBuf> = Vec::new();
+        for path in paths {
+            // A board new to this list was drawn from a set it does not
+            // keep: decide it and repaint once.
+            let is_new = !kept.contains_key(&path);
+            let fits = kept.entry(path.clone()).or_default();
+            if !is_new && self.fits_hold(fits, &path) {
+                continue;
+            }
+            let key = self.board_fit_key(&path);
+            let not_fitted = match (&key, self.document_state.pcb_board(&path)) {
+                (Some(key), Some(board)) => self.decide_board_not_fitted(key, board),
+                _ => HashSet::new(),
+            };
+            if is_new || not_fitted != fits.not_fitted {
+                repaint.push(path);
+            }
+            fits.key = key;
+            fits.not_fitted = not_fitted;
+        }
+        self.interaction_state.board_fits.elsewhere = kept;
+        for path in repaint {
+            self.repaint_undocked_boards(&path);
         }
     }
 
@@ -72,17 +131,54 @@ impl Signex {
         if self.kept_fits_hold(path) {
             return self.interaction_state.board_fits.not_fitted.clone();
         }
+        let elsewhere = self.interaction_state.board_fits.elsewhere.get(path);
+        if let Some(fits) = elsewhere.filter(|fits| self.fits_hold(fits, path)) {
+            return fits.not_fitted.clone();
+        }
         match self.board_fit_key(path) {
             Some(key) => self.decide_board_not_fitted(&key, board),
             None => HashSet::new(),
         }
     }
 
+    /// Each footprint of `board`, the board at `path`, in `selected`, with
+    /// whether its project's active variant fits it: the fit the board draws
+    /// while "Cross out not-fitted parts" is on, whatever the preference.
+    /// Empty for a board in no project.
+    pub(crate) fn footprint_fits<'b>(
+        &self,
+        path: &Path,
+        board: &'b PcbBoard,
+        selected: &BTreeSet<Uuid>,
+    ) -> Vec<(&'b Footprint, bool)> {
+        let Some(project) = self.document_state.document_project(path) else {
+            return Vec::new();
+        };
+        let anchor = fit_anchor(project, path);
+        let fits = self.placed_fits_across(&anchor, &self.fit_sheets(&anchor));
+        let variant = project.data.active_variant_name();
+        let settings = &project.data.variant_settings;
+        board
+            .footprints
+            .iter()
+            .filter(|footprint| selected.contains(&footprint.uuid))
+            .map(|footprint| {
+                let fitted = footprint_fitted(footprint, &fits, variant, settings);
+                (footprint, fitted)
+            })
+            .collect()
+    }
+
     /// Whether the kept set was decided for the board at `path` as it is
     /// now; compared without copying the variant settings. With the
     /// preference off or no project, a kept empty set with no key holds.
     fn kept_fits_hold(&self, path: &Path) -> bool {
-        let kept = self.interaction_state.board_fits.key.as_ref();
+        self.fits_hold(&self.interaction_state.board_fits, path)
+    }
+
+    /// [`Self::kept_fits_hold`] for the set `fits`.
+    fn fits_hold(&self, fits: &BoardFits, path: &Path) -> bool {
+        let kept = fits.key.as_ref();
         let project = self
             .document_state
             .document_project(path)

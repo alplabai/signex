@@ -190,7 +190,10 @@ not fitted in the active variant, as one undo step; a mixed selection all
 leaves the variant, and only a selection all not fitted comes back. Classic
 keeps `Shift+N` as its global Previous Grid and binds no fit key; Fitted
 has no key in either. The In variant flyout's Not fitted row shows
-whichever key the active profile binds (2026-11-30).
+whichever key the active profile binds (2026-11-30). On a board (the `pcb`
+context) Signex Standard binds `Shift+N` to the same command (#3371): the
+parts of the selected footprints toggle by the same rule, as one undo step;
+Classic's `Shift+N` stays Previous Grid there too.
 
 ### One-time macOS prompt for a custom profile
 

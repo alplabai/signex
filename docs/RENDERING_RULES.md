@@ -876,7 +876,10 @@ whose sheet is not open, and a footprint with no link, is decided by the
 project's variant settings alone, found by the link or the designator; with
 no entry it is fitted. A board in no project crosses nothing out. The board
 in view is decided again when its revision, the active variant, the variant
-settings or the open sheets change (`app::runtime::board_not_fitted`).
+settings or the open sheets change (`app::runtime::board_not_fitted`). So is
+each board shown only in an undocked window or an unfocused tile pane, which
+keeps its own set and is repainted when that set changes, so a variant
+switch made while the main window shows a sheet reaches it (#3375).
 
 **How it draws.** The footprint's pads and drawings are drawn faint, as
 copper off the active layer is (`DIMMED_ALPHA`), and under the rest. A cross
