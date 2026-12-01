@@ -86,7 +86,10 @@ pub(crate) fn project_remove_font(app: &mut Signex, args: &CommandArgs) -> Ran {
     let family = text(args, "family").unwrap_or_default().to_string();
     let (outcome, task) = edit(app, id, &ProjectFontCommand::Remove { family });
     // The family stops resolving once the list is read again (#3358).
-    (outcome, Task::batch([task, app.load_project_fonts_task(id)]))
+    (
+        outcome,
+        Task::batch([task, app.load_project_fonts_task(id)]),
+    )
 }
 
 /// `project_set_font_license {document, family, value}`; an empty value

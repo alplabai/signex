@@ -136,7 +136,10 @@ mod tests {
         let families = ProjectFamilies::from_families(["Fira Code", " fira code ", "Zed"]);
         assert_eq!(families.canonical("FIRA CODE"), Some("Fira Code"));
         assert!(families.has("zed"));
-        assert!(!families.has("Iosevka"), "bundled families are not project fonts");
+        assert!(
+            !families.has("Iosevka"),
+            "bundled families are not project fonts"
+        );
         assert_eq!(families.names(), ["Fira Code", "Zed"]);
     }
 

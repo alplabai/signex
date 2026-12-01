@@ -226,8 +226,16 @@ mod tests {
             }]
         );
         assert!(!is_missing_family("Project Slab", &catalog(), &project));
-        assert!(is_missing_family("Project Slab", &catalog(), &Default::default()));
-        assert!(!is_missing_family("Iosevka", &catalog(), &Default::default()));
+        assert!(is_missing_family(
+            "Project Slab",
+            &catalog(),
+            &Default::default()
+        ));
+        assert!(!is_missing_family(
+            "Iosevka",
+            &catalog(),
+            &Default::default()
+        ));
     }
 
     #[test]

@@ -15,15 +15,15 @@ use signex_types::font::BUNDLED_DEFAULT_FAMILY;
 use super::super::look::{
     ButtonKind, Glyph, err_box, icon_button, info_line, pill, text_button, warn_line,
 };
-use super::load;
-use crate::styles::PillTone;
 use super::super::table::{
     SP, TS, TableRow, grid_table, note, problem, section_with_action, word_cell,
 };
 use super::FontsTabState;
+use super::load;
 use super::{ProjectFontsMsg, draft_key, embedding_word, message};
 use crate::app::Message;
 use crate::app::state::{LoadedProject, ProjectId};
+use crate::styles::PillTone;
 use crate::styles::{ti, tokens::resolve};
 
 /// Width of the Embedding column (130 px).
@@ -261,9 +261,7 @@ fn family_cell<'a>(
             tokens,
         ));
     }
-    iced::widget::column![name, tags]
-        .spacing(SP.xs)
-        .boxed()
+    iced::widget::column![name, tags].spacing(SP.xs).boxed()
 }
 
 /// The styles of the family's files, each once, in file order.

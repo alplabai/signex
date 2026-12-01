@@ -122,11 +122,7 @@ fn shown_spelling(name: &str) -> String {
     crate::fonts::catalog::installed_or_bundled()
         .canonical(name)
         .map(str::to_string)
-        .or_else(|| {
-            project_fonts::current()
-                .canonical(name)
-                .map(str::to_string)
-        })
+        .or_else(|| project_fonts::current().canonical(name).map(str::to_string))
         .unwrap_or_else(|| name.to_string())
 }
 
@@ -155,7 +151,10 @@ pub(in crate::panels) fn font_family_row<'a>(
         },
         muted,
     );
-    match shown.as_deref().and_then(|name| stand_in_line(name, i18n, muted)) {
+    match shown
+        .as_deref()
+        .and_then(|name| stand_in_line(name, i18n, muted))
+    {
         Some(line) => iced::widget::column![row, line].into(),
         None => row,
     }
@@ -172,11 +171,8 @@ fn stand_in_line<'a>(
     use signex_i18n::{ids, t};
     // Before the scan lands nothing can be called missing (as in Messages).
     let catalog = crate::fonts::catalog::installed()?;
-    if !crate::fonts::document_report::is_missing_family(
-        family,
-        catalog,
-        &project_fonts::current(),
-    ) {
+    if !crate::fonts::document_report::is_missing_family(family, catalog, &project_fonts::current())
+    {
         return None;
     }
     let ts = crate::styles::TypeScale::DEFAULT;
@@ -425,7 +421,10 @@ mod tests {
         assert!(system.contains(&&family("Other")));
         assert!(system.contains(&&family("Iosevka")));
         assert_eq!(
-            options.iter().filter(|o| **o == family("Fira Mono")).count(),
+            options
+                .iter()
+                .filter(|o| **o == family("Fira Mono"))
+                .count(),
             1,
             "a family both have is listed once"
         );
@@ -444,9 +443,9 @@ mod tests {
     /// the bundled stand-in under the row; an installed one gets no line.
     #[test]
     fn a_missing_family_gets_a_stand_in_line_naming_the_bundled_font() {
-        crate::fonts::catalog::install(crate::fonts::catalog::FontCatalog::from_families(
-            ["Fira Mono"],
-        ));
+        crate::fonts::catalog::install(crate::fonts::catalog::FontCatalog::from_families([
+            "Fira Mono",
+        ]));
         let en = signex_i18n::I18n::en_us();
         let size = iced::Size::new(320.0, 80.0);
         let shown = |family: &str| -> Vec<String> {

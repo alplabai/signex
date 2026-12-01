@@ -30,7 +30,12 @@ impl Signex {
             .document_view
             .project_tabs
             .get(&project_id)
-            .map(|tab| (tab.fonts.loaded_files.clone(), tab.fonts.rejected_files.clone()))
+            .map(|tab| {
+                (
+                    tab.fonts.loaded_files.clone(),
+                    tab.fonts.rejected_files.clone(),
+                )
+            })
             .unwrap_or_default();
         Task::perform(
             async move {

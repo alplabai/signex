@@ -436,7 +436,11 @@ fn an_added_font_registers_its_family_and_a_removal_forgets_it() {
     assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
 
     let outside = tempfile::tempdir().expect("a folder");
-    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
+    pick(
+        &mut app,
+        id,
+        &source(outside.path(), "House.ttf", &spare_font()),
+    );
     assert_eq!(crate::fonts::project_fonts::of_project(&dir), ["Robotz"]);
     assert!(
         app.document_view.project_tabs[&id]
@@ -478,7 +482,11 @@ fn a_listed_font_file_gone_from_disk_is_marked_missing() {
     let (mut app, id, _dir) = app();
     let dir = project_dir(&app);
     let outside = tempfile::tempdir().expect("a folder");
-    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
+    pick(
+        &mut app,
+        id,
+        &source(outside.path(), "House.ttf", &spare_font()),
+    );
     let before = fonts_section_texts(&mut app, id);
     assert!(!before.iter().any(|text| text == "missing"), "{before:?}");
 
@@ -508,7 +516,11 @@ fn a_family_can_be_set_as_the_schematic_default_and_wears_the_badge() {
     let (mut app, id, _dir) = app();
     let dir = project_dir(&app);
     let outside = tempfile::tempdir().expect("a folder");
-    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
+    pick(
+        &mut app,
+        id,
+        &source(outside.path(), "House.ttf", &spare_font()),
+    );
 
     let has = |texts: &[String], words: &str| texts.iter().any(|text| text == words);
     let before = fonts_section_texts(&mut app, id);
@@ -527,7 +539,10 @@ fn a_family_can_be_set_as_the_schematic_default_and_wears_the_badge() {
 
     assert!(app.step_project_tab_history(id, true), "one undo step");
     assert_eq!(
-        app.document_state.projects[0].data.schematic_defaults.font_family,
+        app.document_state.projects[0]
+            .data
+            .schematic_defaults
+            .font_family,
         None
     );
     crate::fonts::project_fonts::forget(&dir);
