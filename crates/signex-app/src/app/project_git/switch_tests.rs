@@ -1,7 +1,7 @@
 //! Mockup rows 35 and 39: one switch for both surfaces, Save and switch, and
 //! what a landed switch does to open documents.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use signex_library::adapters::local_git::project_repo::SwitchRefusal;
 use signex_library::repo_branches::BranchTarget;
@@ -669,7 +669,7 @@ fn cancel_at_the_unsaved_prompt_saves_and_switches_nothing() {
 
 /// Press Save and switch for the dirty `a.snxsch` aiming at branch "b";
 /// returns the Save All's ticket and the sheet.
-fn start_save_and_switch(app: &mut Signex, id: ProjectId, root: &PathBuf) -> (u64, PathBuf) {
+fn start_save_and_switch(app: &mut Signex, id: ProjectId, root: &Path) -> (u64, PathBuf) {
     let sheet = root.join("a.snxsch");
     app.document_state.mark_document_dirty(&sheet);
     let first = SwitchRequest {
