@@ -26,6 +26,48 @@ pub(crate) struct TileSource<'a> {
     pub(crate) symbol_unbound: bool,
     /// The row binds no footprint (`ComponentRow::is_footprint_unbound`).
     pub(crate) footprint_unbound: bool,
+    /// The row's bound symbol cannot be found (`DanglingSweep::marks_row`).
+    pub(crate) symbol_missing: bool,
+    /// The row's bound footprint cannot be found.
+    pub(crate) footprint_missing: bool,
+}
+
+/// Whether a tile carries the red Broken binding dot: its side is bound
+/// (an unbound side shows its own amber note) and the sweep found it gone.
+fn shows_broken_binding(source: Option<&TileSource<'_>>, is_symbol: bool) -> bool {
+    source.is_some_and(|s| match is_symbol {
+        true => s.symbol_missing && !s.symbol_unbound,
+        false => s.footprint_missing && !s.footprint_unbound,
+    })
+}
+
+/// `tile` with the Broken binding dot (and its tooltip) at the top right
+/// when `source` says that side's binding dangles, as the list view marks it.
+fn with_broken_binding_mark<'a>(
+    tile: Element<'a, LibraryMessage>,
+    source: Option<&TileSource<'_>>,
+    is_symbol: bool,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Element<'a, LibraryMessage> {
+    if !shows_broken_binding(source, is_symbol) {
+        return tile;
+    }
+    let dot = super::grid::status_dot(
+        super::grid::BindingStatus::Missing,
+        is_symbol,
+        None,
+        tokens,
+        i18n,
+    );
+    iced::widget::stack![
+        tile,
+        iced::widget::container(dot)
+            .width(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Right)
+            .padding(crate::styles::Spacing::DEFAULT.s)
+    ]
+    .boxed()
 }
 
 /// A tile's text in place of a drawing: amber for an unbound side, muted
@@ -90,7 +132,8 @@ pub(crate) fn symbol_tile<'a>(
         },
     };
     let tag = Some(t!(i18n, ids::LIBRARY_PREVIEW_SYMBOL));
-    kit::preview_tile(content, height, None, tag, tokens)
+    let tile = kit::preview_tile(content, height, None, tag, tokens);
+    with_broken_binding_mark(tile, source, true, tokens, i18n)
 }
 
 /// The row's footprint tile on the board ground, `height` tall. `None` (no
@@ -126,5 +169,36 @@ pub(crate) fn footprint_tile<'a>(
     // The board palette and ground, as the PCB canvas paints them.
     let ground = crate::library::editor::footprint::graphite_look_for(tokens).bg;
     let tag = Some(t!(i18n, ids::LIBRARY_PREVIEW_FOOTPRINT));
-    kit::preview_tile(content, height, Some(ground), tag, tokens)
+    let tile = kit::preview_tile(content, height, Some(ground), tag, tokens);
+    with_broken_binding_mark(tile, source, false, tokens, i18n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(symbol_missing: bool, symbol_unbound: bool) -> TileSource<'static> {
+        TileSource {
+            details: None,
+            loading: false,
+            symbol_unbound,
+            footprint_unbound: false,
+            symbol_missing,
+            footprint_missing: false,
+        }
+    }
+
+    /// Mockup row 138: a dangling bound side's tile carries the Broken
+    /// binding dot; a clean row, an unbound side and no row do not.
+    #[test]
+    fn a_dangling_binding_marks_its_tile_and_a_clean_one_does_not() {
+        assert!(shows_broken_binding(Some(&source(true, false)), true));
+        assert!(!shows_broken_binding(Some(&source(false, false)), true));
+        assert!(!shows_broken_binding(Some(&source(true, true)), true));
+        assert!(!shows_broken_binding(None, true));
+        assert!(
+            !shows_broken_binding(Some(&source(true, false)), false),
+            "the footprint side is not the symbol side"
+        );
+    }
 }

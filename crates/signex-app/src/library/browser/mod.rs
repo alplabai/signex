@@ -348,6 +348,7 @@ pub(crate) fn view_at<'a>(
                 table: active_table,
                 library_state,
                 browser,
+                dangling: &lib.dangling,
                 read_only,
             },
             look,

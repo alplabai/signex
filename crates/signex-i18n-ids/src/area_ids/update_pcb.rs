@@ -37,7 +37,6 @@ define_ids! {
     UPDATE_PCB_PROBLEM_UNPLACEABLE = "update-pcb-problem-unplaceable";
     UPDATE_PCB_PROBLEM_NOT_READ = "update-pcb-problem-not-read";
     UPDATE_PCB_FIX_CHOOSE_FOOTPRINT = "update-pcb-fix-choose-footprint";
-    UPDATE_PCB_FIX_CROSS_PROBE_ICON = "update-pcb-fix-cross-probe-icon";
     UPDATE_PCB_FIX_SHEET_CLOSED = "update-pcb-fix-sheet-closed";
     UPDATE_PCB_FIX_NOT_SET = "update-pcb-fix-not-set";
     UPDATE_PCB_EXECUTE_COUNT = "update-pcb-execute-count";

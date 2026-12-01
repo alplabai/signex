@@ -334,8 +334,8 @@ pub(super) struct Tools {
     pub delete_blocked: Option<signex_i18n::MessageId>,
 }
 
-/// The toolbar: Place, Add and Edit at the left, the row-style switch and
-/// Delete as an icon at the right end.
+/// The toolbar: Place, Add and Edit as icon buttons at the left, the
+/// row-style switch and Delete as an icon at the right end, on one line.
 pub(super) fn toolbar<'a>(
     tools: Tools,
     row_style: LibraryRowStyle,
@@ -351,13 +351,10 @@ pub(super) fn toolbar<'a>(
         delete_blocked,
     } = tools;
     let delete_tip = t!(i18n, delete_blocked.unwrap_or(ids::LIBRARY_PANEL_DELETE));
-    let place_button = tool_button(PLACE, t!(i18n, ids::LIBRARY_PANEL_PLACE), place, tokens);
-    let place_tool = match place_blocked {
-        Some(reason) => hint_tooltip(place_button, t!(i18n, reason), tokens, Position::Bottom),
-        None => place_button,
-    };
+    // A blocked Place says why; an enabled one says its name.
+    let place_tip = t!(i18n, place_blocked.unwrap_or(ids::LIBRARY_PANEL_PLACE));
     let bar = row![
-        place_tool,
+        tool_button(PLACE, place_tip, place, tokens),
         tool_button(PLUS, t!(i18n, ids::LIBRARY_PANEL_ADD), add, tokens),
         tool_button(EDIT, t!(i18n, ids::LIBRARY_PANEL_EDIT), edit, tokens),
         Space::new().width(Length::Fill).boxed(),
@@ -384,10 +381,11 @@ pub(super) fn toolbar<'a>(
         .boxed()
 }
 
-/// A small outlined toolbar button: glyph and caption-size label.
+/// A small outlined icon-only toolbar button, `tip` on hover. It has no
+/// caption at any width, so the toolbar fits the 240 px dock (#3363).
 fn tool_button<'a>(
     glyph_bytes: &'static [u8],
-    label: Localized,
+    tip: Localized,
     on_press: Option<DockMessage>,
     tokens: &ThemeTokens,
 ) -> Element<'a, DockMessage> {
@@ -397,43 +395,32 @@ fn tool_button<'a>(
     let shown = if enabled { ink } else { dimmed(ink) };
     let (fill, edge) = (r.field, ti(tokens.border));
     let hover = composite_over(overlay(tokens, Overlay::Hover), fill);
-    button(
-        row![
-            glyph(glyph_bytes, TOOL_GLYPH, shown).boxed(),
-            text(label)
-                .size(TS.caption)
-                .color(shown)
-                .wrapping(Wrapping::None)
-                .boxed(),
-        ]
-        .spacing(SP.s)
-        .align_y(Alignment::Center),
-    )
-    .padding([0.0, SP.m])
-    .height(TOOL_H)
-    .on_press_maybe(on_press)
-    .style(move |_: &Theme, status: button::Status| {
-        let style = button::Style {
-            background: Some(Background::Color(match status {
-                button::Status::Hovered | button::Status::Pressed => hover,
-                _ => fill,
-            })),
-            text_color: ink,
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: RADII.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        };
-        if status == button::Status::Disabled {
-            dimmed_button(style)
-        } else {
-            style
-        }
-    })
-    .boxed()
+    let b = button(glyph(glyph_bytes, TOOL_GLYPH, shown))
+        .padding([0.0, SP.m])
+        .height(TOOL_H)
+        .on_press_maybe(on_press)
+        .style(move |_: &Theme, status: button::Status| {
+            let style = button::Style {
+                background: Some(Background::Color(match status {
+                    button::Status::Hovered | button::Status::Pressed => hover,
+                    _ => fill,
+                })),
+                text_color: ink,
+                border: Border {
+                    width: 1.0,
+                    color: edge,
+                    radius: RADII.small.into(),
+                    ..Border::default()
+                },
+                ..button::Style::default()
+            };
+            if status == button::Status::Disabled {
+                dimmed_button(style)
+            } else {
+                style
+            }
+        });
+    hint_tooltip(b.boxed(), tip, tokens, Position::Bottom)
 }
 
 /// The Delete icon button at the right end of the toolbar, `tip` on hover.
