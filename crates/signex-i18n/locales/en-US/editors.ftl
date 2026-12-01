@@ -289,6 +289,12 @@ editors-footprint-unlink-corner-radius = Unlink corner radius
 editors-footprint-role-pad-hint = Pad makes the closed profile of this line or arc a custom pad; a point is a simple pad
 # A silk graphic baked from the sketch: edited in Sketch mode only.
 editors-footprint-silk-from-sketch = From sketch: edit in Sketch mode
+# Tooltip of the Active Bar's draw layer indicator. $layer is the layer's
+# name.
+editors-footprint-draw-layer-tip = Drawing tools draw on { $layer }. Click a layer in the Layers panel to change it.
+# Messages line: a drawing tool was used while a copper layer is the draw
+# layer. $layer is the layer's name. Nothing is drawn.
+editors-footprint-draw-layer-copper-refused = Nothing was drawn: { $layer } is a copper layer, and a footprint's copper is its pads. Click a silkscreen, assembly, mechanical or other non-copper layer in the Layers panel first.
 # Pad placement form. TAB is the key that pauses placement.
 editors-pad-placement-paused = PAUSED — TAB to resume placement
 editors-pad-placement-pause-hint = TAB to pause placement and edit defaults

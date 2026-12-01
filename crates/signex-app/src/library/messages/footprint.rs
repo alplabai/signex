@@ -163,6 +163,10 @@ pub enum FootprintEditorMsg {
     /// Layers panel — the "Top side only" button was pressed.
     LayersTopSideOnlyClicked,
 
+    /// Layers panel — a layer row was clicked: the drawing tools draw on
+    /// this board layer from now on (#3205).
+    DrawLayerPicked(signex_types::pcb_layer::PcbLayer),
+
     /// Toolbar — toggle the auto-fit-courtyard flag.
     ToggleAutoFit,
 
