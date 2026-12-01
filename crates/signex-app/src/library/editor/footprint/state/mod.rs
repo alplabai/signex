@@ -1,14 +1,15 @@
 //! Footprint editor in-memory state.
 //!
-//! The canvas state derives from a typed
-//! [`signex_library::Footprint`] primitive — pad geometry mirrors
-//! `Footprint::pads: Vec<Pad>`. Two-way sync runs through
-//! [`FootprintEditorState::sync_pads_to_primitive`] so the dispatcher
-//! keeps the primitive authoritative.
+//! The pads the editor edits are the draft's [`FootprintContent`]; their
+//! geometry mirrors `Footprint::pads: Vec<Pad>` of a typed
+//! [`signex_library::Footprint`] primitive. Two-way sync runs through
+//! [`FootprintContent::sync_pads_to_primitive`] so the dispatcher keeps the
+//! primitive authoritative.
 //!
-//! Dispatcher convention: every mutating op edits the canvas state,
-//! then calls `sync_pads_to_primitive(&canvas_state, &mut footprint)`
-//! to write the new pad list back onto the primitive.
+//! Dispatcher convention: every mutating op edits the content, then calls
+//! `sync_pads_to_primitive(&content, &mut footprint)` to write the new pad
+//! list back onto the primitive. The content and its operations live in the
+//! UI-free `crate::app::footprint_pad` and `crate::app::footprint_draft`.
 //!
 //! Submodules:
 //! - [`pad`] — `EditorPad`, `PadStackUi`, `NextPadDefaults`, `PadSide`,
@@ -53,6 +54,7 @@ pub mod snap_options;
 pub mod tool;
 mod zoom_request;
 
+pub use crate::app::footprint_pad::FootprintContent;
 pub use board_backdrop::{BackdropTrack, BoardBackdrop};
 pub use board_checks::{CheckLine, CheckStatus, check_lines, check_lines_against};
 pub use canvas_text::SketchCanvasText;
@@ -93,9 +95,7 @@ use signex_library::{Footprint, LayerId};
 
 use super::layers::LayerVisibility;
 
-/// Slack on each side of the pad bounding box when auto-fitting the
-/// courtyard polygon.
-pub(crate) const COURTYARD_SLACK_MM: f64 = 0.25;
+pub(crate) use crate::app::footprint_pad::COURTYARD_SLACK_MM;
 
 /// v0.14 — typed-delta "Move Selection By X, Y" modal. `None` on
 /// `FootprintEditorState::move_by_modal` means the modal is closed. The
@@ -126,16 +126,13 @@ pub struct AlignModal {
 }
 
 /// Live, in-memory state of the Footprint canvas — drives interaction
-/// and rendering. The authoritative pad list lives on
-/// `ComponentPreviewState.footprint.pads`; this struct mirrors it for
-/// the canvas's hit-test + draw layer.
+/// and rendering. The pads and the sketch solve state are the draft's
+/// [`FootprintContent`] (#3314); this struct holds the view around them.
 ///
-/// `PartialEq` is intentionally NOT derived: Phase 5.3 added
-/// `sketch_solver` / `last_solve` whose underlying types in
-/// `signex-sketch` don't implement `PartialEq`.
+/// `PartialEq` is intentionally NOT derived: `last_good_solve`'s type in
+/// `signex-sketch` doesn't implement `PartialEq`.
 #[derive(Debug, Clone)]
 pub struct FootprintEditorState {
-    pub pads: Vec<EditorPad>,
     pub layer_visibility: LayerVisibility,
     /// `Some(idx)` while a pad is selected. With multi-select, this
     /// is the **primary** selection — the pad whose properties drive
@@ -171,9 +168,6 @@ pub struct FootprintEditorState {
     /// they can find the stack of pads at that location and cycle
     /// through them.
     pub last_click_world_mm: Option<(f64, f64)>,
-    /// `true` when the courtyard polygon should track the pad bbox.
-    pub auto_fit_courtyard: bool,
-    pub courtyard_mm: Option<CourtyardRect>,
     /// Outline-following courtyard polygon, world mm, set by
     /// `recompute_courtyard_outline`. Read it through `courtyard_outline`,
     /// which hides it once the pads change.
@@ -192,28 +186,16 @@ pub struct FootprintEditorState {
     pub view_offset_px: [f32; 2],
     /// Phase 5.3: which editor mode the user has switched to.
     pub mode: EditorMode,
-    /// Phase 5.3: shared LM solver config.
-    pub sketch_solver: signex_sketch::solver::Solver,
-    /// Output of the most recent solve.
-    pub last_solve: Option<signex_sketch::solver::FullSolveOutput>,
-    /// The solve a failed one cleared from `last_solve`, kept for the
-    /// parameters preview to draw dimmed as the last good bake (#2856).
-    /// Nothing else reads it; a successful bake drops it.
+    /// The solve a failed one cleared from `FootprintContent::last_solve`,
+    /// kept for the parameters preview to draw dimmed as the last good bake
+    /// (#2856). Nothing else reads it; a successful bake drops it.
     pub last_good_solve: Option<signex_sketch::solver::FullSolveOutput>,
-    /// Bookkeeping for the off-thread drag solve (#1047).
-    pub sketch_solve: super::sketch_solve_task::SketchSolveSlot,
     /// The last solve's and bake's warnings and the refused tool clicks
     /// since, worded at view time (#2571).
     pub solve_warnings: Vec<super::sketch_warning::SketchWarning>,
     /// Warnings already sent to the Messages panel, so a re-solve during a
     /// drag does not repeat the same line on every frame.
     pub logged_solve_warnings: Vec<super::sketch_warning::LoggedWarning>,
-    /// Centre Points a switch to Polar minted (#2596), removed again when
-    /// the pattern leaves Polar and nothing uses them. Each undo step keeps
-    /// the set as it was (`selection_memo`), so undo and redo give it back
-    /// (#3232). Session only: after a reload such a centre counts as drawn
-    /// and stays.
-    pub switch_minted_centres: std::collections::HashSet<signex_sketch::id::SketchEntityId>,
     /// #1073 — set on open when every sketch pad carries the pre-#1052
     /// all-false pad stack, so the Properties panel offers to restore it.
     /// Cleared when the user dismisses the offer; whether the offer still
@@ -379,16 +361,15 @@ impl FootprintEditorState {
         pads_tool || sketch_tool || self.edge_pan.is_dragging()
     }
 
-    /// Keep the current pad and sketch picks, and the centres the kind
-    /// switch minted, as what the undo step `step` gives back.
+    /// Keep the current pad and sketch picks as what the undo step `step`
+    /// gives back.
     pub fn remember_selection(&mut self, step: &std::sync::Arc<u64>) {
         let selection = selection_memo::StepSelection {
             pad: self.selected_pad,
             sketch: self.selected_sketch,
             sketch_secondary: self.selected_sketch_secondary,
         };
-        self.selection_memo
-            .remember(step, selection, self.switch_minted_centres.clone());
+        self.selection_memo.remember(step, selection);
     }
 
     /// [`Self::from_footprint`] for a switch to another footprint of the
@@ -403,38 +384,23 @@ impl FootprintEditorState {
         }
     }
 
-    /// Build canvas state from the primitive's pad list.
+    /// Build the canvas state around footprint `fp`; its pads are
+    /// [`FootprintContent::from_footprint`].
     pub fn from_footprint(fp: &Footprint) -> Self {
-        let mut pads: Vec<EditorPad> = fp.pads.iter().map(EditorPad::from_pad).collect();
-        // Rebuild the sketch link from the sketch — `from_pad` cannot,
-        // and without it every mirror early-returns after a reopen.
-        pad::relink_pads_to_sketch(&mut pads, fp);
-        if let Some(sketch) = fp.sketch.as_ref() {
-            super::pad_to_sketch::seed_pads_from_sketch_attrs(&mut pads, sketch);
-        }
-        let mut s = Self::with_pads(pads);
+        let mut s = Self::empty();
         s.legacy_pad_stack_offered = fp
             .sketch
             .as_ref()
             .is_some_and(|sketch| !super::pad_stack_check::legacy_default_pads(sketch).is_empty());
-        s.recompute_courtyard();
         s
     }
 
     /// Empty state — used for brand-new components and as the fallback
-    /// when the binding has no footprint primitive yet.
+    /// when the binding has no footprint primitive yet. Centralising the
+    /// field-by-field defaulting here kills the giant duplicated builder
+    /// block that used to live in both constructors.
     pub fn empty() -> Self {
-        let mut s = Self::with_pads(Vec::new());
-        s.recompute_courtyard();
-        s
-    }
-
-    /// Internal constructor shared by `from_footprint` + `empty`.
-    /// Centralising the field-by-field defaulting kills the giant
-    /// duplicated builder block that used to live in both call sites.
-    fn with_pads(pads: Vec<EditorPad>) -> Self {
         Self {
-            pads,
             layer_visibility: LayerVisibility::default(),
             selected_pad: None,
             selected_pads_extra: Vec::new(),
@@ -443,26 +409,15 @@ impl FootprintEditorState {
             touching_line_active: false,
             touching_line_first: None,
             last_click_world_mm: None,
-            // v0.26-I — auto-courtyard mode removed; courtyard is
-            // authored explicitly via silk graphic / sketch entity.
-            auto_fit_courtyard: false,
-            courtyard_mm: None,
             courtyard_outline_mm: None,
             courtyard_outline_pads: Vec::new(),
             cursor_mm: None,
             view_px_per_mm: DEFAULT_PX_PER_MM,
             view_offset_px: [0.0, 0.0],
             mode: EditorMode::Normal,
-            sketch_solver: signex_sketch::solver::Solver {
-                clock: super::sketch_solve_task::host_clock,
-                ..Default::default()
-            },
-            last_solve: None,
             last_good_solve: None,
-            sketch_solve: super::sketch_solve_task::SketchSolveSlot::default(),
             solve_warnings: Vec::new(),
             logged_solve_warnings: Vec::new(),
-            switch_minted_centres: std::collections::HashSet::new(),
             legacy_pad_stack_offered: false,
             conflict: conflict::ConflictHighlight::default(),
             conflicts_row_hovered: None,
@@ -521,7 +476,7 @@ impl FootprintEditorState {
     }
 
     /// Bounding box of the entire footprint (pads + courtyard) in mm.
-    pub fn content_bbox_mm(&self) -> Option<(f64, f64, f64, f64)> {
+    pub fn content_bbox_mm(&self, content: &FootprintContent) -> Option<(f64, f64, f64, f64)> {
         let mut bbox: Option<(f64, f64, f64, f64)> = None;
         let mut expand = |x0: f64, y0: f64, x1: f64, y1: f64| {
             bbox = Some(match bbox {
@@ -529,11 +484,11 @@ impl FootprintEditorState {
                 None => (x0, y0, x1, y1),
             });
         };
-        for pad in &self.pads {
+        for pad in &content.pads {
             let (x0, y0, x1, y1) = pad.rotated_aabb_mm();
             expand(x0, y0, x1, y1);
         }
-        if let Some(c) = self.courtyard_mm {
+        if let Some(c) = content.courtyard_mm {
             expand(c.min_x, c.min_y, c.max_x, c.max_y);
         }
         if let Some((x0, y0, x1, y1)) = self
@@ -546,25 +501,13 @@ impl FootprintEditorState {
         bbox
     }
 
-    /// Auto-incremented pad number — picks the next integer above the
-    /// current max, or "1" if none of the pads parse as integers.
-    pub fn next_pad_number(&self) -> String {
-        let max_int = self
-            .pads
-            .iter()
-            .filter_map(|p| p.number.parse::<u32>().ok())
-            .max()
-            .unwrap_or(0);
-        format!("{}", max_int + 1)
-    }
-
     /// Click-add a new pad at the given world position.
-    pub fn add_pad_at(&mut self, x_mm: f64, y_mm: f64) -> usize {
+    pub fn add_pad_at(&mut self, content: &mut FootprintContent, x_mm: f64, y_mm: f64) -> usize {
         let defaults = self.next_pad_defaults.clone();
         let number = defaults
             .designator_override
             .clone()
-            .unwrap_or_else(|| self.next_pad_number());
+            .unwrap_or_else(|| content.next_pad_number());
         let layers = match defaults.side {
             PadSide::Top => vec![
                 LayerId::new("F.Cu"),
@@ -605,21 +548,21 @@ impl FootprintEditorState {
         pad.hole_rotation_deg = defaults.hole_rotation_deg;
         pad.copper_offset_x_mm = defaults.copper_offset_x_mm;
         pad.copper_offset_y_mm = defaults.copper_offset_y_mm;
-        self.pads.push(pad);
-        let idx = self.pads.len() - 1;
+        content.pads.push(pad);
+        let idx = content.pads.len() - 1;
         self.selected_pad = Some(idx);
-        self.recompute_courtyard();
+        content.recompute_courtyard();
         idx
     }
 
     /// v0.18.12 — click-add a non-plated through hole at the given
     /// world position.
-    pub fn add_hole_at(&mut self, x_mm: f64, y_mm: f64) -> usize {
+    pub fn add_hole_at(&mut self, content: &mut FootprintContent, x_mm: f64, y_mm: f64) -> usize {
         let defaults = self.next_pad_defaults.clone();
         let number = defaults
             .designator_override
             .clone()
-            .unwrap_or_else(|| self.next_pad_number());
+            .unwrap_or_else(|| content.next_pad_number());
         let drill_mm = defaults.size_x_mm.max(0.05);
         let mut pad = EditorPad::new_npt_hole(number, (x_mm, y_mm), drill_mm);
         pad.stack = defaults.stack.clone();
@@ -628,56 +571,27 @@ impl FootprintEditorState {
         pad.testpoint = defaults.testpoint;
         pad.template = defaults.template.clone();
         pad.template_library = defaults.template_library.clone();
-        self.pads.push(pad);
-        let idx = self.pads.len() - 1;
+        content.pads.push(pad);
+        let idx = content.pads.len() - 1;
         self.selected_pad = Some(idx);
-        self.recompute_courtyard();
+        content.recompute_courtyard();
         idx
     }
 
-    /// Move the pad at `idx` to a new world position.
-    pub fn move_pad(&mut self, idx: usize, x_mm: f64, y_mm: f64) {
-        if let Some(pad) = self.pads.get_mut(idx) {
-            pad.position_mm = (x_mm, y_mm);
-            self.recompute_courtyard();
-        }
-    }
-
-    /// v0.14 — translate every pad in `indices` by `(dx, dy)` mm.
-    /// Backs the active-bar "Move Selection by X, Y…" nudge. Out-of-
-    /// range indices are skipped; the courtyard is recomputed once at
-    /// the end. Returns the moved pad indices (in the order given,
-    /// minus any out-of-range entries) so the caller can mirror exactly
-    /// those pads into the backing sketch.
-    pub fn nudge_pads(&mut self, indices: &[usize], dx: f64, dy: f64) -> Vec<usize> {
-        let mut moved = Vec::with_capacity(indices.len());
-        for &i in indices {
-            if let Some(pad) = self.pads.get_mut(i) {
-                let (x, y) = pad.position_mm;
-                pad.position_mm = (x + dx, y + dy);
-                moved.push(i);
-            }
-        }
-        if !moved.is_empty() {
-            self.recompute_courtyard();
-        }
-        moved
-    }
-
     /// Delete the pad at `idx`.
-    pub fn delete_pad(&mut self, idx: usize) {
-        if idx >= self.pads.len() {
+    pub fn delete_pad(&mut self, content: &mut FootprintContent, idx: usize) {
+        if idx >= content.pads.len() {
             return;
         }
-        self.pads.remove(idx);
+        content.pads.remove(idx);
         self.selected_pad = adjust_selection_after_remove(self.selected_pad, idx);
-        self.recompute_courtyard();
+        content.recompute_courtyard();
     }
 
     /// Hit-test pads in reverse z-order (last-drawn = topmost).
     /// Skips pads on hidden layers.
-    pub fn pad_at(&self, x_mm: f64, y_mm: f64) -> Option<usize> {
-        for (idx, pad) in self.pads.iter().enumerate().rev() {
+    pub fn pad_at(&self, content: &FootprintContent, x_mm: f64, y_mm: f64) -> Option<usize> {
+        for (idx, pad) in content.pads.iter().enumerate().rev() {
             if !self.layer_visibility.get(pad.primary_layer()) {
                 continue;
             }
@@ -686,48 +600,6 @@ impl FootprintEditorState {
             }
         }
         None
-    }
-
-    /// Recompute the courtyard polygon when auto-fit is enabled.
-    pub fn recompute_courtyard(&mut self) {
-        if !self.auto_fit_courtyard {
-            return;
-        }
-        if self.pads.is_empty() {
-            self.courtyard_mm = None;
-            return;
-        }
-        let mut min_x = f64::INFINITY;
-        let mut min_y = f64::INFINITY;
-        let mut max_x = f64::NEG_INFINITY;
-        let mut max_y = f64::NEG_INFINITY;
-        for pad in &self.pads {
-            let (x0, y0, x1, y1) = pad.rotated_aabb_mm();
-            if x0 < min_x {
-                min_x = x0;
-            }
-            if y0 < min_y {
-                min_y = y0;
-            }
-            if x1 > max_x {
-                max_x = x1;
-            }
-            if y1 > max_y {
-                max_y = y1;
-            }
-        }
-        self.courtyard_mm = Some(CourtyardRect {
-            min_x: min_x - COURTYARD_SLACK_MM,
-            min_y: min_y - COURTYARD_SLACK_MM,
-            max_x: max_x + COURTYARD_SLACK_MM,
-            max_y: max_y + COURTYARD_SLACK_MM,
-        });
-    }
-
-    /// Toggle the auto-fit courtyard flag.
-    pub fn toggle_auto_fit(&mut self) {
-        self.auto_fit_courtyard = !self.auto_fit_courtyard;
-        self.recompute_courtyard();
     }
 
     /// v0.22 Phase D2 — Inverse of `sync_pads_to_primitive`. After a
@@ -758,9 +630,9 @@ impl FootprintEditorState {
     /// silently disappears from the bake. Ambiguous numbers are left
     /// unlinked here and offered to `relink_pads_to_sketch`, which
     /// disambiguates by exact position and refuses if even that ties.
-    pub fn refresh_pads_from_primitive(&mut self, fp: &Footprint) {
+    pub fn refresh_pads_from_primitive(&mut self, content: &mut FootprintContent, fp: &Footprint) {
         let mut new_pads: Vec<EditorPad> = fp.pads.iter().map(EditorPad::from_pad).collect();
-        pad::carry_links_by_unique_number(&self.pads, &mut new_pads);
+        pad::carry_links_by_unique_number(&content.pads, &mut new_pads);
         // Anything the number carry could not supply a link for — a pad
         // that first appears from the sketch side, one whose old link
         // was itself `None` after a reopen, or one whose number is
@@ -769,34 +641,12 @@ impl FootprintEditorState {
         if let Some(sketch) = fp.sketch.as_ref() {
             super::pad_to_sketch::seed_pads_from_sketch_attrs(&mut new_pads, sketch);
         }
-        self.pads = new_pads;
+        content.pads = new_pads;
         if let Some(idx) = self.selected_pad
-            && idx >= self.pads.len()
+            && idx >= content.pads.len()
         {
             self.selected_pad = None;
         }
-    }
-
-    /// Write the canvas-side pad list back onto the primitive. Called
-    /// after every mutation so the saved row sees the current pad
-    /// layout. Other Footprint fields (graphics, body_3d, etc.) are
-    /// left untouched — they're edited by their own panes.
-    pub fn sync_pads_to_primitive(canvas: &Self, fp: &mut Footprint) {
-        fp.pads = canvas.pads.iter().map(EditorPad::to_pad).collect();
-        if let Some(c) = canvas.courtyard_mm {
-            fp.courtyard = signex_library::Polygon::new(vec![
-                [c.min_x, c.min_y],
-                [c.max_x, c.min_y],
-                [c.max_x, c.max_y],
-                [c.min_x, c.max_y],
-            ]);
-        }
-        // v0.22 Phase D1 — Pads-mode → Sketch attribute mirror. The
-        // mapping itself is `pad_to_sketch` policy and lives there.
-        if let Some(sketch) = fp.sketch.as_mut() {
-            super::pad_to_sketch::mirror_pad_attrs_into_sketch(&canvas.pads, sketch);
-        }
-        signex_bake::bake_generated(fp);
     }
 }
 
@@ -842,10 +692,11 @@ mod tests {
             paste_margin: None,
             ..Pad::default()
         });
-        let s = FootprintEditorState::from_footprint(&fp);
-        assert_eq!(s.pads.len(), 1);
-        assert_eq!(s.pads[0].number, "1");
-        assert_eq!(s.pads[0].size_mm, (1.0, 1.5));
+        let content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+        assert_eq!(content.pads.len(), 1);
+        assert_eq!(content.pads[0].number, "1");
+        assert_eq!(content.pads[0].size_mm, (1.0, 1.5));
     }
 
     /// A footprint switch keeps the zoom pill's request number.
@@ -862,19 +713,21 @@ mod tests {
     #[test]
     fn add_pad_assigns_next_number() {
         let mut s = FootprintEditorState::empty();
-        let i = s.add_pad_at(0.0, 0.0);
+        let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+        let i = s.add_pad_at(&mut content, 0.0, 0.0);
         assert_eq!(i, 0);
-        assert_eq!(s.pads[0].number, "1");
-        s.add_pad_at(1.0, 0.0);
-        assert_eq!(s.pads[1].number, "2");
+        assert_eq!(content.pads[0].number, "1");
+        s.add_pad_at(&mut content, 1.0, 0.0);
+        assert_eq!(content.pads[1].number, "2");
     }
 
     #[test]
     fn sync_pads_to_primitive_writes_back() {
         let mut s = FootprintEditorState::empty();
-        s.add_pad_at(0.0, 0.0);
+        let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+        s.add_pad_at(&mut content, 0.0, 0.0);
         let mut fp = Footprint::empty("test");
-        FootprintEditorState::sync_pads_to_primitive(&s, &mut fp);
+        FootprintContent::sync_pads_to_primitive(&content, &mut fp);
         assert_eq!(fp.pads.len(), 1);
         assert_eq!(fp.pads[0].number, "1");
     }
@@ -920,11 +773,12 @@ mod tests {
 
         // state.pads is empty — the pad first appears from the sketch.
         let mut s = FootprintEditorState::empty();
-        s.refresh_pads_from_primitive(&fp);
+        let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
+        s.refresh_pads_from_primitive(&mut content, &fp);
 
-        assert_eq!(s.pads.len(), 1);
+        assert_eq!(content.pads.len(), 1);
         assert_eq!(
-            s.pads[0].sketch_entity_id,
+            content.pads[0].sketch_entity_id,
             Some(centre_id),
             "pad appearing from the sketch must relink to its \
              PadAttr-carrying entity by number"

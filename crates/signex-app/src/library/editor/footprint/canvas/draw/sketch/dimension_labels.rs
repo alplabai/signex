@@ -8,6 +8,7 @@
 //! Pattern glyphs, instance slots and the conflict badge draw from here
 //! too, on top of the geometry, all from one layout (`canvas::glyph_layout`).
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::widget::canvas::{self, LineDash, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size};
 
@@ -269,11 +270,12 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_values(
     cstate: &FootprintCanvasState,
     sketch: &signex_sketch::SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     conflict_colour: Color,
 ) {
-    let glyphs = sketch_glyphs(sketch, state, cstate);
+    let glyphs = sketch_glyphs(sketch, state, content, cstate);
     let ink = LabelInk::new(conflict_colour);
-    let conflicts = conflict_set(state);
+    let conflicts = conflict_set(state, content);
     for glyph in &glyphs {
         match &glyph.face {
             GlyphFace::Value { .. } => {

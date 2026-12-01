@@ -109,7 +109,7 @@ pub fn record_outcome(editor: &mut FootprintDocument) {
         selection: selection_now(editor),
         baked: Entry {
             footprint: editor.primitive().clone(),
-            pads: editor.gui.state.pads.clone(),
+            pads: editor.draft.content.pads.clone(),
         },
     };
     editor.gui.state.sketch_exit.outcome = Some(Box::new(recorded));
@@ -128,7 +128,7 @@ pub fn shown_outcome(editor: &FootprintDocument) -> Option<&BakeOutcome> {
     let now = selection_now(editor);
     let holds = (now == recorded.selection || is_one_pad(&now, &recorded.selection))
         && recorded.baked.footprint == *editor.primitive()
-        && recorded.baked.pads == editor.gui.state.pads;
+        && recorded.baked.pads == editor.draft.content.pads;
     holds.then_some(&recorded.shown)
 }
 
@@ -190,11 +190,11 @@ impl BakePreview {
     /// The preview of the footprint `editor` edits: why it does not bake
     /// while the refusal Bake found still applies, else its counts.
     pub fn of_footprint_editor(editor: &FootprintDocument) -> Self {
-        let state = &editor.gui.state;
+        let (state, content) = (&editor.gui.state, &editor.draft.content);
         match &state.sketch_exit.solve_refusal {
             Some(refusal)
-                if state.last_solve.is_none()
-                    && refusal.generation == state.sketch_solve.generation() =>
+                if content.last_solve.is_none()
+                    && refusal.generation == content.sketch_solve.generation() =>
             {
                 Self::Refused(refusal.reason.clone())
             }
@@ -216,7 +216,7 @@ pub enum ExitOutcome {
 pub fn begin(editor: &mut FootprintDocument) {
     let entry = Entry {
         footprint: editor.primitive().clone(),
-        pads: editor.gui.state.pads.clone(),
+        pads: editor.draft.content.pads.clone(),
     };
     editor.gui.state.sketch_exit = SketchExit {
         entry: Some(Box::new(entry)),
@@ -246,7 +246,7 @@ pub fn is_unedited(editor: &FootprintDocument) -> bool {
         .entry
         .as_ref()
         .is_some_and(|entry| {
-            entry.footprint == *editor.primitive() && entry.pads == editor.gui.state.pads
+            entry.footprint == *editor.primitive() && entry.pads == editor.draft.content.pads
         })
 }
 
@@ -256,7 +256,7 @@ fn show_open_profile(editor: &mut FootprintDocument) -> bool {
     let Some(open) = editor
         .gui
         .state
-        .first_open_end(editor.primitive().sketch.as_ref())
+        .first_open_end(&editor.draft.content, editor.primitive().sketch.as_ref())
     else {
         return false;
     };
@@ -274,7 +274,7 @@ fn show_open_profile(editor: &mut FootprintDocument) -> bool {
 /// the bake: open the preview, which says why. `false` when it solves or has
 /// nothing to solve. Nothing is baked here, so the document stays as it was.
 fn show_unsolvable(editor: &mut FootprintDocument) -> bool {
-    if editor.gui.state.last_solve.is_some() {
+    if editor.draft.content.last_solve.is_some() {
         return false;
     }
     let Some(sketch) = editor
@@ -289,25 +289,25 @@ fn show_unsolvable(editor: &mut FootprintDocument) -> bool {
         .map_err(SketchError::Expr)
         .and_then(|params| {
             editor
-                .gui
-                .state
+                .draft
+                .content
                 .sketch_solver
                 .solve_deferring_redundancy(sketch, &params)
                 .map_err(SketchError::SolveFailed)
         });
-    let state = &mut editor.gui.state;
+    let (state, content) = (&mut editor.gui.state, &mut editor.draft.content);
     match solved {
         Ok(out) => {
-            state
+            content
                 .sketch_solve
                 .set_redundancy_owed(out.redundancy_pending);
-            state.last_solve = Some(out);
+            content.last_solve = Some(out);
             false
         }
         Err(error) => {
             state.sketch_exit.solve_refusal = Some(SolveRefusal {
                 reason: error.to_string(),
-                generation: state.sketch_solve.generation(),
+                generation: content.sketch_solve.generation(),
             });
             state.sketch_exit.preview = true;
             editor.gui.canvas_cache.clear();
@@ -366,8 +366,8 @@ fn restore_entry(editor: &mut FootprintDocument) {
     };
     let Entry { footprint, pads } = *entry;
     *editor.primitive_mut() = footprint;
-    let state = &mut editor.gui.state;
-    state.pads = pads;
+    let (state, content) = (&mut editor.gui.state, &mut editor.draft.content);
+    content.pads = pads;
     state.selected_pad = None;
     state.selected_pads_extra.clear();
     state.selected_sketch = None;
@@ -375,7 +375,7 @@ fn restore_entry(editor: &mut FootprintDocument) {
     state.selected_sketch_extra.clear();
     state.clear_silk_selection();
     // A solve still in flight ran on the sketch that is gone.
-    state.sketch_solve.supersede();
+    content.sketch_solve.supersede();
     editor.gui.canvas_cache.clear();
     // The restored footprint may differ from the last save.
     editor.mark_dirty();

@@ -89,8 +89,8 @@ fn pattern_selected_on(sketch: (SketchData, ArrayId)) -> (Signex, tempfile::Temp
         let session = app.interaction_state.board_sketch.as_mut().expect("on");
         let editor = &mut session.editor;
         editor.primitive_mut().sketch = Some(data);
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
         });
         editor.mark_saved();
     }

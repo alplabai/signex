@@ -582,10 +582,8 @@ pub struct FootprintDocument {
 
 /// The GUI half of a `.snxfpt` editor: the canvas cache, the editor state
 /// (camera, tool, selection and its per-step memo, modals), the panel
-/// highlight and the input preferences. Not yet GUI-only: `state.pads` is the
-/// authoritative pad list, synced into the file before every save and autosave
-/// and recorded by each history step, and `state` holds the sketch solve; both
-/// move into the draft under #3314.
+/// highlight and the input preferences. The pads and the sketch solve state
+/// are the draft's `content` (#3314).
 #[derive(Debug)]
 pub struct FootprintEditorView {
     /// v0.18.8 — Footprint Library panel single-click selection.
@@ -606,6 +604,7 @@ pub struct FootprintEditorView {
 }
 
 pub use super::footprint_history::{FieldEditKey, FootprintHistorySnapshot};
+use super::footprint_pad::FootprintContent;
 
 impl FootprintDocument {
     /// See [`FootprintDraft::is_dirty`](super::FootprintDraft::is_dirty).
@@ -665,11 +664,13 @@ impl FootprintDocument {
             crate::library::editor::footprint::state::FootprintEditorState::from_footprint(
                 &file.footprints[active_idx],
             );
+        let mut content =
+            super::footprint_pad::FootprintContent::from_footprint(&file.footprints[active_idx]);
         state.use_stored_grids(&file.grids);
         // The sketch is solved for display off the UI thread (#2468):
         // `finish_update` starts it.
         if file.footprints[active_idx].sketch.is_some() {
-            state.sketch_solve.owe_open_solve();
+            content.sketch_solve.owe_open_solve();
         }
         if log_repairs && state.legacy_pad_stack_offered {
             crate::diagnostics::log_warning(format!(
@@ -679,7 +680,13 @@ impl FootprintDocument {
         }
         Self {
             path,
-            draft: super::FootprintDraft::new(file, baseline, repaired, Self::HISTORY_DEPTH),
+            draft: super::FootprintDraft::new(
+                file,
+                baseline,
+                content,
+                repaired,
+                Self::HISTORY_DEPTH,
+            ),
             gui: FootprintEditorView {
                 panel_selected_idx: None,
                 state,
@@ -790,10 +797,23 @@ impl FootprintDocument {
         self.draft.last_edit_key = None;
     }
 
+    /// The active footprint changed: rebuild the view's state around it and
+    /// start its content over from the file (no sync first, #3314).
+    pub(crate) fn switch_to_active(&mut self) {
+        let primitive = self.draft.primitive();
+        self.gui.state =
+            crate::library::editor::footprint::state::FootprintEditorState::switched_to(
+                primitive,
+                &self.gui.state,
+            );
+        let pads = FootprintContent::pads_of(primitive);
+        self.draft.content.switched_to(pads);
+    }
+
     /// True when the footprint and pad list equal `snap`, i.e. the edit
     /// since `snap` was taken changed nothing that history restores.
     pub(crate) fn is_unchanged_since(&self, snap: &FootprintHistorySnapshot) -> bool {
-        self.draft.file == snap.file && self.gui.state.pads == snap.pads
+        self.draft.file == snap.file && self.draft.content.pads == snap.pads
     }
 
     /// Run a Properties-panel edit as one undo step. `edit` returns
@@ -867,7 +887,8 @@ impl FootprintDocument {
         FootprintHistorySnapshot {
             file: self.draft.file.clone(),
             active_idx: self.draft.active_idx,
-            pads: self.gui.state.pads.clone(),
+            pads: self.draft.content.pads.clone(),
+            switch_minted_centres: self.draft.content.switch_minted_centres.clone(),
             step_id,
             point: self.draft.history.point(),
         }
@@ -890,12 +911,13 @@ impl FootprintDocument {
         // in after the snapshot (#3107); unused ones drop on save.
         draft.file.models.absorb(&live_models);
         draft.active_idx = snap.active_idx;
-        state.pads = snap.pads;
+        let content = &mut draft.content;
+        content.pads = snap.pads;
         let selection = state.selection_memo.recall(&snap.step_id);
         state.selected_pad = selection.pad;
         state.selected_sketch = selection.sketch;
         state.selected_sketch_secondary = selection.sketch_secondary;
-        state.switch_minted_centres = state.selection_memo.minted_centres(&snap.step_id);
+        content.switch_minted_centres = snap.switch_minted_centres;
         // An armed centre pick names a pattern of the state that is gone
         // (#3232).
         if matches!(
@@ -912,11 +934,11 @@ impl FootprintDocument {
         // The sketch was just replaced: a drag solve still in flight ran on
         // the one that is gone. History holds only solved states: a drag's
         // steps are collapsed to one solved step when its result lands.
-        state.sketch_solve.supersede();
+        content.sketch_solve.supersede();
         // A redundancy pass owed to the sketch that was replaced would pair
         // the restored sketch with the old solved state. Restoring does not
         // re-solve; the next edit's solve owes its own.
-        state.sketch_solve.clear_redundancy_owed();
+        content.sketch_solve.clear_redundancy_owed();
         // A refused edit never enters the history, so its conflict belongs
         // to the state that is gone: the chip, the card and the canvas badge
         // count none for the restored one (#2931).
@@ -942,25 +964,27 @@ impl FootprintDocument {
         self.draft.primitive_mut()
     }
 
-    /// Split-borrow accessor returning mutable references to
-    /// `state` and the active primitive simultaneously. The two
-    /// fields are disjoint (`state` is in the view, `file` in the
-    /// draft), but `&mut self`-shaped methods can't express that —
-    /// calling `editor.primitive_mut()` after `&mut editor.gui.state`
-    /// trips the borrow checker. Destructuring `Self` makes
-    /// disjointness explicit. Callers passing both halves into a
-    /// helper like `apply_sketch_edit_with_warnings` reach for this.
+    /// Split-borrow accessor returning mutable references to the view's
+    /// `state`, the draft's content (pads and solve state) and the active
+    /// primitive simultaneously. The three are disjoint (`state` is in the
+    /// view, `content` and `file` in the draft), but `&mut self`-shaped
+    /// methods can't express that — calling `editor.primitive_mut()` after
+    /// `&mut editor.gui.state` trips the borrow checker. Destructuring `Self`
+    /// makes disjointness explicit. Callers passing the parts into a helper
+    /// like `apply_sketch_edit_with_warnings` reach for this.
     pub fn parts_mut(
         &mut self,
     ) -> (
         &mut crate::library::editor::footprint::state::FootprintEditorState,
+        &mut FootprintContent,
         &mut Footprint,
     ) {
         let Self { draft, gui, .. } = self;
-        (&mut gui.state, draft.primitive_mut())
+        let (content, primitive) = draft.content_and_primitive_mut();
+        (&mut gui.state, content, primitive)
     }
 
-    /// Closure-shaped split-borrow. The closure runs with both halves
+    /// Closure-shaped split-borrow. The closure runs with the three parts
     /// in scope; the borrows are scoped to its body. Equivalent to
     /// [`parts_mut`](Self::parts_mut) but plays nicer when the call
     /// site needs to touch other `editor` fields after the split-
@@ -970,11 +994,12 @@ impl FootprintDocument {
     where
         F: FnOnce(
             &mut crate::library::editor::footprint::state::FootprintEditorState,
+            &mut FootprintContent,
             &mut Footprint,
         ) -> R,
     {
-        let (state, primitive) = self.parts_mut();
-        f(state, primitive)
+        let (state, content, primitive) = self.parts_mut();
+        f(state, content, primitive)
     }
 }
 

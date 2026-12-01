@@ -59,8 +59,13 @@ fn line(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     end: ctx.resolved_id,
                 },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(line));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(line),
+                );
             });
 
             // v0.22 Phase A2 — the auto H / V of a near-axis line.
@@ -121,8 +126,13 @@ fn circle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                 ctx.plane_id,
                 EntityKind::Circle { center, radius: r },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(circle));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(circle),
+                );
             });
             editor.gui.state.tool_pending = ToolPending::Idle;
         }
@@ -217,9 +227,10 @@ fn rounded_rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClick
                     (bl_bot, x0, y1 - r),
                     (tl_bot, x0, y0 + r),
                 ] {
-                    editor.with_parts(|state, primitive| {
+                    editor.with_parts(|state, content, primitive| {
                         apply_sketch_edit_with_warnings(
                             state,
+                            content,
                             primitive,
                             SketchEdit::add_entity(ctx.flag(Entity::new(
                                 id,
@@ -237,9 +248,10 @@ fn rounded_rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClick
                     (bl_bot, tl_bot),
                 ] {
                     let line_id = SketchEntityId::new();
-                    editor.with_parts(|state, primitive| {
+                    editor.with_parts(|state, content, primitive| {
                         apply_sketch_edit_with_warnings(
                             state,
+                            content,
                             primitive,
                             SketchEdit::add_entity(ctx.flag(Entity::new(
                                 line_id,
@@ -258,9 +270,10 @@ fn rounded_rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClick
                     (tl_c, tl_bot, tl_right),
                 ] {
                     let arc_id = SketchEntityId::new();
-                    editor.with_parts(|state, primitive| {
+                    editor.with_parts(|state, content, primitive| {
                         apply_sketch_edit_with_warnings(
                             state,
+                            content,
                             primitive,
                             SketchEdit::add_entity(ctx.flag(Entity::new(
                                 arc_id,
@@ -333,16 +346,18 @@ fn rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     ctx.plane_id,
                     EntityKind::Point { x: x0, y: y1 },
                 ));
-                editor.with_parts(|state, primitive| {
+                editor.with_parts(|state, content, primitive| {
                     apply_sketch_edit_with_warnings(
                         state,
+                        content,
                         primitive,
                         SketchEdit::add_entity(mid_a),
                     );
                 });
-                editor.with_parts(|state, primitive| {
+                editor.with_parts(|state, content, primitive| {
                     apply_sketch_edit_with_warnings(
                         state,
+                        content,
                         primitive,
                         SketchEdit::add_entity(mid_b),
                     );
@@ -361,9 +376,10 @@ fn rectangle(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                         ctx.plane_id,
                         EntityKind::Line { start: s, end: e },
                     ));
-                    editor.with_parts(|state, primitive| {
+                    editor.with_parts(|state, content, primitive| {
                         apply_sketch_edit_with_warnings(
                             state,
+                            content,
                             primitive,
                             SketchEdit::add_entity(line),
                         );
@@ -405,8 +421,13 @@ fn arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     sweep_ccw: editor.gui.state.arc_tool_sweeps_ccw(),
                 },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(arc));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(arc),
+                );
             });
             editor.gui.state.tool_pending = ToolPending::Idle;
         }
@@ -479,9 +500,10 @@ fn edge_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                         ctx.plane_id,
                         EntityKind::Point { x: cx, y: cy },
                     ));
-                    editor.with_parts(|state, primitive| {
+                    editor.with_parts(|state, content, primitive| {
                         apply_sketch_edit_with_warnings(
                             state,
+                            content,
                             primitive,
                             SketchEdit::add_entity(center),
                         );
@@ -497,9 +519,10 @@ fn edge_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                             sweep_ccw,
                         },
                     ));
-                    editor.with_parts(|state, primitive| {
+                    editor.with_parts(|state, content, primitive| {
                         apply_sketch_edit_with_warnings(
                             state,
+                            content,
                             primitive,
                             SketchEdit::add_entity(arc),
                         );
@@ -693,8 +716,13 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                 ctx.plane_id,
                 EntityKind::Point { x: cx, y: cy },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(centre));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(centre),
+                );
             });
 
             // Mint the Arc entity. Sweep direction
@@ -728,8 +756,13 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     sweep_ccw,
                 },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(arc));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(arc),
+                );
             });
 
             // Add the TangentLineArc constraint when
@@ -743,9 +776,10 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     },
                     suppressed: false,
                 };
-                editor.with_parts(|state, primitive| {
+                editor.with_parts(|state, content, primitive| {
                     apply_sketch_edit_with_warnings(
                         state,
+                        content,
                         primitive,
                         SketchEdit::AddConstraint(constraint),
                     );

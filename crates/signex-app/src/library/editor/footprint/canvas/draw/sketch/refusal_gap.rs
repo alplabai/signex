@@ -6,8 +6,8 @@ use iced::widget::canvas::{self, LineDash, Path, Stroke};
 use iced::{Color, Point};
 
 use super::super::super::FootprintCanvasState;
-use crate::library::editor::footprint::state::FootprintEditorState;
 use crate::library::editor::footprint::state::sketch_overlay::RefusalGapMarker;
+use crate::library::editor::footprint::state::{FootprintContent, FootprintEditorState};
 use crate::styles::TypeScale;
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -43,12 +43,16 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_refusal_gap(
     cstate: &FootprintCanvasState,
     sketch: &signex_sketch::SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     colour: Color,
 ) {
     let Some(marker) = state.sketch_overlay.refusal_gap.as_ref() else {
         return;
     };
-    let open = state.failure_marks(sketch).into_iter().map(|mark| mark.at);
+    let open = state
+        .failure_marks(content, sketch)
+        .into_iter()
+        .map(|mark| mark.at);
     if !gap_is_open(marker, open) {
         return;
     }

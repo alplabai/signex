@@ -56,22 +56,22 @@ fn apply_display_solve(
     footprint_idx: usize,
     outcome: &SolveOutcome,
 ) {
-    let slot = &editor.gui.state.sketch_solve;
+    let slot = &editor.draft.content.sketch_solve;
     let current = instance == slot.instance()
         && generation == slot.generation()
         && footprint_idx == editor.draft.active_idx
-        && editor.gui.state.last_solve.is_none();
+        && editor.draft.content.last_solve.is_none();
     if !current {
         return;
     }
     match outcome {
         SolveOutcome::Solved { out, .. } => {
             editor
-                .gui
-                .state
+                .draft
+                .content
                 .sketch_solve
                 .set_redundancy_owed(out.redundancy_pending);
-            editor.gui.state.last_solve = Some((**out).clone());
+            editor.draft.content.last_solve = Some((**out).clone());
             editor.gui.canvas_cache.clear();
         }
         SolveOutcome::ResolveFailed(e) => tracing::debug!(
@@ -95,11 +95,11 @@ fn apply_display_solve(
 pub(crate) fn settle_pending_inline(editor: &mut FootprintDocument) {
     /// A rejection owes one more solve, of the sketch it restored.
     const MAX_ROUNDS: usize = 3;
-    if !editor.gui.state.sketch_solve.is_solve_owed() {
+    if !editor.draft.content.sketch_solve.is_solve_owed() {
         return;
     }
     for _ in 0..MAX_ROUNDS {
-        if !editor.gui.state.sketch_solve.is_solve_owed() {
+        if !editor.draft.content.sketch_solve.is_solve_owed() {
             break;
         }
         let Some(request) = snapshot_request(editor) else {
@@ -107,7 +107,7 @@ pub(crate) fn settle_pending_inline(editor: &mut FootprintDocument) {
         };
         apply(editor, run_solve_inline(request));
     }
-    editor.gui.state.sketch_solve.supersede();
+    editor.draft.content.sketch_solve.supersede();
 }
 
 fn apply_solved(
@@ -117,17 +117,17 @@ fn apply_solved(
     footprint_idx: usize,
     outcome: Arc<SolveOutcome>,
 ) {
-    if instance != editor.gui.state.sketch_solve.instance() {
+    if instance != editor.draft.content.sketch_solve.instance() {
         return;
     }
-    editor.gui.state.sketch_solve.finish_flight(generation);
-    if generation != editor.gui.state.sketch_solve.generation()
+    editor.draft.content.sketch_solve.finish_flight(generation);
+    if generation != editor.draft.content.sketch_solve.generation()
         || footprint_idx != editor.draft.active_idx
     {
         return;
     }
     let outcome = Arc::try_unwrap(outcome).unwrap_or_else(|shared| (*shared).clone());
-    let (mut unsolved, after_revert) = editor.gui.state.sketch_solve.take_settled();
+    let (mut unsolved, after_revert) = editor.draft.content.sketch_solve.take_settled();
     if !after_revert {
         editor.gui.state.solve_warnings.clear();
     }
@@ -141,16 +141,16 @@ fn apply_solved(
     }
     match outcome {
         SolveOutcome::Solved { resolved, out } => {
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|state, content, primitive| {
                 state.conflict.clear();
-                if let Err(e) = bake_solution(state, primitive, &resolved, *out) {
+                if let Err(e) = bake_solution(state, content, primitive, &resolved, *out) {
                     report_solve_failure(state, &e);
                 }
             });
         }
         SolveOutcome::ResolveFailed(e) => {
             let error = SketchError::Expr(e);
-            editor.with_parts(|state, _| report_solve_failure(state, &error));
+            editor.with_parts(|state, _, _| report_solve_failure(state, &error));
         }
         SolveOutcome::SolveFailed(SolveError::OverConstrained(ids)) if !ids.is_empty() => {
             reject_conflicting_edit(editor, ids, unsolved);
@@ -158,9 +158,9 @@ fn apply_solved(
         SolveOutcome::SolveFailed(e) => {
             // A failed re-solve of a sketch a rejection just restored is
             // logged only, as the inline path does.
-            let error = discard_failed_solve(&mut editor.gui.state, e);
+            let error = discard_failed_solve(&mut editor.gui.state, &mut editor.draft.content, e);
             if !after_revert {
-                editor.with_parts(|state, _| report_solve_failure(state, &error));
+                editor.with_parts(|state, _, _| report_solve_failure(state, &error));
             }
         }
     }
@@ -240,20 +240,21 @@ fn reject_conflicting_edit(
 ) {
     let error = discard_failed_solve(
         &mut editor.gui.state,
+        &mut editor.draft.content,
         SolveError::OverConstrained(ids.clone()),
     );
     let Some(mut unsolved) = unsolved else {
-        editor.with_parts(|state, _| report_solve_failure(state, &error));
+        editor.with_parts(|state, _, _| report_solve_failure(state, &error));
         return;
     };
-    editor.with_parts(|state, primitive| {
+    editor.with_parts(|state, content, primitive| {
         // Read the named constraints' entities now: a rejected edit's own
         // constraint disappears with the revert below.
         let (rows, named_entities) = name_conflict(&ids, primitive.sketch.as_ref());
         primitive.sketch = unsolved.revert_to.take();
         drop_dangling_selection(state, primitive);
         state.conflict.record_rejection(ids, rows, named_entities);
-        state.sketch_solve.resolve_after_revert();
+        content.sketch_solve.resolve_after_revert();
         report_solve_failure(state, &error);
     });
     if unsolved.first_step.is_some() {

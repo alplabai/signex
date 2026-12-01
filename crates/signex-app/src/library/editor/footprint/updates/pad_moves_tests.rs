@@ -16,7 +16,7 @@ fn editor_with(positions: &[(f64, f64)]) -> FootprintDocument {
     );
     let mut e = FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
     for &(x, y) in positions {
-        e.gui.state.add_pad_at(x, y);
+        e.gui.state.add_pad_at(&mut e.draft.content, x, y);
     }
     // `add_pad_at` selects the pad it adds; the fixture starts with none.
     e.gui.state.selected_pad = None;
@@ -27,12 +27,12 @@ fn editor_with(positions: &[(f64, f64)]) -> FootprintDocument {
 }
 
 fn centres(e: &FootprintDocument) -> Vec<(f64, f64)> {
-    e.gui.state.pads.iter().map(|p| p.position_mm).collect()
+    e.draft.content.pads.iter().map(|p| p.position_mm).collect()
 }
 
 fn select_all(e: &mut FootprintDocument) {
     e.gui.state.selected_pad = Some(0);
-    e.gui.state.selected_pads_extra = (1..e.gui.state.pads.len()).collect();
+    e.gui.state.selected_pads_extra = (1..e.draft.content.pads.len()).collect();
 }
 
 #[test]

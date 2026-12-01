@@ -56,7 +56,7 @@ fn l_shaped_profile_pad() -> (FootprintDocument, SketchEntityId) {
     fp.sketch = Some(sketch);
     let mut editor =
         FootprintDocument::new(PathBuf::from("t.snxfpt"), FootprintFile::from_footprint(fp));
-    editor.gui.state.last_solve = Some(solve);
+    editor.draft.content.last_solve = Some(solve);
     apply_footprint_primitive_edit(
         &mut editor,
         FootprintEditorMsg::SketchProfileRolePicked {
@@ -74,7 +74,7 @@ fn l_shaped_profile_pad() -> (FootprintDocument, SketchEntityId) {
         .find(|e| e.pad.is_some())
         .map(|e| e.id)
         .expect("the profile took the pad role");
-    editor.gui.state.pads[0].sketch_entity_id = Some(centre);
+    editor.draft.content.pads[0].sketch_entity_id = Some(centre);
     (editor, centre)
 }
 
@@ -82,7 +82,7 @@ fn l_shaped_profile_pad() -> (FootprintDocument, SketchEntityId) {
 fn a_shape_pick_on_a_profile_pad_waits_and_keep_leaves_the_outline() {
     let (mut editor, _) = l_shaped_profile_pad();
     assert!(matches!(
-        editor.gui.state.pads[0].shape,
+        editor.draft.content.pads[0].shape,
         LibPadShape::Custom(_)
     ));
     let before = editor.primitive().clone();
@@ -92,7 +92,7 @@ fn a_shape_pick_on_a_profile_pad_waits_and_keep_leaves_the_outline() {
     assert!(held, "the pick waits for the answer");
     assert!(editor.gui.state.custom_shape_change.is_some());
     assert!(matches!(
-        editor.gui.state.pads[0].shape,
+        editor.draft.content.pads[0].shape,
         LibPadShape::Custom(_)
     ));
 
@@ -101,7 +101,7 @@ fn a_shape_pick_on_a_profile_pad_waits_and_keep_leaves_the_outline() {
     assert!(editor.gui.state.custom_shape_change.is_none());
     assert_eq!(*editor.primitive(), before, "Keep changes nothing");
     assert!(matches!(
-        editor.gui.state.pads[0].shape,
+        editor.draft.content.pads[0].shape,
         LibPadShape::Custom(_)
     ));
 }
@@ -186,9 +186,9 @@ fn replace_gives_the_shape_to_the_picked_pad_after_the_list_reorders() {
         0,
         &LibPadShape::Round
     ));
-    let mut ahead = editor.gui.state.pads[0].clone();
+    let mut ahead = editor.draft.content.pads[0].clone();
     ahead.sketch_entity_id = None;
-    editor.gui.state.pads.insert(0, ahead);
+    editor.draft.content.pads.insert(0, ahead);
 
     apply(&mut editor, true);
 
@@ -216,7 +216,7 @@ fn an_undo_between_the_pick_and_replace_drops_the_pick() {
         &LibPadShape::Round
     ));
     assert!(editor.undo(), "the role pick is undone: the pad is gone");
-    assert!(editor.gui.state.pads.is_empty());
+    assert!(editor.draft.content.pads.is_empty());
     let sketch = editor.primitive().sketch.clone();
     let steps = editor.draft.history.undo_len();
 

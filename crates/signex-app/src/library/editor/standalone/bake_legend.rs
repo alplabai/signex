@@ -111,7 +111,7 @@ pub fn overlay<'a>(
     if !editor.gui.state.sketch_exit.preview {
         return Space::new().boxed();
     }
-    let drawn = footprint_bake_layers(&editor.gui.state, editor.primitive());
+    let drawn = footprint_bake_layers(&editor.gui.state, &editor.draft.content, editor.primitive());
     if entries(&drawn).next().is_none() {
         return Space::new().boxed();
     }
@@ -189,9 +189,9 @@ mod tests {
     fn the_open_preview_names_only_the_layers_it_draws() {
         let mut editor = editor();
         assert!(legend_texts(&mut editor, true).is_empty(), "nothing baked");
-        editor.gui.state.pads = vec![pad_on("1", "F.Cu")];
+        editor.draft.content.pads = vec![pad_on("1", "F.Cu")];
         assert_eq!(legend_texts(&mut editor, true), ["Top"]);
-        editor.gui.state.courtyard_mm = Some(CourtyardRect {
+        editor.draft.content.courtyard_mm = Some(CourtyardRect {
             min_x: -1.0,
             min_y: -1.0,
             max_x: 1.0,
@@ -205,9 +205,9 @@ mod tests {
     fn bottom_is_listed_when_the_bake_uses_it() {
         let mut editor = editor();
         editor.gui.state.layer_visibility.show_all();
-        editor.gui.state.pads = vec![pad_on("1", "F.Cu"), pad_on("2", "B.Cu")];
+        editor.draft.content.pads = vec![pad_on("1", "F.Cu"), pad_on("2", "B.Cu")];
         assert_eq!(legend_texts(&mut editor, true), ["Top", "Bottom"]);
-        editor.gui.state.pads = vec![pad_on("2", "B.Cu")];
+        editor.draft.content.pads = vec![pad_on("2", "B.Cu")];
         assert_eq!(legend_texts(&mut editor, true), ["Bottom"]);
     }
 
@@ -306,7 +306,7 @@ mod tests {
     #[test]
     fn a_closed_preview_shows_no_legend() {
         let mut editor = editor();
-        editor.gui.state.pads = vec![pad_on("1", "F.Cu")];
+        editor.draft.content.pads = vec![pad_on("1", "F.Cu")];
         assert!(legend_texts(&mut editor, false).is_empty());
     }
 }

@@ -88,7 +88,7 @@ impl FootprintCanvas<'_> {
                 let world = cstate.screen_to_world(p);
                 let tol_mm = (LINE_HIT_TOL_PX / cstate.scale.max(1.0)) as f64;
                 let pos_of = |pid: signex_sketch::id::SketchEntityId| -> Option<(f64, f64)> {
-                    if let Some(solve) = self.state.last_solve.as_ref()
+                    if let Some(solve) = self.content.last_solve.as_ref()
                         && let Some(q) = signex_sketch::solver::state::point_xy(
                             pid,
                             &solve.result.state,
@@ -299,31 +299,46 @@ impl FootprintCanvas<'_> {
             crate::library::editor::footprint::state::EditorMode::Sketch
         ) && let Some(sketch) = self.sketch
         {
-            draw_sketch_overlay(frame, cstate, sketch, self.state, conflict_colour);
+            draw_sketch_overlay(
+                frame,
+                cstate,
+                sketch,
+                self.state,
+                self.content,
+                conflict_colour,
+            );
             // mockup row 191 — pattern instances, suppressed slots, linear dimensions.
             super::sketch::draw_pattern_instances(
                 frame,
                 cstate,
                 sketch,
                 self.state,
+                self.content,
                 conflict_colour,
             );
             // v0.22 Phase E2 — DOF direction-arrow overlay.
-            draw_dof_direction_arrows(frame, cstate, sketch, self.state);
-            draw_sketch_tool_preview(frame, cstate, sketch, self.state);
+            draw_dof_direction_arrows(frame, cstate, sketch, self.content);
+            draw_sketch_tool_preview(frame, cstate, sketch, self.state, self.content);
             // mockup row 192 — the driving profile of an Edit in Sketch from a pad.
-            super::sketch::draw_pad_link_profile(frame, cstate, sketch, self.state);
+            super::sketch::draw_pad_link_profile(frame, cstate, sketch, self.state, self.content);
             // mockup row 187 / mockup row 191 — Chamfer, Extend, Mirror and Linear Pattern ghosts.
             super::sketch::draw_sketch_tool_ghosts(
                 frame,
                 cstate,
-                (sketch, self.state),
+                (sketch, self.state, self.content),
                 self.mirror_card.as_ref(),
             );
             // v0.22 Phase A6 — Inferred-constraint snap glyph on top.
             draw_sketch_snap_glyph(frame, cstate, self.state);
             // Values on the drawing, pattern glyphs, conflict badge (mockup row 187).
-            draw_sketch_values(frame, cstate, sketch, self.state, conflict_colour);
+            draw_sketch_values(
+                frame,
+                cstate,
+                sketch,
+                self.state,
+                self.content,
+                conflict_colour,
+            );
             // The badge's words name the snap target (mockup row 188).
             super::sketch::draw_sketch_snap_badge(frame, cstate, sketch, self.state);
         }
@@ -335,9 +350,23 @@ impl FootprintCanvas<'_> {
             crate::library::editor::footprint::state::EditorMode::Sketch
         ) && let Some(sketch) = self.sketch
         {
-            super::sketch::draw_failure_marks(frame, cstate, sketch, self.state, conflict_colour);
+            super::sketch::draw_failure_marks(
+                frame,
+                cstate,
+                sketch,
+                self.state,
+                self.content,
+                conflict_colour,
+            );
             // mockup row 110 — the refused outline's gap, while its toast shows.
-            super::sketch::draw_refusal_gap(frame, cstate, sketch, self.state, conflict_colour);
+            super::sketch::draw_refusal_gap(
+                frame,
+                cstate,
+                sketch,
+                self.state,
+                self.content,
+                conflict_colour,
+            );
         }
     }
 }

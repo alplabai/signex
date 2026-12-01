@@ -3,6 +3,7 @@
 //! first conflicting glyph) that counts the conflicts and points to
 //! Properties, where Remove acts on them.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use std::collections::HashSet;
 
 use iced::widget::canvas;
@@ -22,8 +23,13 @@ const HEIGHT_EM: f32 = 1.6;
 const PAD_EM: f32 = 0.6;
 
 /// Every constraint in conflict, as the constraint menu reads it.
-pub(super) fn conflict_set(state: &FootprintEditorState) -> HashSet<ConstraintId> {
-    crate::library::editor::footprint::sketch_mode::value_edit::conflicting_constraints(state)
+pub(super) fn conflict_set(
+    state: &FootprintEditorState,
+    content: &FootprintContent,
+) -> HashSet<ConstraintId> {
+    crate::library::editor::footprint::sketch_mode::value_edit::conflicting_constraints(
+        state, content,
+    )
 }
 
 /// The glyph the badge sits by: the first conflicting value, else the

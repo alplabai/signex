@@ -58,7 +58,13 @@ fn board_state() -> FootprintEditorState {
 #[test]
 fn near_a_pad_centre_the_cursor_lands_on_it() {
     let state = board_state();
-    let r = snap_cursor((10.1, 10.05), None, &state, None);
+    let r = snap_cursor(
+        (10.1, 10.05),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert_eq!(r.kind, SnapKind::BoardFeature(BoardFeatureKind::Pad));
     assert!(close(r.pos, (10.0, 10.0)), "{:?}", r.pos);
 }
@@ -68,7 +74,13 @@ fn a_footprint_sketch_never_snaps_to_a_board_feature() {
     let mut state = board_state();
     state.board_backdrop = None;
     for raw in [(10.1, 10.05), (7.3, 0.1), (2.05, 4.05), (15.1, 15.0)] {
-        let r = snap_cursor(raw, None, &state, None);
+        let r = snap_cursor(
+            raw,
+            None,
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert!(
             !matches!(r.kind, SnapKind::BoardFeature(_)),
             "{raw:?} gave {:?}",
@@ -81,7 +93,13 @@ fn a_footprint_sketch_never_snaps_to_a_board_feature() {
 fn board_features_off_snaps_to_none_of_them() {
     let mut state = board_state();
     state.snap_options.board_features.enabled = false;
-    let r = snap_cursor((10.1, 10.05), None, &state, None);
+    let r = snap_cursor(
+        (10.1, 10.05),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert_eq!(r.kind, SnapKind::Grid);
 }
 
@@ -89,9 +107,21 @@ fn board_features_off_snaps_to_none_of_them() {
 fn a_kind_turned_off_is_passed_over() {
     let mut state = board_state();
     state.snap_options.board_features.pads = false;
-    let r = snap_cursor((10.1, 10.05), None, &state, None);
+    let r = snap_cursor(
+        (10.1, 10.05),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert_eq!(r.kind, SnapKind::Grid);
-    let r = snap_cursor((15.1, 15.0), None, &state, None);
+    let r = snap_cursor(
+        (15.1, 15.0),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert_eq!(r.kind, SnapKind::BoardFeature(BoardFeatureKind::Hole));
 }
 
@@ -110,7 +140,13 @@ fn a_sketch_point_still_wins_over_a_board_feature() {
         EntityKind::Point { x: 10.2, y: 10.0 },
     ));
     let state = board_state();
-    let r = snap_cursor((10.1, 10.05), Some(&sketch), &state, Some(id));
+    let r = snap_cursor(
+        (10.1, 10.05),
+        Some(&sketch),
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        Some(id),
+    );
     assert_eq!(r.kind, SnapKind::Point(id));
     assert!(close(r.pos, (10.2, 10.0)));
 }
@@ -119,11 +155,23 @@ fn a_sketch_point_still_wins_over_a_board_feature() {
 fn the_reach_is_the_point_snap_radius_at_the_current_zoom() {
     let mut state = board_state();
     // 8 px at 30 px/mm is about 0.27 mm: 0.4 mm away is out of reach.
-    let r = snap_cursor((10.4, 10.0), None, &state, None);
+    let r = snap_cursor(
+        (10.4, 10.0),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert_ne!(r.kind, SnapKind::BoardFeature(BoardFeatureKind::Pad));
     // Zoomed out to 10 px/mm the reach is 0.8 mm.
     state.view_px_per_mm = 10.0;
-    let r = snap_cursor((10.4, 10.0), None, &state, None);
+    let r = snap_cursor(
+        (10.4, 10.0),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert_eq!(r.kind, SnapKind::BoardFeature(BoardFeatureKind::Pad));
     assert!(
         (reach_mm(0.0) - reach_mm(30.0)).abs() < 1e-12,
@@ -134,17 +182,35 @@ fn the_reach_is_the_point_snap_radius_at_the_current_zoom() {
 #[test]
 fn an_outline_edge_snaps_to_its_nearest_point_and_a_vertex_wins() {
     let state = board_state();
-    let r = snap_cursor((7.3, 0.1), None, &state, None);
+    let r = snap_cursor(
+        (7.3, 0.1),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert_eq!(r.kind, SnapKind::BoardFeature(BoardFeatureKind::Outline));
     assert!(close(r.pos, (7.3, 0.0)), "{:?}", r.pos);
-    let r = snap_cursor((20.1, 19.9), None, &state, None);
+    let r = snap_cursor(
+        (20.1, 19.9),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert!(close(r.pos, (20.0, 20.0)), "the corner, not the edge");
 }
 
 #[test]
 fn a_courtyard_corner_is_reached_and_named() {
     let state = board_state();
-    let r = snap_cursor((2.05, 4.05), None, &state, None);
+    let r = snap_cursor(
+        (2.05, 4.05),
+        None,
+        &state,
+        &crate::library::editor::footprint::state::FootprintContent::empty(),
+        None,
+    );
     assert_eq!(r.kind, SnapKind::BoardFeature(BoardFeatureKind::Courtyard));
     assert!(close(r.pos, (2.0, 4.0)));
     let board = backdrop();

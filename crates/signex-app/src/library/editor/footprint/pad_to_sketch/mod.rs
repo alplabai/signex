@@ -43,15 +43,7 @@ use mint::{
     mint_round_pad_geometry, mint_round_rect_pad_geometry,
 };
 
-/// The sketch-side expression for a pad's rotation. Shared by the
-/// mint path (`pad_attr_from_editor_pad`) and the Pads→Sketch
-/// attribute mirror in `sync_pads_to_primitive`, so both write the
-/// identical string and the two persistence paths cannot drift.
-/// Emits an explicit `deg` unit; `signex_bake::pad` reads it back
-/// through the Angle unit family.
-pub fn rotation_expr(deg: f64) -> String {
-    format!("{}deg", attr::format_f64(deg))
-}
+pub use crate::app::footprint_draft::rotation_expr;
 
 pub use remint_in_place::remint_pad_geometry_in_place;
 pub use solve::{

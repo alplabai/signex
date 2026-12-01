@@ -120,19 +120,19 @@ fn set_profile_role(editor: &mut FootprintDocument, seed: SketchEntityId, role: 
         return;
     }
     if let Some(centre) = pad {
-        editor.with_parts(|state, fp| {
-            apply_sketch_edit_with_warnings(state, fp, SketchEdit::DeleteEntity(centre));
+        editor.with_parts(|state, content, fp| {
+            apply_sketch_edit_with_warnings(state, content, fp, SketchEdit::DeleteEntity(centre));
         });
     }
-    let solved = editor.with_parts(|state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| {
+    let solved = editor.with_parts(|state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| {
             for &edge in &profile.edges {
                 set_entity_role(fp, edge, role);
             }
         })
     });
     if let Err(error) = &solved {
-        editor.with_parts(|state, _| report_solve_failure(state, error));
+        editor.with_parts(|state, _, _| report_solve_failure(state, error));
     }
 }
 
@@ -140,7 +140,7 @@ fn set_profile_role(editor: &mut FootprintDocument, seed: SketchEntityId, role: 
 /// this host has pads and the loop through `seed` traces to a real shape.
 fn can_mint_pad(editor: &FootprintDocument, seed: SketchEntityId) -> bool {
     let (Some(solve), Some(sketch)) = (
-        editor.gui.state.last_solve.as_ref(),
+        editor.draft.content.last_solve.as_ref(),
         editor.primitive().sketch.as_ref(),
     ) else {
         return false;
@@ -155,7 +155,7 @@ fn can_mint_pad(editor: &FootprintDocument, seed: SketchEntityId) -> bool {
 
 /// Clear the loop's edge roles and mint its pad.
 fn make_pad(editor: &mut FootprintDocument, profile: &ClosedProfile) {
-    editor.with_parts(|_, fp| {
+    editor.with_parts(|_, _, fp| {
         for &edge in &profile.edges {
             set_entity_role(fp, edge, RoleTag::Unassigned);
         }
@@ -214,7 +214,7 @@ mod tests {
         fp.sketch = Some(sketch);
         let mut editor =
             FootprintDocument::new(PathBuf::from("t.snxfpt"), FootprintFile::from_footprint(fp));
-        editor.gui.state.last_solve = Some(solve);
+        editor.draft.content.last_solve = Some(solve);
         (editor, edges)
     }
 
@@ -339,7 +339,7 @@ mod tests {
             let params = resolve(&sketch.parameters).unwrap();
             Solver::default().solve(sketch, &params).unwrap()
         };
-        editor.gui.state.last_solve = Some(solved);
+        editor.draft.content.last_solve = Some(solved);
 
         for id in &edges {
             apply_footprint_primitive_edit(
@@ -367,7 +367,7 @@ mod tests {
         let mut editor =
             FootprintDocument::new(PathBuf::from("b.snxpcb"), FootprintFile::from_footprint(fp));
         editor.gui.state.board_backdrop = Some(std::sync::Arc::new(BoardBackdrop::default()));
-        editor.gui.state.last_solve = Some(f.solve.clone());
+        editor.draft.content.last_solve = Some(f.solve.clone());
         (editor, f)
     }
 

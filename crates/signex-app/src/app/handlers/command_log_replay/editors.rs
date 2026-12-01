@@ -104,9 +104,9 @@ fn footprint_edit(msg: &FootprintEditorMsg) -> Option<(&'static str, EditFamily,
 pub(super) fn footprint_targets(editor: &FootprintDocument) -> EditorTargets {
     let state = &editor.gui.state;
     let pads = state
-        .selected_pad_indices()
+        .selected_pad_indices(&editor.draft.content)
         .into_iter()
-        .map(|i| (i, state.pads[i].number.clone()))
+        .map(|i| (i, editor.draft.content.pads[i].number.clone()))
         .collect();
     EditorTargets::Footprint {
         footprint: editor.draft.active_idx,
@@ -171,7 +171,7 @@ fn footprint_input(
             y_mm,
             with_selection,
         } => {
-            let pad = editor.gui.state.pads.get(*idx)?;
+            let pad = editor.draft.content.pads.get(*idx)?;
             if let EditorTargets::Footprint { pads, .. } = &mut targets
                 && !pads.iter().any(|(i, _)| i == idx)
             {
@@ -457,19 +457,15 @@ impl Signex {
                 sketch_extra,
                 ..
             } => {
-                let state = &mut self
-                    .document_state
-                    .footprint_editors
-                    .get_mut(path)?
-                    .gui
-                    .state;
+                let editor = self.document_state.footprint_editors.get_mut(path)?;
+                let (state, pads) = (&mut editor.gui.state, &editor.draft.content.pads);
                 let held = HeldEditor::Footprint {
                     primary: state.selected_pad,
-                    primary_number: state.selected_pad.and_then(|i| pad_number(&state.pads, i)),
+                    primary_number: state.selected_pad.and_then(|i| pad_number(pads, i)),
                     extra: state
                         .selected_pads_extra
                         .iter()
-                        .filter_map(|&i| Some((i, pad_number(&state.pads, i)?)))
+                        .filter_map(|&i| Some((i, pad_number(pads, i)?)))
                         .collect(),
                     silk: state.selected_silk_f,
                     sketch: state.selected_sketch,
@@ -517,10 +513,10 @@ impl Signex {
                 let state = &mut editor.gui.state;
                 state.selected_pad = primary
                     .zip(primary_number)
-                    .and_then(|(i, number)| find_pad(&state.pads, i, &number));
+                    .and_then(|(i, number)| find_pad(&editor.draft.content.pads, i, &number));
                 state.selected_pads_extra = extra
                     .iter()
-                    .filter_map(|(i, number)| find_pad(&state.pads, *i, number))
+                    .filter_map(|(i, number)| find_pad(&editor.draft.content.pads, *i, number))
                     .collect();
                 state.selected_silk_f = silk;
                 state.selected_sketch = sketch;
@@ -545,7 +541,7 @@ impl Signex {
 
 /// The recorded pads no longer at their index with their number.
 fn gone_pads(editor: &FootprintDocument, same: bool, pads: &[(usize, String)]) -> Vec<String> {
-    let all = &editor.gui.state.pads;
+    let all = &editor.draft.content.pads;
     pads.iter()
         .filter(|(i, number)| !same || all.get(*i).is_none_or(|pad| pad.number != *number))
         .map(|(_, number)| format!("Pad {number}"))

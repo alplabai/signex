@@ -27,8 +27,8 @@ pub fn overlay<'a>(
         return Space::new().boxed();
     };
     let designator = editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .find(|pad| pad.sketch_entity_id == Some(held.pad_entity))

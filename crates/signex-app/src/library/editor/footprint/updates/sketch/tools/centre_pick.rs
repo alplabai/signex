@@ -58,7 +58,7 @@ pub(super) fn try_answer(
         // The centre the click minted goes again when the pattern leaves
         // Polar.
         if picked.is_none() {
-            editor.gui.state.switch_minted_centres.insert(centre);
+            editor.draft.content.switch_minted_centres.insert(centre);
         }
         pattern_kind::switch_kind(editor, array_id, KindTarget::Polar { centre });
         return true;
@@ -69,8 +69,8 @@ pub(super) fn try_answer(
     {
         *center = centre;
     }
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
     true
@@ -84,8 +84,8 @@ fn mint_centre(editor: &mut FootprintDocument, (x, y): (f64, f64)) -> SketchEnti
     let mut entity = Entity::new(id, plane, EntityKind::Point { x, y });
     entity.construction = editor.gui.state.construction_mode;
     entity.centerline = editor.gui.state.centerline_mode;
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(entity));
     });
     id
 }

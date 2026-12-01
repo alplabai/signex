@@ -6,6 +6,7 @@
 //! `state.conflict` for the canvas to paint, and the error is returned so
 //! the caller can report it.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_library::primitive::footprint::Footprint;
 use signex_sketch::{SketchError, SolveError};
 
@@ -31,13 +32,14 @@ pub(super) fn was_reverted(error: &SketchError) -> bool {
 /// and baked geometry stay consistent, and highlights the conflict.
 pub(super) fn mutate_solve_or_revert(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
     mutate: impl FnOnce(&mut Footprint),
 ) -> Result<(), SketchError> {
     let before = footprint.sketch.clone();
     state.conflict.clear();
     mutate(footprint);
-    match solve_and_bake(state, footprint) {
+    match solve_and_bake(state, content, footprint) {
         Err(SketchError::SolveFailed(SolveError::OverConstrained(ids))) if !ids.is_empty() => {
             // Read the named constraints' entities now: the rejected edit's
             // own constraint disappears with the revert below.
@@ -49,7 +51,7 @@ pub(super) fn mutate_solve_or_revert(
             // conflict that is about to be reported, and keeping it would
             // make the next identical rejection log again.
             let logged = state.logged_solve_warnings.clone();
-            let resolved = solve_and_bake(state, footprint);
+            let resolved = solve_and_bake(state, content, footprint);
             state.logged_solve_warnings = logged;
             if let Err(e) = resolved {
                 tracing::warn!(

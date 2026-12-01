@@ -68,8 +68,8 @@ fn editor(suppressed: bool) -> (FootprintDocument, ConstraintId, ConstraintId) {
         ..SketchData::default()
     });
     let mut editor = FootprintDocument::new(PathBuf::from(PATH), FootprintFile::from_footprint(fp));
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild).expect("solvable");
     });
     editor.set_dirty(false);
     (editor, first, second)

@@ -385,10 +385,25 @@ fn offset_line(
             end: new_b,
         },
     ));
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(a_entity));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(b_entity));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(new_line));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(a_entity),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(b_entity),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(new_line),
+        );
     });
     // Parallel + DistancePtLine on the start
     // endpoint pins the offset distance
@@ -413,10 +428,16 @@ fn offset_line(
         },
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(parallel));
+    editor.with_parts(|state, content, primitive| {
         apply_sketch_edit_with_warnings(
             state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(parallel),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
             primitive,
             SketchEdit::AddConstraint(dist_constraint),
         );
@@ -512,12 +533,23 @@ fn offset_circle(
         },
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(anchor));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(new_circle));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(on_new_circle));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(anchor));
         apply_sketch_edit_with_warnings(
             state,
+            content,
+            primitive,
+            SketchEdit::add_entity(new_circle),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(on_new_circle),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
             primitive,
             SketchEdit::AddConstraint(parametric_offset),
         );
@@ -625,11 +657,31 @@ fn offset_arc(
         },
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(s_entity));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(e_entity));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(new_arc));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(dist_start));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(dist_end));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(s_entity),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(e_entity),
+        );
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(new_arc));
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(dist_start),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(dist_end),
+        );
     });
 }

@@ -479,7 +479,13 @@ fn grid_snap_lands_on_the_board_origin_plus_whole_steps() {
     let state = &session.editor.gui.state;
     let sketch = session.working_sketch();
     let step = state.snap_options.grid_step_mm;
-    let hit = snap_cursor((12.2, 13.1), Some(&sketch), state, None);
+    let hit = snap_cursor(
+        (12.2, 13.1),
+        Some(&sketch),
+        state,
+        &session.editor.draft.content,
+        None,
+    );
     assert!(matches!(hit.kind, SnapKind::Grid), "{:?}", hit.kind);
     for (at, from) in [(hit.pos.0, 5.3), (hit.pos.1, 30.7)] {
         let steps = (at - from) / step;
@@ -496,9 +502,10 @@ fn a_footprint_sketch_grid_still_steps_from_zero() {
     use crate::library::editor::footprint::snap::snap_cursor;
     let footprint = signex_library::Footprint::empty("f");
     let state = FootprintEditorState::from_footprint(&footprint);
+    let content = crate::app::FootprintContent::from_footprint(&footprint);
     assert_eq!(state.grid_origin_mm(), None);
     let step = state.snap_options.grid_step_mm;
-    let hit = snap_cursor((12.2, 13.1), None, &state, None);
+    let hit = snap_cursor((12.2, 13.1), None, &state, &content, None);
     let expected = ((12.2 / step).round() * step, (13.1 / step).round() * step);
     assert_eq!(hit.pos, expected);
 }

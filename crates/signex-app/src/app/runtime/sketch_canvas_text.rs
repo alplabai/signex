@@ -88,10 +88,13 @@ thread_local! {
 /// How many conflicts `state` has, counted as the DOF chip and card count
 /// them (#3242): the solve's over-constrained constraints, else one for a
 /// rejected edit.
-fn count_conflicts(state: &crate::library::editor::footprint::FootprintEditorState) -> usize {
+fn count_conflicts(
+    state: &crate::library::editor::footprint::FootprintEditorState,
+    content: &crate::app::FootprintContent,
+) -> usize {
     #[cfg(test)]
     CONFLICT_COUNTS.with(|n| n.set(n.get() + 1));
-    let over = state
+    let over = content
         .last_solve
         .as_ref()
         .map_or(0, |s| s.over_constraints.len());
@@ -109,7 +112,9 @@ pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -
         editor.gui.state.canvas_text = render_sketch_canvas_text(i18n);
     }
     let state = &editor.gui.state;
-    let solved = state
+    let solved = editor
+        .draft
+        .content
         .last_solve
         .as_ref()
         .map_or(&[][..], |s| s.over_constraints.as_slice());
@@ -121,12 +126,16 @@ pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -
             solved: solved.to_vec(),
             rejected: rejected.to_vec(),
         };
-        let count = count_conflicts(&editor.gui.state);
+        let count = count_conflicts(&editor.gui.state, &editor.draft.content);
         let text = &mut editor.gui.state.canvas_text;
         text.conflict_sources = sources;
         text.set_conflict_count(i18n, count)
     };
-    let linked_pad = editor.gui.state.pad_link_label_number().map(str::to_owned);
+    let linked_pad = editor
+        .gui
+        .state
+        .pad_link_label_number(&editor.draft.content)
+        .map(str::to_owned);
     let relabelled = editor
         .gui
         .state

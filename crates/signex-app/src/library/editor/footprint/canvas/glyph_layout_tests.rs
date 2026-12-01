@@ -48,9 +48,10 @@ fn sketch(target: DimTarget) -> (SketchData, ConstraintId) {
 
 fn glyphs_of(sketch: &SketchData) -> Vec<Glyph> {
     let mut state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     state.canvas_text = words();
     let cstate = FootprintCanvasState::with_view(100.0, Point::new(50.0, 50.0));
-    sketch_glyphs(sketch, &state, &cstate)
+    sketch_glyphs(sketch, &state, &content, &cstate)
 }
 
 #[test]
@@ -112,6 +113,7 @@ fn a_bound_value_edits_in_place_from_its_name() {
     let buffer = value_edit::constraint_buffer(kind).expect("a dimension");
     assert_eq!(buffer, "pitch");
     let mut state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     state.canvas_text = words();
     state.sketch_overlay.value_edit = Some(ValueEdit {
         target: ValueTarget::Constraint(id),
@@ -119,7 +121,7 @@ fn a_bound_value_edits_in_place_from_its_name() {
         invalid: false,
     });
     let cstate = FootprintCanvasState::with_view(100.0, Point::new(50.0, 50.0));
-    let glyphs = sketch_glyphs(&sketch, &state, &cstate);
+    let glyphs = sketch_glyphs(&sketch, &state, &content, &cstate);
     let glyph = glyphs
         .iter()
         .find(|g| g.constraint() == Some(id))
@@ -341,10 +343,11 @@ fn a_pattern_of_a_pattern_names_its_source_and_a_mirror_names_its_pattern() {
 fn a_mirror_glyph_selects_like_a_pattern() {
     let (sketch, _, _, mirror) = patterned();
     let mut state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     state.canvas_text = words();
     state.sketch_overlay.selected_pattern = Some(mirror);
     let cstate = FootprintCanvasState::with_view(100.0, Point::new(50.0, 50.0));
-    let glyphs = sketch_glyphs(&sketch, &state, &cstate);
+    let glyphs = sketch_glyphs(&sketch, &state, &content, &cstate);
     let (_, selected) = pattern_face(&glyphs, mirror);
     assert!(selected);
     let glyph = glyphs
@@ -359,7 +362,7 @@ fn a_mirror_glyph_selects_like_a_pattern() {
 }
 
 /// A point and a linear pattern of it, four along X at 1.27 mm, solved.
-fn linear_row() -> (SketchData, ArrayId, FootprintEditorState) {
+fn linear_row() -> (SketchData, ArrayId, FootprintEditorState, FootprintContent) {
     use signex_sketch::array::{ArrayKind, NumberingScheme};
     let plane = PlaneId::new();
     let p = SketchEntityId::new();
@@ -385,6 +388,7 @@ fn linear_row() -> (SketchData, ArrayId, FootprintEditorState) {
         ..SketchData::default()
     };
     let mut state = FootprintEditorState::empty();
+    let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
     state.canvas_text = SketchCanvasText {
         pattern_count: "count".into(),
         pattern_spacing_x: "spacing X".into(),
@@ -392,12 +396,12 @@ fn linear_row() -> (SketchData, ArrayId, FootprintEditorState) {
         ..words()
     };
     let params = signex_sketch::parameter::resolve(&sketch.parameters).expect("resolves");
-    state.last_solve = Some(
+    content.last_solve = Some(
         signex_sketch::Solver::default()
             .solve(&sketch, &params)
             .expect("solves"),
     );
-    (sketch, linear, state)
+    (sketch, linear, state, content)
 }
 
 /// #3009, mockup row 126: at the default zoom the "L×4" tag of a linear
@@ -405,13 +409,13 @@ fn linear_row() -> (SketchData, ArrayId, FootprintEditorState) {
 /// overlap, and selecting the pattern leaves the tag where it was.
 #[test]
 fn a_linear_patterns_tag_clears_its_spacing_label() {
-    let (sketch, linear, mut state) = linear_row();
+    let (sketch, linear, mut state, content) = linear_row();
     let cstate = FootprintCanvasState::default();
     let array = sketch.arrays[0].clone();
-    let pills = super::super::draw::rest_label_rects(&array, &sketch, &state, &cstate);
+    let pills = super::super::draw::rest_label_rects(&array, &sketch, &state, &content, &cstate);
     assert_eq!(pills.len(), 2, "the X spacing and the count: {pills:?}");
     let tag = |state: &FootprintEditorState| {
-        sketch_glyphs(&sketch, state, &cstate)
+        sketch_glyphs(&sketch, state, &content, &cstate)
             .into_iter()
             .find(|g| g.target == GlyphTarget::Pattern(linear))
             .expect("the pattern tag")

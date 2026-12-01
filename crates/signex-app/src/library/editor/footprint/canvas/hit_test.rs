@@ -2,6 +2,7 @@
 //! Point only) under a click for the Select tool + auto-Coincident
 //! snap behaviour.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_sketch::entity::EntityKind;
 use signex_sketch::id::SketchEntityId;
 
@@ -15,10 +16,11 @@ use crate::library::editor::footprint::state::FootprintEditorState;
 pub(super) fn sketch_glyph_at(
     sketch: Option<&signex_sketch::SketchData>,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     cstate: &FootprintCanvasState,
     screen: iced::Point,
 ) -> Option<Glyph> {
-    let glyphs = sketch_glyphs(sketch?, state, cstate);
+    let glyphs = sketch_glyphs(sketch?, state, content, cstate);
     glyph_at(&glyphs, screen).cloned()
 }
 

@@ -40,19 +40,19 @@ impl FootprintCanvas<'_> {
         match session.mode {
             RenumberMode::Click => self.draw_click_overlay(frame, cstate),
             RenumberMode::Reenumerate => {
-                let selected = self.state.selected_pad_indices();
-                let preview = session.preview(&self.state.pads, &selected);
+                let selected = self.state.selected_pad_indices(self.content);
+                let preview = session.preview(&self.content.pads, &selected);
                 let centres: Vec<Point> = preview
                     .path
                     .iter()
-                    .filter_map(|&i| self.state.pads.get(i))
+                    .filter_map(|&i| self.content.pads.get(i))
                     .map(|p| cstate.world_to_screen(p.position_mm))
                     .collect();
                 for pair in centres.windows(2) {
                     frame.stroke(&Path::line(pair[0], pair[1]), dashed(DONE));
                 }
                 for row in &preview.rows {
-                    if let Some(pad) = self.state.pads.get(row.pad) {
+                    if let Some(pad) = self.content.pads.get(row.pad) {
                         let at = cstate.world_to_screen(pad.position_mm);
                         let text = format!("{} \u{2192} {}", row.before, row.after);
                         draw_tag(frame, Point::new(at.x, at.y + 12.0), &text, true);
@@ -69,8 +69,8 @@ impl FootprintCanvas<'_> {
         let hovered = self
             .state
             .cursor_mm
-            .and_then(|(x, y)| self.state.pad_at(x, y));
-        for (idx, pad) in self.state.pads.iter().enumerate() {
+            .and_then(|(x, y)| self.state.pad_at(self.content, x, y));
+        for (idx, pad) in self.content.pads.iter().enumerate() {
             let rect = pad_rect(cstate, pad);
             if session.is_done_at(pad.position_mm) {
                 draw_tick(frame, rect);

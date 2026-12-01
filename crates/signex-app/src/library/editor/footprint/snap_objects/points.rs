@@ -4,6 +4,7 @@
 //! depend on the pointer (the nearest point of a silk line, a pad edge, a
 //! region edge or a 3D body axis).
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind};
 
 use super::super::state::{EditorMode, FootprintEditorState};
@@ -24,6 +25,7 @@ pub(super) enum Points {
 pub(super) fn candidates(
     at: (f64, f64),
     state: &FootprintEditorState,
+    content: &FootprintContent,
     targets: ObjectTargets<'_>,
     points: Points,
 ) -> Vec<(f64, f64)> {
@@ -39,11 +41,11 @@ pub(super) fn candidates(
         out.push((0.0, 0.0));
     }
     let carried = if targets.moving_selection {
-        state.selected_pad_indices()
+        state.selected_pad_indices(content)
     } else {
         Vec::new()
     };
-    for (idx, pad) in state.pads.iter().enumerate() {
+    for (idx, pad) in content.pads.iter().enumerate() {
         let moving = targets.moving_pad == Some(idx) || carried.contains(&idx);
         if moving || (in_sketch && pad.sketch_entity_id.is_some()) {
             continue;

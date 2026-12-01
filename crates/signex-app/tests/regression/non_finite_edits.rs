@@ -124,8 +124,8 @@ fn footprint_app(stem: &str) -> (Signex, PathBuf) {
     let file = FootprintFile::from_footprint(Footprint::empty(stem));
     let mut editor = FootprintDocument::new(path.clone(), file);
     editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .push(EditorPad::new_default("1".to_string(), (1.0, 2.0)));
     editor.gui.state.selected_pad = Some(0);
@@ -161,7 +161,7 @@ fn a_refused_move_by_axis_leaves_the_pad_and_keeps_the_dialog_open() {
 
         let editor = &app.document_state.footprint_editors[&path];
         assert_eq!(
-            editor.gui.state.pads[0].position_mm,
+            editor.draft.content.pads[0].position_mm,
             (1.0, 2.0),
             "dx={dx:?} dy={dy:?}: a refused axis must not move the pad"
         );
@@ -198,7 +198,7 @@ fn a_finite_move_by_still_moves_the_pad_and_closes_the_dialog() {
     confirm_move_by(&mut app, &path, "2.5", "-1");
 
     let editor = &app.document_state.footprint_editors[&path];
-    assert_eq!(editor.gui.state.pads[0].position_mm, (3.5, 1.0));
+    assert_eq!(editor.draft.content.pads[0].position_mm, (3.5, 1.0));
     assert!(editor.gui.state.move_by_modal.is_none());
     assert!(editor.is_dirty());
     assert_eq!(editor.draft.history.undo_len(), 1);

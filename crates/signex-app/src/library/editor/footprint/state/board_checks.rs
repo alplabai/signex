@@ -23,20 +23,24 @@ use signex_sketch::solver::lm::SolveResult;
 use signex_sketch::solver::state::pack;
 use signex_types::sketch::SketchHost;
 
-use super::FootprintEditorState;
+use super::{FootprintContent, FootprintEditorState};
 
 impl FootprintEditorState {
     /// The outline checks of `sketch` at the last solve, when this editor
     /// edits a board sketch. `None` on a footprint, and for a sketch with
     /// no solve (it failed, or none ran yet).
-    pub fn board_checks(&self, sketch: Option<&SketchData>) -> Option<OutlineChecks> {
+    pub fn board_checks(
+        &self,
+        content: &FootprintContent,
+        sketch: Option<&SketchData>,
+    ) -> Option<OutlineChecks> {
         match (self.sketch_host(), sketch) {
             (SketchHost::Board, Some(sketch)) => {
                 let fab = FabLimits {
                     router_tool_diameter: self.sketch_exit.router_tool_diameter,
                     min_slot: self.sketch_exit.min_slot,
                 };
-                outline_checks_with_fab(sketch, self.last_solve.as_ref(), fab)
+                outline_checks_with_fab(sketch, content.last_solve.as_ref(), fab)
             }
             _ => None,
         }
@@ -45,8 +49,12 @@ impl FootprintEditorState {
     /// The gap Close gap would join in `sketch` at the last solve: the
     /// first open profile end paired with another, on either host. `None`
     /// when every profile is closed or nothing is solved.
-    pub fn gap_offer(&self, sketch: Option<&SketchData>) -> Option<GapOffer> {
-        let solve = self.last_solve.as_ref()?;
+    pub fn gap_offer(
+        &self,
+        content: &FootprintContent,
+        sketch: Option<&SketchData>,
+    ) -> Option<GapOffer> {
+        let solve = content.last_solve.as_ref()?;
         let sketch = sketch?;
         open_ends(sketch, solve, bakes_a_profile_of(sketch))
             .iter()
@@ -55,9 +63,13 @@ impl FootprintEditorState {
 
     /// What the canvas rings (mockup rows 179d, 190): each failing inside
     /// corner and each open profile end, with a callout in numbers only.
-    pub fn failure_marks(&self, sketch: &SketchData) -> Vec<FailureMark> {
+    pub fn failure_marks(
+        &self,
+        content: &FootprintContent,
+        sketch: &SketchData,
+    ) -> Vec<FailureMark> {
         let mut marks = Vec::new();
-        if let Some(checks) = self.board_checks(Some(sketch)) {
+        if let Some(checks) = self.board_checks(content, Some(sketch)) {
             for (_, finding) in checks.failures() {
                 if let Finding::TightCorner {
                     at,
@@ -73,7 +85,7 @@ impl FootprintEditorState {
                 }
             }
         }
-        if let Some(solve) = self.last_solve.as_ref() {
+        if let Some(solve) = content.last_solve.as_ref() {
             for end in open_ends(sketch, solve, bakes_a_profile_of(sketch)) {
                 let Some(at) = end.at else { continue };
                 let label = end
@@ -92,25 +104,34 @@ impl FootprintEditorState {
     /// every profile is closed. Whether a profile is open is topology, so
     /// this needs no solve: without one that knows every point, the ends are
     /// placed at the sketch's stored coordinates.
-    pub fn first_open_end(&self, sketch: Option<&SketchData>) -> Option<OpenEnd> {
-        self.placed_open_ends(sketch?).into_iter().next()
+    pub fn first_open_end(
+        &self,
+        content: &FootprintContent,
+        sketch: Option<&SketchData>,
+    ) -> Option<OpenEnd> {
+        self.placed_open_ends(content, sketch?).into_iter().next()
     }
 
     /// The open end of `sketch` on the profile edge `edge`, placed as
     /// [`Self::first_open_end`] places it: where a bake refused an open
     /// profile through that edge (mockup row 110). `None` when that edge
     /// has no open end.
-    pub fn open_end_through(&self, sketch: &SketchData, edge: SketchEntityId) -> Option<OpenEnd> {
-        self.placed_open_ends(sketch)
+    pub fn open_end_through(
+        &self,
+        content: &FootprintContent,
+        sketch: &SketchData,
+        edge: SketchEntityId,
+    ) -> Option<OpenEnd> {
+        self.placed_open_ends(content, sketch)
             .into_iter()
             .find(|end| end.edges.contains(&edge))
     }
 
     /// Every open profile end of `sketch`, at the last solve when it knows
     /// every point, else at the stored coordinates.
-    fn placed_open_ends(&self, sketch: &SketchData) -> Vec<OpenEnd> {
+    fn placed_open_ends(&self, content: &FootprintContent, sketch: &SketchData) -> Vec<OpenEnd> {
         let stored;
-        let positions = match self
+        let positions = match content
             .last_solve
             .as_ref()
             .filter(|solve| knows_every_point(solve, sketch))

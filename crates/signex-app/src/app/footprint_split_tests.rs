@@ -19,7 +19,10 @@ fn editor() -> FootprintDocument {
     let file = FootprintFile::from_footprint(Footprint::empty("Fp"));
     let mut editor = FootprintDocument::new(PathBuf::from("Lib.snxfpt"), file);
     for x in [0.0, 2.0] {
-        editor.gui.state.add_pad_at(x, 0.0);
+        editor
+            .gui
+            .state
+            .add_pad_at(&mut editor.draft.content, x, 0.0);
     }
     editor.set_dirty(false);
     editor
@@ -191,7 +194,7 @@ fn switching_the_active_footprint_is_not_an_undo_step_and_keeps_the_draft_and_vi
         "a switch resets the camera for the refit and keeps the input and the panel row"
     );
     assert_eq!(
-        editor.gui.state.pads.len(),
+        editor.draft.content.pads.len(),
         0,
         "the pad list is the new footprint's"
     );
