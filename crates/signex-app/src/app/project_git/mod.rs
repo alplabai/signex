@@ -115,7 +115,7 @@ pub struct ProjectGitState {
     /// A switch whose save landed and whose commit is still running.
     parked: Option<SwitchRequest>,
     /// Switches whose Save and switch Save All is still writing, by the
-    /// ticket its `SaveAllNext::SwitchBranch` carries. A new pick leaves them.
+    /// ticket its `SaveAllNext::SwitchBranch` carries. A new pick cancels them.
     saving: HashMap<u64, SwitchRequest>,
     /// The last ticket handed to a Save and switch Save All.
     saving_ticket: u64,

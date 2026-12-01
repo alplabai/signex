@@ -129,7 +129,7 @@ pub(super) fn push_power_port_sections<'a>(
 ) -> Column<Element<'a, PanelMsg>> {
     let PanelStyle {
         muted,
-        primary,
+        primary: _,
         border_c,
         palette,
     } = st;
@@ -233,7 +233,7 @@ pub(super) fn push_power_port_sections<'a>(
                 Column::new()
                     .spacing(0)
                     .width(Length::Fill)
-                    .push(net_params_tabs(i18n, primary, muted, input_bg))
+                    .push(net_params_tabs(i18n, &ctx.tokens))
                     .push(empty_section_row(
                         t!(i18n, ids::PROPERTIES_NET_NO_PARAMETERS),
                         muted,

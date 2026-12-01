@@ -60,6 +60,12 @@ properties-datasheet = Datasheet
 properties-font = Font
 # Font pick-list entry: no family of its own, the sheet default applies.
 properties-font-default = Default
+# Group headers of the Font list when the project carries fonts (#3358).
+properties-font-group-project = Project fonts
+properties-font-group-system = On this computer
+# Under the Font row when the text's family is neither installed nor a
+# project font. $standin is the bundled font drawn instead.
+properties-font-stand-in = Not installed, drawn with { $standin }
 properties-font-size = Font Size
 properties-width-mm = Width (mm)
 properties-net-class = Net Class

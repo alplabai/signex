@@ -259,6 +259,7 @@ impl Signex {
                 paths: compiled.paths.clone(),
                 compiled_at: compiled.finished_at,
                 miniatures: compiled.miniatures.clone(),
+                channel_symbols: compiled.channel_symbols.clone(),
                 stale: Default::default(),
                 has_unread_sheets: compiled.has_unread_sheets,
                 unread_paths: compiled.unread_paths.clone(),

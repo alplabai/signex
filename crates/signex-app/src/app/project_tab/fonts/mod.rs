@@ -8,6 +8,8 @@
 //! "Fonts".
 
 mod commands;
+mod load;
+mod loading;
 mod store;
 mod tab_state;
 mod view;
@@ -25,6 +27,7 @@ use signex_i18n::{Translatable, ids, t};
 use signex_types::project::{FontEmbedding, MAX_FONT_LICENSE_CHARS, ProjectFontProblem};
 
 pub(crate) use commands::{project_add_font, project_remove_font, project_set_font_license};
+pub use load::ProjectFontRead;
 pub use store::StoredFont;
 pub use tab_state::FontsTabState;
 pub(super) use view::view;
@@ -60,6 +63,17 @@ pub enum ProjectFontsMsg {
     },
     /// Enter in a license box: commit what was typed.
     LicenseSubmitted {
+        family: String,
+    },
+    /// The project's font files were read off the UI thread (#3358).
+    FontsRead(Arc<ProjectFontRead>),
+    /// iced took a face into its font system, or could not.
+    FaceLoaded {
+        loaded: bool,
+    },
+    /// Use this family for new schematic text (#3358): the Schematic
+    /// defaults font.
+    SetSchematicDefault {
         family: String,
     },
 }
@@ -135,6 +149,14 @@ impl Signex {
             ProjectFontsMsg::Removed { family } => {
                 self.edit_fonts_from_tab(project_id, &ProjectFontCommand::Remove { family })
                     .ignore("the refusal is kept in the tab and shown under the table");
+                return self.load_project_fonts_task(project_id);
+            }
+            ProjectFontsMsg::FontsRead(read) => {
+                return self.finish_project_fonts_read(project_id, read);
+            }
+            ProjectFontsMsg::FaceLoaded { loaded } => self.finish_project_face_load(loaded),
+            ProjectFontsMsg::SetSchematicDefault { family } => {
+                self.set_family_as_schematic_default(project_id, family);
             }
             ProjectFontsMsg::LicenseEdited { family, text } => {
                 let tab = self.fonts_tab(project_id);
@@ -251,18 +273,19 @@ impl Signex {
         let Some(waiting) = waiting else {
             self.list_stored_font(project_id, source, stored)
                 .ignore("the outcome is in Messages and the tab");
-            return Task::none();
+            return self.load_project_fonts_task(project_id);
         };
         let target = self
             .document_state
             .project_by_id(project_id)
             .map_or_else(|| source.to_path_buf(), |project| project.path.clone());
-        self.finish_waiting_command(*waiting, &target, |app| {
+        let answered = self.finish_waiting_command(*waiting, &target, |app| {
             match app.list_stored_font(project_id, source, stored) {
                 Ok(answer) => CommandOutcome::Answered(answer),
                 Err(reason) => CommandOutcome::Disabled { reason },
             }
-        })
+        });
+        Task::batch([answered, self.load_project_fonts_task(project_id)])
     }
 
     /// List a copied file under its families as one General step and say so

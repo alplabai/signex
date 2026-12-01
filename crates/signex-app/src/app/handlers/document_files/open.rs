@@ -503,7 +503,10 @@ impl Signex {
         // without a tab: the ids are read from the file heads (#2172).
         let headers = self.read_missing_document_headers(id);
         self.reconcile_document_ids();
-        Ok((id, iced::Task::batch([mount_task, drift, headers])))
+        // The project's own fonts load off the UI thread so its texts draw
+        // in them (#3358).
+        let fonts = self.load_project_fonts_task(id);
+        Ok((id, iced::Task::batch([mount_task, drift, headers, fonts])))
     }
 
     /// Whether a document already owns `path`: it has a tab, a board parked
