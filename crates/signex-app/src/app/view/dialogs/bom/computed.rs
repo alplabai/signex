@@ -30,16 +30,15 @@ fn msg(m: BomColumnSetMsg) -> Message {
 /// it, and the row-menu button.
 pub(super) fn trail<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
     let r = resolve(tokens);
-    let accent = ti(tokens.accent);
     let tag = button(
         container(
             text(t!(i18n, ids::BOM_COMPUTED_TAG))
                 .size(TS.caption)
-                .color(accent),
+                .color(r.chip_neutral_ink),
         )
         .padding([0.0, SP.s])
         .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.accent_soft)),
+            background: Some(Background::Color(r.chip_neutral)),
             border: Border {
                 radius: Radii::GRAPHITE.small.into(),
                 ..Border::default()
@@ -399,7 +398,7 @@ fn preview_box<'a>(
                 "why" => failure.error.clone()
             );
             // raw: the em dash an empty cell is marked with, not language.
-            lines.push(preview_line(caption, raw("\u{2014}").into(), warn, tokens));
+            lines.push(preview_line(caption, raw("\u{2014}"), warn, tokens));
         }
     }
     Some(
@@ -447,6 +446,6 @@ fn cell_words(cell: &ComputedCell, i18n: &I18n) -> signex_widgets::Label<'static
         ComputedCell::Value { text } => UserText::new(text.clone()).into(),
         ComputedCell::Differs => t!(i18n, ids::BOM_COMPUTED_DIFFERS).into(),
         // raw: the em dash an empty cell is marked with, not language.
-        ComputedCell::Error { .. } => raw("\u{2014}").into(),
+        ComputedCell::Error { .. } => raw("\u{2014}"),
     }
 }
