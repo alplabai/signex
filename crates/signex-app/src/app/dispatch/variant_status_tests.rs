@@ -341,3 +341,37 @@ fn the_open_list_reads_again_after_a_sheet_edit_and_counts_again() {
     let at = |wanted: &str| texts.iter().position(|t| t == wanted).expect("drawn");
     assert_eq!(texts[at("Lite") + 1], "1/2", "{texts:?}");
 }
+
+/// Where the text `wanted` is drawn in `layers`, laid out over the window.
+fn drawn_x(layers: Vec<iced::Element<'_, Message>>, wanted: &str) -> f32 {
+    layers
+        .into_iter()
+        .flat_map(|layer| crate::layout_probe::lay_out_texts(layer, iced::Size::new(1400.0, 900.0)))
+        .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == wanted)
+        .unwrap_or_else(|| panic!("{wanted} is drawn"))
+        .bounds
+        .x
+}
+
+/// #3374, mockup row 59 a: the card opens over the Variant segment, not
+/// where the pointer was: a click whose pointer reads far left still puts
+/// the card's caption just left of the segment's text, which sits after
+/// the padding and the glyph.
+#[test]
+fn the_list_opens_over_the_variant_segment() {
+    let (mut app, window, _dir) = app();
+    app.ui_state.window_size = (1400.0, 900.0);
+    app.interaction_state.last_mouse_pos = (10.0, 890.0);
+    send(
+        &mut app,
+        window,
+        VariantEvent::SegmentClicked { window: None },
+    );
+    let segment = drawn_x(vec![app.view_status_bar(window)], "Variant: Base");
+    let caption = drawn_x(app.variant_popover_overlay(window), "ACTIVE VARIANT");
+    assert!(segment > 700.0, "the segment is on the right: {segment}");
+    assert!(
+        caption > segment - 40.0 && caption < segment + 10.0,
+        "caption at {caption}, segment text at {segment}"
+    );
+}

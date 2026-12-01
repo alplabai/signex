@@ -69,7 +69,7 @@ impl Signex {
 
     /// The Variant popover over `window_id`'s status bar: the dismiss layer
     /// (no scrim, as the other status-bar popovers) then the card, its left
-    /// edge where the click opened it, its bottom a gap above the bar.
+    /// edge at the Variant segment's (#3374), its bottom a gap above the bar.
     pub(in crate::app) fn variant_popover_overlay(
         &self,
         window_id: iced::window::Id,
@@ -81,6 +81,9 @@ impl Signex {
             return Vec::new();
         }
         let Some(project) = self.window_variant_project(window_id) else {
+            return Vec::new();
+        };
+        let Some(left) = self.variant_popover_left(window_id) else {
             return Vec::new();
         };
         let tokens = &self.document_view.panel_ctx.tokens;
@@ -106,7 +109,7 @@ impl Signex {
                 top: 0.0,
                 right: 0.0,
                 bottom: status_h + crate::status_bar::POPUP_GAP,
-                left: popover.left,
+                left,
             })
             .align_x(iced::alignment::Horizontal::Left)
             .align_y(iced::alignment::Vertical::Bottom)

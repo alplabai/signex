@@ -54,27 +54,36 @@ fn layer_pill_x(bar: &AnchorBar<'_>, i18n: &I18n) -> f32 {
         + BAR_GAP
 }
 
-/// Where the counters end: left of the angle, the rule, the zoom and the
-/// Panels button, each a bar gap apart.
-fn counters_right(bar: &AnchorBar<'_>, i18n: &I18n) -> f32 {
-    let panels = 2.0 * 10.0
+/// Width of the Panels button at the bar's right end.
+pub(in crate::status_bar) fn panels_width(i18n: &I18n) -> f32 {
+    2.0 * 10.0
         + PANELS_ICON
         + SP.s
         + ui_width(
             &t!(i18n, signex_i18n::ids::PANELS_STATUS_BAR_PANELS).to_string(),
             TS.section,
-        );
+        )
+}
+
+/// Width of the board view's angle read-out while its value field is
+/// closed.
+pub(in crate::status_bar) fn view_angle_width(angle: &ViewAngleReadout) -> f32 {
+    2.0 * SP.s
+        + ui_width(&angle.caption.to_string(), TS.body)
+        + SP.xs
+        + mono_width(&angle.value, TS.body)
+}
+
+/// Where the counters end: left of the angle, the rule, the zoom and the
+/// Panels button, each a bar gap apart.
+fn counters_right(bar: &AnchorBar<'_>, i18n: &I18n) -> f32 {
     let zoom = mono_width(&zoom_text(i18n, bar.zoom).to_string(), TS.body);
-    let angle = bar.view_angle.map_or(0.0, |angle| {
-        2.0 * SP.s
-            + ui_width(&angle.caption.to_string(), TS.body)
-            + SP.xs
-            + mono_width(&angle.value, TS.body)
-            + BAR_GAP
-    });
+    let angle = bar
+        .view_angle
+        .map_or(0.0, |angle| view_angle_width(angle) + BAR_GAP);
     bar.window_width
         - BAR_PADDING.right
-        - panels
+        - panels_width(i18n)
         - BAR_GAP
         - zoom
         - BAR_GAP
