@@ -192,6 +192,7 @@ pub fn new_free_pad(board: &PcbBoard, id: Uuid, at: Point, number: String) -> Pa
         drill: Some(DrillDef {
             diameter: FREE_PAD_HOLE_MM,
             shape: String::new(),
+            slot: None,
         }),
         layers: vec![
             pcb_layer_token(PcbLayer::Copper(CopperLayer::Top)),

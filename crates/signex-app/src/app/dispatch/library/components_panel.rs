@@ -614,7 +614,7 @@ impl Signex {
         // Only a place that started counts as a use of Recently placed: a
         // refusal (no sheet, library closed) has already said why.
         let Some(task) =
-            self.try_place_library_component_with(library_path, table, row_id, footprint)
+            self.try_place_library_component_from(library_path, table, row_id, footprint, true)
         else {
             return Task::none();
         };
@@ -766,5 +766,91 @@ mod tests {
         let details = &app.library.components_panel.details;
         assert!(details.error.is_some(), "no silent empty pane");
         assert!(!details.in_flight());
+    }
+
+    /// An open library at the key's path whose row has a dangling
+    /// footprint, with a sheet open so a place can start.
+    fn app_with_a_dangling_row(key: &ComponentsPanelRowKey) -> Signex {
+        let (mut app, _boot) = Signex::new();
+        app.document_state.active_path = Some(std::path::PathBuf::from("sheet.snxsch"));
+        let library_id = uuid::Uuid::from_u128(9);
+        app.library
+            .open_libraries
+            .push(crate::library::state::OpenLibrary {
+                root: key.library_path.clone(),
+                display_name: "placed".into(),
+                library_id,
+                tables: std::collections::HashMap::new(),
+                cached_components: Vec::new(),
+                cached_symbols: Vec::new(),
+                cached_footprints: Vec::new(),
+                cached_sims: Vec::new(),
+                cached_classes: Vec::new(),
+                observed_stamp: None,
+                own_edit_stamp: None,
+                display: crate::library::state::LibraryDisplaySettings::default(),
+                dangling: Default::default(),
+                pricing: Default::default(),
+                alternate_supply: Default::default(),
+                provenance: Default::default(),
+            });
+        app.library
+            .open_libraries
+            .last_mut()
+            .expect("pushed")
+            .dangling
+            .refs
+            .push(signex_library::DanglingRef {
+                table: key.table.clone(),
+                row_id: key.row_id.as_uuid(),
+                internal_pn: "R-0".into(),
+                slot: signex_library::RefSlot::Footprint,
+                target: signex_library::primitive::PrimitiveRef::new(
+                    library_id,
+                    uuid::Uuid::from_u128(11),
+                ),
+            });
+        app
+    }
+
+    fn skip_broken_binding(app: &mut Signex) {
+        let _ = app.update(Message::Library(LibraryMessage::RecoveryBrokenBinding(
+            crate::library::recovery::BrokenBindingChoice::Cancel,
+        )));
+    }
+
+    /// A panel place held behind the Broken Binding dialog is recorded when
+    /// Skip for now lets it start, and not before (#3366).
+    #[test]
+    fn a_panel_place_held_then_skipped_is_recently_placed() {
+        let key = panel_key();
+        let mut app = app_with_a_dangling_row(&key);
+
+        place(&mut app, &key);
+        assert!(app.library.recovery.is_some(), "the place is held");
+        assert!(app.library.components_panel.recent.parts().is_empty());
+
+        skip_broken_binding(&mut app);
+        let recent = app.library.components_panel.recent.parts();
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].key, key);
+        assert_eq!(recent[0].uses, 1);
+    }
+
+    /// The place picker never records Recently placed, held or not.
+    #[test]
+    fn a_picker_place_held_then_skipped_is_not_recently_placed() {
+        let key = panel_key();
+        let mut app = app_with_a_dangling_row(&key);
+
+        let _ = app.update(Message::Library(LibraryMessage::PlaceLibraryComponent {
+            library_path: key.library_path.clone(),
+            table: key.table.clone(),
+            row_id: key.row_id,
+        }));
+        assert!(app.library.recovery.is_some(), "the place is held");
+
+        skip_broken_binding(&mut app);
+        assert!(app.library.components_panel.recent.parts().is_empty());
     }
 }

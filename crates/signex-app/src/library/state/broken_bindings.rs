@@ -1,7 +1,7 @@
 //! Broken Binding dialogs waiting their turn, and the action each one holds
 //! (#3366).
 //!
-//! A row open, place or edit on a row whose symbol or footprint dangles
+//! A row open, place, edit or cell commit on a row whose symbol or footprint dangles
 //! raises one Broken Binding dialog for that row. Rows that qualify while
 //! another recovery dialog is open queue here and open one after another.
 //! Skip for now lets the held action go on and is remembered per row for
@@ -22,19 +22,28 @@ pub enum HeldAction {
     /// Open the row's Component Preview tab.
     Open(EditorAddress),
     /// Start placing the row, with the alternate footprint when one is picked.
+    /// `from_panel` is set for a place that came from the Components panel,
+    /// which records Recently placed once the place starts.
     Place {
         address: EditorAddress,
         footprint: Option<PrimitiveRef>,
+        from_panel: bool,
     },
     /// Open the Edit Component Details modal on the row.
     Edit(EditorAddress),
+    /// Commit the typed text of one cell of the row; the text stays in the
+    /// cell buffer meanwhile.
+    CellCommit {
+        address: EditorAddress,
+        column: String,
+    },
 }
 
 impl HeldAction {
     fn address(&self) -> &EditorAddress {
         match self {
             Self::Open(address) | Self::Edit(address) => address,
-            Self::Place { address, .. } => address,
+            Self::Place { address, .. } | Self::CellCommit { address, .. } => address,
         }
     }
 }

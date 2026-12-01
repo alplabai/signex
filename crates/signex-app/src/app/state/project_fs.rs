@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::ProjectId;
+use super::project_board_rooms::{BoardRooms, read_board_rooms};
 use super::project_hierarchy::{HierarchyJob, HierarchyRequest, RepairedSheet, walk_hierarchies};
 use crate::app::sheet_hierarchy::SheetHierarchy;
 
@@ -20,7 +21,7 @@ use crate::app::sheet_hierarchy::SheetHierarchy;
 const PROBE_DEADLINE: Duration = crate::library::external_poll::POLL_TIMEOUT;
 
 /// What the project tree needs to know about the disk.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ProjectFsRequest {
     /// Paths whose existence marks a `(missing)` row.
     pub exists: Vec<PathBuf>,
@@ -29,10 +30,16 @@ pub struct ProjectFsRequest {
     /// Project folders listed for their block diagrams (`.snxblk`, which
     /// `.snxprj` does not list).
     pub diagram_dirs: Vec<PathBuf>,
+    /// Boards of open projects that no tab holds, read for their rooms
+    /// (#3381).
+    pub boards: Vec<PathBuf>,
+    /// The last read of each board in `boards`, filled when a probe starts:
+    /// a board whose file time is unchanged is not parsed again.
+    pub known_boards: HashMap<PathBuf, BoardRooms>,
 }
 
 /// The answer to a [`ProjectFsRequest`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ProjectFsFacts {
     exists: HashMap<PathBuf, bool>,
     /// Modification time of each probed path that exists: a closed sheet
@@ -45,6 +52,8 @@ pub struct ProjectFsFacts {
     repaired: Vec<RepairedSheet>,
     /// The block diagrams under each listed folder, sorted.
     diagrams: HashMap<PathBuf, Vec<PathBuf>>,
+    /// The rooms of each closed board the request listed.
+    board_rooms: HashMap<PathBuf, BoardRooms>,
 }
 
 impl ProjectFsFacts {
@@ -89,6 +98,14 @@ impl ProjectFsFacts {
     /// the first probe lands.
     pub fn diagrams_in(&self, dir: &Path) -> &[PathBuf] {
         self.diagrams.get(dir).map_or(&[], Vec::as_slice)
+    }
+
+    /// The rooms the last probe read from the closed board at `board`;
+    /// `None` before the first read lands or when the file does not parse.
+    pub fn rooms_of_board(&self, board: &Path) -> Option<&[signex_types::pcb::Room]> {
+        self.board_rooms
+            .get(board)
+            .map(|read| read.rooms.as_slice())
     }
 
     /// Record a fact the app itself just made true (a repository it created),
@@ -138,6 +155,7 @@ pub fn probe(request: &ProjectFsRequest) -> ProjectFsFacts {
     for dir in request.diagram_dirs.iter().collect::<HashSet<_>>() {
         facts.diagrams.insert(dir.clone(), list_diagrams(dir));
     }
+    facts.board_rooms = read_board_rooms(&request.boards, &request.known_boards);
     facts
 }
 
@@ -310,6 +328,10 @@ impl ProjectFsCache {
             .jobs
             .retain(|job| self.hierarchy_done.get(&job.id) != Some(job));
         self.hierarchy_inflight = request.hierarchy.jobs.clone();
+        request.known_boards = (self.facts.board_rooms.iter())
+            .filter(|(board, _)| request.boards.contains(board))
+            .map(|(board, read)| (board.clone(), read.clone()))
+            .collect();
         Some((self.generation, request))
     }
 
