@@ -71,7 +71,7 @@ impl NumberingScheme {
     /// scheme or for a block's base number, which no page hands out.
     pub fn page_of(self, number: u32) -> Option<usize> {
         let size = self.block_size()?;
-        (number % size != 0).then(|| (number / size) as usize)
+        (!number.is_multiple_of(size)).then(|| (number / size) as usize)
     }
 }
 
