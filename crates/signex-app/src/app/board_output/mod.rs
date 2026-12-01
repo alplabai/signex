@@ -352,6 +352,8 @@ mod tests_assembly;
 #[cfg(test)]
 mod tests_dialogs;
 #[cfg(test)]
+mod tests_not_fitted;
+#[cfg(test)]
 mod tests_print;
 #[cfg(test)]
 mod tests_reports_menu;

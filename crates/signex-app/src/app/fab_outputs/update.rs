@@ -217,6 +217,7 @@ impl Signex {
                 pdf,
                 svg: kinds.assembly_svg,
                 step,
+                not_fitted: self.printed_not_fitted(&state.board),
             },
             folder: PathBuf::from(state.folder.trim()),
             designator_standard: self.document_state.designator_standard_for(&state.board),
