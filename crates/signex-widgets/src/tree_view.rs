@@ -227,6 +227,9 @@ pub struct TreeNode {
     pub badge_tone: BadgeTone,
     /// Small monospace note on the right of the row (themed rows only).
     pub meta: Option<String>,
+    /// A fill chip drawn in place of the icon: a room's own colour. `None`
+    /// keeps the icon.
+    pub swatch: Option<Color>,
 }
 
 impl TreeNode {
@@ -246,6 +249,7 @@ impl TreeNode {
             is_active: false,
             badge_tone: BadgeTone::Neutral,
             meta: None,
+            swatch: None,
         }
     }
 
@@ -265,6 +269,7 @@ impl TreeNode {
             is_active: false,
             badge_tone: BadgeTone::Neutral,
             meta: None,
+            swatch: None,
         }
     }
 
@@ -294,6 +299,12 @@ impl TreeNode {
     /// Builder: set the monospace note shown on the right of a themed row.
     pub fn with_meta(mut self, meta: impl Into<String>) -> Self {
         self.meta = Some(meta.into());
+        self
+    }
+
+    /// Builder: draw a chip of `fill` in place of the icon.
+    pub fn with_swatch(mut self, fill: Color) -> Self {
+        self.swatch = Some(fill);
         self
     }
 
@@ -559,6 +570,9 @@ fn render_node(
         r = r.push(Space::new().width(ICON_LABEL_GAP).boxed());
     } else if problem {
         r = r.push(pill::warn_glyph(m.icon, tone_ink));
+        r = r.push(Space::new().width(ICON_LABEL_GAP).boxed());
+    } else if let Some(fill) = node.swatch {
+        r = r.push(marks::swatch(fill, m.icon * 0.75));
         r = r.push(Space::new().width(ICON_LABEL_GAP).boxed());
     } else if !(kind_tags && is_expandable) {
         let icon_w = svg(node.icon.svg()).width(m.icon).height(m.icon);
@@ -877,6 +891,20 @@ mod tests {
         let after = TreeNode::leaf("a.snxsch  (missing)", TreeIcon::File).with_key("/p/a.snxsch");
         assert_eq!(before.key, after.key);
         assert_ne!(before.label, after.label);
+    }
+
+    #[test]
+    fn a_row_has_no_swatch_unless_one_is_set() {
+        assert_eq!(TreeNode::leaf("a", TreeIcon::File).swatch, None);
+        assert_eq!(
+            TreeNode::branch("b", TreeIcon::Folder, Vec::new()).swatch,
+            None
+        );
+        let red = Color::from_rgb8(200, 0, 0);
+        assert_eq!(
+            TreeNode::leaf("a", TreeIcon::File).with_swatch(red).swatch,
+            Some(red)
+        );
     }
 
     #[test]

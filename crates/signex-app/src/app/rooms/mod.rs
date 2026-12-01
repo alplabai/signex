@@ -13,6 +13,7 @@ mod corners;
 mod operands;
 mod state;
 mod tool;
+mod tree;
 mod update;
 
 #[cfg(test)]

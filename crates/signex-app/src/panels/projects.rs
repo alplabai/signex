@@ -1,6 +1,8 @@
 //! Projects and Navigator panel views plus the project-tree model.
 
+use super::project_rooms::{RoomRow, board_rooms_group, sheet_room_nodes};
 use super::*;
+use signex_i18n::I18n;
 
 /// Per-sheet info for the project tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +43,10 @@ pub struct SheetInfo {
     pub unreadable: bool,
     /// The sheets this sheet's symbols reference, nested under it.
     pub children: Vec<SheetInfo>,
+    /// The `ChildSheet.uuid` of every symbol placing this file at this level.
+    /// A sheet placed several times is one row with several placements; each
+    /// placement's room is a row under it (#3305).
+    pub placements: Vec<uuid::Uuid>,
 }
 
 /// Per-project bundle surfaced to the Projects panel. One entry per
@@ -75,6 +81,8 @@ pub struct ProjectPanelInfo {
     /// under Notebook (mockup row 19).
     pub has_notebook: bool,
     pub sheets: Vec<SheetInfo>,
+    /// The rooms of the project's board, when the board is open (#3305).
+    pub rooms: Vec<RoomRow>,
     /// Component libraries attached to this project. One entry per
     /// `Project::libraries[]`. Drives the `Libraries` branch under
     /// the project root — each entry renders as a `*.snxlib` leaf
@@ -158,7 +166,23 @@ pub fn build_project_tree(ctx: &PanelContext) -> Vec<TreeNode> {
         return vec![];
     }
 
-    ctx.projects.iter().map(project_root_node).collect()
+    ctx.projects
+        .iter()
+        .map(|project| project_root_node(project, &ctx.i18n))
+        .collect()
+}
+
+/// Every placement the sheet rows of `sheets` carry, nested rows included.
+fn claimed_placements(sheets: &[SheetInfo]) -> Vec<uuid::Uuid> {
+    sheets
+        .iter()
+        .flat_map(|s| {
+            s.placements
+                .iter()
+                .copied()
+                .chain(claimed_placements(&s.children))
+        })
+        .collect()
 }
 
 /// F24 — surface a `(missing)` suffix on every leaf whose backing
@@ -198,7 +222,7 @@ fn sheet_label(sheet: &SheetInfo) -> String {
 /// The row for a sheet and, nested under it, the sheets its symbols place
 /// (#1618). A page keeps its file name as key; a nested row is keyed by its
 /// file too, which is unique among siblings because a file is shown once.
-fn sheet_node(sheet: &SheetInfo) -> TreeNode {
+fn sheet_node(sheet: &SheetInfo, i18n: &I18n, rooms: &[RoomRow]) -> TreeNode {
     // A symbol's file is a sheet whatever its extension says, so the row can
     // be activated.
     let icon = if sheet.is_child_reference {
@@ -207,11 +231,15 @@ fn sheet_node(sheet: &SheetInfo) -> TreeNode {
         TreeIcon::for_path(&sheet.filename)
     };
     let label = sheet_label(sheet);
-    let node = if sheet.children.is_empty() {
+    // Its rooms follow the sheets it places (#3305).
+    let mut children: Vec<TreeNode> = (sheet.children.iter())
+        .map(|child| sheet_node(child, i18n, rooms))
+        .collect();
+    children.extend(sheet_room_nodes(i18n, rooms, &sheet.placements));
+    let node = if children.is_empty() {
         TreeNode::leaf(label, icon)
     } else {
-        let children = sheet.children.iter().map(sheet_node);
-        TreeNode::branch(label, icon, children.collect())
+        TreeNode::branch(label, icon, children)
     };
     node.with_key(sheet.filename.clone())
         .with_open(sheet.is_open)
@@ -234,11 +262,13 @@ fn notebook_node() -> TreeNode {
 /// entries (right-click → Add New ▸ Component Library to add one);
 /// it renders empty when the project has no libraries rather than
 /// inheriting a workspace-wide symbol count.
-fn project_root_node(project: &ProjectPanelInfo) -> TreeNode {
+fn project_root_node(project: &ProjectPanelInfo, i18n: &I18n) -> TreeNode {
     let mut source_docs: Vec<TreeNode> = Vec::new();
 
     if !project.sheets.is_empty() {
-        source_docs.extend(project.sheets.iter().map(sheet_node));
+        source_docs.extend(
+            (project.sheets.iter()).map(|sheet| sheet_node(sheet, i18n, &project.rooms)),
+        );
     } else if let Some(file) = &project.project_file {
         let icon = TreeIcon::for_path(file);
         source_docs.push(
@@ -252,9 +282,15 @@ fn project_root_node(project: &ProjectPanelInfo) -> TreeNode {
 
     if let Some(pcb) = &project.pcb_file {
         let icon = TreeIcon::for_path(pcb);
+        let label = missing_label(pcb, project.pcb_file_missing);
+        // Rooms no sheet claims are the board's own: a group under the row.
+        let claimed = claimed_placements(&project.sheets);
+        let node = match board_rooms_group(i18n, &project.rooms, &claimed) {
+            Some(group) => TreeNode::branch(label, icon, vec![group]),
+            None => TreeNode::leaf(label, icon),
+        };
         source_docs.push(
-            TreeNode::leaf(missing_label(pcb, project.pcb_file_missing), icon)
-                .with_key(pcb.clone())
+            node.with_key(pcb.clone())
                 .with_open(project.pcb_file_open)
                 .with_dirty(project.pcb_file_dirty)
                 .with_active(project.pcb_file_active),

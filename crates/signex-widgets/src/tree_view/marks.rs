@@ -47,6 +47,24 @@ pub(super) fn state_dot(
         .boxed()
 }
 
+/// A square of the row's own colour in place of its icon, `size` px on a
+/// side, with a faint rim so a pale fill still reads on a light panel.
+pub(super) fn swatch(fill: Color, size: f32) -> Element<'static, TreeMsg> {
+    container(Space::new().width(size).height(size))
+        .width(size)
+        .height(size)
+        .style(move |_: &Theme| container::Style {
+            background: Some(Background::Color(fill)),
+            border: iced::Border {
+                radius: 2.0.into(),
+                width: 1.0,
+                color: Color::from_rgba(0.0, 0.0, 0.0, 0.25),
+            },
+            ..container::Style::default()
+        })
+        .boxed()
+}
+
 /// `row` behind the edge slot of a tree that marks its active row: the
 /// edge on the active row, empty space on the others. Other trees get `row`
 /// unchanged.

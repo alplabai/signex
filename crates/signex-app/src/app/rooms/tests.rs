@@ -7,6 +7,7 @@ use pcb_geom::ItemRef;
 use signex_engine::pcb::rooms::SheetMembers;
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::schematic::InstancePath;
+use signex_widgets::tree_view::TreeNode;
 use uuid::Uuid;
 
 use super::{CreateRoomsDialog, CreateRoomsMsg, RoomField, RoomMsg};
@@ -216,4 +217,129 @@ fn create_rooms_makes_the_ticked_rooms_in_one_undo_step() {
         .map(|r| r.name.clone())
         .collect();
     assert_eq!(names, ["dcdc"]);
+}
+
+fn sheet_row(file: &str, placements: Vec<Uuid>) -> crate::panels::SheetInfo {
+    crate::panels::SheetInfo {
+        name: file.into(),
+        filename: file.into(),
+        sym_count: 0,
+        wire_count: 0,
+        label_count: 0,
+        is_open: false,
+        is_dirty: false,
+        is_active: false,
+        missing: false,
+        is_child_reference: true,
+        file_key: file.into(),
+        in_project_list: false,
+        unreadable: false,
+        children: Vec::new(),
+        placements,
+    }
+}
+
+fn find<'a>(nodes: &'a [TreeNode], key: &str) -> Option<&'a TreeNode> {
+    nodes.iter().find_map(|n| {
+        if n.key == key {
+            Some(n)
+        } else {
+            find(&n.children, key)
+        }
+    })
+}
+
+/// The keys from the root to the row keyed `key`.
+fn key_path(nodes: &[TreeNode], key: &str) -> Option<Vec<String>> {
+    nodes.iter().find_map(|n| {
+        if n.key == key {
+            return Some(vec![n.key.clone()]);
+        }
+        let mut path = key_path(&n.children, key)?;
+        path.insert(0, n.key.clone());
+        Some(path)
+    })
+}
+
+fn draw_room(app: &mut Signex) -> Uuid {
+    run(app, "place_board_room");
+    app.board_tool_clicked(Point::new(5.0, 5.0));
+    app.board_tool_clicked(Point::new(25.0, 20.0));
+    app.document_state
+        .pcb_board(&app.active_tab_path().expect("tab"))
+        .expect("board")
+        .rooms
+        .last()
+        .expect("the room")
+        .uuid
+}
+
+/// Mockup row 163: a sheet lists a room per channel with its area and its
+/// own colour; a room no sheet claims sits in Board rooms under the PCB row.
+#[test]
+fn the_projects_tree_lists_rooms_under_their_sheet_and_the_pcb_row() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    let at = |n: u128| InstancePath::from_chain(vec![Uuid::from_u128(n)]);
+    let twice = vec![SheetMembers {
+        name: "dcdc".into(),
+        file: "dcdc.snxsch".into(),
+        placements: vec![at(SHEET_A), at(SHEET_B)],
+    }];
+    app.ui_state.rooms.create = Some(Box::new(CreateRoomsDialog::new(
+        path.clone(),
+        "project.snxprj".into(),
+        twice,
+    )));
+    let task = app.update(Message::from(CreateRoomsMsg::Confirmed));
+    settle(&mut app, task);
+    let drawn = draw_room(&mut app);
+    app.refresh_panel_ctx();
+
+    let mut ctx = app.document_view.panel_ctx.clone();
+    let mut project = ctx.projects[0].clone();
+    assert_eq!(project.rooms.len(), 3, "the loaded board's rooms");
+    project.sheets = vec![sheet_row(
+        "dcdc.snxsch",
+        vec![Uuid::from_u128(SHEET_A), Uuid::from_u128(SHEET_B)],
+    )];
+    ctx.projects = vec![project];
+    let tree = crate::panels::build_project_tree(&ctx);
+
+    let sheet = find(&tree, "dcdc.snxsch").expect("the sheet row");
+    assert_eq!(sheet.children.len(), 2, "one row per channel");
+    for room in &sheet.children {
+        assert!(room.key.starts_with("room:"));
+        assert!(room.meta.as_deref().is_some_and(|m| m.ends_with(" mm²")));
+        assert!(room.swatch.is_some(), "the room's own colour");
+    }
+    let pcb = find(&tree, "board.snxpcb").expect("the PCB row");
+    let group = &pcb.children[0];
+    assert_eq!(group.label, "Board rooms");
+    let keys: Vec<&str> = group.children.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(keys, [format!("room:{drawn}")]);
+}
+
+/// A click on a room row selects the room, and brings the board's tab to
+/// the front when another tab is in view.
+#[test]
+fn a_click_on_a_room_row_selects_the_room_on_its_board() {
+    use signex_widgets::tree_view::TreeMsg;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    let room = draw_room(&mut app);
+    app.select_pcb_items(&[]);
+    app.open_pcb_tab(dir.path().join("other.snxpcb"), "other".into(), board());
+    assert_ne!(app.active_tab_path().as_deref(), Some(path.as_path()));
+    app.refresh_panel_ctx();
+
+    let tree = &app.document_view.panel_ctx.project_tree;
+    let key = key_path(tree, &format!("room:{room}")).expect("the room row");
+    let click = PanelMsg::Tree(TreeMsg::Select(key));
+    let task = app.update(Message::Dock(DockMessage::Panel(click)));
+    settle(&mut app, task);
+
+    assert_eq!(app.active_tab_path().as_deref(), Some(path.as_path()));
+    let held = super::selected_rooms(&app.interaction_state.pcb_selection);
+    assert_eq!(held, [room]);
 }
