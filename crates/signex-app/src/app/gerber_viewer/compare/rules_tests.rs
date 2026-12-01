@@ -359,9 +359,8 @@ fn the_compare_keys_step_zoom_and_toggle_the_board() {
         Some(msg(CompareMsg::OverlayToggled))
     );
     assert_eq!(pressed(&state, Key::Character("x")), None);
-    assert_eq!(
-        key(&state, Key::Character("b"), Modifiers::CTRL),
-        None,
+    assert!(
+        key(&state, Key::Character("b"), Modifiers::CTRL).is_none(),
         "a chord is not ours"
     );
 }

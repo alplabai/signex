@@ -297,16 +297,16 @@ fn the_palette_form_sends_the_toolbar_message() {
 fn delete_through_the_update_removes_the_selected_result() {
     let (mut app, _window) = app_with_package();
     let item = measuring_item();
-    let open = app
+    let package = app
         .document_view
         .gerber_viewer
         .open
         .as_mut()
         .expect("a package");
-    open.measure.active = true;
-    open.measure.push(item);
-    open.measure.push(item);
-    open.measure.select(0);
+    package.measure.active = true;
+    package.measure.push(item);
+    package.measure.push(item);
+    package.measure.select(0);
     let _ = app.update(Message::from(GerberViewerMsg::Measure(
         MeasureMsg::DeletePressed,
     )));

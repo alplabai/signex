@@ -294,7 +294,9 @@ fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
     assert_eq!(engine.next_undo_group(), None, "their step has no group");
 
     let path = dir.path().join(".signex").join(Journal::Edits.file_name());
-    let lines = read_journal(&path).expect("the journal").entries;
+    let lines = read_journal::<crate::app::agent::journal::EditEntry>(&path)
+        .expect("the journal")
+        .entries;
     let commands: Vec<&str> = lines.iter().map(|e| e.command.as_str()).collect();
     assert_eq!(
         commands,
