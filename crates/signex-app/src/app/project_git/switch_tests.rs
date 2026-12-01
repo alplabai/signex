@@ -667,40 +667,99 @@ fn cancel_at_the_unsaved_prompt_saves_and_switches_nothing() {
     assert!(app.document_state.is_document_dirty(&sheet));
 }
 
-/// Today's behaviour, pinned: a branch picked while a Save and switch Save
-/// All writes does not replace the switch that Save All waits for. When it
-/// settles, the first pick's target is checked out, not the later one.
-/// The bug and the decision it needs are #3263; its fix flips this test.
-#[test]
-fn a_pick_during_save_and_switch_still_switches_to_the_first_target_today() {
-    let (mut app, id, root) = app();
+/// Press Save and switch for the dirty `a.snxsch` aiming at branch "b";
+/// returns the Save All's ticket and the sheet.
+fn start_save_and_switch(app: &mut Signex, id: ProjectId, root: &PathBuf) -> (u64, PathBuf) {
     let sheet = root.join("a.snxsch");
     app.document_state.mark_document_dirty(&sheet);
     let first = SwitchRequest {
         target: BranchTarget::Local("b".into()),
-        ..request(id, &root)
+        ..request(id, root)
     };
     let _ = app.request_branch_switch(first.clone());
     let pick = app.ui_state.project_git.pick;
     send(
-        &mut app,
+        app,
         ProjectGitMsg::SwitchChecked {
             request: Box::new(first),
             pick,
             result: Ok(true),
         },
     );
-    send(&mut app, ProjectGitMsg::SaveAndSwitchPressed);
-    let ticket = app.ui_state.project_git.saving_ticket;
+    send(app, ProjectGitMsg::SaveAndSwitchPressed);
+    (app.ui_state.project_git.saving_ticket, sheet)
+}
+
+/// The latest pick wins: a branch picked while a Save and switch Save All
+/// writes cancels the first target's switch, and that Save All lands
+/// without switching to it (#3263).
+#[test]
+fn a_pick_during_save_and_switch_wins() {
+    let (mut app, id, root) = app();
+    let (ticket, sheet) = start_save_and_switch(&mut app, id, &root);
 
     let _ = app.request_branch_switch(SwitchRequest {
         target: BranchTarget::Local("c".into()),
         ..request(id, &root)
     });
+    assert!(
+        app.ui_state.project_git.saving.is_empty(),
+        "the first target's switch is cancelled"
+    );
     app.document_state.clear_document_dirty(&sheet);
     settle(&mut app, settle_of(ticket, Vec::new()));
 
+    assert!(app.document_state.branch_switch.is_none());
+    let switching = app
+        .ui_state
+        .project_git
+        .repo(id)
+        .and_then(|repo| repo.switching.clone());
+    assert_ne!(switching.as_deref(), Some("b"));
+}
+
+/// The new target is not switched to behind the user's back either: while
+/// the Save All writes it gets the usual block, and after the Save All
+/// lands a fresh pick of it checks it out and not the first target.
+#[test]
+fn after_the_save_all_lands_the_new_target_is_picked_normally() {
+    let (mut app, id, root) = app();
+    let (ticket, sheet) = start_save_and_switch(&mut app, id, &root);
+    let second = SwitchRequest {
+        target: BranchTarget::Local("c".into()),
+        ..request(id, &root)
+    };
+
+    let _ = app.request_branch_switch(second.clone());
+    let repo = app.ui_state.project_git.repo(id).unwrap();
+    assert!(repo.block.is_some(), "blocked while the save writes");
+    assert!(app.document_state.branch_switch.is_none());
+
+    app.document_state.clear_document_dirty(&sheet);
+    settle(&mut app, settle_of(ticket, Vec::new()));
+    assert!(app.document_state.branch_switch.is_none());
+
+    let _ = app.request_branch_switch(second);
     assert_eq!(app.document_state.branch_switch, Some(root));
     let repo = app.ui_state.project_git.repo(id).unwrap();
-    assert_eq!(repo.switching.as_deref(), Some("b"));
+    assert_eq!(repo.switching.as_deref(), Some("c"));
+}
+
+/// A pick made during the write does not revive the first target when
+/// that Save All fails: nothing switches and nothing stays held.
+#[test]
+fn a_failed_save_all_after_a_new_pick_still_drops_the_request() {
+    let (mut app, id, root) = app();
+    let (ticket, _sheet) = start_save_and_switch(&mut app, id, &root);
+    let _ = app.request_branch_switch(SwitchRequest {
+        target: BranchTarget::Local("c".into()),
+        ..request(id, &root)
+    });
+
+    let failed = vec![("a.snxsch".to_string(), "disk full".to_string())];
+    settle(&mut app, settle_of(ticket, failed));
+
+    assert!(app.document_state.branch_switch.is_none());
+    assert!(app.ui_state.project_git.saving.is_empty());
+    assert!(app.ui_state.project_git.parked.is_none());
 }
