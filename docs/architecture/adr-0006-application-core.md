@@ -440,28 +440,28 @@ A test is a driving adapter (Cockburn): it reaches the application through the s
 
 ### Where the tests are today
 
-Measured on trunk `3b795bfab` with ast-grep, no build; the method and the steps to repeat it are in #2966. A test counts as **forged** when it, or a helper it calls (two levels, resolved by name), writes `interaction_state`, `document_state`, `ui_state`, `document_view` or an editor's `gui.state` (assignment, `&mut` borrow or a writing method), or calls a `&mut self` `Signex` method other than a front door (`update`, `dispatch_command*`, `run_operands*`, `settle_*`, `*_settled`, `*_blocking`, `*_in_test`).
+A rough picture, not a baseline: measured on trunk `3b795bfab` with ast-grep, no build, and rounded, because the shape matters and the exact counts change with every merge. The method and the steps to repeat it are in #2966. A test counts as **forged** when it, or a helper it calls (two levels, resolved by name), writes `interaction_state`, `document_state`, `ui_state`, `document_view` or an editor's `gui.state` (assignment, `&mut` borrow or a writing method), or calls a `&mut self` `Signex` method other than a front door (`update`, `dispatch_command*`, `run_operands*`, `settle_*`, `*_settled`, `*_blocking`, `*_in_test`).
 
 | Area | Domain crates | Core, through `signex-cli` | Core behaviour | GUI behaviour | Pure logic inside `signex-app` | Forged (share of app tests) |
 |---|---|---|---|---|---|---|
-| Schematic | 1 748 | 6 | 918 | 374 | 598 | 1 037 (55 %) |
-| PCB | 2 652 | 11 | 854 | 696 | 539 | 1 175 (56 %) |
-| Footprint | 32 | 2 | 457 | 170 | 563 | 527 (44 %) |
-| Symbol | 120 | 0 | 171 | 180 | 315 | 198 (30 %) |
-| Library | 1 665 | 22 | 757 | 472 | 1 022 | 849 (38 %) |
-| App shell | 3 541 | 185 | 3 456 | 2 566 | 2 921 | 4 439 (50 %) |
-| **All** | **9 758** | **226** | **6 613** | **4 458** | **5 958** | **8 225 (48 %)** |
+| Schematic | ~1 700 | few | ~900 | ~400 | ~600 | ~1 000 (over half) |
+| PCB | ~2 700 | ~10 | ~850 | ~700 | ~550 | ~1 200 (over half) |
+| Footprint | ~30 | few | ~450 | ~150 | ~550 | ~500 (under half) |
+| Symbol | ~100 | none | ~150 | ~200 | ~300 | ~200 (a third) |
+| Library | ~1 700 | ~20 | ~750 | ~450 | ~1 000 | ~850 (over a third) |
+| App shell | ~3 500 | ~200 | ~3 500 | ~2 600 | ~2 900 | ~4 400 (half) |
+| **All** | **~9 800** | **~200** | **~6 600** | **~4 500** | **~6 000** | **~8 200 (about half)** |
 
-27 013 test functions in all (nextest lists 26 719; the rest are compiled out on this platform), 17 029 of them in `signex-app`, `signex-widgets` and `chrome-catalog`. The columns are the tier a test should live in, judged by what it checks; areas come from the file path.
+About 27 000 test functions in all, about 17 000 of them in `signex-app`, `signex-widgets` and `chrome-catalog`. The columns are the tier a test should live in, judged by what it checks; areas come from the file path.
 
-- **One suite, not two.** Only 90 tests reach the app through the test adapter (`test_adapter/`, slice C); about 6 200 drive `Signex::update` or `dispatch_command`. GUI tests and core tests are not two suites drifting apart: there is one suite, driven through `Signex`, and the core behaviour in it is tested by setting GUI-side state by hand.
-- **How the forging is done.** 7 673 of the 8 225 write fields, 3 694 call internal methods (a test can do both), and 4 630 do it only through a helper (for example `fixture` in `tests/library_rename.rs`, which writes `document_state` and `ui_state.rename_dialog`).
-- **What moves when the core exists.** 5 741 forged tests check core behaviour and name no GUI type; 415 of them are forged only by internal calls, so a front-door name for that call is all they need. 2 484 forged tests check GUI behaviour and stay in the GUI tier.
-- **Worst files** (forged / tests in the file): `tests/library_rename.rs` 48/48, `app/handlers/find_replace/tests.rs` 46/49, `tests/regression/autosave.rs` 43/44, `app/command/wire_run_tests.rs` 43/43, `tests/regression/project.rs` 40/57, `app/handlers/canvas/child_sheet_create_tests.rs` 40/40.
+- **One suite, not two.** About a hundred tests reach the app through the test adapter (`test_adapter/`, slice C); thousands drive `Signex::update` or `dispatch_command`. GUI tests and core tests are not two suites drifting apart: there is one suite, driven through `Signex`, and the core behaviour in it is tested by setting GUI-side state by hand.
+- **How the forging is done.** Most forged tests write fields; many call internal methods instead or as well; and about half do it only through a helper (for example `fixture` in `tests/library_rename.rs`, which writes `document_state` and `ui_state.rename_dialog`), which is why the ratchet below follows helpers.
+- **What moves when the core exists.** About two thirds of the forged tests check core behaviour and name no GUI type, so they move to the core tier; a few hundred of them only need a front-door name for one internal call. The other third check GUI behaviour and stay in the GUI tier.
+- **Worst files**, where nearly every test forges: `tests/library_rename.rs`, `app/handlers/find_replace/tests.rs`, `tests/regression/autosave.rs`, `app/command/wire_run_tests.rs`, `app/handlers/canvas/child_sheet_create_tests.rs`.
 
 ### The tiers
 
-1. **Domain.** Pure crates, plain inputs and outputs. The push-down rule (Fowler and Vocke) applies: when a higher tier catches a defect that no lower test catches, a lower test is added. The 5 958 tests of logic without GUI types inside `signex-app` move to their domain crate when someone edits them.
+1. **Domain.** Pure crates, plain inputs and outputs. The push-down rule (Fowler and Vocke) applies: when a higher tier catches a defect that no lower test catches, a lower test is added. The thousands of tests of logic without GUI types inside `signex-app` move to their domain crate when someone edits them.
 2. **Core.** Behaviour a second driver also needs: documents, history, save, checks, commands. Through the driving port: the test adapter today (`TestAdapter::execute`, `query`, `deliver`), the core with the in-memory test host after the lift. No iced type, no window. This is the subcutaneous tier (Fowler): it sits just under the GUI, so view logic stays the GUI tier's job.
 3. **GUI adapter.** Window arrangement, input translated to `Message`, the view projection, held keys. Drives `Signex::update` with the messages a person's input produces and asserts on what the view shows.
 
@@ -514,14 +514,14 @@ The list shape of the command-id lock (`scripts/check_catalog_ids.sh`): an ast-g
 
 A listed helper is a loophole: a new test that calls it, for example `rig()` in `pcb_placement_window_tests.rs`, forges its start state while the gate sees nothing. So a call from a test function to a listed helper fails too, unless that test is itself listed. A call resolves to a helper by path, never by name alone: the helper is in the same file, the call path names the helper's module (`super::pcb_placement_window_tests::rig`), or the test file imports it (`use …::<module>::rig`, `use …::<module>::*`, or `use super::*` from the helper's parent `mod.rs` / `tests.rs`). A file with its own `rig` is therefore not a caller. When a helper stops forging, its callers' lines go stale with it; `--prune` deletes stale lines and never adds one, so that PR runs one command instead of editing the list by hand. The drivers (`src/test_gui/`, `src/test_adapter/`) are outside the scan, so a second guard checks that they call front doors only.
 
-A trial on trunk `d771b66fb` (`interaction_state` only) lists 536 functions in 265 files (324 tests, 212 helpers) and runs in about 7.5 s. Six controls fail it as they should: a planted write in a `*_tests.rs` file, a write through a `&mut` alias, two forging functions with one name, a stale entry, a duplicate, and a line added against base. 877 unlisted tests call a listed helper today (resolved by path as above; matching by name alone gave about 1 386, and the sampled differences were files with a helper of their own under the same name). They are recorded once when the helper-call check lands, which takes the list to about 1 413 keys; none is rewritten, and from then on the list only shrinks. An earlier trial reported 261 functions because its file filter missed every `*_tests.rs` file.
+A trial on trunk `d771b66fb` (`interaction_state` only) lists about 500 functions, tests and helpers, and runs in a few seconds. Six controls fail it as they should: a planted write in a `*_tests.rs` file, a write through a `&mut` alias, two forging functions with one name, a stale entry, a duplicate, and a line added against base. Close to a thousand more tests reach a listed helper; matching by name alone would have counted half again as many, the files that keep a helper of their own under the same name. Those callers are recorded once when the helper-call check lands and are not rewritten; from then on the list only shrinks. An earlier trial missed every `*_tests.rs` file, which is why the controls now include one.
 
 ### Open choices (Caner and Hakan)
 
 1. **Record:** [ ] this section in ADR-0006 · [ ] a `docs/DECISIONS.md` row only · [ ] neither
 2. **GUI-tier driver** (`test_gui`, not on trunk yet): [ ] permanent, the GUI adapter's own driver (windows and held keys cannot exist in the core), calling front doors only under the driver guard · [ ] none, GUI tests keep driving `Signex::update` directly
 3. **`test_adapter`** (feature `__internal_tests` since #2956): [ ] stays the core-tier driver now; whether it becomes the core's test driver or goes, as "Consequences" plans, is decided at the lift · [ ] replaced before the lift
-4. **Ratchet scope:** [ ] `interaction_state` only (536 forging functions plus 877 helper callers, about 1 413 keys), other roots added one at a time · [ ] every root above plus internal calls (8 225 keys at first)
+4. **Ratchet scope:** [ ] `interaction_state` only (about 1 400 keys with the helper callers), other roots added one at a time · [ ] every root above plus internal calls (around ten thousand keys at first)
 5. **Ratchet mode:** [ ] blocks from the pilot, with the base comparison and the helper-call check · [ ] reports only during the pilot, blocks after it · [ ] none
 6. **Test (e) from #2558** (`held_rotate_window_tests.rs` sets `wire_drawing` with no point placed): [ ] stays listed until a driver scenario reaches that state; rebuilt on it if one does, deleted with its own issue if the state proves unreachable · [ ] rebuilt now on the undocked-schematic route · [ ] deleted now (a behaviour change with its own issue)
 7. **Pilot:** [ ] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig), where its pass criteria are defined · [ ] smaller
