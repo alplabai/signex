@@ -608,7 +608,11 @@ mod tests {
         let laid = crate::layout_probe::lay_out_texts(framed, iced::Size::new(column, 100.0));
         let line = laid
             .iter()
-            .find(|t| t.text.ends_with("SOIC-8_3.9x4.9mm_P1.27mm"))
+            .find(|t| {
+                t.text
+                    .replace(['\u{2068}', '\u{2069}'], "")
+                    .ends_with("SOIC-8_3.9x4.9mm_P1.27mm")
+            })
             .expect("the caption");
         assert!(
             line.bounds.x + line.bounds.width <= column,
