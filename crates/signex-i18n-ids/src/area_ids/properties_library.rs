@@ -1,7 +1,7 @@
 //! Properties panel library-link and menu-bar ids, split out of `lib.rs` (#2566).
 
 define_ids! {
-    PROPERTIES_LIBRARY;
+    PROPERTIES_LIBRARY_IDS;
     PROPERTIES_LIBRARY_OUT_OF_DATE = "properties-library-out-of-date";
     PROPERTIES_LIBRARY_SYMBOL_MISSING = "properties-library-symbol-missing";
     PROPERTIES_LIBRARY_UPDATE = "properties-library-update";

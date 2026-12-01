@@ -303,7 +303,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         preferences_appearance::PREFERENCES_APPEARANCE,
         preferences_pages::PREFERENCES_PAGES,
         project_agent_journals::PROJECT_AGENT_JOURNALS,
-        properties_library::PROPERTIES_LIBRARY,
+        properties_library::PROPERTIES_LIBRARY_IDS,
         setup_profiles::SETUP_PROFILES,
         sketch_board::SKETCH_BOARD,
         start_page::START_PAGE,
