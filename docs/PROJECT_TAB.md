@@ -377,11 +377,59 @@ refuses edits to it. The project's managed `.gitattributes` block marks the
 font extensions binary, and puts `assets/fonts/**` in Git LFS when LFS is
 on.
 
-Not built yet: drawing and exporting text in a project font (the canvas,
-the measured text boxes and the PDF still resolve a family against the
-installed fonts and fall back to the bundled face), the missing-font
-Messages actions, the Properties font picker's Project fonts group, and the
-board text default.
+When a project opens, and after every add or remove, the files named in the
+list are read off the UI thread (`fonts/load.rs`; a file already loaded is
+only checked, not read again) and handed to iced's font system and to the
+text measurer; the family names are registered in
+`crate::fonts::project_fonts`. The one resolver (`fonts::resolve`), the
+missing-font report (`fonts::document_report`) and the Properties font
+picker read that registry, so a project-only family draws, measures and is
+not reported missing while its file is on disk. Closing the project drops
+its names; iced cannot unload a face, so the glyphs stay in the font system
+until the app closes. A listed file that is not on disk is marked "missing"
+on its family row, with a line saying the stand-in drawn instead, which is
+the bundled Iosevka (DECISIONS 2026-12-01, #3358).
+
+Because a face cannot be unloaded, a file loads only when it passes these
+tests, on the worker, against the same `fontdb` parse the font system uses:
+every family name the font database registers for it (every name record of
+every platform and language, not one name per face) is neither the bundled
+default, nor a family the machine has, nor one another open project
+registered; each face names at least one family the project lists for the
+file (a style-qualified second name is allowed); and the file is named by
+the SHA-256 of its content, as Add font file... names it. A file that fails,
+or is not a readable font, is refused with a Messages line naming it and is
+not read again until the project is reopened. Only names the file really
+contains are registered for a project: a family the project lists for a file
+that does not hold that name is left out, with a Messages line.
+
+What was handed to the font system is remembered for the run
+(`fonts::project_fonts`), keyed by that hash name: closing and reopening a
+project, or another project listing the same file, does not load or read it
+again. Content already loaded is checked for reserved names again each time
+a project lists it: a name another open project registered from different
+content refuses it, so a project cannot take a name that way either, while
+the same file under the same name in two open projects (a shared company
+font) loads for both, as the glyphs are identical. Known limitation: two projects whose reads run at the
+same moment can each see a name as free, because the claim is made when the
+read lands, not while it runs. A project loads at most 64 font files and 64 MiB of them. A file
+already in the font system counts toward both for every project that lists
+it, and a file read from disk counts whether it was accepted or not, so
+reopening resets nothing; the first file past a cap is named once and the
+rest are left unloaded.
+
+A family row carries the Schematic default badge when it is the Schematic
+defaults font (`font_family`, no new key), and Use for new text on the
+other rows sets it through the same General edit as typing it in Schematic
+defaults, so undo and Save behave alike. The default applies to text placed
+afterwards; placed text keeps its own font. In Properties the Font list
+puts the project fonts first under a Project fonts header, then the
+installed ones under On this computer; a text whose family is neither shows
+"Not installed, drawn with Iosevka" under the row.
+
+Not built yet: exporting text in a project font to PDF and SVG (not
+checked here), the Add to project action in the picker, silkscreen
+outlines, and the board text default (held).
 
 ## Preferences and the project
 

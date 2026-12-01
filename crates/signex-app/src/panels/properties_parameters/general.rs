@@ -15,7 +15,7 @@ use crate::panels::doc_grid::{DocGridField, DocGridMsg, pitch_text, pitch_unit, 
 use crate::panels::element_properties::rows::unit_suffix;
 use crate::panels::form_look;
 use crate::panels::typed_pick::TypedPick;
-use crate::styles::{Spacing, TypeScale};
+use crate::styles::TypeScale;
 use iced::Widget;
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::schematic::SheetOrientation;
@@ -23,7 +23,6 @@ use signex_widgets::Label;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
-const SP: Spacing = Spacing::DEFAULT;
 
 /// The catalog name of a page orientation.
 pub(super) fn orientation_label(orientation: SheetOrientation) -> signex_i18n::MessageId {
@@ -322,34 +321,6 @@ pub(crate) fn seg_text(
     } else {
         text_inactive
     }
-}
-
-/// Segmented button (for units toggle etc), a cell of a
-/// [`signex_widgets::FitRow`], which sizes it.
-pub fn seg_btn<'a>(
-    label: impl Into<Label<'a>>,
-    active: bool,
-    msg: PanelMsg,
-    active_bg: Color,
-    text_active: Color,
-    text_inactive: Color,
-) -> Element<'a, PanelMsg> {
-    let text_c = seg_text(active, text_active, text_inactive, active_bg);
-    signex_widgets::button(
-        text(label)
-            .size(TS.body)
-            .color(text_c)
-            .align_x(iced::alignment::Horizontal::Center)
-            .wrapping(iced::widget::text::Wrapping::None)
-            .ellipsis(iced::widget::text::Ellipsis::End),
-    )
-    .padding([SP.s, SP.xs])
-    .on_press(msg)
-    .style(move |theme: &Theme, status: iced::widget::button::Status| {
-        let hovered = matches!(status, iced::widget::button::Status::Hovered);
-        form_look::segment_cell(theme, active, hovered && !active)
-    })
-    .boxed()
 }
 
 #[cfg(test)]

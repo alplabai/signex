@@ -476,7 +476,8 @@ impl Signex {
 
 /// A far-side mismatch finding located on a harness entry: the entry, the
 /// sheet symbol whose child expects another name, and that name. The rule
-/// tags it `far:<sheet symbol>:<expected entry>`.
+/// tags it `far:<sheet symbol>:<expected entry>`; the expected entry is the
+/// rest of the tag, so it may hold a `:` itself.
 fn far_side_mismatch(v: &signex_erc::Violation) -> Option<(uuid::Uuid, &str, &str)> {
     if v.rule_id.as_str() != MISMATCH_RULE {
         return None;
@@ -485,7 +486,7 @@ fn far_side_mismatch(v: &signex_erc::Violation) -> Option<(uuid::Uuid, &str, &st
         .primary
         .filter(|p| p.kind == SelectedKind::HarnessEntry)?
         .uuid;
-    let (far, expects) = v.tag.as_deref()?.strip_prefix("far:")?.rsplit_once(':')?;
+    let (far, expects) = v.tag.as_deref()?.strip_prefix("far:")?.split_once(':')?;
     Some((entry, far, expects))
 }
 
@@ -579,6 +580,18 @@ mod marker_caption_tests {
             .map(|m| m.harness_entry)
             .collect();
         assert_eq!(tinted, [Some(uuid::Uuid::from_u128(11)), None, None]);
+    }
+
+    /// #2963: an expected entry name with a `:` in it is read whole.
+    #[test]
+    fn an_expected_entry_name_may_hold_a_colon() {
+        let (app, _boot) = Signex::new();
+        let v = finding(RuleKind::HarnessEntryMismatch, "far:sensor:SPI:CS");
+        assert_eq!(far_side_mismatch(&v).map(|(_, far, _)| far), Some("sensor"));
+        assert_eq!(
+            app.erc_marker_caption(&v).as_deref(),
+            Some("expects SPI:CS")
+        );
     }
 
     /// The sheet entry a far-side mismatch names as its peer is the one the

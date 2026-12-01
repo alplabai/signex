@@ -113,18 +113,13 @@ fn tabs<'a>(ctx: &'a PanelContext, facts: &'a PcbComponentFacts) -> Element<'a, 
     let parameters = Row::new()
         .push_boxed(text(t!(i18n, ids::PANELS_PROPERTIES_TAB_PARAMETERS)).size(TS.body))
         .push_boxed(count);
-    container(
-        signex_widgets::FitRow::new(vec![
+    form_look::segmented_row(
+        vec![
             cell(general, !on_parameters, 0),
             cell(parameters, on_parameters, 1),
-        ])
-        .spacing(SP.xs)
-        .fill(true),
+        ],
+        None,
     )
-    .padding(SP.xs)
-    .width(Length::Fill)
-    .style(form_look::segmented_frame)
-    .boxed()
 }
 
 /// The row search: the search glyph and a bare input in the field frame.

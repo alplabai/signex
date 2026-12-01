@@ -463,11 +463,7 @@ impl<'f> Form<'f> {
             });
             cells.push(cell.boxed());
         }
-        container(signex_widgets::FitRow::new(cells).fill(true))
-            .padding(SP.xs)
-            .width(Length::Fill)
-            .style(form_look::segmented_frame)
-            .boxed()
+        form_look::segmented_row(cells, None)
     }
 
     /// A small ghost button with `tip` on hover; `msg: None` draws it

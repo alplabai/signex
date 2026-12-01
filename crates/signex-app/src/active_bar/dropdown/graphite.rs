@@ -1,7 +1,7 @@
 //! Graphite paint of the Selection Filter dropdown: its toggle chips and
 //! All / None segmented control. Legacy themes never reach this module.
 
-use iced::widget::{container, row};
+use iced::widget::container;
 use iced::{Background, Border, Color, Element, Theme, Widget};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
@@ -10,11 +10,6 @@ use crate::styles::{self, Radii, tokens};
 
 const TS: styles::TypeScale = styles::TypeScale::DEFAULT;
 const SP: styles::Spacing = styles::Spacing::DEFAULT;
-
-/// Corner radius of the segmented control's frame.
-const SEGMENT_FRAME_RADIUS: f32 = 8.0;
-/// Inset of the segment cells inside their frame.
-const SEGMENT_INSET: f32 = 2.0;
 
 /// Colours of one filter chip.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -122,76 +117,25 @@ pub(super) fn chip<M: Clone + 'static>(
         .boxed()
 }
 
-fn segment_style(
-    t: &ThemeTokens,
-    active: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
-    let r = tokens::resolve(t);
-    let (raised, wash, ink, ink3) = (
-        r.raised,
-        tokens::hover_overlay(t),
-        styles::ti(t.text),
-        r.ink3,
-    );
-    move |_: &Theme, status: button::Status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let fill = if active {
-            Some(Background::Color(raised))
-        } else if hovered {
-            Some(Background::Color(wash))
-        } else {
-            None
-        };
-        button::Style {
-            background: fill,
-            text_color: if active { ink } else { ink3 },
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
-}
-
 /// The All / None segmented control that replaces the legacy "All - On"
-/// toggle: `all` turns every category on, `none` turns every one off.
+/// toggle: `all` turns every category on, `none` turns every one off. It is
+/// the shared [`signex_widgets::segmented`]; a mixed set lights neither cell.
 pub(super) fn all_none<M: Clone + 'static>(
     t: &ThemeTokens,
     scope: FilterScope,
     all: M,
     none: M,
 ) -> Element<'static, M> {
-    let r = tokens::resolve(t);
-    let sunken = r.sunken;
-    let (ink, ink3) = (styles::ti(t.text), r.ink3);
-    let cell = |label: &'static str, active: bool, msg: M| {
-        button(
-            text(raw(label))
-                .size(TS.body)
-                .color(if active { ink } else { ink3 }),
-        )
-        .padding([SP.xs, SP.l])
-        .on_press(msg)
-        .style(segment_style(t, active))
-        .boxed()
-    };
-    let cells: iced::widget::Row<Element<'static, M>> = row![
-        cell("All", scope == FilterScope::All, all),
-        cell("None", scope == FilterScope::None, none),
-    ]
-    .spacing(SEGMENT_INSET);
-    container(cells)
-        .padding(SEGMENT_INSET)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            border: Border {
-                radius: SEGMENT_FRAME_RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
-        .boxed()
+    let style = tokens::resolve(t).segmented(TS.body);
+    let cells = [("All", FilterScope::All), ("None", FilterScope::None)]
+        .map(|(label, cell_scope)| (cell_scope, raw(label)));
+    signex_widgets::segmented(cells, scope, style, move |pick| {
+        if pick == FilterScope::None {
+            none.clone()
+        } else {
+            all.clone()
+        }
+    })
 }
 
 #[cfg(test)]
@@ -202,6 +146,19 @@ mod tests {
     fn hex(c: Color) -> [u8; 3] {
         let b = |v: f32| (v * 255.0).round() as u8;
         [b(c.r), b(c.g), b(c.b)]
+    }
+
+    /// The All / None strip is the shared segmented widget: pressing a
+    /// segment still publishes that segment's own message (#2564).
+    #[test]
+    fn pressing_all_or_none_publishes_that_segments_message() {
+        let t = theme_tokens(ThemeId::GraphiteDark);
+        let window = iced::Size::new(400.0, 200.0);
+        for (label, expected) in [("All", "all"), ("None", "none")] {
+            let strip = all_none(&t, FilterScope::Mixed, "all", "none");
+            let sent = crate::layout_probe::messages_on_click(strip, window, label);
+            assert_eq!(sent, [expected], "{label}");
+        }
     }
 
     /// ON = the `selected` fill and ink (#3245), accent hairline; OFF =

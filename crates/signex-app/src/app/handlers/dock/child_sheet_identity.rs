@@ -159,7 +159,11 @@ impl Signex {
     /// The existing name that `name` would collide with in another open
     /// sheet of the active project, if any. The engine only sees its own
     /// document, so project-wide uniqueness is checked here.
-    fn name_used_by_another_open_sheet(&self, id: uuid::Uuid, name: &str) -> Option<String> {
+    pub(crate) fn name_used_by_another_open_sheet(
+        &self,
+        id: uuid::Uuid,
+        name: &str,
+    ) -> Option<String> {
         self.document_state
             .engines_in_active_document_project()
             .into_iter()

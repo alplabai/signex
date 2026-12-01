@@ -82,6 +82,23 @@ pub fn shaped_advance_em(text: &str, family: &str) -> Option<f32> {
     Some(em)
 }
 
+/// Teach the measurer a project's font file (#3358), then forget the widths
+/// and cap heights read before it was there: a family that was missing was
+/// measured in the stand-in. Does nothing before the measurer exists; the
+/// scan builds it and a later load adds the face. Blocking; run it on a
+/// worker.
+pub fn add_font(bytes: std::sync::Arc<Vec<u8>>) {
+    let Some(measurer) = MEASURER.get() else {
+        return;
+    };
+    measurer
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .add_font(bytes);
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *CAP_HEIGHTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// The bundled faces only, so tests and headless runs do not depend on the
 /// machine's fonts.
 pub fn install_hermetic() {

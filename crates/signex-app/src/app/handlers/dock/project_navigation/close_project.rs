@@ -363,6 +363,9 @@ impl Signex {
             self.document_state
                 .check_runs
                 .forget_reports_of(&closed_path, &closed_dir);
+            // Its project fonts stop resolving (#3358); the canvases redraw
+            // below once the project is out of the list.
+            crate::fonts::project_fonts::forget(&closed_dir);
         }
 
         // A pricing walk keeps running: closing a project does not unmount its
@@ -375,6 +378,7 @@ impl Signex {
         self.cancel_replace_job("the project was closed");
         self.forget_switch_requests_of(target_id);
         self.document_state.projects.retain(|p| p.id != target_id);
+        self.handle_installed_fonts_scanned();
         let projects = &self.document_state.projects;
         self.library.forget_missing_libraries_of(target_id, |path| {
             projects

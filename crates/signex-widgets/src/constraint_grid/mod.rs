@@ -13,6 +13,7 @@
 //! to store.
 
 mod cell;
+mod inherit;
 mod matrix;
 mod matrix_view;
 mod model;
@@ -21,6 +22,7 @@ mod update;
 mod view;
 
 pub use cell::EDITOR_ID;
+pub use inherit::InheritedValues;
 pub use matrix::{
     ClassMatrix, ClassPair, MatrixChange, MatrixClass, MatrixEdit, MatrixMessage, PairClearance,
     PairValues,
