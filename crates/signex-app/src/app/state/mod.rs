@@ -52,6 +52,7 @@ mod placement;
 mod preview;
 mod profile_update;
 mod project_bodies;
+pub(crate) mod project_board_rooms;
 pub(crate) mod project_case;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
