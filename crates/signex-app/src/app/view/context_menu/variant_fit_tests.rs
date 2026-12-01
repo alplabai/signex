@@ -264,6 +264,11 @@ fn shift_n_on_a_channel_tab_toggles_the_shown_channels_copy() {
     shift_n(&mut app);
     assert_eq!(fit_of(&app, 2), Some(false), "the shown copy goes out");
     assert_eq!(fit_of(&app, 1), None, "CH1 is untouched");
+    // The fixture sets the channel strip by hand (no compile result and no
+    // open parent sheet), so the update that ran the key rebuilt the panel
+    // without it; set it again, as a compiled design would keep it.
+    let path = app.document_state.active_path.clone().expect("the sheet");
+    app.document_view.panel_ctx.compiled_design.strip = Some(strip(path, Some(2)));
     shift_n(&mut app);
     assert_eq!(fit_of(&app, 2), Some(true), "and comes back");
     assert!(app.step_project_tab_history(id, true), "one step each");

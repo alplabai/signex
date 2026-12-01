@@ -16,8 +16,9 @@ fn in_catalog(text: &str) -> bool {
 
 /// How many catalog ids start with `cycle_` or `toggle_`
 /// (`cycle_board_snapping` added by #2879, `toggle_live_erc` by #1288,
-/// `toggle_notebook_badges`, View ▸ Notebook Badges on B, by mockup row 197).
-const CYCLE_AND_TOGGLE_IDS: usize = 29;
+/// `toggle_notebook_badges`, View ▸ Notebook Badges on B, by mockup row 197,
+/// `toggle_part_fit`, Shift+N in a variant, by #3137).
+const CYCLE_AND_TOGGLE_IDS: usize = 30;
 
 #[test]
 fn every_cycle_and_toggle_id_in_the_catalog_runs_once() {

@@ -114,9 +114,10 @@ fn the_panel_lists_the_variants_with_the_active_one_marked() {
     assert_eq!(marks.len(), 1, "{texts:#?}");
     assert!(same_line(marks[0], row_of(&texts, "Lite")), "{texts:#?}");
     assert!(!same_line(marks[0], row_of(&texts, "Pro")), "{texts:#?}");
-    // Base is the default; the active variant's changes are listed.
+    // Base is the default; the active variant's changes are listed under a
+    // section label, which the panels draw upper-cased.
     assert!(has(&texts, "default"), "{texts:#?}");
-    assert!(has(&texts, "Lite: changes vs Base"), "{texts:#?}");
+    assert!(has(&texts, "LITE: CHANGES VS BASE"), "{texts:#?}");
     assert!(has(&texts, "U3") && has(&texts, "Not fitted"), "{texts:#?}");
     assert!(has(&texts, "31.6k → 47k"), "{texts:#?}");
     assert!(has(&texts, "42 / 48"), "{texts:#?}");
