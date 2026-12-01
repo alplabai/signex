@@ -134,6 +134,8 @@ mod pcb_origin;
 mod pcb_origin_tests;
 mod pcb_parking;
 mod pcb_part_place;
+#[cfg(test)]
+mod pcb_pick_order_tests;
 pub(crate) mod pcb_placement;
 #[cfg(test)]
 mod pcb_placement_tests;
@@ -145,8 +147,6 @@ pub(crate) mod pcb_query;
 pub mod pcb_select;
 #[cfg(test)]
 mod pcb_select_tests;
-#[cfg(test)]
-mod pcb_pick_order_tests;
 #[cfg(test)]
 mod pcb_snap_options_tests;
 mod pcb_text_move;
