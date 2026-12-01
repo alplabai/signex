@@ -9,7 +9,9 @@ use std::path::PathBuf;
 
 use signex_app::app::{CompareBoardMsg, EditMsg, Message, Signex, TabInfo, TabKind};
 use signex_app::test_adapter::BoardEngines;
-use signex_engine::pcb::eco::{CompareAction, CompareReport, Direction, EcoKey};
+use signex_engine::pcb::eco::{
+    CompareAction, CompareKind, CompareReport, Direction, EcoBlock, EcoKey, Unavailable,
+};
 use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::pcb::{PcbBoard, SymbolLink};
 use signex_types::schematic::{
@@ -481,4 +483,62 @@ fn remove_from_schematic_reaches_each_root_page_that_holds_a_unit() {
         "unit B is gone too"
     );
     assert!(root.symbols.iter().any(|s| s.uuid == R1), "R1 is kept");
+}
+
+/// #3394 — TP3 placed on the board without a part (no link, as Place ▸
+/// Component on a board leaves it): Update PCB keeps it, and Compare lists
+/// it as Extra on board, skipped, its removal blocked with the reason, its
+/// Update schematic adding TP3 to the root sheet off the page.
+#[test]
+fn a_footprint_placed_without_a_part_is_extra_on_board_and_goes_to_the_schematic() {
+    let mut rig = rig();
+    let board_path = rig.root.with_file_name("Proj.snxpcb");
+    let mut unlinked = board();
+    unlinked.footprints[1].schematic_link = None;
+    std::fs::write(&board_path, SnxPcb::new(unlinked).write_string().unwrap()).unwrap();
+
+    settle(&mut rig.app, menu_row("compare_board_with_schematic"));
+    let key = EcoKey::RemoveFootprint(FP_TP3);
+    let row = report(&rig)
+        .rows
+        .iter()
+        .find(|r| r.pcb.as_ref() == Some(&key))
+        .unwrap_or_else(|| panic!("TP3 has a row: {:#?}", report(&rig).rows))
+        .clone();
+    assert_eq!(row.kind, CompareKind::ExtraOnBoard);
+    assert_eq!(row.direction, Direction::Skip, "Skip by default");
+    assert_eq!(
+        row.unavailable(Direction::UpdatePcb),
+        Some(Unavailable::Board(EcoBlock::PlacedWithoutPart))
+    );
+    assert!(row.allows(Direction::UpdateSchematic), "{row:?}");
+    assert_eq!(
+        row.action(Direction::UpdateSchematic),
+        Some(CompareAction::AddToSchematic)
+    );
+
+    for other in report(&rig).rows.clone() {
+        let direction = if other.id() == row.id() {
+            Direction::UpdateSchematic
+        } else {
+            Direction::Skip
+        };
+        settle(
+            &mut rig.app,
+            Message::from(CompareBoardMsg::RowDirectionPicked {
+                row: other.id(),
+                direction,
+            }),
+        );
+    }
+    assert_eq!(report(&rig).counts().to_schematic, 1);
+    settle(&mut rig.app, Message::from(CompareBoardMsg::ApplyRequested));
+    assert!(rig.app.ui_state.compare_board.is_none(), "Apply closes it");
+    let sheet = root_sheet(&rig);
+    let tp3 = sheet
+        .symbols
+        .iter()
+        .find(|s| s.reference == "TP3")
+        .expect("TP3 added");
+    assert!(tp3.position.x > sheet.paper_mm().0, "off the page");
 }
