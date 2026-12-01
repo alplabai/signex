@@ -87,7 +87,7 @@ pub use index::{
     BoardIndex, IndexedItem, ItemRef, ROOM_LABEL_HEIGHT_MM, ROOM_LABEL_INSET_MM, RectSelect,
     Rejected, item_by_uuid, room_label_box, track_shape, via_shape,
 };
-pub use measure::{Span, edge_gap};
+pub use measure::{Span, edge_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,

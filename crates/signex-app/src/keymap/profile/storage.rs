@@ -67,10 +67,18 @@ fn file_holds(path: &Path, base: &ShortcutProfileSet) -> Result<bool, ProfileLoa
     Ok(apply_source(&source, &mut on_disk).is_ok() && on_disk == *base)
 }
 
+/// How long a [`LockWait::Blocking`] writer polls for the lock.
+pub const LOCK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The pause between two tries of a held lock.
+const LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(25);
+
 /// How a writer takes the shortcuts file's lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LockWait {
-    /// Wait while another writer holds it: a task or a headless run.
+    /// Wait while another writer holds it, up to [`LOCK_DEADLINE`]: a task or
+    /// a headless run. Past the deadline the write is refused with
+    /// [`ProfileLoadError::LockTimeout`].
     Blocking,
     /// Refuse with [`ProfileLoadError::WriteBusy`] when it is held: a write
     /// left on the UI thread, which must not wait on another program.
@@ -134,6 +142,16 @@ fn lock_profile_file(
     path: &Path,
     wait: LockWait,
 ) -> Result<Option<std::fs::File>, ProfileLoadError> {
+    lock_profile_file_within(path, wait, LOCK_DEADLINE)
+}
+
+/// [`lock_profile_file`] with the wait of a [`LockWait::Blocking`] writer
+/// bounded by `deadline`.
+pub(crate) fn lock_profile_file_within(
+    path: &Path,
+    wait: LockWait,
+    deadline: std::time::Duration,
+) -> Result<Option<std::fs::File>, ProfileLoadError> {
     let mut name = path
         .file_name()
         .ok_or_else(|| {
@@ -146,33 +164,53 @@ fn lock_profile_file(
     name.push(".lock");
     let sidecar = path.with_file_name(name);
     if let Some(parent) = sidecar.parent() {
-        std::fs::create_dir_all(parent).map_err(ProfileLoadError::Io)?;
+        std::fs::create_dir_all(parent).map_err(|source| lock_file_failed(&sidecar, source))?;
     }
     let file = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(false)
         .open(&sidecar)
-        .map_err(ProfileLoadError::Io)?;
-    #[cfg(test)]
-    if crate::keymap::write_hooks::lock_unsupported() {
-        return unlocked_fallback(&sidecar);
-    }
-    let locked = match wait {
-        LockWait::Blocking => file.lock(),
-        LockWait::TryOnce => match file.try_lock() {
-            Ok(()) => Ok(()),
-            Err(std::fs::TryLockError::WouldBlock) => return Err(ProfileLoadError::WriteBusy),
-            Err(std::fs::TryLockError::Error(error)) => Err(error),
-        },
+        .map_err(|source| lock_file_failed(&sidecar, source))?;
+    let started = std::time::Instant::now();
+    let locked = loop {
+        match try_lock_once(&file) {
+            Ok(()) => break Ok(()),
+            Err(std::fs::TryLockError::WouldBlock) => match wait {
+                LockWait::TryOnce => return Err(ProfileLoadError::WriteBusy),
+                LockWait::Blocking if started.elapsed() >= deadline => {
+                    return Err(ProfileLoadError::LockTimeout { sidecar, deadline });
+                }
+                LockWait::Blocking => std::thread::sleep(LOCK_POLL),
+            },
+            Err(std::fs::TryLockError::Error(error)) => break Err(error),
+        }
     };
     match locked {
         Ok(()) => Ok(Some(file)),
         Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
             unlocked_fallback(&sidecar)
         }
-        Err(error) => Err(ProfileLoadError::Io(error)),
+        Err(error) => Err(lock_file_failed(&sidecar, error)),
     }
+}
+
+/// A failure to open or lock the sidecar, naming it.
+fn lock_file_failed(sidecar: &Path, source: std::io::Error) -> ProfileLoadError {
+    ProfileLoadError::LockFile {
+        sidecar: sidecar.to_path_buf(),
+        source,
+    }
+}
+
+/// One try of the lock; a test can answer it with an injected error kind
+/// (`ErrorKind::Unsupported` is a file system without file locks).
+fn try_lock_once(file: &std::fs::File) -> Result<(), std::fs::TryLockError> {
+    #[cfg(test)]
+    if let Some(kind) = crate::keymap::write_hooks::lock_error() {
+        return Err(std::fs::TryLockError::Error(std::io::Error::from(kind)));
+    }
+    file.try_lock()
 }
 
 /// No file locks on this file system: the write goes ahead with the content

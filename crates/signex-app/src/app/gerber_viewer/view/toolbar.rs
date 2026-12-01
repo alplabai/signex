@@ -12,10 +12,12 @@ use signex_widgets::{button, segmented, text};
 /// The Open menu's shortcut as the keymap spells it; shown as this OS
 /// writes it (Ctrl+O, or ⌘O on macOS).
 const OPEN_SHORTCUT: &str = "Mod+O";
+/// Measure's key, handled on the tab (`measure/keys.rs`).
+const MEASURE_SHORTCUT: &str = "M";
 
 use super::{Look, SP, TS};
-use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::state::{GerberViewerState, LengthUnit};
+use crate::app::gerber_viewer::{CompareMsg, GerberViewerMsg, MeasureMsg};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -57,6 +59,8 @@ pub(super) fn view<'a>(
             ids::GERBER_VIEWER_DRILLS_TIP,
         ))
         .push(highlight_net(look, viewer))
+        .push(measure(look, viewer))
+        .push(compare_with_board(look, viewer))
         .separator()
         .push(units(look, viewer));
     if viewer.reading.is_some() {
@@ -118,6 +122,46 @@ fn highlight_net<'a>(look: Look<'a>, viewer: &GerberViewerState) -> Element<'a, 
     }
 }
 
+/// Measure (mockup row 193c), on while measuring.
+fn measure<'a>(look: Look<'a>, viewer: &GerberViewerState) -> Element<'a, GerberViewerMsg> {
+    let label = ids::GERBER_MEASURE_TOOL;
+    let Some(open) = viewer.open.as_ref() else {
+        return needs_files_first(look, label);
+    };
+    let tip = t!(
+        look.i18n,
+        ids::GERBER_MEASURE_TOOL_TIP,
+        "key" => crate::keymap::shown_in(MEASURE_SHORTCUT, look.i18n)
+    );
+    let press = GerberViewerMsg::Measure(MeasureMsg::Toggled);
+    tool(look, label, open.measure.active, Some(press), tip)
+}
+
+/// Compare with board (mockup row 193d): on while the compare shows, and
+/// pressed again it stops.
+fn compare_with_board<'a>(
+    look: Look<'a>,
+    viewer: &GerberViewerState,
+) -> Element<'a, GerberViewerMsg> {
+    let label = ids::GERBER_COMPARE_TOOL;
+    let Some(open) = viewer.open.as_ref() else {
+        return needs_files_first(look, label);
+    };
+    let on = open.compare.is_some();
+    let press = if on {
+        CompareMsg::StopPressed
+    } else {
+        CompareMsg::Requested
+    };
+    tool(
+        look,
+        label,
+        on,
+        Some(GerberViewerMsg::Compare(press)),
+        look.t(ids::GERBER_COMPARE_TOOL_TIP),
+    )
+}
+
 /// A toolbar button with its hint: accent text while on, greyed and deaf
 /// without a message.
 fn tool<'a>(
@@ -159,7 +203,7 @@ fn units<'a>(look: Look<'a>, viewer: &GerberViewerState) -> Element<'a, GerberVi
     )
 }
 
-pub(super) fn unit_label(unit: LengthUnit) -> MessageId {
+pub(in crate::app::gerber_viewer) fn unit_label(unit: LengthUnit) -> MessageId {
     match unit {
         LengthUnit::Mm => ids::GERBER_VIEWER_UNIT_MM,
         LengthUnit::Mil => ids::GERBER_VIEWER_UNIT_MIL,

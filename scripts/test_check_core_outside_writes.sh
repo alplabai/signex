@@ -190,6 +190,41 @@ run_tree counted_method_path 1 "$(groups 0 0 0)" app/handlers.rs "$(in_fn 'Signe
   "group documents has 1 outside writes, above its baseline 0"
 run_tree counted_method_at_baseline 0 "$(groups 0 2 0)" app/handlers.rs "$(in_fn 'self.open_doc(&p);
         Self::open_doc(self, &p);')"
+# A counted method through an alias, or in value position (#3312): `use .. as`,
+# a `let` of the path, a path handed to `.map`. A path through a module is the
+# free fn, not the method.
+run_tree counted_method_alias 1 "$(groups 0 0 0)" app/handlers.rs "use crate::app::Signex as App;
+$(in_fn 'App::open_doc(self, &p);')" "group documents has 1 outside writes, above its baseline 0"
+run_tree counted_method_value 1 "$(groups 0 0 0)" app/handlers.rs "$(in_fn 'let g = Signex::open_doc; g(self, &p);')" \
+  "group documents has 1 outside writes, above its baseline 0"
+run_tree counted_method_map 1 "$(groups 0 0 0)" app/handlers.rs "$(in_fn 'ps.iter().for_each(Signex::open_doc);')" \
+  "group documents has 1 outside writes, above its baseline 0"
+run_tree counted_method_long_path 1 "$(groups 0 0 0)" app/handlers.rs "$(in_fn 'crate::app::Signex::open_doc(self, &p);')" \
+  "group documents has 1 outside writes, above its baseline 0"
+run_case counted_free_fn_module_path pass app/handlers.rs "use crate::library::state::open_doc;
+$(in_fn 'crate::library::state::open_doc(&mut d, &p); open_doc(&mut d, &p);')"
+# An outside `impl DocumentState` cannot launder writes through its own
+# methods (#3312): an accessor or `*_mut` call on `self`, and a `let` alias of
+# `self`. A core op on `self` and a read are not writes.
+run_tree launder_self_accessor 1 "$(groups 0 0 0)" app/handlers.rs "impl DocumentState {
+    fn sneak(&mut self) { self.project_by_id(1).unwrap().name = n; }
+}" "group accessors has 1 outside writes, above its baseline 0"
+run_tree launder_self_mut_suffix 1 "$(groups 0 0 0)" app/handlers.rs "impl crate::app::DocumentState {
+    fn sneak(&mut self) { self.board_engine_mut(&p).unwrap().apply(c); }
+}" "group accessors has 1 outside writes, above its baseline 0"
+run_tree launder_self_alias 1 "$(groups 0 0 0)" app/handlers.rs "impl DocumentState {
+    fn sneak(&mut self) { let d = self; d.engines.clear(); }
+}" "group whole_struct has 1 outside writes, above its baseline 0"
+run_tree launder_self_at_baseline 0 "$(groups 1 0 0 1)" app/handlers.rs "impl DocumentState {
+    fn sneak(&mut self) { let d = self; self.project_by_id(1); }
+}"
+run_case outside_impl_self_core_op pass app/handlers.rs "impl DocumentState {
+    fn op(&self) -> bool { self.peek() }
+    fn g(&self) { let n = self.projects.len(); }
+}"
+run_case self_launder_in_state_core pass app/state/more.rs "impl DocumentState {
+    fn g(&mut self) { let d = self; self.project_by_id(1); }
+}"
 # Two writes on one line count twice (review #5).
 run_tree two_writes_one_line 0 "$(groups 0 2 0)" app/handlers.rs "$(in_fn 'self.document_state.engines.clear(); self.document_state.active_path = None;')"
 run_tree two_writes_one_line_above 1 "$(groups 0 1 0)" app/handlers.rs "$(in_fn 'self.document_state.engines.clear(); self.document_state.active_path = None;')" \
@@ -255,7 +290,30 @@ make_tree "$tree" app/handlers.rs "$PLAIN"
 groups 0 0 0 > "$tree/scripts/core-outside-writes.txt"
 printf '%s\n' 'mod handlers;' '#[cfg(any(test, feature = "x"))]' 'pub(crate) mod fixture;' > "$tree/$APP/app.rs"
 out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
-check test_cfg_any 0 "$status" "$out"
+check test_cfg_any 1 "$status" "$out" "names test path .*fixture.rs, but its .mod. line in the parent file has no #\[cfg\(test\)\]"
+# The whole attribute block above `mod` counts: stacked attributes, a comment
+# between, a multi-line attribute, `all(test, ..)`; `any(test, ..)` and
+# `not(test)` are not test-only.
+# mounted_case <name> <expected exit> <app.rs lines...>
+mounted_case() {
+  local name="$1" want="$2"
+  shift 2
+  tree="$TMP/$name" status=0
+  make_tree "$tree" app/handlers.rs "$PLAIN"
+  groups 0 0 0 > "$tree/scripts/core-outside-writes.txt"
+  printf '%s\n' "$@" > "$tree/$APP/app.rs"
+  out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
+  check "$name" "$want" "$status" "$out" "$([[ $want -eq 0 ]] || echo 'names test path .*fixture.rs')"
+}
+mounted_case test_cfg_stacked 0 'mod handlers;' '#[cfg(test)]' '#[allow(dead_code)]' 'mod fixture;'
+mounted_case test_cfg_stacked_below 0 'mod handlers;' '#[allow(dead_code)]' '#[cfg(test)]' 'pub(crate) mod fixture;'
+mounted_case test_cfg_comment_between 0 'mod handlers;' '#[cfg(test)]' '// only for tests' '#[allow(dead_code)]' 'mod fixture;'
+mounted_case test_cfg_multiline 0 'mod handlers;' '#[cfg(' '    test' ')]' '#[allow(dead_code)]' 'mod fixture;'
+mounted_case test_cfg_all_test 0 'mod handlers;' '#[cfg(all(test, feature = "x"))]' 'mod fixture;'
+mounted_case test_cfg_any_internal_tests 0 'mod handlers;' '#[cfg(any(test, feature = "__internal_tests"))]' 'pub mod fixture;'
+mounted_case test_cfg_any_stacked 1 'mod handlers;' '#[cfg(any(test, feature = "x"))]' '#[allow(dead_code)]' 'mod fixture;'
+mounted_case test_cfg_not_test 1 'mod handlers;' '#[cfg(not(test))]' 'mod fixture;'
+mounted_case test_cfg_stale_above 1 'mod handlers;' '#[cfg(test)]' 'mod other;' '#[allow(dead_code)]' 'mod fixture;'
 
 # --no-growth (review #3): the base commit holds <base groups>, the work tree
 # <groups>; the body sets the counts.

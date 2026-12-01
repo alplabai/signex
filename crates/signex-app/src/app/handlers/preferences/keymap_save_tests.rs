@@ -69,6 +69,28 @@ fn save_hands_the_keymap_write_back_as_a_task_and_leaves_the_file_alone() {
     );
 }
 
+/// The task Save itself returns (not one built again) writes the page and
+/// reports back: a Save that dropped the keymap write fails here (#3340).
+#[test]
+fn the_task_save_returns_writes_the_page_and_ends_the_write() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_keyboard_change();
+    let path = crate::keymap::config_path().unwrap();
+
+    let task = send(&mut app, PrefMsg::Save);
+    assert!(!path.exists(), "nothing is written before the task runs");
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("Save's task settles");
+
+    assert!(has_profile(
+        &crate::keymap::load_profile_set_at(&path).unwrap(),
+        CREATED
+    ));
+    assert!(has_profile(&app.ui_state.keymap_profiles, CREATED));
+    assert!(app.ui_state.preferences_keymap_writing.is_none());
+}
+
 /// Review finding: Discard & Close while the write runs, then reopen. The
 /// page must not show the set the write started from, or the next OK would
 /// write it back over the saved one.
@@ -112,6 +134,37 @@ fn a_discard_held_over_a_failed_write_reseeds_the_page_from_the_live_set() {
 
     assert_eq!(app.ui_state.keymap_profiles, live);
     assert_eq!(app.ui_state.preferences_keymap_editor.profile_set(), &live);
+}
+
+/// Discard & Close, then the write is refused because the file changed: the
+/// page no longer holds the edits, so the status says they were not written
+/// instead of advising an Export (#3340).
+#[test]
+fn a_changed_file_after_a_discard_says_the_discarded_edits_were_not_written() {
+    let _root = IsolatedConfigRoot::new();
+    let mut app = app_with_a_keyboard_change();
+    let live = app.ui_state.keymap_profiles.clone();
+    let set = app
+        .ui_state
+        .preferences_keymap_editor
+        .clone()
+        .into_profiles();
+    let _ = send(&mut app, PrefMsg::Save);
+    let _ = send(&mut app, PrefMsg::DiscardAndClose);
+
+    let _ = send(
+        &mut app,
+        PrefMsg::KeymapDraftWritten(Box::new(KeymapDraftWritten {
+            base: live,
+            set,
+            backup: None,
+            outcome: Err(KeymapDraftNotWritten::ChangedOnDisk),
+        })),
+    );
+
+    let status = &app.ui_state.preferences_keymap_status;
+    assert!(status.contains("discarded were not written"), "{status:?}");
+    assert!(!status.contains("Export"), "{status:?}");
 }
 
 #[test]
@@ -251,6 +304,7 @@ fn save_and_close_waits_for_the_keymap_write() {
     assert_eq!(
         app.ui_state
             .preferences_keymap_writing
+            .as_ref()
             .map(|w| w.close_after),
         Some(true)
     );
