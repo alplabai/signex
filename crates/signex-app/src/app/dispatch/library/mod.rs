@@ -184,7 +184,9 @@ impl Signex {
             // The sketch canvas's words (role tags, units) for an editor the
             // message opened or changed; a comparison once they are current.
             self.sync_sketch_canvas_text();
-            return task;
+            // A footprint switch owes its sketch a display solve (#3343);
+            // this path skips `finish_update`, which starts it otherwise.
+            return Task::batch([task, self.start_open_solves()]);
         }
         let finished = self.finish_update();
         // After the view caches are current, so the rows asked for are the
