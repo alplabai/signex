@@ -270,5 +270,7 @@ define_ids! {
         CTX_IN_VARIANT_MAIN_WINDOW = "ctx-in-variant-main-window";
         // project-tree-history-rows
         CTX_TREE_SHOW_HISTORY = "ctx-tree-show-history";
+        // project-sheet-templates (mockup row 216)
+        CTX_ADD_SCHEMATIC_FROM_TEMPLATE = "ctx-add-schematic-from-template";
     }
 }

@@ -100,9 +100,30 @@ View ▸ Panels ▸ Snippets (#3141, mockup row 212; code:
 - With no snippet at all the panel shows the dashed empty card and the
   search field drawn disabled.
 
+## Template pickers
+
+Mockup row 216 (#3150). New Project has **Start from: Profile | Template**.
+Template swaps the profile cards and Customize for template cards: Built-in
+(Blank project) and Library templates (the project templates of the user's
+library). Create passes the picked folder as the `template` of the plan,
+as `new_project_with_profile template=..` does; Blank project, or Profile,
+passes none.
+
+Add New to Project ▸ **Schematic from template...** opens the New
+Schematic dialog with sheet cards instead of the profile cards and fields:
+Built-in (Blank sheet), This project and Library templates. The picked file
+becomes the `SheetChoice` template, read when the sheet is written.
+
+The folders are read off the update thread when a picker first shows
+(`app/design_reuse/picker.rs`); until then the non-built-in groups say they
+are reading, and an empty group says it holds none. A pick the next listing
+no longer holds falls back to the blank card. Nothing is written until
+Create.
+
 ## Not drawn yet
 
-The card context menu (Rename, Delete, Show in folder) is not built: the
-mockup row draws none. The template pickers of the New Project and Add New
-dialogs wait for their mockup rows. A drag started in a panel of an undocked
-window places nothing.
+- Snippets panel: the card context menu (Rename, Delete, Show in folder) is
+  not built (mockup row 212 draws none); a drag started in a panel of an
+  undocked window places nothing.
+- Template pickers: the search field, the thumbnails and Save current as
+  template... of mockup row 216 are not built yet.
