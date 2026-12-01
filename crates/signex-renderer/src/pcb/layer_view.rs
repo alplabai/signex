@@ -96,7 +96,7 @@ impl Default for PcbLayerView {
 }
 
 /// The layer names a pad is on: its own list, else its footprint's layer.
-fn pad_layer_names<'a>(footprint: &'a Footprint, pad: &'a Pad) -> &'a [String] {
+pub fn pad_layer_names<'a>(footprint: &'a Footprint, pad: &'a Pad) -> &'a [String] {
     if pad.layers.is_empty() {
         std::slice::from_ref(&footprint.layer)
     } else {

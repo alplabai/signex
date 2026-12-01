@@ -107,7 +107,8 @@ pub use region::{
 };
 pub use route_rats::{RouteRats, route_rats};
 pub use selection::{
-    ClickMode, Selection, marquee_mode, marquee_select, pick, pick_filtered, pick_under_texts,
+    ClickMode, LayerOrder, LayerPlace, Selection, marquee_mode, marquee_select, pick,
+    pick_filtered, pick_stack, pick_under_texts,
 };
 pub use shape::Shape;
 pub use shape_gap::Separation;
