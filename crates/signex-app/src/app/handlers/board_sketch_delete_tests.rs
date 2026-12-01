@@ -1,7 +1,7 @@
 //! #3246 item 3b: Ctrl+A then Delete on a board in sketch mode, through the
 //! real key path (`route_key`, then `update`). The board under the sketch is
 //! hidden, so no key may delete its items unseen: the sketch selection is
-//! what goes, and Cut and Paste are grey.
+//! what goes, and Cut and Paste are live and say why they do nothing.
 
 use iced::keyboard::{self, Key, key};
 use signex_sketch::SketchData;
@@ -151,11 +151,12 @@ fn ctrl_a_then_delete_in_board_sketch_deletes_the_sketch_selection_not_the_board
     assert!(app.interaction_state.board_sketch.is_some(), "still on");
 }
 
-/// Cut is grey in sketch mode, as the footprint sketch's Cut takes only
-/// pads: Ctrl+X changes neither the sketch nor the board and says nothing,
-/// while Delete stays live for the same selection.
+/// Cut is live in sketch mode but has nothing to cut, as the footprint
+/// sketch's Cut takes only pads: Ctrl+X changes neither the sketch nor the
+/// board and says why in Messages (#3351, Caner 2026-12-01), while Delete
+/// stays live for the same selection.
 #[test]
-fn cut_is_grey_in_board_sketch_mode() {
+fn cut_is_live_in_board_sketch_mode_and_says_why_it_cuts_nothing() {
     let (mut app, _tmp) = board_with_track();
     let point = select_a_sketch_point(&mut app);
     let main = app.ui_state.main_window_id;
@@ -163,20 +164,27 @@ fn cut_is_grey_in_board_sketch_mode() {
         let command = AppCommandId::new(id).expect("a catalog id");
         is_enabled(&command, &app.command_context(main))
     };
-    assert!(!enabled(&app, "cut"), "Cut is grey in sketch mode");
+    assert!(enabled(&app, "cut"), "Cut is live in sketch mode");
     assert!(
         enabled(&app, "delete_selection"),
         "Delete takes the sketch's"
     );
 
     let said = crate::diagnostics::said_on_this_thread();
+    let needle = "A board sketch has no pads to cut";
+    let logged = crate::diagnostics::logged_count(needle);
     stroke(&mut app, &ctrl_x());
     assert_eq!(
         crate::diagnostics::said_on_this_thread(),
-        said,
-        "a grey Cut runs nothing and says nothing"
+        said + 1,
+        "Cut says why it cut nothing"
     );
+    assert!(crate::diagnostics::logged_count(needle) > logged);
     assert!(has_track(&app) && sketch_has(&app, point));
+    assert!(
+        app.interaction_state.pcb_clipboard.is_none(),
+        "nothing was copied"
+    );
 }
 
 fn toggle_sketch_mode(app: &mut Signex) {
@@ -191,11 +199,29 @@ fn paste_enabled(app: &Signex) -> bool {
     is_enabled(&command, &app.command_context(app.ui_state.main_window_id))
 }
 
-/// Paste is grey in sketch mode with board objects on the clipboard, so
-/// nothing is pasted under the hidden board: Ctrl+V changes nothing and
-/// says nothing. Leaving the mode makes it live again.
+/// Paste is live in sketch mode even with nothing copied, and pastes
+/// nothing: Ctrl+V says why in Messages (#3351, Caner 2026-12-01).
 #[test]
-fn paste_is_grey_in_board_sketch_mode() {
+fn paste_is_live_in_board_sketch_mode_with_an_empty_clipboard() {
+    let (mut app, _tmp) = board_with_track();
+    assert!(app.interaction_state.board_sketch.is_some(), "on");
+    assert!(app.interaction_state.pcb_clipboard.is_none());
+    assert!(paste_enabled(&app), "Paste is live in sketch mode");
+    let said = crate::diagnostics::said_on_this_thread();
+    stroke(&mut app, &ctrl("v", key::Code::KeyV));
+    assert_eq!(
+        crate::diagnostics::said_on_this_thread(),
+        said + 1,
+        "Paste says why it pasted nothing"
+    );
+    assert!(app.interaction_state.pcb_carry.is_none());
+}
+
+/// Paste is live in sketch mode with board objects on the clipboard, and
+/// still pastes nothing under the hidden board: Ctrl+V changes nothing and
+/// says why. Leaving the mode makes it paste again.
+#[test]
+fn paste_is_live_in_board_sketch_mode_and_says_why_it_pastes_nothing() {
     let (mut app, _tmp) = board_with_track();
     toggle_sketch_mode(&mut app);
     stroke(&mut app, &ctrl_a());
@@ -208,15 +234,18 @@ fn paste_is_grey_in_board_sketch_mode() {
 
     toggle_sketch_mode(&mut app);
     assert!(app.interaction_state.board_sketch.is_some(), "on");
-    assert!(!paste_enabled(&app), "Paste is grey in sketch mode");
+    assert!(paste_enabled(&app), "Paste is live in sketch mode");
     let tracks = app.active_pcb().expect("the board").segments.len();
     let said = crate::diagnostics::said_on_this_thread();
+    let needle = "A board sketch takes no pasted objects";
+    let logged = crate::diagnostics::logged_count(needle);
     stroke(&mut app, &ctrl("v", key::Code::KeyV));
     assert_eq!(
         crate::diagnostics::said_on_this_thread(),
-        said,
-        "a grey Paste runs nothing and says nothing"
+        said + 1,
+        "Paste says why it pasted nothing"
     );
+    assert!(crate::diagnostics::logged_count(needle) > logged);
     assert!(
         app.interaction_state.pcb_carry.is_none(),
         "nothing is on the cursor to drop on the board"
