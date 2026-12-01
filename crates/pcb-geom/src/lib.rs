@@ -18,6 +18,7 @@ mod closed_path;
 mod connections;
 mod copper;
 mod drawn_copper;
+mod end_cap;
 mod flip;
 mod free;
 #[cfg(test)]
@@ -70,6 +71,7 @@ pub use copper::{
     pad_layers, pad_pieces, pieces_on, via_layers, via_pieces,
 };
 pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
+pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use flip::flip_footprint;
 pub use free::{
     ARC_CHORD_ERROR_MM, arc_is_copper, arc_shapes, dimension_shapes, free_copper_on,
@@ -85,7 +87,7 @@ pub use index::{
     BoardIndex, IndexedItem, ItemRef, ROOM_LABEL_HEIGHT_MM, ROOM_LABEL_INSET_MM, RectSelect,
     Rejected, item_by_uuid, room_label_box, track_shape, via_shape,
 };
-pub use measure::{Span, edge_gap};
+pub use measure::{Span, edge_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,

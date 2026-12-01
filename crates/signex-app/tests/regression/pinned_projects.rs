@@ -1,7 +1,7 @@
 //! #2305 — Start screen Pinned Projects driven through `Signex::update`:
 //! Pin and Unpin move a project between the Start screen's sections and
 //! save the list to `prefs.json` (redirected per process by
-//! `test-prefs-redirect`); a pinned project missing on disk is shown as
+//! `__internal_tests`); a pinned project missing on disk is shown as
 //! missing and Remove drops it; the row menu closes on Open and on Esc; a
 //! pin follows a rename and a pin missing at start-up is marked missing.
 

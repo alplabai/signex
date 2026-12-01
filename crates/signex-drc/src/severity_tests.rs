@@ -40,6 +40,8 @@ fn every_kind_has_a_stable_builtin_rule_id() {
             "builtin::part_outside_room",
             "builtin::component_height",
             "builtin::body_clearance",
+            "builtin::pocket_overlap",
+            "builtin::pocket_copper",
         ]
     );
     for kind in ViolationKind::ALL {

@@ -37,7 +37,7 @@ fn segment(n: u128, y: f64, layer: &str) -> Segment {
     }
 }
 
-/// Top Layer, Top Silkscreen, Bottom Layer, in that order, a track on each
+/// L1 (Top), Top Silkscreen, L2 (Bottom), in that order, a track on each
 /// copper layer.
 fn board() -> PcbBoard {
     let layer = |id: u8, name: &str, kind: &str| LayerDef {
@@ -121,19 +121,19 @@ fn pill(app: &Signex, window: iced::window::Id) -> Option<String> {
 #[test]
 fn a_tab_click_sets_the_active_layer_and_the_status_readout() {
     let (mut app, path, main) = open();
-    assert_eq!(pill(&app, main).as_deref(), Some("Top Layer"));
+    assert_eq!(pill(&app, main).as_deref(), Some("L1 (Top)"));
     // The opened board's first fit resolves on the canvas's first event and
     // publishes a cursor move; settle it first so the click reads only the
     // tab's own message.
     let bounds = app.canvas_bounds();
     app.interaction_state.pcb_canvas.resolve_pending_fit(bounds);
-    let sent = messages_on_click(app.view(main), WINDOW, "Bottom Layer");
+    let sent = messages_on_click(app.view(main), WINDOW, "L2 (Bottom)");
     assert_eq!(sent.len(), 1, "the tab sends one message: {sent:?}");
     for msg in sent {
         let _ = app.update(msg);
     }
     assert_eq!(app.pcb_layer_view(&path).active(), BOTTOM);
-    assert_eq!(pill(&app, main).as_deref(), Some("Bottom Layer"));
+    assert_eq!(pill(&app, main).as_deref(), Some("L2 (Bottom)"));
     // The bottom track now draws last, on top of the rest.
     let snapshot = app
         .interaction_state
@@ -209,18 +209,18 @@ fn the_layers_panel_on_a_board_tab_lists_and_drives_the_board_layers() {
     let texts = lay_out_texts(view_panel(PanelKind::Layers, &ctx), panel);
     for label in [
         "SIGNAL AND PLANE LAYERS",
-        "Top Layer",
-        "Bottom Layer",
+        "L1 (Top)",
+        "L2 (Bottom)",
         "COMPONENT LAYER PAIRS",
         "Silkscreen",
     ] {
         assert!(texts.iter().any(|t| t.text == label), "{label} listed");
     }
 
-    let sent = messages_on_click(view_panel(PanelKind::Layers, &ctx), panel, "Bottom Layer");
+    let sent = messages_on_click(view_panel(PanelKind::Layers, &ctx), panel, "L2 (Bottom)");
     panel_send(&mut app, sent);
     assert_eq!(app.pcb_layer_view(&path).active(), BOTTOM);
-    assert_eq!(pill(&app, main).as_deref(), Some("Bottom Layer"));
+    assert_eq!(pill(&app, main).as_deref(), Some("L2 (Bottom)"));
 
     let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PcbLayers(
         crate::app::PcbViewMsg::LayerVisibilityToggled(TOP),
@@ -310,13 +310,13 @@ fn a_tab_right_click_opens_a_menu_whose_rows_change_visibility() {
     let bounds = app.canvas_bounds();
     app.interaction_state.pcb_canvas.resolve_pending_fit(bounds);
 
-    right_click_tab(&mut app, main, "Bottom Layer");
+    right_click_tab(&mut app, main, "L2 (Bottom)");
     let menu = app
         .interaction_state
         .pcb_layer_tab_menu
         .expect("the menu is open");
     assert_eq!(menu.layer, BOTTOM);
-    pick_row(&mut app, main, "Hide Bottom Layer");
+    pick_row(&mut app, main, "Hide L2 (Bottom)");
     assert!(app.interaction_state.pcb_layer_tab_menu.is_none());
     assert!(app.pcb_layer_view(&path).is_hidden(BOTTOM));
     let traces = |app: &Signex| {
@@ -329,7 +329,7 @@ fn a_tab_right_click_opens_a_menu_whose_rows_change_visibility() {
     };
     assert_eq!(traces(&app), 1, "the bottom track is no longer drawn");
     // mockup row 104: a hidden layer has no tab.
-    assert!(tab_right_click(&app, main, "Bottom Layer").is_none());
+    assert!(tab_right_click(&app, main, "L2 (Bottom)").is_none());
 
     hide_mechanical(&mut app);
     right_click_tab(&mut app, main, "Top Silkscreen");
@@ -343,7 +343,7 @@ fn a_tab_right_click_opens_a_menu_whose_rows_change_visibility() {
 
     // Every other layer is hidden, so only its own tab is left: the Top
     // Layer has no tab.
-    assert!(tab_right_click(&app, main, "Top Layer").is_none());
+    assert!(tab_right_click(&app, main, "L1 (Top)").is_none());
     right_click_tab(&mut app, main, "Top Silkscreen");
     pick_row(&mut app, main, "Show all layers");
     assert!(app.interaction_state.pcb_layer_tab_menu.is_none());
@@ -352,7 +352,7 @@ fn a_tab_right_click_opens_a_menu_whose_rows_change_visibility() {
     // Every layer is visible again, so every layer has its tab back; the
     // mechanical tabs, before the silkscreen in the panel's order, go again
     // to bring the Top Silkscreen tab on screen.
-    for label in ["Top Layer", "Bottom Layer"] {
+    for label in ["L1 (Top)", "L2 (Bottom)"] {
         assert!(tab_right_click(&app, main, label).is_some(), "{label} tab");
     }
     hide_mechanical(&mut app);
@@ -372,7 +372,7 @@ fn the_tab_names_switch_and_the_numbers_row_change_the_strip() {
         crate::layer_strip_prefs::LayerNameStyle::Long
     );
 
-    right_click_tab(&mut app, main, "Bottom Layer");
+    right_click_tab(&mut app, main, "L2 (Bottom)");
     pick_row(&mut app, main, "Short");
     assert_eq!(
         app.ui_state.layer_strip.name_style,
@@ -381,7 +381,8 @@ fn the_tab_names_switch_and_the_numbers_row_change_the_strip() {
     assert!(app.interaction_state.pcb_layer_tab_menu.is_none());
 
     let numbers = app.ui_state.layer_strip.show_numbers;
-    right_click_tab(&mut app, main, "BL");
+    // #2569: the short name of the bottom copper is its stack name.
+    right_click_tab(&mut app, main, "L2");
     pick_row(&mut app, main, "Show layer numbers");
     assert_eq!(app.ui_state.layer_strip.show_numbers, !numbers);
     assert!(app.interaction_state.pcb_layer_tab_menu.is_none());
@@ -394,17 +395,17 @@ fn a_hidden_layer_has_no_tab_and_show_all_layers_brings_it_back() {
     let (mut app, path, main) = open();
     let bounds = app.canvas_bounds();
     app.interaction_state.pcb_canvas.resolve_pending_fit(bounds);
-    assert!(tab_right_click(&app, main, "Bottom Layer").is_some());
+    assert!(tab_right_click(&app, main, "L2 (Bottom)").is_some());
     let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PcbLayers(
         crate::app::PcbViewMsg::LayerVisibilityToggled(BOTTOM),
     ))));
     assert!(app.pcb_layer_view(&path).is_hidden(BOTTOM));
-    assert!(tab_right_click(&app, main, "Bottom Layer").is_none());
+    assert!(tab_right_click(&app, main, "L2 (Bottom)").is_none());
 
-    right_click_tab(&mut app, main, "Top Layer");
+    right_click_tab(&mut app, main, "L1 (Top)");
     pick_row(&mut app, main, "Show all layers");
     assert!(!app.pcb_layer_view(&path).has_hidden());
-    assert!(tab_right_click(&app, main, "Bottom Layer").is_some());
+    assert!(tab_right_click(&app, main, "L2 (Bottom)").is_some());
 }
 
 #[test]
@@ -412,13 +413,13 @@ fn esc_and_a_click_outside_close_the_tab_menu_and_change_nothing() {
     let (mut app, path, main) = open();
     let bounds = app.canvas_bounds();
     app.interaction_state.pcb_canvas.resolve_pending_fit(bounds);
-    right_click_tab(&mut app, main, "Bottom Layer");
+    right_click_tab(&mut app, main, "L2 (Bottom)");
     let _ = app.update(Message::Input(crate::app::InputMsg::EscapePressed {
         window: None,
     }));
     assert!(app.interaction_state.pcb_layer_tab_menu.is_none());
 
-    right_click_tab(&mut app, main, "Bottom Layer");
+    right_click_tab(&mut app, main, "L2 (Bottom)");
     let _ = app.update(Message::Pcb(PcbMsg::LayerTabMenu(
         LayerTabMenuMsg::Dismissed,
     )));
@@ -489,14 +490,14 @@ fn the_right_release_hold_stays_in_step_across_an_undocked_window() {
 #[test]
 fn a_pick_in_an_undocked_windows_tab_menu_changes_that_windows_board() {
     let (mut app, main_path, path, window) = undocked();
-    right_click_tab(&mut app, window, "Bottom Layer");
+    right_click_tab(&mut app, window, "L2 (Bottom)");
     let menu = app
         .interaction_state
         .pcb_layer_tab_menu
         .expect("the menu is open");
     assert_eq!(menu.window, Some(window));
     assert_eq!(menu.layer, BOTTOM);
-    pick_row(&mut app, window, "Hide Bottom Layer");
+    pick_row(&mut app, window, "Hide L2 (Bottom)");
     assert!(app.interaction_state.pcb_layer_tab_menu.is_none());
     assert!(app.pcb_layer_view(&path).is_hidden(BOTTOM));
     assert!(

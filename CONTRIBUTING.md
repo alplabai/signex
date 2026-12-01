@@ -125,10 +125,13 @@ bash scripts/check_file_size.sh         # god-file ratchet
 bash scripts/check_discarded_tasks.sh   # no `let _ =` on an iced::Task
 bash scripts/check_lint_lockstep.sh     # workspace lints present in every member
 bash scripts/check_layer_ratchet.sh   # layer-crossing counts vs scripts/layer-ratchet-baseline.txt
+bash scripts/check_footprint_state_imports.sh # footprint editor state/ imports no iced, I18n rendering or widget types (one named exception)
 bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine-ids-allowlist.txt
 bash scripts/check_domain_io.sh       # DOMAIN crates: IO, clock and ids only at scripts/domain-io-allowlist.txt (builds; needs jq)
 bash scripts/check_app_catch_unwind.sh # app catch_unwind count may only fall (needs ast-grep, jq)
 bash scripts/check_projector_writes.sh # app/projector writes no core state and calls no wrapper (needs ast-grep, jq)
+bash scripts/check_core_outside_writes.sh # writes to the slice 4 field groups from outside the core match scripts/core-outside-writes.txt (needs ast-grep, jq)
+bash scripts/check_seam_tab_reads.sh  # tabs / active_tab uses in the seam modules match scripts/seam-tab-reads-baseline.txt (needs ast-grep, jq)
 bash scripts/check_document_load_seam.sh # only the load wrappers call app/state/document_load (needs ast-grep, jq)
 bash scripts/changelog_assemble.sh --check   # changelog.d fragments
 ```
@@ -393,6 +396,10 @@ In short:
   PR that touches only prose skips the Rust jobs and still gets a green
   `ci · required` from the lint job. The `cargo-deny` sources/advisories steps
   stay informational and don't block.
+- The macOS test jobs run on trunk pushes, nightly, manual runs and PRs
+  labelled `ci:macos`; `check · macos-latest` still runs on every PR. When a
+  PR touches platform code (window chrome, keymaps, file paths,
+  `cfg(target_os)` code), add the label, then "Re-run all jobs" (or push).
 - PRs merge through the **merge queue**, which squashes: one logical change,
   one commit.
 
@@ -446,6 +453,10 @@ them, so the rest is on the author.
   `crates/signex-app/src/app/command/bridge.rs`, a ratchet that only shrinks.
   Ids are public API: never renamed or removed without an alias. A command is
   not a `Message`.
+- **Widget ids** ([docs/WIDGET_IDS.md](docs/WIDGET_IDS.md)): a chrome widget
+  a test or an agent finds by name carries a stable id, `<surface>.<command
+  id>` for a command button, built by `widget_ids::command_widget_id` and
+  never written as an ad hoc string.
 - **Decided behaviour** ([docs/DECISIONS.md](docs/DECISIONS.md)): golden tests
   pin the menus, command catalog and built-in shortcuts; changing one needs a
   maintainer decision that names it.

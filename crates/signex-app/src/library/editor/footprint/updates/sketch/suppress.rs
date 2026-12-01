@@ -17,8 +17,8 @@ use crate::library::editor::footprint::state::sketch_overlay::ValueTarget;
 /// undo step. Nothing happens on a board sketch, for an unknown id, or for
 /// the state the constraint already has.
 pub(super) fn set(editor: &mut FootprintDocument, id: ConstraintId, suppressed: bool) {
-    editor.state.sketch_overlay.menu = None;
-    if !editor.state.sketch_host().can_suppress_constraints() {
+    editor.gui.state.sketch_overlay.menu = None;
+    if !editor.gui.state.sketch_host().can_suppress_constraints() {
         return;
     }
     let would_change = editor.primitive().sketch.as_ref().is_some_and(|s| {
@@ -29,12 +29,12 @@ pub(super) fn set(editor: &mut FootprintDocument, id: ConstraintId, suppressed: 
     if !would_change {
         return;
     }
-    let overlay = &mut editor.state.sketch_overlay;
+    let overlay = &mut editor.gui.state.sketch_overlay;
     if overlay.is_editing(ValueTarget::Constraint(id)) {
         overlay.value_edit = None;
     }
-    record_sketch_change(editor, |state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| {
+    record_sketch_change(editor, |state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| {
             if let Some(sketch) = fp.sketch.as_mut() {
                 sketch.set_suppressed(id, suppressed);
             }
@@ -112,8 +112,9 @@ mod tests {
             PathBuf::from("suppress.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild)
+                .expect("solvable");
         });
         editor.set_dirty(false);
         (editor, first, second)
@@ -140,11 +141,11 @@ mod tests {
     #[test]
     fn suppress_and_unsuppress_are_one_undo_step_each() {
         let (mut editor, first, second) = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
 
         send(&mut editor, first, true);
         assert!(suppressed(&editor, first));
-        assert_eq!(editor.history.undo_len(), undo_before + 1);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 1);
         assert!(editor.is_dirty());
 
         assert!(editor.undo(), "the step undoes");
@@ -155,7 +156,7 @@ mod tests {
 
         send(&mut editor, first, false);
         assert!(!suppressed(&editor, first));
-        assert_eq!(editor.history.undo_len(), undo_before + 2);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 2);
     }
 
     /// Switching the 7 mm on clashes with the 5 mm: reverted, its conflict
@@ -163,22 +164,22 @@ mod tests {
     #[test]
     fn an_unsuppress_that_over_constrains_is_reverted() {
         let (mut editor, _, second) = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
         send(&mut editor, second, false);
         assert!(suppressed(&editor, second), "kept suppressed");
-        assert_eq!(editor.history.undo_len(), undo_before);
+        assert_eq!(editor.draft.history.undo_len(), undo_before);
         assert!(!editor.is_dirty());
-        assert!(!editor.state.conflict.constraints().is_empty());
+        assert!(!editor.gui.state.conflict.constraints().is_empty());
     }
 
     #[test]
     fn a_repeat_or_an_unknown_constraint_records_nothing() {
         let (mut editor, first, second) = fixture();
-        let undo_before = editor.history.undo_len();
+        let undo_before = editor.draft.history.undo_len();
         send(&mut editor, first, false);
         send(&mut editor, second, true);
         send(&mut editor, ConstraintId::new(), true);
-        assert_eq!(editor.history.undo_len(), undo_before);
+        assert_eq!(editor.draft.history.undo_len(), undo_before);
         assert!(!editor.is_dirty());
     }
 
@@ -186,11 +187,11 @@ mod tests {
     #[test]
     fn a_board_sketch_does_not_suppress() {
         let (mut editor, first, _) = fixture();
-        editor.state.board_backdrop = Some(Arc::new(BoardBackdrop::default()));
-        let undo_before = editor.history.undo_len();
+        editor.gui.state.board_backdrop = Some(Arc::new(BoardBackdrop::default()));
+        let undo_before = editor.draft.history.undo_len();
         send(&mut editor, first, true);
         assert!(!suppressed(&editor, first));
-        assert_eq!(editor.history.undo_len(), undo_before);
+        assert_eq!(editor.draft.history.undo_len(), undo_before);
     }
 
     /// The flag goes into the saved file and comes back from it.
@@ -198,7 +199,7 @@ mod tests {
     fn a_suppressed_constraint_survives_save_and_reload() {
         let (mut editor, first, second) = fixture();
         send(&mut editor, first, true);
-        let text = editor.file.to_toml_string().expect("serialise");
+        let text = editor.draft.file.to_toml_string().expect("serialise");
         assert!(text.starts_with("format = \"snxfpt/1.8\"\n"), "{text}");
         let reopened = FootprintDocument::new(
             PathBuf::from("suppress.snxfpt"),

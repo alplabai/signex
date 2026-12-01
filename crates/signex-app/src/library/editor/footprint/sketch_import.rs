@@ -21,8 +21,8 @@ pub fn land_sketch_import(
 ) -> bool {
     let landed = editor.record_edit(None, |editor| {
         let before = editor.primitive().sketch.clone();
-        let solved = editor.with_parts(|state, fp| {
-            mutate_solve_or_revert(state, fp, |fp| {
+        let solved = editor.with_parts(|state, content, fp| {
+            mutate_solve_or_revert(state, content, fp, |fp| {
                 let sketch = fp.sketch.get_or_insert_with(SketchData::default);
                 if !sketch.planes.iter().any(|p| p.id == plane) {
                     sketch.planes.push(Plane {
@@ -38,7 +38,7 @@ pub fn land_sketch_import(
             })
         });
         if let Err(error) = &solved {
-            editor.with_parts(|state, _| report_solve_failure(state, error));
+            editor.with_parts(|state, _, _| report_solve_failure(state, error));
         }
         let changed = editor.primitive().sketch != before;
         if changed {
@@ -46,6 +46,6 @@ pub fn land_sketch_import(
         }
         changed
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     landed
 }

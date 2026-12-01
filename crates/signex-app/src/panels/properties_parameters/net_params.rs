@@ -17,37 +17,29 @@ const SP: Spacing = Spacing::DEFAULT;
 /// stays on and every tab shows the same empty card.
 pub fn net_params_tabs<'a>(
     i18n: &signex_i18n::I18n,
-    primary: Color,
-    muted: Color,
-    input_bg: Color,
+    tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
-    let tab = |label: MessageId, active: bool| {
-        super::seg_btn(
-            signex_i18n::t!(i18n, label),
-            active,
-            PanelMsg::Noop,
-            input_bg,
-            primary,
-            muted,
+    let tabs: [MessageId; 4] = [
+        ids::PROPERTIES_TAB_ALL,
+        ids::PROPERTIES_TAB_PARAMETERS,
+        ids::PROPERTIES_TAB_RULES,
+        ids::PROPERTIES_TAB_CLASSES,
+    ];
+    let options = tabs.into_iter().enumerate().map(|(index, label)| {
+        (
+            index,
+            signex_widgets::Label::from(signex_i18n::t!(i18n, label)),
         )
-    };
-    container(
-        container(
-            signex_widgets::FitRow::new(vec![
-                tab(ids::PROPERTIES_TAB_ALL, true),
-                tab(ids::PROPERTIES_TAB_PARAMETERS, false),
-                tab(ids::PROPERTIES_TAB_RULES, false),
-                tab(ids::PROPERTIES_TAB_CLASSES, false),
-            ])
-            .fill(true),
-        )
-        .padding(SP.xs)
+    });
+    let style = crate::styles::tokens::resolve(tokens)
+        .segmented(TS.body)
+        .fill_width(true);
+    // All (the first tab) is the one that stays on; a press changes nothing.
+    let strip = signex_widgets::segmented(options, 0, style, |_| PanelMsg::Noop);
+    container(strip)
+        .padding([4, PROPERTY_ROW_PAD_X])
         .width(Length::Fill)
-        .style(crate::panels::form_look::segmented_frame),
-    )
-    .padding([4, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
+        .boxed()
 }
 
 /// Empty-state row — centered muted text spanning the whole row.

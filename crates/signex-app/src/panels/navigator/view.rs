@@ -30,11 +30,13 @@ fn msg(m: NavigatorMsg) -> PanelMsg {
     PanelMsg::NavigatorPanel(m)
 }
 
-/// Render the panel.
+/// Render the panel. The No project card shows only while no project is
+/// open (Caner 2026-11-30); a project whose sheets are not listed yet keeps
+/// the filter and the Sheets heading.
 pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let navigator = &ctx.navigator;
-    if navigator.tree.is_empty() {
+    if navigator.tree.is_empty() && ctx.projects.is_empty() {
         return container(empty_state_card_with_actions(
             &ctx.tokens,
             t!(i18n, ids::PANELS_NAVIGATOR_NO_PROJECT),
@@ -51,7 +53,7 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .boxed();
     }
     let rows = navigator.visible_rows(i18n);
-    let body: Element<'a, PanelMsg> = if rows.is_empty() {
+    let body: Element<'a, PanelMsg> = if rows.is_empty() && !navigator.filter.trim().is_empty() {
         no_match(ctx)
     } else {
         let mut list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
@@ -188,29 +190,36 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
         icon,
         // The name keeps its width and the file name takes the rest; each
         // ends in an ellipsis where the row runs out (#2999, mockup row 54),
-        // so the page-number column stays where it is.
-        container(
-            row![
-                text(UserText::new(line.label))
-                    .size(TS.body)
-                    .font(name_font)
-                    .color(name_ink)
-                    .wrapping(Wrapping::None)
-                    .ellipsis(Ellipsis::End),
-                text(UserText::new(line.file))
-                    .size(TS.caption)
-                    .font(mono)
-                    .color(quiet)
-                    .wrapping(Wrapping::None)
-                    .ellipsis(Ellipsis::End)
-                    .width(Length::Fill),
-            ]
+        // so the page-number column stays where it is. A hover names both in
+        // full: the view cannot measure whether either is cut.
+        full_names_tip(
+            ctx,
+            &line.label,
+            &line.file,
+            container(
+                row![
+                    text(UserText::new(line.label.clone()))
+                        .size(TS.body)
+                        .font(name_font)
+                        .color(name_ink)
+                        .wrapping(Wrapping::None)
+                        .ellipsis(Ellipsis::End),
+                    text(UserText::new(line.file.clone()))
+                        .size(TS.caption)
+                        .font(mono)
+                        .color(quiet)
+                        .wrapping(Wrapping::None)
+                        .ellipsis(Ellipsis::End)
+                        .width(Length::Fill),
+                ]
+                .width(Length::Fill)
+                .spacing(SP.s)
+                .align_y(Alignment::Center),
+            )
             .width(Length::Fill)
-            .spacing(SP.s)
-            .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .clip(true),
+            .clip(true)
+            .boxed(),
+        ),
         container(text(number).size(TS.caption).font(mono).color(quiet))
             .width(NUMBER_W)
             .align_x(iced::alignment::Horizontal::Right),
@@ -242,6 +251,28 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
             },
             ..container::Style::default()
         })
+        .boxed()
+}
+
+/// `names` (a row's sheet name and file name) with a tooltip giving both in
+/// full (#2926).
+fn full_names_tip<'a>(
+    ctx: &PanelContext,
+    label: &str,
+    file: &str,
+    names: Element<'a, PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    let tip = container(
+        column![
+            text(UserText::new(label.to_owned())).size(TS.caption),
+            text(UserText::new(file.to_owned())).size(TS.caption),
+        ]
+        .spacing(SP.xs / 2.0),
+    )
+    .padding([SP.xs, SP.s])
+    .style(crate::styles::context_menu(&ctx.tokens));
+    signex_widgets::tooltip(names, tip, iced::widget::tooltip::Position::Bottom)
+        .gap(SP.xs)
         .boxed()
 }
 
@@ -405,5 +436,81 @@ mod tests {
         let notes = on_row(&texts, "Notes", Some(short));
         assert!(short.x > notes.x + notes.width, "{short:?} after {notes:?}");
         assert!(short.width > 0.0);
+    }
+
+    /// #2926: a hover on a cut file name names the sheet and its file in
+    /// full.
+    #[test]
+    fn a_hover_on_a_cut_name_names_it_in_full() {
+        let ctx = ctx();
+        let texts = crate::layout_probe::lay_out_texts(view(&ctx), DOCK);
+        let file = on_row(&texts, LONG_FILE, None);
+        let probes = crate::layout_probe::probe_points(view(&ctx), DOCK, &[file.center()]);
+        let tips: Vec<String> = probes[0]
+            .tips
+            .iter()
+            .map(|t| t.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect();
+        assert_eq!(tips, ["Debug", LONG_FILE]);
+    }
+
+    /// Caner 2026-11-30: the No project card shows only while no project is
+    /// open; an open project whose sheets are not listed yet keeps the
+    /// Sheets heading and no card.
+    #[test]
+    fn the_no_project_card_shows_only_with_no_project_open() {
+        let (mut app, _boot) = crate::app::Signex::new();
+        let card = app
+            .ui_state
+            .i18n
+            .message_plain(ids::PANELS_NAVIGATOR_NO_PROJECT_BODY, &[]);
+        let shown = |ctx: &PanelContext| -> Vec<String> {
+            crate::layout_probe::lay_out_texts(view(ctx), DOCK)
+                .iter()
+                .map(plain)
+                .collect()
+        };
+        let mut ctx = app.document_view.panel_ctx.clone();
+        assert!(ctx.navigator.tree.is_empty() && ctx.projects.is_empty());
+        assert!(shown(&ctx).contains(&card), "{:?}", shown(&ctx));
+
+        ctx.projects = vec![crate::panels::ProjectPanelInfo {
+            id: app.document_state.mint_project_id(),
+            case_fold: Default::default(),
+            name: "proj".to_owned(),
+            project_file: None,
+            project_file_open: false,
+            project_file_dirty: false,
+            project_file_active: false,
+            project_file_missing: false,
+            pcb_file: None,
+            pcb_file_open: false,
+            pcb_file_dirty: false,
+            pcb_file_active: false,
+            pcb_file_missing: false,
+            has_notebook: false,
+            sheets: Vec::new(),
+            rooms: Vec::new(),
+            libraries: Vec::new(),
+            is_active: true,
+            is_dirty: false,
+            version_control: false,
+            block_diagrams: Vec::new(),
+        }];
+        let open = shown(&ctx);
+        assert!(!open.contains(&card), "{open:?}");
+        let heading = app
+            .ui_state
+            .i18n
+            .message_plain(ids::PANELS_NAVIGATOR_SHEETS, &[]);
+        assert!(
+            open.iter().any(|t| t.eq_ignore_ascii_case(&heading)),
+            "{open:?}"
+        );
+        let no_match = app
+            .ui_state
+            .i18n
+            .message_plain(ids::PANELS_NAVIGATOR_NO_MATCH, &[]);
+        assert!(!open.contains(&no_match), "no filter, no no-match card");
     }
 }

@@ -73,6 +73,8 @@ signex-bake = { workspace = true }
 tracing = { workspace = true, features = ["log"] }
 chrono = { workspace = true }
 rfd = { workspace = true }
+# Delete moves files to the OS bin (#2652), through `io_ports::RecycleBin`.
+trash = { workspace = true }
 sha2 = { workspace = true }
 fontdb = "0.23"
 log = "0.4"
@@ -103,6 +105,10 @@ getrandom = "0.4"
 zip = { version = "9.0", default-features = false, features = ["deflate"] }
 
 [features]
+# Test-only, not a public feature (#2956): enabling it outside this
+# workspace's own tests is unsupported, and it may change or go without
+# notice. The leading `__` marks it internal.
+#
 # Redirects all four prefs resolvers (`fonts::prefs_path()`,
 # `keymap::profile::config_path()`,
 # `library::settings::persistence::config_path()`,
@@ -117,10 +123,10 @@ zip = { version = "9.0", default-features = false, features = ["deflate"] }
 # non-test builds of the `signex` binary. See issue #437, hoisted to
 # cover all four resolvers in #440. It also compiles the ADR-0006 test
 # adapter (`test_adapter`) for those binaries.
-test-prefs-redirect = []
+__internal_tests = []
 
 [dev-dependencies]
-signex-app = { path = ".", features = ["test-prefs-redirect"] }
+signex-app = { path = ".", features = ["__internal_tests"] }
 wiremock = "0.6"
 signex-i18n = { workspace = true, features = ["test-support"] }
 # The base-rule boards (#2474) for the check_drc and Run DRC tests.
@@ -136,6 +142,10 @@ iced_vello_cpu = "0.15.0-dev"
 # The GPU renderer, built headlessly, so a pixel test can run the real
 # `stack!` of the GPU-mounted schematic (`canvas::gpu_mount_tests`, #199).
 iced_wgpu = "0.15.0-dev"
+# Draws a widget tree headlessly, finds a widget by its stable id and clicks
+# it (`active_bar::toolbar_simulator_tests`, #2426). Its selectors come
+# re-exported as `iced_test::selector`.
+iced_test = "0.15.0-dev"
 futures = "0.3"
 
 [target.'cfg(windows)'.build-dependencies]

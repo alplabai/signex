@@ -84,8 +84,17 @@ fn read_only_while_paused_elsewhere<'a>(
     ctx: &PanelContext,
     form: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
+    read_only_unless(ctx, form, !ctx.annotation.is_tool_paused_elsewhere)
+}
+
+/// `form` veiled and deaf unless `is_editable`: the look of a tool's form
+/// whose tool another window holds (mockup row 157).
+pub(in crate::panels) fn read_only_unless<'a>(
+    ctx: &PanelContext,
+    form: Element<'a, PanelMsg>,
+    is_editable: bool,
+) -> Element<'a, PanelMsg> {
     let panel = crate::styles::ti(ctx.tokens.panel_bg);
-    let is_editable = !ctx.annotation.is_tool_paused_elsewhere;
     match signex_widgets::enable_section::dependents_veil(panel, is_editable) {
         Some(veil) => signex_widgets::inert::Inert::new(form, veil).into(),
         None => form,
@@ -102,7 +111,8 @@ fn shown_placement_form(ctx: &PanelContext) -> Option<&PrePlacementData> {
 
 /// Properties with no sheet or board active. "Open a project" only while no
 /// project is open (#51): a page tab such as Rules belongs to the open
-/// project, so the dock names it instead (mockup row 89).
+/// project, so the dock names it instead (mockup row 89). A block diagram
+/// or the notebook in front gets a line that fits it (#3186, rows 171, 60b).
 fn view_no_document<'a>(
     ctx: &'a PanelContext,
     muted: Color,
@@ -111,10 +121,13 @@ fn view_no_document<'a>(
     let project = (ctx.projects.iter())
         .find(|p| p.is_active)
         .or_else(|| ctx.projects.first().filter(|_| ctx.projects.len() == 1));
-    let hint = if ctx.has_pcb || !ctx.projects.is_empty() {
-        ids::PANELS_PROPERTIES_NEEDS_SCHEMATIC
-    } else {
-        ids::PANELS_PROPERTIES_OPEN_PROJECT
+    let hint = match ctx.front_tab {
+        FrontTab::BlockDiagram => ids::PANELS_PROPERTIES_IN_BLOCK_DIAGRAM,
+        FrontTab::Notebook => ids::PANELS_PROPERTIES_IN_NOTEBOOK,
+        FrontTab::Other if ctx.has_pcb || !ctx.projects.is_empty() => {
+            ids::PANELS_PROPERTIES_NEEDS_SCHEMATIC
+        }
+        FrontTab::Other => ids::PANELS_PROPERTIES_OPEN_PROJECT,
     };
     let mut body = column![
         text(t!(ctx.i18n, ids::PANELS_KIND_PROPERTIES))
@@ -312,3 +325,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 #[cfg(test)]
 #[path = "properties_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "properties_front_tab_tests.rs"]
+mod front_tab_tests;

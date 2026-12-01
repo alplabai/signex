@@ -25,6 +25,7 @@ mod fab_tier;
 mod fonts;
 #[cfg(test)]
 mod fonts_tests;
+mod lib_symbols;
 mod min_slot;
 mod order;
 mod profile_override;
@@ -72,10 +73,11 @@ pub use fab_outputs::FabOutputKinds;
 pub use fab_tier::FabCapabilities;
 pub use fonts::{
     FontEmbedding, FontFace, FontFileInfo, MAX_FONT_LICENSE_CHARS, MAX_PROJECT_FONT_BYTES,
-    PROJECT_FONT_EXTENSIONS, PROJECT_FONTS_DIR, PROJECT_FONTS_KEY, ProjectFontFamily,
-    ProjectFontFile, ProjectFontProblem, is_project_font_asset_path, project_font_asset_path,
-    project_font_extension,
+    MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES, PROJECT_FONT_EXTENSIONS,
+    PROJECT_FONTS_DIR, PROJECT_FONTS_KEY, ProjectFontFamily, ProjectFontFile, ProjectFontProblem,
+    is_project_font_asset_path, project_font_asset_path, project_font_extension,
 };
+pub use lib_symbols::{HoistCollision, ProjectLibSymbols, written_body_refs};
 pub use order::ListMove;
 pub use profile_override::{
     ProfileChange, builtin_override, duplicate_profile, override_builtin, rename_user_profile,
@@ -113,7 +115,8 @@ pub use setup_profile::{
     designator_token, stepped_layers,
 };
 pub use token::{
-    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
+    SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL, SNXPRJ_FORMAT_V1,
+    SNXPRJ_FORMAT_V1_1, SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
 pub use user_profile::{
@@ -378,6 +381,13 @@ pub struct ProjectData {
     /// No format token changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bom_alternates: Vec<BomLineAlternates>,
+    /// Every library symbol body version the project's sheets draw with, and
+    /// the current one of each (#2212). Skipped when empty, so a project
+    /// without one stays `snxprj/1` byte for byte; when set, the file is
+    /// `snxprj/1.3` ([`snxprj_token`]). Format:
+    /// `docs/architecture/snxprj-format.md`, "Library symbol bodies".
+    #[serde(default, skip_serializing_if = "ProjectLibSymbols::is_empty")]
+    pub lib_symbols: ProjectLibSymbols,
     /// Keys written by a newer build that this one does not know; kept so a
     /// save does not drop them (#788).
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
@@ -645,6 +655,7 @@ mod tests {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -686,6 +697,7 @@ mod tests {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -875,7 +887,13 @@ pub fn parse_project_bytes(
         let alternates = value
             .as_object_mut()
             .and_then(|map| map.remove(bom_alternates::BOM_ALTERNATES_KEY));
+        let bodies = value
+            .as_object_mut()
+            .and_then(|map| map.remove(lib_symbols::LIB_SYMBOLS_KEY));
         let mut data = serde_json::from_value::<ProjectData>(value).map_err(corrupt)?;
+        if let Some(raw) = bodies {
+            lib_symbols::take_lib_symbols(&mut data, raw);
+        }
         if let Some(raw) = alternates {
             bom_alternates::take_bom_alternates(&mut data, raw);
         }
@@ -964,6 +982,7 @@ pub fn parse_project_bytes(
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         requirements: Vec::new(),
         parameters: Default::default(),
         unknown: UnknownJson::default(),

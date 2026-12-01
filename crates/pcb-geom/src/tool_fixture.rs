@@ -102,6 +102,7 @@ pub(crate) fn pad_part(n: u128, at: (f64, f64), size: f64, net: u32) -> Footprin
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -144,6 +145,8 @@ pub(crate) fn zone(n: u128, net: u32, fill: &str, rect: (f64, f64, f64, f64)) ->
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }

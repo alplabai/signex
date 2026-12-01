@@ -536,6 +536,15 @@ pub(super) fn project(ctx: &MenuContext) -> Vec<MenuEntry> {
                 cmd_item_gated(ctx, cmd("generate_design_notebook", "")),
             ],
         ),
+        // Mockup row 171 (#3178): docs/MENU_BAR.md#project-block-diagram
+        submenu(
+            ctx,
+            menu_ids::MENU_PROJECT_BLOCK_DIAGRAM,
+            vec![
+                cmd_item_gated(ctx, cmd("generate_block_diagram", "")),
+                cmd_item_gated(ctx, cmd("regenerate_block_diagram", "")),
+            ],
+        ),
         SEP,
         // Gated like Close Project: with no project there is no tab to open.
         item_if_command(
@@ -581,10 +590,14 @@ fn reports(ctx: &MenuContext) -> Vec<MenuEntry> {
             has_schematic,
         ),
         SEP,
-        // The board's reports (#2404), greyed without a board in view.
+        // The board's reports (#2404), greyed without a board in view, in
+        // mockup row 4's order: Board Print, the report tables, Net
+        // Lengths and its CSV (#2923, Caner 2026-11-30), then the rest.
+        cmd_item_gated(ctx, cmd("board_print", "")),
         cmd_item_gated(ctx, cmd("board_report_bom", "")),
         cmd_item_gated(ctx, cmd("board_report_netlist", "")),
         cmd_item_gated(ctx, cmd("board_report_net_length", "")),
+        cmd_item_gated(ctx, cmd("export_net_lengths_csv", "")),
         cmd_item_gated(ctx, cmd("board_report_components", "")),
         cmd_item_gated(ctx, cmd("export_board_report", "")),
         // #2486: the assembly drawings as SVG files.

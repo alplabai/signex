@@ -12,13 +12,20 @@
 //! are `signex-notebook`'s; this module holds the tab's state, runs the
 //! reads, compiles and saves in tasks, and draws.
 
+mod card_actions;
 mod commands;
 mod compile;
 mod edit;
+mod failing;
+mod find;
 pub(crate) mod highlighter;
 mod keys;
+mod landing;
 mod lane;
 mod open;
+mod outline_pages;
+mod page_map;
+mod panes;
 mod picker;
 mod save;
 mod state;
@@ -28,11 +35,23 @@ mod view;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_cards;
+#[cfg(test)]
+mod tests_chrome;
+#[cfg(test)]
 mod tests_data_loss;
 #[cfg(test)]
 mod tests_edit;
 #[cfg(test)]
+mod tests_failing;
+#[cfg(test)]
+mod tests_landing;
+#[cfg(test)]
 mod tests_lane;
+#[cfg(test)]
+mod tests_preview;
+#[cfg(test)]
+mod tests_replace;
 #[cfg(test)]
 mod tests_save;
 #[cfg(test)]
@@ -46,7 +65,9 @@ use signex_notebook::{Insertion, Reference, Template};
 
 pub(crate) use commands::{notebook_compile, notebook_insert, notebook_view};
 pub use compile::{CompileOutcome, CompileState, Lane, ShownPage};
+pub use landing::Landing;
 pub use open::NotebookRead;
+pub use page_map::{PreviewState, Zoom};
 pub use picker::Picker;
 pub use state::{
     Load, NotebookTab, NotebookTabs, NotebookText, SidePanel, TimelineTarget, ViewMode,
@@ -116,7 +137,8 @@ pub enum NotebookMsg {
         project_id: ProjectId,
         insertion: Insertion,
     },
-    /// The Block button: its menu (Note, Issue, Decision) opens or closes.
+    /// The Block button: its dropdown (Note, Issue, Decision, Python cell)
+    /// opens or closes, or a press off the open dropdown closes it.
     BlockMenuToggled {
         project_id: ProjectId,
     },
@@ -160,6 +182,11 @@ pub enum NotebookMsg {
     },
     TimelineClosed {
         project_id: ProjectId,
+    },
+    /// A quantity was picked in the timeline's header (#3390).
+    TimelineQuantityPicked {
+        project_id: ProjectId,
+        quantity: String,
     },
     /// A timeline reading was pressed: the cursor moves to its block.
     TimelineReadingClicked {
@@ -262,8 +289,104 @@ pub enum NotebookMsg {
         path: PathBuf,
         answer: Arc<Result<serde_json::Value, signex_i18n::Translatable>>,
     },
-    /// Esc on the tab: the picker, else the Block menu, closes.
+    /// Esc on the tab: the picker, else the page's reference menu, else the
+    /// find bar, else the side panel open over the editor, else the Block
+    /// menu, closes.
     EscapePressed {
+        project_id: ProjectId,
+    },
+    /// The preview's zoom readout: −, +, Fit width or Ctrl+wheel over the
+    /// page (mockup row 195).
+    ZoomPicked {
+        project_id: ProjectId,
+        zoom: Zoom,
+    },
+    /// The pointer moved on the preview page (`None`: it left the page).
+    PageHovered {
+        project_id: ProjectId,
+        at: Option<signex_notebook::PagePoint>,
+    },
+    /// The pointer rested on a reference for the hover delay; `serial`
+    /// names the wait.
+    PageHoverSettled {
+        project_id: ProjectId,
+        serial: u64,
+    },
+    /// A click on the preview page, where the pointer last moved.
+    PageClicked {
+        project_id: ProjectId,
+    },
+    /// A right-click on the preview page: the reference menu.
+    PageMenuRequested {
+        project_id: ProjectId,
+    },
+    /// A row of the page's reference menu was pressed.
+    PageMenuPicked {
+        project_id: ProjectId,
+        action: signex_notebook::CardAction,
+    },
+    /// Ctrl+F on the tab: the find bar opens over the editor (#3101).
+    FindOpened {
+        project_id: ProjectId,
+    },
+    FindQueryChanged {
+        project_id: ProjectId,
+        query: String,
+    },
+    /// F3 or Next (`forward`), Shift+F3 or Previous: the next or the
+    /// previous match is selected.
+    FindStepped {
+        project_id: ProjectId,
+        forward: bool,
+    },
+    /// Enter in the find field: the next match, or with Shift held the
+    /// previous one (DECISIONS 2026-11-29).
+    FindSubmitted {
+        project_id: ProjectId,
+    },
+    /// The find bar's close button, or Esc.
+    FindClosed {
+        project_id: ProjectId,
+    },
+    /// The toggle of the margin lane folded over the page (#3099).
+    LaneFoldToggled {
+        project_id: ProjectId,
+    },
+    /// A button of the folded side panel's strip (#3099).
+    SideStripPicked {
+        project_id: ProjectId,
+        panel: SidePanel,
+    },
+    /// Show in source on a card in the lane, or in the page's reference
+    /// menu: the cursor moves to the reference's first use (question 19).
+    ShowInSourcePressed {
+        project_id: ProjectId,
+        reference: Reference,
+    },
+    /// Update all on a stale card in the lane: every renamed reference is
+    /// updated in the tab's text.
+    UpdateAllStalePressed {
+        project_id: ProjectId,
+    },
+    /// The preview page was scrolled to `(x, y)` px: the lane's card stays
+    /// level with its reference, and Back to notebook restores it.
+    PreviewScrolled {
+        project_id: ProjectId,
+        x: f32,
+        y: f32,
+    },
+    /// The ring around a block landed on is checked at `at` (mockup row
+    /// 197: rung for two seconds).
+    RingTicked {
+        project_id: ProjectId,
+        at: std::time::Instant,
+    },
+    /// The badge banner's Next block.
+    OriginNextPressed {
+        project_id: ProjectId,
+    },
+    /// The badge banner's Back to schematic.
+    OriginBackPressed {
         project_id: ProjectId,
     },
     /// The Python cells (#2977, mockup row 200), routed to the
@@ -305,6 +428,7 @@ impl NotebookMsg {
             | M::ReferenceShown { project_id, .. }
             | M::TimelineOpened { project_id, .. }
             | M::TimelineClosed { project_id }
+            | M::TimelineQuantityPicked { project_id, .. }
             | M::TimelineReadingClicked { project_id, .. }
             | M::TimelineExportPressed { project_id }
             | M::TimelineExportChosen { project_id, .. }
@@ -324,7 +448,26 @@ impl NotebookMsg {
             | M::ImportPicked { project_id, .. }
             | M::ImportRead { project_id, .. }
             | M::CommandCompiled { project_id, .. }
-            | M::EscapePressed { project_id } => Some(*project_id),
+            | M::EscapePressed { project_id }
+            | M::ZoomPicked { project_id, .. }
+            | M::PageHovered { project_id, .. }
+            | M::PageHoverSettled { project_id, .. }
+            | M::PageClicked { project_id }
+            | M::PageMenuRequested { project_id }
+            | M::PageMenuPicked { project_id, .. }
+            | M::FindOpened { project_id }
+            | M::FindQueryChanged { project_id, .. }
+            | M::FindStepped { project_id, .. }
+            | M::FindSubmitted { project_id }
+            | M::FindClosed { project_id }
+            | M::LaneFoldToggled { project_id }
+            | M::SideStripPicked { project_id, .. }
+            | M::ShowInSourcePressed { project_id, .. }
+            | M::UpdateAllStalePressed { project_id }
+            | M::PreviewScrolled { project_id, .. }
+            | M::RingTicked { project_id, .. }
+            | M::OriginNextPressed { project_id }
+            | M::OriginBackPressed { project_id } => Some(*project_id),
         }
     }
 }

@@ -5,7 +5,7 @@
 //! to one named per-action fn below (object→action, ADR-0001 D2).
 
 use crate::library::editor::footprint::pad_to_sketch;
-use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::library::editor::footprint::state::FootprintContent;
 use crate::library::messages::FootprintEditorMsg;
 
 pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEditorMsg) {
@@ -40,16 +40,13 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
 // via the Properties panel.
 fn add_new_sibling(editor: &mut crate::app::FootprintDocument) {
     editor.settle_pending_solve();
-    let next_n = editor.file.footprints.len() + 1;
+    let next_n = editor.draft.file.footprints.len() + 1;
     let new_fp = signex_library::Footprint::empty(format!("Footprint {next_n}"));
-    editor.file.footprints.push(new_fp);
-    editor.active_idx = editor.file.footprints.len() - 1;
+    editor.draft.file.footprints.push(new_fp);
+    editor.draft.active_idx = editor.draft.file.footprints.len() - 1;
     editor.clear_edit_coalescing();
-    editor.state = crate::library::editor::footprint::state::FootprintEditorState::switched_to(
-        editor.primitive(),
-        &editor.state,
-    );
-    editor.canvas_cache.clear();
+    editor.switch_to_active();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -61,16 +58,16 @@ fn add_pad(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     // v0.18.6 — split-borrow at the top of the arm so
     // `state.pads.get_mut(...)` and `primitive` coexist; both
     // halves originate from disjoint editor fields.
-    editor.with_parts(|state, primitive| {
-        let idx = state.add_pad_at(x_mm, y_mm);
-        if let Some(pad) = state.pads.get_mut(idx)
+    editor.with_parts(|state, content, primitive| {
+        let idx = state.add_pad_at(content, x_mm, y_mm);
+        if let Some(pad) = content.pads.get_mut(idx)
             && footprint_sketch_is_active(primitive)
         {
             pad_to_sketch::mirror_add_pad_to_sketch(pad, primitive);
         }
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -85,8 +82,8 @@ fn add_via(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     use signex_library::{LayerId, PadKind, PadShape};
     const VIA_DIAMETER_MM: f64 = 0.6;
     const VIA_DRILL_MM: f64 = 0.3;
-    editor.with_parts(|state, primitive| {
-        let number = state.next_pad_number();
+    editor.with_parts(|state, content, primitive| {
+        let number = content.next_pad_number();
         let mut pad = EditorPad::new_default(number, (x_mm, y_mm));
         pad.size_mm = (VIA_DIAMETER_MM, VIA_DIAMETER_MM);
         pad.shape = PadShape::Round;
@@ -98,17 +95,17 @@ fn add_via(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
             LayerId::new("B.Cu"),
             LayerId::new("B.Mask"),
         ];
-        state.pads.push(pad);
-        let idx = state.pads.len() - 1;
+        content.pads.push(pad);
+        let idx = content.pads.len() - 1;
         state.selected_pad = Some(idx);
-        if let Some(p) = state.pads.get_mut(idx)
+        if let Some(p) = content.pads.get_mut(idx)
             && footprint_sketch_is_active(primitive)
         {
             pad_to_sketch::mirror_add_pad_to_sketch(p, primitive);
         }
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -121,9 +118,9 @@ fn add_via(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
 // commits the line to silk_f and chains by re-stashing the
 // second click as the next gesture's start.
 fn track_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
-    match editor.state.track_first {
+    match editor.gui.state.track_first {
         None => {
-            editor.state.track_first = Some((x_mm, y_mm));
+            editor.gui.state.track_first = Some((x_mm, y_mm));
         }
         Some((sx, sy)) => {
             let primitive = editor.primitive_mut();
@@ -141,16 +138,16 @@ fn track_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64)
             // Chain — the second click becomes the next
             // segment's start, matching Altium's stroke-a-
             // polyline workflow.
-            editor.state.track_first = Some((x_mm, y_mm));
+            editor.gui.state.track_first = Some((x_mm, y_mm));
             editor.mark_dirty();
         }
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 fn track_cancel(editor: &mut crate::app::FootprintDocument) {
-    editor.state.track_first = None;
-    editor.canvas_cache.clear();
+    editor.gui.state.track_first = None;
+    editor.gui.canvas_cache.clear();
 }
 
 // v0.18.15.3 — Place Arc 3-click gesture (centre / radius
@@ -159,7 +156,7 @@ fn track_cancel(editor: &mut crate::app::FootprintDocument) {
 // typically aren't strung together).
 fn arc_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     use crate::library::editor::footprint::state::PlaceArcPending;
-    let next = match editor.state.place_arc_pending {
+    let next = match editor.gui.state.place_arc_pending {
         PlaceArcPending::Idle => PlaceArcPending::Center {
             center: (x_mm, y_mm),
         },
@@ -193,32 +190,32 @@ fn arc_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
             PlaceArcPending::Idle
         }
     };
-    editor.state.place_arc_pending = next;
-    editor.canvas_cache.clear();
+    editor.gui.state.place_arc_pending = next;
+    editor.gui.canvas_cache.clear();
 }
 
 fn arc_cancel(editor: &mut crate::app::FootprintDocument) {
-    editor.state.place_arc_pending =
+    editor.gui.state.place_arc_pending =
         crate::library::editor::footprint::state::PlaceArcPending::Idle;
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 // v0.18.15.4 — Place Polygon multi-click gesture. Each
 // click appends a vertex; commit happens on tool switch /
 // Esc via `FootprintPolygonCommit`.
 fn polygon_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
-    editor.state.place_polygon_vertices.push((x_mm, y_mm));
-    editor.canvas_cache.clear();
+    editor.gui.state.place_polygon_vertices.push((x_mm, y_mm));
+    editor.gui.canvas_cache.clear();
 }
 
 fn polygon_commit(editor: &mut crate::app::FootprintDocument) {
-    let verts = std::mem::take(&mut editor.state.place_polygon_vertices);
+    let verts = std::mem::take(&mut editor.gui.state.place_polygon_vertices);
     // v0.18.17 — emit one `Polygon` FpGraphic (instead of
     // N Lines). `filled` follows the active tool —
     // `PlacePolygon` = stroked outline, `PlaceRegion` =
     // solid fill.
     let filled = matches!(
-        editor.state.pads_tool,
+        editor.gui.state.pads_tool,
         crate::library::editor::footprint::state::PadsTool::PlaceRegion
     );
     if verts.len() >= 3 {
@@ -234,12 +231,12 @@ fn polygon_commit(editor: &mut crate::app::FootprintDocument) {
             });
         editor.mark_dirty();
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 fn polygon_cancel(editor: &mut crate::app::FootprintDocument) {
-    editor.state.place_polygon_vertices.clear();
-    editor.canvas_cache.clear();
+    editor.gui.state.place_polygon_vertices.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 // v0.18.15 — Place String tool. Appends a silk-layer text
@@ -262,7 +259,7 @@ fn add_text(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
             filled: false,
             sketch_entity: None,
         });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -282,50 +279,50 @@ fn add_text_frame(
     h_mm: f64,
 ) {
     editor.push_history();
-    editor.with_parts(|_state, primitive| {
+    editor.with_parts(|_state, _, primitive| {
         crate::library::editor::footprint::text_frame::add_text_frame(
             primitive, x_mm, y_mm, w_mm, h_mm,
         );
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
 // v0.18.12 — Place Hole tool. Drops a non-plated through
 // hole at the cursor (no copper, drill from `next_pad_defaults`).
 fn add_hole(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
-    editor.with_parts(|state, primitive| {
-        let idx = state.add_hole_at(x_mm, y_mm);
-        if let Some(pad) = state.pads.get_mut(idx)
+    editor.with_parts(|state, content, primitive| {
+        let idx = state.add_hole_at(content, x_mm, y_mm);
+        if let Some(pad) = content.pads.get_mut(idx)
             && footprint_sketch_is_active(primitive)
         {
             pad_to_sketch::mirror_add_pad_to_sketch(pad, primitive);
         }
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
 fn mint_body3d(editor: &mut crate::app::FootprintDocument) {
     editor.push_history();
-    editor.with_parts(|_state, primitive| {
+    editor.with_parts(|_state, _, primitive| {
         crate::library::editor::footprint::body3d_mint::mint_box_from_courtyard(primitive);
         signex_bake::bake_generated(primitive);
     });
-    editor.state.active_bar_menu = None;
-    editor.canvas_cache.clear();
+    editor.gui.state.active_bar_menu = None;
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
 fn mint_extruded_body3d(editor: &mut crate::app::FootprintDocument) {
     editor.push_history();
-    editor.with_parts(|_state, primitive| {
+    editor.with_parts(|_state, _, primitive| {
         crate::library::editor::footprint::body3d_mint::mint_extruded_from_fab(primitive);
         signex_bake::bake_generated(primitive);
     });
-    editor.state.active_bar_menu = None;
-    editor.canvas_cache.clear();
+    editor.gui.state.active_bar_menu = None;
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 

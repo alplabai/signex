@@ -310,7 +310,7 @@ impl Signex {
         if self.close_board_region() || self.step_back_board_tool() {
             return Task::none();
         }
-        if self.is_annotation_pause_of_another(window) {
+        if self.is_pause_of_another(window) {
             return Task::none();
         }
         let canvas = self.interaction_state.active_canvas();
@@ -577,6 +577,12 @@ impl Signex {
                     }
                     ContextAction::VariantPartEdit(kind) => {
                         self.open_variant_part_edit(kind, anchor, menu_window)
+                    }
+                    ContextAction::SelectedPartFit { fitted } => {
+                        self.fit_selected_part(fitted, menu_window)
+                    }
+                    ContextAction::ToggleSelectedPartsFit => {
+                        self.toggle_selected_parts_fit(menu_window)
                     }
                 }
             }

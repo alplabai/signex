@@ -54,6 +54,14 @@ impl Signex {
             );
             return;
         }
+        // Browse… or typed, a symbol may not hold the sheet it sits on
+        // (#2640): `file_used_by_another_open_sheet` skips that sheet.
+        if self.is_the_sheet_the_symbol_sits_on(trimmed) {
+            self.refuse_child_sheet_edit(
+                Translatable::new(ids::NOTICE_SHEET_FILE_SELF).arg("file", trimmed),
+            );
+            return;
+        }
         if let Some(taken) = self.file_used_by_another_open_sheet(id, trimmed) {
             self.refuse_child_sheet_edit(
                 Translatable::new(ids::NOTICE_SHEET_FILE_TAKEN).arg("file", taken),
@@ -151,13 +159,30 @@ impl Signex {
     /// The existing name that `name` would collide with in another open
     /// sheet of the active project, if any. The engine only sees its own
     /// document, so project-wide uniqueness is checked here.
-    fn name_used_by_another_open_sheet(&self, id: uuid::Uuid, name: &str) -> Option<String> {
+    pub(crate) fn name_used_by_another_open_sheet(
+        &self,
+        id: uuid::Uuid,
+        name: &str,
+    ) -> Option<String> {
         self.document_state
             .engines_in_active_document_project()
             .into_iter()
             .flat_map(|engine| engine.document().child_sheets.iter())
             .find(|c| c.uuid != id && c.name.trim().eq_ignore_ascii_case(name))
             .map(|c| c.name.clone())
+    }
+
+    /// Whether `filename` (typed against the active sheet's folder) resolves
+    /// to the active sheet itself, the one the edited symbol sits on.
+    fn is_the_sheet_the_symbol_sits_on(&self, filename: &str) -> bool {
+        let Some(active) = self.document_state.active_path.as_deref() else {
+            return false;
+        };
+        let target = active
+            .parent()
+            .and_then(|dir| ownership_reference(dir, filename));
+        let own = crate::app::project_sheets::normalize_clamped(active);
+        target.is_some_and(|target| file_identity(&target) == file_identity(&own))
     }
 
     /// The reference of another open sheet symbol in the active project that

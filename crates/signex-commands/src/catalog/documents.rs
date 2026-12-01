@@ -387,6 +387,30 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         operands: super::operands::BOARD_STEP,
         ..CommandMetadata::DEFAULT
     },
+    // #2923, mockup row 4: Tools ▸ Reports ▸ Board Print… opens Board Print /
+    // PDF as `export_board_pdf` does in a window; Export Net Lengths (CSV)…
+    // is `export_board_report` with the Net Lengths table. Window only: the
+    // headless forms are those two commands.
+    CommandMetadata {
+        id: "board_print",
+        category: "reports",
+        label: command_ids::CMD_BOARD_PRINT,
+        menu_label: Some(command_ids::CMD_MENU_BOARD_PRINT),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "export_net_lengths_csv",
+        category: "reports",
+        label: command_ids::CMD_EXPORT_NET_LENGTHS_CSV,
+        menu_label: Some(command_ids::CMD_MENU_EXPORT_NET_LENGTHS_CSV),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
     // #1299: the pages of the schematic's project as PNG files in a folder
     // the person picks; headless it writes `document`'s pages into `path`.
     CommandMetadata {
@@ -719,6 +743,20 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: variant_operands::PROJECT_DUPLICATE_VARIANT,
+        ..CommandMetadata::DEFAULT
+    },
+    // #3137: the parts selected on a sheet toggled between fitted and not
+    // fitted in the active variant, one General step of their project.
+    // `Shift+N` in Signex Standard only; Classic keeps the key for
+    // `previous_grid`.
+    CommandMetadata {
+        id: "toggle_part_fit",
+        category: "design",
+        label: command_ids::CMD_TOGGLE_PART_FIT,
+        menu_label: None,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresSelection,
+        flags: CommandFlags::GUI_MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

@@ -12,11 +12,11 @@ use crate::app::state::ProjectId;
 use crate::app::{AppQuitConfirmState, ProjectCloseChoice, ProjectCloseConfirmState, Signex};
 use crate::persist::run_task::outputs;
 
-/// One project, read as `snxprj/1.2`, with unsaved settings.
+/// One project, read as `snxprj/1.5`, with unsaved settings.
 fn read_only_workspace() -> (Signex, ProjectId, PathBuf) {
     let mut app = app_workspace("/ro", &[]);
     let project = &mut app.document_state.projects[0];
-    project.data.unknown.newer_minor_source = Some("snxprj/1.2".into());
+    project.data.unknown.newer_minor_source = Some("snxprj/1.5".into());
     let (id, path) = (project.id, project.path.clone());
     app.document_state.mark_document_dirty(&path);
     (app, id, path)
@@ -46,7 +46,7 @@ fn a_read_only_project_save_is_refused_with_its_own_sentence() {
     assert!(ReadOnlyProjectSave::find(&error).is_some(), "{error:#}");
     let chain = format!("{error:#}");
     assert!(
-        chain.contains("is read-only") && chain.contains("snxprj/1.2"),
+        chain.contains("is read-only") && chain.contains("snxprj/1.5"),
         "{chain}"
     );
 
@@ -56,7 +56,7 @@ fn a_read_only_project_save_is_refused_with_its_own_sentence() {
     assert!(
         detail.contains("'ProjectA'")
             && detail.contains("read-only")
-            && detail.contains("snxprj/1.2"),
+            && detail.contains("snxprj/1.5"),
         "{detail}"
     );
     assert!(app.document_state.is_document_dirty(&path));
@@ -83,6 +83,34 @@ fn only_a_read_only_project_with_unsaved_settings_withholds_save_all() {
         .unknown
         .newer_minor_source = None;
     assert!(app.read_only_dirty_projects(&[path]).is_empty());
+}
+
+/// #2909: with an unreadable sheet, the Close Project prompt of a read-only
+/// project says nothing about Discard All, which it does not offer; a
+/// writable project's prompt still says why Discard All is off.
+#[test]
+fn a_read_only_close_prompt_has_no_discard_all_note() {
+    use crate::app::state::sheet_refs::{SheetRefs, UnreadableSheet};
+    let (mut app, _, path) = read_only_workspace();
+    let refs = SheetRefs {
+        unreadable: vec![UnreadableSheet {
+            path: PathBuf::from("/ro/broken.snxsch"),
+            reason: String::new(),
+            whole_path: false,
+        }],
+        ..SheetRefs::default()
+    };
+    let dirty = [path.clone()];
+    assert_eq!(app.discard_all_blocked_note(&refs, &dirty, 0), None);
+
+    app.document_state.projects[0]
+        .data
+        .unknown
+        .newer_minor_source = None;
+    let note = app
+        .discard_all_blocked_note(&refs, &dirty, 0)
+        .expect("a writable project's prompt withholds Discard All");
+    assert!(note.contains("Discard All"), "{note}");
 }
 
 /// The note says what Save All and the discard do, never Discard All
@@ -266,7 +294,7 @@ fn a_rename_in_a_read_only_project_is_refused_before_anything_moves() {
     );
     assert!(
         refusal.contains("'ProjectA'")
-            && refusal.contains("snxprj/1.2")
+            && refusal.contains("snxprj/1.5")
             && refusal.contains("Nothing was changed"),
         "{refusal}"
     );
@@ -314,7 +342,7 @@ fn the_project_tab_of_a_read_only_project_carries_the_banner() {
             .find(|t| t.starts_with("Read-only: this project"))
     };
     let shown = banner(&app).expect("the banner");
-    assert!(shown.contains("snxprj/1.2"), "{shown}");
+    assert!(shown.contains("snxprj/1.5"), "{shown}");
     app.document_state.projects[0]
         .data
         .unknown

@@ -91,7 +91,9 @@ pub fn zone_edit_command(
 }
 
 /// The command setting every edit of `edits`, in order, on every area in
-/// `zones`: one replace, so one undo step. A refused edit refuses all.
+/// `zones`: one replace, so one undo step. A refused edit refuses all, and
+/// so does a locked area (#2582), unless every edit is Unfill: whether a
+/// pour holds copper is its fill state, not a setting the lock keeps.
 pub fn zone_edits_command(
     board: &PcbBoard,
     zones: &[Uuid],
@@ -100,6 +102,7 @@ pub fn zone_edits_command(
     if zones.is_empty() {
         return Err(PrimitiveEditRefusal::Empty);
     }
+    let fill_state_only = edits.iter().all(|e| matches!(e, ZoneEdit::Unfilled(_)));
     let mut changed = Vec::new();
     for id in zones {
         let old = board
@@ -107,6 +110,9 @@ pub fn zone_edits_command(
             .iter()
             .find(|z| z.uuid == *id)
             .ok_or(PrimitiveEditRefusal::Gone)?;
+        if old.locked && !fill_state_only {
+            return Err(PrimitiveEditRefusal::ItemLocked);
+        }
         let mut new = old.clone();
         for &edit in edits {
             apply_zone_edit(board, &mut new, edit)?;

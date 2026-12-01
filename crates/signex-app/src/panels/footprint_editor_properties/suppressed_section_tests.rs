@@ -68,8 +68,8 @@ fn editor(suppressed: bool) -> (FootprintDocument, ConstraintId, ConstraintId) {
         ..SketchData::default()
     });
     let mut editor = FootprintDocument::new(PathBuf::from(PATH), FootprintFile::from_footprint(fp));
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild).expect("solvable");
     });
     editor.set_dirty(false);
     (editor, first, second)
@@ -285,17 +285,17 @@ fn the_row_button_selects_and_frames_the_conflict() {
     );
     canvas(&mut editor, SketchCanvasMsg::ValueTyped('9'));
     canvas(&mut editor, SketchCanvasMsg::ValueCommitted);
-    assert!(!editor.state.conflict.is_empty(), "the 9 mm clashed");
-    editor.state.fit_pending = false;
+    assert!(!editor.gui.state.conflict.is_empty(), "the 9 mm clashed");
+    editor.gui.state.fit_pending = false;
     let mut app = app_with(editor);
 
     send(&mut app, SketchFixMsg::ConflictsShowClicked(second));
     let editor = the_editor(&mut app);
     assert!(
-        editor.state.selected_sketch.is_some(),
+        editor.gui.state.selected_sketch.is_some(),
         "the conflict is selected"
     );
-    assert!(editor.state.selected_sketch_secondary.is_some());
-    assert!(editor.state.fit_pending, "a fit is asked for");
-    assert!(editor.state.sketch_overlay.frame_mm.is_some(), "framed");
+    assert!(editor.gui.state.selected_sketch_secondary.is_some());
+    assert!(editor.gui.state.fit_pending, "a fit is asked for");
+    assert!(editor.gui.state.sketch_overlay.frame_mm.is_some(), "framed");
 }

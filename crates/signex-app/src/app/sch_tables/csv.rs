@@ -15,54 +15,10 @@ use crate::app::{Message, Signex};
 /// Largest CSV file an import reads (bytes).
 const MAX_CSV_BYTES: u64 = 4 * 1024 * 1024;
 
-/// The fields of `text`, row by row.
+/// The fields of `text`, row by row: the domain CSV reader, the one the
+/// Parameter Manager's import reads with too (#2964).
 pub(crate) fn parse_csv(text: &str) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
-    let mut row = Vec::new();
-    let mut field = String::new();
-    let mut quoted = false;
-    let mut chars = text.trim_start_matches('\u{feff}').chars().peekable();
-    let mut row_has_content = false;
-    while let Some(c) = chars.next() {
-        if quoted {
-            match c {
-                '"' if chars.peek() == Some(&'"') => {
-                    field.push('"');
-                    chars.next();
-                }
-                '"' => quoted = false,
-                _ => field.push(c),
-            }
-            continue;
-        }
-        match c {
-            '"' => {
-                quoted = true;
-                row_has_content = true;
-            }
-            ',' => {
-                row.push(std::mem::take(&mut field));
-                row_has_content = true;
-            }
-            '\r' => {}
-            '\n' => {
-                if row_has_content || !field.is_empty() {
-                    row.push(std::mem::take(&mut field));
-                    rows.push(std::mem::take(&mut row));
-                }
-                row_has_content = false;
-            }
-            _ => {
-                field.push(c);
-                row_has_content = true;
-            }
-        }
-    }
-    if row_has_content || !field.is_empty() {
-        row.push(field);
-        rows.push(row);
-    }
-    rows
+    signex_output::parameter_csv::records(text)
 }
 
 fn csv_field(text: &str) -> String {

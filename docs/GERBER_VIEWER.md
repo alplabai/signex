@@ -225,6 +225,65 @@ should come from (mockup row 193d).
   every layer is unmatched and there is no other difference.
 - Not decided here: the banner that says the board was saved after the
   package (it needs the files' times, so the viewer tab owns it).
+- `board_layers` lists the board layers a package layer may be compared
+  with, as the exporter names them; the viewer's picker offers them.
+
+### Compare with board in the viewer (#3311)
+
+The app side is `crates/signex-app/src/app/gerber_viewer/compare/`; the
+shared viewer files only call into it.
+
+- **Opening.** The toolbar's Compare with board, the run banner's link and
+  the catalog command `compare_gerber_with_board` start it; Stop comparing
+  (the toolbar button again, the bar, `on=false`) clears the overlay, the
+  marks and the list.
+- **The board is the file on disk.** Never a version-control revision
+  (Caner, 2026-12-01). It is read and compared on a worker, so the tab
+  stays responsive; a compare that a later one replaced is dropped.
+- **Finding the board.** In order: the board of the open project that holds
+  the Export Job run's job file, the project named by the job file's
+  `ProjectId.Name` or the images' X2 `.ProjectId`, the project whose folder
+  holds the package, then `<name>.snxpcb` beside the package and up to three
+  folders above it. The first that is a file is read. With none, the bar
+  says so and offers Pick a board (a file picker run as a task); the
+  command's `board` operand names one too.
+- **Mask and paste.** Differences on a mask or paste layer are hidden until
+  the Mask and paste chip is on, and it starts off (Caner, 2026-12-01).
+  Hidden rows are also left off the board. The chip shows its count either
+  way. Legend differences stay with Copper.
+- **The list.** Chips All, Copper, Drill, Layers (and Not readable when
+  there is one) count their kind. A row zooms the board to it (the camera
+  that frames its box, at least 3 mm across) and rings it; the detail names
+  the layer, the board layer, the net, the pin, the position, both values
+  and the file line. Up and down walk the listed rows, Enter zooms, B shows
+  or hides the board while a compare shows (tab keys, like Ctrl+O; not
+  bound in a keymap profile, which has no Gerber Viewer context and where
+  `B` is Place Bus in the classic profile), Esc clears the picked row and
+  then stops the compare.
+- **On the board.** The board is white outlines (its copper faint) and its
+  keep-outs `#FF80E0`; missing copper is a dashed yellow box, extra copper
+  a cyan box, a drill size mismatch an orange ring. The canvas is one dark
+  palette in both themes, so these are the dark-canvas tones; the list's
+  swatches take the mockup's darker tones for their edge. Differences only
+  fades the Gerber layers.
+- **Show on board.** The compared board's PCB tab comes forward, or opens,
+  and the difference's net and the part of its pin are selected through
+  Cross Probe. A difference with neither only brings the board forward.
+- **Tolerance** is typed in the viewer's unit (default 0.010 mm, at most
+  5 mm); Enter compares again on the board already read. **Compare again**
+  reads the file again.
+- **Layer matching.** The table lists each file and its board layer. A
+  file with no board layer, or one matched by hand, has a picker: any board
+  layer, Leave as a drawing, or back to the file's own function. A choice
+  compares again with the board already read.
+- **The blue banner** shows when the board file was saved after the newest
+  file of the package (file modification times, read on the worker);
+  Hide closes it.
+- **By id.** `compare_gerber_with_board [on] [board]` answers with
+  `view.compare`: the phase (`running`, `needs_board`, `board_not_found`,
+  `ready`, `failed`), the board, the tolerance in mm, the filters and the
+  differences with their layer file. Reading the board is a task, so a call
+  that starts it answers `running`.
 
 ## Read problems in Messages
 
@@ -367,7 +426,8 @@ and 193f. It is in the File category, General group, enabled everywhere
 ## Setting the view by id
 
 Every state of mockup row 193 is reachable by id, so the screenshot run
-and a script can set it (`view_commands.rs`). All five are in the General
+and a script can set it (`view_commands.rs`; the compare is in
+`compare/command.rs`). All of them are in the General
 group, enabled everywhere and offered on the start screen, with no default
 key and no menu row. A palette or key call sends the toolbar's own message
 (Flip, Drills, Highlight net, Open) or clears the selection; a call with
@@ -382,6 +442,7 @@ no undo step, no dirty mark, the `read` capability on the CLI.
 | `show_gerber_drills_on_top` | `on` | the holes drawn over everything; without `on` it turns over |
 | `highlight_gerber_net` | `net`, `on` | `net` keeps that X2 net at full strength; `on=false` lets the highlight go; otherwise the selected object's net, and without `on` a highlight already on is let go |
 | `show_gerber_open_menu` | `on` | the Open menu shows or closes; without `on` it toggles; showing it checks the recent packages |
+| `compare_gerber_with_board` | `on`, `board` (a board file) | Compare with board starts or stops (mockup row 193d, "Compare with board in the viewer"); without `on` it turns over; `board` compares with that file instead of the one found |
 
 - **Tolerance.** A point given by id lands within 10 µm of an object: a
   point inside a pad or a region selects it; a marker (an object with no
@@ -403,3 +464,47 @@ The check of which recent packages are still on disk runs on a worker.
 When the worker cannot run, Messages shows a Gerber Viewer warning worded
 by the catalog (`gerber-viewer-recent-check-failed`), and the list and its
 clock stay as they were.
+
+## Measure
+
+Mockup row 193c (#3310). The toolbar's Measure, or M on the tab, starts it;
+a measure bar appears under the toolbar and the right column becomes the
+Measurements list. Results live on the open package (`OpenPackage::measure`):
+tab only, never saved, dropped with the package. Done stops measuring and
+keeps the results on the board; Clear all drops them.
+
+- **Point to point.** Each click snaps to the nearest pad or hole centre,
+  or track end or region vertex, within three times the click's slop; else
+  to the nearest point of an outline within the same reach; else it stays
+  where it landed. Only visible layers snap, and clear-polarity objects
+  never. With Snap off every click stays where it landed. After the first
+  click the readout follows the pointer: dX, dY, distance and angle (0 to
+  the right, counter-clockwise, 0 to 360). The second click pins it as a
+  labelled dimension.
+- **Object to object.** Two clicks pick two visible objects; a plane (a
+  region) and a clear cut-out cannot be picked, so a pad or a track inside a
+  plane is. The result is the edge-to-edge gap (`signex_gerber::edge_gap`,
+  on `pcb_geom::shape_gap`) and, where both have a centre (a pad, a hole,
+  the middle of a slot), the centre-to-centre distance. Both objects get an
+  outline. There is no minimum-gap scan between two nets: that is Compare
+  and DRC's.
+- **The geometry** is `signex_gerber::measure` (snap, `Reading`, `Gap`); the
+  app holds state, words and drawing. Results are in the file frame, so
+  Flip and zoom keep them in place on the board.
+- **Units** follow the toolbar: mm with three decimals, mil with one.
+- **List.** One row per result; a click on a row, or on a pinned label,
+  selects it. The selected row shows both ends with X and Y and the
+  readout, with Copy (the same lines as text on the clipboard) and Delete.
+- **Keys on the tab.** M start or stop, P point to point, O object to
+  object, S snap, Delete removes the selected result, Ctrl+C copies it, Esc
+  or a right-click cancels a measurement half made (Esc then clears the
+  selection as before). They are the tab's, like Ctrl+O, and not in the
+  keymap profiles: classic binds M, O, P and S globally.
+- **By id.** `measure_gerber [on] [mode=point|object] [snap] [clear=all|selected]`
+  (General group, no key, no menu row): without operands it turns Measure
+  over; a `mode` starts it unless `on=false`; `clear` starts nothing. The
+  answer's `view.measure` holds `active`, `mode`, `snap`, `pending`,
+  `selected` and every result with its ends, dX, dY, distance and angle in
+  mm (and `gap_mm` and `centre_distance_mm` for an object pair).
+- **Drawing.** The dimensions draw over the board's cached picture, so the
+  live readout following the pointer redraws no layer.

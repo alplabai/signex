@@ -527,9 +527,19 @@ pub(super) fn view_grid<'a>(
         }
     }
 
+    // The columns keep their width (#2701): the rows are at least as wide as
+    // the columns take, and fill a wider grid. A grid with less room scrolls
+    // sideways. One scrollable scrolls both ways at every width, so the
+    // widget tree keeps its shape (and its offsets) as the room changes, and
+    // the vertical scrollbar stays on the grid's right edge, not on the
+    // right of the scrolled-off columns.
+    let natural = columns_width(&slots, thumbs.is_some());
+    let col = col.width(Length::Fill.min(natural));
     let library_for_scroll = lib_pb.clone();
     let scroller = scrollable(col)
         .id(grid_scroll_id(&lib_pb))
+        .direction(crate::styles::thin_both())
+        .style(crate::styles::scrollbar_style(tokens))
         .on_scroll(move |scroll| LibraryMessage::BrowserGridScrolled {
             library_path: library_for_scroll.clone(),
             offset_y: scroll.viewport.absolute_offset().y,
@@ -559,6 +569,13 @@ pub(super) fn view_grid<'a>(
         .height(Length::Fill)
         .style(crate::styles::modal_card(tokens))
         .boxed()
+}
+
+/// Width the grid's columns take side by side: every slot, the tile column
+/// of thumbnail rows, and the row insets at both ends.
+pub(super) fn columns_width(slots: &[Slot<'_>], thumbs: bool) -> f32 {
+    let tile = if thumbs { TILE_SLOT_W } else { 0.0 };
+    slots.iter().map(Slot::width).sum::<f32>() + tile + 2.0 * SP.s
 }
 
 /// `content` with `tip` shown under it on hover, in the context-menu card.
@@ -605,7 +622,7 @@ pub(super) fn binding_status(row: &ComponentRow, slot: RefSlot, dangling: bool) 
 
 /// The dot of a status cell with its tooltip; `pick` makes it a button
 /// (the primitive picker for an unbound side).
-fn status_dot<'a>(
+pub(super) fn status_dot<'a>(
     status: BindingStatus,
     is_symbol: bool,
     pick: Option<LibraryMessage>,
@@ -678,6 +695,16 @@ mod tests {
         );
         row.symbol_ref = signex_library::PrimitiveRef::new(uuid::Uuid::nil(), uuid::Uuid::nil());
         assert!(row.is_symbol_unbound());
+        let i18n = I18n::en_us();
+        for (id, word) in [
+            (ids::LIBRARY_BROWSER_SYMBOL_MISSING, "symbol"),
+            (ids::LIBRARY_BROWSER_FOOTPRINT_MISSING, "footprint"),
+        ] {
+            let tip = t!(&i18n, id)
+                .into_string()
+                .replace(['\u{2068}', '\u{2069}'], "");
+            assert_eq!(tip, format!("Broken binding: the bound {word} is missing"));
+        }
         assert_eq!(
             binding_status(&row, RefSlot::Symbol, true),
             BindingStatus::Unbound

@@ -79,8 +79,8 @@ fn open(stem: &str, sketch: SketchData) -> (Signex, PathBuf) {
     let mut fp = Footprint::empty(stem);
     fp.sketch = Some(sketch);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = SketchTool::Mirror;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = SketchTool::Mirror;
     let (mut app, _initial_task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -93,7 +93,9 @@ fn open(stem: &str, sketch: SketchData) -> (Signex, PathBuf) {
     });
     app.document_state.active_tab = 0;
     editor_mut(&mut app, &path)
-        .with_parts(|state, fp| apply_sketch_edit(state, fp, SketchEdit::ForceRebuild))
+        .with_parts(|state, content, fp| {
+            apply_sketch_edit(state, content, fp, SketchEdit::ForceRebuild)
+        })
         .expect("the drawing solves");
     (app, path)
 }
@@ -188,7 +190,7 @@ fn picked(stem: &str) -> (Signex, PathBuf, Drawing) {
 fn picks_collect_and_ok_writes_one_undo_step_with_symmetric_constraints() {
     let (mut app, path, d) = picked("mirror-ok");
     let before = sketch(&app, &path).clone();
-    let undo_before = editor(&app, &path).history.undo_len();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
     let picked = card(&app, &path);
     assert_eq!(picked.objects, vec![MirrorObject::Entity(d.line)]);
     assert_eq!(picked.line, Some(d.centerline));
@@ -199,7 +201,10 @@ fn picks_collect_and_ok_writes_one_undo_step_with_symmetric_constraints() {
     answer(&mut app, &path, MirrorCardMsg::Confirmed);
 
     let sk = sketch(&app, &path);
-    assert_eq!(editor(&app, &path).history.undo_len(), undo_before + 1);
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        undo_before + 1
+    );
     assert!(editor(&app, &path).is_dirty());
     let added = sk.entities.len() - before.entities.len();
     assert_eq!(added, 3, "2 Points, 1 Line");
@@ -211,7 +216,10 @@ fn picks_collect_and_ok_writes_one_undo_step_with_symmetric_constraints() {
             ConstraintKind::SymmetricAboutLine { p1, line, .. } if p1 == end && line == d.centerline
         )));
     }
-    assert_eq!(editor(&app, &path).state.active_tool, SketchTool::Select);
+    assert_eq!(
+        editor(&app, &path).gui.state.active_tool,
+        SketchTool::Select
+    );
     assert!(!is_open(&app, &path), "the card closes");
 }
 
@@ -232,14 +240,17 @@ fn keep_linked_off_adds_no_symmetric_constraint() {
 fn cancel_writes_nothing_mints_no_point_and_disarms() {
     let (mut app, path, _) = picked("mirror-cancel");
     let before = sketch(&app, &path).clone();
-    let undo_before = editor(&app, &path).history.undo_len();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
 
     answer(&mut app, &path, MirrorCardMsg::Cancelled);
 
     assert_eq!(sketch(&app, &path), &before, "no Point, no copy");
-    assert_eq!(editor(&app, &path).history.undo_len(), undo_before);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), undo_before);
     assert!(!editor(&app, &path).is_dirty());
-    assert_eq!(editor(&app, &path).state.active_tool, SketchTool::Select);
+    assert_eq!(
+        editor(&app, &path).gui.state.active_tool,
+        SketchTool::Select
+    );
     assert!(!is_open(&app, &path));
 }
 
@@ -263,12 +274,12 @@ fn ok_without_a_line_writes_nothing() {
     let (mut app, path) = open("mirror-no-line", d.sketch);
     let before = sketch(&app, &path).clone();
     click(&mut app, &path, 3.0, 0.5);
-    let undo_before = editor(&app, &path).history.undo_len();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
 
     answer(&mut app, &path, MirrorCardMsg::Confirmed);
 
     assert_eq!(sketch(&app, &path), &before);
-    assert_eq!(editor(&app, &path).history.undo_len(), undo_before);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), undo_before);
     let objects = &card(&app, &path).objects;
     assert_eq!(objects, &vec![MirrorObject::Entity(d.line)]);
 }
@@ -336,10 +347,13 @@ fn a_pattern_picked_by_its_glyph_is_mirrored_without_its_source() {
     let mut d = drawing();
     let row_id = pad_row(&mut d);
     let (mut app, path) = open("mirror-pattern-glyph", d.sketch);
-    editor_mut(&mut app, &path).state.active_tool = SketchTool::Select;
+    editor_mut(&mut app, &path).gui.state.active_tool = SketchTool::Select;
     let glyph = SketchCanvasMsg::PatternSelected(Some(row_id));
     send(&mut app, &path, FootprintEditorMsg::SketchCanvas(glyph));
-    assert_eq!(editor(&app, &path).state.selected_sketch, Some(d.ends[0]));
+    assert_eq!(
+        editor(&app, &path).gui.state.selected_sketch,
+        Some(d.ends[0])
+    );
     let entities = sketch(&app, &path).entities.len();
 
     arm(&mut app, &path);
@@ -362,7 +376,7 @@ fn a_pattern_left_for_another_entity_is_not_mirrored() {
     let mut d = drawing();
     let row_id = pad_row(&mut d);
     let (mut app, path) = open("mirror-pattern-stale", d.sketch);
-    editor_mut(&mut app, &path).state.active_tool = SketchTool::Select;
+    editor_mut(&mut app, &path).gui.state.active_tool = SketchTool::Select;
     let glyph = SketchCanvasMsg::PatternSelected(Some(row_id));
     send(&mut app, &path, FootprintEditorMsg::SketchCanvas(glyph));
     let select = FootprintEditorMsg::SketchSelect {
@@ -393,7 +407,7 @@ fn board_sketch_of(f: &Fixture) -> SketchData {
 
 fn board_undo_len(f: &Fixture) -> usize {
     let session = f.app.interaction_state.board_sketch.as_ref().unwrap();
-    session.editor.history.undo_len()
+    session.editor.draft.history.undo_len()
 }
 
 /// A board in sketch mode over [`drawing`], with Mirror armed, the Line

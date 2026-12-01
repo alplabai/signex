@@ -605,6 +605,7 @@ mod tests {
             is_project_rename: false,
             placing_symbols: Vec::new(),
             name_clash: None,
+            placing_known: true,
         }));
         let _task = app.update(Message::Rename(RenameMsg::Submit));
 

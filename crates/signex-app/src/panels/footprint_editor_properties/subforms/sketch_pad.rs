@@ -19,14 +19,14 @@ use super::super::super::{
     SketchPadAttrSummary, expansion_buffer_key,
 };
 use super::super::pad::{Shown, layer_title, number_input, rule_or_manual_row, with_refusals};
-use super::expansion::literal_mm;
 use super::helpers::{
     SP, TS, caption, check, check_grid, enable_section, example_input, field_row, form, header,
     illustration, input, is_open, pair, pick, section_header, value_box,
 };
 use super::sketch_pad_drawing::{MASK_BOTTOM, MASK_TOP, PASTE_BOTTOM, PASTE_TOP, drawing};
+use crate::library::editor::footprint::length_literal::literal_mm;
 use crate::library::editor::footprint::{pad_field, sketch_pad_field_buffer_key};
-use crate::pcb_canvas::layer_style::layer_name;
+use crate::pcb_canvas::layer_style::role_layer_name;
 use crate::styles::tokens::resolve;
 
 const ATTRIBUTES: &str = "fp_role_sketch_pad_attributes";
@@ -188,7 +188,7 @@ fn side_title(i18n: &I18n, layer: PcbLayer) -> signex_i18n::Localized {
     t!(
         i18n,
         ids::EDITORS_ROLE_SKETCH_PAD_SIDE_SECTION,
-        "layer" => layer_name(i18n, layer).into_string()
+        "layer" => role_layer_name(i18n, layer).into_string()
     )
 }
 

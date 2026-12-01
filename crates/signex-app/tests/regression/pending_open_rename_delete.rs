@@ -51,6 +51,7 @@ fn project_with_sheet(dir: &Path) -> (Signex, PathBuf) {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -81,6 +82,7 @@ fn rename_dialog(target: &Path, to: &str) -> RenameDialogState {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }
 }
 
@@ -273,6 +275,7 @@ fn renaming_a_project_folder_with_a_restore_still_running_is_refused() {
         is_project_rename: true,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
 
     let _ = app.update(Message::Rename(RenameMsg::Submit));

@@ -256,13 +256,20 @@ fn draw_line<R: geometry::Renderer>(
         draw_dashed_line(frame, p0, p1, width, color, (8.0, 5.0));
     } else {
         // Round ends: a track is a capsule, as hit-testing, DRC and the GPU
-        // line shader take it, so a bend of any angle is filled (#2391).
+        // line shader take it, so a bend of any angle is filled (#2391). A
+        // Square or Flat end (#2575) is cut at the points, which the
+        // emitter has already carried on for Square.
+        let cap = if line.is_flat_ended() {
+            canvas::LineCap::Butt
+        } else {
+            canvas::LineCap::Round
+        };
         frame.stroke(
             &canvas::Path::line(p0, p1),
             canvas::Stroke::default()
                 .with_width(width)
                 .with_color(color)
-                .with_line_cap(canvas::LineCap::Round),
+                .with_line_cap(cap),
         );
     }
 }

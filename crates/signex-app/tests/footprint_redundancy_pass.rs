@@ -98,11 +98,12 @@ fn an_edit_starts_the_pass_and_its_answer_marks_the_redundant_constraint() {
 
     let e = editor(&app, &path);
     assert!(
-        e.state.sketch_solve.is_redundancy_running(),
+        e.draft.content.sketch_solve.is_redundancy_running(),
         "the editor event started the pass"
     );
     assert!(
-        e.state
+        e.draft
+            .content
             .last_solve
             .as_ref()
             .unwrap()
@@ -115,10 +116,15 @@ fn an_edit_starts_the_pass_and_its_answer_marks_the_redundant_constraint() {
 
     let e = editor(&app, &path);
     assert_eq!(
-        e.state.last_solve.as_ref().unwrap().redundant_constraints,
+        e.draft
+            .content
+            .last_solve
+            .as_ref()
+            .unwrap()
+            .redundant_constraints,
         vec![redundant]
     );
-    assert!(!e.state.sketch_solve.is_redundancy_running());
+    assert!(!e.draft.content.sketch_solve.is_redundancy_running());
 }
 
 #[test]
@@ -132,7 +138,8 @@ fn a_stale_answer_starts_the_pass_for_the_newer_sketch() {
 
     let e = editor(&app, &path);
     assert!(
-        e.state
+        e.draft
+            .content
             .last_solve
             .as_ref()
             .unwrap()
@@ -141,7 +148,7 @@ fn a_stale_answer_starts_the_pass_for_the_newer_sketch() {
         "the stale answer is not applied"
     );
     assert!(
-        e.state.sketch_solve.is_redundancy_running(),
+        e.draft.content.sketch_solve.is_redundancy_running(),
         "landing the stale answer started the pass the newer solve owes"
     );
 
@@ -149,7 +156,8 @@ fn a_stale_answer_starts_the_pass_for_the_newer_sketch() {
     dispatch(&mut app, &path, fresh);
     assert_eq!(
         editor(&app, &path)
-            .state
+            .draft
+            .content
             .last_solve
             .as_ref()
             .unwrap()

@@ -332,6 +332,13 @@ pub struct Guard<'a> {
     wires: Vec<WirePoint>,
     /// Per carried point, the component pins at its old place (`pins_at`).
     wire_pins: Vec<Terminals>,
+    /// Old keys of the tips that end bare when left plain: their plain pin
+    /// dot into another net is left out (`intent::WARNED_PIN_JOINS_LANDING_WIRE`).
+    pub(super) bare_when_plain: HashSet<Key>,
+    /// Old keys of the tips that, left plain, may end bare instead of on
+    /// their plain net (the rest of the pins the guard would hold, #3198).
+    /// Holds every key of `bare_when_plain` too.
+    pub(super) may_be_bare: HashSet<Key>,
 }
 
 impl<'a> Guard<'a> {
@@ -385,7 +392,20 @@ impl<'a> Guard<'a> {
             local,
             wires: wires.to_vec(),
             wire_pins,
+            bare_when_plain: HashSet::new(),
+            may_be_bare: HashSet::new(),
         }
+    }
+
+    /// This guard expecting the tips at `bare`, when left plain, on no net
+    /// (the rounds leave out their plain pin dot, #2680), and accepting the
+    /// tips at `may_be_bare` there or on their plain net (#3198).
+    #[must_use]
+    pub fn leaving_bare(mut self, bare: HashSet<Key>, may_be_bare: HashSet<Key>) -> Self {
+        self.may_be_bare = may_be_bare;
+        self.may_be_bare.extend(bare.iter().copied());
+        self.bare_when_plain = bare;
+        self
     }
 
     /// The tips the intent keeps on the net at their old place (live, on a
@@ -412,6 +432,25 @@ impl<'a> Guard<'a> {
                     && landing.is_some_and(|n| old.get(*i).copied().flatten() != Some(n))
             })
             .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Of `held` (indices into `tips`), the pins the plain move lands among
+    /// their own (`intent::lands_among_own`), on the nets of every net.
+    #[must_use]
+    pub fn landing_among_own(&self, tips: &[PinTip], held: &[usize]) -> Vec<usize> {
+        if held.is_empty() {
+            return Vec::new();
+        }
+        let view = self.plain_view(tips);
+        (held.iter().copied())
+            .filter(|&i| {
+                let own = tips[i].ident();
+                let was = self.before.iter().find(|net| holds(net, own));
+                let then = (view.nets.iter()).find(|net| holds(net, own));
+                was.zip(then)
+                    .is_some_and(|(was, then)| intent::lands_among_own(was, then, own))
+            })
             .collect()
     }
 
@@ -557,6 +596,7 @@ impl<'a> Guard<'a> {
                 home: &view.home,
                 carried: &view.carried,
                 at_old: &view.at_old,
+                bare: &self.may_be_bare,
             },
             |tip| self.was_connected(tip),
         );
@@ -729,7 +769,12 @@ impl<'a> Guard<'a> {
     /// differs from its net in the plain move (the moved pins left out of
     /// both), the plain one goes to `want` and the candidate's to `got`, so
     /// the comparison fails and blames what joined it. The local comparison
-    /// adds the same, so both decide alike.
+    /// adds the same, so both decide alike. Narrowed (b) (2026-11-27): a
+    /// warned pin of [`Self::bare_when_plain`] must be alone on its net, with
+    /// nothing else on it, moved or not (#2680); one of
+    /// [`Self::may_be_bare`] may be alone instead of on its plain net (#3198).
+    /// One left plain that joins another net through a wire end passes here;
+    /// the commit refuses that move in any round (`exec::guarded`, #3198).
     pub(super) fn restate_warned(
         &self,
         candidate: &SchematicSheet,
@@ -754,6 +799,9 @@ impl<'a> Guard<'a> {
                 }
             }
         }
+        let rule = |set: &HashSet<Key>, ident: &PinIdent| {
+            (tips.iter()).any(|tip| tip.ident() == ident && set.contains(&tip.old_key()))
+        };
         let plain = &self.plain_view(tips).nets;
         let now = self.nets_of(candidate);
         for ident in warned {
@@ -762,6 +810,22 @@ impl<'a> Guard<'a> {
                     .find(|net| holds(net, ident))
                     .and_then(|net| net.without(&terminals, &sheet_pins))
             };
+            // Alone: on no net with anything else, a moved pin included.
+            let mine = now.iter().find(|net| holds(net, ident));
+            let alone = mine.is_none_or(|net| {
+                net.labels.is_empty() && net.terminals.len() + net.sheet_pins.len() == 1
+            });
+            if rule(&self.bare_when_plain, ident) {
+                if !alone {
+                    #[cfg(test)]
+                    reasons::note("(b) narrowed: a bare plain pin joined a net");
+                    got.extend(mine.cloned());
+                }
+                continue;
+            }
+            if alone && rule(&self.may_be_bare, ident) {
+                continue;
+            }
             let (was, is) = (on(plain), on(&now));
             if was != is {
                 #[cfg(test)]
@@ -1011,6 +1075,9 @@ pub(super) struct Placement<'a> {
     pub(super) carried: &'a [bool],
     /// Per tip: the net its old tip sits on (opaque id, index when named).
     pub(super) at_old: &'a [(Key, Option<usize>)],
+    /// Old keys of the tips that may end bare when left plain
+    /// (`Guard::may_be_bare`).
+    pub(super) bare: &'a HashSet<Key>,
 }
 
 /// Put every moved pin back on the net the user's move asks for, in `nets`
@@ -1039,6 +1106,20 @@ pub(super) fn place_moved_pins(
             PinIdent::Terminal(s, p) => skip.terminals.contains(&(*s, p.clone())),
             PinIdent::SheetPin(u) => skip.sheet_pins.contains(u),
         };
+        if skipped && at.bare.contains(&tip.old_key()) {
+            // A plain pin that may end on no net (2026-11-27, #2680, #3198)
+            // stays out of the nets on both sides; `Guard::restate_warned`
+            // checks where it ended.
+            match tip.ident() {
+                PinIdent::Terminal(s, p) => {
+                    extra.terminals.insert((*s, p.clone()));
+                }
+                PinIdent::SheetPin(u) => {
+                    extra.sheet_pins.insert(*u);
+                }
+            }
+            continue;
+        }
         if skipped || !was_connected(tip) {
             // A pin that is not rubber-banded (plain, or never on a net)
             // is expected exactly where the plain move left it, so a

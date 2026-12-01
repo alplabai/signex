@@ -41,6 +41,7 @@ fn r9(layers: &[&str]) -> Footprint {
         pads: Vec::new(),
         graphics: layers.iter().map(|l| on(l)).collect(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

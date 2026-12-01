@@ -18,6 +18,9 @@ mod floating_layout;
 mod harness_panel;
 #[cfg(test)]
 pub(crate) use harness_panel::HARNESS_FACT_BUILDS;
+mod keymap_quit_wait;
+#[cfg(test)]
+mod keymap_quit_wait_tests;
 mod layout_persist;
 mod library_browser;
 #[cfg(test)]
@@ -31,6 +34,8 @@ mod note_draft_persist_tests;
 mod note_draft_window_close_tests;
 pub(crate) mod panel_command;
 mod panel_controls;
+#[cfg(test)]
+mod panel_controls_tests;
 mod panel_open;
 mod part_actions;
 mod part_field_issues;
@@ -42,9 +47,20 @@ pub(crate) mod project_navigation;
 mod property_editor;
 mod sch_library;
 mod search_prefs_persist;
+#[cfg(test)]
+mod sheet_draft_save_all_tests;
 mod sheet_variables;
 #[cfg(test)]
 mod title_block_persist_tests;
+mod title_menu;
+#[cfg(test)]
+mod title_menu_tests;
+mod variants_panel;
+#[cfg(test)]
+mod variants_panel_tests;
+#[cfg(test)]
+mod zone_draft_persist_tests;
+mod zone_drafts;
 
 impl Signex {
     pub(crate) fn handle_dock_message(&mut self, msg: DockMessage) -> Task<Message> {
@@ -60,6 +76,9 @@ impl Signex {
         // An extension panel's message goes to its extension alone (#2495).
         if let DockMessage::Extension(extension_msg) = msg {
             return self.extensions.route(extension_msg);
+        }
+        if let Some(task) = self.handle_dock_title_menu_message(&msg) {
+            return Task::batch([task, self.finish_update()]);
         }
 
         if let DockMessage::Panel(panel_msg) = &msg {
@@ -100,6 +119,10 @@ impl Signex {
             }
             if let crate::panels::PanelMsg::Unions(unions_msg) = panel_msg {
                 let task = self.handle_unions_message(unions_msg.clone());
+                return Task::batch([task, self.finish_update()]);
+            }
+            if let crate::panels::PanelMsg::Variants(variants_msg) = panel_msg {
+                let task = self.handle_variants_panel_message(variants_msg.clone());
                 return Task::batch([task, self.finish_update()]);
             }
             if let crate::panels::PanelMsg::ObjectList(list_msg) = panel_msg {

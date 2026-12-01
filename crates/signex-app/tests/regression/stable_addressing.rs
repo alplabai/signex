@@ -127,6 +127,7 @@ fn close_project_with_interleaved_tabs_keeps_the_active_document() {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),
@@ -159,7 +160,7 @@ fn deleting_a_footprint_before_the_active_one_keeps_the_active_primitive() {
     }
     let active_uuid = file.footprints[2].uuid;
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.active_idx = 2;
+    editor.draft.active_idx = 2;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);

@@ -149,6 +149,20 @@ impl std::fmt::Debug for NotebookText {
 pub struct TimelineTarget {
     pub targets: Vec<Reference>,
     pub shown: Reference,
+    /// The quantity picked in the header; `None` until one is (#3390).
+    pub quantity: Option<String>,
+    /// The measurement block of the card that opened it, whose quantity
+    /// shows until one is picked.
+    pub from: Option<signex_notebook::BlockId>,
+}
+
+impl TimelineTarget {
+    /// Whether a compile reading `self` shows the same timeline as one
+    /// reading `other`: the same target, picked quantity and opening card
+    /// (the tabs beside it do not matter).
+    pub fn reads_as(&self, other: &Self) -> bool {
+        self.shown == other.shown && self.quantity == other.quantity && self.from == other.from
+    }
 }
 
 /// One project's notebook tab: what the editor, the preview, the side
@@ -171,6 +185,25 @@ pub struct NotebookTab {
     /// The reference card the margin lane shows (mockup row 196), with the
     /// notebook's stale count for its Update all.
     pub card: Option<(ReferenceCard, usize)>,
+    /// The failing Measurements the tab wrote an Issue for (#3097): each
+    /// gets one once while the tab is held.
+    pub opened_failures: Vec<signex_notebook::BlockId>,
+    /// The preview's zoom, its following of the cursor and the pointer on
+    /// the page (#3099, #3101, #3094).
+    pub preview: super::page_map::PreviewState,
+    /// The find bar over the editor, while it is open (#3101).
+    pub find: Option<super::find::Find>,
+    /// What was opened of the panes the width folds (#3099).
+    pub panes: super::panes::PaneFolds,
+    /// The page of each Outline row, from the last good compile (#3101).
+    pub outline_pages: super::outline_pages::OutlinePages,
+    /// Where the schematic sent the tab (mockup row 197): the block it
+    /// lands on once the read lands, the ring around it, the banner, and
+    /// the place the tab was left at for Back to notebook.
+    pub from_schematic: super::landing::FromSchematic,
+    /// An Import .typ… asked for while the file was still being read: the
+    /// picker opens once the read finds no notebook file (#3187).
+    pub import_pending: bool,
     /// The Python cells' run state (#2977).
     pub cells: crate::app::notebook_cells::CellsTab,
 }
@@ -207,6 +240,10 @@ pub struct NotebookTabs {
     tabs: HashMap<ProjectId, NotebookTab>,
     /// The Python runtime and Preferences ▸ Notebook (#2977).
     pub cells: crate::app::notebook_cells::CellsShared,
+    /// Shift is held, as the last modifiers change said: Enter in the find
+    /// field steps back with it, since the field's submit carries no
+    /// modifiers (DECISIONS 2026-11-29).
+    pub shift_held: bool,
 }
 
 impl NotebookTabs {

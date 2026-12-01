@@ -51,16 +51,28 @@ impl Signex {
 
     /// Open the board at `path` behind the person's tab (#2984): a run from
     /// operands that needs a closed board leaves the tab in front and the
-    /// text being typed alone. A refusal is reported as
+    /// text being typed alone. The board's project loads without taking
+    /// the person's active project (#3044). A refusal is reported as
     /// [`Self::open_path_reported`] does.
     pub(crate) fn open_board_behind(
         &mut self,
         path: PathBuf,
     ) -> Result<iced::Task<Message>, String> {
+        let active_project = self.document_state.active_project;
+        // A claim the person already holds on the path stays theirs and
+        // comes to the front; a new claim, or an earlier behind one, is
+        // behind.
+        let pending = &self.document_state.pending_opens;
+        let behind = !pending.contains(&path) || pending.is_behind(&path);
         let task = self
             .open_document_path(path.clone())
             .map_err(|error| self.report_refused_open(&error))?;
-        self.document_state.pending_opens.mark_behind(&path);
+        if self.document_state.restore_active_project(active_project) {
+            self.refresh_panel_ctx();
+        }
+        if behind {
+            self.document_state.pending_opens.mark_behind(&path);
+        }
         Ok(task)
     }
 
@@ -425,6 +437,13 @@ impl Signex {
                 project_path.display()
             ));
         }
+        // A parameter named `pi` keeps its value and is said once (#2684).
+        let reserved = crate::app::reserved_variables::project_lines(
+            &data.name,
+            &data.parameters,
+            &self.ui_state.i18n,
+        );
+        crate::app::reserved_variables::report(reserved);
         // A project an older build wrote has no id yet: it gets one now and
         // the next save writes it (#2172). Not an edit, so not dirty.
         data.document_id
@@ -484,7 +503,10 @@ impl Signex {
         // without a tab: the ids are read from the file heads (#2172).
         let headers = self.read_missing_document_headers(id);
         self.reconcile_document_ids();
-        Ok((id, iced::Task::batch([mount_task, drift, headers])))
+        // The project's own fonts load off the UI thread so its texts draw
+        // in them (#3358).
+        let fonts = self.load_project_fonts_task(id);
+        Ok((id, iced::Task::batch([mount_task, drift, headers, fonts])))
     }
 
     /// Whether a document already owns `path`: it has a tab, a board parked
@@ -567,7 +589,13 @@ impl Signex {
             ));
             return true;
         }
-        self.document_state.pending_opens.contains(path)
+        if !self.document_state.pending_opens.contains(path) {
+            return false;
+        }
+        // This open meets one started behind the person's tab: they asked
+        // for the board, so it comes to the front when the read lands (#3044).
+        self.document_state.bring_pending_open_forward(path);
+        true
     }
 
     /// Is the companion `.snxprj` being moved or rewritten? Then this sheet
@@ -786,7 +814,8 @@ fn read_and_parse_schematic(
         .with_context(|| format!("read schematic {}", path.display()))
         .and_then(|text| {
             let disk = crate::persist::DiskRead::of(path, &text);
-            signex_types::format::SnxSchematic::parse(&text)
+            // A 1.6 sheet's bodies are in its project file (#2212).
+            crate::app::project_bodies::parse_sheet(&text, path)
                 .with_context(|| format!("parse schematic {}", path.display()))
                 .map(|schematic| (schematic.sheet, disk))
         })

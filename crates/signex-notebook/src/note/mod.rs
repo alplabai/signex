@@ -186,7 +186,7 @@ pub fn compile_note(input: &NoteInput<'_>) -> NoteCompilation {
 fn compile_main(main_text: &str) -> NoteCompilation {
     let sources = NotebookSources::new(NOTE_FILE, main_text.to_string());
     let cells = crate::cell::PageCells::default().to_json();
-    let Some(world) = NotebookWorld::new(&sources, None, cells, &[]) else {
+    let Some(world) = NotebookWorld::new(&sources, None, None, cells, &[]) else {
         return failed("the note could not be read as a Typst file".to_string());
     };
     let warned = typst::compile::<PagedDocument>(&world);

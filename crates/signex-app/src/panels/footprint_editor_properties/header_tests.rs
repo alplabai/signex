@@ -221,7 +221,8 @@ fn click(app: &mut Signex, label: &str, pick: impl Fn(&PanelMsg) -> bool) {
 
 fn selected_pad_3(app: &Signex) -> &crate::library::editor::footprint::EditorPad {
     &app.document_state.footprint_editors[&PathBuf::from(PATH)]
-        .state
+        .draft
+        .content
         .pads[2]
 }
 
@@ -508,10 +509,11 @@ fn pad_features_open_on_their_header() {
 /// outer rows are the copper layers' catalog names.
 #[test]
 fn the_per_side_rows_use_the_layer_catalog_names() {
-    use crate::pcb_canvas::layer_style::layer_name;
+    // A footprint has no stack: its copper keeps its role names (#2569).
+    use crate::pcb_canvas::layer_style::role_layer_name;
     use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer as T};
     let i18n = signex_i18n::I18n::en_us();
-    let name = |layer: T| layer_name(&i18n, PcbLayer::Technical(layer)).into_string();
+    let name = |layer: T| role_layer_name(&i18n, PcbLayer::Technical(layer)).into_string();
     let mask = |layer: T| format!("{} mask", name(layer));
 
     let mut app = app_with_eight_pads();
@@ -543,7 +545,7 @@ fn the_per_side_rows_use_the_layer_catalog_names() {
     );
 
     // Its copper table names the outer copper as the Layers panel does.
-    let copper = |layer| layer_name(&i18n, PcbLayer::Copper(layer)).into_string();
+    let copper = |layer| role_layer_name(&i18n, PcbLayer::Copper(layer)).into_string();
     let (top, bottom) = (copper(CopperLayer::Top), copper(CopperLayer::Bottom));
     panel(
         &mut app,
@@ -608,6 +610,7 @@ fn a_half_typed_next_pad_offset_or_tolerance_keeps_the_default() {
     let mut app = app_with_eight_pads();
     let defaults = |app: &Signex| {
         let d = &app.document_state.footprint_editors[&PathBuf::from(PATH)]
+            .gui
             .state
             .next_pad_defaults;
         (d.copper_offset_y_mm, d.hole_tolerance_minus_mm)
@@ -694,13 +697,13 @@ fn the_thermal_relief_rows_store_the_pads_own_values() {
         );
     }
     let editor = &app.document_state.footprint_editors[&PathBuf::from(PATH)];
-    let thermal = editor.state.pads[2].stack.thermal;
+    let thermal = editor.draft.content.pads[2].stack.thermal;
     assert_eq!(
         (thermal.air_gap, thermal.spoke_width, thermal.spokes),
         (Some(0.4), None, Some(2)),
         "9 spokes are refused; the width stays on the rule"
     );
-    let text = editor.file.to_toml_string().expect("saves");
+    let text = editor.draft.file.to_toml_string().expect("saves");
     assert!(text.starts_with("format = \"snxfpt/1.4\"\n"), "{text}");
     let back = FootprintFile::from_toml_str(&text).expect("reopens");
     assert_eq!(back.footprints[0].pads[2].thermal, thermal);
@@ -708,5 +711,44 @@ fn the_thermal_relief_rows_store_the_pads_own_values() {
         &pad_texts(&app),
         &["Must be a whole number from 1 to 4"],
         &[],
+    );
+}
+
+/// #3392: the mask's "opening" caption sits at the right end of its header
+/// line in a wide dock, and drops to its own line under the label in the
+/// narrowest right dock, never over the label.
+#[test]
+fn the_mask_caption_drops_under_its_label_in_a_narrow_dock() {
+    let mut app = app_with_eight_pads();
+    edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
+    let place = |dock: iced::Size| {
+        let texts: Vec<_> = crate::layout_probe::lay_out_texts(view(&app), dock)
+            .into_iter()
+            .map(|mut t| {
+                t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
+                t
+            })
+            .collect();
+        let label = crate::layout_probe::find(&texts, "Top Solder mask").bounds;
+        let caption = crate::layout_probe::find(&texts, "opening").bounds;
+        (label, caption)
+    };
+    let (label, caption) = place(DOCK);
+    assert!(
+        (caption.y - label.y).abs() < 1.0,
+        "one line in a wide dock: {label:?} {caption:?}"
+    );
+    assert!(
+        caption.x >= label.x + label.width,
+        "right of the label: {label:?} {caption:?}"
+    );
+    let (label, caption) = place(iced::Size::new(185.0, 4000.0));
+    assert!(
+        caption.y >= label.y + label.height,
+        "under the label in a narrow dock: {label:?} {caption:?}"
+    );
+    assert!(
+        caption.x + caption.width > label.x + label.width,
+        "still at the right: {label:?} {caption:?}"
     );
 }

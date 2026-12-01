@@ -556,6 +556,8 @@ editors-fp-props-pad-stack-restore = { $count ->
        *[other] Enable paste and thermal relief on { $count } pads
     }
 editors-fp-props-pad-stack-keep = Keep as is
+# Applies the recommended values for every reported pad stack problem.
+editors-fp-props-pad-stack-fix = Fix
 # $pads lists the pad numbers.
 editors-fp-props-pad-stack-no-paste = { $count ->
         [one] Warning: 1 SMD pad has paste disabled on its copper side and gets no stencil opening: { $pads }
@@ -833,8 +835,6 @@ editors-fp-pad-driven-pattern = { $kind ->
         [circular] Circular
        *[mirror] Mirror
     } pattern, instance { $place }
-editors-fp-pad-driven-size = Size
-editors-fp-pad-driven-size-value = { $x } × { $y } mm · from sketch
 # Kind pill of a non-plated hole.
 editors-fp-pad-pill-npth = NPTH
 editors-fp-pad-section-properties = Properties
@@ -960,6 +960,15 @@ editors-role-cutout-board = board
 # Drawing callout; $radius is the edge radius expression as written.
 editors-role-cutout-radius-callout = Edge radius { $radius }
 editors-role-cutout-radius-sharp = Edge radius sharp
+# Pocket fields: how deep the pocket goes and the face it is cut from.
+editors-role-cutout-depth = Depth
+editors-role-cutout-side = Cut from
+editors-role-cutout-side-top = Top
+editors-role-cutout-side-bottom = Bottom
+# A refused pocket depth: it would cut through the board.
+editors-role-cutout-depth-too-deep = Must be less than the board thickness
+# A refused pocket depth: the board's thickness is zero or below (#3320).
+editors-role-cutout-depth-no-thickness = The board has no thickness: set it before a pocket depth
 editors-role-pattern-title = Pattern
 editors-role-pattern-instances = { $count ->
     [one] { $count } instance
@@ -1177,10 +1186,19 @@ editors-role-pattern-number-mask-hint = skip, e.g. 4,5 or B2,C4
 editors-role-pattern-number-mask-unknown = No pad { $number } in this pattern
 editors-role-pattern-number-mask-unresolved = The pattern's pads are not known yet
 editors-role-pattern-number-mask-source = Pad { $number } is the source pad and is not skipped
+# Under the Numbering Mask (#3280): a bare number is the drawn pad number; a suppressed pad, which
+# has no drawn number under Close up, is written by its place.
+editors-role-pattern-number-mask-places = Numbers are the pad numbers as drawn; write a suppressed pad by its place: c8 on a line or a ring, r2c3 on a grid or a pattern of a pattern
+editors-role-pattern-number-mask-no-place = No pad at { $place } in this pattern
+editors-role-pattern-number-mask-source-place = { $place } is the source pad and is not skipped
+# A column alone (c8) on a grid or a pattern of a pattern, whose places name their row too.
+editors-role-pattern-number-mask-place-needs-row = { $place } names no row; on a grid or a pattern of a pattern write a place as r2c3
 # The suppressed instances of a pattern as chips (mockup row 221); a click restores one.
 editors-role-pattern-suppressed = Suppressed
 editors-role-pattern-suppressed-chip-cell = R{ $row } C{ $col } ✕
 editors-role-pattern-suppressed-chip-number = No. { $number } ✕
+# Under Close up (#3280): the place the Numbering Mask writes, c8 or r2c3.
+editors-role-pattern-suppressed-chip-place = { $place } ✕
 editors-role-pattern-pin-hint = Pad numbers map to symbol pins by number.
 # What the numbering does with suppressed instances, and the two previews of it (mockup row 221).
 editors-role-pattern-suppressed-pads = Suppressed pads
@@ -1193,6 +1211,8 @@ editors-role-pattern-suppressed-changes =
         [one] { $count } pad changes number; pins mapped to it follow.
        *[other] { $count } pads change number; pins mapped to them follow.
     }
+# A pattern of a pattern is always numbered with the gaps, so Close up is not offered there.
+editors-role-pattern-suppressed-close-not-applicable = A pattern of a pattern keeps the gaps of its suppressed pads; Close up does not apply.
 # pin-table-tab
 ## The Pin table document tab of a symbol (mockup row 122b), opened by the
 ## Pins tab's Edit pins in table….
@@ -1309,6 +1329,10 @@ editors-role-pattern-kind-dropped-overrides = Pattern switched to { $kind }: the
 editors-role-pattern-kind-refused-missing = Pattern not switched to { $kind }: the pattern is no longer in the sketch.
 # Same, because the pattern already is that kind.
 editors-role-pattern-kind-refused-same = Pattern not switched to { $kind }: it already is one.
+# #3246 Messages panel: a click answered the Pattern form's Re-pick centre,
+# but the pattern is no longer a polar pattern (switched to another kind, or
+# no longer in the sketch), so the click changed nothing.
+editors-role-pattern-repick-dropped = Centre not re-picked: the pattern is no longer a polar pattern. The click changed nothing.
 # Messages panel (#3129): opening a symbol file removed a control character
 # that an older build had written into its pin table. $file is the file name,
 # $symbol the symbol's name, $pin the pin number, $column the pin table column
@@ -1401,3 +1425,5 @@ editors-renumber-apply = Apply
 editors-renumber-pins-ambiguous = { $count } parts use this footprint; pins not shown.
 editors-renumber-pins-no-part = No library part uses this footprint; pins not shown.
 editors-renumber-pins-read-failed = The part's symbol could not be read; pins not shown.
+# Label at the source pad of the sketch pad link: the pad the focused entity drives (mockup row 192).
+editors-fp-sketch-drives-pad = drives pad { $pad }

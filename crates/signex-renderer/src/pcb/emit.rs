@@ -2,32 +2,43 @@
 
 use super::*;
 
-pub(super) fn trace_from_segment(segment: &Segment) -> TraceInput {
-    TraceInput {
-        p0: point_to_xy(segment.start),
-        p1: point_to_xy(segment.end),
-        width_mm: mm_with_floor(segment.width, PCB_DEFAULT_TRACE_WIDTH_MM, PCB_TRACK_MIN_MM),
-        net: segment.net,
-        dimmed: false,
-        ink: CopperInk::Unknown,
-        object: BoardObject::Tracks,
-    }
+/// A track as drawn: one trace, round-ended, or for a Square or Flat end
+/// (#2575) its square-ended piece (none for a Flat track of no length).
+pub(super) fn segment_traces(segment: &Segment) -> Vec<TraceInput> {
+    let width_mm = mm_with_floor(segment.width, PCB_DEFAULT_TRACE_WIDTH_MM, PCB_TRACK_MIN_MM);
+    let points = [segment.start, segment.end];
+    let cap = segment.attributes.end_cap;
+    traces_of(&points, width_mm, cap, segment.net, BoardObject::Tracks)
 }
 
 /// A copper arc as traces along its chords, within the error the copper
-/// list reads it with (#2373).
+/// list reads it with (#2373), ending in its cap (#2575).
 pub(super) fn arc_traces(arc: &signex_types::pcb_arc::TrackArc) -> Vec<TraceInput> {
     let width_mm = mm_with_floor(arc.width, PCB_DEFAULT_TRACE_WIDTH_MM, PCB_TRACK_MIN_MM);
-    arc.points(pcb_geom::ARC_CHORD_ERROR_MM)
-        .windows(2)
-        .map(|pair| TraceInput {
-            p0: point_to_xy(pair[0]),
-            p1: point_to_xy(pair[1]),
+    let points = arc.points(pcb_geom::ARC_CHORD_ERROR_MM);
+    traces_of(&points, width_mm, arc.end_cap, arc.net, BoardObject::Arcs)
+}
+
+/// The traces of a stroke along `points`: its pieces
+/// (`signex_types::pcb_end_cap::stroke_pieces`) at the drawn width.
+fn traces_of(
+    points: &[Point],
+    width_mm: f32,
+    cap: signex_types::pcb_end_cap::EndCap,
+    net: u32,
+    object: BoardObject,
+) -> Vec<TraceInput> {
+    signex_types::pcb_end_cap::stroke_pieces(points, f64::from(width_mm), cap)
+        .into_iter()
+        .map(|piece| TraceInput {
+            p0: point_to_xy(piece.a),
+            p1: point_to_xy(piece.b),
             width_mm,
-            net: arc.net,
+            net,
             dimmed: false,
             ink: CopperInk::Unknown,
-            object: BoardObject::Arcs,
+            object,
+            flat_ends: !piece.is_round,
         })
         .collect()
 }
@@ -272,7 +283,11 @@ pub(super) fn emit_traces(snapshot: &PcbSnapshot, theme: &ResolvedTheme, scene: 
             color: dim_if(color, trace.dimmed),
             // Bit 0 of `style` is the dash flag. A trace's net, if it is ever
             // encoded here, goes above bit 8 like the ratsnest's.
-            style: 0,
+            style: if trace.flat_ends {
+                LineSegment::STYLE_FLAT_ENDS
+            } else {
+                0
+            },
             _pad: 0,
         });
     }
@@ -660,6 +675,8 @@ pub(super) fn emit_overlays(snapshot: &PcbSnapshot, theme: &ResolvedTheme, scene
     super::board_features::emit(&snapshot.board_features, theme, scene);
     // Footprint and board drawings over the copper, under the ratsnest.
     super::graphics::emit(&snapshot.graphics, theme, scene);
+    // The crosses over not-fitted footprints, over their drawings (#3152).
+    super::not_fitted::emit(&snapshot.not_fitted, theme, scene);
 
     let ratsnest_color = with_alpha_mul(theme.color(ColorSlot::Ratsnest), 0.72);
 

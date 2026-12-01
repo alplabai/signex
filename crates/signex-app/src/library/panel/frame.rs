@@ -334,8 +334,8 @@ pub(super) struct Tools {
     pub delete_blocked: Option<signex_i18n::MessageId>,
 }
 
-/// The toolbar: Place, Add and Edit at the left, the row-style switch and
-/// Delete as an icon at the right end.
+/// The toolbar: Place, Add and Edit as icon buttons at the left, the
+/// row-style switch and Delete as an icon at the right end, on one line.
 pub(super) fn toolbar<'a>(
     tools: Tools,
     row_style: LibraryRowStyle,
@@ -351,13 +351,10 @@ pub(super) fn toolbar<'a>(
         delete_blocked,
     } = tools;
     let delete_tip = t!(i18n, delete_blocked.unwrap_or(ids::LIBRARY_PANEL_DELETE));
-    let place_button = tool_button(PLACE, t!(i18n, ids::LIBRARY_PANEL_PLACE), place, tokens);
-    let place_tool = match place_blocked {
-        Some(reason) => hint_tooltip(place_button, t!(i18n, reason), tokens, Position::Bottom),
-        None => place_button,
-    };
+    // A blocked Place says why; an enabled one says its name.
+    let place_tip = t!(i18n, place_blocked.unwrap_or(ids::LIBRARY_PANEL_PLACE));
     let bar = row![
-        place_tool,
+        tool_button(PLACE, place_tip, place, tokens),
         tool_button(PLUS, t!(i18n, ids::LIBRARY_PANEL_ADD), add, tokens),
         tool_button(EDIT, t!(i18n, ids::LIBRARY_PANEL_EDIT), edit, tokens),
         Space::new().width(Length::Fill).boxed(),
@@ -384,10 +381,11 @@ pub(super) fn toolbar<'a>(
         .boxed()
 }
 
-/// A small outlined toolbar button: glyph and caption-size label.
+/// A small outlined icon-only toolbar button, `tip` on hover. It has no
+/// caption at any width, so the toolbar fits the 240 px dock (#3363).
 fn tool_button<'a>(
     glyph_bytes: &'static [u8],
-    label: Localized,
+    tip: Localized,
     on_press: Option<DockMessage>,
     tokens: &ThemeTokens,
 ) -> Element<'a, DockMessage> {
@@ -397,43 +395,32 @@ fn tool_button<'a>(
     let shown = if enabled { ink } else { dimmed(ink) };
     let (fill, edge) = (r.field, ti(tokens.border));
     let hover = composite_over(overlay(tokens, Overlay::Hover), fill);
-    button(
-        row![
-            glyph(glyph_bytes, TOOL_GLYPH, shown).boxed(),
-            text(label)
-                .size(TS.caption)
-                .color(shown)
-                .wrapping(Wrapping::None)
-                .boxed(),
-        ]
-        .spacing(SP.s)
-        .align_y(Alignment::Center),
-    )
-    .padding([0.0, SP.m])
-    .height(TOOL_H)
-    .on_press_maybe(on_press)
-    .style(move |_: &Theme, status: button::Status| {
-        let style = button::Style {
-            background: Some(Background::Color(match status {
-                button::Status::Hovered | button::Status::Pressed => hover,
-                _ => fill,
-            })),
-            text_color: ink,
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: RADII.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        };
-        if status == button::Status::Disabled {
-            dimmed_button(style)
-        } else {
-            style
-        }
-    })
-    .boxed()
+    let b = button(glyph(glyph_bytes, TOOL_GLYPH, shown))
+        .padding([0.0, SP.m])
+        .height(TOOL_H)
+        .on_press_maybe(on_press)
+        .style(move |_: &Theme, status: button::Status| {
+            let style = button::Style {
+                background: Some(Background::Color(match status {
+                    button::Status::Hovered | button::Status::Pressed => hover,
+                    _ => fill,
+                })),
+                text_color: ink,
+                border: Border {
+                    width: 1.0,
+                    color: edge,
+                    radius: RADII.small.into(),
+                    ..Border::default()
+                },
+                ..button::Style::default()
+            };
+            if status == button::Status::Disabled {
+                dimmed_button(style)
+            } else {
+                style
+            }
+        });
+    hint_tooltip(b.boxed(), tip, tokens, Position::Bottom)
 }
 
 /// The Delete icon button at the right end of the toolbar, `tip` on hover.
@@ -476,6 +463,11 @@ pub(super) enum RowMark {
 /// Alpha of the selection fill on a highlighted, not active, row.
 const HIGHLIGHT_ALPHA: f32 = 0.4;
 
+/// Widest a compact row's name grows before it is cut: about twenty mono
+/// characters, so an unusually long part number still leaves the caption
+/// room in a narrow panel.
+pub(super) const NAME_MAX_W: f32 = 12.0 * TS.body;
+
 /// A list row's text: its mono name and the caption at its right end, and
 /// what its thumbnail tile draws.
 pub(super) struct RowText<'a> {
@@ -509,15 +501,13 @@ pub(super) fn list_row<'a>(
     };
     let selection = r.selected;
     let hover = overlay(tokens, Overlay::Hover);
-    let name: Element<'a, DockMessage> = text(UserText::new(name))
+    let name: iced::widget::Text<'a, Theme> = text(UserText::new(name))
         .size(TS.body)
         .font(mono())
         .color(ink)
         .wrapping(Wrapping::None)
-        .ellipsis(Ellipsis::End)
-        .width(Length::Fill)
-        .boxed();
-    let caption: Option<Element<'a, DockMessage>> = caption
+        .ellipsis(Ellipsis::End);
+    let caption: Option<iced::widget::Text<'a, Theme>> = caption
         .filter(|c| !c.as_str().trim().is_empty())
         .map(|label| {
             text(label)
@@ -525,24 +515,33 @@ pub(super) fn list_row<'a>(
                 .color(faint)
                 .wrapping(Wrapping::None)
                 .ellipsis(Ellipsis::End)
-                .boxed()
         });
     let (line, height): (Row<Element<'a, DockMessage>>, f32) = match look {
+        // The name keeps its own width, up to NAME_MAX_W, and the caption
+        // takes the rest at the right end, so a narrow panel cuts the
+        // caption rather than the part number (#2850).
         RowLook::Compact => {
             let mut line = Row::new()
                 .spacing(SP.m)
                 .align_y(Alignment::Center)
-                .push(name);
+                .push(name.width(Length::Fit.max(NAME_MAX_W)).boxed());
             if let Some(caption) = caption {
-                line = line.push(caption);
+                line = line.push(
+                    container(caption)
+                        .width(Length::Fill)
+                        .align_x(iced::alignment::Horizontal::Right)
+                        .boxed(),
+                );
             }
             (line, ROW_H)
         }
         RowLook::Thumbnail(tile_look) => {
             let mut lines: iced::widget::Column<Element<'a, DockMessage>> =
-                iced::widget::Column::new().width(Length::Fill).push(name);
+                iced::widget::Column::new()
+                    .width(Length::Fill)
+                    .push(name.width(Length::Fill).boxed());
             if let Some(caption) = caption {
-                lines = lines.push(caption);
+                lines = lines.push(caption.boxed());
             }
             let line = Row::new()
                 .spacing(SP.m)

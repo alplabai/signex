@@ -29,7 +29,7 @@ impl FootprintCanvas<'_> {
     ) -> Option<canvas::Action<LibraryMessage>> {
         let modifiers = drag.press_modifiers;
         let pad_idx = drag.pad_idx;
-        let selected = self.state.selected_pad_indices();
+        let selected = self.state.selected_pad_indices(self.content);
         if modifiers.command()
             || modifiers.shift()
             || selected.len() < 2
@@ -60,7 +60,7 @@ impl FootprintCanvas<'_> {
         if self.state.mode != EditorMode::Sketch || self.state.active_tool != SketchTool::Select {
             return None;
         }
-        let glyph = sketch_glyph_at(self.sketch, self.state, cstate, cursor_pos)?;
+        let glyph = sketch_glyph_at(self.sketch, self.state, self.content, cstate, cursor_pos)?;
         let (x, y) = (cursor_pos.x, cursor_pos.y);
         let msg = match glyph.target {
             GlyphTarget::Constraint(constraint) => {
@@ -272,7 +272,7 @@ impl FootprintCanvas<'_> {
         // EVERY pad matching the active mode rather than breaking at
         // the first hit.
         let mut hits: Vec<usize> = Vec::new();
-        for (idx, pad) in self.state.pads.iter().enumerate() {
+        for (idx, pad) in self.content.pads.iter().enumerate() {
             let (px0, py0, px1, py1) = pad.rotated_aabb_mm();
             let fully_inside = px0 >= x0 && px1 <= x1 && py0 >= y0 && py1 <= y1;
             let fully_outside = px1 < x0 || px0 > x1 || py1 < y0 || py0 > y1;
@@ -343,6 +343,7 @@ impl FootprintCanvas<'_> {
             click_world,
             self.sketch,
             self.state,
+            self.content,
             cstate.current_modifiers.command(),
         );
         // A drawing click lands where its snap showed: a grid or axis
@@ -567,4 +568,86 @@ fn combine_box_hits(
         }
     }
     selected
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::event::Event;
+    use iced::widget::canvas;
+    use iced::{Color, Point, Rectangle, Size, mouse};
+
+    use super::super::super::{FootprintCanvas, FootprintCanvasState};
+    use crate::library::editor::footprint::state::{
+        EditorMode, FootprintContextTarget, FootprintEditorState,
+    };
+    use crate::library::messages::{EditorMsg, FootprintEditorMsg, LibraryMessage};
+    use crate::library::state::EditorAddress;
+
+    /// What a right press and release, unmoved, on empty canvas publishes in
+    /// `mode` with the Select tool.
+    fn right_click_on_empty_canvas(mode: EditorMode) -> Option<FootprintEditorMsg> {
+        let mut state = FootprintEditorState::empty();
+        let content = crate::library::editor::footprint::state::FootprintContent::empty();
+        state.mode = mode;
+        let sketch = signex_sketch::SketchData::default();
+        let cache = canvas::Cache::new();
+        let fpc = FootprintCanvas {
+            state: &state,
+            content: &content,
+            address: EditorAddress::new(
+                std::path::PathBuf::from("/tmp/lib.snxlib"),
+                "footprints".to_string(),
+                signex_library::RowId::new(),
+            ),
+            bg_color: Color::WHITE,
+            grid_color: Color::BLACK,
+            cache: &cache,
+            sketch: Some(&sketch),
+            silk_f: &[],
+            silk_b: &[],
+            generated_silk: &[],
+            layer_graphics: &[],
+            zoom_step: 1.1,
+            trackpad_pan: false,
+            wheel_mode: Default::default(),
+            mirror_card: None,
+            body_3d: None,
+        };
+        let mut cstate = FootprintCanvasState::with_view(20.0, Point::new(400.0, 300.0));
+        let bounds = Rectangle::new(Point::new(5.0, 7.0), Size::new(800.0, 600.0));
+        let at = Point::new(205.0, 107.0);
+        let cursor = mouse::Cursor::Available(at);
+        let right = mouse::Button::Right;
+        // The whole event path a click takes: a first event lets the camera
+        // settle (a resize refit consumes its tick), then the press and the
+        // release.
+        let mut send =
+            |event: Event| canvas::Program::update(&fpc, &mut cstate, &event, bounds, cursor);
+        let _ = send(Event::Mouse(mouse::Event::CursorMoved { position: at }));
+        let pressed = send(Event::Mouse(mouse::Event::ButtonPressed(right)));
+        assert!(pressed.is_some(), "the press starts the pan");
+        let released = send(Event::Mouse(mouse::Event::ButtonReleased(right)))?;
+        match released.into_inner().0? {
+            LibraryMessage::EditorEvent {
+                msg: EditorMsg::Footprint(msg),
+                ..
+            } => Some(msg),
+            other => panic!("unexpected message {other:?}"),
+        }
+    }
+
+    /// #2599: in Sketch mode a right-click on empty canvas opens the same
+    /// empty-canvas menu as in Pads mode, at the click.
+    #[test]
+    fn a_sketch_mode_right_click_on_empty_canvas_opens_the_canvas_menu() {
+        for mode in [EditorMode::Normal, EditorMode::Sketch] {
+            match right_click_on_empty_canvas(mode) {
+                Some(FootprintEditorMsg::ShowContextMenu { x, y, target }) => {
+                    assert_eq!(target, FootprintContextTarget::Empty, "{mode:?}");
+                    assert_eq!((x, y), (205.0, 107.0), "{mode:?}");
+                }
+                other => panic!("{mode:?}: no canvas menu, got {other:?}"),
+            }
+        }
+    }
 }

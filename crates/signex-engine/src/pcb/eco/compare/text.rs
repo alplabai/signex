@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use super::{CompareAction, CompareObject, CompareReport, CompareRow, CompareValue, Direction};
 use crate::pcb::eco::back::{BackBlock, BackNote};
 use crate::pcb::eco::report::{blocked_text, note_text};
+use crate::pcb::eco::take::TakeBlock;
 
 impl CompareReport {
     /// The report as text: the counts, one section per kind with each row's
@@ -50,6 +51,12 @@ impl CompareReport {
                     out,
                     "    Update schematic blocked: {}",
                     back_block_text(why)
+                );
+            } else if let Some(why) = &row.take_blocked {
+                let _ = writeln!(
+                    out,
+                    "    Update schematic blocked: {}",
+                    take_block_text(why)
                 );
             } else if let Some(why @ super::Unavailable::AssignFootprints) =
                 row.unavailable(Direction::UpdateSchematic)
@@ -113,6 +120,30 @@ pub(super) fn back_block_text(why: &BackBlock) -> &'static str {
         BackBlock::BoardNotAnnotated => "the board designator is empty or holds ?",
         BackBlock::SharedSheet => "the sheet is placed more than once",
         BackBlock::ChannelDesignator => "a channel's designator comes from its sheet and naming",
+    }
+}
+
+pub(super) fn take_block_text(why: &TakeBlock) -> String {
+    match why {
+        TakeBlock::BoardNotAnnotated => "the board designator is empty or holds ?".into(),
+        TakeBlock::DuplicateDesignator(designator) => {
+            format!("a part of the schematic is already {designator}")
+        }
+        TakeBlock::NoRootSheet => "the root sheet could not be read".into(),
+        TakeBlock::SharedSheet => {
+            "the sheet is placed more than once or reached by another project".into()
+        }
+        TakeBlock::PartNotRead => "the part could not be read back from its sheet".into(),
+        TakeBlock::Locked => "a part, wire or label it would delete is locked".into(),
+        TakeBlock::PinNotFound => "no pin of the part lands on this pad".into(),
+        TakeBlock::SeveralPins => "several pins of the part land on this pad".into(),
+        TakeBlock::PinHidden => "the pin is hidden".into(),
+        TakeBlock::PinWired => {
+            "the pin's wire or label also connects other pins; rewire it on its sheet".into()
+        }
+        TakeBlock::NetNotOnSheet(net) => {
+            format!("net {net} has no label on the pin's sheet; place one there first")
+        }
     }
 }
 

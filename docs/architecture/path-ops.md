@@ -57,11 +57,20 @@ The file move and the patch of the saved `.snxprj` entry run on a worker
 (#859; `path_op_jobs::LibraryRenameJob`), which also moves the file back if
 the project file cannot follow. When it reports back, one `update`
 re-points everything that knows the library by its path: the project's
-`LibraryEntry`, the mounted adapter, and every open tab, editor map and
-dirty marker, so nothing in memory ever names a path that does not exist.
-If that re-point fails (the project closed meanwhile, the mount was
-busy), a second worker undoes the project patch and the move, and the
-in-memory state stays on the old path throughout.
+`LibraryEntry`, the mounted adapter, and every record keyed by a path at or
+under it, so nothing in memory ever names a path that does not exist. Each
+document inside the folder goes through `rekey_document` (#2970): engines
+and boards (open or parked), the active path, dirty marks, save revisions
+and save records, undo groups, board sessions, undocked windows and the
+autosave keys, an open row's recovery copy included. The owed sidecar moves
+start at once. If that re-point fails (the project closed meanwhile, the
+mount was busy), a second worker undoes the project patch and the move, and
+the in-memory state stays on the old path throughout: the only step that
+can fail runs before anything moves.
+
+The rename is refused while a write to any document inside the library is
+still running: that write names the old path, and a save queued behind it
+would be dropped when the document's records move.
 
 While the rename runs the library is registered in `pending_path_ops`:
 saves, opens and a second move of it are refused, and library edits that

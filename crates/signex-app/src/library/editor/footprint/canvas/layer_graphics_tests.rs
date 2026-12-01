@@ -6,7 +6,9 @@ use iced::Color;
 use iced::widget::canvas;
 use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind, FpLayerGraphic, LayerId};
 
-use crate::library::editor::footprint::state::{FootprintEditorState, FpSelectionMode};
+use crate::library::editor::footprint::state::{
+    FootprintContent, FootprintEditorState, FpSelectionMode,
+};
 use crate::library::messages::{EditorMsg, FootprintEditorMsg, LibraryMessage};
 use crate::library::state::EditorAddress;
 
@@ -29,11 +31,13 @@ fn graphics() -> Vec<FpLayerGraphic> {
 
 fn canvas_of<'a>(
     state: &'a FootprintEditorState,
+    content: &'a FootprintContent,
     graphics: &'a [FpLayerGraphic],
     cache: &'a canvas::Cache,
 ) -> FootprintCanvas<'a> {
     FootprintCanvas {
         state,
+        content,
         address: EditorAddress::new(
             std::path::PathBuf::from("lib.snxlib"),
             "footprints".to_string(),
@@ -73,7 +77,10 @@ fn a_click_takes_the_graphic_under_it_unless_hidden_or_filtered() {
     let graphics = graphics();
     let cache = canvas::Cache::new();
     let mut state = FootprintEditorState::empty();
-    let pick = |state: &FootprintEditorState, at| clicked(&canvas_of(state, &graphics, &cache), at);
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
+    let pick = |state: &FootprintEditorState, at| {
+        clicked(&canvas_of(state, &content, &graphics, &cache), at)
+    };
     assert_eq!(pick(&state, (0.0, 2.0)), Some(vec![1]));
     assert_eq!(pick(&state, (0.0, 1.0)), None, "nothing under the cursor");
 
@@ -93,8 +100,10 @@ fn a_box_takes_the_graphics_it_covers_by_mode() {
     let graphics = graphics();
     let cache = canvas::Cache::new();
     let mut state = FootprintEditorState::empty();
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
     let in_box = |state: &FootprintEditorState, mode| {
-        canvas_of(state, &graphics, &cache).layer_graphics_in_box(mode, (-2.0, -1.0, 6.0, 6.0))
+        canvas_of(state, &content, &graphics, &cache)
+            .layer_graphics_in_box(mode, (-2.0, -1.0, 6.0, 6.0))
     };
     assert_eq!(in_box(&state, FpSelectionMode::Inside), [0, 1]);
     assert_eq!(in_box(&state, FpSelectionMode::Touching), [0, 1, 2]);

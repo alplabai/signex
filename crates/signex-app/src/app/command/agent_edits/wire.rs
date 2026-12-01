@@ -534,14 +534,9 @@ const FOOTPRINT_EDIT: &str =
     "it edits a footprint, which no sheet's undo step covers; run it as its own command";
 
 /// Commands an agent runs as their own labelled step but an edit list does
-/// not carry yet: whether a list may carry them is not decided (#2326 slice
-/// 6.P2b, docs/DECISIONS.md).
+/// not carry yet: whether a list may carry them is not decided
+/// (docs/DECISIONS.md).
 const NOT_YET_IN_LISTS: &[&str] = &[
-    "bring_drawings_forward",
-    "bring_drawings_to_front",
-    "send_drawings_backward",
-    "send_drawings_to_back",
-    "delete_selection",
     // #1261: a schematic swap is its own step until a list is decided.
     "swap_schematic_pins",
     "swap_schematic_gates",
@@ -549,6 +544,20 @@ const NOT_YET_IN_LISTS: &[&str] = &[
     // it is decided (Caner, 2026-11-27).
     "apply_rich_note_edit",
 ];
+
+/// Commands a list carries on a sheet that also edit a board their
+/// `document` names (#2877): a list step naming a board is refused.
+const SHEET_OR_BOARD: &[&str] = &["delete_selection"];
+
+/// Why a list step of `command` whose `document` names a board is refused,
+/// or `None` when the command acts on sheets only (the sheet check then
+/// refuses the board in its own words).
+pub(super) fn board_step_refusal(command: &AppCommandId) -> Option<String> {
+    let id = command.as_str();
+    SHEET_OR_BOARD
+        .contains(&id)
+        .then(|| format!("`{id}` on a board is refused in edits: {BOARD_EDIT}"))
+}
 
 /// Why `command` may not be one of the edits, or `None` when it may: it must
 /// be an undoable edit of a document that runs headless through an operand
@@ -735,11 +744,16 @@ mod tests {
             "block_set",
             "block_ungroup",
             "block_unlink",
+            // #2877: the drawing order and Delete, by explicit `ids`.
+            "bring_drawings_forward",
+            "bring_drawings_to_front",
             // #1297: its library row is read with the list, as for
             // `place_component`.
             "change_component",
             "clear_all_net_colors",
             "color_net",
+            // #2877; a step naming a board is refused (`board_step_refusal`).
+            "delete_selection",
             "draw_bus",
             // #1267: the curve drawings, placements like the rectangle.
             "draw_ellipse",
@@ -779,6 +793,8 @@ mod tests {
             "place_wire",
             // The sheet's bare pin touches get their dots.
             "repair_pin_junctions",
+            "send_drawings_backward",
+            "send_drawings_to_back",
             // #1116: one field of a placed image.
             "set_image",
             // #1277: a part made a net tie or an ordinary part.
@@ -804,14 +820,36 @@ mod tests {
         assert_eq!(found, expected);
     }
 
-    /// #2326 slice 6.P2b: an agent's own run of the drawing order or Delete
-    /// is one labelled undo step, though a list does not carry them yet.
+    /// #1261: an agent's own run of a schematic swap is one labelled undo
+    /// step, though a list does not carry it yet.
     #[test]
-    fn the_drawing_order_and_delete_run_as_one_step_outside_a_list() {
+    fn the_swaps_run_as_one_step_outside_a_list() {
         for command in NOT_YET_IN_LISTS {
             assert!(super::super::runs_as_one_step(&id(command)), "{command}");
             assert!(edit_refusal(&id(command)).is_some(), "{command}");
         }
+    }
+
+    /// #2877: an agent's own run of the drawing order or Delete is one
+    /// labelled undo step, and a list carries them too; only Delete also
+    /// acts on a board, which a list step may not name.
+    #[test]
+    fn the_drawing_order_and_delete_run_as_one_step_in_a_list_too() {
+        for command in [
+            "bring_drawings_forward",
+            "bring_drawings_to_front",
+            "send_drawings_backward",
+            "send_drawings_to_back",
+            "delete_selection",
+        ] {
+            assert!(super::super::runs_as_one_step(&id(command)), "{command}");
+            assert_eq!(edit_refusal(&id(command)), None, "{command}");
+            let board = board_step_refusal(&id(command));
+            assert_eq!(board.is_some(), command == "delete_selection", "{command}");
+        }
+        let reason = board_step_refusal(&id("delete_selection")).unwrap();
+        assert!(reason.contains(BOARD_EDIT), "{reason}");
+        assert_eq!(board_step_refusal(&id("place_junction")), None);
     }
 
     #[test]
@@ -840,12 +878,6 @@ mod tests {
             ("place_board_route", "edits a board"),
             ("place_board_via", "edits a board"),
             ("set_board_origin", "not runnable headless"),
-            // #2326 slice 6.P2b: run by uuid on their own, not in a list yet.
-            ("bring_drawings_forward", "does not carry it yet"),
-            ("bring_drawings_to_front", "does not carry it yet"),
-            ("send_drawings_backward", "does not carry it yet"),
-            ("send_drawings_to_back", "does not carry it yet"),
-            ("delete_selection", "does not carry it yet"),
             // #2817: a symbol file's pins, on its own undo stack.
             ("edit_symbol_pins", "edits a library symbol"),
             // #1261: a schematic swap runs on its own.

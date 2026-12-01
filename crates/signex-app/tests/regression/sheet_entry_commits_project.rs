@@ -56,6 +56,7 @@ fn project_data(dir: &Path) -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),
         unknown: Default::default(),
@@ -129,6 +130,7 @@ fn rename(app: &mut Signex, target: &Path, buffer: &str) {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let task = app.update(Message::Rename(RenameMsg::Submit));
     complete(app, task);
@@ -272,13 +274,13 @@ fn rename_is_undone_when_the_saved_project_cannot_be_written() {
     );
 }
 
-/// Rewrite the saved project with the format token `snxprj/1.2`, a newer
+/// Rewrite the saved project with the format token `snxprj/1.5`, a newer
 /// minor than this build writes, and load it into the app as an open would.
 /// Returns the bytes on disk.
 fn make_newer_minor(f: &mut Fixture) -> Vec<u8> {
     let mut body: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&f.prj).unwrap()).expect("project JSON");
-    body["format"] = serde_json::json!("snxprj/1.2");
+    body["format"] = serde_json::json!("snxprj/1.5");
     let bytes = serde_json::to_vec_pretty(&body).expect("encode");
     std::fs::write(&f.prj, &bytes).expect("write fixture");
     let data = parse_project(&f.prj).expect("a newer minor opens");
@@ -321,7 +323,7 @@ fn rename_in_a_newer_minor_project_is_undone() {
     assert_eq!(memory.schematic_root.as_deref(), Some("Second.snxsch"));
     let told = rename_failure(&f.app);
     assert!(
-        told.contains("Nothing was changed") && told.contains("snxprj/1.2"),
+        told.contains("Nothing was changed") && told.contains("snxprj/1.5"),
         "{told}"
     );
     // Refused up front, not moved and moved back.
@@ -430,6 +432,7 @@ fn a_rename_whose_move_back_also_fails_tells_the_user_where_the_file_is() {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let task = f.app.update(Message::Rename(RenameMsg::Submit));
     let mut messages = run(task);

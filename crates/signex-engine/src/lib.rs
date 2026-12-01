@@ -9,7 +9,7 @@ mod clipboard_text;
 mod curve_info;
 mod derived_ids;
 mod notice;
-pub use notice::{EngineNotice, NoticeMark, RefusedPinDot};
+pub use notice::{BarePin, EngineNotice, NoticeMark, RefusedPinDot};
 mod history;
 mod history_snapshot;
 mod id_collision;
@@ -189,9 +189,9 @@ pub use sheet_placement::{
     unused_sheet_stem,
 };
 pub use sheet_sync::{
-    SheetSyncDirection, SheetSyncPreview, entry_changes_from_sheet, port_changes_from_symbol,
-    port_sync_commands, sheet_symbol_from_sheet, sheet_symbol_spot, sync_from_sheet_command,
-    unused_sheet_symbol_name,
+    SheetSyncDirection, SheetSyncPreview, entry_changes_from_sheet, free_sheet_symbol_name,
+    port_changes_from_symbol, port_sync_commands, sheet_symbol_from_sheet, sheet_symbol_spot,
+    sync_from_sheet_command, unused_sheet_symbol_name,
 };
 pub use sheet_sync_entries::{
     SheetEntryChange, SheetSyncEntry, sheet_ports_after_sync, symbol_entries_after_sync,
@@ -208,6 +208,7 @@ pub use transform::rubber_band::{
 };
 pub(crate) use transform::rubber_band::{
     WirePoint, bailing_wires, carried_points, carry_points, held_at, pin_dots_to_keep,
+    plain_pin_dots_left_out,
 };
 pub use unions::UnionRefusal;
 
@@ -245,9 +246,7 @@ fn makes_pin_contacts(cmd: &Command) -> bool {
 
 const JUNCTION_TOLERANCE_MM: f64 = 0.01;
 
-/// Pin points in the netlist's 1 um key space.
-type PinKeys = std::collections::HashSet<signex_net::uf::Key>;
-/// Each pin point with the parts whose pin ends sit there.
+/// Each pin point (the netlist's 1 um key space) with the parts whose pin ends sit there.
 type PinOwners = std::collections::HashMap<signex_net::uf::Key, Vec<uuid::Uuid>>;
 
 #[derive(Debug)]
@@ -322,17 +321,21 @@ pub struct Engine {
     /// The pre-move sheet itself, which a drag preview's move reads in place
     /// of a copy of the engine's document (drag previews).
     preset_sheet: Option<std::sync::Arc<SchematicSheet>>,
-    /// Where pin ends touched a wire bare before the command in flight: the
-    /// reconcile leaves those contacts be (`transform::pin_junctions`).
-    taps_before: Option<std::sync::Arc<PinKeys>>,
+    /// Where pin ends touched a wire bare before the command in flight, with
+    /// the parts that touched there: the reconcile leaves those contacts be
+    /// (`transform::pin_junctions`).
+    taps_before: Option<std::sync::Arc<PinOwners>>,
     /// Pin ends the command in flight left without a dot because
     /// a dot there would merge two nets; named in a notice once it commits.
-    crossed_taps: Vec<signex_types::schematic::Point>,
+    crossed_taps: Vec<transform::CrossedTap>,
+    /// The guarded pass of the command in flight refused the move and put
+    /// the sheet back (#3198); the command then changes nothing.
+    move_refused: bool,
     /// The host's id source for the pin dots the engine derives (#2429).
     derived_ids: derived_ids::DerivedIds,
     /// The bare pin contacts and the pin ends of the pre-move sheet, so a drag
     /// preview does not scan the whole sheet for them on every frame.
-    preset_taps: Option<std::sync::Arc<PinKeys>>,
+    preset_taps: Option<std::sync::Arc<PinOwners>>,
     preset_pin_owners: Option<std::sync::Arc<PinOwners>>,
     /// Test switch: a move folds by weighing every wire, as it did before the
     /// fold looked only where wires changed.
@@ -366,7 +369,7 @@ pub struct MovePreview {
     dots: Option<std::sync::Arc<transform::DotVerdicts>>,
     wires: std::sync::Arc<PreWires>,
     /// The pre-move sheet's bare pin contacts and pin ends, read once.
-    taps: std::sync::Arc<PinKeys>,
+    taps: std::sync::Arc<PinOwners>,
     pin_owners: std::sync::Arc<PinOwners>,
     /// Test switch: fold the moved sheet by weighing every wire.
     #[cfg(test)]
@@ -389,7 +392,7 @@ impl MovePreview {
             base: Some(std::sync::Arc::new(base)),
             dots: transform::DotVerdicts::new(sheet).map(std::sync::Arc::new),
             wires: std::sync::Arc::new(PreWires::new(&sheet.wires)),
-            taps: std::sync::Arc::new(transform::bare_tap_keys(sheet)),
+            taps: std::sync::Arc::new(transform::bare_tap_owners(sheet)),
             pin_owners: std::sync::Arc::new(transform::pin_owners(sheet)),
             #[cfg(test)]
             full_scan_moves: false,
@@ -542,6 +545,7 @@ impl Engine {
             preset_sheet: None,
             taps_before: None,
             crossed_taps: Vec::new(),
+            move_refused: false,
             derived_ids: derived_ids::DerivedIds::default(),
             notices: Vec::new(),
             preset_taps: None,
@@ -591,6 +595,7 @@ impl Engine {
             preset_sheet: None,
             taps_before: None,
             crossed_taps: Vec::new(),
+            move_refused: false,
             derived_ids: derived_ids::DerivedIds::default(),
             notices: Vec::new(),
             preset_taps: None,
@@ -651,7 +656,16 @@ impl Engine {
         Self::encode(self.document.clone())
     }
 
-    fn encode(mut sheet: SchematicSheet) -> Result<String, EngineError> {
+    fn encode(sheet: SchematicSheet) -> Result<String, EngineError> {
+        Self::encode_as(sheet, None)
+    }
+
+    /// `bodies`: where the library symbol bodies go (#2212); `None` embeds
+    /// them, or keeps a sheet that never got its project's bodies as read.
+    fn encode_as(
+        mut sheet: SchematicSheet,
+        bodies: Option<signex_types::format::BodyStorage<'_>>,
+    ) -> Result<String, EngineError> {
         // The colour of a wire or junction the sheet no longer holds is not
         // written; the engine keeps it so an undo can bring the element back.
         let live: std::collections::HashSet<uuid::Uuid> = sheet
@@ -661,11 +675,14 @@ impl Engine {
             .chain(sheet.junctions.iter().map(|j| j.uuid))
             .collect();
         sheet.net_colors.retain(|id, _| live.contains(id));
-        signex_types::format::SnxSchematic::new(sheet)
-            .write_string()
-            // The typed `FormatError` stays reachable through the io error's
-            // `get_ref()`, so the app can list the objects a refusal names.
-            .map_err(|error| EngineError::SaveFailed(std::io::Error::other(error)))
+        let file = signex_types::format::SnxSchematic::new(sheet);
+        let written = match bodies {
+            Some(bodies) => file.write_string_as(bodies),
+            None => file.write_string(),
+        };
+        // The typed `FormatError` stays reachable through the io error's
+        // `get_ref()`, so the app can list the objects a refusal names.
+        written.map_err(|error| EngineError::SaveFailed(std::io::Error::other(error)))
     }
 
     /// Changes whenever the document changed (a command, undo, redo,
@@ -746,14 +763,28 @@ impl Engine {
         &self,
         measure: impl FnMut(&signex_types::schematic::TextProbe<'_>) -> Option<f64>,
     ) -> Result<String, EngineError> {
+        self.serialize_with_extents_as(None, measure)
+    }
+
+    /// [`Self::serialize_with_extents`] with the library symbol bodies stored
+    /// as `bodies` says (#2212): a sheet of a project leaves them in the
+    /// project's table.
+    pub fn serialize_with_extents_as(
+        &self,
+        bodies: Option<signex_types::format::BodyStorage<'_>>,
+        measure: impl FnMut(&signex_types::schematic::TextProbe<'_>) -> Option<f64>,
+    ) -> Result<String, EngineError> {
         let mut sheet = self.document.clone();
         sheet.text_extents = sheet.text_extents.refreshed(&sheet, measure);
-        Self::encode(sheet)
+        Self::encode_as(sheet, bodies)
     }
 
     /// [`Self::serialize_with_extents`] for a Save As (#2172): the copy being
     /// encoded carries `id` as its own document id, a new document's, while
-    /// this document keeps the id it has until the copy is written.
+    /// this document keeps the id it has until the copy is written. The copy
+    /// embeds its bodies (DECISIONS 2026-11-27, #2212): a sheet still waiting
+    /// for its project's bodies is refused with `BodiesNotLoaded`, since its
+    /// `body_table` would not lead to them from the copy's folder (#3301).
     pub fn serialize_as_copy_with_extents(
         &self,
         id: uuid::Uuid,
@@ -762,7 +793,7 @@ impl Engine {
         let mut sheet = self.document.clone();
         sheet.uuid = id;
         sheet.text_extents = sheet.text_extents.refreshed(&sheet, measure);
-        Self::encode(sheet)
+        Self::encode_as(sheet, Some(signex_types::format::BodyStorage::Embedded))
     }
 
     /// [`Self::save`] refreshing the stored text widths with `measure`; see
@@ -822,7 +853,7 @@ impl Engine {
             let taps = self
                 .preset_taps
                 .clone()
-                .unwrap_or_else(|| std::sync::Arc::new(transform::bare_tap_keys(&self.document)));
+                .unwrap_or_else(|| std::sync::Arc::new(transform::bare_tap_owners(&self.document)));
             Some(taps)
         } else {
             None

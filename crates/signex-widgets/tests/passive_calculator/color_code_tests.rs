@@ -1,7 +1,7 @@
 use iced::Color;
 use signex_widgets::passive_calculator::{
-    BandColor, ComponentKind, ESeries, PreferredComponent, RatedPower, ResistorColorCode, RkmCode,
-    TemperatureCoefficient, Tolerance,
+    BandColor, ComponentKind, ESeries, PreferredComponent, PreferredNumber, RatedPower,
+    ResistorColorCode, RkmCode, TemperatureCoefficient, Tolerance,
 };
 
 fn e24_component(significand: u16, decade: i8) -> PreferredComponent {
@@ -222,21 +222,79 @@ fn rkm_code_formats_the_complete_resistor_example() {
     )
     .with_temperature_coefficient(TemperatureCoefficient::Ppm5)
     .with_rated_power(RatedPower::Watts0_63);
-    assert_eq!(code.to_string(), "4K7 FM 0W63");
+    assert_eq!(code.to_string(), "4K7F M 0W63");
 }
 
 #[test]
 fn rkm_value_letters_follow_the_component_convention() {
     for (kind, component, expected) in [
-        (ComponentKind::Resistor, e24_component(47, -1), "R47 J"),
-        (ComponentKind::Resistor, e24_component(47, 2), "470R J"),
-        (ComponentKind::Capacitor, e24_component(47, -6), "4u7 J"),
-        (ComponentKind::Inductor, e24_component(47, -6), "4R7 J"),
+        (ComponentKind::Resistor, e24_component(47, -1), "R47J"),
+        (ComponentKind::Resistor, e24_component(47, 2), "470RJ"),
+        (ComponentKind::Capacitor, e24_component(47, -6), "4u7J"),
+        (ComponentKind::Inductor, e24_component(47, -6), "4R7J"),
     ] {
         assert_eq!(
             RkmCode::for_component(kind, component, Tolerance::Percent5).to_string(),
             expected
         );
+    }
+}
+
+/// #2901: the tolerance letter follows the value directly ("4K7F", not
+/// "4K7 F"), and every figure of the value is kept ("4K70F", "1K00F";
+/// Caner 2026-11-30).
+#[test]
+fn rkm_codes_join_the_tolerance_letter_and_keep_every_figure() {
+    use ComponentKind::{Capacitor, Inductor, Resistor};
+    let component = |significand: u16, decimal_places: u8, decade: i8| PreferredComponent {
+        number: PreferredNumber {
+            significand,
+            decimal_places,
+        },
+        decade,
+    };
+    for (kind, value, tolerance, expected) in [
+        (Resistor, component(470, 2, 3), Tolerance::Percent1, "4K70F"),
+        (Resistor, e24_component(47, 3), Tolerance::Percent1, "4K7F"),
+        (Resistor, component(100, 2, 3), Tolerance::Percent1, "1K00F"),
+        (Resistor, component(10, 1, 4), Tolerance::Percent5, "10KJ"),
+        (Resistor, component(10, 1, 1), Tolerance::Percent5, "10RJ"),
+        (Resistor, component(100, 2, 2), Tolerance::Percent5, "100RJ"),
+        (
+            Resistor,
+            component(120, 2, 0),
+            Tolerance::Percent10,
+            "1R20K",
+        ),
+        (
+            Resistor,
+            component(100, 2, -1),
+            Tolerance::Percent1,
+            "R100F",
+        ),
+        (
+            Resistor,
+            component(499, 2, 3),
+            Tolerance::Percent0_1,
+            "4K99B",
+        ),
+        (Resistor, component(330, 2, 6), Tolerance::Percent2, "3M30G"),
+        (
+            Capacitor,
+            component(100, 2, -6),
+            Tolerance::Percent10,
+            "1u00K",
+        ),
+        (
+            Inductor,
+            component(220, 2, -6),
+            Tolerance::Percent20,
+            "2R20M",
+        ),
+    ] {
+        let code = RkmCode::for_component(kind, value, tolerance);
+        assert_eq!(code.to_string(), expected, "{kind:?} {value:?}");
+        assert_eq!(code.value_code(), &expected[..expected.len() - 1]);
     }
 }
 

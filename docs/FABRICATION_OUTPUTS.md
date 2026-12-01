@@ -7,7 +7,11 @@ the output folder (default: a `fabrication` folder beside the board). Nothing
 is written until Generate. Generate copies the board as it is in memory
 (unsaved edits included), builds the files on a worker with
 `signex_output::fab::generate`, and writes each file with the crash-safe
-atomic write. A file of the same name in the folder is replaced. The dialog
+atomic write. A file of the same name in the folder is replaced. A
+symbolic link inside the folder on a file's way, a folder link or a link
+left in place of one output file, refuses the whole set before anything is
+written (#2983); a link swapped in between that check and the write is not
+caught. The dialog
 stays open with what was written, or why nothing was, and the same line goes
 to Messages. When the set leaves something out (see "Not drawn yet") the
 Messages line carries every note and is a warning, not an info line, so a
@@ -96,10 +100,11 @@ Generate's goes to Messages. The operands and the answer:
 | `<name>-soldermask-<top\|bottom>.gbr` | mask openings (negative polarity) |
 | `<name>-paste-<top\|bottom>.gbr` | paste apertures |
 | `<name>-profile.gbr` | board outline and through cutouts |
+| `<name>-depthrout-<top\|bottom>.gbr` | pockets cut from that side to a depth, when there are any (#2595) |
 | `<name>-vscore.gbr` | V-score lines, when there are any (#2410) |
 | `<name>-pth.drl`, `<name>-npth.drl` | plated and non-plated holes and slots through the whole stack |
 | `<name>-blind-l<i>-l<j>.drl`, `<name>-buried-l<i>-l<j>.drl` | plated holes of a blind or buried via span, one file per span |
-| `<name>-drill-table.csv` | per file and tool: diameter, hole and slot counts |
+| `<name>-drill-table.csv` | per file and tool: diameter, hole and slot counts, and the IPC-4761 type when a via has one ("Via protection") |
 | `<name>-centroid.csv` | pick and place |
 | `<name>-netlist.ipc` | IPC-D-356 bare-board test netlist |
 | `<name>-ipc2581.xml` | IPC-2581 revision C: the whole job in one file (#2484) |
@@ -206,6 +211,42 @@ fiducials, the tooling and bite holes in the non-plated drill file, and the
 panel's V-scores). Unticked, the board alone is written. A panel that does
 not lay out on the board's outline is refused with the reason.
 
+## Pockets (#2595)
+
+A board sketch cutout that is not through the board is a pocket: it is
+cut from one side (Top unless set to Bottom) to a depth in mm. A pocket is
+not on the profile. Each side with pockets has its own image,
+`<name>-depthrout-<top|bottom>.gbr` (`.FileFunction` `Depthrout,Top` or
+`Depthrout,Bot`), one filled region per pocket with the user object
+attribute `PocketDepth` holding the depth in mm (X2 has no standard one).
+IPC-2581 declares a `ROUT` layer per side (`DepthRout_Top`,
+`DepthRout_Bottom`) whose contours carry a `NonstandardAttribute`
+`POCKET_DEPTH`; ODB++ adds a `ROUT` matrix layer per side
+(`depth_rout_top`, `depth_rout_bot`) that starts and ends on that side's
+outer copper, its surfaces carrying the `pocket_depth` attribute, which
+the job declares in `misc/userattr` (a `FLOAT` on `FEATURE`, from 0 to
+the board thickness) whenever it has pockets.
+
+A pocket is written only with a depth above zero and less than the board
+thickness (`PcbCutout::pocket_cut_depth`; a board with no thickness is
+checked at the default 1.6 mm). A pocket with no depth, or a depth at or
+past the thickness (a parameter-driven depth, or a board made thinner
+after), is left off the depth-routing image, and the result names it by
+its cutout id with the reason (`FabNote::PocketSkipped`). The 3D view and
+the STEP model make the same check and do not cut it either. They also
+leave out a pocket that crosses the board outline (an edge rebate) or
+meets a cutout or pocket before it (a top and a bottom pocket over the
+same area), and count it with the pockets left out, never with the holes
+(#3301). Footprint pockets do not reach a board yet: a footprint with
+cutouts is refused on placement, a pocket whose depth failed to bake
+included, since its sketch still marks it a pocket (#3301).
+
+An Export Job's Gerber layer list names the images it writes. A list
+saved before the `depthrout-top` / `depthrout-bottom` ids existed names
+neither, and the list does not record when it was saved, so a pocket
+image the list leaves out is not added back: the result says so instead,
+per side that has pockets (`FabNote::PocketImageNotListed`, #3301).
+
 ## Drill
 
 Excellon, metric, absolute, explicit decimal point with three decimals
@@ -223,6 +264,35 @@ A pad's oval drill (`drill.shape = "oval"`) is a slot (`G85`) along the pad's
 longer side, keeping the ring the pad has across it: its length is the drill
 width plus the pad's length minus its width. A slot on a non-plated pad goes
 to the non-plated file.
+
+### Via protection {#via-protection}
+
+A via with a fill, plug side or cap whose settings make a numbered
+IPC-4761 type (#2576, `ViaProtection::class`; I-a to VII, not II, which the
+board cannot make) carries it in each output that has a place for it. Open
+vias, vias that are only tented (I-a, I-b from tenting alone) and Custom
+settings carry nothing, and a board with only those writes what it wrote
+before, byte for byte (Caner, 2026-11-29).
+
+- **Drill file.** Vias of one drill but different types take different
+  tools. A protected tool is preceded by `; #@! TA.AperFunction,ViaDrill,<type>`
+  in the X2 drill words (`Ia`, `Ib`, `IIIa`, `IIIb`, `IVa`, `IVb`, `V`,
+  `VIa`, `VIb`, `VII`) and followed by `; #@! TD`. At one size, the
+  unprotected tool comes first, then the types in the standard's order.
+- **Drill table.** A board with a protected via adds an `IPC-4761` column:
+  the type of each tool's vias (`IV-a`), empty for the other tools.
+- **IPC-2581.** A drill layer's protected holes go in a `Set` of their own
+  per type, named by `<NonstandardAttribute name="IPC-4761" value="IV-a"
+  type="STRING"/>`; every other hole keeps the first set, and holes keep
+  their board-order numbers.
+- **ODB++.** A protected hole carries the `ipc_4761` feature attribute, an
+  `OPTION` declared in `misc/userattr` whose options are the numbered types
+  in the standard's order (`I-a;I-b;II;III-a;…;VII`); the value is the
+  option's index.
+
+The X2 drill words, the IPC-2581 attribute and the ODB++ option attribute are
+this build's reading of those formats and await a check against their
+specifications, like the pocket depth attributes.
 
 ## Pick and place
 
@@ -380,8 +450,11 @@ each, top then bottom, on the page size and orientation Board Print / PDF
 was last used with; the SVG files are Export Assembly SVG's drawings, the
 bottom read from below, in colour. Both draw what `docs/BOARD_OUTPUT.md`,
 "Assembly drawings", describes. The STEP model is File ▸ Export ▸ STEP 3D
-Model's (AP214), its parts' models read from the open libraries. With
-"Whole panel" ticked, the drawings and the model are of the panel too.
+Model's (AP214), its parts' models read from the open libraries. The
+"Leave the vias out of the model" box under the STEP row (#2498), greyed
+until STEP is ticked, writes the board body without via drills; the dialog
+holds it, the project does not store it. With "Whole panel" ticked, the
+drawings and the model are of the panel too.
 
 What they leave out shows under the result and in the Messages warning:
 holes the STEP board body leaves out, part models that could not be read

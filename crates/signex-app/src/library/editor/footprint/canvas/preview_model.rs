@@ -11,7 +11,9 @@ use signex_renderer::theme::ResolvedTheme;
 
 use super::draw::{LayerInput, PadLabels};
 use crate::library::editor::footprint::layers::{LayerPalette, LayerVisibility};
-use crate::library::editor::footprint::state::{CourtyardRect, EditorPad, FootprintEditorState};
+use crate::library::editor::footprint::state::{
+    CourtyardRect, EditorPad, FootprintContent, FootprintEditorState,
+};
 
 /// A preview labels a pad once it is this wide on screen.
 const MIN_LABELLED_PAD_PX: f32 = 9.0;
@@ -53,16 +55,17 @@ impl PreviewFootprint {
     /// so the preview cannot disagree with what the editor opens.
     pub fn build(fp: &Footprint) -> Self {
         let state = FootprintEditorState::from_footprint(fp);
-        let mut courtyard_outline = state.courtyard_outline().map(<[_]>::to_vec);
+        let content = FootprintContent::from_footprint(fp);
+        let mut courtyard_outline = state.courtyard_outline(&content).map(<[_]>::to_vec);
         // The loader computes a courtyard only when auto-fit is on; a saved
         // courtyard polygon is what the part actually carries.
-        if courtyard_outline.is_none() && state.courtyard_mm.is_none() {
+        if courtyard_outline.is_none() && content.courtyard_mm.is_none() {
             let saved = &fp.courtyard.points;
             if saved.len() >= 3 {
                 courtyard_outline = Some(saved.iter().map(|p| (p[0], p[1])).collect());
             }
         }
-        let mut bbox = state.content_bbox_mm();
+        let mut bbox = state.content_bbox_mm(&content);
         let mut grow = |x: f64, y: f64| {
             bbox = Some(match bbox {
                 Some((a, b, c, d)) => (a.min(x), b.min(y), c.max(x), d.max(y)),
@@ -88,21 +91,22 @@ impl PreviewFootprint {
                 grow(p[0], p[1]);
             }
         }
-        let drawn = signex_library::drawn_board_footprint(fp);
+        let drawn =
+            signex_library::drawn_board_footprint(fp, &mut signex_types::object_id::UuidV7Ids);
         let unheld_pads = drawn
             .unheld_pads
             .iter()
-            .filter_map(|&index| state.pads.get(index).cloned())
+            .filter_map(|&index| content.pads.get(index).cloned())
             .collect();
         Self {
             name: fp.name.clone(),
             key: (fp.uuid, fp.updated.timestamp_millis()),
             courtyard_outline,
-            courtyard_rect: state.courtyard_mm,
+            courtyard_rect: content.courtyard_mm,
             bbox_mm: bbox,
             board_pads: board_pad_scene(&drawn.footprint),
             unheld_pads,
-            pads: state.pads,
+            pads: content.pads,
             silk_f: [fp.silk_f.as_slice(), fp.generated.silk.as_slice()].concat(),
             silk_b: fp.silk_b.clone(),
             fab_f: [fp.fab_f.as_slice(), fp.generated.assembly.as_slice()].concat(),

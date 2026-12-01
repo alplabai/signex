@@ -326,3 +326,120 @@ fn a_landscape_letter_page_reads_so() {
     assert_eq!(paper.name, PaperName::Letter);
     assert_eq!(plain(&paper_words(&paper, &i18n)), "Letter landscape");
 }
+
+/// The default window and the small window of #1227 (a 1920 x 1080 display
+/// at 200 %), the smallest the dialogs are held to.
+const FIT_WINDOWS: [Size; 2] = [Size::new(1440.0, 900.0), Size::new(960.0, 540.0)];
+
+/// The app with `stage` open in a `window`, drawn in `theme`.
+fn app_showing(stage: Stage, window: Size, theme: ThemeId) -> crate::app::Signex {
+    let (mut app, _boot) = crate::app::Signex::new();
+    app.ui_state.window_size = (window.width, window.height);
+    app.document_view.panel_ctx.tokens = theme_tokens(theme);
+    app.ui_state.notebook_pdf.dialog = Some(dialog(stage));
+    app
+}
+
+/// Where each of `labels` lands with `stage` open in `window`, asserting it
+/// lies inside the window.
+fn assert_inside(stage: impl Fn() -> Stage, labels: &[&str]) {
+    for window in FIT_WINDOWS {
+        for &theme in ThemeId::BUILTINS {
+            let app = app_showing(stage(), window, theme);
+            let texts = lay_out_texts(app.view_notebook_pdf_dialog(), window);
+            for label in labels {
+                let b = crate::layout_probe::find(&texts, label).bounds;
+                assert!(
+                    b.x >= 0.0
+                        && b.y >= 0.0
+                        && b.x + b.width <= window.width
+                        && b.y + b.height <= window.height,
+                    "{label:?} falls outside {window:?} ({theme:?}): {b:?}"
+                );
+            }
+        }
+    }
+}
+
+/// #3087: the form's footer stays on screen at the default window and the
+/// small one; the form body scrolls instead.
+#[test]
+fn the_form_footer_stays_inside_the_window() {
+    assert_inside(
+        || Stage::Ready(Box::new(inspection(&[]))),
+        &[
+            "Export Design Notebook PDF",
+            "Add as Output Job output…",
+            "Cancel",
+            "Export PDF",
+        ],
+    );
+}
+
+/// #3087: with the stale banner the form is at its tallest; the footer still
+/// shows.
+#[test]
+fn the_stale_form_footer_stays_inside_the_window() {
+    assert_inside(
+        || Stage::Ready(Box::new(inspection(&["R7", "U7"]))),
+        &["Add as Output Job output…", "Cancel", "Export anyway"],
+    );
+}
+
+/// #3087: the done card's buttons stay on screen.
+#[test]
+fn the_done_card_buttons_stay_inside_the_window() {
+    assert_inside(
+        || Stage::Done(Box::new(done(None))),
+        &[
+            "Notebook PDF exported",
+            "Show in folder",
+            "Close",
+            "Open PDF",
+        ],
+    );
+}
+
+/// The top of the first label and the bottom of the last one, with `stage`
+/// open in the default window.
+fn card_extent(stage: Stage, first: &str, last: &str) -> (f32, f32) {
+    let window = FIT_WINDOWS[0];
+    let app = app_showing(stage, window, ThemeId::DEFAULT);
+    let texts = lay_out_texts(app.view_notebook_pdf_dialog(), window);
+    let top = crate::layout_probe::find(&texts, first).bounds;
+    let bottom = crate::layout_probe::find(&texts, last).bounds;
+    (top.y, bottom.y + bottom.height)
+}
+
+/// #3087, Q1: a short card takes the height of its content, centred in the
+/// window, instead of the window's height.
+#[test]
+fn a_short_card_fits_its_content_and_is_centred() {
+    let window = FIT_WINDOWS[0];
+    for (stage, first, last) in [
+        (Stage::Reading, "Export Design Notebook PDF", "Export PDF"),
+        (
+            Stage::Done(Box::new(done(None))),
+            "Notebook PDF exported",
+            "Open PDF",
+        ),
+    ] {
+        let (top, bottom) = card_extent(stage, first, last);
+        assert!(
+            bottom - top < window.height / 2.0,
+            "{first:?}..{last:?} spans {top}..{bottom} in {window:?}"
+        );
+        let middle = (top + bottom) / 2.0;
+        assert!(
+            (middle - window.height / 2.0).abs() < 40.0,
+            "{first:?}..{last:?} centred at {middle}, not near {}",
+            window.height / 2.0
+        );
+    }
+}
+
+#[test]
+fn the_room_is_the_window_less_its_margins() {
+    assert_eq!(super::room((1440.0, 900.0), 660.0), (660.0, 852.0));
+    assert_eq!(super::room((600.0, 540.0), 660.0), (552.0, 492.0));
+}

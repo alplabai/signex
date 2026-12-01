@@ -105,6 +105,7 @@ fn footprint(id: u128, reference: &str, at: Point, pads: Vec<Pad>) -> Footprint 
         pads,
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -212,7 +213,9 @@ fn ground_pour() -> Zone {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 
@@ -272,6 +275,8 @@ fn board() -> PcbBoard {
                 width: 0.3,
                 layer: "TopCopper".into(),
                 net: 1,
+                locked: false,
+                end_cap: Default::default(),
             }],
             ..Default::default()
         },

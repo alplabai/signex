@@ -39,6 +39,7 @@ impl PanelMsg {
             | Self::NetClass { .. }
             | Self::NetInspector { .. }
             | Self::CompiledDesign { .. }
+            | Self::Variants { .. }
             | Self::Annotations { .. }
             // The project's Design Notebook references and badges (mockup
             // rows 196 and 197).
@@ -213,6 +214,7 @@ impl PanelMsg {
             | Self::HistoryRestoreCancelled { .. }
             | Self::History(..)
             | Self::FpEditorRestorePadStackDefaults { .. }
+            | Self::FpEditorFixPadStack { .. }
             | Self::FpEditorDismissPadStackOffer { .. }
             | Self::FpEditorHoverOverConstraint { .. }
             | Self::FpEditorSetPourNet { .. }
@@ -221,6 +223,8 @@ impl PanelMsg {
             | Self::FpEditorSetKeepoutKind { .. }
             | Self::FpEditorSetCutoutEdgeRadius { .. }
             | Self::FpEditorSetCutoutThrough { .. }
+            | Self::FpEditorSetCutoutDepth { .. }
+            | Self::FpEditorSetCutoutSide { .. }
             | Self::FpEditorEditArrayParam { .. }
             | Self::FpEditorSetArrayNumberingScheme { .. }
             | Self::FpEditorSetArraySweep { .. }

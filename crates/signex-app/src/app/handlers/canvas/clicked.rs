@@ -21,6 +21,8 @@ impl Signex {
         world_y: f64,
         wire_point: WirePoint,
     ) -> Task<Message> {
+        // The dim of a notebook cross-probe ends at the next click (#3092).
+        self.end_notebook_probe_dim();
         // Altium-style lasso: first click anchors the start,
         // the cursor path auto-samples vertices, a second
         // click closes the polygon and commits. Escape /
@@ -59,6 +61,7 @@ impl Signex {
                             })
                             .collect();
                     self.update_selection_info();
+                    self.sync_label_class_pick();
                 }
             }
             // `lasso_polygon` already drained via `.take()` above;
@@ -148,9 +151,9 @@ impl Signex {
         if self.interaction_state.active_canvas_mut().placement_paused {
             return Task::none();
         }
-        // The point buffer of a tool paused in another window belongs to
-        // that window's sheet, even while it is still empty.
-        if self.is_annotation_pause_of_another(None) {
+        // A tool paused in another window, whatever the tool, belongs to that
+        // window's sheet: this canvas ignores the click (#2842).
+        if self.is_pause_of_another(None) {
             return Task::none();
         }
         // A click outside the inline editor commits its current value

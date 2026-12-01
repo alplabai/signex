@@ -38,6 +38,14 @@ impl TextMeasurer {
         }
     }
 
+    /// Add a face loaded after startup (a project's font file, #3358), so
+    /// text in its family measures with it.
+    pub fn add_font(&mut self, font: std::sync::Arc<Vec<u8>>) {
+        self.font_system
+            .db_mut()
+            .load_font_source(cryoglyph::fontdb::Source::Binary(font));
+    }
+
     /// Cap height over em of the installed `family` (#1797): the face's
     /// OS/2 `sCapHeight`, else the height of its `H` outline. `None` when no
     /// installed face carries that name or neither reading works.

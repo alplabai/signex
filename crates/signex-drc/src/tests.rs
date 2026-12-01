@@ -81,6 +81,7 @@ pub(super) fn footprint(n: u128, pads: Vec<Pad>) -> Footprint {
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -566,6 +567,8 @@ fn a_track_beside_the_middle_of_an_arc_is_one_clearance_finding() {
         width: 0.5,
         layer: "TopCopper".into(),
         net: 1,
+        locked: false,
+        end_cap: Default::default(),
     });
     let report = run(&b, &DrcRules::new(RULE));
     assert_eq!(kinds(&report), [ViolationKind::Clearance]);

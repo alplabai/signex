@@ -275,7 +275,6 @@ mod tests {
             (ids::PANELS_KIND_FAVORITES, ids::PANELS_STUB_FAVORITES),
             (ids::PANELS_KIND_SNIPPETS, ids::PANELS_STUB_SNIPPETS),
             (ids::PANELS_KIND_TODO, ids::PANELS_STUB_TODO),
-            (ids::PANELS_KIND_WIKI, ids::PANELS_STUB_WIKI),
         ] {
             let texts: Vec<String> =
                 lay_out_texts(view_stub(kind, what, &ctx), iced::Size::new(220.0, 300.0))

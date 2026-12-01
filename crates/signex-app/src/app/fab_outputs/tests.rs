@@ -236,6 +236,8 @@ fn a_copper_drawing_left_out_of_the_gerber_is_named_in_messages() {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
     };
     board.graphics.push(drawing(0x90, "line", 8.0));
     board.graphics.push(drawing(0x91, "circle", f64::NAN));
@@ -263,9 +265,11 @@ fn a_copper_drawing_left_out_of_the_gerber_is_named_in_messages() {
     let id = Uuid::from_u128(0x91).to_string();
     let layer = crate::pcb_canvas::layer_style::copper_name(
         &i18n,
+        &board.copper_order(),
         signex_types::pcb_layer::CopperLayer::Top,
     )
     .into_string();
+    assert_eq!(layer, "L1 (Top)", "#2569: the note names the stack layer");
     for part in [
         "The copper circle",
         id.as_str(),

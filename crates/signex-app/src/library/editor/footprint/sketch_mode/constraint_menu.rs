@@ -10,6 +10,7 @@
 //! rows carry a tooltip that says why. Drawn with the shared dropdown
 //! renderer, over a click-outside layer that closes it.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use std::path::PathBuf;
 
 use iced::widget::{Space, mouse_area, stack};
@@ -361,13 +362,14 @@ pub fn mirror_rows(mirror: ArrayId) -> Vec<MenuRow> {
 /// the pattern target, its id being a pattern-object id.
 fn open_menu(
     state: &FootprintEditorState,
+    content: &FootprintContent,
     sketch: &SketchData,
     i18n: &I18n,
 ) -> Option<(String, Vec<MenuRow>)> {
     match state.sketch_overlay.menu?.target {
         MenuTarget::Constraint(id) => {
             let c = sketch.constraints.iter().find(|c| c.id == id)?;
-            let in_conflict = value_edit::conflicting_constraints(state).contains(&id);
+            let in_conflict = value_edit::conflicting_constraints(state, content).contains(&id);
             let kind = t!(i18n, kind_name(&c.kind)).into_string();
             let shown = state.shown_constraint(&c.kind);
             let bound = shown_bound_name(state, &shown, sketch);
@@ -410,11 +412,12 @@ fn fp(path: PathBuf, msg: FootprintEditorMsg) -> LibraryMessage {
 /// The open menu as dropdown entries.
 pub fn entries(
     state: &FootprintEditorState,
+    content: &FootprintContent,
     sketch: &SketchData,
     path: PathBuf,
     i18n: &I18n,
 ) -> Option<Vec<DropdownEntry<LibraryMessage>>> {
-    let (header, rows) = open_menu(state, sketch, i18n)?;
+    let (header, rows) = open_menu(state, content, sketch, i18n)?;
     let mut entries = vec![DropdownEntry::Header(header)];
     for row in rows {
         if row.separated {
@@ -453,12 +456,20 @@ pub fn overlay<'a>(
     ui_family: &str,
 ) -> Element<'a, LibraryMessage> {
     let open = editor
+        .gui
         .state
         .sketch_overlay
         .menu
         .zip(editor.primitive().sketch.as_ref())
         .and_then(|(menu, sketch)| {
-            entries(&editor.state, sketch, editor.path.clone(), i18n).map(|e| (menu, e))
+            entries(
+                &editor.gui.state,
+                &editor.draft.content,
+                sketch,
+                editor.path.clone(),
+                i18n,
+            )
+            .map(|e| (menu, e))
         });
     let Some((menu, entries)) = open else {
         return Space::new().boxed();
@@ -795,6 +806,7 @@ mod tests {
     #[test]
     fn the_rendered_menu_carries_its_tooltips() {
         let mut state = FootprintEditorState::empty();
+        let content = crate::library::editor::footprint::state::FootprintContent::empty();
         let id = ConstraintId::new();
         let sketch = holding(id, distance(DimTarget::Literal(1.0)), false);
         state.sketch_overlay.menu = Some(
@@ -805,7 +817,7 @@ mod tests {
             },
         );
         let i18n = I18n::new(&signex_i18n::LanguagePref::Locale("en-US".into()));
-        let entries = entries(&state, &sketch, PathBuf::from("t"), &i18n).expect("open");
+        let entries = entries(&state, &content, &sketch, PathBuf::from("t"), &i18n).expect("open");
         let items: Vec<&DropdownItem<LibraryMessage>> = entries
             .iter()
             .filter_map(|e| match e {

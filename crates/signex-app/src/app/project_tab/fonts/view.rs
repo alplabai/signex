@@ -10,16 +10,20 @@ use signex_types::project::{FontEmbedding, ProjectFontFamily};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, text_input};
 
+use signex_types::font::BUNDLED_DEFAULT_FAMILY;
+
 use super::super::look::{
-    ButtonKind, Glyph, err_box, icon_button, info_line, text_button, warn_line,
+    ButtonKind, Glyph, err_box, icon_button, info_line, pill, text_button, warn_line,
 };
 use super::super::table::{
     SP, TS, TableRow, grid_table, note, problem, section_with_action, word_cell,
 };
 use super::FontsTabState;
+use super::load;
 use super::{ProjectFontsMsg, draft_key, embedding_word, message};
 use crate::app::Message;
 use crate::app::state::{LoadedProject, ProjectId};
+use crate::styles::PillTone;
 use crate::styles::{ti, tokens::resolve};
 
 /// Width of the Embedding column (130 px).
@@ -75,7 +79,33 @@ pub(in crate::app::project_tab) fn view<'a>(
                 ),
                 tokens,
             ));
-            body.push(font_table(project_id, &fonts, state, i18n, tokens));
+            let default_family = project.data.schematic_defaults.placed_font_family();
+            body.push(font_table(
+                project_id,
+                &fonts,
+                state,
+                default_family.as_deref(),
+                i18n,
+                tokens,
+            ));
+            let missing = state.map_or(&[][..], |state| &state.missing_files[..]);
+            if fonts
+                .iter()
+                .any(|family| load::family_file_missing(family, missing))
+            {
+                body.push(warn_line(
+                    Glyph::Warn,
+                    text(t!(
+                        i18n,
+                        ids::PROJECT_FONTS_MISSING_NOTE,
+                        "standin" => BUNDLED_DEFAULT_FAMILY.to_string()
+                    ))
+                    .size(TS.body)
+                    .boxed(),
+                    None,
+                    tokens,
+                ));
+            }
             if fonts.iter().any(|family| family.license.is_none()) {
                 body.push(warn_line(
                     Glyph::Warn,
@@ -105,9 +135,11 @@ fn font_table<'a>(
     project_id: ProjectId,
     fonts: &[ProjectFontFamily],
     state: Option<&FontsTabState>,
+    default_family: Option<&str>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
+    let missing = state.map_or(&[][..], |state| &state.missing_files[..]);
     let columns = [
         (Some(ids::PROJECT_FONTS_COL_FAMILY), Length::FillPortion(3)),
         (Some(ids::PROJECT_FONTS_COL_STYLES), Length::FillPortion(3)),
@@ -133,7 +165,16 @@ fn font_table<'a>(
             );
             TableRow {
                 cells: vec![
-                    family_cell(family, i18n, tokens),
+                    family_cell(
+                        project_id,
+                        family,
+                        FamilyMarks {
+                            is_default: is_default_family(family, default_family),
+                            file_missing: load::family_file_missing(family, missing),
+                        },
+                        i18n,
+                        tokens,
+                    ),
                     styles_cell(family, i18n, tokens),
                     word_cell(t!(i18n, embedding_word(strictest(family))), tokens),
                     license_cell(project_id, family, state, i18n),
@@ -153,13 +194,31 @@ fn font_table<'a>(
     )
 }
 
-/// The family name, then how many files hold it, muted.
+/// What a family row says besides its name (#3358).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FamilyMarks {
+    /// It is the Schematic defaults font.
+    is_default: bool,
+    /// A file the list names for it is not in the folder.
+    file_missing: bool,
+}
+
+/// Whether `family` is the Schematic defaults font, named without case.
+fn is_default_family(family: &ProjectFontFamily, default_family: Option<&str>) -> bool {
+    default_family.is_some_and(|default| default.trim().eq_ignore_ascii_case(family.family.trim()))
+}
+
+/// The family name, then how many files hold it, muted; under it the
+/// Schematic default badge or the button that sets it, and "missing" when a
+/// file is gone.
 fn family_cell<'a>(
+    project_id: ProjectId,
     family: &ProjectFontFamily,
+    marks: FamilyMarks,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    row![
+    let name = row![
         text(UserText::new(family.family.clone()))
             .size(TS.body)
             .color(ti(tokens.text))
@@ -171,8 +230,38 @@ fn family_cell<'a>(
             .wrapping(iced::widget::text::Wrapping::None),
     ]
     .spacing(SP.s)
-    .align_y(Alignment::Center)
-    .boxed()
+    .align_y(Alignment::Center);
+    let mut tags = row![].spacing(SP.s).align_y(Alignment::Center);
+    if marks.is_default {
+        tags = tags.push(pill(
+            t!(i18n, ids::PROJECT_FONTS_SCHEMATIC_DEFAULT),
+            PillTone::Info,
+            None,
+            tokens,
+        ));
+    } else {
+        tags = tags.push(text_button(
+            None,
+            t!(i18n, ids::PROJECT_FONTS_USE_FOR_NEW_TEXT),
+            Some(message(
+                project_id,
+                ProjectFontsMsg::SetSchematicDefault {
+                    family: family.family.clone(),
+                },
+            )),
+            ButtonKind::Small,
+            tokens,
+        ));
+    }
+    if marks.file_missing {
+        tags = tags.push(pill(
+            t!(i18n, ids::PROJECT_FONTS_FILE_MISSING),
+            PillTone::Warn,
+            Some(Glyph::Warn),
+            tokens,
+        ));
+    }
+    iced::widget::column![name, tags].spacing(SP.xs).boxed()
 }
 
 /// The styles of the family's files, each once, in file order.

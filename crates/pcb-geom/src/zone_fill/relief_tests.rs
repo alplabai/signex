@@ -69,7 +69,9 @@ fn pour(relief: bool) -> Zone {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 
@@ -83,6 +85,7 @@ fn board(relief: bool, rotation: f64, pad: Pad) -> PcbBoard {
         rotation,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

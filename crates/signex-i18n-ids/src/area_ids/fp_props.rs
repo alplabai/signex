@@ -116,4 +116,5 @@ define_ids! {
     EDITORS_FP_PROPS_PAD_STACK_RESTORE = "editors-fp-props-pad-stack-restore";
     EDITORS_FP_PROPS_PAD_STACK_KEEP = "editors-fp-props-pad-stack-keep";
     EDITORS_FP_PROPS_PAD_STACK_NO_PASTE = "editors-fp-props-pad-stack-no-paste";
+    EDITORS_FP_PROPS_PAD_STACK_FIX = "editors-fp-props-pad-stack-fix";
 }

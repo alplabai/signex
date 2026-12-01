@@ -42,18 +42,18 @@ impl Signex {
             DxfImportMsg::Requested { outline } => self.request_dxf_file(outline),
             DxfImportMsg::SketchPicked { path: None, .. } => Task::none(),
             DxfImportMsg::SketchPicked {
-                board,
+                target,
                 path: Some(path),
-            } => super::pcb_dxf_sketch::read_sketch_dxf(board, path),
+            } => super::pcb_dxf_sketch::read_sketch_dxf(target, path),
             DxfImportMsg::SketchRead {
-                board,
+                target,
                 path,
                 source,
             } => {
-                self.open_sketch_dxf(&board, &path, source);
+                self.open_sketch_dxf(target, &path, source);
                 Task::none()
             }
-            DxfImportMsg::SketchDialog(event) => self.apply_sketch_dxf(event),
+            DxfImportMsg::SketchDialog { target, event } => self.apply_sketch_dxf(target, event),
             DxfImportMsg::Picked {
                 board,
                 target,
@@ -133,6 +133,11 @@ impl Signex {
         let file = file_label(path);
         let result = self.run_dxf_import(board, target, text);
         let i18n = &self.ui_state.i18n;
+        let order = self
+            .document_state
+            .pcb_board(board)
+            .map(|b| b.copper_order())
+            .unwrap_or_default();
         match &result {
             Ok(summary) => {
                 let line = match target {
@@ -141,7 +146,7 @@ impl Signex {
                         ids::PCB_DXF_IMPORTED_LAYER,
                         "count" => summary.graphics,
                         "file" => file.clone(),
-                        "layer" => layer_style::layer_name(i18n, layer).into_string()
+                        "layer" => layer_style::layer_name(i18n, &order, layer).into_string()
                     ),
                     DxfTarget::Outline => t!(
                         i18n,

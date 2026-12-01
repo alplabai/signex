@@ -109,7 +109,8 @@ pub(crate) fn texts(images: &mut Images, board: &PcbBoard, frame: FabFrame, tall
         if let FabLayer::Copper(copper) = layer
             && let Err(fault) = pcb_geom::board_text_copper(text)
         {
-            tally.skip_drawn_copper(DrawnCopperItem::Text { id: text.uuid }, copper, fault);
+            let item = DrawnCopperItem::Text { id: text.uuid };
+            tally.skip_drawn_copper(item, (copper, &board.copper_order()), fault);
             continue;
         }
         match pcb_geom::board_text_placement(text) {

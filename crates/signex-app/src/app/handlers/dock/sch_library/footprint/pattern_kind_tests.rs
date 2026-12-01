@@ -91,7 +91,7 @@ pub(super) fn kind<'a>(app: &'a Signex, path: &Path, array_id: ArrayId) -> &'a A
 }
 
 pub(super) fn is_idle(app: &Signex, path: &Path) -> bool {
-    matches!(editor(app, path).state.tool_pending, ToolPending::Idle)
+    matches!(editor(app, path).gui.state.tool_pending, ToolPending::Idle)
 }
 
 pub(super) fn send(app: &mut Signex, path: &Path, msg: FootprintEditorMsg) {
@@ -121,12 +121,12 @@ fn linear_to_grid_and_back_are_one_undo_step_each() {
         depopulation.as_ref().unwrap().suppressed_instances,
         vec![(2, 0)]
     );
-    assert_eq!(editor(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1);
     assert!(editor(&app, &path).is_dirty());
 
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Linear);
     assert_eq!(kind(&app, &path, array_id), &start);
-    assert_eq!(editor(&app, &path).history.undo_len(), 2);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 2);
 
     let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
     assert!(doc.undo());
@@ -149,14 +149,14 @@ fn polar_waits_for_a_centre_and_the_click_switches_it() {
     let entities = sketch(&app, &path).entities.len();
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Polar);
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::RepickPolarCenter {
             array_id: id,
             is_kind_switch: true,
         } if id == array_id
     ));
     assert_eq!(kind(&app, &path, array_id), &start, "nothing switches yet");
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
 
     send(
         &mut app,
@@ -188,7 +188,7 @@ fn polar_waits_for_a_centre_and_the_click_switches_it() {
     );
     assert_eq!(depopulation.unwrap().suppressed_instances, vec![(2, 0)]);
     assert!(is_idle(&app, &path));
-    assert_eq!(editor(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1);
 
     let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
     assert!(doc.undo());
@@ -210,7 +210,7 @@ fn esc_cancels_the_switch_to_polar() {
     send(&mut app, &path, FootprintEditorMsg::ToolEscape);
     assert!(is_idle(&app, &path));
     assert_eq!(kind(&app, &path, array_id), &start);
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert!(!editor(&app, &path).is_dirty());
 
     // A click after the cancel switches nothing.
@@ -239,7 +239,7 @@ fn the_current_kind_cancels_a_waiting_centre_pick() {
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Linear);
     assert!(is_idle(&app, &path));
     assert_eq!(kind(&app, &path, array_id), &start);
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
 }
 
 pub(super) fn click(app: &mut Signex, path: &Path, snap_id: Option<SketchEntityId>) {
@@ -283,7 +283,7 @@ fn a_minted_centre_goes_when_the_pattern_leaves_polar() {
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Grid);
     assert!(!has_entity(&app, &path, centre));
     assert_eq!(sketch(&app, &path).entities.len(), entities);
-    assert_eq!(editor(&app, &path).history.undo_len(), 2);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 2);
     let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
     assert!(doc.undo());
     assert_eq!(polar_centre(&app, &path, array_id), centre);
@@ -302,6 +302,33 @@ fn a_minted_centre_goes_when_the_pattern_leaves_polar() {
     assert!(doc.undo());
     assert!(doc.redo());
     assert!(!has_entity(&app, &path, centre), "redo removes it again");
+}
+
+/// #3314: a footprint switch rebuilds the editor state, so leaving the
+/// footprint and coming back forgets that the Polar switch minted the
+/// centre: leaving Polar afterwards keeps it, as for a drawn centre.
+/// Refs #3343.
+#[test]
+fn a_switch_forgets_which_centres_a_polar_switch_minted() {
+    let path = PathBuf::from("kind-minted-switch.snxfpt");
+    let (mut app, array_id) = app_on_a_linear(&path);
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Polar);
+    click(&mut app, &path, None);
+    let centre = polar_centre(&app, &path, array_id);
+
+    send(&mut app, &path, FootprintEditorMsg::AddNewSibling);
+    send(&mut app, &path, FootprintEditorMsg::SelectActiveIdx(0));
+    assert_eq!(polar_centre(&app, &path, array_id), centre);
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Grid);
+
+    assert!(matches!(
+        kind(&app, &path, array_id),
+        ArrayKind::Grid { .. }
+    ));
+    assert!(
+        has_entity(&app, &path, centre),
+        "the switch forgot the centre was minted, so it stays"
+    );
 }
 
 /// A centre the user drew and then picked stays.
@@ -349,4 +376,102 @@ fn a_minted_centre_in_use_stays_when_the_pattern_leaves_polar() {
         ArrayKind::Linear { .. }
     ));
     assert!(has_entity(&app, &path, centre));
+}
+
+/// The app of [`app_on_a_linear`] switched to Polar about a minted centre,
+/// with the Pattern form's Re-pick centre armed on it.
+fn repick_armed_on_a_polar(path: &Path) -> (Signex, ArrayId) {
+    let (mut app, array_id) = app_on_a_linear(path);
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Polar);
+    click(&mut app, path, None);
+    assert!(matches!(
+        kind(&app, path, array_id),
+        ArrayKind::Polar { .. }
+    ));
+    app.fp_editor_begin_repick_polar_center(array_id);
+    assert!(matches!(
+        editor(&app, path).gui.state.tool_pending,
+        ToolPending::RepickPolarCenter {
+            array_id: id,
+            is_kind_switch: false,
+        } if id == array_id
+    ));
+    (app, array_id)
+}
+
+/// #3246: a switch away from Polar drops a Re-pick centre armed on the
+/// pattern, so the press after it is not taken by the pick.
+#[test]
+fn a_switch_away_from_polar_drops_a_waiting_repick() {
+    let path = PathBuf::from("kind-repick-switch.snxfpt");
+    let (mut app, array_id) = repick_armed_on_a_polar(&path);
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Linear);
+    assert!(is_idle(&app, &path), "the switch drops the Re-pick");
+    assert!(matches!(
+        kind(&app, &path, array_id),
+        ArrayKind::Linear { .. }
+    ));
+}
+
+/// #3246: deleting the pattern drops a Re-pick centre armed on it.
+#[test]
+fn deleting_the_pattern_drops_a_waiting_repick() {
+    let path = PathBuf::from("kind-repick-delete.snxfpt");
+    let (mut app, array_id) = repick_armed_on_a_polar(&path);
+    app.fp_editor_delete_array(array_id);
+    assert!(sketch(&app, &path).arrays.is_empty());
+    assert!(is_idle(&app, &path), "the delete drops the Re-pick");
+}
+
+/// #3246: a Re-pick centre still armed when its pattern is not Polar takes
+/// the click, mints nothing, and writes one Messages line saying so.
+#[test]
+fn a_stale_repick_says_it_dropped_the_click() {
+    let path = PathBuf::from("kind-repick-stale.snxfpt");
+    let (mut app, array_id) = app_on_a_linear(&path);
+    let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
+    doc.gui.state.tool_pending = ToolPending::RepickPolarCenter {
+        array_id,
+        is_kind_switch: false,
+    };
+    let entities = sketch(&app, &path).entities.len();
+    let said = crate::diagnostics::said_on_this_thread();
+
+    click(&mut app, &path, None);
+
+    assert!(is_idle(&app, &path));
+    assert_eq!(sketch(&app, &path).entities.len(), entities, "no Point");
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
+    assert!(!editor(&app, &path).is_dirty());
+    assert_eq!(
+        crate::diagnostics::said_on_this_thread(),
+        said + 1,
+        "one Messages line"
+    );
+    assert!(crate::diagnostics::logged_count("Centre not re-picked") > 0);
+}
+
+/// #3246 item 9: the click answering a switch to Polar whose pattern is
+/// gone writes its Messages line (#3232), not only the right string.
+#[test]
+fn a_refused_centre_pick_writes_its_messages_line() {
+    let path = PathBuf::from("kind-pick-refused-line.snxfpt");
+    let (mut app, array_id) = app_on_a_linear(&path);
+    app.fp_editor_pattern_kind_picked(array_id, PatternKind::Polar);
+    sketch_mut(&mut app, &path).arrays.clear();
+    let said = crate::diagnostics::said_on_this_thread();
+
+    click(&mut app, &path, None);
+
+    assert!(is_idle(&app, &path));
+    assert_eq!(
+        crate::diagnostics::said_on_this_thread(),
+        said + 1,
+        "one Messages line"
+    );
+    assert!(
+        crate::diagnostics::logged_count(
+            "Pattern not switched to Polar: the pattern is no longer in the sketch"
+        ) > 0
+    );
 }

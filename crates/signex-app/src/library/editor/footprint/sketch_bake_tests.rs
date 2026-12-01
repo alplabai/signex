@@ -1,5 +1,6 @@
 //! #1544 — an empty bake of a sketch-owned kind clears that kind.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_library::LayerId;
 use signex_library::primitive::footprint::{Footprint, FpGraphic, FpGraphicKind, FpPour, Polygon};
 use signex_sketch::SketchData;
@@ -53,8 +54,12 @@ pub(super) fn entity_mut(fp: &mut Footprint, id: SketchEntityId) -> &mut Entity 
         .unwrap()
 }
 
-pub(super) fn rebuild(state: &mut FootprintEditorState, fp: &mut Footprint) {
-    apply_sketch_edit(state, fp, SketchEdit::ForceRebuild).unwrap();
+pub(super) fn rebuild(
+    state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
+    fp: &mut Footprint,
+) {
+    apply_sketch_edit(state, content, fp, SketchEdit::ForceRebuild).unwrap();
 }
 
 fn pour_attr() -> PourAttr {
@@ -76,11 +81,19 @@ fn breaking_a_pour_profile_clears_the_baked_pour() {
     let (mut fp, edges, _) = square();
     entity_mut(&mut fp, edges[0]).pour = Some(pour_attr());
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.pours.len(), 1);
 
     // Dropping one edge opens the chain; the bake skips the pour.
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::DeleteEntity(edges[2])).unwrap();
+    apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::DeleteEntity(edges[2]),
+    )
+    .unwrap();
     assert!(fp.pours.is_empty(), "stale pour survived an open profile");
     assert!(
         state
@@ -96,11 +109,13 @@ fn deleting_the_pour_entity_clears_the_baked_pour() {
     let (mut fp, edges, _) = square();
     entity_mut(&mut fp, edges[0]).pour = Some(pour_attr());
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.pours.len(), 1);
 
     entity_mut(&mut fp, edges[0]).pour = None;
-    rebuild(&mut state, &mut fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert!(fp.pours.is_empty());
 }
 
@@ -110,12 +125,21 @@ fn breaking_or_removing_a_cutout_clears_it() {
     entity_mut(&mut fp, edges[0]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.cutouts.len(), 1);
 
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::DeleteEntity(edges[2])).unwrap();
+    apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::DeleteEntity(edges[2]),
+    )
+    .unwrap();
     assert!(
         fp.cutouts.is_empty(),
         "stale cutout survived an open profile"
@@ -129,14 +153,16 @@ fn a_silk_tag_that_stops_baking_clears_the_baked_silk() {
         layer: PcbLayer::Technical(TechnicalLayer::SilkscreenTop),
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.silk_f.len(), 1);
 
     // Retarget the tag to a non-silk layer: the bake skips it.
     entity_mut(&mut fp, edges[0]).silk = Some(SilkAttr {
         layer: PcbLayer::Copper(CopperLayer::Top),
     });
-    rebuild(&mut state, &mut fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert!(fp.silk_f.is_empty(), "stale silk survived");
 }
 
@@ -154,7 +180,9 @@ fn silk_drawn_by_hand_survives_a_sketch_with_no_silk_entity() {
         sketch_entity: None,
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.silk_f.len(), 1, "hand-drawn silk must be kept");
 }
 
@@ -180,7 +208,9 @@ fn bottom_silk_entity_leaves_hand_placed_top_text_alone() {
     });
     fp.silk_f.push(hand_text());
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.silk_b.len(), 1);
     assert_eq!(fp.silk_f.len(), 1, "top silk text must survive");
 }
@@ -202,7 +232,9 @@ fn hand_authored_pours_survive_a_sketch_without_pour_entities() {
         priority: 0,
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.pours.len(), 1, "hand-authored pour must be kept");
     assert!(!fp.sketch.as_ref().unwrap().was_baked(BakedKind::Pours));
 }
@@ -214,14 +246,16 @@ fn deleting_the_last_silk_entity_clears_the_baked_outline() {
         layer: PcbLayer::Technical(TechnicalLayer::SilkscreenTop),
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.silk_f.len(), 1);
     // #1718: silk is owned entry by entry (the marker), not by a record.
     assert_eq!(fp.silk_f[0].sketch_entity, Some(edges[0]));
     assert!(!fp.sketch.as_ref().unwrap().was_baked(BakedKind::SilkF));
 
     entity_mut(&mut fp, edges[0]).silk = None;
-    rebuild(&mut state, &mut fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert!(fp.silk_f.is_empty(), "deleted outline survived Save");
 }
 
@@ -230,11 +264,13 @@ fn deleting_the_courtyard_entity_clears_and_reports_it() {
     let (mut fp, edges, _) = square();
     entity_mut(&mut fp, edges[0]).courtyard = Some(CourtyardAttr {});
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert!(!fp.courtyard.points.is_empty());
 
     entity_mut(&mut fp, edges[0]).courtyard = None;
-    rebuild(&mut state, &mut fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert!(fp.courtyard.points.is_empty());
     assert!(
         state
@@ -247,12 +283,16 @@ fn deleting_the_courtyard_entity_clears_and_reports_it() {
 
 /// Select-all + delete: the whole sketch goes in one edit, so no
 /// intermediate bake sees a half-emptied sketch.
-pub(super) fn delete_all_entities(state: &mut FootprintEditorState, fp: &mut Footprint) {
+pub(super) fn delete_all_entities(
+    state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
+    fp: &mut Footprint,
+) {
     let sketch = fp.sketch.as_mut().unwrap();
     sketch.entities.clear();
     sketch.constraints.clear();
     sketch.arrays.clear();
-    rebuild(state, fp);
+    rebuild(state, content, fp);
 }
 
 #[test]
@@ -260,10 +300,12 @@ fn deleting_every_entity_clears_what_the_sketch_baked_and_drops_the_record() {
     let (mut fp, edges, _) = square();
     entity_mut(&mut fp, edges[0]).pour = Some(pour_attr());
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.pours.len(), 1);
 
-    delete_all_entities(&mut state, &mut fp);
+    delete_all_entities(&mut state, &mut content, &mut fp);
     assert!(
         fp.pours.is_empty(),
         "stale pour survived select-all + delete"
@@ -278,9 +320,11 @@ fn hand_text_survives_after_the_sketch_was_emptied() {
         layer: PcbLayer::Technical(TechnicalLayer::SilkscreenTop),
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(fp.silk_f.len(), 1);
-    delete_all_entities(&mut state, &mut fp);
+    delete_all_entities(&mut state, &mut content, &mut fp);
     assert!(fp.silk_f.is_empty());
 
     // Hand text in Pads mode, then any non-silk entity in the sketch.
@@ -290,7 +334,13 @@ fn hand_text_survives_after_the_sketch_was_emptied() {
         plane,
         EntityKind::Point { x: 1.0, y: 1.0 },
     );
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::add_entity(point)).unwrap();
+    apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::add_entity(point),
+    )
+    .unwrap();
     assert_eq!(fp.silk_f.len(), 1, "hand text wiped by a stale record");
 }
 
@@ -307,7 +357,9 @@ fn an_emptied_sketch_clears_its_pads_but_a_never_baked_one_keeps_literal_pads() 
         ..Pad::default()
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    rebuild(&mut state, &mut fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
     assert_eq!(
         fp.pads.len(),
         1,
@@ -329,11 +381,19 @@ fn an_emptied_sketch_clears_its_pads_but_a_never_baked_one_keeps_literal_pads() 
         ..PadAttr::default()
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::add_entity(pad)).unwrap();
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+    apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::add_entity(pad),
+    )
+    .unwrap();
     assert_eq!(fp.pads.len(), 1);
-    delete_all_entities(&mut state, &mut fp);
+    delete_all_entities(&mut state, &mut content, &mut fp);
     assert!(fp.pads.is_empty(), "stale pad survived");
-    assert!(state.pads.is_empty());
+    assert!(content.pads.is_empty());
 }
 
 /// A field bake that fails after the pads were replaced must still leave the
@@ -363,14 +423,17 @@ fn a_failed_field_bake_on_a_first_bake_still_records_the_pads() {
     });
     fp.sketch.as_mut().unwrap().entities.push(pad);
     let mut state = FootprintEditorState::from_footprint(&fp);
+    let mut content =
+        crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
     let sketch = fp.sketch.as_ref().unwrap();
     let resolved = signex_sketch::parameter::resolve(&sketch.parameters).unwrap();
-    let out = state.sketch_solver.solve(sketch, &resolved).unwrap();
+    let out = content.sketch_solver.solve(sketch, &resolved).unwrap();
     assert!(!sketch.was_baked(BakedKind::Pads), "a first-ever bake");
 
     let failed = super::sketch_bake::bake_solution_with(
         &mut state,
+        &mut content,
         &mut fp,
         &resolved,
         out,
@@ -388,6 +451,6 @@ fn a_failed_field_bake_on_a_first_bake_still_records_the_pads() {
         "the sketch-baked pads have no record"
     );
 
-    delete_all_entities(&mut state, &mut fp);
+    delete_all_entities(&mut state, &mut content, &mut fp);
     assert!(fp.pads.is_empty(), "stale pad survived the delete-all");
 }

@@ -11,6 +11,7 @@ use std::path::Path;
 
 use super::super::super::*;
 use crate::app::command::PlacedRefusal;
+use crate::app::rail_rename::RailRename;
 use crate::panels::{NoteDraft, PlacedDraft, PlacedEditMsg, PlacedField, PortNameDraft};
 use signex_i18n::{ids, t};
 use signex_types::schematic::{Point, SelectedItem, SelectedKind};
@@ -133,6 +134,15 @@ impl Signex {
         }
     }
 
+    /// A sheet was renamed or moved: its typed note and power port boxes in
+    /// every window's Properties follow it, so they are written there.
+    pub(crate) fn rekey_note_drafts(&mut self, old: &Path, new: &Path) {
+        let docs = &mut self.document_view;
+        std::iter::once(&mut docs.panel_ctx.placed)
+            .chain(docs.window_panel_ctx.values_mut().map(|c| &mut c.placed))
+            .for_each(|placed| placed.rekey_sheet(old, new));
+    }
+
     /// Drop the typed note and power port boxes of the sheets `matches`
     /// picks, unapplied: a discard throws them away with the sheet's other
     /// edits, along with a rail rename still waiting on its reads.
@@ -140,6 +150,48 @@ impl Signex {
         drop(self.take_note_drafts(matches, true));
         drop(self.take_port_name_drafts(matches, true));
         self.document_state.rail_rename.drop_where(matches);
+    }
+
+    /// Drop what is still typed or waiting on sheets no engine holds any
+    /// more (a tab close, Close Project's Discard All, a discarded draft):
+    /// zone counts, note and power port boxes, and rail renames. A parked
+    /// dirty sheet keeps them (#3320). Each dropped rail rename says so in
+    /// one Messages line (Caner, 2026-11-30).
+    pub(crate) fn drop_drafts_of_closed_sheets(&mut self) {
+        self.drop_zone_drafts_of_closed_sheets();
+        let engines = &self.document_state.engines;
+        let rails = &self.document_state.rail_rename;
+        let running = rails.running.as_ref().map(|r| &r.rename);
+        let dropped_rails: Vec<RailRename> = (rails.queue.iter())
+            .chain(running)
+            .filter(|rename| !engines.contains_key(&rename.sheet))
+            .cloned()
+            .collect();
+        let closed: Vec<std::path::PathBuf> = (self.typed_note_sheets().into_iter())
+            .chain(dropped_rails.iter().map(|r| r.sheet.clone()))
+            .filter(|sheet| !self.document_state.engines.contains_key(sheet))
+            .collect();
+        if !closed.is_empty() {
+            self.drop_note_drafts_where(&|sheet| closed.iter().any(|c| c == sheet));
+        }
+        for rename in &dropped_rails {
+            self.say_rail_rename_dropped(rename);
+        }
+    }
+
+    /// The Messages line of a rail rename dropped with its closed sheet.
+    fn say_rail_rename_dropped(&self, rename: &RailRename) {
+        let sheet = rename.sheet.file_name().map_or_else(
+            || rename.sheet.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        crate::diagnostics::log_warning(
+            t!(self.ui_state.i18n, ids::PROPERTIES_RAIL_RENAME_DROPPED,
+                "old" => rename.old.as_str(),
+                "new" => rename.new.as_str(),
+                "sheet" => sheet.as_str())
+            .into_string(),
+        );
     }
 
     /// The sheets with a typed note or power port box not applied yet, the
@@ -294,6 +346,14 @@ impl Signex {
         let unit = self.ui_state.unit;
         let typed = signex_types::measure::parse_length_field_mm(text, unit)
             .ok_or_else(|| PlacedRefusal::new(format!("`{}` is not a number", text.trim())))?;
+        // A length the file cannot store would leave the sheet unsaveable
+        // (#2640): the one bound the Tab form's OK uses.
+        let too_far = || {
+            let why = t!(self.ui_state.i18n, ids::PROPERTIES_PLACED_COORDINATE_TOO_FAR,
+                "text" => text.trim().to_string());
+            PlacedRefusal::new(why.into_string())
+        };
+        let typed = signex_types::measure::storable_coordinate_mm(typed).ok_or_else(too_far)?;
         let engine = self
             .document_state
             .edit_engine()

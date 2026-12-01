@@ -14,7 +14,7 @@ use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 
-use super::copper::{ROUND_SEGMENTS, capsule, circle};
+use super::copper::{ROUND_SEGMENTS, bar, capsule, circle};
 use super::drawings::{graphic_polygons, text_polygons};
 use super::region::{in_view_frame, polygon};
 use super::stack::StackHeights;
@@ -105,14 +105,46 @@ pub(super) fn board_art(input: &ArtInput<'_>) -> BoardArt {
         .iter()
         .map(|(layer, _)| finished(*layer))
         .collect();
-    let top_copper = finished(CopperLayer::Top);
-    let bottom_copper = finished(CopperLayer::Bottom);
-    let face = |face, copper| face_art(input, face, &area, copper, &fixed, &drills);
+    // A pocket (#2595) clears its own face's copper, mask and silk.
+    let top_pockets = pocket_holes(input, false);
+    let bottom_pockets = pocket_holes(input, true);
+    let less = |copper: Vec<Polygon>, pockets: &[Polygon]| {
+        if pockets.is_empty() {
+            copper
+        } else {
+            difference(&copper, pockets)
+        }
+    };
+    let top_copper = less(finished(CopperLayer::Top), &top_pockets);
+    let bottom_copper = less(finished(CopperLayer::Bottom), &bottom_pockets);
+    let face = |face, copper, pockets: &[Polygon]| {
+        let cleared = [fixed.as_slice(), pockets].concat();
+        face_art(input, face, &area, copper, &cleared, &drills)
+    };
     BoardArt {
-        top: face(Face::Top, top_copper),
-        bottom: face(Face::Bottom, bottom_copper),
+        top: face(Face::Top, top_copper, &top_pockets),
+        bottom: face(Face::Bottom, bottom_copper, &bottom_pockets),
         inner,
     }
+}
+
+/// The pockets cut from the bottom face (`from_bottom`) or the top face
+/// that the slab cuts: each with no fault and, after the `f32` rounding,
+/// a depth still inside the board (the slab's own test).
+fn pocket_holes(input: &ArtInput<'_>, from_bottom: bool) -> Vec<Polygon> {
+    let thickness = input.heights.thickness;
+    input
+        .every
+        .board_features
+        .pockets
+        .iter()
+        .filter(|p| p.from_bottom == from_bottom)
+        .filter(|p| p.fault.is_none() && p.depth_mm.is_some_and(|d| d < thickness))
+        .filter_map(|p| {
+            let ring: Vec<[f32; 2]> = p.ring.iter().copied().map(board_xy).collect();
+            polygon(&ring, &[])
+        })
+        .collect()
 }
 
 /// `face`'s copper split by the mask, the mask itself and the silkscreen,
@@ -262,7 +294,12 @@ fn copper_by_layer(input: &ArtInput<'_>) -> BTreeMap<CopperLayer, Vec<Polygon>> 
         if let CopperInk::Layer(layer) = trace.ink
             && let Some(slot) = out.get_mut(&layer)
         {
-            let ring = capsule(board_xy(trace.p0), board_xy(trace.p1), trace.width_mm * 0.5);
+            let (a, b) = (board_xy(trace.p0), board_xy(trace.p1));
+            let ring = if trace.flat_ends {
+                bar(a, b, trace.width_mm * 0.5)
+            } else {
+                capsule(a, b, trace.width_mm * 0.5)
+            };
             slot.extend(polygon(&ring, &[]));
         }
     }

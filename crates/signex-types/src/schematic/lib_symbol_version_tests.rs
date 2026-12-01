@@ -144,6 +144,17 @@ fn a_part_whose_units_use_two_versions_is_reported_once() {
     assert_eq!(sheet.mixed_version_parts_among(&all(&sheet)), ["U1"]);
 }
 
+/// #2909: each mixed part names its own first unit, not the first symbol
+/// on the sheet that shares its designator.
+#[test]
+fn a_mixed_part_names_its_own_first_unit() {
+    let (v1, v2) = ("lib:r#00000001", "lib:r#00000002");
+    let mut sheet = mixed(&[("U1", 1, "lib:c#00000001"), ("U1", 1, v1), ("U1", 2, v2)]);
+    sheet.symbols[0].lib_id = "lib:c".into();
+    let parts = sheet.mixed_version_part_units_among(&all(&sheet));
+    assert_eq!(parts, [("U1".to_string(), sheet.symbols[1].uuid)]);
+}
+
 #[test]
 fn only_parts_with_a_touched_unit_are_reported() {
     let (v1, v2) = ("lib:r#00000001", "lib:r#00000002");

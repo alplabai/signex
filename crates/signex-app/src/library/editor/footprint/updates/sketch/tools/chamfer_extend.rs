@@ -33,8 +33,8 @@ pub(super) fn apply(
 
 /// Report why a click changed nothing and drop any half-made gesture.
 fn refuse(editor: &mut crate::app::FootprintDocument, why: ToolRefusal) -> bool {
-    editor.state.solve_warnings.push(why.into());
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.solve_warnings.push(why.into());
+    editor.gui.state.tool_pending = ToolPending::Idle;
     false
 }
 
@@ -88,15 +88,15 @@ fn chamfer(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> boo
         .sketch
         .as_ref()
         .and_then(|sketch| super::pick_line_at(sketch, click.0, click.1));
-    match (editor.state.tool_pending.clone(), picked) {
+    match (editor.gui.state.tool_pending.clone(), picked) {
         (ToolPending::ChamferFirst { line: first }, Some(second)) if second != first => {
             let changed = chamfer_corner(editor, first, second, distance);
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             changed
         }
         (ToolPending::ChamferFirst { .. }, _) => refuse(editor, ToolRefusal::ChamferSecondMissed),
         (_, Some(line)) => {
-            editor.state.tool_pending = ToolPending::ChamferFirst { line };
+            editor.gui.state.tool_pending = ToolPending::ChamferFirst { line };
             false
         }
         (_, None) => refuse(editor, ToolRefusal::ChamferMissed),
@@ -196,8 +196,13 @@ fn chamfer_corner(
             },
         ),
     ] {
-        editor.with_parts(|state, primitive| {
-            apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+        editor.with_parts(|state, content, primitive| {
+            apply_sketch_edit_with_warnings(
+                state,
+                content,
+                primitive,
+                SketchEdit::add_entity(entity),
+            );
         });
     }
     // No SketchEdit rewrites a Line's endpoints; Fillet and Trim mutate the
@@ -220,8 +225,8 @@ fn chamfer_corner(
             }
         }
     }
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     true
 }
@@ -254,9 +259,10 @@ fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool
         kind: ext.on_target,
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
+    editor.with_parts(|state, content, primitive| {
         apply_sketch_edit_with_warnings(
             state,
+            content,
             primitive,
             SketchEdit::MovePoint {
                 id: ext.end,
@@ -264,9 +270,14 @@ fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool
                 dy: ext.by.1,
             },
         );
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(constraint),
+        );
     });
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
     true
 }
 

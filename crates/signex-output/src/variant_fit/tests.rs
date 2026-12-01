@@ -162,6 +162,21 @@ fn the_matrix_has_a_row_per_part_and_a_column_per_variant() {
     assert_eq!(matrix.differing_cells(), 2);
 }
 
+/// Mockup row 59: Base's fitted count first, then each variant's asked for,
+/// out of the parts read; a variant the matrix was not read for has none.
+#[test]
+fn the_fitted_counts_are_base_then_each_variant_out_of_the_parts_read() {
+    let ctx = context(vec![
+        part("R1", "1k", &[]),
+        part("R2", "10k", &[("DNP@Pro", "yes")]),
+        part("R3", "1k", &[("Fitted@Lite", "no"), ("DNP@Pro", "yes")]),
+    ]);
+    let matrix = variant_matrix(&ctx, &names(&["Lite", "Pro"]));
+    let counts = matrix.fitted_counts(&names(&["pro", "Lite", "Mini"]));
+    assert_eq!(counts.placed, 3);
+    assert_eq!(counts.fitted, [Some(3), Some(1), Some(2), None]);
+}
+
 #[test]
 fn rows_that_match_base_everywhere_do_not_differ() {
     let ctx = context(vec![
@@ -264,6 +279,7 @@ fn the_filter_matches_designators_and_values_with_wildcards() {
         parameters: Vec::new(),
         overridden: vec![false],
         channel: None,
+        library_row: None,
     };
     assert!(row.matches(""));
     assert!(row.matches("  , "));

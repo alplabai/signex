@@ -47,6 +47,8 @@ pub mod stream;
 mod discovery_tests;
 #[cfg(test)]
 mod output_tests;
+#[cfg(test)]
+mod preview_lock_tests;
 #[cfg(all(test, unix))]
 pub(crate) mod run_tests;
 #[cfg(all(test, unix))]

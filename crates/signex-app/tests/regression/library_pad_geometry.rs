@@ -250,8 +250,8 @@ fn properties_panel_shows_corner_radius_for_round_rect_pad() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.draft.content.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -329,8 +329,8 @@ fn editing_corner_radius_updates_all_4_arcs() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.draft.content.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -359,7 +359,7 @@ fn editing_corner_radius_updates_all_4_arcs() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present after edit");
@@ -372,9 +372,9 @@ fn editing_corner_radius_updates_all_4_arcs() {
         "FpEditorEditPadShapeParam rewrites the bound parameter"
     );
     assert!(
-        editor.state.solve_warnings.is_empty(),
+        editor.gui.state.solve_warnings.is_empty(),
         "solve completed without warnings; got {:?}",
-        editor.state.solve_warnings
+        editor.gui.state.solve_warnings
     );
 }
 
@@ -423,8 +423,8 @@ fn unlink_corner_radius_mints_per_corner_param() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.draft.content.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -451,7 +451,7 @@ fn unlink_corner_radius_mints_per_corner_param() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let pad_after = &editor.state.pads[0];
+    let pad_after = &editor.draft.content.pads[0];
 
     // Both shared and per-corner keys are present.
     assert!(
@@ -467,7 +467,7 @@ fn unlink_corner_radius_mints_per_corner_param() {
         .shape_params
         .get("corner_r_ne")
         .expect("corner_r_ne value points at a parameter name");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present after unlink");
@@ -502,7 +502,7 @@ fn reverse_mirror_updates_pad_stack_corner_radius_pct() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
+    editor.draft.content.pads = vec![pad];
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -523,7 +523,8 @@ fn reverse_mirror_updates_pad_stack_corner_radius_pct() {
         .footprint_editors
         .get(&path)
         .unwrap()
-        .state
+        .draft
+        .content
         .pads[0]
         .shape_params
         .get("corner_r")
@@ -542,7 +543,7 @@ fn reverse_mirror_updates_pad_stack_corner_radius_pct() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let pad_after = &editor.state.pads[0];
+    let pad_after = &editor.draft.content.pads[0];
 
     // corner_r = 0.25mm, min(W,H) = 1mm → pct = 25%.
     let pct = pad_after
@@ -742,8 +743,8 @@ fn editing_oval_width_param_propagates_through_solve() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.draft.content.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -772,7 +773,7 @@ fn editing_oval_width_param_propagates_through_solve() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present after edit");
@@ -805,9 +806,9 @@ fn editing_oval_width_param_propagates_through_solve() {
     // SolverFailed / Expr error / etc.). The Oval mint runs through
     // the same apply_sketch_edit pipeline as RoundRect's corner_r.
     assert!(
-        editor.state.solve_warnings.is_empty(),
+        editor.gui.state.solve_warnings.is_empty(),
         "solve completed without warnings; got {:?}",
-        editor.state.solve_warnings
+        editor.gui.state.solve_warnings
     );
 }
 
@@ -1025,8 +1026,8 @@ fn editing_chamfer_len_propagates_through_solve() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.draft.content.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -1054,7 +1055,7 @@ fn editing_chamfer_len_propagates_through_solve() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present after edit");
@@ -1075,15 +1076,15 @@ fn editing_chamfer_len_propagates_through_solve() {
     // accepted the new expression and the bake re-emitted the pad
     // without errors.
     assert!(
-        editor.state.solve_warnings.is_empty(),
+        editor.gui.state.solve_warnings.is_empty(),
         "solve completed without warnings; got {:?}",
-        editor.state.solve_warnings
+        editor.gui.state.solve_warnings
     );
 
     // shape_params bindings survived the rebake. `chamfer_len` and
     // every per-corner anchor sidecar must still be present so the
     // Properties row + future Unlink action keep their data.
-    let pad_after = &editor.state.pads[0];
+    let pad_after = &editor.draft.content.pads[0];
     assert_eq!(
         pad_after.shape_params.get("chamfer_len"),
         Some(&parameter_name),
@@ -1152,8 +1153,8 @@ fn v025_oval_width_edit_mirrors_back_to_pad_size_mm() {
     mirror_add_pad_to_sketch(&mut pad, &mut fp);
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.draft.content.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
     let (mut app, _initial_task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -1183,19 +1184,19 @@ fn v025_oval_width_edit_mirrors_back_to_pad_size_mm() {
     // back into the editor-side pad's `size_mm.0`. Pre-v0.25 this
     // stayed at the mint value of 2.0.
     assert!(
-        (editor.state.pads[0].size_mm.0 - 3.0).abs() < 1e-9,
+        (editor.draft.content.pads[0].size_mm.0 - 3.0).abs() < 1e-9,
         "mirror_solve_to_oval_size must push resolved width back to pad.size_mm.0; got {}",
-        editor.state.pads[0].size_mm.0
+        editor.draft.content.pads[0].size_mm.0
     );
     // Height parameter wasn't touched, so the mirror leaves it at 1.0.
     assert!(
-        (editor.state.pads[0].size_mm.1 - 1.0).abs() < 1e-9,
+        (editor.draft.content.pads[0].size_mm.1 - 1.0).abs() < 1e-9,
         "untouched height stays at 1.0 mm; got {}",
-        editor.state.pads[0].size_mm.1
+        editor.draft.content.pads[0].size_mm.1
     );
     assert!(
-        editor.state.solve_warnings.is_empty(),
+        editor.gui.state.solve_warnings.is_empty(),
         "solve must clear cleanly with the new width; got {:?}",
-        editor.state.solve_warnings
+        editor.gui.state.solve_warnings
     );
 }

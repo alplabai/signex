@@ -30,6 +30,7 @@ fn send(app: &mut Signex, msg: GridPropertiesMsg) {
 fn step_mm(app: &mut Signex) -> f64 {
     app.active_footprint_editor_mut()
         .expect("footprint editor is active")
+        .gui
         .state
         .snap_options
         .grid_step_mm
@@ -191,6 +192,7 @@ fn a_refused_draft_stays_when_the_other_label_is_pressed() {
 fn multiplier(app: &mut Signex) -> u32 {
     app.active_footprint_editor_mut()
         .expect("footprint editor is active")
+        .gui
         .state
         .snap_options
         .coarse_multiplier
@@ -337,5 +339,185 @@ fn the_grid_properties_handler_says_nothing_on_open() {
     if crate::diagnostics::configured_level() < log::LevelFilter::Debug {
         assert_eq!(with_footprint, 0, "with a footprint: nothing said");
         assert_eq!(without, 0, "no footprint: nothing said");
+    }
+}
+
+/// #2601: the keyboard path through the preview labels. Each key goes
+/// through the input router, as a key press from `window` would.
+mod keys {
+    use super::*;
+    use crate::app::Message;
+    use iced::keyboard::{self, Key, Modifiers, key::Named};
+
+    fn key_event(named: Named, code: keyboard::key::Code, modifiers: Modifiers) -> keyboard::Event {
+        let key = Key::Named(named);
+        keyboard::Event::KeyPressed {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: keyboard::key::Physical::Code(code),
+            location: keyboard::Location::Standard,
+            modifiers,
+            text: None,
+            repeat: false,
+        }
+    }
+
+    fn tab(modifiers: Modifiers) -> keyboard::Event {
+        key_event(Named::Tab, keyboard::key::Code::Tab, modifiers)
+    }
+
+    fn esc() -> keyboard::Event {
+        key_event(
+            Named::Escape,
+            keyboard::key::Code::Escape,
+            Modifiers::empty(),
+        )
+    }
+
+    /// The router's message for `event`, when it is a preview label event.
+    fn label_message(
+        app: &Signex,
+        window: iced::window::Id,
+        event: &keyboard::Event,
+    ) -> Option<Message> {
+        app.route_key_for_test(window, event).filter(|m| {
+            matches!(
+                m,
+                Message::GridProperties(GridPropertiesMsg::PreviewLabelEdited(_))
+            )
+        })
+    }
+
+    /// Routes `event` from `window` and runs the label message it earns.
+    /// Returns whether it earned one.
+    fn press(app: &mut Signex, window: iced::window::Id, event: &keyboard::Event) -> bool {
+        match label_message(app, window, event) {
+            Some(message) => {
+                let _ = app.update(message);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn open_label(app: &Signex) -> Option<usize> {
+        app.ui_state
+            .grid_properties
+            .as_ref()
+            .expect("the dialog is open")
+            .preview_labels
+            .editing_index()
+    }
+
+    fn opened() -> (Signex, iced::window::Id) {
+        let mut app = app_with_footprint_editor();
+        app.ui_state.first_run_tour_open = false;
+        send(&mut app, GridPropertiesMsg::Open);
+        let main = app.ui_state.main_window_id.expect("the main window");
+        (app, main)
+    }
+
+    /// Tab from the form opens the step label, the next Tab the coarse
+    /// label, and the one after wraps back to the step label.
+    #[test]
+    fn tab_moves_from_the_form_to_the_step_then_the_coarse_label_and_wraps() {
+        let (mut app, main) = opened();
+        assert_eq!(open_label(&app), None);
+        for expected in [0, 1, 0, 1] {
+            assert!(press(&mut app, main, &tab(Modifiers::empty())));
+            assert_eq!(open_label(&app), Some(expected));
+        }
+    }
+
+    /// Shift+Tab goes back: from the form to the last label, then back
+    /// through the labels, wrapping.
+    #[test]
+    fn shift_tab_goes_back_through_the_labels() {
+        let (mut app, main) = opened();
+        for expected in [1, 0, 1] {
+            assert!(press(&mut app, main, &tab(Modifiers::SHIFT)));
+            assert_eq!(open_label(&app), Some(expected));
+        }
+        assert!(press(&mut app, main, &tab(Modifiers::empty())));
+        assert_eq!(open_label(&app), Some(0));
+        assert!(press(&mut app, main, &tab(Modifiers::SHIFT)));
+        assert_eq!(open_label(&app), Some(1));
+    }
+
+    /// Tab commits the length typed on the open label before it moves on.
+    #[test]
+    fn tab_commits_the_typed_step_and_opens_the_coarse_label() {
+        use signex_widgets::dimension_label::DimensionLabelMessage as M;
+        let (mut app, main) = opened();
+        assert!(press(&mut app, main, &tab(Modifiers::empty())));
+        label(&mut app, M::DraftEdited("2.5".into()));
+        assert!(press(&mut app, main, &tab(Modifiers::empty())));
+        assert_eq!(open_label(&app), Some(1));
+        send(&mut app, GridPropertiesMsg::Apply);
+        assert_eq!(step_mm(&mut app), 2.5);
+    }
+
+    /// Esc leaves the label without committing it; the dialog stays open,
+    /// and the next Esc is the dialog's again, not the labels'.
+    #[test]
+    fn esc_leaves_the_label_and_keeps_the_dialog_open() {
+        use signex_widgets::dimension_label::DimensionLabelMessage as M;
+        let (mut app, main) = opened();
+        let before = step_mm(&mut app);
+        assert!(press(&mut app, main, &tab(Modifiers::empty())));
+        label(&mut app, M::DraftEdited("2.5".into()));
+        assert!(press(&mut app, main, &esc()));
+        assert_eq!(open_label(&app), None);
+        assert!(label_message(&app, main, &esc()).is_none());
+        send(&mut app, GridPropertiesMsg::Apply);
+        assert_eq!(step_mm(&mut app), before);
+    }
+
+    /// With the coarse grid hidden the step label is the only one: Tab
+    /// and Shift+Tab stay on it.
+    #[test]
+    fn with_the_coarse_grid_hidden_tab_stays_on_the_step_label() {
+        use crate::library::editor::footprint::GridDisplay;
+        let (mut app, main) = opened();
+        send(
+            &mut app,
+            GridPropertiesMsg::SetCoarseDisplay(GridDisplay::Hidden),
+        );
+        for event in [tab(Modifiers::empty()), tab(Modifiers::SHIFT)] {
+            assert!(press(&mut app, main, &event));
+            assert_eq!(open_label(&app), Some(0));
+        }
+    }
+
+    /// Ctrl+Tab, and Tab with no step to show, are not the labels'.
+    #[test]
+    fn ctrl_tab_and_an_invalid_step_open_no_label() {
+        let (mut app, main) = opened();
+        assert!(label_message(&app, main, &tab(Modifiers::CTRL)).is_none());
+        send(&mut app, GridPropertiesMsg::SetStep("0".into()));
+        assert!(label_message(&app, main, &tab(Modifiers::empty())).is_none());
+    }
+
+    /// Detached, the keys belong to the dialog's own window, not the main
+    /// window behind it.
+    #[test]
+    fn detached_the_keys_route_from_the_dialogs_own_window() {
+        use crate::app::state::{ModalId, WindowKind};
+        let (mut app, main) = opened();
+        app.ui_state.main_window_opened = true;
+        let _ = app.sync_detached_modals();
+        let own = app
+            .ui_state
+            .windows
+            .iter()
+            .find_map(|(id, kind)| {
+                matches!(kind, WindowKind::DetachedModal(ModalId::GridProperties)).then_some(*id)
+            })
+            .expect("the dialog has its own window");
+        assert!(label_message(&app, main, &tab(Modifiers::empty())).is_none());
+        assert!(press(&mut app, own, &tab(Modifiers::empty())));
+        assert_eq!(open_label(&app), Some(0));
+        assert!(press(&mut app, own, &esc()));
+        assert_eq!(open_label(&app), None);
     }
 }

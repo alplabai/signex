@@ -512,6 +512,7 @@ impl Signex {
                     pcb_file_missing,
                     has_notebook: crate::app::notebook_project::has_notebook(p, fs_facts),
                     sheets: super::sheet_tree::project_sheet_rows(p, fs_facts, &marks),
+                    rooms: super::sheet_tree::project_room_rows(&self.document_state, p),
                     libraries,
                     is_active: Some(p.id) == active_id,
                     is_dirty: dirty_paths.contains(&p.path),
@@ -557,6 +558,8 @@ impl Signex {
         let kept_project_tree = if tree_unchanged { kept_tree } else { vec![] };
         // Taken before the snapshot below borrows `self`.
         let directive_panel = self.document_view.panel_ctx.directive_panel.take();
+        // Moved, not cloned: a clone of an editor's content loses its cursor.
+        let pcb_frame_text = self.document_view.panel_ctx.pcb_frame_text.take();
         let active_schematic_snapshot = self.active_render_snapshot();
         let active_pcb_snapshot = self.active_pcb_snapshot();
 
@@ -700,6 +703,7 @@ impl Signex {
                 .unwrap_or(0),
             has_schematic: self.has_active_schematic(),
             has_pcb: self.has_active_pcb(),
+            front_tab: self.front_tab(),
             paper_size: active_schematic_snapshot
                 .map(|snapshot| crate::app::projector::effective_paper_size(&snapshot.paper_size))
                 .or_else(|| {
@@ -759,15 +763,18 @@ impl Signex {
             // Kept: `sync_unions_panel` and `refresh_harness_panel` own these.
             unions: self.document_view.panel_ctx.unions.clone(),
             harness: self.document_view.panel_ctx.harness.clone(),
+            // Kept: `sync_variants_panel` owns it.
+            variants: self.document_view.panel_ctx.variants.clone(),
             compiled_design: Box::new(self.compiled_design_view()),
             // Kept in step with the documents by `sync_object_list`.
             object_list: self.document_view.panel_ctx.object_list.clone(),
             // Replaced by `sync_command_log_panel_ctx` after each change.
             command_log: std::sync::Arc::clone(&self.document_view.panel_ctx.command_log),
-            // Kept in step with the scan and filters by `handlers/annotations.rs`.
+            // Kept in step with the scan and filters by `handlers/annotations/`.
             annotations: std::sync::Arc::clone(&self.document_view.panel_ctx.annotations),
             notebook_badges: std::sync::Arc::clone(&self.ui_state.annotations.badges),
             pcb_board: self.pcb_board_summary().map(Box::new),
+            pcb_frame_text,
             layer_stack: self.layer_stack_facts(),
             polygons: self.polygon_facts(),
             length_matching: self.length_matching_facts(),
@@ -852,6 +859,7 @@ impl Signex {
                 ..self.document_view.panel_ctx.selection_form.clone()
             },
         };
+        self.sync_pcb_frame_text();
         self.fill_symbol_lists(kept_symbol_lists);
         if !tree_unchanged {
             let ctx = &mut self.document_view.panel_ctx;

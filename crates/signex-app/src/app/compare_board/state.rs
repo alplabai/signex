@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_engine::pcb::eco::{
-    BackChangeList, CompareCounts, CompareKind, CompareReport, CompareRow, Direction, EcoChangeList,
+    BackChangeList, CompareCounts, CompareKind, CompareReport, CompareRow, Direction,
+    EcoChangeList, TakeRow,
 };
 
 use super::read::CompareRead;
@@ -16,13 +17,14 @@ use crate::app::state::ProjectId;
 use crate::app::update_pcb::{Phase, file_name};
 
 /// What Apply planned before stating the closed sheets: both lists with only
-/// the chosen rows ticked, the schematic edits by sheet file, and the closed
-/// files stated again.
+/// the chosen rows ticked, the Back Annotate edits and the chosen takes
+/// (#2691) by sheet file, and the closed files stated again.
 #[derive(Debug, Clone)]
 pub(crate) struct PendingApply {
     pub(crate) eco: EcoChangeList,
     pub(crate) back: BackChangeList,
     pub(crate) edits: BTreeMap<PathBuf, FileEdits>,
+    pub(crate) takes: BTreeMap<PathBuf, Vec<TakeRow>>,
     pub(crate) checked: BTreeSet<PathBuf>,
 }
 

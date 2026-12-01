@@ -1,11 +1,15 @@
 //! The mask settings of a board track or via (#2378; its lock is the item's
-//! own `locked` field, #2407): what the
+//! own `locked` field, #2407) and a track's end cap (#2575): what the
 //! Track and Via panels edit beyond geometry and net. Saved in optional
 //! `[tracks]` / `[vias]` columns (`format::pcb_row_columns`), written only
 //! when a setting differs from the default, so a board that never sets one
-//! re-saves byte-identical.
+//! re-saves byte-identical. A via's hole protection (fill, plug side, cap;
+//! #2576) rides here too.
 
 use serde::{Deserialize, Serialize};
+
+use crate::pcb_end_cap::EndCap;
+use crate::pcb_via_protection::{PlugSide, ViaFill};
 
 /// How far a mask opening reaches past the copper of one item.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -40,6 +44,9 @@ pub struct TrackAttributes {
     pub paste_mask: MaskExpansion,
     #[serde(default)]
     pub solder_mask: MaskExpansion,
+    /// How the track ends (#2575); Round unless set.
+    #[serde(default, skip_serializing_if = "EndCap::is_round")]
+    pub end_cap: EndCap,
 }
 
 impl TrackAttributes {
@@ -73,11 +80,34 @@ pub struct ViaAttributes {
     /// The expansion is measured from the hole edge, not the via's pad.
     #[serde(default)]
     pub from_hole_edge: bool,
+    /// What fills the hole (IPC-4761, #2576).
+    #[serde(default, skip_serializing_if = "is_no_fill")]
+    pub fill: ViaFill,
+    /// The side a plug goes in from; read while `fill` is plugged.
+    #[serde(default, skip_serializing_if = "is_top")]
+    pub plug_from: PlugSide,
+    /// Copper plated over the filled hole.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub capped: bool,
+}
+
+fn is_no_fill(fill: &ViaFill) -> bool {
+    *fill == ViaFill::None
+}
+
+fn is_top(side: &PlugSide) -> bool {
+    *side == PlugSide::Top
 }
 
 impl ViaAttributes {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// Whether the via stores a fill, a plug side or a cap: data a board
+    /// file before `snxpcb/1.15` does not carry.
+    pub fn has_hole_protection(&self) -> bool {
+        crate::pcb_via_protection::ViaProtection::of_attributes(self).has_hole_protection()
     }
 
     /// Every manual expansion is a finite number.

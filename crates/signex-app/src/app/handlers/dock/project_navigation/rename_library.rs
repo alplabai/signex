@@ -16,6 +16,22 @@ use std::path::{Path, PathBuf};
 const NOT_PROJECT_LOCAL: &str = "Only libraries stored inside the project can be renamed from the \
      project tree. Shared and global libraries are referenced by path.";
 
+/// Why a library rename is refused: the dialog's reason, plus the notice
+/// raised beside it when the refusal has one.
+struct LibraryRenameRefusal {
+    reason: String,
+    notice: Option<ErrorNotice>,
+}
+
+impl From<String> for LibraryRenameRefusal {
+    fn from(reason: String) -> Self {
+        Self {
+            reason,
+            notice: None,
+        }
+    }
+}
+
 impl Signex {
     /// The `.snxlib` the dialog targets, when it is one of its owning
     /// project's library entries (matched relative to the project dir or
@@ -45,9 +61,12 @@ impl Signex {
         new_path: PathBuf,
     ) -> iced::Task<Message> {
         let old_path = state.target_path.clone();
-        if let Some(reason) = self.library_rename_refusal(state, &old_path) {
-            self.set_rename_error(&reason);
-            crate::diagnostics::log_warning(format!("[rename] refused: {reason}"));
+        if let Some(refusal) = self.library_rename_refusal(state, &old_path) {
+            self.set_rename_error(&refusal.reason);
+            crate::diagnostics::log_warning(format!("[rename] refused: {}", refusal.reason));
+            if let Some(notice) = refusal.notice {
+                self.document_view.error_notice = Some(notice);
+            }
             return iced::Task::none();
         }
         let Some((project, project_path)) = state
@@ -77,12 +96,15 @@ impl Signex {
             self.refuse_rename_while_project_saving();
             return iced::Task::none();
         }
-        // The same holds for a draft inside the library: its write names the
-        // old path and its completion would find no editor behind it.
+        // The same holds for any document inside the library (a draft, a
+        // board, a sheet): its write names the old path, its completion would
+        // find nothing behind it, and a save queued behind it would be lost
+        // when its records move (#2970).
         let fold = self.document_state.fold_for_project(project);
         let saving = self
-            .library_draft_paths(&old_path, fold)
-            .find(|draft| self.document_state.document_saves.is_saving(draft));
+            .library_keyed_paths(&old_path, fold)
+            .into_iter()
+            .find(|path| self.document_state.document_saves.is_saving(path));
         if let Some(saving) = saving {
             self.refuse_rename_while_library_saving(&saving);
             return iced::Task::none();
@@ -178,7 +200,9 @@ impl Signex {
                 self.report_library_renamed(&request, outcome);
                 self.refresh_panel_ctx();
                 self.sync_diagnostics_panel_ctx();
-                iced::Task::none()
+                // The recovery copies of the documents that moved follow
+                // them now, not on the next autosave tick.
+                self.autosave_flush_moves()
             }
             Err(reason) => self.start_library_rollback(request, reason, outcome),
         }
@@ -363,9 +387,9 @@ impl Signex {
         &self,
         state: &crate::app::RenameDialogState,
         old_path: &Path,
-    ) -> Option<String> {
+    ) -> Option<LibraryRenameRefusal> {
         if self.project_library_kind(state) != Some(LibraryEntryKind::ProjectLocal) {
-            return Some(NOT_PROJECT_LOCAL.to_string());
+            return Some(NOT_PROJECT_LOCAL.to_string().into());
         }
         let owner_idx = state.tree_path.first().copied();
         let also_listed_by = self
@@ -381,10 +405,13 @@ impl Signex {
                         .any(|e| p.data.resolve_library_path(e) == old_path)
             });
         if let Some((_, other)) = also_listed_by {
-            return Some(format!(
-                "This library is also used by project \"{}\"; renaming it would break that project.",
-                other.data.name
-            ));
+            return Some(
+                format!(
+                    "This library is also used by project \"{}\"; renaming it would break that project.",
+                    other.data.name
+                )
+                .into(),
+            );
         }
         let registered = self
             .library
@@ -400,22 +427,31 @@ impl Signex {
             return Some(
                 "This library is also registered globally; renaming it would leave that \
                  registration pointing at a missing file."
-                    .to_string(),
+                    .to_string()
+                    .into(),
             );
         }
         // No writes while it is open read-only for want of its Git history
         // (mockup row 138): moving its files is one.
-        if let Some(library) = self.library.history_missing_library_under(old_path) {
-            return Some(self.history_missing_reason(&library));
+        if let Some(library) = self.library.history_missing_library_touching(old_path) {
+            return Some(LibraryRenameRefusal {
+                reason: self.history_missing_reason(&library),
+                notice: Some(ErrorNotice::history_missing(&library)),
+            });
         }
         if self.library.writes.pending(old_path) > 0 {
             return Some(
                 "A library edit is still being written; rename the library once it has finished."
-                    .to_string(),
+                    .to_string()
+                    .into(),
             );
         }
         if self.library.pending_mounts.contains_key(old_path) {
-            return Some("This library is still opening. Try again in a moment.".to_string());
+            return Some(
+                "This library is still opening. Try again in a moment."
+                    .to_string()
+                    .into(),
+            );
         }
         None
     }
@@ -514,8 +550,74 @@ impl Signex {
             .into_iter()
     }
 
-    /// Move every open tab, dirty marker and undocked window that lives at
-    /// or under the library's old path.
+    /// Every path that a path-keyed record names at or under `root`, each
+    /// once: tabs, schematic and board engines (open or parked), the editor
+    /// maps, the active sheet, dirty marks, save revisions and save records,
+    /// undo groups, output jobs, board sessions, undocked windows and the
+    /// autosave keys (an open row's recovery copy included).
+    fn library_keyed_paths(&self, root: &Path, fold: crate::app::state::CaseFold) -> Vec<PathBuf> {
+        let d = &self.document_state;
+        let undo_sheets = d.undo_groups.values().flat_map(|s| {
+            s.live
+                .iter()
+                .chain(&s.undone)
+                .chain(&s.parked)
+                .chain(&s.clean_before)
+                .chain(&s.dropped)
+                .chain(&s.boards)
+        });
+        let windows = self
+            .ui_state
+            .windows
+            .values()
+            .filter_map(|kind| match kind {
+                crate::app::state::WindowKind::UndockedTab { path, .. } => Some(path),
+                _ => None,
+            });
+        let sessions = [
+            self.interaction_state
+                .board_sketch
+                .as_ref()
+                .map(|s| &s.board_path),
+            self.interaction_state
+                .board_3d
+                .as_ref()
+                .map(|s| &s.board_path),
+        ];
+        let dirty: Vec<PathBuf> = d.dirty_document_paths().into_iter().collect();
+        let mut under: Vec<PathBuf> = d
+            .tabs
+            .iter()
+            .map(|t| &t.path)
+            .chain(d.engines.keys())
+            .chain(d.symbol_editors.keys())
+            .chain(d.footprint_editors.keys())
+            .chain(d.boards.keys())
+            .chain(d.parked_pcb_boards.keys())
+            .chain(d.pcb_revisions.keys())
+            .chain(d.output_jobs.keys())
+            .chain(d.active_path.iter())
+            .chain(undo_sheets)
+            .chain(windows)
+            .chain(sessions.into_iter().flatten())
+            .chain(&dirty)
+            .map(PathBuf::as_path)
+            .chain(d.document_saves.record_paths())
+            .chain(d.autosave.document_keys())
+            .filter(|p| crate::app::state::scope::path_is_under(p, root, fold))
+            .map(Path::to_path_buf)
+            .collect();
+        under.sort();
+        under.dedup();
+        under
+    }
+
+    /// Move every record keyed by a path at or under the library's old
+    /// path: the library's own tabs, and for each document inside it what
+    /// [`Self::rekey_document`] moves (engines and boards, active path,
+    /// dirty marks, save revisions and records, undo groups, board
+    /// sessions, autosave keys, undocked windows). Nothing here can fail,
+    /// so once the mount has followed the move is whole (#2970).
     fn rekey_library_documents(
         &mut self,
         old_path: &Path,
@@ -535,17 +637,24 @@ impl Signex {
         for (from, to) in drafts {
             self.rekey_document(&from, &to);
         }
+        // Read before the tabs move below: a tab is one of the sources.
+        let keyed = self.library_keyed_paths(old_path, fold);
         let new_title = new_path
             .file_stem()
             .and_then(|s| s.to_str())
             .map(str::to_string);
-        let mut moved_boards = Vec::new();
+        // A board under the library whose new path another board holds
+        // stays whole at its old path, tabs and dirty mark included (#2971).
+        let stays = self.boards_clashing_under(old_path, new_path);
         for tab in self.document_state.tabs.iter_mut() {
+            // A board's tab is left to `rekey_document` below, which moves
+            // it with its board: moved here first, it would read as another
+            // board already at the new path, and the board would stay behind.
+            if stays.contains(&tab.path) || matches!(tab.kind, crate::app::TabKind::Pcb) {
+                continue;
+            }
             if let Some(moved) = rebase_path(&tab.path, old_path, new_path) {
                 let is_library_tab = tab.path == old_path;
-                if matches!(tab.kind, crate::app::TabKind::Pcb) {
-                    moved_boards.push((tab.path.clone(), moved.clone()));
-                }
                 tab.path = moved;
                 if let (true, Some(title)) = (is_library_tab, &new_title) {
                     tab.title = title.clone();
@@ -565,26 +674,43 @@ impl Signex {
                 _ => {}
             }
         }
-        // A PCB tab under the library moved above; its board follows it.
-        for (from, to) in moved_boards {
-            self.document_state.rekey_open_pcb_board(&from, &to);
-        }
-        let moved_dirty: Vec<(PathBuf, PathBuf)> = self
-            .document_state
-            .dirty_document_paths()
-            .into_iter()
-            .filter_map(|p| rebase_path(&p, old_path, new_path).map(|m| (p, m)))
-            .collect();
-        for (from, to) in moved_dirty {
-            self.document_state.rekey_document_dirty(&from, &to);
-        }
-        for kind in self.ui_state.windows.values_mut() {
-            if let crate::app::state::WindowKind::UndockedTab { path, .. } = kind
-                && let Some(moved) = rebase_path(path, old_path, new_path)
-            {
-                *path = moved;
+        // The tabs moved above keep their titles (a row tab is titled by its
+        // row, not by its synthetic file name): `rekey_document` finds no tab
+        // left at the old path and moves every other record. A path spelled
+        // like the library's own key rebases as the mount did, so a row's
+        // recovery copy lands on the key of its moved draft. A board that
+        // stays (#2971) keeps every record at its old path.
+        for from in keyed {
+            if stays.contains(&from) {
+                continue;
             }
+            let to = rebase_path(&from, old_path, new_path).unwrap_or_else(|| {
+                crate::app::state::scope::rebase_under(&from, old_path, new_path)
+            });
+            self.rekey_document(&from, &to);
         }
+    }
+
+    /// The open boards under `old_path` whose path under `new_path` another
+    /// board already holds, each named in Messages (#2971).
+    fn boards_clashing_under(&self, old_path: &Path, new_path: &Path) -> Vec<PathBuf> {
+        let docs = &self.document_state;
+        let clashing: Vec<PathBuf> = docs
+            .boards
+            .keys()
+            .filter(|from| {
+                rebase_path(from, old_path, new_path)
+                    .is_some_and(|to| docs.pcb_path_clash(from, &to))
+            })
+            .cloned()
+            .collect();
+        for from in &clashing {
+            crate::diagnostics::log_warning(format!(
+                "{} was not moved with its library: a board is already open at its new path",
+                from.display()
+            ));
+        }
+        clashing
     }
 }
 

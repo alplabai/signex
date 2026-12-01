@@ -14,16 +14,12 @@ impl Signex {
                 // v0.20 — if the active tab is a footprint editor,
                 // route the Delete key to FootprintDeleteSelected so
                 // the selected pad / silk graphic is removed via the
-                // footprint dispatcher. Otherwise fall through to
-                // the schematic engine's delete (Component Preview
-                // is read-only, so it's a no-op there).
-                let footprint_path = self
-                    .document_state
-                    .tabs
-                    .get(self.document_state.active_tab)
-                    .and_then(|t| t.kind.as_footprint_editor())
-                    .cloned();
-                let task = if let Some(path) = footprint_path {
+                // footprint dispatcher. A board in sketch mode deletes
+                // the sketch selection the same way, never the board
+                // items hidden under it (#3246). Otherwise fall through
+                // to the board's or the schematic engine's delete
+                // (Component Preview is read-only, so it's a no-op there).
+                let task = if let Some(path) = self.footprint_key_target() {
                     self.update(Message::Library(
                         crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
                             path,
@@ -269,7 +265,13 @@ impl Signex {
                 self.document_state.pending_opens.remove_untracked(&path);
                 let reopened_stack = self.ui_state.project_git.take_reopened_stack(&path);
                 if self.is_open_result_superseded(&path, &result) {
-                    if result.is_ok() {
+                    // Behind the person's tab, a parked board's tab is added
+                    // without taking the front (#3044).
+                    if result.is_ok() && behind {
+                        if !self.has_tab_for(&path) {
+                            self.attach_parked_pcb_tab_behind(path.clone(), title);
+                        }
+                    } else if result.is_ok() {
                         self.attach_parked_tab_for_superseded_open(&path, title);
                     }
                     if !behind {
@@ -281,7 +283,7 @@ impl Signex {
                     Ok(_) if self.has_tab_for(&path) => Self::log_duplicate_open(&path),
                     Ok(board) => {
                         if let Some(disk) = &disk
-                            && self.focus_alias_if_open(&path, disk)
+                            && self.alias_if_open(&path, disk, !behind)
                         {
                             return self.finish_update();
                         }
@@ -387,6 +389,7 @@ impl Signex {
                 | BomPreviewMsg::SetSidebarTab(_)
                 | BomPreviewMsg::RowSelected(_)
                 | BomPreviewMsg::BodyScrolled(_)
+                | BomPreviewMsg::HeaderScrolled(_)
         );
         let task = self.dispatch_bom_preview_message_inner(msg);
         if reorders && let Some(p) = self.document_view.bom_preview.as_mut() {
@@ -427,6 +430,10 @@ impl Signex {
             }
             BomPreviewMsg::BodyScrolled(x) => {
                 let task = self.handle_bom_preview_body_scrolled(x);
+                iced::Task::batch([task, self.finish_update()])
+            }
+            BomPreviewMsg::HeaderScrolled(x) => {
+                let task = self.handle_bom_preview_header_scrolled(x);
                 iced::Task::batch([task, self.finish_update()])
             }
             BomPreviewMsg::SetRule(rule, enabled) => {

@@ -27,6 +27,7 @@ mod fast_grids;
 mod interaction;
 mod keymap_recorder;
 mod keymap_status;
+mod keymap_writing;
 pub(crate) mod library_entry;
 mod link_policy;
 pub(crate) mod navigator_job;
@@ -49,10 +50,12 @@ mod pdf_preview_raster;
 mod placement;
 mod preview;
 mod profile_update;
+mod project_bodies;
 pub(crate) mod project_case;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod reference_policy;
+mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
 pub(crate) mod scope;
@@ -76,7 +79,7 @@ pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
 pub use board_sketch_dxf::{
-    DXF_LAYER_TARGETS, DxfImportMode, DxfLayerTarget, SketchDxfDialog, SketchDxfMsg,
+    DxfImportMode, DxfLayerTarget, DxfSketchTarget, SketchDxfDialog, SketchDxfMsg,
     SketchDxfProblem, SketchDxfResult, SketchDxfStep,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
@@ -86,6 +89,7 @@ pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, 
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
+pub use keymap_writing::{KeymapWriting, WriteEnded};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
@@ -404,9 +408,15 @@ pub struct DocumentState {
     /// Counts the changes that can alter an ERC finding: an edit to a sheet
     /// (through the engine, or Annotate, Replace, library update and the like),
     /// a project-file change, and a sheet written behind the engines. Each calls
-    /// [`DocumentState::note_sheet_edit`], mostly via `mark_document_dirty`.
+    /// [`DocumentState::note_sheet_edit`], mostly via `mark_document_dirty`, or
+    /// [`DocumentState::note_project_edit`] for a project history step.
     /// ERC compares it with the count its results were read at (#1768).
     pub sheet_edit_epoch: u64,
+    /// Counts the changes to the sheets' content only: every
+    /// [`DocumentState::note_sheet_edit`], never a project history step
+    /// (#3135). The Variant Manager's parts read compares it, so a variant
+    /// setting edit does not make the read stale.
+    pub sheet_content_epoch: u64,
     /// Symbol editors opened so far; see [`DocumentState::next_symbol_history_base`].
     pub symbol_editors_opened: u64,
     /// Off-thread document writes: per-path ordering, in-flight tracking and

@@ -147,6 +147,19 @@ impl Signex {
                 }
             }
             PrefMsg::KeymapRestoreFromBackup => {
+                // The restore moves the file aside and writes in place; it
+                // must not interleave with a save's write (#2969).
+                if self.ui_state.preferences_keymap_writing.is_some() {
+                    tracing::error!(
+                        target: "signex::keymap",
+                        "Restore from backup refused: a save of the keyboard shortcuts is \
+                         still being written"
+                    );
+                    self.ui_state
+                        .preferences_keymap_status
+                        .set(Translatable::new(sids::PREF_KEYMAP_STATUS_RESTORE_WRITING));
+                    return Task::none();
+                }
                 let Some(bak) =
                     self.displayed_keymap_backup(sids::PREF_KEYMAP_STATUS_NO_BACKUP_RESTORE)
                 else {
@@ -181,7 +194,17 @@ impl Signex {
                         ));
                     return Task::none();
                 };
-                match crate::keymap::restore_profiles_at(&live, &restored.set) {
+                // Under the file's lock, without waiting for it on the UI
+                // thread: refused while another program writes (#3033).
+                let written = match crate::keymap::with_profile_file_locked(
+                    &live,
+                    crate::keymap::LockWait::TryOnce,
+                    || crate::keymap::restore_profiles_at(&live, &restored.set),
+                ) {
+                    Ok(written) => written,
+                    Err(lock) => Err(lock),
+                };
+                match written {
                     Ok(previous) => {
                         self.ui_state.preferences_keymap_recorder = None;
                         self.ui_state.set_keymap_profiles(restored.set.clone());

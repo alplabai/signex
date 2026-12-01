@@ -71,6 +71,9 @@ define_ids! {
     PROJECT_PARAMETER_NAME_INVALID = "project-parameter-name-invalid";
     PROJECT_PARAMETER_NAME_TITLE_BLOCK = "project-parameter-name-title-block";
     PROJECT_PARAMETER_NAME_TAKEN = "project-parameter-name-taken";
+    PROJECT_PARAMETER_NAME_RESERVED = "project-parameter-name-reserved";
+    PROJECT_PARAMETER_NOT_ADDED_RESERVED = "project-parameter-not-added-reserved";
+    PROJECT_PARAMETER_RESERVED_ON_OPEN = "project-parameter-reserved-on-open";
     PROJECT_PARAMETER_RENAME_REFERENCES = "project-parameter-rename-references";
     PROJECT_PARAMETER_SHOWS = "project-parameter-shows";
     PROJECT_PARAMETER_ERROR = "project-parameter-error";
@@ -429,6 +432,12 @@ define_ids! {
     VARIANT_MARK_BASE = "variant-mark-base";
     VARIANT_MANAGER_ALTERNATE_TIP = "variant-manager-alternate-tip";
     VARIANT_MANAGER_VALUE_TIP = "variant-manager-value-tip";
+    VARIANT_MANAGER_COMPARE_FOOTER_COST = "variant-manager-compare-footer-cost";
+    VARIANT_MANAGER_COMPARE_COST = "variant-manager-compare-cost";
+    VARIANT_MANAGER_COST_PART_UNPRICED = "variant-manager-cost-part-unpriced";
+    VARIANT_MANAGER_COST_MIXED = "variant-manager-cost-mixed";
+    VARIANT_MANAGER_COST_UNPRICED = "variant-manager-cost-unpriced";
+    VARIANT_MANAGER_COMPARE_PART_GONE = "variant-manager-compare-part-gone";
     // dialog-polish
     PROJECT_PARAMETER_UNRESOLVED = "project-parameter-unresolved";
     PROJECT_READ_ONLY_BANNER = "project-read-only-banner";
@@ -474,6 +483,20 @@ define_ids! {
     PROJECT_FONTS_PROJECT_MOVING = "project-fonts-project-moving";
     PROJECT_FONTS_NO_PROJECT = "project-fonts-no-project";
     PROJECT_FONTS_PROJECT_GONE = "project-fonts-project-gone";
+    // Default badge and missing file (#3358)
+    PROJECT_FONTS_SCHEMATIC_DEFAULT = "project-fonts-schematic-default";
+    PROJECT_FONTS_USE_FOR_NEW_TEXT = "project-fonts-use-for-new-text";
+    PROJECT_FONTS_FILE_MISSING = "project-fonts-file-missing";
+    PROJECT_FONTS_MISSING_NOTE = "project-fonts-missing-note";
+    // A project font file refused when loading (#3358)
+    PROJECT_FONTS_NOT_LOADED = "project-fonts-not-loaded";
+    PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY = "project-fonts-not-loaded-wrong-family";
+    PROJECT_FONTS_NOT_LOADED_RESERVED = "project-fonts-not-loaded-reserved";
+    PROJECT_FONTS_NOT_LOADED_UNREADABLE = "project-fonts-not-loaded-unreadable";
+    PROJECT_FONTS_NOT_LOADED_TOO_MANY = "project-fonts-not-loaded-too-many";
+    PROJECT_FONTS_NOT_LOADED_TOO_BIG = "project-fonts-not-loaded-too-big";
+    PROJECT_FONTS_NOT_LOADED_NOT_HASHED = "project-fonts-not-loaded-not-hashed";
+    PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT = "project-fonts-not-loaded-family-absent";
     // Block diagram from the sheet hierarchy (#2968).
     PROJECT_BLOCK_DIAGRAM_GENERATED = "project-block-diagram-generated";
     PROJECT_BLOCK_DIAGRAM_CHANGES = "project-block-diagram-changes";

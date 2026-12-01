@@ -214,19 +214,17 @@ impl Signex {
     /// Write `edits` into their sheets as ONE Back Annotate undo group. A
     /// sheet no engine holds is loaded from the copy `read` took; one not in
     /// `checked` (stated again since the read) refuses the whole write. The
-    /// number of sheets changed, or why nothing was. Back Annotate's Execute
-    /// and Compare Board with Schematic's Apply share it.
+    /// number of sheets changed, or why nothing was. Compare Board with
+    /// Schematic's Apply writes its edits with its takes instead
+    /// (`compare_board/apply.rs`), through the same checks.
     pub(crate) fn write_back_annotation(
         &mut self,
         read: &BackRead,
         edits: BTreeMap<PathBuf, FileEdits>,
         checked: &std::collections::BTreeSet<PathBuf>,
     ) -> Result<usize, String> {
-        let unchecked = edits.keys().find(|file| {
-            !self.document_state.engines.contains_key(*file) && !checked.contains(*file)
-        });
-        if let Some(file) = unchecked {
-            return Err(self.back_annotate_text_path(ids::BACK_ANNOTATE_DISK_CHANGED, file));
+        if let Some(why) = self.unchecked_closed_sheet(edits.keys(), checked) {
+            return Err(why);
         }
         let write = SheetWrite {
             label: LABEL,
@@ -237,15 +235,32 @@ impl Signex {
         let result = self.write_sheets_as_group(&write, edits, |document, (single, edits)| {
             sheet_commands(document, edits, *single)
         });
-        result.map_err(|refusal| {
-            let (id, path) = match refusal {
-                SheetWriteRefusal::Busy(p) => (ids::BACK_ANNOTATE_BUSY, p),
-                SheetWriteRefusal::ReadOnly(p) => (ids::BACK_ANNOTATE_READ_ONLY, p),
-                SheetWriteRefusal::NotLoaded(p) => (ids::BACK_ANNOTATE_NOT_LOADED, p),
-                SheetWriteRefusal::NotChanged(p) => (ids::BACK_ANNOTATE_NOT_CHANGED, p),
-            };
-            self.back_annotate_text_path(id, &path)
-        })
+        result.map_err(|refusal| self.sheet_write_refusal_text(refusal))
+    }
+
+    /// Why a grouped write of Back Annotate (or of Compare Board with
+    /// Schematic's schematic side) changed nothing, in words.
+    pub(crate) fn sheet_write_refusal_text(&self, refusal: SheetWriteRefusal) -> String {
+        let (id, path) = match refusal {
+            SheetWriteRefusal::Busy(p) => (ids::BACK_ANNOTATE_BUSY, p),
+            SheetWriteRefusal::ReadOnly(p) => (ids::BACK_ANNOTATE_READ_ONLY, p),
+            SheetWriteRefusal::NotLoaded(p) => (ids::BACK_ANNOTATE_NOT_LOADED, p),
+            SheetWriteRefusal::NotChanged(p) => (ids::BACK_ANNOTATE_NOT_CHANGED, p),
+        };
+        self.back_annotate_text_path(id, &path)
+    }
+
+    /// Why a write to `files` is refused: one no engine holds was not
+    /// stated again since the read (`checked`). `None`: every one was.
+    pub(crate) fn unchecked_closed_sheet<'a>(
+        &self,
+        mut files: impl Iterator<Item = &'a PathBuf>,
+        checked: &std::collections::BTreeSet<PathBuf>,
+    ) -> Option<String> {
+        let file = files.find(|file| {
+            !self.document_state.engines.contains_key(*file) && !checked.contains(*file)
+        })?;
+        Some(self.back_annotate_text_path(ids::BACK_ANNOTATE_DISK_CHANGED, file))
     }
 
     /// The ready list, its read and its edits per sheet file, or why Execute

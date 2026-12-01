@@ -36,7 +36,9 @@ board-sketch-undocked = Board Sketch runs in the main window: dock the board tab
 board-sketch-section = Board
 board-sketch-outline = Board outline
 board-sketch-hole = Mounting hole
-board-sketch-hole-drill = Drill (empty: circle diameter)
+board-sketch-hole-drill = Drill
+# The empty Drill box's hint; $diameter is the circle's diameter in millimetres.
+board-sketch-hole-drill-placeholder = { $diameter } (circle)
 board-sketch-hole-plated = Plated
 board-sketch-hole-net = Net
 board-sketch-roles-hint = The role picker above also sets outline, cutout, keepout, V-score and mounting hole.
@@ -124,6 +126,11 @@ board-sketch-dxf-import = Import
 board-sketch-dxf-cancel = Cancel
 board-sketch-dxf-imported = Imported { $edges } edges from { $file } into the sketch: { $healed } gaps healed, { $open } open ends.
 board-sketch-dxf-rejected = { $file } was not imported: the sketch could not solve with it.
+# A footprint's Import DXF card holds its sketch (mockup row 219); $footprint
+# is the .snxfpt file name.
+board-sketch-dxf-held-delete = No footprint was deleted from { $footprint }: its Import DXF card is open. Import or cancel it first.
+# A DXF read that answers after its footprint tab closed or left sketch mode.
+board-sketch-dxf-read-dropped = { $file } was not imported: { $footprint } is no longer open in sketch mode.
 # The Properties Bake panel of a board sketch while the bake preview is open
 # (mockup row 179). $board is the board's name.
 board-sketch-bake-title = Bake preview
@@ -173,6 +180,12 @@ board-sketch-dxf-result-title = Imported: { $outlines ->
     }, { $holes ->
         [one] 1 hole
        *[other] { $holes } holes
+    }
+# The result title of an import into a footprint sketch, which has no
+# outline or holes.
+board-sketch-dxf-result-profiles = Imported: { $profiles ->
+        [one] 1 profile
+       *[other] { $profiles } profiles
     }
 board-sketch-dxf-result-others = and { $others ->
         [one] 1 other profile

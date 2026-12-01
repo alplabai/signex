@@ -3,7 +3,8 @@
 //! The canvas does not measure text, so a label's box is estimated from its
 //! character count with a slightly wide advance. A label moves as little as
 //! it can; an object's own name (the monospace role) never moves, since it
-//! belongs on the object, and the others make room for it.
+//! belongs on the object, and the others make room for it. A callout label
+//! moved off its dimension line is tied back to it (`callout_tether`).
 
 use iced::{Point, Rectangle, Size, Vector};
 
@@ -103,8 +104,51 @@ fn crowds(a: Rectangle, b: Rectangle, clearance: f32) -> bool {
         && b.y < a.y + a.height + reach
 }
 
+/// The thin line that ties a callout's moved label back to its dimension
+/// line `line`, so a label the fit pass moved away still reads as that
+/// dimension's: from the nearest point of the line to the nearest side of
+/// the label's box `label`. `None` while the label moved by no more than a
+/// label gap (`shift`) or still sits within a label gap of its line.
+pub(super) fn callout_tether(
+    line: (Point, Point),
+    label: Rectangle,
+    shift: Vector,
+    metrics: &Metrics,
+) -> Option<(Point, Point)> {
+    let gap = metrics.label_gap();
+    if shift.x.hypot(shift.y) <= gap {
+        return None;
+    }
+    let (a, b) = line;
+    let middle = Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    let to = nearest_in(label, middle);
+    let from = nearest_on(line, to);
+    let reach = to - from;
+    (reach.x.hypot(reach.y) > gap).then_some((from, to))
+}
+
+/// The point of `rect` nearest to `p`. `min` / `max` rather than `clamp`,
+/// which panics on a NaN bound.
+fn nearest_in(rect: Rectangle, p: Point) -> Point {
+    Point::new(
+        p.x.max(rect.x).min(rect.x + rect.width),
+        p.y.max(rect.y).min(rect.y + rect.height),
+    )
+}
+
+/// The point of the segment from `a` to `b` nearest to `p`.
+fn nearest_on((a, b): (Point, Point), p: Point) -> Point {
+    let d = b - a;
+    let length_sq = d.x * d.x + d.y * d.y;
+    if length_sq <= f32::EPSILON {
+        return a;
+    }
+    let t = (((p.x - a.x) * d.x + (p.y - a.y) * d.y) / length_sq).clamp(0.0, 1.0);
+    Point::new(a.x + d.x * t, a.y + d.y * t)
+}
+
 /// The estimated box of `text` drawn at `placement`.
-fn label_box(
+pub(super) fn label_box(
     placement: LabelPlacement,
     text: &str,
     role: TextRole,
@@ -359,6 +403,81 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Narrower than the drawing in the narrowest side dock (about 167 px
+    /// once the dock's padding is taken off).
+    const NARROW_WIDTH: f32 = 160.0;
+    /// Float slack on the inside-the-bounds test.
+    const EDGE_SLACK: f32 = 1e-3;
+
+    /// The fitted label box of every part of `drawing` at `width`, with the
+    /// part's shift, and the drawing's bounds.
+    fn fitted(drawing: &Illustration, width: f32) -> (Size, Vec<(Rectangle, Vector)>) {
+        let metrics = Metrics::new(CAPTION);
+        let bounds = Size::new(width, metrics.height(drawing.height_in_em()));
+        let fit = Fit::new(drawing.view_size(), bounds);
+        let shifts = label_shifts(drawing.visible_parts(), &fit, &metrics, bounds);
+        let boxes = drawing
+            .visible_parts()
+            .zip(&shifts)
+            .filter_map(|(p, s)| Some((moved(&part_slot(p, &fit, &metrics)?, *s), *s)))
+            .collect();
+        (bounds, boxes)
+    }
+
+    /// Mockup row 125 in a column narrower than any side dock: no two labels
+    /// touch and every label lies inside the drawing.
+    #[test]
+    fn the_pad_labels_fit_and_stay_clear_in_a_narrow_column() {
+        let (bounds, boxes) = fitted(&pad_drawing(), NARROW_WIDTH);
+        assert_eq!(boxes.len(), 6, "every label has a box");
+        for (i, (a, _)) in boxes.iter().enumerate() {
+            assert!(a.x >= -EDGE_SLACK, "{a:?}");
+            assert!(a.x + a.width <= bounds.width + EDGE_SLACK, "{a:?}");
+            assert!(a.y >= -EDGE_SLACK, "{a:?}");
+            assert!(a.y + a.height <= bounds.height + EDGE_SLACK, "{a:?}");
+            for (b, _) in &boxes[i + 1..] {
+                assert!(!a.intersects(b), "{a:?} and {b:?}");
+                assert!(!crowds(*a, *b, CAPTION * CLEARANCE_EM), "{a:?} and {b:?}");
+            }
+        }
+    }
+
+    /// At the default dock width no label moves more than a label gap, so no
+    /// callout draws a tether.
+    #[test]
+    fn the_default_width_moves_no_label_far_enough_for_a_tether() {
+        let (_, boxes) = fitted(&pad_drawing(), DOCK_WIDTHS[1]);
+        let gap = Metrics::new(CAPTION).label_gap();
+        for (rect, shift) in boxes {
+            assert!(shift.x.hypot(shift.y) <= gap, "{rect:?} moved {shift:?}");
+        }
+    }
+
+    #[test]
+    fn a_callout_label_moved_off_its_line_is_tied_back_to_it() {
+        let metrics = Metrics::new(CAPTION);
+        let line = (Point::new(0.0, 50.0), Point::new(100.0, 50.0));
+        let above = Rectangle::new(Point::new(40.0, 0.0), Size::new(30.0, 14.0));
+        let tether = callout_tether(line, above, Vector::new(0.0, -30.0), &metrics);
+        assert_eq!(
+            tether,
+            Some((Point::new(50.0, 50.0), Point::new(50.0, 14.0)))
+        );
+    }
+
+    #[test]
+    fn a_callout_label_nudged_or_still_beside_its_line_gets_no_tether() {
+        let metrics = Metrics::new(CAPTION);
+        let line = (Point::new(0.0, 50.0), Point::new(100.0, 50.0));
+        let far = Rectangle::new(Point::new(40.0, 0.0), Size::new(30.0, 14.0));
+        let nudge = Vector::new(0.0, -metrics.label_gap());
+        assert_eq!(callout_tether(line, far, nudge, &metrics), None);
+        // Slid along the line but still a label gap above it.
+        let beside = Rectangle::new(Point::new(60.0, 30.0), Size::new(30.0, 14.5));
+        let slid = Vector::new(30.0, 0.0);
+        assert_eq!(callout_tether(line, beside, slid, &metrics), None);
     }
 
     #[test]

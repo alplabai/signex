@@ -46,7 +46,7 @@ pub(crate) fn fill_session(
     library: &mut LibraryState,
 ) -> iced::Task<Message> {
     let resolution = resolve(library, &editor.path, editor.primitive().uuid);
-    let Some(session) = editor.state.renumber.as_mut() else {
+    let Some(session) = editor.gui.state.renumber.as_mut() else {
         return iced::Task::none();
     };
     match resolution {
@@ -407,6 +407,7 @@ mod tests {
         path: &Path,
     ) -> &'a crate::library::editor::footprint::RenumberSession {
         app.document_state.footprint_editors[path]
+            .gui
             .state
             .renumber
             .as_deref()
@@ -490,6 +491,7 @@ mod tests {
         land(&mut app, &path, ROW_A, Some(vdd_pins()));
         assert!(
             app.document_state.footprint_editors[&path]
+                .gui
                 .state
                 .renumber
                 .is_none()
@@ -543,10 +545,10 @@ mod tests {
         send(RenumberMsg::ModeChosen(RenumberMode::Reenumerate));
         send(RenumberMsg::OrderPicked(EnumerateOrder::DownThenUp));
         let editor = &app.document_state.footprint_editors[path];
-        let session = editor.state.renumber.as_deref().expect("the tool runs");
-        let selected: Vec<usize> = (0..editor.state.pads.len()).collect();
+        let session = editor.gui.state.renumber.as_deref().expect("the tool runs");
+        let selected: Vec<usize> = (0..editor.draft.content.pads.len()).collect();
         let rows = session
-            .preview(&editor.state.pads, &selected)
+            .preview(&editor.draft.content.pads, &selected)
             .rows
             .into_iter()
             .map(|r| (r.before, r.after, r.mapped_pin))

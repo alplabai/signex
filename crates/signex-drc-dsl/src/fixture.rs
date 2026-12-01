@@ -358,6 +358,7 @@ fn footprint(n: u128, at: (f64, f64), pads: Vec<Pad>, graphics: Vec<FpGraphic>) 
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -403,6 +404,8 @@ fn board_line(n: u128, a: (f64, f64), b: (f64, f64)) -> BoardGraphic {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
     }
 }
 

@@ -76,6 +76,8 @@ mod image_operands;
 pub(in crate::app) mod interaction_snapshot_tests;
 #[cfg(test)]
 mod keymap_operand_tests;
+#[cfg(test)]
+mod keymap_operand_write_race_tests;
 mod keymap_operands;
 mod layer_strip_operands;
 #[cfg(test)]
@@ -457,6 +459,7 @@ impl Signex {
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
         use routing::InWindowRoute as Route;
+        let window = self.command_window(&message, window);
         let facts = self.window_facts(window);
         match routing::in_window_route(message, window, facts) {
             Route::CanvasInWindow(window_id, event) => {

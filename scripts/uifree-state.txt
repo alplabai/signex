@@ -35,8 +35,16 @@ struct crates/signex-app/src/app/symbol_draft.rs SymbolDraft
 # The container stays scanned so a core field added to it later is counted (#2326).
 struct crates/signex-app/src/app/documents.rs SymbolDocument
 struct crates/signex-app/src/app/symbol_history.rs SymbolHistorySnapshot
+# The footprint draft is split the same way (#2326, slice 4a); the container
+# stays scanned. Its view half, FootprintEditorView, is not scanned and holds
+# GUI-only state (hover, menus, prompts); the ratchet counts none of it. The
+# pads and the sketch solve state are the draft's `content` (#3314), a
+# FootprintContent from the listed app/footprint_pad.rs. The view must stay
+# GUI-only in kind: scripts/check_footprint_state_imports.sh keeps iced, I18n
+# rendering and widget types out of library/editor/footprint/state/ (#2732).
+struct crates/signex-app/src/app/footprint_draft.rs FootprintDraft
 struct crates/signex-app/src/app/documents.rs FootprintDocument
-struct crates/signex-app/src/app/documents.rs FootprintHistorySnapshot
+struct crates/signex-app/src/app/footprint_history.rs FootprintHistorySnapshot
 # The component row draft (slice 4a, R1/R2b/R2c): the core half of a
 # Component Preview, held in the core map DocumentState::row_drafts; its GUI
 # half (RowEditorView, in LibraryState::editors) is not scanned. The row, its
@@ -141,4 +149,23 @@ enum crates/signex-app/src/app/agent/journal/append.rs Journal
 crate uuid  # `Uuid` ids: symbol/footprint `cascade_owed`, LoadedProject.pending_libraries
 crate serde_json  # `Value` payloads: CommandOutcome::Answered (Hakan, 2026-11-18)
 
-# UI-free modules: none yet (ADR-0006).
+# UI-free modules (ADR-0006). Approved by Hakan, 2026-11-30 (#3314, decision A:
+# the footprint pad and solve types move into listed modules before the fields
+# move, so the field move raises no count).
+# The pad data a footprint draft's history steps hold (EditorPad, its pad-stack
+# and passthrough fields, PadSide, CourtyardRect). Evidence: it names only std
+# and the DOMAIN crates signex_library, signex_sketch and signex_types; the one
+# method that needed the iced-coloured FpLayer, `primary_layer`, lives in
+# library/editor/footprint/layers.rs. Principle: classification step 1, a
+# second driver needs the pads to get the same document and history.
+module crates/signex-app/src/app/footprint_pad.rs
+# A footprint draft's undo step and its field coalescing key. Evidence: it
+# names std, signex_library, signex_history and the listed footprint_pad.
+# Principle: step 1, the history is core-bound.
+module crates/signex-app/src/app/footprint_history.rs
+# The footprint sketch solve's bookkeeping (SketchSolveSlot, UnsolvedEdits,
+# SettledTick): owed and in-flight solve work. Evidence: it names std, uuid,
+# signex_sketch, signex_history and the listed footprint_history; the solve's
+# iced Task and its messages stay in sketch_solve_task.rs. Principle: owed work
+# is core-bound (ADR-0003 D1).
+module crates/signex-app/src/app/footprint_solve.rs

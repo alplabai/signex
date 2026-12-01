@@ -45,7 +45,7 @@ pub(in crate::library::editor::footprint::updates) fn route_role_pick(
         if mints {
             return FootprintEditorMsg::SketchProfileRolePicked { seed: id, role };
         }
-        editor.state.selected_sketch = Some(id);
+        editor.gui.state.selected_sketch = Some(id);
         return FootprintEditorMsg::SketchMakePadFromProfile;
     }
     let is_pad_loop =
@@ -70,7 +70,7 @@ pub(in crate::library::editor::footprint::updates) fn apply(
         }
         changed
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// The Name field of a profile's Bake as: Pad row (mockup row 219): the pad
@@ -120,19 +120,19 @@ fn set_profile_role(editor: &mut FootprintDocument, seed: SketchEntityId, role: 
         return;
     }
     if let Some(centre) = pad {
-        editor.with_parts(|state, fp| {
-            apply_sketch_edit_with_warnings(state, fp, SketchEdit::DeleteEntity(centre));
+        editor.with_parts(|state, content, fp| {
+            apply_sketch_edit_with_warnings(state, content, fp, SketchEdit::DeleteEntity(centre));
         });
     }
-    let solved = editor.with_parts(|state, fp| {
-        mutate_solve_or_revert(state, fp, |fp| {
+    let solved = editor.with_parts(|state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| {
             for &edge in &profile.edges {
                 set_entity_role(fp, edge, role);
             }
         })
     });
     if let Err(error) = &solved {
-        editor.with_parts(|state, _| report_solve_failure(state, error));
+        editor.with_parts(|state, _, _| report_solve_failure(state, error));
     }
 }
 
@@ -140,12 +140,13 @@ fn set_profile_role(editor: &mut FootprintDocument, seed: SketchEntityId, role: 
 /// this host has pads and the loop through `seed` traces to a real shape.
 fn can_mint_pad(editor: &FootprintDocument, seed: SketchEntityId) -> bool {
     let (Some(solve), Some(sketch)) = (
-        editor.state.last_solve.as_ref(),
+        editor.draft.content.last_solve.as_ref(),
         editor.primitive().sketch.as_ref(),
     ) else {
         return false;
     };
     editor
+        .gui
         .state
         .sketch_host()
         .offers(SketchAction::MakePadFromProfile)
@@ -154,14 +155,14 @@ fn can_mint_pad(editor: &FootprintDocument, seed: SketchEntityId) -> bool {
 
 /// Clear the loop's edge roles and mint its pad.
 fn make_pad(editor: &mut FootprintDocument, profile: &ClosedProfile) {
-    editor.with_parts(|_, fp| {
+    editor.with_parts(|_, _, fp| {
         for &edge in &profile.edges {
             set_entity_role(fp, edge, RoleTag::Unassigned);
         }
     });
-    editor.state.selected_sketch = Some(profile.seed);
-    editor.state.selected_sketch_secondary = None;
-    editor.state.selected_sketch_extra.clear();
+    editor.gui.state.selected_sketch = Some(profile.seed);
+    editor.gui.state.selected_sketch_secondary = None;
+    editor.gui.state.selected_sketch_extra.clear();
     super::pad_bridge::make_pad_from_profile(editor);
 }
 
@@ -213,7 +214,7 @@ mod tests {
         fp.sketch = Some(sketch);
         let mut editor =
             FootprintDocument::new(PathBuf::from("t.snxfpt"), FootprintFile::from_footprint(fp));
-        editor.state.last_solve = Some(solve);
+        editor.draft.content.last_solve = Some(solve);
         (editor, edges)
     }
 
@@ -240,7 +241,7 @@ mod tests {
         assert_eq!(pads[0].position, [1.0, 1.0]);
         assert!(editor.undo(), "one undo step");
         assert_eq!(editor.primitive().sketch, before);
-        assert!(!editor.history.can_undo(), "and only one");
+        assert!(!editor.draft.history.can_undo(), "and only one");
     }
 
     #[test]
@@ -281,7 +282,7 @@ mod tests {
     fn pad_picked_on_one_edge_clears_the_role_of_the_whole_loop() {
         let (mut editor, edges) = square();
         pick(&mut editor, edges[0], RoleTag::Courtyard);
-        let steps = editor.history.undo_len();
+        let steps = editor.draft.history.undo_len();
         let before = editor.primitive().sketch.clone();
 
         apply_footprint_primitive_edit(
@@ -298,7 +299,7 @@ mod tests {
             let edge = sketch.entities.iter().find(|e| e.id == *id).unwrap();
             assert_eq!(edge.courtyard, None, "{id:?} keeps no courtyard");
         }
-        assert_eq!(editor.history.undo_len(), steps + 1, "one undo step");
+        assert_eq!(editor.draft.history.undo_len(), steps + 1, "one undo step");
         assert!(editor.undo());
         assert_eq!(editor.primitive().sketch, before);
     }
@@ -338,7 +339,7 @@ mod tests {
             let params = resolve(&sketch.parameters).unwrap();
             Solver::default().solve(sketch, &params).unwrap()
         };
-        editor.state.last_solve = Some(solved);
+        editor.draft.content.last_solve = Some(solved);
 
         for id in &edges {
             apply_footprint_primitive_edit(
@@ -365,8 +366,8 @@ mod tests {
         fp.sketch = Some(f.sketch.clone());
         let mut editor =
             FootprintDocument::new(PathBuf::from("b.snxpcb"), FootprintFile::from_footprint(fp));
-        editor.state.board_backdrop = Some(std::sync::Arc::new(BoardBackdrop::default()));
-        editor.state.last_solve = Some(f.solve.clone());
+        editor.gui.state.board_backdrop = Some(std::sync::Arc::new(BoardBackdrop::default()));
+        editor.draft.content.last_solve = Some(f.solve.clone());
         (editor, f)
     }
 
@@ -376,7 +377,7 @@ mod tests {
     fn a_board_bake_as_pick_tags_the_profile_in_one_undo_step() {
         let (mut editor, f) = board();
         let before = editor.primitive().sketch.clone();
-        let steps = editor.history.undo_len();
+        let steps = editor.draft.history.undo_len();
 
         pick(&mut editor, f.rect[0], RoleTag::Keepout);
 
@@ -389,7 +390,7 @@ mod tests {
             let edge = sketch.entities.iter().find(|e| e.id == *id).unwrap();
             assert!(edge.keepout.is_none(), "the slot keeps its role");
         }
-        assert_eq!(editor.history.undo_len(), steps + 1, "one undo step");
+        assert_eq!(editor.draft.history.undo_len(), steps + 1, "one undo step");
         assert!(editor.undo());
         assert_eq!(editor.primitive().sketch, before);
     }
@@ -434,7 +435,7 @@ mod tests {
         let (mut editor, edges) = square();
         pick(&mut editor, edges[0], RoleTag::Pad);
         let pads = editor.primitive().pads.clone();
-        let steps = editor.history.undo_len();
+        let steps = editor.draft.history.undo_len();
 
         for name in ["G", "GN", "GND"] {
             apply_footprint_primitive_edit(
@@ -451,7 +452,11 @@ mod tests {
         assert_eq!(named.name, "GND");
         assert!(sketch.has_pad_name());
         assert_eq!(editor.primitive().pads, pads, "the name is not baked");
-        assert_eq!(editor.history.undo_len(), steps + 1, "typing is one step");
+        assert_eq!(
+            editor.draft.history.undo_len(),
+            steps + 1,
+            "typing is one step"
+        );
         assert!(editor.undo());
         let sketch = editor.primitive().sketch.as_ref().unwrap();
         assert!(!sketch.has_pad_name());

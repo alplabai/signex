@@ -62,6 +62,7 @@ mod snap_curves;
 mod snap_points;
 mod stack;
 pub mod stack_edit;
+pub mod via_type_store;
 pub mod via_types;
 
 #[cfg(test)]
@@ -70,6 +71,8 @@ mod board_sketch_tests;
 mod content_tests;
 #[cfg(test)]
 mod engine_tests;
+#[cfg(test)]
+mod footprint_cutouts_tests;
 #[cfg(test)]
 mod grid_tests;
 #[cfg(test)]

@@ -28,7 +28,7 @@ impl Signex {
         tab: &crate::library::editor::footprint::state::SnapSubTab,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.snap_subtab = *tab;
+            editor.gui.state.snap_subtab = *tab;
         }
         self.refresh_panel_ctx();
         true
@@ -39,8 +39,8 @@ impl Signex {
         mode: &crate::library::editor::footprint::state::SnappingMode,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.snapping_mode = *mode;
-            editor.canvas_cache.clear();
+            editor.gui.state.snapping_mode = *mode;
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -62,25 +62,25 @@ impl Signex {
                     });
                 }
                 FpGridMsg::ActiveSet(idx) => {
-                    if editor.state.activate_grid(*idx) {
-                        editor.canvas_cache.clear();
+                    if editor.gui.state.activate_grid(*idx) {
+                        editor.gui.canvas_cache.clear();
                     }
                 }
                 FpGridMsg::MenuToggled(idx) => {
-                    let view = &mut editor.state.grid_view;
+                    let view = &mut editor.gui.state.grid_view;
                     view.menu = (view.menu != Some(*idx)).then_some(*idx);
                 }
                 FpGridMsg::ColorStepped(idx) => {
                     edit_grids(editor, None, |state| state.step_grid_color(*idx));
-                    editor.state.grid_view.menu = None;
+                    editor.gui.state.grid_view.menu = None;
                 }
                 FpGridMsg::OriginToggled(idx) => {
-                    let view = &mut editor.state.grid_view;
+                    let view = &mut editor.gui.state.grid_view;
                     view.menu = None;
                     view.origin_editing = (view.origin_editing != Some(*idx)).then_some(*idx);
                 }
                 FpGridMsg::PropertiesToggled(idx) => {
-                    let view = &mut editor.state.grid_view;
+                    let view = &mut editor.gui.state.grid_view;
                     view.menu = None;
                     view.properties_editing =
                         (view.properties_editing != Some(*idx)).then_some(*idx);
@@ -93,7 +93,7 @@ impl Signex {
                 }
                 FpGridMsg::NameTyped(idx, name) => {
                     let key = FootprintEditorState::grid_buffer_key("name", *idx);
-                    editor.state.numeric_buffers.insert(key, name.clone());
+                    editor.gui.state.numeric_buffers.insert(key, name.clone());
                     edit_grids(editor, field_key("grid.name", *idx), |state| {
                         state.rename_grid(*idx, name)
                     });
@@ -101,19 +101,19 @@ impl Signex {
                 FpGridMsg::OriginXTyped(idx, text) => origin_typed(editor, *idx, 0, text),
                 FpGridMsg::OriginYTyped(idx, text) => origin_typed(editor, *idx, 1, text),
                 FpGridMsg::DisplayDialogOpened(idx) => {
-                    if editor.state.activate_grid(*idx) {
-                        editor.canvas_cache.clear();
+                    if editor.gui.state.activate_grid(*idx) {
+                        editor.gui.canvas_cache.clear();
                         open_dialog = true;
                     }
                 }
                 FpGridMsg::DragStarted(idx) => {
-                    let view = &mut editor.state.grid_view;
+                    let view = &mut editor.gui.state.grid_view;
                     view.menu = None;
                     view.drag = Some(*idx);
                 }
-                FpGridMsg::RowEntered(idx) => editor.state.grid_view.hover = Some(*idx),
+                FpGridMsg::RowEntered(idx) => editor.gui.state.grid_view.hover = Some(*idx),
                 FpGridMsg::RowLeft(idx) => {
-                    let view = &mut editor.state.grid_view;
+                    let view = &mut editor.gui.state.grid_view;
                     if view.hover == Some(*idx) {
                         view.hover = None;
                     }
@@ -170,8 +170,9 @@ impl Signex {
         axis: crate::library::editor::footprint::state::GuideAxis,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
-            let position_mm = editor.state.guide_model_mm(axis, 0.0);
+            let position_mm = editor.gui.state.guide_model_mm(axis, 0.0);
             editor
+                .gui
                 .state
                 .guides
                 .push(crate::library::editor::footprint::state::Guide {
@@ -179,7 +180,7 @@ impl Signex {
                     position_mm,
                     enabled: true,
                 });
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -191,10 +192,10 @@ impl Signex {
     ) -> bool {
         let idx = *idx;
         if let Some(editor) = self.active_footprint_editor_mut()
-            && idx < editor.state.guides.len()
+            && idx < editor.gui.state.guides.len()
         {
-            editor.state.guides.remove(idx);
-            editor.canvas_cache.clear();
+            editor.gui.state.guides.remove(idx);
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -206,10 +207,10 @@ impl Signex {
     ) -> bool {
         let idx = *idx;
         if let Some(editor) = self.active_footprint_editor_mut()
-            && let Some(g) = editor.state.guides.get_mut(idx)
+            && let Some(g) = editor.gui.state.guides.get_mut(idx)
         {
             g.enabled = !g.enabled;
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -223,11 +224,11 @@ impl Signex {
         let idx = *idx;
         if let Some(parsed) = crate::numeric_field::parse_field_f64(raw) {
             if let Some(editor) = self.active_footprint_editor_mut()
-                && let Some(axis) = editor.state.guides.get(idx).map(|g| g.axis)
+                && let Some(axis) = editor.gui.state.guides.get(idx).map(|g| g.axis)
             {
-                let position_mm = editor.state.guide_model_mm(axis, parsed);
-                editor.state.guides[idx].position_mm = position_mm;
-                editor.canvas_cache.clear();
+                let position_mm = editor.gui.state.guide_model_mm(axis, parsed);
+                editor.gui.state.guides[idx].position_mm = position_mm;
+                editor.gui.canvas_cache.clear();
             }
             self.refresh_panel_ctx();
         }
@@ -239,7 +240,7 @@ impl Signex {
 
 /// The drag over: forget the dragged and the hovered row.
 fn end_drag(editor: &mut crate::app::FootprintDocument) {
-    let view = &mut editor.state.grid_view;
+    let view = &mut editor.gui.state.grid_view;
     view.drag = None;
     view.hover = None;
 }
@@ -253,7 +254,11 @@ fn origin_typed(editor: &mut crate::app::FootprintDocument, idx: usize, axis: us
         ("origin_y", "grid.origin_y")
     };
     let key = FootprintEditorState::grid_buffer_key(buffer, idx);
-    editor.state.numeric_buffers.insert(key, text.to_string());
+    editor
+        .gui
+        .state
+        .numeric_buffers
+        .insert(key, text.to_string());
     let Some(mm) = crate::numeric_field::parse_field_f64(text) else {
         return;
     };

@@ -10,7 +10,7 @@ use signex_i18n::RenderTranslatable;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::{FootprintDocument, Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::library::editor::footprint::{AlignOp, FootprintEditorState};
+use crate::library::editor::footprint::{AlignOp, FootprintContent};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
 /// Pads 1, 2 and 3 at (0, 0), (4, 6) and (10, 2).
@@ -24,16 +24,16 @@ fn app_with_footprint(dir: &Path, positions: &[(f64, f64)]) -> (Signex, PathBuf)
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("F"));
     let mut editor = FootprintDocument::new(path.clone(), file);
     for &(x, y) in positions {
-        editor.state.add_pad_at(x, y);
+        editor.gui.state.add_pad_at(&mut editor.draft.content, x, y);
     }
-    editor.with_parts(|state, primitive| {
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+    editor.with_parts(|_, content, primitive| {
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
     // `add_pad_at` selects the pad it adds; the fixture starts with none.
-    editor.state.selected_pad = None;
-    editor.state.selected_pads_extra.clear();
+    editor.gui.state.selected_pad = None;
+    editor.gui.state.selected_pads_extra.clear();
     editor.set_dirty(false);
-    editor.history.undo_steps_mut().clear();
+    editor.draft.history.undo_steps_mut().clear();
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -56,7 +56,8 @@ fn editor<'a>(app: &'a Signex, path: &Path) -> &'a FootprintDocument {
 
 fn centres(app: &Signex, path: &Path) -> Vec<(f64, f64)> {
     editor(app, path)
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .map(|pad| pad.position_mm)
@@ -110,8 +111,8 @@ fn select_all(app: &mut Signex, path: &Path) {
         .footprint_editors
         .get_mut(path)
         .expect("the footprint is open");
-    editor.state.selected_pad = Some(0);
-    editor.state.selected_pads_extra = (1..editor.state.pads.len()).collect();
+    editor.gui.state.selected_pad = Some(0);
+    editor.gui.state.selected_pads_extra = (1..editor.draft.content.pads.len()).collect();
 }
 
 #[test]
@@ -158,13 +159,13 @@ fn move_pads_from_operands_is_move_selection_by_on_those_pads() {
     assert_eq!(answered["pads"][2]["x"], 11.5);
     assert_eq!(answered["document"], path.display().to_string());
     let edited = editor(&by_command, &path);
-    assert_eq!(edited.history.undo_len(), 1, "one undo step");
+    assert_eq!(edited.draft.history.undo_len(), 1, "one undo step");
     assert!(edited.is_dirty());
     assert_eq!(
-        edited.state.selected_pad, None,
+        edited.gui.state.selected_pad, None,
         "the selection is not touched"
     );
-    assert_eq!(editor(&by_dialog, &dialog_path).history.undo_len(), 1);
+    assert_eq!(editor(&by_dialog, &dialog_path).draft.history.undo_len(), 1);
 }
 
 #[test]
@@ -227,8 +228,8 @@ fn align_pads_from_operands_is_align_selection_on_those_pads() {
     );
     assert_eq!(answered["changed"], true);
     assert_eq!(answered["skipped"], serde_json::json!([]));
-    assert_eq!(editor(&by_command, &path).history.undo_len(), 1);
-    assert_eq!(editor(&by_dialog, &dialog_path).history.undo_len(), 1);
+    assert_eq!(editor(&by_command, &path).draft.history.undo_len(), 1);
+    assert_eq!(editor(&by_dialog, &dialog_path).draft.history.undo_len(), 1);
 }
 
 /// Two pads: Space needs three, so the horizontal axis is skipped and named,
@@ -257,7 +258,7 @@ fn an_axis_the_pads_are_too_few_for_is_skipped_or_refused() {
         &[&doc, "pad_numbers=3", "horizontal=left"],
     ));
     assert!(reason.contains("aligning needs 2"), "{reason}");
-    assert_eq!(editor(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1);
 }
 
 #[test]
@@ -269,7 +270,8 @@ fn what_cannot_be_done_is_refused_with_nothing_moved() {
         .footprint_editors
         .get_mut(&path)
         .expect("open")
-        .state
+        .draft
+        .content
         .pads[2]
         .number = "2".into();
     let doc = document(&path);
@@ -310,7 +312,7 @@ fn what_cannot_be_done_is_refused_with_nothing_moved() {
         assert!(reason.contains(needle), "{id} {args:?}: {reason}");
     }
     assert_eq!(centres(&app, &path), [(0.0, 0.0), (4.0, 6.0), (10.0, 2.0)]);
-    assert_eq!(editor(&app, &path).history.undo_len(), 0);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
     assert!(!editor(&app, &path).is_dirty());
 }
 
@@ -371,6 +373,6 @@ fn a_footprint_opened_headless_takes_the_pad_commands() {
         assert!((x(&after) - x(&before) - 1.0).abs() < 1e-9, "pad {pad}");
         assert_eq!(y(&after), y(&before), "pad {pad}");
     }
-    assert_eq!(editor(&app, &path).history.undo_len(), 1);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 1);
     assert!(editor(&app, &path).is_dirty());
 }

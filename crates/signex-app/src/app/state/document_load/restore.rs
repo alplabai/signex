@@ -25,7 +25,7 @@ impl DocumentState {
             }
             RestoredDocument::Footprint(file) => {
                 if let Some(editor) = self.footprint_editors.get(path) {
-                    file.file_uuid = editor.file.file_uuid;
+                    file.file_uuid = editor.draft.file.file_uuid;
                 }
             }
             RestoredDocument::Pcb(board) => {

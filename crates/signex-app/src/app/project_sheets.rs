@@ -290,6 +290,7 @@ fn load_sheet_with(
             parsed.sheet.unknown.source_hash = Some(Box::new(
                 crate::persist::ContentHash::of(text.as_bytes()).to_raw(),
             ));
+            crate::app::project_bodies::hydrate_from_disk(&mut parsed.sheet, path);
             Ok(Some(parsed.sheet))
         }
         Err(e) => Err(SheetUnreadable::parse_failed(
@@ -1696,6 +1697,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),

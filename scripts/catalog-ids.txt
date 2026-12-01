@@ -49,6 +49,7 @@ block_unlink
 board_assembly_drawing
 board_layer_stack
 board_panel
+board_print
 board_report_bom
 board_report_components
 board_report_net_length
@@ -84,6 +85,7 @@ close_all_documents
 close_pane
 color_net
 compare_board_with_schematic
+compare_gerber_with_board
 compare_variants
 compile_project
 compile_rich_note
@@ -151,6 +153,7 @@ export_block_diagram
 export_board_pdf
 export_board_report
 export_board_step
+export_net_lengths_csv
 export_notebook_pdf
 export_notebook_timeline
 export_parameters
@@ -223,6 +226,7 @@ manage_workspace_layouts
 mark_notebook_attachment_valid
 measure_board
 measure_distance
+measure_gerber
 mirror_x
 mirror_y
 move_object
@@ -577,6 +581,7 @@ toggle_layers_panel
 toggle_live_erc
 toggle_notebook_badges
 toggle_origin_marker
+toggle_part_fit
 toggle_properties_panel
 toggle_ratsnest
 toggle_schematic_filter_panel

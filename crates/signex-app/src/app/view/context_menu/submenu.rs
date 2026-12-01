@@ -393,18 +393,18 @@ pub(super) fn part_actions_entries(
 /// In variant submenu (mockup row 62, the rows of mockup row 59 b): headed
 /// "<part> in <variant>" for one selected part. On a repeated sheet
 /// (`copies`) Fitted and Not fitted set this channel's copy or every
-/// channel's (`variant_fit`, #2662); elsewhere they are greyed with what
-/// they will do. Alternate… and Edit value for this variant… open the
-/// picker and the popover of mockup rows 208 and 209. Show in Variant
-/// Manager and New variant… open the project's Variant Manager.
+/// channel's (`variant_fit`, #2662); elsewhere they set the selected part
+/// (#3137). Not fitted shows `not_fitted_key`, the active profile's key for
+/// it. Alternate… and Edit value for this variant… open the picker and the
+/// popover of mockup rows 208 and 209. Show in Variant Manager and New
+/// variant… open the project's Variant Manager.
 pub(super) fn in_variant_entries(
     i18n: &I18n,
     variant: &super::menus::MenuVariant,
     part: Option<&str>,
     copies: Option<&crate::panels::compiled_design::ChannelCopies>,
+    not_fitted_key: &str,
 ) -> Vec<DropdownEntry<Message>> {
-    let planned =
-        |label| dd_planned_because(i18n, None, label, menu_ids::CTX_IN_VARIANT_PLANNED, false);
     let is_base = signex_types::project::is_base_variant(&variant.name);
     let mut v = Vec::with_capacity(10);
     if let Some(part) = part {
@@ -417,13 +417,18 @@ pub(super) fn in_variant_entries(
         )));
     }
     match copies {
-        Some(copies) => {
-            v.extend(super::variant_fit::channel_fit_rows(i18n, copies, is_base));
-        }
-        None => v.extend([
-            planned(signex_i18n::ids::PROJECT_VARIANTS_FITTED),
-            planned(signex_i18n::ids::PROJECT_VARIANTS_NOT_FITTED),
-        ]),
+        Some(copies) => v.extend(super::variant_fit::channel_fit_rows(
+            i18n,
+            copies,
+            is_base,
+            not_fitted_key,
+        )),
+        None => v.extend(super::variant_fit::plain_fit_rows(
+            i18n,
+            is_base,
+            part.is_some(),
+            not_fitted_key,
+        )),
     }
     v.extend(super::variant_fit::part_edit_rows(
         i18n,
@@ -489,7 +494,8 @@ pub(super) fn sheet_actions_entries(
 /// Add New to Project submenu — the "Add New" picker for the right-clicked
 /// project (resolved as `target`), grouped as in the tree menu (mockup row 20): the
 /// design documents (Schematic, PCB), the libraries, then the project files:
-/// the Design Notebook (mockup row 195), then Export Job, whose tab is not
+/// the Design Notebook (mockup row 195) and a Block Diagram (mockup row
+/// 171), then Export Job, whose tab is not
 /// built yet, as a planned row. The design documents' and libraries' glyphs
 /// take their file kind's `inks`.
 pub(super) fn add_new_entries(
@@ -549,6 +555,14 @@ pub(super) fn add_new_entries(
         "",
         tree(P::AddNewDesignNotebook(target.clone())),
     );
+    // A block diagram filled from the sheet hierarchy, written only on Save
+    // (mockup row 171, #3178).
+    let block_diagram = dd_msg(
+        Some(ic::icon_menu_file(tid)),
+        &text(i18n, menu_ids::CTX_ADD_BLOCK_DIAGRAM),
+        "",
+        tree(P::AddNewBlockDiagram(target.clone())),
+    );
     // Hidden while the footprint editor is gated off for release.
     if crate::feature_flags::FOOTPRINT_EDITOR_ENABLED {
         v.push(library(
@@ -558,6 +572,7 @@ pub(super) fn add_new_entries(
     }
     v.push(DropdownEntry::Separator);
     v.push(notebook);
+    v.push(block_diagram);
     v.extend(add_new_planned_entries(i18n, tid));
     v
 }
@@ -644,7 +659,8 @@ impl Signex {
                         _ => None,
                     };
                     let copies = self.canvas_menu_channel_copies(window_id);
-                    in_variant_entries(i18n, &variant, part.as_deref(), copies.as_ref())
+                    let key = hint(super::variant_fit::FIT_TOGGLE_COMMAND);
+                    in_variant_entries(i18n, &variant, part.as_deref(), copies.as_ref(), &key)
                 }
                 None => Vec::new(),
             },
@@ -880,7 +896,7 @@ mod tests {
         else {
             panic!("R9 is selected in the undocked window");
         };
-        let rows = in_variant_entries(I18n::en_us_ref(), &variant, Some(&reference), None);
+        let rows = in_variant_entries(I18n::en_us_ref(), &variant, Some(&reference), None, "");
         assert_eq!(layout(&rows)[0], "# R9 in Pro");
 
         // New variant… from B's window adds to B, not to the active A.
@@ -975,7 +991,7 @@ mod tests {
     }
 
     #[test]
-    fn the_flyout_heads_with_the_part_and_greys_the_edits_not_built() {
+    fn the_flyout_heads_with_the_part_and_its_rows_act_on_it() {
         let (app, _id, _dir) = app_with(&["Lite"], Some("Lite"));
         let window = app.ui_state.main_window_id.expect("main window");
         let MenuContext::Selection {
@@ -985,7 +1001,7 @@ mod tests {
         else {
             panic!("one part is selected");
         };
-        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), Some(&reference), None);
+        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), Some(&reference), None, "");
         assert_eq!(
             layout(&rows),
             [
@@ -999,32 +1015,29 @@ mod tests {
                 "New variant…",
             ]
         );
-        for label in ["Fitted", "Not fitted"] {
+        // Mockup rows 208 and 209: the fit (#3137), part and value rows are
+        // live on a sheet that is not repeated.
+        for label in [
+            "Fitted",
+            "Not fitted",
+            "Alternate…",
+            "Edit value for this variant…",
+        ] {
+            let row = item(&rows, label);
+            assert!(!row.disabled && row.on_press.is_some(), "{label}");
+        }
+        // A multi-selection names no single part: every edit says to pick one.
+        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), None, None, "");
+        assert_eq!(layout(&rows)[0], "Fitted");
+        for label in ["Fitted", "Not fitted", "Alternate…"] {
             let row = item(&rows, label);
             assert!(row.disabled && row.on_press.is_none(), "{label}");
             assert_eq!(
                 row.tooltip.as_deref(),
-                Some(
-                    "Planned: change a part's fit in one variant on a sheet that is \
-                     not repeated. The Variant Manager sets it today."
-                ),
+                Some("Select one part to change it in this variant."),
                 "{label}"
             );
         }
-        // Mockup rows 208 and 209: the part and value rows are live.
-        for label in ["Alternate…", "Edit value for this variant…"] {
-            let row = item(&rows, label);
-            assert!(!row.disabled && row.on_press.is_some(), "{label}");
-        }
-        // A multi-selection names no single part: the edits say to pick one.
-        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), None, None);
-        assert_eq!(layout(&rows)[0], "Fitted");
-        let row = item(&rows, "Alternate…");
-        assert!(row.disabled && row.on_press.is_none());
-        assert_eq!(
-            row.tooltip.as_deref(),
-            Some("Select one part to change it in this variant.")
-        );
     }
 
     #[test]
@@ -1037,7 +1050,7 @@ mod tests {
             hit_object: false,
             window: None,
         });
-        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), None, None);
+        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), None, None, "");
         let press = item(&rows, "Show in Variant Manager")
             .on_press
             .clone()
@@ -1066,7 +1079,7 @@ mod tests {
     #[test]
     fn new_variant_adds_one_from_base_in_the_variant_manager() {
         let (mut app, id, _dir) = app_with(&["Lite"], Some("Lite"));
-        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), None, None);
+        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), None, None, "");
         let press = item(&rows, "New variant…")
             .on_press
             .clone()
@@ -1100,7 +1113,7 @@ mod tests {
     #[test]
     fn a_pick_for_a_closed_project_is_dropped() {
         let (mut app, id, _dir) = app_with(&["Lite"], Some("Lite"));
-        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), None, None);
+        let rows = in_variant_entries(I18n::en_us_ref(), &lite(&app), None, None, "");
         let press = item(&rows, "New variant…")
             .on_press
             .clone()

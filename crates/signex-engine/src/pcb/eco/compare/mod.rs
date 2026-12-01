@@ -18,6 +18,12 @@
 //! `text.rs`. The command-line answer and its row ids: `answer.rs`; the
 //! directions a command-line Apply names: `choose.rs`. Mapping and
 //! defaults: `docs/UPDATE_PCB.md`, "Compare Board with Schematic".
+//!
+//! Update schematic on a Missing on board, Extra on board or pin row is a
+//! take (`super::take`, #2691), paired with the row by
+//! [`CompareReport::attach_takes`]; the chosen ones are
+//! [`CompareReport::chosen_takes`]. A footprint Update PCB keeps unlinked
+//! is an Extra on board row too (#3394), whose Update PCB is blocked.
 
 mod answer;
 mod choose;
@@ -34,6 +40,7 @@ use uuid::Uuid;
 
 use super::back::{BackBlock, BackChangeList, BackGroup, BackKey, BackNote};
 use super::change::{EcoBlock, EcoChangeList, EcoKey, EcoNote};
+use super::take::{TakeBlock, TakeKey, TakeList, TakeRow};
 use super::{EcoInput, refresh_nets};
 
 /// The kinds of difference, in the order the report groups them.
@@ -65,9 +72,10 @@ impl CompareKind {
         }
     }
 
-    /// Whether this kind can be taken into the schematic at all. Only value
-    /// and designator rows can today; the other kinds wait on #2691 and
-    /// #2653, so the dialog offers them no Update schematic (#3240).
+    /// Whether every row of this kind is taken into the schematic through
+    /// Back Annotate: value and designator rows. A row of another kind
+    /// offers Update schematic only when a take is paired with it (#2691);
+    /// a footprint mismatch goes to Assign Footprints (#2653).
     pub const fn takes_schematic_side(self) -> bool {
         matches!(self, Self::ValueChange)
     }
@@ -106,6 +114,10 @@ pub enum CompareAction {
     TakeBoardValue,
     SetDesignator,
     TakeBoardDesignator,
+    /// A board-only part goes onto the root sheet, off the page (#2691).
+    AddToSchematic,
+    /// A part the board lacks is deleted from its sheet (#2691).
+    RemoveFromSchematic,
 }
 
 impl CompareAction {
@@ -126,6 +138,8 @@ impl CompareAction {
             Self::TakeBoardValue => "Take board value",
             Self::SetDesignator => "Set designator",
             Self::TakeBoardDesignator => "Take board designator",
+            Self::AddToSchematic => "Add to schematic",
+            Self::RemoveFromSchematic => "Remove from schematic",
         }
     }
 }
@@ -188,6 +202,8 @@ pub enum Unavailable {
     NoSchematicChange,
     /// Back Annotate lists the change but cannot make it.
     Schematic(BackBlock),
+    /// The take paired with the row cannot be made (#2691).
+    Take(TakeBlock),
 }
 
 /// A row's identity: the change list rows it pairs.
@@ -206,12 +222,18 @@ pub struct CompareRow {
     pub schematic: Option<CompareValue>,
     /// The board's side; `None`: not on the board.
     pub board: Option<CompareValue>,
-    /// The Update PCB row, when there is one.
+    /// The Update PCB row, when there is one. On the row of a footprint
+    /// Update PCB keeps unlinked, the removal it does not list, blocked
+    /// with [`EcoBlock::PlacedWithoutPart`] (#3394).
     pub pcb: Option<EcoKey>,
     /// The Back Annotate row, when there is one.
     pub back: Option<BackKey>,
     pub pcb_blocked: Option<EcoBlock>,
     pub back_blocked: Option<BackBlock>,
+    /// The take that is the row's Update schematic, when one is paired
+    /// ([`CompareReport::attach_takes`]).
+    pub take: Option<TakeKey>,
+    pub take_blocked: Option<TakeBlock>,
     /// What Update PCB does to the row, when it has a change.
     pub pcb_action: Option<CompareAction>,
     /// What Update schematic does to the row, when it has a change.
@@ -244,6 +266,9 @@ impl CompareRow {
                 (Some(_), None) => None,
             },
             Direction::UpdateSchematic => match (&self.back, &self.back_blocked) {
+                (None, _) if self.take.is_some() => {
+                    self.take_blocked.clone().map(Unavailable::Take)
+                }
                 (None, _) if self.kind.takes_schematic_side() => {
                     Some(Unavailable::NoSchematicChange)
                 }
@@ -256,11 +281,15 @@ impl CompareRow {
         }
     }
 
-    /// Whether the dialog offers `direction` on this row at all: a kind
-    /// that cannot be taken into the schematic has no Update schematic
-    /// choice, rather than a dead one (#3240).
+    /// Whether the dialog offers `direction` on this row at all: a row that
+    /// cannot be taken into the schematic has no Update schematic choice,
+    /// rather than a dead one (#3240). A value row offers it, and so does a
+    /// row a take is paired with (#2691), greyed with its reason when the
+    /// take is blocked.
     pub fn offers(&self, direction: Direction) -> bool {
-        direction != Direction::UpdateSchematic || self.kind.takes_schematic_side()
+        direction != Direction::UpdateSchematic
+            || self.kind.takes_schematic_side()
+            || self.take.is_some()
     }
 
     /// What `direction` does to the row; `None` for Skip.
@@ -307,6 +336,8 @@ pub struct CompareReport {
     pub compared: Compared,
     eco: EcoChangeList,
     back: BackChangeList,
+    /// Every take read with the lists; the rows name the ones they pair.
+    takes: TakeList,
 }
 
 impl CompareReport {
@@ -323,6 +354,46 @@ impl CompareReport {
     /// The Back Annotate list, ticked as the directions say.
     pub fn back(&self) -> &BackChangeList {
         &self.back
+    }
+
+    /// Every take the report was given ([`Self::attach_takes`]).
+    pub fn takes(&self) -> &TakeList {
+        &self.takes
+    }
+
+    /// Give the report the takes read with its lists and pair each with its
+    /// row: the Update schematic of a Missing on board, Extra on board or
+    /// pin row (#2691). No direction changes here; a row keeps the default
+    /// [`compare`] gave it, which is never a take.
+    pub fn attach_takes(&mut self, takes: TakeList) {
+        self.takes = takes;
+        for row in &mut self.rows {
+            rows::pair_take(row, &self.takes);
+        }
+    }
+
+    /// The takes of the rows set to Update schematic, open ones only, in
+    /// report order: what Apply writes besides the Back Annotate edits.
+    pub fn chosen_takes(&self) -> Vec<TakeRow> {
+        self.rows
+            .iter()
+            .filter(|r| r.direction == Direction::UpdateSchematic && r.take_blocked.is_none())
+            .filter_map(|r| self.takes.row(r.take.as_ref()?))
+            .filter(|take| take.blocked.is_none())
+            .cloned()
+            .collect()
+    }
+
+    /// The rows whose chosen change deletes a part from the schematic, for
+    /// the confirmation before Apply.
+    pub fn schematic_deletions(&self) -> Vec<&CompareRow> {
+        self.rows
+            .iter()
+            .filter(|r| {
+                r.direction == Direction::UpdateSchematic
+                    && r.action(r.direction) == Some(CompareAction::RemoveFromSchematic)
+            })
+            .collect()
     }
 
     pub fn eco_notes(&self) -> &[EcoNote] {
@@ -481,6 +552,9 @@ impl CompareReport {
             let same_pcb = match &row.pcb {
                 Some(key) => match (self.eco.row(key), previous.eco.row(key)) {
                     (Some(now), Some(then)) => then.change.same_choice(&now.change),
+                    // The removal of a footprint kept unlinked, in neither
+                    // list both times (#3394).
+                    (None, None) => true,
                     _ => false,
                 },
                 None => true,
@@ -492,7 +566,14 @@ impl CompareReport {
                 },
                 None => true,
             };
-            if same_pcb && same_back {
+            let same_take = match &row.take {
+                Some(key) => match (self.takes.row(key), previous.takes.row(key)) {
+                    (Some(now), Some(then)) => now.change == then.change,
+                    _ => false,
+                },
+                None => true,
+            };
+            if same_pcb && same_back && same_take {
                 let direction = old.direction;
                 self.set_direction_unfolded(index, direction);
             }
@@ -506,6 +587,7 @@ impl CompareReport {
     pub fn refresh_nets(&mut self, input: &EcoInput) {
         refresh_nets(&mut self.eco, input);
         let mut fresh = compare(&self.eco, &self.back);
+        fresh.attach_takes(self.takes.clone());
         fresh.compared = self.compared;
         fresh.keep_choices_from(self);
         fresh.describe_board(input.board);
@@ -542,6 +624,10 @@ impl CompareReport {
 #[cfg(test)]
 mod answer_tests;
 #[cfg(test)]
+mod kept_unlinked_tests;
+#[cfg(test)]
 mod lock_row_tests;
+#[cfg(test)]
+mod take_row_tests;
 #[cfg(test)]
 mod tests;

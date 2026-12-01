@@ -6,6 +6,7 @@
 //! pad has sketch geometry behind it. Nothing shows on a board sketch or
 //! without a pad to go to.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Space, button as button_widget, container};
 use iced::{Background, Border, Element, Length, Padding, Point, Rectangle, Theme, Widget as _};
@@ -49,8 +50,8 @@ pub(crate) fn pad_screen_rect(state: &FootprintEditorState, pad: &EditorPad) -> 
 
 /// Whether `pad` is on the footprint's bottom row: its centre within half
 /// its height of the lowest pad centre (y grows down the canvas).
-fn is_bottom_row(state: &FootprintEditorState, pad: &EditorPad) -> bool {
-    let lowest = state
+fn is_bottom_row(content: &FootprintContent, pad: &EditorPad) -> bool {
+    let lowest = content
         .pads
         .iter()
         .map(|p| p.position_mm.1)
@@ -61,10 +62,14 @@ fn is_bottom_row(state: &FootprintEditorState, pad: &EditorPad) -> bool {
 /// Where the link's top-left corner sits, px: right of pad `pad_idx`'s
 /// centre and above the pad, or below it on the bottom row (mockup row
 /// 192), kept inside the canvas's top.
-pub(crate) fn link_origin(state: &FootprintEditorState, pad_idx: usize) -> Option<Point> {
-    let pad = state.pads.get(pad_idx)?;
+pub(crate) fn link_origin(
+    state: &FootprintEditorState,
+    content: &FootprintContent,
+    pad_idx: usize,
+) -> Option<Point> {
+    let pad = content.pads.get(pad_idx)?;
     let rect = pad_screen_rect(state, pad);
-    let y = if is_bottom_row(state, pad) {
+    let y = if is_bottom_row(content, pad) {
         rect.y + rect.height + LINK_GAP
     } else {
         rect.y - LINK_GAP - link_height()
@@ -79,12 +84,14 @@ pub fn back_to_pad_overlay<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let Some(PadLinkOffer::BackToPad { pad_idx, entity }) = editor.state.pad_link_offer() else {
+    let Some(PadLinkOffer::BackToPad { pad_idx, entity }) =
+        editor.gui.state.pad_link_offer(&editor.draft.content)
+    else {
         return Space::new().boxed();
     };
     let (Some(pad), Some(at)) = (
-        editor.state.pads.get(pad_idx),
-        link_origin(&editor.state, pad_idx),
+        editor.draft.content.pads.get(pad_idx),
+        link_origin(&editor.gui.state, &editor.draft.content, pad_idx),
     ) else {
         return Space::new().boxed();
     };
@@ -113,8 +120,9 @@ pub fn edit_in_sketch_overlay<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let offer = editor
+        .gui
         .state
-        .edit_in_sketch_offer(editor.primitive().sketch.as_ref());
+        .edit_in_sketch_offer(&editor.draft.content, editor.primitive().sketch.as_ref());
     let Some(pad_idx) = offer else {
         return Space::new().boxed();
     };
@@ -200,19 +208,20 @@ mod tests {
             PathBuf::from("link.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.state.mode = EditorMode::Sketch;
-        editor.state.view_px_per_mm = crate::library::editor::footprint::state::DEFAULT_PX_PER_MM;
-        editor.state.view_offset_px = [240.0, 180.0];
+        editor.gui.state.mode = EditorMode::Sketch;
+        editor.gui.state.view_px_per_mm =
+            crate::library::editor::footprint::state::DEFAULT_PX_PER_MM;
+        editor.gui.state.view_offset_px = [240.0, 180.0];
         let entity = SketchEntityId::new();
-        editor.state.pads[from].sketch_entity_id = Some(entity);
-        editor.state.selected_sketch = Some(entity);
-        editor.state.pad_link = Some(PadLinkFocus {
+        editor.draft.content.pads[from].sketch_entity_id = Some(entity);
+        editor.gui.state.selected_sketch = Some(entity);
+        editor.gui.state.pad_link = Some(PadLinkFocus {
             pad_idx: from,
             entity,
             is_instance: false,
         });
         assert!(matches!(
-            editor.state.pad_link_offer(),
+            editor.gui.state.pad_link_offer(&editor.draft.content),
             Some(PadLinkOffer::BackToPad { .. })
         ));
         editor
@@ -231,11 +240,11 @@ mod tests {
             PathBuf::from("link.snxfpt"),
             FootprintFile::from_footprint(fp),
         );
-        editor.state.mode = EditorMode::Normal;
-        if let Some(pad) = editor.state.pads.first_mut() {
+        editor.gui.state.mode = EditorMode::Normal;
+        if let Some(pad) = editor.draft.content.pads.first_mut() {
             pad.sketch_entity_id = Some(SketchEntityId::new());
         }
-        editor.state.selected_pad = selected.then_some(0);
+        editor.gui.state.selected_pad = selected.then_some(0);
         editor
     }
 
@@ -305,13 +314,13 @@ mod tests {
             let tokens = theme_tokens(theme);
             for (from, below) in [(0, false), (1, true)] {
                 let editor = back_to_pad(from);
-                let pad = editor.state.pads[from].clone();
+                let pad = editor.draft.content.pads[from].clone();
                 let label =
                     t!(i18n, ids::SKETCH_TOOLS_BACK_TO_PAD, "designator" => pad.number.as_str())
                         .into_string();
                 let texts = lay_out_texts(back_to_pad_overlay(&editor, &tokens, &i18n), window);
                 let link = button_rect(find(&texts, &label).bounds);
-                let rect = pad_screen_rect(&editor.state, &pad);
+                let rect = pad_screen_rect(&editor.gui.state, &pad);
                 assert!(
                     !overlaps(link, rect),
                     "{theme:?}: {link:?} covers pad {} at {rect:?}",
@@ -359,9 +368,9 @@ mod tests {
     #[test]
     fn jump_to_pad_is_not_on_the_canvas() {
         let mut editor = back_to_pad(0);
-        editor.state.pad_link = None;
+        editor.gui.state.pad_link = None;
         assert!(matches!(
-            editor.state.pad_link_offer(),
+            editor.gui.state.pad_link_offer(&editor.draft.content),
             Some(PadLinkOffer::JumpToPad { .. })
         ));
         let tokens = theme_tokens(ThemeId::GraphiteDark);

@@ -8,7 +8,7 @@ use signex_i18n::{I18n, ids, t};
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use signex_widgets::property_illustration::{
-    Anchor, Illustration, Ink, Part, Primitive, Style, TextRole, Tint, Weight,
+    Anchor, Cap, Illustration, Ink, Part, Primitive, Style, TextRole, Tint, Weight,
 };
 
 use super::{
@@ -32,7 +32,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         .map_or(PcbLayer::Technical(TechnicalLayer::Notes), |l| l.layer);
     let paint = super::layer_paint(layer);
     let drawing = match f.kind? {
-        BoardGraphicKind::Line => line(i18n, width, paint),
+        BoardGraphicKind::Line => line(i18n, width, super::cap_of(f.end_cap), paint),
         BoardGraphicKind::Circle => round(i18n, f, width, paint, 360.0),
         BoardGraphicKind::Arc => round(i18n, f, width, paint, 180.0),
         BoardGraphicKind::Rectangle => frame(i18n, paint, false),
@@ -42,7 +42,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     let layer = layer_label(i18n, layer, None, name);
     // Only a line has an Ends row, so only its note names the ends.
     let note = if f.kind == Some(BoardGraphicKind::Line) {
-        layer_ends_note(i18n, &layer)
+        layer_ends_note(i18n, &layer, f.end_cap)
     } else {
         layer_note(layer)
     };
@@ -54,6 +54,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
 fn line(
     i18n: &I18n,
     width: f32,
+    cap: Cap,
     paint: signex_widgets::property_illustration::Paint,
 ) -> Illustration {
     let (a, b) = (at(44.0, 100.0), at(214.0, 40.0));
@@ -66,6 +67,7 @@ fn line(
         .part(band(
             vec![a, b],
             ws,
+            cap,
             paint,
             &[keys::WIDTH, keys::LAYER, keys::START, keys::END, keys::ENDS],
         ))
@@ -129,6 +131,7 @@ fn round(
         .part(band(
             points,
             ws,
+            Cap::Round,
             paint,
             &[keys::RADIUS, keys::WIDTH, keys::LAYER],
         ))
@@ -276,6 +279,7 @@ mod tests {
             layer: None,
             layers: Vec::new(),
             width: Some(0.15),
+            end_cap: Some(signex_types::pcb_end_cap::EndCap::Round),
             start: (None, None),
             end: (None, None),
             center: (None, None),

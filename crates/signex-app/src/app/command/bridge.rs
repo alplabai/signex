@@ -180,6 +180,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "open_child_sheet" => context_action(ContextAction::OpenChildSheet),
         "create_sheet_from_sheet_symbol" => context_action(ContextAction::CreateChildSheet),
         "sync_sheet_pins" => context_action(ContextAction::SyncSheetPins),
+        // #3137: the fit of the selected parts in the active variant.
+        "toggle_part_fit" => context_action(ContextAction::ToggleSelectedPartsFit),
         // #1276: bottom-up hierarchy.
         "create_sheet_symbol_from_sheet" => {
             Message::from(crate::app::SheetSyncMsg::CreateSymbolRequested)
@@ -346,6 +348,13 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "show_gerber_drills_on_top" => Message::from(crate::app::GerberViewerMsg::DrillsToggled),
         "highlight_gerber_net" => Message::from(crate::app::GerberViewerMsg::NetHighlightToggled),
         "show_gerber_open_menu" => Message::from(crate::app::GerberViewerMsg::OpenMenuToggled),
+        "measure_gerber" => Message::from(crate::app::GerberViewerMsg::Measure(
+            crate::app::gerber_viewer::MeasureMsg::Toggled,
+        )),
+        // Mockup row 193d: Compare with board, as the toolbar's button.
+        "compare_gerber_with_board" => Message::from(crate::app::GerberViewerMsg::Compare(
+            crate::app::gerber_viewer::CompareMsg::ToggleRequested,
+        )),
         // Tools ▸ Assign Footprints (#2248) and View ▸ Net Inspector (#1269).
         "assign_footprints" => Message::from(crate::app::AssignFootprintsMsg::Requested),
         "open_net_inspector" => Message::Overlay(OverlayMsg::OpenPanel(
@@ -435,6 +444,13 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "board_report_components" => board_report(signex_output::BoardReportKind::Components),
         "export_board_report" => Message::from(crate::app::BoardOutputMsg::CsvExportRequested),
         "export_board_pdf" => Message::from(crate::app::BoardOutputMsg::PrintRequested),
+        // #2923, mockup row 4: the Tools ▸ Reports rows on the same paths.
+        "board_print" => Message::from(crate::app::BoardOutputMsg::PrintRequested),
+        "export_net_lengths_csv" => {
+            Message::from(crate::app::BoardOutputMsg::KindCsvExportRequested(
+                signex_output::BoardReportKind::NetLength,
+            ))
+        }
         // #1298, #2609: Export PDF on the sheet in view, as File > Export > PDF.
         "export_schematic_pdf" => Message::Export(crate::app::ExportMsg::PdfOpenDialog),
         // #2486: the assembly drawings as SVG; one drawing opens Board Print /

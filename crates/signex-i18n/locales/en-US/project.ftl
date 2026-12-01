@@ -89,6 +89,13 @@ project-parameter-name-empty = Enter a parameter name.
 project-parameter-name-invalid = A parameter name is letters, digits and _, and does not start with a digit.
 project-parameter-name-title-block = { $name } is a title block field; choose another name.
 project-parameter-name-taken = The project already has a parameter named { $name }.
+# A name that is a constant in expressions, `pi` (#2684): under a name box
+# being renamed, and after "was not added" in Messages.
+project-parameter-name-reserved = { $name } is a constant in expressions, so no expression would read this parameter; choose another name.
+project-parameter-not-added-reserved = Parameter { $name } was not added: { $name } is a constant in expressions, so no expression would read it; choose another name.
+# Said once when a project that already has such a parameter opens (#2684);
+# $project is the project's name.
+project-parameter-reserved-on-open = { $project }: the parameter { $name } keeps its value, but expressions read the constant { $name } instead; rename the parameter to use its value.
 project-parameter-rename-references = Sheet text that uses { $name } as a special string, and sheet values named { $name }, keep the old name: they stop showing this value. Press Enter to rename anyway.
 # What a project variable's `=` expression evaluates to. $value is the
 # result, such as 1.65V.
@@ -570,12 +577,35 @@ variant-mark-base = Base: { $value }
 # Tooltips of the Variant Manager cells of an alternate part and of a value.
 variant-manager-alternate-tip = Alternate part in { $variant }: { $mpn }
 variant-manager-value-tip = Value override in { $variant }
+# Compare variants' footer with the cost of a board on each side (#3136,
+# mockup row 59 view d). $summary is the differences and parts line, $cost
+# the cost line; $boards is the board quantity the parts are priced at, and
+# $from and $to each side's cost: an amount with its currency code, or one of
+# the words below.
+variant-manager-compare-footer-cost = { $summary } · { $cost }
+variant-manager-compare-cost =
+    { $boards ->
+        [one] cost { $from } → { $to }
+       *[other] cost per board at { $boards } boards { $from } → { $to }
+    }
+# A cost that leaves out $count fitted parts with no cached price.
+variant-manager-cost-part-unpriced =
+    { $count ->
+        [one] { $cost } + 1 part unpriced
+       *[other] { $cost } + { $count } parts unpriced
+    }
+# The parts are priced in more than one currency, which are not added up.
+variant-manager-cost-mixed = mixed
+variant-manager-cost-unpriced = no prices
+# Messages line when the part of a Compare variants line is on no sheet of
+# the project.
+variant-manager-compare-part-gone = { $designator } was not found on a sheet of the project.
 # dialog-polish
 # The result pill of a project variable's `=` expression that does not
 # evaluate (mockup row 30); the reason is in the Error line under the row.
 project-parameter-unresolved = ?
 # The banner over the Project tab of a project written by a newer version
-# (#2904). $format is the format it was written in, such as "snxprj/1.2".
+# (#2904). $format is the format it was written in, such as "snxprj/1.5".
 project-read-only-banner = Read-only: this project was written by a newer { -brand-name } ({ $format }). Its changes cannot be saved in this build; edit it in that version.
 
 # Fonts section (#1178, mockup row 205): font files stored with the project.
@@ -634,12 +664,42 @@ project-fonts-read-only = This project was written by a newer version and is rea
 project-fonts-project-moving = The project folder is being moved or renamed; add the font once that has finished
 project-fonts-no-project = { $document } is not an open project or a document of one
 project-fonts-project-gone = The project is no longer open
+# Default badge and missing file (#3358). The badge marks the family that is
+# the Schematic defaults font; the button sets it. New text is placed in it,
+# placed text keeps its own font.
+project-fonts-schematic-default = Schematic default
+project-fonts-use-for-new-text = Use for new text
+project-fonts-file-missing = missing
+# $standin is the bundled font drawn instead.
+project-fonts-missing-note = A font file listed here is not in assets/fonts/. Text in that family is drawn with { $standin } until the file is put back.
+# A project font file refused when the project's fonts load (#3358), said in
+# Messages. $file is the file, $why one of the reasons below.
+project-fonts-not-loaded = { $file } was not loaded as a project font: { $why }
+project-fonts-not-loaded-wrong-family = the font inside names { $found }, which is not a family the project lists for this file
+project-fonts-not-loaded-reserved = { $family } is a bundled or installed font, and a project font cannot take its name
+project-fonts-not-loaded-unreadable = it is not a font this build can read
+project-fonts-not-loaded-too-many = a project loads at most { $max } font files
+project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
+project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file... gives every project font
+project-fonts-not-loaded-family-absent = the font inside does not contain the family { $family } the project lists for it, so that name is not registered
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is
 # the .snxblk file, $blocks and $connections what it holds, $changes how many
 # changes a regenerate found, $reason why nothing was done.
-project-block-diagram-generated = Block diagram { $path } generated: { $blocks } blocks, { $connections } connections.
-project-block-diagram-changes = Block diagram { $path }: { $changes } changes in the hierarchy, not applied yet.
-project-block-diagram-applied = Block diagram { $path }: { $changes } changes applied; the layout is kept.
+project-block-diagram-generated = Block diagram { $path } generated: { $blocks ->
+        [one] 1 block
+       *[other] { $blocks } blocks
+    }, { $connections ->
+        [one] 1 connection
+       *[other] { $connections } connections
+    }.
+project-block-diagram-changes = Block diagram { $path }: { $changes ->
+        [one] 1 change
+       *[other] { $changes } changes
+    } in the hierarchy, not applied yet.
+project-block-diagram-applied = Block diagram { $path }: { $changes ->
+        [one] 1 change
+       *[other] { $changes } changes
+    } applied; the layout is kept.
 project-block-diagram-in-sync = Block diagram { $path } matches the sheet hierarchy.
 project-block-diagram-refused = Block diagram: { $reason }
 # Why generate_block_diagram or regenerate_block_diagram did not run or wrote
@@ -660,12 +720,18 @@ project-block-diagram-read-only = { $path } was written by a newer version ({ $f
 project-block-diagram-not-run = nothing was written: { $reason }
 # The block diagram tab's Re-sync, which merges into the open diagram as an
 # undo step. $path is the .snxblk file, $changes how many changes it applied.
-project-block-diagram-applied-in-tab = Block diagram { $path }: { $changes } changes applied to the open diagram; the layout is kept. Save to keep them.
+project-block-diagram-applied-in-tab = Block diagram { $path }: { $changes ->
+        [one] 1 change applied to the open diagram; the layout is kept. Save to keep it.
+       *[other] { $changes } changes applied to the open diagram; the layout is kept. Save to keep them.
+    }
 project-block-diagram-resync-changed = { $path } was edited while Re-sync read the hierarchy; nothing was applied. Run Re-sync again.
 project-block-diagram-resync-closed = { $path } was closed while Re-sync read the hierarchy; nothing was applied.
 # Blocks whose sheet left the project, left for the review (mockup row 210)
 # or by unlink=skip. $blocks is how many.
-project-block-diagram-skipped = Block diagram { $path }: { $blocks } blocks would become unlinked; review them before they change.
+project-block-diagram-skipped = Block diagram { $path }: { $blocks ->
+        [one] 1 block would become unlinked; review it before it changes.
+       *[other] { $blocks } blocks would become unlinked; review them before they change.
+    }
 project-block-diagram-bad-unlink = `unlink` takes apply or skip, not `{ $value }`
 # A sheet that would be a block has no document id in its file yet (no build
 # has saved it since ids came in, or it is open and its new id is not saved).

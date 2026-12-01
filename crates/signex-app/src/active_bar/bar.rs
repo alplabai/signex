@@ -312,6 +312,48 @@ pub(super) fn bar_items(
     items
 }
 
+/// The command each group button is named by in its widget id
+/// (`docs/WIDGET_IDS.md`): the command of the group's default left click.
+/// A button's left click follows the group's last-used tool, so the id
+/// keys on the group, not on that click. Net Color, whose left click is
+/// the Select tool's, is named by its palette.
+pub(super) const GROUP_COMMANDS: [(ActiveBarMenu, &str); 13] = [
+    (ActiveBarMenu::Filter, "open_selection_filter"),
+    (ActiveBarMenu::Select, "move_object"),
+    (ActiveBarMenu::SelectMode, "tool_select"),
+    (ActiveBarMenu::Align, "align_to_grid"),
+    (ActiveBarMenu::Wiring, "draw_wire"),
+    (ActiveBarMenu::Power, "place_power_symbol"),
+    (ActiveBarMenu::Harness, "place_signal_harness"),
+    (ActiveBarMenu::SheetSymbol, "place_sheet_symbol"),
+    (ActiveBarMenu::Port, "place_port"),
+    (ActiveBarMenu::Directives, "place_no_erc"),
+    (ActiveBarMenu::TextTools, "place_text_string"),
+    (ActiveBarMenu::Shapes, "draw_line"),
+    (ActiveBarMenu::NetColor, "open_net_color_palette"),
+];
+
+/// The stable widget id of each slot of `items`, in order: a group button
+/// carries `active_bar.<its group's command>`; a separator and the corner
+/// pill carry none.
+pub(super) fn slot_ids(items: &[ActiveBarItem<ActiveBarMsg>]) -> Vec<Option<iced::widget::Id>> {
+    use crate::widget_ids::{ChromeSurface, command_widget_id};
+    items
+        .iter()
+        .map(|item| {
+            let ActiveBarItem::Button(button) = item else {
+                return None;
+            };
+            let Some(ActiveBarMsg::ToggleMenu(menu)) = button.on_right_press else {
+                return None;
+            };
+            let (_, command) = GROUP_COMMANDS.iter().find(|(group, _)| *group == menu)?;
+            let command = crate::keymap::AppCommandId::new(*command).ok()?;
+            Some(command_widget_id(ChromeSurface::ActiveBar, &command))
+        })
+        .collect()
+}
+
 /// The bar a test draws for `tool`: nothing selected, no net colour, no
 /// group used yet.
 #[cfg(test)]
@@ -343,8 +385,20 @@ pub(crate) fn drawn_trigger_centres_for(
     window_width: f32,
     tid: ThemeId,
 ) -> Vec<(ActiveBarMenu, f32)> {
+    drawn_trigger_centres_in(tool, super::BarSpan::window(window_width), tid)
+}
+
+/// [`drawn_trigger_centres_for`] for the bar centred on the canvas `span`
+/// covers, as the app places it (#2854).
+#[cfg(test)]
+pub(crate) fn drawn_trigger_centres_in(
+    tool: Tool,
+    span: super::BarSpan,
+    tid: ThemeId,
+) -> Vec<(ActiveBarMenu, f32)> {
     let tokens = signex_types::theme::theme_tokens(tid);
-    drawn_trigger_centres_with(tool, window_width, &tokens, tid)
+    let items = test_items(tool, &tokens, tid);
+    trigger_centres(&items, span, &Metrics::GRAPHITE)
 }
 
 /// [`drawn_trigger_centres_for`] with explicit `tokens`.
@@ -356,10 +410,14 @@ pub(crate) fn drawn_trigger_centres_with(
     tid: ThemeId,
 ) -> Vec<(ActiveBarMenu, f32)> {
     let items = test_items(tool, tokens, tid);
-    trigger_centres(&items, window_width, &Metrics::GRAPHITE)
+    trigger_centres(
+        &items,
+        super::BarSpan::window(window_width),
+        &Metrics::GRAPHITE,
+    )
 }
 
-/// [`drawn_trigger_centres`] for the bar drawn at `size` (#2710).
+/// [`drawn_trigger_centres_for`] for the bar drawn at `size` (#2710).
 #[cfg(test)]
 pub(crate) fn drawn_trigger_centres_sized(
     tool: Tool,
@@ -379,20 +437,20 @@ pub(crate) fn drawn_trigger_centres_sized(
         metrics: size.metrics(),
     };
     let items = bar_items(&state, &tokens, &I18n::en_us());
-    trigger_centres(&items, window_width, &state.metrics)
+    trigger_centres(&items, super::BarSpan::window(window_width), &state.metrics)
 }
 
 /// Window-space centre x of every dropdown trigger of `items`, drawn under
-/// `m` and centred in a window `window_width` wide.
+/// `m` and placed in `span`.
 #[cfg(test)]
 fn trigger_centres(
     items: &[ActiveBarItem<ActiveBarMsg>],
-    window_width: f32,
+    span: super::BarSpan,
     m: &Metrics,
 ) -> Vec<(ActiveBarMenu, f32)> {
     use signex_widgets::active_bar::slot_offsets;
     let (offsets, total) = slot_offsets(items, m);
-    let bar_left = (window_width - total) / 2.0;
+    let bar_left = span.bar_left(total);
     items
         .iter()
         .zip(offsets)
@@ -406,14 +464,6 @@ fn trigger_centres(
             _ => None,
         })
         .collect()
-}
-
-/// [`drawn_trigger_centres_with`] under the Graphite metrics, which the
-/// canvas hit-test tests (Graphite prefs) use.
-#[cfg(test)]
-pub(crate) fn drawn_trigger_centres(tool: Tool, window_width: f32) -> Vec<(ActiveBarMenu, f32)> {
-    let tokens = signex_types::theme::theme_tokens(ThemeId::DEFAULT);
-    drawn_trigger_centres_with(tool, window_width, &tokens, ThemeId::DEFAULT)
 }
 
 #[cfg(test)]

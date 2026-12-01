@@ -79,8 +79,8 @@ fn conflicted_editor(solve_too: bool) -> FootprintDocument {
         ..SketchData::default()
     });
     let mut editor = FootprintDocument::new(PathBuf::from(PATH), FootprintFile::from_footprint(fp));
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild).expect("solvable");
     });
     let mut canvas = |msg| {
         apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SketchCanvas(msg));
@@ -90,10 +90,11 @@ fn conflicted_editor(solve_too: bool) -> FootprintDocument {
     )));
     canvas(SketchCanvasMsg::ValueTyped('9'));
     canvas(SketchCanvasMsg::ValueCommitted);
-    assert!(!editor.state.conflict.is_empty(), "the 9 mm clashed");
+    assert!(!editor.gui.state.conflict.is_empty(), "the 9 mm clashed");
     if solve_too {
         editor
-            .state
+            .draft
+            .content
             .last_solve
             .as_mut()
             .expect("the last good solve is kept")
@@ -198,12 +199,12 @@ fn conflicts(count: usize) -> (String, String, String) {
 fn the_badge_the_card_and_the_title_show_one_count_and_the_list_names_each_constraint_once() {
     for (solve_too, expected) in [(false, 1), (true, 2)] {
         let editor = conflicted_editor(solve_too);
-        let named = conflicting_constraints(&editor.state).len();
+        let named = conflicting_constraints(&editor.gui.state, &editor.draft.content).len();
         assert!(named >= 2, "the 9 mm and the 5 mm it fights: {named}");
         let app = app_with(editor);
         let (badge, card, title) = conflicts(expected);
 
-        let canvas_text = &the_editor(&app).state.canvas_text;
+        let canvas_text = &the_editor(&app).gui.state.canvas_text;
         assert_eq!(canvas_text.conflict_count, expected, "{solve_too}");
         assert_eq!(canvas_text.conflict_badge, badge, "{solve_too}");
 
@@ -262,3 +263,6 @@ fn the_footprint_solve_section_and_its_fixes_show_without_scrolling() {
         assert_eq!(solves, 1, "{theme:?}: {shown:#?}");
     }
 }
+
+#[path = "conflict_count_steps_tests.rs"]
+mod steps;

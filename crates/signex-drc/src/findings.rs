@@ -158,6 +158,8 @@ pub fn describe(v: &Violation) -> String {
         ViolationKind::ComponentHeight => size_text("component height", v),
         ViolationKind::BodyClearance if v.measured_nm == 0 => "3D bodies touch".to_string(),
         ViolationKind::BodyClearance => gap_text("3D body clearance", v),
+        ViolationKind::PocketOverlap => "pocket overlaps another cutout or pocket".to_string(),
+        ViolationKind::PocketCopper => "pocket cuts copper on its face".to_string(),
     }
 }
 

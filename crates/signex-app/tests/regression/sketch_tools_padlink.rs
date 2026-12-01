@@ -67,8 +67,8 @@ impl Sketch {
 fn open(stem: &str, fp: Footprint, tool: SketchTool) -> (Signex, PathBuf) {
     let path = PathBuf::from(format!("{stem}.snxfpt"));
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = tool;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = tool;
     let (mut app, _initial_task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -168,11 +168,11 @@ fn corner() -> (Sketch, SketchEntityId, SketchEntityId) {
 fn chamfer_cuts_both_lines_and_joins_the_cut_ends() {
     let (s, along_x, along_y) = corner();
     let (mut app, path) = open("chamfer", with_sketch(s), SketchTool::Chamfer);
-    editor_mut(&mut app, &path).state.dimension_input = "2".into();
+    editor_mut(&mut app, &path).gui.state.dimension_input = "2".into();
 
     click(&mut app, &path, 5.0, 0.05, None);
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::ChamferFirst { line } if line == along_x
     ));
     click(&mut app, &path, 0.05, 5.0, None);
@@ -194,7 +194,7 @@ fn chamfer_cuts_both_lines_and_joins_the_cut_ends() {
     // The corner stays, the two cut points are new; the clicks minted none.
     assert_eq!(points(sk), 5);
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::Idle
     ));
 }
@@ -204,12 +204,12 @@ fn chamfer_refuses_an_unreadable_distance_and_changes_nothing() {
     let (s, _, _) = corner();
     let (mut app, path) = open("chamfer-bad", with_sketch(s), SketchTool::Chamfer);
     let before = sketch(&app, &path).clone();
-    editor_mut(&mut app, &path).state.dimension_input = "1,5".into();
+    editor_mut(&mut app, &path).gui.state.dimension_input = "1,5".into();
 
     click(&mut app, &path, 5.0, 0.05, None);
 
     assert_eq!(sketch(&app, &path).entities, before.entities);
-    let warnings = &editor(&app, &path).state.solve_warnings;
+    let warnings = &editor(&app, &path).gui.state.solve_warnings;
     assert!(
         warnings.iter().any(|w| *w
             == ToolRefusal::Dimension {
@@ -225,7 +225,7 @@ fn chamfer_refuses_an_unreadable_distance_and_changes_nothing() {
 fn chamfer_longer_than_a_line_is_refused() {
     let (s, along_x, _) = corner();
     let (mut app, path) = open("chamfer-long", with_sketch(s), SketchTool::Chamfer);
-    editor_mut(&mut app, &path).state.dimension_input = "20".into();
+    editor_mut(&mut app, &path).gui.state.dimension_input = "20".into();
 
     click(&mut app, &path, 5.0, 0.05, None);
     click(&mut app, &path, 0.05, 5.0, None);
@@ -238,6 +238,7 @@ fn chamfer_longer_than_a_line_is_refused() {
     assert_eq!(points(sk), 3);
     assert!(
         editor(&app, &path)
+            .gui
             .state
             .solve_warnings
             .iter()
@@ -304,6 +305,7 @@ fn extend_with_nothing_ahead_warns_and_changes_nothing() {
     assert!(sk.constraints.is_empty());
     assert!(
         editor(&app, &path)
+            .gui
             .state
             .solve_warnings
             .iter()
@@ -327,7 +329,7 @@ fn linear_pattern_repeats_the_clicked_source_along_x() {
     let mut s = Sketch::new();
     let source = s.point(1.0, 1.0);
     let (mut app, path) = open("linear", with_sketch(s), SketchTool::LinearPattern);
-    editor_mut(&mut app, &path).state.selected_sketch = Some(source);
+    editor_mut(&mut app, &path).gui.state.selected_sketch = Some(source);
 
     click(&mut app, &path, 1.0, 1.0, Some(source));
 
@@ -354,7 +356,7 @@ fn linear_pattern_takes_its_pitch_from_the_dimension_input() {
     let mut s = Sketch::new();
     let source = s.point(1.0, 1.0);
     let (mut app, path) = open("linear-pitch", with_sketch(s), SketchTool::LinearPattern);
-    editor_mut(&mut app, &path).state.dimension_input = "2.54".into();
+    editor_mut(&mut app, &path).gui.state.dimension_input = "2.54".into();
 
     click(&mut app, &path, 1.0, 1.0, Some(source));
 
@@ -471,8 +473,8 @@ fn open_pad(stem: &str) -> (Signex, PathBuf, SketchEntityId, Vec<SketchEntityId>
     let (fp, centre, lines) = pad_in_a_profile();
     let (mut app, path) = open(stem, fp, SketchTool::Select);
     let editor = editor_mut(&mut app, &path);
-    editor.state.mode = EditorMode::Normal;
-    editor.state.pads[0].sketch_entity_id = Some(centre);
+    editor.gui.state.mode = EditorMode::Normal;
+    editor.draft.content.pads[0].sketch_entity_id = Some(centre);
     (app, path, centre, lines)
 }
 
@@ -488,15 +490,16 @@ fn edit_in_sketch_focuses_the_pad_and_offers_back_to_pad() {
 
     edit_in_sketch(&mut app);
 
-    let state = &editor(&app, &path).state;
+    let state = &editor(&app, &path).gui.state;
+    let content = &editor(&app, &path).draft.content;
     assert_eq!(state.mode, EditorMode::Sketch);
     assert_eq!(state.selected_sketch, Some(centre));
     assert_eq!(
-        state.live_pad_link().map(|f| (f.pad_idx, f.entity)),
+        state.live_pad_link(content).map(|f| (f.pad_idx, f.entity)),
         Some((0, centre))
     );
     assert_eq!(
-        state.pad_link_offer(),
+        state.pad_link_offer(content),
         Some(PadLinkOffer::BackToPad {
             pad_idx: 0,
             entity: centre
@@ -525,7 +528,7 @@ fn back_to_pad_returns_to_footprint_mode_with_the_pad_selected() {
         FootprintEditorMsg::PadLink(PadLinkMsg::PadLinkPressed { entity: centre }),
     );
 
-    let state = &editor(&app, &path).state;
+    let state = &editor(&app, &path).gui.state;
     assert_eq!(state.mode, EditorMode::Normal);
     assert_eq!(state.selected_pad, Some(0));
     assert_eq!(state.selected_sketch, None);
@@ -548,10 +551,11 @@ fn the_focus_ends_on_a_mode_change() {
         FootprintEditorMsg::SetMode(EditorMode::Normal),
     );
 
-    let state = &editor(&app, &path).state;
+    let state = &editor(&app, &path).gui.state;
+    let content = &editor(&app, &path).draft.content;
     assert!(state.pad_link.is_none());
-    assert!(state.live_pad_link().is_none());
-    assert_eq!(state.pad_link_offer(), None);
+    assert!(state.live_pad_link(content).is_none());
+    assert_eq!(state.pad_link_offer(content), None);
 }
 
 #[test]
@@ -559,18 +563,26 @@ fn the_focus_ends_when_the_selection_moves_and_a_pad_entity_offers_jump_to_pad()
     let (mut app, path, centre, lines) = open_pad("select");
     edit_in_sketch(&mut app);
 
-    editor_mut(&mut app, &path).state.selected_sketch = Some(lines[0]);
-    let state = &editor(&app, &path).state;
+    editor_mut(&mut app, &path).gui.state.selected_sketch = Some(lines[0]);
+    let state = &editor(&app, &path).gui.state;
+    let content = &editor(&app, &path).draft.content;
     assert!(
-        state.live_pad_link().is_none(),
+        state.live_pad_link(content).is_none(),
         "the focus followed the selection away"
     );
-    assert_eq!(state.pad_link_offer(), None, "a plain Line drives no pad");
-
-    editor_mut(&mut app, &path).state.selected_sketch = Some(centre);
-    editor_mut(&mut app, &path).state.pad_link = None;
     assert_eq!(
-        editor(&app, &path).state.pad_link_offer(),
+        state.pad_link_offer(content),
+        None,
+        "a plain Line drives no pad"
+    );
+
+    editor_mut(&mut app, &path).gui.state.selected_sketch = Some(centre);
+    editor_mut(&mut app, &path).gui.state.pad_link = None;
+    assert_eq!(
+        editor(&app, &path)
+            .gui
+            .state
+            .pad_link_offer(&editor(&app, &path).draft.content),
         Some(PadLinkOffer::JumpToPad { entity: centre })
     );
 }
@@ -583,7 +595,7 @@ fn open_overlays(app: &mut Signex, path: &PathBuf) {
     };
     use signex_sketch::array::ArrayId;
     let array = ArrayId::new();
-    let overlay = &mut editor_mut(app, path).state.sketch_overlay;
+    let overlay = &mut editor_mut(app, path).gui.state.sketch_overlay;
     overlay.value_edit = Some(ValueEdit {
         target: ValueTarget::Pattern(array, PatternField::Count),
         buffer: "4".into(),
@@ -610,7 +622,7 @@ fn leaving_sketch_mode_closes_the_canvas_overlays() {
         FootprintEditorMsg::SetMode(EditorMode::Normal),
     );
     assert_eq!(
-        editor(&app, &path).state.sketch_overlay,
+        editor(&app, &path).gui.state.sketch_overlay,
         SketchOverlay::default(),
         "the mode switcher"
     );
@@ -622,7 +634,7 @@ fn leaving_sketch_mode_closes_the_canvas_overlays() {
         &path,
         FootprintEditorMsg::PadLink(PadLinkMsg::PadLinkPressed { entity: centre }),
     );
-    let state = &editor(&app, &path).state;
+    let state = &editor(&app, &path).gui.state;
     assert_eq!(state.mode, EditorMode::Normal);
     assert_eq!(state.selected_pad, Some(0), "the pad is selected to act on");
     assert_eq!(
@@ -634,7 +646,7 @@ fn leaving_sketch_mode_closes_the_canvas_overlays() {
     open_overlays(&mut app, &path);
     edit_in_sketch(&mut app);
     assert_eq!(
-        editor(&app, &path).state.sketch_overlay,
+        editor(&app, &path).gui.state.sketch_overlay,
         SketchOverlay::default(),
         "Edit in Sketch starts clean"
     );

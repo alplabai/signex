@@ -49,7 +49,7 @@ pub enum PanelMsg {
         expr: String,
     },
     /// v0.16.3 — Properties-panel "Pad placement defaults" form
-    /// updates. The handler mutates `editor.state.next_pad_defaults`
+    /// updates. The handler mutates `editor.gui.state.next_pad_defaults`
     /// directly so the next `add_pad_at` picks up the new values.
     FpEditorSetNextPadDesignator(String),
     FpEditorSetNextPadSizeX(String),
@@ -66,7 +66,7 @@ pub enum PanelMsg {
         value: String,
     },
     /// Next-pad form rows (Pad Properties, Stack, Features): each writes
-    /// `editor.state.next_pad_defaults` for the next `add_pad_at`; text
+    /// `editor.gui.state.next_pad_defaults` for the next `add_pad_at`; text
     /// rows keep their typing buffer.
     FpEditorSetNextPadShape(signex_library::PadShape),
     FpEditorSetNextPadKind(signex_library::PadKind),
@@ -219,7 +219,7 @@ pub enum PanelMsg {
     },
     /// v0.20 — switch the Pad Stack section's tab (Simple /
     /// Top-Middle-Bottom / Full Stack). UI-only; mutates
-    /// `editor.state.pad_stack_tab`.
+    /// `editor.gui.state.pad_stack_tab`.
     FpEditorSetPadStackTab(crate::library::editor::footprint::state::PadStackTab),
     /// v0.21 — Altium-parity Net / Locked / Electrical Type fields
     /// for both placement-defaults and selected-pad targets.
@@ -383,10 +383,8 @@ pub enum PanelMsg {
         id: signex_sketch::id::SketchEntityId,
         value: String,
     },
-    /// v0.21 — "Edit in Sketch" jump from a selected pad to its
-    /// backing sketch entity. Switches editor mode to Sketch and
-    /// selects the entity. No-op when the pad has no
-    /// `sketch_entity_id` (placed before sketch-mode auto-mint).
+    /// "Edit in Sketch" from a selected pad: Sketch mode with its backing
+    /// entity selected; no-op for a pad with no `sketch_entity_id`.
     FpEditorEditPadInSketch {
         pad_idx: usize,
     },
@@ -402,24 +400,17 @@ pub enum PanelMsg {
     FpEditorUnlinkCornerRadius {
         arc_entity_id: signex_sketch::id::SketchEntityId,
     },
-    /// v0.22 Phase D6 — Mirror of `FpEditorEditPadInSketch` going the
-    /// other direction. From a sketch entity carrying a `PadAttr`,
-    /// switch to Pads mode and select the EditorPad whose
-    /// `sketch_entity_id` matches this id. No-op when no pad has
-    /// this entity as its backing point.
+    /// From a sketch entity with a `PadAttr`: Pads mode with its pad
+    /// selected; no-op when no pad is backed by it.
     FpEditorEditSketchPadInPads {
         id: signex_sketch::id::SketchEntityId,
     },
-    /// v0.22 Phase E3+E4 — Properties-panel "Conflicts (worst first)"
-    /// over-constrained constraint row. Click → select the row's
-    /// focus entity in the sketch so the canvas re-renders with the
-    /// constraint icon highlighted. The handler dispatches the
-    /// equivalent `FootprintSketchSelect` library message.
+    /// A "Conflicts (worst first)" row: select its focus entity.
     FpEditorSelectSketchEntity {
         id: signex_sketch::id::SketchEntityId,
     },
-    /// History: Restore this version writes the blob at `oid` over the
-    /// working file (`restore_at`) and marks it dirty.
+    /// History panel "Restore this version": the working-tree file takes
+    /// the blob at `sha` and is marked dirty.
     HistoryRestoreClicked {
         sha: String,
     },
@@ -432,6 +423,9 @@ pub enum PanelMsg {
     /// pads that still carry the pre-#1052 all-false stack. One undo step;
     /// the document stays unsaved.
     FpEditorRestorePadStackDefaults,
+    /// #2597 — the pad stack check card's Fix: the recommended values for
+    /// every reported problem, as one undo step.
+    FpEditorFixPadStack,
     /// #1073 — dismiss the open-time pad-stack offer for this editor tab.
     FpEditorDismissPadStackOffer,
     /// Hover on a Properties Conflicts row: `Some` isolates that constraint
@@ -470,19 +464,25 @@ pub enum PanelMsg {
         id: signex_sketch::id::SketchEntityId,
         value: bool,
     },
-    /// v0.23 — Pattern Properties sub-form text-input edit. The
-    /// handler walks `sketch.arrays`, finds the array with `array_id`,
-    /// mutates the field identified by `field`, then runs
-    /// `SketchEdit::ForceRebuild` so the bake re-expands.
+    /// #2595 — the pocket's Depth field: the text typed.
+    FpEditorSetCutoutDepth {
+        id: signex_sketch::id::SketchEntityId,
+        value: String,
+    },
+    /// #2595 — the face the pocket is cut from.
+    FpEditorSetCutoutSide {
+        id: signex_sketch::id::SketchEntityId,
+        value: signex_sketch::attr::PocketSide,
+    },
+    /// A Pattern sub-form field edit on array `array_id`; the bake
+    /// re-expands.
     FpEditorEditArrayParam {
         array_id: signex_sketch::array::ArrayId,
         field: ArrayParamField,
         value: String,
     },
-    /// v0.23 — Switch the numbering scheme on an array. The handler
-    /// preserves the existing inner fields when possible (LinearIncrement
-    /// keeps prior start/step exprs; flipping to Explicit clears the
-    /// names list).
+    /// An array's numbering scheme, keeping its inner fields where they
+    /// carry over.
     FpEditorSetArrayNumberingScheme {
         array_id: signex_sketch::array::ArrayId,
         scheme: NumberingSchemeKindUi,
@@ -524,15 +524,13 @@ pub enum PanelMsg {
         array_id: signex_sketch::array::ArrayId,
         value: bool,
     },
-    /// v0.25 polish — set BGA `start_row` letter. Empty input no-ops;
-    /// non-letter input no-ops; multi-char input takes the first
-    /// letter. Uppercased before storage.
+    /// BGA `start_row`: the first letter typed, uppercased; anything else
+    /// is a no-op.
     FpEditorSetBgaStartRow {
         array_id: signex_sketch::array::ArrayId,
         value: String,
     },
-    /// v0.25 polish — set BGA `start_col` integer. Empty input no-ops;
-    /// non-numeric input no-ops; bounds are otherwise unconstrained.
+    /// BGA `start_col`: an integer; anything else is a no-op.
     FpEditorSetBgaStartCol {
         array_id: signex_sketch::array::ArrayId,
         value: String,
@@ -591,7 +589,7 @@ pub enum PanelMsg {
     FpEditorGrid(super::FpGridMsg),
     /// v0.18.24 — Edit the `content` field of a selected silk-front
     /// `FpGraphicKind::Text { content, .. }` entry. The dispatcher
-    /// finds `editor.state.selected_silk_f` and mutates the matching
+    /// finds `editor.gui.state.selected_silk_f` and mutates the matching
     /// `silk_f[idx]` if it's a Text. No-op for non-Text selections.
     FpEditorSetSilkText(String),
     /// v0.18.24 — Delete the selected silk-front graphic. Mirrors the
@@ -747,6 +745,8 @@ pub enum PanelMsg {
     CompiledDesign(crate::app::CompiledDesignMsg),
     /// The Unions panel (mockup row 158).
     Unions(crate::app::unions::UnionsMsg),
+    /// The Variants panel (#3153).
+    Variants(super::VariantsPanelMsg),
     /// The PCB panel (mockup row 106).
     PcbPanel(super::PcbPanelMsg),
     /// The Object List panel (#1259).

@@ -108,10 +108,10 @@ pub fn overlay<'a>(
     i18n: &I18n,
     bar_size: ActiveBarSize,
 ) -> Element<'a, LibraryMessage> {
-    if !editor.state.sketch_exit.preview {
+    if !editor.gui.state.sketch_exit.preview {
         return Space::new().boxed();
     }
-    let drawn = footprint_bake_layers(&editor.state, editor.primitive());
+    let drawn = footprint_bake_layers(&editor.gui.state, &editor.draft.content, editor.primitive());
     if entries(&drawn).next().is_none() {
         return Space::new().boxed();
     }
@@ -161,7 +161,7 @@ mod tests {
             "legend",
         ));
         let mut editor = FootprintDocument::new(path, file);
-        editor.state.mode = EditorMode::Sketch;
+        editor.gui.state.mode = EditorMode::Sketch;
         editor
     }
 
@@ -172,7 +172,7 @@ mod tests {
     }
 
     fn legend_texts(editor: &mut FootprintDocument, preview: bool) -> Vec<String> {
-        editor.state.sketch_exit.preview = preview;
+        editor.gui.state.sketch_exit.preview = preview;
         let tokens = theme_tokens(ThemeId::GraphiteLight);
         let i18n = signex_i18n::I18n::en_us();
         lay_out_texts(
@@ -189,9 +189,9 @@ mod tests {
     fn the_open_preview_names_only_the_layers_it_draws() {
         let mut editor = editor();
         assert!(legend_texts(&mut editor, true).is_empty(), "nothing baked");
-        editor.state.pads = vec![pad_on("1", "F.Cu")];
+        editor.draft.content.pads = vec![pad_on("1", "F.Cu")];
         assert_eq!(legend_texts(&mut editor, true), ["Top"]);
-        editor.state.courtyard_mm = Some(CourtyardRect {
+        editor.draft.content.courtyard_mm = Some(CourtyardRect {
             min_x: -1.0,
             min_y: -1.0,
             max_x: 1.0,
@@ -204,10 +204,10 @@ mod tests {
     #[test]
     fn bottom_is_listed_when_the_bake_uses_it() {
         let mut editor = editor();
-        editor.state.layer_visibility.show_all();
-        editor.state.pads = vec![pad_on("1", "F.Cu"), pad_on("2", "B.Cu")];
+        editor.gui.state.layer_visibility.show_all();
+        editor.draft.content.pads = vec![pad_on("1", "F.Cu"), pad_on("2", "B.Cu")];
         assert_eq!(legend_texts(&mut editor, true), ["Top", "Bottom"]);
-        editor.state.pads = vec![pad_on("2", "B.Cu")];
+        editor.draft.content.pads = vec![pad_on("2", "B.Cu")];
         assert_eq!(legend_texts(&mut editor, true), ["Bottom"]);
     }
 
@@ -299,14 +299,14 @@ mod tests {
             legend_texts(&mut editor, true).is_empty(),
             "hidden by default"
         );
-        editor.state.layer_visibility.show_all();
+        editor.gui.state.layer_visibility.show_all();
         assert_eq!(legend_texts(&mut editor, true), ["Bottom silk"]);
     }
 
     #[test]
     fn a_closed_preview_shows_no_legend() {
         let mut editor = editor();
-        editor.state.pads = vec![pad_on("1", "F.Cu")];
+        editor.draft.content.pads = vec![pad_on("1", "F.Cu")];
         assert!(legend_texts(&mut editor, false).is_empty());
     }
 }

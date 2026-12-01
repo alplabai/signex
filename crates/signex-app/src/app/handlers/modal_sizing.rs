@@ -147,7 +147,8 @@ fn note_block(lines: usize, padded: bool) -> f32 {
 /// on (mockup row 23): the path under the title, the "New name" label, the wider gap
 /// above the field, the body's bottom padding over the footer band and the
 /// band's own height over the plain footer, then the folder-kept note, the
-/// placing-symbol note, the name clash and the handler's error when they show.
+/// placing-symbol note (or the line that none place it), the name clash and
+/// the handler's error when they show.
 fn rename_growth(d: &crate::app::RenameDialogState, keeps_folder: bool) -> f32 {
     use crate::styles::{dense_band_footer_height, dense_footer_height};
     let sp = crate::styles::Spacing::DEFAULT;
@@ -158,6 +159,8 @@ fn rename_growth(d: &crate::app::RenameDialogState, keeps_folder: bool) -> f32 {
     }
     if !d.placing_symbols.is_empty() {
         grow += note_block(2, true);
+    } else if d.says_no_symbols_place_it() {
+        grow += note_block(1, true);
     }
     if d.name_clash.is_some() {
         grow += note_block(1, false);
@@ -262,7 +265,8 @@ impl Signex {
             );
             height += CALLOUT_HEIGHT + body_growth(column, &kept.to_string());
         }
-        if let Some(reason) = c.sheet_refs.discard_blocked_reason() {
+        let rows = c.dirty_rows.len();
+        if let Some(reason) = self.discard_all_blocked_note(&c.sheet_refs, &c.dirty_paths, rows) {
             height += CALLOUT_HEIGHT + body_growth(column, &reason);
         }
         height + self.read_only_note_height(&c.dirty_paths, c.dirty_rows.len(), column)
@@ -393,6 +397,8 @@ impl Signex {
                 }),
             // The note under the field in the new-file state, else one
             // callout per error or warning, each grown by its wrapped lines.
+            // A typed name that exists puts the Later hint on its own line
+            // above the buttons (mockup row 27).
             ModalId::CreateChildSheet => ui.create_child_sheet_confirm.as_ref().map(|c| {
                 let pad = crate::styles::Spacing::DEFAULT.l;
                 let callouts: Vec<String> = [c.error.as_ref(), c.reuse_warning.as_ref()]
@@ -403,9 +409,18 @@ impl Signex {
                 if callouts.is_empty() {
                     return fixed.height + NOTE_HEIGHT;
                 }
-                callouts.iter().fold(fixed.height, |height, text| {
-                    height + SHEET_CALLOUT_HEIGHT + note_growth(fixed.width - 2.0 * pad, pad, text)
-                })
+                let hint_line = if c.exists {
+                    caption_line() + crate::styles::Spacing::DEFAULT.m
+                } else {
+                    0.0
+                };
+                callouts
+                    .iter()
+                    .fold(fixed.height + hint_line, |height, text| {
+                        height
+                            + SHEET_CALLOUT_HEIGHT
+                            + note_growth(fixed.width - 2.0 * pad, pad, text)
+                    })
             }),
             ModalId::LibraryStockCopy => self.library.stock_copy.as_ref().map(|c| {
                 use crate::library::stock_copy::{intro_texts, list_height, previous_note};

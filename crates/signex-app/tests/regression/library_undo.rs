@@ -15,24 +15,24 @@ fn footprint_editor_push_history_then_undo_restores_pads() {
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(PathBuf::from("test.snxfpt"), file);
 
-    let snapshot_before = editor.state.pads.clone();
+    let snapshot_before = editor.draft.content.pads.clone();
 
     editor.push_history();
     // Mutate: append a pad.
-    editor.state.pads.push(
+    editor.draft.content.pads.push(
         signex_app::library::editor::footprint::EditorPad::new_default("1".into(), (0.0, 0.0)),
     );
-    assert_eq!(editor.state.pads.len(), snapshot_before.len() + 1);
+    assert_eq!(editor.draft.content.pads.len(), snapshot_before.len() + 1);
 
     // Undo restores the pre-push state.
     let undone = editor.undo();
     assert!(undone, "undo must succeed when history is non-empty");
-    assert_eq!(editor.state.pads.len(), snapshot_before.len());
+    assert_eq!(editor.draft.content.pads.len(), snapshot_before.len());
 
     // Redo applies the mutation again.
     let redone = editor.redo();
     assert!(redone);
-    assert_eq!(editor.state.pads.len(), snapshot_before.len() + 1);
+    assert_eq!(editor.draft.content.pads.len(), snapshot_before.len() + 1);
 }
 
 #[test]
@@ -61,7 +61,10 @@ fn footprint_editor_history_caps_at_depth_limit() {
     for _ in 0..(FootprintDocument::HISTORY_DEPTH * 2) {
         editor.push_history();
     }
-    assert_eq!(editor.history.undo_len(), FootprintDocument::HISTORY_DEPTH);
+    assert_eq!(
+        editor.draft.history.undo_len(),
+        FootprintDocument::HISTORY_DEPTH
+    );
 }
 
 #[test]
@@ -74,14 +77,14 @@ fn footprint_editor_new_mutation_clears_redo_stack() {
     let mut editor = FootprintDocument::new(PathBuf::from("test.snxfpt"), file);
 
     editor.push_history();
-    editor.state.pads.push(
+    editor.draft.content.pads.push(
         signex_app::library::editor::footprint::EditorPad::new_default("1".into(), (0.0, 0.0)),
     );
     editor.undo(); // moves snapshot to redo
-    assert_eq!(editor.history.redo_len(), 1);
+    assert_eq!(editor.draft.history.redo_len(), 1);
 
     // A fresh push_history must clear the redo stack so the
     // history stays a single timeline.
     editor.push_history();
-    assert!(!editor.history.can_redo());
+    assert!(!editor.draft.history.can_redo());
 }

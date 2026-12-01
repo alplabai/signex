@@ -20,7 +20,7 @@ use std::ops::Range;
 
 use signex_gfx::scene3d::Scene3d;
 use signex_types::part::FootprintSourceRef;
-use signex_types::pcb::{PCB_DEFAULT_THICKNESS_MM, PcbBoard};
+use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use crate::pcb::{BOARD_OUTLINE, PcbLayerView, PcbSnapshot};
@@ -41,8 +41,8 @@ pub use explode::{Explode, Layer3d};
 pub use layers::mask_over_copper;
 pub use model_file::{read_model_file, read_step_bytes};
 pub use parts::model_point_on_footprint;
-pub use signex_mcad::{McadError, StepHeader, StepSchema};
-pub use step::{BoardStep, BoardStepInput, board_step};
+pub use signex_mcad::{BuildStage, BuildWatch, McadError, StepHeader, StepSchema, Unwatched};
+pub use step::{BoardStep, BoardStepInput, board_step, board_step_watched};
 
 /// One mesh of a component model: positions in the model's own frame
 /// (mm, z up), triangles into them, one colour.
@@ -140,8 +140,13 @@ pub struct BoardScene3d {
     /// bottom face at 0.
     pub thickness_mm: f32,
     /// Holes left out of the slab because they meet a hole cut before
-    /// them (`signex_gfx::ring_fill::disjoint_holes`).
+    /// them (`signex_gfx::ring_fill::disjoint_holes`), and through cutouts
+    /// left out because they cross the board outline (#3320).
     pub dropped_holes: usize,
+    /// Board sketch pockets not cut (#2595): no depth inside the board's
+    /// thickness, a ring crossing the outline, or one meeting an opening
+    /// cut before it. Never counted in `dropped_holes`.
+    pub pockets_left_out: usize,
     /// The slice of the board each of `scene.vertices` belongs to, in the
     /// same order, for [`Self::exploded`]. A vertex with no entry is core
     /// and never moves.
@@ -217,9 +222,10 @@ pub fn build_board_scene(input: &Board3dInput<'_>) -> BoardScene3d {
         inner_copper: heights.inner_per_side(),
         ..BoardScene3d::default()
     };
-    let (slab, dropped) =
+    let (slab, openings) =
         copper::append_board_slab(&mut out.scene, &every, &heights, &input.colors);
-    out.dropped_holes = dropped;
+    out.dropped_holes = openings.dropped;
+    out.pockets_left_out = openings.pockets_left_out;
     explode::tag_new(&mut out.vertex_layers, &out.scene, Layer3d::Core);
     let outline = copper::slab_outline(&every).unwrap_or_default();
     let art = layers::board_art(&ArtInput {
@@ -296,13 +302,11 @@ fn board_end(
 }
 
 /// The board's thickness, mm: its layer stack's total (the board engine
-/// keeps `thickness` equal to it), else the default.
+/// keeps `thickness` equal to it), else the default
+/// ([`PcbBoard::effective_thickness_mm`], which the fabrication files read
+/// too).
 pub(crate) fn board_thickness_mm(board: &PcbBoard) -> f64 {
-    if board.thickness.is_finite() && board.thickness > 0.0 {
-        board.thickness
-    } else {
-        PCB_DEFAULT_THICKNESS_MM
-    }
+    board.effective_thickness_mm()
 }
 
 /// `view` with single-layer mode off and no active copper layer: the hidden

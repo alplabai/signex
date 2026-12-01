@@ -12,7 +12,7 @@ mod timeline;
 
 pub use read::{MeasurementProblem, MeasurementProblemKind, readings};
 pub use saved::{ReadingKey, changed_saved_readings};
-pub use timeline::{CSV_HEADER, Timeline, TimelineEntry, quantities_of, timeline};
+pub use timeline::{CSV_HEADER, Timeline, TimelineEntry, quantities_of, shown_quantity, timeline};
 
 use crate::id::BlockId;
 use crate::reference::Reference;
@@ -217,6 +217,10 @@ pub struct Reading {
     pub id: Option<BlockId>,
     /// 1-based row in its block; 1 for a reading on its own.
     pub row: u32,
+    /// One of several readings of a block (the calls in its body, the
+    /// items of its `rows:`): the timeline names its row, `MEAS-3.1 · row
+    /// 2`.
+    pub in_block: bool,
     /// What was measured: one or more parts, pins and nets.
     pub targets: Vec<Reference>,
     /// `ripple`, `DC`, `efficiency`; empty when not named.

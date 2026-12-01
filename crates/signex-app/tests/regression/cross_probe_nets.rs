@@ -170,7 +170,9 @@ fn netted_zone() -> Zone {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 
@@ -213,6 +215,7 @@ fn netted_board() -> PcbBoard {
         pads: vec![pad],
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [R1])),
         library_ref: None,
         component: Default::default(),

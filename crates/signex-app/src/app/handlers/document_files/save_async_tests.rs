@@ -118,6 +118,9 @@ fn a_write_from_a_closed_tab_does_not_clean_the_reopened_one() {
     mark_dirty(&mut app, &path);
     let landed = begin_save(&mut app);
     let revision_a = app.document_state.pcb_revisions[&path];
+    // Close A with its board, so the reopen is not refused as a second board
+    // at the path (#2971).
+    let _closed = app.document_state.take_tab_board_engine(0);
     app.document_state.tabs.clear();
     app.open_pcb_tab(path.clone(), "board".into(), empty_board());
     mark_dirty(&mut app, &path);
@@ -340,7 +343,7 @@ fn ctrl_s_on_a_newer_minor_board_writes_nothing() {
     app.document_state.projects[0].data.enable_git = true;
     let path = dir.path().join("board.snxpcb");
     let mut board = empty_board();
-    board.unknown.newer_minor_source = Some("snxpcb/1.15".into());
+    board.unknown.newer_minor_source = Some("snxpcb/1.17".into());
     app.open_pcb_tab(path.clone(), "board".into(), board);
     mark_dirty(&mut app, &path);
     press_save(&mut app);

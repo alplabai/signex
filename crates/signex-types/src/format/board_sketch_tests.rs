@@ -102,6 +102,8 @@ fn stored() -> BoardSketch {
             boundary: square(20.0, 2.25),
             edge_radius: 0.5,
             through: true,
+            depth: None,
+            side: Default::default(),
         }],
         holes: vec![
             PcbHole {

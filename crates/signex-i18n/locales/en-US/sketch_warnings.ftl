@@ -31,6 +31,8 @@ sketch-warning-courtyard-extra = entity { $entity }: CourtyardAttr ignored — o
 sketch-warning-courtyard-circle = entity { $entity }: CourtyardAttr profile is a Circle — Circle profiles are not supported
 # $detail is the expression evaluator's own message.
 sketch-warning-cutout-radius-failed = entity { $entity }: BoardCutoutAttr.edge_radius_expr failed to evaluate ({ $detail }); cutout skipped
+# A pocket's depth that does not evaluate or is not above zero (#2595).
+sketch-warning-cutout-depth-failed = entity { $entity }: BoardCutoutAttr.depth_expr is not a usable depth ({ $detail }); cutout skipped
 sketch-warning-pour-clearance-failed = entity { $entity }: PourAttr.clearance_expr failed to evaluate ({ $detail }); pour skipped
 sketch-warning-pour-min-thickness-failed = entity { $entity }: PourAttr.min_thickness_expr failed to evaluate ({ $detail }); pour skipped
 sketch-warning-pour-corners-unshapeable = entity { $entity }: PourAttr corners cannot be shaped at this size; pour skipped

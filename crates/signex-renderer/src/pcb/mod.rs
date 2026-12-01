@@ -41,6 +41,10 @@ pub struct TraceInput {
     /// The View Options row it belongs to, Tracks or Arcs: its
     /// transparency (#2363).
     pub object: BoardObject,
+    /// Cut square at `p0` and `p1` instead of round past them: a piece of a
+    /// Square or Flat track or arc (#2575), its square reach already in the
+    /// points.
+    pub flat_ends: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -175,6 +179,9 @@ pub struct PcbSnapshot {
     /// Footprint silkscreen, fab, assembly and courtyard drawings and the
     /// board's own drawings (#2387), drawn in the overlay buckets.
     pub graphics: Vec<GraphicInput>,
+    /// The crosses over the footprints not fitted in the shown variant
+    /// (#3152), drawn in the overlay buckets.
+    pub not_fitted: Vec<NotFittedInput>,
     /// The view's own layer colours and transparencies (#2363); the board
     /// text layer reads its colours too.
     pub paint: BoardPaint,
@@ -182,7 +189,7 @@ pub struct PcbSnapshot {
 
 impl PcbSnapshot {
     pub fn from_board(board: &PcbBoard) -> Self {
-        Self::from_board_filtered(board, None)
+        Self::from_board_filtered(board, None, &std::collections::HashSet::new())
     }
 
     pub fn with_ratsnest_lines(mut self, ratsnest_lines: Vec<RatsnestInput>) -> Self {
@@ -206,11 +213,12 @@ mod layer_pairs;
 mod layer_rows;
 mod layer_sets;
 mod layer_view;
+mod not_fitted;
 mod only_unrouted;
 mod ratsnest;
 mod used_layers;
 mod zone_fill;
-pub use board_features::{BoardFeaturesInput, HoleInput};
+pub use board_features::{BoardFeaturesInput, HoleInput, PocketInput};
 pub use board_paint::{BoardObject, BoardPaint, NetFocus};
 use emit::*;
 pub use footprint_text::{FootprintTextInput, TextFace};
@@ -228,6 +236,7 @@ pub use layer_sets::{
 pub use layer_view::{
     BOARD_OUTLINE, DIMMED_ALPHA, Emphasis, PcbLayerView, board_paint, zone_object,
 };
+pub use not_fitted::NotFittedInput;
 pub use ratsnest::ratsnest_inputs;
 pub use used_layers::used_layers;
 pub use zone_fill::ZoneFillPiece;
@@ -583,6 +592,7 @@ mod tests {
                     dimmed: false,
                     ink: CopperInk::Unknown,
                     object: super::BoardObject::Tracks,
+                    flat_ends: false,
                 })
                 .collect(),
             ..PcbSnapshot::default()

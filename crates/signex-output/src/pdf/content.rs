@@ -57,6 +57,10 @@ pub(super) fn build_page_content(
         .extend(super::cross_ref::cross_ref_elements(
             sheet, opts, page_w_mm, page_h_mm, MM_TO_PT,
         ));
+    // The printed variant's tag in the top-left corner (#3152), in no layer.
+    svg_ctx
+        .elements
+        .extend(super::variant_tag::variant_tag_elements(opts, MM_TO_PT));
 
     // Set default colour for all drawings.
     let (r, g, b) = colour_map.map_stroke_bw(0.0, 0.0, 0.0);

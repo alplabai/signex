@@ -3,26 +3,30 @@
 //! file, newest first, filtered by kind, part, status, date and text. A row
 //! shows the block's typed id, and expanded its review record (mockup row
 //! 198, `fields`). A reference chip goes to its part or net. A pure view
-//! over [`AnnotationsView`], which `app/handlers/annotations.rs` builds from
+//! over [`AnnotationsView`], which `app/handlers/annotations/` builds from
 //! the last scan and the filters; the grammar the scan reads is in
 //! `docs/NOTEBOOK_ANNOTATIONS.md`.
 
 mod badges;
 mod fields;
 mod filters;
+mod placed;
 mod rows;
 
 pub(crate) use badges::notebook_badges;
 pub(crate) use fields::record_fields;
 pub use fields::{FieldLabel, RowField, RowValue};
+pub use placed::{
+    DesignNote, DesignNoteKind, PlacedDocument, PlacedGroup, PlacedKey, PlacedRead, PlacedRow,
+};
 pub use signex_notebook::Badge;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use iced::widget::{Column, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Space, container, row};
+use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::schematic::InstancePath;
 use signex_widgets::text;
@@ -77,6 +81,38 @@ pub enum AnnotationsMsg {
     ReferenceClicked(Reference),
     /// The title bar's Refresh: read the notebook files again.
     RefreshRequested,
+    /// The notes placed on the design's sheets and boards were read, with
+    /// the scan of the same `generation` (#2679).
+    PlacedRead {
+        generation: u64,
+        read: Arc<PlacedRead>,
+    },
+    /// A placed note's row was clicked: go to it on its sheet or board.
+    PlacedNoteClicked(PlacedKey),
+    /// New annotation (+): a Note block at the notebook tab's cursor.
+    NewAnnotationPressed,
+    /// The empty card's New Notebook: the notebook tab opens on its
+    /// templates.
+    NewNotebookPressed,
+    /// The empty card's Import .typ…: the notebook tab opens and its import
+    /// picker with it.
+    ImportPressed,
+    /// Open in notebook on a row: the notebook tab moves to the block.
+    OpenInNotebookPressed(RowKey),
+}
+
+/// Where the notebook tab of the project in view stands: New annotation
+/// and Open in notebook need it to show the notebook file
+/// (`docs/NOTEBOOK_ANNOTATIONS.md`, "From the panel to the notebook").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NotebookReach {
+    /// No notebook tab shows the notebook file's text.
+    #[default]
+    NotOpen,
+    /// The tab shows it, but a newer Signex wrote it: it takes no edit.
+    ReadOnly,
+    /// The tab shows it and takes edits.
+    Editable,
 }
 
 /// What a scan read: each notebook file of the project and where each part
@@ -175,6 +211,16 @@ pub struct AnnotationsState {
     /// The project whose Close Project is resolving its sheets: a change of
     /// the project in view does not read its notebook meanwhile.
     pub closing: Option<crate::app::ProjectId>,
+    /// A cross-probe from the notebook tab and what it dims (#3092).
+    pub probe: Option<crate::app::notebook_references::NotebookProbe>,
+    /// The notes placed on the design's sheets and boards (#2679): the last
+    /// read, with the open documents' notes as they are now.
+    pub placed: Arc<Vec<PlacedDocument>>,
+    /// The revision of each open document [`Self::placed`] last took its
+    /// notes from; a change reads them again.
+    pub placed_revisions: Vec<(PathBuf, u64)>,
+    /// A board note to show once its board, being opened, is in view.
+    pub pending_board_note: Option<PlacedKey>,
 }
 
 /// A kind chip: its count over every annotation and whether it is shown.
@@ -218,6 +264,9 @@ pub struct AnnotationRow {
     pub line: u32,
     /// Where Jump goes: the first part named, else the first net.
     pub jump: Option<Reference>,
+    /// The block is in the notebook file the notebook tab edits, not in a
+    /// chapter file.
+    pub in_notebook_file: bool,
 }
 
 /// The rows of one notebook file the filters keep.
@@ -246,6 +295,14 @@ pub struct AnnotationsView {
     pub total: usize,
     /// Notebook files read.
     pub files: usize,
+    /// Where the notebook tab stands, kept current after every message.
+    pub notebook: NotebookReach,
+    /// The notes placed on sheets and boards the filters keep, one group
+    /// per sheet or board, listed above the notebook's files (#2679).
+    pub placed: Vec<PlacedGroup>,
+    /// Placed notes shown, of every placed note.
+    pub placed_shown: usize,
+    pub placed_total: usize,
 }
 
 pub(super) fn msg(m: AnnotationsMsg) -> PanelMsg {
@@ -290,46 +347,92 @@ pub(crate) fn status_label(i18n: &I18n, status: Status) -> Localized {
 /// Render the panel.
 pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let view = &*ctx.annotations;
+    // Notes placed on sheets and boards are listed without a notebook too.
+    let placed = view.placed_total > 0;
     match view.status {
         ListStatus::NoProject => note(ctx, ids::ANNOTATIONS_NO_PROJECT),
         ListStatus::Reading => note(ctx, ids::ANNOTATIONS_READING),
-        ListStatus::Unavailable => note(ctx, ids::ANNOTATIONS_UNAVAILABLE),
-        ListStatus::NoNotebook => empty_card(ctx),
-        ListStatus::Ready => column![
-            filters::tools(ctx, view),
-            body(ctx, view),
-            rule(ti(ctx.tokens.border)),
-            footer(ctx, view),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed(),
+        ListStatus::Unavailable if !placed => note(ctx, ids::ANNOTATIONS_UNAVAILABLE),
+        ListStatus::NoNotebook if !placed => empty_card(ctx),
+        ListStatus::Ready | ListStatus::Unavailable | ListStatus::NoNotebook => {
+            // With placed notes and no notebook, a compact row above the
+            // list keeps New Notebook and Import (decision 2026-12-01).
+            let mut panel = Column::new();
+            if view.status == ListStatus::NoNotebook {
+                panel = panel.push(no_notebook_row(ctx));
+            }
+            panel
+                .push(filters::tools(ctx, view))
+                .push(body(ctx, view))
+                .push(rule(ti(ctx.tokens.border)))
+                .push(footer(ctx, view))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .boxed()
+        }
     }
+}
+
+/// "No notebook" with New Notebook and Import .typ…, one line above the
+/// placed notes: the empty card's actions without the card.
+fn no_notebook_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+    let i18n = &*ctx.i18n;
+    let tokens = &ctx.tokens;
+    let small = |id: MessageId| text(t!(i18n, id)).size(TS.caption);
+    let new = signex_widgets::button(small(ids::ANNOTATIONS_EMPTY_NEW))
+        .padding([0.0, PAD_TIGHT])
+        .style(crate::styles::primary_button(tokens))
+        .on_press(msg(AnnotationsMsg::NewNotebookPressed));
+    let import = signex_widgets::button(small(ids::ANNOTATIONS_EMPTY_IMPORT))
+        .padding([0.0, PAD_TIGHT])
+        .style(crate::styles::outline_button(tokens))
+        .on_press(msg(AnnotationsMsg::ImportPressed));
+    let label = small(ids::ANNOTATIONS_NO_NOTEBOOK_ROW).color(resolve(tokens).ink3);
+    let line = row![label.boxed(), new.boxed(), import.boxed()]
+        .spacing(PAD_TIGHT)
+        .align_y(Alignment::Center)
+        .wrap()
+        .vertical_spacing(PAD_TIGHT);
+    Column::new()
+        .push(
+            container(line)
+                .padding([PAD_TIGHT, PAD])
+                .width(Length::Fill)
+                .boxed(),
+        )
+        .push(rule(resolve(tokens).line_soft))
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// The groups in a scrollable list, or why there is none.
 fn body<'a>(ctx: &'a PanelContext, view: &'a AnnotationsView) -> Element<'a, PanelMsg> {
-    if view.groups.is_empty() {
-        let id = if view.total == 0 {
+    if view.groups.is_empty() && view.placed.is_empty() {
+        let id = if view.total + view.placed_total == 0 {
             ids::ANNOTATIONS_NONE_YET
         } else {
             ids::ANNOTATIONS_NO_MATCH
         };
-        return container(hint_card(ctx, None, t!(ctx.i18n, id)))
+        return container(hint_card(ctx, None, t!(ctx.i18n, id), None))
             .width(Length::Fill)
             .height(Length::Fill)
             .boxed();
     }
     let mut list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
+    for group in &view.placed {
+        list = list.push(placed::group_header(ctx, group));
+        for item in &group.rows {
+            list = list.push(placed::placed_row(ctx, item));
+        }
+    }
     for group in &view.groups {
         list = list.push(rows::file_header(ctx, group));
         for item in &group.rows {
             list = list.push(rows::annotation_row(ctx, item));
         }
     }
-    scrollable(list)
-        .width(Length::Fill)
-        .height(Length::Fill)
+    // The embedded bar: rows end beside it, not under it (#3188).
+    super::scroll::panel_scrollable(list.boxed())
         .style(super::form_look::scrollbar_style)
         .boxed()
 }
@@ -341,7 +444,7 @@ fn footer<'a>(ctx: &'a PanelContext, view: &AnnotationsView) -> Element<'a, Pane
     let fill = ti(ctx.tokens.statusbar_bg);
     let shown = t!(
         i18n, ids::ANNOTATIONS_FOOTER_SHOWN,
-        "shown" => view.shown, "total" => view.total
+        "shown" => view.shown + view.placed_shown, "total" => view.total + view.placed_total
     );
     let files = t!(i18n, ids::ANNOTATIONS_FOOTER_FILES, "count" => view.files);
     container(
@@ -376,27 +479,46 @@ fn note<'a>(ctx: &'a PanelContext, id: MessageId) -> Element<'a, PanelMsg> {
     .boxed()
 }
 
-/// No notebook yet: the card sits at the top of the panel.
+/// No notebook yet: the card sits at the top of the panel, with New
+/// Notebook and Import .typ…, the notebook tab's create and import paths
+/// (mockup row 165).
 fn empty_card<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
+    let tokens = &ctx.tokens;
+    let new = signex_widgets::button(text(t!(i18n, ids::ANNOTATIONS_EMPTY_NEW)).size(TS.body))
+        .padding([PAD_TIGHT, PAD])
+        .style(crate::styles::primary_button(tokens))
+        .on_press(msg(AnnotationsMsg::NewNotebookPressed));
+    let import =
+        signex_widgets::button(text(t!(i18n, ids::ANNOTATIONS_EMPTY_IMPORT)).size(TS.body))
+            .padding([PAD_TIGHT, PAD])
+            .style(crate::styles::outline_button(tokens))
+            .on_press(msg(AnnotationsMsg::ImportPressed));
+    let actions = row![new.boxed(), import.boxed()]
+        .spacing(PAD_TIGHT * 1.5)
+        .align_y(Alignment::Center)
+        .wrap()
+        .vertical_spacing(PAD_TIGHT);
     container(hint_card(
         ctx,
         Some(t!(i18n, ids::ANNOTATIONS_EMPTY_TITLE)),
         t!(i18n, ids::ANNOTATIONS_EMPTY_BODY),
+        Some(container(actions).center_x(Length::Fill).boxed()),
     ))
     .width(Length::Fill)
     .boxed()
 }
 
-/// The mock-up's hint card: an optional title, centred muted text, a
-/// rounded line around it.
+/// The mock-up's hint card: an optional title, centred muted text, an
+/// optional row of actions, a rounded line around it.
 fn hint_card<'a>(
     ctx: &'a PanelContext,
     title: Option<Localized>,
     body: Localized,
+    actions: Option<Element<'a, PanelMsg>>,
 ) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
-    let mut lines = Column::new()
+    let mut lines: Column<Element<'a, PanelMsg>> = Column::new()
         .spacing(PAD_TIGHT)
         .align_x(Alignment::Center)
         .width(Length::Fill);
@@ -407,7 +529,8 @@ fn hint_card<'a>(
                 .font(rows::medium())
                 .color(ti(ctx.tokens.text))
                 .width(Length::Fill)
-                .center(),
+                .center()
+                .boxed(),
         );
     }
     lines = lines.push(
@@ -415,8 +538,20 @@ fn hint_card<'a>(
             .size(TS.body)
             .color(r.ink3)
             .width(Length::Fill)
-            .center(),
+            .center()
+            .boxed(),
     );
+    if let Some(actions) = actions {
+        lines = lines.push(
+            container(actions)
+                .padding(Padding {
+                    top: PAD_TIGHT,
+                    ..Padding::ZERO
+                })
+                .width(Length::Fill)
+                .boxed(),
+        );
+    }
     let line = r.line_strong;
     container(
         container(lines)
@@ -450,6 +585,9 @@ pub(super) fn rule<'a>(color: iced::Color) -> Element<'a, PanelMsg> {
 }
 
 #[cfg(test)]
+mod view_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::layout_probe::{find, lay_out_texts, messages_on_click_at, root_size};
@@ -468,7 +606,8 @@ mod tests {
     }
 
     /// Decision 2026-11-24: New annotation (+) sits at the filter bar's right
-    /// end and is greyed without an open notebook, which this build never has.
+    /// end and is greyed without an open notebook (no notebook tab here; the
+    /// live + is in `view_tests`).
     #[test]
     fn new_annotation_sits_greyed_at_the_right_end_of_the_filter_bar() {
         let ctx = ready_context();

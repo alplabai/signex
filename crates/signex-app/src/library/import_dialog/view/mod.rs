@@ -24,7 +24,7 @@ mod result;
 mod source;
 
 #[cfg(test)]
-pub(super) use progress::end_words;
+pub(super) use progress::{elapsed_words, end_words};
 #[cfg(test)]
 pub(super) use source::blocker_line;
 

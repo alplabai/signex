@@ -1,7 +1,7 @@
 //! Render the sketch canvas's words into every footprint editor and the
 //! board sketch session, in the app's language. A canvas cannot read the
 //! `I18n`, so the words travel as plain strings in the editor state
-//! (`state/canvas_text.rs`). Each editor is re-rendered only when its words
+//! (`library/editor/footprint/canvas_text.rs`). Each editor is re-rendered only when its words
 //! are missing or in another language, and its conflicts are counted only
 //! when the constraint lists they come from change, so the per-update
 //! refresh is a comparison.
@@ -46,6 +46,8 @@ pub(crate) fn render_sketch_canvas_text(i18n: &I18n) -> SketchCanvasText {
         conflict_badge: String::new(),
         conflict_count: 0,
         conflict_sources: Default::default(),
+        pad_link_label: String::new(),
+        pad_link_pad: None,
         unit_mm: w(ids::SKETCH_CANVAS_UNIT_MM),
         unit_deg: w(ids::SKETCH_CANVAS_UNIT_DEG),
         value_unresolved: w(ids::SKETCH_CANVAS_VALUE_UNRESOLVED),
@@ -86,10 +88,13 @@ thread_local! {
 /// How many conflicts `state` has, counted as the DOF chip and card count
 /// them (#3242): the solve's over-constrained constraints, else one for a
 /// rejected edit.
-fn count_conflicts(state: &crate::library::editor::footprint::FootprintEditorState) -> usize {
+fn count_conflicts(
+    state: &crate::library::editor::footprint::state::FootprintEditorState,
+    content: &crate::app::FootprintContent,
+) -> usize {
     #[cfg(test)]
     CONFLICT_COUNTS.with(|n| n.set(n.get() + 1));
-    let over = state
+    let over = content
         .last_solve
         .as_ref()
         .map_or(0, |s| s.over_constraints.len());
@@ -102,12 +107,14 @@ fn count_conflicts(state: &crate::library::editor::footprint::FootprintEditorSta
 /// update that touched no sketch (a resize, a hover) only compares them.
 /// Returns whether the words changed.
 pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -> bool {
-    let relanguaged = !editor.state.canvas_text.is_rendered_for(i18n.locale());
+    let relanguaged = !editor.gui.state.canvas_text.is_rendered_for(i18n.locale());
     if relanguaged {
-        editor.state.canvas_text = render_sketch_canvas_text(i18n);
+        editor.gui.state.canvas_text = render_sketch_canvas_text(i18n);
     }
-    let state = &editor.state;
-    let solved = state
+    let state = &editor.gui.state;
+    let solved = editor
+        .draft
+        .content
         .last_solve
         .as_ref()
         .map_or(&[][..], |s| s.over_constraints.as_slice());
@@ -119,14 +126,24 @@ pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -
             solved: solved.to_vec(),
             rejected: rejected.to_vec(),
         };
-        let count = count_conflicts(&editor.state);
-        let text = &mut editor.state.canvas_text;
+        let count = count_conflicts(&editor.gui.state, &editor.draft.content);
+        let text = &mut editor.gui.state.canvas_text;
         text.conflict_sources = sources;
         text.set_conflict_count(i18n, count)
     };
-    let changed = relanguaged || recounted;
+    let linked_pad = editor
+        .gui
+        .state
+        .pad_link_label_number(&editor.draft.content)
+        .map(str::to_owned);
+    let relabelled = editor
+        .gui
+        .state
+        .canvas_text
+        .set_pad_link_pad(i18n, linked_pad.as_deref());
+    let changed = relanguaged || recounted || relabelled;
     if changed {
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
     }
     changed
 }
@@ -181,6 +198,23 @@ mod tests {
         }
     }
 
+    /// Mockup row 192: the "drives pad N" label follows the pad number of
+    /// the highlight, is rendered again only when that number changes, and
+    /// carries no isolation marks.
+    #[test]
+    fn the_pad_link_label_follows_the_highlighted_pad() {
+        let mut text = render_sketch_canvas_text(&en_us());
+        assert!(text.pad_link_label.is_empty());
+        assert!(text.set_pad_link_pad(&en_us(), Some("12")));
+        assert_eq!(text.pad_link_label, "drives pad 12");
+        assert!(!has_isolation_marks(&text.pad_link_label));
+        assert!(!text.set_pad_link_pad(&en_us(), Some("12")), "same pad");
+        assert!(text.set_pad_link_pad(&en_us(), Some("3")));
+        assert_eq!(text.pad_link_label, "drives pad 3");
+        assert!(text.set_pad_link_pad(&en_us(), None));
+        assert!(text.pad_link_label.is_empty());
+    }
+
     #[test]
     fn the_snap_words_the_snap_badge_reads_are_rendered() {
         let text = render_sketch_canvas_text(&en_us());
@@ -227,6 +261,6 @@ mod tests {
         let i18n = en_us();
         assert!(refresh_canvas_text(&mut editor, &i18n), "first render");
         assert!(!refresh_canvas_text(&mut editor, &i18n), "same language");
-        assert_eq!(editor.state.canvas_text.unit_mm, "mm");
+        assert_eq!(editor.gui.state.canvas_text.unit_mm, "mm");
     }
 }

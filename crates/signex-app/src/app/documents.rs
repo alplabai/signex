@@ -569,22 +569,23 @@ impl SymbolEditorView {
 /// `file.footprints[active_idx]`. Saves preserve `file_uuid` and any
 /// future siblings instead of minting a fresh single-footprint
 /// envelope.
+///
+/// The core-bound half is the [`FootprintDraft`](super::FootprintDraft)
+/// (`draft`), the GUI half the [`FootprintEditorView`] (`gui`). Undo and
+/// Redo stay here: a step also gives back the view's selection.
 #[derive(Debug)]
 pub struct FootprintDocument {
     pub path: PathBuf,
-    /// Multi-footprint container backing this `.snxfpt` tab. The
-    /// editor works against `file.footprints[active_idx]`; access
-    /// via [`primitive`](Self::primitive) /
-    /// [`primitive_mut`](Self::primitive_mut).
-    pub file: signex_library::FootprintFile,
-    /// The container as this editor last loaded or saved it; see
-    /// [`SymbolDraft::baseline`](super::SymbolDraft::baseline) (#902). Taken before the load
-    /// repairs are cleared, so a repaired footprint counts as changed.
-    pub baseline: signex_library::FootprintFile,
-    /// Which footprint within the file is currently being edited.
-    /// The Footprint Library left-dock panel + canvas tab strip
-    /// drive this; defaults to the first footprint.
-    pub active_idx: usize,
+    pub draft: super::FootprintDraft,
+    pub gui: FootprintEditorView,
+}
+
+/// The GUI half of a `.snxfpt` editor: the canvas cache, the editor state
+/// (camera, tool, selection and its per-step memo, modals), the panel
+/// highlight and the input preferences. The pads and the sketch solve state
+/// are the draft's `content` (#3314).
+#[derive(Debug)]
+pub struct FootprintEditorView {
     /// v0.18.8 — Footprint Library panel single-click selection.
     /// Independent of `active_idx`: a single click highlights the
     /// row, double-click (or the panel's Edit button) promotes the
@@ -600,108 +601,30 @@ pub struct FootprintDocument {
     pub trackpad_pan: bool,
     /// Preferences "Mouse wheel", synced with `trackpad_pan`.
     pub wheel_mode: crate::canvas::WheelMode,
-    /// Unsaved edits in this draft. Private: edits call [`Self::mark_dirty`];
-    /// the workspace reads and clears it through `DocumentState`.
-    dirty: bool,
-    /// The stamp of the last container save started from this editor
-    /// (`DocumentSaves::mint_generation`); `0` until one starts.
-    pub save_generation: u64,
-    /// Primitives of this container whose component rows a failed cascade
-    /// left behind and a retry can still move; the next Save cascades them
-    /// even with no new edit.
-    pub cascade_owed: Vec<uuid::Uuid>,
-    /// Undo / redo snapshots, capped at [`Self::HISTORY_DEPTH`], and the
-    /// depth at which this draft last equalled its file, so Undo back to it
-    /// reads clean (#1854). Pre-mutation snapshots are recorded ahead of
-    /// each dispatcher mutation; a new one clears redo.
-    pub history: super::History<FootprintHistorySnapshot>,
-    /// The field the last [`Self::record_edit`] changed, tagged with the
-    /// footprint it belonged to: a field key names a pad index or a
-    /// sketch id, which only identify something within one footprint of
-    /// a multi-footprint file. A text input
-    /// fires one message per keystroke; while the same field keeps
-    /// being edited, those edits share the one snapshot taken before
-    /// the first of them, so typing a description is one undo step and
-    /// does not push earlier edits out of the depth-capped history.
-    /// Cleared by every other history push, undo and redo, and by a
-    /// sibling switch, add or delete (anything that rewrites `active_idx`).
-    last_edit_key: Option<(FieldEditKey, usize)>,
-    /// The id the last history step was given; see
-    /// [`FootprintHistorySnapshot::step_id`].
-    last_step_id: u64,
 }
 
-/// Identifies one field of one target (a pad index, a sketch entity or
-/// array id as `u128`) for [`FootprintDocument::record_edit`]
-/// coalescing.
-pub type FieldEditKey = (&'static str, u128);
-
-/// v0.24 Phase 1 (Track B) — coarse-grained undo snapshot. Captures
-/// the canonical state needed to roll back any footprint edit:
-/// - the full multi-footprint `FootprintFile` (typically <50 KB of
-///   in-memory representation),
-/// - the active footprint index,
-/// - the canvas-side `EditorPad` cache,
-/// - the step's id, under which the editor's view state keeps the
-///   selection the step gives back and the centres a kind switch had
-///   minted (`state::selection_memo`).
-///
-/// Stored by-value (not by-Arc) so undo/redo never aliases the live
-/// state. Memory cost: ~5 KB × `HISTORY_DEPTH` = ~500 KB per editor.
-/// Acceptable for v0.24; fine-grained inverse ops can replace this
-/// later if memory becomes load-bearing.
-#[derive(Debug, Clone)]
-pub struct FootprintHistorySnapshot {
-    pub file: signex_library::FootprintFile,
-    pub active_idx: usize,
-    pub pads: Vec<crate::library::editor::footprint::state::EditorPad>,
-    /// This step's identity, shared by its clones; the selection memo keeps
-    /// its entry while any of them is held.
-    pub(in crate::app) step_id: std::sync::Arc<u64>,
-    /// The save point when the step was captured, i.e. before the edit it
-    /// precedes: [`FootprintDocument::commit_history`] gives it back, so an
-    /// edit's own `mark_dirty` cannot cost the point.
-    pub(in crate::app) point: super::SavePoint,
-}
+pub use super::footprint_history::{FieldEditKey, FootprintHistorySnapshot};
+use super::footprint_pad::FootprintContent;
 
 impl FootprintDocument {
-    /// Does this draft hold edits that are not on disk?
+    /// See [`FootprintDraft::is_dirty`](super::FootprintDraft::is_dirty).
     pub fn is_dirty(&self) -> bool {
-        self.dirty
+        self.draft.is_dirty()
     }
 
-    /// An edit changed the draft. A change at the saved depth that no
-    /// undo step records leaves no step that reproduces the file, so the
-    /// save point is forgotten; a recorded edit has already moved the depth
-    /// (or restores the point from its snapshot, see [`Self::commit_history`]).
+    /// See [`FootprintDraft::mark_dirty`](super::FootprintDraft::mark_dirty).
     pub fn mark_dirty(&mut self) {
-        self.dirty = true;
-        self.history.forget_if_current();
+        self.draft.mark_dirty();
     }
 
-    /// Set the flag outright: a save or discard clears it.
+    /// See [`FootprintDraft::set_dirty`](super::FootprintDraft::set_dirty).
     pub fn set_dirty(&mut self, dirty: bool) {
-        self.dirty = dirty;
+        self.draft.set_dirty(dirty);
     }
 
-    /// A save is writing the current content: it is the state Undo and Redo
-    /// return to as clean, and the flag clears until the next edit.
+    /// See [`FootprintDraft::mark_saved`](super::FootprintDraft::mark_saved).
     pub fn mark_saved(&mut self) {
-        self.history.mark_saved();
-        self.dirty = false;
-    }
-
-    /// An edit was rejected and the document is as `snap` captured it: give
-    /// back the save point and the flag the edit's `mark_dirty` disturbed.
-    pub(crate) fn give_back_rejected_edit(&mut self, point: super::SavePoint, dirty_before: bool) {
-        self.history.set_point(point);
-        self.dirty = dirty_before || !self.cascade_owed.is_empty();
-    }
-
-    /// Dirty exactly when the history is away from the saved depth (or rows
-    /// are still owed): the flag after an Undo or Redo.
-    fn sync_dirty_to_history(&mut self) {
-        self.dirty = self.history.is_dirty() || !self.cascade_owed.is_empty();
+        self.draft.mark_saved();
     }
 
     /// Build a fresh standalone editor state from a `FootprintFile`
@@ -741,11 +664,13 @@ impl FootprintDocument {
             crate::library::editor::footprint::state::FootprintEditorState::from_footprint(
                 &file.footprints[active_idx],
             );
+        let mut content =
+            super::footprint_pad::FootprintContent::from_footprint(&file.footprints[active_idx]);
         state.use_stored_grids(&file.grids);
         // The sketch is solved for display off the UI thread (#2468):
         // `finish_update` starts it.
         if file.footprints[active_idx].sketch.is_some() {
-            state.sketch_solve.owe_open_solve();
+            content.sketch_solve.owe_open_solve();
         }
         if log_repairs && state.legacy_pad_stack_offered {
             crate::diagnostics::log_warning(format!(
@@ -755,27 +680,21 @@ impl FootprintDocument {
         }
         Self {
             path,
-            file,
-            baseline,
-            active_idx,
-            panel_selected_idx: None,
-            state,
-            canvas_cache: iced::widget::canvas::Cache::default(),
-            zoom_step: default_zoom_step(),
-            trackpad_pan: false,
-            wheel_mode: Default::default(),
-            // An arc repaired on load differs from what is on disk, so the
-            // document opens dirty and a save persists the repair.
-            dirty: repaired,
-            save_generation: 0,
-            cascade_owed: Vec::new(),
-            history: if repaired {
-                super::History::unknown(Self::HISTORY_DEPTH)
-            } else {
-                super::History::at_start(Self::HISTORY_DEPTH)
+            draft: super::FootprintDraft::new(
+                file,
+                baseline,
+                content,
+                repaired,
+                Self::HISTORY_DEPTH,
+            ),
+            gui: FootprintEditorView {
+                panel_selected_idx: None,
+                state,
+                canvas_cache: iced::widget::canvas::Cache::default(),
+                zoom_step: default_zoom_step(),
+                trackpad_pan: false,
+                wheel_mode: Default::default(),
             },
-            last_edit_key: None,
-            last_step_id: 0,
         }
     }
 
@@ -861,17 +780,12 @@ impl FootprintDocument {
         crate::library::editor::footprint::updates::settle_pending_inline(self);
     }
 
-    /// Record `snap` as an undo step: clears redo and evicts the oldest step
-    /// at [`Self::HISTORY_DEPTH`]. Not called for a rejected edit, so a
-    /// rejection leaves history and redo exactly as they were.
+    /// See [`FootprintDraft::commit_history`](super::FootprintDraft::commit_history).
     pub(crate) fn commit_history(
         &mut self,
         snap: FootprintHistorySnapshot,
     ) -> Option<FootprintHistorySnapshot> {
-        self.history.set_point(snap.point);
-        let evicted = self.history.record(snap);
-        self.last_edit_key = None;
-        evicted
+        self.draft.commit_history(snap)
     }
 
     /// Forget which field was last edited, so the next edit opens a new
@@ -880,13 +794,26 @@ impl FootprintDocument {
     /// so leaving footprint A and coming back would otherwise match it
     /// and merge two separate edits of A.
     pub(crate) fn clear_edit_coalescing(&mut self) {
-        self.last_edit_key = None;
+        self.draft.last_edit_key = None;
+    }
+
+    /// The active footprint changed: rebuild the view's state around it and
+    /// start its content over from the file (no sync first, #3314).
+    pub(crate) fn switch_to_active(&mut self) {
+        let primitive = self.draft.primitive();
+        self.gui.state =
+            crate::library::editor::footprint::state::FootprintEditorState::switched_to(
+                primitive,
+                &self.gui.state,
+            );
+        let pads = FootprintContent::pads_of(primitive);
+        self.draft.content.switched_to(pads);
     }
 
     /// True when the footprint and pad list equal `snap`, i.e. the edit
     /// since `snap` was taken changed nothing that history restores.
     pub(crate) fn is_unchanged_since(&self, snap: &FootprintHistorySnapshot) -> bool {
-        self.file == snap.file && self.state.pads == snap.pads
+        self.draft.file == snap.file && self.draft.content.pads == snap.pads
     }
 
     /// Run a Properties-panel edit as one undo step. `edit` returns
@@ -894,15 +821,15 @@ impl FootprintDocument {
     /// so a rejected input (unparsable, missing target) leaves the
     /// history and the redo stack untouched. With a `key`, repeated
     /// edits of the same field coalesce into the first one's snapshot
-    /// (see [`Self::last_edit_key`]).
+    /// (see [`FootprintDraft::last_edit_key`](super::FootprintDraft::last_edit_key)).
     pub fn record_edit(
         &mut self,
         key: Option<FieldEditKey>,
         edit: impl FnOnce(&mut Self) -> bool,
     ) -> bool {
         self.settle_pending_solve();
-        let key = key.map(|field| (field, self.active_idx));
-        let coalesce = key.is_some() && self.last_edit_key == key;
+        let key = key.map(|field| (field, self.draft.active_idx));
+        let coalesce = key.is_some() && self.draft.last_edit_key == key;
         let snap = (!coalesce).then(|| self.snapshot());
         if !edit(self) {
             return false;
@@ -910,7 +837,7 @@ impl FootprintDocument {
         if let Some(snap) = snap {
             self.commit_history(snap);
         }
-        self.last_edit_key = key;
+        self.draft.last_edit_key = key;
         true
     }
 
@@ -922,14 +849,14 @@ impl FootprintDocument {
         // A drag still owed its solve has unsolved steps in the history;
         // settling collapses them into one solved step before undo reads it.
         self.settle_pending_solve();
-        let Some(snap) = self.history.begin_step(true) else {
+        let Some(snap) = self.draft.history.begin_step(true) else {
             return false;
         };
-        self.last_edit_key = None;
+        self.draft.last_edit_key = None;
         let current = self.snapshot();
-        self.history.finish_step(current, true);
+        self.draft.history.finish_step(current, true);
         self.restore(snap);
-        self.sync_dirty_to_history();
+        self.draft.sync_dirty_to_history();
         crate::library::editor::footprint::sketch_mode::exit::settle_outcome(self);
         true
     }
@@ -939,14 +866,14 @@ impl FootprintDocument {
     /// the redo stack is empty.
     pub fn redo(&mut self) -> bool {
         self.settle_pending_solve();
-        let Some(snap) = self.history.begin_step(false) else {
+        let Some(snap) = self.draft.history.begin_step(false) else {
             return false;
         };
-        self.last_edit_key = None;
+        self.draft.last_edit_key = None;
         let current = self.snapshot();
-        self.history.finish_step(current, false);
+        self.draft.history.finish_step(current, false);
         self.restore(snap);
-        self.sync_dirty_to_history();
+        self.draft.sync_dirty_to_history();
         crate::library::editor::footprint::sketch_mode::exit::settle_outcome(self);
         true
     }
@@ -955,60 +882,67 @@ impl FootprintDocument {
     /// without altering the history stack. Used by `push_history`
     /// + `undo`/`redo` to read the canonical state by-value.
     fn snapshot(&mut self) -> FootprintHistorySnapshot {
-        self.last_step_id += 1;
-        let step_id = std::sync::Arc::new(self.last_step_id);
-        self.state.remember_selection(&step_id);
+        let step_id = std::sync::Arc::new(self.draft.next_step_id());
+        self.gui.state.remember_selection(&step_id);
         FootprintHistorySnapshot {
-            file: self.file.clone(),
-            active_idx: self.active_idx,
-            pads: self.state.pads.clone(),
+            file: self.draft.file.clone(),
+            active_idx: self.draft.active_idx,
+            pads: self.draft.content.pads.clone(),
+            switch_minted_centres: self.draft.content.switch_minted_centres.clone(),
             step_id,
-            point: self.history.point(),
+            point: self.draft.history.point(),
         }
     }
 
     /// Writes a snapshot back into the live editor state and redraws.
     fn restore(&mut self, snap: FootprintHistorySnapshot) {
+        let FootprintDocument { draft, gui, .. } = self;
+        let state = &mut gui.state;
         // Refused field text belongs to the state that is gone.
-        self.state.numeric_buffers.clear();
+        state.numeric_buffers.clear();
         // The snapshot does not keep it, and its indices may point elsewhere.
-        self.state.selected_layer_graphics.clear();
+        state.selected_layer_graphics.clear();
         // The file's id is the live one, not the snapshot's (#2172).
-        let live_id = self.file.file_uuid;
-        let live_models = std::mem::take(&mut self.file.models);
-        self.file = snap.file;
-        self.file.file_uuid = live_id;
+        let live_id = draft.file.file_uuid;
+        let live_models = std::mem::take(&mut draft.file.models);
+        draft.file = snap.file;
+        draft.file.file_uuid = live_id;
         // Embedded models are content-addressed: keep the ones a save merged
         // in after the snapshot (#3107); unused ones drop on save.
-        self.file.models.absorb(&live_models);
-        self.active_idx = snap.active_idx;
-        self.state.pads = snap.pads;
-        let selection = self.state.selection_memo.recall(&snap.step_id);
-        self.state.selected_pad = selection.pad;
-        self.state.selected_sketch = selection.sketch;
-        self.state.selected_sketch_secondary = selection.sketch_secondary;
-        self.state.switch_minted_centres = self.state.selection_memo.minted_centres(&snap.step_id);
+        draft.file.models.absorb(&live_models);
+        draft.active_idx = snap.active_idx;
+        let content = &mut draft.content;
+        content.pads = snap.pads;
+        let selection = state.selection_memo.recall(&snap.step_id);
+        state.selected_pad = selection.pad;
+        state.selected_sketch = selection.sketch;
+        state.selected_sketch_secondary = selection.sketch_secondary;
+        content.switch_minted_centres = snap.switch_minted_centres;
         // An armed centre pick names a pattern of the state that is gone
         // (#3232).
         if matches!(
-            self.state.tool_pending,
+            state.tool_pending,
             crate::library::editor::footprint::ToolPending::RepickPolarCenter { .. }
         ) {
-            self.state.tool_pending = crate::library::editor::footprint::ToolPending::Idle;
+            state.tool_pending = crate::library::editor::footprint::ToolPending::Idle;
         }
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.
-        self.state.clear_silk_selection();
-        self.state.use_stored_grids(&self.file.grids);
-        self.canvas_cache.clear();
+        state.clear_silk_selection();
+        state.use_stored_grids(&draft.file.grids);
+        gui.canvas_cache.clear();
         // The sketch was just replaced: a drag solve still in flight ran on
         // the one that is gone. History holds only solved states: a drag's
         // steps are collapsed to one solved step when its result lands.
-        self.state.sketch_solve.supersede();
+        content.sketch_solve.supersede();
         // A redundancy pass owed to the sketch that was replaced would pair
         // the restored sketch with the old solved state. Restoring does not
         // re-solve; the next edit's solve owes its own.
-        self.state.sketch_solve.clear_redundancy_owed();
+        content.sketch_solve.clear_redundancy_owed();
+        // A refused edit never enters the history, so its conflict belongs
+        // to the state that is gone: the chip, the card and the canvas badge
+        // count none for the restored one (#2931).
+        state.conflict.clear();
     }
 
     /// HI-23: builder that seeds `global_snap_disabled` from
@@ -1016,56 +950,41 @@ impl FootprintDocument {
     /// has the global snap toggle off doesn't surprise them with snap
     /// suddenly back on. Call sites pass `!ui_state.snap_enabled`.
     pub fn with_global_snap_disabled(mut self, disabled: bool) -> Self {
-        self.state.global_snap_disabled = disabled;
+        self.gui.state.global_snap_disabled = disabled;
         self
     }
 
-    /// Borrow the footprint currently being edited. Falls back to
-    /// the first footprint when `active_idx` is out of range
-    /// (defensive — should never happen in practice). Panics only
-    /// when the file has zero footprints, which the loader rejects.
+    /// See [`FootprintDraft::primitive`](super::FootprintDraft::primitive).
     pub fn primitive(&self) -> &Footprint {
-        let idx = self
-            .active_idx
-            .min(self.file.footprints.len().saturating_sub(1));
-        &self.file.footprints[idx]
+        self.draft.primitive()
     }
 
-    /// Mutable borrow of the active footprint — used by canvas
-    /// mutations (add/move/delete pad etc.). Same out-of-range
-    /// fallback as [`primitive`](Self::primitive).
+    /// See [`FootprintDraft::primitive_mut`](super::FootprintDraft::primitive_mut).
     pub fn primitive_mut(&mut self) -> &mut Footprint {
-        let idx = self
-            .active_idx
-            .min(self.file.footprints.len().saturating_sub(1));
-        &mut self.file.footprints[idx]
+        self.draft.primitive_mut()
     }
 
-    /// Split-borrow accessor returning mutable references to
-    /// `state` and the active primitive simultaneously. The two
-    /// fields are disjoint (`state` lives next to `file`), but
-    /// `&mut self`-shaped methods can't express that — calling
-    /// `editor.primitive_mut()` after `&mut editor.state` trips the
-    /// borrow checker. Destructuring `Self` makes disjointness
-    /// explicit. Callers passing both halves into a helper like
-    /// `apply_sketch_edit_with_warnings` reach for this.
+    /// Split-borrow accessor returning mutable references to the view's
+    /// `state`, the draft's content (pads and solve state) and the active
+    /// primitive simultaneously. The three are disjoint (`state` is in the
+    /// view, `content` and `file` in the draft), but `&mut self`-shaped
+    /// methods can't express that — calling `editor.primitive_mut()` after
+    /// `&mut editor.gui.state` trips the borrow checker. Destructuring `Self`
+    /// makes disjointness explicit. Callers passing the parts into a helper
+    /// like `apply_sketch_edit_with_warnings` reach for this.
     pub fn parts_mut(
         &mut self,
     ) -> (
         &mut crate::library::editor::footprint::state::FootprintEditorState,
+        &mut FootprintContent,
         &mut Footprint,
     ) {
-        let Self {
-            state,
-            file,
-            active_idx,
-            ..
-        } = self;
-        let idx = (*active_idx).min(file.footprints.len().saturating_sub(1));
-        (state, &mut file.footprints[idx])
+        let Self { draft, gui, .. } = self;
+        let (content, primitive) = draft.content_and_primitive_mut();
+        (&mut gui.state, content, primitive)
     }
 
-    /// Closure-shaped split-borrow. The closure runs with both halves
+    /// Closure-shaped split-borrow. The closure runs with the three parts
     /// in scope; the borrows are scoped to its body. Equivalent to
     /// [`parts_mut`](Self::parts_mut) but plays nicer when the call
     /// site needs to touch other `editor` fields after the split-
@@ -1075,11 +994,12 @@ impl FootprintDocument {
     where
         F: FnOnce(
             &mut crate::library::editor::footprint::state::FootprintEditorState,
+            &mut FootprintContent,
             &mut Footprint,
         ) -> R,
     {
-        let (state, primitive) = self.parts_mut();
-        f(state, primitive)
+        let (state, content, primitive) = self.parts_mut();
+        f(state, content, primitive)
     }
 }
 

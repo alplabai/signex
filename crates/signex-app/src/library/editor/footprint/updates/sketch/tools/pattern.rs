@@ -40,7 +40,7 @@ fn push_array(editor: &mut crate::app::FootprintDocument, kind: ArrayKind) {
     };
     if let Some(source) = super::mirror_pattern::selected_pattern(editor) {
         push_linked_array(editor, array, source);
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.tool_pending = ToolPending::Idle;
         return;
     }
     let sketch = editor
@@ -48,10 +48,10 @@ fn push_array(editor: &mut crate::app::FootprintDocument, kind: ArrayKind) {
         .sketch
         .get_or_insert_with(signex_sketch::SketchData::default);
     sketch.arrays.push(array);
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
 }
 
 /// Add `array` repeating every instance of pattern `source`; its own source
@@ -126,8 +126,8 @@ fn circular_pattern(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickC
             y: ctx.y_mm,
         },
     ));
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(centre));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(centre));
     });
     push_array(
         editor,

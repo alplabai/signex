@@ -268,6 +268,7 @@ fn footprint_app() -> (Signex, PathBuf) {
     }));
     assert!(
         app.document_state.footprint_editors[&path]
+            .gui
             .state
             .edge_pan_armed(),
         "precondition: Place Pad is armed"
@@ -279,12 +280,13 @@ fn footprint_app() -> (Signex, PathBuf) {
 fn a_footprint_tool_with_the_pointer_in_the_right_band_owes_its_canvas_a_pan_right() {
     let (mut app, path) = footprint_app();
     let editor = &app.document_state.footprint_editors[&path];
-    editor.state.edge_pan.observe(Some(RIGHT_BAND), SIZE);
+    editor.gui.state.edge_pan.observe(Some(RIGHT_BAND), SIZE);
 
     tick(&mut app);
     tick(&mut app);
 
     let (dx, dy) = app.document_state.footprint_editors[&path]
+        .gui
         .state
         .edge_pan
         .owed_pan();
@@ -332,6 +334,7 @@ fn losing_the_focus_stops_the_panning_on_every_canvas() {
 
     let (mut footprint, path) = footprint_app();
     footprint.document_state.footprint_editors[&path]
+        .gui
         .state
         .edge_pan
         .observe(Some(RIGHT_BAND), SIZE);
@@ -347,6 +350,7 @@ fn losing_the_focus_stops_the_panning_on_every_canvas() {
     tick(&mut footprint);
     assert_eq!(
         footprint.document_state.footprint_editors[&path]
+            .gui
             .state
             .edge_pan
             .owed_pan(),

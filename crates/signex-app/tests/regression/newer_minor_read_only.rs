@@ -91,20 +91,21 @@ fn bare_project() -> signex_types::project::ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),
         unknown: Default::default(),
     }
 }
 
-/// Write `Newer.snxprj` into `dir` with the format token `snxprj/1.2`, a
+/// Write `Newer.snxprj` into `dir` with the format token `snxprj/1.5`, a
 /// newer minor than this build writes, and return the bytes on disk.
 fn write_newer_minor_project(dir: &std::path::Path) -> (std::path::PathBuf, Vec<u8>) {
     let path = dir.join("Newer.snxprj");
     signex_types::project::write_project(&path, &bare_project()).expect("write project");
     let mut body: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).expect("project JSON");
-    body["format"] = serde_json::json!("snxprj/1.2");
+    body["format"] = serde_json::json!("snxprj/1.5");
     let bytes = serde_json::to_vec_pretty(&body).expect("encode");
     std::fs::write(&path, &bytes).expect("write fixture");
     (path, bytes)
@@ -171,7 +172,7 @@ fn saving_a_newer_minor_project_writes_nothing_and_creates_no_library() {
     let notice = app.document_view.error_notice.as_ref().expect("card");
     let system = notice.system.as_ref().map(|s| s.as_str()).unwrap_or("");
     assert!(
-        system.contains("read-only") && system.contains("snxprj/1.2"),
+        system.contains("read-only") && system.contains("snxprj/1.5"),
         "{notice:?}"
     );
     // Its own sentence names the project and why (#2904).
@@ -201,7 +202,7 @@ fn blank_sheet() -> SchematicSheet {
     }
 }
 
-/// `Newer.snxprj`, written as `snxprj/1.2` and listing `one.snxsch`, loaded
+/// `Newer.snxprj`, written as `snxprj/1.5` and listing `one.snxsch`, loaded
 /// as an open leaves it, then its description edited; `one.snxsch` is open
 /// with an unsaved sheet that differs from the file.
 fn read_only_project_with_dirty_sheet() -> ReadOnlyWithSheet {
@@ -227,7 +228,7 @@ fn read_only_project_with_dirty_sheet() -> ReadOnlyWithSheet {
     write_project(&prj, &data).expect("write project");
     let mut body: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&prj).unwrap()).expect("project JSON");
-    body["format"] = serde_json::json!("snxprj/1.2");
+    body["format"] = serde_json::json!("snxprj/1.5");
     let prj_bytes = serde_json::to_vec_pretty(&body).expect("encode");
     std::fs::write(&prj, &prj_bytes).expect("write fixture");
     let loaded = parse_project(&prj).expect("a newer minor opens");

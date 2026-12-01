@@ -5,6 +5,20 @@ use super::*;
 /// Collapse key of the Pins section of a placed symbol's Properties.
 pub const PINS_SECTION_KEY: &str = "sel_pins";
 
+/// The kind of the tab in front, for a tab whose properties are not in the
+/// Properties dock: the dock says where they are (#3186, mockup rows 171
+/// and 60b).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FrontTab {
+    /// Any other tab, or none.
+    #[default]
+    Other,
+    /// A `.snxblk` block diagram: its own Properties pane is in the tab.
+    BlockDiagram,
+    /// The Design Notebook: it has no object properties.
+    Notebook,
+}
+
 /// The large views only one tab kind or selection fills are boxed, so the
 /// app fits a debug boot's stack (#2325).
 #[derive(Clone)]
@@ -19,6 +33,8 @@ pub struct PanelContext {
     pub junction_count: usize,
     pub has_schematic: bool,
     pub has_pcb: bool,
+    /// The kind of the tab in front, for the Properties dock's line.
+    pub front_tab: FrontTab,
     pub paper_size: String,
     /// Sheet-wide default font family of the active schematic (`None` is the
     /// bundled default).
@@ -126,6 +142,8 @@ pub struct PanelContext {
     pub compiled_design: Box<super::compiled_design::CompiledDesignView>,
     /// The Unions panel's rows and foot; filled only while it is open (mockup row 158).
     pub unions: Box<crate::app::unions::UnionsPanelView>,
+    /// The Variants panel (#3153); filled only while it is open.
+    pub variants: Box<super::VariantsPanelView>,
     /// The Object List's rows and picks; filled only while that panel is open
     /// (#1259).
     pub object_list: super::ObjectListView,
@@ -140,6 +158,10 @@ pub struct PanelContext {
     pub notebook_badges: std::sync::Arc<Vec<signex_notebook::Badge>>,
     /// The active PCB tab's board facts, for the Properties panel.
     pub pcb_board: Option<Box<super::PcbBoardSummary>>,
+    /// The multi-line Text box of the text frames Properties shows (#2586):
+    /// its content and cursor, synced to them by the app, moved (never
+    /// copied) across context rebuilds.
+    pub pcb_frame_text: Option<super::pcb_primitive_properties::FrameTextBox>,
     /// The active PCB tab's layer stack, for the Layer Stack manager (#2401).
     pub layer_stack: Option<super::LayerStackFacts>,
     /// The pours of the board in view, for the Polygon Manager tab and the

@@ -31,6 +31,7 @@ mod pdf_preview;
 mod print_preview;
 mod status;
 mod tiled_panes;
+mod variant_tag;
 
 use super::*;
 
@@ -550,7 +551,7 @@ impl Signex {
                 .document_state
                 .engine_for_window(window_id, &self.ui_state)
                 .is_some_and(|engine| engine.document().is_read_only());
-            // Always a three-layer stack, so the widget tree keeps its shape
+            // Always a four-layer stack, so the widget tree keeps its shape
             // when a tab switch changes the read-only state. The top layer
             // marks the parts the active variant changes (mockup rows 208, 209).
             let badge: Element<'_, Message> = if read_only {
@@ -562,9 +563,16 @@ impl Signex {
             } else {
                 iced::widget::Space::new().boxed()
             };
+            // A cross-probe from the notebook names where it came from (#3092).
+            let probe = self
+                .view_notebook_probe_strip(is_main)
+                .unwrap_or_else(|| iced::widget::Space::new().boxed());
             // A repeated sheet gets its channel tabs under the canvas (#1279).
             let marks = self.variant_marks_layer(window_id);
-            self.with_channel_strip(is_main, stack![base, badge, marks].boxed())
+            // The active variant's corner tag, when it is not Base (#3152).
+            let tag = self.variant_corner_tag(window_id);
+            // The probe strip stays on top so its Back to notebook takes the click.
+            self.with_channel_strip(is_main, stack![base, badge, marks, tag, probe].boxed())
         } else if let Some(sketch) = self.board_sketch_view(window_id) {
             // The board in sketch mode: the sketch over the board (#2234).
             sketch
@@ -642,8 +650,9 @@ impl Signex {
                 .with_rotation(pcb_canvas.view_rotation()))
                 .width(Length::Fill)
                 .height(Length::Fill);
-                let bar = self.pcb_active_bar(is_main);
-                let layers = stack![base, content_shader, texts, highlight, bar];
+                // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
+                let tag = self.variant_corner_tag(window_id);
+                let layers = stack![base, content_shader, texts, highlight, tag];
                 pcb_strip::with_strip(layers.boxed(), strip)
             } else {
                 // The CPU mount: the board as its own layer where the GPU
@@ -652,8 +661,8 @@ impl Signex {
                     pcb_canvas,
                     self.ui_state.device_px_per_logical_px(window_id),
                 );
-                let bar = self.pcb_active_bar(is_main);
-                let layers = stack![base, content, texts, highlight, bar];
+                let tag = self.variant_corner_tag(window_id);
+                let layers = stack![base, content, texts, highlight, tag];
                 pcb_strip::with_strip(layers.boxed(), strip)
             }
         } else {
@@ -765,6 +774,8 @@ impl Signex {
 
 #[cfg(test)]
 mod active_bar_dismiss_tests;
+#[cfg(test)]
+mod active_bar_span_tests;
 #[cfg(test)]
 mod canvas_wheel_tests;
 #[cfg(test)]

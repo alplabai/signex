@@ -40,6 +40,7 @@ fn part(reference: &str, n: u128, pads: Vec<Pad>) -> Footprint {
         rotation: 0.0,
         layer: "TopCopper".into(),
         locked: false,
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -95,7 +96,9 @@ fn pour() -> Zone {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 

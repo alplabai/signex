@@ -552,6 +552,13 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &[Window, ActiveDocument],
     ),
     (&["set_dock_panel"], Operand, &[Window, ActiveDocument]),
+    // #2550: the window that shows the named board turns its view; the
+    // main window's active tab is only read to find it.
+    (
+        &["view_rotate"],
+        AgentWindowLayout,
+        &[Window, ActiveDocument],
+    ),
     // The listings narrow to an agent's documents (`document_entries`).
     (&["list_documents", "resolve"], Query, &[Origin]),
     // The grid the copy is stored on (`copy_selection`).
@@ -725,6 +732,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &[Selection],
     ),
     (&["autoplace_fields"], Bridge, &[ActiveDocument, Selection]),
+    // #3137: the selected parts, toggled in their project's active variant.
+    (&["toggle_part_fit"], Bridge, &[ActiveDocument, Selection]),
     (&["clear_all_net_colors"], ActiveBar, &[ActiveDocument]),
     (&["clear_net_color", "color_net"], ActiveBar, &[Selection]),
     // #2585: without `net` it widens the selected pair tracks.

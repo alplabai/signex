@@ -56,22 +56,23 @@ fn apply_display_solve(
     footprint_idx: usize,
     outcome: &SolveOutcome,
 ) {
-    let slot = &editor.state.sketch_solve;
+    let slot = &editor.draft.content.sketch_solve;
     let current = instance == slot.instance()
         && generation == slot.generation()
-        && footprint_idx == editor.active_idx
-        && editor.state.last_solve.is_none();
+        && footprint_idx == editor.draft.active_idx
+        && editor.draft.content.last_solve.is_none();
     if !current {
         return;
     }
     match outcome {
         SolveOutcome::Solved { out, .. } => {
             editor
-                .state
+                .draft
+                .content
                 .sketch_solve
                 .set_redundancy_owed(out.redundancy_pending);
-            editor.state.last_solve = Some((**out).clone());
-            editor.canvas_cache.clear();
+            editor.draft.content.last_solve = Some((**out).clone());
+            editor.gui.canvas_cache.clear();
         }
         SolveOutcome::ResolveFailed(e) => tracing::debug!(
             target: "signex::sketch",
@@ -94,11 +95,11 @@ fn apply_display_solve(
 pub(crate) fn settle_pending_inline(editor: &mut FootprintDocument) {
     /// A rejection owes one more solve, of the sketch it restored.
     const MAX_ROUNDS: usize = 3;
-    if !editor.state.sketch_solve.is_solve_owed() {
+    if !editor.draft.content.sketch_solve.is_solve_owed() {
         return;
     }
     for _ in 0..MAX_ROUNDS {
-        if !editor.state.sketch_solve.is_solve_owed() {
+        if !editor.draft.content.sketch_solve.is_solve_owed() {
             break;
         }
         let Some(request) = snapshot_request(editor) else {
@@ -106,7 +107,7 @@ pub(crate) fn settle_pending_inline(editor: &mut FootprintDocument) {
         };
         apply(editor, run_solve_inline(request));
     }
-    editor.state.sketch_solve.supersede();
+    editor.draft.content.sketch_solve.supersede();
 }
 
 fn apply_solved(
@@ -116,17 +117,19 @@ fn apply_solved(
     footprint_idx: usize,
     outcome: Arc<SolveOutcome>,
 ) {
-    if instance != editor.state.sketch_solve.instance() {
+    if instance != editor.draft.content.sketch_solve.instance() {
         return;
     }
-    editor.state.sketch_solve.finish_flight(generation);
-    if generation != editor.state.sketch_solve.generation() || footprint_idx != editor.active_idx {
+    editor.draft.content.sketch_solve.finish_flight(generation);
+    if generation != editor.draft.content.sketch_solve.generation()
+        || footprint_idx != editor.draft.active_idx
+    {
         return;
     }
     let outcome = Arc::try_unwrap(outcome).unwrap_or_else(|shared| (*shared).clone());
-    let (mut unsolved, after_revert) = editor.state.sketch_solve.take_settled();
+    let (mut unsolved, after_revert) = editor.draft.content.sketch_solve.take_settled();
     if !after_revert {
-        editor.state.solve_warnings.clear();
+        editor.gui.state.solve_warnings.clear();
     }
     let rejected = matches!(
         &outcome,
@@ -138,16 +141,16 @@ fn apply_solved(
     }
     match outcome {
         SolveOutcome::Solved { resolved, out } => {
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|state, content, primitive| {
                 state.conflict.clear();
-                if let Err(e) = bake_solution(state, primitive, &resolved, *out) {
+                if let Err(e) = bake_solution(state, content, primitive, &resolved, *out) {
                     report_solve_failure(state, &e);
                 }
             });
         }
         SolveOutcome::ResolveFailed(e) => {
             let error = SketchError::Expr(e);
-            editor.with_parts(|state, _| report_solve_failure(state, &error));
+            editor.with_parts(|state, _, _| report_solve_failure(state, &error));
         }
         SolveOutcome::SolveFailed(SolveError::OverConstrained(ids)) if !ids.is_empty() => {
             reject_conflicting_edit(editor, ids, unsolved);
@@ -155,13 +158,13 @@ fn apply_solved(
         SolveOutcome::SolveFailed(e) => {
             // A failed re-solve of a sketch a rejection just restored is
             // logged only, as the inline path does.
-            let error = discard_failed_solve(&mut editor.state, e);
+            let error = discard_failed_solve(&mut editor.gui.state, &mut editor.draft.content, e);
             if !after_revert {
-                editor.with_parts(|state, _| report_solve_failure(state, &error));
+                editor.with_parts(|state, _, _| report_solve_failure(state, &error));
             }
         }
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 /// Put the history back to where the batch began, against the anchor the
@@ -175,9 +178,12 @@ fn rewind_history_to_batch_start(editor: &mut FootprintDocument, batch: &mut Uns
     // A drag long enough to push its own first step off the bottom leaves
     // nothing at the anchor to compare; that is expected, not an anomaly.
     let first_step_evicted = batch.evictions > batch.history_len_before;
-    let intact = editor.history.undo_len() >= prefix
+    let intact = editor.draft.history.undo_len() >= prefix
         && (first_step_evicted
-            || match (&batch.first_step, editor.history.undo_steps().get(prefix)) {
+            || match (
+                &batch.first_step,
+                editor.draft.history.undo_steps().get(prefix),
+            ) {
                 (Some(first), Some(at)) => at.file == first.file,
                 (None, None) => true,
                 _ => false,
@@ -188,9 +194,10 @@ fn rewind_history_to_batch_start(editor: &mut FootprintDocument, batch: &mut Uns
              the drag's steps were reset to the state before it",
         );
     }
-    editor.history.undo_steps_mut().truncate(prefix);
+    editor.draft.history.undo_steps_mut().truncate(prefix);
     let evicted = std::mem::take(&mut batch.evicted);
     editor
+        .draft
         .history
         .undo_steps_mut()
         .splice(0..0, evicted.into_iter().take(batch.history_len_before));
@@ -206,8 +213,8 @@ fn collapse_batch_history(editor: &mut FootprintDocument, mut batch: UnsolvedEdi
         return;
     };
     rewind_history_to_batch_start(editor, &mut batch);
-    let cap = editor.history.cap();
-    let steps = editor.history.undo_steps_mut();
+    let cap = editor.draft.history.cap();
+    let steps = editor.draft.history.undo_steps_mut();
     steps.push(first_step);
     if steps.len() > cap {
         steps.remove(0);
@@ -217,9 +224,9 @@ fn collapse_batch_history(editor: &mut FootprintDocument, mut batch: UnsolvedEdi
     // pushed a step off a full history kept every depth below the drag, so
     // only that case keeps the point (#1854).
     if batch.evictions > 0 {
-        editor.history.forget();
+        editor.draft.history.forget();
     }
-    editor.history.settle_point();
+    editor.draft.history.settle_point();
 }
 
 /// The drag over-constrained the sketch: put it back as it was before the
@@ -231,28 +238,32 @@ fn reject_conflicting_edit(
     ids: Vec<signex_sketch::id::ConstraintId>,
     unsolved: Option<UnsolvedEdits>,
 ) {
-    let error = discard_failed_solve(&mut editor.state, SolveError::OverConstrained(ids.clone()));
+    let error = discard_failed_solve(
+        &mut editor.gui.state,
+        &mut editor.draft.content,
+        SolveError::OverConstrained(ids.clone()),
+    );
     let Some(mut unsolved) = unsolved else {
-        editor.with_parts(|state, _| report_solve_failure(state, &error));
+        editor.with_parts(|state, _, _| report_solve_failure(state, &error));
         return;
     };
-    editor.with_parts(|state, primitive| {
+    editor.with_parts(|state, content, primitive| {
         // Read the named constraints' entities now: a rejected edit's own
         // constraint disappears with the revert below.
         let (rows, named_entities) = name_conflict(&ids, primitive.sketch.as_ref());
         primitive.sketch = unsolved.revert_to.take();
         drop_dangling_selection(state, primitive);
         state.conflict.record_rejection(ids, rows, named_entities);
-        state.sketch_solve.resolve_after_revert();
+        content.sketch_solve.resolve_after_revert();
         report_solve_failure(state, &error);
     });
     if unsolved.first_step.is_some() {
         rewind_history_to_batch_start(editor, &mut unsolved);
     }
     if let Some(redo) = unsolved.redo_before.take()
-        && !editor.history.can_redo()
+        && !editor.draft.history.can_redo()
     {
-        *editor.history.redo_steps_mut() = redo;
+        *editor.draft.history.redo_steps_mut() = redo;
     }
     if let Some(dirty_before) = unsolved.dirty_before {
         // The point is given back only when the rewind restored every step
@@ -261,6 +272,6 @@ fn reject_conflicting_edit(
             Some(point) if unsolved.evictions <= unsolved.history_len_before => point,
             _ => crate::app::SavePoint::unknown(),
         };
-        editor.give_back_rejected_edit(point, dirty_before);
+        editor.draft.give_back_rejected_edit(point, dirty_before);
     }
 }

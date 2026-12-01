@@ -257,6 +257,10 @@ impl Engine {
         let pre_move = preview_sheet.as_deref().unwrap_or(&before);
         let mut patch =
             self.keep_contacts(pre_move, &contacts, &items, &followed, &fold, unfollowed);
+        // A refused move put the sheet back (#3198): no step, no change.
+        if std::mem::take(&mut self.move_refused) {
+            return Ok(CommandResult::unchanged());
+        }
         if let Some(points) = &entry_points
             && super::harness_entry_slide::follow_entry_wires(&mut self.document, points)
         {
@@ -302,6 +306,9 @@ impl Engine {
         };
         let fold = |engine: &mut Self| engine.merge_after_edit(adjacent);
         let patch = self.keep_contacts(&before, &contacts, items, &[], &fold, None);
+        if std::mem::take(&mut self.move_refused) {
+            return Ok(CommandResult::unchanged());
+        }
         let patch_pair = PatchPair {
             semantic,
             document: patch,

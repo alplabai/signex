@@ -209,7 +209,12 @@ impl Signex {
                 Task::none()
             }
             LibraryMessage::ClosePicker => {
-                self.library.picker = None;
+                // Closed without a pick: the row that opened it gets no
+                // result line. A pick closes the picker itself, so a late
+                // close finds none open and leaves the waiting row alone.
+                if self.library.picker.take().is_some() {
+                    self.note_placement_cancelled();
+                }
                 Task::none()
             }
 
@@ -308,6 +313,9 @@ impl Signex {
             }
             LibraryMessage::LibraryUpdateSymbolsRead(read) => {
                 self.handle_library_update_symbols_read(*read)
+            }
+            LibraryMessage::LibraryUpdateClosedSheetsChecked(checked) => {
+                self.handle_library_update_closed_sheets_checked(*checked)
             }
             LibraryMessage::BoardPartResolved {
                 board,
@@ -751,6 +759,12 @@ impl Signex {
             } => {
                 if let Some(browser) = self.library.library_browsers.get_mut(&library_path) {
                     browser.toggle_column(column_key);
+                }
+                Task::none()
+            }
+            LibraryMessage::BrowserPreviewToggled { library_path } => {
+                if let Some(browser) = self.library.library_browsers.get_mut(&library_path) {
+                    browser.preview_open = !browser.preview_open;
                 }
                 Task::none()
             }

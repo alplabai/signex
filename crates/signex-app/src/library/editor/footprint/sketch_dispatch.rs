@@ -18,6 +18,7 @@
 //!   surface them in `state.solve_warnings`; nothing is silently
 //!   swallowed.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_i18n::{RenderTranslatable, Translatable, ids};
 use signex_library::primitive::footprint::Footprint;
 use signex_sketch::id::SketchEntityId;
@@ -38,10 +39,11 @@ use crate::library::messages::RoleTag;
 /// the dispatcher mutates.
 pub fn apply_sketch_edit(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
     edit: SketchEdit,
 ) -> Result<(), SketchError> {
-    mutate_solve_or_revert(state, footprint, |fp| apply_edit_inner(fp, edit))
+    mutate_solve_or_revert(state, content, footprint, |fp| apply_edit_inner(fp, edit))
 }
 
 /// The warnings in `current` that were not in the previous solve's set,
@@ -202,10 +204,11 @@ pub(super) fn report_solve_failure(state: &mut FootprintEditorState, error: &Ske
 /// list to the user.
 pub fn apply_sketch_edit_with_warnings(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
     edit: SketchEdit,
 ) {
-    if let Err(e) = apply_sketch_edit(state, footprint, edit) {
+    if let Err(e) = apply_sketch_edit(state, content, footprint, edit) {
         report_solve_failure(state, &e);
     }
 }
@@ -229,22 +232,26 @@ pub fn apply_sketch_edit_with_warnings(
 /// it off without inspecting the geometry.
 pub fn apply_sketch_role(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
     id: SketchEntityId,
     role: RoleTag,
 ) -> Result<(), SketchError> {
-    mutate_solve_or_revert(state, footprint, |fp| set_entity_role(fp, id, role))
+    mutate_solve_or_revert(state, content, footprint, |fp| {
+        set_entity_role(fp, id, role)
+    })
 }
 
 /// `_with_warnings` companion to [`apply_sketch_role`] — captures the
 /// solver error into `state.solve_warnings` instead of propagating.
 pub fn apply_sketch_role_with_warnings(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
     id: SketchEntityId,
     role: RoleTag,
 ) {
-    if let Err(e) = apply_sketch_role(state, footprint, id, role) {
+    if let Err(e) = apply_sketch_role(state, content, footprint, id, role) {
         report_solve_failure(state, &e);
     }
 }
@@ -363,6 +370,7 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
             entity.board_cutout = Some(BoardCutoutAttr {
                 edge_radius_expr: None,
                 through: true,
+                ..BoardCutoutAttr::default()
             });
         }
         RoleTag::MaskOpeningTop => {
@@ -436,6 +444,7 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
             entity.board_cutout = Some(BoardCutoutAttr {
                 edge_radius_expr: None,
                 through: true,
+                ..BoardCutoutAttr::default()
             });
             entity.board_slot = Some(Default::default());
         }
@@ -594,6 +603,7 @@ pub(super) fn apply_edit_inner(footprint: &mut Footprint, edit: SketchEdit) {
 /// (#1055), so pads cost solve work only once they are constrained.
 pub(super) fn solve_and_bake(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     footprint: &mut Footprint,
 ) -> Result<(), SketchError> {
     // An inline solve covers every edit made so far, so a drag solve still
@@ -601,15 +611,15 @@ pub(super) fn solve_and_bake(
     // Every path that reaches here settles an owed drag solve first; a
     // batch still pending would be dropped without a rollback or collapse.
     debug_assert!(
-        !state.sketch_solve.has_unsolved(),
+        !content.sketch_solve.has_unsolved(),
         "an inline solve discarded an unsettled drag batch"
     );
-    if state.sketch_solve.has_unsolved() {
+    if content.sketch_solve.has_unsolved() {
         crate::diagnostics::log_warning(
             "Sketch solve: an unsettled drag batch was discarded by an inline solve",
         );
     }
-    state.sketch_solve.supersede();
+    content.sketch_solve.supersede();
 
     let sketch = match footprint.sketch.as_ref() {
         Some(s) => s,
@@ -630,12 +640,12 @@ pub(super) fn solve_and_bake(
     // (under-constrained) or 400 to 520 ms at n = 510 (fully constrained).
     // The redundancy pass is left out and runs off-thread (#1685). A
     // converged sketch is never refused for its size, so it still bakes.
-    match state
+    match content
         .sketch_solver
         .solve_deferring_redundancy(sketch, &resolved)
     {
-        Ok(out) => bake_solution(state, footprint, &resolved, out)?,
-        Err(e) => return Err(discard_failed_solve(state, e)),
+        Ok(out) => bake_solution(state, content, footprint, &resolved, out)?,
+        Err(e) => return Err(discard_failed_solve(state, content, e)),
     }
     Ok(())
 }

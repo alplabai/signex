@@ -331,6 +331,10 @@ pub struct SceneOverrides<'a> {
     pub not_fitted: Option<&'a HashSet<uuid::Uuid>>,
     /// The active variant's own values (#2948), by symbol uuid.
     pub variant_values: Option<&'a signex_output::DrawnValueMap>,
+    /// The ink of a variant's own value (#3140): the chrome accent,
+    /// [`crate::canvas::GraphiteCanvasInk::variant_value`]; `None` draws it
+    /// in the value colour.
+    pub variant_value_ink: Option<Color>,
 }
 
 pub fn render_schematic(
@@ -436,24 +440,35 @@ pub(crate) fn schematic_draw_options_with(
     }
 }
 
-/// Replay a built scene through the live `transform`. `frame_origin` is where
-/// `frame` starts in screen space: the origin, except for the retained content
-/// layer, whose frame reaches past the viewport on every side.
+/// The options and the world-to-screen map every CPU replay of a built scene
+/// uses at `transform`. `frame_origin` is where `frame` starts in screen space:
+/// the origin, except for the retained content layers, whose frame reaches
+/// past the viewport on every side.
+pub(crate) fn scene_replay(
+    transform: &ScreenTransform,
+    frame_origin: iced::Point,
+) -> (
+    crate::renderer_scene_canvas::SceneDrawOptions,
+    impl Fn([f32; 2]) -> iced::Point + Copy + '_,
+) {
+    let options = crate::renderer_scene_canvas::SceneDrawOptions {
+        frame_origin,
+        ..schematic_draw_options(transform)
+    };
+    let to_screen =
+        move |point: [f32; 2]| transform.world_to_screen((point[0] as f64, point[1] as f64));
+    (options, to_screen)
+}
+
+/// Replay a built scene through the live `transform` (see [`scene_replay`]).
 pub(crate) fn draw_built_scene(
     frame: &mut canvas::Frame,
     scene: &Scene,
     transform: &ScreenTransform,
     frame_origin: iced::Point,
 ) {
-    crate::renderer_scene_canvas::draw_scene_with_world_to_screen(
-        frame,
-        scene,
-        |point| transform.world_to_screen((point[0] as f64, point[1] as f64)),
-        crate::renderer_scene_canvas::SceneDrawOptions {
-            frame_origin,
-            ..schematic_draw_options(transform)
-        },
-    );
+    let (options, to_screen) = scene_replay(transform, frame_origin);
+    crate::renderer_scene_canvas::draw_scene_with_world_to_screen(frame, scene, to_screen, options);
 }
 
 /// The canvas half of a GPU-mounted sheet: only the texts the GPU glyph atlas
@@ -465,15 +480,8 @@ pub(crate) fn draw_canvas_text_fallback(
     transform: &ScreenTransform,
     frame_origin: iced::Point,
 ) {
-    crate::renderer_scene_canvas::draw_canvas_texts(
-        frame,
-        scene,
-        |point| transform.world_to_screen((point[0] as f64, point[1] as f64)),
-        crate::renderer_scene_canvas::SceneDrawOptions {
-            frame_origin,
-            ..schematic_draw_options(transform)
-        },
-    );
+    let (options, to_screen) = scene_replay(transform, frame_origin);
+    crate::renderer_scene_canvas::draw_canvas_texts(frame, scene, to_screen, options);
 }
 
 fn label_marker_polygon(

@@ -16,6 +16,8 @@ use crate::timestamp::Timestamp;
 pub struct TimelineEntry {
     pub id: Option<BlockId>,
     pub row: u32,
+    /// One of several readings of its block: shown with its row.
+    pub in_block: bool,
     pub file: String,
     pub line: u32,
     pub quantity: String,
@@ -69,6 +71,32 @@ pub fn quantities_of(readings: &[Reading], reference: &Reference) -> Vec<String>
     found
 }
 
+/// The one quantity a timeline of `reference` shows (#3390): `picked` when
+/// the target has a reading of it, else the quantity of `from`'s reading
+/// on the target (the block the card that opened it names), else the
+/// newest reading's; `None` while the target has no reading.
+pub fn shown_quantity(
+    readings: &[Reading],
+    reference: &Reference,
+    picked: Option<&str>,
+    from: Option<&BlockId>,
+) -> Option<String> {
+    let of_target = || readings.iter().filter(|r| r.is_of(reference));
+    if let Some(picked) = picked
+        && of_target().any(|r| r.quantity == picked)
+    {
+        return Some(picked.to_string());
+    }
+    if let Some(from) = from
+        && let Some(reading) = of_target().find(|r| r.id.as_ref() == Some(from))
+    {
+        return Some(reading.quantity.clone());
+    }
+    of_target()
+        .min_by_key(|r| (r.timestamp.is_none(), Reverse(r.timestamp)))
+        .map(|r| r.quantity.clone())
+}
+
 /// The timeline of `reference`: its readings of `quantity` (all of them
 /// with `None`), newest first, undated last, each marked stale against
 /// `values` through its own `taken-with:` or its attachment's.
@@ -96,6 +124,7 @@ pub fn timeline(
             TimelineEntry {
                 id: reading.id.clone(),
                 row: reading.row,
+                in_block: reading.in_block,
                 file: reading.file.clone(),
                 line: reading.line,
                 quantity: reading.quantity.clone(),

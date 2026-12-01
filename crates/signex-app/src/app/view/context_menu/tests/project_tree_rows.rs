@@ -223,16 +223,25 @@ fn with_no_project_the_title_bar_plus_runs_new_project() {
     assert!(app.ui_state.new_project.is_some());
 }
 
-/// Decision 2026-11-22: the Compiled Design and Unions headers keep their
-/// one action and have no three-dot menu (mockup rows 154 and 158).
+/// Decision 2026-11-30 (Caner; supersedes the 2026-11-22 row): the Compiled
+/// Design and Unions headers keep their one action and end in a three-dot
+/// menu (mockup rows 154 and 158); a detached panel window draws no menu.
 #[test]
-fn compiled_design_and_unions_have_no_more_menu() {
-    use crate::panels::{PanelKind, title_actions};
+fn compiled_design_and_unions_have_a_more_menu() {
+    use crate::panels::{PanelKind, has_title_menu, title_actions};
     let (app, _boot) = Signex::new();
     let mut ctx = app.document_view.panel_ctx.clone();
     ctx.unions.has_sheet = true;
     assert_eq!(title_actions(PanelKind::CompiledDesign, &ctx).len(), 1);
     assert_eq!(title_actions(PanelKind::Unions, &ctx).len(), 1);
+    for kind in [PanelKind::CompiledDesign, PanelKind::Unions] {
+        assert!(has_title_menu(kind, &ctx), "{kind:?}");
+        assert_eq!(crate::dock::title_actions(kind, &ctx, true).len(), 2);
+        assert_eq!(crate::dock::title_actions(kind, &ctx, false).len(), 1);
+    }
+    assert!(!has_title_menu(PanelKind::Projects, &ctx));
+    ctx.unions.has_sheet = false;
+    assert!(!has_title_menu(PanelKind::Unions, &ctx));
 }
 
 /// Mockup row 20: Variant Manager is a live row. Since mockup row 32 it
@@ -476,8 +485,8 @@ fn the_library_add_new_flyout_creates_component_symbol_and_footprint() {
 }
 
 /// Add New to Project: the documents, the libraries, then the project
-/// files: Design Notebook live (mockup row 195), Export Job, Constraint File
-/// and VHDL File kept as planned rows.
+/// files: Design Notebook live (mockup row 195), Block Diagram live (mockup
+/// row 171), Export Job, Constraint File and VHDL File kept as planned rows.
 #[test]
 fn the_add_new_to_project_flyout_is_grouped_documents_libraries_planned() {
     let rows = add_new_entries(
@@ -499,12 +508,23 @@ fn the_add_new_to_project_flyout_is_grouped_documents_libraries_planned() {
     expected.extend([
         SEP,
         "Design Notebook",
+        "Block Diagram",
         "Export Job",
         SEP,
         "Constraint File",
         "VHDL File",
     ]);
     assert_eq!(layout(&rows), expected);
+    // #3178 (mockup row 171): a live Block Diagram row for this project.
+    let diagram = item(&rows, "Block Diagram");
+    assert!(!diagram.disabled);
+    assert_eq!(badge_of(diagram), None);
+    assert!(matches!(
+        &diagram.on_press,
+        Some(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+            ProjectTreeAction::AddNewBlockDiagram(key)
+        ))) if key == &vec!["proj".to_string()]
+    ));
     let notebook = item(&rows, "Design Notebook");
     assert!(!notebook.disabled);
     assert_eq!(badge_of(notebook), None);

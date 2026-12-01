@@ -25,6 +25,7 @@ fn sheet(n: u128, path: &str, name: &str, ports: &[(&str, PortDirection)]) -> De
                 direction: *direction,
             })
             .collect(),
+        parts: Vec::new(),
     }
 }
 

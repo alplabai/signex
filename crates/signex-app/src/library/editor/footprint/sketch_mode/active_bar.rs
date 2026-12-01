@@ -55,7 +55,7 @@ pub fn items<'a>(
     i18n: &I18n,
 ) -> Vec<ActiveBarItem<LibraryMessage>> {
     let path = editor.path.clone();
-    let active_tool = editor.state.active_tool;
+    let active_tool = editor.gui.state.active_tool;
 
     let mk_tool =
         |label: &str, tool: SketchTool, icon: ActiveBarIcon| -> ActiveBarItem<LibraryMessage> {
@@ -126,7 +126,7 @@ pub fn items<'a>(
             }),
             tooltip: label.to_string(),
             enabled: true,
-            selected: owns_armed || editor.state.active_bar_menu == Some(menu),
+            selected: owns_armed || editor.gui.state.active_bar_menu == Some(menu),
             on_press: Some(toggle.clone()),
             on_right_press: Some(toggle),
             dropdown_indicator: Some(ActiveBarIcon::Svg(icons::icon_chevron_45(theme_id))),
@@ -306,7 +306,7 @@ fn linetype_segments(
         .collect();
     let control = segmented(
         options,
-        SketchLinetype::of(&editor.state),
+        SketchLinetype::of(&editor.gui.state),
         style,
         move |linetype| LibraryMessage::PrimitiveEditorEvent {
             path: path.clone(),
@@ -350,7 +350,7 @@ fn snap_trigger(
         icon: ActiveBarIcon::Svg(icons::icon_dd_align_grid(theme_id)),
         tooltip: t!(i18n, ids::EDITORS_SKETCH_SNAP).into_string(),
         enabled: true,
-        selected: editor.state.active_bar_menu == Some(FpActiveBarMenu::Snap),
+        selected: editor.gui.state.active_bar_menu == Some(FpActiveBarMenu::Snap),
         on_press: Some(toggle.clone()),
         on_right_press: Some(toggle),
         dropdown_indicator: Some(ActiveBarIcon::Svg(icons::icon_chevron_45(theme_id))),
@@ -398,8 +398,8 @@ fn sketch_tool_icon(
 /// Returns a fixed-length array indexed by [`tag_index`].
 fn constraint_enable_matrix(editor: &FootprintDocument) -> [bool; 19] {
     use signex_sketch::entity::EntityKind;
-    let primary = editor.state.selected_sketch;
-    let secondary = editor.state.selected_sketch_secondary;
+    let primary = editor.gui.state.selected_sketch;
+    let secondary = editor.gui.state.selected_sketch_secondary;
     let kind_of = |id: signex_sketch::id::SketchEntityId| -> Option<&'static str> {
         editor
             .primitive()
@@ -420,6 +420,7 @@ fn constraint_enable_matrix(editor: &FootprintDocument) -> [bool; 19] {
     // v0.15 — kind of the first extra-slot entity, used as the third
     // entity for the 3-entity Symmetric constraints.
     let extra = editor
+        .gui
         .state
         .selected_sketch_extra
         .first()
@@ -533,7 +534,7 @@ fn build_dimension_input<'a>(
     // Text selection keeps its copper highlight (#3245 ruling 1).
     // ast-grep-ignore: no-copper-wash
     let selection = crate::styles::tokens::selection_tint(tokens);
-    let value: String = editor.state.dimension_input.clone();
+    let value: String = editor.gui.state.dimension_input.clone();
 
     let input = text_input(raw("0.0"), value)
         .size(TS.body)

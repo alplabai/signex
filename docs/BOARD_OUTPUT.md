@@ -72,6 +72,11 @@ file replaced only with `overwrite=true`. On the agent channel it must lie in
 the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
 The board must be open.
 
+Tools ▸ Reports ▸ Export Net Lengths (CSV)… (`export_net_lengths_csv`, #2923)
+writes the Net Lengths table as Export CSV writes it, whatever table Board
+Reports shows. Tools ▸ Reports ▸ Board Print… (`board_print`) opens Board Print
+/ PDF. Both are window-only; see [MENU_BAR.md](MENU_BAR.md#root-menus).
+
 ## Print and PDF
 
 On a board, File ▸ Print (Ctrl+P), File ▸ Export ▸ PDF and
@@ -103,7 +108,9 @@ On a board, File ▸ Print (Ctrl+P), File ▸ Export ▸ PDF and
 Drawn per set: a polygon pour as its computed fill (clear of other nets'
 copper, as on the canvas) with its outline stroked, a keepout or other rule
 area as its outline only, any other zone filled (with its usable holes);
-tracks with round ends at their width, pads and vias on the set's copper,
+tracks and free arcs at their width, ending in their cap (round, PDF's
+projecting square cap for Square, the butt cap for Flat; #2575), pads and
+vias on the set's copper,
 footprint and board drawings and texts on the set's layers. Texts are
 placed and turned, not mirrored. Lines thinner than 0.25 pt print at 0.25 pt.
 
@@ -211,13 +218,42 @@ board as it is in memory and changes nothing.
   the 3D view frames it) extruded from z = 0 to the board thickness, which
   the board engine keeps equal to the layer stack's total. The cutouts,
   mounting holes, pad drills and via drills inside the outline are cut
-  through; a hole that meets one cut before it is left out, as in the 3D
-  view, and the export warns how many. The body is built on the MCAD kernel
+  through; a pocket (a cutout not through the board, #2595) is cut blind
+  from its side to its depth, leaving a floor face named `Pocket <n>
+  floor`, and a drill in its floor is cut through the floor. A pocket with
+  no depth, or with a depth not less than the board thickness, is not cut
+  and the export warns how many. A hole that meets one cut
+  before it, and a through cutout that crosses the board outline (#3320),
+  is left out, as in the 3D view, and the export warns how many. The body is built on the MCAD kernel
   (`signex_mcad::board_body`) and written exactly: flat faces on a `PLANE`,
   hole walls on a `CYLINDRICAL_SURFACE`, straight edges on a `LINE`, hole
   rims on a `CIRCLE`. Each face is named after its persistent name (`Top`,
   `Bottom`, `Outline side 3`, `Hole 12 wall`, `Cut-out 0 wall`). A board
   that falls apart into pieces is one solid per piece.
+- **Vias left out** (#2498): `vias=false`, or the "Leave the vias out of
+  the model" box under the STEP row of Fabrication Outputs, cuts no via
+  drill; pad drills and mounting holes are still cut, and keep their
+  numbers since the vias come last in the hole list. File ▸ Export ▸ STEP
+  3D Model cuts the vias.
+- **Speed** (#2498): a round hole that keeps at least 1 µm of board to the
+  outline and to every other hole, and lies outside the box of every cutout
+  and pocket, is drilled in the profile: its circle joins the outline in
+  the one sweep that makes the body, so a body with thousands of vias costs
+  one kernel sweep, not a boolean per via (a boolean costs time in
+  proportion to the faces already cut, so cutting vias one by one grows
+  with the square of their number). Every other hole, cutout and pocket is
+  still cut one by one. If the kernel cannot build the drilled profile,
+  every hole is cut one by one instead, as before. Turning the faces
+  outward for the file casts its rays through a box tree over the
+  triangles. 2000 vias on a 100 x 80 mm board build and write in under ten
+  seconds in a release build (`signex-mcad` test
+  `dense_board_timing::two_thousand_vias_export_in_under_ten_seconds`,
+  skipped in a debug build, where timings mean nothing).
+- **Progress and cancel** (#2498): while the model is made the status bar
+  shows "STEP export N%", the board body the first half and the file's
+  faces the second; a click there cancels the export at the next hole or
+  face, and nothing is written. One STEP export runs at a time; another is
+  refused until it ends.
 - **Parts**: each footprint's body is the one the 3D view draws (its
   attached model, placed by the attachment's offset and turn, else its 3D
   Body, else a box over its pads), placed as the footprint is and stood on
@@ -236,8 +272,10 @@ board as it is in memory and changes nothing.
   path (atomic, off the UI thread).
 
 Headless and CLI: `export_board_step document=<board> path=<file>` with the
-optional `schema` (`ap214`, `ap242`); the answer names the board, the file
-and the schema. It takes a path, so it is CLI only (`export` capability).
+optional `schema` (`ap214`, `ap242`) and `vias` (`true`, the default, or
+`false`); the answer names the board, the file, the schema and `vias`. It
+takes a path, so it is CLI only (`export` capability). It is refused while
+another STEP export runs.
 
 Not yet: colours, copper and silkscreen on the faces, each part as its own
 product in an assembly, and a part's exact STEP geometry when its model was

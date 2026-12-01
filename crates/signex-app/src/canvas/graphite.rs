@@ -1,5 +1,6 @@
 //! The Graphite colours the schematic canvas reads from the chrome tokens:
-//! the sheet-frame line, the selection halo and the ERC marker inks.
+//! the sheet-frame line, the selection halo, the ERC marker inks and a
+//! variant's own value.
 
 use iced::Color;
 use signex_types::theme::ThemeTokens;
@@ -24,6 +25,9 @@ pub struct GraphiteCanvasInk {
     pub warn: Color,
     /// ERC error marker.
     pub err: Color,
+    /// A value the active variant gives a part (#3140): the accent text the
+    /// Variant Manager outlines its selected cell in.
+    pub variant_value: Color,
 }
 
 impl GraphiteCanvasInk {
@@ -37,6 +41,7 @@ impl GraphiteCanvasInk {
             accent_soft: r.accent_soft,
             warn: to_iced(&tokens.warning),
             err: to_iced(&tokens.error),
+            variant_value: r.accent_text,
         }
     }
 }

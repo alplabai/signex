@@ -47,6 +47,7 @@ fn file_rename_dialog_for(fx: &Fixture, new_name: &str) -> RenameDialogState {
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }
 }
 

@@ -30,10 +30,13 @@ pub struct NotebookRead {
 }
 
 /// Blocking: read the notebook in `folder` (the project's `notebook/`) and
-/// its chapters. Run from `spawn_blocking`.
-pub(super) fn read_notebook(folder: &Path) -> Result<NotebookRead, String> {
+/// its chapters. Run from `spawn_blocking`. With `confine` (the project
+/// folder, for a headless or agent run) each file read must be a regular
+/// file inside it, reached through no link out of it (#3080).
+pub(super) fn read_notebook(folder: &Path, confine: Option<&Path>) -> Result<NotebookRead, String> {
+    use crate::app::notebook_project::read_notebook_file;
     let main = folder.join(MAIN_FILE);
-    match std::fs::read(&main) {
+    match read_notebook_file(confine, &main) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(NotebookRead {
             text: None,
             sources: NotebookSources::new(MAIN_FILE, Vec::new()),
@@ -41,8 +44,9 @@ pub(super) fn read_notebook(folder: &Path) -> Result<NotebookRead, String> {
         }),
         Err(error) => Err(format!("{}: {error}", main.display())),
         Ok(_) => {
-            let (sources, problems) =
-                NotebookSources::load(MAIN_FILE, |path| std::fs::read(folder.join(path)));
+            let (sources, problems) = NotebookSources::load(MAIN_FILE, |path| {
+                read_notebook_file(confine, &folder.join(path))
+            });
             let bytes = sources.get(MAIN_FILE).unwrap_or_default().to_vec();
             // A file that is not UTF-8 is not edited: a save would change
             // bytes the person never touched.
@@ -138,7 +142,8 @@ impl Signex {
         let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_notebook(&folder))
+                // The tab's read is a person's: it opens the notebook they asked for.
+                tokio::task::spawn_blocking(move || read_notebook(&folder, None))
                     .await
                     .map_err(|error| format!("the notebook read did not finish: {error}"))
                     .and_then(|read| read)
@@ -161,6 +166,8 @@ impl Signex {
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();
         };
+        // An import asked for during the read runs only on an empty state.
+        let import = std::mem::take(&mut tab.import_pending);
         // An edit or a template since the read started wins over it.
         if doc.load != Load::Reading {
             return Task::none();
@@ -182,12 +189,18 @@ impl Signex {
         doc.sources = read.sources.clone();
         let Some(text) = read.text.as_deref() else {
             doc.load = Load::Missing;
+            if import {
+                return self.pick_notebook_import(id);
+            }
             return Task::none();
         };
         match doc.open_text(text) {
             Ok(()) => {
                 tab.show_body(doc);
-                self.request_notebook_compile(id)
+                let compile = self.request_notebook_compile(id);
+                // A badge click or Open in notebook waiting for this read
+                // lands now (#3090), not on line 1.
+                Task::batch([compile, self.land_pending_block(id)])
             }
             Err(error) => {
                 let why = format!("{}: {error}", doc.path.display());

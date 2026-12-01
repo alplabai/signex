@@ -6,6 +6,7 @@
 //! The held value lives only in the question, never in the pad list, so a
 //! save, an autosave or an undo while the question waits cannot write it.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_sketch::array::ArrayId;
 
 use super::{EditorPad, FootprintEditorState};
@@ -50,8 +51,12 @@ pub struct CustomShapeChange {
 impl FootprintEditorState {
     /// Pad `idx` as the Properties panel shows it: the held value while the
     /// question waits on that pad and the pad is still as it was held.
-    pub fn shown_pad(&self, idx: usize) -> Option<&EditorPad> {
-        let pad = self.pads.get(idx)?;
+    pub fn shown_pad<'a>(
+        &'a self,
+        content: &'a FootprintContent,
+        idx: usize,
+    ) -> Option<&'a EditorPad> {
+        let pad = content.pads.get(idx)?;
         match self.pad_scope.as_deref() {
             Some(prompt) if prompt.pad_idx == idx && prompt.before == *pad => Some(&prompt.after),
             _ => Some(pad),

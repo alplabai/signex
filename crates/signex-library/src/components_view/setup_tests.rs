@@ -444,17 +444,115 @@ fn an_edit_keeps_the_columns_not_offered_now() {
 
     let mut edited = shown.clone();
     edited.set_width(&col("rate"), 90.0);
-    let kept = edited.clone().keeping_unoffered(&saved, &shown, &offered);
+    let kept = edited
+        .clone()
+        .keeping_unoffered(&saved, &shown, &offered, SortEdit::Additive);
     assert_eq!(kept.order[at - 1..=at], [col("rate"), esr.clone()]);
     assert_eq!(kept.widths.get(&esr), Some(&80.0));
     assert_eq!(kept.widths.get(&col("rate")), Some(&90.0));
     assert_eq!(kept.sort, saved.sort);
     assert_eq!(kept.clone().fitted(&offered), edited);
+}
 
-    // A sort the user changes is theirs: the hidden key does not return.
-    let mut sorted = shown.clone();
-    sorted.click_sort(&col("package"), false);
-    let kept = sorted.clone().keeping_unoffered(&saved, &shown, &offered);
-    assert_eq!(kept.sort, sorted.sort);
-    assert!(kept.order.contains(&esr));
+/// A saved setup sorted and grouped by `esr` (its library unmounted, so
+/// not offered) and `package`, with the setup as shown.
+fn absent_esr_keys() -> (ViewSetup, ViewSetup, Vec<ColumnKey>) {
+    let (mut saved, _, offered) = ic_setup();
+    assert!(!offered.contains(&col("esr")));
+    saved.sort = vec![
+        SortKey::ascending(col("esr")),
+        SortKey::ascending(col("package")),
+    ];
+    saved.group = saved.sort.clone();
+    let shown = saved.clone().fitted(&offered);
+    assert_eq!(shown.sort, [SortKey::ascending(col("package"))]);
+    (saved, shown, offered)
+}
+
+/// #3246 (Caner, 2026-11-29): Shift-click and Add to sort keep the saved
+/// sort key of a column not offered now in its place. Saved [esr,
+/// package], Shift-click rate: [esr, package, rate], not [package, rate].
+#[test]
+fn an_added_sort_key_keeps_an_absent_saved_key_in_place() {
+    let (saved, shown, offered) = absent_esr_keys();
+    let want = [
+        SortKey::ascending(col("esr")),
+        SortKey::ascending(col("package")),
+        SortKey::ascending(col("rate")),
+    ];
+    let mut shifted = shown.clone();
+    shifted.click_sort(&col("rate"), true);
+    let kept = shifted.keeping_unoffered(&saved, &shown, &offered, SortEdit::Additive);
+    assert_eq!(kept.sort, want);
+
+    let mut added = shown.clone();
+    added.toggle_in_sort(&col("rate"));
+    let kept = added.keeping_unoffered(&saved, &shown, &offered, SortEdit::Additive);
+    assert_eq!(kept.sort, want);
+
+    // Taking package out of the sort leaves esr.
+    let mut removed = shown.clone();
+    removed.toggle_in_sort(&col("package"));
+    let kept = removed.keeping_unoffered(&saved, &shown, &offered, SortEdit::Additive);
+    assert_eq!(kept.sort, [SortKey::ascending(col("esr"))]);
+}
+
+/// #3246 (Caner, 2026-11-29): a plain header click (and Sort ascending /
+/// descending) replaces the sort, the absent key included, as before.
+#[test]
+fn a_plain_header_click_replaces_the_saved_sort() {
+    let (saved, shown, offered) = absent_esr_keys();
+    let mut clicked = shown.clone();
+    clicked.click_sort(&col("rate"), false);
+    let kept = clicked
+        .clone()
+        .keeping_unoffered(&saved, &shown, &offered, SortEdit::Replacing);
+    assert_eq!(kept.sort, clicked.sort);
+    assert_eq!(kept.sort, [SortKey::ascending(col("rate"))]);
+
+    let mut only = shown.clone();
+    only.sort_only(&col("package"), true);
+    let kept = only
+        .clone()
+        .keeping_unoffered(&saved, &shown, &offered, SortEdit::Replacing);
+    assert_eq!(kept.sort, only.sort);
+    // The grouping it did not touch keeps its absent level.
+    assert_eq!(kept.group, saved.group);
+}
+
+/// #3246: + Group, flipping a group level, dropping a level on the bar and
+/// removing one all keep the absent column's saved level in place.
+#[test]
+fn a_group_edit_keeps_an_absent_saved_level_in_place() {
+    let (saved, shown, offered) = absent_esr_keys();
+    let esr = SortKey::ascending(col("esr"));
+    let package = SortKey::ascending(col("package"));
+    let protocol = SortKey::ascending(col("protocol"));
+    let kept = |edit: &dyn Fn(&mut ViewSetup)| {
+        let mut edited = shown.clone();
+        edit(&mut edited);
+        edited
+            .keeping_unoffered(&saved, &shown, &offered, SortEdit::Additive)
+            .group
+    };
+
+    assert_eq!(
+        kept(&|s| s.toggle_group(&col("protocol"))),
+        [esr.clone(), package.clone(), protocol.clone()]
+    );
+    assert_eq!(
+        kept(&|s| s.flip_group(0)),
+        [
+            esr.clone(),
+            SortKey {
+                column: col("package"),
+                descending: true,
+            }
+        ]
+    );
+    assert_eq!(
+        kept(&|s| s.insert_group(&col("protocol"), 0)),
+        [esr.clone(), protocol, package]
+    );
+    assert_eq!(kept(&|s| s.remove_group(0)), [esr]);
 }

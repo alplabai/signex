@@ -3,6 +3,7 @@
 //! the same notebook is exported.
 
 use std::num::NonZeroUsize;
+use std::sync::Arc;
 
 use typst::diag::{Severity, SourceDiagnostic};
 use typst::foundations::Smart;
@@ -32,6 +33,10 @@ pub struct CompileOptions {
     /// never runs a cell (`cell::run_cells` does, on Run, Run all and
     /// export).
     pub cells: PageCells,
+    /// The time a Calculation's footer says it was computed at, `14:02`:
+    /// the preview passes its compile time. `None` prints no time, so an
+    /// export does not depend on the clock (#3098).
+    pub computed_at: Option<String>,
 }
 
 /// How bad a diagnostic is.
@@ -88,10 +93,20 @@ pub struct PageImage {
     pub rgba: Vec<u8>,
 }
 
-/// The compiled pages of a notebook.
-#[derive(Debug, Clone)]
+/// The compiled pages of a notebook, with the world they were compiled in,
+/// which the page map reads the sources from (`page_map.rs`).
+#[derive(Clone)]
 pub struct CompiledNotebook {
-    document: PagedDocument,
+    pub(crate) document: PagedDocument,
+    pub(crate) world: Arc<NotebookWorld>,
+}
+
+impl std::fmt::Debug for CompiledNotebook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CompiledNotebook")
+            .field("pages", &self.document.pages().len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// What a compile gave: the pages when there was no error, and every
@@ -133,6 +148,10 @@ pub fn compile_with_inputs(
     compile_within(sources, options, inputs, COMPILE_TIME_LIMIT)
 }
 
+/// What a notebook compile that panicked reports, at once rather than as
+/// a compile stopped at its limit (#3080).
+pub(crate) const PANICKED_NOTEBOOK: &str = "the notebook compiler failed with an internal error";
+
 /// [`compile_with_inputs`] with its time limit. The compile runs on a
 /// thread of its own; one still running at `limit` is reported as an
 /// error and left behind, since Typst cannot be interrupted: the caller
@@ -152,6 +171,17 @@ pub fn compile_within(
         Bounded::Done(compilation) => compilation,
         // Without slots a run is never refused as busy.
         Bounded::NoThread | Bounded::Busy => compile_now(sources, options, inputs),
+        Bounded::Panicked => Compilation {
+            notebook: None,
+            diagnostics: vec![Diagnostic {
+                severity: DiagnosticSeverity::Error,
+                file: String::new(),
+                line: 0,
+                column: 0,
+                message: PANICKED_NOTEBOOK.to_string(),
+                hints: Vec::new(),
+            }],
+        },
         Bounded::Stopped => Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {
@@ -176,7 +206,8 @@ fn compile_now(
     inputs: &[(String, String)],
 ) -> Compilation {
     let cells = options.cells.to_json();
-    let Some(world) = NotebookWorld::new(sources, options.today, cells, inputs) else {
+    let computed = options.computed_at.as_deref();
+    let Some(world) = NotebookWorld::new(sources, options.today, computed, cells, inputs) else {
         return Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {
@@ -189,10 +220,14 @@ fn compile_now(
             }],
         };
     };
-    let warned = typst::compile::<PagedDocument>(&world);
+    let world = Arc::new(world);
+    let warned = typst::compile::<PagedDocument>(world.as_ref());
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let notebook = match warned.output {
-        Ok(document) => Some(CompiledNotebook { document }),
+        Ok(document) => Some(CompiledNotebook {
+            document,
+            world: world.clone(),
+        }),
         Err(errors) => {
             diagnostics.extend(errors.iter().map(|d| diagnostic(&world, d)));
             None

@@ -70,7 +70,9 @@ fn zone(n: u128, name: &str) -> Zone {
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 
@@ -82,6 +84,7 @@ fn text(n: u128, body: &str) -> BoardText {
         layer: "TopSilk".into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     }
 }
 
@@ -110,6 +113,7 @@ fn pad(n: u128, number: &str) -> Pad {
 
 fn footprint(n: u128, reference: &str, pads: Vec<Pad>) -> Footprint {
     Footprint {
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -254,6 +258,8 @@ fn drawing(n: u128, kind: &str, x: f64) -> crate::pcb::BoardGraphic {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
     }
 }
 

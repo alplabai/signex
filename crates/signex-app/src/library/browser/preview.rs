@@ -92,6 +92,8 @@ pub(super) struct PreviewSource<'a> {
     pub(super) table: &'a str,
     pub(super) library_state: &'a LibraryState,
     pub(super) browser: &'a LibraryBrowserState,
+    /// The last dangling-binding sweep of this library (#968).
+    pub(super) dangling: &'a crate::library::dangling::DanglingSweep,
     pub(super) read_only: bool,
 }
 
@@ -141,7 +143,7 @@ pub(super) fn view_preview<'a>(
         );
     }
 
-    let tile_read = tile_source(row, source.browser);
+    let tile_read = tile_source(row, source.browser, source.dangling);
     let tiles = row![
         container(symbol_tile(Some(&tile_read), look, TILE_H, tokens, i18n))
             .width(Length::FillPortion(1))
@@ -309,12 +311,18 @@ fn loading(row: &ComponentRow, browser: &LibraryBrowserState) -> bool {
 }
 
 /// What the shared tiles draw for `row` from the browser's read.
-fn tile_source<'a>(row: &ComponentRow, browser: &'a LibraryBrowserState) -> TileSource<'a> {
+fn tile_source<'a>(
+    row: &ComponentRow,
+    browser: &'a LibraryBrowserState,
+    dangling: &crate::library::dangling::DanglingSweep,
+) -> TileSource<'a> {
     TileSource {
         details: loaded_for(row, browser),
         loading: loading(row, browser),
         symbol_unbound: row.is_symbol_unbound(),
         footprint_unbound: row.is_footprint_unbound(),
+        symbol_missing: dangling.marks_row(row.row_id, signex_library::RefSlot::Symbol),
+        footprint_missing: dangling.marks_row(row.row_id, signex_library::RefSlot::Footprint),
     }
 }
 

@@ -5,6 +5,7 @@
 //! tools, from the geometry they will place. Drawn like the drawing tools'
 //! ghosts in `preview`: accent at low alpha, dashed.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point};
 use signex_sketch::SketchData;
@@ -42,12 +43,12 @@ const HOVER_PX: f32 = 6.0;
 /// Positions of sketch Points: solved when a solve is in, else authored.
 struct Positions<'a> {
     sketch: &'a SketchData,
-    state: &'a FootprintEditorState,
+    content: &'a FootprintContent,
 }
 
 impl Positions<'_> {
     fn of(&self, id: SketchEntityId) -> Option<(f64, f64)> {
-        if let Some(solve) = self.state.last_solve.as_ref()
+        if let Some(solve) = self.content.last_solve.as_ref()
             && let Some(p) = signex_sketch::solver::state::point_xy(
                 id,
                 &solve.result.state,
@@ -109,10 +110,10 @@ impl Positions<'_> {
 pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_ghosts(
     frame: &mut canvas::Frame,
     cstate: &FootprintCanvasState,
-    (sketch, state): (&SketchData, &FootprintEditorState),
+    (sketch, state, content): (&SketchData, &FootprintEditorState, &FootprintContent),
     mirror_card: Option<&MirrorCard>,
 ) {
-    let at = Positions { sketch, state };
+    let at = Positions { sketch, content };
     let tol = f64::from(HOVER_PX / cstate.scale.max(1.0));
     // The card's picks and copies stay drawn with the cursor off the canvas.
     if state.active_tool == SketchTool::Mirror {
@@ -438,7 +439,7 @@ impl MirrorGhost {
         reflect: &impl Fn((f64, f64)) -> (f64, f64),
         picked: impl Fn(SketchEntityId) -> bool,
     ) {
-        let Some(solve) = at.state.last_solve.as_ref() else {
+        let Some(solve) = at.content.last_solve.as_ref() else {
             return;
         };
         let Some(array) = at.sketch.arrays.iter().find(|a| a.id == pattern) else {

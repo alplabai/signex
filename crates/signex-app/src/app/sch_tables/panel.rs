@@ -88,8 +88,8 @@ impl Signex {
         let draft = ctx.annotation.draft.clone().filter(|(id, _, _)| {
             ctx.selected_uuid == Some(*id) || (dimension_tool.is_some() && id.is_nil())
         });
-        let is_tool_paused_elsewhere = self.is_annotation_pause_of_another(None);
-        let is_placement_form_idle = self.interaction_state.is_placement_form_idle();
+        let is_tool_paused_elsewhere = self.is_pause_of_another(None);
+        let is_placement_form_idle = self.is_placement_form_idle_for(ctx.pre_placement.as_ref());
         let image = self.image_panel_state();
         let Some(engine) = self.document_state.active_engine() else {
             return AnnotationPanelState {

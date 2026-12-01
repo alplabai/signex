@@ -70,6 +70,14 @@ notice-project-add-library-unavailable = Adding a library to the project from th
 # $action is an internal tag of the change (such as "add" or "remove"), in
 # English; $error is the system's reason, in English.
 notice-global-libraries-not-saved = Could not save the global library list ({ $action }): { $error }
+# Remove from Signex could not take a removed library out of the global
+# library list; each such library's path and the system's reason are shown
+# under it. $count is how many.
+notice-global-libraries-still-listed =
+    { $count ->
+        [one] A removed library could not be taken out of the global library list, so it loads again at the next start.
+       *[other] { $count } removed libraries could not be taken out of the global library list, so they load again at the next start.
+    }
 # The Remove from Signex confirm; the library's path is shown under it.
 # $library is the library's name.
 notice-library-remove-detail = Remove “{ $library }” from { -brand-name }? It is no longer loaded for every project. Its files stay on disk, and you can add it again. Projects that list it keep their own reference to it.
@@ -118,6 +126,8 @@ notice-sheet-name-taken = Another sheet symbol in this project is already named 
 notice-sheet-file-outside = '{ $file }' points outside the sheet's folder. A sheet file must live beside, or below, the sheet that references it.
 # $file is a sheet file reference.
 notice-sheet-file-taken = Another sheet symbol in this project already references '{ $file }'.
+# $file is a sheet file reference as typed or browsed.
+notice-sheet-file-self = '{ $file }' is the sheet this symbol is placed on. A sheet symbol cannot point at its own sheet.
 # $name is the sheet symbol's name.
 notice-child-sheet-no-folder = Sheet '{ $name }' has no file yet, and its parent sheet is not saved, so there is no folder to create it in. Save the parent sheet first.
 # $path is the sheet file.
@@ -142,6 +152,25 @@ notice-project-still-saving = The project file is still being saved; try again i
 notice-delete-outside-project = "{ $name }" is a shared library or lives outside this project's folder, so it was not deleted from disk. It has only been removed from the project.
 # $name is the document's name; $error is the system's reason, in English.
 notice-delete-failed = Could not delete "{ $name }": { $error }
+# Delete never removes a file permanently (#2652). $name is the document's
+# name; $bin is the platform's bin (dialog-recycle-bin-windows or
+# dialog-recycle-bin-other); $reason is the system's reason, in English.
+notice-delete-not-binned = "{ $name }" was not deleted: it could not be moved to the { $bin } ({ $reason }). Signex does not delete files permanently, so it is left where it was.
+# $name is the document's name; $bin is the platform's bin.
+notice-delete-no-bin = "{ $name }" was not deleted: its folder has no { $bin } (a network share has none). Signex does not delete files permanently, so it is left where it was.
+# Messages, after a delete. $path is the deleted file or folder; $bin is the
+# platform's bin.
+notice-delete-moved-to-bin = Moved { $path } to the { $bin }.
+# Messages, after a library delete that cleared the library's own folder.
+# $path is the library file; $folder is the folder whose symbol, footprint,
+# simulation and datasheet files went too; $bin is the platform's bin.
+notice-delete-library-moved-to-bin = Moved { $path } and the library files in { $folder } to the { $bin }.
+# Messages: a deleted library's lock file stayed. $path is the lock file;
+# $error is the system's reason, in English.
+notice-delete-sidecar-left = Could not remove { $path } beside the deleted library: { $error }
+# Messages: something other than a file sits where a deleted library's lock
+# file belongs, so it stayed. $path is that entry.
+notice-delete-sidecar-not-a-file = Could not remove { $path } beside the deleted library: it is not a file.
 # $path is the file still opening; $name is the document's name.
 notice-delete-still-opening = { $path } is still opening, so { $name } was not deleted. Delete it again once it has opened.
 # $path is the file being restored; $name is the document's name.
@@ -218,6 +247,11 @@ notice-vcs-paused = Version control is paused for { $path }: { $reason }
 notice-new-project-failed = Failed to create new project: { $error }
 # $path is the project file that is gone.
 notice-recent-gone = { $path } no longer exists. It has been removed from File > Open Recent.
+# A symbol or footprint Save As whose picked name spells the editor's own
+# file another way (letter case, or accents encoded another way) saves that
+# file instead (#2676, #3320). $picked is the name picked; $file is the
+# file that was saved.
+notice-save-as-spelling-merged = { $picked } was not written: it spells { $file } another way (letter case or accents), so Save As saved { $file }.
 
 ## Annotate, Replace and other project-wide passes. $label is the name of
 ## the pass (such as "Annotate"), in English.
@@ -338,7 +372,7 @@ notice-save-failed-file = { $file } could not be written.
 ## A project written by a newer version opens read-only (#2904)
 
 # The Save Failed card. $project is the project's name; $format is the
-# format it was written in, such as "snxprj/1.2".
+# format it was written in, such as "snxprj/1.5".
 notice-project-read-only-save = '{ $project }' was written by a newer { -brand-name } ({ $format }) and is read-only in this build, so it was not saved. Edit it in that version.
 # The Rename dialog's error. $project is the project's name; $format is the
 # format it was written in.

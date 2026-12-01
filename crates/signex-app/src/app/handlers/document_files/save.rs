@@ -30,6 +30,21 @@ pub(super) fn write_failed_sentence(path: &std::path::Path) -> signex_i18n::Tran
         .arg("file", file_label(path))
 }
 
+/// The Messages line of a symbol / footprint Save As whose `picked` name is
+/// another spelling of the editor's own `file`, which was saved instead
+/// (#3320). Names alone when they differ, else the full paths, so a folder
+/// spelled another way still shows.
+pub(super) fn spelling_merged_line(picked: &std::path::Path, file: &std::path::Path) -> String {
+    let (picked, file) = match (file_label(picked), file_label(file)) {
+        (picked_name, file_name) if picked_name != file_name => (picked_name, file_name),
+        _ => (picked.display().to_string(), file.display().to_string()),
+    };
+    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_SAVE_AS_SPELLING_MERGED)
+        .arg("picked", picked)
+        .arg("file", file)
+        .render(&signex_i18n::I18n::en_us())
+}
+
 /// `text` cut to at most `max_bytes`, on a char boundary.
 fn clip_to_bytes(text: &str, max_bytes: usize) -> &str {
     let mut end = text.len().min(max_bytes);
@@ -411,13 +426,28 @@ impl Signex {
                 file_label(&path)
             );
         }
-        // Onto its own file it is a plain save: no new document, so the id
-        // stays (#2172). It is compared with disk like Ctrl+S, so a file
-        // another program changed raises the card instead of being replaced;
-        // a file deleted or moved away is written, as before; a gone folder
-        // raises Folder Missing on Disk.
-        if path == from_path {
-            return self.begin_schematic_save_onto_own_file(path);
+        // Onto its own file, in any spelling (#2677; Caner, 2026-11-29), it
+        // is a plain save: no new document, so the id stays (#2172). It is
+        // compared with disk like Ctrl+S, so a file another program changed
+        // raises the card instead of being replaced; a file deleted or moved
+        // away is written, as before; a gone folder raises Folder Missing on
+        // Disk.
+        if self.is_save_as_onto_own_file(from_path, &path) {
+            return self.begin_schematic_save_onto_own_file(from_path.to_path_buf(), path);
+        }
+        // A copy embeds its bodies (DECISIONS 2026-11-27, #2212); a sheet
+        // still waiting for its project's has none to embed (#3301). The
+        // bare file name keeps the reason inside the Messages line.
+        let waiting = self
+            .document_state
+            .engines
+            .get(from_path)
+            .is_some_and(|engine| engine.document().unknown.bodies_pending);
+        if waiting {
+            return Err(
+                anyhow::Error::new(signex_types::format::FormatError::BodiesNotLoaded)
+                    .context(file_label(from_path)),
+            );
         }
         // The tab keeps its old path and title until the write succeeds.
         self.begin_schematic_save(path, Some(from_path.to_path_buf()))
@@ -485,14 +515,19 @@ impl Signex {
                 to_path.display()
             ));
         }
-        // Onto its own file it is Ctrl+S, with no re-key: merged into what is
-        // on disk, so another writer's change to a sibling primitive
-        // survives, and a change to the same primitive raises the
-        // disk-conflict card instead of being replaced (#3197). "Its own
-        // file" is the open/Ctrl+S identity rule (case, NFC/NFD, `.`/`..`):
-        // another spelling of it must not reach the replacing write.
-        if self.names_one_file(to_path, from_path) {
-            return self.save_primitive_tab_explicitly(from_path);
+        // Onto its own file, in any spelling (#2676; Caner, 2026-11-29), it
+        // is the person's Ctrl+S, with no re-key: merged into what is on disk,
+        // so another writer's change to a sibling primitive survives, and a
+        // change to the same primitive raises the disk-conflict card instead
+        // of being replaced (#3197).
+        // A name spelled another way is not written, so Messages says which
+        // file was saved instead (#3320).
+        if self.is_save_as_onto_own_file(from_path, to_path) {
+            let task = self.save_primitive_tab_explicitly(from_path)?;
+            if from_path != to_path {
+                crate::diagnostics::log_info(spelling_merged_line(to_path, from_path));
+            }
+            return Ok(task);
         }
 
         // Re-key first so the save (keyed by the editor's path) writes the
@@ -583,6 +618,8 @@ impl Signex {
         if from != to {
             self.rekey_undocked_windows(from, to);
         }
+        // So does a footprint's open Import DXF card (#2818).
+        self.rekey_footprint_dxf(from, to);
         Ok(previous_title)
     }
 

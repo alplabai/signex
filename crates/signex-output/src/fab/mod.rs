@@ -19,6 +19,7 @@ mod collect;
 mod documents;
 mod draw;
 mod drill;
+mod end_caps;
 mod extras;
 mod frame;
 mod gerber;
@@ -31,6 +32,7 @@ mod naming;
 mod notes;
 mod odb;
 mod parts;
+mod pockets;
 mod roles;
 mod text;
 
@@ -39,7 +41,7 @@ mod tests;
 
 use pcb_geom::PointNm;
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
-use signex_types::pcb::{PCB_DEFAULT_THICKNESS_MM, PcbBoard, Point, Zone};
+use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::zone_keepout::KEEPOUT_FILL;
 use thiserror::Error;
@@ -288,24 +290,20 @@ pub fn generate(
             contents: ipc2581::write_ipc2581(board, extras, &stack, name, &mut own),
         });
         skipped = skipped.max(own.skipped);
-        tally.merge_drawn_copper(&own);
+        tally.merge_named(&own);
     }
     if let Some(form) = options.odb {
         let mut own = Tally::default();
         let job = odb::write_odb(board, extras, &stack, name, &mut own);
         odb_files(form, name, job, &mut files);
         skipped = skipped.max(own.skipped);
-        tally.merge_drawn_copper(&own);
+        tally.merge_named(&own);
     }
     let facts = job::JobFacts {
         name: name.to_string(),
         extent: outline_extent(board),
         copper_layers: stack.count(),
-        thickness_mm: if board.thickness > 0.0 {
-            board.thickness
-        } else {
-            PCB_DEFAULT_THICKNESS_MM
-        },
+        thickness_mm: board.effective_thickness_mm(),
     };
     let job = job::write_job(&facts, &files);
     files.push(FabFile {
@@ -343,6 +341,13 @@ pub fn generate(
     })
 }
 
+/// The id of every Gerber image a board can have but its inner copper
+/// layers (`copper-inner<n>`, which follow the stack): what an Export Job's
+/// layer list may name besides those (#1299).
+pub fn gerber_layer_ids() -> Vec<String> {
+    layers::listed_layers().into_iter().map(layer_id).collect()
+}
+
 /// Refuse Gerber settings that would write a wrong set rather than say
 /// nothing (#3247): a layer id this board has no image for (a typo would
 /// leave the image out), and a format whose integer digits cannot hold the
@@ -359,16 +364,7 @@ fn check_gerber_settings(
             .iter()
             .map(|copper| layer_id(FabLayer::Copper(*copper)))
             .collect();
-        for face in [layers::Face::Top, layers::Face::Bottom] {
-            for layer in [
-                FabLayer::Legend(face),
-                FabLayer::Mask(face),
-                FabLayer::Paste(face),
-            ] {
-                known.push(layer_id(layer));
-            }
-        }
-        known.extend([FabLayer::Profile, FabLayer::VScore].map(layer_id));
+        known.extend(gerber_layer_ids());
         let unknown: Vec<String> = listed
             .iter()
             .filter(|id| id.as_str() != GERBER_ALL_COPPER && !known.contains(id))
@@ -410,6 +406,13 @@ fn gerber_files(
     for (layer, marks) in &images {
         // An Export Job may write only some layers (#1299).
         if !settings.writes_layer(&layer_id(*layer), layer.is_copper()) {
+            // A pocket image left out is said (#3301): no other Gerber
+            // image carries the pockets.
+            if let FabLayer::DepthRout(face) = layer
+                && !marks.is_empty()
+            {
+                tally.pocket_image_not_listed(pockets::pocket_side(*face));
+            }
             continue;
         }
         files.push(FabFile {

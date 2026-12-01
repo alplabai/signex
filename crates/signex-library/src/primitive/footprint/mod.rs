@@ -16,8 +16,12 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub use signex_types::sketch::attr::PocketSide;
+
 use crate::param::ParamMap;
 
+#[cfg(test)]
+mod format_pocket_tests;
 mod format_token;
 #[cfg(test)]
 mod format_token_tests;
@@ -339,6 +343,33 @@ pub struct FpCutout {
     /// reads this to choose between routing and milling.
     #[serde(default = "default_true")]
     pub through: bool,
+    /// Pocket depth in mm from [`Self::side`] (#2595), read only while
+    /// `through` is false. A file with a depth writes `snxfpt/1.11`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_mm: Option<f64>,
+    /// The side a pocket is cut from (#2595). Written only when Bottom.
+    #[serde(default, skip_serializing_if = "PocketSide::is_top")]
+    pub side: PocketSide,
+}
+
+impl FpCutout {
+    /// Whether the cutout holds pocket data a 1.4 build would drop: a
+    /// pocket (not through the board) with a depth or a bottom side. A
+    /// through cutout's leftover depth or side is no pocket (#3320).
+    pub fn has_pocket_data(&self) -> bool {
+        !self.through && (self.depth_mm.is_some() || !self.side.is_top())
+    }
+
+    /// The cutout as a save writes it: a through cutout's leftover side is
+    /// cleared (Caner, 2026-11-30, #3320), as on its sketch attribute
+    /// (`BoardCutoutAttr::as_saved`).
+    pub fn as_saved(&self) -> Self {
+        let mut saved = self.clone();
+        if saved.through {
+            saved.side = PocketSide::Top;
+        }
+        saved
+    }
 }
 
 fn default_true() -> bool {

@@ -100,7 +100,6 @@ update-pcb-blocked-unplaceable = Cannot be placed: { $why }
 update-pcb-blocked-not-read = The part could not be read back from its sheet.
 update-pcb-fix-annotate = Annotate...
 update-pcb-fix-cross-probe = Cross Probe: show the part on its sheet
-update-pcb-fix-cross-probe-icon = ⌖
 update-pcb-fix-choose-footprint = Choose footprint...
 update-pcb-fix-sheet-closed = Update PCB: the sheet holding the part is not open, so its footprint was not set. Open the sheet and choose again.
 update-pcb-fix-not-set = Update PCB: the part's footprint was not set (the part is locked or the sheet is read-only).
@@ -205,3 +204,22 @@ change-row-notes-count = { $count }
 # mockup rows 81 and 82
 # The footer after a passing Validate, beside Report... (mockup row 81).
 update-pcb-validated = Validated: every ticked change applies to the board.
+
+# #2664: the pours the schematic's Net Blankets ask for.
+update-pcb-table-pours = Net Blanket pours
+update-pcb-detail-pour = { $layer } · priority { $priority }
+update-pcb-pour-net-priority = { $net } (priority { $priority })
+update-pcb-problem-pour-net = Net not on the board
+update-pcb-problem-no-outline = No board outline
+update-pcb-row-add-pour = Add a pour of net { $net } on { $layer } (priority { $priority })
+update-pcb-row-change-pour = Pour on { $layer }: { $from } to { $to }
+update-pcb-row-remove-pour = Remove the pour of net { $net } on { $layer }
+update-pcb-blocked-pour-net = Net { $net } is not on the board, and this update does not add it.
+update-pcb-blocked-no-outline = The board has no outline for the pour to cover.
+# #2582: a locked pour's Change / Remove row stays blocked.
+update-pcb-problem-pour-locked = Pour locked
+update-pcb-blocked-pour-locked = The pour is locked. Unlock it to change or remove it.
+# #3394: Compare's Extra on board row of a footprint placed without a part;
+# Update PCB keeps such a footprint, so its removal is blocked.
+update-pcb-problem-placed-without-part = Placed without a part
+update-pcb-blocked-placed-without-part = Placed on the board without a part. Update PCB keeps it.

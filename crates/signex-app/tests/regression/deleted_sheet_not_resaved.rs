@@ -57,6 +57,7 @@ fn add_project(app: &mut Signex, prj_path: &Path, sheet: &str) -> ProjectId {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),

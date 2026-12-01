@@ -95,9 +95,11 @@ fn materials<'a>(form: &Form<'a>) -> Shown<'a> {
 }
 
 /// A pour scheme as the name it gives the first pour of GND on the top
-/// copper layer, which reads better than the pattern.
+/// copper layer, which reads better than the pattern. The top is L1 on
+/// every board (#2569).
 fn example_name(form: &Form<'_>, naming: PolygonNaming) -> String {
-    let top = crate::pcb_canvas::layer_style::copper_name(form.i18n, CopperLayer::Top);
+    let order = signex_types::pcb_copper_order::CopperOrder::default();
+    let top = crate::pcb_canvas::layer_style::copper_name(form.i18n, &order, CopperLayer::Top);
     naming.name(EXAMPLE_NET, 1, &top.into_string(), 1)
 }
 

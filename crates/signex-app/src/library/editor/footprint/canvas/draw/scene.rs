@@ -17,12 +17,12 @@ impl FootprintCanvas<'_> {
     /// The read-only view of the model the shared content layers draw.
     fn layer_input(&self) -> LayerInput<'_> {
         LayerInput {
-            pads: &self.state.pads,
+            pads: &self.content.pads,
             silk_f: self.silk_f,
             silk_b: self.silk_b,
             visibility: self.state.layer_visibility,
-            courtyard_outline: self.state.courtyard_outline(),
-            courtyard_rect: self.state.courtyard_mm,
+            courtyard_outline: self.state.courtyard_outline(self.content),
+            courtyard_rect: self.content.courtyard_mm,
             selected_pad: self.state.selected_pad,
             selected_pads_extra: &self.state.selected_pads_extra,
             selected_silk_f: self.state.selected_silk_f,
@@ -76,42 +76,22 @@ impl FootprintCanvas<'_> {
     }
 
     /// A small dot at the top-right corner of each pad whose pattern instance
-    /// holds an override of its pattern (mockup row 221). Drawn for plain
-    /// patterns, whose instances sit at the slots the bake lays out.
+    /// holds an override of its pattern (mockup row 221), whatever pattern
+    /// places it (#3279): see [`override_dot_places`].
     pub(in crate::library::editor::footprint::canvas) fn draw_override_dots(
         &self,
         frame: &mut canvas::Frame,
         cstate: &FootprintCanvasState,
     ) {
-        use signex_sketch::solver::state::point_xy;
-        let (Some(sketch), Some(solve)) = (self.sketch, self.state.last_solve.as_ref()) else {
+        let (Some(sketch), Some(solve)) = (self.sketch, self.content.last_solve.as_ref()) else {
             return;
         };
         if sketch.pad_overrides.is_empty() || cstate.scale < 12.0 {
             return;
         }
-        for held in &sketch.pad_overrides {
-            let Some(array) = sketch.arrays.iter().find(|a| a.id == held.array) else {
-                continue;
-            };
-            let Some(at) = point_xy(
-                array.kind.source(),
-                &solve.result.state,
-                &solve.result.index,
-                sketch,
-            ) else {
-                continue;
-            };
-            let Some(slots) = signex_bake::pattern_slots(sketch, solve, held.array, at, 4096)
-            else {
-                continue;
-            };
-            let Some(slot) = slots.iter().find(|s| (s.i, s.j) == (held.i, held.j)) else {
-                continue;
-            };
-            let Some(pad) = self.state.pads.iter().find(|p| {
-                (p.position_mm.0 - slot.at.0).abs() < 1e-6
-                    && (p.position_mm.1 - slot.at.1).abs() < 1e-6
+        for at in override_dot_places(sketch, solve) {
+            let Some(pad) = self.content.pads.iter().find(|p| {
+                (p.position_mm.0 - at.0).abs() < 1e-6 && (p.position_mm.1 - at.1).abs() < 1e-6
             }) else {
                 continue;
             };
@@ -178,7 +158,7 @@ impl FootprintCanvas<'_> {
                 });
 
             if !array_source_counts.is_empty() && cstate.scale >= 12.0 {
-                for pad in self.state.pads.iter() {
+                for pad in self.content.pads.iter() {
                     let Some(entity_id) = pad.sketch_entity_id else {
                         continue;
                     };
@@ -219,4 +199,21 @@ impl FootprintCanvas<'_> {
             }
         }
     }
+}
+
+/// Where (mm) each pad whose pattern instance holds an override bakes, so
+/// it carries the override dot: a plain array's instance, a pattern of a
+/// pattern's and a mirror's alike (#3279). An override whose instance no
+/// longer bakes (its pattern shrank or went) has no place. Each pattern
+/// that holds an override is walked once per redraw.
+pub(super) fn override_dot_places(
+    sketch: &signex_sketch::sketch::SketchData,
+    solve: &signex_sketch::solver::FullSolveOutput,
+) -> Vec<(f64, f64)> {
+    let keys: Vec<_> = sketch
+        .pad_overrides
+        .iter()
+        .map(|held| (held.array, held.i, held.j))
+        .collect();
+    signex_bake::instance_positions(sketch, solve, &keys)
 }

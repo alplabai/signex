@@ -127,8 +127,8 @@ mod tests {
     use super::read_only_badge;
 
     /// Mockup row 74: the Active Bar spans canvas-local y from its top
-    /// margin to its bottom edge and is centred on the window, so with a
-    /// dock open its right end reaches the badge's corner. The whole pill,
+    /// margin to its bottom edge and is centred on the canvas (#2854), so in
+    /// a narrow canvas its right end reaches the badge's corner. The whole pill,
     /// lock and first letter included, must sit below the bar.
     #[test]
     fn the_badge_sits_below_the_active_bar() {

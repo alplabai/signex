@@ -91,7 +91,35 @@ fn b() {
     drop(state);
 }'
 
+run_case translator_tuple_discard fail 'fn f() {
+    let (outcome, _) = translator::run(app, &id, &args);
+}'
+
+run_case translator_tuple_named_discard fail 'fn f() {
+    let (outcome, _task) = translator::run(app, &id, &args);
+}'
+
+run_case translator_dot_zero fail 'fn f() {
+    let outcome = translator::run(app, &id, &args).0;
+}'
+
+run_case translator_tuple_discard_wrapped fail 'fn f() {
+    let (outcome, _) =
+        translator::run(app, &command_id_that_is_long, &arguments_that_are_long);
+}'
+
 # --- negative controls: the gate must leave these alone ------------------
+
+run_case translator_tuple_kept pass 'fn f() -> Task<Message> {
+    let (outcome, task) = translator::run(app, &id, &args);
+    task
+}'
+
+run_case translator_tuple_kept_wrapped pass 'fn f() -> Task<Message> {
+    let (outcome, task) =
+        translator::run(app, &command_id_that_is_long, &arguments_that_are_long);
+    task
+}'
 
 run_case drop_lock_guard pass 'fn f() {
     let guard = lock.lock();

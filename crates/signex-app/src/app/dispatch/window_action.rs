@@ -28,6 +28,9 @@ fn dock_message_runs_in_window(message: &crate::dock::DockMessage) -> bool {
                 | LibraryMessage::ComponentsPanelRowRightClicked(_)
                 | LibraryMessage::ComponentsPanelRowMenuPicked(_)
         ),
+        // A dock menu opened in a window belongs to it: only it paints the
+        // menu, at its own pointer.
+        D::TabContextMenuRequested(..) | D::TitleMenuRequested(..) => true,
         D::SelectTab(..)
         | D::ToggleCollapse(..)
         | D::ClosePanel(..)
@@ -41,9 +44,9 @@ fn dock_message_runs_in_window(message: &crate::dock::DockMessage) -> bool {
         | D::FloatingDragEnd(..)
         | D::DockFloating(..)
         | D::DockFloatingTo(..)
-        | D::TabContextMenuRequested(..)
         | D::TabMenuDismissed
         | D::TabMenuActionPicked(..)
+        | D::TitleMenuRowPicked(..)
         // An extension's own message: it acts on no sheet.
         | D::Extension(..)
         | D::ScopedToWindow(..) => false,
@@ -168,6 +171,7 @@ fn command_outputs_shown_board(message: &Message) -> bool {
         Message::Pcb(PcbMsg::Output(
             Output::ReportRequested(_)
                 | Output::CsvExportRequested
+                | Output::KindCsvExportRequested(_)
                 | Output::PrintRequested
                 | Output::AssemblyPrintRequested(_)
                 | Output::SvgExportRequested
@@ -179,7 +183,8 @@ fn command_outputs_shown_board(message: &Message) -> bool {
 /// Commands that start from what the shown sheet holds: its net at the menu
 /// point or the selection, the selection's cross probe, the selected sheet
 /// symbol's child sheet and its entry sync, the sheet a new sheet symbol
-/// lands on, and the sheet's project for Number Sheets.
+/// lands on, the sheet's project for Number Sheets, and the selected part's
+/// fit in the active variant (#3137).
 fn command_reads_shown_sheet(message: &Message) -> bool {
     use crate::app::{
         ContextAction, ContextMenuMsg, CrossProbeMsg, EditMsg, NetNavMsg, ProjectMsg,
@@ -196,6 +201,8 @@ fn command_reads_shown_sheet(message: &Message) -> bool {
             ContextAction::OpenChildSheet
                 | ContextAction::CreateChildSheet
                 | ContextAction::SyncSheetPins
+                | ContextAction::SelectedPartFit { .. }
+                | ContextAction::ToggleSelectedPartsFit
         ),
         Message::Project(ProjectMsg::SheetNumbering(SheetNumberingMsg::Requested)) => true,
         Message::Edit(EditMsg::SheetSync(
@@ -333,6 +340,10 @@ impl Signex {
             message,
             DockMessage::Library(LibraryMessage::ComponentsPanelRowRightClicked(_))
         );
+        let opens_dock_menu = matches!(
+            message,
+            DockMessage::TabContextMenuRequested(..) | DockMessage::TitleMenuRequested(_)
+        );
         // Opening the window's ⋯ menu closes every other menu, the main
         // window's part menu too: during the swap that one is out of reach.
         if let DockMessage::Panel(crate::panels::PanelMsg::Part(
@@ -350,6 +361,9 @@ impl Signex {
             drag.window = owner;
         }
         if opens_row_menu && let Some(menu) = self.library.components_panel.row_menu.as_mut() {
+            menu.window = owner;
+        }
+        if opens_dock_menu && let Some(menu) = self.document_view.dock.tab_menu.as_mut() {
             menu.window = owner;
         }
         task

@@ -8,6 +8,8 @@
 //! `docs/FOOTPRINT_SKETCH.md`, "Leaving sketch mode", and
 //! `docs/PCB_SKETCH.md`, "The way out".
 
+use crate::library::editor::footprint::state::FootprintContent;
+use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas::{self, LineDash, Path, Stroke};
 use iced::{Color, Point};
 use signex_gfx::style::ColorSlot;
@@ -94,7 +96,7 @@ impl FootprintCanvas<'_> {
             frame,
             cstate,
             sketch,
-            self.state,
+            self.content,
             ink.scale_alpha(FAINT_ALPHA),
         );
     }
@@ -109,12 +111,12 @@ impl FootprintCanvas<'_> {
         sketch: &SketchData,
     ) {
         let input = LayerInput {
-            pads: &self.state.pads,
+            pads: &self.content.pads,
             silk_f: self.silk_f,
             silk_b: self.silk_b,
             visibility: self.state.layer_visibility,
-            courtyard_outline: self.state.courtyard_outline(),
-            courtyard_rect: self.state.courtyard_mm,
+            courtyard_outline: self.state.courtyard_outline(self.content),
+            courtyard_rect: self.content.courtyard_mm,
             // The preview shows the result, not the selection.
             selected_pad: None,
             selected_pads_extra: &[],
@@ -124,7 +126,7 @@ impl FootprintCanvas<'_> {
         };
         draw_silk(frame, cstate, &input);
         draw_courtyard(frame, cstate, &input);
-        if let Some(solve) = self.state.last_solve.as_ref() {
+        if let Some(solve) = self.content.last_solve.as_ref() {
             for (polygon, layer) in footprint_regions(sketch, solve) {
                 let colour = board_layer_colour(layer);
                 let alpha = match layer {
@@ -152,10 +154,11 @@ impl FootprintCanvas<'_> {
 /// repeated. The layer legend lists them (mockup row 190).
 pub(crate) fn footprint_bake_layers(
     state: &FootprintEditorState,
+    content: &FootprintContent,
     footprint: &Footprint,
 ) -> Vec<PcbLayer> {
     let visible = state.layer_visibility;
-    let mut layers: Vec<PcbLayer> = state
+    let mut layers: Vec<PcbLayer> = content
         .pads
         .iter()
         .map(|pad| pad.primary_layer())
@@ -171,14 +174,14 @@ pub(crate) fn footprint_bake_layers(
         }
     }
     // As `draw_courtyard`: the outline when there is one, else the box.
-    let courtyard = match state.courtyard_outline() {
+    let courtyard = match state.courtyard_outline(content) {
         Some(outline) => outline.len() >= 3,
-        None => state.courtyard_mm.is_some(),
+        None => content.courtyard_mm.is_some(),
     };
     if visible.get(FpLayer::EdgeCuts) && courtyard {
         layers.push(PcbLayer::Technical(TechnicalLayer::CourtyardTop));
     }
-    if let (Some(sketch), Some(solve)) = (footprint.sketch.as_ref(), state.last_solve.as_ref()) {
+    if let (Some(sketch), Some(solve)) = (footprint.sketch.as_ref(), content.last_solve.as_ref()) {
         layers.extend(
             footprint_regions(sketch, solve)
                 .into_iter()
@@ -261,7 +264,11 @@ fn outline_fill(edge: Color) -> Color {
 
 /// The board's bake in the board theme's slots, as the PCB canvas draws a
 /// board's features (`docs/PCB_SKETCH.md`, "Drawing the board").
-fn draw_board_bake(frame: &mut canvas::Frame, cstate: &FootprintCanvasState, baked: &BakedBoard) {
+fn draw_board_bake<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    cstate: &FootprintCanvasState,
+    baked: &BakedBoard,
+) {
     let theme = ResolvedTheme::from_canvas_colors(crate::styles::board_canvas_colors());
     let slot = |slot| {
         let [r, g, b, a] = theme.color(slot);
@@ -432,8 +439,8 @@ fn polygon_path(
 }
 
 /// A region in `colour`: filled at `fill_alpha`, outlined in full.
-fn draw_region(
-    frame: &mut canvas::Frame,
+fn draw_region<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
     cstate: &FootprintCanvasState,
     points: impl IntoIterator<Item = (f64, f64)>,
     colour: Color,
@@ -454,11 +461,11 @@ fn draw_faint_sketch(
     frame: &mut canvas::Frame,
     cstate: &FootprintCanvasState,
     sketch: &SketchData,
-    state: &FootprintEditorState,
+    content: &FootprintContent,
     ink: Color,
 ) {
     let at = |id: SketchEntityId| -> Option<(f64, f64)> {
-        if let Some(solve) = state.last_solve.as_ref()
+        if let Some(solve) = content.last_solve.as_ref()
             && let Some(p) = point_xy(id, &solve.result.state, &solve.result.index, sketch)
         {
             return Some(p);
@@ -490,7 +497,7 @@ fn draw_faint_sketch(
                 .zip(at(end))
                 .map(|(a, b)| Path::line(cstate.world_to_screen(a), cstate.world_to_screen(b))),
             EntityKind::Circle { center, radius } => at(center).map(|c| {
-                let radius = state
+                let radius = content
                     .last_solve
                     .as_ref()
                     .and_then(|s| circle_radius(entity.id, &s.result.state, &s.result.index))
@@ -565,6 +572,8 @@ mod tests {
             points: Vec::new(),
             text: String::new(),
             font_size: 0.0,
+            locked: false,
+            end_cap: Default::default(),
         };
         let radius = circle_radius_mm(&circle).unwrap();
         assert!((radius - 5.0).abs() < 1e-9, "radius {radius}");
@@ -587,5 +596,48 @@ mod tests {
         assert_eq!((fill.r, fill.g, fill.b), (edge.r, edge.g, edge.b));
         let [.., area_alpha] = theme.color(ColorSlot::BoardArea);
         assert!(fill.a < area_alpha, "lighter than the board area");
+    }
+
+    /// #2909 (mockup row 179): the board bake's draw path fills the outline
+    /// with that faint tint, and never with the opaque board area.
+    #[test]
+    fn the_drawn_board_bake_fills_its_outline_with_the_faint_tint() {
+        use crate::canvas::grid_order_tests::MeshOnly;
+        use iced::advanced::graphics::Mesh;
+        use iced::advanced::graphics::color::pack;
+        let theme = ResolvedTheme::from_canvas_colors(crate::styles::board_canvas_colors());
+        let slot = |slot| {
+            let [r, g, b, a] = theme.color(slot);
+            Color { r, g, b, a }
+        };
+        let cstate = FootprintCanvasState::default();
+        let baked = BakedBoard {
+            outline: Some(vec![
+                Point::new(0.0, 0.0),
+                Point::new(30.0, 0.0),
+                Point::new(30.0, 20.0),
+                Point::new(0.0, 20.0),
+            ]),
+            ..BakedBoard::default()
+        };
+        let mut frame = canvas::Frame::<MeshOnly>::new(&MeshOnly, iced::Size::new(400.0, 300.0));
+        draw_board_bake(&mut frame, &cstate, &baked);
+        let iced_wgpu::Geometry::Live { sections } = frame.into_geometry() else {
+            panic!("a fresh frame is live geometry");
+        };
+        let drawn: Vec<[f32; 4]> = sections
+            .iter()
+            .flat_map(|section| section.meshes.iter())
+            .filter_map(|mesh| match mesh {
+                Mesh::Solid { buffers, .. } => Some(buffers.vertices.iter()),
+                Mesh::Gradient { .. } => None,
+            })
+            .flatten()
+            .map(|vertex| vertex.color.components())
+            .collect();
+        let tint = pack(outline_fill(slot(ColorSlot::BoardEdge))).components();
+        assert!(drawn.contains(&tint), "the outline fill: {drawn:?}");
+        let area = pack(slot(ColorSlot::BoardArea)).components();
+        assert!(!drawn.contains(&area), "the opaque board area: {drawn:?}");
     }
 }

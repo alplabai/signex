@@ -100,7 +100,10 @@ impl Signex {
     }
 
     fn pcb_unfocused_snapshot_for(&self, path: &Path, board: &PcbBoard) -> PcbSnapshot {
-        PcbSnapshot::from_board_with_view(board, &self.pcb_layer_view(path))
+        // Footprints the active variant leaves out draw faint under a cross
+        // (#3152).
+        let not_fitted = self.board_not_fitted(path, board);
+        PcbSnapshot::from_board_fitted(board, &self.pcb_layer_view(path), &not_fitted)
             .with_designator_standard(self.document_state.designator_standard_for(path))
     }
 
@@ -182,12 +185,12 @@ impl Signex {
         if !shows_own_board {
             return None;
         }
-        let (path, _) = self.pcb_view_target(Some(window))?;
+        let (path, board) = self.pcb_view_target(Some(window))?;
         let layer = self.pcb_layer_view(&path).shown_active()?;
         let i18n = &self.ui_state.i18n;
         Some((
             t!(i18n, ids::PCB_STATUS_LAYER),
-            layer_style::layer_name(i18n, layer),
+            layer_style::layer_name(i18n, &board.copper_order(), layer),
         ))
     }
 

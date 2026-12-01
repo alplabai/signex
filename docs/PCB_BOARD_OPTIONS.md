@@ -63,9 +63,12 @@ silkscreen, surface finish, copper weights and materials live in the Layer
 Stack, so Board Options holds none of them.
 
 The Health Check tab has one card per check. Design rules: the finding
-count (a link to the results), Run DRC and Show results. Electrical rules: the
+count (a link to the results), when DRC last ran on the board ("Last run
+14:02:19", local time as the DRC popover shows it, or "Never run" before
+the first run, #2583), Run DRC and Show results. Electrical rules: the
 project's schematic check. Each reads 'Not run' until its check has run.
-Signex does not record when a check last ran, so the cards do not say.
+The run time is kept for the session, as the DRC results are; the
+Electrical rules card shows none.
 
 ## Origin
 

@@ -10,7 +10,9 @@
 //!
 //! * The clusters (level one) of `sheet` are the base clusters outside the
 //!   region plus the rebuilt ones (`derive.rs`).
-//! * A net is a class of clusters joined by name ([`name_groups`]). Take the
+//! * A net is a class of clusters joined by name or by a signal harness join
+//!   ([`name_groups`]; an outside cluster's harness joins are the base's,
+//!   `harness.rs`). Take the
 //!   *local* clusters: the rebuilt ones, then every base cluster outside the
 //!   region that shares a group with a local cluster or with a base cluster
 //!   inside the region (the clusters the change replaced), again and again
@@ -147,9 +149,10 @@ impl NetBase {
         let inside = |key: Key| region.contains(&self.root_of(key));
         let Level1 {
             mut parent,
-            clusters,
+            mut clusters,
             index,
         } = derive_level1(&sub, &sub_pins, &inside);
+        self.tag_rebuilt(&d.harness, &region, &mut parent, &mut clusters);
 
         // The rebuilt clusters first, then the base clusters they are joined to.
         let mut local: Vec<(Key, &Cluster)> = clusters.iter().map(|(root, c)| (*root, c)).collect();

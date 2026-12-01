@@ -306,6 +306,7 @@ fn add_project(app: &mut crate::app::Signex, name: &str) -> crate::app::ProjectI
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             unknown: Default::default(),
         },
@@ -589,4 +590,63 @@ fn the_notebook_file_has_its_own_group() {
         .position(|t| t == "PCB")
         .expect("the PCB group");
     assert!(pcb < at - 2, "Notebook follows PCB: {shown:#?}");
+}
+
+/// #3177, mockup rows 19 and 171: a block diagram sits in a Block Diagrams
+/// group of its own after PCB. It is no sheet: the Schematics group counts
+/// and numbers the sheets alone and the diagram row has no page position,
+/// in Light and Dark.
+#[test]
+fn a_block_diagram_has_its_own_group_and_no_page_position() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut ctx = context("en-US");
+        ctx.tokens = theme_tokens(theme);
+        assert!(!texts(&ctx).iter().any(|t| t == "BLOCK DIAGRAMS"));
+        ctx.project_tree[0].children[0]
+            .children
+            .push(TreeNode::leaf("dcdc.snxblk", TreeIcon::SnxBlockDiagram).with_key("dcdc.snxblk"));
+        let shown = texts(&ctx);
+        let at = |label: &str| {
+            shown
+                .iter()
+                .position(|t| t == label)
+                .unwrap_or_else(|| panic!("{label:?} not in {shown:#?} ({theme:?})"))
+        };
+        // Three sheets, numbered 1/3 to 3/3; nothing counts the diagram.
+        assert_eq!(shown[at("SCHEMATICS") + 1], "3", "{theme:?}: {shown:#?}");
+        for page in ["1/3", "2/3", "3/3"] {
+            at(page);
+        }
+        assert!(
+            !shown.iter().any(|t| t.ends_with("/4")),
+            "{theme:?}: the diagram is numbered as a sheet: {shown:#?}"
+        );
+        let group = at("BLOCK DIAGRAMS");
+        let row = at("dcdc.snxblk");
+        assert!(at("PCB") < group && group < row, "{theme:?}: {shown:#?}");
+        assert_eq!(shown[group + 1], "1", "{theme:?}: {shown:#?}");
+        assert!(
+            shown.get(row + 1).is_none_or(|t| !t.contains('/')),
+            "{theme:?}: the diagram row has a page position: {shown:#?}"
+        );
+    }
+}
+
+/// #3177: the diagram's row in its group still routes by its real key, and
+/// the real key finds it in the group again.
+#[test]
+fn a_block_diagram_row_routes_by_its_real_key() {
+    let mut ctx = context("en-US");
+    ctx.project_tree[0].children[0]
+        .children
+        .push(TreeNode::leaf("dcdc.snxblk", TreeIcon::SnxBlockDiagram).with_key("dcdc.snxblk"));
+    let roots = regroup(&ctx.project_tree, &ctx.projects_view);
+    let shown = ["proj", BLOCK_DIAGRAMS, "dcdc.snxblk"].map(String::from);
+    let real = ["proj", SOURCE, "dcdc.snxblk"].map(String::from);
+    let path = resolve_path(&roots, &shown).expect("the grouped row");
+    assert_eq!(get_node(&roots, &path).and_then(|n| n.meta.clone()), None);
+    assert_eq!(to_real_key(&shown), real.to_vec());
+    assert_eq!(to_view_key(&real, &roots), shown.to_vec());
+    assert!(is_group_key(&shown[..2]));
 }

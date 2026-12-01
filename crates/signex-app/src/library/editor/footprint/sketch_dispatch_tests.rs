@@ -56,14 +56,22 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
         let (entity, _id) = point_with_pad(plane, 0.0, 0.0, "1");
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::add_entity(entity)).unwrap();
+        apply_sketch_edit(
+            &mut state,
+            &mut content,
+            &mut fp,
+            SketchEdit::add_entity(entity),
+        )
+        .unwrap();
 
         assert_eq!(fp.pads.len(), 1);
         assert_eq!(fp.pads[0].number, "1");
         assert_eq!(fp.pads[0].position, [0.0, 0.0]);
-        assert!(state.last_solve.is_some());
+        assert!(content.last_solve.is_some());
     }
 
     #[test]
@@ -98,9 +106,12 @@ mod tests {
         // run a clean Distance constraint that resolves to 5 mm.
         fp.sketch.as_mut().unwrap().constraints.truncate(1);
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
         apply_sketch_edit(
             &mut state,
+            &mut content,
             &mut fp,
             SketchEdit::AddConstraint(Constraint {
                 id: ConstraintId::new(),
@@ -115,7 +126,7 @@ mod tests {
         .unwrap();
 
         // After the solve P2 should be at distance 5 from origin.
-        assert!(state.last_solve.is_some());
+        assert!(content.last_solve.is_some());
         assert_eq!(fp.pads.len(), 2);
         let p2_pad = fp.pads.iter().find(|p| p.number == "2").unwrap();
         let dist = (p2_pad.position[0].powi(2) + p2_pad.position[1].powi(2)).sqrt();
@@ -154,8 +165,11 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
         apply_sketch_edit(
             &mut state,
+            &mut content,
             &mut fp,
             SketchEdit::AddConstraint(Constraint {
                 id: ConstraintId::new(),
@@ -169,13 +183,14 @@ mod tests {
         )
         .expect("the first solve is satisfiable");
         assert!(
-            state.last_solve.is_some(),
+            content.last_solve.is_some(),
             "precondition: there is a good solve to go stale"
         );
 
         // Act — the same pair, a second distance it cannot also satisfy.
         let failed = apply_sketch_edit(
             &mut state,
+            &mut content,
             &mut fp,
             SketchEdit::AddConstraint(Constraint {
                 id: ConstraintId::new(),
@@ -198,7 +213,7 @@ mod tests {
             2,
             "the conflicting constraint was reverted"
         );
-        let solve = state
+        let solve = content
             .last_solve
             .as_ref()
             .expect("reverted sketch re-solved");
@@ -232,15 +247,18 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild)
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
+        apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild)
             .expect("the starting sketch solves");
-        assert!(state.last_solve.is_some(), "precondition: a good solve");
+        assert!(content.last_solve.is_some(), "precondition: a good solve");
         // No iterations allowed: the solve cannot converge, and it is not
         // a conflict.
-        state.sketch_solver.max_iters = 0;
+        content.sketch_solver.max_iters = 0;
 
         let failed = apply_sketch_edit(
             &mut state,
+            &mut content,
             &mut fp,
             SketchEdit::AddConstraint(Constraint {
                 id: ConstraintId::new(),
@@ -259,7 +277,7 @@ mod tests {
             "{failed:?} is not a named conflict"
         );
         assert!(
-            state.last_solve.is_none(),
+            content.last_solve.is_none(),
             "the failed solve drops the previous answer"
         );
         assert_eq!(
@@ -299,8 +317,11 @@ mod tests {
         });
 
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
         apply_sketch_edit(
             &mut state,
+            &mut content,
             &mut fp,
             SketchEdit::SetMode(super::super::state::EditorMode::Sketch),
         )
@@ -334,13 +355,21 @@ mod tests {
             ..signex_sketch::SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
         state.active_tool = SketchTool::Line;
 
         // First click — adds the anchor Point and parks tool_pending
         // on LineFirst.
         let p1 = SketchEntityId::new();
         let pt = Entity::new(p1, plane, EntityKind::Point { x: 0.0, y: 0.0 });
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::add_entity(pt)).unwrap();
+        apply_sketch_edit(
+            &mut state,
+            &mut content,
+            &mut fp,
+            SketchEdit::add_entity(pt),
+        )
+        .unwrap();
         state.tool_pending = ToolPending::LineFirst { first: p1 };
 
         // Second click — adds endpoint + Line entity. We do this
@@ -348,10 +377,22 @@ mod tests {
         // glue; this test verifies the SketchEdit-level behaviour.
         let p2 = SketchEntityId::new();
         let pt2 = Entity::new(p2, plane, EntityKind::Point { x: 5.0, y: 0.0 });
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::add_entity(pt2)).unwrap();
+        apply_sketch_edit(
+            &mut state,
+            &mut content,
+            &mut fp,
+            SketchEdit::add_entity(pt2),
+        )
+        .unwrap();
         let line_id = SketchEntityId::new();
         let line = Entity::new(line_id, plane, EntityKind::Line { start: p1, end: p2 });
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::add_entity(line)).unwrap();
+        apply_sketch_edit(
+            &mut state,
+            &mut content,
+            &mut fp,
+            SketchEdit::add_entity(line),
+        )
+        .unwrap();
 
         let sketch = fp.sketch.as_ref().unwrap();
         assert_eq!(sketch.entities.len(), 3);
@@ -378,10 +419,13 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
         // Unbalanced parens — guaranteed parser failure.
         apply_sketch_edit_with_warnings(
             &mut state,
+            &mut content,
             &mut fp,
             SketchEdit::EditParameter {
                 name: "bad".into(),
@@ -418,8 +462,10 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
-        apply_sketch_role(&mut state, &mut fp, pid, RoleTag::Pad).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, pid, RoleTag::Pad).unwrap();
 
         let entity = &fp.sketch.as_ref().unwrap().entities[0];
         assert!(entity.pad.is_some(), "Pad attr must be attached");
@@ -450,8 +496,10 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
-        apply_sketch_role(&mut state, &mut fp, lid, RoleTag::Pad).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, lid, RoleTag::Pad).unwrap();
 
         let line_entity = fp
             .sketch
@@ -491,8 +539,10 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
-        apply_sketch_role(&mut state, &mut fp, lid, RoleTag::SilkTop).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, lid, RoleTag::SilkTop).unwrap();
 
         let line_entity = fp
             .sketch
@@ -526,12 +576,14 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
         // Confirm starting role is Pad.
         let entity_before = &fp.sketch.as_ref().unwrap().entities[0];
         assert_eq!(current_role_of(entity_before), RoleTag::Pad);
 
-        apply_sketch_role(&mut state, &mut fp, p1, RoleTag::Unassigned).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, p1, RoleTag::Unassigned).unwrap();
 
         let entity_after = &fp.sketch.as_ref().unwrap().entities[0];
         assert!(entity_after.pad.is_none());
@@ -567,8 +619,10 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
-        apply_sketch_role(&mut state, &mut fp, p1, RoleTag::SilkTop).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, p1, RoleTag::SilkTop).unwrap();
 
         let entity = &fp.sketch.as_ref().unwrap().entities[0];
         assert!(
@@ -599,8 +653,10 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
-        apply_sketch_role(&mut state, &mut fp, pid, RoleTag::Courtyard).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, pid, RoleTag::Courtyard).unwrap();
 
         let entity = &fp.sketch.as_ref().unwrap().entities[0];
         assert!(entity.courtyard.is_some());
@@ -630,10 +686,12 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
-        apply_sketch_role(&mut state, &mut fp, p1, RoleTag::Pad).unwrap();
-        apply_sketch_role(&mut state, &mut fp, p2, RoleTag::Pad).unwrap();
-        apply_sketch_role(&mut state, &mut fp, p3, RoleTag::Pad).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, p1, RoleTag::Pad).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, p2, RoleTag::Pad).unwrap();
+        apply_sketch_role(&mut state, &mut content, &mut fp, p3, RoleTag::Pad).unwrap();
 
         let sketch = fp.sketch.as_ref().unwrap();
         let nums: Vec<&str> = sketch
@@ -661,9 +719,11 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
-        apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).unwrap();
-        assert!(state.last_solve.is_some());
+        apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild).unwrap();
+        assert!(content.last_solve.is_some());
         assert_eq!(fp.pads.len(), 1);
     }
 
@@ -693,8 +753,15 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
-        apply_sketch_edit_with_warnings(&mut state, &mut fp, SketchEdit::ForceRebuild);
+        apply_sketch_edit_with_warnings(
+            &mut state,
+            &mut content,
+            &mut fp,
+            SketchEdit::ForceRebuild,
+        );
 
         assert!(
             !state.solve_warnings.is_empty(),
@@ -771,7 +838,7 @@ mod tests {
         let file = FootprintFile::from_footprint(fp);
         let mut editor =
             crate::app::FootprintDocument::new(PathBuf::from("break-track.snxfpt"), file);
-        editor.state.active_tool = SketchTool::BreakTrack;
+        editor.gui.state.active_tool = SketchTool::BreakTrack;
         (editor, sid, eid, lid)
     }
 
@@ -830,7 +897,7 @@ mod tests {
 
         // Exactly one undo snapshot captured for the whole click.
         assert_eq!(
-            editor.history.undo_len(),
+            editor.draft.history.undo_len(),
             1,
             "a split must cost exactly one undo step"
         );
@@ -900,6 +967,7 @@ mod tests {
         );
 
         let sel = editor
+            .gui
             .state
             .selected_sketch
             .expect("selection is set to a split half after a successful split");
@@ -936,18 +1004,18 @@ mod tests {
         assert_eq!(ls.len(), 1, "a miss splits nothing");
         assert_eq!(ls[0], (lid, sid, eid), "the original Line is untouched");
         assert!(
-            editor.state.solve_warnings.iter().any(|w| *w
+            editor.gui.state.solve_warnings.iter().any(|w| *w
                 == crate::library::editor::footprint::sketch_warning::ToolRefusal::BreakMissed
                     .into()),
             "a miss pushes a user-visible Break Track warning"
         );
         assert_eq!(
-            editor.state.active_tool,
+            editor.gui.state.active_tool,
             SketchTool::BreakTrack,
             "the tool stays armed after a miss"
         );
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::Idle),
+            matches!(editor.gui.state.tool_pending, ToolPending::Idle),
             "the single-click tool resets to Idle (still armed)"
         );
     }
@@ -976,7 +1044,7 @@ mod tests {
         assert_eq!(ls.len(), 1, "a near-endpoint click splits nothing");
         assert_eq!(ls[0], (lid, sid, eid), "the original Line is untouched");
         assert!(
-            editor.state.solve_warnings.iter().any(|w| matches!(
+            editor.gui.state.solve_warnings.iter().any(|w| matches!(
                 w,
                 crate::library::editor::footprint::sketch_warning::SketchWarning::Tool(
                     crate::library::editor::footprint::sketch_warning::ToolRefusal::BreakFailed(
@@ -987,7 +1055,7 @@ mod tests {
             "a near-endpoint click pushes a user-visible Break Track warning"
         );
         assert_eq!(
-            editor.state.active_tool,
+            editor.gui.state.active_tool,
             SketchTool::BreakTrack,
             "the tool stays armed after a rejected split"
         );
@@ -1015,7 +1083,7 @@ mod tests {
         });
         let file = FootprintFile::from_footprint(fp);
         let mut editor = crate::app::FootprintDocument::new(PathBuf::from("edge-arc.snxfpt"), file);
-        editor.state.active_tool = SketchTool::EdgeArc;
+        editor.gui.state.active_tool = SketchTool::EdgeArc;
         editor
     }
 
@@ -1069,14 +1137,20 @@ mod tests {
         // Click 1 — start.
         click(&mut editor, 0.0, 0.0);
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::EdgeArcStart { .. }),
+            matches!(
+                editor.gui.state.tool_pending,
+                ToolPending::EdgeArcStart { .. }
+            ),
             "after 1 click the gesture awaits the end pick"
         );
 
         // Click 2 — end.
         click(&mut editor, 2.0, 0.0);
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::EdgeArcEnd { .. }),
+            matches!(
+                editor.gui.state.tool_pending,
+                ToolPending::EdgeArcEnd { .. }
+            ),
             "after 2 clicks the gesture awaits the point-on-arc pick"
         );
         assert!(
@@ -1091,13 +1165,13 @@ mod tests {
         click(&mut editor, 1.0, 1.0);
 
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::Idle),
+            matches!(editor.gui.state.tool_pending, ToolPending::Idle),
             "the gesture resets to Idle after the third click"
         );
         assert!(
-            editor.state.solve_warnings.is_empty(),
+            editor.gui.state.solve_warnings.is_empty(),
             "a valid 3-point pick must not warn, got {:?}",
-            editor.state.solve_warnings
+            editor.gui.state.solve_warnings
         );
 
         let arcs = sketch_arcs(&editor);
@@ -1138,7 +1212,7 @@ mod tests {
         // Three clicks, three undo snapshots — no gesture step is
         // free, and no step is skipped either.
         assert_eq!(
-            editor.history.undo_len(),
+            editor.draft.history.undo_len(),
             3,
             "each click costs one undo step"
         );
@@ -1202,20 +1276,20 @@ mod tests {
         );
         assert!(
             editor
-                .state
+                .gui.state
                 .solve_warnings
                 .iter()
                 .any(|w| *w == crate::library::editor::footprint::sketch_warning::ToolRefusal::EdgeArcCollinear.into()),
             "a collinear pick pushes a user-visible Edge Arc warning, got {:?}",
-            editor.state.solve_warnings
+            editor.gui.state.solve_warnings
         );
         assert_eq!(
-            editor.state.active_tool,
+            editor.gui.state.active_tool,
             SketchTool::EdgeArc,
             "the tool stays armed after a rejected pick"
         );
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::Idle),
+            matches!(editor.gui.state.tool_pending, ToolPending::Idle),
             "the rejected gesture resets to Idle (still armed) rather than getting stuck"
         );
     }
@@ -1265,8 +1339,8 @@ mod tests {
         let before = fp.sketch.clone();
         let file = FootprintFile::from_footprint(fp);
         let mut editor = crate::app::FootprintDocument::new(PathBuf::from("cascade.snxfpt"), file);
-        editor.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
-        editor.state.selected_sketch = Some(a);
+        editor.gui.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
+        editor.gui.state.selected_sketch = Some(a);
 
         crate::library::editor::footprint::updates::apply_footprint_primitive_edit(
             &mut editor,
@@ -1282,7 +1356,10 @@ mod tests {
         );
         assert!(after.constraints.is_empty());
         assert!(after.dangling_refs().is_empty());
-        assert!(editor.state.last_solve.is_some(), "the solver still solves");
+        assert!(
+            editor.draft.content.last_solve.is_some(),
+            "the solver still solves"
+        );
 
         assert!(editor.undo());
         assert_eq!(editor.primitive().sketch, before, "one undo restores all");

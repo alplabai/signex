@@ -334,11 +334,12 @@ fn a_run_with_the_project_open_in_a_running_app_runs_there_and_prints_the_headle
     // JSON), and nothing was written to disk from here.
     assert_eq!(sent.len(), 2);
     // And the run's name and rights, which the app records in its access
-    // journal (#2253): the CLI never writes a journal itself.
+    // journal (#2253): the CLI never writes a journal itself. A run with no
+    // flag is auto-edit, and an attached run names its mode (#2274).
     assert_eq!(
         sent[0],
         json!({"token": TOKEN, "id": "list_documents", "args": {},
-            "client": "signex-cli", "grants": ["read", "edit"]})
+            "client": "signex-cli", "grants": ["read", "edit"], "mode": "auto-edit"})
     );
     assert!(
         !w.fx.dir.join(".signex").exists(),

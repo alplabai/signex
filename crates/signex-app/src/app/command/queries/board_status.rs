@@ -91,13 +91,16 @@ impl Signex {
                 json!({ "ran": false, "violations": 0, "waived": 0, "edits_since": Value::Null })
             }
             Some(done) => {
-                // Every shown finding the board's waivers cover, read from
-                // the report itself: the DRC panel lists at most its first
-                // rows (#2986).
+                // The findings whose rule is on, and those of them the
+                // board's waivers cover, both read from the report itself:
+                // the DRC panel lists at most its first rows (#2986), and
+                // both counts come from the one set (#3044).
                 let report = &done.report;
                 let waivers = &board.options.drc_waivers;
-                let waived = (report.violations.iter())
+                let shown: Vec<_> = (report.violations.iter())
                     .filter(|v| report.severity_of(v).is_some())
+                    .collect();
+                let waived = (shown.iter())
                     .filter(|v| {
                         matches!(
                             signex_drc::waiver_state(waivers, v, board),
@@ -107,7 +110,7 @@ impl Signex {
                     .count();
                 json!({
                     "ran": true,
-                    "violations": done.report.violations.len(),
+                    "violations": shown.len(),
                     "waived": waived,
                     "edits_since": done.edits_since(revision),
                 })

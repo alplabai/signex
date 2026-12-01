@@ -350,32 +350,33 @@ impl Signex {
             // pads of the previous solve, and the dirty flag cleared under
             // it: finish it first, rejection included.
             editor.settle_pending_solve();
-            // `state.pads` is authoritative on the editor side; without
-            // this sync, in-editor pad edits would not persist.
+            // The draft's `content.pads` is authoritative; without this
+            // sync, in-editor pad edits would not persist.
             {
-                let (state, primitive) = editor.parts_mut();
-                crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(
-                    state, primitive,
-                );
+                let (content, primitive) = editor.draft.content_and_primitive_mut();
+                crate::app::FootprintContent::sync_pads_to_primitive(content, primitive);
             }
             // Only the changed footprints are merged into the file on
             // disk, as for symbols (#902).
-            let changed = editor.file.changed_since(&editor.baseline);
-            for footprint in &mut editor.file.footprints {
+            let changed = editor.draft.file.changed_since(&editor.draft.baseline);
+            for footprint in &mut editor.draft.file.footprints {
                 if changed.contains(&footprint.uuid) {
                     footprint.updated = now;
                 }
             }
             if !changed.is_empty() {
-                editor.file.updated = now;
+                editor.draft.file.updated = now;
             }
             editor.mark_saved();
-            editor.save_generation = generation;
+            editor.draft.save_generation = generation;
             let snapshot = Snapshot::Footprint {
-                file: editor.file.clone(),
-                baseline: editor.baseline.clone(),
+                file: editor.draft.file.clone(),
+                baseline: editor.draft.baseline.clone(),
                 name: editor.primitive().name.clone(),
-                owed: with_kept(&editor.cascade_owed, self.library.owed_cascades.of(path)),
+                owed: with_kept(
+                    &editor.draft.cascade_owed,
+                    self.library.owed_cascades.of(path),
+                ),
             };
             self.document_state.keep_document_dirty_until_saved(path);
             return Ok(snapshot);
@@ -398,7 +399,7 @@ impl Signex {
                 document
                     .footprint_editors
                     .get(path)
-                    .map(|editor| editor.save_generation)
+                    .map(|editor| editor.draft.save_generation)
             })
     }
 
@@ -632,14 +633,14 @@ impl Signex {
                 .footprint_editors
                 .get_mut(path)
                 .map(|editor| {
-                    cascade::apply_footprint_versions(&mut editor.file, versions);
+                    cascade::apply_footprint_versions(&mut editor.draft.file, versions);
                     // #3107: models the save embedded from `step/` stay with
                     // the editor, so a later Save As elsewhere keeps them.
-                    editor.file.models.absorb(&saved.models);
-                    editor.baseline = saved;
-                    editor.cascade_owed = owed.to_vec();
+                    editor.draft.file.models.absorb(&saved.models);
+                    editor.draft.baseline = saved;
+                    editor.draft.cascade_owed = owed.to_vec();
                     if editor.is_dirty() && !versions.is_empty() {
-                        editor.history.forget();
+                        editor.draft.history.forget();
                     }
                     editor.is_dirty()
                 }),
@@ -674,10 +675,17 @@ impl Signex {
                     .changed_since(&editor.draft.baseline)
                     .is_empty()
         } else if let Some(editor) = document.footprint_editors.get_mut(path) {
-            let owed = !editor.cascade_owed.is_empty();
-            editor.cascade_owed.retain(|id| still_owed.contains(id));
-            owed && editor.cascade_owed.is_empty()
-                && editor.file.changed_since(&editor.baseline).is_empty()
+            let owed = !editor.draft.cascade_owed.is_empty();
+            editor
+                .draft
+                .cascade_owed
+                .retain(|id| still_owed.contains(id));
+            owed && editor.draft.cascade_owed.is_empty()
+                && editor
+                    .draft
+                    .file
+                    .changed_since(&editor.draft.baseline)
+                    .is_empty()
         } else {
             false
         };
@@ -698,7 +706,7 @@ impl Signex {
                 document
                     .footprint_editors
                     .get(path)
-                    .map(|e| e.cascade_owed.clone())
+                    .map(|e| e.draft.cascade_owed.clone())
             })
             .unwrap_or_default();
         if owed.is_empty() {
@@ -732,7 +740,7 @@ impl Signex {
             document
                 .footprint_editors
                 .iter()
-                .filter(|(_, e)| !e.cascade_owed.is_empty())
+                .filter(|(_, e)| !e.draft.cascade_owed.is_empty())
                 .map(|(path, _)| path.as_path()),
         );
         files.sort();
@@ -767,7 +775,7 @@ impl Signex {
         if let Some(editor) = document.symbol_editors.get_mut(path) {
             editor.draft.cascade_owed = owed;
         } else if let Some(editor) = document.footprint_editors.get_mut(path) {
-            editor.cascade_owed = owed;
+            editor.draft.cascade_owed = owed;
         } else {
             self.library.owed_cascades.set(path, &owed);
             return;
@@ -789,7 +797,7 @@ impl Signex {
                 document
                     .footprint_editors
                     .get(path)
-                    .map(|e| !e.cascade_owed.is_empty())
+                    .map(|e| !e.draft.cascade_owed.is_empty())
             })
             .unwrap_or(false);
         if !owes {
@@ -832,7 +840,7 @@ impl Signex {
         if let Some(editor) = document.symbol_editors.get_mut(path) {
             editor.draft.history.forget();
         } else if let Some(editor) = document.footprint_editors.get_mut(path) {
-            editor.history.forget();
+            editor.draft.history.forget();
         }
     }
 

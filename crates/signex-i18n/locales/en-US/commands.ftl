@@ -288,7 +288,7 @@ cmd-repair-pin-junctions = Add a junction where a pin end touches a wire
 cmd-menu-repair-pin-junctions = Repair Pin Junctions
 cmd-open-parameter-manager = Open Parameter Manager
 cmd-menu-open-parameter-manager = Parameter Manager...
-cmd-export-parameters = Export the active sheet's parameters to a CSV file
+cmd-export-parameters = Export the parameters of the sheets the Parameter Manager lists to a CSV file
 cmd-import-parameters = Import parameters from a CSV file, with a preview to apply
 cmd-open-rules = Open the design rules of the project
 cmd-menu-open-rules = Rules...
@@ -330,6 +330,7 @@ cmd-project-set-variant-fit = Set whether a variant fits a part of the project
 cmd-project-set-variant-alternate = Set the alternate part a variant uses for a part of the project
 cmd-project-set-variant-override = Set a parameter value a variant gives a part of the project
 cmd-project-duplicate-variant = Duplicate a variant of the project
+cmd-toggle-part-fit = Toggle the selected parts between fitted and not fitted in the active variant
 cmd-project-move-library = Move a library in the library order of the project
 cmd-project-set-annotate-undo = Set how many undo steps an annotate run of the project is
 cmd-project-set-annotate-numbering = Set how Annotate numbers the designators of the project
@@ -515,7 +516,7 @@ cmd-menu-clear-all-net-colors = Clear All Net Colors
 cmd-assign-net-class = Assign net to class
 cmd-set-selection-filters = Set the schematic selection filter
 cmd-apply-selection-filter-preset = Apply a selection filter preset
-cmd-set-object-position = Set the position of a placed object
+cmd-set-object-position = Set the position of a placed object (a wire's or bus's start)
 cmd-set-object-rotation = Set the rotation of a placed part or label
 cmd-set-sheet-symbol-size = Set the size of a sheet symbol
 cmd-set-symbol-parameter = Set a parameter of a placed part
@@ -678,9 +679,10 @@ cmd-board-layer-stack = Open the layer stack manager of the board
 cmd-menu-board-layer-stack = Layer Stack Manager...
 cmd-set-layer-stack = Replace the layer stack of a board
 # #2407: track and via locks, the via span and per-layer copper sizes.
-cmd-lock-board-items = Lock the selected tracks and vias
+# #2582: arcs, strings, dimensions, drawings and copper areas lock too.
+cmd-lock-board-items = Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas
 cmd-menu-lock-board-items = Lock
-cmd-unlock-board-items = Unlock the selected tracks and vias
+cmd-unlock-board-items = Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas
 cmd-menu-unlock-board-items = Unlock
 cmd-set-via-span = Set the copper layers vias span
 cmd-set-layer-sizes = Set the per-layer copper sizes of vias or pads
@@ -939,6 +941,10 @@ cmd-flip-gerber-view = Show the Gerber board from the bottom
 cmd-show-gerber-drills-on-top = Draw the Gerber holes over everything
 cmd-highlight-gerber-net = Highlight a net in the Gerber Viewer
 cmd-show-gerber-open-menu = Show the Gerber Viewer's Open menu
+cmd-measure-gerber = Measure on the Gerber board
+# gerber-compare-command
+# Mockup row 193d: the viewer's Compare with board, set by id.
+cmd-compare-gerber-with-board = Compare the Gerber files with the board
 # block-diagram
 # The block diagram document (mockup row 171, #2796): File ▸ New ▸ Block
 # Diagram and the edits its tab and the command line make.
@@ -996,3 +1002,9 @@ cmd-notebook-attachments = List the notebook's attachments and their stale marks
 cmd-export-notebook-timeline = Export a measurement timeline as a CSV file
 cmd-mark-notebook-attachment-valid = Mark a stale attachment or reading as still valid
 cmd-attach-notebook-file = Copy a file into the notebook as an attachment
+# reports-rows
+# #2923, mockup row 4: Tools ▸ Reports rows for the board in view.
+cmd-board-print = Open Board Print / PDF on the board in view
+cmd-menu-board-print = Board Print…
+cmd-export-net-lengths-csv = Export the board's net lengths as a CSV file
+cmd-menu-export-net-lengths-csv = Export Net Lengths (CSV)…

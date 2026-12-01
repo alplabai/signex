@@ -1001,6 +1001,7 @@ mod bus_tests;
 mod completeness_tests;
 mod index_equivalence;
 mod sheet_pin_tests;
+mod sheet_pin_tests_repeat;
 
 fn hier_label(text: &str, pos: Point) -> ErcLabel {
     ErcLabel {

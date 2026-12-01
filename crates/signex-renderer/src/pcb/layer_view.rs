@@ -11,12 +11,12 @@ use std::collections::HashSet;
 
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
-use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
+use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use super::board_paint::{BoardObject, BoardPaint};
 use super::emit::{
-    arc_traces, is_through_pad, layer_rank_index, pad_from_footprint, sort_zone_stack,
-    trace_from_segment, via_from_board_via, zone_from_board_zone,
+    arc_traces, is_through_pad, layer_rank_index, pad_from_footprint, segment_traces,
+    sort_zone_stack, via_from_board_via, zone_from_board_zone,
 };
 use super::footprint_text::footprint_texts;
 use super::graphics::{Drawings, board_drawings, footprint_drawings};
@@ -27,10 +27,8 @@ use super::{CopperInk, PadInput, PcbSnapshot};
 /// layer's swatch in the Layers panel.
 pub const DIMMED_ALPHA: f32 = 0.35;
 
-/// The Board Outline row: the layer whose visibility shows or hides the
-/// drawn board edge (`PcbBoard::outline` and the rims of its openings). The
-/// `.snxpcb` keeps the `EdgeCuts` token for it.
-pub const BOARD_OUTLINE: PcbLayer = PcbLayer::Technical(TechnicalLayer::EdgeCuts);
+/// The Board Outline row, defined with the layer types (#2562).
+pub use signex_types::pcb_layer::BOARD_OUTLINE;
 
 /// How an item stands against the active copper layer. Drawn in this order,
 /// so the active layer ends up on top.
@@ -566,10 +564,16 @@ impl PcbSnapshot {
     /// The snapshot of `board` as `view` shows it: hidden layers left out,
     /// copper off the active layer dimmed, the active layer drawn last.
     pub fn from_board_with_view(board: &PcbBoard, view: &PcbLayerView) -> Self {
-        Self::from_board_filtered(board, Some(view))
+        Self::from_board_filtered(board, Some(view), &HashSet::new())
     }
 
-    pub(super) fn from_board_filtered(board: &PcbBoard, view: Option<&PcbLayerView>) -> Self {
+    /// The footprints `not_fitted` draw faint under a cross
+    /// (`super::not_fitted`).
+    pub(super) fn from_board_filtered(
+        board: &PcbBoard,
+        view: Option<&PcbLayerView>,
+        not_fitted: &HashSet<uuid::Uuid>,
+    ) -> Self {
         let shown = |names: &[String]| view.is_none_or(|v| v.shows_any(names));
         let object = |kind| view.is_none_or(|v| v.shows_object(kind));
         let flipped = view.is_some_and(PcbLayerView::flipped);
@@ -579,10 +583,11 @@ impl PcbSnapshot {
             let names = std::slice::from_ref(&segment.layer);
             if object(BoardObject::Tracks) && shown(names) {
                 let (how, ink) = classify(view, names, false);
-                let mut trace = trace_from_segment(segment);
-                trace.dimmed = how == Emphasis::Dimmed;
-                trace.ink = ink;
-                traces.push((how, trace));
+                for mut trace in segment_traces(segment) {
+                    trace.dimmed = how == Emphasis::Dimmed;
+                    trace.ink = ink;
+                    traces.push((how, trace));
+                }
             }
         }
         // A copper arc is drawn as copper along its chords (#2373).
@@ -618,7 +623,13 @@ impl PcbSnapshot {
             .footprints
             .iter()
             .filter(|_| object(BoardObject::Pads))
-            .flat_map(|footprint| footprint_pads(footprint, view))
+            .flat_map(|footprint| {
+                let mut own = footprint_pads(footprint, view);
+                if not_fitted.contains(&footprint.uuid) {
+                    super::not_fitted::dim_pads(&mut own);
+                }
+                own
+            })
             .collect();
         // Free pads are drawn as pads of the board's own frame (#2373).
         if object(BoardObject::Pads) && !board.free.pads.is_empty() {
@@ -639,7 +650,11 @@ impl PcbSnapshot {
         };
         board_drawings(board, view, &mut drawings);
         for footprint in &board.footprints {
+            let start = drawings.graphics.len();
             footprint_drawings(footprint, view, &mut drawings);
+            if not_fitted.contains(&footprint.uuid) {
+                super::not_fitted::dim_graphics(&mut drawings.graphics[start..]);
+            }
         }
 
         let layer_ranks = layer_rank_index(board);
@@ -694,6 +709,7 @@ impl PcbSnapshot {
             board_features,
             texts: drawings.texts,
             graphics: drawings.graphics,
+            not_fitted: super::not_fitted::crosses(board, not_fitted),
             paint: board_paint(view, board)
                 .with_board_dimmed(view.is_some_and(PcbLayerView::only_unrouted)),
         }
@@ -726,7 +742,10 @@ impl PcbSnapshot {
 }
 
 /// The pads of `footprint` that `view` shows, each with its emphasis and ink.
-fn footprint_pads(footprint: &Footprint, view: Option<&PcbLayerView>) -> Vec<(Emphasis, PadInput)> {
+pub(super) fn footprint_pads(
+    footprint: &Footprint,
+    view: Option<&PcbLayerView>,
+) -> Vec<(Emphasis, PadInput)> {
     let mut pads = Vec::new();
     for pad in &footprint.pads {
         if view.is_some_and(|v| !v.shows_pad(footprint, pad)) {

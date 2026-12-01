@@ -2,8 +2,8 @@
 //! rename-table and delete-table flows fired from the browser tab's
 //! category strip.
 //!
-//! Extracted verbatim from the library dispatcher (`dispatch/library`);
-//! pure code motion, zero behaviour change.
+//! A table rename moves the open rows of that table to the new name and is
+//! refused while a row of the library is being saved (#3260).
 
 use super::*;
 use crate::library::refresh::RefreshFollowUp;
@@ -123,7 +123,11 @@ impl Signex {
         if self.refuse_read_only_write(&library_path) {
             return Task::none();
         }
-        if let Some(s) = self.library.library_browsers.get_mut(&library_path) {
+        // A rename already running keeps its table: a row save of that
+        // table is refused by it (`refuse_while_table_renames`).
+        if let Some(s) = self.library.library_browsers.get_mut(&library_path)
+            && !s.rename_saving
+        {
             s.renaming_table = Some((table.clone(), table));
             s.rename_error = None;
         }
@@ -150,15 +154,20 @@ impl Signex {
         &mut self,
         library_path: std::path::PathBuf,
     ) -> Task<Message> {
-        if let Some(s) = self.library.library_browsers.get_mut(&library_path) {
+        // A rename already written cannot be called back; its table stays
+        // named until the result lands.
+        if let Some(s) = self.library.library_browsers.get_mut(&library_path)
+            && !s.rename_saving
+        {
             s.renaming_table = None;
             s.rename_error = None;
         }
         Task::none()
     }
 
-    /// Confirm — calls `rename_table` on the adapter, swaps every
-    /// in-memory reference to the table over to the new name.
+    /// Confirm — calls `rename_table` on the adapter; its result
+    /// (`table_renamed`) moves every open row of the table to the new name.
+    /// Refused while a row of the library is being saved (#3260).
     pub(in crate::app::dispatch::library) fn handle_browser_confirm_rename_table(
         &mut self,
         library_path: std::path::PathBuf,
@@ -180,6 +189,13 @@ impl Signex {
             return Task::none();
         }
         if state.rename_saving {
+            return Task::none();
+        }
+        if let Some(refusal) = self.table_rename_refusal(&library_path, &old_name) {
+            crate::diagnostics::log_warning(&refusal);
+            if let Some(s) = self.library.library_browsers.get_mut(&library_path) {
+                s.rename_error = Some(refusal);
+            }
             return Task::none();
         }
         if let Some(s) = self.library.library_browsers.get_mut(&library_path) {
@@ -225,6 +241,15 @@ impl Signex {
             }
             return Task::none();
         }
+        // Every open row of the table moves to the new name, so its edit can
+        // still be saved (#3260).
+        let moved = self.document_state.retable_rows(
+            &mut self.library,
+            &library_path,
+            &old_name,
+            &new_name,
+        );
+        self.retable_row_documents(&moved);
         let refresh = self.refresh_library_task(&library_path, RefreshFollowUp::Nothing);
         if let Some(s) = self.library.library_browsers.get_mut(&library_path) {
             s.renaming_table = None;
@@ -233,7 +258,93 @@ impl Signex {
                 s.active_table = Some(new_name);
             }
         }
-        refresh
+        Task::batch([refresh, self.autosave_flush_moves()])
+    }
+
+    /// Why the table `table` of the library at `library_path` cannot be
+    /// renamed now, or `None` (#3260). A row save writes into its table by
+    /// name on a worker, and its result settles the draft by its address:
+    /// a rename meanwhile strands both. Other library writes (a table
+    /// created just before, say) queue in order on the library's write
+    /// turn, so they do not hold the rename (Caner (2026-11-29): only a row
+    /// being saved does).
+    fn table_rename_refusal(&self, library_path: &std::path::Path, table: &str) -> Option<String> {
+        let row_saving = self
+            .document_state
+            .row_drafts
+            .iter()
+            .any(|(address, draft)| {
+                address.library_path == library_path
+                    && (draft.saving_row.is_some() || draft.binding_primitive)
+            });
+        if !row_saving {
+            return None;
+        }
+        Some(self.ui_state.i18n.message_plain(
+            signex_i18n::ids::LIBRARY_TABLE_RENAME_WHILE_SAVING,
+            &[("table", table.into())],
+        ))
+    }
+
+    /// Refuse a row save while the row's table is being renamed (#3260):
+    /// the write would name the old table, and its result would land after
+    /// the rename moved the draft, with nothing left to settle. The draft
+    /// keeps its edit and stays dirty.
+    pub(in crate::app::dispatch::library) fn refuse_while_table_renames(
+        &self,
+        address: &crate::library::state::EditorAddress,
+    ) -> anyhow::Result<()> {
+        let renaming = self
+            .library
+            .library_browsers
+            .get(&address.library_path)
+            .is_some_and(|browser| {
+                browser.rename_saving
+                    && browser
+                        .renaming_table
+                        .as_ref()
+                        .is_some_and(|(old, _)| *old == address.table)
+            });
+        if renaming {
+            anyhow::bail!(
+                "{}",
+                self.ui_state.i18n.message_plain(
+                    signex_i18n::ids::LIBRARY_ROW_SAVE_WHILE_TABLE_RENAMING,
+                    &[("table", address.table.as_str().into())],
+                )
+            );
+        }
+        Ok(())
+    }
+
+    /// The rows in `moved` changed table (#3260): what is keyed by a row's
+    /// tab path moves to its new one. That is the tab (its path and its
+    /// address), the active path, a stored dirty mark, an undocked window
+    /// and the row's recovery copy, so a crash after the rename restores the
+    /// edit under the new name instead of where nothing looks for it.
+    fn retable_row_documents(
+        &mut self,
+        moved: &[(
+            crate::library::state::EditorAddress,
+            crate::library::state::EditorAddress,
+        )],
+    ) {
+        for (from, to) in moved {
+            let (old_path, new_path) = (from.synthetic_tab_path(), to.synthetic_tab_path());
+            for tab in self.document_state.tabs.iter_mut() {
+                if tab.path != old_path {
+                    continue;
+                }
+                tab.path = new_path.clone();
+                if let crate::app::TabKind::ComponentEditor(editor) = &mut tab.kind {
+                    editor.table = to.table.clone();
+                }
+            }
+            // The tab moved above keeps its row title; `rekey_document` finds
+            // no tab left at the old path and moves the active path, the
+            // dirty mark, an undocked window and the recovery copy.
+            self.rekey_document(&old_path, &new_path);
+        }
     }
 
     /// Confirm `+ Add Table` — calls `create_empty_table` on the

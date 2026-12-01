@@ -1,15 +1,23 @@
 //! The board STEP export (#2488): ask where to save, make the model off the
 //! update thread (reading the parts' models from their libraries and
 //! running the MCAD kernel both take a while), then write it through the
-//! export write path.
+//! export write path. While the model is made, the status bar shows how
+//! far it is and a click there cancels it (#2498); one export runs at a
+//! time.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::Task;
+use iced::futures::SinkExt as _;
+use iced::futures::channel::mpsc;
 use signex_i18n::{Translatable, ids};
-use signex_renderer::board3d::{BoardStep, BoardStepInput, StepHeader, StepSchema, board_step};
+use signex_renderer::board3d::{
+    BoardStep, BoardStepInput, BuildStage, BuildWatch, StepHeader, StepSchema, Unwatched,
+    board_step_watched,
+};
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -17,6 +25,11 @@ use uuid::Uuid;
 use super::BoardOutputMsg;
 use crate::app::handlers::board_3d::read_models;
 use crate::app::{Message, Signex};
+use crate::ignore::IgnoreResult as _;
+
+/// Progress messages queued before one is dropped; progress is display
+/// only, the result is never dropped.
+const PROGRESS_QUEUE: usize = 16;
 
 /// A made STEP model, and the parts' models that could not be read (each
 /// drawn as its plain body instead): the source as text, and why.
@@ -24,6 +37,35 @@ use crate::app::{Message, Signex};
 pub struct BoardStepBuilt {
     pub step: BoardStep,
     pub unread_models: Vec<(String, String)>,
+}
+
+/// The board STEP export in flight.
+#[derive(Debug, Clone)]
+pub struct StepExportRun {
+    pub board: PathBuf,
+    /// Where the file goes.
+    pub path: PathBuf,
+    /// Set by a click on the status bar; the worker stops at its next step
+    /// and nothing is written.
+    pub cancel: Arc<AtomicBool>,
+    /// How far the model is, 0 to 100.
+    pub percent: u8,
+}
+
+impl StepExportRun {
+    /// Whether a cancel was asked for.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+}
+
+impl PartialEq for StepExportRun {
+    fn eq(&self, other: &Self) -> bool {
+        self.board == other.board
+            && self.path == other.path
+            && Arc::ptr_eq(&self.cancel, &other.cancel)
+            && self.percent == other.percent
+    }
 }
 
 /// What the model is made from, taken in `update` and moved to the
@@ -34,14 +76,25 @@ struct StepJob {
 }
 
 /// What a STEP model is made from besides the board: where the parts'
-/// models are read from, the schema and the file header. Taken in `update`;
-/// Fabrication Outputs (#2489) makes its model with it on its worker.
+/// models are read from, the schema, the file header and whether the vias
+/// are cut. Taken in `update`; Fabrication Outputs (#2489) makes its model
+/// with it on its worker.
 pub(crate) struct StepContext {
     sources: Vec<FootprintSourceRef>,
     open_libraries: Vec<(Uuid, PathBuf)>,
     schema: StepSchema,
     header: StepHeader,
     product: String,
+    include_vias: bool,
+}
+
+impl StepContext {
+    /// The context with the via drills cut into the board body, or left
+    /// out (#2498).
+    pub(crate) fn with_vias(mut self, include_vias: bool) -> Self {
+        self.include_vias = include_vias;
+        self
+    }
 }
 
 impl Signex {
@@ -77,43 +130,90 @@ impl Signex {
     }
 
     /// Make the STEP model of the open board at `board`, as it is now, off
-    /// the update thread; it comes back as `StepBuilt` for `path`.
+    /// the update thread; its progress comes back as `StepProgressed` and
+    /// the model as `StepBuilt` for `path`. The via drills are cut when
+    /// `include_vias`. Refused while another STEP export runs.
     pub(super) fn build_board_step(
         &mut self,
         board: &Path,
         path: PathBuf,
         schema: StepSchema,
+        include_vias: bool,
     ) -> Task<Message> {
-        let Some(job) = self.board_step_job(board, &path, schema) else {
+        if self.ui_state.board_output.step_export.is_some() {
+            let line = signex_i18n::t!(self.ui_state.i18n, ids::BOARD_STEP_RUNNING);
+            crate::diagnostics::log_warning(line.into_string());
+            return Task::none();
+        }
+        let Some(job) = self.board_step_job(board, &path, schema, include_vias) else {
             self.refuse_board_gone(board);
             return Task::none();
         };
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.ui_state.board_output.step_export = Some(StepExportRun {
+            board: board.to_path_buf(),
+            path: path.clone(),
+            cancel: cancel.clone(),
+            percent: 0,
+        });
         let board = board.to_path_buf();
-        Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || make_board_step(job))
-                    .await
-                    .unwrap_or_else(|e| Err(format!("the STEP build stopped: {e}")))
-            },
-            move |built| {
-                Message::from(BoardOutputMsg::StepBuilt {
-                    board: board.clone(),
-                    path: path.clone(),
-                    built,
-                })
-            },
-        )
+        let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
+            let progress = out.clone();
+            let worker = tokio::task::spawn_blocking(move || {
+                let mut watch = StepWatch {
+                    cancel,
+                    progress,
+                    last: None,
+                };
+                make_board_step(job, &mut watch)
+            });
+            let built = worker
+                .await
+                .unwrap_or_else(|e| Err(format!("the STEP build stopped: {e}")));
+            out.send(Message::from(BoardOutputMsg::StepBuilt {
+                board,
+                path,
+                built,
+            }))
+            .await
+            .ignore("the runtime stopped listening; nothing is left to tell");
+        });
+        Task::run(stream, |message| message)
+    }
+
+    /// The export in flight reached `percent`.
+    pub(super) fn step_export_progressed(&mut self, percent: u8) {
+        if let Some(run) = self.ui_state.board_output.step_export.as_mut() {
+            run.percent = percent.min(100);
+        }
+    }
+
+    /// Ask the export in flight to stop; its `StepBuilt` still arrives and
+    /// ends the run, writing nothing.
+    pub(super) fn cancel_board_step(&mut self) {
+        if let Some(run) = &self.ui_state.board_output.step_export {
+            run.cancel.store(true, Ordering::Relaxed);
+            log::info!("STEP export: cancelling {}", run.path.display());
+        }
     }
 
     /// The inputs of the STEP model of the open board at `board`; `None`
     /// when it is not open.
-    fn board_step_job(&self, board: &Path, path: &Path, schema: StepSchema) -> Option<StepJob> {
+    fn board_step_job(
+        &self,
+        board: &Path,
+        path: &Path,
+        schema: StepSchema,
+        include_vias: bool,
+    ) -> Option<StepJob> {
         let pcb = self.document_state.pcb_board(board)?.clone();
         let file_name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let context = self.step_context(&pcb, file_name, super::file_title(board), schema);
+        let context = self
+            .step_context(&pcb, file_name, super::file_title(board), schema)
+            .with_vias(include_vias);
         Some(StepJob {
             board: pcb,
             context,
@@ -121,7 +221,8 @@ impl Signex {
     }
 
     /// What the STEP model of `pcb` is made from besides the board, for a
-    /// file named `file_name` whose product is `product`.
+    /// file named `file_name` whose product is `product`; the vias are cut
+    /// unless [`StepContext::with_vias`] says otherwise.
     pub(crate) fn step_context(
         &self,
         pcb: &PcbBoard,
@@ -152,16 +253,29 @@ impl Signex {
                 system: format!("Signex {}", env!("CARGO_PKG_VERSION")),
             },
             product,
+            include_vias: true,
         }
     }
 
     /// Write a made STEP model to `path`, or say why it could not be made.
+    /// The export in flight for `path` ends here; when it was cancelled
+    /// nothing is written, whatever came back.
     pub(super) fn write_board_step(
         &mut self,
         board: &Path,
         path: PathBuf,
         built: Result<Arc<BoardStepBuilt>, String>,
     ) -> Task<Message> {
+        if self.end_step_run(&path) {
+            let name = super::file_title(board);
+            let line = signex_i18n::t!(
+                self.ui_state.i18n,
+                ids::BOARD_STEP_CANCELLED,
+                "board" => name.as_str()
+            );
+            crate::diagnostics::log_info(line.into_string());
+            return Task::none();
+        }
         let built = match built {
             Ok(built) => built,
             Err(why) => {
@@ -171,7 +285,16 @@ impl Signex {
                 return Task::none();
             }
         };
-        let warnings = step_warnings(&built);
+        let mut warnings = step_warnings(&built);
+        let pockets = built.step.pockets_left_out;
+        if pockets > 0 {
+            let line = signex_i18n::t!(
+                self.ui_state.i18n,
+                ids::FAB_OUTPUTS_NOTE_POCKETS,
+                "count" => pockets
+            );
+            warnings.push(line.into_string());
+        }
         let log = format!(
             "Wrote {} (STEP model of {}, {} part(s), {} bytes)",
             path.display(),
@@ -184,12 +307,67 @@ impl Signex {
             .unwrap_or_else(|shared| shared.step.bytes.clone());
         self.write_export(path, bytes, "STEP", log, None, warnings)
     }
+
+    /// Ends the export in flight for `path`; whether it was cancelled.
+    fn end_step_run(&mut self, path: &Path) -> bool {
+        let state = &mut self.ui_state.board_output;
+        match state.step_export.take() {
+            Some(run) if run.path == path => run.is_cancelled(),
+            other => {
+                state.step_export = other;
+                false
+            }
+        }
+    }
+}
+
+/// Hears the kernel's progress on the worker: sends the overall percent
+/// when it moves, and stops the work once the run is cancelled.
+struct StepWatch {
+    cancel: Arc<AtomicBool>,
+    progress: mpsc::Sender<Message>,
+    last: Option<u8>,
+}
+
+impl BuildWatch for StepWatch {
+    fn progressed(&mut self, stage: BuildStage, done: usize, total: usize) {
+        let percent = overall_percent(stage, done, total);
+        if self.last == Some(percent) {
+            return;
+        }
+        self.last = Some(percent);
+        self.progress
+            .try_send(Message::from(BoardOutputMsg::StepProgressed(percent)))
+            .ignore("progress is display only; a full queue skips an update");
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+}
+
+/// The whole export's percent: the board body is the first half, the
+/// file's faces the second.
+pub(super) fn overall_percent(stage: BuildStage, done: usize, total: usize) -> u8 {
+    let part = if total == 0 {
+        1.0
+    } else {
+        done.min(total) as f64 / total as f64
+    };
+    let start = match stage {
+        BuildStage::Body => 0.0,
+        BuildStage::StepFaces => 50.0,
+    };
+    (start + 50.0 * part).round().clamp(0.0, 100.0) as u8
 }
 
 /// Read the parts' models and make the STEP model. Blocking: IO and kernel
 /// work.
-fn make_board_step(job: StepJob) -> Result<Arc<BoardStepBuilt>, String> {
-    make_step_of(&job.board, job.context).map(Arc::new)
+fn make_board_step(
+    job: StepJob,
+    watch: &mut dyn BuildWatch,
+) -> Result<Arc<BoardStepBuilt>, String> {
+    make_step_watched(&job.board, job.context, watch).map(Arc::new)
 }
 
 /// Read the parts' models named in `context` and make the STEP model of
@@ -198,15 +376,29 @@ pub(crate) fn make_step_of(
     board: &PcbBoard,
     context: StepContext,
 ) -> Result<BoardStepBuilt, String> {
+    make_step_watched(board, context, &mut Unwatched)
+}
+
+/// [`make_step_of`], `watch` hearing the kernel's progress and able to stop
+/// it.
+fn make_step_watched(
+    board: &PcbBoard,
+    context: StepContext,
+    watch: &mut dyn BuildWatch,
+) -> Result<BoardStepBuilt, String> {
     let read = read_models(&context.sources, &context.open_libraries);
     let models: HashMap<_, _> = read.models.into_iter().collect();
-    let step = board_step(&BoardStepInput {
-        board,
-        models: &models,
-        schema: context.schema,
-        header: context.header,
-        product: context.product,
-    })
+    let step = board_step_watched(
+        &BoardStepInput {
+            board,
+            models: &models,
+            schema: context.schema,
+            header: context.header,
+            product: context.product,
+            include_vias: context.include_vias,
+        },
+        watch,
+    )
     .map_err(|e| e.to_string())?;
     Ok(BoardStepBuilt {
         step,
@@ -219,7 +411,7 @@ pub(super) fn step_warnings(built: &BoardStepBuilt) -> Vec<String> {
     let dropped = built.step.dropped_holes;
     let holes = (dropped > 0).then(|| {
         format!(
-            "STEP export: {dropped} hole(s) left out of the board body, each meets a hole cut before it"
+            "STEP export: {dropped} hole(s) left out of the board body, each meets a hole cut before it or is a cutout crossing the board outline"
         )
     });
     let unread = built.unread_models.iter().map(|(source, why)| {

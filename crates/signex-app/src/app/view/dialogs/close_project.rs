@@ -68,7 +68,10 @@ impl Signex {
             ));
         }
         let discard_allowed = discard_blocked.is_none();
-        if let Some(reason) = discard_blocked {
+        // Said only where the footer would offer Discard All (#2909).
+        let blocked_note =
+            self.discard_all_blocked_note(&st.sheet_refs, &st.dirty_paths, st.dirty_rows.len());
+        if let Some(reason) = blocked_note {
             below.push(dialog_callout(
                 CalloutTone::Info,
                 dialog_hint(reason, tokens),

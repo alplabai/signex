@@ -68,11 +68,13 @@ pub(in crate::app::project_tab::requirements) fn fits(limit: Limit, measured: (f
     measured.0 <= limit.width_mm + SAME_MM && measured.1 <= limit.height_mm + SAME_MM
 }
 
-/// The header caption after the limits: what the last run measured.
-pub(super) fn measured_words(measured: (f64, f64), i18n: &I18n) -> Localized {
+/// The header caption once a run measured the board: the `limit` summary
+/// and what the run measured, as one line (mockup row 38).
+pub(super) fn measured_words(limit: Localized, measured: (f64, f64), i18n: &I18n) -> Localized {
     t!(
         i18n,
         ids::REQUIREMENTS_SUMMARY_MEASURED,
+        "limit" => limit.into_string(),
         "width" => mm_text(measured.0),
         "height" => mm_text(measured.1),
     )

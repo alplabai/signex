@@ -33,10 +33,11 @@ fn fixture() -> (Signex, PathBuf) {
     let path = PathBuf::from("non_finite.snxfpt");
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
     editor
-        .state
+        .draft
+        .content
         .pads
         .push(EditorPad::new_default("1".into(), (0.0, 0.0)));
-    editor.state.selected_silk_f = Some(0);
+    editor.gui.state.selected_silk_f = Some(0);
     let (mut app, _initial_task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -63,13 +64,13 @@ fn editor<'a>(app: &'a Signex, path: &PathBuf) -> &'a FootprintDocument {
 fn next_pad_defaults_refuse_non_finite_values() {
     for bad in BAD_VALUES {
         let (mut app, path) = fixture();
-        let before = editor(&app, &path).state.next_pad_defaults.clone();
+        let before = editor(&app, &path).gui.state.next_pad_defaults.clone();
 
         panel(&mut app, PanelMsg::FpEditorSetNextPadSizeX(bad.into()));
         panel(&mut app, PanelMsg::FpEditorSetNextPadSizeY(bad.into()));
         panel(&mut app, PanelMsg::FpEditorSetNextPadRotation(bad.into()));
 
-        let after = &editor(&app, &path).state.next_pad_defaults;
+        let after = &editor(&app, &path).gui.state.next_pad_defaults;
         assert_eq!(after.size_x_mm, before.size_x_mm, "size_x took {bad:?}");
         assert_eq!(after.size_y_mm, before.size_y_mm, "size_y took {bad:?}");
         assert_eq!(
@@ -83,7 +84,7 @@ fn next_pad_defaults_refuse_non_finite_values() {
 fn selected_pad_fields_refuse_non_finite_values() {
     for bad in BAD_VALUES {
         let (mut app, path) = fixture();
-        let before = editor(&app, &path).state.pads[0].clone();
+        let before = editor(&app, &path).draft.content.pads[0].clone();
 
         panel(
             &mut app,
@@ -114,7 +115,7 @@ fn selected_pad_fields_refuse_non_finite_values() {
             },
         );
 
-        let after = &editor(&app, &path).state.pads[0];
+        let after = &editor(&app, &path).draft.content.pads[0];
         assert_eq!(after.size_mm, before.size_mm, "size took {bad:?}");
         assert_eq!(
             after.rotation_deg, before.rotation_deg,

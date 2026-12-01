@@ -319,6 +319,7 @@ define_ids! {
         CMD_PROJECT_SET_VARIANT_ALTERNATE = "cmd-project-set-variant-alternate";
         CMD_PROJECT_SET_VARIANT_OVERRIDE = "cmd-project-set-variant-override";
         CMD_PROJECT_DUPLICATE_VARIANT = "cmd-project-duplicate-variant";
+        CMD_TOGGLE_PART_FIT = "cmd-toggle-part-fit";
         CMD_PROJECT_MOVE_LIBRARY = "cmd-project-move-library";
         CMD_PROJECT_SET_ANNOTATE_UNDO = "cmd-project-set-annotate-undo";
         CMD_PROJECT_SET_ANNOTATE_NUMBERING = "cmd-project-set-annotate-numbering";
@@ -757,6 +758,11 @@ define_ids! {
         CMD_MENU_BOARD_ASSEMBLY_DRAWING = "cmd-menu-board-assembly-drawing";
         CMD_EXPORT_BOARD_STEP = "cmd-export-board-step";
         CMD_MENU_EXPORT_BOARD_STEP = "cmd-menu-export-board-step";
+        // #2923, mockup row 4: Tools ▸ Reports rows.
+        CMD_BOARD_PRINT = "cmd-board-print";
+        CMD_MENU_BOARD_PRINT = "cmd-menu-board-print";
+        CMD_EXPORT_NET_LENGTHS_CSV = "cmd-export-net-lengths-csv";
+        CMD_MENU_EXPORT_NET_LENGTHS_CSV = "cmd-menu-export-net-lengths-csv";
         CMD_EXPORT_SHEET_PNG = "cmd-export-sheet-png";
         CMD_RUN_OUTPUT_JOB = "cmd-run-output-job";
         CMD_NEW_OUTPUT_JOB = "cmd-new-output-job";
@@ -890,6 +896,9 @@ define_ids! {
         CMD_SHOW_GERBER_DRILLS_ON_TOP = "cmd-show-gerber-drills-on-top";
         CMD_HIGHLIGHT_GERBER_NET = "cmd-highlight-gerber-net";
         CMD_SHOW_GERBER_OPEN_MENU = "cmd-show-gerber-open-menu";
+        CMD_MEASURE_GERBER = "cmd-measure-gerber";
+        // gerber-compare-command
+        CMD_COMPARE_GERBER_WITH_BOARD = "cmd-compare-gerber-with-board";
         // block-diagram
         CMD_NEW_BLOCK_DIAGRAM = "cmd-new-block-diagram";
         CMD_MENU_NEW_BLOCK_DIAGRAM = "cmd-menu-new-block-diagram";

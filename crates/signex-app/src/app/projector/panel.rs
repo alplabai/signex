@@ -1,11 +1,23 @@
 //! The visible document's counts and paper, written into the panel context.
 
-use crate::app::Signex;
+use crate::app::{Signex, TabKind};
+use crate::panels::FrontTab;
 
 impl Signex {
+    /// The kind of the tab in front, as the Properties dock names it (#3186).
+    pub(crate) fn front_tab(&self) -> FrontTab {
+        let docs = &self.document_state;
+        match docs.tabs.get(docs.active_tab).map(|tab| &tab.kind) {
+            Some(TabKind::BlockDiagram(_)) => FrontTab::BlockDiagram,
+            Some(TabKind::Notebook(_)) => FrontTab::Notebook,
+            _ => FrontTab::Other,
+        }
+    }
+
     pub(crate) fn sync_panel_ctx_from_visible_document(&mut self) {
         self.document_view.panel_ctx.has_schematic = self.has_active_schematic();
         self.document_view.panel_ctx.has_pcb = self.has_active_pcb();
+        self.document_view.panel_ctx.front_tab = self.front_tab();
 
         // Counts and paper label for whichever document is visible; the
         // per-row symbol lists come from the same builder `refresh_panel_ctx`

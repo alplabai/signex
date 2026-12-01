@@ -5,12 +5,10 @@
 //! justify it in the PR. A panel that became real must be removed too.
 
 const EXPECTED: &[&str] = &[
-    "PanelKind::Variants",
     "PanelKind::BomStudio",
     "PanelKind::Favorites",
     "PanelKind::Snippets",
     "PanelKind::Todo",
-    "PanelKind::Wiki",
     "PanelKind::Library",
 ];
 

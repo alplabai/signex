@@ -9,6 +9,7 @@
 //! session-local tests could not see — a save + reopen — plus the two
 //! blast-radius properties the widened owned set put at risk.
 
+use signex_app::app::FootprintContent;
 use signex_app::library::editor::footprint::pad_to_sketch;
 use signex_app::library::editor::footprint::state::FootprintEditorState;
 use signex_library::primitive::footprint::{Footprint, PadShape};
@@ -23,11 +24,12 @@ use std::path::PathBuf;
 fn footprint_with_minted_pad(shape: PadShape, pos: (f64, f64)) -> Footprint {
     let mut fp = Footprint::empty("t");
     let mut state = FootprintEditorState::from_footprint(&fp);
-    state.add_pad_at(pos.0, pos.1);
-    state.pads[0].shape = shape;
-    state.pads[0].size_mm = (2.0, 1.0);
-    pad_to_sketch::mirror_add_pad_to_sketch(&mut state.pads[0], &mut fp);
-    FootprintEditorState::sync_pads_to_primitive(&state, &mut fp);
+    let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
+    state.add_pad_at(&mut content, pos.0, pos.1);
+    content.pads[0].shape = shape;
+    content.pads[0].size_mm = (2.0, 1.0);
+    pad_to_sketch::mirror_add_pad_to_sketch(&mut content.pads[0], &mut fp);
+    FootprintContent::sync_pads_to_primitive(&content, &mut fp);
     fp
 }
 
@@ -39,14 +41,18 @@ fn footprint_with_minted_pad(shape: PadShape, pos: (f64, f64)) -> Footprint {
 fn footprint_with_two_pads_sharing_a_number() -> Footprint {
     let mut fp = Footprint::empty("t");
     let mut state = FootprintEditorState::from_footprint(&fp);
+    let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
     state.next_pad_defaults.designator_override = Some("1".to_string());
     for pos in [(0.0, 0.0), (5.0, 0.0)] {
-        let idx = state.add_pad_at(pos.0, pos.1);
-        state.pads[idx].size_mm = (2.0, 1.0);
-        pad_to_sketch::mirror_add_pad_to_sketch(&mut state.pads[idx], &mut fp);
+        let idx = state.add_pad_at(&mut content, pos.0, pos.1);
+        content.pads[idx].size_mm = (2.0, 1.0);
+        pad_to_sketch::mirror_add_pad_to_sketch(&mut content.pads[idx], &mut fp);
     }
-    assert_eq!(state.pads[0].number, state.pads[1].number, "shared number");
-    FootprintEditorState::sync_pads_to_primitive(&state, &mut fp);
+    assert_eq!(
+        content.pads[0].number, content.pads[1].number,
+        "shared number"
+    );
+    FootprintContent::sync_pads_to_primitive(&content, &mut fp);
     fp
 }
 
@@ -101,19 +107,19 @@ fn issue142_reopened_pad_still_moves_its_whole_outline() {
 
     // The save/reopen boundary: rebuild editor state from the
     // primitive alone, exactly as opening the document does.
-    let mut state = FootprintEditorState::from_footprint(&fp);
+    let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
     assert!(
-        state.pads[0].sketch_entity_id.is_some(),
+        content.pads[0].sketch_entity_id.is_some(),
         "reopened pad must be relinked to its sketch centre"
     );
     assert!(
-        state.pads[0].corner_entity_ids.is_none() && state.pads[0].shape_params.is_empty(),
+        content.pads[0].corner_entity_ids.is_none() && content.pads[0].shape_params.is_empty(),
         "the volatile fields are still empty — the durable ledger is what has to carry this"
     );
 
     let (dx, dy) = (3.0, -2.0);
-    state.pads[0].position_mm = (1.0 + dx, 1.0 + dy);
-    pad_to_sketch::mirror_move_pad_in_sketch(&state.pads[0], &mut fp);
+    content.pads[0].position_mm = (1.0 + dx, 1.0 + dy);
+    pad_to_sketch::mirror_move_pad_in_sketch(&content.pads[0], &mut fp);
 
     let sketch = fp.sketch.as_ref().unwrap();
     for (id, ox, oy) in before {
@@ -135,8 +141,8 @@ fn issue142_reopened_pad_still_moves_its_whole_outline() {
 #[test]
 fn issue142_reopened_pad_delete_removes_its_geometry() {
     let mut fp = footprint_with_minted_pad(PadShape::RoundRect { radius_ratio: 0.25 }, (1.0, 1.0));
-    let state = FootprintEditorState::from_footprint(&fp);
-    pad_to_sketch::mirror_delete_pad_from_sketch(&state.pads[0], &mut fp);
+    let content = signex_app::app::FootprintContent::from_footprint(&fp);
+    pad_to_sketch::mirror_delete_pad_from_sketch(&content.pads[0], &mut fp);
 
     let sketch = fp.sketch.as_ref().unwrap();
     assert!(
@@ -163,7 +169,7 @@ fn issue142_reopened_pad_delete_removes_its_geometry() {
 #[test]
 fn issue142_delete_does_not_eat_user_geometry_sharing_an_anchor() {
     let mut fp = footprint_with_minted_pad(PadShape::RoundRect { radius_ratio: 0.25 }, (0.0, 0.0));
-    let state = FootprintEditorState::from_footprint(&fp);
+    let content = signex_app::app::FootprintContent::from_footprint(&fp);
     let sketch = fp.sketch.as_mut().unwrap();
     let plane = sketch.planes[0].id;
 
@@ -194,7 +200,7 @@ fn issue142_delete_does_not_eat_user_geometry_sharing_an_anchor() {
         },
     ));
 
-    pad_to_sketch::mirror_delete_pad_from_sketch(&state.pads[0], &mut fp);
+    pad_to_sketch::mirror_delete_pad_from_sketch(&content.pads[0], &mut fp);
 
     let sketch = fp.sketch.as_ref().unwrap();
     assert!(
@@ -219,10 +225,13 @@ fn issue142_delete_does_not_eat_user_geometry_sharing_an_anchor() {
 fn issue142_move_repairs_drifted_bbox_corners() {
     let mut fp = Footprint::empty("t");
     let mut state = FootprintEditorState::from_footprint(&fp);
-    state.add_pad_at(0.0, 0.0);
-    state.pads[0].size_mm = (2.0, 1.0);
-    pad_to_sketch::mirror_add_pad_to_sketch(&mut state.pads[0], &mut fp);
-    let corners = state.pads[0].corner_entity_ids.expect("Rect mints corners");
+    let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
+    state.add_pad_at(&mut content, 0.0, 0.0);
+    content.pads[0].size_mm = (2.0, 1.0);
+    pad_to_sketch::mirror_add_pad_to_sketch(&mut content.pads[0], &mut fp);
+    let corners = content.pads[0]
+        .corner_entity_ids
+        .expect("Rect mints corners");
 
     // Shove the `ne` corner off its bbox position.
     {
@@ -232,8 +241,8 @@ fn issue142_move_repairs_drifted_bbox_corners() {
         }
     }
 
-    state.pads[0].position_mm = (4.0, 4.0);
-    pad_to_sketch::mirror_move_pad_in_sketch(&state.pads[0], &mut fp);
+    content.pads[0].position_mm = (4.0, 4.0);
+    pad_to_sketch::mirror_move_pad_in_sketch(&content.pads[0], &mut fp);
 
     let sketch = fp.sketch.as_ref().unwrap();
     // bbox of a 2.0 × 1.0 pad centred at (4, 4): ne = (xmax, ymin).
@@ -261,11 +270,11 @@ fn issue142_move_repairs_drifted_bbox_corners() {
 #[test]
 fn issue142_duplicate_pad_numbers_do_not_alias_one_centre() {
     let fp = footprint_with_two_pads_sharing_a_number();
-    let state = FootprintEditorState::from_footprint(&fp);
+    let content = signex_app::app::FootprintContent::from_footprint(&fp);
 
     let (a, b) = (
-        state.pads[0].sketch_entity_id,
-        state.pads[1].sketch_entity_id,
+        content.pads[0].sketch_entity_id,
+        content.pads[1].sketch_entity_id,
     );
     assert!(
         a.is_some() && b.is_some(),
@@ -287,8 +296,8 @@ fn issue142_duplicate_pad_numbers_do_not_alias_one_centre() {
 #[test]
 fn issue142_deleting_one_duplicate_numbered_pad_keeps_the_others_copper() {
     let mut fp = footprint_with_two_pads_sharing_a_number();
-    let state = FootprintEditorState::from_footprint(&fp);
-    let b_centre = state.pads[1].sketch_entity_id.expect("pad B relinked");
+    let content = signex_app::app::FootprintContent::from_footprint(&fp);
+    let b_centre = content.pads[1].sketch_entity_id.expect("pad B relinked");
     let b_owned: Vec<SketchEntityId> = fp
         .sketch
         .as_ref()
@@ -304,7 +313,7 @@ fn issue142_deleting_one_duplicate_numbered_pad_keeps_the_others_copper() {
         "pad B owns an outline, not just a centre"
     );
 
-    pad_to_sketch::mirror_delete_pad_from_sketch(&state.pads[0], &mut fp);
+    pad_to_sketch::mirror_delete_pad_from_sketch(&content.pads[0], &mut fp);
 
     let sketch = fp.sketch.as_ref().unwrap();
     assert!(
@@ -364,8 +373,8 @@ fn issue142_owned_ledger_survives_a_real_serde_round_trip() {
 
     // And it is still load-bearing after the trip: a delete off the
     // deserialised footprint clears the pad's whole outline.
-    let state = FootprintEditorState::from_footprint(&round_tripped);
-    pad_to_sketch::mirror_delete_pad_from_sketch(&state.pads[0], &mut round_tripped);
+    let content = signex_app::app::FootprintContent::from_footprint(&round_tripped);
+    pad_to_sketch::mirror_delete_pad_from_sketch(&content.pads[0], &mut round_tripped);
     assert!(
         round_tripped.sketch.as_ref().unwrap().entities.is_empty(),
         "geometry survived a delete on the deserialised footprint"
@@ -391,7 +400,7 @@ fn app_with_footprint_pads(stem: &str, count: usize) -> (signex_app::app::Signex
     let file = FootprintFile::from_footprint(Footprint::empty(stem));
     let mut editor = FootprintDocument::new(path.clone(), file);
     for i in 0..count {
-        editor.state.pads.push(EditorPad::new_default(
+        editor.draft.content.pads.push(EditorPad::new_default(
             (i + 1).to_string(),
             (i as f64 * 2.0, 0.0),
         ));
@@ -425,19 +434,19 @@ fn v026e_paste_does_not_alias_template_shape_params() {
     // a populated `shape_params` ledger.
     {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.state.pads[0].shape = PadShape::RoundRect { radius_ratio: 0.25 };
-        editor.with_parts(|state, primitive| {
-            pad_to_sketch::mirror_add_pad_to_sketch(&mut state.pads[0], primitive);
+        editor.draft.content.pads[0].shape = PadShape::RoundRect { radius_ratio: 0.25 };
+        editor.with_parts(|_, content, primitive| {
+            pad_to_sketch::mirror_add_pad_to_sketch(&mut content.pads[0], primitive);
         });
-        editor.state.selected_pad = Some(0);
+        editor.gui.state.selected_pad = Some(0);
     }
     let template = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
         assert!(
-            !editor.state.pads[0].shape_params.is_empty(),
+            !editor.draft.content.pads[0].shape_params.is_empty(),
             "RoundRect mint must populate shape_params"
         );
-        editor.state.pads[0].clone()
+        editor.draft.content.pads[0].clone()
     };
 
     for msg in [FootprintEditorMsg::CopyPad, FootprintEditorMsg::PastePad] {
@@ -448,7 +457,7 @@ fn v026e_paste_does_not_alias_template_shape_params() {
     }
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pasted = editor.state.pads.last().unwrap();
+    let pasted = editor.draft.content.pads.last().unwrap();
     assert_ne!(
         pasted.sketch_entity_id, template.sketch_entity_id,
         "the paste must own a distinct centre entity"
@@ -478,23 +487,24 @@ fn v026e_paste_does_not_alias_template_shape_params() {
 fn issue142_post_bake_refresh_does_not_alias_duplicate_numbers() {
     let fp = footprint_with_two_pads_sharing_a_number();
     let mut state = FootprintEditorState::from_footprint(&fp);
+    let mut content = signex_app::app::FootprintContent::from_footprint(&fp);
     let (a, b) = (
-        state.pads[0].sketch_entity_id,
-        state.pads[1].sketch_entity_id,
+        content.pads[0].sketch_entity_id,
+        content.pads[1].sketch_entity_id,
     );
 
-    state.refresh_pads_from_primitive(&fp);
+    state.refresh_pads_from_primitive(&mut content, &fp);
 
     assert_eq!(
         (
-            state.pads[0].sketch_entity_id,
-            state.pads[1].sketch_entity_id
+            content.pads[0].sketch_entity_id,
+            content.pads[1].sketch_entity_id
         ),
         (a, b),
         "the refresh re-pointed a duplicate-numbered pad at the other pad's centre"
     );
     assert_ne!(
-        state.pads[0].sketch_entity_id, state.pads[1].sketch_entity_id,
+        content.pads[0].sketch_entity_id, content.pads[1].sketch_entity_id,
         "the refresh aliased both pads onto ONE centre"
     );
 }

@@ -189,6 +189,27 @@ shows nothing until the first probe answers.
   variant) gives it; Base, or a cleared value, draws the sheet's value
   again (#2948). Choosing a not-fitted style, alternate parts, the cell menu and
   the sheet preview are not built yet.
+  The parts read is stale only when what it was read from changes (#3135):
+  a sheet's content (`DocumentState::sheet_content_epoch`, which every sheet
+  edit moves and a project history step does not), or a project input of
+  the read (its parameters, name, sheet list, root sheet or channel naming).
+  Set as default, a fit pick, a parameter override and their undo edit the
+  variant settings, which the views lay over the read as it is shown, so
+  they never offer Read again; ERC still counts them through
+  `sheet_edit_epoch`. Compare variants' footer adds the cost of a board on
+  each side (#3136, "cost 4.86 EUR → 3.71 EUR"): the fitted parts grouped
+  into purchase lines and priced from the BOM price book (the open
+  libraries' cached prices, as BOM Studio) at the board quantity, then
+  divided by it; the board quantity is the first enabled BOM cost
+  requirement's, else one board, and the line says "cost per board at N
+  boards" when it is more than one. Parts priced in more than one currency
+  read "mixed" and are not added up; parts with no cached price are left
+  out and counted ("+ 2 parts unpriced"), and a side with no price at all
+  says "no prices" (`VariantMatrix::cost`). A line's click selects the part
+  on its sheet and zooms to it, as a reference jump does; a channel's copy
+  of a part on a repeated sheet opens on its channel's tab (the first
+  channel when the sheet no longer has that channel), never on Editor. A
+  part found on no sheet of the project is said in Messages.
 - **Libraries** — the project's libraries in list order, with the path as
   stored (cut from the start so the file name stays visible; Name takes
   three parts of the free width to Location's two, so a typical name shows
@@ -318,7 +339,10 @@ run checked, or hold a typed value or a refusal, until the next run.
 
 The Board size card's Measured from names the board outline, the one
 reference the check measures, and its preview is read-only: the limits are
-typed in their fields (DECISIONS 2026-11-24, #2815).
+typed in their fields (DECISIONS 2026-11-24, #2815). After a run its header
+caption reads the limit and the measured size as one line, "≤ 50 × 40 mm ·
+measured 48.5 × 36 mm"; a card's value summary that does not fit beside the
+ids moves whole to a line under them (#3151).
 
 ## Fonts (#1178)
 
@@ -353,11 +377,59 @@ refuses edits to it. The project's managed `.gitattributes` block marks the
 font extensions binary, and puts `assets/fonts/**` in Git LFS when LFS is
 on.
 
-Not built yet: drawing and exporting text in a project font (the canvas,
-the measured text boxes and the PDF still resolve a family against the
-installed fonts and fall back to the bundled face), the missing-font
-Messages actions, the Properties font picker's Project fonts group, and the
-board text default.
+When a project opens, and after every add or remove, the files named in the
+list are read off the UI thread (`fonts/load.rs`; a file already loaded is
+only checked, not read again) and handed to iced's font system and to the
+text measurer; the family names are registered in
+`crate::fonts::project_fonts`. The one resolver (`fonts::resolve`), the
+missing-font report (`fonts::document_report`) and the Properties font
+picker read that registry, so a project-only family draws, measures and is
+not reported missing while its file is on disk. Closing the project drops
+its names; iced cannot unload a face, so the glyphs stay in the font system
+until the app closes. A listed file that is not on disk is marked "missing"
+on its family row, with a line saying the stand-in drawn instead, which is
+the bundled Iosevka (DECISIONS 2026-12-01, #3358).
+
+Because a face cannot be unloaded, a file loads only when it passes these
+tests, on the worker, against the same `fontdb` parse the font system uses:
+every family name the font database registers for it (every name record of
+every platform and language, not one name per face) is neither the bundled
+default, nor a family the machine has, nor one another open project
+registered; each face names at least one family the project lists for the
+file (a style-qualified second name is allowed); and the file is named by
+the SHA-256 of its content, as Add font file... names it. A file that fails,
+or is not a readable font, is refused with a Messages line naming it and is
+not read again until the project is reopened. Only names the file really
+contains are registered for a project: a family the project lists for a file
+that does not hold that name is left out, with a Messages line.
+
+What was handed to the font system is remembered for the run
+(`fonts::project_fonts`), keyed by that hash name: closing and reopening a
+project, or another project listing the same file, does not load or read it
+again. Content already loaded is checked for reserved names again each time
+a project lists it: a name another open project registered from different
+content refuses it, so a project cannot take a name that way either, while
+the same file under the same name in two open projects (a shared company
+font) loads for both, as the glyphs are identical. Known limitation: two projects whose reads run at the
+same moment can each see a name as free, because the claim is made when the
+read lands, not while it runs. A project loads at most 64 font files and 64 MiB of them. A file
+already in the font system counts toward both for every project that lists
+it, and a file read from disk counts whether it was accepted or not, so
+reopening resets nothing; the first file past a cap is named once and the
+rest are left unloaded.
+
+A family row carries the Schematic default badge when it is the Schematic
+defaults font (`font_family`, no new key), and Use for new text on the
+other rows sets it through the same General edit as typing it in Schematic
+defaults, so undo and Save behave alike. The default applies to text placed
+afterwards; placed text keeps its own font. In Properties the Font list
+puts the project fonts first under a Project fonts header, then the
+installed ones under On this computer; a text whose family is neither shows
+"Not installed, drawn with Iosevka" under the row.
+
+Not built yet: exporting text in a project font to PDF and SVG (not
+checked here), the Add to project action in the picker, silkscreen
+outlines, and the board text default (held).
 
 ## Preferences and the project
 
@@ -428,8 +500,8 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   RES-0402-10K) in Variant 1."), else by its value alone, else as "the alternate part" (#3139).
 - **Canvas marks.** In the active variant a part with an alternate draws a
   small `alt` tag by its designator, and a part with a value of its own a
-  `Δ` by its value; the value itself draws in the accent (the theme's
-  selection colour) in place of the sheet's, on the CPU replay and the GPU
+  `Δ` by its value; the value itself draws in the chrome accent (the theme's
+  accent text, #3140) in place of the sheet's, on the CPU replay and the GPU
   path from the one content scene. Hovering a mark names the variant, what it sets and the Base
   value. The marks are a layer of widgets over the canvas, placed through
   the live camera; Base marks nothing.
@@ -437,6 +509,35 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
 Not built: the toast with Undo after Apply, which waits for the shared
 toast surface of #3002 (Messages says what changed meanwhile), and the stock
 and lifecycle of a manufacturer alternate (the library keeps them per row).
+
+The active variant on screen (#3152, mockup row 59 a): the status bar of a
+project's sheet or board reads "Variant: <name>"; its popover picks the
+active variant (the Variant Manager's Active variant select), and opens
+Compare variants… and the Variant Manager. Each variant in it shows its
+fitted parts out of all ("42/48") while the Variant Manager's parts read
+holds, and no count otherwise. While a variant other than Base
+is active the canvas carries a tag with its name in the top-left corner, and
+Print Preview and the PDF print the same tag (`docs/PDF_EXPORT.md`, "Variant
+tag"). The board draws a footprint the active variant leaves out faint under
+a cross (`docs/RENDERING_RULES.md`, "pcb-not-fitted"). Code:
+`crates/signex-app/src/status_bar/variant.rs`,
+`crates/signex-app/src/app/view/variant_tag.rs`,
+`crates/signex-app/src/app/runtime/board_not_fitted.rs`.
+
+Fitted and Not fitted (#3137, mockup rows 208 and 209) set the selected
+part's fit in the active variant on a sheet that is not repeated: the
+section command `SetVariantPartFit`, the Variant Manager's fit cell's, one
+step of the General history (`variant_part_edit/fit.rs`). The rows only set
+one part. The catalog command `toggle_part_fit` (`Shift+N` in Signex
+Standard on a sheet; Classic keeps `Shift+N` for Previous Grid and binds no
+fit key) toggles every selected part with `SetVariantPartsFit`, one step:
+fitted or mixed, all leave the variant; all not fitted, all come back
+(Caner, 2026-11-30). The Not fitted row shows the key the active profile
+binds; Fitted has none. In Base or without one part selected the rows are
+greyed with the reason; there, off a project or with no part selected, the
+key changes nothing and says why in Messages. On a repeated sheet the key
+toggles, for each selected part, what the first Not fitted row of the
+flyout sets (`docs/MULTI_CHANNEL.md`, "Per-channel variant state").
 
 ## Commands
 
@@ -535,3 +636,34 @@ A refused edit changes nothing and says why. The edits are on the agent
 channel and refused inside `apply_edits`: they write the project file, which
 no sheet's undo step covers. From the palette or a key, without operands,
 they point to the Project tab.
+
+## Variants panel (#3153)
+
+View ▸ Panels ▸ Variants is the slim dock panel of mockup row 59, beside
+the Variant Manager tab rather than in its place. It is offered whenever a
+project is open, with no schematic needed, and follows the project in view
+(the active document's project, else the active project, as Compiled Design
+does). At the top a card holds the Active select and, for a project
+with variants, the active variant's fitted parts, its cost per board and its
+changes against Base. Below it the variant list shows Base and each
+definition (Base with its fitted count, a variant with its changes, the
+default and active pills); a click on a row, like the select, makes that
+variant active through the Variant Manager's own switch. The active
+variant's changes follow, one row per part (Not fitted, Fitted, the
+alternate part number, or the value as `from → to`); a click opens the
+part's sheet through its placement and selects it; a copy on a repeated
+sheet opens on its own channel's tab, or the first channel's when the sheet
+no longer has that channel. Open Variant Manager
+closes the panel's foot. A project with Base only shows the Only Base card
+with New variant… and Open Variant Manager; no project in view shows the
+no-project card.
+
+The counts and changes come from the Variant Manager's parts read: while
+the panel is open it starts that read when the last one no longer holds,
+and shows the variants without counts until it lands. The cost line prices
+the fitted parts from the BOM's price book at the board quantity (each part
+number bought for the whole build at that quantity's break, the sum divided
+over the boards); parts in more than one currency read "mixed" and are not
+added up, no cached price reads "no price", and parts with no price are
+counted after the sum. Code: `panels/variants/` (the view and its facts)
+and `app/handlers/dock/variants_panel.rs` (the feed and the messages).

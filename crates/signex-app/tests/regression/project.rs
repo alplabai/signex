@@ -79,6 +79,7 @@ fn fixture_project_with_companions(stem: &str) -> (Signex, TempDir, PathBuf) {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),
         unknown: Default::default(),
@@ -108,6 +109,7 @@ fn arm_project_rename(app: &mut Signex, target: &Path, new_stem: &str) {
         is_project_rename: true,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
 }
 
@@ -860,6 +862,7 @@ fn loaded_project_data_round_trips_via_write_then_parse() {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),
         unknown: Default::default(),
@@ -1609,6 +1612,7 @@ fn insert_other_project(app: &mut Signex, index: usize) -> (TempDir, PathBuf) {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),

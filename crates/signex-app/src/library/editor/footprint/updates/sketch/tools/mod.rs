@@ -94,6 +94,7 @@ pub(super) fn resolve_tool_dimension_mm(
     kind: crate::library::editor::footprint::state::PlacementInputKind,
 ) -> ToolDimension {
     let overlay = editor
+        .gui
         .state
         .placement_input
         .as_ref()
@@ -124,7 +125,7 @@ pub(super) fn resolve_tool_dimension_mm(
 pub(super) fn typed_dimension_input_mm(
     editor: &crate::app::FootprintDocument,
 ) -> Option<ToolDimension> {
-    let typed = editor.state.dimension_input.trim();
+    let typed = editor.gui.state.dimension_input.trim();
     if typed.is_empty() {
         return None;
     }
@@ -226,15 +227,15 @@ pub(super) fn reject_tool_dimension(
         buffer = buffer,
         "sketch tool refused an unreadable dimension; no geometry was created"
     );
-    editor.state.solve_warnings.push(
+    editor.gui.state.solve_warnings.push(
         ToolRefusal::Dimension {
             tool,
             value: buffer.to_owned(),
         }
         .into(),
     );
-    editor.state.tool_pending = ToolPending::Idle;
-    editor.canvas_cache.clear();
+    editor.gui.state.tool_pending = ToolPending::Idle;
+    editor.gui.canvas_cache.clear();
 }
 
 pub(in crate::library::editor::footprint::updates) fn apply(
@@ -275,7 +276,7 @@ fn handle_tool_click(
     // An armed centre pick takes the click before any tool does, TAB
     // pause included: it places nothing for the tool (#3232).
     if centre_pick::try_answer(editor, (x_mm, y_mm), snap_id) {
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         return;
     }
 
@@ -288,7 +289,7 @@ fn handle_tool_click(
     // here too: while paused, drop the click before it can
     // advance `tool_pending` or mint geometry. The Select tool
     // never reaches this arm, so re-anchoring stays possible.
-    if editor.state.placement_paused {
+    if editor.gui.state.placement_paused {
         return;
     }
 
@@ -298,13 +299,13 @@ fn handle_tool_click(
     // mirror_add) intentionally bypass this; the bake skips
     // construction entities and a construction pad would
     // disappear from the rendered output.
-    let construction_mode = editor.state.construction_mode;
-    let centerline_mode = editor.state.centerline_mode;
+    let construction_mode = editor.gui.state.construction_mode;
+    let centerline_mode = editor.gui.state.centerline_mode;
 
     // A click that names an existing Line mints no click Point (and no
     // plane: the Line has one).
     if let Some(changed) = try_stroke_pick(editor, x_mm, y_mm) {
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         if changed {
             editor.mark_dirty();
         }
@@ -323,7 +324,7 @@ fn handle_tool_click(
     if let Some(changed) =
         slot_polygon::try_closing_click(editor, plane_id, (x_mm, y_mm), flags, inference)
     {
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         if changed {
             editor.mark_dirty();
         }
@@ -348,7 +349,7 @@ fn handle_tool_click(
 
     // A pinned click left the snap behind, and with it the inference.
     let inference = inference.filter(|_| !used_placement_input);
-    if editor.state.active_tool.is_drawing() {
+    if editor.gui.state.active_tool.is_drawing() {
         inference::land(editor, resolved_id, inference);
     }
     let ctx = ToolClickCtx {
@@ -364,7 +365,7 @@ fn handle_tool_click(
     // Per-tool state machine — advance `tool_pending` and emit the
     // gesture-completing AddEntity when ready. Exhaustive over
     // `SketchTool`; a new tool is a compile error until routed.
-    let tool = editor.state.active_tool;
+    let tool = editor.gui.state.active_tool;
     match tool {
         SketchTool::Select
         | SketchTool::Point
@@ -402,12 +403,12 @@ fn handle_tool_click(
     // pre-tool-pending keystroke survives until the user
     // either commits or Esc-clears.
     if used_placement_input {
-        editor.state.placement_input = None;
+        editor.gui.state.placement_input = None;
         // v0.14-footprint — drop every parked dimension field
         // too so the next gesture starts with a clean buffer.
-        editor.state.placement_input_others.clear();
+        editor.gui.state.placement_input_others.clear();
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -421,7 +422,7 @@ fn try_stroke_pick(
     y_mm: f64,
 ) -> Option<bool> {
     use crate::library::editor::footprint::state::SketchTool;
-    let armed = editor.state.active_tool;
+    let armed = editor.gui.state.active_tool;
     match armed {
         tool @ (SketchTool::Chamfer | SketchTool::Extend) => {
             Some(chamfer_extend::apply(editor, tool, (x_mm, y_mm)))
@@ -469,8 +470,9 @@ fn resolve_effective_click(
     use signex_sketch::entity::EntityKind;
     use signex_sketch::id::SketchEntityId;
 
-    let placement_input_kind = editor.state.placement_input.as_ref().map(|p| p.kind);
+    let placement_input_kind = editor.gui.state.placement_input.as_ref().map(|p| p.kind);
     let placement_input_value = editor
+        .gui
         .state
         .placement_input
         .as_ref()
@@ -482,8 +484,8 @@ fn resolve_effective_click(
     // of whichever slot holds it so the commit arms can honour
     // any combination regardless of which field has focus.
     let field_value = |kind: PlacementInputKind| -> Option<f64> {
-        std::iter::once(editor.state.placement_input.as_ref())
-            .chain(editor.state.placement_input_others.iter().map(Some))
+        std::iter::once(editor.gui.state.placement_input.as_ref())
+            .chain(editor.gui.state.placement_input_others.iter().map(Some))
             .flatten()
             .find(|p| p.kind == kind)
             .and_then(|p| crate::numeric_field::parse_field_f64(&p.buffer))
@@ -507,8 +509,8 @@ fn resolve_effective_click(
     match (
         placement_input_kind,
         placement_input_value,
-        editor.state.active_tool,
-        editor.state.tool_pending.clone(),
+        editor.gui.state.active_tool,
+        editor.gui.state.tool_pending.clone(),
     ) {
         // Line second click — honour any typed length / angle.
         // v0.14-footprint:
@@ -534,7 +536,7 @@ fn resolve_effective_click(
                 let cursor_ang = if cursor_len > 1e-9 { dy.atan2(dx) } else { 0.0 };
                 // Typed angle wins; else follow the cursor.
                 let ang_rad = match line_ang_typed {
-                    Some(a) => editor.state.angle_deg_mirrored(a).to_radians(),
+                    Some(a) => editor.gui.state.angle_deg_mirrored(a).to_radians(),
                     None => cursor_ang,
                 };
                 // Typed (positive) length wins; else use the
@@ -623,7 +625,7 @@ fn resolve_effective_click(
                 let r = ((sx - cx).powi(2) + (sy - cy).powi(2)).sqrt();
                 if r > 1e-9 {
                     let start_ang = (sy - cy).atan2(sx - cx);
-                    let end_ang = start_ang + editor.state.angle_deg_mirrored(deg).to_radians();
+                    let end_ang = start_ang + editor.gui.state.angle_deg_mirrored(deg).to_radians();
                     (cx + r * end_ang.cos(), cy + r * end_ang.sin(), true)
                 } else {
                     (x_mm, y_mm, false)
@@ -703,7 +705,7 @@ fn resolve_click_point(
     };
 
     match effective_snap_id {
-        Some(target) if matches!(editor.state.active_tool, SketchTool::Point) => {
+        Some(target) if matches!(editor.gui.state.active_tool, SketchTool::Point) => {
             use signex_sketch::constraint::{Constraint, ConstraintKind};
             use signex_sketch::id::ConstraintId;
 
@@ -716,8 +718,13 @@ fn resolve_click_point(
                     y: eff_y_mm,
                 },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(entity),
+                );
             });
             let constraint = Constraint {
                 id: ConstraintId::new(),
@@ -727,9 +734,10 @@ fn resolve_click_point(
                 },
                 suppressed: false,
             };
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|state, content, primitive| {
                 apply_sketch_edit_with_warnings(
                     state,
+                    content,
                     primitive,
                     SketchEdit::AddConstraint(constraint),
                 );
@@ -747,8 +755,13 @@ fn resolve_click_point(
                     y: eff_y_mm,
                 },
             ));
-            editor.with_parts(|state, primitive| {
-                apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+            editor.with_parts(|state, content, primitive| {
+                apply_sketch_edit_with_warnings(
+                    state,
+                    content,
+                    primitive,
+                    SketchEdit::add_entity(entity),
+                );
             });
             id
         }

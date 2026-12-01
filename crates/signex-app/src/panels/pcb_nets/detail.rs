@@ -7,6 +7,7 @@ use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::{NetClass, first_matching_class};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_widgets::{Label, text};
 
 use super::model::{PcbDiffPairRow, PcbNetPad, PcbNetRow, class_of};
@@ -15,19 +16,27 @@ use crate::panels::{PanelContext, PanelMsg};
 use crate::pcb_canvas::layer_style::layer_name;
 use crate::styles::{ti, tokens::resolve};
 
-/// A layer by its catalog name, or as the board writes one this build does
-/// not know.
-pub(super) fn layer_text<'a>(i18n: &I18n, token: &str) -> Label<'a> {
+/// The copper order of the board the panel shows: its layer names (#2569).
+pub(super) fn copper_of(ctx: &PanelContext) -> CopperOrder {
+    ctx.pcb_nets
+        .as_ref()
+        .map(|summary| summary.copper.clone())
+        .unwrap_or_default()
+}
+
+/// A layer by its board name (copper by its place in `copper`), or as the
+/// board writes one this build does not know.
+pub(super) fn layer_text<'a>(i18n: &I18n, copper: &CopperOrder, token: &str) -> Label<'a> {
     match parse_pcb_layer(token) {
-        Some(layer) => layer_name(i18n, layer).into(),
+        Some(layer) => layer_name(i18n, copper, layer).into(),
         None => UserText::new(token.to_owned()).into(),
     }
 }
 
 /// Where a pad is: its one layer, or Multi for a drilled or multi-layer pad.
-pub(super) fn pad_layer<'a>(i18n: &I18n, pad: &PcbNetPad) -> Label<'a> {
+pub(super) fn pad_layer<'a>(i18n: &I18n, copper: &CopperOrder, pad: &PcbNetPad) -> Label<'a> {
     match pad.layers.as_slice() {
-        [one] if !pad.is_through => layer_text(i18n, one),
+        [one] if !pad.is_through => layer_text(i18n, copper, one),
         _ => t!(i18n, ids::PANELS_PCB_NETS_DETAIL_MULTI).into(),
     }
 }
@@ -116,6 +125,7 @@ fn pad_line<'a>(ctx: &'a PanelContext, pad: &'a PcbNetPad) -> Element<'a, PanelM
     )
     .width(Length::Fill)
     .clip(true);
+    let layer = pad_layer(i18n, &copper_of(ctx), pad);
     row![
         text(name)
             .size(TS.body)
@@ -124,7 +134,7 @@ fn pad_line<'a>(ctx: &'a PanelContext, pad: &'a PcbNetPad) -> Element<'a, PanelM
             ))
             .color(ti(ctx.tokens.text)),
         descriptor,
-        text(pad_layer(i18n, pad)).size(TS.caption).color(muted),
+        text(layer).size(TS.caption).color(muted),
     ]
     .spacing(SP.s)
     .align_y(iced::Alignment::Center)
@@ -135,9 +145,10 @@ fn tracks<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Column<Element<'a, P
     let i18n = &*ctx.i18n;
     let title = t!(i18n, ids::PANELS_PCB_NETS_DETAIL_TRACKS);
     let mut col: Column<Element<'a, PanelMsg>> = column![caption(ctx, title.into())].spacing(SP.xs);
+    let copper = copper_of(ctx);
     for layer in &net.layers {
         let count = t!(i18n, ids::PANELS_PCB_NETS_DETAIL_TRACK_COUNT, "count" => layer.tracks);
-        let name = layer_text(i18n, &layer.layer);
+        let name = layer_text(i18n, &copper, &layer.layer);
         let label = t!(
             i18n,
             ids::PANELS_PCB_NETS_DETAIL_LAYER_TRACKS,

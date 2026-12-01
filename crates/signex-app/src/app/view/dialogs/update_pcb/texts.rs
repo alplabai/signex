@@ -6,6 +6,7 @@
 use signex_engine::pcb::eco::{ChangeReason, EcoBlock, EcoChange, EcoNote};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::pcb::PadNet;
+use signex_types::pcb_copper_order::CopperOrder;
 
 use crate::app::update_pcb::{RowAction, TableGroup};
 
@@ -17,6 +18,7 @@ pub(super) fn group_id(group: TableGroup) -> MessageId {
         TableGroup::Components => ids::UPDATE_PCB_TABLE_COMPONENTS,
         TableGroup::Nets => ids::UPDATE_PCB_TABLE_NETS,
         TableGroup::PadNets => ids::UPDATE_PCB_TABLE_PAD_NETS,
+        TableGroup::Pours => ids::UPDATE_PCB_TABLE_POURS,
     }
 }
 
@@ -36,9 +38,29 @@ fn net_name(i18n: &I18n, net: &Option<PadNet>) -> String {
     }
 }
 
+/// A pour's layer by its board name (copper by stack place, #2569); a token
+/// this build does not know as it is stored.
+fn layer(i18n: &I18n, copper: &CopperOrder, token: &str) -> String {
+    signex_types::format::parse_pcb_layer(token).map_or_else(
+        || token.to_string(),
+        |l| crate::pcb_canvas::layer_style::layer_name(i18n, copper, l).into_string(),
+    )
+}
+
+/// A blanket pour's net and priority, as `GND (priority 0)`.
+fn net_priority(i18n: &I18n, net: &str, priority: u32) -> String {
+    t!(
+        i18n,
+        ids::UPDATE_PCB_POUR_NET_PRIORITY,
+        "net" => net.to_string(),
+        "priority" => priority
+    )
+    .into_string()
+}
+
 /// The row's Detail column: the footprint (with the value unless it is the
 /// placeholder), or what changes from what to what.
-pub(super) fn detail(i18n: &I18n, change: &EcoChange) -> String {
+pub(super) fn detail(i18n: &I18n, copper: &CopperOrder, change: &EcoChange) -> String {
     let from_to = |id: MessageId, from: &str, to: &str| {
         t!(i18n, id, "from" => from.to_string(), "to" => to.to_string()).into_string()
     };
@@ -81,6 +103,25 @@ pub(super) fn detail(i18n: &I18n, change: &EcoChange) -> String {
             };
             from_to(id, &from, &to)
         }
+        EcoChange::AddPour { zone } => t!(
+            i18n,
+            ids::UPDATE_PCB_DETAIL_POUR,
+            "layer" => layer(i18n, copper, &zone.layer),
+            "priority" => zone.priority
+        )
+        .into_string(),
+        EcoChange::ChangePour {
+            from_net,
+            to_net,
+            from_priority,
+            to_priority,
+            ..
+        } => from_to(
+            ids::UPDATE_PCB_DETAIL_FROM_TO,
+            &net_priority(i18n, from_net, *from_priority),
+            &net_priority(i18n, to_net, *to_priority),
+        ),
+        EcoChange::RemovePour { layer: on, .. } => layer(i18n, copper, on),
     }
 }
 
@@ -97,11 +138,15 @@ pub(super) fn problem(i18n: &I18n, why: &EcoBlock) -> Localized {
         EcoBlock::PadsCannotCarry { .. } => t!(i18n, ids::UPDATE_PCB_PROBLEM_PADS),
         EcoBlock::Unplaceable(_) => t!(i18n, ids::UPDATE_PCB_PROBLEM_UNPLACEABLE),
         EcoBlock::PartNotRead => t!(i18n, ids::UPDATE_PCB_PROBLEM_NOT_READ),
+        EcoBlock::PourNetMissing(_) => t!(i18n, ids::UPDATE_PCB_PROBLEM_POUR_NET),
+        EcoBlock::NoBoardOutline => t!(i18n, ids::UPDATE_PCB_PROBLEM_NO_OUTLINE),
+        EcoBlock::PourLocked => t!(i18n, ids::UPDATE_PCB_PROBLEM_POUR_LOCKED),
+        EcoBlock::PlacedWithoutPart => t!(i18n, ids::UPDATE_PCB_PROBLEM_PLACED_WITHOUT_PART),
     }
 }
 
 /// What one row does, as a sentence (the row's tooltip).
-pub(super) fn change(i18n: &I18n, change: &EcoChange) -> Localized {
+pub(super) fn change(i18n: &I18n, copper: &CopperOrder, change: &EcoChange) -> Localized {
     match change {
         EcoChange::AddFootprint { footprint } => t!(
             i18n,
@@ -180,6 +225,33 @@ pub(super) fn change(i18n: &I18n, change: &EcoChange) -> Localized {
             "from" => net_name(i18n, from),
             "to" => net_name(i18n, to)
         ),
+        EcoChange::AddPour { zone } => t!(
+            i18n,
+            ids::UPDATE_PCB_ROW_ADD_POUR,
+            "net" => zone.net_name.clone(),
+            "layer" => layer(i18n, copper, &zone.layer),
+            "priority" => zone.priority
+        ),
+        EcoChange::ChangePour {
+            layer: on,
+            from_net,
+            to_net,
+            from_priority,
+            to_priority,
+            ..
+        } => t!(
+            i18n,
+            ids::UPDATE_PCB_ROW_CHANGE_POUR,
+            "layer" => layer(i18n, copper, on),
+            "from" => net_priority(i18n, from_net, *from_priority),
+            "to" => net_priority(i18n, to_net, *to_priority)
+        ),
+        EcoChange::RemovePour { net, layer: on, .. } => t!(
+            i18n,
+            ids::UPDATE_PCB_ROW_REMOVE_POUR,
+            "net" => net.clone(),
+            "layer" => layer(i18n, copper, on)
+        ),
     }
 }
 
@@ -204,6 +276,12 @@ pub(in crate::app::view::dialogs) fn blocked(i18n: &I18n, why: &EcoBlock) -> Loc
             t!(i18n, ids::UPDATE_PCB_BLOCKED_UNPLACEABLE, "why" => why.clone())
         }
         EcoBlock::PartNotRead => t!(i18n, ids::UPDATE_PCB_BLOCKED_NOT_READ),
+        EcoBlock::PourNetMissing(net) => {
+            t!(i18n, ids::UPDATE_PCB_BLOCKED_POUR_NET, "net" => net.clone())
+        }
+        EcoBlock::NoBoardOutline => t!(i18n, ids::UPDATE_PCB_BLOCKED_NO_OUTLINE),
+        EcoBlock::PourLocked => t!(i18n, ids::UPDATE_PCB_BLOCKED_POUR_LOCKED),
+        EcoBlock::PlacedWithoutPart => t!(i18n, ids::UPDATE_PCB_BLOCKED_PLACED_WITHOUT_PART),
     }
 }
 

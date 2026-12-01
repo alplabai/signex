@@ -253,7 +253,8 @@ pub(super) fn footprint_edit(app: &mut Signex, path: &Path, msg: FootprintEditor
 
 pub(super) fn pads(app: &Signex, path: &Path) -> Vec<(String, (f64, f64))> {
     app.document_state.footprint_editors[path]
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .map(|pad| (pad.number.clone(), pad.position_mm))
@@ -266,6 +267,6 @@ pub(super) fn pick_pad(app: &mut Signex, path: &Path, index: usize) {
         .footprint_editors
         .get_mut(path)
         .expect("the editor");
-    editor.state.selected_pad = Some(index);
-    editor.state.selected_pads_extra.clear();
+    editor.gui.state.selected_pad = Some(index);
+    editor.gui.state.selected_pads_extra.clear();
 }

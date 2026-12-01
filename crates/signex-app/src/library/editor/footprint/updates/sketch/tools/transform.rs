@@ -50,8 +50,8 @@ pub(super) fn apply(
 /// `sweep_ccw`, as reflection inverts winding. The tool goes back to
 /// Select.
 pub(super) fn mirror(editor: &mut crate::app::FootprintDocument, request: &MirrorRequest) {
-    editor.state.active_tool = SketchTool::Select;
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.active_tool = SketchTool::Select;
+    editor.gui.state.tool_pending = ToolPending::Idle;
     let Some(sketch) = editor.primitive().sketch.as_ref() else {
         return;
     };
@@ -59,7 +59,10 @@ pub(super) fn mirror(editor: &mut crate::app::FootprintDocument, request: &Mirro
         super::mirror_pattern::refuse(editor, ToolRefusal::MirrorDegenerateLine);
         return;
     };
-    let flags = (editor.state.construction_mode, editor.state.centerline_mode);
+    let flags = (
+        editor.gui.state.construction_mode,
+        editor.gui.state.centerline_mode,
+    );
     let linked = super::mirror_pattern::link_patterns(editor, |sketch| {
         mirror_into(sketch, request, &axis, flags)
     });
@@ -215,15 +218,16 @@ impl PointCopies<'_> {
 // one; else `state.dimension_input`; else DEFAULT_TOOL_DIMENSION_MM —
 // and only when both buffers are empty (#599).
 fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
-    let source_id = match editor.state.selected_sketch {
+    let source_id = match editor.gui.state.selected_sketch {
         Some(id) => id,
         None => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::OffsetNoSelection.into());
-            editor.state.tool_pending = ToolPending::Idle;
-            editor.canvas_cache.clear();
+            editor.gui.state.tool_pending = ToolPending::Idle;
+            editor.gui.canvas_cache.clear();
             return;
         }
     };
@@ -242,7 +246,7 @@ fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             // Clear the buffer so the next Offset click
             // doesn't accidentally reuse the old value.
             if from_placement {
-                editor.state.placement_input = None;
+                editor.gui.state.placement_input = None;
             }
             mm
         }
@@ -255,7 +259,7 @@ fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
     let sketch_ref = match editor.primitive().sketch.as_ref() {
         Some(s) => s,
         None => {
-            editor.state.tool_pending = ToolPending::Idle;
+            editor.gui.state.tool_pending = ToolPending::Idle;
             return;
         }
     };
@@ -268,11 +272,12 @@ fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
         Some(k) => k,
         None => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::OffsetSelectionGone.into());
-            editor.state.tool_pending = ToolPending::Idle;
-            editor.canvas_cache.clear();
+            editor.gui.state.tool_pending = ToolPending::Idle;
+            editor.gui.canvas_cache.clear();
             return;
         }
     };
@@ -290,12 +295,13 @@ fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
         } => offset_arc(editor, ctx, source_id, center, start, end, sweep_ccw, dist),
         EntityKind::Point { .. } => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::OffsetPointSelected.into());
         }
     }
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
 }
 
 // Offset a Line: emits a parallel Line at perpendicular distance and
@@ -331,10 +337,11 @@ fn offset_line(
     let len = (dx * dx + dy * dy).sqrt();
     if len < 1e-9 {
         editor
+            .gui
             .state
             .solve_warnings
             .push(ToolRefusal::OffsetDegenerateLine.into());
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         return;
     }
     // Perpendicular unit vector. Sign from the
@@ -378,10 +385,25 @@ fn offset_line(
             end: new_b,
         },
     ));
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(a_entity));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(b_entity));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(new_line));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(a_entity),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(b_entity),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(new_line),
+        );
     });
     // Parallel + DistancePtLine on the start
     // endpoint pins the offset distance
@@ -406,10 +428,16 @@ fn offset_line(
         },
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(parallel));
+    editor.with_parts(|state, content, primitive| {
         apply_sketch_edit_with_warnings(
             state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(parallel),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
             primitive,
             SketchEdit::AddConstraint(dist_constraint),
         );
@@ -505,12 +533,23 @@ fn offset_circle(
         },
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(anchor));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(new_circle));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(on_new_circle));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(anchor));
         apply_sketch_edit_with_warnings(
             state,
+            content,
+            primitive,
+            SketchEdit::add_entity(new_circle),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(on_new_circle),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
             primitive,
             SketchEdit::AddConstraint(parametric_offset),
         );
@@ -618,11 +657,31 @@ fn offset_arc(
         },
         suppressed: false,
     };
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(s_entity));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(e_entity));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(new_arc));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(dist_start));
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(dist_end));
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(s_entity),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::add_entity(e_entity),
+        );
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(new_arc));
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(dist_start),
+        );
+        apply_sketch_edit_with_warnings(
+            state,
+            content,
+            primitive,
+            SketchEdit::AddConstraint(dist_end),
+        );
     });
 }

@@ -44,7 +44,7 @@ pub(super) fn sketching() -> (Signex, tempfile::TempDir) {
 }
 
 /// [`sketching`] on the board as `adjust` leaves it.
-fn sketching_with(
+pub(super) fn sketching_with(
     adjust: impl FnOnce(&mut signex_types::pcb::PcbBoard),
 ) -> (Signex, tempfile::TempDir) {
     let tmp = tempfile::tempdir().expect("temp dir");
@@ -75,7 +75,7 @@ fn sketching_with(
 
 fn cursor_mm(app: &Signex) -> Option<(f64, f64)> {
     let session = app.interaction_state.board_sketch.as_ref()?;
-    session.editor.state.cursor_mm
+    session.editor.gui.state.cursor_mm
 }
 
 /// The pointer moving over the board sketch canvas moves its cursor: each
@@ -193,7 +193,7 @@ fn sketching_from_origin() -> (Signex, tempfile::TempDir) {
 
 fn marker_mm(app: &Signex) -> Option<(f64, f64)> {
     let session = app.interaction_state.board_sketch.as_ref()?;
-    session.editor.state.origin_marker_mm()
+    session.editor.gui.state.origin_marker_mm()
 }
 
 /// Caner, 2026-11-21: the sketch marks the same board point as the PCB view.
@@ -230,7 +230,7 @@ fn the_origin_marker_follows_the_board_views_visibility() {
 
 #[test]
 fn a_footprint_sketch_keeps_its_origin_and_readouts() {
-    use crate::library::editor::footprint::{EditorMode, FootprintEditorState};
+    use crate::library::editor::footprint::{EditorMode, state::FootprintEditorState};
     let footprint = signex_library::Footprint::empty("f");
     let mut state = FootprintEditorState::from_footprint(&footprint);
     state.mode = EditorMode::Sketch;
@@ -448,7 +448,7 @@ pub(super) fn footprint_sketching() -> (Signex, std::path::PathBuf) {
     let path = std::path::PathBuf::from("angles.snxfpt");
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"));
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = EditorMode::Sketch;
+    editor.gui.state.mode = EditorMode::Sketch;
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -476,10 +476,16 @@ fn grid_snap_lands_on_the_board_origin_plus_whole_steps() {
     use crate::library::editor::footprint::snap::{SnapKind, snap_cursor};
     let (app, _tmp) = sketching_off_grid();
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    let state = &session.editor.state;
+    let state = &session.editor.gui.state;
     let sketch = session.working_sketch();
     let step = state.snap_options.grid_step_mm;
-    let hit = snap_cursor((12.2, 13.1), Some(&sketch), state, None);
+    let hit = snap_cursor(
+        (12.2, 13.1),
+        Some(&sketch),
+        state,
+        &session.editor.draft.content,
+        None,
+    );
     assert!(matches!(hit.kind, SnapKind::Grid), "{:?}", hit.kind);
     for (at, from) in [(hit.pos.0, 5.3), (hit.pos.1, 30.7)] {
         let steps = (at - from) / step;
@@ -492,13 +498,14 @@ fn grid_snap_lands_on_the_board_origin_plus_whole_steps() {
 
 #[test]
 fn a_footprint_sketch_grid_still_steps_from_zero() {
-    use crate::library::editor::footprint::FootprintEditorState;
     use crate::library::editor::footprint::snap::snap_cursor;
+    use crate::library::editor::footprint::state::FootprintEditorState;
     let footprint = signex_library::Footprint::empty("f");
     let state = FootprintEditorState::from_footprint(&footprint);
+    let content = crate::app::FootprintContent::from_footprint(&footprint);
     assert_eq!(state.grid_origin_mm(), None);
     let step = state.snap_options.grid_step_mm;
-    let hit = snap_cursor((12.2, 13.1), None, &state, None);
+    let hit = snap_cursor((12.2, 13.1), None, &state, &content, None);
     let expected = ((12.2 / step).round() * step, (13.1 / step).round() * step);
     assert_eq!(hit.pos, expected);
 }
@@ -510,7 +517,7 @@ fn a_guide_shows_and_takes_its_position_from_the_board_origin() {
     let panel = |msg| Message::Dock(crate::dock::DockMessage::Panel(msg));
     let stored = |app: &Signex, i: usize| {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
-        session.editor.state.guides[i].position_mm
+        session.editor.gui.state.guides[i].position_mm
     };
     let shown = |app: &Signex, i: usize| {
         let ctx = app.document_view.panel_ctx.footprint_editor.as_ref();
@@ -547,7 +554,10 @@ fn a_footprint_guide_stores_what_is_typed() {
         panel(PanelMsg::FpEditorGuideSetPosition(0, "4".into())),
     );
     let editor = app.document_state.footprint_editors.get(&path);
-    assert_eq!(editor.expect("the editor").state.guides[0].position_mm, 4.0);
+    assert_eq!(
+        editor.expect("the editor").gui.state.guides[0].position_mm,
+        4.0
+    );
 }
 
 #[test]
@@ -596,13 +606,13 @@ fn a_footprint_typed_arc_sweep_is_unchanged() {
 /// as it was; an expression reads through the same mirror.
 #[test]
 fn a_literal_angle_dimension_converts_only_at_the_boundary() {
-    use crate::library::editor::footprint::FootprintEditorState;
     use crate::library::editor::footprint::sketch_mode::value_edit::constraint_buffer;
+    use crate::library::editor::footprint::state::FootprintEditorState;
     use signex_sketch::constraint::{ConstraintKind, DimTarget};
     use signex_sketch::id::SketchEntityId;
     let (app, _tmp) = sketching_off_grid();
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    let state = &session.editor.state;
+    let state = &session.editor.gui.state;
     let (l1, l2) = (SketchEntityId::new(), SketchEntityId::new());
     let angle = |target| ConstraintKind::Angle { l1, l2, target };
     let stored = angle(DimTarget::Literal((-30.0_f64).to_radians()));
@@ -734,7 +744,7 @@ fn the_mode_bar_is_the_shared_exit_set() {
     }
 
     let session = app.interaction_state.board_sketch.as_mut().expect("on");
-    session.editor.state.sketch_exit.confirming_discard = true;
+    session.editor.gui.state.sketch_exit.confirming_discard = true;
     let texts = main_window_texts(&mut app);
     assert!(
         texts
@@ -768,7 +778,7 @@ fn esc_without_edits_leaves_and_writes_nothing() {
 fn the_toggle_answers_an_open_discard_question_with_keep_editing() {
     let (mut app, _tmp) = sketching();
     let session = app.interaction_state.board_sketch.as_mut().expect("on");
-    session.editor.state.sketch_exit.confirming_discard = true;
+    session.editor.gui.state.sketch_exit.confirming_discard = true;
     send(
         &mut app,
         Message::Pcb(PcbMsg::Sketch(BoardSketchMsg::ModeToggled)),
@@ -778,7 +788,7 @@ fn the_toggle_answers_an_open_discard_question_with_keep_editing() {
         .board_sketch
         .as_ref()
         .expect("the mode stays on");
-    assert!(!session.editor.state.sketch_exit.confirming_discard);
+    assert!(!session.editor.gui.state.sketch_exit.confirming_discard);
 }
 
 /// #2518: a board role picked for a shape it cannot take (a V-score on a
@@ -911,4 +921,156 @@ fn a_close_by_operand_held_by_a_refused_bake_is_refused_with_the_reason() {
         "the reason carries the bake's refusal: {reason}"
     );
     assert_eq!(app.document_state.tabs.len(), tabs, "the tab stays open");
+}
+
+/// A board with no outline, in sketch mode, with a closed 20 x 10 mm
+/// rectangle drawn at (5, 5) and tagged as the outline: a change the bake
+/// takes and the board has not taken yet.
+fn sketching_a_closed_outline() -> (Signex, tempfile::TempDir) {
+    use crate::library::editor::footprint::SketchTool;
+    use crate::library::messages::FootprintEditorMsg;
+    use crate::panels::{BoardSketchAttrMsg, PanelMsg};
+    use signex_sketch::entity::EntityKind;
+
+    let lines = |app: &Signex| -> Vec<signex_sketch::id::SketchEntityId> {
+        board_sketch_data(app)
+            .entities
+            .iter()
+            .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+            .map(|e| e.id)
+            .collect()
+    };
+    let (mut app, tmp) = sketching_with(|board| board.outline.clear());
+    let path = app.active_tab_path().expect("the board tab");
+    let before = lines(&app);
+    sketch_edit(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchSetTool(SketchTool::Rectangle),
+    );
+    click(&mut app, &path, 5.0, 5.0);
+    click(&mut app, &path, 25.0, 15.0);
+    sketch_edit(&mut app, &path, FootprintEditorMsg::ToolEscape);
+    let first = lines(&app)
+        .into_iter()
+        .find(|id| !before.contains(id))
+        .expect("the rectangle's first edge");
+    send(
+        &mut app,
+        Message::Dock(crate::dock::DockMessage::Panel(PanelMsg::BoardSketch(
+            BoardSketchAttrMsg::OutlineToggled {
+                id: first,
+                on: true,
+            },
+        ))),
+    );
+    (app, tmp)
+}
+
+/// `save_document` naming the board, as an agent or the CLI runs it.
+fn save_by_operand(
+    app: &mut Signex,
+    path: &std::path::Path,
+) -> crate::app::command::CommandOutcome {
+    use crate::app::command::CommandArgs;
+    use crate::keymap::AppCommandId;
+
+    let command = AppCommandId::new("save_document").expect("id");
+    let operand = format!("document={}", path.display());
+    let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands");
+    let (outcome, task) = app.run_operands(&command, &args);
+    drive(app, task);
+    outcome
+}
+
+/// #2543: a save that names the board settles its sketch first, as Ctrl+S
+/// does, so both write the same board.
+#[test]
+fn a_named_save_writes_the_sketch_as_ctrl_s_does() {
+    use crate::app::command::CommandOutcome;
+
+    let written = |path: &std::path::Path| {
+        SnxPcb::parse(&std::fs::read_to_string(path).expect("read"))
+            .expect("parse")
+            .board
+    };
+    let (mut by_key, _key_tmp) = sketching_a_closed_outline();
+    let key_path = by_key.active_tab_path().expect("the board tab");
+    send(&mut by_key, Message::File(FileMsg::Save));
+
+    let (mut named, _named_tmp) = sketching_a_closed_outline();
+    let named_path = named.active_tab_path().expect("the board tab");
+    assert!(
+        named.board_sketch_owed().is_some(),
+        "the sketch has changes the board has not taken"
+    );
+    assert_eq!(
+        save_by_operand(&mut named, &named_path),
+        CommandOutcome::Ran
+    );
+
+    let (by_key, named) = (written(&key_path), written(&named_path));
+    assert!(named.sketch.is_some(), "the named save wrote the sketch");
+    assert_eq!(
+        named.sketch.is_some(),
+        by_key.sketch.is_some(),
+        "both saves write the sketch"
+    );
+    assert_eq!(named.outline, by_key.outline, "both write the same outline");
+}
+
+/// #2543: a refused bake holds a named save with the same notice as Ctrl+S,
+/// answers with the reason and writes nothing.
+#[test]
+fn a_refused_bake_holds_a_named_save_with_the_reason() {
+    use crate::app::command::CommandOutcome;
+
+    let (mut app, _tmp) = sketching();
+    let path = app.active_tab_path().expect("the board tab");
+    let disk = std::fs::read(&path).expect("read");
+    super::refusal_tests::open_outline(&mut app);
+    app.document_view.error_notice = None;
+
+    let outcome = save_by_operand(&mut app, &path);
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("a held save reported {outcome:?}");
+    };
+    let reason = signex_i18n::RenderTranslatable::render_en_us(&reason);
+    assert!(reason.contains("could not be applied"), "{reason}");
+    assert!(
+        app.document_view.error_notice.is_some(),
+        "the notice says why, as on Ctrl+S"
+    );
+    assert!(
+        app.interaction_state.board_sketch.is_some(),
+        "the mode stays"
+    );
+    assert_eq!(std::fs::read(&path).expect("read"), disk, "nothing written");
+}
+
+/// #3320 (Caner, 2026-11-30): the Depth field checks a board sketch pocket
+/// against the thickness the outputs cut it in,
+/// `PcbBoard::effective_thickness_mm`, so a board stored with no thickness
+/// takes a depth inside the default rather than refusing every depth.
+#[test]
+fn the_depth_field_checks_against_the_thickness_the_outputs_use() {
+    use crate::library::editor::footprint::cutout_depth::{DepthEntry, DepthRefusal, read_depth};
+    let (app, _tmp) = sketching_with(|board| board.thickness = 0.0);
+    let session = app.board_sketch_in_view().expect("a board sketch");
+    let board = app
+        .document_state
+        .pcb_board(&session.board_path)
+        .expect("the board");
+    let thickness = app.pocket_board_thickness().expect("a board thickness");
+    assert_eq!(thickness, board.effective_thickness_mm());
+    assert!(thickness > 0.0, "{thickness}");
+    let half = format!("{}", thickness / 2.0);
+    assert_eq!(
+        read_depth(&half, Some(thickness)),
+        DepthEntry::Expr(half.clone())
+    );
+    assert_eq!(
+        read_depth(&format!("{thickness}"), Some(thickness)),
+        DepthEntry::Refused(DepthRefusal::TooDeep)
+    );
 }

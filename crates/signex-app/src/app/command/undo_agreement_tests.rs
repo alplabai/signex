@@ -65,7 +65,7 @@ fn fingerprint(app: &Signex) -> String {
     let mut footprints: Vec<_> = ds.footprint_editors.iter().collect();
     footprints.sort_by_key(|(p, _)| (*p).clone());
     for (path, e) in footprints {
-        let h = &e.history;
+        let h = &e.draft.history;
         parts.push(format!(
             "F {} {} {}",
             path.display(),

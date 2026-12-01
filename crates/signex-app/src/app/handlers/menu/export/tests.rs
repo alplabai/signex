@@ -191,6 +191,7 @@ pub(crate) fn app_workspace(dir: &str, listed: &[&str]) -> Signex {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -1005,6 +1006,7 @@ mod base_variant;
 mod case_probe;
 mod class_assign;
 mod class_picker;
+mod class_picker_sync;
 mod class_shared;
 mod class_styles;
 mod cross_refs;
@@ -1068,6 +1070,7 @@ pub(crate) fn add_project(app: &mut Signex, dir: &str, listed: &[&str]) {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),

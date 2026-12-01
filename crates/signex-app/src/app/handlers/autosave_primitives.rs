@@ -69,14 +69,11 @@ impl Signex {
             );
         }
         let editor = self.document_state.footprint_editors.get(path)?;
-        // `state.pads` is authoritative on the editor side; sync it into a
-        // copy, as a save does into the editor itself.
-        let mut file = editor.file.clone();
-        if let Some(footprint) = file.footprints.get_mut(editor.active_idx) {
-            crate::library::editor::footprint::state::FootprintEditorState::sync_pads_to_primitive(
-                &editor.state,
-                footprint,
-            );
+        // The draft's `content.pads` is authoritative; sync it into a copy,
+        // as a save does into the editor itself.
+        let mut file = editor.draft.file.clone();
+        if let Some(footprint) = file.footprints.get_mut(editor.draft.active_idx) {
+            crate::app::FootprintContent::sync_pads_to_primitive(&editor.draft.content, footprint);
         }
         Some(
             file.to_toml_string()
@@ -159,13 +156,16 @@ impl Signex {
         let Some(old) = self.document_state.footprint_editors.get(path) else {
             return false;
         };
-        let (baseline, generation, zoom_step) =
-            (old.baseline.clone(), old.save_generation, old.zoom_step);
+        let (baseline, generation, zoom_step) = (
+            old.draft.baseline.clone(),
+            old.draft.save_generation,
+            old.gui.zoom_step,
+        );
         let mut editor = FootprintDocument::reloaded(path.to_path_buf(), file)
             .with_global_snap_disabled(!self.ui_state.snap_enabled);
-        editor.baseline = baseline;
-        editor.save_generation = generation;
-        editor.zoom_step = zoom_step;
+        editor.draft.baseline = baseline;
+        editor.draft.save_generation = generation;
+        editor.gui.zoom_step = zoom_step;
         editor.mark_dirty();
         self.document_state
             .footprint_editors

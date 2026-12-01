@@ -15,6 +15,7 @@ mod board;
 mod clusters;
 mod graphite;
 mod grid_popover;
+mod variant;
 pub(crate) use board::{
     AnchorBar, BoardPopoverModel, BoardReadout, ConnectionTally, DrcAge, DrcList, DrcTally,
     GridChoice, LAYER_DROPDOWN_WIDTH, LayerChoice, LayerDropdownGroup, LayerList, NetRow,
@@ -32,6 +33,8 @@ pub use graphite::{
 };
 pub use grid_popover::{GridPopoverEvent, GridSnapPopover, GridSnapSettings};
 pub(crate) use grid_popover::{HOTSPOTS_COMMAND, view as grid_popover_view};
+pub use variant::{VariantEvent, VariantPopover};
+pub(crate) use variant::{VariantReadout, popover_view as variant_popover_view};
 
 /// Height of the status bar: a fixed band from [`styles::ChromeMetrics`].
 /// A layout probe in `canvas_region` ties it to the laid-out bar.
@@ -53,6 +56,8 @@ pub(crate) struct Readout<'r> {
     pub pending_git_commits: usize,
     /// The file a running board import reads, shown as "Importing …".
     pub board_import: Option<&'r str>,
+    /// How far a running board STEP export is, 0 to 100 (#2498).
+    pub step_export: Option<u8>,
     pub activity: Option<&'r Activity>,
     pub surface: SurfaceReadout,
 }
@@ -87,6 +92,9 @@ pub(crate) struct SurfaceReadout {
     /// The number of the pin a click picked on the part that is the whole
     /// selection (mockup row 50): the selection summary names it.
     pub focused_pin: Option<String>,
+    /// The active variant of the project whose sheet or board is in view
+    /// (#3152, mockup row 59 a); `None` for a document in no project.
+    pub variant: Option<VariantReadout>,
 }
 
 /// The board's active layer pill: a caption, the name and the colour the
@@ -196,7 +204,7 @@ fn selection_kinds(selected: &[SelectedItem], i18n: &signex_i18n::I18n) -> Optio
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "15 arguments: the status bar reads fifteen independent slices of app state and owns none of them"
+    reason = "16 arguments: the status bar reads sixteen independent slices of app state and owns none of them"
 )]
 pub(crate) fn view<'a>(
     x: f64,
@@ -211,6 +219,7 @@ pub(crate) fn view<'a>(
     tokens: &ThemeTokens,
     pending_git_commits: usize,
     board_import: Option<&str>,
+    step_export: Option<u8>,
     activity: Option<&Activity>,
     surface: SurfaceReadout,
     i18n: &signex_i18n::I18n,
@@ -228,6 +237,7 @@ pub(crate) fn view<'a>(
             selection: selection_summary(selected, surface.focused_pin.as_deref(), i18n),
             pending_git_commits,
             board_import,
+            step_export,
             activity,
             surface,
         },

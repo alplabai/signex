@@ -52,6 +52,19 @@ requirements, unit and stored part values when it does not set its own. A
 block with a `caption:` is a numbered table. A block with its own `value:`
 is its own first row.
 
+**Rows.** A `#measurement` written with `rows:` (the review-record form of
+mockup row 198, `rows: ((net("+5V"), 5.00, 5%, 4.98), (net("VIN"),
+(max: 13), 12.1))`) gives one reading per row (#3096): the row's target, or
+its quantity when the first cell is text, its nominal and tolerance or its
+limit, and its measured value as written. Each takes the block's id and
+fields, and the rows are numbered in the order written, after the block's
+own `value:` reading when it has one. The rows are read by the same reader
+as the block's record (`record::rows_of`), so the timeline, the lane
+counts, the badges and the commands see what the page prints. A block with
+`rows: ()` and no value (a planned measurement) is one reading with no
+value yet. On the timeline a reading that is one of several in its block
+is named with its row: `MEAS-3.1 · row 2`.
+
 **Saved readings are read-only.** A correction is a new reading with
 `supersedes:`; `measurement::changed_saved_readings` lists the saved
 readings an edit would change, found again by file, id and row (moving a
@@ -82,6 +95,15 @@ readings of its pins too. It can show every quantity or one. A failing
 reading is a fail; a reading whose stored part values have changed, or
 whose attachment's have, is stale. The list exports as CSV
 (`measurement::CSV_HEADER`).
+
+In the notebook tab's margin lane the timeline shows one quantity at a
+time (#3390, `measurement::shown_quantity`): the one picked in its
+header, else the quantity of the measurement named by the card it was
+opened from, else the newest reading's. With more than one quantity on
+the target the header offers them in a pick list; a quantity no reading
+has any more falls back to the newest. Export CSV writes the quantity
+shown, as `notebook_timeline quantity=` does. A new target opened in the
+lane starts again from its card or its newest reading.
 
 ## Attachments
 
@@ -171,7 +193,10 @@ The reads are queries (the read capability, on the agent channel too).
 `mark_notebook_attachment_valid` and `attach_notebook_file` write the
 project and need the save capability. On the command line a path operand
 of a command that writes is confined to the allowed roots, so a file
-attached from outside the project needs `--allow-path`.
+attached from outside the project needs `--allow-path`. A headless or agent
+run reads the notebook files only inside the project (regular files,
+through no link out of it) and writes the attached copy only there: an
+`attachments` folder linked out of the project is refused (#3080).
 
 ## Not built yet
 

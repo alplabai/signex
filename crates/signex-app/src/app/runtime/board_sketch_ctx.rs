@@ -27,19 +27,19 @@ pub(super) fn sketch_role_rows(
         board_profile_rows, footprint_profile_rows,
     };
     use signex_types::sketch::SketchHost;
-    let host = editor.state.sketch_host();
+    let host = editor.gui.state.sketch_host();
     let sketch = editor.primitive().sketch.as_ref();
     let centerlines =
         |s: &signex_sketch::SketchData| s.entities.iter().filter(|e| e.centerline).count();
     let baked = crate::library::editor::footprint::sketch_mode::exit::shown_outcome(editor);
-    let shows_roles = editor.state.mode == EditorMode::Sketch || baked.is_some();
+    let shows_roles = editor.gui.state.mode == EditorMode::Sketch || baked.is_some();
     match sketch {
         Some(s) if shows_roles && host == SketchHost::Footprint => (
-            footprint_profile_rows(s, editor.state.last_solve.as_ref()),
+            footprint_profile_rows(s, editor.draft.content.last_solve.as_ref()),
             centerlines(s),
         ),
-        Some(s) if editor.state.mode == EditorMode::Sketch && host == SketchHost::Board => (
-            board_profile_rows(s, editor.state.last_solve.as_ref()),
+        Some(s) if editor.gui.state.mode == EditorMode::Sketch && host == SketchHost::Board => (
+            board_profile_rows(s, editor.draft.content.last_solve.as_ref()),
             centerlines(s),
         ),
         _ => (Vec::new(), 0),
@@ -68,17 +68,20 @@ impl crate::app::Signex {
         })
     }
 
-    /// The name of the rule profile the board's project was seeded from,
-    /// for the Fab profile group (mockup row 179d); `None` when the project
-    /// names none.
+    /// The fab profile whose limits the board's project holds, for the Fab
+    /// profile group (mockup row 179d): a fab tier whose rules are in force,
+    /// as a Presets tier leaves them (#2909), else the rule profile the
+    /// rules were seeded from; `None` when the project names none.
     fn board_sketch_fab_profile(&self) -> Option<String> {
         let path = &self.board_sketch_in_view()?.board_path;
         let ds = &self.document_state;
         let project = ds
             .document_project(path)
             .or_else(|| ds.project_for_path(path))?;
-        let name = &project.data.rules.as_ref()?.profile.as_ref()?.name;
-        (!name.is_empty()).then(|| name.clone())
+        self.fab_profile_in_force(&project.data, || {
+            let name = &project.data.rules.as_ref()?.profile.as_ref()?.name;
+            (!name.is_empty()).then(|| name.clone())
+        })
     }
 }
 
@@ -88,9 +91,9 @@ fn board_sketch_props(
     editor: &FootprintDocument,
     fab_profile: Option<&str>,
 ) -> Option<BoardSketchProps> {
-    let backdrop = editor.state.board_backdrop.as_ref()?;
+    let backdrop = editor.gui.state.board_backdrop.as_ref()?;
     let sketch = editor.primitive().sketch.as_ref();
-    let checks = editor.state.board_checks(sketch);
+    let checks = editor.gui.state.board_checks(&editor.draft.content, sketch);
     let fillet_radius = sketch.zip(checks.as_ref()).and_then(|(sketch, checks)| {
         signex_bake::board::fillet_targets(sketch, checks)
             .first()
@@ -119,12 +122,12 @@ fn board_sketch_props(
         ),
         // Read here, where every path that solves ends up, so they are live.
         outline_checks: check_lines_against(checks.as_ref(), fab_profile),
-        router_tool_diameter: editor.state.sketch_exit.router_tool_diameter,
-        min_slot: editor.state.sketch_exit.min_slot,
+        router_tool_diameter: editor.gui.state.sketch_exit.router_tool_diameter,
+        min_slot: editor.gui.state.sketch_exit.min_slot,
         fillet_radius,
         ..BoardSketchProps::default()
     };
-    let selected = editor.state.selected_sketch;
+    let selected = editor.gui.state.selected_sketch;
     let entity = selected.and_then(|id| sketch?.entities.iter().find(|e| e.id == id));
     let Some(entity) = entity else {
         return Some(board);
@@ -134,15 +137,28 @@ fn board_sketch_props(
         is_edge: !matches!(entity.kind, EntityKind::Point { .. }),
         is_circle: matches!(entity.kind, EntityKind::Circle { .. }),
         selected_slot: sketch
-            .and_then(|s| edge_slot_size(s, editor.state.last_solve.as_ref(), entity.id)),
+            .and_then(|s| edge_slot_size(s, editor.draft.content.last_solve.as_ref(), entity.id)),
         outline: entity.board_outline,
         hole: entity.mounting_hole.as_ref().map(|hole| MountingHoleProps {
             drill: hole.drill_expr.clone().unwrap_or_default(),
+            circle_diameter_mm: circle_diameter_mm(editor, entity),
             plated: hole.plated,
             net: hole.net.clone().unwrap_or_default(),
         }),
         ..board
     })
+}
+
+/// The diameter in mm of circle `entity` at the last solve, else as drawn.
+fn circle_diameter_mm(editor: &FootprintDocument, entity: &signex_sketch::entity::Entity) -> f64 {
+    let EntityKind::Circle { radius, .. } = entity.kind else {
+        return 0.0;
+    };
+    let solved = editor.draft.content.last_solve.as_ref().and_then(|solve| {
+        let result = &solve.result;
+        signex_sketch::solver::state::circle_radius(entity.id, &result.state, &result.index)
+    });
+    2.0 * solved.unwrap_or(radius)
 }
 
 /// The closed outline a board sketch bakes, as the Size and Area rows read it.
@@ -158,7 +174,7 @@ struct SketchShape {
 /// The closed outline the sketch bakes at its last solve; `None` without one.
 fn sketch_shape(editor: &FootprintDocument) -> Option<SketchShape> {
     let sketch = editor.primitive().sketch.as_ref()?;
-    let solve = editor.state.last_solve.as_ref()?;
+    let solve = editor.draft.content.last_solve.as_ref()?;
     let outline = signex_bake::board::sketch_outline(sketch, solve)?;
     let (first, rest) = outline.split_first()?;
     let (lo, hi) = rest

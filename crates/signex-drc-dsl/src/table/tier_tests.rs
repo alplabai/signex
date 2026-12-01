@@ -5,8 +5,32 @@ use std::collections::BTreeMap;
 
 use signex_types::project::{DrcRuleSet, FabTemplate};
 
-use super::presets::with_tier;
+use super::presets::{tier_in_force, with_tier};
 use super::table;
+
+/// #2909: a seeded tier is the tier in force until another tier replaces
+/// it; no fab rules, or a fab rule edited past every tier, name none.
+#[test]
+fn the_tier_in_force_is_the_one_last_merged() {
+    let empty = DrcRuleSet::default();
+    assert_eq!(tier_in_force(&empty), None, "no fab rules");
+    for tier in FabTemplate::ALL {
+        let seeded = with_tier(&empty, tier).unwrap();
+        assert_eq!(tier_in_force(&seeded), Some(tier), "{tier:?}");
+    }
+    let standard = with_tier(&empty, FabTemplate::Standard).unwrap();
+    let replaced = with_tier(&standard, FabTemplate::Hdi).unwrap();
+    assert_eq!(tier_in_force(&replaced), Some(FabTemplate::Hdi));
+    let mut edited = standard.clone();
+    edited.dsl = standard.dsl.as_deref().map(|text| {
+        text.replace(
+            "rule fab_track on track require width >= ",
+            "rule fab_track on track require width >= 9",
+        )
+    });
+    assert_ne!(edited.dsl, standard.dsl, "the edit took");
+    assert_eq!(tier_in_force(&edited), None, "an edited fab rule");
+}
 
 fn rules_of(drc: &DrcRuleSet) -> Vec<String> {
     let text = drc.dsl.clone().unwrap_or_default();

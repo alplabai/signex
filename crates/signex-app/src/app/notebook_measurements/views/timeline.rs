@@ -5,13 +5,14 @@
 //! CSV. Opened from a reference card, a notebook badge or Properties ▸
 //! Design notes, which the Notebook tab routes here.
 
-use iced::widget::{Column, Row, canvas, column, container, row};
+use iced::widget::{Column, Row, canvas, column, container, pick_list, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_notebook::Reference;
 use signex_notebook::measurement::{Timeline, TimelineEntry, Verdict, quantity_text};
 use signex_notebook::si;
 use signex_types::theme::ThemeTokens;
+use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text};
 
 use super::chart::{ChartInk, TimelineChart, layout, limit_line};
@@ -26,6 +27,9 @@ pub(crate) struct TimelineView<'a> {
     pub(crate) timeline: &'a Timeline,
     /// The tabs: the net, part and pin the timeline was opened for.
     pub(crate) targets: &'a [Reference],
+    /// Every quantity measured on the target; with more than one the
+    /// header offers them in a pick list (#3390).
+    pub(crate) quantities: &'a [String],
     pub(crate) tokens: &'a ThemeTokens,
     pub(crate) i18n: &'a I18n,
 }
@@ -34,6 +38,8 @@ pub(crate) struct TimelineView<'a> {
 pub(crate) struct TimelineActions<M> {
     /// A tab was picked.
     pub(crate) target_picked: fn(Reference) -> M,
+    /// A quantity was picked in the header.
+    pub(crate) quantity_picked: fn(String) -> M,
     /// A reading was clicked: its file and line, to show its source.
     pub(crate) reading_clicked: fn(String, u32) -> M,
     /// Export CSV was pressed.
@@ -48,16 +54,18 @@ pub(crate) fn timeline_panel<'a, M: Clone + 'a>(
     let TimelineView {
         timeline,
         targets,
+        quantities,
         tokens,
         i18n,
     } = view;
     let r = resolve(tokens);
     let ink = ti(tokens.text);
+    let several = quantities.len() > 1;
     let mut title = vec![timeline.reference.name()];
-    if !timeline.quantity.is_empty() {
+    if !several && !timeline.quantity.is_empty() {
         title.push(timeline.quantity.clone());
     }
-    let heading = row![
+    let mut heading = row![
         text(t!(i18n, ids::NOTEBOOK_TIMELINE_TITLE))
             .size(TS.body)
             .color(ink),
@@ -67,6 +75,14 @@ pub(crate) fn timeline_panel<'a, M: Clone + 'a>(
     ]
     .spacing(GAP * 1.5)
     .align_y(Alignment::Center);
+    if several {
+        heading = heading.push(quantity_pick(
+            timeline,
+            quantities,
+            i18n,
+            actions.quantity_picked,
+        ));
+    }
     let tabs = Row::with_children(targets.iter().map(|target| {
         let active = target == &timeline.reference;
         let kind = if active {
@@ -138,6 +154,28 @@ pub(crate) fn timeline_panel<'a, M: Clone + 'a>(
         .boxed()
 }
 
+/// The header's pick list of the target's quantities, on the one shown.
+fn quantity_pick<'a, M: Clone + 'a>(
+    timeline: &'a Timeline,
+    quantities: &'a [String],
+    i18n: &'a I18n,
+    picked: fn(String) -> M,
+) -> Element<'a, M> {
+    let label = move |quantity: &String| {
+        if quantity.is_empty() {
+            t!(i18n, ids::NOTEBOOK_TIMELINE_QUANTITY_UNNAMED).into_string()
+        } else {
+            quantity.clone()
+        }
+    };
+    pick_list(Some(timeline.quantity.clone()), quantities.to_vec(), label)
+        .on_select(picked)
+        .graphite()
+        .text_size(TS.caption)
+        .ellipsis(iced::widget::text::Ellipsis::End)
+        .boxed()
+}
+
 /// The chart with its limit and computed captions; nothing while no
 /// dated reading has a value.
 fn chart_block<'a, M: Clone + 'a>(
@@ -197,6 +235,9 @@ fn entry_row<'a, M: Clone + 'a>(
     let mut head = Vec::new();
     if let Some(id) = &entry.id {
         head.push(id.to_string());
+        if entry.in_block {
+            head.push(t!(i18n, ids::NOTEBOOK_TIMELINE_ROW, "row" => entry.row).into_string());
+        }
     }
     if !entry.rev.is_empty() {
         head.push(t!(i18n, ids::NOTEBOOK_TIMELINE_REV, "rev" => entry.rev.as_str()).into_string());

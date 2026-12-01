@@ -379,8 +379,12 @@ pub const NEW_SCHEMATIC: &[Operand] = &[
 ];
 
 /// Turn the board view by `degrees` (90 when left out), clockwise positive
-/// (#2316).
-pub const TURN: &[Operand] = &[optional("degrees", OperandKind::Turn)];
+/// (#2316): the view of the board `document` names, in the window that shows
+/// it, else the board in view (#2550).
+pub const TURN: &[Operand] = &[
+    optional("document", OperandKind::Document),
+    optional("degrees", OperandKind::Turn),
+];
 
 /// One layer of the named board by its name in the board file, e.g.
 /// `BottomCopper` (#2394).
@@ -569,11 +573,13 @@ pub const ASSEMBLY_DRAWING: &[Operand] = &[
     optional("monochrome", OperandKind::Bool),
 ];
 /// A board written as a STEP model (#2488): which board and the file;
-/// `schema` is `ap214` (the default) or `ap242`.
+/// `schema` is `ap214` (the default) or `ap242`; `vias=false` leaves the
+/// via drills out of the board body (#2498).
 pub const BOARD_STEP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("path", OperandKind::Path),
     optional("schema", OperandKind::Text),
+    optional("vias", OperandKind::Bool),
 ];
 /// The pages of a schematic's project as PNG files (#1299): which sheet, the
 /// folder, and `dpi`, whole dots per inch from 36 to 1200 (300 if absent).
@@ -1166,31 +1172,13 @@ pub const SET_PAD_THERMAL_RELIEF: &[Operand] = &[
     optional("spoke_width", OperandKind::Text),
     optional("spokes", OperandKind::Text),
 ];
-/// `generate_block_diagram` (#2968): a block diagram of the project
-/// `document` names (the project, or one of its documents), written to
-/// `path`, the project's `<name>.snxblk` when left out; an existing file is
-/// replaced only with `overwrite=true`.
-pub const GENERATE_BLOCK_DIAGRAM: &[Operand] = &[
-    required("document", OperandKind::Document),
-    optional("path", OperandKind::Path),
-    optional("overwrite", OperandKind::Bool),
-];
-/// `regenerate_block_diagram` (#2968): the changes the project's hierarchy
-/// makes to the diagram at `path` (the project's `<name>.snxblk` when left
-/// out), listed; with `apply=true` also written. `unlink=skip` leaves a
-/// block whose sheet left the project as it is and lists it as skipped
-/// (mockup row 210); `unlink=apply` is the default.
-pub const REGENERATE_BLOCK_DIAGRAM: &[Operand] = &[
-    required("document", OperandKind::Document),
-    optional("path", OperandKind::Path),
-    optional("apply", OperandKind::Bool),
-    optional("unlink", OperandKind::Text),
-];
 
+mod block_diagram;
 mod board;
 mod pcb_sync;
 mod project;
 mod rooms;
+pub use block_diagram::{GENERATE_BLOCK_DIAGRAM, REGENERATE_BLOCK_DIAGRAM};
 pub use board::*;
 pub use pcb_sync::*;
 pub use project::PROJECT_SET_RAIL;

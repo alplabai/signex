@@ -42,9 +42,14 @@ pub(super) enum Segment {
     Saving,
     /// The running import, a click cancels it.
     Import,
+    /// The running board STEP export's percent (#2498), a click cancels it.
+    StepExport,
     /// The free room between the left and the right side, when no hint
     /// takes it.
     Spacer,
+    /// The active variant of the project in view, a click opens the variant
+    /// list (#3152, mockup row 59 a).
+    Variant,
     /// The selection summary, a click opens Properties.
     Selection,
     /// A board's Routed, Unrouted, DRC and Selected counters (#2460); on a
@@ -77,10 +82,16 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     if r.board_import.is_some() {
         out.push(S::Import);
     }
+    if r.step_export.is_some() {
+        out.push(S::StepExport);
+    }
     if r.activity.is_none() {
         out.push(S::Spacer);
     }
     let before_zoom = out.len();
+    if r.surface.variant.is_some() {
+        out.push(S::Variant);
+    }
     if r.surface.board.is_some() {
         out.push(S::BoardCounters);
     } else if r.selection.is_some() {
@@ -114,6 +125,9 @@ fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
     if r.board_import.is_some() {
         out.push(S::Import);
     }
+    if r.step_export.is_some() {
+        out.push(S::StepExport);
+    }
     out.push(S::Spacer);
     if r.surface.missing_libraries > 0 {
         out.push(S::LibraryMissing);
@@ -128,7 +142,11 @@ fn right_side_start(body: &[Segment]) -> usize {
         .position(|segment| {
             matches!(
                 segment,
-                Segment::Selection | Segment::BoardCounters | Segment::ViewAngle | Segment::Zoom
+                Segment::Variant
+                    | Segment::Selection
+                    | Segment::BoardCounters
+                    | Segment::ViewAngle
+                    | Segment::Zoom
             )
         })
         .unwrap_or(body.len())
@@ -215,7 +233,16 @@ fn segment_view<'a>(
             StatusBarRequest::CancelBoardImport,
         )
         .boxed(),
+        Segment::StepExport => mono_button(
+            mono_message(
+                t!(i18n, ids::BOARD_STEP_PROGRESS, "percent" => usize::from(r.step_export?)),
+                ink,
+            ),
+            StatusBarRequest::CancelStepExport,
+        )
+        .boxed(),
         Segment::Spacer => space::horizontal().boxed(),
+        Segment::Variant => super::variant::segment(r.surface.variant.as_ref()?, tokens, i18n),
         Segment::Selection => button(mono_message(r.selection.clone()?, ink))
             .padding([1.5, 6.0])
             .style(selection_pill(tokens))
@@ -449,6 +476,7 @@ mod tests {
             selection: None,
             pending_git_commits: 0,
             board_import: None,
+            step_export: None,
             activity,
             surface,
         }
@@ -507,6 +535,7 @@ mod tests {
             missing_libraries: 0,
             missing_assets: 0,
             focused_pin: None,
+            variant: None,
         }
     }
 
@@ -668,6 +697,36 @@ mod tests {
         );
     }
 
+    /// #2498: a running board STEP export shows its percent; with no
+    /// document in view too, so it can still be cancelled.
+    #[test]
+    fn a_running_step_export_shows_its_percent() {
+        let mut r = readout(None, SurfaceReadout::default());
+        assert!(!segments(&r).contains(&S::StepExport));
+        r.step_export = Some(42);
+        assert!(segments(&r).contains(&S::StepExport));
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let texts = crate::layout_probe::lay_out_texts(
+            view(&r, &tokens, &i18n),
+            iced::Size::new(1440.0, 40.0),
+        );
+        assert!(
+            texts.iter().any(|t| t
+                .text
+                .replace(['\u{2068}', '\u{2069}'], "")
+                .contains("STEP export 42%")),
+            "{texts:?}"
+        );
+        let surface = SurfaceReadout {
+            no_document: true,
+            ..SurfaceReadout::default()
+        };
+        let mut idle = readout(None, surface);
+        idle.step_export = Some(0);
+        assert!(segments(&idle).contains(&S::StepExport));
+    }
+
     /// Mockup row 6: however narrow the window, Panels stays inside the bar.
     #[test]
     fn the_panels_button_stays_inside_a_narrow_board_bar() {
@@ -699,6 +758,45 @@ mod tests {
         assert_eq!(board[right_side_start(&board)], S::BoardCounters);
         let sheet = segments(&readout(None, SurfaceReadout::default()));
         assert_eq!(sheet[right_side_start(&sheet)], S::Zoom);
+    }
+
+    /// #3152, mockup row 59 a: a sheet of a project shows its active
+    /// variant first on the right side, before the selection; a document in
+    /// no project has no Variant segment.
+    #[test]
+    fn a_project_sheet_names_its_active_variant_on_the_right() {
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteDark);
+        let loose = readout(None, SurfaceReadout::default());
+        assert!(!segments(&loose).contains(&S::Variant));
+        let surface = SurfaceReadout {
+            variant: Some(super::super::VariantReadout {
+                active: Some("Lite".into()),
+            }),
+            ..SurfaceReadout::default()
+        };
+        let mut r = readout(None, surface);
+        r.selection = Some(t!(
+            i18n,
+            ids::PANELS_STATUS_BAR_SELECTION_KINDS,
+            "count" => 1,
+            "kinds" => "1 wire"
+        ));
+        let shown = segments(&r);
+        assert_eq!(shown[right_side_start(&shown)], S::Variant);
+        let at = |s| shown.iter().position(|x| *x == s).expect("shown");
+        assert!(at(S::Variant) < at(S::Selection));
+        let texts = crate::layout_probe::lay_out_texts(
+            view(&r, &tokens, &i18n),
+            iced::Size::new(1440.0, 40.0),
+        );
+        assert!(
+            texts.iter().any(|t| t
+                .text
+                .replace(['\u{2068}', '\u{2069}'], "")
+                .contains("Variant: Lite")),
+            "{texts:?}"
+        );
     }
 
     /// The running import keeps its cancel segment.

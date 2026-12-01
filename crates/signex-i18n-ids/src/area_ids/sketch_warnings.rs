@@ -22,6 +22,7 @@ define_ids! {
     SKETCH_WARNING_COURTYARD_EXTRA = "sketch-warning-courtyard-extra";
     SKETCH_WARNING_COURTYARD_CIRCLE = "sketch-warning-courtyard-circle";
     SKETCH_WARNING_CUTOUT_RADIUS_FAILED = "sketch-warning-cutout-radius-failed";
+    SKETCH_WARNING_CUTOUT_DEPTH_FAILED = "sketch-warning-cutout-depth-failed";
     SKETCH_WARNING_POUR_CLEARANCE_FAILED = "sketch-warning-pour-clearance-failed";
     SKETCH_WARNING_POUR_MIN_THICKNESS_FAILED = "sketch-warning-pour-min-thickness-failed";
     SKETCH_WARNING_POUR_CORNERS_UNSHAPEABLE = "sketch-warning-pour-corners-unshapeable";

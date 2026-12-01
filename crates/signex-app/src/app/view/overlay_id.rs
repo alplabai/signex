@@ -48,6 +48,10 @@ pub(crate) enum OverlayId {
 
     // Editor-surface chrome.
     PlacementPaused,
+    /// The agent approval line above the status bar (#2274): not a modal,
+    /// painted last so an open dialog (Preferences, say) does not hide it
+    /// while the request waits. Only a blocking card does.
+    AgentApproval,
     SchematicActiveBar,
     /// The Graphite zoom pill over the schematic canvas.
     CanvasZoomPill,
@@ -58,6 +62,8 @@ pub(crate) enum OverlayId {
     FootprintMoveBy,
     FootprintAlign,
     SymbolEditorActiveBar,
+    /// The board editor's Active Bar and its open dropdown (#2854).
+    PcbActiveBar,
     /// The symbol editor's Move Selection By dialog (#2602).
     SymbolMoveBy,
     TextEdit,
@@ -92,6 +98,8 @@ pub(crate) enum OverlayId {
     GridSnapPopover,
     /// The popover a board counter of the status bar opened (#2460).
     BoardStatusPopover,
+    /// The status bar Variant segment's list (#3152, mockup row 59 a).
+    VariantPopover,
     /// The ⋯ menu of a document pane (mockup row 207), main window only.
     PaneMenu,
 
@@ -200,7 +208,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 93] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 96] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -214,6 +222,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 93] = [
     OverlayId::FootprintMoveBy,
     OverlayId::FootprintAlign,
     OverlayId::SymbolEditorActiveBar,
+    OverlayId::PcbActiveBar,
     OverlayId::SymbolMoveBy,
     OverlayId::TextEdit,
     OverlayId::ActiveBarMenu,
@@ -237,6 +246,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 93] = [
     OverlayId::ZoomPresets,
     OverlayId::GridSnapPopover,
     OverlayId::BoardStatusPopover,
+    OverlayId::VariantPopover,
     OverlayId::PaneMenu,
     OverlayId::Preferences,
     OverlayId::FindReplace,
@@ -299,6 +309,8 @@ pub(crate) const PAINT_ORDER: [OverlayId; 93] = [
     OverlayId::HoverTooltip,
     OverlayId::LibraryUpdates,
     OverlayId::LibraryImport,
+    // Above every dialog: a request waits on it, so a dialog must not hide it.
+    OverlayId::AgentApproval,
 ];
 
 /// The overlays that can actually reach the screen right now.
@@ -357,9 +369,11 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         // canvas. The builders guard the bar, pill and dropdown themselves
         // (`overlays::scroll_guard`).
         OverlayId::PlacementPaused
+        | OverlayId::AgentApproval
         | OverlayId::SchematicActiveBar
         | OverlayId::FootprintActiveBar
-        | OverlayId::SymbolEditorActiveBar => false,
+        | OverlayId::SymbolEditorActiveBar
+        | OverlayId::PcbActiveBar => false,
 
         // Everything else paints a surface over the canvas. Scrolling on
         // it — or past the end of its own scrollable — must not reach
@@ -388,6 +402,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::ZoomPresets
         | OverlayId::GridSnapPopover
         | OverlayId::BoardStatusPopover
+        | OverlayId::VariantPopover
         | OverlayId::PaneMenu
         | OverlayId::DockDragZone
         | OverlayId::FloatingPanels
@@ -580,6 +595,7 @@ impl Signex {
             OverlayId::BomPreview => layers.extend(self.bom_preview_overlay()),
             OverlayId::NetColorCustom => layers.extend(self.net_color_custom_overlay()),
             OverlayId::PlacementPaused => layers.extend(self.placement_paused_overlay(window_id)),
+            OverlayId::AgentApproval => layers.extend(self.agent_approval_overlay(window_id)),
             OverlayId::SchematicActiveBar => layers.extend(scoped_to_window(
                 self.schematic_active_bar_overlay(window_id),
                 self.overlay_owner(window_id),
@@ -602,6 +618,7 @@ impl Signex {
             OverlayId::SymbolEditorActiveBar => {
                 layers.extend(self.symbol_editor_active_bar_overlay(window_id))
             }
+            OverlayId::PcbActiveBar => layers.extend(self.pcb_active_bar_overlay(window_id)),
             OverlayId::SymbolMoveBy => layers.extend(self.symbol_move_by_overlay(window_id)),
             OverlayId::SymbolContextMenu => {
                 layers.extend(self.symbol_context_menu_overlay(window_id))
@@ -639,6 +656,7 @@ impl Signex {
             OverlayId::BoardStatusPopover => {
                 layers.extend(self.board_status_popover_overlay(window_id))
             }
+            OverlayId::VariantPopover => layers.extend(self.variant_popover_overlay(window_id)),
             OverlayId::PaneMenu => {
                 if self.ui_state.main_window_id == Some(window_id) {
                     layers.extend(self.pane_menu_overlay());
@@ -822,6 +840,7 @@ mod tests {
             OverlayId::ZoomPresets,
             OverlayId::GridSnapPopover,
             OverlayId::BoardStatusPopover,
+            OverlayId::VariantPopover,
         ];
         for id in menus {
             assert!(

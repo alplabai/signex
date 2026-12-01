@@ -261,3 +261,24 @@ fn signex_standard_on_macos_cycles_the_wiring_mode_on_shift_tab() {
         shift_tab[0].display_for(Platform::MacOs)
     );
 }
+
+/// Back to notebook (mockup row 197) is a step back through the sheets
+/// visited, so both built-in profiles bind Alt+Left to it on every OS
+/// (`docs/DECISIONS.md`, the 2026-11-27 Q9 row).
+#[test]
+fn both_profiles_step_back_through_the_sheets_on_alt_left() {
+    let alt_left = [KeyStroke::from_str("Alt+Left").unwrap()];
+    for id in ["signex_standard", "classic"] {
+        for platform in [Platform::Windows, Platform::Linux, Platform::MacOs] {
+            let command = compiled(platform, id)
+                .lookup(&alt_left, &[ShortcutContext::Global])
+                .command
+                .map(|c| c.as_str().to_string());
+            assert_eq!(
+                command.as_deref(),
+                Some("sheet_navigation_back"),
+                "{id} on {platform:?}"
+            );
+        }
+    }
+}

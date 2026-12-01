@@ -187,7 +187,7 @@ impl FootprintCanvas<'_> {
     ) -> Option<(f64, f64, f64, f64)> {
         let others =
             signex_library::primitive::footprint::layer_graphics_extent_mm(self.layer_graphics);
-        match (self.state.content_bbox_mm(), others) {
+        match (self.state.content_bbox_mm(self.content), others) {
             (Some((a, b, c, d)), Some((x0, y0, x1, y1))) => {
                 Some((a.min(x0), b.min(y0), c.max(x1), d.max(y1)))
             }

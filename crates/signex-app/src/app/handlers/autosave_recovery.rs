@@ -313,7 +313,17 @@ impl Signex {
         match restored {
             RestoredDocument::Schematic(mut sheet) => {
                 crate::app::sheet_repairs::log_sheet_repairs(&path, &sheet.take_load_repairs());
+                // The selection, a move pick and inline text point into the
+                // replaced engine, as on a History restore (#2667).
+                self.discard_state_of_replaced_engine();
                 self.apply_loaded_schematic(Some(*sheet), true, false, true);
+                // Undocked windows on this sheet select into the old engine too.
+                self.refresh_slots_from_engine(
+                    &path,
+                    false,
+                    crate::schematic_runtime::RenderInvalidation::FULL,
+                    true,
+                );
                 self.mark_active_document_dirty();
             }
             RestoredDocument::Symbol(file) => {

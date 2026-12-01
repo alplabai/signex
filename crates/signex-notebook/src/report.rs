@@ -11,7 +11,7 @@ use crate::bench::{FileProblem, NotebookRecord, record};
 use crate::id::BlockId;
 use crate::measurement::{
     MeasurementProblemKind, Reading, Timeline, Verdict, error_text, quantities_of, quantity_text,
-    timeline,
+    shown_quantity, timeline,
 };
 use crate::reference::Reference;
 use crate::scope::{ScopePlot, parse_csv, plot};
@@ -224,6 +224,31 @@ pub fn timeline_report(
         &found.readings,
         reference,
         quantity,
+        &found.attachments,
+        sources.design_values(),
+    );
+    TimelineReport {
+        quantities: quantities_of(&found.readings, reference),
+        csv: timeline.to_csv(),
+        timeline,
+    }
+}
+
+/// The timeline the notebook tab's margin lane shows (#3390): one quantity
+/// at a time, chosen by [`shown_quantity`] from the `picked` one and the
+/// block `from` that opened it; the CSV lists that quantity only.
+pub fn lane_timeline_report(
+    sources: &NotebookSources,
+    reference: &Reference,
+    picked: Option<&str>,
+    from: Option<&BlockId>,
+) -> TimelineReport {
+    let found = record(sources);
+    let quantity = shown_quantity(&found.readings, reference, picked, from);
+    let timeline = timeline(
+        &found.readings,
+        reference,
+        quantity.as_deref(),
         &found.attachments,
         sources.design_values(),
     );

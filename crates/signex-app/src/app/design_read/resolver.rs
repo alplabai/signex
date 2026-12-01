@@ -69,6 +69,7 @@ impl<'a> Resolver<'a> {
                     .get_footprint(address.uuid)
                     .ok()
             },
+            &mut signex_types::object_id::UuidV7Ids,
         )
     }
 }

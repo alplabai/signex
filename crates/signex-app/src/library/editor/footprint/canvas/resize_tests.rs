@@ -30,7 +30,7 @@ const LARGE: Rectangle = Rectangle {
 fn document() -> FootprintDocument {
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"));
     let mut doc = FootprintDocument::new(std::path::PathBuf::from("resize.snxfpt"), file);
-    doc.state.courtyard_mm = Some(CourtyardRect {
+    doc.draft.content.courtyard_mm = Some(CourtyardRect {
         min_x: -3.0,
         min_y: -2.0,
         max_x: 3.0,
@@ -41,7 +41,8 @@ fn document() -> FootprintDocument {
 
 fn canvas_for<'a>(doc: &'a FootprintDocument, cache: &'a canvas::Cache) -> FootprintCanvas<'a> {
     FootprintCanvas {
-        state: &doc.state,
+        state: &doc.gui.state,
+        content: &doc.draft.content,
         address: EditorAddress::new(
             doc.path.clone(),
             String::new(),
@@ -199,12 +200,14 @@ fn a_resize_shift_publishes_the_offset_and_back_to_pad_follows_its_pad() {
         size: [1.0, 0.5],
         ..signex_library::Pad::default()
     });
-    doc.state.refresh_pads_from_primitive(&fp);
-    doc.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
+    doc.gui
+        .state
+        .refresh_pads_from_primitive(&mut doc.draft.content, &fp);
+    doc.gui.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
     let entity = signex_sketch::id::SketchEntityId::new();
-    doc.state.pads[0].sketch_entity_id = Some(entity);
-    doc.state.selected_sketch = Some(entity);
-    doc.state.pad_link = Some(PadLinkFocus {
+    doc.draft.content.pads[0].sketch_entity_id = Some(entity);
+    doc.gui.state.selected_sketch = Some(entity);
+    doc.gui.state.pad_link = Some(PadLinkFocus {
         pad_idx: 0,
         entity,
         is_instance: false,
@@ -217,8 +220,8 @@ fn a_resize_shift_publishes_the_offset_and_back_to_pad_follows_its_pad() {
         cstate.zoom_about(centre(SMALL), 1.5, MIN_SCALE);
         cstate
     };
-    doc.state.view_px_per_mm = cstate.scale;
-    doc.state.view_offset_px = [cstate.offset.x, cstate.offset.y];
+    doc.gui.state.view_px_per_mm = cstate.scale;
+    doc.gui.state.view_offset_px = [cstate.offset.x, cstate.offset.y];
 
     let published = {
         let fpc = canvas_for(&doc, &cache);
@@ -233,15 +236,18 @@ fn a_resize_shift_publishes_the_offset_and_back_to_pad_follows_its_pad() {
     };
     assert_eq!(offset_px, [cstate.offset.x, cstate.offset.y]);
     apply_footprint_primitive_edit(&mut doc, msg);
-    assert_eq!(doc.state.view_offset_px, [cstate.offset.x, cstate.offset.y]);
+    assert_eq!(
+        doc.gui.state.view_offset_px,
+        [cstate.offset.x, cstate.offset.y]
+    );
 
     // The pad as the canvas now draws it, and the link beside it.
-    let pad = doc.state.pads[0].clone();
+    let pad = doc.draft.content.pads[0].clone();
     let corners = pad.rotated_corners_mm().map(|c| cstate.world_to_screen(c));
     let drawn_top = corners.iter().map(|p| p.y).fold(f32::MAX, f32::min);
-    let rect = pad_screen_rect(&doc.state, &pad);
+    let rect = pad_screen_rect(&doc.gui.state, &pad);
     assert!((rect.y - drawn_top).abs() < 1e-3, "{rect:?} vs {drawn_top}");
-    let link = link_origin(&doc.state, 0).expect("the link is shown");
+    let link = link_origin(&doc.gui.state, &doc.draft.content, 0).expect("the link is shown");
     assert!(
         link.x > rect.center_x(),
         "{link:?} is not right of {rect:?}"

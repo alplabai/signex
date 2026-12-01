@@ -24,7 +24,9 @@ use super::part_sync::{Choices, PartEval, PartIdentity, PartSync, RowOffer};
 use signex_types::schematic::{LinkStamp, RowStamp};
 
 mod check;
+mod project;
 pub(crate) use check::PartSyncCheck;
+pub use project::{ClosedRead, ClosedSheetsChecked, ProjectScope};
 
 /// Whether the library's current body is a different version from the
 /// embedded one. The one rule versioning uses (`LibSymbol::same_version`), so
@@ -337,6 +339,10 @@ pub struct ApplyInput {
     /// `Some`: move only the parts these symbols belong to ("Only this
     /// one"); `None`: every instance of the library symbol on the sheet.
     pub only: Option<Vec<Uuid>>,
+    /// The rest of the sheet's project, whose closed sheets the worker reads
+    /// so one Update changes every placement (#2212); `None` for a sheet of
+    /// no project and for "Only this one".
+    pub project: Option<ProjectScope>,
 }
 
 /// Every instance of `lib_id` on `doc` that has a library row, as worker
@@ -421,6 +427,7 @@ pub fn apply_input(
         tracks_pending: true,
         wanted,
         only: None,
+        project: None,
     })
 }
 
@@ -471,6 +478,9 @@ pub struct SymbolsRead {
     pub reads: Vec<SymbolRead>,
     /// See [`ApplyInput::only`].
     pub only: Option<Vec<Uuid>>,
+    /// The closed sheets of the project that place a wanted library symbol
+    /// (#2212); empty without [`ApplyInput::project`].
+    pub closed: ClosedRead,
 }
 
 impl SymbolsRead {
@@ -485,6 +495,7 @@ impl SymbolsRead {
             problem: Some(problem),
             reads: Vec::new(),
             only: input.only.clone(),
+            closed: ClosedRead::default(),
         }
     }
 }
@@ -769,6 +780,12 @@ pub fn read_symbols(input: ApplyInput, libs: &[MountedLibrary]) -> SymbolsRead {
             }
         })
         .collect();
+    let lib_ids: Vec<&str> = input.wanted.iter().map(|(id, _)| id.as_str()).collect();
+    let closed = input
+        .project
+        .as_ref()
+        .map(|scope| project::read_closed(scope, &lib_ids))
+        .unwrap_or_default();
     SymbolsRead {
         sheet: input.sheet,
         engine_instance: input.engine_instance,
@@ -778,6 +795,7 @@ pub fn read_symbols(input: ApplyInput, libs: &[MountedLibrary]) -> SymbolsRead {
         problem: None,
         reads,
         only: input.only,
+        closed,
     }
 }
 

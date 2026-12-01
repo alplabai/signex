@@ -28,39 +28,39 @@ fn show(
     use crate::library::editor::footprint::state::FootprintContextTarget;
     // Close any active dropdown before opening the context
     // menu so two popups never coexist.
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
     // Right-click on a pad selects it (so subsequent menu
     // actions like Delete / Properties act on the right-clicked
     // pad) without losing prior selection on bare-canvas
     // right-click.
     match target {
         FootprintContextTarget::Pad(idx) => {
-            if editor.state.selected_pad != Some(idx) {
-                editor.state.selected_pad = Some(idx);
+            if editor.gui.state.selected_pad != Some(idx) {
+                editor.gui.state.selected_pad = Some(idx);
                 // #146 — a context click that changes the primary
                 // selection must drop stale multi-select extras;
                 // otherwise a later menu action (Align, Delete…)
                 // would silently act on pads the user no longer
                 // sees selected.
-                editor.state.selected_pads_extra.clear();
-                editor.state.selected_silk_f = None;
-                editor.canvas_cache.clear();
+                editor.gui.state.selected_pads_extra.clear();
+                editor.gui.state.selected_silk_f = None;
+                editor.gui.canvas_cache.clear();
             }
         }
         FootprintContextTarget::SilkF(idx) => {
-            if editor.state.selected_silk_f != Some(idx) {
-                editor.state.selected_silk_f = Some(idx);
-                editor.state.selected_pad = None;
+            if editor.gui.state.selected_silk_f != Some(idx) {
+                editor.gui.state.selected_silk_f = Some(idx);
+                editor.gui.state.selected_pad = None;
                 // #146 — selecting a silk item abandons any pad
                 // selection; clear the pad extras too so they
                 // don't linger as an invisible multi-selection.
-                editor.state.selected_pads_extra.clear();
-                editor.canvas_cache.clear();
+                editor.gui.state.selected_pads_extra.clear();
+                editor.gui.canvas_cache.clear();
             }
         }
         FootprintContextTarget::Empty => {}
     }
-    editor.state.context_menu = Some(
+    editor.gui.state.context_menu = Some(
         crate::library::editor::footprint::state::FootprintContextMenuState {
             x,
             y,
@@ -71,14 +71,14 @@ fn show(
 }
 
 fn close(editor: &mut crate::app::FootprintDocument) {
-    editor.state.context_menu = None;
+    editor.gui.state.context_menu = None;
 }
 
 fn open_submenu(
     editor: &mut crate::app::FootprintDocument,
     sm: Option<crate::library::editor::footprint::state::FootprintContextSubmenu>,
 ) {
-    if let Some(ref mut menu) = editor.state.context_menu {
+    if let Some(ref mut menu) = editor.gui.state.context_menu {
         menu.submenu = sm;
     }
 }
@@ -95,22 +95,23 @@ fn run_action(
             // pad lands in `selected_pads_extra`, so context-menu
             // Select All and the active-bar action select the same
             // set (previously this only picked pad 0).
-            if !editor.state.pads.is_empty() {
-                editor.state.selected_pad = Some(0);
-                editor.state.selected_pads_extra = (1..editor.state.pads.len()).collect();
+            if !editor.draft.content.pads.is_empty() {
+                editor.gui.state.selected_pad = Some(0);
+                editor.gui.state.selected_pads_extra =
+                    (1..editor.draft.content.pads.len()).collect();
             }
-            editor.state.context_menu = None;
-            editor.canvas_cache.clear();
+            editor.gui.state.context_menu = None;
+            editor.gui.canvas_cache.clear();
         }
         Act::DeselectAll => {
-            editor.state.selected_pad = None;
-            editor.state.selected_pads_extra.clear();
-            editor.state.selected_silk_f = None;
-            editor.state.selected_sketch = None;
-            editor.state.selected_sketch_secondary = None;
-            editor.state.selected_sketch_extra.clear();
-            editor.state.context_menu = None;
-            editor.canvas_cache.clear();
+            editor.gui.state.selected_pad = None;
+            editor.gui.state.selected_pads_extra.clear();
+            editor.gui.state.selected_silk_f = None;
+            editor.gui.state.selected_sketch = None;
+            editor.gui.state.selected_sketch_secondary = None;
+            editor.gui.state.selected_sketch_extra.clear();
+            editor.gui.state.context_menu = None;
+            editor.gui.canvas_cache.clear();
         }
         Act::FitToWindow => {
             // v0.26-C — arm the one-shot fit signal. The
@@ -120,13 +121,39 @@ fn run_action(
             // consume the flag; it publishes
             // `EditorMsg::Footprint(FootprintEditorMsg::FitConsumed)` to clear the
             // request so it doesn''t re-trigger every event.
-            editor.state.fit_pending = true;
-            editor.state.sketch_overlay.frame_mm = None;
-            editor.state.context_menu = None;
-            editor.canvas_cache.clear();
+            editor.gui.state.fit_pending = true;
+            editor.gui.state.sketch_overlay.frame_mm = None;
+            editor.gui.state.context_menu = None;
+            editor.gui.canvas_cache.clear();
+        }
+        Act::ZoomIn | Act::ZoomOut => {
+            use crate::library::editor::standalone::dof_chip::ZOOM_PILL_STEP;
+            let factor = if action == Act::ZoomIn {
+                ZOOM_PILL_STEP
+            } else {
+                1.0 / ZOOM_PILL_STEP
+            };
+            editor.gui.state.zoom_request.step(factor);
+            editor.gui.state.context_menu = None;
+        }
+        // The dispatcher opens the step list, shows the Properties panel or
+        // runs the clipboard op before routing here.
+        Act::OpenGridPicker | Act::OpenProperties | Act::Clipboard(_) => {
+            editor.gui.state.context_menu = None;
         }
         Act::OnSelection(_) => {
             unreachable!("apply_footprint_primitive_edit unwraps selection rows before routing")
+        }
+    }
+}
+
+impl crate::library::editor::footprint::state::PadClipboardOp {
+    /// The message the op's key sends.
+    pub(crate) fn message(self) -> FootprintEditorMsg {
+        match self {
+            Self::Cut => FootprintEditorMsg::CutPad,
+            Self::Copy => FootprintEditorMsg::CopyPad,
+            Self::Paste => FootprintEditorMsg::PastePad,
         }
     }
 }

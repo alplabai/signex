@@ -236,7 +236,7 @@ fn the_built_top_bar_actions_send_their_messages() {
     let m = super::Manager::new(
         project,
         tab,
-        app.document_state.sheet_edit_epoch,
+        app.variant_manager_sources(),
         i18n,
         &app.document_view.panel_ctx.tokens,
     );

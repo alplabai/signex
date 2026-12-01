@@ -34,8 +34,20 @@ impl Signex {
             .map(|file| &file.report)
     }
 
+    /// The design the references were resolved against, with the report
+    /// of [`Self::notebook_references_report`].
+    pub(crate) fn notebook_references_design(
+        &self,
+        id: ProjectId,
+    ) -> Option<&signex_notebook::DesignIndex> {
+        self.notebook_references_report(id)?;
+        self.ui_state.annotations.scan.as_ref()?.design.as_deref()
+    }
+
     /// A References row was pressed: its card shows in the margin lane, or
-    /// the lane's card closes with `None`.
+    /// the lane's card closes with `None`. A card opened here is not level
+    /// with a reference on the page; one opened from the page sets its
+    /// anchor after this (`page_map::show_page_reference`).
     pub(super) fn notebook_reference_shown(
         &mut self,
         id: ProjectId,
@@ -55,6 +67,7 @@ impl Signex {
                 tab.view = ViewMode::Split;
             }
             tab.card = card;
+            tab.preview.card_anchor = None;
         }
     }
 
@@ -76,13 +89,42 @@ impl Signex {
         if !targets.contains(&reference) {
             targets.push(reference.clone());
         }
+        // The card in the lane names a measurement of this target: its
+        // quantity shows first (#3390, Q8).
+        let from = tab
+            .card
+            .as_ref()
+            .filter(|(card, _)| card.reference == reference)
+            .and_then(|(card, _)| card.last_measurement.as_ref())
+            .and_then(|block| block.id.clone());
         tab.timeline = Some(TimelineTarget {
             targets,
             shown: reference,
+            quantity: None,
+            from,
         });
         if tab.view == ViewMode::Source {
             tab.view = ViewMode::Split;
         }
+        self.request_notebook_compile(id)
+    }
+
+    /// A quantity was picked in the timeline's header: the lane shows its
+    /// readings only, read with a compile (#3390).
+    pub(super) fn notebook_timeline_quantity_picked(
+        &mut self,
+        id: ProjectId,
+        quantity: String,
+    ) -> Task<Message> {
+        let Some(open) = self
+            .ui_state
+            .notebook_tabs
+            .get_mut(&id)
+            .and_then(|tab| tab.timeline.as_mut())
+        else {
+            return Task::none();
+        };
+        open.quantity = Some(quantity);
         self.request_notebook_compile(id)
     }
 
@@ -151,17 +193,26 @@ impl Signex {
                 return Task::none();
             }
         };
-        let csv = self
-            .ui_state
-            .notebook_tabs
-            .get(&id)
-            .and_then(|tab| tab.compile.lane())
-            .and_then(|lane| lane.timeline.as_ref())
-            .map(signex_notebook::measurement::Timeline::to_csv);
-        let Some(csv) = csv else {
-            return Task::none();
-        };
         let i18n = self.ui_state.i18n.clone();
+        let csv = match self.ui_state.notebook_tabs.get(&id).map(shown_timeline_csv) {
+            Some(Ok(Some(csv))) => csv,
+            Some(Err(open)) => {
+                let quantity = match open.quantity.as_deref() {
+                    None => "none".to_string(),
+                    Some("") => t!(i18n, ids::NOTEBOOK_TIMELINE_QUANTITY_UNNAMED).into_string(),
+                    Some(picked) => picked.to_string(),
+                };
+                crate::diagnostics::log_info(
+                    t!(
+                        i18n, ids::NOTEBOOK_TIMELINE_EXPORT_UNREAD,
+                        "target" => open.shown.name(), "quantity" => quantity
+                    )
+                    .into_string(),
+                );
+                return Task::none();
+            }
+            Some(Ok(None)) | None => return Task::none(),
+        };
         Task::perform(
             async move {
                 let target = path.clone();
@@ -226,6 +277,24 @@ impl Signex {
         let values = self.notebook_design_values(id);
         let marked = marked_valid(doc, file, source_file, &values)?;
         self.replace_notebook_tab_file_text(id, &marked)
+    }
+}
+
+/// The CSV of the timeline `tab`'s lane shows, or `Err` with the timeline
+/// open now while the lane still holds one read for another target, picked
+/// quantity or opening card: its compile has not landed (#3390, Q10). A
+/// lane read for the open timeline is written as shown, a fallback quantity
+/// included.
+fn shown_timeline_csv(tab: &super::NotebookTab) -> Result<Option<String>, &super::TimelineTarget> {
+    let (Some(lane), Some(open)) = (tab.compile.lane(), &tab.timeline) else {
+        return Ok(None);
+    };
+    let Some(timeline) = &lane.timeline else {
+        return Ok(None);
+    };
+    match &lane.timeline_read {
+        Some(read) if read.reads_as(open) => Ok(Some(timeline.to_csv())),
+        _ => Err(open),
     }
 }
 

@@ -20,7 +20,7 @@ use signex_widgets::segmented::segmented_disabled;
 use signex_widgets::{Label, segmented, text, text_input};
 
 use super::page::heading;
-use super::{LayerStackFacts, LayerStackMsg, SP, TS, form_look, kind_label, msg};
+use super::{LayerStackFacts, LayerStackMsg, SP, StackUnit, TS, form_look, kind_label, msg};
 use crate::panels::pcb_primitive_properties::format_number;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ti, tokens::resolve};
@@ -34,6 +34,12 @@ pub struct FinishFacts {
     pub stored: bool,
     /// The mask thickness over laminate as typed, until Enter.
     pub draft: Option<String>,
+    /// The via plating thickness as typed, until Enter (#2587).
+    pub plating_draft: Option<String>,
+    /// The via plating a board without its own takes, mm: the fab
+    /// profile's when `plating_from_profile`, else the default.
+    pub plating_fallback_mm: f64,
+    pub plating_from_profile: bool,
 }
 
 /// An event of the Finish sub-tab.
@@ -50,6 +56,16 @@ pub enum FinishMsg {
     },
     /// Enter in the thickness over laminate: its draft is applied.
     OverLaminateSubmitted {
+        board: PathBuf,
+    },
+    /// The via plating thickness typed (#2587).
+    PlatingTyped {
+        board: PathBuf,
+        text: String,
+    },
+    /// Enter in the via plating: its draft is applied; an empty one clears
+    /// the board's own, so the fab profile's applies.
+    PlatingSubmitted {
         board: PathBuf,
     },
 }
@@ -152,6 +168,9 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         silkscreen(ctx, facts),
         section_title(ctx, ids::PCB_STACK_FINISH_SURFACE),
         surface(ctx, facts),
+        section_title(ctx, ids::PCB_STACK_FINISH_PLATING_TITLE),
+        plating(ctx, facts),
+        note(ids::PCB_STACK_FINISH_PLATING_NOTE),
     ]
     .spacing(SP.s)
     .padding(SP.l)
@@ -359,9 +378,61 @@ fn over_laminate<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Eleme
             })
             .on_submit(submitted);
     }
-    let unit_name = unit.label(&ctx.i18n).into_string();
-    let label = t!(ctx.i18n, ids::PCB_STACK_FINISH_OVER_LAMINATE, "unit" => unit_name);
+    let label = unit_label(&ctx.i18n, ids::PCB_STACK_FINISH_OVER_LAMINATE, unit);
     setting(ctx, label, input.boxed())
+}
+
+/// The via plating thickness (#2587), typed and applied with Enter. Empty,
+/// it names the plating the board takes instead: the fab profile's, else
+/// the default.
+fn plating<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, PanelMsg> {
+    let unit = facts.unit;
+    let finish = &facts.finish;
+    let unit_name = unit.label(&ctx.i18n).into_string();
+    let stored = finish.finish.plating_mm.map(|mm| unit.show(mm));
+    let shown = finish.plating_draft.clone().or(stored).unwrap_or_default();
+    let fallback = if finish.plating_from_profile {
+        ids::PCB_STACK_FINISH_PLATING_PROFILE
+    } else {
+        ids::PCB_STACK_FINISH_PLATING_DEFAULT
+    };
+    let placeholder = t!(
+        ctx.i18n,
+        fallback,
+        "value" => unit.show(finish.plating_fallback_mm),
+        "unit" => unit_name
+    );
+    let mut input = text_input(Label::from(placeholder), shown)
+        .size(TS.dense)
+        .padding(SP.xs)
+        .style(form_look::text_input_style)
+        .width(Length::Fixed(TS.body * CONTROL_EMS));
+    if !facts.read_only {
+        let board = facts.board.clone();
+        let submitted = msg(LayerStackMsg::Finish(FinishMsg::PlatingSubmitted {
+            board: board.clone(),
+        }));
+        input = input
+            .on_input(move |text| {
+                msg(LayerStackMsg::Finish(FinishMsg::PlatingTyped {
+                    board: board.clone(),
+                    text,
+                }))
+            })
+            .on_submit(submitted);
+    }
+    let label = unit_label(&ctx.i18n, ids::PCB_STACK_FINISH_PLATING, unit);
+    setting(ctx, label, input.boxed())
+}
+
+/// A setting label that names its unit in brackets, such as "Plating
+/// thickness (mm)", without the isolation marks around the unit: the text
+/// layout may break a line at a mark, so a narrow label column wrapped as
+/// "Plating thickness (mm" with ")" alone below it (#3387). The unit is
+/// always a left-to-right abbreviation.
+fn unit_label(i18n: &I18n, id: MessageId, unit: StackUnit) -> Localized {
+    let unit_name = unit.label(i18n).into_string();
+    i18n.name_plain(id, &[("unit", unit_name.into())])
 }
 
 /// The first Solder Mask row's thickness and Dk, edited in Stack.
@@ -505,5 +576,16 @@ mod tests {
         let names: Vec<&str> = listed.iter().map(|l| l.material.as_str()).collect();
         assert_eq!(names, ["Solder Resist", "Prepreg 1080", "FR-4"]);
         assert!(listed.iter().all(|l| !l.kind.is_copper()));
+    }
+
+    /// #3387: the unit in a setting label carries no isolation marks, which
+    /// let the label column wrap between "(mm" and ")".
+    #[test]
+    fn unit_labels_keep_the_bracketed_unit_free_of_isolation_marks() {
+        let en = I18n::en_us();
+        let plating = unit_label(&en, ids::PCB_STACK_FINISH_PLATING, StackUnit::Mm);
+        assert_eq!(plating.into_string(), "Plating thickness (mm)");
+        let laminate = unit_label(&en, ids::PCB_STACK_FINISH_OVER_LAMINATE, StackUnit::Mil);
+        assert_eq!(laminate.into_string(), "Thickness over laminate (mil)");
     }
 }

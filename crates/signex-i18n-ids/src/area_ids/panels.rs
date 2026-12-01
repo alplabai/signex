@@ -49,6 +49,11 @@ define_ids! {
     PANELS_STATUS_BAR_MOVE_WITHOUT_WIRES = "panels-status-bar-move-without-wires";
     PANELS_STATUS_BAR_MEASURE_FIRST = "panels-status-bar-measure-first";
     PANELS_STATUS_BAR_MEASURE_SECOND = "panels-status-bar-measure-second";
+    PANELS_STATUS_BAR_VARIANT = "panels-status-bar-variant";
+    PANELS_STATUS_BAR_VARIANT_HEADING = "panels-status-bar-variant-heading";
+    PANELS_STATUS_BAR_VARIANT_COMPARE = "panels-status-bar-variant-compare";
+    PANELS_STATUS_BAR_VARIANT_MANAGE = "panels-status-bar-variant-manage";
+    PANELS_STATUS_BAR_VARIANT_FITTED = "panels-status-bar-variant-fitted";
     PANELS_GRID_SNAP_TITLE = "panels-grid-snap-title";
     PANELS_GRID_SNAP_PITCH = "panels-grid-snap-pitch";
     PANELS_GRID_SNAP_PITCH_VALUE = "panels-grid-snap-pitch-value";
@@ -121,6 +126,7 @@ define_ids! {
     PANELS_NET_INSPECTOR_EMPTY_PARTS = "panels-net-inspector-empty-parts";
     PANELS_NET_INSPECTOR_EMPTY_PARTS_BODY = "panels-net-inspector-empty-parts-body";
     PANELS_NET_INSPECTOR_CLEAR_FILTER = "panels-net-inspector-clear-filter";
+    PANELS_NET_INSPECTOR_EMPTY_TITLE = "panels-net-inspector-empty-title";
     PANELS_COMPONENTS_NOTHING_MOUNTED_BODY = "panels-components-nothing-mounted-body";
     PANELS_COMPONENTS_ADD_LIBRARY = "panels-components-add-library";
     PANELS_COMPONENTS_OPEN_PROJECT = "panels-components-open-project";
@@ -222,6 +228,7 @@ define_ids! {
     START_THUMBNAIL_MISSING_HINT = "start-thumbnail-missing-hint";
     START_THUMBNAIL_WRITE_FAILED = "start-thumbnail-write-failed";
     START_THUMBNAIL_READ_FAILED = "start-thumbnail-read-failed";
+    START_THUMBNAIL_REFRESH_FAILED = "start-thumbnail-refresh-failed";
     START_SHOW_ALL = "start-show-all";
     START_SOON = "start-soon";
     START_ROW_KEY = "start-row-key";
@@ -333,6 +340,10 @@ define_ids! {
     PANELS_MESSAGES_PIN_DOT_REFUSED_ONE = "panels-messages-pin-dot-refused-one";
     PANELS_MESSAGES_PIN_DOT_REFUSED_MANY = "panels-messages-pin-dot-refused-many";
     PANELS_MESSAGES_PIN_DOT_REFUSED_ENTRY = "panels-messages-pin-dot-refused-entry";
+    PANELS_MESSAGES_PIN_LEFT_BARE_ONE = "panels-messages-pin-left-bare-one";
+    PANELS_MESSAGES_PIN_LEFT_BARE_MANY = "panels-messages-pin-left-bare-many";
+    PANELS_MESSAGES_PIN_LEFT_BARE_ENTRY = "panels-messages-pin-left-bare-entry";
+    PANELS_MESSAGES_MOVE_REFUSED = "panels-messages-move-refused";
     PANELS_MESSAGES_PINS_NOT_KEPT_ONE = "panels-messages-pins-not-kept-one";
     PANELS_MESSAGES_PINS_NOT_KEPT_MANY = "panels-messages-pins-not-kept-many";
     PANELS_MESSAGES_UNNAMED_NET = "panels-messages-unnamed-net";
@@ -447,6 +458,12 @@ define_ids! {
     PANELS_BLANKET_INCLUDE_EDGE = "panels-blanket-include-edge";
     PANELS_BLANKET_HOVER_HINT = "panels-blanket-hover-hint";
     PANELS_BLANKET_CAUGHT_NOTE = "panels-blanket-caught-note";
+    // #2664: a Net Blanket's board pour.
+    PANELS_BLANKET_BOARD_POUR = "panels-blanket-board-pour";
+    PANELS_BLANKET_BOARD_POUR_NET = "panels-blanket-board-pour-net";
+    PANELS_BLANKET_BOARD_POUR_NONE = "panels-blanket-board-pour-none";
+    PANELS_BLANKET_BOARD_POUR_PRIORITY = "panels-blanket-board-pour-priority";
+    PANELS_BLANKET_BOARD_POUR_NOTE = "panels-blanket-board-pour-note";
     PANELS_NP_OFF_WIRE = "panels-np-off-wire";
     // the Unions panel and popover (mockup row 158).
     PANELS_KIND_UNIONS = "panels-kind-unions";
@@ -635,4 +652,26 @@ define_ids! {
     PANELS_COMPONENTS_OUT_OF_STOCK = "panels-components-out-of-stock";
     PANELS_COMPONENTS_RECENT_CATEGORY = "panels-components-recent-category";
     PANELS_COMPONENTS_COLUMN_FROM = "panels-components-column-from";
+    PANELS_TITLE_MORE = "panels-title-more";
+    PANELS_VARIANTS_NO_PROJECT_TITLE = "panels-variants-no-project-title";
+    PANELS_VARIANTS_NO_PROJECT = "panels-variants-no-project";
+    PANELS_VARIANTS_ONLY_BASE_TITLE = "panels-variants-only-base-title";
+    PANELS_VARIANTS_ONLY_BASE = "panels-variants-only-base";
+    PANELS_VARIANTS_NEW_VARIANT = "panels-variants-new-variant";
+    PANELS_VARIANTS_OPEN_MANAGER = "panels-variants-open-manager";
+    PANELS_VARIANTS_ACTIVE = "panels-variants-active";
+    PANELS_VARIANTS_LIST = "panels-variants-list";
+    PANELS_VARIANTS_CHANGES = "panels-variants-changes";
+    PANELS_VARIANTS_READING = "panels-variants-reading";
+    PANELS_VARIANTS_READ_FAILED = "panels-variants-read-failed";
+    PANELS_VARIANTS_CHANGE_VALUE = "panels-variants-change-value";
+    PANELS_VARIANTS_CHANGE_VALUES = "panels-variants-change-values";
+    PANELS_VARIANTS_COST = "panels-variants-cost";
+    PANELS_VARIANTS_COST_PARTIAL = "panels-variants-cost-partial";
+    PANELS_VARIANTS_COST_MIXED = "panels-variants-cost-mixed";
+    PANELS_VARIANTS_COST_NONE = "panels-variants-cost-none";
+    PANELS_VARIANTS_COST_LESS = "panels-variants-cost-less";
+    PANELS_VARIANTS_COST_MORE = "panels-variants-cost-more";
+    PANELS_VARIANTS_HINT = "panels-variants-hint";
+    PANELS_VARIANTS_PART_NOT_FOUND = "panels-variants-part-not-found";
 }

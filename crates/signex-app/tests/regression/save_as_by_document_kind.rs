@@ -7,9 +7,11 @@
 //! write rolls the re-key back, and every refusal reaches the Messages
 //! panel.
 
-use signex_app::app::{FileMsg, FootprintDocument, Message, Signex, SymbolDocument, TabKind};
+use signex_app::app::{
+    CaseProbeOutcome, FileMsg, FootprintDocument, Message, Signex, SymbolDocument, TabKind,
+};
 use signex_library::{Footprint, FootprintFile, Symbol, SymbolFile};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 fn open_symbol_tab(app: &mut Signex, path: &Path) {
@@ -282,4 +284,156 @@ fn extensionless_pick_never_overwrites_an_existing_file_with_the_appended_extens
         logged(&tmp, "already exists and was not overwritten"),
         "the refusal must reach the Messages panel"
     );
+}
+
+// ---- #2677: Save As onto another spelling of the sheet's own file ----
+
+fn sheet_text(paper: &str) -> String {
+    let sheet = signex_types::schematic::SchematicSheet {
+        uuid: uuid::Uuid::now_v7(),
+        paper_size: paper.into(),
+        ..Default::default()
+    };
+    signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .expect("serialise sheet")
+}
+
+/// `dir/<name>` written and opened through the real open, in a folder the
+/// probe decided folds case (on every host), then edited.
+fn open_edited_sheet_on_a_folding_volume(app: &mut Signex, dir: &Path, name: &str) -> PathBuf {
+    open_edited_sheet(app, dir, name, CaseProbeOutcome::Decided(true))
+}
+
+/// `dir/<name>` written and opened through the real open, in a folder whose
+/// probe answered `answer`, then edited.
+fn open_edited_sheet(
+    app: &mut Signex,
+    dir: &Path,
+    name: &str,
+    answer: CaseProbeOutcome,
+) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, sheet_text("A4")).unwrap();
+    let _ = app.update(Message::File(FileMsg::DirCaseProbed {
+        dir: dir.to_path_buf(),
+        answer,
+    }));
+    crate::settle_support::settle(app, Message::File(FileMsg::Opened(Some(path.clone()))));
+    app.document_state
+        .engines
+        .get_mut(&path)
+        .expect("the sheet is open")
+        .execute(signex_engine::Command::SetPaperSize {
+            paper_size: "A3".into(),
+        })
+        .expect("edit");
+    app.document_state.mark_document_dirty(&path);
+    path
+}
+
+/// Another program writes `bytes` to the file. On a volume that folds case
+/// both spellings are that one file; a host that does not fold gets both.
+fn written_by_another_program(spellings: &[&Path], bytes: &str) {
+    for path in spellings {
+        std::fs::write(path, bytes).unwrap();
+    }
+}
+
+fn disk_conflict_card_names(app: &Signex, name: &str) -> bool {
+    app.document_view
+        .error_notice
+        .as_ref()
+        .is_some_and(|notice| notice.action.is_some() && format!("{notice:?}").contains(name))
+}
+
+#[test]
+fn save_as_onto_a_case_variant_of_a_changed_sheet_writes_nothing_and_asks() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, _t) = Signex::new();
+    let own = open_edited_sheet_on_a_folding_volume(&mut app, tmp.path(), "Case2677.snxsch");
+    let variant = tmp.path().join("case2677.snxsch");
+    let theirs = sheet_text("A0");
+    written_by_another_program(&[own.as_path(), variant.as_path()], &theirs);
+
+    crate::settle_support::settle(&mut app, schematic_save_as(&own, &variant));
+
+    assert_eq!(std::fs::read_to_string(&variant).unwrap(), theirs);
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), theirs);
+    assert!(
+        disk_conflict_card_names(&app, "Case2677.snxsch"),
+        "the disk-conflict card names the open document"
+    );
+    assert!(app.document_state.is_document_dirty(&own));
+}
+
+#[test]
+fn save_as_onto_a_case_variant_of_an_unchanged_sheet_writes_and_keeps_the_id() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, _t) = Signex::new();
+    let own = open_edited_sheet_on_a_folding_volume(&mut app, tmp.path(), "Same2677.snxsch");
+    let id = app.document_state.engines[&own].document().uuid;
+    let variant = tmp.path().join("same2677.snxsch");
+    let unchanged = std::fs::read_to_string(&own).unwrap();
+    written_by_another_program(&[variant.as_path()], &unchanged);
+
+    crate::settle_support::settle(&mut app, schematic_save_as(&own, &variant));
+
+    assert!(std::fs::read_to_string(&variant).unwrap().contains("A3"));
+    let ds = &app.document_state;
+    let held = ds.engines.get(&variant).or_else(|| ds.engines.get(&own));
+    assert_eq!(held.expect("held").document().uuid, id, "no new document");
+    assert!(app.document_view.error_notice.is_none());
+}
+
+/// The exact spelling was already compared; it still is.
+#[test]
+fn save_as_onto_the_exact_path_of_a_changed_sheet_writes_nothing_and_asks() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, _t) = Signex::new();
+    let own = open_edited_sheet_on_a_folding_volume(&mut app, tmp.path(), "Exact2677.snxsch");
+    let theirs = sheet_text("A0");
+    written_by_another_program(&[own.as_path()], &theirs);
+
+    crate::settle_support::settle(&mut app, schematic_save_as(&own, &own));
+
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), theirs);
+    assert!(disk_conflict_card_names(&app, "Exact2677.snxsch"));
+    assert!(app.document_state.is_document_dirty(&own));
+}
+
+/// #3301: Save As onto an NFD spelling that the volume keeps as a separate
+/// file holding other content. The sheet's own file did not change, so no
+/// File Changed on Disk card names it (its Reload would drop the unsaved
+/// edit); the twin is not replaced, and Messages says why.
+#[test]
+fn save_as_onto_a_separate_nfd_twin_raises_no_card_for_the_unchanged_sheet() {
+    let _ = signex_app::diagnostics::init_logging();
+    let tmp = TempDir::new().unwrap();
+    let (mut app, _t) = Signex::new();
+    let own = open_edited_sheet(
+        &mut app,
+        tmp.path(),
+        "Caf\u{e9}3301.snxsch",
+        CaseProbeOutcome::Decided(false),
+    );
+    let ours = std::fs::read_to_string(&own).unwrap();
+    let twin = tmp.path().join("Cafe\u{301}3301.snxsch");
+    let theirs = sheet_text("A0");
+    written_by_another_program(&[twin.as_path()], &theirs);
+    if std::fs::read_to_string(&own).unwrap() != ours {
+        return; // This volume folds NFD into NFC: there is no separate twin.
+    }
+
+    crate::settle_support::settle(&mut app, schematic_save_as(&own, &twin));
+
+    assert_eq!(std::fs::read_to_string(&twin).unwrap(), theirs);
+    let notice = format!("{:?}", app.document_view.error_notice);
+    assert!(!notice.contains("DiskChanged"), "{notice}");
+    let ds = &app.document_state;
+    let held = ds.engines.get(&own).or_else(|| ds.engines.get(&twin));
+    let paper = held.expect("held").document().paper_size.clone();
+    assert_eq!(paper, "A3", "the unsaved edit is kept");
+    let written = std::fs::read_to_string(&own).unwrap() != ours;
+    assert!(written || logged(&tmp, "is a separate file from"));
 }

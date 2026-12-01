@@ -12,7 +12,7 @@ use crate::{LimitKind, UserRule, ViolationKind};
 
 impl ViolationKind {
     /// Every kind, most severe first (the report order).
-    pub const ALL: [ViolationKind; 21] = [
+    pub const ALL: [ViolationKind; 23] = [
         ViolationKind::Short,
         ViolationKind::Clearance,
         ViolationKind::Unconnected,
@@ -34,6 +34,8 @@ impl ViolationKind {
         ViolationKind::PartOutsideRoom,
         ViolationKind::ComponentHeight,
         ViolationKind::BodyClearance,
+        ViolationKind::PocketOverlap,
+        ViolationKind::PocketCopper,
     ];
 
     /// Stable rule id, stored in profiles and projects; never renamed.
@@ -60,6 +62,8 @@ impl ViolationKind {
             ViolationKind::PartOutsideRoom => "builtin::part_outside_room",
             ViolationKind::ComponentHeight => "builtin::component_height",
             ViolationKind::BodyClearance => "builtin::body_clearance",
+            ViolationKind::PocketOverlap => "builtin::pocket_overlap",
+            ViolationKind::PocketCopper => "builtin::pocket_copper",
         }
     }
 
@@ -91,7 +95,9 @@ impl ViolationKind {
             | ViolationKind::CourtyardOverlap
             | ViolationKind::PartOutsideRoom
             | ViolationKind::ComponentHeight
-            | ViolationKind::BodyClearance => Severity::Error,
+            | ViolationKind::BodyClearance
+            | ViolationKind::PocketOverlap
+            | ViolationKind::PocketCopper => Severity::Error,
         }
     }
 
@@ -102,7 +108,9 @@ impl ViolationKind {
             ViolationKind::Short | ViolationKind::Clearance => &[LimitKind::MinClearance],
             ViolationKind::Unconnected
             | ViolationKind::Keepout
-            | ViolationKind::PartOutsideRoom => &[],
+            | ViolationKind::PartOutsideRoom
+            | ViolationKind::PocketOverlap
+            | ViolationKind::PocketCopper => &[],
             ViolationKind::TrackWidth => &[LimitKind::MinTrackWidth, LimitKind::MaxTrackWidth],
             ViolationKind::ViaDiameter => &[LimitKind::MinViaDiameter],
             ViolationKind::ViaDrill => &[LimitKind::MinViaDrill],

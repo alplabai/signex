@@ -54,7 +54,7 @@ pub use component_classes::{ClassesViewMsg, ClassesViewState};
 use distributors::content_library_distributors;
 use editing::content_editing;
 use keymap::content_keyboard_shortcuts;
-pub use keymap::{KeymapViewMsg, KeymapViewState};
+pub use keymap::{KeymapDraftNotWritten, KeymapDraftWritten, KeymapViewMsg, KeymapViewState};
 use language::content_language;
 pub use pages_state::PreferencesPagesState;
 pub use pages_view::{PagesViewMsg, PagesViewState};
@@ -138,6 +138,29 @@ impl PrefNav {
         PrefNav::Notebook,
     ];
 
+    /// Whether the footer offers Restore defaults on this page (#2627):
+    /// every page that holds a draft, except Keyboard, whose profile editor
+    /// has resets of its own. Rule Profiles, Distributor APIs and extension
+    /// pages hold no draft.
+    pub fn restores_defaults(self) -> bool {
+        match self {
+            PrefNav::Appearance
+            | PrefNav::Language
+            | PrefNav::General
+            | PrefNav::Annotation
+            | PrefNav::Editing
+            | PrefNav::SchematicDisplay
+            | PrefNav::PcbDefaults
+            | PrefNav::PcbDisplay
+            | PrefNav::ComponentClasses
+            | PrefNav::Notebook => true,
+            PrefNav::Keyboard
+            | PrefNav::RuleProfiles
+            | PrefNav::LibraryDistributors
+            | PrefNav::Extension(_) => false,
+        }
+    }
+
     /// The English page name, which nav search also matches.
     pub fn label(self) -> &'static str {
         match self {
@@ -200,6 +223,9 @@ pub enum PrefMsg {
     /// returns them as background tasks, so the file-health probe that
     /// reports a refused write has to wait for this.
     SaveWritesFinished,
+    /// Set the page's draft to the defaults (#2627). Like any draft edit,
+    /// nothing is written until Apply or OK, and Cancel discards it.
+    RestoreDefaults(PrefNav),
     /// Update the draft theme (not applied until Save).
     DraftTheme(ThemeId),
     /// Update the draft UI font (not applied until Save).
@@ -253,6 +279,16 @@ pub enum PrefMsg {
     /// Toggle "Allow agent connections" (#1924). Persisted on Save; turning it
     /// off closes the listener and drops its connections.
     DraftAgentConnectionsEnabled(bool),
+    /// Pick the agent permission mode of the project in view (#2274).
+    /// Persisted on Save.
+    DraftAgentPermissionMode(crate::keymap::permission::AgentPermissionMode),
+    /// Give one connected agent a mode of its own for this session, or
+    /// (`None`) put it back on the project's. Applies at once, as the
+    /// connection is live; nothing is saved.
+    AgentConnectionModeChosen(
+        crate::app::agent::AgentPeer,
+        Option<crate::keymap::permission::AgentPermissionMode>,
+    ),
     /// Update the default symbol-editor grid size. Persisted on Save.
     DraftSymbolGridSize(f32),
     /// Text typed into the Fast grid 1 (`0`) or Fast grid 2 (`1`) field,
@@ -356,6 +392,9 @@ pub enum PrefMsg {
     /// `preferences_keymap_status`, where the serialization failure at
     /// the same call site already reported.
     KeymapExportFinished(Result<std::path::PathBuf, String>),
+    /// Save's write of the keymap working copy finished (#2969). Boxed: it
+    /// carries two profile sets.
+    KeymapDraftWritten(Box<KeymapDraftWritten>),
     /// Open the chord recorder for a specific binding, or for a command
     /// with no key yet (`unassigned`), whose OK adds a binding.
     KeymapRecorderOpen {
@@ -433,6 +472,13 @@ pub struct PrefsView<'a> {
     pub window_controls_restart_note: bool,
     pub draft_autosave_enabled: bool,
     pub draft_agent_connections_enabled: bool,
+    /// The agent permission mode draft of the project in view (#2274).
+    pub agent_mode: Option<&'a crate::app::agent::AgentModeDraft>,
+    /// The connected agents and the mode each has of its own (#2274).
+    pub agent_peers: &'a std::collections::BTreeMap<
+        crate::app::agent::AgentPeer,
+        Option<crate::keymap::permission::AgentPermissionMode>,
+    >,
     /// The language the labels read in.
     pub i18n: &'a signex_i18n::I18n,
     /// The drafted interface language (mockup row 144a).
@@ -464,6 +510,8 @@ pub struct PrefsView<'a> {
     pub profiles: &'a crate::app::rule_profile_ui::ProfileManager,
     /// A profile edit is still on its way to its file.
     pub profiles_saving: bool,
+    /// A Save's keyboard-shortcuts write is still running (#2969).
+    pub keymap_saving: bool,
     /// Why edits of `User Default` are not reaching its file, if they are not.
     pub machine_rules_issue: Option<crate::app::rule_profile_ui::MachineRulesIssue<'a>>,
     /// The profile new projects start from; `None` is automatic.

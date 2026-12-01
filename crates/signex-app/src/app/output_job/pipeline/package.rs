@@ -1,7 +1,8 @@
 //! Package, the last step of a run (mockup row 114, "Output container"):
 //! every file written at once, crash-safely, into the job's folder (a
 //! release folder named with the revision and the date, one subfolder per
-//! group when asked), the files the run did not write cleared when asked,
+//! group when asked), the files earlier runs of the job wrote and this one
+//! did not cleared when asked (`written.rs`, #3275),
 //! and a zip of the run beside the folder. Blocking: run off the UI thread.
 //! A job file arrives with a cloned project, so everything it names is
 //! untrusted (#3247): every folder a file goes in, and the zip's, stays
@@ -17,6 +18,7 @@ use signex_i18n::{MessageId, Translatable, ids};
 use signex_types::output_job::is_plain_name;
 
 use super::Layout;
+use super::written::WrittenList;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::output_job::write::{WrittenOutput, resolved};
 
@@ -67,6 +69,8 @@ pub struct Packaged {
     pub removed: Vec<String>,
     /// The files the Gerber Viewer reads, relative to the folder.
     pub viewable: Vec<String>,
+    /// The list of files the job wrote could not be read or kept (#3275).
+    pub warnings: Vec<Translatable>,
 }
 
 /// One file of the run, placed in the folder.
@@ -236,20 +240,30 @@ pub(super) fn write_package(
             }),
         }
     }
+    let (list, unread) = WrittenList::read(layout.written_lists.as_deref(), &layout.job);
+    let mut warnings: Vec<Translatable> = unread.into_iter().collect();
     let removed = match clear {
-        true => clear_folder(&folder, &written)?,
+        true => clear_folder(&folder, &written, &list)?,
         false => Vec::new(),
     };
+    let mut paths: Vec<PathBuf> = written.iter().map(|shown| folder.join(shown)).collect();
     let zip = match zip {
-        Some(zip) => Some(zip.write()?),
+        Some(zip) => {
+            paths.push(zip.path.clone());
+            Some(zip.write()?)
+        }
         None => None,
     };
+    if let Err(why) = list.save(&paths) {
+        warnings.push(why);
+    }
     Ok(Packaged {
         folder,
         outputs,
         zip,
         removed,
         viewable,
+        warnings,
     })
 }
 
@@ -357,9 +371,14 @@ fn clear_allowed(folder: &Path, layout: &Layout) -> Result<(), Translatable> {
 }
 
 /// Delete the files in `folder` and its subfolders, one level deep, that
-/// are not in `written`. Folders, links, dot names and Signex documents are
-/// left as they are.
-fn clear_folder(folder: &Path, written: &BTreeSet<String>) -> Result<Vec<String>, Translatable> {
+/// are not in `written` and that an earlier run of the job wrote (`list`,
+/// #3275): a file the job never wrote is never deleted. Folders, links, dot
+/// names and Signex documents are left as they are.
+fn clear_folder(
+    folder: &Path,
+    written: &BTreeSet<String>,
+    list: &WrittenList,
+) -> Result<Vec<String>, Translatable> {
     let mut removed = Vec::new();
     let listing = |dir: &Path| {
         std::fs::read_dir(dir).map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_LIST_FAILED, dir, &e))
@@ -380,7 +399,7 @@ fn clear_folder(folder: &Path, written: &BTreeSet<String>) -> Result<Vec<String>
             let shown = format!("{prefix}{name}");
             if kind.is_dir() && depth == 0 {
                 dirs.push((entry.path(), format!("{shown}/")));
-            } else if kind.is_file() && !written.contains(&shown) {
+            } else if kind.is_file() && !written.contains(&shown) && list.holds(&entry.path()) {
                 std::fs::remove_file(entry.path()).map_err(|e| {
                     io_failed(ids::OUTPUT_JOB_PACKAGE_DELETE_FAILED, &entry.path(), &e)
                 })?;

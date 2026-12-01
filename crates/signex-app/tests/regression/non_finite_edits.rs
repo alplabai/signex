@@ -124,10 +124,11 @@ fn footprint_app(stem: &str) -> (Signex, PathBuf) {
     let file = FootprintFile::from_footprint(Footprint::empty(stem));
     let mut editor = FootprintDocument::new(path.clone(), file);
     editor
-        .state
+        .draft
+        .content
         .pads
         .push(EditorPad::new_default("1".to_string(), (1.0, 2.0)));
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.selected_pad = Some(0);
     let (mut app, _task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -141,7 +142,7 @@ fn confirm_move_by(app: &mut Signex, path: &Path, dx: &str, dy: &str) {
         .footprint_editors
         .get_mut(path)
         .expect("editor");
-    editor.state.move_by_modal = Some(MoveByModal {
+    editor.gui.state.move_by_modal = Some(MoveByModal {
         dx_buf: dx.to_string(),
         dy_buf: dy.to_string(),
     });
@@ -160,12 +161,12 @@ fn a_refused_move_by_axis_leaves_the_pad_and_keeps_the_dialog_open() {
 
         let editor = &app.document_state.footprint_editors[&path];
         assert_eq!(
-            editor.state.pads[0].position_mm,
+            editor.draft.content.pads[0].position_mm,
             (1.0, 2.0),
             "dx={dx:?} dy={dy:?}: a refused axis must not move the pad"
         );
         assert!(
-            editor.state.move_by_modal.is_some(),
+            editor.gui.state.move_by_modal.is_some(),
             "dx={dx:?} dy={dy:?}: the dialog stays open so the user can correct it"
         );
         assert!(
@@ -173,7 +174,7 @@ fn a_refused_move_by_axis_leaves_the_pad_and_keeps_the_dialog_open() {
             "dx={dx:?} dy={dy:?}: nothing was edited"
         );
         assert!(
-            !editor.history.can_undo(),
+            !editor.draft.history.can_undo(),
             "dx={dx:?} dy={dy:?}: a refused move is not an undo step"
         );
     }
@@ -197,10 +198,10 @@ fn a_finite_move_by_still_moves_the_pad_and_closes_the_dialog() {
     confirm_move_by(&mut app, &path, "2.5", "-1");
 
     let editor = &app.document_state.footprint_editors[&path];
-    assert_eq!(editor.state.pads[0].position_mm, (3.5, 1.0));
-    assert!(editor.state.move_by_modal.is_none());
+    assert_eq!(editor.draft.content.pads[0].position_mm, (3.5, 1.0));
+    assert!(editor.gui.state.move_by_modal.is_none());
     assert!(editor.is_dirty());
-    assert_eq!(editor.history.undo_len(), 1);
+    assert_eq!(editor.draft.history.undo_len(), 1);
 }
 
 // ── Symbol editor Properties edits ──────────────────────────────────

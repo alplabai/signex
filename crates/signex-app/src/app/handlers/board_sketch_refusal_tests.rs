@@ -24,7 +24,7 @@ fn sketch(event: BoardSketchMsg) -> Message {
 
 /// A 10 mm line from (60, 60) tagged as the board outline: an outline that
 /// does not close. Returns the line.
-fn open_outline(app: &mut Signex) -> SketchEntityId {
+pub(super) fn open_outline(app: &mut Signex) -> SketchEntityId {
     let path = app.active_tab_path().expect("the board tab");
     sketch_edit(
         app,
@@ -129,8 +129,8 @@ fn the_place_link_frames_the_gap_until_the_canvas_takes_the_fit() {
     let state = |app: &Signex| {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
         (
-            session.editor.state.fit_pending,
-            session.editor.state.sketch_overlay.frame_mm,
+            session.editor.gui.state.fit_pending,
+            session.editor.gui.state.sketch_overlay.frame_mm,
         )
     };
     assert_eq!(state(&app), (true, Some(gap.frame())));
@@ -164,7 +164,26 @@ fn the_close_button_dismisses_the_toast_and_keeps_the_refusal() {
     // With no toast the link has nothing to frame.
     send(&mut app, sketch(BoardSketchMsg::RefusalGapClicked));
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    assert_eq!(session.editor.state.sketch_overlay.frame_mm, None);
+    assert_eq!(session.editor.gui.state.sketch_overlay.frame_mm, None);
+}
+
+/// Mockup row 110: the canvas rings the gap while its toast shows, and the
+/// ring goes with the toast.
+#[test]
+fn the_gap_reaches_the_canvas_overlay_and_clears_with_the_toast() {
+    let (mut app, _tmp) = sketching();
+    open_outline(&mut app);
+    send(&mut app, sketch(BoardSketchMsg::BakeRequested));
+    let gap = toast_gap(&app).expect("the gap");
+    let marker = |app: &Signex| {
+        let session = app.interaction_state.board_sketch.as_ref().expect("on");
+        session.editor.gui.state.sketch_overlay.refusal_gap
+    };
+    let ring = marker(&app).expect("the ring");
+    assert_eq!((ring.at, ring.gap_mm), ((gap.at.x, gap.at.y), gap.gap_mm));
+
+    send(&mut app, sketch(BoardSketchMsg::RefusalToastDismissed));
+    assert_eq!(marker(&app), None);
 }
 
 /// A refusal of a sketch whose board is not in view (leaving it to sketch

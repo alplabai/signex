@@ -25,7 +25,7 @@ use super::kit::{
 };
 use super::{
     ProjectCounts, ProjectSections, StartPage, StartScreenMsg, counts_label, is_project_missing,
-    message, recent_label, recent_message,
+    message, project_name, recent_message,
 };
 use crate::app::Message;
 use crate::pinned_projects::PinnedProjects;
@@ -415,7 +415,7 @@ fn name_line<'a>(
         ti(tokens.text)
     };
     let mut line = row![
-        text(UserText::new(recent_label(path)))
+        text(UserText::new(project_name(path)))
             .size(TS.label)
             .font(weighted(iced::font::Weight::Medium))
             .color(ink)

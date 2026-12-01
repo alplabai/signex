@@ -17,6 +17,9 @@ mod channels_tests;
 mod compare;
 #[cfg(test)]
 mod compare_tests;
+mod cost;
+#[cfg(test)]
+mod cost_tests;
 mod drawn;
 #[cfg(test)]
 mod drawn_tests;
@@ -36,6 +39,7 @@ use signex_types::schematic::Symbol;
 
 pub use channels::{ChannelFit, MatrixChannels, RowChannel};
 pub use compare::{CompareProblem, ComparedPart, PartChange, PartInVariant, VariantComparison};
+pub use cost::{VariantCost, board_quantity};
 pub use drawn::{PlacedFits, not_fitted_symbols};
 pub use drawn_values::{DrawnValueMap, DrawnValues, drawn_symbol, variant_value};
 #[cfg(test)]
@@ -44,7 +48,9 @@ pub(crate) use fields::{
     is_fit_state_field, merge_fit_states, resolve_active_variant_fitted,
     resolve_base_variant_fitted,
 };
-pub use matrix::{VariantMatrix, VariantRow, variant_matrix, variant_matrix_in_channels};
+pub use matrix::{
+    FittedCounts, VariantMatrix, VariantRow, variant_matrix, variant_matrix_in_channels,
+};
 pub(crate) use settings::apply_parameters;
 pub use settings::{part_link, placed_part_fitted, project_fit};
 

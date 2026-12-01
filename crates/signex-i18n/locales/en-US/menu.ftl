@@ -74,6 +74,8 @@ menu-design-rooms = Rooms
 menu-project-close = Close Project
 # The Design Notebook submenu (mockup rows 195 and 201).
 menu-project-design-notebook = Design Notebook
+# The Block Diagram submenu: Generate and Regenerate (mockup row 171).
+menu-project-block-diagram = Block Diagram
 
 ## Tools ▸ Reports (#2057)
 # Output rows of the Tools ▸ Reports submenu: the bill of materials, the netlist and the ERC report.
@@ -192,6 +194,7 @@ ctx-add-pcb = PCB
 ctx-add-pcb-library = PCB Library
 ctx-add-output-job = Export Job
 ctx-add-design-notebook = Design Notebook
+ctx-add-block-diagram = Block Diagram
 ctx-add-constraint-file = Constraint File
 ctx-add-vhdl-file = VHDL File
 # Project tree menu.
@@ -247,7 +250,10 @@ ctx-fp-pad = Pad
 ctx-fp-track = Track
 ctx-fp-polygon-region = Polygon (Region)
 ctx-fp-string-text = String (Text)
-ctx-fp-selection = Selection
+# Empty-canvas menu: the launcher of the grid step list.
+ctx-fp-grid = Grid
+# Tooltip of the greyed Paste row when the clipboard holds no pad.
+ctx-fp-paste-no-pad = The clipboard holds no pad to paste
 # Header of the menu on a pad. { $number } is the pad number.
 ctx-fp-pad-header = Pad { $number }
 ctx-fp-pad-actions = Pad Actions
@@ -255,6 +261,10 @@ ctx-fp-rotate-90 = Rotate 90°
 ctx-fp-flip-layer = Flip Layer
 ctx-fp-custom-pad = Custom Pad
 ctx-fp-thermal-points = Thermal Connection Points...
+# Tooltips of the greyed rows of the menu on a pad or a silkscreen graphic.
+ctx-fp-thermal-points-in-properties = Set the pad's thermal relief in the Properties panel
+ctx-fp-find-similar-unavailable = Find Similar Objects does not search a footprint
+ctx-fp-silk-baked = The sketch draws this graphic; change it in Sketch mode
 # Header of the menu on a silkscreen graphic. { $kind } is one of the kinds below.
 ctx-fp-silk-header = { $kind } (silk)
 ctx-fp-silk-unknown = Silk graphic { $index }
@@ -373,9 +383,6 @@ ctx-in-variant-part = { $part } in { $variant }
 # The picker and the popover of mockup rows 208 and 209.
 ctx-in-variant-alternate-part = Alternate…
 ctx-in-variant-edit-value = Edit value for this variant…
-# Tooltip of the In variant rows that are not built yet: the fit on a sheet
-# that is not repeated.
-ctx-in-variant-planned = Planned: change a part's fit in one variant on a sheet that is not repeated. The Variant Manager sets it today.
 ctx-in-variant-show-manager = Show in Variant Manager
 ctx-in-variant-new = New variant…
 # The In variant fit rows on a repeated sheet (#2662, mockup row 32). $fit
@@ -392,6 +399,17 @@ ctx-in-variant-in-base = Base fits every part as the sheets say. Switch to a var
 ctx-in-variant-edit-in-base = Base keeps each part as placed. Switch to a variant first.
 ctx-in-variant-one-part = Select one part to change it in this variant.
 ctx-in-variant-edit-compile-first = Compile the project to change this part per channel. The Variant Manager changes it today.
+# Messages line when Fitted, Not fitted or the fit toggle key (#3137)
+# changes nothing; $why is the reason.
+ctx-in-variant-fit-refused = Fit not changed: { $why }
+# The reason when the sheet in view belongs to no project.
+ctx-in-variant-no-project = Open the sheet in a project to set its parts' fit in a variant.
+# The reason when the fit toggle key finds no part selected.
+ctx-in-variant-no-part = Select a part to change its fit in this variant.
+# Tooltip of the fit rows, and the reason the fit toggle key gives, for a
+# repeated sheet shown outside the main window (an undocked window or
+# another pane): only the main window's sheet lists its channels' copies.
+ctx-in-variant-main-window = Open this sheet in the main window to set a channel's copy.
 # project-tree-history-rows
 # A document leaf's row that opens the History panel filtered to the file.
 ctx-tree-show-history = Show History

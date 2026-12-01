@@ -240,6 +240,11 @@
     "category": "pcb"
   },
   {
+    "id": "board_print",
+    "group": "Pcb",
+    "category": "reports"
+  },
+  {
     "id": "board_report_bom",
     "group": "Pcb",
     "category": "pcb"
@@ -413,6 +418,11 @@
     "id": "compare_board_with_schematic",
     "group": "Schematic",
     "category": "pcb_sync"
+  },
+  {
+    "id": "compare_gerber_with_board",
+    "group": "General",
+    "category": "view"
   },
   {
     "id": "compare_variants",
@@ -746,6 +756,11 @@
   },
   {
     "id": "export_board_step",
+    "group": "Pcb",
+    "category": "reports"
+  },
+  {
+    "id": "export_net_lengths_csv",
     "group": "Pcb",
     "category": "reports"
   },
@@ -1106,6 +1121,11 @@
   },
   {
     "id": "measure_distance",
+    "group": "General",
+    "category": "view"
+  },
+  {
+    "id": "measure_gerber",
     "group": "General",
     "category": "view"
   },
@@ -2878,6 +2898,11 @@
     "id": "toggle_origin_marker",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "toggle_part_fit",
+    "group": "Schematic",
+    "category": "design"
   },
   {
     "id": "toggle_properties_panel",

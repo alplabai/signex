@@ -192,6 +192,7 @@ fn submit_rename_task(app: &mut Signex, target: &Path, new_name: &str) -> iced::
         is_project_rename: false,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     app.update(Message::Rename(RenameMsg::Submit))
 }
@@ -371,7 +372,7 @@ fn an_open_footprint_editor_saves_and_commits_through_the_renamed_library() {
     let mut editor = FootprintDocument::new(fpt.clone(), file);
     // Trunk's saves write nothing for an unchanged footprint (#902), so make
     // a real edit for the save to commit.
-    editor.file.footprints[0].name.push_str(" edited");
+    editor.draft.file.footprints[0].name.push_str(" edited");
     editor.mark_dirty();
     f.app
         .document_state
@@ -551,10 +552,20 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
 fn a_library_open_without_its_history_is_not_renamed() {
     let mut f = fixture();
     open_alpha_without_history(&mut f);
+    f.app.document_view.error_notice = None;
 
     submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
 
     assert_refused(&f, "its Git history is missing");
+    assert_eq!(
+        f.app
+            .document_view
+            .error_notice
+            .as_ref()
+            .map(|n| signex_i18n::RenderTranslatable::render_en_us(&n.title)),
+        Some("Library Is Read-Only".to_string()),
+        "the refusal raises the history-missing notice too"
+    );
     let error = f
         .app
         .ui_state
@@ -1548,6 +1559,7 @@ fn a_project_rename_during_a_library_rename_is_refused() {
         is_project_rename: true,
         placing_symbols: Vec::new(),
         name_clash: None,
+        placing_known: true,
     }));
     let second = f.app.update(Message::Rename(RenameMsg::Submit));
     assert!(run_task_messages(second).is_empty());

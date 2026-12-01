@@ -18,7 +18,7 @@ use crate::library::editor::footprint::sketch_warning::ToolRefusal;
 
 /// The selected pattern, when the sketch still has it.
 pub(super) fn selected_pattern(editor: &FootprintDocument) -> Option<ArrayId> {
-    let pattern = editor.state.sketch_overlay.selected_pattern?;
+    let pattern = editor.gui.state.sketch_overlay.selected_pattern?;
     let sketch = editor.primitive().sketch.as_ref()?;
     sketch.is_pattern(pattern).then_some(pattern)
 }
@@ -35,25 +35,27 @@ pub(super) fn link_patterns(
     };
     // Tried on a copy first: a refused link must not even re-bake.
     link(&mut next)?;
-    let result = editor
-        .with_parts(|state, fp| mutate_solve_or_revert(state, fp, |fp| fp.sketch = Some(next)));
+    let result = editor.with_parts(|state, content, fp| {
+        mutate_solve_or_revert(state, content, fp, |fp| fp.sketch = Some(next))
+    });
     if let Err(error) = &result {
-        report_solve_failure(&mut editor.state, error);
+        report_solve_failure(&mut editor.gui.state, error);
     }
     if editor.primitive().sketch != before {
         editor.mark_dirty();
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     Ok(())
 }
 
 /// Report a refused pattern link. The click is recorded as rejected, so
 /// it leaves no undo step and no dirty flag.
 pub(super) fn refuse(editor: &mut FootprintDocument, refusal: ToolRefusal) {
-    editor.state.solve_warnings.push(refusal.into());
+    editor.gui.state.solve_warnings.push(refusal.into());
     editor
+        .gui
         .state
         .conflict
         .record_rejection(Vec::new(), Vec::new(), Vec::new());
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }

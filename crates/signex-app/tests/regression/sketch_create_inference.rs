@@ -15,7 +15,7 @@ use signex_app::library::editor::footprint::snap::{
     SketchInference, SnapKind, SnapResult, click_inference, snap_cursor_with,
 };
 use signex_app::library::editor::footprint::{
-    EditorMode, FootprintEditorState, SketchTool, ToolPending,
+    EditorMode, SketchTool, ToolPending, state::FootprintEditorState,
 };
 use signex_app::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use signex_i18n::{I18n, LanguagePref};
@@ -70,8 +70,8 @@ fn open(stem: &str, sketch: Sketch, tool: SketchTool) -> (Signex, PathBuf) {
     let mut fp = Footprint::empty(stem);
     fp.sketch = Some(sketch.data);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = tool;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = tool;
     let (mut app, _initial_task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -123,7 +123,7 @@ fn sketch<'a>(app: &'a Signex, path: &PathBuf) -> &'a SketchData {
 }
 
 fn undo_steps(app: &Signex, path: &PathBuf) -> usize {
-    editor(app, path).history.undo_len()
+    editor(app, path).draft.history.undo_len()
 }
 
 fn constraints(app: &Signex, path: &PathBuf) -> Vec<ConstraintKind> {
@@ -136,7 +136,7 @@ fn constraints(app: &Signex, path: &PathBuf) -> Vec<ConstraintKind> {
 
 /// The Point the Line tool's pending chain starts from.
 fn line_anchor(app: &Signex, path: &PathBuf) -> SketchEntityId {
-    match editor(app, path).state.tool_pending {
+    match editor(app, path).gui.state.tool_pending {
         ToolPending::LineFirst { first } => first,
         ref other => panic!("not a pending Line: {other:?}"),
     }
@@ -197,7 +197,7 @@ fn a_slot_is_two_arcs_two_lines_and_two_dimensions_in_one_undo_step_and_bakes() 
     click(&mut app, &path, (0.0, 0.0));
     click(&mut app, &path, (10.0, 0.0));
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::SlotSecond { .. }
     ));
     let before = undo_steps(&app, &path);
@@ -213,8 +213,8 @@ fn a_slot_is_two_arcs_two_lines_and_two_dimensions_in_one_undo_step_and_bakes() 
         .count();
     assert_eq!(dimensions, 2, "centre distance and width");
     let ed = editor(&app, &path);
-    assert_eq!(ed.state.conflict.rejections(), 0, "the slot solves");
-    assert!(matches!(ed.state.tool_pending, ToolPending::Idle));
+    assert_eq!(ed.gui.state.conflict.rejections(), 0, "the slot solves");
+    assert!(matches!(ed.gui.state.tool_pending, ToolPending::Idle));
 
     let side = sketch(&app, &path)
         .entities
@@ -237,7 +237,7 @@ fn a_typed_dimension_is_the_slot_centre_distance_and_esc_cancels() {
     );
     click(&mut app, &path, (0.0, 0.0));
     click(&mut app, &path, (3.0, 0.0));
-    let ToolPending::SlotSecond { a, b } = editor(&app, &path).state.tool_pending else {
+    let ToolPending::SlotSecond { a, b } = editor(&app, &path).gui.state.tool_pending else {
         panic!("both centres placed");
     };
     let (pa, pb) = (xy(sketch(&app, &path), a), xy(sketch(&app, &path), b));
@@ -245,7 +245,7 @@ fn a_typed_dimension_is_the_slot_centre_distance_and_esc_cancels() {
 
     edit(&mut app, &path, FootprintEditorMsg::SketchToolEscape);
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::Idle
     ));
 }
@@ -281,7 +281,7 @@ fn a_polygon_with_five_sides_is_five_equal_lines_and_a_bad_count_refuses() {
     assert_eq!(lengths.len(), 5);
     assert!(lengths.iter().all(|l| (l - lengths[0]).abs() < 1e-6));
     assert!(matches!(
-        editor(&app, &path).state.tool_pending,
+        editor(&app, &path).gui.state.tool_pending,
         ToolPending::Idle
     ));
 
@@ -301,15 +301,15 @@ fn a_polygon_with_five_sides_is_five_equal_lines_and_a_bad_count_refuses() {
     );
     let ed = editor(&app, &path);
     assert!(
-        ed.state.solve_warnings.iter().any(|w| matches!(
+        ed.gui.state.solve_warnings.iter().any(|w| matches!(
             w,
             SketchWarning::Tool(ToolRefusal::PolygonBadSides { .. } | ToolRefusal::PolygonNoSize)
         )),
         "{:?}",
-        ed.state.solve_warnings
+        ed.gui.state.solve_warnings
     );
     assert!(matches!(
-        ed.state.tool_pending,
+        ed.gui.state.tool_pending,
         ToolPending::PolygonCentre { .. }
     ));
 }
@@ -424,14 +424,15 @@ fn midpoint_and_centre_snap_before_the_axis_and_ctrl_skips_them() {
     });
     let anchor = s.point(0.0, -5.0);
     let mut state = drawing();
+    let content = signex_app::app::FootprintContent::empty();
     let data = Some(&s.data);
 
-    let mid = snap_cursor_with((5.02, 0.02), data, &state, None, true);
+    let mid = snap_cursor_with((5.02, 0.02), data, &state, &content, None, true);
     assert_eq!(mid.kind, SnapKind::Midpoint(line));
     assert_eq!(mid.pos, (5.0, 0.0));
-    let at_centre = snap_cursor_with((20.02, 0.01), data, &state, None, true);
+    let at_centre = snap_cursor_with((20.02, 0.01), data, &state, &content, None, true);
     assert_eq!(at_centre.kind, SnapKind::Centre(circle));
-    let on_point = snap_cursor_with((20.0, 0.0), data, &state, Some(centre), true);
+    let on_point = snap_cursor_with((20.0, 0.0), data, &state, &content, Some(centre), true);
     assert_eq!(
         on_point.kind,
         SnapKind::Centre(circle),
@@ -440,11 +441,11 @@ fn midpoint_and_centre_snap_before_the_axis_and_ctrl_skips_them() {
 
     // Away from any midpoint, 2° off horizontal from the anchor: H.
     state.tool_pending = ToolPending::LineFirst { first: anchor };
-    let near_axis = snap_cursor_with((8.0, -4.72), data, &state, None, true);
+    let near_axis = snap_cursor_with((8.0, -4.72), data, &state, &content, None, true);
     assert_eq!(near_axis.kind, SnapKind::Horizontal);
 
     // Ctrl: no Midpoint, Centre or H; point reuse and grid stay.
-    let off = |raw, hit| snap_cursor_with(raw, data, &state, hit, false).kind;
+    let off = |raw, hit| snap_cursor_with(raw, data, &state, &content, hit, false).kind;
     assert_eq!(off((5.02, 0.02), None), SnapKind::Grid);
     assert_eq!(off((8.0, -4.72), None), SnapKind::Grid);
     assert_eq!(off((20.0, 0.0), Some(centre)), SnapKind::Point(centre));
@@ -452,7 +453,7 @@ fn midpoint_and_centre_snap_before_the_axis_and_ctrl_skips_them() {
     // Snap ▾ turns the midpoint snap off.
     state.tool_pending = ToolPending::Idle;
     state.snap_options.snap_midpoints = false;
-    let unswitched = snap_cursor_with((5.02, 0.02), data, &state, None, true);
+    let unswitched = snap_cursor_with((5.02, 0.02), data, &state, &content, None, true);
     assert_ne!(unswitched.kind, SnapKind::Midpoint(line));
 }
 
@@ -462,38 +463,42 @@ fn a_click_infers_from_the_snap_it_took_or_nothing_under_ctrl() {
     let rising = s.line((0.0, 0.0), (10.0, 10.0));
     let flat = s.line((0.0, 4.0), (12.0, 4.0));
     let state = drawing();
+    let content = signex_app::app::FootprintContent::empty();
     let data = Some(&s.data);
     let snap = |pos, kind| Some(SnapResult { pos, kind });
 
     let midpoint = snap((5.0, 5.0), SnapKind::Midpoint(rising));
     assert_eq!(
-        click_inference(midpoint, (5.0, 5.0), data, &state, false),
+        click_inference(midpoint, (5.0, 5.0), data, &state, &content, false),
         Some(SketchInference::Midpoint(rising))
     );
     assert_eq!(
-        click_inference(midpoint, (5.0, 5.0), data, &state, true),
+        click_inference(midpoint, (5.0, 5.0), data, &state, &content, true),
         Some(SketchInference::Off),
         "Ctrl"
     );
     assert_eq!(
-        click_inference(midpoint, (7.0, 5.0), data, &state, false),
+        click_inference(midpoint, (7.0, 5.0), data, &state, &content, false),
         None,
         "the snap was elsewhere"
     );
     let crossing = snap((4.0, 4.0), SnapKind::Intersection);
     let Some(SketchInference::Intersection(a, b)) =
-        click_inference(crossing, (4.0, 4.0), data, &state, false)
+        click_inference(crossing, (4.0, 4.0), data, &state, &content, false)
     else {
         panic!("an intersection");
     };
     assert!([a, b].contains(&rising) && [a, b].contains(&flat));
     let grid = snap((1.0, 1.0), SnapKind::Grid);
-    assert_eq!(click_inference(grid, (1.0, 1.0), data, &state, false), None);
+    assert_eq!(
+        click_inference(grid, (1.0, 1.0), data, &state, &content, false),
+        None
+    );
 
     let mut trim = state.clone();
     trim.active_tool = SketchTool::Trim;
     assert_eq!(
-        click_inference(midpoint, (5.0, 5.0), data, &trim, true),
+        click_inference(midpoint, (5.0, 5.0), data, &trim, &content, true),
         None,
         "only a drawing tool infers"
     );

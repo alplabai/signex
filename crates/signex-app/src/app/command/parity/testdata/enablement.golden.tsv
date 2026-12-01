@@ -47,6 +47,7 @@ block_unlink	-	f2929686b07ef725
 board_assembly_drawing	Pcb	119d310e454dd5e4
 board_layer_stack	Pcb	119d310e454dd5e4
 board_panel	-	f2929686b07ef725
+board_print	Pcb	119d310e454dd5e4
 board_report_bom	Pcb	119d310e454dd5e4
 board_report_components	Pcb	119d310e454dd5e4
 board_report_net_length	Pcb	119d310e454dd5e4
@@ -82,6 +83,7 @@ close_all_documents	Document	fcd050005940b9eb
 close_pane	Tiled	14233587d4d8c6b6
 color_net	-	f2929686b07ef725
 compare_board_with_schematic	PcbSync	a85dffe6af2a0327
+compare_gerber_with_board	-	f2929686b07ef725
 compare_variants	-	f2929686b07ef725
 compile_project	ProjectSheet	b9cf07c7e6ca1a9f
 compile_rich_note	-	f2929686b07ef725
@@ -95,7 +97,7 @@ create_sheet_from_sheet_symbol	-	f2929686b07ef725
 create_sheet_symbol_from_sheet	Schematic	f8bd7a5cb84e915b
 create_union	Schematic	f8bd7a5cb84e915b
 cross_probe	ProbeTarget	f444599bb1ec57ce
-cut	CutTarget	357034e47c47e0d1
+cut	CutTarget	c00755e77dfe58a9
 cycle_arc_mode	Pcb	119d310e454dd5e4
 cycle_board_3d_lighting	Board3dView	67f23fb7bfc76e84
 cycle_board_snapping	Pcb	119d310e454dd5e4
@@ -149,6 +151,7 @@ export_block_diagram	-	f2929686b07ef725
 export_board_pdf	Pcb	119d310e454dd5e4
 export_board_report	Pcb	119d310e454dd5e4
 export_board_step	Pcb	119d310e454dd5e4
+export_net_lengths_csv	Pcb	119d310e454dd5e4
 export_notebook_pdf	OpenProject	ee0317ecaf5bfb5b
 export_notebook_timeline	-	f2929686b07ef725
 export_parameters	Schematic	f8bd7a5cb84e915b
@@ -221,6 +224,7 @@ manage_workspace_layouts	-	f2929686b07ef725
 mark_notebook_attachment_valid	-	f2929686b07ef725
 measure_board	-	f2929686b07ef725
 measure_distance	MeasureTarget	ac2868db6f01027f
+measure_gerber	-	f2929686b07ef725
 mirror_x	Turn	50ba39b5e679cbc7
 mirror_y	Turn	50ba39b5e679cbc7
 move_object	MoveObject	ac2868db6f01027f
@@ -284,9 +288,9 @@ open_schematic_preferences	-	f2929686b07ef725
 open_second_view	Document	fcd050005940b9eb
 open_selection_filter	Schematic	f8bd7a5cb84e915b
 panelize_board	Pcb	119d310e454dd5e4
-paste	PasteTarget	d4c84a765743d2ce
+paste	PasteTarget	e73de84c0f05cdd4
 paste_array	Schematic	f8bd7a5cb84e915b
-paste_special	PasteTarget	d4c84a765743d2ce
+paste_special	PasteTarget	e73de84c0f05cdd4
 place_aligned_dimension	Schematic	f8bd7a5cb84e915b
 place_blanket	Schematic	f8bd7a5cb84e915b
 place_board_arc	EditablePcb	bd0dadc1f2af5e61
@@ -544,7 +548,7 @@ show_layer_group	Pcb	119d310e454dd5e4
 show_layer_set	Pcb	119d310e454dd5e4
 show_project_in_folder	-	f2929686b07ef725
 show_used_layers_only	Pcb	119d310e454dd5e4
-smart_paste	PasteTarget	d4c84a765743d2ce
+smart_paste	PasteTarget	e73de84c0f05cdd4
 snap_board_origin_to_corner	EditablePcb	bd0dadc1f2af5e61
 split_pane_down	TileableWindows	6e7eba047edf7a70
 split_pane_right	TileableWindows	6e7eba047edf7a70
@@ -575,6 +579,7 @@ toggle_layers_panel	-	f2929686b07ef725
 toggle_live_erc	-	f2929686b07ef725
 toggle_notebook_badges	Schematic	f8bd7a5cb84e915b
 toggle_origin_marker	Pcb	119d310e454dd5e4
+toggle_part_fit	-	f2929686b07ef725
 toggle_properties_panel	-	f2929686b07ef725
 toggle_ratsnest	Pcb	119d310e454dd5e4
 toggle_schematic_filter_panel	-	f2929686b07ef725

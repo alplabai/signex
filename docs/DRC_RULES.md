@@ -172,6 +172,18 @@ finding naming the part, the room and the distance ("R2 is 1.2 mm outside
 room dcdc"). A board without such rooms gets the report it got before. Rooms:
 [PCB_ROOMS.md](PCB_ROOMS.md#design-rule).
 
+**Pocket overlap** (`builtin::pocket_overlap`) and **Pocket through copper**
+(`builtin::pocket_copper`, #3201) are built-in kinds with no rule text: error
+by default, their severity set like any built-in's. A pocket (a cutout milled
+to a depth) that shares a point with another cutout or pocket is a pocket
+overlap; one is reported only where at least one of the two is a placed
+part's own, and it names the parts. A pocket over copper on the face it is
+milled from (top copper for a pocket cut from the top) is a pocket through
+copper, naming the part (for a part's own pocket) and the copper. Inner
+layers a deep pocket reaches are not checked yet, and two board sketch
+cutouts are not checked against each other (a board sketch cutout has no
+item to name). A board without pockets gets the report it got before.
+
 ## Component height and 3D body clearance
 
 Two limits of the `component` target (#2939) check the parts' 3D bodies.
@@ -532,11 +544,11 @@ profile. The generic tiers are fab profiles shipped with Signex: their
 `fab` block names no maker, says which process class they stand for, and
 dates the numbers; they are starting points, not one maker's limits.
 
-| Tier | Clearance | Track | Via / drill | Hole | Annular ring | Hole to hole | Edge | Mask sliver | Silkscreen to pad | Router tool Ø | Min slot |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Standard | 0.15 | 0.15 | 0.5 / 0.25 | 0.25 | 0.125 | 0.5 | 0.3 | 0.1 | 0.15 | 2.0 | 0.8 |
-| Advanced | 0.1 | 0.1 | 0.4 / 0.2 | 0.2 | 0.1 | 0.4 | 0.25 | 0.075 | 0.1 | 1.6 | 0.6 |
-| HDI | 0.075 | 0.075 | 0.25 / 0.1 | 0.1 | 0.075 | 0.3 | 0.2 | 0.06 | 0.075 | 1.0 | 0.5 |
+| Tier | Clearance | Track | Via / drill | Hole | Annular ring | Hole to hole | Edge | Mask sliver | Silkscreen to pad | Router tool Ø | Min slot | Via plating |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Standard | 0.15 | 0.15 | 0.5 / 0.25 | 0.25 | 0.125 | 0.5 | 0.3 | 0.1 | 0.15 | 2.0 | 0.8 | 0.025 |
+| Advanced | 0.1 | 0.1 | 0.4 / 0.2 | 0.2 | 0.1 | 0.4 | 0.25 | 0.075 | 0.1 | 1.6 | 0.6 | 0.025 |
+| HDI | 0.075 | 0.075 | 0.25 / 0.1 | 0.1 | 0.075 | 0.3 | 0.2 | 0.06 | 0.075 | 1.0 | 0.5 | 0.018 |
 
 All in mm. Mask sliver and silkscreen rules are warnings, the rest errors.
 The router tool diameter is no rule: it is the bit that cuts the board
@@ -555,6 +567,13 @@ across (DECISIONS 2026-11-23 and 2026-11-24). A fab profile stores it as
 in the same places and the same undo step as the router tool, except that
 New Project stores it with the seeded rules. The board sketch's min slot
 check warns at a narrower Slot (`PCB_SKETCH.md`, "Outline checks").
+
+The via plating is no rule (#2587): the copper the maker plates onto a via
+hole's wall. A via's finished hole is its drill less twice the plating:
+the board's layer stack's (Layer Stack Manager, Finish, saved as
+`plating_thickness` in `[stackup.finish]`) when it sets one, else the
+project's tier's from this table, else 0.025 mm (a user profile or none).
+The Via panel's Finished Hole and the Via types table read it.
 
 Picking a tier in project setup (New Project, the Project tab's Project
 setup, New PCB) writes the same seven rules as the tier preset: see

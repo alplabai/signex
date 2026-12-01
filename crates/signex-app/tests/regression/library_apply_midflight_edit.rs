@@ -177,6 +177,41 @@ fn a_part_moved_to_another_row_while_the_update_ran_keeps_its_new_link() {
     assert!(logged("was re-linked while the update ran"));
 }
 
+/// #2909 (mockup row 86): the re-linked part's warning names its sheet and
+/// offers Show, which selects that part.
+#[test]
+fn the_re_linked_warning_offers_show_on_its_part() {
+    let _ = signex_app::diagnostics::init_logging();
+    let f = team_fixture();
+    let mut app = app_with_library(&f);
+    place(&mut app, &f);
+    move_row(&f);
+    scan(&mut app);
+    select_all_updates(&mut app);
+    let task = click_apply(&mut app);
+    let messages = run_task(task);
+    let engine = app.document_state.active_engine_mut().unwrap();
+    let mut sheet = engine.document().clone();
+    let s = &mut sheet.symbols[0];
+    s.row_id = Some(Uuid::now_v7());
+    s.library_version = "5.0.0".into();
+    let part = s.uuid;
+    engine.set_document(sheet);
+    for m in messages {
+        let _ = app.update(m);
+    }
+    let shown = signex_types::schematic::SelectedItem::new(
+        part,
+        signex_types::schematic::SelectedKind::Symbol,
+    );
+    // Other tests log the same sentence; this part's line is the one.
+    let ours = signex_app::diagnostics::recent_entries()
+        .into_iter()
+        .find(|e| e.message.contains("was re-linked") && e.object.as_ref() == Some(&shown));
+    let entry = ours.expect("the re-linked warning offers Show on the part");
+    assert!(entry.document.is_some(), "the warning names its sheet");
+}
+
 #[test]
 fn typing_the_rows_new_value_while_it_runs_logs_no_kept_line() {
     let _ = signex_app::diagnostics::init_logging();

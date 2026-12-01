@@ -61,6 +61,7 @@ fn add_named_project(app: &mut Signex, dir: &Path, file: &str, sheet: &str) -> P
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -397,7 +398,7 @@ fn library_fixture() -> (Signex, TempDir, PathBuf, PathBuf, Vec<u8>) {
     let mut editor = signex_app::app::FootprintDocument::new(fp.clone(), file);
     // A real edit: a container save merges only footprints changed since the
     // editor's baseline (#902), so an untouched draft would write nothing.
-    editor.file.footprints[0].name = "fp-edited".to_string();
+    editor.draft.file.footprints[0].name = "fp-edited".to_string();
     editor.mark_dirty();
     app.document_state
         .footprint_editors

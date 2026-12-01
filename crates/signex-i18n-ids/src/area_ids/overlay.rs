@@ -14,6 +14,14 @@ define_ids! {
     OVERLAY_READ_ONLY_BADGE_TOOLTIP = "overlay-read-only-badge-tooltip";
     OVERLAY_TEXT_EDIT_HINT = "overlay-text-edit-hint";
     OVERLAY_TEXT_EDIT_HINT_NEXT_FIELD = "overlay-text-edit-hint-next-field";
+    OVERLAY_AGENT_APPROVAL = "overlay-agent-approval";
+    OVERLAY_AGENT_APPROVAL_ALLOW = "overlay-agent-approval-allow";
+    OVERLAY_AGENT_APPROVAL_ALLOW_SESSION = "overlay-agent-approval-allow-session";
+    OVERLAY_AGENT_APPROVAL_DENY = "overlay-agent-approval-deny";
+    OVERLAY_AGENT_APPROVAL_MORE = "overlay-agent-approval-more";
+    OVERLAY_AGENT_APPROVAL_PID = "overlay-agent-approval-pid";
+    OVERLAY_AGENT_APPROVAL_UNNAMED = "overlay-agent-approval-unnamed";
+    OVERLAY_AGENT_APPROVAL_ASKED = "overlay-agent-approval-asked";
     // The rich text note editor (#1114, mockup row 203).
     OVERLAY_RICH_NOTE_TITLE = "overlay-rich-note-title";
     OVERLAY_RICH_NOTE_PREVIEW = "overlay-rich-note-preview";

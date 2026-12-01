@@ -40,7 +40,8 @@ fn renumber(editor: &mut FootprintDocument, msg: RenumberMsg) {
 
 fn numbers(editor: &FootprintDocument) -> Vec<&str> {
     editor
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .map(|p| p.number.as_str())
@@ -61,7 +62,7 @@ fn each_click_gives_the_next_number_and_backspace_takes_the_last_back() {
 
     renumber(&mut editor, RenumberMsg::LastClickUndone);
     assert_eq!(numbers(&editor), ["a", "b", "10", "d"]);
-    let session = editor.state.renumber.as_ref().expect("the tool runs");
+    let session = editor.gui.state.renumber.as_ref().expect("the tool runs");
     assert_eq!(session.next_label().as_deref(), Some("11"));
 }
 
@@ -71,15 +72,15 @@ fn finishing_keeps_the_numbers_and_ends_the_tool() {
     renumber(&mut editor, RenumberMsg::Started);
     renumber(&mut editor, RenumberMsg::PadClicked(1));
     renumber(&mut editor, RenumberMsg::Finished);
-    assert!(editor.state.renumber.is_none());
+    assert!(editor.gui.state.renumber.is_none());
     assert_eq!(numbers(&editor), ["a", "1", "c", "d"]);
 }
 
 #[test]
 fn apply_writes_the_preview_as_one_undo_step() {
     let mut editor = editor();
-    editor.state.selected_pad = Some(0);
-    editor.state.selected_pads_extra = vec![1, 2, 3];
+    editor.gui.state.selected_pad = Some(0);
+    editor.gui.state.selected_pads_extra = vec![1, 2, 3];
     renumber(&mut editor, RenumberMsg::Started);
     renumber(
         &mut editor,
@@ -89,11 +90,11 @@ fn apply_writes_the_preview_as_one_undo_step() {
         &mut editor,
         RenumberMsg::OrderPicked(EnumerateOrder::DownThenUp),
     );
-    let before = editor.history.undo_len();
+    let before = editor.draft.history.undo_len();
     renumber(&mut editor, RenumberMsg::Applied);
     assert_eq!(numbers(&editor), ["1", "2", "4", "3"]);
-    assert_eq!(editor.history.undo_len(), before + 1);
-    assert!(editor.state.renumber.is_none());
+    assert_eq!(editor.draft.history.undo_len(), before + 1);
+    assert!(editor.gui.state.renumber.is_none());
 
     assert!(editor.undo());
     assert_eq!(numbers(&editor), ["a", "b", "c", "d"]);
@@ -106,15 +107,15 @@ fn an_unreadable_start_changes_nothing() {
     renumber(&mut editor, RenumberMsg::StartEdited("?".into()));
     renumber(&mut editor, RenumberMsg::PadClicked(0));
     assert_eq!(numbers(&editor), ["a", "b", "c", "d"]);
-    assert_eq!(editor.history.undo_len(), 0);
+    assert_eq!(editor.draft.history.undo_len(), 0);
 }
 
 #[test]
 fn esc_ends_the_tool_and_keeps_the_selection() {
     let mut editor = editor();
-    editor.state.selected_pad = Some(1);
+    editor.gui.state.selected_pad = Some(1);
     renumber(&mut editor, RenumberMsg::Started);
     send(&mut editor, M::ToolEscape);
-    assert!(editor.state.renumber.is_none());
-    assert_eq!(editor.state.selected_pad, Some(1));
+    assert!(editor.gui.state.renumber.is_none());
+    assert_eq!(editor.gui.state.selected_pad, Some(1));
 }

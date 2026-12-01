@@ -226,6 +226,9 @@ pub struct LibraryBrowserState {
     /// Columns turned on or off in the chooser, by sort key; any other
     /// column keeps its default, see [`COLUMNS_HIDDEN_BY_DEFAULT`].
     pub column_choice: std::collections::BTreeMap<String, bool>,
+    /// On a tab too narrow for the preview pane, its rail's toggle shows the
+    /// pane again (#2701). A wide tab always shows it.
+    pub preview_open: bool,
 }
 
 /// Sort keys of the grid columns the chooser starts with off: Rev and Tags
@@ -266,6 +269,7 @@ impl LibraryBrowserState {
             more_menu_open: false,
             columns_menu_open: false,
             column_choice: std::collections::BTreeMap::new(),
+            preview_open: false,
         }
     }
 
@@ -1024,10 +1028,10 @@ pub struct DocumentOptionsModalState {
 
 /// State for the New Library dialog that pops up between the
 /// Save-As dialog (where the user picked the `.snxlib` filename) and
-/// the actual `LocalGitAdapter::init` call. Carries the project the
-/// library should attach to + the chosen `.snxlib` path so the
-/// dispatcher can finalise `commands::create_library_at` once the user
-/// confirms.
+/// the pending registration. Carries the project the library should
+/// attach to + the chosen `.snxlib` path so the dispatcher can register
+/// it pending (`commands::register_pending_library`) once the user
+/// confirms; the project save creates it on disk.
 ///
 /// Two user-facing toggles: `enable_git` (opt-in to version control
 /// — default off, fresh libraries land as plain files) and `use_lfs`

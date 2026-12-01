@@ -28,7 +28,7 @@ pub(super) fn child_label_selected(dir: &str) -> (Signex, Uuid, Uuid) {
 }
 
 /// [`child_label_selected`] with `edit` applied to the child sheet first.
-fn child_label_selected_with(
+pub(super) fn child_label_selected_with(
     dir: &str,
     edit: impl FnOnce(&mut signex_types::schematic::SchematicSheet),
 ) -> (Signex, Uuid, Uuid) {
@@ -75,6 +75,46 @@ fn the_picker_names_the_net_the_netlist_gives_a_child_sheets_local_label() {
 
     assert_eq!(pick.net, "/LOCAL", "not the label text `LOCAL`");
     assert_eq!(Some(pick.project), app.document_state.active_project);
+}
+
+/// #2888 (Caner, 2026-11-27): only the net's chosen name counts. Two labels
+/// name the child's net; the one that lost the naming offers the name that
+/// won, the same name its partner label and the wire are on.
+#[test]
+fn an_alias_label_offers_the_chosen_net_name() {
+    use signex_types::schematic::{Label, Point};
+    let alias = Uuid::now_v7();
+    let (mut app, label, wire) = child_label_selected_with("/w/pick-alias", |child| {
+        child.labels.push(Label {
+            uuid: alias,
+            ..Label::new("ALIAS", Point::new(10.0, 0.0), LabelType::Net)
+        });
+    });
+    let project = app.document_state.active_project.expect("project");
+    let chosen = app
+        .ui_state
+        .net_class_styles
+        .net_of(project, wire)
+        .expect("the wire's net")
+        .to_string();
+    let mut picked = |id: Uuid| {
+        app.interaction_state.active_canvas_mut().selected =
+            vec![SelectedItem::new(id, SelectedKind::Label)];
+        app.update_selection_info();
+        app.sync_label_class_pick();
+        app.document_view
+            .panel_ctx
+            .net_classes
+            .label
+            .as_ref()
+            .map(|pick| pick.net.clone())
+    };
+    assert_eq!(picked(label).as_ref(), Some(&chosen));
+    assert_eq!(picked(alias).as_ref(), Some(&chosen), "the alias");
+    assert!(
+        chosen.ends_with("LOCAL") || chosen.ends_with("ALIAS"),
+        "{chosen}"
+    );
 }
 
 #[test]

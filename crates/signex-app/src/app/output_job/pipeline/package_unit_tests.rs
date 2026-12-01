@@ -20,6 +20,8 @@ fn layout(project: &Path) -> Layout {
         groups: None,
         zip: false,
         clear: false,
+        job: project.join("fab.snxout"),
+        written_lists: None,
     }
 }
 

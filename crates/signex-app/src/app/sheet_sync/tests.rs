@@ -543,6 +543,14 @@ fn a_symbol_from_a_sheet_lands_with_every_port_as_one_step() {
     let mut entries: Vec<&str> = made.pins.iter().map(|p| p.name.as_str()).collect();
     entries.sort_unstable();
     assert_eq!(entries, ["VIN", "VOUT"]);
+    // The edit runs on its target sheet, whose owed repaint leaves the
+    // Properties panel alone: only the placement's own refresh fills it
+    // (without it `properties_pins` panics on the empty panel). The
+    // selection is still the rig's own symbol, which has no entries (#2646).
+    assert!(
+        properties_pins(&rig.app).is_empty(),
+        "Properties is refreshed and still shows the selected rig symbol (no entries)"
+    );
     rig.app
         .document_state
         .active_engine_mut()
@@ -700,4 +708,76 @@ fn apply_after_the_parent_sheet_closed_is_refused_with_a_messages_line() {
                 && e.message.contains(&closed)
         });
     assert!(said, "the Messages panel names the closed parent sheet");
+}
+
+/// The Messages lines that say the dialog for `child` has no preview; the
+/// line names the sheet by its file name.
+fn no_preview_lines(child: &std::path::Path, mark: Option<u64>) -> Vec<String> {
+    let prefix = format!(
+        "Synchronize Sheet Entries and Ports: no preview for {}:",
+        child.file_name().unwrap_or_default().to_string_lossy()
+    );
+    crate::diagnostics::entries_since(mark)
+        .entries
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.starts_with(&prefix))
+        .collect()
+}
+
+/// #2646: a sheet opened or closed before the closed child's read lands
+/// makes the preview stale, said once in the Messages panel, not again on
+/// the next refresh.
+#[test]
+fn a_stale_preview_at_the_child_read_is_said_once() {
+    let mut rig = rig(
+        vec![pin("GONE", "passive", 2.54, true)],
+        vec![hierarchical("SDA", "input", 10.0)],
+    );
+    let _ = crate::diagnostics::init_logging();
+    let mark = crate::diagnostics::newest_entry_id();
+    let task = rig.app.update(Message::from(SheetSyncMsg::Requested));
+    rig.app.document_state.documents_epoch += 1;
+    settle(&mut rig.app, task);
+
+    let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog open");
+    assert_eq!(state.problem, Some(super::SheetSyncProblem::Stale));
+    rig.app.refresh_sheet_sync_previews();
+    let said = no_preview_lines(&rig.child, mark);
+    assert_eq!(said.len(), 1, "said once: {said:?}");
+    assert!(
+        said[0].ends_with("the sheet, the sheet symbol or the open sheets changed"),
+        "{}",
+        said[0]
+    );
+}
+
+/// #2646: the sheet symbol deleted before the closed child's read lands
+/// leaves no preview, and the Messages panel says why.
+#[test]
+fn a_symbol_deleted_before_the_child_read_is_said() {
+    let mut rig = rig(
+        vec![pin("GONE", "passive", 2.54, true)],
+        vec![hierarchical("SDA", "input", 10.0)],
+    );
+    let _ = crate::diagnostics::init_logging();
+    let mark = crate::diagnostics::newest_entry_id();
+    let task = rig.app.update(Message::from(SheetSyncMsg::Requested));
+    let symbol = SelectedItem::new(Uuid::from_u128(SYMBOL), SelectedKind::ChildSheet);
+    assert!(
+        rig.app.apply_engine_command(
+            signex_engine::Command::DeleteSelection {
+                items: vec![symbol]
+            },
+            true,
+            true,
+        ),
+        "the sheet symbol is deleted"
+    );
+    settle(&mut rig.app, task);
+
+    let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog open");
+    assert_eq!(state.problem, Some(super::SheetSyncProblem::Stale));
+    assert!(state.preview().is_none(), "no preview");
+    assert_eq!(no_preview_lines(&rig.child, mark).len(), 1);
 }

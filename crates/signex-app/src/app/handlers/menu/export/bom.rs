@@ -153,7 +153,8 @@ impl Signex {
         let Some(position) = preview.visible_lines.iter().position(|&l| l == line) else {
             return Task::none();
         };
-        let y = position as f32 * crate::styles::ChromeMetrics::DEFAULT.field;
+        // Every line is the table's line height, the constraint grid's row (#2608).
+        let y = position as f32 * crate::app::view::dialogs::bom_line_height();
         iced::widget::operation::scrollable::scroll_to(
             crate::app::state::BomPreviewState::BODY_SCROLL,
             iced::widget::scrollable::AbsoluteOffset {
@@ -176,6 +177,27 @@ impl Signex {
         preview.scroll_x = x;
         iced::widget::operation::scrollable::scroll_to(
             crate::app::state::BomPreviewState::HEADER_SCROLL,
+            iced::widget::scrollable::AbsoluteOffset {
+                x: Some(x),
+                y: None,
+            },
+            iced::widget::operation::Animation::Instant,
+        )
+    }
+
+    /// The header strip scrolled under the pointer (#2615): move the lines to
+    /// the same horizontal offset, so the strip never scrolls on its own.
+    /// The lines' own scroll report then finds `scroll_x` already there.
+    pub(crate) fn handle_bom_preview_header_scrolled(&mut self, x: f32) -> Task<Message> {
+        let Some(preview) = self.document_view.bom_preview.as_mut() else {
+            return Task::none();
+        };
+        if preview.scroll_x == x {
+            return Task::none();
+        }
+        preview.scroll_x = x;
+        iced::widget::operation::scrollable::scroll_to(
+            crate::app::state::BomPreviewState::BODY_SCROLL,
             iced::widget::scrollable::AbsoluteOffset {
                 x: Some(x),
                 y: None,
@@ -319,6 +341,17 @@ impl Signex {
                     preview.sort = Some((new_idx, asc));
                 }
             }
+        }
+    }
+
+    /// End a column drag without moving a column (#2616): the release landed
+    /// off the heads (gutter, lines, sidebar, outside the window) or the
+    /// window lost focus. A release on a head ran its own `SortColumn` or
+    /// `ColumnDragDrop` first, so this only ever finds an orphaned drag.
+    pub(crate) fn end_bom_column_drag(&mut self) {
+        if let Some(preview) = self.document_view.bom_preview.as_mut() {
+            preview.column_drag = None;
+            preview.column_drag_press_x = None;
         }
     }
 

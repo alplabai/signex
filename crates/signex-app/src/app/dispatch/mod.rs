@@ -26,6 +26,9 @@ mod prefs_async_tests;
 mod text_edit;
 mod tool;
 mod ui;
+mod variant_status;
+#[cfg(test)]
+mod variant_status_tests;
 pub(in crate::app) mod window_action;
 mod window_surfaces;
 
@@ -617,6 +620,8 @@ impl Signex {
                 }
                 // No edge pan behind Alt+Tab (#2872).
                 self.forget_edge_pan_pointers();
+                // A BOM column drag does not outlive the focus (#2616).
+                self.end_bom_column_drag();
                 self.end_pcb_drag_on_focus_loss(id)
             }
             WindowMsg::NativeMenuRowChosen(action) => self.handle_native_menu_row_chosen(action),

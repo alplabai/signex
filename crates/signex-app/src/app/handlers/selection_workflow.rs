@@ -173,9 +173,10 @@ fn valid_selection_items(
 impl Signex {
     /// On a footprint editor tab, Select All and Deselect All run the
     /// footprint canvas menu's row of the same name, so the key the row
-    /// shows does what the row does (#3233). `None` on any other tab.
+    /// shows does what the row does (#3233). So does a board in sketch mode,
+    /// whose hidden items no key may select (#3246). `None` on any other tab.
     fn run_footprint_selection_row(&mut self, action: FpAction) -> Option<Task<Message>> {
-        let path = self.active_footprint_editor_path()?;
+        let path = self.footprint_key_target()?;
         let row = LibraryMessage::PrimitiveEditorEvent {
             path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ContextMenuAction(action)),
@@ -184,6 +185,17 @@ impl Signex {
     }
 
     pub(crate) fn handle_selection_request(
+        &mut self,
+        request: selection_request::SelectionRequest,
+    ) -> Task<Message> {
+        let task = self.apply_selection_request(request);
+        // A click or a box does not end in `finish_update`, so the label's
+        // Net Class picker follows the new selection here (#3395).
+        self.sync_label_class_pick();
+        task
+    }
+
+    fn apply_selection_request(
         &mut self,
         request: selection_request::SelectionRequest,
     ) -> Task<Message> {

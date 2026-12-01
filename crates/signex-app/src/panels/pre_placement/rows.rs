@@ -281,15 +281,7 @@ fn segmented_grid<'a>(
             .boxed()
         })
         .collect();
-    let grid = signex_widgets::FitRow::new(cells)
-        .spacing(SP.xs)
-        .fill(true)
-        .max_columns(per_row.max(1));
-    container(grid)
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed()
+    form_look::segmented_row(cells, Some(per_row))
 }
 
 /// Rotation as four steps (0° / 90° / 180° / 270°); a rotation off the

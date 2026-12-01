@@ -8,7 +8,7 @@ use std::sync::Arc;
 use signex_types::schematic::{SchDirective, SelectedKind};
 
 use super::super::super::*;
-use super::place_directive::{outline_value, parse_value};
+use super::place_directive::{outline_value, parse_value, pour_priority};
 use crate::panels::{
     BlanketEdit, DirectivePanel, DirectivePanelMsg, DraftField, NetParametersEdit, NetRule,
     OutlineField,
@@ -19,6 +19,7 @@ fn blanket_draft(edit: &BlanketEdit) -> Option<(DraftField, String)> {
     match edit {
         BlanketEdit::TrackWidth(text) => Some((DraftField::TrackWidth, text.clone())),
         BlanketEdit::Outline(field, text) => Some((DraftField::Outline(*field), text.clone())),
+        BlanketEdit::PourPriority(text) => Some((DraftField::PourPriority, text.clone())),
         _ => None,
     }
 }
@@ -29,6 +30,7 @@ fn draft_refused(field: DraftField, text: &str) -> bool {
     match field {
         DraftField::Rule(_) | DraftField::TrackWidth => parse_value(text).is_err(),
         DraftField::Outline(side) => outline_value(side, text).is_none(),
+        DraftField::PourPriority => pour_priority(text).is_none(),
     }
 }
 
@@ -55,6 +57,9 @@ fn draft_still_true(
             OutlineField::Width => (end.x - start.x).abs(),
             OutlineField::Height => (end.y - start.y).abs(),
         }),
+        (DraftField::PourPriority, SchDirective::Blanket { board_pour, .. }) => {
+            board_pour.as_ref().map(|p| f64::from(p.priority))
+        }
         _ => return false,
     };
     if draft_refused(*field, text) {
@@ -63,6 +68,7 @@ fn draft_still_true(
     let typed = match field {
         DraftField::Outline(_) => text.trim().parse::<f64>().ok(),
         DraftField::Rule(_) | DraftField::TrackWidth => parse_value(text).ok().flatten(),
+        DraftField::PourPriority => pour_priority(text).map(f64::from),
     };
     typed == stored
 }
@@ -211,6 +217,7 @@ mod tests {
             track_width,
             pour: BlanketPour::Normal,
             include_edge_nets: false,
+            board_pour: None,
         }
     }
 
@@ -255,5 +262,54 @@ mod tests {
         ] {
             assert!(!draft_refused(field, text), "{field:?} {text:?}");
         }
+    }
+
+    /// #2664: a board pour priority is a whole number from 0.
+    #[test]
+    fn a_pour_priority_takes_a_whole_number_and_refuses_the_rest() {
+        let field = DraftField::PourPriority;
+        for text in ["0", " 7 "] {
+            assert!(!draft_refused(field, text), "{text:?}");
+        }
+        for text in ["", "-1", "1.5", "high"] {
+            assert!(draft_refused(field, text), "{text:?}");
+        }
+        let page = (PageOrigin::UpperLeft, 297.0);
+        let mut poured = blanket(None);
+        if let SchDirective::Blanket { board_pour, .. } = &mut poured {
+            *board_pour = Some(signex_types::schematic::BlanketBoardPour::of_net("GND"));
+        }
+        assert!(draft_still_true(&poured, page, &(field, "0".to_string())));
+        assert!(!draft_still_true(&poured, page, &(field, "3".to_string())));
+    }
+
+    /// #2664: the Board pour edits set the net, the layers and the priority,
+    /// and None takes the pour off.
+    #[test]
+    fn the_board_pour_edits_set_net_layers_and_priority_and_none_clears_them() {
+        use super::super::place_directive::blanket_edited;
+        use signex_types::schematic::BlanketBoardPour;
+        let page = (PageOrigin::UpperLeft, 297.0);
+        let edit = |d: &SchDirective, e: BlanketEdit| blanket_edited(d, &e, page);
+        let priority = |text: &str| BlanketEdit::PourPriority(text.to_string());
+        assert_eq!(edit(&blanket(None), priority("2")), None, "no pour yet");
+
+        let on = edit(&blanket(None), BlanketEdit::PourNet(Some("GND".into()))).unwrap();
+        assert_eq!(on.board_pour(), Some(&BlanketBoardPour::of_net("GND")));
+        let bottom = BlanketEdit::PourLayer {
+            layer: "BottomCopper".into(),
+            on: true,
+        };
+        let both = edit(&edit(&on, bottom).unwrap(), priority("3")).unwrap();
+        let pour = both.board_pour().unwrap();
+        assert_eq!(pour.layers, ["TopCopper", "BottomCopper"]);
+        assert_eq!(pour.priority, 3);
+
+        let renamed = edit(&both, BlanketEdit::PourNet(Some("AGND".into()))).unwrap();
+        let renamed = renamed.board_pour().unwrap();
+        assert_eq!((renamed.net.as_str(), renamed.layers.len()), ("AGND", 2));
+        assert_eq!(edit(&both, priority("x")), None, "refused");
+        let off = edit(&both, BlanketEdit::PourNet(None)).unwrap();
+        assert_eq!(off.board_pour(), None);
     }
 }

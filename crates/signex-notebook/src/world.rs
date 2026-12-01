@@ -1,6 +1,6 @@
 //! The Typst world a notebook compiles in: the notebook's files from
 //! [`NotebookSources`], the bundled `@signex/notebook` package and the
-//! fonts that ship with Typst. Nothing is read from the disk, the network
+//! fonts in [`crate::fonts`]. Nothing is read from the disk, the network
 //! or the system fonts, so the same sources give the same pages on every
 //! machine.
 
@@ -52,8 +52,9 @@ struct FontSet {
 }
 
 static FONTS: LazyLock<FontSet> = LazyLock::new(|| {
-    let fonts: Vec<Font> = typst_assets::fonts()
-        .flat_map(|data| Font::iter(Bytes::new(data)))
+    let fonts: Vec<Font> = crate::fonts::BUNDLED_FONTS
+        .iter()
+        .flat_map(|font| Font::iter(Bytes::new(font.data)))
         .collect();
     FontSet {
         book: LazyHash::new(FontBook::from_fonts(&fonts)),
@@ -80,11 +81,14 @@ impl NotebookWorld {
     /// The world of `notebook`; `today` answers Typst's
     /// `datetime.today()` (none: it is an error, so no page depends on the
     /// clock). `cells` is the package's `cells.json`, the Python cell
-    /// results the page prints, and `inputs` are `sys.inputs`. `None` when
-    /// the notebook's path cannot name a Typst file.
+    /// results the page prints, and `inputs` are `sys.inputs`. `computed`
+    /// is the time a Calculation prints it was computed at (a preview's,
+    /// none for an export). `None` when the notebook's path cannot name a
+    /// Typst file.
     pub(crate) fn new(
         notebook: &NotebookSources,
         today: Option<IsoDate>,
+        computed: Option<&str>,
         cells: Vec<u8>,
         inputs: &[(String, String)],
     ) -> Option<Self> {
@@ -122,8 +126,9 @@ impl NotebookWorld {
                 world.add(id, path, text.as_bytes().to_vec());
             }
         }
-        // What the package's #attachment prints (`crate::derived`).
-        for (path, bytes) in crate::derived::package_files(notebook) {
+        // What the package's #attachment and inputs tables print
+        // (`crate::derived`).
+        for (path, bytes) in crate::derived::package_files(notebook, computed) {
             if let Some(id) = package_id(&path) {
                 world.add(id, &path, bytes);
             }
@@ -239,7 +244,7 @@ fn is_bundled(spec: &PackageSpec) -> bool {
     *spec == bundled_spec()
 }
 
-fn project_id(path: &str) -> Option<FileId> {
+pub(crate) fn project_id(path: &str) -> Option<FileId> {
     let vpath = VirtualPath::new(format!("/{path}")).ok()?;
     Some(RootedPath::new(VirtualRoot::Project, vpath).intern())
 }

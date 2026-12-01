@@ -317,11 +317,13 @@ pub enum StartScreenMsg {
     LibraryRemoveRequested(PathBuf),
     /// The Remove from Signex confirm was accepted for this library file.
     LibraryRemoveConfirmed(PathBuf),
-    /// A removed library's entry left `global_libraries.toml` on a worker:
-    /// the list now saved, or why the write failed.
-    GlobalLibraryUnregistered(
-        Result<Vec<crate::panels::components_panel::global_prefs::GlobalLibraryEntry>, String>,
-    ),
+    /// Removed libraries' entries left `global_libraries.toml` on a worker,
+    /// one write each: the list saved by the last write that landed (`None`
+    /// when none did), and each library whose write failed, with why.
+    GlobalLibraryUnregistered {
+        saved: Option<Vec<crate::panels::components_panel::global_prefs::GlobalLibraryEntry>>,
+        failed: Vec<(PathBuf, String)>,
+    },
     /// Show in Folder was picked in a project row's menu (#2696).
     ShowInFolderClicked(PathBuf),
     /// The file manager launch for a project finished: why it failed, if it
@@ -390,11 +392,26 @@ pub enum StartRowKind {
     Library,
 }
 
+/// A recent document's label: its file name.
 fn recent_label(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
 }
+
+/// A project row's name: the file name without `.snxprj`; the path line
+/// under it keeps the full path (#3308).
+fn project_name(path: &Path) -> String {
+    let is_project = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(PROJECT_EXTENSION));
+    match path.file_stem() {
+        Some(stem) if is_project => stem.to_string_lossy().into_owned(),
+        _ => recent_label(path),
+    }
+}
+
+const PROJECT_EXTENSION: &str = "snxprj";
 
 /// What the Start screen draws, read from the model by the caller.
 pub struct StartScreenData<'a> {

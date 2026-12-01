@@ -81,7 +81,7 @@ impl Signex {
             editor.gui.canvas_cache.clear();
         }
         for editor in self.document_state.footprint_editors.values_mut() {
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         Task::none()
     }

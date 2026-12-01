@@ -42,6 +42,8 @@ impl Signex {
         let Some(editor) = editors.get_mut(&path) else {
             return Err(about(ids::PROJECT_BLOCK_DIAGRAM_RESYNC_CLOSED));
         };
+        // The parts reach the tab through the sync check that follows every
+        // Re-sync (`land_block_diagram_sync`), not through the merge (#3384).
         if editor.diagram != base {
             return Err(about(ids::PROJECT_BLOCK_DIAGRAM_RESYNC_CHANGED));
         }

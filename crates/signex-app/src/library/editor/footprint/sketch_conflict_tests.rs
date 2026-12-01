@@ -12,7 +12,7 @@ use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 use super::sketch_dispatch::apply_sketch_edit;
 use super::sketch_mode::SketchEdit;
 use super::sketch_warning::SketchWarning;
-use super::state::FootprintEditorState;
+use super::state::{FootprintContent, FootprintEditorState};
 
 fn distance(p1: SketchEntityId, p2: SketchEntityId, mm: f64) -> Constraint {
     Constraint {
@@ -30,6 +30,7 @@ fn distance(p1: SketchEntityId, p2: SketchEntityId, mm: f64) -> Constraint {
 fn solved_footprint() -> (
     Footprint,
     FootprintEditorState,
+    FootprintContent,
     SketchEntityId,
     SketchEntityId,
 ) {
@@ -56,19 +57,25 @@ fn solved_footprint() -> (
         ..SketchData::default()
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild)
+    let mut content = FootprintContent::from_footprint(&fp);
+    apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild)
         .expect("the starting sketch is satisfiable");
-    (fp, state, id1, id2)
+    (fp, state, content, id1, id2)
 }
 
 #[test]
 fn a_conflicting_edit_sets_the_highlight_and_reverts_the_sketch() {
-    let (mut fp, mut state, p1, p2) = solved_footprint();
+    let (mut fp, mut state, mut content, p1, p2) = solved_footprint();
     let good = fp.sketch.clone();
     let conflicting = distance(p1, p2, 9.0);
     let conflicting_id = conflicting.id;
 
-    let result = apply_sketch_edit(&mut state, &mut fp, SketchEdit::AddConstraint(conflicting));
+    let result = apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::AddConstraint(conflicting),
+    );
 
     let Err(SketchError::SolveFailed(SolveError::OverConstrained(ids))) = result else {
         panic!("expected an over-constraint error, got {result:?}");
@@ -82,7 +89,7 @@ fn a_conflicting_edit_sets_the_highlight_and_reverts_the_sketch() {
     );
     assert_eq!(fp.sketch, good, "the sketch is back at its last good state");
     assert!(
-        state.last_solve.is_some(),
+        content.last_solve.is_some(),
         "the reverted sketch is solved again, so the canvas shows the good state"
     );
     let named = state.conflict.entities(fp.sketch.as_ref().expect("sketch"));
@@ -91,12 +98,17 @@ fn a_conflicting_edit_sets_the_highlight_and_reverts_the_sketch() {
 
 #[test]
 fn the_rejected_constraints_entities_stay_highlighted_after_the_revert() {
-    let (mut fp, mut state, p1, p2) = solved_footprint();
+    let (mut fp, mut state, mut content, p1, p2) = solved_footprint();
     let conflicting = distance(p1, p2, 9.0);
     let conflicting_id = conflicting.id;
 
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::AddConstraint(conflicting))
-        .expect_err("9 mm contradicts 5 mm");
+    apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::AddConstraint(conflicting),
+    )
+    .expect_err("9 mm contradicts 5 mm");
 
     let sketch = fp.sketch.as_ref().expect("sketch");
     assert!(
@@ -114,16 +126,17 @@ fn the_rejected_constraints_entities_stay_highlighted_after_the_revert() {
 
 #[test]
 fn a_successful_solve_clears_the_highlight() {
-    let (mut fp, mut state, p1, p2) = solved_footprint();
+    let (mut fp, mut state, mut content, p1, p2) = solved_footprint();
     apply_sketch_edit(
         &mut state,
+        &mut content,
         &mut fp,
         SketchEdit::AddConstraint(distance(p1, p2, 9.0)),
     )
     .expect_err("9 mm contradicts 5 mm");
     assert!(!state.conflict.is_empty(), "precondition: conflict shown");
 
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild)
+    apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild)
         .expect("the reverted sketch solves");
 
     assert!(state.conflict.is_empty());
@@ -134,7 +147,7 @@ fn a_constraint_on_a_zero_length_line_is_reported_to_the_user() {
     use super::sketch_dispatch::apply_sketch_edit_with_warnings;
 
     let _ = crate::diagnostics::init_logging();
-    let (mut fp, mut state, p1, _p2) = solved_footprint();
+    let (mut fp, mut state, mut content, p1, _p2) = solved_footprint();
     let sketch = fp.sketch.as_mut().expect("sketch");
     let plane = sketch.planes[0].id;
     let (a, b, line) = (
@@ -153,7 +166,12 @@ fn a_constraint_on_a_zero_length_line_is_reported_to_the_user() {
         suppressed: false,
     };
 
-    apply_sketch_edit_with_warnings(&mut state, &mut fp, SketchEdit::AddConstraint(on_line));
+    apply_sketch_edit_with_warnings(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::AddConstraint(on_line),
+    );
 
     assert!(
         state
@@ -200,7 +218,7 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
     use super::sketch_dispatch::apply_sketch_edit_with_warnings;
 
     let _ = crate::diagnostics::init_logging();
-    let (mut fp, mut state, p1, _p2) = solved_footprint();
+    let (mut fp, mut state, mut content, p1, _p2) = solved_footprint();
     let sketch = fp.sketch.as_mut().expect("sketch");
     let plane = sketch.planes[0].id;
     let (a, b, line) = (
@@ -218,7 +236,12 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
         kind: ConstraintKind::PointOnLine { point: p1, line },
         suppressed: false,
     };
-    apply_sketch_edit_with_warnings(&mut state, &mut fp, SketchEdit::AddConstraint(on_line));
+    apply_sketch_edit_with_warnings(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::AddConstraint(on_line),
+    );
 
     let line_id = line.to_string();
     let entries = crate::diagnostics::recent_entries();
@@ -228,7 +251,12 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
     );
     let marker = entries.last().map_or(0, |e| e.id);
     for _ in 0..5 {
-        apply_sketch_edit_with_warnings(&mut state, &mut fp, SketchEdit::ForceRebuild);
+        apply_sketch_edit_with_warnings(
+            &mut state,
+            &mut content,
+            &mut fp,
+            SketchEdit::ForceRebuild,
+        );
     }
 
     // Other tests share the ring and fail sketch solves of their own, so a
@@ -256,6 +284,7 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
 /// pre-existing constraint appeared.
 fn reject_and_report(
     state: &mut FootprintEditorState,
+    content: &mut FootprintContent,
     fp: &mut Footprint,
     p1: SketchEntityId,
     p2: SketchEntityId,
@@ -263,7 +292,12 @@ fn reject_and_report(
     needle: &str,
 ) -> usize {
     let before = crate::diagnostics::logged_count(needle);
-    let result = apply_sketch_edit(state, fp, SketchEdit::AddConstraint(distance(p1, p2, mm)));
+    let result = apply_sketch_edit(
+        state,
+        content,
+        fp,
+        SketchEdit::AddConstraint(distance(p1, p2, mm)),
+    );
     let error = result.expect_err("the conflicting edit is rejected");
     super::sketch_dispatch::report_solve_failure(state, &error);
     crate::diagnostics::logged_count(needle) - before
@@ -276,18 +310,18 @@ fn reject_and_report(
 #[test]
 fn a_rejected_edit_repeated_logs_its_conflict_once() {
     let _ = crate::diagnostics::init_logging();
-    let (mut fp, mut state, p1, p2) = solved_footprint();
+    let (mut fp, mut state, mut content, p1, p2) = solved_footprint();
     // The pre-existing 5 mm distance is named in every attempt's message.
     let kept = fp.sketch.as_ref().expect("sketch").constraints[1].id;
     let needle = kept.to_string();
 
     assert_eq!(
-        reject_and_report(&mut state, &mut fp, p1, p2, 9.0, &needle),
+        reject_and_report(&mut state, &mut content, &mut fp, p1, p2, 9.0, &needle),
         1
     );
     for _ in 0..2 {
         assert_eq!(
-            reject_and_report(&mut state, &mut fp, p1, p2, 9.0, &needle),
+            reject_and_report(&mut state, &mut content, &mut fp, p1, p2, 9.0, &needle),
             0
         );
     }
@@ -298,11 +332,11 @@ fn a_rejected_edit_repeated_logs_its_conflict_once() {
 #[test]
 fn a_different_rejected_conflict_is_logged() {
     let _ = crate::diagnostics::init_logging();
-    let (mut fp, mut state, p1, p2) = solved_footprint();
+    let (mut fp, mut state, mut content, p1, p2) = solved_footprint();
     let kept = fp.sketch.as_ref().expect("sketch").constraints[1].id;
     let needle = kept.to_string();
     assert_eq!(
-        reject_and_report(&mut state, &mut fp, p1, p2, 9.0, &needle),
+        reject_and_report(&mut state, &mut content, &mut fp, p1, p2, 9.0, &needle),
         1
     );
 
@@ -312,8 +346,13 @@ fn a_different_rejected_conflict_is_logged() {
         suppressed: false,
     };
     let before = crate::diagnostics::logged_count(&needle);
-    let error = apply_sketch_edit(&mut state, &mut fp, SketchEdit::AddConstraint(coincident))
-        .expect_err("joining the points 5 mm apart is rejected");
+    let error = apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::AddConstraint(coincident),
+    )
+    .expect_err("joining the points 5 mm apart is rejected");
     super::sketch_dispatch::report_solve_failure(&mut state, &error);
     assert_eq!(crate::diagnostics::logged_count(&needle) - before, 1);
 }
@@ -325,7 +364,7 @@ fn a_standing_bake_warning_is_not_relogged_by_a_rejected_edit() {
     use signex_sketch::attr::BoardCutoutAttr;
 
     let _ = crate::diagnostics::init_logging();
-    let (mut fp, mut state, p1, p2) = solved_footprint();
+    let (mut fp, mut state, mut content, p1, p2) = solved_footprint();
     let circle = SketchEntityId::new();
     let plane = fp.sketch.as_ref().expect("sketch").planes[0].id;
     let mut entity = Entity::new(
@@ -339,12 +378,13 @@ fn a_standing_bake_warning_is_not_relogged_by_a_rejected_edit() {
     entity.board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
     fp.sketch.as_mut().expect("sketch").entities.push(entity);
 
     let needle = format!("entity {circle}: BoardCutoutAttr requires");
     let before = crate::diagnostics::logged_count(&needle);
-    apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).expect("solves");
+    apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild).expect("solves");
     assert_eq!(
         crate::diagnostics::logged_count(&needle) - before,
         1,
@@ -355,7 +395,7 @@ fn a_standing_bake_warning_is_not_relogged_by_a_rejected_edit() {
         .id
         .to_string();
     for _ in 0..2 {
-        reject_and_report(&mut state, &mut fp, p1, p2, 9.0, &kept);
+        reject_and_report(&mut state, &mut content, &mut fp, p1, p2, 9.0, &kept);
     }
     assert_eq!(
         crate::diagnostics::logged_count(&needle) - before,

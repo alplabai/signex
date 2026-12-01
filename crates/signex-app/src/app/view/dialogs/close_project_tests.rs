@@ -311,7 +311,7 @@ fn read_only_closing(
 ) -> crate::app::Signex {
     let mut app = crate::app::handlers::menu::export::tests::app_workspace("/p", &[]);
     let project = &mut app.document_state.projects[0];
-    project.data.unknown.newer_minor_source = Some("snxprj/1.2".into());
+    project.data.unknown.newer_minor_source = Some("snxprj/1.5".into());
     let (project_id, prj) = (project.id, project.path.clone());
     let mut dirty_paths = vec![prj];
     dirty_paths.extend(paths(others));
@@ -462,6 +462,31 @@ fn an_unreadable_sheet_leaves_the_read_only_discard_and_no_line_offers_discard_a
         texts
             .iter()
             .all(|t| !plain(t.text.clone()).contains("Discard All drops")),
+        "{texts:#?}"
+    );
+}
+
+/// #2909: the read-only prompt has no Discard All, so no note says why it is
+/// withheld either; no line of it names Discard All at all.
+#[test]
+fn a_read_only_prompt_with_an_unreadable_sheet_never_mentions_discard_all() {
+    let mut refs = crate::app::state::sheet_refs::SheetRefs::default();
+    refs.unreadable
+        .push(crate::app::state::sheet_refs::UnreadableSheet {
+            path: PathBuf::from("/p/broken.snxsch"),
+            reason: String::new(),
+            whole_path: false,
+        });
+    let app = read_only_closing(&["a.snxsch"], refs);
+    let texts = lay_out_texts(
+        app.view_project_close_confirm_body(),
+        iced::Size::new(900.0, 700.0),
+    );
+    find(&texts, &discard_project_a());
+    assert!(
+        texts
+            .iter()
+            .all(|t| !plain(t.text.clone()).contains("Discard All")),
         "{texts:#?}"
     );
 }

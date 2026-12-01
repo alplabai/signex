@@ -15,6 +15,8 @@ use crate::panels::command_log::{CommandLogMsg, LogOutcome, LogSource};
 
 mod board_replay;
 mod fixtures;
+mod result_lines;
+mod variant_fit_replay;
 use fixtures::*;
 
 #[test]
@@ -595,7 +597,7 @@ fn a_pad_drag_is_one_row_and_its_replay_is_refused() {
     assert_eq!(now[1], start[1], "the pad selected now stayed");
     let editor = &app.document_state.footprint_editors[&path];
     assert_eq!(
-        editor.state.selected_pad,
+        editor.gui.state.selected_pad,
         Some(1),
         "the selection came back"
     );

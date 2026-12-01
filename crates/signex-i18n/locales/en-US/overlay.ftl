@@ -86,6 +86,23 @@ overlay-read-only-badge-tooltip = This sheet was saved by a newer { -brand-name 
 overlay-text-edit-hint = Enter apply · Esc cancel
 # The same hint on a part's field that has a next field to Tab to.
 overlay-text-edit-hint-next-field = Enter apply · Esc cancel · Tab next field
+# The agent approval line at the bottom of the window (#2274): an agent's
+# request waits for the person's answer without a dialog. $client is the
+# agent's name or process, $command the command id, $document the document's
+# name.
+overlay-agent-approval = Agent { $client } wants to { $command } { $document }
+overlay-agent-approval-allow = Allow
+overlay-agent-approval-allow-session = Allow for this session
+overlay-agent-approval-deny = Deny
+# How many more requests wait behind the one shown.
+overlay-agent-approval-more = +{ $count } waiting
+# An agent that gave no name, by its process id.
+overlay-agent-approval-pid = pid { $pid }
+# An agent that gave no name and no process id.
+overlay-agent-approval-unnamed = an agent
+# The Messages line when an agent's request starts to wait; $seconds is the
+# time it waits before it is refused.
+overlay-agent-approval-asked = Agent { $client } wants to { $command } { $document }: answer Allow, Allow for this session or Deny at the bottom of the window. It is refused after { $seconds } s.
 # The rich text note editor over the sheet (#1114, mockup row 203). Its title
 # names the sheet file and the note's position in mm.
 overlay-rich-note-title = Typst · { $sheet } note at { $x }, { $y }

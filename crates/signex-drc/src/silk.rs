@@ -12,8 +12,8 @@ use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 
 use pcb_geom::{
-    ItemRef, PickKind, Shape, board_graphic_placement, footprint_graphic_placement,
-    graphic_strokes, layer_bit, pad_layers, pad_shape, text_shape,
+    ItemRef, PickKind, Shape, board_graphic_placement, board_graphic_strokes,
+    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_shape, text_shape,
 };
 
 use crate::near::{gap_under, near_pairs};
@@ -136,7 +136,8 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
             graphic: graphic.uuid,
             kind: PickKind::of_graphic(kind),
         };
-        out.extend(graphic_strokes(&placed).into_iter().map(|shape| Piece {
+        let strokes = board_graphic_strokes(graphic, &placed, graphic_strokes(&placed));
+        out.extend(strokes.into_iter().map(|shape| Piece {
             owner,
             net: 0,
             side,

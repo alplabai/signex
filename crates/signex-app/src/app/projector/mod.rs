@@ -12,6 +12,8 @@ mod notice;
 #[cfg(test)]
 mod notice_tests;
 mod panel;
+#[cfg(test)]
+mod paper_follow_tests;
 mod replaced_engine;
 mod slots;
 

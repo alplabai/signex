@@ -7,7 +7,7 @@ use crate::schematic::ViewRenderer;
 use crate::theme::ResolvedTheme;
 use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_types::pcb::LayerDef;
-use signex_types::pcb_layer::{InnerCopper, MechanicalLayer};
+use signex_types::pcb_layer::{InnerCopper, MechanicalLayer, TechnicalLayer};
 
 const TOP: PcbLayer = PcbLayer::Copper(CopperLayer::Top);
 const BOTTOM: PcbLayer = PcbLayer::Copper(CopperLayer::Bottom);
@@ -612,6 +612,8 @@ fn a_copper_arc_fades_with_arcs_not_tracks() {
         width: 0.25,
         layer: "TopCopper".to_owned(),
         net: 1,
+        locked: false,
+        end_cap: Default::default(),
     });
     let mut view = PcbLayerView::default();
     let (snapshot, before) = lines_of(&board, &view);

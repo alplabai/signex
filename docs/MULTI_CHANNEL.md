@@ -226,6 +226,12 @@ list opens it, docked on the left as a tab beside Projects.
   Recompile. Recompile is never automatic.
 - Before the first compile the panel shows "Not compiled yet" with a Compile
   project button; the mode switch and search are disabled.
+- The title bar's ⋯ menu (Caner 2026-11-30, mockup row 154) lists Compile
+  Project (`compile_project`, greyed as the title bar's compile icon is),
+  then Expand All and Collapse All, live once a compile is shown. Expand
+  All opens every repeated row and every sheet or channel row that has
+  parts or nets; Collapse All closes them all, the repeated rows included.
+  A detached panel window has no ⋯ menu; its compile icon stays.
 
 ## Per-channel variant state
 
@@ -280,8 +286,11 @@ A variant can fit a part in one channel and leave it out in another (#2662).
   part, the cards' own fit and link, as one undo step of the General
   history. Before a compile the strip lists no copies and the rows are
   greyed with "Compile the project…"; in Base they are greyed with "Switch
-  to a variant first". On a plain sheet Fitted and Not fitted stay greyed
-  as planned; the Variant Manager and `project_set_variant_fit` set them.
+  to a variant first". The fit toggle key (`toggle_part_fit`, `Shift+N`
+  in Signex Standard) toggles, for each selected part, the copies its first
+  Not fitted row sets: the shown channel's copy on a channel tab, every copy
+  on Editor; that row shows the key. On a plain sheet Fitted and Not fitted
+  set the part itself (#3137).
 - **Compiled Design.** A channel row the active variant leaves out entirely
   (every part of it, as its card greys it) carries a neutral grey "Not
   fitted (Lite)" tag beside its name (mockup row 154); grey, so it never

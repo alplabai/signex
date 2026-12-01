@@ -32,6 +32,7 @@
 //! the board, guides and grid stay. The inference a click lands from its
 //! snap is [`click_inference`].
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_sketch::SketchData;
 use signex_sketch::entity::EntityKind;
 use signex_sketch::geom::{Arc2, Circle2, Point2, Segment2};
@@ -135,6 +136,7 @@ impl SnapResult {
 /// no anchor (Idle, Select, Place Point single-shot).
 pub fn anchor_for_tool(
     state: &FootprintEditorState,
+    content: &FootprintContent,
     sketch: Option<&SketchData>,
 ) -> Option<(f64, f64)> {
     let id = match state.tool_pending {
@@ -167,7 +169,7 @@ pub fn anchor_for_tool(
         ToolPending::SlotFirst { a } => a,
         ToolPending::SlotSecond { .. } | ToolPending::PolygonCentre { .. } => return None,
     };
-    point_pos(id, sketch, state)
+    point_pos(id, sketch, content)
 }
 
 /// World-mm position of a sketch `Point`. Prefers the solver's last
@@ -176,10 +178,10 @@ pub fn anchor_for_tool(
 pub fn point_pos(
     id: SketchEntityId,
     sketch: Option<&SketchData>,
-    state: &FootprintEditorState,
+    content: &FootprintContent,
 ) -> Option<(f64, f64)> {
     let sketch = sketch?;
-    if let Some(solve) = state.last_solve.as_ref()
+    if let Some(solve) = content.last_solve.as_ref()
         && let Some(p) = signex_sketch::solver::state::point_xy(
             id,
             &solve.result.state,
@@ -205,9 +207,10 @@ pub fn snap_cursor(
     raw: (f64, f64),
     sketch: Option<&SketchData>,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     point_hit: Option<SketchEntityId>,
 ) -> SnapResult {
-    snap_cursor_with(raw, sketch, state, point_hit, true)
+    snap_cursor_with(raw, sketch, state, content, point_hit, true)
 }
 
 /// Apply the priority chain to `raw` and return the snapped
@@ -220,10 +223,11 @@ pub fn snap_cursor_with(
     raw: (f64, f64),
     sketch: Option<&SketchData>,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     point_hit: Option<SketchEntityId>,
     infer: bool,
 ) -> SnapResult {
-    snap_cursor_among(raw, sketch, state, point_hit, infer, None)
+    snap_cursor_among(raw, sketch, state, content, point_hit, infer, None)
 }
 
 /// [`snap_cursor_with`] that also reaches the footprint's own objects and
@@ -232,6 +236,7 @@ pub fn snap_cursor_among(
     raw: (f64, f64),
     sketch: Option<&SketchData>,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     point_hit: Option<SketchEntityId>,
     infer: bool,
     objects: Option<super::snap_objects::ObjectTargets<'_>>,
@@ -256,7 +261,7 @@ pub fn snap_cursor_among(
     // Priority 1 — Point snap.
     if opts.point_hit
         && let Some(id) = point_hit
-        && let Some(pos) = point_pos(id, sketch, state)
+        && let Some(pos) = point_pos(id, sketch, content)
     {
         if drawing
             && opts.snap_centres
@@ -281,14 +286,16 @@ pub fn snap_cursor_among(
 
     // Priority 1.25 — the footprint's own objects (Sketch mode: those the
     // sketch does not draw).
-    if let Some(hit) = objects.and_then(|o| super::snap_objects::object_snap(raw, state, o)) {
+    if let Some(hit) =
+        objects.and_then(|o| super::snap_objects::object_snap(raw, state, content, o))
+    {
         return hit;
     }
 
     // Priority 1.3 — a Line's midpoint, a Circle's or Arc's centre.
     if drawing
         && let Some(sketch) = sketch
-        && let Some(hit) = midpoint_or_centre(raw, sketch, state)
+        && let Some(hit) = midpoint_or_centre(raw, sketch, state, content)
     {
         return hit;
     }
@@ -336,7 +343,7 @@ pub fn snap_cursor_among(
     if infer
         && opts.snap_intersections
         && let Some(sketch) = sketch
-        && let Some((pos, _, _)) = nearest_intersection(raw, sketch, state)
+        && let Some((pos, _, _)) = nearest_intersection(raw, sketch, state, content)
     {
         return SnapResult {
             pos,
@@ -347,7 +354,7 @@ pub fn snap_cursor_among(
     // Priority 2 + 3 — anchor-relative angle snap (H/V/15°).
     if infer
         && (opts.horizontal_vertical || opts.angle)
-        && let Some(anchor) = anchor_for_tool(state, sketch)
+        && let Some(anchor) = anchor_for_tool(state, content, sketch)
     {
         let dx = raw.0 - anchor.0;
         let dy = raw.1 - anchor.1;
@@ -418,7 +425,7 @@ pub fn snap_cursor_among(
     // Priority 3.5 — Axes: line up with a footprint object in Axis Snap
     // Range; the axis nothing lines up on takes the grid (#2726).
     if let Some(objects) = objects {
-        let (x, y) = super::snap_objects::axis_snap(raw, state, objects);
+        let (x, y) = super::snap_objects::axis_snap(raw, state, content, objects);
         if x.is_some() || y.is_some() {
             let free = |v: f64, from: f64| {
                 if opts.snaps_to_grid() {
@@ -488,10 +495,11 @@ fn midpoint_or_centre(
     raw: (f64, f64),
     sketch: &SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
 ) -> Option<SnapResult> {
     let opts = state.snap_options;
     let reach = super::snap_board::reach_mm(state.view_px_per_mm);
-    let at = |id| point_pos(id, Some(sketch), state);
+    let at = |id| point_pos(id, Some(sketch), content);
     let mut best: Option<(f64, SnapResult)> = None;
     for e in &sketch.entities {
         let target = match e.kind {
@@ -536,13 +544,14 @@ pub fn nearest_intersection(
     raw: (f64, f64),
     sketch: &SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
 ) -> Option<((f64, f64), SketchEntityId, SketchEntityId)> {
     use signex_sketch::geom::{
         SegmentIntersection, arc_arc_intersections, arc_circle_intersections,
         circle_circle_intersections, segment_arc_intersections, segment_circle_intersections,
         segment_segment_intersection,
     };
-    let resolve = |id: SketchEntityId| point_pos(id, Some(sketch), state);
+    let resolve = |id: SketchEntityId| point_pos(id, Some(sketch), content);
     let mut lines: Vec<(SketchEntityId, Segment2)> = Vec::new();
     let mut circles: Vec<(SketchEntityId, Circle2)> = Vec::new();
     let mut arcs: Vec<(SketchEntityId, Arc2)> = Vec::new();
@@ -644,6 +653,7 @@ pub fn click_inference(
     click: (f64, f64),
     sketch: Option<&SketchData>,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     ctrl: bool,
 ) -> Option<SketchInference> {
     if !state.active_tool.is_drawing() {
@@ -657,7 +667,7 @@ pub fn click_inference(
     match snap.kind {
         SnapKind::Midpoint(line) => Some(SketchInference::Midpoint(line)),
         SnapKind::Centre(curve) => Some(SketchInference::Centre(curve)),
-        SnapKind::Intersection => nearest_intersection(click, sketch?, state)
+        SnapKind::Intersection => nearest_intersection(click, sketch?, state, content)
             .map(|(_, a, b)| SketchInference::Intersection(a, b)),
         _ => None,
     }
@@ -696,7 +706,13 @@ mod tests {
         let state = empty_state();
         // v0.18.7.2 — GRID_STEP_MM is 1.0mm; raw cursor at
         // (1.234, -2.567) rounds to (1.0, -3.0).
-        let r = snap_cursor((1.234, -2.567), None, &state, None);
+        let r = snap_cursor(
+            (1.234, -2.567),
+            None,
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert!((r.pos.0 - 1.0).abs() < 1e-9);
         assert!((r.pos.1 - (-3.0)).abs() < 1e-9);
         assert!(matches!(r.kind, SnapKind::Grid));
@@ -709,7 +725,13 @@ mod tests {
         state.tool_pending = ToolPending::LineFirst { first: anchor_id };
         // Almost on the +X axis (1° off horizontal).
         let raw = (5.0, 5.0 * 1.0_f64.to_radians().tan());
-        let r = snap_cursor(raw, Some(&sketch), &state, None);
+        let r = snap_cursor(
+            raw,
+            Some(&sketch),
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert_eq!(r.kind, SnapKind::Horizontal);
         assert!((r.pos.1).abs() < 1e-9);
     }
@@ -721,7 +743,13 @@ mod tests {
         state.tool_pending = ToolPending::LineFirst { first: anchor_id };
         // Almost on the +Y axis.
         let raw = (5.0 * 1.0_f64.to_radians().tan(), 5.0);
-        let r = snap_cursor(raw, Some(&sketch), &state, None);
+        let r = snap_cursor(
+            raw,
+            Some(&sketch),
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert_eq!(r.kind, SnapKind::Vertical);
         assert!((r.pos.0).abs() < 1e-9);
     }
@@ -737,7 +765,13 @@ mod tests {
         state.tool_pending = ToolPending::LineFirst { first: anchor_id };
         // ~1° off horizontal; cursor X = 5.4 (off the 1 mm grid).
         let raw = (5.4, 5.4 * 1.0_f64.to_radians().tan());
-        let r = snap_cursor(raw, Some(&sketch), &state, None);
+        let r = snap_cursor(
+            raw,
+            Some(&sketch),
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert_eq!(r.kind, SnapKind::Horizontal);
         assert!(
             (r.pos.0 - 5.0).abs() < 1e-9,
@@ -759,7 +793,13 @@ mod tests {
         // 44° from horizontal — within threshold of 45° increment.
         let angle = 44.0_f64.to_radians();
         let raw = (10.0 * angle.cos(), 10.0 * angle.sin());
-        let r = snap_cursor(raw, Some(&sketch), &state, None);
+        let r = snap_cursor(
+            raw,
+            Some(&sketch),
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         match r.kind {
             SnapKind::Angle(a) => {
                 assert!((a - 45.0_f64.to_radians()).abs() < 1e-6);
@@ -772,7 +812,13 @@ mod tests {
     fn point_hit_takes_priority() {
         let (sketch, anchor_id) = sketch_with_anchor();
         let state = empty_state();
-        let r = snap_cursor((100.0, 100.0), Some(&sketch), &state, Some(anchor_id));
+        let r = snap_cursor(
+            (100.0, 100.0),
+            Some(&sketch),
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            Some(anchor_id),
+        );
         assert_eq!(r.pos, (0.0, 0.0));
         assert!(matches!(r.kind, SnapKind::Point(_)));
     }
@@ -785,7 +831,13 @@ mod tests {
         // 22° — outside H/V (5°) and angle-snap (3° around 15°).
         let angle = 22.0_f64.to_radians();
         let raw = (10.0 * angle.cos(), 10.0 * angle.sin());
-        let r = snap_cursor(raw, Some(&sketch), &state, None);
+        let r = snap_cursor(
+            raw,
+            Some(&sketch),
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert!(matches!(r.kind, SnapKind::Grid));
     }
 
@@ -798,7 +850,13 @@ mod tests {
             enabled: true,
         });
         // Cursor 0.2 mm from the guide on X — within 0.5 mm tolerance.
-        let r = snap_cursor((4.8, 1.234), None, &state, None);
+        let r = snap_cursor(
+            (4.8, 1.234),
+            None,
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert_eq!(r.kind, SnapKind::Guide);
         assert!((r.pos.0 - 5.0).abs() < 1e-9);
         assert!((r.pos.1 - 1.234).abs() < 1e-9);
@@ -812,7 +870,13 @@ mod tests {
             position_mm: -3.0,
             enabled: true,
         });
-        let r = snap_cursor((7.7, -2.7), None, &state, None);
+        let r = snap_cursor(
+            (7.7, -2.7),
+            None,
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert_eq!(r.kind, SnapKind::Guide);
         assert!((r.pos.0 - 7.7).abs() < 1e-9);
         assert!((r.pos.1 - (-3.0)).abs() < 1e-9);
@@ -831,7 +895,13 @@ mod tests {
             position_mm: 4.0,
             enabled: true,
         });
-        let r = snap_cursor((1.9, 4.2), None, &state, None);
+        let r = snap_cursor(
+            (1.9, 4.2),
+            None,
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert_eq!(r.kind, SnapKind::Guide);
         assert!((r.pos.0 - 2.0).abs() < 1e-9);
         assert!((r.pos.1 - 4.0).abs() < 1e-9);
@@ -845,7 +915,13 @@ mod tests {
             position_mm: 5.0,
             enabled: false,
         });
-        let r = snap_cursor((4.8, 1.234), None, &state, None);
+        let r = snap_cursor(
+            (4.8, 1.234),
+            None,
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            None,
+        );
         assert!(matches!(r.kind, SnapKind::Grid));
     }
 
@@ -864,7 +940,13 @@ mod tests {
         });
         // Cursor near a guide AND a point-hit AND on grid; with
         // global-snap-off, none should fire.
-        let r = snap_cursor((4.8, 0.0), Some(&sketch), &state, Some(anchor_id));
+        let r = snap_cursor(
+            (4.8, 0.0),
+            Some(&sketch),
+            &state,
+            &crate::library::editor::footprint::state::FootprintContent::empty(),
+            Some(anchor_id),
+        );
         assert!(matches!(r.kind, SnapKind::Raw));
         assert_eq!(r.pos, (4.8, 0.0));
     }

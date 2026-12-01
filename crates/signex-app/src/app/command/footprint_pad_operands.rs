@@ -46,7 +46,8 @@ fn pad_indices(editor: &FootprintDocument, text: &str) -> Result<Vec<usize>, Str
             return Err("`pad_numbers` is pad numbers, comma separated".to_string());
         }
         let found: Vec<usize> = editor
-            .state
+            .draft
+            .content
             .pads
             .iter()
             .enumerate()
@@ -90,7 +91,7 @@ fn centres(app: &Signex, path: &Path, indices: &[usize]) -> Vec<(f64, f64)> {
         .map(|editor| {
             indices
                 .iter()
-                .filter_map(|&i| editor.state.pads.get(i).map(|pad| pad.position_mm))
+                .filter_map(|&i| editor.draft.content.pads.get(i).map(|pad| pad.position_mm))
                 .collect()
         })
         .unwrap_or_default()
@@ -106,7 +107,7 @@ fn answer(app: &Signex, path: &Path, indices: &[usize], before: &[(f64, f64)]) -
         .map(|editor| {
             indices
                 .iter()
-                .filter_map(|&i| editor.state.pads.get(i))
+                .filter_map(|&i| editor.draft.content.pads.get(i))
                 .map(|pad| {
                     let (x, y) = pad.position_mm;
                     json!({"number": pad.number, "x": x, "y": y})

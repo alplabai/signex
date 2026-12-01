@@ -8,6 +8,8 @@ use iced::Task;
 use signex_library::{Footprint, FootprintFile, MAX_MODEL_BYTES, StepFileRefusal};
 use uuid::Uuid;
 
+use crate::app::path_ops::PathOpKind;
+use crate::app::state::scope::CaseFold;
 use crate::app::{FootprintDocument, InputMsg, Message, Signex, TabInfo, TabKind};
 use crate::diagnostics::logged_count;
 use crate::library::editor::footprint::step_attach::{
@@ -19,8 +21,11 @@ fn tab_path() -> PathBuf {
 }
 
 fn app_with_footprint_tab() -> Signex {
+    app_with_footprint_tab_at(tab_path())
+}
+
+fn app_with_footprint_tab_at(path: PathBuf) -> Signex {
     let (mut app, _boot) = Signex::new();
-    let path = tab_path();
     let file = FootprintFile::from_footprint(Footprint::empty("R0603"));
     app.document_state
         .footprint_editors
@@ -107,7 +112,14 @@ fn a_read_file_is_embedded_as_one_undo_step() {
         .clone()
         .expect("attached");
     assert_eq!(att.filename, "R0603-3132.step");
-    assert!(editor_now.file.models.get(&att.content_hash).is_some());
+    assert!(
+        editor_now
+            .draft
+            .file
+            .models
+            .get(&att.content_hash)
+            .is_some()
+    );
     assert!(editor_now.is_dirty());
 
     let editor_mut = app
@@ -118,7 +130,7 @@ fn a_read_file_is_embedded_as_one_undo_step() {
     assert!(editor_mut.undo());
     assert!(editor_mut.primitive().step_attachment.is_none());
     // Kept through undo (#3107), not written once nothing attaches it.
-    let saved = editor_mut.file.to_toml_string().unwrap();
+    let saved = editor_mut.draft.file.to_toml_string().unwrap();
     assert!(!saved.contains("[[models]]"), "{saved}");
 }
 
@@ -162,7 +174,7 @@ fn each_refusal_says_why_and_attaches_nothing() {
         );
         let editor = editor(&app);
         assert!(editor.primitive().step_attachment.is_none());
-        assert!(editor.file.models.is_empty());
+        assert!(editor.draft.file.models.is_empty());
         assert!(!editor.is_dirty());
     }
 }
@@ -181,7 +193,7 @@ fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
         },
     ));
     assert_eq!(logged_count(file), before + 1);
-    assert!(editor(&app).file.models.is_empty());
+    assert!(editor(&app).draft.file.models.is_empty());
     assert!(!editor(&app).is_dirty());
 
     let footprint = editor(&app).primitive().uuid;
@@ -200,6 +212,47 @@ fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
         logged_count(file),
         before + 1,
         "the closed tab's read says so"
+    );
+}
+
+/// A read that answers while the footprint's library is being deleted
+/// attaches nothing, and Messages names the library (#3268: this replaced
+/// the Component Preview's unreachable STEP attach refusal).
+#[test]
+fn a_read_answered_during_a_library_delete_attaches_nothing_and_says_so() {
+    let _ = crate::diagnostics::init_logging();
+    // Its own library: a refusal is logged once per run of identical lines.
+    let library = std::env::temp_dir().join("step_delete_3268.snxlib");
+    let path = library.join("footprints").join("r.snxfpt");
+    let mut app = app_with_footprint_tab_at(path.clone());
+    app.document_state.pending_path_ops.begin(
+        PathOpKind::Delete,
+        vec![library],
+        CaseFold::PRESERVE,
+    );
+    let footprint = app.document_state.footprint_editors[&path].primitive().uuid;
+    let since = crate::diagnostics::newest_entry_id();
+
+    drop(app.update(Message::Library(step_model_msg(
+        &path,
+        StepModelMsg::FileRead {
+            footprint,
+            file: std::env::temp_dir().join("during-delete-3268.step"),
+            read: bytes(b"ISO-10303-21;"),
+        },
+    ))));
+
+    let editor = &app.document_state.footprint_editors[&path];
+    assert!(editor.primitive().step_attachment.is_none());
+    assert!(editor.draft.file.models.is_empty());
+    assert!(!editor.is_dirty());
+    assert!(
+        crate::diagnostics::recent_entries().iter().any(|e| {
+            Some(e.id) > since
+                && e.message.contains("step_delete_3268.snxlib")
+                && e.message.contains("is being deleted")
+        }),
+        "Messages names the library being deleted"
     );
 }
 

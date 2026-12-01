@@ -33,6 +33,7 @@ fn blanket(exclusions: &[&str]) -> SchDirective {
         track_width: None,
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }
 }
 
@@ -70,6 +71,7 @@ fn a_blanket_keeps_other_rules_and_findings_outside_it() {
         track_width: None,
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     });
     assert_eq!(orphans(&outside), 1);
 }

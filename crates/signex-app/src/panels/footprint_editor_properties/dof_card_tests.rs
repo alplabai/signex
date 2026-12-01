@@ -138,7 +138,7 @@ fn the_chip_and_the_card_read_full_where_the_qr_colours_read_over() {
         std::path::PathBuf::from("near-dependent.snxfpt"),
         signex_library::FootprintFile::from_footprint(fp),
     );
-    editor.state.last_solve = Some(out);
+    editor.draft.content.last_solve = Some(out);
 
     let (tone, id) = dof_state(&editor);
     assert_eq!(tone, PillTone::Ok);
@@ -149,7 +149,7 @@ fn the_chip_and_the_card_read_full_where_the_qr_colours_read_over() {
 
     let state = sketch_dof(&editor).expect("a solve to read");
     assert_eq!(state, SketchDof::Full);
-    let out = editor.state.last_solve.as_ref().expect("the solve");
+    let out = editor.draft.content.last_solve.as_ref().expect("the solve");
     let summary = FootprintSolveSummary {
         dof: out.free_motions.dof,
         ..solve(0)

@@ -186,9 +186,11 @@ impl RkmCode {
 
 impl fmt::Display for RkmCode {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} {}", self.value_code, self.tolerance_code)?;
+        // The tolerance letter follows the value directly ("4K7F"); the
+        // temperature coefficient keeps its space ("4K7F M"; #2901).
+        write!(formatter, "{}{}", self.value_code, self.tolerance_code)?;
         if let Some(temperature_coefficient) = self.temperature_coefficient {
-            write!(formatter, "{}", temperature_coefficient.code())?;
+            write!(formatter, " {}", temperature_coefficient.code())?;
         }
         if let Some(rated_power) = self.rated_power {
             write!(formatter, " {}", rated_power.code())?;

@@ -102,4 +102,8 @@ pub struct DocumentViewState {
         std::path::PathBuf,
         crate::app::block_diagram::BlockDiagramViewState,
     >,
+    /// The last block diagram sync check started (#3179): one counter for
+    /// every tab, kept when a tab closes, so an overtaken check is told
+    /// apart across a close and reopen.
+    pub block_diagram_checks: u64,
 }

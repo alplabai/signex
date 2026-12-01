@@ -246,6 +246,29 @@ pub(super) fn previews_switch<'a>(
     )
 }
 
+const LIST_GLYPH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
+const DETAILS_GLYPH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 3.5h11v5h-11zM2.5 11.5h6M2.5 13.5h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
+
+/// The List view's glyph, tinted `ink`.
+pub(super) fn list_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
+    view_glyph(LIST_GLYPH, ink)
+}
+
+/// The List-with-details view's glyph, tinted `ink`.
+pub(super) fn details_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
+    view_glyph(DETAILS_GLYPH, ink)
+}
+
+fn view_glyph(bytes: &'static [u8], ink: iced::Color) -> iced::widget::Svg<'static> {
+    iced::widget::svg(crate::icons::static_glyph(bytes))
+        .width(TS.body)
+        .height(TS.body)
+        .style(move |_: &Theme, _| iced::widget::svg::Style {
+            color: Some(ink),
+            ..Default::default()
+        })
+}
+
 /// Height of a Previews row: thumbnail, name and one line of description.
 pub(super) const PREVIEW_ROW_HEIGHT: f32 = TS.body * 10.0 / 3.0;
 

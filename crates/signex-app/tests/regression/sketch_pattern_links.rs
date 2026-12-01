@@ -113,8 +113,8 @@ fn open(stem: &str, sketch: SketchData, tool: SketchTool) -> (Signex, PathBuf) {
     let mut fp = Footprint::empty(stem);
     fp.sketch = Some(sketch);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
-    editor.state.mode = EditorMode::Sketch;
-    editor.state.active_tool = tool;
+    editor.gui.state.mode = EditorMode::Sketch;
+    editor.gui.state.active_tool = tool;
     let (mut app, _initial_task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -148,7 +148,9 @@ fn pads<'a>(app: &'a Signex, path: &PathBuf) -> &'a [Pad] {
 
 fn rebake(app: &mut Signex, path: &PathBuf) {
     editor_mut(app, path)
-        .with_parts(|state, fp| apply_sketch_edit(state, fp, SketchEdit::ForceRebuild))
+        .with_parts(|state, content, fp| {
+            apply_sketch_edit(state, content, fp, SketchEdit::ForceRebuild)
+        })
         .expect("the fixture solves");
 }
 
@@ -196,7 +198,7 @@ fn mirror_with_a_pattern_selected_adds_a_live_mirror_that_follows_it() {
     let (mut app, path) = open("mirror-pattern", f.sketch, SketchTool::Mirror);
     assert_eq!(pads(&app, &path).len(), 2);
     select_pattern(&mut app, &path, row_id);
-    let undo_before = editor(&app, &path).history.undo_len();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
 
     // The card takes the pattern as its object, then the clicked Line as
     // the mirror line; OK writes the mirror (mockup row 191).
@@ -220,7 +222,10 @@ fn mirror_with_a_pattern_selected_adds_a_live_mirror_that_follows_it() {
         entities,
         "no geometry is copied or minted"
     );
-    assert_eq!(editor(&app, &path).history.undo_len(), undo_before + 1);
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        undo_before + 1
+    );
     assert!(editor(&app, &path).is_dirty());
     let baked = pads(&app, &path);
     assert_eq!(baked.len(), 4, "{baked:?}");
@@ -251,7 +256,7 @@ fn a_pattern_tool_on_a_selected_pattern_bakes_every_instance_of_it() {
     let (mut app, path) = open("pattern-of-pattern", f.sketch, SketchTool::LinearPattern);
     assert_eq!(pads(&app, &path).len(), 4);
     select_pattern(&mut app, &path, ring_id);
-    editor_mut(&mut app, &path).state.dimension_input = "10".into();
+    editor_mut(&mut app, &path).gui.state.dimension_input = "10".into();
 
     click(&mut app, &path, 1.0, 0.0, Some(f.source));
 
@@ -297,6 +302,7 @@ fn a_link_onto_a_looping_chain_is_refused_with_a_warning_and_no_undo_step() {
     let (mut app, path) = open("pattern-loop", f.sketch, SketchTool::LinearPattern);
     assert!(
         editor(&app, &path)
+            .gui
             .state
             .solve_warnings
             .iter()
@@ -307,19 +313,19 @@ fn a_link_onto_a_looping_chain_is_refused_with_a_warning_and_no_undo_step() {
                 )
             )),
         "the bake refuses the loop: {:?}",
-        editor(&app, &path).state.solve_warnings
+        editor(&app, &path).gui.state.solve_warnings
     );
     select_pattern(&mut app, &path, ring_id);
     let before = sketch(&app, &path).clone();
-    let undo_before = editor(&app, &path).history.undo_len();
+    let undo_before = editor(&app, &path).draft.history.undo_len();
     let dirty_before = editor(&app, &path).is_dirty();
 
     click(&mut app, &path, 1.0, 0.0, Some(f.source));
 
     assert_eq!(sketch(&app, &path), &before, "nothing is added");
-    assert_eq!(editor(&app, &path).history.undo_len(), undo_before);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), undo_before);
     assert_eq!(editor(&app, &path).is_dirty(), dirty_before);
-    let warnings = &editor(&app, &path).state.solve_warnings;
+    let warnings = &editor(&app, &path).gui.state.solve_warnings;
     assert!(
         warnings
             .iter()

@@ -158,6 +158,7 @@ fn project(app: &mut Signex, dir: &str, name: &str, sheets: &[&str]) {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),
@@ -406,7 +407,7 @@ fn read_only_quitting(paths: &[&str]) -> Signex {
     app.document_state.projects[0]
         .data
         .unknown
-        .newer_minor_source = Some("snxprj/1.2".into());
+        .newer_minor_source = Some("snxprj/1.5".into());
     app
 }
 

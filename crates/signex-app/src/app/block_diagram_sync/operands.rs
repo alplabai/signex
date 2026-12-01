@@ -13,11 +13,11 @@ use super::job::{SyncJob, SyncMode, not_run};
 use super::{BlockDiagramSyncMsg, SyncLanded, TabMerge};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
-use crate::app::project_sheets;
+use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::runtime::net_class_styles::plan_projects;
 use crate::app::state::LoadedProject;
 use crate::app::state::project_case::fold_of;
-use crate::app::state::scope::path_key_with;
+use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::keymap::AppCommandId;
 
@@ -77,6 +77,11 @@ fn start(app: &mut Signex, args: &CommandArgs, id: &str, mode: SyncMode) -> Ran 
         app.begin_project_write(target);
     }
     let merge = base.as_ref().map(|base| (job.target.clone(), base.clone()));
+    // The tab's own Re-sync is running until it lands (#3179); a merge run
+    // always lands, and its landing clears this.
+    if let Some(tab) = (merge.as_ref()).and_then(|(path, _)| app.open_diagram_view_mut(path)) {
+        tab.sync.resyncing = true;
+    }
     // A person's run (the translator) is answered in Messages; a caller with
     // operands waits on its ticket.
     let waiting = (!app.agent.from_view).then(|| app.wait_for_command(&command, args));
@@ -145,26 +150,7 @@ impl Signex {
                     .arg("name", entry.name.clone())
             })?;
         let target = target_path(args, project)?;
-        let planned = plan_projects(&self.document_state)
-            .into_iter()
-            .find(|p| p.project == project.id);
-        let (open, pages, root, fold) = match planned {
-            Some(planned) => (
-                project_sheets::open_sheets_snapshot_of(&self.document_state, &planned.open_paths),
-                planned.key.pages,
-                planned.key.root,
-                planned.key.fold,
-            ),
-            None => (
-                Default::default(),
-                project_sheets::project_pages(Some(project)),
-                project_sheets::project_root_sheet_path(project).ok_or_else(|| {
-                    Translatable::new(ids::PROJECT_BLOCK_DIAGRAM_NO_ROOT)
-                        .arg("name", entry.name.clone())
-                })?,
-                fold_of(Some(project)),
-            ),
-        };
+        let (open, pages, root, fold) = self.hierarchy_of(project, &entry.name)?;
         // A run that writes never writes under a diagram open in a tab: the
         // tab's next save would put back what the run wrote over. The tab's
         // own Re-sync merges into the open diagram instead, as an undo step.
@@ -202,6 +188,55 @@ impl Signex {
             job,
             project: project.path.clone(),
             base,
+        })
+    }
+
+    /// The sheets a run on `project` reads: the open ones as their tabs
+    /// hold them, the pages, the root sheet and the case fold. `name` is
+    /// what a refusal calls the project.
+    fn hierarchy_of(
+        &self,
+        project: &LoadedProject,
+        name: &str,
+    ) -> Result<(OpenSheets, Vec<PathBuf>, PathBuf, CaseFold), Translatable> {
+        let planned = plan_projects(&self.document_state)
+            .into_iter()
+            .find(|p| p.project == project.id);
+        Ok(match planned {
+            Some(planned) => (
+                project_sheets::open_sheets_snapshot_of(&self.document_state, &planned.open_paths),
+                planned.key.pages,
+                planned.key.root,
+                planned.key.fold,
+            ),
+            None => (
+                Default::default(),
+                project_sheets::project_pages(Some(project)),
+                project_sheets::project_root_sheet_path(project).ok_or_else(|| {
+                    Translatable::new(ids::PROJECT_BLOCK_DIAGRAM_NO_ROOT)
+                        .arg("name", name.to_string())
+                })?,
+                fold_of(Some(project)),
+            ),
+        })
+    }
+
+    /// The sync check of the open diagram at `diagram` (#3179): a listing
+    /// regenerate of its project's hierarchy, unlinking counted.
+    pub(super) fn sync_check_job(&self, diagram: &Path) -> Result<SyncJob, Translatable> {
+        let project = crate::app::block_diagram::project_holding(&self.document_state, diagram)
+            .ok_or_else(|| Translatable::new(ids::PROJECT_BLOCK_DIAGRAM_NO_PROJECT))?;
+        let (open, pages, root, fold) = self.hierarchy_of(project, &project.data.name)?;
+        Ok(SyncJob {
+            mode: SyncMode::Regenerate { apply: false },
+            target: diagram.to_path_buf(),
+            project_dir: project.dir().to_path_buf(),
+            open,
+            pages,
+            root,
+            fold,
+            naming: project.data.schematic_design.channel_naming.clone(),
+            unlink: true,
         })
     }
 }

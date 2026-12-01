@@ -226,6 +226,9 @@ pub struct DocumentSaveJob {
     expected: Option<super::ContentHash>,
     /// A compared file that is gone is written instead of refused.
     writes_a_missing_file: bool,
+    /// The sheet's own file when this is a Save As onto another spelling of
+    /// it ([`Self::onto_a_spelling_of`]).
+    own_file: Option<PathBuf>,
     _in_flight: InFlight,
 }
 
@@ -242,6 +245,15 @@ impl DocumentSaveJob {
     /// own file).
     pub fn writing_a_missing_file(mut self) -> Self {
         self.writes_a_missing_file = true;
+        self
+    }
+
+    /// With [`Self::expecting`]: this path is another spelling of `own_file`,
+    /// the sheet's own file (File ▸ Save As, #2677). When the spelling names
+    /// a separate file that holds other content, the card names the sheet
+    /// only if its own file changed; else the write is refused (#3301).
+    pub fn onto_a_spelling_of(mut self, own_file: PathBuf) -> Self {
+        self.own_file = Some(own_file);
         self
     }
 
@@ -303,6 +315,11 @@ impl DocumentSaveJob {
             );
             let drift = super::drift_from(&self.path, &known)
                 .map_err(|error| format!("read {} before saving: {error}", self.path.display()))?;
+            if drift == Some(super::DiskDrift::Changed)
+                && let Some(own) = self.separate_own_file()
+            {
+                return self.own_file_drift(own, expected, &files);
+            }
             let written_anyway =
                 self.writes_a_missing_file && drift == Some(super::DiskDrift::Missing);
             if let Some(drift) = drift.filter(|_| !written_anyway) {
@@ -331,6 +348,39 @@ impl DocumentSaveJob {
             }),
         }
         Ok(SaveOutcome::Written)
+    }
+
+    /// The sheet's own file, when this path is another spelling of it that
+    /// names a separate file on disk (a case or NFD twin a volume keeps).
+    fn separate_own_file(&self) -> Option<&Path> {
+        let own = self.own_file.as_deref().filter(|own| *own != self.path)?;
+        (self.sink.same_file(&self.path, own) == SameFile::Different).then_some(own)
+    }
+
+    /// A Save As onto a separate twin of the sheet's own file found the twin
+    /// holding other content: that is no change to the sheet, so the sheet's
+    /// own file is compared instead. Changed, the card names the sheet as
+    /// for Ctrl+S; unchanged, nothing is written and the reason is returned
+    /// for Messages, so no card offers to reload a sheet nobody changed.
+    fn own_file_drift(
+        &self,
+        own: &Path,
+        expected: super::ContentHash,
+        files: &[Newest],
+    ) -> Result<SaveOutcome, String> {
+        let own_writes = files.iter().filter(|newest| newest.path == own);
+        let known = known_hashes(expected, own_writes);
+        let drift = super::drift_from(own, &known)
+            .map_err(|error| format!("read {} before saving: {error}", own.display()))?;
+        if drift == Some(super::DiskDrift::Changed) {
+            return Ok(SaveOutcome::DiskChanged(super::DiskDrift::Changed));
+        }
+        Err(format!(
+            "{} is a separate file from {} on this volume and holds other content; nothing \
+             was written. Pick another name, or save the sheet under its own name",
+            self.path.display(),
+            own.display()
+        ))
     }
 
     /// How this job's path relates to `other`, a spelling an earlier snapshot
@@ -515,6 +565,18 @@ impl DocumentSaves {
         }
     }
 
+    /// Every path a record here names: a recorded failure, a queued
+    /// follow-up and the disk records. A folder rename rekeys each one that
+    /// lies under the folder (#2970).
+    pub fn record_paths(&self) -> impl Iterator<Item = &Path> {
+        self.failures
+            .keys()
+            .chain(self.follow_ups.values().flatten().map(|(path, _)| path))
+            .chain(self.baselines.keys())
+            .chain(self.real_paths.keys())
+            .map(PathBuf::as_path)
+    }
+
     /// The document at `path` is gone (its tab closed with nothing parked):
     /// a later engine for the file must not compare with its old records.
     pub fn forget_disk_records(&mut self, path: &Path) {
@@ -544,6 +606,7 @@ impl DocumentSaves {
             ledger: Arc::clone(&self.ledger),
             expected: None,
             writes_a_missing_file: false,
+            own_file: None,
             _in_flight: in_flight,
         }
     }
@@ -996,6 +1059,43 @@ mod tests {
             SaveOutcome::DiskChanged(super::super::DiskDrift::FolderMissing)
         );
         assert!(!dir.path().join("gone").exists());
+    }
+
+    /// #3301: a Save As onto a spelling of the sheet's own file that names a
+    /// separate file holding other content compares the sheet's own file:
+    /// unchanged, the write is refused with a reason and no drift; changed,
+    /// it is the sheet's drift. One file, or a gone twin, keeps the old rule.
+    #[test]
+    fn a_separate_twin_of_the_own_file_compares_the_own_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = dir.path().join("own.snxsch");
+        let twin = dir.path().join("twin.snxsch");
+        std::fs::write(&own, b"disk").unwrap();
+        std::fs::write(&twin, b"theirs").unwrap();
+        let baseline = Some(super::super::ContentHash::of(b"disk"));
+        let sink = PathRecorder::new(SameFile::Different);
+        let mut saves = DocumentSaves::new(sink.clone());
+        let mut onto_twin = || {
+            saves
+                .begin(twin.clone(), b"mine".to_vec())
+                .expecting(baseline)
+                .writing_a_missing_file()
+                .onto_a_spelling_of(own.clone())
+                .run()
+        };
+        let refused = onto_twin().expect_err("refused");
+        assert!(refused.contains("is a separate file from"), "{refused}");
+        std::fs::write(&own, b"changed").unwrap();
+        let changed = super::super::DiskDrift::Changed;
+        assert_eq!(onto_twin(), Ok(SaveOutcome::DiskChanged(changed)));
+        sink.answer(SameFile::Same);
+        std::fs::write(&own, b"disk").unwrap();
+        assert_eq!(onto_twin(), Ok(SaveOutcome::DiskChanged(changed)));
+        assert_eq!(sink.last_bytes_of(&twin), None, "nothing was written");
+        std::fs::remove_file(&twin).unwrap();
+        sink.answer(SameFile::Different);
+        assert_eq!(onto_twin(), Ok(SaveOutcome::Written));
+        assert_eq!(sink.last_bytes_of(&twin), Some(b"mine".to_vec()));
     }
 
     /// A sink whose write stays open until the test releases it.

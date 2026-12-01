@@ -41,6 +41,7 @@ fn state<'a>(
         submenu: None,
         layer_stack_live: true,
         colours: TabColours::default(),
+        copper: CopperOrder::default(),
     }
 }
 
@@ -80,8 +81,8 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
     assert_eq!(
         labels,
         [
-            "Hide Bottom Layer",
-            "Highlight Bottom Layer",
+            "Hide L2 (Bottom)",
+            "Highlight L2 (Bottom)",
             "Layer color...",
             "Reset layer color",
             "Reset all layer colors",
@@ -110,11 +111,11 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
     };
     let sent = |label: &str| view_event(&row(label).1);
     assert_eq!(
-        sent("Hide Bottom Layer"),
+        sent("Hide L2 (Bottom)"),
         Some(PcbViewMsg::LayerHidden(layer))
     );
     assert_eq!(
-        sent("Highlight Bottom Layer"),
+        sent("Highlight L2 (Bottom)"),
         Some(PcbViewMsg::LayerHighlightToggled(layer))
     );
     assert_eq!(

@@ -10,6 +10,7 @@
 
 mod canvas;
 mod canvas_review;
+mod canvas_routes;
 mod commands;
 mod edit;
 mod export;
@@ -21,6 +22,7 @@ mod power;
 mod query;
 mod refusal;
 mod review;
+mod sync_status;
 mod tab;
 mod update;
 mod view;
@@ -29,9 +31,15 @@ mod view_state;
 #[cfg(test)]
 mod command_tests;
 #[cfg(test)]
+mod doc_id_tests;
+#[cfg(test)]
 mod on_demand_tests;
 #[cfg(test)]
 mod page_tests;
+#[cfg(test)]
+mod parts_tests;
+#[cfg(test)]
+mod power_view_tests;
 #[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
@@ -77,6 +85,7 @@ pub use state::{
     BlockDiagramEditor, BlockDiagramViewState, BlockDiagrams, Camera, DiagramItem, DiagramTool,
     DiagramView, ExportKind, ExportPage, ExportPaper, PropertyField, ResyncReview, UnlinkRow,
 };
+pub use sync_status::{SyncFound, SyncState, SyncStatus};
 
 /// Whether `link` is a ground connection, which Show GND hides: a power
 /// connection whose label, or the net it was made from, is a ground.
@@ -220,6 +229,8 @@ pub enum TabEvent {
     Review(ReviewEvent),
     /// Re-sync: the diagram rebuilt from the sheet hierarchy, layout kept.
     ResyncPressed,
+    /// The out-of-sync banner's Show changes (`true`) or Hide changes.
+    ShowChangesToggled(bool),
     Export(ExportEvent),
 }
 
@@ -278,4 +289,23 @@ pub(crate) fn view_of<'a>(
 pub(crate) struct OpenDiagram<'a> {
     pub doc: &'a BlockDiagramEditor,
     pub tab: &'a BlockDiagramViewState,
+}
+
+impl<'a> OpenDiagram<'a> {
+    /// The parts of `block`'s linked sheet as the tab's last sync check read
+    /// them (#3180, #3384). The check runs on open, so a linked block lists
+    /// its parts without a Re-sync. `None` for a block with no linked sheet,
+    /// or while no check has read the hierarchy.
+    pub(crate) fn parts_of(
+        &self,
+        block: &signex_types::block_diagram::Block,
+    ) -> Option<&'a [signex_types::block_diagram::DerivedPart]> {
+        let link = block.sheet.as_ref()?;
+        if link.state != signex_types::block_diagram::LinkState::Linked {
+            return None;
+        }
+        let derived = self.tab.sync.derived.as_deref()?;
+        let read = derived.blocks.iter().find(|b| b.sheet == link.sheet);
+        Some(read.map_or(&[][..], |b| b.parts.as_slice()))
+    }
 }

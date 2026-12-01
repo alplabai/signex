@@ -65,6 +65,8 @@ define_ids! {
     BOARD_SKETCH_DXF_CANCEL = "board-sketch-dxf-cancel";
     BOARD_SKETCH_DXF_IMPORTED = "board-sketch-dxf-imported";
     BOARD_SKETCH_DXF_REJECTED = "board-sketch-dxf-rejected";
+    BOARD_SKETCH_DXF_HELD_DELETE = "board-sketch-dxf-held-delete";
+    BOARD_SKETCH_DXF_READ_DROPPED = "board-sketch-dxf-read-dropped";
     BOARD_SKETCH_BAKE_TITLE = "board-sketch-bake-title";
     BOARD_SKETCH_BAKE_STATUS = "board-sketch-bake-status";
     BOARD_SKETCH_BAKE_SOLVE = "board-sketch-bake-solve";
@@ -89,6 +91,7 @@ define_ids! {
     BOARD_SKETCH_DXF_HEAL = "board-sketch-dxf-heal";
     BOARD_SKETCH_DXF_AS_IS = "board-sketch-dxf-as-is";
     BOARD_SKETCH_DXF_RESULT_TITLE = "board-sketch-dxf-result-title";
+    BOARD_SKETCH_DXF_RESULT_PROFILES = "board-sketch-dxf-result-profiles";
     BOARD_SKETCH_DXF_RESULT_OTHERS = "board-sketch-dxf-result-others";
     BOARD_SKETCH_DXF_RESULT_HEALED = "board-sketch-dxf-result-healed";
     BOARD_SKETCH_DXF_RESULT_AS_IS = "board-sketch-dxf-result-as-is";

@@ -666,6 +666,9 @@ pub enum LibraryMessage {
     /// The off-thread library read behind the Library Updates modal's Apply
     /// finished; the update itself is applied from this result.
     LibraryUpdateSymbolsRead(Box<crate::library::drift::SymbolsRead>),
+    /// The closed sheets of the project that read loaded were stated again
+    /// before the project-wide update loads them (#2212).
+    LibraryUpdateClosedSheetsChecked(Box<crate::library::drift::ClosedSheetsChecked>),
     /// The background Refresh All Pricing walk finished. `Err` is a failure
     /// of the walk as a whole (library unreadable, write refused); per-row
     /// failures are inside the report.
@@ -718,6 +721,11 @@ pub enum LibraryMessage {
     BrowserColumnToggled {
         library_path: PathBuf,
         column_key: String,
+    },
+    /// The toggle on the folded preview's rail was pressed: the pane shows
+    /// again, or folds back (#2701).
+    BrowserPreviewToggled {
+        library_path: PathBuf,
     },
 }
 

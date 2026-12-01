@@ -112,6 +112,10 @@ anyhow = "1"
 # File dialogs
 rfd = "0.17.2"
 
+# The OS Recycle Bin / Trash: every Delete moves files there, never removes
+# them permanently (#2652). MIT. Named only in signex-app's io_ports/native.rs.
+trash = "5"
+
 # DSL parser
 chumsky = "0.12"
 regex = "1"
@@ -147,14 +151,18 @@ signex-notebook = { path = "crates/signex-notebook" }
 signex-cell-runtime = { path = "crates/signex-cell-runtime" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
-# exporters (Apache-2.0; DECISIONS, Typst row) and typst-assets' fonts, which
-# carry their own licences (OFL-1.1, GUST, Bitstream Vera), shipped from
-# crates/signex-notebook/fonts and listed in THIRD_PARTY_NOTICES.md (#3023).
+# exporters (Apache-2.0; DECISIONS, Typst row). typst-assets' `fonts` feature
+# stays OFF: it would embed NewCM10-Regular (GPL-3.0+FE, #3081). The notebook
+# embeds a permissive subset copied into crates/signex-notebook/fonts with
+# their licences (OFL-1.1, GUST, Bitstream Vera; THIRD_PARTY_NOTICES.md).
 typst = "0.15.1"
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
 typst-render = "0.15.1"
-typst-assets = { version = "0.15.1", features = ["fonts"] }
+typst-assets = "0.15.1"
+# The preview's page map: a point on a page to its source and a source line
+# to its page (Apache-2.0, the same Typst release; DECISIONS 2026-11-27).
+typst-ide = "0.15.1"
 
 # Library subsystem (v0.9 plan, restored at v0.11)
 chrono = { version = "0.4", features = ["serde"] }
@@ -245,6 +253,10 @@ iced_wgpu = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f47057
 iced_widget = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
 iced_winit = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
 iced_debug = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
+# The headless test harness (`iced_test::Simulator`) and the widget selectors
+# it finds by, for the stable widget id tests (#2426, docs/WIDGET_IDS.md).
+iced_selector = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
+iced_test = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
 # Same alplabai/wgpu rev as alplabai/iced's root Cargo.toml (alplabai/iced#133, #2848): wgpu 30.0.1 plus DX12 window
 # swapchains with DXGI_SCALING_NONE, so a resize shows no stretched frame. The whole family comes from one
 # rev so there is one copy of each crate. A stale patch only warns: after every iced re-pin or wgpu bump,
@@ -264,3 +276,16 @@ wgpu-types = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b
 # get lto = "thin" + codegen-units = 1 from env in .github/workflows/release.yml.
 [profile.release]
 strip = "symbols"
+
+# The TOML parser runs optimised in debug and test builds too. A document's
+# extras are TOML; unoptimised, a sheet with thousands of child sheets takes
+# over a second to read, which slows every dev run and the sheet-reference
+# walk test. Release builds are already optimised.
+[profile.dev.package.toml]
+opt-level = 3
+[profile.dev.package.toml_edit]
+opt-level = 3
+[profile.dev.package.toml_datetime]
+opt-level = 3
+[profile.dev.package.winnow]
+opt-level = 3

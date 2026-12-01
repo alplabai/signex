@@ -91,7 +91,7 @@ pub(crate) fn reset_overrides(
     pad_idx: usize,
     attr: Option<PadAttribute>,
 ) {
-    let Some(pad) = editor.state.pads.get(pad_idx).cloned() else {
+    let Some(pad) = editor.draft.content.pads.get(pad_idx).cloned() else {
         return;
     };
     let Some((array, i, j)) = patterned_instance(editor, &pad) else {
@@ -116,7 +116,7 @@ pub(crate) fn reset_overrides(
         }
         sketch.set_override(array, i, j, held);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 #[cfg(test)]

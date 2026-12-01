@@ -37,7 +37,6 @@ define_ids! {
     UPDATE_PCB_PROBLEM_UNPLACEABLE = "update-pcb-problem-unplaceable";
     UPDATE_PCB_PROBLEM_NOT_READ = "update-pcb-problem-not-read";
     UPDATE_PCB_FIX_CHOOSE_FOOTPRINT = "update-pcb-fix-choose-footprint";
-    UPDATE_PCB_FIX_CROSS_PROBE_ICON = "update-pcb-fix-cross-probe-icon";
     UPDATE_PCB_FIX_SHEET_CLOSED = "update-pcb-fix-sheet-closed";
     UPDATE_PCB_FIX_NOT_SET = "update-pcb-fix-not-set";
     UPDATE_PCB_EXECUTE_COUNT = "update-pcb-execute-count";
@@ -78,4 +77,21 @@ define_ids! {
     PCB_REANNOTATE_BACK_ANNOTATE = "pcb-reannotate-back-annotate";
     // mockup rows 81 and 82
     UPDATE_PCB_VALIDATED = "update-pcb-validated";
+    // #2664: Net Blanket board pours
+    UPDATE_PCB_TABLE_POURS = "update-pcb-table-pours";
+    UPDATE_PCB_DETAIL_POUR = "update-pcb-detail-pour";
+    UPDATE_PCB_POUR_NET_PRIORITY = "update-pcb-pour-net-priority";
+    UPDATE_PCB_PROBLEM_POUR_NET = "update-pcb-problem-pour-net";
+    UPDATE_PCB_PROBLEM_NO_OUTLINE = "update-pcb-problem-no-outline";
+    UPDATE_PCB_ROW_ADD_POUR = "update-pcb-row-add-pour";
+    UPDATE_PCB_ROW_CHANGE_POUR = "update-pcb-row-change-pour";
+    UPDATE_PCB_ROW_REMOVE_POUR = "update-pcb-row-remove-pour";
+    UPDATE_PCB_BLOCKED_POUR_NET = "update-pcb-blocked-pour-net";
+    UPDATE_PCB_BLOCKED_NO_OUTLINE = "update-pcb-blocked-no-outline";
+    // #2582 x #2664: a locked pour keeps its Change / Remove row blocked
+    UPDATE_PCB_PROBLEM_POUR_LOCKED = "update-pcb-problem-pour-locked";
+    UPDATE_PCB_BLOCKED_POUR_LOCKED = "update-pcb-blocked-pour-locked";
+    // #3394: Compare's Extra on board row of a footprint placed without a part
+    UPDATE_PCB_PROBLEM_PLACED_WITHOUT_PART = "update-pcb-problem-placed-without-part";
+    UPDATE_PCB_BLOCKED_PLACED_WITHOUT_PART = "update-pcb-blocked-placed-without-part";
 }

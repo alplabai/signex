@@ -93,7 +93,12 @@ fn a_selected_stock_row_draws_its_symbol_and_footprint_and_its_cards_say_bound()
     let row = select(&mut app, &stock, "STOCK-R");
 
     let browser = &app.library.library_browsers[&stock];
-    let source = tile_source(&row, browser);
+    let dangling = &app
+        .library
+        .library_at(&stock)
+        .expect("the library")
+        .dangling;
+    let source = tile_source(&row, browser, dangling);
     assert!(!source.loading, "the tiles are not left on Loading…");
     let details = source.details.expect("the read of the row landed");
     assert!(details.symbol.is_some(), "the symbol tile draws");
@@ -129,7 +134,8 @@ fn a_row_whose_primitives_are_not_mounted_says_so_instead_of_loading() {
     let row = select(&mut app, &root, "GONE-1");
 
     let browser = &app.library.library_browsers[&root];
-    let source = tile_source(&row, browser);
+    let dangling = &app.library.library_at(&root).expect("the library").dangling;
+    let source = tile_source(&row, browser, dangling);
     assert!(
         !source.loading,
         "the tiles say Could not be read, not Loading…"

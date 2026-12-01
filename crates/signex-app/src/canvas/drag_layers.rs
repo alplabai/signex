@@ -636,6 +636,7 @@ mod tests {
                 rich_notes: None,
                 not_fitted: None,
                 variant_values: None,
+                variant_value_ink: None,
             },
         )
     }

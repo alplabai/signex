@@ -2,30 +2,40 @@
 //! the toolbar and the status footer around the side panel (Outline, Pages,
 //! References), the code editor and the preview, as Source, Split or
 //! Preview shows them, and the margin lane beside the preview (mockup rows
-//! 196 and 199); the empty state while the project has no notebook. Pure:
-//! reads the notebook document and the tab state and emits messages. Every
-//! text is a catalog message or the person's own.
+//! 196 and 199); the empty state while the project has no notebook. On a
+//! narrow tab the editor and the page keep their minimum widths and the
+//! lane, then the side panel, fold (`notebook_tab::panes`). Pure: reads the
+//! notebook document and the tab state and emits messages. Every text is a
+//! catalog message or the person's own.
 
 mod editor;
 mod empty;
+mod find;
 mod footer;
 mod lane;
+mod origin;
+mod picker;
+pub(super) mod place;
 mod preview;
+mod references;
 mod side;
 mod toolbar;
 
+pub(super) use editor::line_offset;
 #[cfg(test)]
 pub(super) use editor::{Mark, marks};
+use place::{CardPlace, LANE_EMS, SIDE_EMS};
 
-use iced::widget::{Row, Space, container, mouse_area, stack};
-use iced::{Element, Length, Widget as _};
+use iced::widget::{Row, Space, Stack, column, container, stack};
+use iced::{Element, Length, Size, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
-use signex_notebook::{NotebookDocument, ReferenceReport};
+use signex_notebook::{DesignIndex, NotebookDocument, ReferenceReport};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle};
 use signex_widgets::text;
 
-use super::{Load, NotebookMsg, NotebookTab};
+use super::panes::{PaneWidths, folded};
+use super::{Load, NotebookTab};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::styles::{Spacing, TypeScale, ti};
@@ -33,10 +43,17 @@ use crate::styles::{Spacing, TypeScale, ti};
 pub(super) const TS: TypeScale = TypeScale::DEFAULT;
 pub(super) const SP: Spacing = Spacing::DEFAULT;
 
-/// The side panel's width, in body-text ems.
-const SIDE_EMS: f32 = 17.0;
-/// The margin lane's width, in body-text ems.
-const LANE_EMS: f32 = 22.0;
+/// The narrowest the editor and the page get before a pane folds (Q25).
+const EDITOR_MIN_EMS: f32 = 26.0;
+const PAGE_MIN_EMS: f32 = 26.0;
+
+/// The pane widths the fold reads, in pixels.
+pub(super) const PANE_WIDTHS: PaneWidths = PaneWidths {
+    side: TS.body * SIDE_EMS,
+    lane: TS.body * LANE_EMS,
+    editor_min: TS.body * EDITOR_MIN_EMS,
+    page_min: TS.body * PAGE_MIN_EMS,
+};
 
 /// What every part of the view reads.
 #[derive(Clone, Copy)]
@@ -49,6 +66,9 @@ pub(super) struct Look<'a> {
     /// The notebook file's references resolved against the design, once
     /// the project's notebook read has landed (mockup row 196).
     pub references: Option<&'a ReferenceReport>,
+    /// The design they were resolved against, for the References panel's
+    /// values, pin names and pin counts.
+    pub design: Option<&'a DesignIndex>,
     /// The Python runtime and the cells' preferences (#2977).
     pub cells: &'a crate::app::notebook_cells::CellsShared,
 }
@@ -77,20 +97,20 @@ impl Signex {
             i18n: &self.ui_state.i18n,
             doc,
             references: self.notebook_references_report(id),
+            design: self.notebook_references_design(id),
             cells: &self.ui_state.notebook_tabs.cells,
         };
-        let lane = (doc.load == Load::Open && tab.view.shows_preview())
-            .then(|| lane::view(look, tab))
-            .flatten();
-        tab_view(look, tab, lane)
+        let with_lane = doc.load == Load::Open && tab.view.shows_preview();
+        tab_view(look, tab, with_lane)
     }
 }
 
-/// The whole tab; `lane` beside the preview when it has something to show.
+/// The whole tab; with `with_lane`, the margin lane beside the preview
+/// when it has something to show.
 pub(super) fn tab_view<'a>(
     look: Look<'a>,
     tab: &'a NotebookTab,
-    lane: Option<Element<'a, Message>>,
+    with_lane: bool,
 ) -> Element<'a, Message> {
     let body = match &look.doc.load {
         Load::Reading => notice(look.tokens, look.t(ids::NOTEBOOK_TAB_READING)),
@@ -99,7 +119,12 @@ pub(super) fn tab_view<'a>(
             t!(look.i18n, ids::NOTEBOOK_TAB_READ_FAILED, "why" => why.as_str()),
         ),
         Load::Missing => empty::view(look, tab).map(Message::from).boxed(),
-        Load::Open => with_cells_banner(look, tab, open_body(look, tab, lane)),
+        Load::Open => with_cells_banner(
+            look,
+            tab,
+            iced::widget::responsive(move |size: Size| open_body(look, tab, with_lane, size.width))
+                .boxed(),
+        ),
     };
     DocTabShell::new(body, DocTabShellStyle::from_tokens(look.tokens, TS.body))
         .toolbar(toolbar::view(look, tab))
@@ -135,60 +160,116 @@ fn with_cells_banner<'a>(
     }
 }
 
-/// Side panel, editor, preview and margin lane.
+/// Side panel, editor, preview and margin lane in a body `width` wide,
+/// folded as the width needs; the width also places the reference card
+/// level with its reference, or over the page when the lane would leave
+/// the page too narrow.
 fn open_body<'a>(
     look: Look<'a>,
     tab: &'a NotebookTab,
-    lane: Option<Element<'a, Message>>,
+    with_lane: bool,
+    width: f32,
 ) -> Element<'a, Message> {
-    let mut panes: Row<Element<'a, Message>> = Row::new().height(Length::Fill);
-    panes = panes.push(
-        container(side::view(look, tab).map(Message::from))
-            .width(Length::Fixed(TS.body * SIDE_EMS))
-            .height(Length::Fill)
-            .boxed(),
-    );
+    let card_at = place::card_place(tab, width);
+    let lane = if with_lane {
+        lane::view(look, tab, card_at)
+    } else {
+        None
+    };
+    let folds = folded(width, tab.view, lane.is_some(), PANE_WIDTHS);
+    // A folded lane is drawn by the preview, over the page under its
+    // header (#3388).
+    let (beside, over) = match lane {
+        Some(_) if folds.lane => (None, Some(preview::FoldedLane { card_at })),
+        lane => (lane, None),
+    };
+    let preview_width = place::preview_width(tab, width, beside.is_some());
+    let mut middle: Row<Element<'a, Message>> = Row::new().height(Length::Fill);
     if tab.view.shows_source() {
-        panes = panes.push(
+        middle = middle.push(
             container(editor::view(look, tab).map(Message::from))
                 .width(Length::FillPortion(1))
                 .height(Length::Fill)
+                .clip(true)
                 .boxed(),
         );
     }
     if tab.view.shows_preview() {
-        panes = panes.push(
-            container(preview::view(look, tab).map(Message::from))
+        let preview = preview::view(look, tab, over);
+        let preview = match (card_at, lane::card_with_close(look, tab)) {
+            (CardPlace::OverPage, Some(card)) => stack![
+                preview,
+                over_page(card, place::over_page_top(tab, preview_width))
+            ]
+            .boxed(),
+            _ => preview,
+        };
+        let page: Element<'a, Message> = container(preview)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .clip(true)
+            .boxed();
+        middle = middle.push(
+            container(page)
                 .width(Length::FillPortion(1))
                 .height(Length::Fill)
                 .boxed(),
         );
     }
-    if let Some(lane) = lane {
-        panes = panes.push(
+    if let Some(lane) = beside {
+        middle = middle.push(
             container(lane)
-                .width(Length::Fixed(TS.body * LANE_EMS))
+                .width(Length::Fixed(PANE_WIDTHS.lane))
                 .height(Length::Fill)
                 .boxed(),
         );
     }
-    if !tab.block_menu {
-        return panes.boxed();
+    let panes = with_side(look, tab, folds.side, middle);
+    // After a badge click, the banner over the panes (mockup row 197).
+    origin::with_banner(look, tab, panes)
+}
+
+/// The side panel beside `middle`, or, `folded`, its strip, with the panel
+/// opened from the strip over the editor.
+fn with_side<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    folded: bool,
+    middle: Row<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let side = |look: Look<'a>| {
+        container(side::view(look, tab).map(Message::from))
+            .width(Length::Fixed(PANE_WIDTHS.side))
+            .height(Length::Fill)
+    };
+    let mut panes: Row<Element<'a, Message>> = Row::new().height(Length::Fill);
+    if !folded {
+        return panes.push(side(look).boxed()).push(middle.boxed()).boxed();
     }
-    // The Block menu over the body's top; a press off it closes it.
-    let close = Message::from(NotebookMsg::BlockMenuToggled {
-        project_id: look.id,
-    });
-    let backdrop =
-        mouse_area(Space::new().width(Length::Fill).height(Length::Fill)).on_press(close);
-    let menu = container(toolbar::block_menu(look).map(Message::from))
-        .padding(SP.s)
+    panes = panes.push(side::strip(look, tab).map(Message::from).boxed());
+    if !tab.panes.side_open {
+        return panes.push(middle.boxed()).boxed();
+    }
+    // The folded side panel, opened from its strip, over the editor.
+    let open = side(look).style(crate::styles::card(look.tokens));
+    let over_editor = Stack::new()
+        .push(middle.boxed())
+        .push(open.boxed())
         .width(Length::Fill)
-        .center_x(Length::Fill);
-    stack![panes.boxed(), backdrop.boxed(), menu.boxed()]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+        .height(Length::Fill);
+    panes.push(over_editor.boxed()).boxed()
+}
+
+/// The reference card over the page, `top` pixels down the preview pane,
+/// at most the lane's width (question 16).
+fn over_page<'a>(card: Element<'a, Message>, top: f32) -> Element<'a, Message> {
+    let card = container(card).width(Length::Fill.max(TS.body * LANE_EMS));
+    column![
+        Space::new().height(Length::Fixed(top)).boxed(),
+        container(card).padding([0.0, SP.m]).boxed(),
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// A line of text in the middle of the body.

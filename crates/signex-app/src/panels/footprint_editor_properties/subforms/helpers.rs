@@ -277,11 +277,7 @@ pub(super) fn segmented<'a>(options: Vec<Segment>) -> Element<'a, PanelMsg> {
         });
         cells.push(cell.boxed());
     }
-    container(signex_widgets::FitRow::new(cells).fill(true))
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed()
+    form_look::segmented_row(cells, None)
 }
 
 /// A labelled form checkbox.

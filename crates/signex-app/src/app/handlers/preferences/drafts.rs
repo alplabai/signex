@@ -44,13 +44,23 @@ impl UiState {
                         != self.remember_window_geometry
             }
             PrefNav::Language => self.preferences_pages.draft_language != *self.i18n.pref(),
-            PrefNav::Keyboard => self
-                .preferences_keymap_editor
-                .differs_from(&self.keymap_profiles),
+            // While a save's write runs the page is saving, not unsaved
+            // (#2969): its result settles it.
+            PrefNav::Keyboard => {
+                self.preferences_keymap_writing.is_none()
+                    && self
+                        .preferences_keymap_editor
+                        .differs_from(&self.keymap_profiles)
+            }
             PrefNav::General => {
                 self.preferences_draft_autosave_enabled != self.autosave_enabled
                     || self.preferences_draft_agent_connections_enabled
                         != self.agent_connections_enabled
+                    || self
+                        .preferences_pages
+                        .agent_mode
+                        .as_ref()
+                        .is_some_and(|mode| mode.draft != mode.saved)
             }
             PrefNav::Annotation => self.preferences_draft_annotate_undo != self.annotate_undo,
             PrefNav::Editing => {
@@ -157,6 +167,11 @@ impl Signex {
             }
             PrefMsg::DraftAgentConnectionsEnabled(enabled) => {
                 self.ui_state.preferences_draft_agent_connections_enabled = enabled;
+            }
+            PrefMsg::DraftAgentPermissionMode(mode) => {
+                if let Some(draft) = self.ui_state.preferences_pages.agent_mode.as_mut() {
+                    draft.draft = mode;
+                }
             }
             PrefMsg::DraftDragDirectionSelect(enabled) => {
                 self.ui_state.preferences_draft_drag_direction_select = enabled;

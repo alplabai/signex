@@ -20,6 +20,8 @@ mod row_style;
 mod symbols;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod toolbar_tests;
 
 pub use footprint_tile::FootprintTile;
 #[cfg(test)]

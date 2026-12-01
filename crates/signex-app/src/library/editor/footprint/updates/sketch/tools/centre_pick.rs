@@ -2,7 +2,10 @@
 //! centre, or its Polar kind segment (#2596). It runs before any tool's own
 //! click handling (#3232): a click naming a Point picks that Point, any
 //! other click mints the centre at the click. A pick that can no longer
-//! apply (the pattern is gone, or is already Polar) mints nothing.
+//! apply (the pattern is gone, is already Polar, or for a Re-pick is no
+//! longer Polar) mints nothing and says so in the Messages panel. Such a
+//! pick is normally dropped before the click, after the edit that made it
+//! stale (`pattern_kind::drop_stale_centre_pick`, #3246).
 
 use signex_bake::array::{KindTarget, PatternKind, kind_switch_refusal};
 use signex_sketch::array::ArrayKind;
@@ -27,11 +30,11 @@ pub(super) fn try_answer(
     let ToolPending::RepickPolarCenter {
         array_id,
         is_kind_switch,
-    } = editor.state.tool_pending
+    } = editor.gui.state.tool_pending
     else {
         return false;
     };
-    editor.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.tool_pending = ToolPending::Idle;
     let Some(sketch) = editor.primitive().sketch.as_ref() else {
         return true;
     };
@@ -40,11 +43,8 @@ pub(super) fn try_answer(
             pattern_kind::report_refused(PatternKind::Polar, refused);
             return true;
         }
-    } else if !sketch
-        .arrays
-        .iter()
-        .any(|a| a.id == array_id && matches!(a.kind, ArrayKind::Polar { .. }))
-    {
+    } else if !pattern_kind::is_polar(sketch, array_id) {
+        pattern_kind::report_repick_dropped();
         return true;
     }
     let picked = snap_id.filter(|id| {
@@ -58,7 +58,7 @@ pub(super) fn try_answer(
         // The centre the click minted goes again when the pattern leaves
         // Polar.
         if picked.is_none() {
-            editor.state.switch_minted_centres.insert(centre);
+            editor.draft.content.switch_minted_centres.insert(centre);
         }
         pattern_kind::switch_kind(editor, array_id, KindTarget::Polar { centre });
         return true;
@@ -69,8 +69,8 @@ pub(super) fn try_answer(
     {
         *center = centre;
     }
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
     true
@@ -82,10 +82,10 @@ fn mint_centre(editor: &mut FootprintDocument, (x, y): (f64, f64)) -> SketchEnti
     let plane = super::resolve_sketch_plane(editor);
     let id = SketchEntityId::new();
     let mut entity = Entity::new(id, plane, EntityKind::Point { x, y });
-    entity.construction = editor.state.construction_mode;
-    entity.centerline = editor.state.centerline_mode;
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(entity));
+    entity.construction = editor.gui.state.construction_mode;
+    entity.centerline = editor.gui.state.centerline_mode;
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(entity));
     });
     id
 }

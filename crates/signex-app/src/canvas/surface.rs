@@ -28,6 +28,8 @@ pub(super) struct SurfaceLayers {
     /// The retained content layer, when it is to be drawn translated:
     /// its index in `layers` and the translation.
     pub(super) content_shift: Option<(usize, Vector)>,
+    /// The retained rotated-text layer above the content (#2128), the same way.
+    pub(super) text_shift: Option<(usize, Vector)>,
     /// The cached selection halos of a drag frame, drawn translated by the
     /// drag delta: their index in `layers` and the translation.
     pub(super) selection_shift: Option<(usize, Vector)>,
@@ -50,8 +52,9 @@ impl SchematicCanvas<'_> {
         allow_shift: bool,
     ) -> SurfaceLayers {
         let _probe = crate::frame_probe::span("canvas");
-        let mut layers = Vec::with_capacity(4);
+        let mut layers = Vec::with_capacity(5);
         let mut content_shift = None;
+        let mut text_shift = None;
         let mut selection_shift = None;
         let mut background_shift = None;
 
@@ -104,6 +107,20 @@ impl SchematicCanvas<'_> {
                     content_shift = Some((layers.len(), content.shift));
                 }
                 layers.push(content.geometry);
+                // Layer 2b: its rotated and oversize texts, drawn after the
+                // content's atlas texts as within one frame (#2166).
+                if let Some(texts) = self.draw_outline_text_layer(
+                    renderer,
+                    bounds,
+                    snapshot,
+                    drag_offset,
+                    allow_shift,
+                ) {
+                    if texts.shift != Vector::ZERO {
+                        text_shift = Some((layers.len(), texts.shift));
+                    }
+                    layers.push(texts.geometry);
+                }
             }
             // Images above the circuit (#1116).
             layers.extend(self.draw_images(renderer, bounds, snapshot, ABOVE));
@@ -127,6 +144,7 @@ impl SchematicCanvas<'_> {
             return SurfaceLayers {
                 layers,
                 content_shift,
+                text_shift,
                 selection_shift,
                 background_shift,
             };
@@ -174,6 +192,7 @@ impl SchematicCanvas<'_> {
         SurfaceLayers {
             layers,
             content_shift,
+            text_shift,
             selection_shift,
             background_shift,
         }
@@ -292,25 +311,26 @@ impl Widget<Message, Theme, Renderer> for SchematicSurface<'_> {
     }
 }
 
-/// Draw `frame` in one clipped layer: the content layer under its translation,
-/// every other layer as it is. One layer for all of them keeps their order
-/// against each other (within a renderer layer, text draws above every mesh).
+/// Draw `frame` in one clipped layer: the content and rotated-text layers under
+/// their translations, every other layer as it is. One layer for all of them
+/// keeps their order against each other (within a renderer layer, text draws
+/// above every mesh).
 pub(super) fn draw_layers(renderer: &mut Renderer, bounds: Rectangle, frame: SurfaceLayers) {
     let SurfaceLayers {
         layers,
         content_shift,
+        text_shift,
         selection_shift,
         background_shift,
     } = frame;
     renderer.with_layer(bounds, |renderer| {
         renderer.with_translation(Vector::new(bounds.x, bounds.y), |renderer| {
             for (index, layer) in layers.into_iter().enumerate() {
-                let shift = match (content_shift, selection_shift, background_shift) {
-                    (Some((content, shift)), _, _) if content == index => Some(shift),
-                    (_, Some((halos, shift)), _) if halos == index => Some(shift),
-                    (_, _, Some(shift)) if index == 0 => Some(shift),
-                    _ => None,
-                };
+                let moved = [content_shift, text_shift, selection_shift]
+                    .into_iter()
+                    .flatten()
+                    .find_map(|(at, shift)| (at == index).then_some(shift));
+                let shift = moved.or(background_shift.filter(|_| index == 0));
                 match shift {
                     Some(shift) => {
                         renderer.with_translation(shift, |renderer| renderer.draw_geometry(layer));

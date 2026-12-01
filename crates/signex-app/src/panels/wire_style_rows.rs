@@ -115,15 +115,7 @@ pub fn wire_width_row<'a>(
             cells.push(width_cell(&choice, preset == selected, &on_pick));
         }
     }
-    let lines = signex_widgets::FitRow::new(cells)
-        .spacing(SP.xs)
-        .fill(true)
-        .max_columns(2);
-    let grid = container(lines)
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed();
+    let grid = form_look::segmented_row(cells, Some(2));
     labelled_row(t!(i18n, ids::PROPERTIES_WIRE_WIDTH), grid)
 }
 

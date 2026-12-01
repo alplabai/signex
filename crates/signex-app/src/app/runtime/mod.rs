@@ -1,6 +1,9 @@
 use super::*;
 
 mod board_ctx;
+pub(in crate::app) mod board_not_fitted;
+#[cfg(test)]
+mod board_not_fitted_tests;
 mod board_sketch_ctx;
 mod body_style_info;
 mod designators;
@@ -103,9 +106,9 @@ impl Signex {
             editor.gui.wheel_mode = wheel_mode;
         }
         for editor in self.document_state.footprint_editors.values_mut() {
-            editor.zoom_step = zoom_step;
-            editor.trackpad_pan = trackpad_pan;
-            editor.wheel_mode = wheel_mode;
+            editor.gui.zoom_step = zoom_step;
+            editor.gui.trackpad_pan = trackpad_pan;
+            editor.gui.wheel_mode = wheel_mode;
         }
     }
 
@@ -130,6 +133,7 @@ impl Signex {
         let class_styles = self.refresh_net_class_styles();
         let net_nav = self.refresh_net_nav();
         let object_list = self.sync_object_list();
+        let variants_panel = self.sync_variants_panel();
         let footprint_card = self.refresh_footprint_card();
         self.sync_label_class_pick();
         self.sync_diagnostics_panel_ctx();
@@ -180,6 +184,7 @@ impl Signex {
             class_styles,
             net_nav,
             object_list,
+            variants_panel,
             footprint_card,
         ])
     }
@@ -307,6 +312,8 @@ impl Signex {
         self.sync_focused_pin(clicked_pin.clone());
         let folds = self.pin_focus_folds(clicked_pin.as_ref().map(|(symbol, _)| *symbol));
         self.sync_pin_focus_sections(folds);
+        (self.document_view.panel_ctx.part_panel)
+            .follow_selection(&self.interaction_state.active_canvas().selected);
         self.sync_placed_panel();
         self.refresh_directive_panel();
         self.sync_sheet_symbol_repeat_view();
@@ -654,7 +661,7 @@ impl Signex {
             corner_rule: self.interaction_state.corner_rule,
             drag_wiring: self.interaction_state.drag_wiring,
             current_tool: self.interaction_state.current_tool,
-            window_width: self.ui_state.size_of_window(window).0,
+            active_bar_span: self.active_bar_span(window),
             active_bar_size: self.ui_state.active_bar_size,
             swallow_right_release: self.interaction_state.swallow_right_release,
             wire_color_overrides: self.net_colors_shown_in(window),
@@ -712,7 +719,7 @@ impl Signex {
             editor.gui.canvas_cache.clear();
         }
         for editor in self.document_state.footprint_editors.values_mut() {
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
         }
         for canvas in self.interaction_state.all_schematic_canvases_mut() {
             // The paper and grid live in the background layer, so a new

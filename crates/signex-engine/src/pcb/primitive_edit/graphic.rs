@@ -1,9 +1,11 @@
 //! Board drawing fields (#2424): the layer and line width of any drawing,
-//! the corners of a line, rectangle or text frame, the centre and radius of
-//! an arc or circle, and a text frame's text and text height.
+//! the corners and end cap of a line (#2575), the corners of a rectangle
+//! or text frame, the centre and radius of an arc or circle, and a text
+//! frame's text and text height.
 
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::{BoardGraphic, PcbBoard, Point};
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_graphic::{BoardGraphicKind, takes_board_graphics};
 use signex_types::pcb_layer::PcbLayer;
 use uuid::Uuid;
@@ -35,9 +37,12 @@ pub enum GraphicEdit {
     Text(String),
     /// A text frame's text height in mm, above 0.
     TextHeight(f64),
+    /// How a line ends (#2575); other kinds have no Ends row.
+    EndCap(EndCap),
 }
 
-/// The command setting `edit` on every drawing in `graphics`.
+/// The command setting `edit` on every drawing in `graphics`. Refused when
+/// a drawing is locked (#2582).
 pub fn graphic_edit_command(
     board: &PcbBoard,
     graphics: &[Uuid],
@@ -53,6 +58,9 @@ pub fn graphic_edit_command(
             .iter()
             .find(|g| g.uuid == *id)
             .ok_or(PrimitiveEditRefusal::Gone)?;
+        if old.locked {
+            return Err(PrimitiveEditRefusal::ItemLocked);
+        }
         let mut new = old.clone();
         apply_graphic_edit(&mut new, edit)?;
         if new != *old {
@@ -100,6 +108,7 @@ pub fn apply_graphic_edit(
         GraphicEdit::Radius(r) if round => set_radius(graphic, above_zero(*r)?),
         GraphicEdit::Text(text) if frame => graphic.text = text.clone(),
         GraphicEdit::TextHeight(h) if frame => graphic.font_size = above_zero(*h)?,
+        GraphicEdit::EndCap(cap) if kind == Some(BoardGraphicKind::Line) => graphic.end_cap = *cap,
         _ => {}
     }
     Ok(())

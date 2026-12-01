@@ -28,6 +28,8 @@ fn stitching_keeps_off_free_pads_and_free_copper_arcs() {
         width: 0.25,
         layer: "TopCopper".into(),
         net: 3,
+        locked: false,
+        end_cap: Default::default(),
     });
     let points = stitch_points(&board, &area(&board), spec(), clearance);
     for blocked in [(-4, -4), (4, 4), (0, 4)] {
@@ -176,6 +178,8 @@ fn board_sketch_cutouts_and_mounting_holes_keep_vias_out() {
             ],
             edge_radius: 0.0,
             through: true,
+            depth: None,
+            side: Default::default(),
         }],
         holes: vec![PcbHole {
             uuid: uuid::Uuid::from_u128(31),

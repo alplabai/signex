@@ -91,6 +91,7 @@ mod pin_table_tab;
 mod polygon_manager_tab;
 // #1313: the power tree run behind `query_power_tree`.
 mod power_tree;
+pub(crate) mod project_bodies;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
 pub(crate) mod project_save_as;
@@ -98,6 +99,7 @@ mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+pub(crate) mod reserved_variables;
 // Mockup row 203 (#1114): rich text notes, their compiles and the editor.
 pub mod rich_note;
 pub(crate) mod rooms;
@@ -153,7 +155,19 @@ pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
 #[cfg(test)]
+mod footprint_content_tests;
+pub(crate) mod footprint_draft;
+mod footprint_history;
+pub(crate) mod footprint_pad;
+#[cfg(test)]
+mod footprint_paths_tests;
+#[cfg(test)]
 mod footprint_selection_undo_tests;
+pub(crate) mod footprint_solve;
+#[cfg(test)]
+mod footprint_split_tests;
+#[cfg(test)]
+pub(crate) mod footprint_test_support;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;
@@ -209,15 +223,17 @@ pub use contracts::{
 pub(crate) use document::{Document, DocumentKey};
 pub use document_setup::{DocumentSetupMsg, DocumentSetupState, SetupKind, SheetChoice};
 pub use documents::{
-    ComponentEditorTab, FootprintDocument, FootprintHistorySnapshot, GraphicFillPicker,
-    LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView, SymbolViewRequest, TabInfo,
-    TabKind, Tool,
+    ComponentEditorTab, FootprintDocument, FootprintEditorView, FootprintHistorySnapshot,
+    GraphicFillPicker, LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView,
+    SymbolViewRequest, TabInfo, TabKind, Tool,
 };
 pub use fab_outputs::{BoardNote, FabOutput, FabOutputsMsg, FabOutputsState, FabProblem};
 // The Annotations panel's view model, for the panel's own layout tests.
 #[cfg(test)]
 pub(crate) use handlers::annotations::build_view as build_annotations_view;
 // A workspace with one project, for the Import Library dialog's tests.
+pub use footprint_draft::FootprintDraft;
+pub use footprint_pad::FootprintContent;
 pub(crate) use handlers::document_files::is_pcb_path;
 #[cfg(test)]
 pub(crate) use handlers::menu::export::tests::app_workspace;
@@ -244,7 +260,8 @@ pub use state::pcb_edit::{BoardEditError, CheckedStep};
 pub use state::project_case::CaseProbeOutcome;
 pub use state::{
     CaseFold, DocumentState, DocumentViewState, InteractionState, KeymapRecorderState,
-    KeymapStatus, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex, UiState,
+    KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex,
+    UiState,
 };
 pub use symbol_draft::SymbolDraft;
 pub use symbol_history::SymbolHistorySnapshot;

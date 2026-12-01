@@ -2,6 +2,7 @@
 //! binding the part uses, the library footprint it names, and the pin map to
 //! wire it with.
 
+use signex_types::object_id::IdSource;
 use signex_types::part::{FootprintResolveError, FootprintSourceRef, PinPadMap, ResolvedFootprint};
 use signex_types::schematic::{RowStamp, Symbol};
 use uuid::Uuid;
@@ -32,17 +33,18 @@ pub fn resolve_symbol_footprint<'r>(
     symbol: &Symbol,
     find_row: impl FnOnce(Uuid, Uuid) -> Option<&'r ComponentRow>,
     lookup: impl Fn(&PrimitiveRef, &str) -> Option<Footprint>,
+    ids: &mut impl IdSource,
 ) -> Result<ResolvedFootprint, FootprintResolveError> {
     let from_row = match (symbol.library_id, symbol.row_id) {
         (Some(library), Some(row)) => find_row(library, row)
             .ok_or(FootprintResolveError::RowNotFound { library, row })
             .and_then(|row| {
-                resolve_part_footprint(row, chosen_footprint(symbol).as_ref(), &lookup)
+                resolve_part_footprint(row, chosen_footprint(symbol).as_ref(), &lookup, ids)
             }),
         _ => Err(FootprintResolveError::NoFootprint),
     };
     match (from_row, PrimitiveRef::parse_key(symbol.footprint.trim())) {
-        (Err(_), Some(named)) => resolve_named_footprint(&named, &lookup),
+        (Err(_), Some(named)) => resolve_named_footprint(&named, &lookup, ids),
         (resolved, _) => resolved,
     }
 }
@@ -53,11 +55,12 @@ pub fn resolve_symbol_footprint<'r>(
 /// default itself) is the default footprint. `lookup` reads a library
 /// footprint by address and pinned version (empty = latest). The row's pin
 /// map applies to every binding; an alternate's own overrides take priority
-/// over it pin by pin.
+/// over it pin by pin. The board footprint's uuids come from `ids`.
 pub fn resolve_part_footprint(
     row: &ComponentRow,
     chosen: Option<&PrimitiveRef>,
     lookup: impl Fn(&PrimitiveRef, &str) -> Option<Footprint>,
+    ids: &mut impl IdSource,
 ) -> Result<ResolvedFootprint, FootprintResolveError> {
     let default = row
         .footprint_ref
@@ -87,7 +90,7 @@ pub fn resolve_part_footprint(
             found: library.version,
         });
     }
-    ready_for_board(&address, &library, pin_map)
+    ready_for_board(&address, &library, pin_map, ids)
 }
 
 /// Resolve a library footprint a part names itself, with no row behind it
@@ -95,13 +98,14 @@ pub fn resolve_part_footprint(
 pub fn resolve_named_footprint(
     address: &PrimitiveRef,
     lookup: impl Fn(&PrimitiveRef, &str) -> Option<Footprint>,
+    ids: &mut impl IdSource,
 ) -> Result<ResolvedFootprint, FootprintResolveError> {
     let library = lookup(address, "").ok_or_else(|| FootprintResolveError::NotFound {
         library: address.library_id,
         footprint: address.uuid,
         version: String::new(),
     })?;
-    ready_for_board(address, &library, PinPadMap::default())
+    ready_for_board(address, &library, PinPadMap::default(), ids)
 }
 
 /// The library footprint `library` at `address` in its board form, stamped
@@ -110,6 +114,7 @@ fn ready_for_board(
     address: &PrimitiveRef,
     library: &Footprint,
     pin_map: PinPadMap,
+    ids: &mut impl IdSource,
 ) -> Result<ResolvedFootprint, FootprintResolveError> {
     let source = FootprintSourceRef {
         library: address.library_id,
@@ -124,7 +129,7 @@ fn ready_for_board(
             value: source.to_string(),
         });
     }
-    let mut footprint = board_footprint(library)?;
+    let mut footprint = board_footprint(library, ids)?;
     footprint.library_ref = Some(source.clone());
     Ok(ResolvedFootprint {
         source,

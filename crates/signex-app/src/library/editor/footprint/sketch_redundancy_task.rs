@@ -80,18 +80,18 @@ async fn run_redundancy_blocking(request: RedundancyRequest) -> FootprintEditorM
 /// The snapshot a pass would run on right now, or `None` when the editor
 /// has no solved sketch to run it on.
 pub fn snapshot_redundancy_request(editor: &FootprintDocument) -> Option<RedundancyRequest> {
-    let solve = editor.state.last_solve.as_ref()?;
-    let slot = &editor.state.sketch_solve;
+    let solve = editor.draft.content.last_solve.as_ref()?;
+    let slot = &editor.draft.content.sketch_solve;
     Some(RedundancyRequest {
         instance: slot.instance(),
         generation: slot.generation(),
-        footprint_idx: editor.active_idx,
+        footprint_idx: editor.draft.active_idx,
         sketch: editor.primitive().sketch.clone()?,
         state: solve.result.state.clone(),
         index: solve.result.index.clone(),
         params: solve.params.clone(),
         violated: solve.over_constraints.clone(),
-        solver: editor.state.sketch_solver.clone(),
+        solver: editor.draft.content.sketch_solver.clone(),
     })
 }
 
@@ -102,15 +102,15 @@ pub(crate) fn dispatch_redundancy(
     editor: &mut FootprintDocument,
     path: &std::path::Path,
 ) -> Task<LibraryMessage> {
-    let slot = &editor.state.sketch_solve;
+    let slot = &editor.draft.content.sketch_solve;
     if !slot.is_redundancy_owed() || slot.is_redundancy_running() || slot.is_solve_owed() {
         return Task::none();
     }
     let Some(request) = snapshot_redundancy_request(editor) else {
-        editor.state.sketch_solve.clear_redundancy_owed();
+        editor.draft.content.sketch_solve.clear_redundancy_owed();
         return Task::none();
     };
-    editor.state.sketch_solve.start_redundancy();
+    editor.draft.content.sketch_solve.start_redundancy();
     let path = path.to_path_buf();
     Task::perform(run_redundancy_blocking(request), move |msg| {
         LibraryMessage::PrimitiveEditorEvent {

@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 
 use signex_types::part::{FootprintResolveError, FootprintSourceRef};
-use signex_types::pcb::{Footprint, PadNet, SymbolLink};
+use signex_types::pcb::{Footprint, PadNet, SymbolLink, Zone};
 use signex_types::schematic::InstancePath;
+use signex_types::zone_blanket::BlanketPourLink;
 use uuid::Uuid;
 
 /// A row's identity. Built from what the row is about (a footprint uuid, a
@@ -33,6 +34,16 @@ pub enum EcoKey {
         footprint: Uuid,
         pad: Uuid,
     },
+    /// A Net Blanket board pour not on the board yet, by the blanket and the
+    /// layer token (#2664).
+    AddPour {
+        link: BlanketPourLink,
+        layer: String,
+    },
+    /// A blanket pour whose net or priority follows its blanket, by zone.
+    ChangePour(Uuid),
+    /// A blanket pour its blanket no longer asks for, by zone.
+    RemovePour(Uuid),
 }
 
 /// The groups the dialog shows rows in, in this order.
@@ -46,6 +57,9 @@ pub enum EcoGroup {
     Links,
     Nets,
     PadNets,
+    /// Net Blanket board pours (#2664): after the net rows, which they may
+    /// need.
+    Pours,
 }
 
 impl EcoGroup {
@@ -59,6 +73,7 @@ impl EcoGroup {
             Self::Links => "Links",
             Self::Nets => "Nets",
             Self::PadNets => "Pad nets",
+            Self::Pours => "Net Blanket pours",
         }
     }
 }
@@ -133,6 +148,26 @@ pub enum EcoChange {
         /// The pad's net lock after the change.
         locked: bool,
     },
+    /// Place a Net Blanket's pour over the board outline (#2664). The zone
+    /// names its net by `net_name`; Execute gives it the net's number.
+    AddPour {
+        zone: Box<Zone>,
+    },
+    /// Give a blanket pour the net and priority its blanket asks for now.
+    ChangePour {
+        zone: Uuid,
+        layer: String,
+        from_net: String,
+        to_net: String,
+        from_priority: u32,
+        to_priority: u32,
+    },
+    /// Delete a blanket pour its blanket no longer asks for.
+    RemovePour {
+        zone: Uuid,
+        net: String,
+        layer: String,
+    },
 }
 
 /// Why a row cannot be ticked.
@@ -152,6 +187,18 @@ pub enum EcoBlock {
     /// The part's sheet or first unit could not be read back, so nothing
     /// about it can be compared.
     PartNotRead,
+    /// A Net Blanket pour's net is neither on the board nor added by a row
+    /// of this list (#2664).
+    PourNetMissing(String),
+    /// A Net Blanket pour has no board outline to cover (#2664).
+    NoBoardOutline,
+    /// The pour a Change or Remove pour row acts on is locked (#2582): the
+    /// row is never ticked or applied until the pour is unlocked.
+    PourLocked,
+    /// A footprint placed on the board without a part: Update PCB keeps it
+    /// (#2505), so Compare's Extra on board row for it cannot remove it
+    /// (#3394). Update PCB itself never lists such a row.
+    PlacedWithoutPart,
 }
 
 /// Something the user should know that is not a row.
@@ -431,6 +478,11 @@ impl EcoChange {
             ) => fa == fb && ta == tb && ra == rb,
             // A new net's number can shift; its name is what was chosen.
             (Self::AddNet { name: a, .. }, Self::AddNet { name: b, .. }) => a == b,
+            // A new pour's outline follows the board's; its net, layer and
+            // priority are what was chosen.
+            (Self::AddPour { zone: a }, Self::AddPour { zone: b }) => {
+                a.net_name == b.net_name && a.layer == b.layer && a.priority == b.priority
+            }
             (
                 Self::PadNet {
                     from: fa,

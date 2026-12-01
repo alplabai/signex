@@ -1,0 +1,440 @@
+//! The agent channel's permission modes in the app (#2274, Caner 2026-11-27):
+//! the person's mode per project and per connection, the gate a request
+//! meets after the allowlist and the document gate, and the requests that
+//! wait for the person's answer. The table of modes is
+//! `signex_commands::permission`; the approval line is
+//! `view/overlays/agent_approval.rs`. See `docs/AGENT_SOCKET.md`,
+//! "Permission modes".
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use iced::{Subscription, Task};
+use signex_i18n::{I18n, RenderTranslatable as _, Translatable, ids, t};
+
+use super::deferred::DeferredRequest;
+use super::handler::Verdict;
+use super::journal::AccessEntry;
+use super::reply::Status;
+use super::{AgentMsg, Origin};
+use crate::app::command::{CommandRequest, OperandValue};
+use crate::app::{Message, Signex};
+use crate::keymap::capability::capability_of;
+use crate::keymap::metadata_for;
+use crate::keymap::permission::{AgentPermissionMode, PermissionClass, PermissionVerdict, verdict};
+
+/// How long a request waits for the person's answer before it is refused.
+pub(crate) const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A connection as the person sees it: its process and the name its client
+/// gives. Session allowances and a connection's own mode belong to it.
+pub type AgentPeer = (Option<u32>, Option<String>);
+
+/// The person's answer to a waiting request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalAnswer {
+    Allow,
+    /// Allow, and let the connection's next requests of the same class run
+    /// without asking until it closes.
+    AllowForSession,
+    Deny,
+}
+
+/// A request that waits for the person's answer.
+pub(crate) struct PendingApproval {
+    pub(crate) peer: AgentPeer,
+    class: PermissionClass,
+    pub(crate) request: CommandRequest,
+    /// The named document's name, as the approval line shows it.
+    pub(crate) document: String,
+    /// Its project's file (`None`: a document of no project).
+    project: Option<PathBuf>,
+    origin: Origin,
+}
+
+/// The Preferences draft of the mode of the project in view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentModeDraft {
+    pub(crate) project: PathBuf,
+    /// The project's name, for the setting's help.
+    pub(crate) name: String,
+    pub(crate) saved: AgentPermissionMode,
+    pub(crate) draft: AgentPermissionMode,
+}
+
+/// What the app keeps for the permission modes. A person's choice only: no
+/// catalog command and no request field can loosen it.
+#[derive(Default)]
+pub(crate) struct PermissionState {
+    /// The mode per project, by its `.snxprj` path (`prefs.json`
+    /// `agent_permission_modes`); a project not listed is Manual.
+    pub(crate) project_modes: BTreeMap<PathBuf, AgentPermissionMode>,
+    /// The connections seen since they opened, each with the mode the person
+    /// gave it for this session (`None`: the project's).
+    pub(crate) peers: BTreeMap<AgentPeer, Option<AgentPermissionMode>>,
+    /// The name each client process gave on its first request (`None`: it
+    /// gave none), kept until its connections close (#3301): a later name, or
+    /// none, would key a new peer and drop the mode the person set.
+    client_names: BTreeMap<Option<u32>, Option<String>>,
+    /// "Allow for this session": the classes a connection runs unasked.
+    allowances: BTreeSet<(AgentPeer, PermissionClass)>,
+    /// The requests waiting for the person's answer, by ticket (oldest
+    /// first).
+    pub(crate) pending: BTreeMap<u64, PendingApproval>,
+}
+
+impl PermissionState {
+    pub(crate) fn with_project_modes(
+        project_modes: BTreeMap<PathBuf, AgentPermissionMode>,
+    ) -> Self {
+        Self {
+            project_modes,
+            ..Self::default()
+        }
+    }
+
+    /// The person's mode for `project`.
+    pub(crate) fn project_mode(&self, project: &Path) -> AgentPermissionMode {
+        self.project_modes.get(project).copied().unwrap_or_default()
+    }
+
+    /// The mode a request of `peer` on `project` meets: the connection's own
+    /// mode, else the project's, and never looser than the mode the client
+    /// `asked` for itself.
+    pub(crate) fn mode_for(
+        &self,
+        peer: &AgentPeer,
+        project: Option<&Path>,
+        asked: Option<AgentPermissionMode>,
+    ) -> AgentPermissionMode {
+        let own = self.peers.get(peer).copied().flatten();
+        let mode =
+            own.unwrap_or_else(|| project.map_or_else(Default::default, |p| self.project_mode(p)));
+        asked.map_or(mode, |asked| mode.stricter(asked))
+    }
+
+    /// The name process `pid`'s requests go under: the one it gave first,
+    /// whatever `asked` says now.
+    pub(super) fn client_name(&mut self, pid: Option<u32>, asked: Option<&str>) -> Option<String> {
+        self.client_names
+            .entry(pid)
+            .or_insert_with(|| asked.map(str::to_string))
+            .clone()
+    }
+
+    /// Every connection of process `pid` has closed: its session allowances
+    /// and its own modes go. The tickets of its waiting requests are
+    /// returned, taken out of the queue.
+    pub(super) fn forget_pid(&mut self, pid: Option<u32>) -> Vec<(u64, PendingApproval)> {
+        self.client_names.remove(&pid);
+        self.peers.retain(|(who, _), _| *who != pid);
+        self.allowances.retain(|((who, _), _)| *who != pid);
+        let gone: Vec<u64> = self
+            .pending
+            .iter()
+            .filter(|(_, pending)| pending.peer.0 == pid)
+            .map(|(ticket, _)| *ticket)
+            .collect();
+        gone.into_iter()
+            .filter_map(|ticket| Some((ticket, self.pending.remove(&ticket)?)))
+            .collect()
+    }
+}
+
+/// `peer` as the person reads it: its client's name, else its process.
+pub(crate) fn agent_peer_label(peer: &AgentPeer, i18n: &I18n) -> String {
+    match peer {
+        (_, Some(client)) => client.clone(),
+        (Some(pid), None) => {
+            t!(i18n, ids::OVERLAY_AGENT_APPROVAL_PID, "pid" => pid.to_string()).into_string()
+        }
+        (None, None) => t!(i18n, ids::OVERLAY_AGENT_APPROVAL_UNNAMED).into_string(),
+    }
+}
+
+/// The catalog label of each mode, in the order the Preferences row lists
+/// them.
+pub(crate) fn mode_label(mode: AgentPermissionMode) -> signex_i18n::MessageId {
+    match mode {
+        AgentPermissionMode::Plan => ids::PREFERENCES_AGENT_MODE_PLAN,
+        AgentPermissionMode::Manual => ids::PREFERENCES_AGENT_MODE_MANUAL,
+        AgentPermissionMode::AutoEdit => ids::PREFERENCES_AGENT_MODE_AUTO_EDIT,
+        AgentPermissionMode::FullAuto => ids::PREFERENCES_AGENT_MODE_FULL_AUTO,
+    }
+}
+
+fn refusal(reason: Translatable) -> Verdict {
+    (Status::Refused, Some(reason.render_en_us()), None)
+}
+
+impl Signex {
+    /// The connection the request running now comes from.
+    fn agent_peer(&self) -> AgentPeer {
+        match &self.agent.origin {
+            Origin::Agent { pid, client } => (*pid, client.clone()),
+            Origin::Person => (None, None),
+        }
+    }
+
+    /// The `document` a request names: its name and its project's file. A
+    /// document with no file of its own (a component row) still resolves.
+    fn agent_named_document(
+        &mut self,
+        request: &CommandRequest,
+    ) -> Option<(String, Option<PathBuf>)> {
+        let Some(OperandValue::Document(target)) = request.args.operand("document") else {
+            return None;
+        };
+        let entry = self.resolve_document_target(target).ok()?;
+        Some((entry.name, entry.project.map(|p| p.path)))
+    }
+
+    /// The permission mode's gate (#2274), after the allowlist and the
+    /// document gate: `None` lets the request run now; otherwise its verdict
+    /// (a refusal, or a wait for the person's answer) and the task it left.
+    /// `asked` is the mode the client sent for itself.
+    pub(super) fn permission_gate(
+        &mut self,
+        request: &CommandRequest,
+        asked: Option<AgentPermissionMode>,
+    ) -> Option<(Verdict, Task<Message>)> {
+        let class = capability_of(metadata_for(&request.command)?).permission_class();
+        if class == PermissionClass::Read {
+            return None;
+        }
+        let peer = self.agent_peer();
+        let named = self.agent_named_document(request);
+        let project = named.as_ref().and_then(|(_, project)| project.clone());
+        let mode = self
+            .agent
+            .permission
+            .mode_for(&peer, project.as_deref(), asked);
+        let command = request.command.as_str();
+        match verdict(mode, class) {
+            PermissionVerdict::Allow => None,
+            PermissionVerdict::Refuse => Some((
+                refusal(
+                    Translatable::new(ids::COMMAND_NEEDS_AGENT_PLAN_MODE).arg("command", command),
+                ),
+                Task::none(),
+            )),
+            PermissionVerdict::Ask
+                if self
+                    .agent
+                    .permission
+                    .allowances
+                    .contains(&(peer.clone(), class)) =>
+            {
+                None
+            }
+            PermissionVerdict::Ask => {
+                let Some((document, project)) = named else {
+                    let why = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_NO_DOCUMENT)
+                        .arg("command", command);
+                    return Some((refusal(why), Task::none()));
+                };
+                let pending = PendingApproval {
+                    peer,
+                    class,
+                    request: request.clone(),
+                    document,
+                    project,
+                    origin: self.agent.origin.clone(),
+                };
+                Some(self.park_for_approval(pending))
+            }
+        }
+    }
+
+    /// Park `pending` until the person answers: one line in Messages and the
+    /// approval line at the bottom of the window, never a dialog. The reply
+    /// waits on a ticket as a request waiting for its reads does, and the
+    /// ticket's timer ([`Signex::approval_timers`]) refuses it after
+    /// [`APPROVAL_TIMEOUT`].
+    fn park_for_approval(&mut self, pending: PendingApproval) -> (Verdict, Task<Message>) {
+        let ticket = self.document_state.next_agent_ticket();
+        let asked = t!(
+            self.ui_state.i18n,
+            ids::OVERLAY_AGENT_APPROVAL_ASKED,
+            "client" => agent_peer_label(&pending.peer, &self.ui_state.i18n),
+            "command" => pending.request.command.as_str(),
+            "document" => pending.document.as_str(),
+            "seconds" => APPROVAL_TIMEOUT.as_secs(),
+        );
+        crate::diagnostics::log_info(asked.into_string());
+        let journaled = self.journal_approval(&pending, "approval_asked");
+        self.agent.deferred = Some(DeferredRequest {
+            ticket,
+            if_revision: pending.request.if_revision,
+        });
+        self.agent.permission.pending.insert(ticket, pending);
+        // A wait, not a refusal at the gate: no access line for it.
+        self.agent.reached_handler = true;
+        let waiting = refusal(Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_WAITING));
+        (waiting, journaled)
+    }
+
+    /// One timer per waiting request: it reports the ticket timed out after
+    /// [`APPROVAL_TIMEOUT`], and ends with the wait (an answer drops it).
+    pub(super) fn approval_timers(&self) -> Subscription<Message> {
+        Subscription::batch(self.agent.permission.pending.keys().map(|ticket| {
+            Subscription::run_with(*ticket, |ticket| {
+                let ticket = *ticket;
+                iced::futures::stream::once(async move {
+                    tokio::time::sleep(APPROVAL_TIMEOUT).await;
+                    Message::Agent(AgentMsg::ApprovalTimedOut { ticket })
+                })
+            })
+        }))
+    }
+
+    /// The person answered the request waiting on `ticket`. An answer to a
+    /// request already answered (or timed out) does nothing.
+    pub(super) fn handle_approval_answered(
+        &mut self,
+        ticket: u64,
+        answer: ApprovalAnswer,
+    ) -> Task<Message> {
+        let Some(pending) = self.agent.permission.pending.remove(&ticket) else {
+            return Task::none();
+        };
+        let event = match answer {
+            ApprovalAnswer::Deny => {
+                let journaled = self.journal_approval(&pending, "denied");
+                let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_DENIED)
+                    .arg("command", pending.request.command.as_str())
+                    .arg("document", pending.document.as_str());
+                self.answer_parked(ticket, pending.request.command.as_str(), reason);
+                return journaled;
+            }
+            ApprovalAnswer::Allow => "approved",
+            ApprovalAnswer::AllowForSession => {
+                self.agent
+                    .permission
+                    .allowances
+                    .insert((pending.peer.clone(), pending.class));
+                "approved_for_session"
+            }
+        };
+        let journaled = self.journal_approval(&pending, event);
+        let PendingApproval {
+            request,
+            project,
+            origin,
+            ..
+        } = pending;
+        let ran = self.run_after_approval(ticket, request, project, origin);
+        Task::batch([journaled, ran])
+    }
+
+    /// Nobody answered the request waiting on `ticket` in time: refused, with
+    /// nothing changed.
+    pub(super) fn handle_approval_timed_out(&mut self, ticket: u64) -> Task<Message> {
+        let Some(pending) = self.agent.permission.pending.remove(&ticket) else {
+            return Task::none();
+        };
+        let journaled = self.journal_approval(&pending, "approval_timed_out");
+        let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_TIMED_OUT)
+            .arg("command", pending.request.command.as_str())
+            .arg("seconds", APPROVAL_TIMEOUT.as_secs());
+        self.answer_parked(ticket, pending.request.command.as_str(), reason);
+        journaled
+    }
+
+    /// Every connection of `pid` closed: its allowances and its own modes
+    /// go, and what it left waiting is refused.
+    pub(super) fn forget_agent_pid(&mut self, pid: Option<u32>) {
+        for (ticket, pending) in self.agent.permission.forget_pid(pid) {
+            let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_CLOSED)
+                .arg("command", pending.request.command.as_str());
+            self.answer_parked(ticket, pending.request.command.as_str(), reason);
+        }
+    }
+
+    /// A connection the person can give a mode of its own.
+    pub(super) fn note_agent_peer(&mut self, peer: AgentPeer) {
+        self.agent.permission.peers.entry(peer).or_insert(None);
+    }
+
+    /// The person gave `peer` a mode of its own for this session, or (`None`)
+    /// put it back on the project's. Every open project records it.
+    pub(crate) fn choose_agent_connection_mode(
+        &mut self,
+        peer: AgentPeer,
+        mode: Option<AgentPermissionMode>,
+    ) -> Task<Message> {
+        let Some(own) = self.agent.permission.peers.get_mut(&peer) else {
+            return Task::none();
+        };
+        if *own == mode {
+            return Task::none();
+        }
+        *own = mode;
+        let open = self.open_project_files();
+        let (pid, client) = peer;
+        let name = mode.map_or("project", AgentPermissionMode::name);
+        self.journal_access_to(&open, |ts, _| {
+            AccessEntry::new(ts, "mode", "socket")
+                .with_peer(pid, client.clone())
+                .with_reason(name)
+        })
+    }
+
+    /// The Preferences draft of the mode of the project in view; `None`
+    /// while no project is.
+    pub(crate) fn agent_mode_draft(&self) -> Option<AgentModeDraft> {
+        let project = self.document_state.active_document_project()?;
+        let saved = self.agent.permission.project_mode(&project.path);
+        Some(AgentModeDraft {
+            project: project.path.clone(),
+            name: project.data.name.clone(),
+            saved,
+            draft: saved,
+        })
+    }
+
+    /// Preferences Save: the drafted mode becomes the project's, is written
+    /// to `prefs.json` off the UI thread and is recorded in the project's
+    /// access journal. `None` when the draft did not change it.
+    pub(crate) fn commit_agent_mode_draft(&mut self) -> Option<Task<Message>> {
+        let draft = self.ui_state.preferences_pages.agent_mode.as_mut()?;
+        if draft.draft == draft.saved {
+            return None;
+        }
+        draft.saved = draft.draft;
+        let (project, mode) = (draft.project.clone(), draft.draft);
+        self.agent
+            .permission
+            .project_modes
+            .insert(project.clone(), mode);
+        let written = project.clone();
+        let write =
+            crate::fonts::background_pref_write(crate::fonts::AGENT_MODES_PREF_KEY, move || {
+                crate::fonts::write_agent_mode_pref(&written, mode);
+            });
+        let journaled = self.journal_access_to(&[project], |ts, _| {
+            AccessEntry::new(ts, "mode", "socket").with_reason(mode.name())
+        });
+        Some(Task::batch([write, journaled]))
+    }
+
+    /// One access line for `pending` in its project's journal: `event` with
+    /// the command and the document it names.
+    fn journal_approval(
+        &mut self,
+        pending: &PendingApproval,
+        event: &'static str,
+    ) -> Task<Message> {
+        let Some(project) = pending.project.clone() else {
+            return Task::none();
+        };
+        let (pid, client) = pending.peer.clone();
+        let what = format!("{} {}", pending.request.command.as_str(), pending.document);
+        self.journal_access_to(&[project], |ts, _| {
+            AccessEntry::new(ts, event, "socket")
+                .with_peer(pid, client.clone())
+                .with_reason(what.clone())
+        })
+    }
+}

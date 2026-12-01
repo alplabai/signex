@@ -36,7 +36,7 @@ fn editable_selected_silk(editor: &mut crate::app::FootprintDocument) -> Option<
         is_sketch_owned_silk, report_sketch_owned_silk,
     };
     editor.settle_pending_solve();
-    let idx = editor.state.selected_silk_f?;
+    let idx = editor.gui.state.selected_silk_f?;
     if is_sketch_owned_silk(editor.primitive(), idx) {
         report_sketch_owned_silk(idx);
         return None;
@@ -74,7 +74,7 @@ impl Signex {
                         SilkLineEndpoint::ToY => to[1] = parsed,
                     }
                     editor.mark_dirty();
-                    editor.canvas_cache.clear();
+                    editor.gui.canvas_cache.clear();
                     return true;
                 }
                 false
@@ -113,7 +113,7 @@ impl Signex {
                         }
                     }
                     editor.mark_dirty();
-                    editor.canvas_cache.clear();
+                    editor.gui.canvas_cache.clear();
                     return true;
                 }
                 false
@@ -139,7 +139,7 @@ impl Signex {
                     };
                     g.stroke_width = w;
                     editor.mark_dirty();
-                    editor.canvas_cache.clear();
+                    editor.gui.canvas_cache.clear();
                     true
                 });
             }
@@ -161,7 +161,7 @@ impl Signex {
                 };
                 g.filled = *on;
                 editor.mark_dirty();
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 true
             });
         }
@@ -190,7 +190,7 @@ impl Signex {
                 };
                 *content = value;
                 editor.mark_dirty();
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 true
             });
         }
@@ -207,7 +207,7 @@ impl Signex {
             && let Some(idx) = editable_selected_silk(editor)
         {
             editor.record_edit(None, |editor| {
-                let removed = editor.with_parts(|state, primitive| {
+                let removed = editor.with_parts(|state, _, primitive| {
                     if idx < primitive.silk_f.len() {
                         primitive.silk_f.remove(idx);
                         // HI-25: keep the selection cursor consistent
@@ -224,7 +224,7 @@ impl Signex {
                     }
                 });
                 editor.mark_dirty();
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 removed
             });
         }

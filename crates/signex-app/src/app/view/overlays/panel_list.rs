@@ -81,6 +81,7 @@ impl Signex {
             schematic: document.panel_ctx.has_schematic,
             pcb: document.panel_ctx.has_pcb,
             footprint: self.active_footprint_editor_path().is_some(),
+            project: self.compile_target().is_some(),
         };
         let groups = with_extension_panels(
             grouped_panels(|kind| open.lists(kind)),
@@ -158,6 +159,8 @@ struct OpenDocuments {
     schematic: bool,
     pcb: bool,
     footprint: bool,
+    /// A project is in view (the active document's, else the active one).
+    project: bool,
 }
 
 impl OpenDocuments {
@@ -165,9 +168,13 @@ impl OpenDocuments {
     /// editor, which docks it on its tab. On a board Net Classes is a mode
     /// of the PCB panel (mockup rows 7 and 106), so it has no row of its own.
     /// Layer Stack is a tab the foot caption names (mockup rows 7 and 105).
+    /// Variants needs only a project (Caner, 2026-11-30, #3153).
     fn offers(self, kind: PanelKind) -> bool {
         if kind == PanelKind::LayerStack || (kind == PanelKind::NetClasses && self.pcb) {
             return false;
+        }
+        if kind.needs_project() {
+            return self.project;
         }
         let board_met =
             !kind.needs_pcb() || self.pcb || (kind == PanelKind::Layers && self.footprint);
@@ -351,6 +358,7 @@ mod tests {
             schematic: true,
             pcb: false,
             footprint: false,
+            project: true,
         };
         for kind in [
             PanelKind::Layers,
@@ -382,6 +390,7 @@ mod tests {
             schematic: false,
             pcb: true,
             footprint: false,
+            project: false,
         };
         assert!(!board.offers(PanelKind::NetClasses));
         assert!(board.offers(PanelKind::PcbNets));
@@ -408,15 +417,15 @@ mod tests {
     }
 
     /// DECISIONS 2026-11-24, mockup row 7: with a sheet open the Project
-    /// group still lists BOM Studio, Export Jobs, Variants and the Design
-    /// Notebook, which do not open as tabs yet; To-Do and Layer Stack are
-    /// not rows.
+    /// group still lists BOM Studio, Export Jobs and Variants, which do not
+    /// open as tabs yet; To-Do and Layer Stack are not rows.
     #[test]
     fn a_sheet_lists_the_tool_documents_that_are_not_tabs_yet() {
         let sheet = OpenDocuments {
             schematic: true,
             pcb: false,
             footprint: false,
+            project: true,
         };
         let groups = grouped_panels(|kind| sheet.lists(kind));
         let project = groups
@@ -428,13 +437,30 @@ mod tests {
             PanelKind::BomStudio,
             PanelKind::OutputJobs,
             PanelKind::Variants,
-            PanelKind::Wiki,
         ] {
             assert!(project.contains(&kind), "{kind:?} in {project:?}");
         }
         let listed: Vec<PanelKind> = groups.into_iter().flat_map(|(_, k)| k).collect();
         assert!(!listed.contains(&PanelKind::Todo), "{listed:?}");
         assert!(!listed.contains(&PanelKind::LayerStack), "{listed:?}");
+    }
+
+    /// #3189, mockup row 60b: the Wiki dock panel is retired. No row of the
+    /// list, whatever is open, and no panel kind is named Wiki.
+    #[test]
+    fn no_wiki_panel_is_listed() {
+        let i18n = signex_i18n::I18n::en_us();
+        let everything = grouped_panels(|_| true);
+        let rows: Vec<String> = everything
+            .iter()
+            .flat_map(|(_, kinds)| kinds.iter())
+            .map(|kind| t!(i18n, kind.list_message()).into_string())
+            .collect();
+        assert!(!rows.iter().any(|row| row.contains("Wiki")), "{rows:?}");
+        for kind in crate::panels::ALL_PANELS {
+            assert_ne!(kind.label(), "Wiki");
+            assert_ne!(t!(i18n, kind.message()).into_string(), "Wiki");
+        }
     }
 
     /// Mockup row 7: with a board open the PCB group reads Layers, Nets,
@@ -446,6 +472,7 @@ mod tests {
             schematic: false,
             pcb: true,
             footprint: false,
+            project: false,
         };
         let groups = grouped_panels(|kind| board.offers(kind));
         let pcb = groups
@@ -478,6 +505,7 @@ mod tests {
                 schematic,
                 pcb,
                 footprint,
+                project: schematic,
             };
             assert!(!open.offers(PanelKind::LayerStack));
         }
@@ -492,6 +520,7 @@ mod tests {
             schematic: true,
             pcb: false,
             footprint: false,
+            project: true,
         };
         for kind in [
             PanelKind::Layers,
@@ -529,12 +558,14 @@ mod tests {
             schematic: true,
             pcb: true,
             footprint: false,
+            project: true,
         };
         assert!(crate::panels::ALL_PANELS.iter().all(|&k| !board.greys(k)));
         let footprint = OpenDocuments {
             schematic: false,
             pcb: false,
             footprint: true,
+            project: false,
         };
         assert!(!footprint.greys(PanelKind::Layers));
         assert!(footprint.offers(PanelKind::Layers));
@@ -559,6 +590,7 @@ mod tests {
             schematic: true,
             pcb: false,
             footprint: false,
+            project: true,
         };
         let live = card_height(&grouped_panels(|kind| sheet.offers(kind)));
         let listed = card_height(&grouped_panels(|kind| sheet.lists(kind)));
@@ -587,6 +619,7 @@ mod tests {
             schematic: false,
             pcb: false,
             footprint: false,
+            project: false,
         };
         for kind in [
             PanelKind::Layers,
@@ -599,6 +632,52 @@ mod tests {
         assert!(
             !nothing.lists(PanelKind::Properties),
             "a sheet panel stays hidden"
+        );
+    }
+
+    /// Caner (2026-11-30), #3153: Variants is offered whenever a project is
+    /// open, with no schematic, and not without a project.
+    #[test]
+    fn variants_needs_a_project_and_no_schematic() {
+        let project = OpenDocuments {
+            schematic: false,
+            pcb: false,
+            footprint: false,
+            project: true,
+        };
+        assert!(project.offers(PanelKind::Variants));
+        assert!(!project.greys(PanelKind::Variants));
+        let sheet_alone = OpenDocuments {
+            schematic: true,
+            project: false,
+            ..project
+        };
+        assert!(!sheet_alone.lists(PanelKind::Variants));
+    }
+
+    /// Caner (2026-11-30), #3153: with a project open and no schematic, the
+    /// drawn list has a live Variants row that opens the panel.
+    #[test]
+    fn a_project_without_a_schematic_offers_the_variants_panel() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut app = crate::app::handlers::menu::export::tests::app_workspace(
+            &dir.path().to_string_lossy(),
+            &["a.snxsch"],
+        );
+        app.ui_state.first_run_tour_open = false;
+        app.ui_state.window_size = (TALL_WINDOW.width, TALL_WINDOW.height);
+        app.document_view.panel_ctx.has_schematic = false;
+        app.document_view.panel_ctx.has_pcb = false;
+        app.ui_state.panel_list_open = true;
+        let i18n = signex_i18n::I18n::en_us();
+        let label = t!(i18n, PanelKind::Variants.list_message()).into_string();
+        let sent = crate::layout_probe::messages_on_click(list_layer(&app), TALL_WINDOW, &label);
+        assert!(
+            sent.iter().any(|m| matches!(
+                m,
+                Message::Overlay(OverlayMsg::OpenPanel(PanelKind::Variants))
+            )),
+            "the Variants row opens its panel: {sent:?}"
         );
     }
 
@@ -675,6 +754,7 @@ mod tests {
             schematic: true,
             pcb: false,
             footprint: true,
+            project: true,
         };
         assert!(!sheet.offers(PanelKind::LengthMatching));
     }
@@ -717,6 +797,7 @@ mod tests {
             schematic: true,
             pcb: false,
             footprint: false,
+            project: true,
         };
         let full = card_height(&grouped_panels(|kind| sheet.lists(kind)));
         let height = shown_height(window, full, status_h);

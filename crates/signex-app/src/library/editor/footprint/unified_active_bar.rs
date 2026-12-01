@@ -33,7 +33,7 @@ pub fn bar_items(
     // Sketch mode shows the one sketch bar on both hosts (#2518): a board
     // sketch is always in sketch mode, and a footprint in sketch mode gets
     // the same tools, ending in its own Snap ▾.
-    if editor.state.mode == EditorMode::Sketch {
+    if editor.gui.state.mode == EditorMode::Sketch {
         return crate::library::editor::footprint::sketch_mode::active_bar::items(
             editor, theme_id, tokens, i18n,
         );
@@ -49,7 +49,7 @@ pub fn bar_items(
             TriggerGroup::Sketch => sketch.push(item),
         }
     }
-    let is_pads = editor.state.mode == EditorMode::Normal;
+    let is_pads = editor.gui.state.mode == EditorMode::Normal;
 
     // Selection: Filter, Snap, Move, Select, Align, then the Pads-mode
     // Select tool.
@@ -74,7 +74,7 @@ pub fn bar_items(
 /// The slots that scroll in a window too narrow for the bar: the sketch
 /// bar's constraint strip; no other bar has a run.
 pub fn scrolling_slots(editor: &FootprintDocument) -> std::ops::Range<usize> {
-    if editor.state.mode == EditorMode::Sketch {
+    if editor.gui.state.mode == EditorMode::Sketch {
         crate::library::editor::footprint::sketch_mode::active_bar::CONSTRAINT_SLOTS
     } else {
         0..0
@@ -86,52 +86,10 @@ pub fn bar_max_width(canvas_width: f32, m: &Metrics) -> f32 {
     canvas_width - 2.0 * m.padding
 }
 
-/// Gap kept between a dropdown panel and the canvas's right edge.
-const PANEL_EDGE_MARGIN: f32 = 4.0;
-
-/// The horizontal run of the canvas between the docks, in window
-/// coordinates, and the window it sits in. The bar centres on the canvas;
-/// one wider than the canvas stays whole and is kept inside the window.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct BarSpan {
-    pub x: f32,
-    pub width: f32,
-    pub window_width: f32,
-}
-
-impl BarSpan {
-    /// Window x of a bar `bar_width` wide: centred on the canvas, then
-    /// moved as little as keeps it inside the window.
-    fn bar_left(self, bar_width: f32) -> f32 {
-        let centred = self.x + (self.width - bar_width) / 2.0;
-        centred.min(self.window_width - bar_width).max(0.0)
-    }
-
-    /// This span grown to cover `bar`, so a dropdown of a bar wider than
-    /// the canvas can stay under its trigger.
-    fn covering(self, bar: &PlacedBar) -> Self {
-        let left = self.x.min(bar.left);
-        let right = (self.x + self.width).max(bar.left + bar.width);
-        Self {
-            x: left,
-            width: right - left,
-            ..self
-        }
-    }
-
-    /// Window x of a dropdown panel under a trigger at `trigger_x`, moved
-    /// left when it would pass the span's right edge, and kept in the window.
-    fn panel_x(self, trigger_x: f32, panel_width: f32) -> f32 {
-        let right = self.x + self.width;
-        let x = if trigger_x + panel_width + PANEL_EDGE_MARGIN > right {
-            (right - panel_width - PANEL_EDGE_MARGIN).max(self.x)
-        } else {
-            trigger_x
-        };
-        x.min(self.window_width - panel_width - PANEL_EDGE_MARGIN)
-            .max(0.0)
-    }
-}
+// The canvas placement every Active Bar shares (#2854).
+#[cfg(test)]
+use crate::active_bar::PANEL_EDGE_MARGIN;
+pub use crate::active_bar::{BarSpan, PlacedBar};
 
 /// Window x of the bar `items` draw in `span` under `m`, with the slots of
 /// `run` scrolling when it does not fit the canvas.
@@ -144,15 +102,6 @@ pub fn bar_left_in(
     let max_width = bar_max_width(span.width, m);
     let (_, width) = signex_widgets::active_bar::slot_offsets_within(items, run, max_width, m);
     span.bar_left(width)
-}
-
-/// The bar as drawn in a [`BarSpan`], in window coordinates.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PlacedBar {
-    pub left: f32,
-    pub width: f32,
-    /// Window x of the menu's trigger; `None` when the bar has none.
-    pub trigger_x: Option<f32>,
 }
 
 /// Where the bar drawn under `m` and `menu`'s trigger land in `span`, with
@@ -258,11 +207,11 @@ pub fn dropdown_overlay<'a>(
     use iced::Widget as _;
     use iced::widget::{mouse_area, stack};
 
-    let menu = editor.state.active_bar_menu?;
+    let menu = editor.gui.state.active_bar_menu?;
 
     let entries = crate::library::editor::footprint::active_bar_dropdowns::entries(
         menu,
-        &editor.state,
+        &editor.gui.state,
         editor.path.clone(),
         theme_id,
         footprint_filter_presets,
@@ -339,7 +288,7 @@ fn dropdown_trigger_items(
     tid: ThemeId,
 ) -> Vec<(TriggerGroup, ActiveBarItem<LibraryMessage>)> {
     let path = editor.path.clone();
-    let active = editor.state.active_bar_menu;
+    let active = editor.gui.state.active_bar_menu;
 
     let dual = |label: &str,
                 icon: ActiveBarIcon,
@@ -397,9 +346,7 @@ fn dropdown_trigger_items(
                 // A footprint has no separate move tool: pad movement IS
                 // drag-under-Select (see `active_bar_dropdowns.rs`'s
                 // `place_entries` — every row in this menu arms Select).
-                // Left-click therefore arms Select directly instead of
-                // routing through `ActiveBarStub`, which only logged
-                // "coming soon" and never opened the menu either.
+                // Left-click therefore arms Select directly.
                 Some(FootprintEditorMsg::SetPadsTool(
                     crate::library::editor::footprint::state::PadsTool::Select,
                 )),
@@ -466,7 +413,7 @@ mod tests {
         let file = FootprintFile::from_footprint(Footprint::empty("t"));
         let mut editor =
             crate::app::FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
-        editor.state.mode = mode;
+        editor.gui.state.mode = mode;
         editor
     }
 
@@ -535,7 +482,7 @@ mod tests {
         let pcb = signex_types::project::SetupProfile::Standard
             .pcb(2)
             .new_board();
-        board.state.board_backdrop = Some(std::sync::Arc::new(
+        board.gui.state.board_backdrop = Some(std::sync::Arc::new(
             crate::library::editor::footprint::BoardBackdrop::from_board(&pcb),
         ));
         let shape = |items: &[ActiveBarItem<LibraryMessage>]| -> Vec<String> {

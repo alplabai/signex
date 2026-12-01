@@ -46,7 +46,8 @@ fn footprint_msg(action: Option<canvas::Action<LibraryMessage>>) -> Option<Msg> 
 fn canvas_of<'a>(editor: &'a FootprintDocument, cache: &'a canvas::Cache) -> FootprintCanvas<'a> {
     let primitive = editor.primitive();
     FootprintCanvas {
-        state: &editor.state,
+        state: &editor.gui.state,
+        content: &editor.draft.content,
         address: EditorAddress::new(
             std::path::PathBuf::from("/tmp/lib.snxlib"),
             "footprints".to_string(),
@@ -121,8 +122,8 @@ impl Session {
             x_mm: at.0,
             y_mm: at.1,
         });
-        let idx = self.editor.state.pads.len() - 1;
-        self.editor.state.pads[idx].size_mm = (1.0, 1.0);
+        let idx = self.editor.draft.content.pads.len() - 1;
+        self.editor.draft.content.pads[idx].size_mm = (1.0, 1.0);
         idx
     }
 
@@ -137,7 +138,7 @@ impl Session {
     }
 
     fn pad_at(&self, idx: usize) -> (f64, f64) {
-        self.editor.state.pads[idx].position_mm
+        self.editor.draft.content.pads[idx].position_mm
     }
 }
 
@@ -182,8 +183,8 @@ fn sketched(
 
 fn sketch_session(footprint: Footprint, tool: SketchTool) -> Session {
     let mut session = Session::new(footprint);
-    session.editor.state.mode = EditorMode::Sketch;
-    session.editor.state.active_tool = tool;
+    session.editor.gui.state.mode = EditorMode::Sketch;
+    session.editor.gui.state.active_tool = tool;
     session
 }
 
@@ -220,7 +221,7 @@ fn the_pad_centers_switch_turns_the_pad_hotspot_off() {
 fn a_track_starts_on_the_pad_centre_under_the_cursor() {
     let mut s = Session::new(Footprint::empty("snap"));
     s.add_pad((5.5, 3.5));
-    s.editor.state.pads_tool = PadsTool::PlaceTrack;
+    s.editor.gui.state.pads_tool = PadsTool::PlaceTrack;
     match s.click((5.6, 3.6)) {
         Some(Msg::TrackClick { x_mm, y_mm }) => assert_near((x_mm, y_mm), (5.5, 3.5)),
         other => panic!("expected a TrackClick, got {other:?}"),
@@ -239,7 +240,7 @@ fn placing_a_pad_takes_a_track_vertex_hotspot() {
         filled: false,
         sketch_entity: None,
     });
-    s.editor.state.pads_tool = PadsTool::PlacePad;
+    s.editor.gui.state.pads_tool = PadsTool::PlacePad;
     match s.click((3.6, 1.6)) {
         Some(Msg::AddPad { x_mm, y_mm }) => assert_near((x_mm, y_mm), (3.5, 1.5)),
         other => panic!("expected an AddPad, got {other:?}"),
@@ -250,7 +251,7 @@ fn placing_a_pad_takes_a_track_vertex_hotspot() {
 fn the_grids_switch_turns_grid_snap_off() {
     let mut s = Session::new(Footprint::empty("snap"));
     s.apply(Msg::ActiveBarToggleSnap(SnapOptionFlag::SnapToGrids));
-    s.editor.state.pads_tool = PadsTool::PlacePad;
+    s.editor.gui.state.pads_tool = PadsTool::PlacePad;
     match s.click((3.4, 2.6)) {
         Some(Msg::AddPad { x_mm, y_mm }) => assert_near((x_mm, y_mm), (3.4, 2.6)),
         other => panic!("expected an AddPad, got {other:?}"),
@@ -260,7 +261,7 @@ fn the_grids_switch_turns_grid_snap_off() {
 #[test]
 fn a_text_frame_commits_on_the_snapped_corners() {
     let mut s = Session::new(Footprint::empty("snap"));
-    s.editor.state.pads_tool = PadsTool::PlaceTextFrame;
+    s.editor.gui.state.pads_tool = PadsTool::PlaceTextFrame;
     s.press((1.2, 1.1));
     s.move_to((4.4, 3.3));
     match s.release((4.4, 3.3)) {
@@ -382,7 +383,13 @@ fn dragging_a_pad_of_a_selection_moves_the_whole_selection() {
     s.release((5.4, 4.1));
     assert_near(s.pad_at(0), (5.0, 4.0));
     assert_near(s.pad_at(1), (9.0, 4.0));
-    assert_eq!(s.editor.state.selected_pad_indices(), vec![0, 1]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![0, 1]
+    );
 }
 
 #[test]
@@ -442,7 +449,13 @@ fn a_shift_click_extends_even_when_shift_comes_up_before_the_button() {
         matches!(&pressed, Some(Msg::SelectPads(v)) if v == &vec![0, 1]),
         "got {pressed:?}"
     );
-    assert_eq!(s.editor.state.selected_pad_indices(), vec![0, 1]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![0, 1]
+    );
 }
 
 #[test]
@@ -452,7 +465,13 @@ fn a_ctrl_click_toggles_even_when_ctrl_comes_up_before_the_button() {
         matches!(&pressed, Some(Msg::SelectPads(v)) if v == &vec![0, 1]),
         "got {pressed:?}"
     );
-    assert_eq!(s.editor.state.selected_pad_indices(), vec![0, 1]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![0, 1]
+    );
     // And back out: a second Ctrl-click on B, key lifted first, drops it.
     s.cstate.current_modifiers = iced::keyboard::Modifiers::COMMAND;
     let pressed = s.press((6.1, 2.1)).expect("the press toggles B out");
@@ -461,7 +480,13 @@ fn a_ctrl_click_toggles_even_when_ctrl_comes_up_before_the_button() {
     if let Some(msg) = s.release((6.1, 2.1)) {
         s.apply(msg);
     }
-    assert_eq!(s.editor.state.selected_pad_indices(), vec![0]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![0]
+    );
 }
 
 #[test]
@@ -471,14 +496,20 @@ fn a_plain_click_on_another_pad_replaces_the_selection() {
         matches!(pressed, Some(Msg::SelectPad(Some(1)))),
         "got {pressed:?}"
     );
-    assert_eq!(s.editor.state.selected_pad_indices(), vec![1]);
+    assert_eq!(
+        s.editor
+            .gui
+            .state
+            .selected_pad_indices(&s.editor.draft.content),
+        vec![1]
+    );
 }
 
 #[test]
 fn placing_a_pad_on_a_pad_stacks_a_new_one() {
     let mut s = Session::new(Footprint::empty("snap"));
     s.add_pad((5.5, 3.5));
-    s.editor.state.pads_tool = PadsTool::PlacePad;
+    s.editor.gui.state.pads_tool = PadsTool::PlacePad;
     match s.click((5.6, 3.6)) {
         Some(Msg::AddPad { x_mm, y_mm }) => assert_near((x_mm, y_mm), (5.5, 3.5)),
         other => panic!("expected an AddPad, got {other:?}"),
@@ -490,7 +521,7 @@ fn placing_a_via_or_a_hole_on_a_pad_stacks_too() {
     for tool in [PadsTool::PlaceVia, PadsTool::PlaceHole] {
         let mut s = Session::new(Footprint::empty("snap"));
         s.add_pad((5.5, 3.5));
-        s.editor.state.pads_tool = tool;
+        s.editor.gui.state.pads_tool = tool;
         let msg = s.click((5.6, 3.6));
         assert!(
             matches!(msg, Some(Msg::AddVia { .. } | Msg::AddHole { .. })),
@@ -503,7 +534,7 @@ fn placing_a_via_or_a_hole_on_a_pad_stacks_too() {
 fn shift_with_place_pad_grabs_the_pad_under_the_cursor() {
     let mut s = Session::new(Footprint::empty("snap"));
     s.add_pad((5.5, 3.5));
-    s.editor.state.pads_tool = PadsTool::PlacePad;
+    s.editor.gui.state.pads_tool = PadsTool::PlacePad;
     s.cstate.current_modifiers = iced::keyboard::Modifiers::SHIFT;
     match s.press((5.6, 3.6)) {
         Some(Msg::SelectPad(Some(0))) => {}
@@ -523,7 +554,7 @@ fn the_canvas_snaps_to_the_footprints_3d_body() {
     s.add_pad((6.0, 4.0));
     s.apply(Msg::ActiveBarToggleSnap(SnapOptionFlag::Body3dPoints));
     s.apply(Msg::ActiveBarToggleSnap(SnapOptionFlag::SnapToGrids));
-    s.editor.state.pads_tool = PadsTool::PlacePad;
+    s.editor.gui.state.pads_tool = PadsTool::PlacePad;
     let body = crate::library::editor::footprint::snap_objects::BodyBox::of(s.editor.primitive());
     let corner = body.corners()[1];
     let cursor = (corner.0 + 0.1, corner.1 + 0.05);

@@ -121,11 +121,12 @@ fn area_layers(board: &PcbBoard, keepout: bool, i18n: &I18n) -> Vec<AreaLayerCho
         .into_iter()
         .map(PcbLayer::Technical)
         .filter(|_| keepout);
+    let order = board.copper_order();
     copper
         .chain(keep_out)
         .map(|layer| AreaLayerChoice {
             layer,
-            label: layer_style::layer_name(i18n, layer).into_string(),
+            label: layer_style::layer_name(i18n, &order, layer).into_string(),
         })
         .collect()
 }
@@ -163,7 +164,7 @@ pub(super) fn zone_facts(
         .and_then(parse_pcb_layer)
         .map(|layer| AreaLayerChoice {
             layer,
-            label: layer_style::layer_name(i18n, layer).into_string(),
+            label: layer_style::layer_name(i18n, &board.copper_order(), layer).into_string(),
         });
     ZoneFacts {
         kind,

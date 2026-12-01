@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::*;
 
 mod layer_stack;
+mod pockets;
 
 const U1: Uuid = Uuid::from_u128(1);
 const U2: Uuid = Uuid::from_u128(2);
@@ -86,6 +87,7 @@ fn footprint(uuid: Uuid, at: (f64, f64), layer: &str, height_mm: f64) -> Footpri
         pads: vec![pad(layer)],
         graphics: Vec::new(),
         properties: Vec::new(),
+        cutouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Box::new(ComponentAttributes {

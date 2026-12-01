@@ -183,7 +183,9 @@ mod drag_track_end {
     use signex_sketch::id::SketchEntityId;
     use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
-    use crate::library::editor::footprint::state::{EditorMode, FootprintEditorState, SketchTool};
+    use crate::library::editor::footprint::state::{
+        EditorMode, FootprintContent, FootprintEditorState, SketchTool,
+    };
     use crate::library::state::EditorAddress;
 
     // `super::super` == the `canvas` module (this test file is
@@ -226,11 +228,13 @@ mod drag_track_end {
 
     fn make_canvas<'a>(
         state: &'a FootprintEditorState,
+        content: &'a FootprintContent,
         sketch: &'a SketchData,
         cache: &'a canvas::Cache,
     ) -> FootprintCanvas<'a> {
         FootprintCanvas {
             state,
+            content,
             address: EditorAddress::new(
                 std::path::PathBuf::from("/tmp/lib.snxlib"),
                 "footprints".to_string(),
@@ -257,7 +261,8 @@ mod drag_track_end {
         let (sketch, _start, end, _line) = line_sketch();
         let state = state_with_tool(SketchTool::DragTrackEnd);
         let cache = canvas::Cache::new();
-        let fpc = make_canvas(&state, &sketch, &cache);
+        let content = FootprintContent::empty();
+        let fpc = make_canvas(&state, &content, &sketch, &cache);
         let mut cstate = FootprintCanvasState::default();
 
         // Press ON the line but nearer the (10,0) end — well outside
@@ -282,7 +287,8 @@ mod drag_track_end {
         let (sketch, start, _end, _line) = line_sketch();
         let state = state_with_tool(SketchTool::DragTrackEnd);
         let cache = canvas::Cache::new();
-        let fpc = make_canvas(&state, &sketch, &cache);
+        let content = FootprintContent::empty();
+        let fpc = make_canvas(&state, &content, &sketch, &cache);
         let mut cstate = FootprintCanvasState::default();
 
         // Exact midpoint — equidistant from both ends. `<` (not `<=`)
@@ -331,7 +337,8 @@ mod drag_track_end {
         let (sketch, _start, _end, line) = line_sketch();
         let state = state_with_tool(SketchTool::Select);
         let cache = canvas::Cache::new();
-        let fpc = make_canvas(&state, &sketch, &cache);
+        let content = FootprintContent::empty();
+        let fpc = make_canvas(&state, &content, &sketch, &cache);
         let mut cstate = seated_cstate();
 
         let action = left_press_at(&fpc, &mut cstate, (5.0, 0.0));
@@ -350,7 +357,8 @@ mod drag_track_end {
         let (sketch, _start, end, _line) = line_sketch();
         let state = state_with_tool(SketchTool::DragTrackEnd);
         let cache = canvas::Cache::new();
-        let fpc = make_canvas(&state, &sketch, &cache);
+        let content = FootprintContent::empty();
+        let fpc = make_canvas(&state, &content, &sketch, &cache);
         let mut cstate = seated_cstate();
 
         let action = left_press_at(&fpc, &mut cstate, (8.0, 0.0));
@@ -375,7 +383,8 @@ mod drag_track_end {
         let (sketch, _start, end, _line) = line_sketch();
         let state = state_with_tool(SketchTool::DragTrackEnd);
         let cache = canvas::Cache::new();
-        let fpc = make_canvas(&state, &sketch, &cache);
+        let content = FootprintContent::empty();
+        let fpc = make_canvas(&state, &content, &sketch, &cache);
         let mut cstate = FootprintCanvasState::default();
 
         let world = (8.0, 0.0);
@@ -438,11 +447,14 @@ mod drag_track_end {
         let mut fp = signex_library::primitive::footprint::Footprint::empty("t");
         fp.sketch = Some(sketch);
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let mut content =
+            crate::library::editor::footprint::state::FootprintContent::from_footprint(&fp);
 
         // The distance constraint drives the solve; it populates last_solve
         // and moves p2 to (5,0) without rewriting the authored Point coords.
         crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit(
             &mut state,
+            &mut content,
             &mut fp,
             crate::library::editor::footprint::sketch_mode::SketchEdit::AddConstraint(Constraint {
                 id: ConstraintId::new(),
@@ -455,7 +467,7 @@ mod drag_track_end {
             }),
         )
         .unwrap();
-        assert!(state.last_solve.is_some(), "the solve must have run");
+        assert!(content.last_solve.is_some(), "the solve must have run");
 
         let solved_sketch = fp.sketch.clone().expect("sketch present after solve");
         let raw_p2_x = solved_sketch
@@ -475,7 +487,7 @@ mod drag_track_end {
         state.mode = EditorMode::Sketch;
         state.active_tool = SketchTool::DragTrackEnd;
         let cache = canvas::Cache::new();
-        let fpc = make_canvas(&state, &solved_sketch, &cache);
+        let fpc = make_canvas(&state, &content, &solved_sketch, &cache);
         let mut cstate = FootprintCanvasState::default();
 
         // (4,0): past the authored segment end, on the solved segment.
@@ -516,9 +528,11 @@ mod wheel_zoom {
 
     fn scale_after_wheel(step: f32, delta: mouse::ScrollDelta) -> (f32, FootprintCanvasState) {
         let state = FootprintEditorState::empty();
+        let content = crate::library::editor::footprint::state::FootprintContent::empty();
         let cache = canvas::Cache::new();
         let fpc = FootprintCanvas {
             state: &state,
+            content: &content,
             address: EditorAddress::new(
                 std::path::PathBuf::from("/tmp/lib.snxlib"),
                 "footprints".to_string(),
@@ -558,9 +572,11 @@ mod wheel_zoom {
 
     fn offset_after_scroll_mode_wheel(shift: bool) -> (f32, iced::Vector, FootprintCanvasState) {
         let state = FootprintEditorState::empty();
+        let content = crate::library::editor::footprint::state::FootprintContent::empty();
         let cache = canvas::Cache::new();
         let fpc = FootprintCanvas {
             state: &state,
+            content: &content,
             address: EditorAddress::new(
                 std::path::PathBuf::from("/tmp/lib.snxlib"),
                 "footprints".to_string(),
@@ -639,7 +655,9 @@ mod initial_fit {
     use iced::widget::canvas::{self, Program};
     use iced::{Color, Event, Point, Rectangle, mouse, window};
 
-    use crate::library::editor::footprint::state::{CourtyardRect, FootprintEditorState};
+    use crate::library::editor::footprint::state::{
+        CourtyardRect, FootprintContent, FootprintEditorState,
+    };
     use crate::library::messages::{EditorMsg, LibraryMessage};
     use crate::library::state::EditorAddress;
 
@@ -654,10 +672,13 @@ mod initial_fit {
 
     /// The message the canvas publishes on its first event, with the
     /// camera it left behind.
-    fn first_event(state: &FootprintEditorState) -> (Option<LibraryMessage>, FootprintCanvasState) {
+    fn first_event(
+        (state, content): &(FootprintEditorState, FootprintContent),
+    ) -> (Option<LibraryMessage>, FootprintCanvasState) {
         let cache = canvas::Cache::new();
         let fpc = FootprintCanvas {
             state,
+            content,
             address: EditorAddress::new(
                 std::path::PathBuf::from("/tmp/lib.snxlib"),
                 "footprints".to_string(),
@@ -688,25 +709,26 @@ mod initial_fit {
         (action.and_then(|a| a.into_inner().0), cstate)
     }
 
-    fn state_with_content() -> FootprintEditorState {
-        let mut state = FootprintEditorState::empty();
-        state.courtyard_mm = Some(CourtyardRect {
+    fn state_with_content() -> (FootprintEditorState, FootprintContent) {
+        let mut content = FootprintContent::empty();
+        content.courtyard_mm = Some(CourtyardRect {
             min_x: -1.0,
             min_y: -1.0,
             max_x: 1.0,
             max_y: 1.0,
         });
-        state
+        (FootprintEditorState::empty(), content)
     }
 
     /// #1808: a right-click Fit to Window publishes the scale it settled on.
     #[test]
     fn a_pending_fit_publishes_the_fitted_scale() {
-        let mut state = state_with_content();
+        let (mut state, content) = state_with_content();
         state.fit_pending = true;
         let cache = canvas::Cache::new();
         let fpc = FootprintCanvas {
             state: &state,
+            content: &content,
             address: EditorAddress::new(
                 std::path::PathBuf::from("/tmp/lib.snxlib"),
                 "footprints".to_string(),
@@ -764,6 +786,6 @@ mod initial_fit {
             msg,
         );
         assert_ne!(cstate.scale, super::super::DEFAULT_PX_PER_MM, "it did fit");
-        assert_eq!(editor.state.view_px_per_mm, cstate.scale);
+        assert_eq!(editor.gui.state.view_px_per_mm, cstate.scale);
     }
 }
