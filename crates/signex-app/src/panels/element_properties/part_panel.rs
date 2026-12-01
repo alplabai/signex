@@ -52,6 +52,8 @@ pub enum PartPanelMsg {
     PinNetShowRequested(String),
     /// The pointer moved over a field or a drawing part.
     IllustrationHovered(IllustrationMsg),
+    /// The Net tie switch of the part was flipped to the value (#3145).
+    NetTieToggled(uuid::Uuid, bool),
 }
 
 /// What the app does after the state took a message.
@@ -64,6 +66,8 @@ pub enum PartPanelEffect {
     CopyToClipboard(String),
     /// Open the Net Inspector on the net.
     ShowNet(String),
+    /// Make the part a net tie, or an ordinary part again, in one undo step.
+    SetNetTie(uuid::Uuid, bool),
 }
 
 impl PartPanelState {
@@ -91,6 +95,7 @@ impl PartPanelState {
                 self.hover.update(hover);
                 PartPanelEffect::None
             }
+            PartPanelMsg::NetTieToggled(part, on) => PartPanelEffect::SetNetTie(part, on),
         }
     }
 
@@ -373,6 +378,21 @@ mod tests {
         let mut collapsed = CollapsedSections::new();
         state.sync_pin_focus(&mut collapsed, false);
         assert!(collapsed.is_empty());
+    }
+
+    #[test]
+    fn the_net_tie_switch_asks_for_the_flag_it_shows() {
+        let part = uuid::Uuid::now_v7();
+        let mut state = PartPanelState::default();
+        assert_eq!(
+            state.update(PartPanelMsg::NetTieToggled(part, true)),
+            PartPanelEffect::SetNetTie(part, true)
+        );
+        assert_eq!(
+            state.update(PartPanelMsg::NetTieToggled(part, false)),
+            PartPanelEffect::SetNetTie(part, false)
+        );
+        assert_eq!(state, PartPanelState::default(), "no panel state moves");
     }
 
     #[test]

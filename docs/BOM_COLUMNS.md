@@ -100,6 +100,21 @@ These are the implementation's choices, open for the maintainer to confirm
 - On a grouped line, the first part that fails makes the cell an error, even
   when the other parts evaluate.
 - A computed column does not read another computed column.
-- The template file is its own format (`snxbomt/1`); where templates are
-  kept (the project, a library, the config folder) and how the dialog
-  saves and loads one are not built yet.
+- The template file is its own format (`snxbomt/1`), saved as a
+  `.snxbomt` file wherever the user picks (the panel starts in the project
+  folder).
+
+## In the BOM dialog
+
+The Columns tab of the BOM dialog (#3164) adds a computed column with
+Add computed column…: an inline form with a Name, an Expression (the leading
+`=` may be left out), an Insert field list of the first line's fields and
+values, and a preview of the first line that lists each line whose cell
+cannot be worked out, with the reason. A computed column is listed with an
+`fx` tag that opens it for editing; its row menu removes it. An unticked
+computed column stays listed until it is removed.
+
+The footer's Template menu names the template in use and offers Load…
+(replaces the columns, after a confirm when the ticked columns differ from
+the template in use), Save as… (writes the ticked columns) and Reset to the
+default columns. Decisions: `docs/DECISIONS.md`, 2026-12-01, #3164.

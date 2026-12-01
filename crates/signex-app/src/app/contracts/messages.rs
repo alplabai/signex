@@ -580,6 +580,8 @@ pub enum BomPreviewMsg {
     SetSidebarTab(crate::app::state::BomSidebarTab),
     /// User toggled one validation rule in the Rules tab.
     SetRule(signex_output::BomRule, bool),
+    /// Computed-column form, row menu and Template menu (#3164).
+    ColumnSet(super::BomColumnSetMsg),
     /// User clicked Export in the BOM preview modal — drives the file
     /// dialog with the live options.
     Export,

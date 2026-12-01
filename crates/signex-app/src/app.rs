@@ -111,6 +111,7 @@ pub(crate) mod sheet_repairs;
 pub(crate) mod sheet_swap;
 pub(crate) mod sheet_sync;
 pub(crate) mod sheet_write;
+pub mod snippets_panel;
 pub(crate) mod symbol_repairs;
 pub mod unions;
 pub use project_git::ProjectGitMsg;
@@ -204,6 +205,7 @@ pub use board_reuse::ReuseBlockMsg;
 pub use compare_board::{CompareBoardMsg, CompareBoardState, CompareRead, JumpSide};
 pub use compiled_design::CompiledDesignMsg;
 pub use contracts::Board3dShot;
+pub use contracts::BomColumnSetMsg;
 pub use contracts::ErcProfileAction;
 pub use contracts::PaneMsg;
 pub use contracts::{
@@ -312,6 +314,9 @@ impl Signex {
         // The Annotations panel reads the notebook when shown or when the
         // project in view changes (mockup row 165).
         tasks.push(self.sync_annotations_panel());
+        // The Snippets panel reads its folders when shown or when the
+        // project in view changes (#3141).
+        tasks.push(self.sync_snippets_panel());
         // The Parameter Manager's closed-sheet copies follow the tabs and
         // the active project.
         tasks.push(self.sync_closed_parameter_sheets());

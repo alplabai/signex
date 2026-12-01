@@ -73,6 +73,10 @@ impl Signex {
             }
             return Task::none();
         }
+        // Esc mid-drag of a Snippets card drops nothing (#3141).
+        if self.cancel_snippet_drag() {
+            return Task::none();
+        }
         match self.input_target(window) {
             // #547 — an Esc inside a detached modal's own window
             // addresses THAT modal and nothing else. The ladder is not

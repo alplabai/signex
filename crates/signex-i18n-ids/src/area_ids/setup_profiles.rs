@@ -51,4 +51,31 @@ define_ids! {
     SETUP_SUMMARY_BLOCK_NONE = "setup-summary-block-none";
     SETUP_SUMMARY_OTHER = "setup-summary-other";
     SETUP_SUMMARY_KEEP = "setup-summary-keep";
+    // Project and sheet templates (mockup row 216).
+    SETUP_START_FROM = "setup-start-from";
+    SETUP_START_PROFILE = "setup-start-profile";
+    SETUP_START_TEMPLATE = "setup-start-template";
+    SETUP_START_CAPTION = "setup-start-caption";
+    SETUP_TEMPLATES_BUILT_IN = "setup-templates-built-in";
+    SETUP_TEMPLATES_THIS_PROJECT = "setup-templates-this-project";
+    SETUP_TEMPLATES_LIBRARY = "setup-templates-library";
+    SETUP_TEMPLATES_LIBRARY_CAPTION = "setup-templates-library-caption";
+    SETUP_TEMPLATES_READING = "setup-templates-reading";
+    SETUP_TEMPLATES_NONE_PROJECT = "setup-templates-none-project";
+    SETUP_TEMPLATES_NONE_SHEET_HERE = "setup-templates-none-sheet-here";
+    SETUP_TEMPLATES_NONE_SHEET_LIBRARY = "setup-templates-none-sheet-library";
+    SETUP_TEMPLATES_UNREADABLE = "setup-templates-unreadable";
+    SETUP_TEMPLATE_BLANK_PROJECT = "setup-template-blank-project";
+    SETUP_TEMPLATE_BLANK_PROJECT_SUB = "setup-template-blank-project-sub";
+    SETUP_TEMPLATE_BLANK_SHEET = "setup-template-blank-sheet";
+    SETUP_TEMPLATE_BLANK_SHEET_SUB = "setup-template-blank-sheet-sub";
+    SETUP_TEMPLATE_PROJECT_SUB = "setup-template-project-sub";
+    SETUP_TEMPLATE_SHEET_SUB = "setup-template-sheet-sub";
+    SETUP_TEMPLATE_PREVIEW = "setup-template-preview";
+    SETUP_TEMPLATE_KIND_BUILT_IN = "setup-template-kind-built-in";
+    SETUP_TEMPLATE_KIND_PROJECT = "setup-template-kind-project";
+    SETUP_TEMPLATE_KIND_LIBRARY = "setup-template-kind-library";
+    SETUP_TEMPLATE_NOTE_PROJECT = "setup-template-note-project";
+    SETUP_TEMPLATE_NOTE_SHEET = "setup-template-note-sheet";
+    SETUP_SHEET_TEMPLATE_TITLE = "setup-sheet-template-title";
 }

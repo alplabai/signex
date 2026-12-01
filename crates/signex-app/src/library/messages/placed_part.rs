@@ -66,6 +66,9 @@ pub enum PlacedPartMsg {
     /// The old pin `old` was mapped by hand to the new pin `new`, or to no
     /// pin (#2954).
     ChangePinRemapped { old: String, new: Option<String> },
+    /// Reset to match by number was pressed under the pin mapping: drop the
+    /// hand mapping and map by number, then name, again (#3143).
+    ChangePinMappingResetPressed,
     /// The off-thread read of the listed rows' pin counts finished; `Err`
     /// carries the runtime's text when the read's thread panicked.
     ChangePinCountsRead {
