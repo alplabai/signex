@@ -500,8 +500,7 @@ pcb-3d-flat = 2D
 pcb-3d-solid = 3D
 # Fit icon button tooltip.
 pcb-3d-fit = Fit
-# Viewpoints; each also names the view in the status pill. Bottom is
-# reached by Flip.
+# Viewpoints; each also names the view in the status pill.
 pcb-3d-top = Top
 pcb-3d-bottom = Bottom
 pcb-3d-front = Front
@@ -509,7 +508,7 @@ pcb-3d-left = Left
 pcb-3d-right = Right
 pcb-3d-back = Back
 # From above a front corner.
-pcb-3d-iso = Iso
+pcb-3d-iso = Angled
 pcb-3d-reset = Reset camera
 # Flip button: its label while the top shows, and while the bottom shows.
 pcb-3d-flip = Flip
