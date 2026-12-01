@@ -83,6 +83,7 @@ impl PanelMsg {
             | Self::FpEditorLayerEyeClicked { .. }
             | Self::FpEditorLayersShowAllClicked { .. }
             | Self::FpEditorLayersTopSideOnlyClicked { .. }
+            | Self::FpEditorDrawLayerPicked { .. }
             | Self::FpEditorSetRole { .. }
             | Self::FpEditorEditParameter { .. }
             | Self::FpEditorSetNextPadDesignator { .. }

@@ -57,8 +57,12 @@ pub struct FootprintEditorPanelContext {
     /// Mirrors `editor.gui.state.layer_visibility` — drives the Layers panel eyes.
     pub layer_visibility: crate::library::editor::footprint::layers::LayerVisibility,
     /// One Layers panel row per board layer the footprint's graphics on
-    /// other layers use (#3133), with whether it is shown.
+    /// other layers use (#3133), with whether it is shown, and the layers
+    /// the panel offers as draw layers before they hold a graphic (#3205).
     pub other_layers: Vec<crate::library::editor::footprint::layers::OtherLayerRow>,
+    /// Mirrors `editor.gui.state.draw_layer`: the Layers panel marks its row
+    /// (#3205).
+    pub draw_layer: signex_types::pcb_layer::PcbLayer,
     /// v0.14.2 — every `.snxfpt` sibling inside the containing
     /// `.snxlib`'s `footprints/` directory. Drives the new Footprint
     /// Library panel (mirror of SCH Library). Empty when the active
