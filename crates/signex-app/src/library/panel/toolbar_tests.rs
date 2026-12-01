@@ -35,12 +35,7 @@ fn toolbar_at(
 ) -> (iced::Element<'static, DockMessage>, iced::Size) {
     // The tokens live for the whole test run.
     let tokens: &'static _ = Box::leak(Box::new(theme_tokens(theme)));
-    let bar = frame::toolbar(
-        tools,
-        LibraryRowStyle::Compact,
-        tokens,
-        I18n::en_us_ref(),
-    );
+    let bar = frame::toolbar(tools, LibraryRowStyle::Compact, tokens, I18n::en_us_ref());
     (bar, iced::Size::new(width, 120.0))
 }
 
@@ -80,10 +75,7 @@ fn delete_and_the_switch_answer_a_press_inside_a_240_px_panel() {
         let sent = sent_along_the_line(width, theme, all_enabled());
         let has = |want: &dyn Fn(&DockMessage) -> bool| sent.iter().any(want);
         assert!(
-            has(&|m| matches!(
-                m,
-                DockMessage::Panel(PanelMsg::FpLibraryDeleteInternal(4))
-            )),
+            has(&|m| matches!(m, DockMessage::Panel(PanelMsg::FpLibraryDeleteInternal(4)))),
             "{theme:?}: Delete is out of reach: {sent:?}"
         );
         for style in [LibraryRowStyle::Compact, LibraryRowStyle::Thumbnail] {
@@ -103,7 +95,9 @@ fn delete_and_the_switch_answer_a_press_inside_a_240_px_panel() {
             ("Edit", PanelMsg::FpLibraryEditInternal(3)),
         ] {
             assert!(
-                has(&|m| matches!(m, DockMessage::Panel(p) if format!("{p:?}") == format!("{want:?}"))),
+                has(
+                    &|m| matches!(m, DockMessage::Panel(p) if format!("{p:?}") == format!("{want:?}"))
+                ),
                 "{theme:?}: {name} is out of reach: {sent:?}"
             );
         }
@@ -123,10 +117,10 @@ fn delete_ends_the_toolbar_inside_the_right_padding() {
     let past = Point::new(width - frame::SP.m + 2.0, y);
     let probes = probe_points(bar, window, &[inside, past]);
     assert!(
-        probes[0].clicked.iter().any(|m| matches!(
-            m,
-            DockMessage::Panel(PanelMsg::FpLibraryDeleteInternal(4))
-        )),
+        probes[0]
+            .clicked
+            .iter()
+            .any(|m| matches!(m, DockMessage::Panel(PanelMsg::FpLibraryDeleteInternal(4)))),
         "{:?}",
         probes[0].clicked
     );

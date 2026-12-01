@@ -121,7 +121,10 @@ impl SketchCanvasText {
         }
         self.pad_link_pad = number.map(str::to_owned);
         self.pad_link_label = number.map_or_else(String::new, |pad| {
-            i18n.message_plain(ids::EDITORS_FP_SKETCH_DRIVES_PAD, &[("pad", Arg::from(pad))])
+            i18n.message_plain(
+                ids::EDITORS_FP_SKETCH_DRIVES_PAD,
+                &[("pad", Arg::from(pad))],
+            )
         });
         true
     }

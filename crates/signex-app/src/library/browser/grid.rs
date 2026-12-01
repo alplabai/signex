@@ -700,7 +700,9 @@ mod tests {
             (ids::LIBRARY_BROWSER_SYMBOL_MISSING, "symbol"),
             (ids::LIBRARY_BROWSER_FOOTPRINT_MISSING, "footprint"),
         ] {
-            let tip = t!(&i18n, id).into_string().replace(['\u{2068}', '\u{2069}'], "");
+            let tip = t!(&i18n, id)
+                .into_string()
+                .replace(['\u{2068}', '\u{2069}'], "");
             assert_eq!(tip, format!("Broken binding: the bound {word} is missing"));
         }
         assert_eq!(

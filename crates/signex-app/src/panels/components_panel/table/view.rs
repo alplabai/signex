@@ -99,7 +99,7 @@ fn view_button<'a>(
     let r = resolve(tokens);
     let ink = if on { r.selected_ink } else { ti(tokens.text) };
     crate::panels::graphite::hint_tooltip(
-        tool_frame(glyph(ink).into(), on, pressed, tokens),
+        tool_frame(glyph(ink).boxed(), on, pressed, tokens),
         label,
         tokens,
         iced::widget::tooltip::Position::Bottom,
@@ -120,7 +120,7 @@ fn tool_button<'a>(
             .size(HINT_TEXT_SIZE)
             .color(ink)
             .wrapping(iced::widget::text::Wrapping::None)
-            .into(),
+            .boxed(),
         on,
         pressed,
         tokens,

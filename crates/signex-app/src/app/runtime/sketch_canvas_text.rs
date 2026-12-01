@@ -126,11 +126,7 @@ pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -
         text.conflict_sources = sources;
         text.set_conflict_count(i18n, count)
     };
-    let linked_pad = editor
-        .gui
-        .state
-        .pad_link_label_number()
-        .map(str::to_owned);
+    let linked_pad = editor.gui.state.pad_link_label_number().map(str::to_owned);
     let relabelled = editor
         .gui
         .state
