@@ -680,6 +680,7 @@ project-fonts-not-loaded-reserved = { $family } is a bundled or installed font, 
 project-fonts-not-loaded-unreadable = it is not a font this build can read
 project-fonts-not-loaded-too-many = a project loads at most { $max } font files
 project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
+project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file... gives every project font
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is
 # the .snxblk file, $blocks and $connections what it holds, $changes how many
 # changes a regenerate found, $reason why nothing was done.

@@ -18,12 +18,10 @@ pub struct FontsTabState {
     pub adding: bool,
     /// Listed font files the last read of the folder did not find (#3358).
     pub missing_files: Vec<String>,
-    /// Font files already handed to the font system, so a reload reads only
-    /// the new ones.
-    pub loaded_files: HashSet<String>,
-    /// Font files a read refused (a name the machine has, a family the
-    /// project does not list for the file, a cap): not read or warned about
-    /// again, they are named by their hash.
+    /// Font files a read of this tab refused (a name the machine has, a
+    /// family the project does not list for the file): not read or warned
+    /// about again until the project is reopened. What is already in the
+    /// font system, and the caps, are process-wide (`fonts::project_fonts`).
     pub rejected_files: HashSet<String>,
 }
 

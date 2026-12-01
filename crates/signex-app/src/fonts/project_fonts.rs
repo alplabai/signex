@@ -13,6 +13,12 @@
 //! iced cannot unload a face, so a closed project's glyphs stay in the font
 //! system; the name stops resolving, which is all the picker and the report
 //! read.
+//!
+//! The registry also remembers which font *content* was handed to the font
+//! system (keyed by the file's hash name), for the life of the process: a
+//! face cannot be unloaded, so closing and reopening a project, or another
+//! project carrying the same file, must neither load it again nor reset the
+//! per-project caps (`note_loaded`, written from the load worker).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -70,17 +76,61 @@ impl ProjectFamilies {
     }
 }
 
+/// What one font file, already in the font system, holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadedContent {
+    pub bytes: u64,
+    /// Every family name the font system registered for it.
+    pub families: Vec<String>,
+}
+
 struct Registry {
     /// Per open project (its folder), the families whose file is on disk.
     by_project: BTreeMap<PathBuf, Vec<String>>,
     /// All of them, rebuilt on every change.
     merged: Option<Arc<ProjectFamilies>>,
+    /// Files handed to the font system, by hash name. Never shrinks.
+    content: BTreeMap<String, LoadedContent>,
 }
 
 static REGISTRY: RwLock<Registry> = RwLock::new(Registry {
     by_project: BTreeMap::new(),
     merged: None,
+    content: BTreeMap::new(),
 });
+
+/// The content of the file named `name` (`assets/fonts/<sha256>.<ext>`) if
+/// it was handed to the font system by any project this run.
+pub fn loaded_content(name: &str) -> Option<LoadedContent> {
+    REGISTRY
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .content
+        .get(name)
+        .cloned()
+}
+
+/// Remember that the file named `name` is in the font system.
+pub fn note_loaded(name: &str, content: LoadedContent) {
+    REGISTRY
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .content
+        .insert(name.to_string(), content);
+}
+
+/// Whether a project other than the one in `project_dir` has registered
+/// `family`: a project may not shadow another project's font.
+pub fn registered_by_other(project_dir: &Path, family: &str) -> bool {
+    let family = family.trim();
+    REGISTRY
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .by_project
+        .iter()
+        .filter(|(dir, _)| dir.as_path() != project_dir)
+        .any(|(_, families)| families.iter().any(|f| f.trim().eq_ignore_ascii_case(family)))
+}
 
 fn rebuild(registry: &mut Registry) {
     registry.merged = Some(Arc::new(ProjectFamilies::from_families(
@@ -141,6 +191,30 @@ mod tests {
             "bundled families are not project fonts"
         );
         assert_eq!(families.names(), ["Fira Code", "Zed"]);
+    }
+
+    #[test]
+    fn a_family_another_project_registered_is_reported_but_ones_own_is_not() {
+        let a = Path::new("/registry-test/shadow-a");
+        let b = Path::new("/registry-test/shadow-b");
+        register(a, vec!["Reg Shadow Alpha".into()]);
+        assert!(registered_by_other(b, "reg shadow alpha"));
+        assert!(!registered_by_other(a, "Reg Shadow Alpha"), "its own is fine");
+        forget(a);
+        assert!(!registered_by_other(b, "Reg Shadow Alpha"));
+    }
+
+    #[test]
+    fn loaded_content_outlives_the_project_that_loaded_it() {
+        let name = "assets/fonts/registry-test-content.ttf";
+        assert_eq!(loaded_content(name), None);
+        let content = LoadedContent {
+            bytes: 12,
+            families: vec!["Reg Content".into()],
+        };
+        note_loaded(name, content.clone());
+        forget(Path::new("/registry-test/content"));
+        assert_eq!(loaded_content(name), Some(content));
     }
 
     #[test]

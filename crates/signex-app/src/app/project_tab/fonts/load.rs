@@ -6,18 +6,25 @@
 //! tab can mark them without touching the disk in `view`.
 //!
 //! A project arrives from someone else and a face cannot be unloaded, so a
-//! file is only accepted when the family its font names is one the project
-//! lists for that file and is not a bundled or installed family (else a
-//! project could change how text draws in every other project), and a
-//! project loads at most [`MAX_PROJECT_FONT_FILES`] files and
-//! [`MAX_PROJECT_FONT_TOTAL_BYTES`] bytes.
+//! file is only accepted when
+//! - it is named by the SHA-256 of its content (what Add font file... writes),
+//!   so the process-wide record of loaded content cannot be poisoned,
+//! - every family name the font database registers for it is not reserved (a
+//!   bundled or installed family, or one another project registered), and
+//!   each face names a family the project lists for the file,
+//!
+//! and a project loads at most [`MAX_PROJECT_FONT_FILES`] files and
+//! [`MAX_PROJECT_FONT_TOTAL_BYTES`] bytes. A file read from disk counts
+//! toward both whether it is accepted or not, and a file already in the font
+//! system (`fonts::project_fonts::loaded_content`) counts again for each
+//! project that lists it, so closing and reopening a project resets nothing.
 
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
+use sha2::{Digest, Sha256};
 use signex_i18n::{Translatable, ids};
-use signex_output::font_file::inspect_font_file;
 use signex_types::font::BUNDLED_DEFAULT_FAMILY;
 use signex_types::project::{
     MAX_PROJECT_FONT_BYTES, MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES,
@@ -26,6 +33,7 @@ use signex_types::project::{
 
 use crate::app::state::untrusted_file::read_regular_file;
 use crate::fonts::catalog::FontCatalog;
+use crate::fonts::project_fonts::LoadedContent;
 
 /// One font file read from the project's folder and accepted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +41,8 @@ pub struct ReadFontFile {
     /// Relative to the project folder, as the font list stores it.
     pub path: String,
     pub bytes: Arc<Vec<u8>>,
+    /// Every family name the font database registers for it.
+    pub families: Vec<String>,
 }
 
 /// A file this read refused, and why, for the Messages line.
@@ -47,7 +57,7 @@ pub struct RefusedFont {
 pub struct ProjectFontRead {
     /// Files read and accepted now: not loaded into the font system yet.
     pub files: Vec<ReadFontFile>,
-    /// Files loaded by an earlier read and still on disk; not read again.
+    /// Files already in the font system and still on disk; not read again.
     pub kept: Vec<String>,
     /// Listed paths that could not be read: gone, not a regular file, too
     /// large, or not a path this build reads.
@@ -72,11 +82,11 @@ impl ProjectFontRead {
 /// What to read, and what is already decided.
 pub(super) struct ReadPlan<'a> {
     pub fonts: &'a [ProjectFontFamily],
-    /// Paths an earlier read loaded.
-    pub loaded: &'a HashSet<String>,
-    /// Paths an earlier read refused: named by their hash, so the verdict
-    /// holds.
+    /// Paths an earlier read of this tab refused: named by their hash, so
+    /// the verdict holds and they are not read or warned about again.
     pub rejected: &'a HashSet<String>,
+    /// The content already in the font system under a path (process-wide).
+    pub loaded: &'a dyn Fn(&str) -> Option<LoadedContent>,
     pub max_files: usize,
     pub max_total_bytes: u64,
 }
@@ -84,13 +94,13 @@ pub(super) struct ReadPlan<'a> {
 impl<'a> ReadPlan<'a> {
     pub(super) fn new(
         fonts: &'a [ProjectFontFamily],
-        loaded: &'a HashSet<String>,
         rejected: &'a HashSet<String>,
+        loaded: &'a dyn Fn(&str) -> Option<LoadedContent>,
     ) -> Self {
         Self {
             fonts,
-            loaded,
             rejected,
+            loaded,
             max_files: MAX_PROJECT_FONT_FILES,
             max_total_bytes: MAX_PROJECT_FONT_TOTAL_BYTES,
         }
@@ -123,42 +133,68 @@ fn families_listing<'a>(fonts: &'a [ProjectFontFamily], path: &str) -> Vec<&'a s
         .collect()
 }
 
-/// Why the font in `bytes` may not load, if it may not.
-fn refusal(
-    bytes: &[u8],
+/// The family names the font database registers, per face of `bytes`: the
+/// same `fontdb` parse the font system uses, every name record of every
+/// platform and language, not one name per face. No face at all means the
+/// bytes are not a font.
+fn registered_families(bytes: &[u8]) -> Vec<Vec<String>> {
+    let mut db = fontdb::Database::new();
+    db.load_font_data(bytes.to_vec());
+    db.faces()
+        .map(|face| face.families.iter().map(|(name, _)| name.clone()).collect())
+        .collect()
+}
+
+fn is_listed(listed: &[&str], family: &str) -> bool {
+    listed
+        .iter()
+        .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
+}
+
+/// Why a font whose faces register `faces` may not load for a file the
+/// project lists under `listed`, if it may not. Any reserved name refuses it,
+/// wherever in the name table it sits; each face must also name at least one
+/// family the project lists (a face may carry a style-qualified name besides
+/// its family).
+fn judge(
+    faces: &[Vec<String>],
     listed: &[&str],
     is_reserved: &dyn Fn(&str) -> bool,
 ) -> Option<Translatable> {
-    let Ok(info) = inspect_font_file(bytes) else {
+    if faces.is_empty() {
         return Some(Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_UNREADABLE));
-    };
-    for face in &info.faces {
-        let family = face.family.trim();
-        if !listed
-            .iter()
-            .any(|name| name.trim().eq_ignore_ascii_case(family))
-        {
-            return Some(
-                Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY)
-                    .arg("found", family.to_string()),
-            );
-        }
-        if is_reserved(family) {
-            return Some(
-                Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_RESERVED)
-                    .arg("family", family.to_string()),
-            );
-        }
     }
-    None
+    if let Some(name) = faces.iter().flatten().find(|name| is_reserved(name)) {
+        return Some(
+            Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_RESERVED)
+                .arg("family", name.trim().to_string()),
+        );
+    }
+    let unlisted = faces
+        .iter()
+        .find(|face| !face.iter().any(|name| is_listed(listed, name)))?;
+    Some(
+        Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY)
+            .arg("found", unlisted.first().cloned().unwrap_or_default()),
+    )
 }
 
-/// Read the listed files under `project_dir`. Blocking. A path in
-/// `plan.loaded` is only checked to still be there. A path that is not a
-/// font file of `assets/fonts/` is never opened. A new file is accepted only
-/// when its font's family is one the project lists for it and is not
-/// `is_reserved`, and only while the file and byte caps hold; the first file
-/// past a cap is named once and reading new files stops.
+/// Whether the file name of `path` is the SHA-256 of `bytes`.
+fn is_named_by_hash(path: &str, bytes: &[u8]) -> bool {
+    let stem = path
+        .rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .map(|(stem, _)| stem);
+    stem.is_some_and(|stem| stem.eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(bytes))))
+}
+
+/// Read the listed files under `project_dir`. Blocking. A path that is not a
+/// font file of `assets/fonts/` is never opened. A file already in the font
+/// system is only checked to still be there, and counts toward the caps. A
+/// new file is accepted only when [`judge`] passes and it is named by its
+/// hash, and only while the file and byte caps hold; the first file past a
+/// cap is named once and reading new files stops.
 pub(super) fn read_font_files(
     project_dir: &Path,
     plan: &ReadPlan<'_>,
@@ -174,15 +210,22 @@ pub(super) fn read_font_files(
             read.missing.push(path);
         } else if plan.rejected.contains(&path) {
             read.refused.push(path);
-        } else if plan.loaded.contains(&path) {
-            match std::fs::metadata(&target) {
-                Ok(meta) if meta.is_file() => {
-                    count += 1;
-                    total = total.saturating_add(meta.len());
-                    read.kept.push(path);
-                }
-                _ => read.missing.push(path),
+        } else if let Some(content) = (plan.loaded)(&path) {
+            if !std::fs::metadata(&target).is_ok_and(|meta| meta.is_file()) {
+                read.missing.push(path);
+                continue;
             }
+            let listed = families_listing(plan.fonts, &path);
+            if !content.families.iter().any(|name| is_listed(&listed, name)) {
+                let why = Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY)
+                    .arg("found", content.families.first().cloned().unwrap_or_default());
+                read.refused.push(path.clone());
+                read.warnings.push(RefusedFont { path, why });
+                continue;
+            }
+            count += 1;
+            total = total.saturating_add(content.bytes);
+            read.kept.push(path);
         } else if !capped {
             let size = match std::fs::metadata(&target) {
                 Ok(meta) if meta.is_file() => meta.len(),
@@ -213,18 +256,29 @@ pub(super) fn read_font_files(
                 read.missing.push(path);
                 continue;
             };
+            // What was read is spent, accepted or not.
+            count += 1;
+            total = total.saturating_add(bytes.len() as u64);
+            let faces = registered_families(&bytes);
             let listed = families_listing(plan.fonts, &path);
-            match refusal(&bytes, &listed, is_reserved) {
+            let why = if is_named_by_hash(&path, &bytes) {
+                judge(&faces, &listed, is_reserved)
+            } else {
+                Some(Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_NOT_HASHED))
+            };
+            match why {
                 Some(why) => {
                     read.refused.push(path.clone());
                     read.warnings.push(RefusedFont { path, why });
                 }
                 None => {
-                    count += 1;
-                    total = total.saturating_add(bytes.len() as u64);
+                    let mut families: Vec<String> = faces.into_iter().flatten().collect();
+                    families.sort();
+                    families.dedup();
                     read.files.push(ReadFontFile {
                         path,
                         bytes: Arc::new(bytes),
+                        families,
                     });
                 }
             }
@@ -257,13 +311,13 @@ mod tests {
 
     const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
 
-    fn family(name: &str, paths: &[&str]) -> ProjectFontFamily {
+    fn family(name: &str, paths: &[String]) -> ProjectFontFamily {
         ProjectFontFamily {
             family: name.into(),
             files: paths
                 .iter()
                 .map(|path| ProjectFontFile {
-                    path: (*path).into(),
+                    path: path.clone(),
                     style: String::new(),
                     embedding: FontEmbedding::Installable,
                     unknown: Default::default(),
@@ -278,15 +332,32 @@ mod tests {
         false
     }
 
-    /// A project folder holding `names` (each a Roboto file) under
-    /// `assets/fonts`.
-    fn folder_with(names: &[&str]) -> tempfile::TempDir {
+    fn nothing_loaded(_: &str) -> Option<LoadedContent> {
+        None
+    }
+
+    /// Roboto plus `n` trailing bytes: still a font, a different file.
+    fn variant(n: usize) -> Vec<u8> {
+        let mut bytes = ROBOTO.to_vec();
+        bytes.extend(std::iter::repeat_n(0, n));
+        bytes
+    }
+
+    /// The path a font with these bytes is listed under.
+    fn hashed(bytes: &[u8]) -> String {
+        format!("assets/fonts/{:x}.ttf", Sha256::digest(bytes))
+    }
+
+    /// A project folder holding each of `contents` under its hash name, and
+    /// the paths.
+    fn folder_with(contents: &[Vec<u8>]) -> (tempfile::TempDir, Vec<String>) {
         let dir = tempfile::tempdir().expect("a folder");
         std::fs::create_dir_all(dir.path().join("assets/fonts")).expect("fonts folder");
-        for name in names {
-            std::fs::write(dir.path().join("assets/fonts").join(name), ROBOTO).expect("a font");
+        let paths: Vec<String> = contents.iter().map(|bytes| hashed(bytes)).collect();
+        for (path, bytes) in paths.iter().zip(contents) {
+            std::fs::write(dir.path().join(path), bytes).expect("a font");
         }
-        dir
+        (dir, paths)
     }
 
     fn read_with(
@@ -300,46 +371,54 @@ mod tests {
         let plan = ReadPlan {
             max_files,
             max_total_bytes,
-            ..ReadPlan::new(fonts, &none, &none)
+            ..ReadPlan::new(fonts, &none, &nothing_loaded)
         };
         read_font_files(dir, &plan, is_reserved)
     }
 
     #[test]
     fn a_file_listed_under_two_families_is_read_once() {
+        let one = "assets/fonts/one.ttf".to_string();
+        let two = "assets/fonts/two.ttf".to_string();
         let fonts = [
-            family("A", &["assets/fonts/one.ttf", "assets/fonts/two.ttf"]),
-            family("B", &["assets/fonts/one.ttf"]),
+            family("A", &[one.clone(), two.clone()]),
+            family("B", &[one.clone()]),
         ];
-        assert_eq!(
-            listed_paths(&fonts),
-            ["assets/fonts/one.ttf", "assets/fonts/two.ttf"]
-        );
+        assert_eq!(listed_paths(&fonts), [one, two]);
     }
 
     #[test]
     fn reading_keeps_the_present_files_and_names_the_gone_and_unsafe_ones() {
-        let dir = folder_with(&["here.ttf", "again.ttf"]);
+        let (dir, paths) = folder_with(&[variant(1), variant(2)]);
         std::fs::write(dir.path().join("secret.ttf"), b"secret").expect("a file");
+        let gone = hashed(b"gone");
         let fonts = [family(
             "Roboto",
             &[
-                "assets/fonts/here.ttf",
-                "assets/fonts/again.ttf",
-                "assets/fonts/gone.ttf",
-                "../secret.ttf",
+                paths[0].clone(),
+                paths[1].clone(),
+                gone.clone(),
+                "../secret.ttf".to_string(),
             ],
         )];
-        let loaded = HashSet::from(["assets/fonts/again.ttf".to_string()]);
+        // The second file is already in the font system.
+        let second = paths[1].clone();
+        let loaded = move |path: &str| {
+            (path == second).then(|| LoadedContent {
+                bytes: 5,
+                families: vec!["Roboto".into()],
+            })
+        };
         let none = HashSet::new();
-        let plan = ReadPlan::new(&fonts, &loaded, &none);
+        let plan = ReadPlan::new(&fonts, &none, &loaded);
         let read = read_font_files(dir.path(), &plan, &nothing_reserved);
 
         assert_eq!(read.files.len(), 1);
-        assert_eq!(read.files[0].path, "assets/fonts/here.ttf");
-        assert_eq!(*read.files[0].bytes, ROBOTO.to_vec());
-        assert_eq!(read.kept, ["assets/fonts/again.ttf"], "not read twice");
-        assert_eq!(read.missing, ["assets/fonts/gone.ttf", "../secret.ttf"]);
+        assert_eq!(read.files[0].path, paths[0]);
+        assert_eq!(*read.files[0].bytes, variant(1));
+        assert!(read.files[0].families.contains(&"Roboto".to_string()));
+        assert_eq!(read.kept, [paths[1].clone()], "not read twice");
+        assert_eq!(read.missing, [gone, "../secret.ttf".to_string()]);
         assert!(read.warnings.is_empty());
     }
 
@@ -347,17 +426,44 @@ mod tests {
     /// family: faces cannot be unloaded, so it would restyle every project.
     #[test]
     fn a_face_named_like_a_bundled_or_installed_family_is_refused_with_a_warning() {
-        let dir = folder_with(&["a.ttf"]);
-        let fonts = [family("Roboto", &["assets/fonts/a.ttf"])];
+        let (dir, paths) = folder_with(&[variant(0)]);
+        let fonts = [family("Roboto", &paths)];
         let read = read_with(dir.path(), &fonts, 64, u64::MAX, &|name| name == "Roboto");
 
         assert!(read.files.is_empty(), "nothing reaches the font system");
-        assert_eq!(read.refused, ["assets/fonts/a.ttf"]);
+        assert_eq!(read.refused, paths);
         assert_eq!(read.warnings.len(), 1);
-        assert_eq!(read.warnings[0].path, "assets/fonts/a.ttf");
+        assert_eq!(read.warnings[0].path, paths[0]);
         let why = read.warnings[0].why.render_en_us();
         assert!(why.contains("bundled or installed"), "{why}");
         assert!(present_families(&fonts, &read).is_empty());
+    }
+
+    /// The font database registers every name record, not one per face: a
+    /// reserved name in a secondary record refuses the file even when the
+    /// first name is the listed, harmless one.
+    #[test]
+    fn a_reserved_name_in_a_secondary_record_refuses_the_file() {
+        let reserved = |name: &str| name.eq_ignore_ascii_case("Iosevka");
+        let faces = [vec!["Robotz".to_string(), "Iosevka".to_string()]];
+        let why = judge(&faces, &["Robotz"], &reserved).expect("refused");
+        let words = why.render_en_us();
+        assert!(words.contains("Iosevka") && words.contains("bundled or installed"), "{words}");
+
+        let second_face = [vec!["Robotz".to_string()], vec!["Other".into(), "Iosevka".into()]];
+        assert!(judge(&second_face, &["Robotz", "Other"], &reserved).is_some());
+        assert!(judge(&faces[..1], &["Robotz"], &nothing_reserved).is_none());
+    }
+
+    #[test]
+    fn each_face_must_name_a_listed_family_but_may_carry_a_style_qualified_name() {
+        let listed = ["Foo"];
+        let semibold = [vec!["Foo Semibold".to_string(), "Foo".to_string()]];
+        assert!(judge(&semibold, &listed, &nothing_reserved).is_none());
+        let stranger = [vec!["Foo".to_string()], vec!["Bar".to_string()]];
+        let why = judge(&stranger, &listed, &nothing_reserved).expect("refused");
+        assert!(why.render_en_us().contains("Bar"));
+        assert!(judge(&[], &listed, &nothing_reserved).is_some(), "no face");
     }
 
     #[test]
@@ -372,12 +478,12 @@ mod tests {
 
     #[test]
     fn a_face_whose_family_the_project_does_not_list_for_it_is_refused() {
-        let dir = folder_with(&["a.ttf"]);
-        let fonts = [family("Some Other Family", &["assets/fonts/a.ttf"])];
+        let (dir, paths) = folder_with(&[variant(0)]);
+        let fonts = [family("Some Other Family", &paths)];
         let read = read_with(dir.path(), &fonts, 64, u64::MAX, &nothing_reserved);
 
         assert!(read.files.is_empty());
-        assert_eq!(read.refused, ["assets/fonts/a.ttf"]);
+        assert_eq!(read.refused, paths);
         let why = read.warnings[0].why.render_en_us();
         assert!(why.contains("Roboto"), "{why}");
         assert!(why.contains("not a family the project lists"), "{why}");
@@ -385,60 +491,89 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_a_font_is_refused_not_loaded() {
-        let dir = folder_with(&[]);
-        std::fs::write(dir.path().join("assets/fonts/a.ttf"), b"not a font").expect("a file");
-        let fonts = [family("Roboto", &["assets/fonts/a.ttf"])];
+        let (dir, paths) = folder_with(&[b"not a font".to_vec()]);
+        let fonts = [family("Roboto", &paths)];
         let read = read_with(dir.path(), &fonts, 64, u64::MAX, &nothing_reserved);
         assert!(read.files.is_empty());
-        assert_eq!(read.refused, ["assets/fonts/a.ttf"]);
+        assert_eq!(read.refused, paths);
+    }
+
+    #[test]
+    fn a_font_not_named_by_its_hash_is_refused() {
+        let (dir, _) = folder_with(&[]);
+        std::fs::write(dir.path().join("assets/fonts/house.ttf"), ROBOTO).expect("a font");
+        let fonts = [family("Roboto", &["assets/fonts/house.ttf".to_string()])];
+        let read = read_with(dir.path(), &fonts, 64, u64::MAX, &nothing_reserved);
+        assert!(read.files.is_empty());
+        let why = read.warnings[0].why.render_en_us();
+        assert!(why.contains("SHA-256"), "{why}");
     }
 
     #[test]
     fn the_file_cap_stops_new_files_and_warns_once() {
-        let dir = folder_with(&["a.ttf", "b.ttf", "c.ttf", "d.ttf"]);
-        let fonts = [family(
-            "Roboto",
-            &[
-                "assets/fonts/a.ttf",
-                "assets/fonts/b.ttf",
-                "assets/fonts/c.ttf",
-                "assets/fonts/d.ttf",
-            ],
-        )];
+        let (dir, paths) = folder_with(&[variant(1), variant(2), variant(3), variant(4)]);
+        let fonts = [family("Roboto", &paths)];
         let read = read_with(dir.path(), &fonts, 2, u64::MAX, &nothing_reserved);
 
         assert_eq!(read.files.len(), 2);
         assert_eq!(read.warnings.len(), 1, "one warning, then reading stops");
-        assert_eq!(read.warnings[0].path, "assets/fonts/c.ttf");
+        assert_eq!(read.warnings[0].path, paths[2]);
         let why = read.warnings[0].why.render_en_us();
         assert!(why.contains("at most 2 font files"), "{why}");
     }
 
     #[test]
     fn the_byte_cap_stops_new_files_before_they_are_read() {
-        let dir = folder_with(&["a.ttf", "b.ttf"]);
-        let fonts = [family(
-            "Roboto",
-            &["assets/fonts/a.ttf", "assets/fonts/b.ttf"],
-        )];
-        let one_and_a_bit = ROBOTO.len() as u64 + 1;
+        let (dir, paths) = folder_with(&[variant(1), variant(2)]);
+        let fonts = [family("Roboto", &paths)];
+        let one_and_a_bit = ROBOTO.len() as u64 + 8;
         let read = read_with(dir.path(), &fonts, 64, one_and_a_bit, &nothing_reserved);
 
         assert_eq!(read.files.len(), 1);
         assert_eq!(read.warnings.len(), 1);
-        assert_eq!(read.warnings[0].path, "assets/fonts/b.ttf");
+        assert_eq!(read.warnings[0].path, paths[1]);
         assert!(read.warnings[0].why.render_en_us().contains("MiB"));
+    }
+
+    /// Content already in the font system counts for every project that
+    /// lists it, so closing and reopening a project (a fresh tab, nothing
+    /// remembered but the process-wide record) cannot get past the caps.
+    #[test]
+    fn already_loaded_content_is_not_read_again_and_still_counts_toward_the_caps() {
+        let (dir, paths) = folder_with(&[variant(1), variant(2), variant(3)]);
+        let fonts = [family("Roboto", &paths)];
+        let first = paths[0].clone();
+        let loaded = move |path: &str| {
+            (path == first).then(|| LoadedContent {
+                bytes: 10,
+                families: vec!["Roboto".into()],
+            })
+        };
+        let none = HashSet::new();
+        let plan = ReadPlan {
+            max_files: 2,
+            ..ReadPlan::new(&fonts, &none, &loaded)
+        };
+        let read = read_font_files(dir.path(), &plan, &nothing_reserved);
+
+        assert_eq!(read.kept, [paths[0].clone()]);
+        assert_eq!(read.files.len(), 1, "one slot was already taken");
+        assert_eq!(read.warnings.len(), 1);
+        assert_eq!(read.warnings[0].path, paths[2]);
     }
 
     #[test]
     fn a_family_draws_while_any_file_is_on_disk_and_is_marked_when_one_is_gone() {
+        let a = "assets/fonts/a.ttf".to_string();
+        let b = "assets/fonts/b.ttf".to_string();
+        let c = "assets/fonts/c.ttf".to_string();
         let fonts = [
-            family("Both", &["assets/fonts/a.ttf", "assets/fonts/b.ttf"]),
-            family("None", &["assets/fonts/c.ttf"]),
+            family("Both", &[a.clone(), b.clone()]),
+            family("None", &[c.clone()]),
         ];
         let read = ProjectFontRead {
-            kept: vec!["assets/fonts/a.ttf".into()],
-            missing: vec!["assets/fonts/b.ttf".into(), "assets/fonts/c.ttf".into()],
+            kept: vec![a],
+            missing: vec![b, c],
             ..Default::default()
         };
         assert_eq!(present_families(&fonts, &read), ["Both"]);

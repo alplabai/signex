@@ -16,8 +16,8 @@ use crate::app::{Message, Signex};
 
 impl Signex {
     /// Read the project's listed font files off the UI thread. Run when the
-    /// project opens and after every add or remove; a file already loaded is
-    /// only checked, not read again.
+    /// project opens and after every add or remove; a file already in the
+    /// font system (this run, any project) is only checked, not read again.
     pub(crate) fn load_project_fonts_task(&self, project_id: ProjectId) -> Task<Message> {
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return Task::none();
@@ -26,32 +26,39 @@ impl Signex {
         // An unreadable list is kept as it is and loads nothing.
         let fonts = project.data.project_fonts().unwrap_or_default();
         // Read-only: opening a project makes no tab state of its own.
-        let (loaded, rejected) = self
+        let rejected = self
             .document_view
             .project_tabs
             .get(&project_id)
-            .map(|tab| {
-                (
-                    tab.fonts.loaded_files.clone(),
-                    tab.fonts.rejected_files.clone(),
-                )
-            })
+            .map(|tab| tab.fonts.rejected_files.clone())
             .unwrap_or_default();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
+                    use crate::fonts::project_fonts;
                     // The scan (if it has not landed) runs here, not in
                     // `update`: a project font may not take an installed name.
                     let catalog = crate::fonts::catalog::installed_blocking();
-                    let plan = load::ReadPlan::new(&fonts, &loaded, &rejected);
+                    let plan = load::ReadPlan::new(&fonts, &rejected, &project_fonts::loaded_content);
+                    // Reserved: bundled, installed, or another project's.
                     let read = load::read_font_files(&dir, &plan, &|family| {
                         load::is_reserved_family(catalog, family)
+                            || project_fonts::registered_by_other(&dir, family)
                     });
-                    // The measurer is a second font system: teach it too,
-                    // with a copy of its own so `update` can move the
-                    // original into iced without copying it again.
                     for file in &read.files {
+                        // The measurer is a second font system: teach it too,
+                        // with a copy of its own so `update` can move the
+                        // original into iced without copying it again.
                         crate::fonts::measure::add_font(Arc::new(file.bytes.to_vec()));
+                        // Remembered for the process: a reopened project, or
+                        // another one carrying the file, does not load it again.
+                        project_fonts::note_loaded(
+                            &file.path,
+                            project_fonts::LoadedContent {
+                                bytes: file.bytes.len() as u64,
+                                families: file.families.clone(),
+                            },
+                        );
                     }
                     read
                 })
@@ -81,7 +88,6 @@ impl Signex {
         self.warn_refused_project_fonts(&read);
         let tab = self.fonts_tab(project_id);
         tab.missing_files = read.missing.clone();
-        tab.loaded_files = read.loaded_paths();
         tab.rejected_files = read.refused.iter().cloned().collect();
         // Text that names a project family draws in it from the next frame;
         // the same redraw re-checks every open document for missing fonts.
