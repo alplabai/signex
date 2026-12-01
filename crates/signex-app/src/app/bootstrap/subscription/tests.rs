@@ -214,9 +214,7 @@ fn every_modal_claims_escape() {
     assert!(matches!(
         only(|o| o.union_popover_open = true),
         Some(Message::Edit(crate::app::EditMsg::Unions(
-            crate::app::unions::UnionsMsg::Popover(
-                crate::app::unions::UnionPopoverMsg::Cancelled
-            )
+            crate::app::unions::UnionsMsg::Popover(crate::app::unions::UnionPopoverMsg::Cancelled)
         )))
     ));
     assert!(matches!(
@@ -510,9 +508,9 @@ fn delete_confirm_ranks_below_the_primitive_picker_and_above_the_library_picker(
             "the Cancel must be addressed to the library whose confirm is open — \
              carrying that path is the entire reason this rung needs live state"
         ),
-        other => panic!(
-            "delete confirm paints above the library picker, so it must win; got {other:?}"
-        ),
+        other => {
+            panic!("delete confirm paints above the library picker, so it must win; got {other:?}")
+        }
     }
 }
 
