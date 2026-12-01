@@ -87,6 +87,21 @@ impl Signex {
         row_id: RowId,
         footprint: Option<signex_library::primitive::PrimitiveRef>,
     ) -> Option<Task<Message>> {
+        self.try_place_library_component_from(library_path, table, row_id, footprint, false)
+    }
+
+    /// [`Self::try_place_library_component_with`] for a place that came from
+    /// the Components panel (`from_panel`) or elsewhere. A place held behind
+    /// the Broken Binding dialog carries the flag, so Skip for now can still
+    /// record Recently placed.
+    pub(crate) fn try_place_library_component_from(
+        &mut self,
+        library_path: PathBuf,
+        table: String,
+        row_id: RowId,
+        footprint: Option<signex_library::primitive::PrimitiveRef>,
+        from_panel: bool,
+    ) -> Option<Task<Message>> {
         self.library.picker = None;
         // A newer pick supersedes any read still in flight, even one that
         // fails the checks below.
@@ -98,6 +113,7 @@ impl Signex {
         let held = HeldAction::Place {
             address: address.clone(),
             footprint,
+            from_panel,
         };
         if can_start && self.hold_for_broken_binding(&address, held) {
             return None;
