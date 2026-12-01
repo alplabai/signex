@@ -121,10 +121,10 @@ pub use state::sketch_overlay::{
 };
 pub use state::{
     COURTYARD_LINE_WIDTH_BUFFER, CheckLine, CheckStatus, EditorPad, FOOTPRINT_HEIGHT_BUFFER,
-    GridDef, GridDisplay, GridManagerView, PAD_CLEARANCE_BUFFER, PadInstance, PadLinkMsg,
-    PadLinkOffer, PadPatternKind, PadSide, PadSketchSource, PadStackTab, SILK_LINE_WIDTH_BUFFER,
-    SketchOverlay, SnapOptions, SnappingMode, check_lines, check_lines_against, pad_field,
-    pad_field_buffer_key, sketch_pad_field_buffer_key,
+    FootprintContent, GridDef, GridDisplay, GridManagerView, PAD_CLEARANCE_BUFFER, PadInstance,
+    PadLinkMsg, PadLinkOffer, PadPatternKind, PadSide, PadSketchSource, PadStackTab,
+    SILK_LINE_WIDTH_BUFFER, SketchOverlay, SnapOptions, SnappingMode, check_lines,
+    check_lines_against, pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
 pub use state::{
     InstanceOverrides, LinkedPad, MoveByModal, PadAttribute, PadThermalField, ScopeMargin,

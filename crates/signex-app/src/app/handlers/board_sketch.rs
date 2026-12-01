@@ -462,7 +462,7 @@ impl Signex {
         match msg {
             FootprintEditorMsg::SketchSolved { instance, .. }
             | FootprintEditorMsg::RedundancyChecked { instance, .. } => {
-                session.editor.gui.state.sketch_solve.instance() == *instance
+                session.editor.draft.content.sketch_solve.instance() == *instance
             }
             _ => session.board_path == path,
         }

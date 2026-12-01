@@ -67,13 +67,19 @@ fn solved_editor(sketch: SketchData, board: bool) -> FootprintDocument {
     if board {
         editor.gui.state.board_backdrop = Some(Arc::new(BoardBackdrop::default()));
     }
-    editor.gui.state.last_solve = Some(solve);
+    editor.draft.content.last_solve = Some(solve);
     editor
 }
 
 fn lines_of(editor: &FootprintDocument) -> Vec<CheckLine> {
     let sketch = editor.primitive().sketch.as_ref();
-    check_lines(editor.gui.state.board_checks(sketch).as_ref())
+    check_lines(
+        editor
+            .gui
+            .state
+            .board_checks(&editor.draft.content, sketch)
+            .as_ref(),
+    )
 }
 
 /// Rendered in en-US, without Fluent's isolation marks.
@@ -92,16 +98,16 @@ fn a_board_editor_checks_its_outline_and_a_footprint_editor_does_not() {
     let checks = board
         .gui
         .state
-        .board_checks(board.primitive().sketch.as_ref())
+        .board_checks(&board.draft.content, board.primitive().sketch.as_ref())
         .expect("a board with a solve has checks");
     assert_eq!(checks.closed, CheckState::Passed);
 
     let footprint = solved_editor(sketch, false);
     assert_eq!(
-        footprint
-            .gui
-            .state
-            .board_checks(footprint.primitive().sketch.as_ref()),
+        footprint.gui.state.board_checks(
+            &footprint.draft.content,
+            footprint.primitive().sketch.as_ref()
+        ),
         None,
         "a footprint has no outline checks"
     );
@@ -187,12 +193,12 @@ fn an_open_outline_line_names_the_gap_and_the_later_checks_wait() {
 fn without_a_solve_there_are_no_checks_and_one_line_says_so() {
     let (sketch, _) = outline_sketch(&BOARD);
     let mut editor = solved_editor(sketch, true);
-    editor.gui.state.last_solve = None;
+    editor.draft.content.last_solve = None;
     assert_eq!(
         editor
             .gui
             .state
-            .board_checks(editor.primitive().sketch.as_ref()),
+            .board_checks(&editor.draft.content, editor.primitive().sketch.as_ref()),
         None
     );
     let lines = lines_of(&editor);
@@ -301,7 +307,7 @@ fn a_footprint_with_an_open_profile_offers_close_gap() {
         closed
             .gui
             .state
-            .gap_offer(closed.primitive().sketch.as_ref()),
+            .gap_offer(&closed.draft.content, closed.primitive().sketch.as_ref()),
         None
     );
 
@@ -325,7 +331,7 @@ fn a_footprint_with_an_open_profile_offers_close_gap() {
     let offer = open
         .gui
         .state
-        .gap_offer(open.primitive().sketch.as_ref())
+        .gap_offer(&open.draft.content, open.primitive().sketch.as_ref())
         .expect("an open courtyard offers Close gap");
     assert!(offer.closes());
     assert!((offer.gap_mm - 0.02).abs() < 1e-9);

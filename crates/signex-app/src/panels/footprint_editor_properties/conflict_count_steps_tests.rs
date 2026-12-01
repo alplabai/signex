@@ -71,8 +71,8 @@ fn footprint_app(sketch: SketchData) -> Signex {
     fp.sketch = Some(sketch);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(fp));
     editor.gui.state.mode = EditorMode::Sketch;
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild).expect("solvable");
     });
     editor.set_dirty(false);
     let (mut app, _task) = Signex::new();
@@ -102,8 +102,8 @@ fn board_app(sketch: SketchData) -> Signex {
     app.open_pcb_tab(path.clone(), "board".into(), empty_board());
     let mut session = BoardSketchSession::open(&path, &empty_board());
     session.editor.primitive_mut().sketch = Some(sketch);
-    session.editor.with_parts(|state, primitive| {
-        apply_sketch_edit(state, primitive, SketchEdit::ForceRebuild).expect("solvable");
+    session.editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit(state, content, primitive, SketchEdit::ForceRebuild).expect("solvable");
     });
     app.interaction_state.board_sketch = Some(session);
     settle(&mut app);
@@ -118,7 +118,9 @@ fn sketch_step(app: &mut Signex, edit: SketchEdit) -> bool {
     let taken = editor.record_edit(None, |editor| {
         let before = editor.primitive().sketch.clone();
         let refused = editor
-            .with_parts(|state, primitive| apply_sketch_edit(state, primitive, edit))
+            .with_parts(|state, content, primitive| {
+                apply_sketch_edit(state, content, primitive, edit)
+            })
             .is_err();
         !refused && editor.primitive().sketch != before
     });

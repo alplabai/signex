@@ -103,7 +103,7 @@ fn opening_a_rectangle_profile_stored_as_custom_changes_nothing() {
     let editor = opened(&text);
 
     assert!(
-        editor.gui.state.last_solve.is_some(),
+        editor.draft.content.last_solve.is_some(),
         "the display solve landed"
     );
     assert!(!editor.is_dirty());
@@ -132,7 +132,7 @@ fn an_open_profile_keeps_its_stored_pad_until_a_rebake_and_the_rebake_names_it()
         "opening writes nothing"
     );
 
-    editor.with_parts(|state, fp| solve_and_bake(state, fp).expect("it solves"));
+    editor.with_parts(|state, content, fp| solve_and_bake(state, content, fp).expect("it solves"));
 
     assert!(editor.primitive().pads.is_empty(), "the rebake drops it");
     assert!(

@@ -4,11 +4,21 @@
 //! and its messages stay in `library/editor/footprint/sketch_solve_task.rs`,
 //! which re-exports these types at their old paths.
 
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
 use signex_history::SavePoint;
 use signex_sketch::SketchData;
 use uuid::Uuid;
 
 use crate::app::footprint_history::FootprintHistorySnapshot;
+
+/// The desktop clock the editor's solver reads its LM time from: the solver
+/// reads no clock itself (#2431). Monotonic, since the first call.
+pub(crate) fn host_clock() -> Duration {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed()
+}
 
 /// What a drag batch has to settle, anchored to where the batch began: the
 /// undo history as it stood (`history_len_before` steps, the last of them
@@ -67,11 +77,9 @@ pub struct SketchSolveSlot {
     generation: u64,
     /// The generation of the solve running off-thread, if one is. At most
     /// one runs at a time; a superseded one stays here until it answers.
-    /// `pub(crate)` with `wanted`: `sketch_solve_task::dispatch_pending`
-    /// starts the solve and claims the slot.
-    pub(crate) in_flight: Option<u64>,
+    in_flight: Option<u64>,
     /// An edit is waiting for a solve that has not started.
-    pub(crate) wanted: bool,
+    wanted: bool,
     unsolved: Option<UnsolvedEdits>,
     /// The next solve re-solves a sketch a rejection just put back, so it
     /// must not wipe the rejection's warning.
@@ -148,6 +156,20 @@ impl SketchSolveSlot {
 
     pub fn is_in_flight(&self) -> bool {
         self.in_flight.is_some()
+    }
+
+    /// An edit waits for a solve and none is running: one may start.
+    pub(crate) fn can_start(&self) -> bool {
+        self.wanted && self.in_flight.is_none()
+    }
+
+    /// Take the wanted solve. `started` is the generation of the solve
+    /// that was started for it, `None` when there was nothing to solve.
+    pub(crate) fn claim(&mut self, started: Option<u64>) {
+        self.wanted = false;
+        if started.is_some() {
+            self.in_flight = started;
+        }
     }
 
     /// A solve is owed: an edit moved geometry that no applied result

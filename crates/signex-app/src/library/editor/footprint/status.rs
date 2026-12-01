@@ -33,7 +33,10 @@ fn length(mm: f64, unit: Unit, signed: bool) -> String {
 /// pad, else "8 pads". The bar names state only, no key hints (#2262).
 fn summary(editor: &FootprintDocument, unit: Unit, i18n: &I18n) -> String {
     let state = &editor.gui.state;
-    if let Some(pad) = state.selected_pad.and_then(|idx| state.pads.get(idx)) {
+    if let Some(pad) = state
+        .selected_pad
+        .and_then(|idx| editor.draft.content.pads.get(idx))
+    {
         return t!(
             i18n,
             ids::EDITORS_FOOTPRINT_STATUS_PAD_SELECTED,
@@ -49,7 +52,7 @@ fn summary(editor: &FootprintDocument, unit: Unit, i18n: &I18n) -> String {
     t!(
         i18n,
         ids::EDITORS_FOOTPRINT_STATUS_PAD_COUNT,
-        "pads" => state.pads.len()
+        "pads" => editor.draft.content.pads.len()
     )
     .into_string()
 }
@@ -67,7 +70,7 @@ mod tests {
         for n in 1..=count {
             let mut pad = EditorPad::new_default(n.to_string(), (-2.7, 1.905));
             pad.size_mm = (1.55, 0.6);
-            editor.gui.state.pads.push(pad);
+            editor.draft.content.pads.push(pad);
         }
         editor
     }

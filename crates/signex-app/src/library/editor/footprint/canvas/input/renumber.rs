@@ -44,7 +44,7 @@ impl FootprintCanvas<'_> {
             return None;
         }
         let world = cstate.screen_to_world(cursor_pos);
-        let Some(idx) = self.state.pad_at(world.0, world.1) else {
+        let Some(idx) = self.state.pad_at(self.content, world.0, world.1) else {
             return Some(canvas::Action::capture());
         };
         self.cache.clear();

@@ -37,8 +37,8 @@ pub(super) fn build_footprint_editor_panel_ctx(
     let canvas_text = &editor.gui.state.canvas_text;
     let sketch = editor.primitive().sketch.as_ref();
     let last_solve = editor
-        .gui
-        .state
+        .draft
+        .content
         .last_solve
         .as_ref()
         .map(|out| FootprintSolveSummary {
@@ -53,7 +53,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
             .primitive()
             .sketch
             .as_ref()
-            .map(|sketch| resolved_params(sketch, &editor.gui.state).into_owned())
+            .map(|sketch| resolved_params(sketch, &editor.draft.content).into_owned())
             .unwrap_or_default();
         build_rejected_conflict_summaries(
             editor.primitive(),
@@ -68,63 +68,69 @@ pub(super) fn build_footprint_editor_panel_ctx(
     // surfacing while they're authoring sketch entities.
     let selected_pad = if mode_kind == FootprintModeKind::Pads {
         editor.gui.state.selected_pad.and_then(|idx| {
-            editor.gui.state.shown_pad(idx).map(|pad| {
-                use crate::library::editor::footprint::state::PadSide;
-                // Side derived from the first layer's prefix. THT/NPT
-                // pads carry both copper sides → All. Otherwise Top
-                // for F.* and Bottom for B.*.
-                let side = if pad.layers.iter().any(|l| l.as_str().starts_with("*.")) {
-                    PadSide::All
-                } else if pad
-                    .layers
-                    .first()
-                    .map(|l| l.as_str().starts_with("B."))
-                    .unwrap_or(false)
-                {
-                    PadSide::Bottom
-                } else {
-                    PadSide::Top
-                };
-                FootprintPadSummary {
-                    idx,
-                    number: pad.number.clone(),
-                    kind_label: footprint_pad_kind_label(pad),
-                    shape_label: footprint_pad_shape_label(pad),
-                    size_mm: [pad.size_mm.0, pad.size_mm.1],
-                    position_mm: [pad.position_mm.0, pad.position_mm.1],
-                    rotation_deg: pad.rotation_deg,
-                    layer_count: pad.layers.len(),
-                    has_drill: pad.drill_diameter_mm.is_some(),
-                    side,
-                    shape: pad.shape.clone(),
-                    kind: pad.kind,
-                    drill_diameter_mm: pad.drill_diameter_mm,
-                    drill_slot_length_mm: pad.passthrough.drill_slot_length_mm,
-                    stack: pad.stack.clone(),
-                    feature_top: pad.feature_top,
-                    feature_bottom: pad.feature_bottom,
-                    testpoint: pad.testpoint,
-                    template: pad.template.clone(),
-                    template_library: pad.template_library.clone(),
-                    electrical_type: pad.electrical_type,
-                    net: pad.net.clone(),
-                    locked: pad.locked,
-                    hole_tolerance_plus_mm: pad.hole_tolerance_plus_mm,
-                    hole_tolerance_minus_mm: pad.hole_tolerance_minus_mm,
-                    hole_rotation_deg: pad.hole_rotation_deg,
-                    copper_offset_x_mm: pad.copper_offset_x_mm,
-                    copper_offset_y_mm: pad.copper_offset_y_mm,
-                    sketch_source: editor
-                        .gui
-                        .state
-                        .pad_sketch_source(editor.primitive().sketch.as_ref(), idx),
-                    scope_values: editor
-                        .gui
-                        .state
-                        .pad_scope_values(editor.primitive().sketch.as_ref(), idx),
-                    scope_switch: editor.gui.state.pad_scope_switch,
-                }
-            })
+            editor
+                .gui
+                .state
+                .shown_pad(&editor.draft.content, idx)
+                .map(|pad| {
+                    use crate::library::editor::footprint::state::PadSide;
+                    // Side derived from the first layer's prefix. THT/NPT
+                    // pads carry both copper sides → All. Otherwise Top
+                    // for F.* and Bottom for B.*.
+                    let side = if pad.layers.iter().any(|l| l.as_str().starts_with("*.")) {
+                        PadSide::All
+                    } else if pad
+                        .layers
+                        .first()
+                        .map(|l| l.as_str().starts_with("B."))
+                        .unwrap_or(false)
+                    {
+                        PadSide::Bottom
+                    } else {
+                        PadSide::Top
+                    };
+                    FootprintPadSummary {
+                        idx,
+                        number: pad.number.clone(),
+                        kind_label: footprint_pad_kind_label(pad),
+                        shape_label: footprint_pad_shape_label(pad),
+                        size_mm: [pad.size_mm.0, pad.size_mm.1],
+                        position_mm: [pad.position_mm.0, pad.position_mm.1],
+                        rotation_deg: pad.rotation_deg,
+                        layer_count: pad.layers.len(),
+                        has_drill: pad.drill_diameter_mm.is_some(),
+                        side,
+                        shape: pad.shape.clone(),
+                        kind: pad.kind,
+                        drill_diameter_mm: pad.drill_diameter_mm,
+                        drill_slot_length_mm: pad.passthrough.drill_slot_length_mm,
+                        stack: pad.stack.clone(),
+                        feature_top: pad.feature_top,
+                        feature_bottom: pad.feature_bottom,
+                        testpoint: pad.testpoint,
+                        template: pad.template.clone(),
+                        template_library: pad.template_library.clone(),
+                        electrical_type: pad.electrical_type,
+                        net: pad.net.clone(),
+                        locked: pad.locked,
+                        hole_tolerance_plus_mm: pad.hole_tolerance_plus_mm,
+                        hole_tolerance_minus_mm: pad.hole_tolerance_minus_mm,
+                        hole_rotation_deg: pad.hole_rotation_deg,
+                        copper_offset_x_mm: pad.copper_offset_x_mm,
+                        copper_offset_y_mm: pad.copper_offset_y_mm,
+                        sketch_source: editor.gui.state.pad_sketch_source(
+                            &editor.draft.content,
+                            editor.primitive().sketch.as_ref(),
+                            idx,
+                        ),
+                        scope_values: editor.gui.state.pad_scope_values(
+                            &editor.draft.content,
+                            editor.primitive().sketch.as_ref(),
+                            idx,
+                        ),
+                        scope_switch: editor.gui.state.pad_scope_switch,
+                    }
+                })
         })
     } else {
         None
@@ -154,7 +160,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
                 .gui
                 .state
                 .selected_pad
-                .and_then(|idx| editor.gui.state.shown_pad(idx))
+                .and_then(|idx| editor.gui.state.shown_pad(&editor.draft.content, idx))
                 .map(|pad| {
                     let parameters = editor.primitive().sketch.as_ref().map(|s| &s.parameters);
                     let mut entries: Vec<crate::panels::PadShapeParamSummary> = pad
@@ -329,7 +335,8 @@ pub(super) fn build_footprint_editor_panel_ctx(
         })
         .flatten()
         .filter(|n| *n > 0);
-    let paste_disabled_smd_pads = pad_stack_check::smd_pads_without_paste(&editor.gui.state.pads);
+    let paste_disabled_smd_pads =
+        pad_stack_check::smd_pads_without_paste(&editor.draft.content.pads);
     let selected_sketch_entity_id = editor.gui.state.selected_sketch;
     let (selected_sketch_role, selected_sketch_is_point) = match selected_sketch_entity_id {
         Some(id) => {
@@ -676,7 +683,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
         version: editor.primitive().version.clone(),
         mode_kind,
         pad_count,
-        editor_pad_count: editor.gui.state.pads.len(),
+        editor_pad_count: editor.draft.content.pads.len(),
         sketch_entity_count,
         sketch_constraint_count,
         last_solve,
@@ -691,7 +698,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
             .map(|_| 1 + editor.gui.state.selected_pads_extra.len())
             .unwrap_or(0),
         selected_sketch_entity,
-        auto_fit_courtyard: editor.gui.state.auto_fit_courtyard,
+        auto_fit_courtyard: editor.draft.content.auto_fit_courtyard,
         layer_visibility: editor.gui.state.layer_visibility,
         other_layers: crate::library::editor::footprint::layers::other_layer_rows(
             editor.primitive(),
@@ -714,7 +721,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
         linked_pad: editor
             .gui
             .state
-            .linked_pad(editor.primitive().sketch.as_ref()),
+            .linked_pad(&editor.draft.content, editor.primitive().sketch.as_ref()),
         renumber: super::footprint_renumber::renumber_panel(editor),
         profile_roles,
         centerline_count,
@@ -788,11 +795,11 @@ pub(super) fn build_footprint_editor_panel_ctx(
         selected_pad_shape_params,
         numeric_buffers: editor.gui.state.numeric_buffers.clone(),
         illustration_hover: editor.gui.state.properties_hover.clone(),
-        courtyard_extent_mm: courtyard_extent_mm(&editor.gui.state),
+        courtyard_extent_mm: courtyard_extent_mm(&editor.gui.state, &editor.draft.content),
         courtyard_expansion_mm: crate::library::editor::footprint::COURTYARD_SLACK_MM,
         pad_outlines: editor
-            .gui
-            .state
+            .draft
+            .content
             .pads
             .iter()
             .map(|pad| crate::panels::PadOutlineSummary {
@@ -837,11 +844,12 @@ pub(super) fn build_footprint_editor_panel_ctx(
 /// outline-following polygon.
 fn courtyard_extent_mm(
     state: &crate::library::editor::footprint::state::FootprintEditorState,
+    content: &crate::app::FootprintContent,
 ) -> Option<[f64; 4]> {
-    if let Some(c) = state.courtyard_mm {
+    if let Some(c) = content.courtyard_mm {
         return Some([c.min_x, c.min_y, c.max_x, c.max_y]);
     }
-    let outline = state.courtyard_outline()?;
+    let outline = state.courtyard_outline(content)?;
     outline.iter().fold(None, |extent, &(x, y)| {
         Some(match extent {
             Some([x0, y0, x1, y1]) => [f64::min(x0, x), f64::min(y0, y), x1.max(x), y1.max(y)],
@@ -856,8 +864,8 @@ fn editor_pad_size_mm(
     id: signex_sketch::id::SketchEntityId,
 ) -> Option<[f64; 2]> {
     editor
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .find(|pad| pad.sketch_entity_id == Some(id))

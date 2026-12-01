@@ -147,20 +147,20 @@ pub(crate) fn save(app: &mut Signex) {
 // pads and its solve, so moving them changes these and no assertion ───
 
 pub(crate) fn pad_count(editor: &FootprintDocument) -> usize {
-    editor.gui.state.pads.len()
+    editor.draft.content.pads.len()
 }
 
 pub(crate) fn pad_position(editor: &FootprintDocument, idx: usize) -> (f64, f64) {
-    editor.gui.state.pads[idx].position_mm
+    editor.draft.content.pads[idx].position_mm
 }
 
 /// The sketch Point that carries pad `idx`, once sketch mode minted it.
 pub(crate) fn pad_centre(editor: &FootprintDocument, idx: usize) -> Option<SketchEntityId> {
-    editor.gui.state.pads[idx].sketch_entity_id
+    editor.draft.content.pads[idx].sketch_entity_id
 }
 
 pub(crate) fn has_solve(editor: &FootprintDocument) -> bool {
-    editor.gui.state.last_solve.is_some()
+    editor.draft.content.last_solve.is_some()
 }
 
 pub(crate) fn has_last_good_solve(editor: &FootprintDocument) -> bool {
@@ -174,19 +174,14 @@ pub(crate) fn warning_count(editor: &FootprintDocument) -> usize {
 /// The auto-fit courtyard as `(min_x, min_y, max_x, max_y)` mm.
 pub(crate) fn courtyard_box(editor: &FootprintDocument) -> Option<(f64, f64, f64, f64)> {
     editor
-        .gui
-        .state
+        .draft
+        .content
         .courtyard_mm
         .map(|c| (c.min_x, c.min_y, c.max_x, c.max_y))
 }
 
 pub(crate) fn solve_owed(editor: &FootprintDocument) -> bool {
-    editor.gui.state.sketch_solve.is_solve_owed()
-}
-
-/// Takes the open display solve the editor owes, as the runtime does.
-pub(crate) fn takes_open_solve(editor: &mut FootprintDocument) -> bool {
-    editor.gui.state.sketch_solve.take_open_solve()
+    editor.draft.content.sketch_solve.is_solve_owed()
 }
 
 /// The pads the file holds, where a save writes from.
@@ -203,4 +198,12 @@ pub(crate) fn file_pad_positions(editor: &FootprintDocument) -> Vec<(f64, f64)> 
 pub(crate) fn on_disk(path: &Path) -> FootprintFile {
     let text = std::fs::read_to_string(path).expect("read");
     FootprintFile::from_toml_str(&text).expect("parse")
+}
+
+// ─── A runtime step taken by hand. It changes the editor, so it is no read
+// helper, but it too names where the editor keeps its solve state ───
+
+/// Takes the open display solve the editor owes, as the runtime does.
+pub(crate) fn takes_open_solve(editor: &mut FootprintDocument) -> bool {
+    editor.draft.content.sketch_solve.take_open_solve()
 }

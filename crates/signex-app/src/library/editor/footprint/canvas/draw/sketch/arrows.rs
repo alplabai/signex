@@ -2,12 +2,12 @@
 //! draws a short arrow along its free degree of freedom — and the open
 //! arrowhead it and the dimension lines share.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::Point;
 use iced::widget::canvas::{self, Path, Stroke};
 
 use super::sketch_ink::SketchInk;
 use crate::library::editor::footprint::canvas::FootprintCanvasState;
-use crate::library::editor::footprint::state::FootprintEditorState;
 
 /// Half-angle of an arrowhead, in radians (about 28°).
 const HEAD_SPREAD_RAD: f64 = 0.5;
@@ -62,12 +62,12 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_dof_direction_ar
     frame: &mut canvas::Frame,
     cstate: &FootprintCanvasState,
     sketch: &signex_sketch::SketchData,
-    state: &FootprintEditorState,
+    content: &FootprintContent,
 ) {
     use signex_sketch::entity::EntityKind;
     use signex_sketch::solver::dof::DofColor;
 
-    let solve = match state.last_solve.as_ref() {
+    let solve = match content.last_solve.as_ref() {
         Some(s) => s,
         None => return,
     };

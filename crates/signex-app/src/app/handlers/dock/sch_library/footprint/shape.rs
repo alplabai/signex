@@ -46,8 +46,8 @@ pub(super) fn sketch_array_mut(
 pub(super) fn rebuild_sketch(editor: &mut FootprintDocument) {
     use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
     use crate::library::editor::footprint::sketch_mode::SketchEdit;
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
     editor.gui.canvas_cache.clear();

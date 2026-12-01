@@ -10,7 +10,7 @@ use signex_i18n::RenderTranslatable;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::{FootprintDocument, Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::library::editor::footprint::{AlignOp, state::FootprintEditorState};
+use crate::library::editor::footprint::{AlignOp, FootprintContent};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
 /// Pads 1, 2 and 3 at (0, 0), (4, 6) and (10, 2).
@@ -24,10 +24,10 @@ fn app_with_footprint(dir: &Path, positions: &[(f64, f64)]) -> (Signex, PathBuf)
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("F"));
     let mut editor = FootprintDocument::new(path.clone(), file);
     for &(x, y) in positions {
-        editor.gui.state.add_pad_at(x, y);
+        editor.gui.state.add_pad_at(&mut editor.draft.content, x, y);
     }
-    editor.with_parts(|state, primitive| {
-        FootprintEditorState::sync_pads_to_primitive(state, primitive);
+    editor.with_parts(|_, content, primitive| {
+        FootprintContent::sync_pads_to_primitive(content, primitive);
     });
     // `add_pad_at` selects the pad it adds; the fixture starts with none.
     editor.gui.state.selected_pad = None;
@@ -56,8 +56,8 @@ fn editor<'a>(app: &'a Signex, path: &Path) -> &'a FootprintDocument {
 
 fn centres(app: &Signex, path: &Path) -> Vec<(f64, f64)> {
     editor(app, path)
-        .gui
-        .state
+        .draft
+        .content
         .pads
         .iter()
         .map(|pad| pad.position_mm)
@@ -112,7 +112,7 @@ fn select_all(app: &mut Signex, path: &Path) {
         .get_mut(path)
         .expect("the footprint is open");
     editor.gui.state.selected_pad = Some(0);
-    editor.gui.state.selected_pads_extra = (1..editor.gui.state.pads.len()).collect();
+    editor.gui.state.selected_pads_extra = (1..editor.draft.content.pads.len()).collect();
 }
 
 #[test]
@@ -270,8 +270,8 @@ fn what_cannot_be_done_is_refused_with_nothing_moved() {
         .footprint_editors
         .get_mut(&path)
         .expect("open")
-        .gui
-        .state
+        .draft
+        .content
         .pads[2]
         .number = "2".into();
     let doc = document(&path);

@@ -119,7 +119,7 @@ pub(crate) fn switch_kind(
     target: KindTarget,
 ) -> bool {
     let minted_centre = polar_centre(editor, array_id)
-        .filter(|c| editor.gui.state.switch_minted_centres.contains(c));
+        .filter(|c| editor.draft.content.switch_minted_centres.contains(c));
     let Some(sketch) = editor.primitive_mut().sketch.as_mut() else {
         return false;
     };
@@ -132,13 +132,13 @@ pub(crate) fn switch_kind(
     };
     let removed = minted_centre.filter(|&c| remove_unused_point(sketch, c));
     if let Some(centre) = removed {
-        editor.gui.state.switch_minted_centres.remove(&centre);
+        editor.draft.content.switch_minted_centres.remove(&centre);
         if editor.gui.state.selected_sketch == Some(centre) {
             editor.gui.state.selected_sketch = None;
         }
     }
-    editor.with_parts(|state, primitive| {
-        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    editor.with_parts(|state, content, primitive| {
+        apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
     editor.gui.canvas_cache.clear();

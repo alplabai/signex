@@ -4,6 +4,7 @@
 //! instance of a pattern takes its number as a per-instance override of the
 //! pattern, as "This pad" does; any other pad takes it directly.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use signex_sketch::array::ArrayId;
 
 use crate::app::FootprintDocument;
@@ -12,7 +13,7 @@ use crate::library::editor::footprint::renumber::{
 };
 use crate::library::editor::footprint::sketch_conflict::mutate_solve_or_revert;
 use crate::library::editor::footprint::sketch_dispatch::report_solve_failure;
-use crate::library::editor::footprint::state::{EditorMode, FootprintEditorState, PadsTool};
+use crate::library::editor::footprint::state::{EditorMode, PadsTool};
 
 /// The instance key of an override.
 type InstanceKey = (ArrayId, u32, u32);
@@ -66,7 +67,8 @@ fn click_pad(editor: &mut FootprintDocument, idx: usize) {
     let Some(session) = editor.gui.state.renumber.as_ref() else {
         return;
     };
-    let (Some(label), Some(pad)) = (session.next_label(), editor.gui.state.pads.get(idx)) else {
+    let (Some(label), Some(pad)) = (session.next_label(), editor.draft.content.pads.get(idx))
+    else {
         return;
     };
     let at_mm = pad.position_mm;
@@ -104,8 +106,8 @@ fn apply_reenumeration(editor: &mut FootprintDocument) {
     if session.mode != RenumberMode::Reenumerate {
         return;
     }
-    let selected = editor.gui.state.selected_pad_indices();
-    let preview = session.preview(&editor.gui.state.pads, &selected);
+    let selected = editor.gui.state.selected_pad_indices(&editor.draft.content);
+    let preview = session.preview(&editor.draft.content.pads, &selected);
     if !preview.is_valid {
         return;
     }
@@ -124,7 +126,7 @@ fn apply_numbers(editor: &mut FootprintDocument, changes: &[(usize, String)]) ->
     let mut direct: Vec<(usize, String)> = Vec::new();
     let mut instances: Vec<(InstanceKey, String)> = Vec::new();
     for (idx, number) in changes {
-        let Some(pad) = editor.gui.state.pads.get(*idx) else {
+        let Some(pad) = editor.draft.content.pads.get(*idx) else {
             continue;
         };
         if pad.number == *number {
@@ -140,18 +142,18 @@ fn apply_numbers(editor: &mut FootprintDocument, changes: &[(usize, String)]) ->
     }
     editor.record_edit(None, |editor| {
         if !direct.is_empty() {
-            editor.with_parts(|state, primitive| {
+            editor.with_parts(|_, content, primitive| {
                 for (idx, number) in &direct {
-                    if let Some(pad) = state.pads.get_mut(*idx) {
+                    if let Some(pad) = content.pads.get_mut(*idx) {
                         pad.number = number.clone();
                     }
                 }
-                FootprintEditorState::sync_pads_to_primitive(state, primitive);
+                FootprintContent::sync_pads_to_primitive(content, primitive);
             });
         }
         if !instances.is_empty() {
-            let result = editor.with_parts(|state, footprint| {
-                mutate_solve_or_revert(state, footprint, |footprint| {
+            let result = editor.with_parts(|state, content, footprint| {
+                mutate_solve_or_revert(state, content, footprint, |footprint| {
                     let Some(sketch) = footprint.sketch.as_mut() else {
                         return;
                     };

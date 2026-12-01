@@ -26,7 +26,7 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// canvas (#2855). `None` with no sketch or no solve yet.
 pub(crate) fn sketch_dof(editor: &FootprintDocument) -> Option<SketchDof> {
     editor.primitive().sketch.as_ref()?;
-    let solve = editor.gui.state.last_solve.as_ref()?;
+    let solve = editor.draft.content.last_solve.as_ref()?;
     Some(SketchDof::of(
         solve.over_constraints.len(),
         !editor.gui.state.conflict.is_empty(),
@@ -137,7 +137,7 @@ fn chips<'a>(
             i18n,
             ids::EDITORS_FOOTPRINT_NAME_PADS,
             "name" => editor.primitive().name.as_str(),
-            "pads" => editor.gui.state.pads.len()
+            "pads" => editor.draft.content.pads.len()
         )
         .into()
     };

@@ -2,6 +2,7 @@
 //! the DOF / selection palette, layered above the constraint glyphs and
 //! the filled closed loops.
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point};
 
@@ -23,6 +24,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
     cstate: &FootprintCanvasState,
     sketch: &signex_sketch::SketchData,
     state: &FootprintEditorState,
+    content: &FootprintContent,
     conflict_colour: Color,
 ) {
     use signex_sketch::entity::EntityKind;
@@ -31,11 +33,11 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
     fn point_world(
         id: SketchEntityId,
         sketch: &signex_sketch::SketchData,
-        state: &FootprintEditorState,
+        content: &FootprintContent,
     ) -> Option<(f64, f64)> {
         // Prefer the solved state if available; fall back to the
         // entity's authored coords.
-        if let Some(solve) = state.last_solve.as_ref()
+        if let Some(solve) = content.last_solve.as_ref()
             && let Some((x, y)) = signex_sketch::solver::state::point_xy(
                 id,
                 &solve.result.state,
@@ -66,7 +68,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
         if conflict_entities.contains(&id) {
             return conflict_colour;
         }
-        match state.last_solve.as_ref().and_then(|s| s.colours.get(&id)) {
+        match content.last_solve.as_ref().and_then(|s| s.colours.get(&id)) {
             Some(DofColor::Under) => ink.under,
             Some(DofColor::Over) => ink.over,
             Some(DofColor::Full) => ink.full,
@@ -89,8 +91,8 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
     // hide pad-edge clicks. Tinted red for over-constrained
     // constraints; muted otherwise. Values and pattern glyphs draw on
     // top (`draw_sketch_values`), from the same layout.
-    let glyphs = sketch_glyphs(sketch, state, cstate);
-    draw_constraint_icons(frame, &glyphs, state, &ink, conflict_colour);
+    let glyphs = sketch_glyphs(sketch, state, content, cstate);
+    draw_constraint_icons(frame, &glyphs, state, content, &ink, conflict_colour);
 
     // v0.16.1 — Filled rendering for closed loops. Walks the line
     // graph, finds simple cycles whose Lines are NOT all
@@ -100,12 +102,12 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
     // over the rendered pads. Role-attr-driven layer tinting comes
     // with the role-assignment UI; for now everything assigns to a
     // neutral grey at low opacity.
-    draw_filled_closed_loops(frame, cstate, sketch, state);
+    draw_filled_closed_loops(frame, cstate, sketch, state, content);
 
     for entity in &sketch.entities {
         match entity.kind {
             EntityKind::Point { .. } => {
-                let world = match point_world(entity.id, sketch, state) {
+                let world = match point_world(entity.id, sketch, content) {
                     Some(w) => w,
                     None => continue,
                 };
@@ -137,11 +139,11 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
                 );
             }
             EntityKind::Line { start, end } => {
-                let s = match point_world(start, sketch, state) {
+                let s = match point_world(start, sketch, content) {
                     Some(w) => w,
                     None => continue,
                 };
-                let e = match point_world(end, sketch, state) {
+                let e = match point_world(end, sketch, content) {
                     Some(w) => w,
                     None => continue,
                 };
@@ -217,7 +219,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
                 }
             }
             EntityKind::Circle { center, radius } => {
-                let c = match point_world(center, sketch, state) {
+                let c = match point_world(center, sketch, content) {
                     Some(w) => w,
                     None => continue,
                 };
@@ -228,7 +230,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
                 // solve, the DOF palette after, so the constraint state
                 // shows through.
                 let dof = dof_colour(entity.id);
-                let unsolved = state.last_solve.is_none();
+                let unsolved = content.last_solve.is_none();
                 let selected = is_selected(entity.id);
                 let col = if selected {
                     selection_colour
@@ -271,15 +273,15 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
                 // direction respects the entity's `sweep_ccw` flag —
                 // CCW arcs walk positive delta, CW arcs walk negative
                 // delta.
-                let c = match point_world(center, sketch, state) {
+                let c = match point_world(center, sketch, content) {
                     Some(w) => w,
                     None => continue,
                 };
-                let s = match point_world(start, sketch, state) {
+                let s = match point_world(start, sketch, content) {
                     Some(w) => w,
                     None => continue,
                 };
-                let e = match point_world(end, sketch, state) {
+                let e = match point_world(end, sketch, content) {
                     Some(w) => w,
                     None => continue,
                 };

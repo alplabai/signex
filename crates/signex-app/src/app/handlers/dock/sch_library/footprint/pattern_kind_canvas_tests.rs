@@ -95,6 +95,7 @@ fn deliver(
         let cache = canvas::Cache::new();
         let fpc = FootprintCanvas {
             state: &doc.gui.state,
+            content: &doc.draft.content,
             address: EditorAddress::new(
                 path.to_path_buf(),
                 String::new(),

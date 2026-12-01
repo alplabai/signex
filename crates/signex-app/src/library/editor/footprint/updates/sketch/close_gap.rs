@@ -19,8 +19,8 @@ pub(in crate::library::editor::footprint::updates) fn apply(
 ) {
     editor.record_edit(None, |editor| {
         let before = editor.primitive().sketch.clone();
-        let joined = editor.with_parts(|state, fp| {
-            let (Some(solve), Some(sketch)) = (state.last_solve.as_ref(), fp.sketch.as_ref())
+        let joined = editor.with_parts(|_, content, fp| {
+            let (Some(solve), Some(sketch)) = (content.last_solve.as_ref(), fp.sketch.as_ref())
             else {
                 return Err(None);
             };
@@ -38,10 +38,11 @@ pub(in crate::library::editor::footprint::updates) fn apply(
                 return false;
             }
         };
-        let solved = editor
-            .with_parts(|state, fp| mutate_solve_or_revert(state, fp, |fp| fp.sketch = Some(next)));
+        let solved = editor.with_parts(|state, content, fp| {
+            mutate_solve_or_revert(state, content, fp, |fp| fp.sketch = Some(next))
+        });
         if let Err(error) = &solved {
-            editor.with_parts(|state, _| report_solve_failure(state, error));
+            editor.with_parts(|state, _, _| report_solve_failure(state, error));
         }
         let changed = editor.primitive().sketch != before;
         if changed {
@@ -104,7 +105,7 @@ mod tests {
         fp.sketch = Some(sketch);
         let mut editor =
             FootprintDocument::new(PathBuf::from("t.snxfpt"), FootprintFile::from_footprint(fp));
-        editor.gui.state.last_solve = Some(solve);
+        editor.draft.content.last_solve = Some(solve);
         (editor, p[0], p[4])
     }
 
@@ -121,7 +122,7 @@ mod tests {
         let offer = editor
             .gui
             .state
-            .gap_offer(editor.primitive().sketch.as_ref())
+            .gap_offer(&editor.draft.content, editor.primitive().sketch.as_ref())
             .expect("an open courtyard offers Close gap");
         assert!(offer.closes());
         assert!(
@@ -134,7 +135,14 @@ mod tests {
 
         let sketch = editor.primitive().sketch.as_ref().unwrap();
         assert!(sketch.entities.iter().all(|e| e.id != offer.merge));
-        assert_eq!(editor.gui.state.gap_offer(Some(sketch)), None, "closed");
+        assert_eq!(
+            editor
+                .gui
+                .state
+                .gap_offer(&editor.draft.content, Some(sketch)),
+            None,
+            "closed"
+        );
         assert!(editor.undo(), "one undo step");
         assert_eq!(editor.primitive().sketch, before);
         assert!(!editor.draft.history.can_undo(), "and only one");
@@ -146,7 +154,7 @@ mod tests {
         let offer = editor
             .gui
             .state
-            .gap_offer(editor.primitive().sketch.as_ref())
+            .gap_offer(&editor.draft.content, editor.primitive().sketch.as_ref())
             .expect("the gap is still named");
         assert!(!offer.closes());
         let text = signex_i18n::RenderTranslatable::render_en_us(&offer.text())
@@ -166,7 +174,7 @@ mod tests {
         let offer = editor
             .gui
             .state
-            .gap_offer(editor.primitive().sketch.as_ref())
+            .gap_offer(&editor.draft.content, editor.primitive().sketch.as_ref())
             .unwrap();
         let text = signex_i18n::RenderTranslatable::render_en_us(&offer.text())
             .replace(['\u{2068}', '\u{2069}'], "");

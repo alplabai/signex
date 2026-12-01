@@ -97,7 +97,7 @@ impl FootprintCanvas<'_> {
             && self.state.active_tool == SketchTool::Select
         {
             const HANDLE_HIT_RADIUS_PX: f32 = 6.0;
-            for (idx, pad) in self.state.pads.iter().enumerate() {
+            for (idx, pad) in self.content.pads.iter().enumerate() {
                 if !matches!(pad.shape, signex_library::PadShape::Round) {
                     continue;
                 }
@@ -171,7 +171,7 @@ impl FootprintCanvas<'_> {
         // misses the very lines this tool targets. Hit-test with the same
         // solve-aware resolution `try_sketch_line_grab` uses instead.
         let pos_of = |id: signex_sketch::id::SketchEntityId| -> Option<(f64, f64)> {
-            if let Some(solve) = self.state.last_solve.as_ref()
+            if let Some(solve) = self.content.last_solve.as_ref()
                 && let Some(p) = signex_sketch::solver::state::point_xy(
                     id,
                     &solve.result.state,
@@ -280,7 +280,7 @@ impl FootprintCanvas<'_> {
             // can't render alongside the Point drag.
             cstate.box_select_anchor_screen = None;
             cstate.box_select_current_screen = None;
-            let anchor = snap::point_pos(point_id, self.sketch, self.state).unwrap_or(world);
+            let anchor = snap::point_pos(point_id, self.sketch, self.content).unwrap_or(world);
             cstate.drag = Some(DragState {
                 pad_idx: usize::MAX,
                 sketch_point: Some(point_id),
@@ -328,7 +328,7 @@ impl FootprintCanvas<'_> {
             let tol_mm = (LINE_HIT_TOL_PX / cstate.scale.max(1.0)) as f64;
             let mut best_line: Option<(f64, signex_sketch::id::SketchEntityId, (f64, f64))> = None;
             let pos_of = |id: signex_sketch::id::SketchEntityId| -> Option<(f64, f64)> {
-                if let Some(solve) = self.state.last_solve.as_ref()
+                if let Some(solve) = self.content.last_solve.as_ref()
                     && let Some(p) = signex_sketch::solver::state::point_xy(
                         id,
                         &solve.result.state,
@@ -413,7 +413,7 @@ impl FootprintCanvas<'_> {
             && self.state.active_tool == SketchTool::Select
             && let Some(sketch_ref) = self.sketch
         {
-            let loops = find_closed_loops(sketch_ref, self.state);
+            let loops = find_closed_loops(sketch_ref, self.content);
             let mut hit: Option<&ClosedLoop> = None;
             for lp in &loops {
                 if point_in_polygon(world.0, world.1, &lp.polygon) {
@@ -469,9 +469,9 @@ impl FootprintCanvas<'_> {
             && !places_graphic
             && !stacks
             && self.state.selection_filter.pads
-            && let Some(pad_idx) = self.state.pad_at(world.0, world.1)
+            && let Some(pad_idx) = self.state.pad_at(self.content, world.0, world.1)
         {
-            let pad = &self.state.pads[pad_idx];
+            let pad = &self.content.pads[pad_idx];
             // The offset is from the real cursor: `world` is already snapped
             // under a placement tool.
             let raw = cstate.screen_to_world(cursor_pos);
@@ -522,7 +522,7 @@ impl FootprintCanvas<'_> {
     ) -> Option<EditorMsg> {
         let cmd = modifiers.command();
         let shift = modifiers.shift() && !places_pad;
-        let mut current = self.state.selected_pad_indices();
+        let mut current = self.state.selected_pad_indices(self.content);
         if !cmd && !shift {
             let keeps_group = current.len() > 1 && current.contains(&pad_idx);
             return (!keeps_group).then_some(EditorMsg::Footprint(FootprintEditorMsg::SelectPad(

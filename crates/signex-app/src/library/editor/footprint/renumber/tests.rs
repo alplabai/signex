@@ -4,13 +4,14 @@ use crate::library::editor::footprint::state::FootprintEditorState;
 /// Pads at `at`, numbered `numbers`.
 fn pads(at: &[(f64, f64)], numbers: &[&str]) -> Vec<crate::library::editor::footprint::EditorPad> {
     let mut state = FootprintEditorState::empty();
+    let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
     for (x, y) in at {
-        state.add_pad_at(*x, *y);
+        state.add_pad_at(&mut content, *x, *y);
     }
-    for (pad, number) in state.pads.iter_mut().zip(numbers) {
+    for (pad, number) in content.pads.iter_mut().zip(numbers) {
         pad.number = (*number).to_string();
     }
-    state.pads
+    content.pads
 }
 
 /// Mockup row 220's SOIC-8: the right column numbered the wrong way.

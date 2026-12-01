@@ -178,8 +178,8 @@ fn add_parts(
         entity.construction = construction;
         entity.centerline = centerline;
     }
-    editor.with_parts(|state, primitive| {
-        let added = mutate_solve_or_revert(state, primitive, |fp| {
+    editor.with_parts(|state, content, primitive| {
+        let added = mutate_solve_or_revert(state, content, primitive, |fp| {
             let sketch = fp
                 .sketch
                 .get_or_insert_with(signex_sketch::SketchData::default);
@@ -199,5 +199,9 @@ fn refuse(editor: &mut crate::app::FootprintDocument, refusal: ToolRefusal) {
 }
 
 fn position(editor: &crate::app::FootprintDocument, id: SketchEntityId) -> Option<(f64, f64)> {
-    point_pos(id, editor.primitive().sketch.as_ref(), &editor.gui.state)
+    point_pos(
+        id,
+        editor.primitive().sketch.as_ref(),
+        &editor.draft.content,
+    )
 }

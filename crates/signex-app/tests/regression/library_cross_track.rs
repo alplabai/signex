@@ -97,7 +97,7 @@ fn editor_state_proj(app: &Signex, path: &std::path::Path) -> EditorStateProj {
     let primitive = editor.primitive();
     let sketch = primitive.sketch.as_ref();
     EditorStateProj {
-        pads: editor.gui.state.pads.len(),
+        pads: editor.draft.content.pads.len(),
         entities: sketch.map(|s| s.entities.len()).unwrap_or(0),
         constraints: sketch.map(|s| s.constraints.len()).unwrap_or(0),
         parameters: sketch.map(|s| s.parameters.0.len()).unwrap_or(0),
@@ -507,7 +507,7 @@ fn place_round_rect_then_select_arc_unlink_then_undo_restores_link() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.gui.state.pads = vec![pad];
+    editor.draft.content.pads = vec![pad];
     editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
@@ -526,7 +526,7 @@ fn place_round_rect_then_select_arc_unlink_then_undo_restores_link() {
     // per-corner override.
     let pre = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let pad = &editor.gui.state.pads[0];
+        let pad = &editor.draft.content.pads[0];
         assert!(
             pad.shape_params.contains_key("corner_r"),
             "shared corner_r minted at pad-add time"
@@ -549,7 +549,7 @@ fn place_round_rect_then_select_arc_unlink_then_undo_restores_link() {
     // Post-unlink: per-corner key + per-corner parameter both present.
     {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let pad = &editor.gui.state.pads[0];
+        let pad = &editor.draft.content.pads[0];
         assert!(
             pad.shape_params.contains_key("corner_r"),
             "shared corner_r still bound after unlink"
@@ -571,7 +571,7 @@ fn place_round_rect_then_select_arc_unlink_then_undo_restores_link() {
     let _ = app.update(Message::Edit(EditMsg::Undo));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.gui.state.pads[0];
+    let pad = &editor.draft.content.pads[0];
     assert!(
         pad.shape_params.contains_key("corner_r"),
         "shared corner_r survives the Undo"
@@ -633,7 +633,7 @@ fn editing_corner_r_via_properties_updates_all_4_arcs() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.gui.state.pads = vec![pad];
+    editor.draft.content.pads = vec![pad];
     editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
@@ -705,7 +705,7 @@ fn editing_corner_r_via_properties_updates_all_4_arcs() {
     // `corner_radius_pct = corner_r / min(W, H) * 100` from the new
     // resolved value. With min(W, H) = 1mm and corner_r = 0.5mm, pct
     // = 50.0 (clamped at the upper bound of the valid range).
-    let pct = editor.gui.state.pads[0]
+    let pct = editor.draft.content.pads[0]
         .stack
         .corner_radius_pct
         .expect("corner_radius_pct populated by reverse mirror");
@@ -771,7 +771,7 @@ fn unlink_one_corner_only_that_arc_reads_per_corner_param() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.gui.state.pads = vec![pad];
+    editor.draft.content.pads = vec![pad];
     editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
@@ -799,7 +799,7 @@ fn unlink_one_corner_only_that_arc_reads_per_corner_param() {
     // mint must not collide with the shared one).
     let per_corner_param_name = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let pad = &editor.gui.state.pads[0];
+        let pad = &editor.draft.content.pads[0];
         assert!(
             pad.shape_params.contains_key("corner_r"),
             "shared corner_r binding intact"
@@ -927,7 +927,7 @@ fn oval_width_edit_propagates_to_arc_centre_via_solve() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.gui.state.pads = vec![pad];
+    editor.draft.content.pads = vec![pad];
     editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
@@ -1325,7 +1325,7 @@ fn chamfered_pad_with_2_enabled_corners_has_2_chamfer_cuts() {
 
     // The pad's shape_params must record the chamfer-anchor sidecars
     // for the two ENABLED corners only. NE = top_right, NW = top_left.
-    let pad = &editor.gui.state.pads[0];
+    let pad = &editor.draft.content.pads[0];
     assert!(
         pad.shape_params.contains_key("chamfer_ne_anchor1"),
         "NE anchor1 sidecar present (top_right enabled)"

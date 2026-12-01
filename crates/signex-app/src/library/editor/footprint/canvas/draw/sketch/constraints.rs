@@ -6,6 +6,7 @@
 //! (`dimension_labels`); both read their place from
 //! [`crate::library::editor::footprint::canvas::glyph_layout`].
 
+use crate::library::editor::footprint::state::FootprintContent;
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point, Size};
 
@@ -74,12 +75,13 @@ pub(super) fn draw_constraint_icons(
     frame: &mut canvas::Frame,
     glyphs: &[Glyph],
     state: &FootprintEditorState,
+    content: &FootprintContent,
     ink: &SketchInk,
     conflict_colour: Color,
 ) {
     use signex_sketch::id::ConstraintId;
 
-    let over_set: std::collections::HashSet<ConstraintId> = state
+    let over_set: std::collections::HashSet<ConstraintId> = content
         .last_solve
         .as_ref()
         .map(|s| s.over_constraints.iter().copied().collect())

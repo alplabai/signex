@@ -110,11 +110,7 @@ impl Signex {
                     // Re-derive canvas-side state only when the active
                     // primitive actually changed.
                     if active_moved {
-                        editor.gui.state =
-                            crate::library::editor::footprint::state::FootprintEditorState::switched_to(
-                                editor.primitive(),
-                                &editor.gui.state,
-                            );
+                        editor.switch_to_active();
                     }
                     editor.gui.panel_selected_idx = None;
                     editor.gui.canvas_cache.clear();

@@ -120,7 +120,7 @@ fn a_pre_1052_footprint_is_offered_the_restore_and_nothing_is_changed_on_open() 
     assert!(!ed.is_dirty(), "opening alone must not dirty the document");
     assert!(stacks(&app, &path).iter().all(|s| !s.paste_top_enabled));
     assert_eq!(
-        pad_stack_check::smd_pads_without_paste(&ed.gui.state.pads),
+        pad_stack_check::smd_pads_without_paste(&ed.draft.content.pads),
         ["1", "2"],
         "the standing check names both pads"
     );
@@ -142,7 +142,7 @@ fn restore_enables_paste_and_thermal_in_one_undo_step() {
     for pad in &ed.primitive().pads {
         assert!(pad.paste_enabled_top && pad.paste_enabled_bottom && pad.thermal_relief);
     }
-    assert!(pad_stack_check::smd_pads_without_paste(&ed.gui.state.pads).is_empty());
+    assert!(pad_stack_check::smd_pads_without_paste(&ed.draft.content.pads).is_empty());
     assert_eq!(ed.draft.history.undo_len(), 1, "exactly one undo step");
 
     app.document_state
@@ -153,7 +153,7 @@ fn restore_enables_paste_and_thermal_in_one_undo_step() {
     let ed = editor(&app, &path);
     assert!(stacks(&app, &path).iter().all(|s| *s == pre_1052_stack()));
     assert_eq!(
-        pad_stack_check::smd_pads_without_paste(&ed.gui.state.pads).len(),
+        pad_stack_check::smd_pads_without_paste(&ed.draft.content.pads).len(),
         2,
         "undo brings the warning back"
     );
@@ -179,7 +179,7 @@ fn dismissing_the_offer_changes_nothing_in_the_document() {
     assert!(stacks(&app, &path).iter().all(|s| *s == pre_1052_stack()));
     // The standing warning stays: the pad still has no paste opening.
     assert_eq!(
-        pad_stack_check::smd_pads_without_paste(&ed.gui.state.pads),
+        pad_stack_check::smd_pads_without_paste(&ed.draft.content.pads),
         ["1"]
     );
 }
@@ -203,7 +203,7 @@ fn fix_resolves_every_reported_problem_in_one_undo_step() {
         assert_eq!(s.paste_bottom_enabled, defaults.paste_bottom_enabled);
         assert_eq!(s.thermal_relief, defaults.thermal_relief);
     }
-    assert!(pad_stack_check::smd_pads_without_paste(&ed.gui.state.pads).is_empty());
+    assert!(pad_stack_check::smd_pads_without_paste(&ed.draft.content.pads).is_empty());
     assert!(
         pad_stack_check::legacy_default_pads(ed.primitive().sketch.as_ref().unwrap()).is_empty()
     );
@@ -217,7 +217,7 @@ fn fix_resolves_every_reported_problem_in_one_undo_step() {
     let ed = editor(&app, &path);
     assert!(stacks(&app, &path).iter().all(|s| *s == pre_1052_stack()));
     assert_eq!(
-        pad_stack_check::smd_pads_without_paste(&ed.gui.state.pads),
+        pad_stack_check::smd_pads_without_paste(&ed.draft.content.pads),
         ["1", "2"],
         "one undo brings both problems back"
     );
