@@ -283,6 +283,8 @@ fn tile_source(picker: &PickerState) -> Option<TileSource<'_>> {
         loading: preview_loading(picker),
         symbol_unbound: details.is_some_and(|d| d.symbol_unbound),
         footprint_unbound: details.is_some_and(|d| d.footprint_unbound),
+        symbol_missing: false,
+        footprint_missing: false,
     })
 }
 

@@ -646,4 +646,5 @@ define_ids! {
     EDITORS_RENUMBER_PINS_AMBIGUOUS = "editors-renumber-pins-ambiguous";
     EDITORS_RENUMBER_PINS_NO_PART = "editors-renumber-pins-no-part";
     EDITORS_RENUMBER_PINS_READ_FAILED = "editors-renumber-pins-read-failed";
+    EDITORS_FP_SKETCH_DRIVES_PAD = "editors-fp-sketch-drives-pad";
 }
