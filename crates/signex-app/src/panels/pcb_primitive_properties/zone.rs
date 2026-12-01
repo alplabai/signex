@@ -794,10 +794,10 @@ mod tests {
         plain(&t!(ctx.i18n, id).into_string())
     }
 
-    /// Fill Mode offers Solid and Hatched and no None (docs/DECISIONS.md
-    /// 2026-11-19, #2523: the outline-only state is Shelve).
+    /// Fill Mode offers Solid, Hatched and None, in that order (mockup row
+    /// 99, #3380); None is the Shelve state (docs/DECISIONS.md 2026-11-19).
     #[test]
-    fn fill_mode_offers_solid_and_hatched_and_no_none() {
+    fn fill_mode_offers_solid_hatched_and_none() {
         let ctx = context();
         let shown: Vec<String> = crate::layout_probe::lay_out_texts(
             fill_mode(Look::of(&ctx), &pour(Some(false))),
@@ -809,9 +809,33 @@ mod tests {
         let want = [
             ids::PCB_PRIM_POUR_FILL_SOLID,
             ids::PCB_PRIM_POUR_FILL_HATCHED,
+            ids::PCB_PRIM_POUR_FILL_NONE,
         ]
         .map(|id| said(&ctx, id));
         assert_eq!(shown, want);
+    }
+
+    /// #3380: Fill Mode None shelves the pours; it sends nothing once they
+    /// are all shelved, on a read-only board, or for the area being placed.
+    #[test]
+    fn fill_mode_none_shelves_the_pours() {
+        use super::super::pour_shape::fill_none_message;
+        let open = pour(Some(false));
+        assert_eq!(
+            fill_none_message(&open),
+            Some(PcbPrimitiveMsg::Pour(PourMsg::ShelveToggled {
+                target: open.common.target.clone(),
+                shelved: true,
+            }))
+        );
+        assert!(fill_none_message(&pour(None)).is_some(), "some shelved");
+        assert_eq!(fill_none_message(&pour(Some(true))), None, "all shelved");
+        let mut read_only = pour(Some(false));
+        read_only.common.editability = Editability::ReadOnly;
+        assert_eq!(fill_none_message(&read_only), None, "read-only");
+        let mut placing = pour(Some(false));
+        placing.common.target.items.clear();
+        assert_eq!(fill_none_message(&placing), None, "being placed");
     }
 
     /// Mockup row 99: a keepout's Keeps Out row sits right under Layer; a
