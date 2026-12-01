@@ -724,6 +724,7 @@ fn the_refresh_after_a_compile_with_an_unread_sheet_pushes_no_undo_step() {
             paths: Default::default(),
             compiled_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
             miniatures: Default::default(),
+            channel_symbols: Default::default(),
             stale: Default::default(),
             has_unread_sheets: true,
             unread_paths: Vec::new(),

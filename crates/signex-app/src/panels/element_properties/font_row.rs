@@ -1,64 +1,129 @@
-//! The "Font" row of the Properties panel: the installed families plus
-//! "Default" (inherit the sheet default). Shared by every text-bearing
-//! selection and by the sheet-wide default in Page Options (#510).
+//! The "Font" row of the Properties panel: "Default" (inherit the sheet
+//! default), the open projects' fonts, then the installed families. Shared
+//! by every text-bearing selection and by the sheet-wide default in Page
+//! Options (#510, #3358).
 
 use super::super::*;
+use crate::fonts::project_fonts::{self, ProjectFamilies};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 
-/// The pick-list entry meaning "no family of its own".
-pub(in crate::panels) const DEFAULT_OPTION: &str = "Default";
+/// The group a header of the list names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::panels) enum FontGroup {
+    Project,
+    System,
+}
 
-/// "Default" and every installed family, built once per catalog. This runs
-/// in `view`, so it never scans: until the background scan lands only the
-/// bundled families are offered, and the scan's completion message triggers
-/// the redraw that shows the rest.
-fn base_options() -> Vec<String> {
+/// One entry of the Font list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::panels) enum FontOption {
+    /// No family of its own: the sheet default applies.
+    Default,
+    /// A group header; picking it does nothing.
+    Header(FontGroup),
+    Family(String),
+}
+
+/// The installed family names, built once per catalog. This runs in `view`,
+/// so it never scans: until the background scan lands only the bundled
+/// families are offered, and the scan's completion message triggers the
+/// redraw that shows the rest.
+fn system_names() -> Vec<String> {
     use crate::fonts::catalog;
     static SCANNED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     match catalog::installed() {
-        Some(scanned) => SCANNED.get_or_init(|| options_of(scanned)).clone(),
-        None => options_of(catalog::installed_or_bundled()),
+        Some(scanned) => SCANNED.get_or_init(|| scanned.names().to_vec()).clone(),
+        None => catalog::installed_or_bundled().names().to_vec(),
     }
 }
 
-fn options_of(catalog: &crate::fonts::catalog::FontCatalog) -> Vec<String> {
-    std::iter::once(DEFAULT_OPTION.to_string())
-        .chain(catalog.names().iter().cloned())
-        .collect()
+/// "Default", the project families under a "Project fonts" header, then the
+/// installed ones under "On this computer". With no project font there is
+/// one group and no headers. A family both have is listed once, with the
+/// project's.
+fn options_of(system: &[String], project: &ProjectFamilies) -> Vec<FontOption> {
+    let mut options = vec![FontOption::Default];
+    if !project.is_empty() {
+        options.push(FontOption::Header(FontGroup::Project));
+        options.extend(project.names().iter().cloned().map(FontOption::Family));
+        options.push(FontOption::Header(FontGroup::System));
+    }
+    options.extend(
+        system
+            .iter()
+            .filter(|name| !project.has(name))
+            .cloned()
+            .map(FontOption::Family),
+    );
+    options
 }
 
-/// The entries to offer: "Default", every installed family, and the
-/// stored family itself when this machine does not have it, so the row
-/// shows what the document names rather than hiding it.
-pub(in crate::panels) fn font_family_options(current: Option<&str>) -> Vec<String> {
-    with_current(base_options(), current)
+/// The entries to offer, and the stored family itself when neither this
+/// machine nor the project has it, so the row shows what the document names
+/// rather than hiding it.
+pub(in crate::panels) fn font_family_options(current: Option<&str>) -> Vec<FontOption> {
+    with_current(
+        options_of(&system_names(), &project_fonts::current()),
+        current,
+    )
 }
 
-fn with_current(mut options: Vec<String>, current: Option<&str>) -> Vec<String> {
+fn with_current(mut options: Vec<FontOption>, current: Option<&str>) -> Vec<FontOption> {
     if let Some(current) = current
-        && !options.iter().any(|name| name == current)
+        && !options
+            .iter()
+            .any(|option| matches!(option, FontOption::Family(name) if name == current))
     {
-        options.push(current.to_string());
+        options.push(FontOption::Family(current.to_string()));
     }
     options
 }
 
-/// `Default` is `None`; any other entry is the family name.
-pub(in crate::panels) fn family_from_option(option: String) -> Option<String> {
-    (option != DEFAULT_OPTION).then_some(option)
+/// `Default` is `None`; a family is its name. A header picks nothing.
+fn family_from_option(option: &FontOption) -> Option<Option<String>> {
+    match option {
+        FontOption::Default => Some(None),
+        FontOption::Header(_) => None,
+        FontOption::Family(name) => Some(Some(name.clone())),
+    }
 }
 
-/// The pick-list choice of a family entry: "Default" is named from the
-/// catalog, a family by its own name.
+/// How an entry reads: "Default" and the headers from the catalog, a family
+/// by its own name.
+fn option_label(i18n: &signex_i18n::I18n, option: &FontOption) -> String {
+    use signex_i18n::ids;
+    match option {
+        FontOption::Default => i18n.message_plain(ids::PROPERTIES_FONT_DEFAULT, &[]),
+        FontOption::Header(FontGroup::Project) => format!(
+            "\u{2014} {} \u{2014}",
+            i18n.message_plain(ids::PROPERTIES_FONT_GROUP_PROJECT, &[])
+        ),
+        FontOption::Header(FontGroup::System) => format!(
+            "\u{2014} {} \u{2014}",
+            i18n.message_plain(ids::PROPERTIES_FONT_GROUP_SYSTEM, &[])
+        ),
+        FontOption::Family(name) => name.clone(),
+    }
+}
+
 fn family_choice(
     i18n: &signex_i18n::I18n,
-    option: String,
-) -> crate::choice::Choice<Option<String>> {
-    let value = family_from_option(option);
-    let label = value
-        .clone()
-        .unwrap_or_else(|| i18n.message_plain(signex_i18n::ids::PROPERTIES_FONT_DEFAULT, &[]));
-    crate::choice::Choice { value, label }
+    option: FontOption,
+) -> crate::choice::Choice<FontOption> {
+    crate::choice::Choice {
+        label: option_label(i18n, &option),
+        value: option,
+    }
+}
+
+/// The spelling the font system knows `name` by: the installed one, else the
+/// project's, else as the document spells it.
+fn shown_spelling(name: &str) -> String {
+    crate::fonts::catalog::installed_or_bundled()
+        .canonical(name)
+        .map(str::to_string)
+        .or_else(|| project_fonts::current().canonical(name).map(str::to_string))
+        .unwrap_or_else(|| name.to_string())
 }
 
 pub(in crate::panels) fn font_family_row<'a>(
@@ -68,22 +133,60 @@ pub(in crate::panels) fn font_family_row<'a>(
     on_pick: impl Fn(Option<String>) -> PanelMsg + 'a,
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, PanelMsg> {
-    // Show the installed spelling when the document spells it differently.
-    let shown = current.map(|name| {
-        crate::fonts::catalog::installed_or_bundled()
-            .canonical(name)
-            .unwrap_or(name)
-    });
-    let choices = font_family_options(shown)
+    let shown = current.map(shown_spelling);
+    let choices = font_family_options(shown.as_deref())
         .into_iter()
         .map(|option| family_choice(i18n, option))
         .collect();
-    form_choice_row(
+    let selected = shown
+        .clone()
+        .map_or(FontOption::Default, FontOption::Family);
+    let row = form_choice_row(
         label,
         choices,
-        family_choice(i18n, shown.unwrap_or(DEFAULT_OPTION).to_string()),
-        on_pick,
+        family_choice(i18n, selected),
+        move |option: FontOption| match family_from_option(&option) {
+            Some(family) => on_pick(family),
+            None => PanelMsg::Noop,
+        },
         muted,
+    );
+    match shown
+        .as_deref()
+        .and_then(|name| stand_in_line(name, i18n, muted))
+    {
+        Some(line) => iced::widget::column![row, line].boxed(),
+        None => row,
+    }
+}
+
+/// The line under the row when `family` is neither installed nor a project
+/// font: what the canvas and the exports draw instead (#3358). The stand-in
+/// is the bundled default, named from code.
+fn stand_in_line<'a>(
+    family: &str,
+    i18n: &signex_i18n::I18n,
+    muted: Color,
+) -> Option<Element<'a, PanelMsg>> {
+    use signex_i18n::{ids, t};
+    // Before the scan lands nothing can be called missing (as in Messages).
+    let catalog = crate::fonts::catalog::installed()?;
+    if !crate::fonts::document_report::is_missing_family(family, catalog, &project_fonts::current())
+    {
+        return None;
+    }
+    let ts = crate::styles::TypeScale::DEFAULT;
+    let sp = crate::styles::Spacing::DEFAULT;
+    let words = t!(
+        i18n,
+        ids::PROPERTIES_FONT_STAND_IN,
+        "standin" => signex_types::font::BUNDLED_DEFAULT_FAMILY.to_string()
+    );
+    Some(
+        container(text(words).size(ts.caption).color(muted))
+            .padding([0.0, sp.m])
+            .width(Length::Fill)
+            .boxed(),
     )
 }
 
@@ -138,7 +241,7 @@ fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
         style: iced::font::Style::Italic,
         ..signex_widgets::ui_font::regular()
     };
-    container(
+    crate::panels::form_look::segmented_frame(
         iced::widget::row![
             style_button(
                 ids::PROPERTIES_STYLE_BOLD_GLYPH,
@@ -162,12 +265,10 @@ fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
             ),
         ]
         .spacing(sp.xs)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .boxed(),
+        Length::Fill,
     )
-    .padding(sp.xs)
-    .width(Length::Fill)
-    .style(crate::panels::form_look::segmented_frame)
-    .boxed()
 }
 
 /// A flat segment cell in the faint ink: how a disabled style button reads.
@@ -263,23 +364,115 @@ mod tests {
 
     #[test]
     fn default_option_means_inherit_and_any_other_entry_is_the_family() {
-        assert_eq!(family_from_option("Default".into()), None);
+        assert_eq!(family_from_option(&FontOption::Default), Some(None));
         assert_eq!(
-            family_from_option("Fira Mono".into()),
-            Some("Fira Mono".into())
+            family_from_option(&FontOption::Family("Fira Mono".into())),
+            Some(Some("Fira Mono".into()))
         );
+        assert_eq!(
+            family_from_option(&FontOption::Header(FontGroup::Project)),
+            None,
+            "a header picks nothing"
+        );
+    }
+
+    fn system_of(families: &[&str]) -> Vec<String> {
+        crate::fonts::catalog::FontCatalog::from_families(families.iter().copied())
+            .names()
+            .to_vec()
+    }
+
+    fn family(name: &str) -> FontOption {
+        FontOption::Family(name.to_string())
     }
 
     #[test]
     fn a_stored_family_this_machine_lacks_is_still_offered() {
-        let catalog = crate::fonts::catalog::FontCatalog::from_families(["Fira Mono"]);
-        let options = with_current(options_of(&catalog), Some("Surely Not Installed 510"));
-        assert_eq!(options[0], DEFAULT_OPTION);
-        assert!(options.contains(&"Surely Not Installed 510".to_string()));
-        assert!(options.contains(&"Fira Mono".to_string()));
+        let options = with_current(
+            options_of(&system_of(&["Fira Mono"]), &ProjectFamilies::default()),
+            Some("Surely Not Installed 510"),
+        );
+        assert_eq!(options[0], FontOption::Default);
+        assert!(options.contains(&family("Surely Not Installed 510")));
+        assert!(options.contains(&family("Fira Mono")));
         assert!(
-            options.contains(&"Iosevka".to_string()),
+            options.contains(&family("Iosevka")),
             "the bundled family is always offered"
+        );
+        assert!(
+            !options.iter().any(|o| matches!(o, FontOption::Header(_))),
+            "no project font, no headers"
+        );
+    }
+
+    /// #3358: project families come first, under their own header, then the
+    /// installed ones under theirs; "Default" stays first.
+    #[test]
+    fn project_families_are_listed_first_under_their_own_group() {
+        let project = ProjectFamilies::from_families(["Project Slab", "Fira Mono"]);
+        let options = options_of(&system_of(&["Fira Mono", "Other"]), &project);
+
+        assert_eq!(options[0], FontOption::Default);
+        assert_eq!(options[1], FontOption::Header(FontGroup::Project));
+        assert_eq!(options[2], family("Fira Mono"));
+        assert_eq!(options[3], family("Project Slab"));
+        assert_eq!(options[4], FontOption::Header(FontGroup::System));
+        let system: Vec<_> = options[5..].iter().collect();
+        assert!(system.contains(&&family("Other")));
+        assert!(system.contains(&&family("Iosevka")));
+        assert_eq!(
+            options
+                .iter()
+                .filter(|o| **o == family("Fira Mono"))
+                .count(),
+            1,
+            "a family both have is listed once"
+        );
+    }
+
+    #[test]
+    fn the_group_headers_read_from_the_catalog() {
+        let en = signex_i18n::I18n::en_us();
+        let project = option_label(&en, &FontOption::Header(FontGroup::Project));
+        let system = option_label(&en, &FontOption::Header(FontGroup::System));
+        assert!(project.contains("Project fonts"), "{project}");
+        assert!(system.contains("On this computer"), "{system}");
+    }
+
+    /// #3358: a family neither installed nor in the project is named with
+    /// the bundled stand-in under the row; an installed one gets no line.
+    #[test]
+    fn a_missing_family_gets_a_stand_in_line_naming_the_bundled_font() {
+        crate::fonts::catalog::install(crate::fonts::catalog::FontCatalog::from_families([
+            "Fira Mono",
+        ]));
+        let en = signex_i18n::I18n::en_us();
+        let size = iced::Size::new(320.0, 80.0);
+        let shown = |family: &str| -> Vec<String> {
+            let row = font_family_row(
+                signex_i18n::t!(&en, signex_i18n::ids::PROPERTIES_FONT),
+                Some(family),
+                iced::Color::WHITE,
+                PanelMsg::SetDocumentFontFamily,
+                &en,
+            );
+            crate::layout_probe::lay_out_texts(row, size)
+                .into_iter()
+                .map(|t| t.text)
+                .collect()
+        };
+        let missing = shown("Ghost Sans 3358");
+        assert!(
+            missing
+                .iter()
+                .any(|t| t.replace(['\u{2068}', '\u{2069}'], "")
+                    == "Not installed, drawn with Iosevka"),
+            "{missing:?}"
+        );
+        let installed = shown("Roboto");
+        assert!(
+            !installed.iter().any(|t| t.contains("drawn with")),
+            "{installed:?}"
         );
     }
 
@@ -294,6 +487,6 @@ mod tests {
             scanned_before,
             "font_family_options started the scan"
         );
-        assert!(options.contains(&"Iosevka".to_string()));
+        assert!(options.contains(&family("Iosevka")));
     }
 }

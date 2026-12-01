@@ -113,7 +113,9 @@ pub use state::canvas_text::ConflictSources;
 pub use state::mode::ModeSwitch;
 pub use state::pad_link::driving_profile;
 pub use state::pad_scope::PadScope;
-pub use state::sketch_overlay::{CanvasMenu, MenuTarget, PatternField, ValueEdit, ValueTarget};
+pub use state::sketch_overlay::{
+    CanvasMenu, MenuTarget, PatternField, RefusalGapMarker, ValueEdit, ValueTarget,
+};
 pub use state::{
     COURTYARD_LINE_WIDTH_BUFFER, CheckLine, CheckStatus, EditorPad, FOOTPRINT_HEIGHT_BUFFER,
     FootprintContent, FootprintEditorState, GridDef, GridDisplay, GridManagerView,

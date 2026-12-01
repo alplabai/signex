@@ -213,6 +213,27 @@ fn the_palette_finds_the_notebook_by_notebook_and_by_wiki() {
     }
 }
 
+/// #3189, mockup row 60b: the Wiki dock panel is retired, so a "wiki"
+/// search lists the notebook first and offers no panel to open.
+#[test]
+fn a_wiki_search_lists_the_notebook_first_and_no_wiki_panel() {
+    let app = app_workspace(DIR, &["top.snxsch"]);
+    let catalog = crate::app::command_palette::build_catalog(&app);
+    let hits: Vec<&str> = crate::app::command_palette::rank_results(&catalog, "wiki")
+        .into_iter()
+        .map(|(idx, _)| catalog[idx].label.as_str())
+        .collect();
+    assert_eq!(
+        hits.first().copied(),
+        Some("Open the Design Notebook of the project (Wiki)"),
+        "{hits:?}"
+    );
+    assert!(
+        !hits.iter().any(|h| h.starts_with("Open Panel")),
+        "a panel answers \"wiki\": {hits:?}"
+    );
+}
+
 const NOTEBOOK_ROW_KEY: &str = crate::panels::NOTEBOOK_ROW_KEY;
 
 /// The key of the tree row keyed as the notebook, if the tree has one.

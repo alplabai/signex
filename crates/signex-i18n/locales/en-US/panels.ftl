@@ -214,7 +214,6 @@ panels-kind-bom-studio = BOM Studio
 panels-kind-favorites = Favorites
 panels-kind-snippets = Snippets
 panels-kind-todo = To-Do
-panels-kind-wiki = Wiki
 panels-kind-output-jobs = Export Jobs
 panels-kind-library = Library
 # Schematic symbol library.
@@ -631,8 +630,8 @@ panels-status-bar-zoom = { $percent }%
 # Shown while saved documents are being committed to the project history;
 # $count is how many commits are still running.
 panels-status-bar-saving = { $count ->
-        [one] Saving…
-       *[other] Saving { $count }…
+        [one] Saving { $count } commit…
+       *[other] Saving { $count } commits…
     }
 # The canvas selection when it holds one kind of object; $kind is one of the
 # panels-status-bar-selected-* texts below.
@@ -726,6 +725,10 @@ panels-erc-waive-net = Waive net
 panels-erc-restore = Restore
 panels-properties-needs-schematic = Properties are available when a schematic is active
 panels-properties-open-project = Open a project
+# The Properties dock with a block diagram tab in front (mockup row 171): the tab draws its own Properties pane.
+panels-properties-in-block-diagram = The block diagram shows the properties of its selection in its own Properties pane, inside the tab.
+# The Properties dock with the Design Notebook tab in front (mockup row 60b).
+panels-properties-in-notebook = The Design Notebook has no object properties. Its outline, pages and references are in the side panel inside the tab.
 panels-properties-nothing-selected = Nothing selected
 panels-properties-one-object-selected = 1 object selected
 panels-properties-tab-general = General

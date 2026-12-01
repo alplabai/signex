@@ -483,6 +483,20 @@ define_ids! {
     PROJECT_FONTS_PROJECT_MOVING = "project-fonts-project-moving";
     PROJECT_FONTS_NO_PROJECT = "project-fonts-no-project";
     PROJECT_FONTS_PROJECT_GONE = "project-fonts-project-gone";
+    // Default badge and missing file (#3358)
+    PROJECT_FONTS_SCHEMATIC_DEFAULT = "project-fonts-schematic-default";
+    PROJECT_FONTS_USE_FOR_NEW_TEXT = "project-fonts-use-for-new-text";
+    PROJECT_FONTS_FILE_MISSING = "project-fonts-file-missing";
+    PROJECT_FONTS_MISSING_NOTE = "project-fonts-missing-note";
+    // A project font file refused when loading (#3358)
+    PROJECT_FONTS_NOT_LOADED = "project-fonts-not-loaded";
+    PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY = "project-fonts-not-loaded-wrong-family";
+    PROJECT_FONTS_NOT_LOADED_RESERVED = "project-fonts-not-loaded-reserved";
+    PROJECT_FONTS_NOT_LOADED_UNREADABLE = "project-fonts-not-loaded-unreadable";
+    PROJECT_FONTS_NOT_LOADED_TOO_MANY = "project-fonts-not-loaded-too-many";
+    PROJECT_FONTS_NOT_LOADED_TOO_BIG = "project-fonts-not-loaded-too-big";
+    PROJECT_FONTS_NOT_LOADED_NOT_HASHED = "project-fonts-not-loaded-not-hashed";
+    PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT = "project-fonts-not-loaded-family-absent";
     // Block diagram from the sheet hierarchy (#2968).
     PROJECT_BLOCK_DIAGRAM_GENERATED = "project-block-diagram-generated";
     PROJECT_BLOCK_DIAGRAM_CHANGES = "project-block-diagram-changes";

@@ -111,11 +111,16 @@ panels-projects-open-hint = File > Open to begin
 # Branches of a project in the Projects tree.
 panels-projects-group-schematics = Schematics
 panels-projects-group-pcb = PCB
+panels-projects-group-block-diagrams = Block Diagrams
 panels-projects-group-notebook = Notebook
 panels-projects-group-bom = Bill of Materials
 panels-projects-group-outputs = Export Jobs
 panels-projects-group-libraries = Libraries
 panels-projects-group-settings = Settings
+# The group under the PCB row for rooms with no source sheet.
+panels-projects-board-rooms = Board rooms
+# A room row's area, in square millimetres. $area is the number, already rounded.
+panels-projects-room-area = { $area } mm²
 panels-navigator-sheets = Sheets
 panels-navigator-no-project = No project
 # Navigator rows of a sheet that is not a plain page. $name is the sheet's name.
@@ -161,7 +166,6 @@ panels-stub-bom-studio = Bill of Materials management
 panels-stub-favorites = Favorite components
 panels-stub-snippets = Reusable schematic snippets
 panels-stub-todo = Task and issue tracking
-panels-stub-wiki = Project documentation wiki
 panels-stub-library = Open a library from the Projects panel to browse it.
 
 # history-show-differences

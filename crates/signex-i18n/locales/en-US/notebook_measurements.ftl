@@ -45,13 +45,20 @@ notebook-stale-show-change = Show change
 notebook-stale-note = Each attachment stores the values of the parts named in its target when it was added.
 
 ## Status strip
-notebook-strip-measurements =
-    { $readings ->
-        [one] 1 measurement
-       *[other] { $readings } measurements
-    } · { $pass } pass · { $fail } fail
+# The failing readings, after the block counts (Q27: readings are not
+# counted again beside the Measurement blocks).
+notebook-strip-fail = { $fail } fail
 notebook-strip-stale-attachments =
     { $count ->
         [one] 1 stale attachment
        *[other] { $count } stale attachments
     }
+
+## Rows and failing measurements (#3096, #3097)
+# After a reading's id when its block holds several readings: its row in the block.
+notebook-timeline-row = row { $row }
+# The title of the Issue a failing Measurement opens, from its failing row.
+notebook-failing-above = { $quantity } above limit
+notebook-failing-below = { $quantity } below limit
+# In Messages when the notebook tab wrote that Issue into the notebook text.
+notebook-failing-opened = Design Notebook: { $measurement } fails, so { $issue } was opened after it (written on Save)

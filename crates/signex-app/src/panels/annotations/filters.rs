@@ -11,8 +11,8 @@ use signex_widgets::theme_ext::annotation_kind_colour;
 use signex_widgets::{PickListPlaceholder as _, button, text, text_input};
 
 use super::{
-    AnnotationsMsg, AnnotationsView, DateWindow, KindChip, METRICS, PAD, PAD_TIGHT, Status,
-    TOOL_GAP, TS, kind_label, msg, rows, status_label, tone,
+    AnnotationsMsg, AnnotationsView, DateWindow, KindChip, METRICS, NotebookReach, PAD, PAD_TIGHT,
+    Status, TOOL_GAP, TS, kind_label, msg, rows, status_label, tone,
 };
 use crate::panels::PanelContext;
 use crate::panels::PanelMsg;
@@ -179,25 +179,41 @@ fn filter_row<'a>(ctx: &'a PanelContext, view: &'a AnnotationsView) -> Element<'
             AnnotationsMsg::DatePicked(DateWindow::Any),
         ),
     };
-    row![cell(part), cell(status), cell(date), new_annotation(ctx)]
-        .spacing(PAD_TIGHT)
-        .align_y(Alignment::Center)
-        .boxed()
+    row![
+        cell(part),
+        cell(status),
+        cell(date),
+        new_annotation(ctx, view.notebook)
+    ]
+    .spacing(PAD_TIGHT)
+    .align_y(Alignment::Center)
+    .boxed()
 }
 
-/// New annotation (+) at the bar's right end: it inserts a note annotation
-/// into the open notebook and is greyed without one (decision 2026-11-24).
-/// No notebook tab exists yet, so it is always greyed and says why.
-fn new_annotation<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+/// New annotation (+) at the bar's right end: a Note block at the notebook
+/// tab's cursor (decision 2026-11-24). Live only while the notebook tab
+/// shows the notebook file and takes edits; greyed, it says why (#3187).
+fn new_annotation<'a>(ctx: &'a PanelContext, notebook: NotebookReach) -> Element<'a, PanelMsg> {
     let tokens = &ctx.tokens;
-    let face = button(container(glyph(PLUS, GLYPH, resolve(tokens).ink4)).center(Length::Fill))
+    let r = resolve(tokens);
+    let (ink, press, tip) = match notebook {
+        NotebookReach::Editable => (
+            r.ink3,
+            Some(msg(AnnotationsMsg::NewAnnotationPressed)),
+            ids::ANNOTATIONS_NEW_NOTE,
+        ),
+        NotebookReach::ReadOnly => (r.ink4, None, ids::ANNOTATIONS_NEW_READ_ONLY),
+        NotebookReach::NotOpen => (r.ink4, None, ids::ANNOTATIONS_NEW_NEEDS_NOTEBOOK),
+    };
+    let face = button(container(glyph(PLUS, GLYPH, ink)).center(Length::Fill))
         .width(METRICS.row)
         .height(METRICS.row)
         .padding(0)
+        .on_press_maybe(press)
         .style(crate::styles::menu_item(tokens));
     crate::panels::graphite::hint_tooltip(
         face.boxed(),
-        t!(ctx.i18n, ids::ANNOTATIONS_NEW_NEEDS_NOTEBOOK),
+        t!(ctx.i18n, tip),
         tokens,
         iced::widget::tooltip::Position::Bottom,
     )

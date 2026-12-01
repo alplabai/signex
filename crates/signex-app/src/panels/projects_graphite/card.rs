@@ -40,11 +40,17 @@ fn count_sheets(sheets: &[SheetInfo]) -> usize {
 /// is the card's sheet count. The row keeps it when the filter hides its
 /// neighbours; a lone sheet gets none (mockup rows 5 and 19).
 pub(super) fn number_sheets(rows: &mut [TreeNode]) {
+    // A room under a sheet is not a page (#3305): it keeps its area.
     fn count(rows: &[TreeNode]) -> usize {
-        rows.iter().map(|row| 1 + count(&row.children)).sum()
+        (rows.iter().filter(|row| !super::super::is_room_row(row)))
+            .map(|row| 1 + count(&row.children))
+            .sum()
     }
     fn walk(rows: &mut [TreeNode], next: &mut usize, total: usize) {
-        for row in rows {
+        for row in rows
+            .iter_mut()
+            .filter(|row| !super::super::is_room_row(row))
+        {
             *next += 1;
             row.meta = Some(format!("{next}/{total}"));
             walk(&mut row.children, next, total);

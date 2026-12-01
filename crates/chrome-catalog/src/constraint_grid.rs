@@ -3,7 +3,7 @@
 //! The sample rules stand in for the caller's rules, which the grid and
 //! the matrix only read.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use iced::widget::{column, container};
@@ -11,10 +11,9 @@ use iced::{Element, Widget};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::constraint_grid::{
-    CellRef, CellValue, CellValues, ClassMatrix, ClassPair, ColumnGroup, ColumnId, ColumnKind,
-    ConstraintGrid, GridColumn, GridMessage, GridRow, GridStyle, GridText, GroupId, MatrixClass,
-    MatrixMessage, MatrixText, PairClearance, PairValues, Resolved, RowId, RowKind, ValueSource,
-    matrix_view, view,
+    CellRef, CellValue, ClassMatrix, ClassPair, ColumnGroup, ColumnId, ColumnKind, ConstraintGrid,
+    GridColumn, GridMessage, GridRow, GridStyle, GridText, GroupId, InheritedValues, MatrixClass,
+    MatrixMessage, MatrixText, PairClearance, PairValues, RowId, RowKind, matrix_view, view,
 };
 use signex_widgets::theme_ext::TypeScale;
 use signex_widgets::{Label, LengthFormat, raw};
@@ -103,58 +102,7 @@ const ROWS: [(u32, Option<u32>, RowKind, &str); 10] = [
 ];
 
 /// Sample rules: values inherit down the rows, else the column default.
-struct SampleRules {
-    parents: HashMap<RowId, Option<RowId>>,
-    defaults: HashMap<ColumnId, CellValue>,
-    own: BTreeMap<CellRef, CellValue>,
-}
-
-impl CellValues for SampleRules {
-    fn resolve(&self, cell: CellRef) -> Option<Resolved> {
-        let default = *self.defaults.get(&cell.column)?;
-        let mut row = Some(cell.row).filter(|r| self.parents.contains_key(r))?;
-        for _ in 0..=self.parents.len() {
-            if let Some(value) = self.own.get(&CellRef::new(row, cell.column)) {
-                let source = if row == cell.row {
-                    ValueSource::Own
-                } else {
-                    ValueSource::Inherited(row)
-                };
-                return Some(Resolved {
-                    value: *value,
-                    source,
-                });
-            }
-            match self.parents.get(&row).copied().flatten() {
-                Some(parent) => row = parent,
-                None => break,
-            }
-        }
-        Some(Resolved {
-            value: default,
-            source: ValueSource::Default,
-        })
-    }
-
-    fn inherited(&self, cell: CellRef) -> Option<Resolved> {
-        match *self.parents.get(&cell.row)? {
-            None => Some(Resolved {
-                value: *self.defaults.get(&cell.column)?,
-                source: ValueSource::Default,
-            }),
-            Some(parent) => {
-                let resolved = self.resolve(CellRef::new(parent, cell.column))?;
-                let source = match resolved.source {
-                    ValueSource::Own => ValueSource::Inherited(parent),
-                    other => other,
-                };
-                Some(Resolved { source, ..resolved })
-            }
-        }
-    }
-}
-
-static RULES: LazyLock<SampleRules> = LazyLock::new(|| {
+static RULES: LazyLock<InheritedValues> = LazyLock::new(|| {
     let length = CellValue::Length;
     let defaults = [
         (1, length(0.1)),
@@ -176,7 +124,7 @@ static RULES: LazyLock<SampleRules> = LazyLock::new(|| {
         (6, 6, CellValue::Choice(2)),
         (7, 7, CellValue::Flag(false)),
     ];
-    SampleRules {
+    InheritedValues {
         parents: ROWS
             .iter()
             .map(|(id, parent, _, _)| (RowId(*id), parent.map(RowId)))

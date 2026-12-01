@@ -146,29 +146,23 @@ fn segmented<'a>(
     rows: &Rows<'a>,
     cells: [(signex_i18n::MessageId, bool, ImagePanelMsg); 2],
 ) -> Element<'a, PanelMsg> {
-    let cells: Vec<Element<'a, PanelMsg>> = cells
-        .into_iter()
-        .map(|(label, active, press)| {
-            button(
-                text(rows.t(label))
-                    .size(TS.body)
-                    .align_x(iced::alignment::Horizontal::Center)
-                    .wrapping(Wrapping::None),
-            )
-            .padding([SP.s, SP.xs])
-            .on_press(msg(press))
-            .style(move |theme: &Theme, status: button::Status| {
-                let hovered = matches!(status, button::Status::Hovered);
-                form_look::segment_cell(theme, active, hovered && !active)
-            })
-            .boxed()
-        })
-        .collect();
-    container(signex_widgets::FitRow::new(cells).fill(true))
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .style(form_look::segmented_frame)
-        .boxed()
+    // Cells are keyed by position; no cell is on when none is `active`.
+    let mut chosen = usize::MAX;
+    let mut options: Vec<(usize, signex_widgets::Label<'a>)> = Vec::with_capacity(cells.len());
+    let mut presses: Vec<ImagePanelMsg> = Vec::with_capacity(cells.len());
+    for (index, (label, active, press)) in cells.into_iter().enumerate() {
+        if active {
+            chosen = index;
+        }
+        options.push((index, signex_widgets::Label::from(rows.t(label))));
+        presses.push(press);
+    }
+    let style = crate::styles::tokens::resolve(&rows.ctx.tokens)
+        .segmented(TS.body)
+        .fill_width(true);
+    signex_widgets::segmented(options, chosen, style, move |index| {
+        msg(presses[index].clone())
+    })
 }
 
 /// The missing-file banner: the path, Relink… and Remove image.

@@ -188,5 +188,6 @@ fn row_of(place: &RowPlace<'_>, annotation: &Annotation) -> AnnotationRow {
             .unwrap_or_default(),
         line: annotation.line,
         jump,
+        in_notebook_file: super::notebook::is_main_notebook_file(file),
     }
 }

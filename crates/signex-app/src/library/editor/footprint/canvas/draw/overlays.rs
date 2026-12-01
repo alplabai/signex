@@ -358,6 +358,15 @@ impl FootprintCanvas<'_> {
                 self.content,
                 conflict_colour,
             );
+            // mockup row 110 — the refused outline's gap, while its toast shows.
+            super::sketch::draw_refusal_gap(
+                frame,
+                cstate,
+                sketch,
+                self.state,
+                self.content,
+                conflict_colour,
+            );
         }
     }
 }

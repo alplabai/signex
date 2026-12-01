@@ -1,6 +1,7 @@
 //! The diagram canvas (mockup row 171): groups as frames under the blocks,
-//! the connections in right angles with their labels, then the blocks with
-//! their names, functions, notes and port glyphs, the selection in the
+//! the connections along their shared route (around other blocks, #3181)
+//! with their labels, then the blocks with their names, functions, sheet
+//! files, parts lines, notes and port glyphs, the selection in the
 //! accent. A power connection draws in the error colour and a bus thicker
 //! in the accent, as the mockup's legend reads. Wheel zooms at the pointer;
 //! a drag on empty canvas (left or middle button) pans; a left drag on a
@@ -8,6 +9,7 @@
 //! Shift it adds to the selection; a double click on a block opens its
 //! sheet. With the Connect tool a click picks a block or port as an end.
 
+use std::rc::Rc;
 use std::time::Instant;
 
 use iced::widget::canvas::{self, Canvas, Frame, LineDash, Path, Stroke};
@@ -16,7 +18,8 @@ use iced::{
     keyboard, mouse,
 };
 use signex_types::block_diagram::{
-    Block, BlockDiagram, BlockShape, Connection, Endpoint, Interface, LinkState,
+    Block, BlockDiagram, BlockShape, Connection, DiagramRoutes, Endpoint, Interface, LinkState,
+    RoutedConnection,
 };
 use signex_types::schematic::Point as MmPoint;
 use uuid::Uuid;
@@ -24,6 +27,7 @@ use uuid::Uuid;
 use super::OpenDiagram;
 use super::TabEvent;
 use super::canvas_review::PreviewTags;
+use super::canvas_routes::RouteMemo;
 use super::state::{Camera, DiagramItem, DiagramTool};
 use crate::double_click::DoubleClick;
 
@@ -153,7 +157,13 @@ pub struct DiagramCanvas<'a> {
     pub look: CanvasLook,
     /// The Re-sync review's tag words.
     pub tags: PreviewTags,
+    /// The parts line of each linked block whose parts were read (#3180),
+    /// worded by the view.
+    pub parts: BlockCaptions,
 }
+
+/// A worded line per block, by block id.
+pub type BlockCaptions = std::collections::BTreeMap<Uuid, String>;
 
 /// What a held button is doing.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -169,12 +179,14 @@ enum Gesture {
     },
 }
 
-/// The canvas state: the gesture held, the modifiers and the last click.
+/// The canvas state: the gesture held, the modifiers, the last click and
+/// the routes of the diagram last drawn.
 #[derive(Debug, Default)]
 pub struct CanvasState {
     gesture: Option<Gesture>,
     modifiers: keyboard::Modifiers,
     clicks: DoubleClick<Uuid>,
+    routes: RouteMemo,
 }
 
 impl DiagramCanvas<'_> {
@@ -186,8 +198,9 @@ impl DiagramCanvas<'_> {
         Fit::of(self.diagram(), self.editor.tab.camera, size)
     }
 
-    /// The object under `at`: a port, a block, a connection, a group frame.
-    fn hit(&self, fit: Fit, at: Point) -> Option<DiagramItem> {
+    /// The object under `at`: a port, a block, a connection along
+    /// `routes`, a group frame.
+    fn hit(&self, fit: Fit, at: Point, routes: &DiagramRoutes) -> Option<DiagramItem> {
         let p = fit.to_mm(at);
         let slop = fit.mm(self.look.slop);
         let d = self.diagram();
@@ -198,7 +211,7 @@ impl DiagramCanvas<'_> {
             return Some(DiagramItem::Block(block));
         }
         let shown = |id| d.connection(id).is_some_and(|l| self.look.shows(l));
-        if let Some(link) = d.connection_at(p, slop).filter(|id| shown(*id)) {
+        if let Some(link) = routes.connection_at(p, slop).filter(|id| shown(*id)) {
             return Some(DiagramItem::Connection(link));
         }
         d.group_at(p, slop).map(DiagramItem::Group)
@@ -234,7 +247,8 @@ impl DiagramCanvas<'_> {
         if self.editor.tab.tool == DiagramTool::Connect {
             return self.end_at(fit, at).map(TabEvent::EndPicked);
         }
-        match self.hit(fit, at) {
+        let routes = state.routes.of(self.diagram());
+        match self.hit(fit, at, &routes) {
             Some(DiagramItem::Block(block)) => {
                 if state.clicks.register(block, Instant::now()) {
                     return Some(TabEvent::BlockOpened(block));
@@ -406,6 +420,7 @@ impl canvas::Program<TabEvent> for DiagramCanvas<'_> {
             canvas: self,
             fit,
             moving,
+            routes: &state.routes,
         };
         painter.paint(&mut frame);
         vec![frame.into_geometry()]
@@ -433,6 +448,8 @@ struct Painter<'a, 'b> {
     fit: Fit,
     /// The block being dragged and how far, px.
     moving: Option<(Uuid, (f32, f32))>,
+    /// The routes kept for the diagram as it is, not as it is dragged.
+    routes: &'a RouteMemo,
 }
 
 impl Painter<'_, '_> {
@@ -451,8 +468,15 @@ impl Painter<'_, '_> {
             self.draw_group(frame, diagram, group);
         }
         let look = self.look();
+        // A dragged block moves every frame: its routes are not kept.
+        let routes = match &moved {
+            Some(dragged) => Rc::new(dragged.routes()),
+            None => self.routes.of(diagram),
+        };
         for link in diagram.connections.iter().filter(|l| look.shows(l)) {
-            self.draw_connection(frame, diagram, link);
+            if let Some(routed) = routes.get(link.id) {
+                self.draw_connection(frame, link, routed);
+            }
         }
         for block in &diagram.blocks {
             self.draw_block(frame, block);
@@ -540,15 +564,14 @@ impl Painter<'_, '_> {
         }
     }
 
-    fn draw_connection(&self, frame: &mut Frame, diagram: &BlockDiagram, link: &Connection) {
-        let Some(route) = diagram.route(link) else {
-            return;
-        };
+    fn draw_connection(&self, frame: &mut Frame, link: &Connection, routed: &RoutedConnection) {
         let (mut color, width) = self.connection_color(link);
         if self.selected(DiagramItem::Connection(link.id)) {
             color = self.look().accent;
         }
-        let points: Vec<Point> = route.iter().map(|p| self.fit.to_screen(*p)).collect();
+        let points: Vec<Point> = (routed.points.iter())
+            .map(|p| self.fit.to_screen(*p))
+            .collect();
         let path = Path::new(|b| {
             if let Some(first) = points.first() {
                 b.move_to(*first);
@@ -561,17 +584,15 @@ impl Painter<'_, '_> {
         if let [.., before, last] = points.as_slice() {
             frame.fill(&arrow_head(*before, *last, self.look().slop * 0.8), color);
         }
-        if let Some(at) = diagram.label_point(link) {
-            let at = self.fit.to_screen(at);
-            let above = Point::new(at.x, at.y - self.look().text_size * 0.7);
-            self.text(
-                frame,
-                &link.label,
-                above,
-                color,
-                self.look().text_size * 0.85,
-            );
-        }
+        let at = self.fit.to_screen(routed.label);
+        let above = Point::new(at.x, at.y - self.look().text_size * 0.7);
+        self.text(
+            frame,
+            &link.label,
+            above,
+            color,
+            self.look().text_size * 0.85,
+        );
     }
 
     fn draw_block(&self, frame: &mut Frame, block: &Block) {
@@ -608,28 +629,12 @@ impl Painter<'_, '_> {
         let cx = top_left.x + size.width / 2.0;
         let line = look.text_size * 1.3;
         let middle = top_left.y + size.height / 2.0;
-        let has_function = !block.function.is_empty();
-        let name_y = if has_function {
-            middle - line / 2.0
-        } else {
-            middle
-        };
-        self.text(
-            frame,
-            &block.name,
-            Point::new(cx, name_y),
-            look.text,
-            look.text_size,
-        );
-        if has_function {
-            let at = Point::new(cx, middle + line / 2.0);
-            self.text(
-                frame,
-                &block.function,
-                at,
-                look.text_secondary,
-                look.text_size * 0.85,
-            );
+        let room = (size.height / line).floor().max(0.0) as usize;
+        let lines = self.block_lines(block, room);
+        let first = middle - line * (lines.len() as f32 - 1.0) / 2.0;
+        for (i, (content, color, size)) in lines.into_iter().enumerate() {
+            let at = Point::new(cx, first + line * i as f32);
+            self.text(frame, content, at, color, size);
         }
         if !block.note.is_empty() {
             let at = Point::new(cx, top_left.y + size.height + line * 0.7);
@@ -654,6 +659,11 @@ impl Painter<'_, '_> {
         }
     }
 
+    fn block_lines<'s>(&'s self, block: &'s Block, room: usize) -> Vec<(&'s str, Color, f32)> {
+        let parts = self.canvas.parts.get(&block.id).map(String::as_str);
+        block_lines(self.look(), block, parts, room)
+    }
+
     fn draw_connect_start(&self, frame: &mut Frame, diagram: &BlockDiagram, end: Endpoint) {
         let Some(block) = diagram.block(end.block) else {
             return;
@@ -670,6 +680,39 @@ impl Painter<'_, '_> {
                 .with_width(2.0),
         );
     }
+}
+
+/// The lines drawn in a block, top to bottom: its name, its function, its
+/// linked sheet's file and its `parts` line (#3180, mockup row 171), each
+/// with its colour and size. The name and function are always drawn; the
+/// sheet's lines only while they fit in `room` lines of the block's height
+/// on screen, the parts line dropped first.
+pub(super) fn block_lines<'s>(
+    look: CanvasLook,
+    block: &'s Block,
+    parts: Option<&'s str>,
+    room: usize,
+) -> Vec<(&'s str, Color, f32)> {
+    let mut lines = vec![(block.name.as_str(), look.text, look.text_size)];
+    if !block.function.is_empty() {
+        let size = look.text_size * 0.85;
+        lines.push((block.function.as_str(), look.text_secondary, size));
+    }
+    let always = lines.len();
+    let linked = block
+        .sheet
+        .as_ref()
+        .filter(|l| l.state == LinkState::Linked);
+    if let Some(link) = linked {
+        let path = link.path.as_str();
+        let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        lines.push((file, look.text_secondary, look.text_size * 0.8));
+    }
+    if let Some(parts) = parts {
+        lines.push((parts, look.text_secondary, look.text_size * 0.8));
+    }
+    lines.truncate(room.max(always));
+    lines
 }
 
 /// The outline of a block of `shape` in its box.
@@ -731,9 +774,15 @@ pub fn diagram_canvas<'a>(
     editor: OpenDiagram<'a>,
     look: CanvasLook,
     tags: PreviewTags,
+    parts: BlockCaptions,
 ) -> Element<'a, TabEvent> {
-    Canvas::new(DiagramCanvas { editor, look, tags })
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+    Canvas::new(DiagramCanvas {
+        editor,
+        look,
+        tags,
+        parts,
+    })
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
 }

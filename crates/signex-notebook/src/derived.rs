@@ -6,7 +6,9 @@
 //!   kind, whether it is present, the stale changes, the image path or the
 //!   drawn scope plot and its labels, or the reason it cannot be drawn;
 //! - `attachments/<file>`: each attachment image, as the project holds it;
-//! - `derived/plots/<n>.svg`: each scope capture drawn as vectors.
+//! - `derived/plots/<n>.svg`: each scope capture drawn as vectors;
+//! - `derived/design.json`: what a Calculation's inputs table prints
+//!   (`crate::calculation`).
 //!
 //! The first `#attachment` of a file decides how it is drawn.
 
@@ -22,10 +24,14 @@ use crate::sources::NotebookSources;
 /// The manifest's path in the package root.
 pub(crate) const MANIFEST: &str = "derived/attachments.json";
 
-/// The derived files for `sources`, as (path in the package root, bytes).
-/// The manifest is always there, empty without attachments, so the
-/// package never meets a missing file.
-pub(crate) fn package_files(sources: &NotebookSources) -> Vec<(String, Vec<u8>)> {
+/// The derived files for `sources`, compiled at `computed` (a preview's
+/// time, else none), as (path in the package root, bytes). The manifest
+/// and the design file are always there, so the package never meets a
+/// missing file.
+pub(crate) fn package_files(
+    sources: &NotebookSources,
+    computed: Option<&str>,
+) -> Vec<(String, Vec<u8>)> {
     let found = record(sources);
     let states = attachment_states(sources, &found);
     let mut files = Vec::new();
@@ -62,5 +68,7 @@ pub(crate) fn package_files(sources: &NotebookSources) -> Vec<(String, Vec<u8>)>
     }
     let manifest = json!({ "files": entries });
     files.push((MANIFEST.to_string(), manifest.to_string().into_bytes()));
+    let design = crate::calculation::design_file(sources, &found, computed);
+    files.push((crate::calculation::DESIGN_FILE.to_string(), design));
     files
 }

@@ -1,6 +1,7 @@
 # profile	kind	context	sequence	action
 signex_standard	bind	Pcb	Q	command:cycle_unit
 signex_standard	bind	Global	Alt+A	command:annotate_schematic_quietly
+signex_standard	bind	Global	Alt+LEFT	command:sheet_navigation_back
 signex_standard	bind	Global	BACKSPACE	command:remove_last_vertex
 signex_standard	bind	Global	Mod+C	command:copy
 signex_standard	bind	Global	Mod+D	command:duplicate
@@ -433,7 +434,7 @@ signex_standard	hint	-	-	leave_sheet
 signex_standard	hint	-	-	navigate_up_hierarchy
 signex_standard	hint	-	-	next_sheet
 signex_standard	hint	-	-	previous_sheet
-signex_standard	hint	-	-	sheet_navigation_back
+signex_standard	hint	-	Alt+LEFT	sheet_navigation_back
 signex_standard	hint	-	-	sheet_navigation_forward
 signex_standard	hint	-	-	set_sheet_symbol_size
 signex_standard	hint	-	-	add_table_of_contents

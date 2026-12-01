@@ -100,6 +100,8 @@ pub fn decorate_tree(roots: &[TreeNode]) -> Vec<TreeNode> {
     fn count_documents(node: &TreeNode) -> usize {
         node.children
             .iter()
+            // A room is not a document (#3305).
+            .filter(|c| !super::is_room_row(c))
             .map(|c| {
                 if c.children.is_empty() && !c.is_folder {
                     1

@@ -1,5 +1,3 @@
-use std::collections::{BTreeMap, HashMap};
-
 use signex_i18n::I18n;
 use signex_types::coord::Unit;
 
@@ -26,81 +24,8 @@ fn mm() -> LengthFormat<'static> {
     LengthFormat::new(I18n::en_us_ref(), Unit::Mm)
 }
 
-/// The caller's side of the contract: rules that inherit down the same
-/// hierarchy as the grid's rows, with a default per column. The grid only
-/// reads them; a test applies each reported change, as a caller would.
-#[derive(Default)]
-struct Rules {
-    parents: HashMap<RowId, Option<RowId>>,
-    defaults: HashMap<ColumnId, CellValue>,
-    own: BTreeMap<CellRef, CellValue>,
-}
-
-impl Rules {
-    fn set(&mut self, cell: CellRef, value: CellValue) {
-        self.own.insert(cell, value);
-    }
-
-    fn apply(&mut self, change: Option<GridChange>) {
-        match change {
-            Some(GridChange::ValueSet { cell, value }) => {
-                self.own.insert(cell, value);
-            }
-            Some(GridChange::ValueCleared { cell }) => {
-                self.own.remove(&cell);
-            }
-            None => {}
-        }
-    }
-}
-
-impl CellValues for Rules {
-    fn resolve(&self, cell: CellRef) -> Option<Resolved> {
-        let default = *self.defaults.get(&cell.column)?;
-        let mut row = Some(cell.row).filter(|r| self.parents.contains_key(r))?;
-        for _ in 0..=self.parents.len() {
-            if let Some(value) = self.own.get(&CellRef::new(row, cell.column)) {
-                let source = if row == cell.row {
-                    ValueSource::Own
-                } else {
-                    ValueSource::Inherited(row)
-                };
-                return Some(Resolved {
-                    value: *value,
-                    source,
-                });
-            }
-            match self.parents.get(&row).copied().flatten() {
-                Some(parent) => row = parent,
-                None => break,
-            }
-        }
-        Some(Resolved {
-            value: default,
-            source: ValueSource::Default,
-        })
-    }
-
-    fn inherited(&self, cell: CellRef) -> Option<Resolved> {
-        match *self.parents.get(&cell.row)? {
-            None => Some(Resolved {
-                value: *self.defaults.get(&cell.column)?,
-                source: ValueSource::Default,
-            }),
-            Some(parent) => {
-                let resolved = self.resolve(CellRef::new(parent, cell.column))?;
-                let source = match resolved.source {
-                    ValueSource::Own => ValueSource::Inherited(parent),
-                    other => other,
-                };
-                Some(Resolved { source, ..resolved })
-            }
-        }
-    }
-}
-
 /// All > PWR > VIN_12V, All > USB > USB_D (pair).
-fn sample() -> (ConstraintGrid, Rules) {
+fn sample() -> (ConstraintGrid, InheritedValues) {
     let mut grid = ConstraintGrid::new(vec![
         ColumnGroup {
             id: PHYSICAL,
@@ -133,7 +58,7 @@ fn sample() -> (ConstraintGrid, Rules) {
             }],
         },
     ]);
-    let mut rules = Rules::default();
+    let mut rules = InheritedValues::default();
     rules.defaults.extend([
         (WIDTH, CellValue::Length(0.2)),
         (STYLE, CellValue::Choice(0)),

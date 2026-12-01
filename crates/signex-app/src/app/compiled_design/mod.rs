@@ -19,6 +19,8 @@ mod update;
 mod view_model;
 
 #[cfg(test)]
+mod channel_fit_tests;
+#[cfg(test)]
 mod tests;
 
 use std::path::PathBuf;

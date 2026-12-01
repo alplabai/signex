@@ -108,6 +108,15 @@ impl Signex {
                 let path = resolve_path(self.document_view.panel_ctx.project_tree.as_slice(), key)
                     .unwrap_or_default();
                 let path = &path;
+                // A room row selects its room on the board in one click
+                // (mockup row 163); it is no document to open.
+                if let Some(room) = key.last().and_then(|k| crate::panels::room_id_of_key(k))
+                    && let Some(&project) = path.first()
+                {
+                    self.interaction_state.last_tree_click.clear();
+                    self.document_view.panel_ctx.project_tree_selected = Some(key.clone());
+                    return Some(self.select_room_from_tree(project, room));
+                }
                 let selected_node =
                     get_node(self.document_view.panel_ctx.project_tree.as_slice(), path);
                 let is_openable = selected_node.is_some_and(tree_row_opens);
@@ -390,6 +399,15 @@ impl Signex {
             }
             ProjectTreeAction::AddNewDesignNotebook(_) => {
                 return self.open_design_notebook_at(&tree_path);
+            }
+            ProjectTreeAction::AddNewBlockDiagram(_) => {
+                let project = tree_path
+                    .first()
+                    .and_then(|idx| self.document_state.projects.get(*idx))
+                    .map(|loaded| loaded.id);
+                if let Some(project) = project {
+                    return self.new_filled_block_diagram(project);
+                }
             }
             ProjectTreeAction::UpdatePcb(_) => {
                 return self.pcb_sync_from_tree(&tree_path, false);
