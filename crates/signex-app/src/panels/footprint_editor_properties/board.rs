@@ -16,11 +16,11 @@ use super::super::{
     PanelPalette,
 };
 use super::rows::value_row;
+use crate::panels::form_look::FormLook;
 use crate::panels::{
     MountingHoleProps, collapsible_section_header, form_check_row, form_edit_row,
     form_edit_row_placeholder, form_label, is_section_collapsed,
 };
-use crate::panels::form_look::FormLook;
 use crate::styles::{HAIRLINE, Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;

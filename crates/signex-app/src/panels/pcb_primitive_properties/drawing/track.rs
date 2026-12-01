@@ -243,7 +243,9 @@ mod tests {
     fn gap_callout_of(drawing: &Illustration) -> Vec<&Part> {
         drawing
             .visible_parts()
-            .filter(|p| matches!(p.primitive, Primitive::Callout(_)) && p.is_linked_to(&keys::PAIR_GAP))
+            .filter(|p| {
+                matches!(p.primitive, Primitive::Callout(_)) && p.is_linked_to(&keys::PAIR_GAP)
+            })
             .collect()
     }
 

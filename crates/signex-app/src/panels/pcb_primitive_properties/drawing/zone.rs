@@ -87,13 +87,16 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         .map_or_else(String::new, |n| n.label.clone());
     let pour = PourLook::of(f);
     if f.shelved == Some(true) {
-        return art.part(outline(true, &pour)).parts(pads(net, i18n)).part(label(
-            Point::new(VIEW_W / 2.0, VIEW_H - 8.0),
-            t!(i18n, ids::PCB_PRIM_POUR_DRAWING_SHELVED),
-            Anchor::Middle,
-            TextRole::Note,
-            &[SHELVE],
-        ));
+        return art
+            .part(outline(true, &pour))
+            .parts(pads(net, i18n))
+            .part(label(
+                Point::new(VIEW_W / 2.0, VIEW_H - 8.0),
+                t!(i18n, ids::PCB_PRIM_POUR_DRAWING_SHELVED),
+                Anchor::Middle,
+                TextRole::Note,
+                &[SHELVE],
+            ));
     }
     let clearance = f
         .clearance
@@ -117,37 +120,37 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     // The fill first; the clearance ring knocks it out to the panel ground;
     // the outline and pads go on top.
     art.parts(pour.fill(area(), paint, &[FILL_MODE, NET, LAYER]))
-    .part(
-        Part::new(
-            Primitive::Circle {
-                center: Point::new(OTHER_PAD_X, PAD_Y),
-                radius: PAD_R + gap,
-            },
-            Style::filled(Paint::Ink(Ink::Panel), Tint::Solid),
+        .part(
+            Part::new(
+                Primitive::Circle {
+                    center: Point::new(OTHER_PAD_X, PAD_Y),
+                    radius: PAD_R + gap,
+                },
+                Style::filled(Paint::Ink(Ink::Panel), Tint::Solid),
+            )
+            .linked(CLEARANCE),
         )
-        .linked(CLEARANCE),
-    )
-    .parts(relief_copper(f.thermal, paint))
-    .part(outline(false, &pour))
-    .parts(pads(net, i18n))
-    .parts(relief(i18n, relief_on))
-    .part(Part::callout(Callout::new(edge, edge_out)).linked(CLEARANCE))
-    .part(
-        Part::leader(Leader {
-            at: edge_out,
-            label_at: Point::new(VIEW_W - 6.0, TOP + 8.0),
-            label: t!(i18n, ids::PCB_PRIM_CLEARANCE).into(),
-            anchor: Anchor::End,
-        })
-        .linked(CLEARANCE),
-    )
-    .part(label(
-        Point::new(VIEW_W - 6.0, VIEW_H - 8.0),
-        note,
-        Anchor::End,
-        TextRole::Note,
-        &[NET, LAYER, FILL_MODE],
-    ))
+        .parts(relief_copper(f.thermal, paint))
+        .part(outline(false, &pour))
+        .parts(pads(net, i18n))
+        .parts(relief(i18n, relief_on))
+        .part(Part::callout(Callout::new(edge, edge_out)).linked(CLEARANCE))
+        .part(
+            Part::leader(Leader {
+                at: edge_out,
+                label_at: Point::new(VIEW_W - 6.0, TOP + 8.0),
+                label: t!(i18n, ids::PCB_PRIM_CLEARANCE).into(),
+                anchor: Anchor::End,
+            })
+            .linked(CLEARANCE),
+        )
+        .part(label(
+            Point::new(VIEW_W - 6.0, VIEW_H - 8.0),
+            note,
+            Anchor::End,
+            TextRole::Note,
+            &[NET, LAYER, FILL_MODE],
+        ))
 }
 
 fn fill_bottom() -> f32 {
@@ -378,7 +381,13 @@ mod tests {
         let shelved = outline(true, &look);
         let stroke = shelved.style.stroke.expect("stroked");
         assert!(stroke.is_dashed && shelved.style.fill.is_none());
-        assert!(!outline(false, &look).style.stroke.expect("stroked").is_dashed);
+        assert!(
+            !outline(false, &look)
+                .style
+                .stroke
+                .expect("stroked")
+                .is_dashed
+        );
     }
 
     fn drawn(f: &ZoneFacts) -> Illustration {
@@ -448,7 +457,10 @@ mod tests {
         assert!(lines > 4);
         assert!(!art.visible_parts().any(|p| matches!(
             &p.primitive,
-            Primitive::Polyline { is_closed: true, .. } | Primitive::Rect { .. }
+            Primitive::Polyline {
+                is_closed: true,
+                ..
+            } | Primitive::Rect { .. }
         ) && p.is_linked_to(&FILL_MODE)));
         assert!(caption(&art).ends_with("hatched"));
         f.fill_mode = Some(PourFillMode::Solid);

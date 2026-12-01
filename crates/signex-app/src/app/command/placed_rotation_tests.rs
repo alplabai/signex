@@ -128,7 +128,12 @@ fn a_rotation_that_keeps_wires_names_the_moved_wires() {
     let changed: Vec<String> = doc(&app)
         .wires
         .iter()
-        .filter(|w| !sheet.wires.iter().any(|b| b.uuid == w.uuid && b.end == w.end))
+        .filter(|w| {
+            !sheet
+                .wires
+                .iter()
+                .any(|b| b.uuid == w.uuid && b.end == w.end)
+        })
         .map(|w| w.uuid.to_string())
         .collect();
     let named: Vec<&str> = moved.iter().filter_map(Value::as_str).collect();

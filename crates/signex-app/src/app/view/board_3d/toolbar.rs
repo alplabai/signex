@@ -388,10 +388,7 @@ mod tests {
             .iter()
             .map(|p| plain(t!(i18n, preset_name(*p))))
             .collect();
-        assert_eq!(
-            names,
-            ["Top", "Bottom", "Front", "Left", "Right", "Angled"]
-        );
+        assert_eq!(names, ["Top", "Bottom", "Front", "Left", "Right", "Angled"]);
         assert!(!TOOLBAR_PRESETS.contains(&ViewPreset::Back));
     }
 

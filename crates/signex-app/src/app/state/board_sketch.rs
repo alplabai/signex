@@ -283,7 +283,9 @@ impl RefusedGap {
     }
 
     /// The ring the canvas draws on the gap.
-    pub fn marker(&self) -> crate::library::editor::footprint::state::sketch_overlay::RefusalGapMarker {
+    pub fn marker(
+        &self,
+    ) -> crate::library::editor::footprint::state::sketch_overlay::RefusalGapMarker {
         crate::library::editor::footprint::state::sketch_overlay::RefusalGapMarker {
             at: (self.at.x, self.at.y),
             gap_mm: self.gap_mm,
