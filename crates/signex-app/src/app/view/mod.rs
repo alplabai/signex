@@ -506,7 +506,7 @@ impl Signex {
             return view;
         }
 
-        // The canvas choice the GUI test driver also asks (`crate::test_gui`).
+        // The canvas choice; `window_shows_sheet` is the one query for it.
         if self.window_shows_sheet(window_id) {
             // Canvas events from non-main windows need to carry the
             // window_id through to the dispatch layer so the right
