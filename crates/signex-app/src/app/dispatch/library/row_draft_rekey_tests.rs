@@ -497,6 +497,56 @@ fn a_row_save_while_its_table_is_being_renamed_is_refused_and_keeps_the_edit() {
     );
 }
 
+/// #3351: a bind names its table and settles the draft by its address, so
+/// one started under a rename in flight is refused up front, not left
+/// holding `binding_primitive` for a result that finds no draft.
+#[test]
+fn a_primitive_bind_while_its_table_is_being_renamed_is_refused_and_the_draft_still_saves() {
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &address);
+    f.browser().renaming_table = Some((TABLE.into(), RENAMED_TABLE.into()));
+    let renaming = f.app.update(Message::Library(
+        LibraryMessage::BrowserConfirmRenameTable {
+            library_path: f.file.clone(),
+        },
+    ));
+    let since = crate::diagnostics::newest_entry_id();
+    let footprint_before = f.app.document_state.row_drafts[&address].row.footprint_ref;
+
+    let bind = f.app.apply_primitive_pick_to_preview(
+        address.clone(),
+        signex_library::PrimitiveKind::Footprint,
+        signex_library::PrimitiveRef::new(uuid::Uuid::now_v7(), uuid::Uuid::now_v7()),
+    );
+    run_task(&mut f.app, bind);
+
+    let draft = &f.app.document_state.row_drafts[&address];
+    assert!(!draft.binding_primitive, "no bind was started");
+    assert_eq!(
+        draft.row.footprint_ref, footprint_before,
+        "nothing was bound"
+    );
+    assert!(draft.dirty, "the edit is kept");
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|e| Some(e.id) > since && e.message.contains("is being renamed")),
+        "Messages says why"
+    );
+
+    // The rename lands, the draft follows it, and its save goes through.
+    run_task(&mut f.app, renaming);
+    let renamed = retabled(&f, 0);
+    assert!(!f.app.document_state.row_drafts[&renamed].binding_primitive);
+    save(&mut f, &renamed);
+    assert_eq!(
+        stored_at(&f.file, RENAMED_TABLE, f.rows[0]).primary_mpn.mpn,
+        EDITED_MPN
+    );
+}
+
 // ── Autosave restore (handlers/autosave_row.rs) ────────────────────────
 
 /// Turn autosave on, writing recovery copies under `dir`.

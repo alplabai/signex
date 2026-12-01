@@ -1,5 +1,5 @@
 //! Generic Properties-panel form-field row builders — label/value rows,
-//! integer/mm/pick/check editors, grid rows, the canvas-font popup, and
+//! integer/mm/pick/check editors, grid rows, and
 //! the B/I/U/T font-style row — shared by every Properties surface.
 //! Moved verbatim from the former single-file `properties_parameters`
 //! module.
@@ -7,7 +7,6 @@
 use super::super::*;
 use crate::styles::{Spacing, TypeScale};
 use iced::Widget;
-use iced::widget::column;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 
 use crate::panels::form_look;
@@ -273,162 +272,6 @@ pub fn form_check_row_shortcut<'a>(
     .padding([2, PROPERTY_ROW_PAD_X])
     .width(Length::Fill)
     .clip(true)
-    .boxed()
-}
-
-/// What the Canvas Font field reads (mockup row 40): `Iosevka · 10 pt`.
-pub(crate) fn canvas_font_summary(
-    i18n: &signex_i18n::I18n,
-    family: &str,
-    size_pt: f32,
-) -> signex_i18n::Localized {
-    let size = size_pt.round().max(0.0) as u32;
-    t!(i18n, ids::PANELS_CANVAS_FONT_SUMMARY, "family" => family, "size" => size)
-}
-
-/// The Canvas Font row (mockup row 40): a field reading the font and its
-/// size in points, with the open glyph at its end; a press opens the font
-/// settings.
-pub fn form_font_link_row<'a>(
-    label: signex_i18n::Localized,
-    summary: signex_i18n::Localized,
-    theme: signex_types::theme::ThemeId,
-    label_c: Color,
-) -> Element<'a, PanelMsg> {
-    let open = crate::styles::tinted_glyph(
-        crate::icons::icon_chrome_external_link(theme),
-        TS.body,
-        label_c,
-    );
-    container(
-        row![
-            property_label(label, label_c),
-            signex_widgets::button(
-                row![text(summary).size(TS.body).width(Length::Fill), open]
-                    .spacing(SP.s)
-                    .align_y(iced::Alignment::Center),
-            )
-            .on_press(PanelMsg::OpenCanvasFontPopup)
-            .padding([SP.xs, 6.0])
-            .width(Length::FillPortion(PROPERTY_CONTROL_PORTION))
-            .style(form_look::value_field_button),
-        ]
-        .spacing(SP.s)
-        .width(Length::Fill)
-        .align_y(iced::Alignment::Center),
-    )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
-}
-
-pub fn canvas_font_popup<'a>(
-    current_family: &str,
-    current_size_px: f32,
-    bold: bool,
-    italic: bool,
-    label_c: Color,
-    palette: PanelPalette,
-    i18n: &signex_i18n::I18n,
-) -> Element<'a, PanelMsg> {
-    let PanelPalette {
-        input_bg,
-        input_bdr,
-        ..
-    } = palette;
-    let families = crate::fonts::system_font_families();
-    let family_pick = iced::widget::pick_list(
-        Some(current_family.to_string()),
-        families.as_slice(),
-        |f: &String| f.clone(),
-    )
-    .graphite()
-    .on_select(PanelMsg::SetCanvasFont)
-    .width(Length::Fill);
-
-    let size_input = NumberInput::new(&current_size_px, 6.0..=36.0, PanelMsg::SetCanvasFontSize)
-        .step(1.0)
-        .width(Length::Fill)
-        .padding(SP.s);
-
-    container(
-        column![
-            row![
-                text(t!(i18n, ids::PANELS_CANVAS_FONT_TITLE))
-                    .size(TS.body)
-                    .color(label_c),
-                Space::new().width(Length::Fill),
-                signex_widgets::button(text(t!(i18n, ids::PANELS_CANVAS_FONT_CLOSE)).size(TS.body))
-                    .on_press(PanelMsg::CloseCanvasFontPopup)
-                    .padding([SP.xs, 6.0])
-            ]
-            .align_y(iced::Alignment::Center),
-            row![
-                text(t!(i18n, ids::PANELS_CANVAS_FONT_FAMILY))
-                    .size(TS.body)
-                    .color(label_c)
-                    .width(56),
-                family_pick,
-            ]
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center),
-            row![
-                text(t!(i18n, ids::PANELS_CANVAS_FONT_SIZE))
-                    .size(TS.body)
-                    .color(label_c)
-                    .width(56),
-                size_input,
-            ]
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center),
-            row![
-                text(t!(i18n, ids::PANELS_CANVAS_FONT_STYLE))
-                    .size(TS.body)
-                    .color(label_c)
-                    .width(56),
-                row![
-                    signex_widgets::checkbox(bold)
-                        .on_toggle(PanelMsg::SetCanvasFontBold)
-                        .size(TS.label)
-                        .spacing(SP.s),
-                    text(t!(i18n, ids::PANELS_CANVAS_FONT_BOLD))
-                        .size(TS.body)
-                        .color(label_c),
-                ]
-                .spacing(SP.s)
-                .align_y(iced::Alignment::Center),
-                row![
-                    signex_widgets::checkbox(italic)
-                        .on_toggle(PanelMsg::SetCanvasFontItalic)
-                        .size(TS.label)
-                        .spacing(SP.s),
-                    text(t!(i18n, ids::PANELS_CANVAS_FONT_ITALIC))
-                        .size(TS.body)
-                        .color(label_c),
-                ]
-                .spacing(SP.s)
-                .align_y(iced::Alignment::Center),
-            ]
-            .spacing(SP.l)
-            .align_y(iced::Alignment::Center),
-            text(t!(i18n, ids::PANELS_CANVAS_FONT_HINT))
-                .size(TS.caption)
-                .color(label_c),
-        ]
-        .spacing(6),
-    )
-    .padding([6.0, SP.m])
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: Some(Background::Color(input_bg)),
-        border: Border {
-            color: input_bdr,
-            width: 1.0,
-            radius: 4.0.into(),
-            ..Border::default()
-        },
-        ..Default::default()
-    })
-    .width(Length::Fill)
     .boxed()
 }
 

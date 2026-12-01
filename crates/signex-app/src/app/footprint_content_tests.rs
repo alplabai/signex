@@ -116,10 +116,12 @@ fn is_unchanged_since_sees_a_placed_pad_and_its_undo() {
 }
 
 /// A footprint switch, there and back: the view is rebuilt from the file
-/// each time, the solve is dropped, and no open solve is owed again.
-/// Refs #3343.
+/// each time, the solve is dropped, and a sketched footprint owes its
+/// display solve again, so the readout comes back. The old pin (no open
+/// solve owed after a switch) was the issue's "may be wrong" behaviour;
+/// fixed in #3343.
 #[test]
-fn a_footprint_switch_rebuilds_pads_from_the_file_and_drops_the_solve() {
+fn a_footprint_switch_rebuilds_pads_from_the_file_and_re_solves_a_sketch() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (fp, _) = one_point_footprint("Fp");
     let (mut app, path) =
@@ -145,7 +147,10 @@ fn a_footprint_switch_rebuilds_pads_from_the_file_and_drops_the_solve() {
         SWITCHED_BACK,
         "the placed pad after leaving its footprint and coming back"
     );
-    assert!(!has_solve(back), "coming back does not restore the solve");
+    assert!(
+        has_solve(back),
+        "coming back owes the open display solve, which landed"
+    );
     assert!(!solve_owed(back));
     let editor_mut = app
         .document_state
@@ -154,7 +159,7 @@ fn a_footprint_switch_rebuilds_pads_from_the_file_and_drops_the_solve() {
         .expect("open");
     assert!(
         !takes_open_solve(editor_mut),
-        "a switch owes no open display solve, unlike opening the file"
+        "the switch's open solve was taken when it was started"
     );
 }
 
@@ -170,9 +175,11 @@ fn a_solve_answer_from_before_a_switch_is_not_applied() {
     let display_answer = |app: &crate::app::Signex, path: &std::path::Path| {
         run_solve(snapshot_display_request(editor(app, path)).expect("a sketch"))
     };
+    // The switch back owes a display solve (#3343); its task is not run
+    // here, so no solve has landed but the answer under test.
     let away_and_back = |app: &mut crate::app::Signex, path: &std::path::Path| {
-        send(app, path, FootprintEditorMsg::AddNewSibling);
-        send(app, path, FootprintEditorMsg::SelectActiveIdx(0));
+        send_before_the_solve_lands(app, path, FootprintEditorMsg::AddNewSibling);
+        send_before_the_solve_lands(app, path, FootprintEditorMsg::SelectActiveIdx(0));
     };
     let (mut control, control_path) = open_footprint(dir.path(), "Control.snxfpt", &file);
     away_and_back(&mut control, &control_path);

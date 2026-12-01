@@ -271,7 +271,7 @@ impl ImportJob {
         self.stage.settling();
         staged.move_into_place().map_err(|failure| {
             let mut run_failure = keep_run(failure.error, &staged.run);
-            run_failure.refused = failure.preview_kept;
+            run_failure.refused = failure.refused;
             run_failure.preview_kept = failure.preview_kept;
             run_failure
         })?;

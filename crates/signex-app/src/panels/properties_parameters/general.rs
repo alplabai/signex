@@ -8,7 +8,6 @@
 use super::super::*;
 use super::doc_rows::{enable_box, label_row, segmented_row, unless_off};
 use super::document_options::{hover_row, illustration_view};
-use super::form_rows::canvas_font_summary;
 use super::grid_illustration::{GridFacts, HOTSPOTS, SNAP_GRID, VISIBLE_GRID, grid_illustration};
 use crate::choice::Choice;
 use crate::panels::doc_grid::{DocGridField, DocGridMsg, pitch_text, pitch_unit, typed_pitch_mm};
@@ -132,10 +131,7 @@ fn grid_row<'a>(
 
 /// The General section: the Grid and snap illustration, then one row per
 /// setting.
-fn general_section<'a>(
-    ctx: &'a PanelContext,
-    palette: PanelPalette,
-) -> Column<Element<'a, PanelMsg>> {
+fn general_section<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
     let i18n: &'a I18n = &ctx.i18n;
     let muted = crate::styles::tokens::resolve(&ctx.tokens).ink3;
     let hover = &ctx.document_options.hover;
@@ -193,32 +189,6 @@ fn general_section<'a>(
         muted,
     );
     c = c.push(hover_row(HOTSPOTS, hover, &ctx.tokens, hotspots));
-    c = c.push(form_font_link_row(
-        t!(i18n, ids::PROPERTIES_CANVAS_FONT),
-        canvas_font_summary(i18n, &ctx.canvas_font_name, ctx.canvas_font_size),
-        ctx.theme_id,
-        muted,
-    ));
-    if ctx.canvas_font_popup_open {
-        c = c.push(
-            container(canvas_font_popup(
-                &ctx.canvas_font_name,
-                ctx.canvas_font_size,
-                ctx.canvas_font_bold,
-                ctx.canvas_font_italic,
-                muted,
-                palette,
-                i18n,
-            ))
-            .padding(iced::Padding {
-                top: 0.0,
-                right: 16.0,
-                bottom: 4.0,
-                left: 8.0,
-            })
-            .boxed(),
-        );
-    }
     let sheet_colors = crate::panels::SchematicSheetColor::options()
         .into_iter()
         .map(|color| sheet_color_choice(i18n, color))
@@ -237,7 +207,6 @@ pub fn view_properties_general<'a>(
     _primary: Color,
 ) -> Column<Element<'a, PanelMsg>> {
     let hairline = crate::styles::tokens::resolve(&ctx.tokens).line_soft;
-    let palette = PanelPalette::from_tokens(&ctx.tokens);
     let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
 
     col = col.push(
@@ -245,7 +214,7 @@ pub fn view_properties_general<'a>(
             "prop_general",
             ids::PROPERTIES_SECTION_GENERAL,
             &ctx.collapsed_sections,
-            move || general_section(ctx, palette),
+            move || general_section(ctx),
         )
         .boxed(),
     );

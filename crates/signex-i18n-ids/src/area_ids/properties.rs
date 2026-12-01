@@ -126,7 +126,6 @@ define_ids! {
     PROPERTIES_VISIBLE_GRID = "properties-visible-grid";
     PROPERTIES_SNAP_GRID = "properties-snap-grid";
     PROPERTIES_SNAP_TO_HOTSPOTS = "properties-snap-to-hotspots";
-    PROPERTIES_CANVAS_FONT = "properties-canvas-font";
     PROPERTIES_SHEET_COLOR = "properties-sheet-color";
     PROPERTIES_SHEET_COLOR_DEFAULT = "properties-sheet-color-default";
     PROPERTIES_SHEET_COLOR_BLACK = "properties-sheet-color-black";

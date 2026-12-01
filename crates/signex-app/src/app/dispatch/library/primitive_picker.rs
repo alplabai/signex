@@ -271,6 +271,9 @@ impl Signex {
         primitive_ref: PrimitiveRef,
         symbol_version: Option<String>,
     ) -> Task<Message> {
+        if self.say_table_renaming(&address).is_some() {
+            return Task::none();
+        }
         // 1. Read the row from the library cache.
         let Some(mut row) = self.cached_browser_row(&address) else {
             return Task::none();
@@ -363,6 +366,9 @@ impl Signex {
         new: PrimitiveRef,
         version: String,
     ) -> Task<Message> {
+        if self.say_table_renaming(&address).is_some() {
+            return Task::none();
+        }
         let Some(mut row) = self.cached_browser_row(&address) else {
             return Task::none();
         };
@@ -534,6 +540,12 @@ impl Signex {
         kind: PrimitiveKind,
         primitive_ref: PrimitiveRef,
     ) -> Task<Message> {
+        // The bind names its table, and its result settles the draft by its
+        // address: a table rename meanwhile strands both (#3260). Nothing is
+        // changed, so the draft stays as it was and can still be saved.
+        if self.say_table_renaming(&address).is_some() {
+            return Task::none();
+        }
         let Some(state) = row_editor_mut(
             &mut self.document_state.row_drafts,
             &mut self.library.editors,

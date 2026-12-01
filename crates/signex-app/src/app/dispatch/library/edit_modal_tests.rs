@@ -691,6 +691,49 @@ fn save_with_a_conflicting_pn_through_update_writes_nothing() {
     assert_eq!(written.internal_pn.as_str(), "R-1500", "nothing is written");
 }
 
+/// #3351: Save while the row's table is being renamed starts no write: the
+/// modal stays open with its draft, not marked saving (a result for the old
+/// table would never close it), and says why.
+#[test]
+fn save_while_the_rows_table_is_being_renamed_starts_no_write() {
+    let (mut app, root, row_id) = app_with_browser();
+    open_modal(&mut app, &root, row_id);
+    let _ = app.update(edit(&root, BrowserEditMsg::SetInternalPn("R-1501".into())));
+    {
+        let browser = app
+            .library
+            .library_browsers
+            .get_mut(&root)
+            .expect("browser");
+        browser.renaming_table = Some((TABLE.into(), "Q".into()));
+        browser.rename_saving = true;
+    }
+    let task = app.update(edit(&root, BrowserEditMsg::Save));
+    run_write(&mut app, task);
+
+    let modal = app.library.library_browsers[&root]
+        .edit_modal
+        .as_ref()
+        .expect("the modal stays open");
+    assert!(modal.saving.is_none(), "no save started");
+    assert_eq!(
+        modal.draft.internal_pn.as_str(),
+        "R-1501",
+        "the draft is kept"
+    );
+    let error = modal.error.clone().expect("the modal says why");
+    assert!(error.contains("is being renamed"), "{error}");
+    let library_id = app.library.library_at(&root).expect("library").library_id;
+    let written = app
+        .library
+        .set
+        .get(library_id)
+        .expect("adapter")
+        .read_row(TABLE, row_id)
+        .expect("the row");
+    assert_eq!(written.internal_pn.as_str(), "R-1500", "nothing is written");
+}
+
 #[test]
 fn a_failed_save_shows_in_the_footer_summary() {
     let (mut app, root, row_id) = app_with_browser();
