@@ -75,7 +75,9 @@ fn the_angle_runs_counter_clockwise_through_360() {
 
 #[test]
 fn a_pad_snaps_to_its_centre_before_its_edge() {
-    let snap = pad(2, 3).snap(p(2 * MM + 100_000, 3 * MM), 200_000).unwrap();
+    let snap = pad(2, 3)
+        .snap(p(2 * MM + 100_000, 3 * MM), 200_000)
+        .unwrap();
     assert_eq!((snap.at, snap.kind), (p(2 * MM, 3 * MM), SnapKind::Centre));
 }
 

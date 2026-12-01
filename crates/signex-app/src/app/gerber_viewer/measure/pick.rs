@@ -35,7 +35,13 @@ impl OpenPackage {
                     continue;
                 };
                 if best.is_none_or(|(held, _)| snap.distance_sq <= held.distance_sq) {
-                    best = Some((snap, ObjectRef { layer, object: index }));
+                    best = Some((
+                        snap,
+                        ObjectRef {
+                            layer,
+                            object: index,
+                        },
+                    ));
                 }
             }
         }

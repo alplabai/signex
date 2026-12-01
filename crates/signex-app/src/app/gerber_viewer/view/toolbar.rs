@@ -16,8 +16,8 @@ const OPEN_SHORTCUT: &str = "Mod+O";
 const MEASURE_SHORTCUT: &str = "M";
 
 use super::{Look, SP, TS};
-use crate::app::gerber_viewer::{GerberViewerMsg, MeasureMsg};
 use crate::app::gerber_viewer::state::{GerberViewerState, LengthUnit};
+use crate::app::gerber_viewer::{GerberViewerMsg, MeasureMsg};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;

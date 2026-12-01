@@ -157,9 +157,7 @@ impl Signex {
             if let Some(seq) = seq {
                 if let CommandOutcome::Answered(answer) = &outcome {
                     self.note_result_line(seq, Some(answer));
-                } else if ran
-                    && let Some(acted) = targets.as_ref().filter(|t| !t.is_empty())
-                {
+                } else if ran && let Some(acted) = targets.as_ref().filter(|t| !t.is_empty()) {
                     // A replay-safe command run on the selection says how
                     // many items it acted on, as its operand run's answer
                     // does (#3290).
@@ -168,9 +166,7 @@ impl Signex {
                 }
                 // No part in hand: the picker opened and the part lands on a
                 // later click, which writes this row's result line (#3290).
-                if command.as_str() == "place_component"
-                    && matches!(outcome, CommandOutcome::Ran)
-                {
+                if command.as_str() == "place_component" && matches!(outcome, CommandOutcome::Ran) {
                     self.ui_state.command_log.log.await_placement(seq);
                 }
                 self.keep_replay_input(seq, command, targets, captured, ran);

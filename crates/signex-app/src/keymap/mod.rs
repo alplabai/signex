@@ -56,6 +56,8 @@ pub use mod_migration::{
     with_standard_set_on_mod,
 };
 pub use physical::shortcut_char;
+#[cfg(test)]
+pub(crate) use profile::lock_profile_file_within;
 pub use profile::{
     BindingConflict, BuiltInProfile, CompiledKeymap, KeyLookup, LockWait, ProfileLoadError,
     RestoredProfiles, ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet,
@@ -65,8 +67,6 @@ pub use profile::{
     save_profile_set_over_at, save_profile_set_over_at_with, user_config_path,
     with_profile_file_locked, write_profile_file,
 };
-#[cfg(test)]
-pub(crate) use profile::lock_profile_file_within;
 pub use signex_commands::{AppCommandId, Platform, capability, permission};
 
 #[cfg(test)]

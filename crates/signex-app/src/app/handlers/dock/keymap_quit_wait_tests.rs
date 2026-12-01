@@ -79,7 +79,10 @@ fn quit_waits_for_the_keymap_write_and_the_file_holds_the_page() {
         Task::none(),
     ));
 
-    assert!(file_holds_the_page(&path), "written before the quit went on");
+    assert!(
+        file_holds_the_page(&path),
+        "written before the quit went on"
+    );
     assert_eq!(crate::diagnostics::logged_count(&line), before);
     runner.join().unwrap();
 }

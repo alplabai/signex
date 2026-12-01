@@ -4,8 +4,8 @@
 
 use iced::Task;
 
-use super::facts::copy_text;
 use super::MeasureMsg;
+use super::facts::copy_text;
 use crate::app::gerber_viewer::OpenPackage;
 use crate::app::{Message, Signex};
 

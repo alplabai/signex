@@ -46,13 +46,22 @@ fn measuring_item() -> super::Measurement {
 fn m_starts_and_stops_measuring_p_o_s_only_while_it_is_on() {
     let none = Modifiers::empty();
     let off = state(false, false);
-    assert_eq!(measure_key(&letter("m"), none, &off), Some(MeasureMsg::Toggled));
-    assert_eq!(measure_key(&letter("M"), Modifiers::SHIFT, &off), Some(MeasureMsg::Toggled));
+    assert_eq!(
+        measure_key(&letter("m"), none, &off),
+        Some(MeasureMsg::Toggled)
+    );
+    assert_eq!(
+        measure_key(&letter("M"), Modifiers::SHIFT, &off),
+        Some(MeasureMsg::Toggled)
+    );
     for key in ["p", "o", "s"] {
         assert_eq!(measure_key(&letter(key), none, &off), None, "{key} off");
     }
     let on = state(true, false);
-    assert_eq!(measure_key(&letter("m"), none, &on), Some(MeasureMsg::Toggled));
+    assert_eq!(
+        measure_key(&letter("m"), none, &on),
+        Some(MeasureMsg::Toggled)
+    );
     assert_eq!(
         measure_key(&letter("p"), none, &on),
         Some(MeasureMsg::ModePicked(MeasureMode::PointToPoint))
@@ -61,7 +70,10 @@ fn m_starts_and_stops_measuring_p_o_s_only_while_it_is_on() {
         measure_key(&letter("o"), none, &on),
         Some(MeasureMsg::ModePicked(MeasureMode::ObjectToObject))
     );
-    assert_eq!(measure_key(&letter("s"), none, &on), Some(MeasureMsg::SnapToggled));
+    assert_eq!(
+        measure_key(&letter("s"), none, &on),
+        Some(MeasureMsg::SnapToggled)
+    );
     // Alt keeps the key for a menu.
     assert_eq!(measure_key(&letter("m"), Modifiers::ALT, &on), None);
 }
@@ -72,9 +84,15 @@ fn delete_and_ctrl_c_need_a_selected_result() {
     let none = Modifiers::empty();
     let nothing = state(true, false);
     assert_eq!(measure_key(&delete, none, &nothing), None);
-    assert_eq!(measure_key(&letter("c"), Modifiers::COMMAND, &nothing), None);
+    assert_eq!(
+        measure_key(&letter("c"), Modifiers::COMMAND, &nothing),
+        None
+    );
     let picked = state(true, true);
-    assert_eq!(measure_key(&delete, none, &picked), Some(MeasureMsg::DeletePressed));
+    assert_eq!(
+        measure_key(&delete, none, &picked),
+        Some(MeasureMsg::DeletePressed)
+    );
     assert_eq!(
         measure_key(&letter("c"), Modifiers::COMMAND, &picked),
         Some(MeasureMsg::CopyPressed)
@@ -163,7 +181,10 @@ fn esc_cancels_the_current_measurement_before_anything_else() {
     viewer.escape();
     let open = viewer.open.as_ref().expect("a package");
     assert!(!open.measure.has_pending());
-    assert!(open.selected.is_some(), "the first Esc spares the selection");
+    assert!(
+        open.selected.is_some(),
+        "the first Esc spares the selection"
+    );
     viewer.escape();
     assert!(viewer.open.as_ref().is_some_and(|o| o.selected.is_none()));
 }
@@ -174,7 +195,8 @@ fn id(name: &str) -> AppCommandId {
 
 fn run(app: &mut Signex, operands: &[&str]) -> CommandOutcome {
     let args = CommandArgs::parse_operands(&id("measure_gerber"), operands).expect("operands");
-    app.run_headless_command_in_test(&id("measure_gerber"), args).0
+    app.run_headless_command_in_test(&id("measure_gerber"), args)
+        .0
 }
 
 fn answer(app: &mut Signex, operands: &[&str]) -> Value {
@@ -200,7 +222,10 @@ fn measure_gerber_by_id_sets_mode_snap_and_reads_back() {
     assert_eq!(measure["mode"], "object");
     let off = answer(&mut app, &["snap=false"]);
     assert_eq!(off["view"]["measure"]["snap"], false);
-    assert_eq!(off["view"]["measure"]["active"], true, "snap alone keeps it on");
+    assert_eq!(
+        off["view"]["measure"]["active"], true,
+        "snap alone keeps it on"
+    );
     let stopped = answer(&mut app, &["on=false"]);
     assert_eq!(stopped["view"]["measure"]["active"], false);
     // Without operands it turns over, as M does.
@@ -212,7 +237,12 @@ fn measure_gerber_by_id_sets_mode_snap_and_reads_back() {
 fn measure_gerber_clear_drops_results_and_reads_nothing_else() {
     let (mut app, _window) = app_with_package();
     let _ = answer(&mut app, &["mode=point"]);
-    let open = app.document_view.gerber_viewer.open.as_mut().expect("a package");
+    let open = app
+        .document_view
+        .gerber_viewer
+        .open
+        .as_mut()
+        .expect("a package");
     for (x, y) in [(0.0, 0.0), (10.0, 0.0)] {
         open.measure_update(MeasureMsg::Clicked {
             at: mm(x, y),
@@ -227,8 +257,14 @@ fn measure_gerber_clear_drops_results_and_reads_nothing_else() {
     assert_eq!(item["distance_mm"], 10.0);
     assert_eq!(item["dx_mm"], 10.0);
     let cleared = answer(&mut app, &["clear=all"]);
-    assert_eq!(cleared["view"]["measure"]["items"].as_array().map(Vec::len), Some(0));
-    assert_eq!(cleared["view"]["measure"]["active"], true, "clear starts nothing");
+    assert_eq!(
+        cleared["view"]["measure"]["items"].as_array().map(Vec::len),
+        Some(0)
+    );
+    assert_eq!(
+        cleared["view"]["measure"]["active"], true,
+        "clear starts nothing"
+    );
 }
 
 #[test]
@@ -261,7 +297,12 @@ fn the_palette_form_sends_the_toolbar_message() {
 fn delete_through_the_update_removes_the_selected_result() {
     let (mut app, _window) = app_with_package();
     let item = measuring_item();
-    let open = app.document_view.gerber_viewer.open.as_mut().expect("a package");
+    let open = app
+        .document_view
+        .gerber_viewer
+        .open
+        .as_mut()
+        .expect("a package");
     open.measure.active = true;
     open.measure.push(item);
     open.measure.push(item);

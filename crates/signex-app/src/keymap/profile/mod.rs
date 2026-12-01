@@ -19,12 +19,12 @@ pub use storage::{
 };
 
 #[cfg(test)]
-pub(crate) use storage::lock_profile_file_within;
-#[cfg(test)]
 pub(super) use schema::RENAMED_PROFILE_ID;
 use schema::validate_profile_id;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+#[cfg(test)]
+pub(crate) use storage::lock_profile_file_within;
 
 use crate::keymap::ShortcutBinding;
 

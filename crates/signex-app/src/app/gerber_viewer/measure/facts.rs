@@ -103,10 +103,7 @@ pub(super) fn row_summary(
     item: &Measurement,
 ) -> String {
     let Measurement::Objects {
-        first,
-        second,
-        gap,
-        ..
+        first, second, gap, ..
     } = item
     else {
         return say(
@@ -158,14 +155,14 @@ pub(super) fn facts(
         } => {
             let reading = item.reading();
             vec![
-                (
-                    ids::GERBER_MEASURE_FACT_FROM,
-                    end(i18n, unit, open, *first),
-                ),
+                (ids::GERBER_MEASURE_FACT_FROM, end(i18n, unit, open, *first)),
                 (ids::GERBER_MEASURE_FACT_TO, end(i18n, unit, open, *second)),
                 (ids::GERBER_MEASURE_FACT_DX, len(reading.dx())),
                 (ids::GERBER_MEASURE_FACT_DY, len(reading.dy())),
-                (ids::GERBER_MEASURE_FACT_DISTANCE, len(distance_nm(&reading))),
+                (
+                    ids::GERBER_MEASURE_FACT_DISTANCE,
+                    len(distance_nm(&reading)),
+                ),
                 (ids::GERBER_MEASURE_FACT_ANGLE, angle(i18n, &reading)),
             ]
         }

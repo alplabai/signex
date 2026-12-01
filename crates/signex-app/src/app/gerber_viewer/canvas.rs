@@ -221,7 +221,10 @@ impl BoardView<'_> {
             return None;
         }
         let (at, tolerance) = self.world_point(at, size, self.open.camera)?;
-        Some(GerberViewerMsg::Measure(MeasureMsg::Moved { at, tolerance }))
+        Some(GerberViewerMsg::Measure(MeasureMsg::Moved {
+            at,
+            tolerance,
+        }))
     }
 
     fn dragged(&self, press: &mut Press, at: Point, size: Size) -> Option<GerberViewerMsg> {

@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_i18n::{Translatable, shortcut_ids as sids};
 
+use super::super::super::state::WriteEnded;
 use super::super::super::*;
 use super::keymap::{keymap_failure, keymap_path_status};
-use super::super::super::state::WriteEnded;
-use crate::keymap::{KeymapEditorModel,ProfileLoadError, ShortcutProfileSet};
+use crate::keymap::{KeymapEditorModel, ProfileLoadError, ShortcutProfileSet};
 use crate::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg};
 
 /// What Save did with the keymap working copy.

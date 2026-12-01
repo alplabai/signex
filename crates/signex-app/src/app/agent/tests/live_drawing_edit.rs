@@ -212,9 +212,11 @@ fn a_refused_agent_save_leaves_the_settled_value_as_one_undo_step() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, b) = typing_on_b(dir.path());
     let depth = app.document_state.engines[&b].undo_position();
-    app.document_state
-        .pending_path_ops
-        .begin(PathOpKind::Rename, vec![b.clone()], Default::default());
+    app.document_state.pending_path_ops.begin(
+        PathOpKind::Rename,
+        vec![b.clone()],
+        Default::default(),
+    );
 
     let reply = call(
         &mut app,
@@ -224,7 +226,11 @@ fn a_refused_agent_save_leaves_the_settled_value_as_one_undo_step() {
     assert_eq!(reply["status"], "refused", "{reply}");
     assert!(!b.exists(), "nothing written");
     // What GUI Save does too: the value is settled, then the save is refused.
-    assert_eq!(reply["changed"], json!([b.display().to_string()]), "{reply}");
+    assert_eq!(
+        reply["changed"],
+        json!([b.display().to_string()]),
+        "{reply}"
+    );
     assert_eq!(app.document_state.engines[&b].live_edit_drawing(), None);
     assert!(app.document_view.live_drawing_edit.is_none());
     assert!(app.document_state.is_document_dirty(&b));
@@ -270,7 +276,9 @@ fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
         json!({"document": doc, "expect_revision": started, "edits": edits}),
     );
     assert_eq!(applied["status"], "answered", "{applied}");
-    let group = applied["data"]["group"].as_u64().expect("the agent's group");
+    let group = applied["data"]["group"]
+        .as_u64()
+        .expect("the agent's group");
     assert_eq!(
         app.document_state.engines[&b].undo_position(),
         depth + 2,
@@ -288,7 +296,11 @@ fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
     let path = dir.path().join(".signex").join(Journal::Edits.file_name());
     let lines = read_journal(&path).expect("the journal").entries;
     let commands: Vec<&str> = lines.iter().map(|e| e.command.as_str()).collect();
-    assert_eq!(commands, ["apply_edits", "revert"], "no line for the settle");
+    assert_eq!(
+        commands,
+        ["apply_edits", "revert"],
+        "no line for the settle"
+    );
     assert!(lines.iter().all(|e| e.group.is_none_or(|g| g == group)));
 }
 

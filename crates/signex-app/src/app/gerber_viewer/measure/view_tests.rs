@@ -165,7 +165,12 @@ fn pixel(open: &OpenPackage, x: f64, y: f64) -> Point {
 }
 
 /// The message the board publishes for `event` with the pointer at `at`.
-fn publishes(view: &BoardView<'_>, gesture: &mut Gesture, event: mouse::Event, at: Point) -> Option<GerberViewerMsg> {
+fn publishes(
+    view: &BoardView<'_>,
+    gesture: &mut Gesture,
+    event: mouse::Event,
+    at: Point,
+) -> Option<GerberViewerMsg> {
     let bounds = Rectangle::new(Point::ORIGIN, BOARD);
     let cursor = mouse::Cursor::Available(at);
     let event = canvas::Event::Mouse(event);
@@ -177,7 +182,12 @@ fn publishes(view: &BoardView<'_>, gesture: &mut Gesture, event: mouse::Event, a
 fn click(view: &BoardView<'_>, gesture: &mut Gesture, at: Point) -> Option<GerberViewerMsg> {
     let down = mouse::Event::ButtonPressed(mouse::Button::Left);
     let _ = publishes(view, gesture, down, at);
-    publishes(view, gesture, mouse::Event::ButtonReleased(mouse::Button::Left), at)
+    publishes(
+        view,
+        gesture,
+        mouse::Event::ButtonReleased(mouse::Button::Left),
+        at,
+    )
 }
 
 #[test]

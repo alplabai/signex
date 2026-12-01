@@ -122,7 +122,10 @@ fn snap_ignores_a_hidden_layer() {
     assert_eq!((hidden.at, hidden.subject), (pad_on_bottom, None));
     // Showing it again snaps again.
     open.toggle_visible(bottom);
-    assert_eq!(open.measure_anchor(pad_on_bottom, TOLERANCE).at, mm(20.0, 0.0));
+    assert_eq!(
+        open.measure_anchor(pad_on_bottom, TOLERANCE).at,
+        mm(20.0, 0.0)
+    );
 }
 
 #[test]

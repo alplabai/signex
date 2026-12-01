@@ -544,7 +544,11 @@ fn a_minute_rollover_between_two_clock_reads_costs_one_cache_clear() {
         applied(&mut app, "a.snxsch", three_edits());
         app.interaction_state.active_canvas().content_cache_clears - clears
     };
-    assert_eq!(clears_after(clock_at(0)), 0, "a standing clock clears nothing");
+    assert_eq!(
+        clears_after(clock_at(0)),
+        0,
+        "a standing clock clears nothing"
+    );
     assert!(
         clears_after(clock_at(1)) > 0,
         "a clock one minute on re-stamps the time strings and clears the cache"

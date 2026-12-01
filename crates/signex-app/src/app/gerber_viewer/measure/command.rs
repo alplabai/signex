@@ -6,11 +6,11 @@ use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 
 use super::state::{MeasureMode, MeasureState, Measurement, Pending};
+use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::gerber_viewer::view_commands::{
     Ran, answered, bool_operand, no_package, refused, text_operand,
 };
-use crate::app::Signex;
 
 /// What `clear=` drops.
 enum Clear {
