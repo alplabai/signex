@@ -49,7 +49,7 @@ pub(crate) use annotate_preview::{
     AnnotatePreviewCache, AnnotatePreviewEntry, AnnotatePreviewLoad,
 };
 pub(crate) use erc_check::ERC_CHECK;
-pub(crate) use erc_job::{ErcRunOutcome, PageFrames, WaivedFinding};
+pub(crate) use erc_job::ErcRunOutcome;
 pub(crate) use live::{LiveErc, LiveErcMsg};
 pub(crate) use reprefix_confirm::ReprefixConfirm;
 pub(crate) use reprefix_job::ReprefixSheets;

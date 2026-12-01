@@ -675,11 +675,11 @@ pub struct UiState {
     /// (#1581); 0 hidden means the waiver matched nothing (e.g. renamed net).
     pub erc_waived_hidden: std::collections::BTreeMap<(String, String), usize>,
     /// Findings a per-finding waiver hid in the newest run (#1285).
-    pub erc_waived_findings: Vec<crate::app::handlers::erc::WaivedFinding>,
+    pub erc_waived_findings: Vec<crate::app::core::checks::erc::WaivedFinding>,
     /// (rule id, objects) of waivers that lapsed in the newest run.
     pub erc_lapsed_waivers: std::collections::BTreeSet<(String, Vec<String>)>,
     /// The page frame of each sheet the newest run checked (#2034).
-    pub erc_page_frames: crate::app::handlers::erc::PageFrames,
+    pub erc_page_frames: crate::app::core::checks::erc::PageFrames,
     /// The waiver being written in the ERC panel, if any (#1285).
     pub erc_waive_draft: Option<crate::panels::ErcWaiveDraft>,
     /// What the ERC and Messages panels show, the cached user identity and
