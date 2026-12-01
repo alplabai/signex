@@ -750,8 +750,13 @@ Copper, and the Copper card. Each edit is one undo step; on a board that
 cannot be edited the Fill Mode and Corners segments send nothing. The same
 rows set the values the Polygon Pour tool places with while it is armed.
 `min_island_area` and `remove_dead_islands` are written to the file only
-when set. Fill Mode has no None: the outline-only state is Shelve. The
-illustration still draws a sharp, solid corner.
+when set. Fill Mode's None is the outline-only state, Shelve (#3380): it
+is on while the pours are shelved (Solid and Hatched are then off),
+picking it shelves them, and picking Solid or Hatched on shelved pours
+unshelves them and sets the mode in one undo step. None is not a stored
+fill mode, so the board file has no None token; it is greyed for the
+pour the tool is about to place. The illustration still draws a sharp,
+solid corner.
 
 The Copper card shows the copper the fill holds (area and pieces, read from
 the fills the app holds), or "shelved · no copper". Its buttons:
