@@ -672,6 +672,14 @@ project-fonts-use-for-new-text = Use for new text
 project-fonts-file-missing = missing
 # $standin is the bundled font drawn instead.
 project-fonts-missing-note = A font file listed here is not in assets/fonts/. Text in that family is drawn with { $standin } until the file is put back.
+# A project font file refused when the project's fonts load (#3358), said in
+# Messages. $file is the file, $why one of the reasons below.
+project-fonts-not-loaded = { $file } was not loaded as a project font: { $why }
+project-fonts-not-loaded-wrong-family = the font inside names { $found }, which is not a family the project lists for this file
+project-fonts-not-loaded-reserved = { $family } is a bundled or installed font, and a project font cannot take its name
+project-fonts-not-loaded-unreadable = it is not a font this build can read
+project-fonts-not-loaded-too-many = a project loads at most { $max } font files
+project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is
 # the .snxblk file, $blocks and $connections what it holds, $changes how many
 # changes a regenerate found, $reason why nothing was done.

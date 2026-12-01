@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_engine::ProjectGeneralCommand;
+use signex_i18n::{ids, t};
 
 use super::load::{self, ProjectFontRead};
 use super::{ProjectFontsMsg, message};
@@ -23,21 +24,29 @@ impl Signex {
         };
         let dir = project.dir().to_path_buf();
         // An unreadable list is kept as it is and loads nothing.
-        let paths = load::listed_paths(&project.data.project_fonts().unwrap_or_default());
+        let fonts = project.data.project_fonts().unwrap_or_default();
         // Read-only: opening a project makes no tab state of its own.
-        let loaded = self
+        let (loaded, rejected) = self
             .document_view
             .project_tabs
             .get(&project_id)
-            .map(|tab| tab.fonts.loaded_files.clone())
+            .map(|tab| (tab.fonts.loaded_files.clone(), tab.fonts.rejected_files.clone()))
             .unwrap_or_default();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    let read = load::read_font_files(&dir, &paths, &loaded);
-                    // The measurer is a second font system: teach it too.
+                    // The scan (if it has not landed) runs here, not in
+                    // `update`: a project font may not take an installed name.
+                    let catalog = crate::fonts::catalog::installed_blocking();
+                    let plan = load::ReadPlan::new(&fonts, &loaded, &rejected);
+                    let read = load::read_font_files(&dir, &plan, &|family| {
+                        load::is_reserved_family(catalog, family)
+                    });
+                    // The measurer is a second font system: teach it too,
+                    // with a copy of its own so `update` can move the
+                    // original into iced without copying it again.
                     for file in &read.files {
-                        crate::fonts::measure::add_font(Arc::clone(&file.bytes));
+                        crate::fonts::measure::add_font(Arc::new(file.bytes.to_vec()));
                     }
                     read
                 })
@@ -53,22 +62,30 @@ impl Signex {
     pub(super) fn finish_project_fonts_read(
         &mut self,
         project_id: ProjectId,
-        read: &ProjectFontRead,
+        read: Arc<ProjectFontRead>,
     ) -> Task<Message> {
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return Task::none();
         };
         let fonts = project.data.project_fonts().unwrap_or_default();
         let dir = project.dir().to_path_buf();
-        crate::fonts::project_fonts::register(&dir, load::present_families(&fonts, read));
+        // The message is normally the only holder; a shared one is cloned
+        // (the bytes inside are `Arc`s, so that copies no font).
+        let read = Arc::try_unwrap(read).unwrap_or_else(|shared| (*shared).clone());
+        crate::fonts::project_fonts::register(&dir, load::present_families(&fonts, &read));
+        self.warn_refused_project_fonts(&read);
         let tab = self.fonts_tab(project_id);
         tab.missing_files = read.missing.clone();
         tab.loaded_files = read.loaded_paths();
+        tab.rejected_files = read.refused.iter().cloned().collect();
         // Text that names a project family draws in it from the next frame;
         // the same redraw re-checks every open document for missing fonts.
         self.handle_installed_fonts_scanned();
-        Task::batch(read.files.iter().map(|file| {
-            iced::font::load(Cow::Owned(file.bytes.to_vec())).map(move |loaded| {
+        // Only accepted faces reach iced. The bytes move in: `update` makes
+        // no copy of a font.
+        Task::batch(read.files.into_iter().map(|file| {
+            let bytes = Arc::try_unwrap(file.bytes).unwrap_or_else(|shared| (*shared).clone());
+            iced::font::load(Cow::Owned(bytes)).map(move |loaded| {
                 message(
                     project_id,
                     ProjectFontsMsg::FaceLoaded {
@@ -77,6 +94,20 @@ impl Signex {
                 )
             })
         }))
+    }
+
+    /// One Messages warning per file this read refused, naming the file.
+    fn warn_refused_project_fonts(&self, read: &ProjectFontRead) {
+        let i18n = &self.ui_state.i18n;
+        for refused in &read.warnings {
+            let line = t!(
+                i18n,
+                ids::PROJECT_FONTS_NOT_LOADED,
+                "file" => refused.path.clone(),
+                "why" => refused.why.render(&**i18n)
+            );
+            crate::diagnostics::log_warning(line.into_string());
+        }
     }
 
     /// A face reached iced's font system: redraw what names it.

@@ -21,6 +21,10 @@ pub struct FontsTabState {
     /// Font files already handed to the font system, so a reload reads only
     /// the new ones.
     pub loaded_files: HashSet<String>,
+    /// Font files a read refused (a name the machine has, a family the
+    /// project does not list for the file, a cap): not read or warned about
+    /// again, they are named by their hash.
+    pub rejected_files: HashSet<String>,
 }
 
 impl FontsTabState {

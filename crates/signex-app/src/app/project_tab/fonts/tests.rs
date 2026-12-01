@@ -389,6 +389,29 @@ fn settle(app: &mut Signex, task: iced::Task<Message>) {
         .expect("the task settles");
 }
 
+/// Roboto with every "Roboto" in it (the name table's Mac ASCII and Windows
+/// UTF-16 strings alike) spelled "Robotz": a family no machine has, since a
+/// project font may not take the name of a bundled one. Same lengths, so the
+/// table offsets hold.
+fn spare_font() -> Vec<u8> {
+    fn swap(bytes: &mut [u8], from: &[u8], to: &[u8]) {
+        let mut at = 0;
+        while at + from.len() <= bytes.len() {
+            if &bytes[at..at + from.len()] == from {
+                bytes[at..at + from.len()].copy_from_slice(to);
+                at += from.len();
+            } else {
+                at += 1;
+            }
+        }
+    }
+    let wide = |word: &str| -> Vec<u8> { word.encode_utf16().flat_map(u16::to_be_bytes).collect() };
+    let mut bytes = ROBOTO.to_vec();
+    swap(&mut bytes, b"Roboto", b"Robotz");
+    swap(&mut bytes, &wide("Roboto"), &wide("Robotz"));
+    bytes
+}
+
 /// The Fonts section selected, and the words its view lays out.
 fn fonts_section_texts(app: &mut Signex, id: ProjectId) -> Vec<String> {
     let select = ProjectTabMsg::SectionSelected {
@@ -413,8 +436,8 @@ fn an_added_font_registers_its_family_and_a_removal_forgets_it() {
     assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
 
     let outside = tempfile::tempdir().expect("a folder");
-    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
-    assert_eq!(crate::fonts::project_fonts::of_project(&dir), ["Roboto"]);
+    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
+    assert_eq!(crate::fonts::project_fonts::of_project(&dir), ["Robotz"]);
     assert!(
         app.document_view.project_tabs[&id]
             .fonts
@@ -423,10 +446,28 @@ fn an_added_font_registers_its_family_and_a_removal_forgets_it() {
     );
 
     let removed = ProjectFontsMsg::Removed {
-        family: "Roboto".into(),
+        family: "Robotz".into(),
     };
     send(&mut app, id, removed);
     assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// #3358: a project font named like a bundled family is listed (the copy is
+/// the person's choice) but never loaded or registered, so it cannot restyle
+/// text in other projects; the refusal is kept so a reload is silent.
+#[test]
+fn a_project_font_named_like_a_bundled_family_is_never_registered() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+
+    assert_eq!(families(&app), ["Roboto"], "the project still lists it");
+    assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
+    let fonts = &app.document_view.project_tabs[&id].fonts;
+    assert_eq!(fonts.rejected_files.len(), 1);
+    assert!(fonts.loaded_files.is_empty());
     crate::fonts::project_fonts::forget(&dir);
 }
 
@@ -437,7 +478,7 @@ fn a_listed_font_file_gone_from_disk_is_marked_missing() {
     let (mut app, id, _dir) = app();
     let dir = project_dir(&app);
     let outside = tempfile::tempdir().expect("a folder");
-    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
     let before = fonts_section_texts(&mut app, id);
     assert!(!before.iter().any(|text| text == "missing"), "{before:?}");
 
@@ -467,7 +508,7 @@ fn a_family_can_be_set_as_the_schematic_default_and_wears_the_badge() {
     let (mut app, id, _dir) = app();
     let dir = project_dir(&app);
     let outside = tempfile::tempdir().expect("a folder");
-    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+    pick(&mut app, id, &source(outside.path(), "House.ttf", &spare_font()));
 
     let has = |texts: &[String], words: &str| texts.iter().any(|text| text == words);
     let before = fonts_section_texts(&mut app, id);
@@ -475,11 +516,11 @@ fn a_family_can_be_set_as_the_schematic_default_and_wears_the_badge() {
     assert!(!has(&before, "Schematic default"), "{before:?}");
 
     let set = ProjectFontsMsg::SetSchematicDefault {
-        family: "Roboto".into(),
+        family: "Robotz".into(),
     };
     send(&mut app, id, set);
     let defaults = &app.document_state.projects[0].data.schematic_defaults;
-    assert_eq!(defaults.font_family.as_deref(), Some("Roboto"));
+    assert_eq!(defaults.font_family.as_deref(), Some("Robotz"));
     let after = fonts_section_texts(&mut app, id);
     assert!(has(&after, "Schematic default"), "{after:?}");
     assert!(!has(&after, "Use for new text"), "{after:?}");

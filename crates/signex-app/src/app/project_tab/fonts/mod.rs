@@ -152,7 +152,7 @@ impl Signex {
                 return self.load_project_fonts_task(project_id);
             }
             ProjectFontsMsg::FontsRead(read) => {
-                return self.finish_project_fonts_read(project_id, &read);
+                return self.finish_project_fonts_read(project_id, read);
             }
             ProjectFontsMsg::FaceLoaded { loaded } => self.finish_project_face_load(loaded),
             ProjectFontsMsg::SetSchematicDefault { family } => {

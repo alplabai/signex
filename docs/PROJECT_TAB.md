@@ -390,6 +390,14 @@ until the app closes. A listed file that is not on disk is marked "missing"
 on its family row, with a line saying the stand-in drawn instead, which is
 the bundled Iosevka (DECISIONS 2026-12-01, #3358).
 
+Because a face cannot be unloaded, a file loads only when the family its
+font names is one the project lists for that file and is not the bundled
+default or a family the machine has; a file that fails either test, or is
+not a readable font, is refused with a Messages line naming it and is not
+read again until the project is reopened. A project loads at most 64 font
+files and 64 MiB of them; the first file past a cap is named once and the
+rest are left unloaded.
+
 A family row carries the Schematic default badge when it is the Schematic
 defaults font (`font_family`, no new key), and Use for new text on the
 other rows sets it through the same General edit as typing it in Schematic
