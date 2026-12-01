@@ -81,7 +81,10 @@ define_ids! {
     BOM_COMPUTED_ROW_MENU = "bom-computed-row-menu";
     BOM_COMPUTED_EDIT = "bom-computed-edit";
     BOM_COMPUTED_REMOVE = "bom-computed-remove";
+    BOM_COMPUTED_MORE = "bom-computed-more";
+    BOM_COMPUTED_NO_VALUE = "bom-computed-no-value";
     BOM_TEMPLATE = "bom-template";
+    BOM_TEMPLATE_CARET = "bom-template-caret";
     BOM_TEMPLATE_IN_USE = "bom-template-in-use";
     BOM_TEMPLATE_DEFAULT = "bom-template-default";
     BOM_TEMPLATE_LOAD = "bom-template-load";

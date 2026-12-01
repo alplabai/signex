@@ -111,6 +111,7 @@ signex_standard	bind	Pcb	P V	command:place_board_via
 signex_standard	bind	Pcb	Shift+*	command:next_signal_layer
 signex_standard	bind	Pcb	Shift++	command:next_layer
 signex_standard	bind	Pcb	Shift+E	command:cycle_board_snapping
+signex_standard	bind	Pcb	Shift+N	command:toggle_part_fit
 signex_standard	bind	Pcb	Shift+S	command:toggle_single_layer_mode
 signex_standard	bind	Pcb	T D	command:run_drc
 signex_standard	bind	Board3d	F	command:flip_board_3d
