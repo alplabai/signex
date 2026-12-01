@@ -1,0 +1,52 @@
+//! Component editor ids, split out of `lib.rs` (#2566).
+
+define_ids! {
+    EDITORS_COMPONENT;
+    EDITORS_COMPONENT_READ_ONLY_FOOTER = "editors-component-read-only-footer";
+    EDITORS_COMPONENT_UNSAVED_MARKER = "editors-component-unsaved-marker";
+    EDITORS_COMPONENT_RELOAD_CONFIRM = "editors-component-reload-confirm";
+    EDITORS_COMPONENT_HEADER_VERSION = "editors-component-header-version";
+    EDITORS_COMPONENT_HEADER_LOCATION = "editors-component-header-location";
+    EDITORS_COMPONENT_HEADER_UNPARSED = "editors-component-header-unparsed";
+    EDITORS_COMPONENT_UNSAVED = "editors-component-unsaved";
+    EDITORS_COMPONENT_TAB_GENERAL = "editors-component-tab-general";
+    EDITORS_COMPONENT_TAB_PARAMETERS = "editors-component-tab-parameters";
+    EDITORS_COMPONENT_TAB_SUPPLY = "editors-component-tab-supply";
+    EDITORS_COMPONENT_TAB_DATASHEET = "editors-component-tab-datasheet";
+    EDITORS_COMPONENT_TAB_SIMULATION = "editors-component-tab-simulation";
+    EDITORS_COMPONENT_TAB_PIN_MAP = "editors-component-tab-pin-map";
+    EDITORS_COMPONENT_TAB_ALTERNATES = "editors-component-tab-alternates";
+    EDITORS_COMPONENT_SYMBOL_HEADING = "editors-component-symbol-heading";
+    EDITORS_COMPONENT_FOOTPRINT_HEADING = "editors-component-footprint-heading";
+    EDITORS_COMPONENT_PIN_TO_PAD_HEADING = "editors-component-pin-to-pad-heading";
+    EDITORS_COMPONENT_PARAMETERS_HEADING = "editors-component-parameters-heading";
+    EDITORS_COMPONENT_ADD_PARAMETER_HEADING = "editors-component-add-parameter-heading";
+    EDITORS_COMPONENT_MODEL_HEADING = "editors-component-model-heading";
+    EDITORS_COMPONENT_PIN_NODE_HEADING = "editors-component-pin-node-heading";
+    EDITORS_COMPONENT_PARTS_HEADING = "editors-component-parts-heading";
+    EDITORS_COMPONENT_LISTINGS_HEADING = "editors-component-listings-heading";
+    EDITORS_COMPONENT_DATASHEETS_HEADING = "editors-component-datasheets-heading";
+    EDITORS_COMPONENT_ALTERNATES_HEADING = "editors-component-alternates-heading";
+    EDITORS_COMPONENT_COLUMN_PIN = "editors-component-column-pin";
+    EDITORS_COMPONENT_COLUMN_NAME = "editors-component-column-name";
+    EDITORS_COMPONENT_COLUMN_TYPE = "editors-component-column-type";
+    EDITORS_COMPONENT_COLUMN_PAD = "editors-component-column-pad";
+    EDITORS_COMPONENT_COLUMN_MATCH = "editors-component-column-match";
+    EDITORS_COMPONENT_COLUMN_LABEL = "editors-component-column-label";
+    EDITORS_COMPONENT_COLUMN_SYMBOL = "editors-component-column-symbol";
+    EDITORS_COMPONENT_COLUMN_SCOPE = "editors-component-column-scope";
+    EDITORS_COMPONENT_COLUMN_VALUE = "editors-component-column-value";
+    EDITORS_COMPONENT_COLUMN_UNIT = "editors-component-column-unit";
+    EDITORS_COMPONENT_COLUMN_STATUS = "editors-component-column-status";
+    EDITORS_COMPONENT_COLUMN_SPICE_NODE = "editors-component-column-spice-node";
+    EDITORS_COMPONENT_COLUMN_ROLE = "editors-component-column-role";
+    EDITORS_COMPONENT_COLUMN_MANUFACTURER = "editors-component-column-manufacturer";
+    EDITORS_COMPONENT_COLUMN_MPN = "editors-component-column-mpn";
+    EDITORS_COMPONENT_COLUMN_NOTES = "editors-component-column-notes";
+    EDITORS_COMPONENT_COLUMN_STOCK = "editors-component-column-stock";
+    EDITORS_COMPONENT_COLUMN_LIFECYCLE = "editors-component-column-lifecycle";
+    EDITORS_COMPONENT_COLUMN_DISTRIBUTOR = "editors-component-column-distributor";
+    EDITORS_COMPONENT_COLUMN_SKU = "editors-component-column-sku";
+    EDITORS_COMPONENT_COLUMN_LINK = "editors-component-column-link";
+    EDITORS_COMPONENT_NO_MATCH = "editors-component-no-match";
+}
