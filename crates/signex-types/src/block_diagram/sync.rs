@@ -212,8 +212,9 @@ pub struct Regenerated {
     /// The changes left out by [`RegenerateOptions`]: a block that would
     /// have become unlinked and stays as it is.
     pub skipped: Vec<DiagramChange>,
-    /// The parts of each sheet the hierarchy read found (#3180), for the
-    /// tab to show; empty from [`unlink_blocks`], which reads nothing.
+    /// The parts of each sheet the hierarchy read found (#3180), kept for
+    /// the regenerate's tests; the tab reads parts through the sync check.
+    /// Empty from [`unlink_blocks`], which reads nothing.
     pub parts: BlockParts,
 }
 

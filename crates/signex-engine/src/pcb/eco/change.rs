@@ -195,6 +195,10 @@ pub enum EcoBlock {
     /// The pour a Change or Remove pour row acts on is locked (#2582): the
     /// row is never ticked or applied until the pour is unlocked.
     PourLocked,
+    /// A footprint placed on the board without a part: Update PCB keeps it
+    /// (#2505), so Compare's Extra on board row for it cannot remove it
+    /// (#3394). Update PCB itself never lists such a row.
+    PlacedWithoutPart,
 }
 
 /// Something the user should know that is not a row.

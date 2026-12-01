@@ -219,3 +219,7 @@ update-pcb-blocked-no-outline = The board has no outline for the pour to cover.
 # #2582: a locked pour's Change / Remove row stays blocked.
 update-pcb-problem-pour-locked = Pour locked
 update-pcb-blocked-pour-locked = The pour is locked. Unlock it to change or remove it.
+# #3394: Compare's Extra on board row of a footprint placed without a part;
+# Update PCB keeps such a footprint, so its removal is blocked.
+update-pcb-problem-placed-without-part = Placed without a part
+update-pcb-blocked-placed-without-part = Placed on the board without a part. Update PCB keeps it.

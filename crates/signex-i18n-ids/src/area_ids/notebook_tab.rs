@@ -156,4 +156,7 @@ define_ids! {
     NOTEBOOK_TAB_FROM_SCHEMATIC = "notebook-tab-from-schematic";
     NOTEBOOK_TAB_NEXT_BLOCK = "notebook-tab-next-block";
     NOTEBOOK_TAB_BACK_TO_SCHEMATIC = "notebook-tab-back-to-schematic";
+    // notebook-tab-annotations (#3386)
+    NOTEBOOK_TAB_ANNOTATIONS = "notebook-tab-annotations";
+    NOTEBOOK_TAB_ANNOTATIONS_TIP = "notebook-tab-annotations-tip";
 }

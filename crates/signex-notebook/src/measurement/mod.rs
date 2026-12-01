@@ -12,7 +12,7 @@ mod timeline;
 
 pub use read::{MeasurementProblem, MeasurementProblemKind, readings};
 pub use saved::{ReadingKey, changed_saved_readings};
-pub use timeline::{CSV_HEADER, Timeline, TimelineEntry, quantities_of, timeline};
+pub use timeline::{CSV_HEADER, Timeline, TimelineEntry, quantities_of, shown_quantity, timeline};
 
 use crate::id::BlockId;
 use crate::reference::Reference;

@@ -1,18 +1,19 @@
-//! The rows of a report: one per Update PCB row, its Back Annotate pair
-//! joined to it, then the Back Annotate rows nothing pairs with, each with
-//! its default direction.
+//! The rows of a report: one per Update PCB row, one per footprint Update
+//! PCB keeps unlinked, its Back Annotate pair joined to it, then the Back
+//! Annotate rows nothing pairs with, each with its default direction.
 
 use std::collections::HashSet;
 
 use signex_net::cross_probe::PartOccurrence;
 use signex_types::pcb::PadNet;
+use uuid::Uuid;
 
 use super::{
     CompareAction, CompareJump, CompareKind, CompareObject, CompareReport, CompareRow,
     CompareValue, Compared, Direction,
 };
 use crate::pcb::eco::back::{BackBlock, BackChange, BackChangeList, BackKey, BackRow};
-use crate::pcb::eco::change::{EcoChange, EcoChangeList, EcoKey, EcoRow};
+use crate::pcb::eco::change::{EcoBlock, EcoChange, EcoChangeList, EcoKey, EcoNote, EcoRow};
 use crate::pcb::eco::take::{TakeChange, TakeKey, TakeList};
 
 /// The report of `eco` and `back`, read from the same board and design,
@@ -25,6 +26,13 @@ pub fn compare(eco: &EcoChangeList, back: &BackChangeList) -> CompareReport {
         .filter(|row| !only_locks_pad(row, &needed) && !reads_same(row, &needed))
         .filter_map(eco_row)
         .collect();
+    rows.extend(eco.notes.iter().filter_map(|note| match note {
+        EcoNote::KeptUnlinked {
+            footprint,
+            reference,
+        } => Some((kept_unlinked_row(*footprint, reference), false)),
+        _ => None,
+    }));
     for back_row in &back.rows {
         let paired = rows
             .iter_mut()
@@ -170,6 +178,34 @@ fn net_name(net: &Option<PadNet>) -> Option<String> {
 
 fn designator(s: &str) -> CompareObject {
     CompareObject::Designator(s.trim().to_string())
+}
+
+/// The Extra on board row of a footprint Update PCB keeps unlinked (#3394):
+/// keyed as its removal would be, so its take (Add to schematic) pairs with
+/// it, but that removal is blocked, as Update PCB keeps the footprint on
+/// purpose (#2505), so it never removes from the board. It starts skipped,
+/// as every Extra on board row does.
+fn kept_unlinked_row(footprint: Uuid, reference: &str) -> CompareRow {
+    CompareRow {
+        kind: CompareKind::ExtraOnBoard,
+        object: designator(reference),
+        schematic: None,
+        board: text(reference.trim()),
+        pcb: Some(EcoKey::RemoveFootprint(footprint)),
+        back: None,
+        pcb_blocked: Some(EcoBlock::PlacedWithoutPart),
+        back_blocked: None,
+        take: None,
+        take_blocked: None,
+        pcb_action: Some(CompareAction::RemoveFromBoard),
+        schematic_action: None,
+        direction: Direction::Skip,
+        removes_from_board: false,
+        jump: CompareJump {
+            footprint: Some(footprint),
+            ..CompareJump::default()
+        },
+    }
 }
 
 /// A row from one Update PCB row, and whether that row starts ticked.
