@@ -110,10 +110,11 @@ fn assert_file_unreadable(refused: &Translatable, file: &str) {
     assert!(!said.contains("no document id"), "{said}");
 }
 
-/// An open sheet that was never saved has no file: generate and regenerate
-/// refuse it and write nothing. (The tab's Re-sync is in `review_tests`.)
+/// An open sheet that was never saved has no file: generate, regenerate and
+/// the Re-sync check (`run_check`, what the tab's Re-sync runs) refuse it
+/// and write nothing.
 #[test]
-fn an_open_sheet_that_was_never_saved_refuses_generate_and_regenerate() {
+fn an_open_sheet_that_was_never_saved_refuses_generate_regenerate_and_resync() {
     let dir = tempfile::tempdir().expect("dir");
     write_hierarchy(dir.path(), &[("Alpha", "a.snxsch")]);
     let alpha = dir.path().join("a.snxsch");
@@ -139,6 +140,18 @@ fn an_open_sheet_that_was_never_saved_refuses_generate_and_regenerate() {
             "nothing written"
         );
     }
+    let base = read_block_diagram(&file).expect("written").diagram;
+    let mut check = job(dir.path(), SyncMode::Regenerate { apply: false });
+    check.open.insert(alpha.clone(), open);
+    let Err(refused) = check.run_check(&base) else {
+        panic!("the Re-sync check must refuse");
+    };
+    assert_file_unreadable(&refused, "a.snxsch");
+    assert_eq!(
+        std::fs::read(&file).expect("bytes"),
+        bytes,
+        "nothing written"
+    );
     assert!(!alpha.exists(), "no run saved the sheet");
 }
 
