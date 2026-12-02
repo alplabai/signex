@@ -23,7 +23,8 @@ impl Signex {
                 Some(ErrorNotice::trust_library_server(&origin, &path, intent));
         } else {
             crate::diagnostics::log_warning(format!(
-                "[library] {} was not opened: the library server {origin} is not confirmed yet",
+                "[library] A library was not opened: the library server {origin} is not \
+                 confirmed yet ({})",
                 path.display()
             ));
         }
@@ -62,8 +63,8 @@ impl Signex {
         self.library.database.origin_answered(&origin);
         if !saved {
             crate::diagnostics::log_warning(format!(
-                "[library] {} was not opened: the confirmation of the library server {origin} \
-                 could not be saved",
+                "[library] A library was not opened: the confirmation of the library server \
+                 {origin} could not be saved ({})",
                 path.display()
             ));
             return Task::none();
@@ -88,7 +89,8 @@ impl Signex {
         };
         self.library.database.origin_answered(&origin);
         crate::diagnostics::log_warning(format!(
-            "[library] {} was not opened: the library server {origin} was not confirmed",
+            "[library] A library was not opened: the library server {origin} was not \
+             confirmed ({})",
             path.display()
         ));
     }
