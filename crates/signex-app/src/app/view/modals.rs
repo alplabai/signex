@@ -795,6 +795,72 @@ mod tests {
         );
     }
 
+    /// #3155 (mockup row 66): a part and a power port that sit close
+    /// together in a wide selection keep their names clear of each other, in
+    /// the ghost and in the moved copy. The drawing is theme-independent
+    /// geometry, so the same boxes hold in Light and Dark.
+    #[test]
+    fn close_objects_keep_their_names_apart() {
+        use signex_types::schematic::{NoConnect, Point, SchematicSheet, Symbol};
+        let id = uuid::Uuid::from_u128;
+        let sheet = SchematicSheet {
+            symbols: vec![
+                Symbol {
+                    uuid: id(1),
+                    reference: "C1".into(),
+                    position: Point::new(10.16, 5.08),
+                    ..Default::default()
+                },
+                Symbol {
+                    uuid: id(2),
+                    reference: "#PWR01".into(),
+                    value: "+5V".into(),
+                    is_power: true,
+                    position: Point::new(12.7, 5.08),
+                    ..Default::default()
+                },
+            ],
+            no_connects: vec![NoConnect {
+                uuid: id(3),
+                position: Point::new(70.0, 5.08),
+            }],
+            ..Default::default()
+        };
+        let selected = vec![
+            SelectedItem::new(id(1), SelectedKind::Symbol),
+            SelectedItem::new(id(2), SelectedKind::Symbol),
+            SelectedItem::new(id(3), SelectedKind::NoConnect),
+        ];
+        let art = super::selection_art(&sheet, &selected, |s| s.reference.clone());
+        let en = signex_i18n::I18n::en_us();
+        let fmt = signex_widgets::LengthFormat::new(&en, signex_types::coord::Unit::Mm);
+        let size = iced::Size::new(
+            360.0 - 2.0 * super::SP.l - 2.0 * super::SP.s,
+            super::PREVIEW_EM * super::TS.caption,
+        );
+        for (dx, dy) in [(0.0, 0.0), (2.54, 1.27)] {
+            let drawing = super::move_preview(dx, dy, 1.27, &art, &fmt);
+            let boxes = signex_widgets::property_illustration::fitted_label_boxes(
+                &drawing,
+                size,
+                super::TS.caption,
+            );
+            let names: Vec<_> = boxes
+                .iter()
+                .filter(|(t, _)| t == "C1" || t == "+5V")
+                .collect();
+            assert!(names.len() >= 2, "both names are drawn: {boxes:?}");
+            for (i, (ta, a)) in names.iter().enumerate() {
+                for (tb, b) in &names[i + 1..] {
+                    assert!(
+                        a.intersection(b).is_none(),
+                        "at offset ({dx}, {dy}) {ta:?} {a:?} runs into {tb:?} {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// The help line counts whole grid steps per axis and says "off grid"
     /// for a part step.
     #[test]

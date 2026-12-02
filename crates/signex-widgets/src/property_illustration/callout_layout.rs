@@ -2,15 +2,15 @@
 //!
 //! The canvas does not measure text, so a label's box is estimated from its
 //! character count with a slightly wide advance. A label moves as little as
-//! it can; an object's own name (the monospace role) never moves, since it
-//! belongs on the object, and the others make room for it. A callout label
+//! it can; an object's own name (the monospace role) stays on its object
+//! and the others make room for it, moving only off another name. A callout label
 //! moved off its dimension line is tied back to it (`callout_tether`).
 
 use iced::{Point, Rectangle, Size, Vector};
 
 use super::draw::label_placement;
 use super::geometry::{Baseline, Fit, LabelPlacement, callout_geometry, leader_label};
-use super::illustration::Part;
+use super::illustration::{Illustration, Part};
 use super::metrics::Metrics;
 use super::primitive::{Anchor, Primitive, TextRole};
 
@@ -28,7 +28,7 @@ const TOUCH_TOLERANCE: f32 = 1e-3;
 /// placed first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum LabelRank {
-    /// An object's own name: never moved.
+    /// An object's own name: moved only off another name.
     Pinned,
     /// A dimension or leader label.
     Callout,
@@ -53,7 +53,11 @@ pub(super) fn fit_labels(slots: &[LabelSlot], bounds: Size, clearance: f32) -> V
     let mut placed: Vec<Rectangle> = Vec::with_capacity(slots.len());
     for i in order {
         let wanted = slots[i].rect;
-        let spot = if slots[i].rank == LabelRank::Pinned {
+        // A name keeps its place unless it sits on another name (pinned
+        // labels are placed first, so only names are in `placed` then).
+        let on_a_name = slots[i].rank == LabelRank::Pinned
+            && placed.iter().any(|p| crowds(wanted, *p, clearance));
+        let spot = if slots[i].rank == LabelRank::Pinned && !on_a_name {
             wanted.position()
         } else {
             free_spot(wanted, &placed, bounds, clearance)
@@ -203,6 +207,36 @@ fn part_slot(part: &Part, fit: &Fit, metrics: &Metrics) -> Option<LabelSlot> {
     })
 }
 
+/// The text and the fitted box (after the shift that keeps it clear of the
+/// others) of every label of `illustration` drawn in `bounds` at caption
+/// size `text_size`, in drawing order. Callout and leader labels included.
+pub fn fitted_label_boxes(
+    illustration: &Illustration,
+    bounds: Size,
+    text_size: f32,
+) -> Vec<(String, Rectangle)> {
+    let metrics = Metrics::new(text_size);
+    let fit = Fit::new(illustration.view_size(), bounds);
+    let shifts = label_shifts(illustration.visible_parts(), &fit, &metrics, bounds);
+    illustration
+        .visible_parts()
+        .zip(shifts)
+        .filter_map(|(part, shift)| {
+            let slot = part_slot(part, &fit, &metrics)?;
+            let text = match &part.primitive {
+                Primitive::Callout(c) => c.label.as_ref()?.as_str().to_owned(),
+                Primitive::Leader(l) => l.label.as_str().to_owned(),
+                Primitive::Label(l) => l.text.as_str().to_owned(),
+                _ => return None,
+            };
+            Some((
+                text,
+                Rectangle::new(slot.rect.position() + shift, slot.rect.size()),
+            ))
+        })
+        .collect()
+}
+
 /// The shift of each of `parts`' labels in a drawing of `bounds`; a part
 /// without text gets none.
 pub(super) fn label_shifts<'a>(
@@ -280,6 +314,18 @@ mod tests {
         let slots = [
             slot(10.0, 20.0, 30.0, LabelRank::Callout),
             slot(15.0, 22.0, 30.0, LabelRank::Callout),
+        ];
+        let shifts = fit_labels(&slots, BOUNDS, 2.0);
+        assert_eq!(shifts[0], Vector::new(0.0, 0.0), "the first keeps its spot");
+        let (a, b) = (moved(&slots[0], shifts[0]), moved(&slots[1], shifts[1]));
+        assert!(!crowds(a, b, 2.0), "{a:?} and {b:?}");
+    }
+
+    #[test]
+    fn two_object_names_on_one_spot_end_up_clear_of_each_other() {
+        let slots = [
+            slot(10.0, 20.0, 30.0, LabelRank::Pinned),
+            slot(15.0, 20.0, 30.0, LabelRank::Pinned),
         ];
         let shifts = fit_labels(&slots, BOUNDS, 2.0);
         assert_eq!(shifts[0], Vector::new(0.0, 0.0), "the first keeps its spot");
