@@ -696,6 +696,8 @@ panels-grid-snap-pitch = Pitch
 # A pitch callout on the drawing; $pitch is the spacing with its unit symbol.
 panels-grid-snap-pitch-value = { $pitch }
 panels-grid-snap-foot = The same settings as Properties ▸ Document Options ▸ General; a change here shows there.
+# Under the drawing: hovering a dimension lights its field; Enter applies a typed pitch.
+panels-grid-snap-preview-caption = Hover a dimension to find its field. Enter applies a typed pitch.
 # Group captions of the status bar's panel list.
 panels-list-group-project = Project
 panels-list-group-inspect = Inspect

@@ -170,7 +170,7 @@ impl DockArea {
                 // visually in lockstep — the accent line is drawn by
                 // `TabPill` itself from `accent` + `is_active` below.
                 // Ink marker, not the copper accent.
-                let accent = styles::ti(ctx.tokens.text);
+                let accent = graphite::tab_marker(&ctx.tokens);
                 let fill = if is_dragging_this {
                     styles::tokens::resolve(&ctx.tokens).selected
                 } else {

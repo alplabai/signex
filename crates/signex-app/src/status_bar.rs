@@ -31,7 +31,7 @@ pub use graphite::{
     panel_list_foot_height, panel_list_height, panels_button, popup, popup_caption_height,
     popup_caption_padding, popup_row, popup_row_height,
 };
-pub use grid_popover::{GridPopoverEvent, GridSnapPopover, GridSnapSettings};
+pub use grid_popover::{GridDrafts, GridPopoverEvent, GridSnapPopover, GridSnapSettings};
 pub(crate) use grid_popover::{HOTSPOTS_COMMAND, view as grid_popover_view};
 pub(crate) use variant::{
     VariantAnchorBar, VariantReadout, popover_left as variant_popover_left,
