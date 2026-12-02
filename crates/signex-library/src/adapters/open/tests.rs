@@ -243,9 +243,7 @@ fn the_local_adapter_refuses_a_database_file() {
 fn recover_init_refuses_a_database_file_and_makes_no_repository() {
     let dir = tempfile::tempdir().unwrap();
     let file = library_file(dir.path(), database_mode("http://127.0.0.1:1", ""));
-    let err = LocalGitAdapter::recover_init(&file)
-        .err()
-        .expect("recover_init must refuse");
+    let err = LocalGitAdapter::recover_init(&file).expect_err("recover_init must refuse");
     assert!(err.to_string().contains("library server"), "{err}");
     assert!(!file.parent().unwrap().join(".git").exists());
 }
