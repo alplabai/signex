@@ -1,6 +1,8 @@
 //! #2602: over a symbol editor, the key the menu shows beside Rotate, Flip,
-//! Move Selection and Select All runs that row; a rebound key moves with
-//! the binding (docs/DECISIONS.md, 2026-11-28).
+//! Move Selection, Select All and Delete runs that row; a rebound key moves
+//! with the binding (docs/DECISIONS.md, 2026-11-28). #3230: in an undocked
+//! symbol window too, and the canvas no longer claims Space, Ctrl+A or
+//! Delete itself.
 
 use super::*;
 use crate::keymap::{
@@ -8,7 +10,9 @@ use crate::keymap::{
     ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet, ShortcutTrigger,
 };
 use crate::library::editor::symbol::SymbolSelection;
-use crate::library::messages::{LibraryMessage, PrimitiveEdit, SymbolEditorMsg};
+use crate::library::messages::{
+    LibraryMessage, PrimitiveEdit, SymbolEditorMsg, SymbolRotatePivotMsg,
+};
 use keyboard::key::Named;
 
 /// The main window on a symbol editor whose one pin, pointing right from
@@ -124,8 +128,8 @@ fn x_flips_the_symbol_selection_in_both_built_in_profiles() {
     }
 }
 
-/// The classic profile rotates on R, the standard one on Space (which the
-/// canvas takes itself): R is the symbol editor's only in classic.
+/// The classic profile rotates on R, the standard one on Space: R is the
+/// symbol editor's only in classic, Space only in standard.
 #[test]
 fn the_rotate_key_follows_the_profile() {
     let (mut app, _path) = app_on_a_symbol();
@@ -137,8 +141,205 @@ fn the_rotate_key_follows_the_profile() {
             ..
         })
     ));
+    assert!(symbol_message(&app, space()).is_none());
     use_built_in(&mut app, "signex_standard");
     assert!(symbol_message(&app, letter("r")).is_none());
+    assert!(matches!(
+        symbol_message(&app, space()),
+        Some(SymbolEditorMsg::RotateSelected {
+            clockwise: false,
+            pivot: SymbolRotatePivotMsg::WorldOrigin
+        })
+    ));
+}
+
+fn space() -> keyboard::Key {
+    keyboard::Key::Named(Named::Space)
+}
+
+fn press_with(key: keyboard::Key, modifiers: keyboard::Modifiers) -> keyboard::Event {
+    match press(key) {
+        keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            physical_key,
+            location,
+            text,
+            repeat,
+            ..
+        } => keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            physical_key,
+            location,
+            modifiers,
+            text,
+            repeat,
+        },
+        other => other,
+    }
+}
+
+/// The symbol message a key with `modifiers` earns in `window`.
+fn symbol_message_in(
+    app: &Signex,
+    window: iced::window::Id,
+    key: keyboard::Key,
+    modifiers: keyboard::Modifiers,
+) -> Option<SymbolEditorMsg> {
+    match app.route_key(window, &press_with(key, modifiers)) {
+        Some(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            msg: PrimitiveEdit::Symbol(msg),
+            ..
+        })) => Some(msg),
+        _ => None,
+    }
+}
+
+/// A window of its own for the symbol document, which no tab of the main
+/// window shows any more.
+fn undock_the_symbol(app: &mut Signex, path: &std::path::Path) -> iced::window::Id {
+    app.document_state.tabs.clear();
+    let id = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        id,
+        crate::app::state::WindowKind::UndockedTab {
+            path: path.to_path_buf(),
+            title: "part".to_string(),
+        },
+    );
+    id
+}
+
+/// #3230: the canvas's own keys are the keymap's. Default bindings keep
+/// their old effect.
+#[test]
+fn the_default_bindings_still_rotate_select_all_and_delete() {
+    for profile in ["signex_standard", "classic"] {
+        let (mut app, _path) = app_on_a_symbol();
+        use_built_in(&mut app, profile);
+        let main = app.ui_state.main_window_id.expect("main window");
+        let ctrl = keyboard::Modifiers::CTRL;
+        let none = keyboard::Modifiers::default();
+        assert!(
+            matches!(
+                symbol_message_in(&app, main, letter("a"), ctrl),
+                Some(SymbolEditorMsg::Select(_))
+            ),
+            "{profile}: Ctrl+A"
+        );
+        assert!(
+            matches!(
+                symbol_message_in(&app, main, keyboard::Key::Named(Named::Delete), none),
+                Some(SymbolEditorMsg::DeleteSelected)
+            ),
+            "{profile}: Delete"
+        );
+    }
+    let (mut app, _path) = app_on_a_symbol();
+    use_built_in(&mut app, "signex_standard");
+    let main = app.ui_state.main_window_id.expect("main window");
+    let pivot_of = |modifiers| match symbol_message_in(&app, main, space(), modifiers) {
+        Some(SymbolEditorMsg::RotateSelected { clockwise, pivot }) => Some((clockwise, pivot)),
+        _ => None,
+    };
+    assert_eq!(
+        pivot_of(keyboard::Modifiers::default()),
+        Some((false, SymbolRotatePivotMsg::WorldOrigin))
+    );
+    assert_eq!(
+        pivot_of(keyboard::Modifiers::SHIFT),
+        Some((true, SymbolRotatePivotMsg::WorldOrigin))
+    );
+    assert_eq!(
+        pivot_of(keyboard::Modifiers::ALT),
+        Some((false, SymbolRotatePivotMsg::GeometryCenter))
+    );
+}
+
+/// Space, Ctrl+A and Delete rebound: the new keys run on the canvas and in
+/// an undocked window, the old ones no longer do; unbound, nothing runs.
+#[test]
+fn a_rebound_canvas_key_runs_and_the_old_key_does_nothing() {
+    let (mut app, path) = app_on_a_symbol();
+    use_bindings(
+        &mut app,
+        &[
+            ("rotate_counterclockwise", "F6"),
+            ("select_all", "F9"),
+            ("delete_selection", "F4"),
+        ],
+    );
+    let main = app.ui_state.main_window_id.expect("main window");
+    let undocked = undock_the_symbol(&mut app, &path);
+    // The main window shows the symbol too, so both windows are tried.
+    app.document_state.tabs.push(crate::app::TabInfo {
+        title: "part".to_string(),
+        path: path.clone(),
+        project_id: None,
+        kind: crate::app::TabKind::SymbolEditor(path.clone()),
+    });
+    app.document_state.active_tab = 0;
+    let none = keyboard::Modifiers::default();
+    let named = keyboard::Key::Named;
+    for window in [main, undocked] {
+        assert!(matches!(
+            symbol_message_in(&app, window, named(Named::F6), none),
+            Some(SymbolEditorMsg::RotateSelected { .. })
+        ));
+        assert!(matches!(
+            symbol_message_in(&app, window, named(Named::F9), none),
+            Some(SymbolEditorMsg::Select(_))
+        ));
+        assert!(matches!(
+            symbol_message_in(&app, window, named(Named::F4), none),
+            Some(SymbolEditorMsg::DeleteSelected)
+        ));
+        assert!(symbol_message_in(&app, window, space(), none).is_none());
+        assert!(symbol_message_in(&app, window, named(Named::Delete), none).is_none());
+        assert!(
+            symbol_message_in(&app, window, letter("a"), keyboard::Modifiers::CTRL).is_none()
+        );
+    }
+    use_bindings(&mut app, &[]);
+    for window in [main, undocked] {
+        assert!(symbol_message_in(&app, window, space(), none).is_none());
+        assert!(symbol_message_in(&app, window, named(Named::F4), none).is_none());
+    }
+}
+
+/// An undocked symbol window runs the keymap's keys on its own document
+/// even when the main window shows no symbol editor; a window of another
+/// kind of document does not.
+#[test]
+fn an_undocked_symbol_window_runs_the_keymap_keys() {
+    let (mut app, path) = app_on_a_symbol();
+    use_built_in(&mut app, "signex_standard");
+    let window = undock_the_symbol(&mut app, &path);
+    let msg = app.route_key(window, &press(space()));
+    assert!(
+        matches!(
+            &msg,
+            Some(Message::Library(LibraryMessage::PrimitiveEditorEvent { path: p, .. })) if *p == path
+        ),
+        "{msg:?}"
+    );
+    let _ = app.update(msg.expect("a message"));
+    assert_eq!(
+        app.document_state.symbol_editors[&path].primitive().pins[0].orientation,
+        signex_library::PinOrientation::Up,
+        "Space turned the pin counter-clockwise"
+    );
+
+    let other = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        other,
+        crate::app::state::WindowKind::UndockedTab {
+            path: std::path::PathBuf::from("/tmp/sheet.snxsch"),
+            title: "sheet".to_string(),
+        },
+    );
+    assert!(symbol_message_in(&app, other, space(), keyboard::Modifiers::default()).is_none());
 }
 
 /// A rebound key runs its row and the old key no longer does; Move

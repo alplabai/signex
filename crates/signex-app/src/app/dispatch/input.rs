@@ -186,7 +186,7 @@ enum InputConsumer {
     /// express, which is why these stay hardcoded.
     SelectionSlots,
     /// The key a symbol editor menu row shows runs that row over the
-    /// symbol editor (#2602).
+    /// symbol editor, in the main window and an undocked one (#2602, #3230).
     SymbolEditorKeys,
     /// The fallback: resolve against the active keymap profile.
     Keymap,
@@ -454,7 +454,7 @@ impl Signex {
             InputConsumer::TextEditTab => self.claim_text_edit_tab(target, window, event),
             InputConsumer::ComponentsTable => self.claim_components_table(target, event),
             InputConsumer::SelectionSlots => Self::claim_selection_slots(event),
-            InputConsumer::SymbolEditorKeys => self.claim_symbol_editor_key(target, event),
+            InputConsumer::SymbolEditorKeys => self.claim_symbol_editor_key(target, window, event),
             InputConsumer::Keymap => self.claim_keymap(target, window, event),
         }
     }

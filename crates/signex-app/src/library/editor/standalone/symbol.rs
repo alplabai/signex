@@ -10,7 +10,7 @@ use crate::app::SymbolDocument;
 use crate::library::editor::symbol::canvas::{self as sym_canvas, SymbolCanvas};
 use crate::library::editor::symbol::state as sym_state;
 use crate::library::messages::{
-    GraphicHandleMsg, LibraryMessage, PrimitiveEdit, SymbolEditorMsg, SymbolRotatePivotMsg,
+    GraphicHandleMsg, LibraryMessage, PrimitiveEdit, SymbolEditorMsg,
     SymbolSelectionMsg, SymbolToolMsg,
 };
 use crate::library::state::LibraryDisplaySettings;
@@ -451,14 +451,6 @@ pub(crate) fn symbol_action_to_primitive_msg(action: sym_canvas::CanvasAction) -
                 y,
             }
         }
-        CanvasAction::RotateSelected {
-            clockwise,
-            pivot_mode,
-        } => SymbolEditorMsg::RotateSelected {
-            clockwise,
-            pivot: rotate_pivot_to_msg(pivot_mode),
-        },
-        CanvasAction::DeleteSelected => SymbolEditorMsg::DeleteSelected,
         CanvasAction::Pan { dx, dy } => SymbolEditorMsg::Pan { dx, dy },
         CanvasAction::Zoom { sx, sy, delta } => SymbolEditorMsg::Zoom { sx, sy, delta },
         CanvasAction::ZoomFactor { sx, sy, factor } => {
@@ -514,13 +506,6 @@ fn graphic_handle_to_msg(handle: sym_state::GraphicHandle) -> GraphicHandleMsg {
         GraphicHandle::PolygonVertex(i) => GraphicHandleMsg::PolygonVertex(i),
         GraphicHandle::BezierPoint(i) => GraphicHandleMsg::BezierPoint(i),
         GraphicHandle::EllipseRadius(i) => GraphicHandleMsg::EllipseRadius(i),
-    }
-}
-
-fn rotate_pivot_to_msg(pivot_mode: sym_canvas::RotatePivotMode) -> SymbolRotatePivotMsg {
-    match pivot_mode {
-        sym_canvas::RotatePivotMode::WorldOrigin => SymbolRotatePivotMsg::WorldOrigin,
-        sym_canvas::RotatePivotMode::GeometryCenter => SymbolRotatePivotMsg::GeometryCenter,
     }
 }
 
