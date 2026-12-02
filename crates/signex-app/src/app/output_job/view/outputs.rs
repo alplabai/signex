@@ -43,9 +43,9 @@ pub(super) fn kind_label(kind: OutputKind) -> MessageId {
 pub(super) fn view<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     let look = frame.look;
     let job = frame.job_path();
-    let add = crate::kit::icon_button(
+    let add = crate::kit::glyph_button(
         look.tokens,
-        crate::kit::IconButtonKind::Primary,
+        crate::kit::GlyphButtonKind::Primary,
         Some(crate::icons::icon_menu_plus(ThemeId::GraphiteDark)),
         look.t(ids::OUTPUT_JOB_ADD_OUTPUT),
         Some(Message::from(JobTabMsg::AddMenuToggled {

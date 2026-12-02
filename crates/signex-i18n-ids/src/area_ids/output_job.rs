@@ -7,8 +7,8 @@ define_ids! {
     OUTPUT_JOB_TAB_TITLE = "output-job-tab-title";
     OUTPUT_JOB_READING = "output-job-reading";
     OUTPUT_JOB_READ_FAILED = "output-job-read-failed";
-    OUTPUT_JOB_PROFILE_BUTTON = "output-job-profile-button";
-    OUTPUT_JOB_PROFILE_NONE = "output-job-profile-none";
+    OUTPUT_JOB_PROFILE_CAPTION = "output-job-profile-caption";
+    OUTPUT_JOB_PROFILE_ALL = "output-job-profile-all";
     OUTPUT_JOB_AUTO = "output-job-auto";
     OUTPUT_JOB_VARIANT = "output-job-variant";
     OUTPUT_JOB_PAGE_SETTINGS = "output-job-page-settings";

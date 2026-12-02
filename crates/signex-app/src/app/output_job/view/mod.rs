@@ -35,6 +35,8 @@ const SP: Spacing = Spacing::DEFAULT;
 
 /// The width of the outputs list and of the container column, in body ems.
 const SIDE_EMS: f32 = 22.0;
+/// The outputs tree (330 px at the 12 px base, mockup `.ojt-tree`).
+const TREE_W: f32 = crate::styles::chrome_px(330.0 * 11.0 / 12.0);
 
 /// What every part of the view reads.
 #[derive(Clone, Copy)]
@@ -171,11 +173,14 @@ fn settings<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         .direction(crate::styles::thin_vertical())
         .width(Length::Fill)
         .height(Length::Fill);
+    let tokens = frame.look.tokens;
     row![
         container(outputs::view(frame))
-            .width(side)
+            .width(TREE_W)
             .height(Length::Fill),
+        crate::kit::divider::vertical(tokens),
         middle,
+        crate::kit::divider::vertical(tokens),
         container(side::view(frame))
             .width(side)
             .height(Length::Fill),

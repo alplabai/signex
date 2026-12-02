@@ -100,6 +100,45 @@ fn the_dialog_reads_as_drawn() {
     );
 }
 
+/// Mockup row 112: the Columns list ends with its last row (Alternates)
+/// wholly inside the card, with no rule under it, in both themes.
+#[test]
+fn the_last_columns_row_sits_inside_the_list() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    use crate::layout_probe::lay_out_containers;
+
+    let mut app = app_with_dialog();
+    let _ = app.update(crate::app::Message::BomPreview(
+        crate::app::BomPreviewMsg::SetSidebarTab(crate::app::state::BomSidebarTab::Columns),
+    ));
+    let window = iced::Size::new(1000.0, 700.0);
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        let list = lay_out_containers(app.view_bom_preview_body(), window)
+            .into_iter()
+            .find(|(id, _)| *id == super::sidebar::columns_list_id())
+            .map(|(_, bounds)| bounds)
+            .expect("the Columns list");
+        let texts = lay_out_texts(app.view_bom_preview_body(), window);
+        let last = texts
+            .iter()
+            .filter(|t| t.text == "Alternates" && t.bounds.y >= list.y)
+            .max_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y))
+            .expect("the Alternates row");
+        let bottom = last.bounds.y + last.bounds.height;
+        assert!(
+            last.bounds.y >= list.y && bottom <= list.y + list.height,
+            "{theme:?}: {last:?} outside {list:?}"
+        );
+        // The row ends within one row height (28 px) of the card's bottom.
+        assert!(
+            list.y + list.height - bottom < 28.0,
+            "{theme:?}: {bottom} vs {list:?}"
+        );
+    }
+}
+
 /// The primary button follows the format picked in the side bar.
 #[test]
 fn the_export_button_follows_the_format() {

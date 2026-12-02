@@ -106,12 +106,8 @@ pub(super) fn parts<'a>(
     let body = column![
         toolbar(state, shown.len(), theme, i18n, tokens),
         kit::rule(tokens::resolve(tokens).line_soft),
-        // The table sits inside the dialog's 12 16 padding, not to its
-        // edges (mockup row 117).
-        container(super::reports_table::table(state, shown, unit, i18n, tokens))
-            .padding([SP.m, SP.l])
-            .width(Length::Fill)
-            .height(Length::Fill),
+        // The table runs to the dialog's edges (mockup row 117 `.tblwrap`).
+        super::reports_table::table(state, shown, unit, i18n, tokens),
     ]
     .height(Length::Fill)
     .boxed();

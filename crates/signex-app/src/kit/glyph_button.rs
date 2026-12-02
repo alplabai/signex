@@ -1,6 +1,6 @@
-//! A kit button with a 12 px leading glyph (mockup `.btn` with `svg.i`): the
-//! glyph is tinted with the label's ink, so the face reads the same hovered,
-//! pressed or disabled.
+//! A kit button with a 12 px leading glyph and a label (mockup `.btn` with
+//! `svg.i`): the glyph is tinted with the label's ink, so the face reads the
+//! same hovered, pressed or disabled.
 
 use iced::widget::{Row, button, svg};
 use iced::{Alignment, Color, Element, Widget as _};
@@ -8,7 +8,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 
 use super::button as look;
-use super::metrics::{BUTTON_GAP, BUTTON_ICON};
+use super::metrics::{BUTTON_GAP, BUTTON_GLYPH};
 use crate::styles::tokens::resolve;
 use crate::styles::{TypeScale, ti, tinted_glyph};
 
@@ -16,7 +16,7 @@ const TS: TypeScale = TypeScale::DEFAULT;
 
 /// Which kit button look and size the face is drawn in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IconButtonKind {
+pub enum GlyphButtonKind {
     /// `.btn`: field fill, border, 26 px.
     Regular,
     /// `.btn.sm`: field fill, border, 22 px.
@@ -29,22 +29,22 @@ pub enum IconButtonKind {
 
 /// The ink of the face: the primary ink on a primary button, the accent text
 /// on a link, the body ink otherwise; the faded ink when `live` is false.
-fn ink(tokens: &ThemeTokens, kind: IconButtonKind, live: bool) -> Color {
+fn ink(tokens: &ThemeTokens, kind: GlyphButtonKind, live: bool) -> Color {
     let r = resolve(tokens);
     match (live, kind) {
-        (_, IconButtonKind::Primary) => r.primary_ink,
+        (_, GlyphButtonKind::Primary) => r.primary_ink,
         (false, _) => r.ink4,
-        (true, IconButtonKind::Link) => r.accent_text,
+        (true, GlyphButtonKind::Link) => r.accent_text,
         (true, _) => ti(tokens.text),
     }
 }
 
-/// A button of `kind` with `icon` (if any) before `label`. Without
+/// A button of `kind` with `glyph` (if any) before `label`. Without
 /// `on_press` it is disabled.
-pub fn icon_button<'a, M: Clone + 'a>(
+pub fn glyph_button<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
-    kind: IconButtonKind,
-    icon: Option<svg::Handle>,
+    kind: GlyphButtonKind,
+    glyph: Option<svg::Handle>,
     label: impl Into<Label<'a>>,
     on_press: Option<M>,
 ) -> Element<'a, M> {
@@ -52,17 +52,17 @@ pub fn icon_button<'a, M: Clone + 'a>(
     let mut face = Row::<Element<'a, M>>::new()
         .spacing(BUTTON_GAP)
         .align_y(Alignment::Center);
-    if let Some(icon) = icon {
-        face = face.push(tinted_glyph(icon, BUTTON_ICON, ink));
+    if let Some(glyph) = glyph {
+        face = face.push(tinted_glyph(glyph, BUTTON_GLYPH, ink));
     }
     face = face.push(text(label).size(TS.body).color(ink).boxed());
-    let size = look::size(kind == IconButtonKind::Small);
+    let size = look::size(kind == GlyphButtonKind::Small);
     let base = button(face).height(size.height).padding(size.padding);
     let base = match kind {
-        IconButtonKind::Regular => base.style(look::secondary(tokens)),
-        IconButtonKind::Small => base.style(look::small(tokens)),
-        IconButtonKind::Primary => base.style(look::primary(tokens)),
-        IconButtonKind::Link => base.style(look::link(tokens)),
+        GlyphButtonKind::Regular => base.style(look::secondary(tokens)),
+        GlyphButtonKind::Small => base.style(look::small(tokens)),
+        GlyphButtonKind::Primary => base.style(look::primary(tokens)),
+        GlyphButtonKind::Link => base.style(look::link(tokens)),
     };
     base.on_press_maybe(on_press).boxed()
 }
@@ -84,13 +84,13 @@ mod tests {
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let t = theme_tokens(id);
             for (kind, height) in [
-                (IconButtonKind::Regular, 26.0),
-                (IconButtonKind::Primary, 26.0),
-                (IconButtonKind::Link, 26.0),
-                (IconButtonKind::Small, 22.0),
+                (GlyphButtonKind::Regular, 26.0),
+                (GlyphButtonKind::Primary, 26.0),
+                (GlyphButtonKind::Link, 26.0),
+                (GlyphButtonKind::Small, 22.0),
             ] {
                 for icon in [None, Some(glyph.clone())] {
-                    let b = icon_button(&t, kind, icon, UserText::new("Run"), Some(()));
+                    let b = glyph_button(&t, kind, icon, UserText::new("Run"), Some(()));
                     let size = root_size(b, iced::Size::new(300.0, 100.0));
                     assert!((size.height - height).abs() < 0.5, "{id:?} {kind:?} {size:?}");
                 }

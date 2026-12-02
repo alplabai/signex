@@ -154,7 +154,14 @@ pub(super) fn divided_list<'a>(
         }
         spaced.push(row);
     }
-    card_list(spaced, tokens)
+    container(card_list(spaced, tokens))
+        .id(columns_list_id())
+        .boxed()
+}
+
+/// The id of the Columns list, for layout probes.
+pub(super) fn columns_list_id() -> iced::widget::Id {
+    iced::widget::Id::new("bom-columns-list")
 }
 
 /// A muted caption line.

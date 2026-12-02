@@ -3,15 +3,17 @@
 //! Set as default), the one variant the profile builds, the pages, the
 //! outputs chip, Run Selected and Run profile (Stop while a run goes).
 
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, column, container, mouse_area, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::theme::ThemeId;
 use signex_widgets::doc_tab_shell::Toolbar;
+use signex_widgets::{Label, button, text};
 
 use super::{Frame, SP, kit, over};
 use crate::app::Message;
-use crate::kit::{IconButtonKind as Kind, icon_button};
+use crate::kit::{GlyphButtonKind as Kind, glyph_button};
 
 /// The theme the toolbar glyphs are fetched for: each is tinted with its
 /// button's ink, so any theme gives the same.
@@ -25,29 +27,10 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
     let look = frame.look;
     let tokens = look.tokens;
     let job = frame.job_path();
-    let profile_words = match frame.profile {
-        Some(profile) => {
-            t!(look.i18n, ids::OUTPUT_JOB_PROFILE_BUTTON, "name" => profile.name.as_str())
-        }
-        None => look.t(ids::OUTPUT_JOB_PROFILE_NONE),
-    };
-    let mut bar = Toolbar::new().push(icon_button(
-        tokens,
-        Kind::Regular,
-        None,
-        profile_words,
-        Some(Message::from(JobTabMsg::ProfileMenuToggled {
-            job: job.clone(),
-        })),
-    ));
-    if frame.profile.is_some_and(|p| p.triggers.is_auto()) {
-        bar = bar.push(kit::chip(
-            tokens,
-            PillTone::Neutral,
-            look.t(ids::OUTPUT_JOB_AUTO),
-        ));
-    }
-    bar = bar.push(variant_choice(frame)).separator();
+    let mut bar = Toolbar::new()
+        .push(profile_field(frame))
+        .push(variant_choice(frame))
+        .separator();
     for (page, label) in [
         (TabPage::Settings, ids::OUTPUT_JOB_PAGE_SETTINGS),
         (TabPage::Automation, ids::OUTPUT_JOB_PAGE_AUTOMATION),
@@ -62,7 +45,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
         // Automation is a bordered button with its refresh glyph; the other
         // pages are toggle chips (mockup row 114).
         bar = bar.push(match page {
-            TabPage::Automation => icon_button(
+            TabPage::Automation => glyph_button(
                 tokens,
                 if on { Kind::Primary } else { Kind::Regular },
                 Some(crate::icons::icon_chrome_refresh(GLYPH_THEME)),
@@ -77,7 +60,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
     let selected = t!(look.i18n, ids::OUTPUT_JOB_RUN_SELECTED, "count" => ticked);
     let play = || Some(crate::icons::static_glyph(PLAY_GLYPH));
     if frame.running() {
-        bar.push_end(icon_button(
+        bar.push_end(glyph_button(
             tokens,
             Kind::Regular,
             Some(crate::icons::icon_menu_close(GLYPH_THEME)),
@@ -86,7 +69,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
         ))
     } else {
         let can_run = frame.draft.fault().is_none() && !frame.draft.outputs.is_empty();
-        bar.push_end(icon_button(
+        bar.push_end(glyph_button(
             tokens,
             Kind::Regular,
             play(),
@@ -98,7 +81,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
                 })
             }),
         ))
-        .push_end(icon_button(
+        .push_end(glyph_button(
             tokens,
             Kind::Primary,
             play(),
@@ -111,6 +94,53 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
             }),
         ))
     }
+}
+
+/// The Profile field (mockup `.field.sel`): its caption, the profile's name
+/// (or "All enabled outputs"), the Auto badge and a chevron, 250 px wide;
+/// pressing it opens the profile popover.
+fn profile_field<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
+    let look = frame.look;
+    let tokens = look.tokens;
+    let ink3 = crate::styles::tokens::resolve(tokens).ink3;
+    let value: Label<'a> = match frame.profile {
+        Some(profile) => UserText::new(profile.name.clone()).into(),
+        None => look.t(ids::OUTPUT_JOB_PROFILE_ALL).into(),
+    };
+    let mut face = row![
+        text(look.t(ids::OUTPUT_JOB_PROFILE_CAPTION))
+            .size(super::TS.caption)
+            .color(ink3),
+        text(value)
+            .size(super::TS.body)
+            .width(Length::Fill)
+            .wrapping(Wrapping::None)
+            .ellipsis(Ellipsis::End),
+    ]
+    .spacing(SP.s)
+    .align_y(Alignment::Center);
+    if frame.profile.is_some_and(|p| p.triggers.is_auto()) {
+        face = face.push(kit::chip(
+            tokens,
+            PillTone::Neutral,
+            look.t(ids::OUTPUT_JOB_AUTO),
+        ));
+    }
+    face = face.push(crate::styles::tinted_glyph(
+        crate::icons::icon_chrome_chevron_down(GLYPH_THEME),
+        crate::kit::metrics::BUTTON_GLYPH,
+        ink3,
+    ));
+    let size = crate::kit::button::size(false);
+    button(face)
+        .width(Length::Fixed(crate::kit::metrics::TOOLBAR_FIELD_WIDTH))
+        .height(size.height)
+        .padding(size.padding)
+        .style(crate::kit::secondary(tokens))
+        .on_press(Message::from(JobTabMsg::ProfileMenuToggled {
+            job: frame.job_path(),
+        }))
+        .boxed()
 }
 
 /// The one variant the shown profile builds.
@@ -137,7 +167,11 @@ fn variant_choice<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
             Some(msg),
         ));
     }
-    line.boxed()
+    // A bordered field around the caption and the choices (mockup `.field`).
+    container(line)
+        .padding([SP.xs, SP.s])
+        .style(crate::kit::card::style(look.tokens))
+        .boxed()
 }
 
 /// "Outputs: generating 3/11…", "Outputs: run stopped", "Outputs: 3 out of

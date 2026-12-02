@@ -497,9 +497,9 @@ fn footer<'a>(
     };
     // Export Jobs is not a document tab yet, so there is no job to add the
     // output to; the link says so on hover.
-    let add = crate::kit::icon_button(
+    let add = crate::kit::glyph_button(
         tokens,
-        crate::kit::IconButtonKind::Link,
+        crate::kit::GlyphButtonKind::Link,
         Some(crate::icons::icon_menu_plus(ThemeId::GraphiteDark)),
         t!(i18n, ids::NOTEBOOK_PDF_ADD_OUTPUT_JOB),
         None::<Message>,

@@ -26,7 +26,7 @@ fn small_button<'a>(
     msg: Option<Message>,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    crate::kit::icon_button(tokens, crate::kit::IconButtonKind::Small, None, label, msg)
+    crate::kit::glyph_button(tokens, crate::kit::GlyphButtonKind::Small, None, label, msg)
 }
 
 /// One label-and-control line of the destination grid.

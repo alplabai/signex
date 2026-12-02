@@ -111,9 +111,9 @@ pub(super) fn below_list<'a>(
     match set.form.as_ref() {
         Some(form) => form_card(set, form, i18n, tokens),
         // `btn sm` at its content width, with the plus (mockup row 112).
-        None => crate::kit::icon_button(
+        None => crate::kit::glyph_button(
             tokens,
-            crate::kit::IconButtonKind::Small,
+            crate::kit::GlyphButtonKind::Small,
             Some(crate::icons::icon_menu_plus(
                 signex_types::theme::ThemeId::GraphiteDark,
             )),
