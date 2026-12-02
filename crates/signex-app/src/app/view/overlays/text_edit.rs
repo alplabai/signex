@@ -308,12 +308,11 @@ fn key_hint<'a>(
     let r = crate::styles::tokens::resolve(tokens);
     let (raised, line, ink3) = (r.raised, crate::styles::ti(tokens.border), r.ink3);
     let shadow = crate::styles::floating_shadow(tokens);
-    container(
-        signex_widgets::text(signex_i18n::t!(i18n, hint))
-            .size(TS.caption)
-            .color(ink3)
-            .wrapping(iced::widget::text::Wrapping::None),
-    )
+    container(crate::kit::key_cap::key_hint(
+        tokens,
+        &i18n.message_plain(hint, &[]),
+        ink3,
+    ))
     .padding([SP.xs, SP.m])
     .style(move |_: &iced::Theme| container::Style {
         background: Some(iced::Background::Color(raised)),
@@ -375,12 +374,20 @@ mod tests {
         ]);
         let texts =
             crate::layout_probe::lay_out_texts(layers.boxed(), iced::Size::new(800.0, 200.0));
-        let hint = texts
+        let key = texts
             .iter()
-            .find(|t| t.text.starts_with("Enter"))
-            .expect("the hint is drawn");
-        assert!(hint.bounds.width > 100.0, "{:?}", hint.bounds);
-        assert!(hint.bounds.height < 2.0 * TS.caption * crate::styles::LINE_HEIGHT);
+            .find(|t| t.text == "Enter")
+            .expect("the Enter cap is drawn");
+        let last = texts
+            .iter()
+            .find(|t| t.text == "cancel")
+            .expect("the last action is drawn");
+        assert!(
+            last.bounds.x + last.bounds.width - key.bounds.x > 100.0,
+            "{:?}",
+            last.bounds
+        );
+        assert!((last.bounds.y - key.bounds.y).abs() < TS.caption, "one line");
     }
 
     /// A text with no next field has only two keys that work, so its hint

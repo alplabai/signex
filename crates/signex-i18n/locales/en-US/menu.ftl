@@ -5,7 +5,7 @@
 menu-file = File
 
 ## Graphite views (#2225)
-menu-bar-search-placeholder = Search commands, parts, nets, sheets
+menu-bar-search-placeholder = Search commands, parts, nets, sheets, rules
 menu-bar-light-theme = Light theme
 menu-bar-dark-theme = Dark theme
 # Tooltip of the search button a narrow window shows instead of the search

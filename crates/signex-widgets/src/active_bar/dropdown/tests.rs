@@ -83,14 +83,16 @@ fn the_shortcut_and_chevron_columns_are_part_of_the_fitted_width() {
     assert!(with_chevron > plain, "{with_chevron} {plain}");
 }
 
-/// Graphite rows are dense: the shared menu label token on 28 px rows, with
-/// or without icons.
+/// Graphite rows are dense: the shared menu label token on 26 px rows
+/// (mockup `.mi`), with or without icons.
 #[test]
-fn graphite_rows_are_28_px_with_dense_type() {
+fn graphite_rows_are_26_px_with_dense_type() {
     let m = MenuMetrics::GRAPHITE;
     assert_eq!(m, MenuMetrics::GRAPHITE);
-    assert_eq!(m.item_height(false), 28.0);
-    assert_eq!(m.item_height(true), 28.0);
+    assert_eq!(m.item_height(false), 26.0);
+    assert_eq!(m.item_height(true), 26.0);
+    assert_eq!(m.row_pad_x, 8.0);
+    assert_eq!(m.panel_pad, 4.0);
     assert_eq!(m.label_size, super::MENU_LABEL_SIZE);
     assert_eq!(m.shortcut_size, super::MENU_SHORTCUT_SIZE);
     assert_eq!(m.icon_size, 16.0);

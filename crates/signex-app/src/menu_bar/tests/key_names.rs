@@ -62,7 +62,7 @@ fn a_language_switch_renames_the_keys_in_menus_and_preferences() {
     app.ui_state.preferences_keymap_editor =
         KeymapEditorModel::new(app.ui_state.keymap_profiles.clone());
     let english_menu = menu_shortcut(&app, "delete_selection");
-    assert_eq!(english_menu, "DEL");
+    assert_eq!(english_menu, "Del");
     let rows = preference_rows(&app, "");
     let english_row = ctrl_row(&rows).clone();
     assert!(english_row.trigger.starts_with("Ctrl+"));

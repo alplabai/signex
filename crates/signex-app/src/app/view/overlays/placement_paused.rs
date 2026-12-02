@@ -99,18 +99,25 @@ fn placement_paused_banner<'a>(
         ))
         .size(TS.body)
         .color(ink3),
-        signex_widgets::text(signex_i18n::t!(
-            i18n,
-            signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_ESC_HINT
-        ))
-        .size(TS.caption)
-        .color(ink4),
-        crate::styles::dialog_button(
-            signex_i18n::t!(i18n, signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_RESUME),
-            crate::styles::DialogButtonKind::Primary,
-            Some(Message::Tool(ToolMessage::ResumePlacement)),
+        crate::kit::key_cap::key_hint(
             tokens,
+            &i18n.message_plain(signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_ESC_HINT, &[]),
+            ink4,
         ),
+        // `btn primary sm` at the banner's 26 px: the small padding, the
+        // regular height.
+        iced::widget::button(
+            signex_widgets::text(signex_i18n::t!(
+                i18n,
+                signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_RESUME
+            ))
+            .size(TS.body)
+            .wrapping(iced::widget::text::Wrapping::None),
+        )
+        .height(Length::Fixed(crate::kit::metrics::BUTTON_HEIGHT))
+        .padding(crate::kit::button::size(true).padding)
+        .style(crate::kit::primary(tokens))
+        .on_press(Message::Tool(ToolMessage::ResumePlacement)),
     ]
     .spacing(SP.m + SP.xs)
     .align_y(iced::Alignment::Center);

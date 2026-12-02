@@ -99,21 +99,21 @@ impl Signex {
             }
         }
         list = list.push(foot_caption(&ui.i18n, tokens));
-        let list =
-            list.width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING);
         let status_h = crate::status_bar::status_bar_height(tokens);
         let height = card_height(&groups);
         let shown = shown_height(ui.window_size, height, status_h);
-        // A list taller than the room above the bar scrolls inside the card.
+        // A list taller than the room above the bar scrolls inside the card,
+        // its bar in a gutter of its own so no caption runs under the thumb.
         let body: Element<'_, Message> = if shown < height {
-            iced::widget::scrollable(list)
+            crate::kit::pane_scroll(tokens, list.width(Length::Fill))
                 .height((shown - 2.0 * crate::status_bar::POPUP_PADDING).max(0.0))
-                .direction(crate::styles::thin_vertical())
                 .boxed()
         } else {
-            list.boxed()
+            list.width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING)
+                .boxed()
         };
         let popup = container(body)
+            .width(crate::status_bar::POPUP_WIDTH)
             .padding(crate::status_bar::POPUP_PADDING)
             .style(crate::status_bar::popup(tokens));
         let at = card_origin(ui.window_size, shown, status_h);

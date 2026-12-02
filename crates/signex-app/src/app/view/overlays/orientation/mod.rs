@@ -61,8 +61,8 @@ impl ViewOrientation {
         }
     }
 
-    /// Whether the Home button carries its accent dot: the view is turned or
-    /// flipped, exactly when the tile has a caption.
+    /// Whether the view is turned or flipped, exactly when the tile has a
+    /// caption row.
     pub fn away_from_home(self, i18n: &signex_i18n::I18n) -> bool {
         self.caption(i18n).is_some()
     }
@@ -100,6 +100,18 @@ pub(in crate::app::view) fn cluster_rects(canvas: Rectangle, tile: Option<bool>)
         )
     });
     ClusterRects { pill, home, tile }
+}
+
+/// The canvas the cluster sits in: a board's layer strip takes the bottom of
+/// the canvas region, so the cluster sits above it, not across its edge.
+pub(in crate::app::view) fn cluster_canvas(
+    orientation: ViewOrientation,
+    mut canvas: Rectangle,
+) -> Rectangle {
+    if matches!(orientation, ViewOrientation::Board { .. }) {
+        canvas.height -= crate::app::view::pcb_strip::STRIP_HEIGHT;
+    }
+    canvas
 }
 
 impl Signex {
@@ -143,7 +155,7 @@ impl Signex {
         let orientation = self.view_orientation(window_id)?;
         let layer = iced::widget::responsive(move |size: iced::Size| {
             let canvas = self.canvas_bounds_sized(None, (size.width, size.height));
-            self.orientation_cluster(orientation, canvas)
+            self.orientation_cluster(orientation, cluster_canvas(orientation, canvas))
         });
         Some(layer.boxed())
     }
@@ -169,7 +181,6 @@ impl Signex {
             crate::icons::icon_chrome_home(self.ui_state.theme_id),
             Message::Ui(UiMsg::HomeViewRequested),
             t!(i18n, hint).into(),
-            away,
         );
         let mut layers: Stack<Element<'_, Message>> = Stack::new()
             .width(Length::Fill)

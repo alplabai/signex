@@ -28,6 +28,40 @@ pub fn key_cap<'a, M: 'a>(tokens: &ThemeTokens, key: impl Into<Label<'a>>) -> El
     .boxed()
 }
 
+/// Splits a hint "Enter apply · Esc cancel" into `(key, action)` pairs: the
+/// first word of each segment is the key, the rest its action.
+pub fn hint_parts(hint: &str) -> Vec<(&str, &str)> {
+    hint.split(" · ")
+        .map(|seg| seg.split_once(' ').unwrap_or((seg, "")))
+        .collect()
+}
+
+/// A hint line: each key as a [`key_cap`], its action as caption text in
+/// `ink`, the pairs joined by a middle dot (mockup `.small` with `.kc`).
+pub fn key_hint<'a, M: 'a>(tokens: &ThemeTokens, hint: &str, ink: iced::Color) -> Element<'a, M> {
+    let gap = crate::styles::Spacing::DEFAULT.xs;
+    let caption = crate::styles::TypeScale::DEFAULT.caption;
+    let mut line = iced::widget::Row::new()
+        .spacing(gap)
+        .align_y(iced::Alignment::Center);
+    for (i, (key, action)) in hint_parts(hint).into_iter().enumerate() {
+        let part = |s: &str| {
+            text(signex_i18n::UserText::new(s.to_owned()))
+                .size(caption)
+                .color(ink)
+                .wrapping(Wrapping::None)
+        };
+        if i > 0 {
+            line = line.push(part("·"));
+        }
+        line = line.push(key_cap(tokens, signex_i18n::UserText::new(key.to_owned())));
+        if !action.is_empty() {
+            line = line.push(part(action));
+        }
+    }
+    line.boxed()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,5 +90,16 @@ mod tests {
             assert!((cap.bounds.x - 4.0).abs() < 0.5, "{id:?} {cap:?}");
         }
         assert_eq!(padding(), Padding::from([0.0, 4.0]));
+    }
+
+    /// A hint line splits into one cap and one action per segment, keys in
+    /// the case the locale wrote them.
+    #[test]
+    fn a_hint_splits_into_keys_and_actions() {
+        assert_eq!(
+            hint_parts("Enter apply · Esc cancel · Tab next field"),
+            [("Enter", "apply"), ("Esc", "cancel"), ("Tab", "next field")]
+        );
+        assert_eq!(hint_parts("Esc"), [("Esc", "")]);
     }
 }

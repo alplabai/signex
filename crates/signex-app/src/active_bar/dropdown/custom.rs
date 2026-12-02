@@ -21,37 +21,37 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 pub(super) const NET_COLORS: [(&str, Color, ActiveBarAction); 7] = [
     (
         "Blue",
-        Color::from_rgb(0.40, 0.40, 0.93),
+        Color::from_rgb8(0x3B, 0x6F, 0xE0),
         ActiveBarAction::NetColorBlue,
     ),
     (
         "Light Green",
-        Color::from_rgb(0.40, 0.93, 0.40),
+        Color::from_rgb8(0x7C, 0xD2, 0x7C),
         ActiveBarAction::NetColorLightGreen,
     ),
     (
         "Light Blue",
-        Color::from_rgb(0.40, 0.80, 0.93),
+        Color::from_rgb8(0x7C, 0xC4, 0xF0),
         ActiveBarAction::NetColorLightBlue,
     ),
     (
         "Red",
-        Color::from_rgb(0.93, 0.30, 0.30),
+        Color::from_rgb8(0xE0, 0x54, 0x54),
         ActiveBarAction::NetColorRed,
     ),
     (
         "Fuchsia",
-        Color::from_rgb(0.80, 0.30, 0.80),
+        Color::from_rgb8(0xD9, 0x46, 0xEF),
         ActiveBarAction::NetColorFuchsia,
     ),
     (
         "Yellow",
-        Color::from_rgb(0.93, 0.80, 0.20),
+        Color::from_rgb8(0xE8, 0xC8, 0x40),
         ActiveBarAction::NetColorYellow,
     ),
     (
         "Dark Green",
-        Color::from_rgb(0.13, 0.55, 0.13),
+        Color::from_rgb8(0x2E, 0x8B, 0x3E),
         ActiveBarAction::NetColorDarkGreen,
     ),
 ];
