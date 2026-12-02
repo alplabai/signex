@@ -69,6 +69,7 @@ signex-library -> signex-sketch
 signex-library -> signex-types
 signex-library-server -> signex-library
 signex-net -> signex-types
+signex-notebook -> signex-expr  # a Calculation's compute: expression (#3219)
 signex-notebook -> signex-types
 signex-output -> pcb-geom
 signex-output -> signex-bom
