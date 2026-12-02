@@ -2,7 +2,7 @@
 //! 44 px / 52 px header with a subtitle slot, and the neutral close button.
 //! Legacy themes keep the old strip and the red-hover X (`widgets.rs`).
 
-use iced::widget::{Space, column, container, row};
+use iced::widget::{column, container, row};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, raw, text};
@@ -106,7 +106,14 @@ pub(crate) fn graphite_header_closing<'a, M: Clone + 'a>(
     .spacing(SP.l)
     .align_y(Alignment::Center);
     if let Some(sub) = subtitle {
-        heading = heading.push(text(rendered(sub)).size(TS.label).color(r.ink3).boxed());
+        // One line: a long path is clipped by the heading, never wrapped.
+        heading = heading.push(
+            text(rendered(sub))
+                .size(TS.label)
+                .color(r.ink3)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .boxed(),
+        );
     }
     header_bar(heading.boxed(), trailing, on_close, height, theme_tokens)
 }
@@ -134,6 +141,9 @@ pub(crate) fn graphite_header_stacked<'a, M: Clone + 'a>(
     header_bar(heading.boxed(), None, on_close, height, theme_tokens)
 }
 
+#[cfg(test)]
+mod header_tests;
+
 /// A title or subtitle the caller already rendered (a `t!` result or
 /// user text), passed through as it is.
 fn rendered<'a>(already_rendered: String) -> Label<'a> {
@@ -149,22 +159,39 @@ fn header_bar<'a, M: Clone + 'a>(
     theme_tokens: &ThemeTokens,
 ) -> Element<'a, M> {
     let r = tokens::resolve(theme_tokens);
-    let mut line = row![heading, Space::new().width(Length::Fill).boxed()]
-        .spacing(SP.l)
-        .align_y(Alignment::Center);
+    // The heading takes the free width and clips, so a long subtitle never
+    // pushes the close button down.
+    let heading = container(heading)
+        .width(Length::Fill)
+        .clip(true)
+        .align_y(iced::alignment::Vertical::Center);
+    let mut line = row![heading].spacing(SP.l).align_y(Alignment::Center);
     if let Some(extra) = trailing {
         line = line.push(extra);
     }
+    // Mockup `.dh`: 16 px left; the close button sits 8 px from the edge.
+    let has_close = on_close.is_some();
     if let Some(on_close) = on_close {
         line = line.push(neutral_close_button(theme_tokens, on_close));
     }
+    let edge = chrome_px(16.0 * 11.0 / 12.0);
+    let pad = iced::Padding {
+        top: 0.0,
+        right: if has_close {
+            chrome_px(8.0 * 11.0 / 12.0)
+        } else {
+            edge
+        },
+        bottom: 0.0,
+        left: edge,
+    };
     let (paper, rule, corner) = (
         ti(theme_tokens.paper),
         r.line_soft,
         dialog_corner(theme_tokens),
     );
     container(line)
-        .padding([0.0, SP.l])
+        .padding(pad)
         .width(Length::Fill)
         .height(Length::Fixed(height))
         .align_y(iced::alignment::Vertical::Center)
