@@ -172,10 +172,19 @@ caps (#2575), set by the Ends row of their Properties panel; each pick is
 one undo step, and a locked track refuses it:
 
 - **Round**: a half circle of the width past each end point. Every item
-  ends Round unless set, and every item is placed Round: while a tool is
-  armed the row shows Round with Square and Flat greyed.
+  ends Round unless set.
 - **Square**: cut square, half the width past each end point.
 - **Flat**: cut square at the end points.
+
+While a tool is armed, the row is the cap the tool places with (#3332): the
+Track, Interactive Routing and Quick Route tools (and the Graphics Line on
+copper) share one, the Arc tool (and the Graphics Arc on copper) has its
+own, and the Graphics Line has its own. Each starts Round, stays the
+tool's for the session, and a pick mid-run applies from the next leg; Esc
+in a pause puts the previous cap back. The router plans a leg's clearance
+with round ends whatever the cap; the design rule check measures the
+placed track's true shape. Differential Pair, Multi-Route and the
+operand forms of the tools place Round.
 
 A selection whose caps differ shows no cap chosen, and the illustration
 note says "mixed ends". A drawn arc, circle, rectangle or text frame has no

@@ -64,6 +64,8 @@ mod area_tests;
 #[cfg(test)]
 mod dimension_defaults_tests;
 #[cfg(test)]
+mod end_cap_tests;
+#[cfg(test)]
 mod form_tests;
 #[cfg(test)]
 mod frame_text_tests;

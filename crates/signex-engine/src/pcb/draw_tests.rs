@@ -107,6 +107,7 @@ fn a_layer_change_adds_its_via_and_tracks_as_one_step() {
         layer: CopperLayer::Bottom,
         width_mm: 0.3,
         net: via.net,
+        end_cap: Default::default(),
     };
     let mut n = 0x60;
     let tracks = track_run(
@@ -130,6 +131,32 @@ fn a_layer_change_adds_its_via_and_tracks_as_one_step() {
     assert_eq!(engine.board().segments.last().unwrap().net, 3);
     engine.undo().unwrap();
     assert_eq!(serde_json::to_string(engine.board()).unwrap(), before);
+}
+
+/// #3332: every track of a run ends as its style says; a new style ends
+/// Round.
+#[test]
+fn a_run_takes_its_styles_end_cap() {
+    use signex_types::corner::CornerRule;
+    use signex_types::pcb_end_cap::EndCap;
+    use signex_types::pcb_layer::CopperLayer;
+
+    let board = board();
+    let mut style = TrackStyle::starting_at(&board, Point::new(0.0, 0.0), CopperLayer::Top);
+    assert_eq!(style.end_cap, EndCap::Round);
+    style.end_cap = EndCap::Flat;
+    let tracks = track_run(
+        Point::new(0.0, 0.0),
+        Point::new(3.0, 2.0),
+        CornerRule::default(),
+        style,
+        Uuid::now_v7,
+    );
+    assert_eq!(tracks.len(), 2, "a bent run");
+    assert!(
+        tracks.iter().all(|t| t.attributes.end_cap == EndCap::Flat),
+        "{tracks:?}"
+    );
 }
 
 #[test]

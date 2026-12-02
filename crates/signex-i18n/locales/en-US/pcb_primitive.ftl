@@ -268,8 +268,6 @@ pcb-prim-ends = Ends
 pcb-prim-ends-round = Round
 pcb-prim-ends-square = Square
 pcb-prim-ends-flat = Flat
-# While placing: the next item ends Round; the cap is set once it is placed.
-pcb-prim-ends-placing-tip = Placed with round ends. Select it after placing to make them square or flat.
 # Point rows; their two fields are marked X and Y.
 pcb-prim-point-start = Start
 pcb-prim-point-end = End
