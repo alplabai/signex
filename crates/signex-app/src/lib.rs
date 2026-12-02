@@ -66,6 +66,7 @@ pub mod smart_paste;
 mod ignore;
 pub mod keyboard_shortcuts_modal;
 pub mod keymap;
+pub mod kit;
 pub mod launch;
 pub mod layer_strip_prefs;
 #[cfg(test)]

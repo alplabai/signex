@@ -1,0 +1,266 @@
+//! The button looks of mockup v16's `.btn`: primary (`--primary` fill, near
+//! black on light and near white on dark, never the copper accent),
+//! secondary (field fill and border), ghost, link (`.btn.ghost`, accent
+//! text), danger and small (`.btn.sm`). Each is a style closure for
+//! `button(..).style(..)`; [`size`] gives the height and padding.
+
+use iced::widget::button;
+use iced::{Background, Border, Color, Length, Padding, Theme};
+use signex_types::theme::ThemeTokens;
+
+use super::metrics;
+use crate::styles::radii::Radii;
+use crate::styles::ti;
+use crate::styles::tokens::{self, Overlay, composite_over, resolve};
+
+/// Height and padding of a button: the regular `.btn` or `.btn.sm`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ButtonSize {
+    pub height: Length,
+    pub padding: Padding,
+}
+
+/// Regular (`small` false) or small (`small` true) button size.
+pub fn size(small: bool) -> ButtonSize {
+    let (height, pad_x) = if small {
+        (metrics::BUTTON_SMALL_HEIGHT, metrics::BUTTON_SMALL_PAD_X)
+    } else {
+        (metrics::BUTTON_HEIGHT, metrics::BUTTON_PAD_X)
+    };
+    ButtonSize {
+        height: Length::Fixed(height),
+        padding: Padding::from([0.0, pad_x]),
+    }
+}
+
+fn fill(c: Color) -> Option<Background> {
+    Some(Background::Color(c))
+}
+
+fn rounded(radius: f32) -> Border {
+    Border {
+        radius: radius.into(),
+        ..Border::default()
+    }
+}
+
+fn edged(color: Color, radius: f32) -> Border {
+    Border {
+        width: metrics::BUTTON_BORDER,
+        color,
+        radius: radius.into(),
+        ..Border::default()
+    }
+}
+
+/// The theme's `primary` / `primary_ink` button. Hover and press darken the
+/// fill toward black.
+pub fn primary(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let r = resolve(tokens);
+    let (base, ink) = (r.primary, r.primary_ink);
+    let black = |a: f32| composite_over(Color { a, ..Color::BLACK }, base);
+    let (hover, pressed) = (black(0.08), black(0.16));
+    let disabled = composite_over(Color { a: 0.5, ..base }, ti(tokens.panel_bg));
+    move |_: &Theme, status: button::Status| button::Style {
+        background: fill(match status {
+            button::Status::Hovered => hover,
+            button::Status::Pressed => pressed,
+            button::Status::Disabled => disabled,
+            button::Status::Active => base,
+        }),
+        text_color: ink,
+        border: rounded(Radii::GRAPHITE.button),
+        ..button::Style::default()
+    }
+}
+
+/// Field-filled bordered button of `radius`: the body of [`secondary`] and
+/// [`small`].
+fn bordered(
+    tokens: &ThemeTokens,
+    radius: f32,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let r = resolve(tokens);
+    let (field, edge, ink) = (r.field, ti(tokens.border), ti(tokens.text));
+    let hover = composite_over(tokens::hover_overlay(tokens), field);
+    let disabled = r.ink4;
+    move |_: &Theme, status: button::Status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: fill(if hovered { hover } else { field }),
+            text_color: if status == button::Status::Disabled {
+                disabled
+            } else {
+                ink
+            },
+            border: edged(edge, radius),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// `.btn`: field fill, the border token, ink text, the button radius; hover
+/// washes the field.
+pub fn secondary(
+    tokens: &ThemeTokens,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    bordered(tokens, Radii::GRAPHITE.button)
+}
+
+/// `.btn.sm`: [`secondary`] with the small radius.
+pub fn small(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    bordered(tokens, Radii::GRAPHITE.small)
+}
+
+/// Quiet action ("Decide later"): no fill or border at rest, a hover overlay.
+pub fn ghost(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let ink = ti(tokens.text);
+    let disabled = resolve(tokens).ink4;
+    let hover = tokens::overlay(tokens, Overlay::Hover);
+    let pressed = tokens::overlay(tokens, Overlay::Pressed);
+    move |_: &Theme, status: button::Status| button::Style {
+        background: match status {
+            button::Status::Hovered => fill(hover),
+            button::Status::Pressed => fill(pressed),
+            _ => None,
+        },
+        text_color: if status == button::Status::Disabled {
+            disabled
+        } else {
+            ink
+        },
+        border: rounded(Radii::GRAPHITE.button),
+        ..button::Style::default()
+    }
+}
+
+/// Borderless accent-text link button (mockup `.btn.ghost`): no fill and no
+/// border at rest, a hover wash.
+pub fn link(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let r = resolve(tokens);
+    let (ink, disabled) = (r.accent_text, r.ink4);
+    let hover = tokens::overlay(tokens, Overlay::Hover);
+    move |_: &Theme, status: button::Status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: hovered.then(|| Background::Color(hover)),
+            text_color: if status == button::Status::Disabled {
+                disabled
+            } else {
+                ink
+            },
+            border: rounded(Radii::GRAPHITE.small),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// Destructive action: the `err_soft` fill, error ink and an error edge;
+/// hover washes the fill.
+pub fn danger(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let r = resolve(tokens);
+    let (base, ink) = (r.err_soft, tokens::danger(tokens));
+    let hover = composite_over(tokens::hover_overlay(tokens), base);
+    let disabled = r.ink4;
+    move |_: &Theme, status: button::Status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let inert = status == button::Status::Disabled;
+        button::Style {
+            background: fill(if hovered { hover } else { base }),
+            text_color: if inert { disabled } else { ink },
+            border: edged(if inert { disabled } else { ink }, Radii::GRAPHITE.button),
+            ..button::Style::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
+
+    fn active<F: Fn(&Theme, button::Status) -> button::Style>(style: F) -> button::Style {
+        style(&Theme::Dark, button::Status::Active)
+    }
+
+    /// The primary fill is the `primary` token (near black on light, near
+    /// white on dark), not the copper accent.
+    #[test]
+    fn primary_fills_with_the_primary_token_not_the_accent() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let r = resolve(&t);
+            let s = active(primary(&t));
+            assert_eq!(s.background, fill(r.primary), "{id:?}");
+            assert_eq!(s.text_color, r.primary_ink, "{id:?}");
+            assert_ne!(r.primary, ti(t.accent), "{id:?}");
+            assert_eq!(s.border.radius, Radii::GRAPHITE.button.into(), "{id:?}");
+        }
+        let light = resolve(&theme_tokens(ThemeId::GraphiteLight)).primary;
+        let dark = resolve(&theme_tokens(ThemeId::GraphiteDark)).primary;
+        assert!(light.r < 0.2, "light primary is near black");
+        assert!(dark.r > 0.8, "dark primary is near white");
+    }
+
+    /// Secondary is the field fill with a border-token edge at the button
+    /// radius; small keeps the fill and takes the small radius.
+    #[test]
+    fn secondary_and_small_are_field_filled_and_bordered() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let r = resolve(&t);
+            let s = active(secondary(&t));
+            assert_eq!(s.background, fill(r.field), "{id:?}");
+            assert_eq!(s.border.width, metrics::BUTTON_BORDER, "{id:?}");
+            assert_eq!(s.border.color, ti(t.border), "{id:?}");
+            assert_eq!(s.border.radius, Radii::GRAPHITE.button.into(), "{id:?}");
+            let sm = active(small(&t));
+            assert_eq!(sm.background, fill(r.field), "{id:?}");
+            assert_eq!(sm.border.radius, Radii::GRAPHITE.small.into(), "{id:?}");
+            let hot = secondary(&t)(&Theme::Dark, button::Status::Hovered);
+            assert_ne!(hot.background, s.background, "{id:?}");
+        }
+    }
+
+    /// Ghost and link have no fill or edge at rest; link reads in the accent
+    /// text ink, ghost in the body ink.
+    #[test]
+    fn ghost_and_link_are_borderless_at_rest() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let g = active(ghost(&t));
+            let l = active(link(&t));
+            assert!(g.background.is_none() && l.background.is_none(), "{id:?}");
+            assert_eq!(g.border.width, 0.0, "{id:?}");
+            assert_eq!(l.border.width, 0.0, "{id:?}");
+            assert_eq!(l.text_color, resolve(&t).accent_text, "{id:?}");
+            assert_eq!(g.text_color, ti(t.text), "{id:?}");
+            let hot = ghost(&t)(&Theme::Dark, button::Status::Hovered);
+            assert!(hot.background.is_some(), "{id:?}");
+        }
+    }
+
+    /// Danger reads in the error token on the soft error fill.
+    #[test]
+    fn danger_uses_the_error_tokens() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let s = active(danger(&t));
+            assert_eq!(s.background, fill(resolve(&t).err_soft), "{id:?}");
+            assert_eq!(s.text_color, ti(t.error), "{id:?}");
+        }
+    }
+
+    /// Heights and padding are the mockup's: 26 px / 0 10 and 22 px / 0 8.
+    #[test]
+    fn sizes_match_the_mockup() {
+        let regular = size(false);
+        assert_eq!(regular.height, Length::Fixed(26.0));
+        assert_eq!(regular.padding, Padding::from([0.0, 10.0]));
+        let sm = size(true);
+        assert_eq!(sm.height, Length::Fixed(22.0));
+        assert_eq!(sm.padding, Padding::from([0.0, 8.0]));
+    }
+}

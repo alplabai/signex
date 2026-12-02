@@ -125,6 +125,7 @@ bash scripts/check_file_size.sh         # god-file ratchet
 bash scripts/check_discarded_tasks.sh   # no `let _ =` on an iced::Task
 bash scripts/check_lint_lockstep.sh     # workspace lints present in every member
 bash scripts/check_layer_ratchet.sh   # layer-crossing counts vs scripts/layer-ratchet-baseline.txt
+bash scripts/check_style_ratchet.sh   # hand-written styles, raw colours, numeric padding vs scripts/style-ratchet-baseline.txt
 bash scripts/check_footprint_state_imports.sh # footprint editor state/ imports no iced, I18n rendering or widget types (one named exception)
 bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine-ids-allowlist.txt
 bash scripts/check_domain_io.sh       # DOMAIN crates: IO, clock and ids only at scripts/domain-io-allowlist.txt (builds; needs jq)
