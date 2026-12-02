@@ -12,7 +12,6 @@ use super::grid::tip_card;
 use super::lock_mark::{LOCK_ICON_SIDE, LOCK_SLOT_W, beside, mark, tip_label};
 use super::window::BROWSER_ROW_HEIGHT;
 use crate::layout_probe::{lay_out_texts, root_size};
-use crate::library::messages::LibraryMessage;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 const HOLDER: &str = "Ada Lovelace";
@@ -60,10 +59,9 @@ fn an_internal_pn_fits_beside_the_icon_in_light_and_dark() {
         )
         .width(Length::Fill)
         .boxed();
-        let row: iced::Element<'_, LibraryMessage> =
-            container(beside(cell, Some(mark(HOLDER, &tokens, &i18n))))
-                .width(Length::Fixed(INTERNAL_PN_W))
-                .into();
+        let row = container(beside(cell, Some(mark(HOLDER, &tokens, &i18n))))
+            .width(Length::Fixed(INTERNAL_PN_W))
+            .boxed();
         let texts = lay_out_texts(row, Size::new(400.0, 100.0));
         let pn_at = texts
             .iter()
