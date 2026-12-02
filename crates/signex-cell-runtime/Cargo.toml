@@ -31,11 +31,16 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 # A Job object holds the worker: one process, a memory cap, killed with the
-# job. 0.61 is the version signex-app and winit already pull.
+# job; an AppContainer confines its files and network (#3215). 0.61 is the
+# version signex-app and winit already pull.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
     "Win32_System_JobObjects",
+    "Win32_System_SystemServices",
     "Win32_System_Threading",
 ] }
 

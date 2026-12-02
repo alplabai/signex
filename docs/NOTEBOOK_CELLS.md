@@ -298,7 +298,41 @@ each hold on their own everywhere; what holds is per platform, below.
    Landlock that does not enforce the rules in full (ABI 3, Linux 6.2 or
    later). On
    Windows the worker is in a Job object: one process, a 1 GiB memory cap,
-   killed with the job.
+   killed with the job, and in an AppContainer (below).
+
+**The Windows AppContainer (#3215).** Built, not yet switched on (see
+"What holds"). `signex-cell-runtime::confine` starts the worker itself
+(`CreateProcessW`), never through the standard library's spawn:
+
+- One container per project folder, named `Signex.Cells.` and a hash of the
+  resolved project path and the folder's creation time
+  (`container::container_name`): one project's cells never reach another
+  project's folders, and a new project at a moved project's old path gets
+  another container. Only the SID is derived; no container profile is made,
+  so the container has no folder or registry of its own to write in.
+- Its grants (`container::container_policy`, pinned by tests on every
+  platform): read and run under the project, the read-only roots (the
+  runtime among them) and the app's empty start folder; read, write and
+  delete under `notebook/cell-output/` and `.signex/cells/`. Never the
+  access list or owner of anything. A folder that is relative, holds `..`,
+  is a device path or is a whole drive or share is refused. Each grant is
+  an inheritable entry in the folder's access list, left in place for the
+  next run; a folder that already has it is not touched again. Before the
+  first grant spreads below a folder, a link or junction anywhere under it
+  refuses the run (`LinkedFolder`): the spread must not reach what the
+  link names. A folder with no access list at all is refused untouched.
+- No capability, so no network (not even loopback), and no child process
+  (`PROCESS_CREATION_CHILD_PROCESS_RESTRICTED`); only the three pipe ends
+  are inherited.
+- Started suspended. Before its first instruction the app reads its token
+  (in an AppContainer, the expected one, no capability), puts it in the Job
+  object and only then resumes it; a check that fails kills it
+  (`NotConfined`).
+- Matplotlib's shared settings folder is not granted: the worker's
+  Matplotlib, finding it read-only, falls back to a temporary folder under
+  `TEMP` (the run's `.signex/cells/tmp`) and builds its font cache there on
+  each run (slower; to measure on the Windows runner), so a cell
+  leaves nothing outside its project for another project's cells.
 
 What holds, per platform:
 
@@ -315,9 +349,11 @@ What holds, per platform:
   run on Windows and macOS (Caner, 2026-11-27): the tab, Preferences ▸
   Notebook and the CLI export say "OS confinement for cells is not available
   on this platform yet", and each cell shows its cached result. The one
-  switch is `signex_cell_runtime::cells_run_here`; AppContainer/LPAC on
-  Windows and a Seatbelt profile on macOS are #3215. macOS also does not
-  hold a process to the address-space cap.
+  switch is `signex_cell_runtime::cells_run_here`. Windows has the
+  AppContainer above (#3215), and the switch stays off there until the
+  escape tests run against it on a Windows runner; macOS has no Seatbelt
+  profile yet (#3215). macOS also does not hold a process to the
+  address-space cap.
 
 Inside the boundary a cell can change what it reports about itself (its
 printed text, figures and the values it read, even the whole worker reply:
@@ -518,10 +554,11 @@ values, so it shows where cells do not run (Windows, macOS) too.
 
 ## What is not built yet
 
-- File and network confinement of the worker at the OS level on macOS and
-  Windows (a Seatbelt profile, AppContainer/LPAC), and with it cells on
-  those platforms (#3215); a memory cap macOS holds a process to; a disk
-  quota on Windows.
+- File and network confinement of the worker at the OS level on macOS (a
+  Seatbelt profile), and with it cells there (#3215); cells on Windows,
+  once the escape tests run against the AppContainer on a Windows runner
+  (a CI job with a Windows test runtime) and pass; a memory cap macOS holds
+  a process to; a disk quota on Windows.
 - A cgroup v2 `memory.max` and `pids.max` for the worker (they would need
   a systemd user scope and the session bus the worker's clean environment
   does not have); with `memfd_create` refused, memory past the

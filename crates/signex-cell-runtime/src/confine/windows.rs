@@ -1,8 +1,8 @@
 //! The worker's Job object on Windows: one process, a memory cap, killed
-//! with the job.
+//! with the job. The AppContainer around it: `appcontainer.rs`.
 
-use std::os::windows::io::AsRawHandle as _;
-use std::process::{Child, ExitStatus};
+use std::os::windows::io::RawHandle;
+use std::process::ExitStatus;
 
 use signex_notebook::cell::{CellError, WorkerProblem};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
@@ -62,9 +62,12 @@ impl Job {
         Ok(job)
     }
 
-    pub(super) fn assign(&self, child: &Child) -> std::io::Result<()> {
-        // SAFETY: both handles are open: the job is ours, the child unreaped.
-        let assigned = unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle()) };
+    /// Put the worker `process` (suspended: it has run nothing yet) in the
+    /// job.
+    pub(super) fn assign(&self, process: RawHandle) -> std::io::Result<()> {
+        // SAFETY: both handles are open: the job is ours, the process
+        // unreaped.
+        let assigned = unsafe { AssignProcessToJobObject(self.0, process) };
         if assigned == 0 {
             return Err(std::io::Error::last_os_error());
         }
