@@ -94,6 +94,12 @@ pub enum TabKind {
     /// this id; `TabInfo.path` is the notebook file, which its Save writes
     /// (`app/notebook_tab`).
     Notebook(super::state::ProjectId),
+    /// The design report Generate made for the project (#2978, mockup row
+    /// 201), one tab per project, read only. Tab state lives in
+    /// `NotebookGenerateUi::reports` keyed by this id; `TabInfo.path` is
+    /// `notebook/generated/design-report.snxnbk`, which its Save writes
+    /// (`app/notebook_generate/report_tab`).
+    DesignReport(super::state::ProjectId),
 }
 
 impl TabKind {
@@ -218,6 +224,14 @@ impl TabKind {
         }
     }
 
+    /// `Some(id)` if this tab is a project's design report tab (#2978).
+    pub fn as_design_report(&self) -> Option<super::state::ProjectId> {
+        match self {
+            TabKind::DesignReport(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// A page of an open document that holds no document of its own and
     /// shares its owner's path: the board pages (Layer Stack, Polygon
     /// Manager) and the Pin table tab. It sits after its owner's tab and
@@ -244,6 +258,7 @@ impl TabKind {
                 | TabKind::VariantManager(_)
                 | TabKind::DesignChecklist(_)
                 | TabKind::Notebook(_)
+                | TabKind::DesignReport(_)
         )
     }
 }

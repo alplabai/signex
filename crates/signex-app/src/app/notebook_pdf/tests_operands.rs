@@ -273,3 +273,26 @@ fn the_operands_set_the_export_settings() {
     let none = export_options(&args(&["annotations=none"], &project)).expect("settings");
     assert!(none.annotations.is_empty());
 }
+
+/// #3080 review: an agent's export writes its default file only inside the
+/// project. With `Project Outputs` linked out of the project the export is
+/// refused and nothing lands outside; a person's export goes through. The
+/// command names the project's sheet, as an agent does.
+#[cfg(unix)]
+#[test]
+fn an_agents_default_export_is_not_written_through_a_link_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_with_u1(&dir, R7_AND_U1);
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("Project Outputs")).unwrap();
+    let id = AppCommandId::new("export_notebook_pdf").expect("a catalog id");
+    let sheet = dir.path().join("top.snxsch");
+    app.agent.serving = true;
+    let reason = refusal(app.run_operands_settled(&id, &args(&[], &sheet)).0);
+    assert!(reason.contains("so it is not written"), "{reason}");
+    let left: Vec<_> = std::fs::read_dir(outside.path()).unwrap().collect();
+    assert!(left.is_empty(), "the outside folder stays empty");
+    app.agent.serving = false;
+    let value = answer(app.run_operands_settled(&id, &args(&[], &sheet)).0);
+    assert!(value["path"].as_str().is_some(), "{value}");
+}

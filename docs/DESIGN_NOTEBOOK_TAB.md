@@ -288,6 +288,26 @@ is written back byte for byte. The save of the tab runs off the UI
 thread; Save All and the close and quit prompts write on the calling
 thread, as they do for every other document.
 
+The file changed on disk (#3019, #3082). Save does not replace a file
+something else wrote after the notebook read or saved it, nor, on a new
+notebook's first Save, a file written at its path meanwhile. That refusal
+raises the File Changed on Disk card every other document uses, with two
+choices beside Cancel:
+
+- **Overwrite** writes the text as typed over the file, without the check.
+- **Reload from disk** reads the file and drops the unsaved text. The text
+  goes only once the read succeeded and the file opens as a notebook, and
+  only when nothing was typed or saved while it was read; otherwise the
+  text stays, unsaved, and Messages says why.
+
+The disk poll that watches open sheets and boards also reads each open
+notebook's file, off the UI thread. A notebook with no unsaved text whose
+file changed is read again. One with unsaved text keeps it and raises the
+card, once per change of the file; a card already up keeps the slot, and a
+later tick asks. A running branch switch is not polled: the switch reads
+a clean notebook again itself. Save All lists a notebook it could not
+write under the notebook's own reason.
+
 ## Commands
 
 Each names the project with `document` (the `.snxprj`, or any document of
@@ -299,7 +319,15 @@ the project). JSON shapes:
   size in points), `problems` (`severity`, `file`, `line`, `column`,
   `message`, `hints`), `errors`, `warnings`, `outline` (`sections`,
   `figures`, `blocks`), `references` and `blocks` (counts per kind). With
-  no notebook file: `{"notebook": "...", "exists": false}`.
+  no notebook file: `{"notebook": "...", "exists": false}`. A headless or
+  agent compile reads and compiles only files inside the project, through
+  no link out of it; with the tab open, a chapter the tab's read took from
+  outside the project, or whose file is gone since, is left out, and a
+  notebook file that is itself a link out of the project is refused
+  (#3080). While an agent is served, a cell run runs only the cells of such
+  files too. An include or attachment path holding a drive (`C:`), a
+  stream (`a:b`), a segment of dots and spaces only (`.. `) or a Windows
+  device name (`con.snxnbk`) leaves the notebook folder and is not read.
 - `notebook_insert {document, kind, name?, line?}` writes what an insert
   button writes into the open tab: `kind` is `calculation`, `measurement`,
   `figure`, `note`, `issue` or `decision`, or `component`, `pin` or `net`

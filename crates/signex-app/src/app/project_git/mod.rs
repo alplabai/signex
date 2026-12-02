@@ -13,6 +13,8 @@ mod update;
 pub(crate) mod view;
 
 #[cfg(test)]
+mod switch_notebook_tests;
+#[cfg(test)]
 mod switch_tests;
 #[cfg(test)]
 mod tests;

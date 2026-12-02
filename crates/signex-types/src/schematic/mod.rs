@@ -873,7 +873,7 @@ pub use not_fitted_style::{
     not_fitted_outline,
 };
 mod note_format;
-pub use note_format::TextNoteFormat;
+pub use note_format::{RICH_NOTE_TYPST_RELEASE, TextNoteFormat};
 mod rich_note_layout;
 pub use rich_note_layout::{
     DEFAULT_NOTE_HEIGHT_MM, DEFAULT_NOTE_WIDTH_MM, MIN_NOTE_EDGE_MM, NoteFrame, NoteSize,

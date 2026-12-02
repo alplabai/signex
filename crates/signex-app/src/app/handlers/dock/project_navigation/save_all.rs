@@ -358,12 +358,14 @@ impl Signex {
             .iter()
             .filter(|path| self.document_state.is_document_dirty(path))
         {
-            let reason = self
-                .document_state
-                .document_saves
-                .failure(path)
-                .unwrap_or("it changed while it was being saved, or a save of it is still running")
-                .to_string();
+            // A notebook keeps its own save error (#3082).
+            let reason = (self.document_state.document_saves.failure(path))
+                .map(str::to_string)
+                .or_else(|| self.notebook_save_error_at(path))
+                .unwrap_or_else(|| {
+                    "it changed while it was being saved, or a save of it is still running"
+                        .to_string()
+                });
             let name = path
                 .file_name()
                 .and_then(|s| s.to_str())

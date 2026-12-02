@@ -215,6 +215,8 @@ pub struct NotebookTab {
     pub import_pending: bool,
     /// The Python cells' run state (#2977).
     pub cells: crate::app::notebook_cells::CellsTab,
+    /// The disk poll of the notebook file (#3082).
+    pub disk: super::disk::DiskWatch,
 }
 
 impl NotebookTab {

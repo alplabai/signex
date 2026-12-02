@@ -58,6 +58,9 @@
 //! [`note`] compiles a schematic sheet's rich text note (#1114, mockup row
 //! 203) in the same world and lowers it to vector paths.
 //!
+//! [`packages`] lists the `@preview` Typst packages bundled beside
+//! `@signex/notebook` (#3030).
+//!
 //! UI-free and IO-free: the caller reads the files.
 
 pub mod attachment;
@@ -69,6 +72,7 @@ pub mod fold;
 pub mod generate;
 pub mod measurement;
 pub mod note;
+pub mod packages;
 pub mod report;
 pub mod scope;
 pub mod si;
@@ -242,6 +246,8 @@ mod tests_measure_rows;
 mod tests_measurement;
 #[cfg(test)]
 mod tests_model;
+#[cfg(test)]
+mod tests_packages;
 #[cfg(test)]
 mod tests_page_flow;
 #[cfg(test)]

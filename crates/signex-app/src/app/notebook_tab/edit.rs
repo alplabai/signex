@@ -187,6 +187,11 @@ fn paste_span(text: &mut NotebookText, old: &str, body: &str, span: (usize, usiz
             .perform(Action::Edit(Edit::Paste(Arc::new(new_mid.to_string()))));
     }
     if text.body() != body {
+        // Setting the text whole clears the editor's history: say so (#3082).
+        crate::diagnostics::log_warning(
+            "[notebook] the change could not be made as one edit, so the text was set whole; \
+             Undo cannot go back past it",
+        );
         text.content = iced::widget::text_editor::Content::with_text(body);
     }
 }

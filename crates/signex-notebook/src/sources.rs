@@ -183,7 +183,8 @@ pub fn resolve(from: &str, path: &str) -> Option<String> {
 }
 
 /// `path` with `.` and empty segments dropped and `..` applied; `None` when
-/// it climbs out of the folder or is empty.
+/// it climbs out of the folder, is empty, or holds a segment Windows reads
+/// as something else ([`is_foreign_segment`]).
 fn normalize(path: &str) -> Option<String> {
     let mut segments: Vec<&str> = Vec::new();
     for segment in path.split(['/', '\\']) {
@@ -192,8 +193,50 @@ fn normalize(path: &str) -> Option<String> {
             ".." => {
                 segments.pop()?;
             }
+            other if is_foreign_segment(other) => return None,
             other => segments.push(other),
         }
     }
     (!segments.is_empty()).then(|| segments.join("/"))
+}
+
+/// A segment that would leave the notebook folder once joined on Windows
+/// (#3080): a drive (`C:`, which replaces the folder it is joined to), an
+/// alternate data stream (`a:b`), or dots and spaces only (`.. `, `...`),
+/// which Windows trims to `..`, or a device name ([`is_device_name`]). A
+/// NUL never names a file.
+fn is_foreign_segment(segment: &str) -> bool {
+    segment.contains([':', '\0'])
+        || segment.chars().all(|c| c == '.' || c == ' ')
+        || is_device_name(segment)
+}
+
+/// A name Windows opens as a device in any folder, with any extension and
+/// in any case (`con`, `NUL.txt`, `com1.snxnbk`): a read of it would wait
+/// on the console or a port.
+fn is_device_name(segment: &str) -> bool {
+    let stem = segment.split('.').next().unwrap_or(segment);
+    let stem = stem.trim_end_matches(' ').to_ascii_uppercase();
+    match stem.as_str() {
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" => true,
+        _ => ["COM", "LPT"].iter().any(|port| {
+            stem.strip_prefix(port).is_some_and(|digit| {
+                matches!(
+                    digit,
+                    "0" | "1"
+                        | "2"
+                        | "3"
+                        | "4"
+                        | "5"
+                        | "6"
+                        | "7"
+                        | "8"
+                        | "9"
+                        | "\u{b9}"
+                        | "\u{b2}"
+                        | "\u{b3}"
+                )
+            })
+        }),
+    }
 }

@@ -346,6 +346,7 @@ fn changed_collections(a: &SchematicSheet, b: &SchematicSheet) -> DocumentPatch 
         generator: _,
         generator_version: _,
         unknown: _,
+        typst_release: _,
         // Derived measurement cache, not document state.
         text_widths: _,
         text_extents: _,
