@@ -175,7 +175,8 @@ fn closing_an_unsaved_report_asks_and_cancel_or_discard_answer() {
     let (mut app, id) = generated(&dir);
     let path = report_file(dir.path());
     let idx = report_tab_index(&app, id).unwrap();
-    let _ = app.handle_tab_context_action(TabContextAction::Close(idx));
+    let task = app.handle_tab_context_action(TabContextAction::Close(idx));
+    settle(&mut app, task);
     assert!(report_tab_index(&app, id).is_some(), "the close waits");
     assert!(app.ui_state.notebook_generate.reports[&id].close_asked);
     assert!(has(&shown(&app, id), "The design report is not saved."));
@@ -191,7 +192,8 @@ fn closing_an_unsaved_report_asks_and_cancel_or_discard_answer() {
     assert!(app.document_state.is_document_dirty(&path));
 
     let idx = report_tab_index(&app, id).unwrap();
-    let _ = app.handle_tab_context_action(TabContextAction::Close(idx));
+    let task = app.handle_tab_context_action(TabContextAction::Close(idx));
+    settle(&mut app, task);
     send(
         &mut app,
         ReportTabMsg::CloseAnswered {
@@ -212,7 +214,8 @@ fn save_in_the_close_prompt_writes_the_report_then_closes() {
     let (mut app, id) = generated(&dir);
     let text = app.document_state.generated_reports[&id].text.clone();
     let idx = report_tab_index(&app, id).unwrap();
-    let _ = app.handle_tab_context_action(TabContextAction::Close(idx));
+    let task = app.handle_tab_context_action(TabContextAction::Close(idx));
+    settle(&mut app, task);
     send(
         &mut app,
         ReportTabMsg::CloseAnswered {
@@ -232,7 +235,8 @@ fn a_saved_report_closes_without_asking() {
     let (mut app, id) = generated(&dir);
     send(&mut app, ReportTabMsg::SavePressed { project_id: id });
     let idx = report_tab_index(&app, id).unwrap();
-    let _ = app.handle_tab_context_action(TabContextAction::Close(idx));
+    let task = app.handle_tab_context_action(TabContextAction::Close(idx));
+    settle(&mut app, task);
     assert!(report_tab_index(&app, id).is_none());
 }
 
@@ -242,7 +246,8 @@ fn a_saved_report_closes_without_asking() {
 fn close_all_keeps_the_held_report_unsaved() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, id) = generated(&dir);
-    let _ = app.handle_tab_context_action(TabContextAction::CloseAll);
+    let task = app.handle_tab_context_action(TabContextAction::CloseAll);
+    settle(&mut app, task);
     assert!(report_tab_index(&app, id).is_none());
     let path = report_file(dir.path());
     assert!(app.document_state.generated_reports.contains_key(&id));

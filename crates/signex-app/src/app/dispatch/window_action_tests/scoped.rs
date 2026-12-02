@@ -257,7 +257,11 @@ fn create_sheet_pressed_in_a_window_acts_on_the_windows_symbol() {
         d.app.ui_state.create_child_sheet_confirm.is_none(),
         "a Create Sheet dialog opened for the main window's symbol"
     );
-    assert!(said(&format!("The sheet {} is missing", d.child.display())));
+    // #3083: the advice comes first and the path last, so the line keeps
+    // its advice past the Messages cut (a long path may be cut).
+    assert!(said(
+        "The sheet is missing; open its parent sheet in the main window to create it."
+    ));
     window_still_shows_top(&d);
 }
 
