@@ -4,9 +4,7 @@
 //! and put in its Job object before it runs a single instruction. What
 //! each step holds: `docs/NOTEBOOK_CELLS.md`, "Security boundary".
 
-use std::ffi::OsStr;
 use std::io::{PipeReader, PipeWriter};
-use std::os::windows::ffi::OsStrExt as _;
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle, RawHandle};
 use std::os::windows::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
@@ -15,28 +13,16 @@ use std::time::Duration;
 
 use signex_notebook::cell::WorkerProblem;
 use windows_sys::Win32::Foundation::{
-    HANDLE_FLAG_INHERIT, LocalFree, SetHandleInformation, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
-use windows_sys::Win32::Security::Authorization::{
-    EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, SE_FILE_OBJECT, SetEntriesInAclW,
-    SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
-};
-use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
 use windows_sys::Win32::Security::{
-    ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
-    CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, EqualSid, FreeSid, GetAce, GetAclInformation,
-    GetTokenInformation, INHERITED_ACE, OBJECT_INHERIT_ACE, PSID, SECURITY_CAPABILITIES,
-    SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_APPCONTAINER_INFORMATION, TOKEN_GROUPS,
-    TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities,
+    EqualSid, GetTokenInformation, SECURITY_CAPABILITIES, TOKEN_APPCONTAINER_INFORMATION,
+    TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities,
     TokenIsAppContainer,
 };
-use windows_sys::Win32::Storage::FileSystem::{
-    DELETE, FILE_DELETE_CHILD, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
-};
-use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_ACE_TYPE;
 use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
-    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE,
+    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess,
     InitializeProcThreadAttributeList, OpenProcessToken,
     PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
     PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ResumeThread,
@@ -44,19 +30,18 @@ use windows_sys::Win32::System::Threading::{
     WaitForSingleObject,
 };
 
-use super::container::{Access, ContainerPolicy, Grant, container_policy};
+use super::command_line::{command_line, environment, wide};
+use super::container::{ContainerPolicy, container_policy, resolved_as_given};
+use super::grants::{Sid, apply};
 use super::windows::Job;
 use super::{Guard, Worker};
 use crate::CellLimits;
 
-/// What a read grant allows: read and run files, list folders.
-const READ: u32 = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
-/// What a write grant allows on top: make, change and delete. Never the
-/// access list or the owner.
-const WRITE: u32 = READ | FILE_GENERIC_WRITE | DELETE | FILE_DELETE_CHILD;
 /// `PROCESS_CREATION_CHILD_PROCESS_RESTRICTED` (winbase.h): the worker
 /// can make no child process.
 const CHILD_PROCESS_RESTRICTED: u32 = 1;
+/// How long a killed worker is waited for before it is left to its job.
+const KILL_WAIT_MS: u32 = 5_000;
 
 /// The started worker process; the job kills it with what it left.
 pub(super) struct Process(OwnedHandle);
@@ -81,14 +66,18 @@ impl Process {
         Ok(Some((ExitStatus::from_raw(code), Duration::ZERO)))
     }
 
-    /// Kill it and wait until it has gone.
+    /// Kill it and wait, at most [`KILL_WAIT_MS`], until it has gone. One
+    /// the kill did not reach is not waited for: its job kills it when the
+    /// guard drops, and the runner thread never hangs on it.
     pub(super) fn kill_and_wait(&mut self) {
         let handle = self.0.as_raw_handle();
         // SAFETY: the handle is open; killing an ended process fails and
         // changes nothing.
+        let killed = unsafe { TerminateProcess(handle, 1) } != 0;
+        let wait = if killed { KILL_WAIT_MS } else { 0 };
+        // SAFETY: as above; the wait is bounded.
         unsafe {
-            TerminateProcess(handle, 1);
-            WaitForSingleObject(handle, INFINITE);
+            WaitForSingleObject(handle, wait);
         }
     }
 }
@@ -106,27 +95,22 @@ pub(super) fn start(
     let not_confined = |error: std::io::Error| WorkerProblem::NotConfined {
         why: error.to_string(),
     };
+    // The container is named for the resolved project: another spelling of
+    // it would get a second container and second grants on the same folder.
+    resolved_as_given(project)?;
     let created = std::fs::metadata(project).and_then(|m| m.created()).ok();
     let read_only: Vec<PathBuf> = read_only.iter().map(PathBuf::from).collect();
     let policy = container_policy(project, &read_only, start_folder, created)?;
     let sid = Sid::derive(&policy.name).map_err(not_confined)?;
     grant_all(&sid, &policy)?;
     let job = Job::create(limits).map_err(not_confined)?;
-    let pipes = Pipes::new().map_err(|error| WorkerProblem::DidNotStart {
+    let (pipes, child_ends) = pipes().map_err(|error| WorkerProblem::DidNotStart {
         why: error.to_string(),
     })?;
     let started =
-        spawn_suspended(command, &sid, &pipes).map_err(|error| WorkerProblem::DidNotStart {
+        spawn_suspended(command, &sid, child_ends).map_err(|error| WorkerProblem::DidNotStart {
             why: error.to_string(),
         })?;
-    let Pipes {
-        stdin,
-        stdout,
-        stderr,
-        child_ends,
-    } = pipes;
-    // The worker holds its own copies now.
-    drop(child_ends);
     let mut process = Process(started.process);
     let ready = verify(process.0.as_raw_handle(), &sid)
         .and_then(|()| job.assign(process.0.as_raw_handle()))
@@ -136,9 +120,9 @@ pub(super) fn start(
         return Err(not_confined(error));
     }
     let worker = Worker {
-        stdin: Some(Box::new(stdin)),
-        stdout: Some(Box::new(stdout)),
-        stderr: Some(Box::new(stderr)),
+        stdin: Some(Box::new(pipes.stdin)),
+        stdout: Some(Box::new(pipes.stdout)),
+        stderr: Some(Box::new(pipes.stderr)),
         process,
     };
     Ok((worker, Guard { job }))
@@ -153,262 +137,32 @@ fn grant_all(sid: &Sid, policy: &ContainerPolicy) -> Result<(), WorkerProblem> {
     Ok(())
 }
 
-/// A SID the system allocated; freed on drop.
-struct Sid(PSID);
-
-impl Sid {
-    /// The AppContainer SID of `name`. No profile is made: the container
-    /// gets no folder or registry of its own.
-    fn derive(name: &str) -> std::io::Result<Sid> {
-        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
-        let mut sid: PSID = std::ptr::null_mut();
-        // SAFETY: the name is NUL-terminated; the SID is written to a local
-        // and freed with FreeSid.
-        let result =
-            unsafe { DeriveAppContainerSidFromAppContainerName(wide.as_ptr(), &raw mut sid) };
-        if result < 0 || sid.is_null() {
-            return Err(std::io::Error::from_raw_os_error(result));
-        }
-        Ok(Sid(sid))
-    }
-}
-
-impl Drop for Sid {
-    fn drop(&mut self) {
-        // SAFETY: the SID came from DeriveAppContainerSidFromAppContainerName
-        // and is freed once.
-        unsafe {
-            FreeSid(self.0);
-        }
-    }
-}
-
-/// A buffer the system allocated with `LocalAlloc`; freed on drop.
-struct Local(*mut core::ffi::c_void);
-
-impl Drop for Local {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: the pointer came from the call that documents
-            // LocalFree as its release, and is freed once.
-            unsafe {
-                LocalFree(self.0);
-            }
-        }
-    }
-}
-
-fn wide(text: &OsStr) -> Vec<u16> {
-    text.encode_wide().chain(std::iter::once(0)).collect()
-}
-
-/// Give the container `grant` on its folder and everything under it,
-/// unless an earlier run did. The first grant spreads to every file and
-/// folder below, so a folder with a link or junction under it is refused
-/// first: the grant must not reach what the link names.
-fn apply(sid: &Sid, grant: &Grant) -> Result<(), WorkerProblem> {
-    let failed = |what: &str, code: u32| WorkerProblem::NotConfined {
-        why: format!(
-            "{} {what}: {}",
-            grant.path.display(),
-            std::io::Error::from_raw_os_error(i32::try_from(code).unwrap_or(i32::MAX))
-        ),
-    };
-    let mask = match grant.access {
-        Access::Read => READ,
-        Access::Write => WRITE,
-    };
-    let name = wide(grant.path.as_os_str());
-    let mut dacl: *mut ACL = std::ptr::null_mut();
-    let mut descriptor = std::ptr::null_mut();
-    // SAFETY: the name is NUL-terminated; the DACL points into the
-    // descriptor, which the system allocated and `Local` frees.
-    let read = unsafe {
-        GetNamedSecurityInfoW(
-            name.as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            &raw mut dacl,
-            std::ptr::null_mut(),
-            &raw mut descriptor,
-        )
-    };
-    let descriptor = Local(descriptor);
-    if read != 0 {
-        return Err(failed("access list not read", read));
-    }
-    // No access list lets everyone in; one made from it would shut the
-    // person out of their own folder. Refused, untouched.
-    if dacl.is_null() {
-        return Err(WorkerProblem::NotConfined {
-            why: format!("{} has no access list", grant.path.display()),
-        });
-    }
-    // SAFETY: `dacl` is the descriptor's, alive while `descriptor` is.
-    if unsafe { holds(dacl, sid.0, mask) } {
-        return Ok(());
-    }
-    match first_link(&grant.path) {
-        Ok(None) => {}
-        Ok(Some(link)) => {
-            return Err(WorkerProblem::LinkedFolder {
-                path: link.display().to_string(),
-            });
-        }
-        Err(error) => {
-            return Err(WorkerProblem::NotConfined {
-                why: format!("{}: {error}", grant.path.display()),
-            });
-        }
-    }
-    let entry = EXPLICIT_ACCESS_W {
-        grfAccessPermissions: mask,
-        grfAccessMode: GRANT_ACCESS,
-        grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
-        Trustee: TRUSTEE_W {
-            pMultipleTrustee: std::ptr::null_mut(),
-            MultipleTrusteeOperation: 0,
-            TrusteeForm: TRUSTEE_IS_SID,
-            TrusteeType: TRUSTEE_IS_WELL_KNOWN_GROUP,
-            ptstrName: sid.0.cast(),
-        },
-    };
-    let mut merged: *mut ACL = std::ptr::null_mut();
-    // SAFETY: one entry, the old list alive, the new one freed by `Local`.
-    let made = unsafe { SetEntriesInAclW(1, &raw const entry, dacl, &raw mut merged) };
-    let merged_owner = Local(merged.cast());
-    if made != 0 {
-        return Err(failed("access list not made", made));
-    }
-    // SAFETY: the name is NUL-terminated and the list alive; only the DACL
-    // is set.
-    let set = unsafe {
-        SetNamedSecurityInfoW(
-            name.as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            merged,
-            std::ptr::null(),
-        )
-    };
-    drop(merged_owner);
-    drop(descriptor);
-    if set != 0 {
-        return Err(failed("access list not set", set));
-    }
-    Ok(())
-}
-
-/// Whether `dacl` already gives `sid` all of `mask` itself (not inherited)
-/// on the folder and everything under it.
-///
-/// # Safety
-/// `dacl` must point to a valid access list.
-unsafe fn holds(dacl: *const ACL, sid: PSID, mask: u32) -> bool {
-    let mut size = ACL_SIZE_INFORMATION::default();
-    let length = u32::try_from(std::mem::size_of::<ACL_SIZE_INFORMATION>()).unwrap_or(0);
-    // SAFETY: the caller's list; the size is written to a local.
-    if unsafe { GetAclInformation(dacl, (&raw mut size).cast(), length, AclSizeInformation) } == 0 {
-        return false;
-    }
-    let spread = u8::try_from(OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE).unwrap_or(0);
-    let inherited = u8::try_from(INHERITED_ACE).unwrap_or(0);
-    for index in 0..size.AceCount {
-        let mut ace = std::ptr::null_mut();
-        // SAFETY: index below the count; the entry points into the list.
-        if unsafe { GetAce(dacl, index, &raw mut ace) } == 0 {
-            continue;
-        }
-        // SAFETY: every entry starts with its header.
-        let header: ACE_HEADER = unsafe { *ace.cast::<ACE_HEADER>() };
-        if u32::from(header.AceType) != ACCESS_ALLOWED_ACE_TYPE
-            || header.AceFlags & inherited != 0
-            || header.AceFlags & spread != spread
-        {
-            continue;
-        }
-        let allowed = ace.cast::<ACCESS_ALLOWED_ACE>();
-        // SAFETY: an access-allowed entry is this struct with its SID from
-        // `SidStart` on.
-        let (granted, ace_sid) = unsafe {
-            (
-                (*allowed).Mask,
-                (&raw mut (*allowed).SidStart).cast::<core::ffi::c_void>(),
-            )
-        };
-        // SAFETY: both SIDs are valid.
-        if granted & mask == mask && unsafe { EqualSid(ace_sid, sid) } != 0 {
-            return true;
-        }
-    }
-    false
-}
-
-/// The first link or junction at or under `root`, not followed.
-fn first_link(root: &Path) -> std::io::Result<Option<PathBuf>> {
-    let mut folders = vec![root.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        if std::fs::symlink_metadata(&folder)?.file_type().is_symlink() {
-            return Ok(Some(folder));
-        }
-        for entry in std::fs::read_dir(&folder)? {
-            let path = entry?.path();
-            let kind = std::fs::symlink_metadata(&path)?.file_type();
-            if kind.is_symlink() {
-                return Ok(Some(path));
-            }
-            if kind.is_dir() {
-                folders.push(path);
-            }
-        }
-    }
-    Ok(None)
-}
-
-/// The worker's three pipes: the app's ends and the worker's.
+/// The app's ends of the worker's three pipes.
 struct Pipes {
     stdin: PipeWriter,
     stdout: PipeReader,
     stderr: PipeReader,
-    /// The worker's stdin, stdout and stderr, in that order.
-    child_ends: [OwnedHandle; 3],
 }
 
-impl Pipes {
-    fn new() -> std::io::Result<Pipes> {
-        let (stdin_read, stdin) = std::io::pipe()?;
-        let (stdout, stdout_write) = std::io::pipe()?;
-        let (stderr, stderr_write) = std::io::pipe()?;
-        let child_ends = [
-            OwnedHandle::from(stdin_read),
-            OwnedHandle::from(stdout_write),
-            OwnedHandle::from(stderr_write),
-        ];
-        for end in &child_ends {
-            // SAFETY: an open handle of ours; only its inherit flag changes.
-            // The handle list below hands the worker these three only.
-            if unsafe {
-                SetHandleInformation(
-                    end.as_raw_handle(),
-                    HANDLE_FLAG_INHERIT,
-                    HANDLE_FLAG_INHERIT,
-                )
-            } == 0
-            {
-                return Err(std::io::Error::last_os_error());
-            }
-        }
-        Ok(Pipes {
+/// The worker's pipes: the app's ends, and the worker's stdin, stdout and
+/// stderr, in that order, not yet inheritable.
+fn pipes() -> std::io::Result<(Pipes, [OwnedHandle; 3])> {
+    let (stdin_read, stdin) = std::io::pipe()?;
+    let (stdout, stdout_write) = std::io::pipe()?;
+    let (stderr, stderr_write) = std::io::pipe()?;
+    let child_ends = [
+        OwnedHandle::from(stdin_read),
+        OwnedHandle::from(stdout_write),
+        OwnedHandle::from(stderr_write),
+    ];
+    Ok((
+        Pipes {
             stdin,
             stdout,
             stderr,
-            child_ends,
-        })
-    }
+        },
+        child_ends,
+    ))
 }
 
 /// A process started suspended.
@@ -481,18 +235,35 @@ impl Drop for Attributes {
     }
 }
 
-/// Start `command` suspended in the container of `sid`, with no
-/// capability, no child process and only the three pipe ends.
-fn spawn_suspended(command: &Command, sid: &Sid, pipes: &Pipes) -> std::io::Result<Started> {
-    let program = command.get_program();
-    let mut line = Vec::new();
-    quote(program, &mut line)?;
-    for arg in command.get_args() {
-        line.push(u16::from(b' '));
-        quote(arg, &mut line)?;
+/// Make the worker's `ends` inheritable, for the `CreateProcessW` call
+/// that follows only: they are closed when this function returns.
+fn inheritable(ends: &[OwnedHandle; 3]) -> std::io::Result<()> {
+    for end in ends {
+        // SAFETY: an open handle of ours; only its inherit flag changes.
+        let set = unsafe {
+            SetHandleInformation(
+                end.as_raw_handle(),
+                HANDLE_FLAG_INHERIT,
+                HANDLE_FLAG_INHERIT,
+            )
+        };
+        if set == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
     }
-    line.push(0);
-    let application = wide(program);
+    Ok(())
+}
+
+/// Start `command` suspended in the container of `sid`, with no
+/// capability, no child process and only the three pipe `ends`, which
+/// this closes once the worker holds its copies.
+fn spawn_suspended(
+    command: &Command,
+    sid: &Sid,
+    ends: [OwnedHandle; 3],
+) -> std::io::Result<Started> {
+    let mut line = command_line(command)?;
+    let application = wide(command.get_program());
     let environment = environment(command)?;
     let folder = command.get_current_dir().map(|dir| wide(dir.as_os_str()));
     let capabilities = SECURITY_CAPABILITIES {
@@ -503,9 +274,9 @@ fn spawn_suspended(command: &Command, sid: &Sid, pipes: &Pipes) -> std::io::Resu
     };
     let child_policy: u32 = CHILD_PROCESS_RESTRICTED;
     let handles: [RawHandle; 3] = [
-        pipes.child_ends[0].as_raw_handle(),
-        pipes.child_ends[1].as_raw_handle(),
-        pipes.child_ends[2].as_raw_handle(),
+        ends[0].as_raw_handle(),
+        ends[1].as_raw_handle(),
+        ends[2].as_raw_handle(),
     ];
     let mut attributes = Attributes::new(3)?;
     // SAFETY: each value lives on this frame until CreateProcessW returns.
@@ -538,6 +309,12 @@ fn spawn_suspended(command: &Command, sid: &Sid, pipes: &Pipes) -> std::io::Resu
         | EXTENDED_STARTUPINFO_PRESENT
         | CREATE_UNICODE_ENVIRONMENT
         | CREATE_NO_WINDOW;
+    // Inheritable from here to the end of this function only. The handle
+    // list keeps them from any other process this call makes; another
+    // thread's `Command::spawn` in this window (std passes no handle list)
+    // still inherits them, which holds the worker's pipes open until that
+    // process ends. That race is the window's width, not wider.
+    inheritable(&ends)?;
     // SAFETY: every string is NUL-terminated and the command line mutable;
     // the attribute list and what it points to are alive; the handles
     // written are owned below.
@@ -555,8 +332,10 @@ fn spawn_suspended(command: &Command, sid: &Sid, pipes: &Pipes) -> std::io::Resu
             &raw mut started,
         )
     };
+    let error = std::io::Error::last_os_error();
+    drop(ends);
     if made == 0 {
-        return Err(std::io::Error::last_os_error());
+        return Err(error);
     }
     // SAFETY: CreateProcessW returned these two handles open and ours.
     Ok(unsafe {
@@ -565,73 +344,6 @@ fn spawn_suspended(command: &Command, sid: &Sid, pipes: &Pipes) -> std::io::Resu
             thread: OwnedHandle::from_raw_handle(started.hThread),
         }
     })
-}
-
-/// Append `arg` to a command line as the C runtime splits it back.
-fn quote(arg: &OsStr, line: &mut Vec<u16>) -> std::io::Result<()> {
-    let text: Vec<u16> = arg.encode_wide().collect();
-    if text.contains(&0) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "an argument holds a NUL",
-        ));
-    }
-    let [space, tab, quote_mark, backslash] = b" \t\"\\".map(u16::from);
-    let plain = !text.is_empty()
-        && !text
-            .iter()
-            .any(|&c| c == space || c == tab || c == quote_mark);
-    if plain {
-        line.extend(text);
-        return Ok(());
-    }
-    line.push(quote_mark);
-    let mut backslashes = 0usize;
-    for c in text {
-        if c == backslash {
-            backslashes += 1;
-        } else {
-            if c == quote_mark {
-                line.extend(std::iter::repeat_n(backslash, backslashes + 1));
-            }
-            backslashes = 0;
-        }
-        line.push(c);
-    }
-    line.extend(std::iter::repeat_n(backslash, backslashes));
-    line.push(quote_mark);
-    Ok(())
-}
-
-/// The environment block of `command`, which starts from an empty one
-/// (`env_clear`): `NAME=value` entries, sorted, each NUL-ended, and a
-/// last NUL.
-fn environment(command: &Command) -> std::io::Result<Vec<u16>> {
-    let mut entries: Vec<(Vec<u16>, Vec<u16>)> = command
-        .get_envs()
-        .filter_map(|(name, value)| {
-            Some((name.encode_wide().collect(), value?.encode_wide().collect()))
-        })
-        .collect();
-    entries.sort_by_key(|(name, _)| String::from_utf16_lossy(name).to_uppercase());
-    let mut block = Vec::new();
-    for (name, value) in entries {
-        if name.contains(&0) || value.contains(&0) || name.contains(&u16::from(b'=')) {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "an environment entry holds a NUL or a bad name",
-            ));
-        }
-        block.extend(name);
-        block.push(u16::from(b'='));
-        block.extend(value);
-        block.push(0);
-    }
-    if block.is_empty() {
-        block.push(0);
-    }
-    block.push(0);
-    Ok(block)
 }
 
 /// The information of `class` about `token`, in an aligned buffer.
@@ -710,3 +422,11 @@ fn resume(thread: &OwnedHandle) -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "appcontainer_escapes.rs"]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "starts this test binary in the container, and tries a child process from there"
+)]
+mod escapes;

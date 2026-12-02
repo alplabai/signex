@@ -113,6 +113,16 @@ impl ProcessRunner {
         self
     }
 
+    /// The runner, starting workers although [`confine::cells_run_here`]
+    /// is still off: for the escape tests to prove the Windows
+    /// AppContainer before the switch turns on (#3215). Never in the app.
+    #[cfg(all(windows, feature = "escape-tests"))]
+    #[doc(hidden)]
+    pub fn confining_for_escape_tests(mut self) -> Self {
+        self.confined_here = true;
+        self
+    }
+
     /// The runner of a run allowed for the helper files whose
     /// `helpers_hash` is `helpers`: each cell checks them again before it
     /// starts, so a helper an earlier cell or a pull changed is caught.

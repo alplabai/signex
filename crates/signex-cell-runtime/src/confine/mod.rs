@@ -12,7 +12,8 @@
 //! - Windows: an AppContainer of the project's with no capability (no
 //!   network), granted the folders of its [`container`] policy, no child
 //!   process; started suspended, its token checked, then put in a Job
-//!   object: one process, a memory cap, killed with the job (#3215).
+//!   object: one process, a memory cap, no desktop or clipboard, killed
+//!   with the job (#3215).
 //!
 //! Cells run where the OS confinement is proven by the escape tests
 //! ([`cells_run_here`]): Linux.
@@ -47,8 +48,12 @@ pub fn cells_run_on(os: &str) -> bool {
 
 #[cfg(windows)]
 mod appcontainer;
+#[cfg(windows)]
+mod command_line;
 #[cfg(any(windows, test))]
 mod container;
+#[cfg(windows)]
+mod grants;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]

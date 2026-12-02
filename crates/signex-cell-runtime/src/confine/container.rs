@@ -95,9 +95,24 @@ pub(crate) fn container_policy(
     })
 }
 
-/// Whether `path` may carry a grant: absolute, no `.` or `..`, not a
-/// device path, and below a drive or share root (a grant on a root would
-/// rewrite every access list on it).
+/// Refuse a folder that is not already resolved (links, case, `\\?\`
+/// form): a grant on another spelling of the same folder would make
+/// another container name and another set of grants on it.
+pub(crate) fn resolved_as_given(path: &Path) -> Result<(), WorkerProblem> {
+    let refused = |why: String| WorkerProblem::NotConfined {
+        why: format!("{} is not a resolved folder: {why}", path.display()),
+    };
+    let real = std::fs::canonicalize(path).map_err(|error| refused(error.to_string()))?;
+    if real != path {
+        return Err(refused(format!("it resolves to {}", real.display())));
+    }
+    Ok(())
+}
+
+/// Whether `path` may carry a grant: absolute, no `.` or `..`, on a drive
+/// or a share (never a device, a pipe or a volume by its `GLOBALROOT`
+/// name), and below its root (a grant on a root would rewrite every access
+/// list on it).
 fn grantable(path: &Path) -> Result<(), WorkerProblem> {
     let mut named = 0usize;
     let mut fine = path.is_absolute();
@@ -106,7 +121,13 @@ fn grantable(path: &Path) -> Result<(), WorkerProblem> {
             Component::Normal(_) => named += 1,
             Component::CurDir | Component::ParentDir => fine = false,
             Component::Prefix(prefix) => {
-                if matches!(prefix.kind(), Prefix::DeviceNS(_)) {
+                if !matches!(
+                    prefix.kind(),
+                    Prefix::Disk(_)
+                        | Prefix::VerbatimDisk(_)
+                        | Prefix::UNC(..)
+                        | Prefix::VerbatimUNC(..)
+                ) {
                     fine = false;
                 }
             }
@@ -230,6 +251,67 @@ mod tests {
         }
         let project = container_policy(&abs("/"), &[], &abs("/s/t"), at(7));
         assert!(matches!(project, Err(WorkerProblem::NotConfined { .. })));
+    }
+
+    /// Review of #3215, nit 6: only a folder on a drive or a share is
+    /// granted; a device, a pipe, a `GLOBALROOT` volume name or a bare
+    /// drive or share root never is.
+    #[cfg(windows)]
+    #[test]
+    fn only_a_folder_on_a_drive_or_share_is_granted() {
+        for good in [
+            r"C:\p\lib",
+            r"\\?\C:\p\lib",
+            r"\\srv\share\lib",
+            r"\\?\UNC\srv\share\lib",
+        ] {
+            assert!(grantable(Path::new(good)).is_ok(), "{good}");
+        }
+        for bad in [
+            r"\\.\pipe\x",
+            r"C:\",
+            r"\\?\C:\",
+            r"\\srv\sh",
+            r"\\?\UNC\srv\sh",
+            r"C:rel",
+            r"\\?\GLOBALROOT\Device\HarddiskVolume1",
+            r"\\?\GLOBALROOT\Device\HarddiskVolume1\Users",
+            r"\\?\Volume{0b1c2d3e-0000-0000-0000-000000000000}\p",
+        ] {
+            assert!(
+                matches!(
+                    grantable(Path::new(bad)),
+                    Err(WorkerProblem::NotConfined { .. })
+                ),
+                "{bad}"
+            );
+        }
+    }
+
+    /// Review of #3215, nit 11: a project given by another spelling than
+    /// its resolved one (a link to it, or a folder that is not there) is
+    /// refused, so one folder never gets two containers' grants.
+    #[test]
+    fn only_a_resolved_folder_is_granted() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        assert!(resolved_as_given(&real).is_ok());
+        let missing = real.join("gone");
+        assert!(matches!(
+            resolved_as_given(&missing),
+            Err(WorkerProblem::NotConfined { .. })
+        ));
+        let dotted = real.join(".");
+        assert!(resolved_as_given(&dotted.join("..").join(real.file_name().unwrap())).is_err());
+        #[cfg(unix)]
+        {
+            let link = real.join("link");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            assert!(matches!(
+                resolved_as_given(&link),
+                Err(WorkerProblem::NotConfined { .. })
+            ));
+        }
     }
 
     /// One container per project folder: the same folder made at the same

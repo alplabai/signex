@@ -47,5 +47,23 @@ windows-sys = { version = "0.61", features = [
 [dev-dependencies]
 tempfile = "3"
 
+[target.'cfg(windows)'.dev-dependencies]
+# The command-line round trip and the native escape routes the
+# AppContainer tests try (clipboard, screen, pipe, junction).
+windows-sys = { version = "0.61", features = [
+    "Win32_Graphics_Gdi",
+    "Win32_System_DataExchange",
+    "Win32_System_IO",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_UI_Shell",
+] }
+
+[features]
+# The sandbox escape tests start workers on Windows, where cells are still
+# off (#3215), to prove the AppContainer before the switch turns on. Only
+# the Windows escape run enables it; no build of the app does.
+escape-tests = []
+
 [lints]
 workspace = true
