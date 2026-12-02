@@ -18,7 +18,7 @@ use super::pattern_glyphs::{draw_instance, draw_pattern_glyph};
 use super::sketch_ink::SketchInk;
 use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::canvas::glyph_layout::{
-    GLYPH_TEXT, Glyph, GlyphFace, sketch_glyphs,
+    ADVANCE_EM, GLYPH_TEXT, Glyph, GlyphFace, sketch_glyphs,
 };
 use crate::library::editor::footprint::state::FootprintEditorState;
 
@@ -53,6 +53,8 @@ pub(super) struct LabelInk {
     pub dimension: Color,
     /// A reference (driven) dimension's label and line.
     pub reference: Color,
+    /// The parameter name of a bound dimension's label.
+    pub parameter: Color,
 }
 
 impl LabelInk {
@@ -66,6 +68,7 @@ impl LabelInk {
             danger,
             dimension: ink.dimension,
             reference: ink.reference,
+            parameter: ink.parameter,
         }
     }
 }
@@ -88,16 +91,64 @@ pub(super) fn draw_label(
     text: &str,
     paint: LabelPaint,
 ) {
-    draw_label_with(frame, rect, text, paint, false);
+    draw_label_with(frame, rect, text, paint, false, None);
 }
 
-/// [`draw_label`], its border dashed when `dashed`.
+/// One run of a label's text: its words, left edge and ink.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct TextRun {
+    pub text: String,
+    pub x: f32,
+    pub colour: Color,
+}
+
+/// Separator between a parameter's name and its value on a label.
+const NAME_SEPARATOR: &str = " · ";
+
+/// The three runs of a bound dimension's `name · value` label (mockup
+/// row 187): the name in `inks.parameter`, the separator in the dimension
+/// ink, the value in `value`. `None` when `text` has no name. Runs sit
+/// left-aligned from where the centred label starts, on the same
+/// per-character advance that sizes the label.
+pub(super) fn name_runs(
+    text: &str,
+    rect: Rectangle,
+    inks: &LabelInk,
+    value: Color,
+) -> Option<[TextRun; 3]> {
+    let (name, rest) = text.split_once(NAME_SEPARATOR)?;
+    let advance = GLYPH_TEXT * ADVANCE_EM;
+    let start = rect.x + rect.width / 2.0 - text.chars().count() as f32 * advance / 2.0;
+    let name_len = name.chars().count() as f32;
+    let sep_len = NAME_SEPARATOR.chars().count() as f32;
+    Some([
+        TextRun {
+            text: name.to_string(),
+            x: start,
+            colour: inks.parameter,
+        },
+        TextRun {
+            text: NAME_SEPARATOR.to_string(),
+            x: start + name_len * advance,
+            colour: inks.dimension,
+        },
+        TextRun {
+            text: rest.to_string(),
+            x: start + (name_len + sep_len) * advance,
+            colour: value,
+        },
+    ])
+}
+
+/// [`draw_label`], its border dashed when `dashed`, and its text drawn in
+/// `runs` instead of one colour when it has them.
 fn draw_label_with(
     frame: &mut canvas::Frame,
     rect: Rectangle,
     text: &str,
     paint: LabelPaint,
     dashed: bool,
+    runs: Option<[TextRun; 3]>,
 ) {
     let shape = Path::rounded_rectangle(
         Point::new(rect.x, rect.y),
@@ -110,15 +161,29 @@ fn draw_label_with(
         .with_color(paint.border);
     frame.stroke(&shape, if dashed { dash(border) } else { border });
     let centre = Point::new(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
-    frame.fill_text(canvas::Text {
-        content: text.to_string(),
-        position: centre,
-        color: paint.text,
-        size: iced::Pixels(GLYPH_TEXT),
-        align_x: iced::alignment::Horizontal::Center.into(),
-        align_y: iced::alignment::Vertical::Center,
-        ..canvas::Text::default()
-    });
+    if let Some(runs) = runs {
+        for run in runs {
+            frame.fill_text(canvas::Text {
+                content: run.text,
+                position: Point::new(run.x, centre.y),
+                color: run.colour,
+                size: iced::Pixels(GLYPH_TEXT),
+                align_x: iced::alignment::Horizontal::Left.into(),
+                align_y: iced::alignment::Vertical::Center,
+                ..canvas::Text::default()
+            });
+        }
+    } else {
+        frame.fill_text(canvas::Text {
+            content: text.to_string(),
+            position: centre,
+            color: paint.text,
+            size: iced::Pixels(GLYPH_TEXT),
+            align_x: iced::alignment::Horizontal::Center.into(),
+            align_y: iced::alignment::Vertical::Center,
+            ..canvas::Text::default()
+        });
+    }
     if paint.caret {
         let x = rect.x + rect.width - GLYPH_TEXT * 0.45;
         let half = GLYPH_TEXT * 0.5;
@@ -243,7 +308,12 @@ pub(super) fn draw_value(
         draw_dimension_line(frame, *span, dimension_stroke(ink, conflicting, dim_style));
     }
     let look = value_look(ink, *editing, *invalid, conflicting, dim_style);
-    draw_label_with(frame, glyph.rect, text, look.paint, look.dashed);
+    // Only a constraint's own label at rest has a name run; typed text and
+    // pattern values draw in one ink.
+    let runs = (!*editing && glyph.constraint().is_some())
+        .then(|| name_runs(text, glyph.rect, ink, look.paint.text))
+        .flatten();
+    draw_label_with(frame, glyph.rect, text, look.paint, look.dashed, runs);
     if *suppressed {
         strike_through(frame, glyph.rect, look.paint.text);
     }
@@ -293,6 +363,64 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_values(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn label_rect(text: &str) -> Rectangle {
+        crate::library::editor::footprint::canvas::glyph_layout::label_rect(
+            Point::new(100.0, 50.0),
+            text,
+        )
+    }
+
+    /// #3230 / #3014 (mockup row 187): the name of a bound dimension draws
+    /// in the parameter ink, the separator in the dimension ink and the
+    /// value in the label's own ink.
+    #[test]
+    fn a_bound_dimension_draws_its_name_in_the_parameter_ink() {
+        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        let text = "pitch · 0.65 mm";
+        let runs = name_runs(text, label_rect(text), &ink, ink.text).expect("a name");
+        assert_eq!(runs[0].text, "pitch");
+        assert_eq!(runs[0].colour, ink.parameter);
+        assert_eq!(runs[1].colour, ink.dimension);
+        assert_eq!(runs[2].text, "0.65 mm");
+        assert_eq!(runs[2].colour, ink.text);
+        assert_ne!(ink.parameter, ink.text, "the name is its own ink");
+        assert!(runs[0].x < runs[1].x && runs[1].x < runs[2].x);
+    }
+
+    /// A conflicting value keeps the name in the parameter ink and only
+    /// the value turns to danger.
+    #[test]
+    fn a_conflicting_value_leaves_the_name_ink_alone() {
+        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        let text = "pitch · 0.65 mm";
+        let runs = name_runs(text, label_rect(text), &ink, ink.danger).expect("a name");
+        assert_eq!(runs[0].colour, ink.parameter);
+        assert_eq!(runs[2].colour, ink.danger);
+    }
+
+    #[test]
+    fn a_label_without_a_name_has_no_runs() {
+        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        assert!(name_runs("0.70 mm", label_rect("0.70 mm"), &ink, ink.text).is_none());
+    }
+
+    /// The sketch paints the one dark board ground in Graphite Light and
+    /// Graphite Dark, so the name ink is the same on both and reads on it.
+    #[test]
+    fn the_parameter_ink_is_the_mockup_blue_and_reads_in_both_graphite_themes() {
+        use signex_types::theme::ThemeId;
+        let ground = super::super::super::graphite::board_look().bg;
+        let luminance = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        for _theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+            assert_eq!(ink.parameter, SketchInk::board().parameter);
+            assert!((luminance(ink.parameter) - luminance(ground)).abs() > 0.3);
+        }
+        let c = SketchInk::board().parameter;
+        let rgb = [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8);
+        assert_eq!(rgb, [0xA9, 0xC2, 0xFF]);
+    }
 
     #[test]
     fn an_edited_value_draws_in_the_accent_and_an_unreadable_one_in_danger() {
