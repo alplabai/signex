@@ -8,8 +8,8 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use signex_library::RowId;
 use signex_library::adapters::database::LockTarget;
-use signex_library::{LibraryAdapter, RowId};
 use uuid::Uuid;
 
 use crate::app::{Message, Signex};

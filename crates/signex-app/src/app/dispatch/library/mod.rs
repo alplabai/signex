@@ -30,9 +30,9 @@ use crate::library::messages::{
     PrimitiveEdit, PrimitivePickerMsg, SettingsMsg, SymbolEditorMsg,
 };
 use crate::library::state::{
-    CloseLibraryConfirmState, ComponentPreviewState, DeleteConfirmState, DocumentOptionsModalState,
-    EditRowModalState, EditorAddress, LibraryCreateOptionsState, PickerState, PreviewTab,
-    PrimitivePickerState, PrimitivePickerTarget, RowDraft, RowEditorMut, row_editor_mut,
+    CloseLibraryConfirmState, DeleteConfirmState, DocumentOptionsModalState, EditRowModalState,
+    EditorAddress, LibraryCreateOptionsState, PickerState, PreviewTab, PrimitivePickerState,
+    PrimitivePickerTarget, RowDraft, RowEditorMut, row_editor_mut,
 };
 use signex_library::{PrimitiveKind, PrimitiveRef, RowId};
 

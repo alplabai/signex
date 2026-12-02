@@ -329,7 +329,7 @@ mod tests {
         let i18n = I18n::en_us();
         let label = t!(i18n, ids::EDITORS_COMPONENT_COPY_TO_LIBRARY).to_string();
         let clicked = crate::layout_probe::messages_on_click(
-            view(state.editor(), &tokens, &i18n, &address, true),
+            view(state.editor(), &tokens, &i18n, &address, true, None),
             iced::Size::new(900.0, 80.0),
             &label,
         );
@@ -349,7 +349,7 @@ mod tests {
         let i18n = I18n::en_us();
         let width = super::super::MIN_EDITOR_W;
         let texts = crate::layout_probe::lay_out_texts(
-            view(state.editor(), &tokens, &i18n, &address, false),
+            view(state.editor(), &tokens, &i18n, &address, false, None),
             iced::Size::new(width, 80.0),
         );
         for id in [ids::EDITORS_COMPONENT_CANCEL, ids::EDITORS_COMPONENT_SAVE] {

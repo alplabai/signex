@@ -329,10 +329,8 @@ fn an_untrusted_origin_is_refused_before_any_request() {
 fn a_database_file_never_opens_as_a_local_copy() {
     let world = World::start();
 
-    let opened = LocalGitAdapter::open(&world.file).err().expect("refused");
-    let to_read = LocalGitAdapter::open_to_read(&world.file)
-        .err()
-        .expect("refused for reading too");
+    let opened = LocalGitAdapter::open(&world.file).expect_err("refused");
+    let to_read = LocalGitAdapter::open_to_read(&world.file).expect_err("refused for reading too");
 
     for refusal in [opened, to_read] {
         assert!(refusal.to_string().contains("library server"), "{refusal}");
