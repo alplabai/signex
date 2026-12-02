@@ -140,7 +140,7 @@ fn area_of(d: &str) -> Option<PlotArea> {
         .map(str::parse)
         .collect::<Result<_, _>>()
         .ok()?;
-    if numbers.len() < 4 || numbers.len() % 2 != 0 {
+    if numbers.len() < 4 || !numbers.len().is_multiple_of(2) {
         return None;
     }
     let xs = numbers.iter().step_by(2).copied();
