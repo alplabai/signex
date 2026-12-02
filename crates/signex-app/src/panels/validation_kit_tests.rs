@@ -4,6 +4,7 @@
 
 use iced::advanced::widget::Id;
 use iced::{Size, Widget as _};
+use signex_i18n::UserText;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::*;
@@ -31,12 +32,7 @@ fn a_small_action_is_22_px_tall() {
         let t = theme_tokens(id);
         for is_ghost in [false, true] {
             let size = root_size(
-                small_action(
-                    signex_widgets::raw("Restore"),
-                    PanelMsg::RunErc,
-                    is_ghost,
-                    &t,
-                ),
+                small_action(UserText::new("Restore"), PanelMsg::RunErc, is_ghost, &t),
                 Size::new(300.0, 200.0),
             );
             assert!((size.height - 22.0).abs() < 0.5, "{id:?} {size:?}");
@@ -53,9 +49,9 @@ fn a_finding_row_is_inset_with_a_rounded_fill() {
     for id in THEMES {
         let t = theme_tokens(id);
         let item = FindingRow {
-            badge: severity_badge(signex_widgets::raw("E"), PillTone::Err, true, &t),
-            message: signex_widgets::raw("Finding"),
-            place: text(signex_widgets::raw("sheet")).boxed(),
+            badge: severity_badge(UserText::new("E"), PillTone::Err, true, &t),
+            message: UserText::new("Finding").into(),
+            place: text(UserText::new("sheet")).boxed(),
             extra: Vec::new(),
             actions: Vec::new(),
             selected: true,
