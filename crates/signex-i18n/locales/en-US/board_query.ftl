@@ -55,4 +55,4 @@ delete-document-not-open = { $name } is not an open sheet or board; nothing was 
 part-heights-not-a-board = { $name } is not a board; query_part_heights reads the parts of a board
 part-heights-not-open = { $name } is not open; open the board first
 # A `libraries` operand of a DRC command (#3032) from a confined run (an agent or a headless run) names a file outside the project folder that is no open library.
-drc-library-outside = { $path } is outside the project folder (or a link out of it) and is not an open library; `libraries` does not read it here
+drc-library-outside = { $path } is outside the project folder (or a link out of it), or is not a readable file, and is not an open library; `libraries` does not read it here

@@ -212,6 +212,92 @@ fn a_person_in_the_gui_may_name_a_library_anywhere() {
     assert_eq!(roots.len(), 1);
 }
 
+/// A library inside `inside` whose footprint attaches a STEP model that only
+/// `step/<hash>.step` beside the library holds, and that file a link to a
+/// model in `outside`. The library's file and the footprint's source.
+#[cfg(unix)]
+fn library_with_a_linked_out_model(inside: &Path, outside: &Path) -> (PathBuf, FootprintSourceRef) {
+    use signex_library::{StepAttachment, step_model_hash};
+
+    const TRIANGLE: &str = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('t'),'2;1');\nENDSEC;\nDATA;\n#1 = CARTESIAN_POINT('',(0.,0.,0.));\n#2 = CARTESIAN_POINT('',(1.,0.,0.));\n#3 = CARTESIAN_POINT('',(0.,1.,0.));\n#10 = VERTEX_POINT('',#1);\n#11 = VERTEX_POINT('',#2);\n#12 = VERTEX_POINT('',#3);\n#20 = POLY_LOOP('',(#10,#11,#12));\n#21 = FACE_OUTER_BOUND('',#20,.T.);\n#30 = ADVANCED_FACE('',(#21),#999,.T.);\nENDSEC;\nEND-ISO-10303-21;\n";
+    let hash = step_model_hash(TRIANGLE.as_bytes());
+    let mut footprint = Footprint::empty("LINKED");
+    footprint.step_attachment = Some(StepAttachment {
+        content_hash: hash.clone(),
+        filename: "m.step".into(),
+        offset_xyz: [0.0; 3],
+        rotation_xyz: [0.0; 3],
+    });
+    let uuid = footprint.uuid;
+    let file = inside.join("L.snxlib");
+    crate::library::commands::create_library_file(&file, &NewLibraryDefaults::default())
+        .expect("library");
+    std::fs::create_dir_all(inside.join("footprints")).unwrap();
+    std::fs::write(
+        inside.join("footprints").join(format!("{uuid}.snxfpt")),
+        FootprintFile::from_footprint(footprint)
+            .to_toml_string()
+            .unwrap(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(inside.join("step")).unwrap();
+    let target = outside.join("m.step");
+    std::fs::write(&target, TRIANGLE).unwrap();
+    std::os::unix::fs::symlink(&target, inside.join("step").join(format!("{hash}.step"))).unwrap();
+    let library = LocalGitAdapter::open_to_read(&file)
+        .expect("opens")
+        .manifest()
+        .library
+        .library_id;
+    let source = FootprintSourceRef {
+        library,
+        footprint: uuid,
+        version: "1.0.0".into(),
+    };
+    (file, source)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_confined_run_does_not_read_a_model_a_library_links_out_of_the_project() {
+    use signex_library::footprint_model::read_footprint_models;
+
+    let outside = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let inside = dir.path().join("libs");
+    std::fs::create_dir_all(&inside).unwrap();
+    let (file, source) = library_with_a_linked_out_model(&inside, outside.path());
+    let (mut app, path) = app_with_board(&dir, source.clone());
+
+    // The GUI reads it.
+    let gui = roots_for(&app, &path, &file).expect("the GUI is not confined");
+    let read = read_footprint_models(std::slice::from_ref(&source), &gui);
+    assert!(read.failures.is_empty(), "{:?}", read.failures);
+    assert_eq!(read.models.len(), 1);
+
+    // An agent's run does not: the model is skipped with a reason.
+    app.agent.serving = true;
+    let agent = roots_for(&app, &path, &file).expect("the library is inside the project");
+    let read = read_footprint_models(std::slice::from_ref(&source), &agent);
+    assert!(read.models.is_empty(), "{:?}", read.models);
+    assert!(
+        read.failures[0].1.contains("it is not read"),
+        "{:?}",
+        read.failures
+    );
+}
+
+#[test]
+fn a_root_that_does_not_resolve_is_refused_to_a_confined_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir, tall_library(tempfile::tempdir().unwrap().path()).1);
+    app.agent.serving = true;
+
+    let gone = dir.path().join("gone.snxlib");
+    let why = roots_for(&app, &path, &gone).expect_err("refused");
+    assert!(why.contains("not a readable file"), "{why}");
+}
+
 #[test]
 fn the_headless_cli_may_not_name_a_library_outside_the_project() {
     let libraries = tempfile::tempdir().unwrap();
