@@ -83,7 +83,7 @@ define_ids! {
     PCB_BOARD_INFO_LAYERS = "pcb-board-info-layers";
     PCB_BOARD_INFO_SIGNAL = "pcb-board-info-signal";
     PCB_BOARD_INFO_NETS = "pcb-board-info-nets";
-    PCB_BOARD_INFO_UNROUTED_NETS = "pcb-board-info-unrouted-nets";
+    PCB_BOARD_INFO_UNROUTED_CONNECTIONS = "pcb-board-info-unrouted-connections";
     PCB_BOARD_INFO_UNROUTED_TIP = "pcb-board-info-unrouted-tip";
     PCB_BOARD_INFO_HIDDEN_NETS = "pcb-board-info-hidden-nets";
     PCB_BOARD_INFO_NOT_COUNTED = "pcb-board-info-not-counted";
@@ -164,6 +164,7 @@ define_ids! {
     PCB_BOARD_MORE_TIP = "pcb-board-more-tip";
     PCB_BOARD_GRID_PROPERTIES = "pcb-board-grid-properties";
     PCB_BOARD_GRID_COLOR = "pcb-board-grid-color";
+    PCB_BOARD_GRID_OWN_NOTE = "pcb-board-grid-own-note";
     PCB_BOARD_GRID_PRIORITY = "pcb-board-grid-priority";
     PCB_BOARD_GRID_DRAG_TIP = "pcb-board-grid-drag-tip";
     PCB_BOARD_MOVE_UP = "pcb-board-move-up";

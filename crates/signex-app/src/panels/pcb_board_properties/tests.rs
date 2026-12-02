@@ -107,7 +107,7 @@ fn an_unselected_board_shows_its_own_properties() {
         "Height",
         "40.000 mm",
         "Area",
-        "2000.00 mm²",
+        "2000.0 mm²",
         "Signal",
         "1.600 mm",
         "Nets",
@@ -125,7 +125,7 @@ fn an_unselected_board_shows_its_own_properties() {
     for wanted in [
         "Size 50.000 × 40.000 mm",
         "50.000 mm",
-        "2000.00 mm²",
+        "2000.0 mm²",
         "SELECTION FILTER",
         "SNAP OPTIONS",
         "GUIDE MANAGER",
@@ -382,12 +382,98 @@ fn the_component_tiles_share_a_row_and_values_fit_their_tiles() {
     let width = crate::layout_probe::find(info, "Width").bounds;
     let height = crate::layout_probe::find(info, "Height").bounds;
     assert_eq!(width.y, height.y, "two a row: {info:?}");
-    let area = crate::layout_probe::find(info, "2000.00 mm²").bounds;
+    let area = crate::layout_probe::find(info, "2000.0 mm²").bounds;
     assert!(area.x + area.width <= NARROW_DOCK, "{area:?}");
     let value = crate::layout_probe::find(info, "50.000 mm").bounds;
     assert!(
         value.x + value.width <= height.x,
         "{value:?} runs into Height"
+    );
+}
+
+/// Mockup row 93: Board Information's tiles at the mockup's 300 px dock, in
+/// Light and Dark. The Unrouted tile is labelled "Unrouted connections"
+/// (and may wrap), and every value is whole inside its tile: one decimal on
+/// an area, not the two that cut "1978.41 m…".
+#[test]
+fn the_tile_values_fit_their_tiles_at_the_mockup_dock_in_both_themes() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    // (value, the label of the tile after it in the row; none = last).
+    let values = [
+        ("50.000 mm", Some("Height")),
+        ("40.000 mm", Some("Thickness")),
+        ("1.600 mm", None),
+        ("2000.0 mm²", Some("Parts Area")),
+    ];
+    let gap = SP.xs * 2.0;
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut ctx = context(0);
+        ctx.tokens = theme_tokens(theme);
+        let shown = laid_out(&ctx, MOCKUP_DOCK);
+        let info = board_information(&shown);
+        // The same values with room to spare: their natural widths.
+        let roomy = laid_out(&ctx, 900.0);
+        let natural = board_information(&roomy);
+        for (value, next) in values {
+            let at = crate::layout_probe::find(info, value).bounds;
+            let whole = crate::layout_probe::find(natural, value).bounds;
+            assert!(
+                at.width + 0.5 >= whole.width,
+                "{theme:?}: {value} is cut to {at:?}, whole {whole:?}"
+            );
+            let room = match next {
+                Some(label) => crate::layout_probe::find(info, label).bounds.x - gap - 2.0 * 6.0,
+                None => MOCKUP_DOCK - SP.m - 6.0,
+            };
+            assert!(
+                at.x + at.width <= room + 0.5,
+                "{theme:?}: {value} {at:?} leaves its tile (room to {room})"
+            );
+        }
+        // The Unrouted tile carries the mockup's label, not "Unrouted nets".
+        assert!(
+            info.iter().any(|t| t.text == "Unrouted connections"),
+            "{theme:?}: {info:?}"
+        );
+        assert!(!info.iter().any(|t| t.text == "Unrouted nets"));
+    }
+}
+
+/// LA1 A4: the Unrouted tile shows the connection count it is labelled
+/// with (a 3-pin net is 2).
+#[test]
+fn the_unrouted_tile_shows_the_connection_count() {
+    let mut ctx = context(0);
+    let mut summary = *ctx.pcb_board.take().expect("a board summary");
+    summary.unrouted_connections = Some(2);
+    ctx.pcb_board = Some(Box::new(summary));
+    let shown = laid_out(&ctx, MOCKUP_DOCK);
+    let info = board_information(&shown);
+    let label = crate::layout_probe::find(info, "Unrouted connections").bounds;
+    assert!(
+        info.iter()
+            .any(|t| t.text == "2" && t.bounds.y > label.y && t.bounds.x == label.x),
+        "no 2 under the label in {info:?}"
+    );
+}
+
+/// Mockup row 93: the illustration and Edit board shape… come before Search.
+#[test]
+fn the_board_illustration_and_edit_shape_come_before_search() {
+    let ctx = context(0);
+    let window = iced::Size::new(MOCKUP_DOCK, WINDOW.height);
+    let view = || super::super::properties::view_properties(&ctx);
+    let edit = lay_out_texts(view(), window);
+    let edit = crate::layout_probe::find(&edit, "Edit board shape…").bounds;
+    let inputs = crate::layout_probe::lay_out_inputs(view(), window);
+    let search = inputs
+        .iter()
+        .find(|t| t.text == "Search")
+        .unwrap_or_else(|| panic!("no Search field in {inputs:?}"))
+        .bounds;
+    assert!(
+        edit.y < search.y,
+        "Edit board shape {edit:?}, Search {search:?}"
     );
 }
 
@@ -403,7 +489,6 @@ fn no_board_panel_label_wraps_at_the_narrow_dock_width() {
         "Height",
         "Thickness",
         "Parts Area",
-        "Unrouted nets",
         "Holes",
         "Hidden nets",
         "Keepouts",
@@ -1068,3 +1153,5 @@ fn an_inert_filter_chip_is_dimmed() {
     assert_eq!(inert.text_color.a, CHIP_DIM_OPACITY * live.text_color.a);
     assert!(!PickKind::Bodies3d.is_pickable() && !PickKind::Rooms.is_pickable());
 }
+
+mod drawing_layout;

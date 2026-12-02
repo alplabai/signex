@@ -31,6 +31,13 @@ const TS: TypeScale = TypeScale::DEFAULT;
 /// Height of the Add Grid link row at the 12 px body (mockup `.addrow`: 26).
 const ADD_ROW_EM: f32 = 26.0 / 12.0;
 
+/// The board's own grid has one colour (mockup row 93, #5C6370).
+const GLOBAL_SWATCH: iced::Color = iced::Color::from_rgb(
+    0x5C as f32 / 255.0,
+    0x63 as f32 / 255.0,
+    0x70 as f32 / 255.0,
+);
+
 const GLYPH_LOCK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>"#;
 
 fn msg(m: PcbBoardMsg) -> Option<PanelMsg> {
@@ -43,6 +50,9 @@ pub(super) fn section<'a>(
 ) -> Option<Element<'a, PanelMsg>> {
     let mut rows: Vec<Shown<'a>> = vec![visible_grid(form)];
     rows.push(global_card(form, board));
+    // Mockup row 93: the board's own grid is explained right under its card.
+    let own = form.t(ids::PCB_BOARD_GRID_OWN_NOTE);
+    rows.push(form.row(&[&own], form.caption(own.clone())));
     let count = board.options.grids.len();
     for (index, grid) in board.options.grids.iter().enumerate() {
         rows.push(grid_card(form, board, index, count, grid));
@@ -180,7 +190,7 @@ fn global_card<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
         .and_then(msg);
     let header = cards::line(vec![
         cards::no_swatch(),
-        cards::no_swatch(),
+        fields::fixed_swatch(form, GLOBAL_SWATCH),
         name(form, label.clone()),
         step(form, step_field(form, board)),
         cards::more(form, menu_msg),

@@ -322,9 +322,9 @@ pub struct PcbBoardSummary {
     /// The board and revision `stats` were counted for; a refresh at the
     /// same revision reuses them.
     pub stats_key: Option<(PathBuf, u64)>,
-    /// Nets with a connection left to route; `None` until the ratsnest of
-    /// this revision is worked out.
-    pub unrouted_nets: Option<usize>,
+    /// Connections left to route (the status bar's Unrouted); `None` until
+    /// the ratsnest of this revision is worked out.
+    pub unrouted_connections: Option<usize>,
     /// Nets whose ratsnest is hidden.
     pub hidden_nets: usize,
     /// The snap grid step in use, mm; `None` when the board has no setup
@@ -481,8 +481,9 @@ pub fn view<'a>(ctx: &'a PanelContext, board: &'a PcbBoardSummary) -> Element<'a
         .boxed();
     }
     let form = Form::new(ctx, &board.view.search, &board.view.illustration_hover);
-    // One order on every PCB Properties panel (#2523, mockup row 93): the
-    // header row and the tabs, Search, the illustration, then the sections.
+    // Mockup row 93: the header row and the tabs, the illustration with Edit
+    // board shape, Search, then the sections. (The component row does the
+    // same; the other PCB objects put Search first.)
     let mut col: Column<Element<'a, PanelMsg>> = Column::new()
         .width(Length::Fill)
         .push(header::view(&form, board));
@@ -490,8 +491,8 @@ pub fn view<'a>(ctx: &'a PanelContext, board: &'a PcbBoardSummary) -> Element<'a
         return col.push(health::view(&form)).boxed();
     }
     col = col
-        .push(header::search(&form, board))
-        .push(drawing::view(&form, board));
+        .push(drawing::view(&form, board))
+        .push(header::search(&form, board));
     let sections = [
         filter::section(&form, board),
         snap::section(&form, board),

@@ -1,15 +1,16 @@
 //! Other (#2353, #2374): the units the panel and canvas show lengths in,
-//! the designator display, the pour names and the sheet card (#2386). All
+//! the designator display, the pour names and the sheet rows (#2386). All
 //! but the units are board options, each edit one undo step. Last, the link
 //! to the Layer Stack, where the board materials live (#2523).
 
-use iced::widget::Column;
-use iced::{Element, Widget as _};
-use signex_i18n::{MessageId, ids};
+use iced::widget::{Space, container, row};
+use iced::{Alignment, Element, Length, Widget as _};
+use signex_i18n::{MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_options::{DesignatorDisplay, PolygonNaming};
 
+use super::super::PROPERTY_LABEL_COLUMN;
 use super::chrome::{Form, Segment, Shown};
 use super::fields::{self, Choice};
 use super::info::shown_unit;
@@ -75,7 +76,7 @@ pub(super) fn section<'a>(
     );
     rows.push(form.row(&[&naming], form.field(&naming, pick)));
 
-    rows.push(sheet_card(form, board));
+    rows.extend(sheet_rows(form, board));
     rows.push(materials(form));
     form.section("pcb_board_other", ids::PCB_BOARD_SECTION_OTHER, rows)
 }
@@ -106,61 +107,81 @@ fn example_name(form: &Form<'_>, naming: PolygonNaming) -> String {
 /// The net the pour-name examples use.
 const EXAMPLE_NET: &str = "GND";
 
-/// The Sheet card (#2386): Size From Board first; X and Y (the sheet's
-/// bottom-left corner, from the board origin with Y up, #2384), then Width
-/// and Height, as two pairs. With Size From Board on they are read-only and
-/// muted (the sheet is the box around the board shape); off, they edit.
-fn sheet_card<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
+/// The Sheet rows (#2386, mockup row 93): Sheet Settings holds Width and
+/// Height with the unit on one row, Size From Board sits on its own row
+/// under it. X and Y (the sheet's bottom-left corner, from the board origin
+/// with Y up, #2384) are not in the mockup and show only while the sheet is
+/// editable. With Size From Board on, Width and Height are read-only values
+/// (the sheet is the box around the board shape); off, they edit.
+fn sheet_rows<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Vec<Shown<'a>> {
     let origin = board.options.origin;
     let sheet = &board.options.sheet;
     let caption = form.t(ids::PCB_BOARD_SHEET);
     let from_board = form.t(ids::PCB_BOARD_SHEET_FROM_LAYER);
     let toggle = (!board.read_only).then_some(PcbBoardMsg::SheetFromBoardToggled);
     let fixed = sheet.from_board || board.read_only;
-    let cell = |label: MessageId, field: BoardField, mm: f64| {
-        let label = form.t(label);
-        let value = if fixed {
-            cards::muted(form, fields::measure(form, mm))
+    let value = |label: MessageId, field: BoardField, mm: f64| {
+        if fixed {
+            form.value(fields::measure(form, mm))
         } else {
-            fields::length(form, board, field, label.clone(), mm)
-        };
-        cards::labelled(form, label, value)
+            fields::length(form, board, field, form.t(label), mm)
+        }
     };
-    let corner = cards::line(vec![
-        cell(
-            ids::PCB_BOARD_GUIDE_X,
-            BoardField::SheetX,
-            origin.user_x(sheet.origin.x),
-        ),
-        cell(
-            ids::PCB_BOARD_GUIDE_Y,
-            BoardField::SheetY,
-            origin.user_y(sheet.origin.y + sheet.height),
-        ),
-    ]);
+    let unit = t!(form.i18n, ids::PCB_BOARD_MEASURE, "value" => shown_unit(form).to_string());
     let size = cards::line(vec![
-        cell(
+        value(
             ids::PCB_BOARD_SHEET_WIDTH,
             BoardField::SheetWidth,
             sheet.width,
         ),
-        cell(
+        value(
             ids::PCB_BOARD_SHEET_HEIGHT,
             BoardField::SheetHeight,
             sheet.height,
         ),
+        cards::muted(form, unit),
     ]);
-    let body = Column::new()
-        .spacing(SP.s)
-        .push(cards::muted(form, caption.clone()))
-        .push(cards::line(vec![cards::pill(
-            form,
-            from_board.clone(),
-            sheet.from_board,
-            toggle.and_then(msg),
-            None,
-        )]))
-        .push(corner)
-        .push(size);
-    form.row(&[&caption, &from_board], form.card(body.boxed()))
+    let mut rows = vec![form.row(&[&caption], form.field(&caption, size))];
+
+    let pill = cards::pill(
+        form,
+        from_board.clone(),
+        sheet.from_board,
+        toggle.and_then(msg),
+        None,
+    );
+    // Under the label column, as the field above it.
+    let own_row = container(
+        row![Space::new().width(PROPERTY_LABEL_COLUMN), pill]
+            .spacing(SP.m)
+            .align_y(Alignment::Center),
+    )
+    .padding([SP.xs, SP.l])
+    .width(Length::Fill);
+    rows.push(form.row(&[&from_board], own_row.boxed()));
+
+    if !fixed {
+        let corner = |label: MessageId, field: BoardField, mm: f64| {
+            let label = form.t(label);
+            let input = fields::length(form, board, field, label.clone(), mm);
+            cards::labelled(form, label, input)
+        };
+        let xy = cards::line(vec![
+            corner(
+                ids::PCB_BOARD_GUIDE_X,
+                BoardField::SheetX,
+                origin.user_x(sheet.origin.x),
+            ),
+            corner(
+                ids::PCB_BOARD_GUIDE_Y,
+                BoardField::SheetY,
+                origin.user_y(sheet.origin.y + sheet.height),
+            ),
+        ]);
+        let x = form.t(ids::PCB_BOARD_GUIDE_X);
+        let y = form.t(ids::PCB_BOARD_GUIDE_Y);
+        let padded = container(xy).padding([SP.xs, SP.l]).width(Length::Fill);
+        rows.push(form.row(&[&x, &y], padded.boxed()));
+    }
+    rows
 }
