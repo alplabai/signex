@@ -504,3 +504,29 @@ fn hovering_a_field_lights_the_parts_linked_to_it() {
         .count();
     assert_eq!(lit, 3, "the two pads and the side note");
 }
+
+/// Mockup row 94: Search follows the illustration on the General tab, so
+/// drawing the footprint pushes the search field down the panel.
+#[test]
+fn the_search_follows_the_illustration_on_the_general_tab() {
+    let search_y = |facts: PcbComponentFacts| {
+        let ctx = context(facts, 0, &[]);
+        let board = ctx.pcb_board.as_ref().expect("the board summary");
+        let view = super::super::pcb_board_properties::view(&ctx, board);
+        let inputs = crate::layout_probe::lay_out_inputs(view, WINDOW);
+        inputs
+            .iter()
+            .find(|t| t.text == "Search properties")
+            .unwrap_or_else(|| panic!("no search field in {inputs:?}"))
+            .bounds
+            .y
+    };
+    let bare = one_component("R7", "R_0603");
+    let mut drawn_facts = one_component("R7", "R_0603");
+    drawn_facts.drawing = Some(drawn(true));
+    let (without, with) = (search_y(bare), search_y(drawn_facts));
+    assert!(
+        with > without + 40.0,
+        "Search at {with} with a drawing, {without} without"
+    );
+}

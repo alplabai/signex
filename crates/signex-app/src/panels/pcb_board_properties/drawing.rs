@@ -45,7 +45,7 @@ pub fn grid_field(grid: Uuid) -> FieldId {
 /// The view box, in the units of the approved drawing.
 const VIEW: Size = Size::new(264.0, 120.0);
 /// Where the board outline is fitted: left, top, right, bottom.
-const BOARD_BOX: (f32, f32, f32, f32) = (84.0, 16.0, 222.0, 92.0);
+const BOARD_BOX: (f32, f32, f32, f32) = (90.0, 16.0, 222.0, 92.0);
 /// Height of the widget, in captions: the view box at a 300 px dock.
 const HEIGHT_EM: f32 = 11.0;
 /// The snap grid sample, left of the board, and its dot pitch range.
@@ -53,7 +53,7 @@ const SNAP_AT: Point = Point::new(36.0, 48.0);
 const SNAP_PITCH: (f32, f32) = (4.0, 10.0);
 /// The 'Snap …' label starts at the left edge, so it stays clear of the
 /// board.
-const SNAP_LABEL_X: f32 = 2.0;
+const SNAP_LABEL_X: f32 = 1.0;
 /// Visible grid lines are drawn at a multiple of the step at least this
 /// far apart, and not more of them than this a side.
 const GRID_MIN_PITCH: f32 = 8.0;
@@ -64,6 +64,14 @@ const GRID_MULTIPLES: [f64; 14] = [
 /// Half the arm of an origin cross, and the radius of the origin mark.
 const CROSS: f32 = 4.0;
 const ORIGIN_R: f32 = 4.5;
+/// A note label's box in view units at a 300 px dock, where a caption is
+/// about 11 units: the widget's own estimate (0.58 em a character, 1.3 em
+/// high) at the note size (0.93 caption).
+const NOTE_ADVANCE: f32 = 5.9;
+const NOTE_HEIGHT: f32 = 13.2;
+/// Where a dimension's label baseline sits under its line: clear of the
+/// line and its ticks, since a label stands on its point (`Baseline::Above`).
+const LABEL_DROP: f32 = 18.0;
 
 /// The illustration (with a board outline) and the size row.
 pub(super) fn view<'a>(form: &Form<'a>, board: &'a PcbBoardSummary) -> Element<'a, PanelMsg> {
@@ -199,7 +207,7 @@ fn measure(form: &Form<'_>, mm: f64) -> String {
     format_length_mm(mm, shown_unit(form))
 }
 
-fn illustration(
+pub(super) fn illustration(
     form: &Form<'_>,
     board: &PcbBoardSummary,
     extent: (f64, f64, f64, f64),
@@ -229,7 +237,7 @@ fn illustration(
         .linked_all([BOARD_WIDTH, BOARD_HEIGHT]),
     );
     drawing = drawing.parts(grid_origins(board, map));
-    drawing = drawing.parts(origin(form, board, map));
+    drawing = drawing.parts(origin(form, board, map, outline));
     drawing = drawing.parts(size_callouts(form, board, top_left, bottom_right));
     if let Some(step) = board.grid_mm.filter(|s| *s > 0.0) {
         drawing = drawing.parts(snap_sample(form, step));
@@ -305,7 +313,7 @@ fn grid_origins(board: &PcbBoardSummary, map: Map) -> Vec<Part> {
 }
 
 /// The board origin: a ring with two filled opposite quarters, and '0, 0'.
-fn origin(form: &Form<'_>, board: &PcbBoardSummary, map: Map) -> Vec<Part> {
+fn origin(form: &Form<'_>, board: &PcbBoardSummary, map: Map, outline: Rectangle) -> Vec<Part> {
     let at = board.options.origin.at;
     let c = map.point(at.x, at.y);
     if !in_view(c) {
@@ -339,18 +347,57 @@ fn origin(form: &Form<'_>, board: &PcbBoardSummary, map: Map) -> Vec<Part> {
         .linked(SNAP_STEP)
     };
     let zero = t!(form.i18n, ids::PCB_BOARD_POINT, "x" => "0", "y" => "0");
-    let name = label(
-        Point::new(c.x + ORIGIN_R + 1.0, c.y + ORIGIN_R + 3.0),
-        zero,
-        Anchor::Start,
-        TextRole::Note,
-    );
+    let (at, anchor) = origin_label_spot(c, outline, zero.to_string().chars().count());
+    let name = label(at, zero, anchor, TextRole::Note);
     vec![
         ring,
         quarter(1.0, -1.0),
         quarter(-1.0, 1.0),
         Part::label(name, Ink::Faint).linked(SNAP_STEP),
     ]
+}
+
+/// Where '0, 0' goes: beside the origin mark on the first side (below right,
+/// above right, below left, above left) where its box stays in the view and
+/// off the board outline, which the origin often sits on or near.
+fn origin_label_spot(c: Point, outline: Rectangle, chars: usize) -> (Point, Anchor) {
+    let (w, h) = (chars as f32 * NOTE_ADVANCE, NOTE_HEIGHT);
+    let dx = ORIGIN_R + 2.0;
+    let dy = ORIGIN_R + 1.0 + h / 2.0;
+    let sides = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)];
+    let spot = |(sx, sy): (f32, f32)| {
+        let at = Point::new(c.x + sx * dx, c.y + sy * dy);
+        let anchor = if sx > 0.0 { Anchor::Start } else { Anchor::End };
+        let left = if sx > 0.0 { at.x } else { at.x - w };
+        (
+            at,
+            anchor,
+            Rectangle::new(Point::new(left, at.y - h / 2.0), Size::new(w, h)),
+        )
+    };
+    let is_clear = |b: Rectangle| {
+        let inside_view = b.x >= 0.0
+            && b.y >= 0.0
+            && b.x + b.width <= VIEW.width
+            && b.y + b.height <= VIEW.height;
+        let near = Rectangle::new(
+            Point::new(outline.x - 1.0, outline.y - 1.0),
+            Size::new(outline.width + 2.0, outline.height + 2.0),
+        );
+        let within = Rectangle::new(
+            Point::new(outline.x + 1.0, outline.y + 1.0),
+            Size::new(outline.width - 2.0, outline.height - 2.0),
+        );
+        let on_edge = b.intersects(&near)
+            && !(b.x >= within.x
+                && b.y >= within.y
+                && b.x + b.width <= within.x + within.width
+                && b.y + b.height <= within.y + within.height);
+        inside_view && !on_edge
+    };
+    let chosen = sides.into_iter().map(spot).find(|(_, _, b)| is_clear(*b));
+    let (at, anchor, _) = chosen.unwrap_or_else(|| spot(sides[0]));
+    (at, anchor)
 }
 
 /// The width callout under the board, '{W} · from board shape', and the
@@ -366,11 +413,11 @@ fn size_callouts(
     };
     let (left, top, right, bottom) = (top_left.x, top_left.y, bottom_right.x, bottom_right.y);
     let width_text = t!(form.i18n, ids::PCB_BOARD_CALLOUT_WIDTH, "value" => measure(form, w));
-    let below = bottom + 9.0;
+    let below = bottom + 6.0;
     let width = Callout::new(Point::new(left, below), Point::new(right, below))
         .label(width_text)
         .label_at(
-            Point::new((left + right) / 2.0, below + 10.0),
+            Point::new((left + right) / 2.0, below + LABEL_DROP),
             Anchor::Middle,
         )
         .extension(
@@ -385,7 +432,7 @@ fn size_callouts(
     let height_text = t!(form.i18n, ids::PCB_BOARD_MEASURE, "value" => measure(form, h));
     let height = Callout::new(Point::new(beside, bottom), Point::new(beside, top))
         .label(height_text)
-        .label_at(Point::new(beside + 3.0, top - 7.0), Anchor::End)
+        .label_at(Point::new(beside + 3.0, top - 1.5), Anchor::End)
         .extension(Point::new(right + 2.0, top), Point::new(beside + 3.0, top))
         .extension(
             Point::new(right + 2.0, bottom),
@@ -427,7 +474,7 @@ fn snap_sample(form: &Form<'_>, step: f64) -> Vec<Part> {
         Point::new(SNAP_AT.x + pitch, below),
     )
     .label(t!(form.i18n, ids::PCB_BOARD_CALLOUT_SNAP, "value" => value))
-    .label_at(Point::new(SNAP_LABEL_X, below + 10.0), Anchor::Start);
+    .label_at(Point::new(SNAP_LABEL_X, below + LABEL_DROP), Anchor::Start);
     parts.push(Part::callout(callout).linked(SNAP_STEP));
     parts
 }

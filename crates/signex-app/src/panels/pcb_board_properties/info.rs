@@ -29,6 +29,10 @@ const MORE_KEY: &str = "pcb_board_info_more";
 /// A tile narrower than this many captions loses its value: below it the
 /// grid takes two tiles a row instead of three.
 const TILE_MIN_EM: f32 = 7.5;
+/// A tile's corner radius and its vertical and horizontal padding, as the
+/// mockup's `.tile` (radius 8, padding 4 x 6).
+const TILE_RADIUS: f32 = 8.0;
+const TILE_PAD: (f32, f32) = (4.0, 6.0);
 
 pub(super) fn section<'a>(
     form: &Form<'a>,
@@ -78,6 +82,8 @@ struct Tile<'a> {
     /// The illustration field it shows, lit with its callout.
     field: Option<FieldId>,
     tip: Option<Localized>,
+    /// The label may wrap onto a second line (a long name).
+    wraps: bool,
 }
 
 fn tile<'a>(form: &Form<'a>, label: MessageId, value: impl Into<Label<'a>>) -> Tile<'a> {
@@ -88,6 +94,7 @@ fn tile<'a>(form: &Form<'a>, label: MessageId, value: impl Into<Label<'a>>) -> T
         warn: false,
         field: None,
         tip: None,
+        wraps: false,
     }
 }
 
@@ -184,18 +191,23 @@ fn tiles<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Vec<Tile<'a>> {
 /// Nets with a connection left to route; the not-counted state until the
 /// ratsnest of this revision is worked out.
 fn unrouted<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Tile<'a> {
-    let label = ids::PCB_BOARD_INFO_UNROUTED_NETS;
+    let label = ids::PCB_BOARD_INFO_UNROUTED_CONNECTIONS;
     match board.unrouted_nets {
         Some(n) => {
             let mut shown = tile(form, label, count(form, n));
             shown.warn = n > 0;
+            shown.wraps = true;
             if n > 0 {
                 shown.tip = Some(t!(form.i18n, ids::PCB_BOARD_INFO_UNROUTED_TIP, "count" => n));
             }
             shown
         }
-        None => tile(form, label, form.t(ids::PCB_BOARD_UNSET))
-            .tip(form.t(ids::PCB_BOARD_INFO_NOT_COUNTED)),
+        None => {
+            let mut shown = tile(form, label, form.t(ids::PCB_BOARD_UNSET))
+                .tip(form.t(ids::PCB_BOARD_INFO_NOT_COUNTED));
+            shown.wraps = true;
+            shown
+        }
     }
 }
 
@@ -229,7 +241,11 @@ fn tile_grid<'a>(form: &Form<'a>, tiles: Vec<Tile<'a>>, width: f32) -> Element<'
     let mut grid = Column::new().spacing(gap).width(Length::Fill);
     let mut tiles = tiles.into_iter().peekable();
     while tiles.peek().is_some() {
-        let mut line: Row<Element<'a, PanelMsg>> = Row::new().spacing(gap).width(Length::Fill);
+        // Tiles of a row take the height of the tallest (a wrapped label).
+        let mut line: Row<Element<'a, PanelMsg>> = Row::new()
+            .spacing(gap)
+            .width(Length::Fill)
+            .height(Length::Shrink);
         for slot in 0..columns {
             line = match tiles.next() {
                 Some(tile) => line.push(stat_tile(form, tile)),
@@ -255,6 +271,7 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         warn,
         field,
         tip,
+        wraps,
     } = tile;
     let tokens = form.tokens();
     let r = resolve(tokens);
@@ -269,7 +286,11 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
     let label = text(label)
         .size(TS.caption)
         .color(if hot { r.accent_text } else { r.ink4 })
-        .wrapping(Wrapping::None)
+        .wrapping(if wraps {
+            Wrapping::Word
+        } else {
+            Wrapping::None
+        })
         .ellipsis(Ellipsis::End);
     let medium = iced::Font {
         weight: iced::font::Weight::Medium,
@@ -299,14 +320,15 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         crate::styles::ti(tokens.panel_bg)
     };
     let framed = container(body)
-        .padding([SP.xs, SP.s])
+        .padding([TILE_PAD.0, TILE_PAD.1])
         .width(Length::Fill)
+        .height(Length::Fill)
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(fill)),
             border: Border {
                 width: crate::styles::HAIRLINE,
                 color: edge,
-                radius: crate::styles::RADIUS.into(),
+                radius: TILE_RADIUS.into(),
                 ..Border::default()
             },
             ..container::Style::default()
@@ -317,6 +339,7 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
             let pressable = button(framed)
                 .padding(0)
                 .width(Length::Fill)
+                .height(Length::Fill)
                 .on_press(msg)
                 .style(|_: &Theme, _| button::Style::default());
             (pressable.boxed(), tip.or(Some(link_tip)))
@@ -330,7 +353,10 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         Some(field) => form.hover_zone(field, shown),
         None => shown,
     };
-    container(shown).width(Length::FillPortion(1)).boxed()
+    container(shown)
+        .width(Length::FillPortion(1))
+        .height(Length::Fill)
+        .boxed()
 }
 
 /// The fold under the tiles: Layers and Signal, the hidden nets, and the
@@ -444,7 +470,8 @@ fn length(form: &Form<'_>, mm: f64) -> Localized {
 fn area(form: &Form<'_>, mm2: f64) -> Localized {
     let unit = shown_unit(form);
     let per = mm_per(unit);
-    measure(form, format!("{:.2} {unit}²", mm2 / (per * per)))
+    // One decimal, as the mockup's "2573.0 mm²": two cut a 3-column tile.
+    measure(form, format!("{:.1} {unit}²", mm2 / (per * per)))
 }
 
 /// A length or area from Signex's own formatter, unit included.

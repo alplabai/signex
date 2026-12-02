@@ -101,8 +101,8 @@ pcb-board-info-select-tip = Select these components
 pcb-board-info-layers = Layers
 pcb-board-info-signal = Signal
 pcb-board-info-nets = Nets
-pcb-board-info-unrouted-nets = Unrouted nets
-# Tooltip of the Unrouted nets tile above zero.
+pcb-board-info-unrouted-connections = Unrouted connections
+# Tooltip of the Unrouted connections tile above zero.
 pcb-board-info-unrouted-tip = { $count ->
     [one] 1 net has connections that are not routed yet
    *[other] { $count } nets have connections that are not routed yet
@@ -207,6 +207,8 @@ pcb-board-more-tip = More actions
 # and Y, Properties shows the name and the origin (#2600).
 pcb-board-grid-properties = Properties
 pcb-board-grid-color = Color
+# The caption under the board's own grid card.
+pcb-board-grid-own-note = The board's one grid: the status bar value, its Grid popover, this step, the drawn grid, snap and Fast Grids read and write it. A change is one undo step and marks the board dirty.
 # The caption under the grid cards: the order is the priority.
 pcb-board-grid-priority = Priority follows the order: the top grid wins where grids overlap, the board's own grid is last. Drag a card by its handle to reorder; color, origin and Properties are in its ⋯ menu.
 pcb-board-grid-drag-tip = Drag to change the priority
