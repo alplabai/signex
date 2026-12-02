@@ -1,12 +1,12 @@
 //! Small form controls used by the Annotate modal: the inline checkbox pip,
 //! the uppercase section label, the order-of-processing dropdown and its
 //! description, the Lock column header checkbox (lock or unlock every row),
-//! pills, banners and the glyph that leads a line, Accept with its count
-//! and the shared bordered-container style. Graphite looks come from
+//! pills, banners and the glyph that leads a line, and the shared
+//! bordered-container style. Graphite looks come from
 //! `graphite_annotate`.
 
 use super::super::*;
-use iced::widget::{container, pick_list, row, scrollable};
+use iced::widget::{container, pick_list, scrollable};
 use iced::{Background, Border, Color, Element, Theme};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -230,38 +230,6 @@ pub(super) fn banner_style(
         },
         ..container::Style::default()
     }
-}
-
-/// Accept Changes with its count: the primary button, the count in a
-/// lighter weight after the label.
-pub(super) fn accept_button<'a>(
-    i18n: &I18n,
-    changes: usize,
-    on_press: Option<Message>,
-    theme_tokens: &ThemeTokens,
-) -> Element<'a, Message> {
-    let label = t!(i18n, ids::DIALOG_ANNOTATE_ACCEPT);
-    let changes = signex_i18n::UserText::new(i18n.count(changes as i64));
-    crate::styles::primary_dialog_button(
-        |ink| {
-            row![
-                text(label)
-                    .size(TS.label)
-                    .color(ink)
-                    .wrapping(iced::widget::text::Wrapping::None),
-                text(changes)
-                    .size(TS.caption)
-                    .color(Color { a: 0.8, ..ink })
-                    .font(ga::mono())
-                    .wrapping(iced::widget::text::Wrapping::None),
-            ]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Center)
-            .boxed()
-        },
-        on_press,
-        theme_tokens,
-    )
 }
 
 #[cfg(test)]

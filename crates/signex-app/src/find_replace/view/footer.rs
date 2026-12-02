@@ -10,7 +10,8 @@ use signex_widgets::text;
 
 use super::{SP, TS};
 use crate::find_replace::{FindReplaceMsg, FindReplaceState};
-use crate::styles::{DialogButtonKind, dialog_button, dialog_footer_split, tokens};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::tokens;
 
 /// "Match 2 of 5" for the current result; `None` with none selected.
 pub(super) fn position_line(state: &FindReplaceState, i18n: &I18n) -> Option<Localized> {
@@ -52,36 +53,39 @@ pub(super) fn footer<'a>(
         );
     }
     let buttons = if state.replace_mode {
-        replace_buttons(state, theme_tokens, i18n)
+        replace_buttons(state, i18n)
     } else {
-        step_buttons(state, theme_tokens, i18n)
+        step_buttons(state, i18n)
     };
-    dialog_footer_split(vec![info.boxed()], buttons)
+    crate::kit::dialog_footer_with(theme_tokens, buttons, Some(info.boxed()), None)
+}
+
+/// A footer action of `kind`.
+fn action<'a>(
+    kind: FooterKind,
+    label: Localized,
+    on_press: Option<FindReplaceMsg>,
+) -> FooterAction<'a, FindReplaceMsg> {
+    FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+        icon: None,
+    }
 }
 
 /// Replace mode's Replace Current and the counted primary button.
 fn replace_buttons<'a>(
     state: &FindReplaceState,
-    theme_tokens: &ThemeTokens,
     i18n: &I18n,
-) -> Vec<Element<'a, FindReplaceMsg>> {
+) -> Vec<FooterAction<'a, FindReplaceMsg>> {
     let idle = !state.is_busy();
     let current =
         (idle && state.selected_index.is_some()).then_some(FindReplaceMsg::ReplaceCurrent);
     let all = (idle && state.included_count() > 0).then_some(FindReplaceMsg::ReplaceAll);
     vec![
-        dialog_button(
-            t!(i18n, ids::FIND_REPLACE_CURRENT),
-            DialogButtonKind::Secondary,
-            current,
-            theme_tokens,
-        ),
-        dialog_button(
-            replace_label(state, i18n),
-            DialogButtonKind::Primary,
-            all,
-            theme_tokens,
-        ),
+        action(FooterKind::Apply, t!(i18n, ids::FIND_REPLACE_CURRENT), current),
+        action(FooterKind::Primary, replace_label(state, i18n), all),
     ]
 }
 
@@ -90,23 +94,20 @@ fn replace_buttons<'a>(
 /// or while a project search runs.
 fn step_buttons<'a>(
     state: &FindReplaceState,
-    theme_tokens: &ThemeTokens,
     i18n: &I18n,
-) -> Vec<Element<'a, FindReplaceMsg>> {
+) -> Vec<FooterAction<'a, FindReplaceMsg>> {
     let can_step = !state.is_busy() && state.result_count() > 0;
     let step = |msg: FindReplaceMsg| can_step.then_some(msg);
     vec![
-        dialog_button(
+        action(
+            FooterKind::Apply,
             t!(i18n, ids::FIND_PREVIOUS),
-            DialogButtonKind::Secondary,
             step(FindReplaceMsg::PreviousRequested),
-            theme_tokens,
         ),
-        dialog_button(
+        action(
+            FooterKind::Primary,
             t!(i18n, ids::FIND_NEXT),
-            DialogButtonKind::Primary,
             step(FindReplaceMsg::NextRequested),
-            theme_tokens,
         ),
     ]
 }

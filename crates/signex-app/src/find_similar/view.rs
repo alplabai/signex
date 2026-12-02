@@ -10,10 +10,7 @@ use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, SegmentedStyle, segmented, text, tooltip};
 
-use crate::styles::{
-    self, DialogButtonKind, PillTone, Radii, Spacing, TypeScale, chrome_px, dialog_body,
-    dialog_button, ti, tokens,
-};
+use crate::styles::{self, PillTone, Radii, Spacing, TypeScale, chrome_px, dialog_body, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -26,9 +23,6 @@ const PROPERTY_W: f32 = chrome_px(150.0 * 11.0 / 12.0);
 const MATCH_W: f32 = chrome_px(120.0 * 11.0 / 12.0);
 /// The label in front of the scope control (52 px at the default base).
 const SCOPE_LABEL_W: f32 = chrome_px(52.0 * 11.0 / 12.0);
-/// Footer padding, vertical and horizontal (10 and 16 px at the default base).
-const FOOTER_PAD_V: f32 = chrome_px(10.0 * 11.0 / 12.0);
-const FOOTER_PAD_H: f32 = chrome_px(16.0 * 11.0 / 12.0);
 /// The seed value column is cut to this many characters.
 const VALUE_SHOWN_CHARS: usize = 28;
 
@@ -340,24 +334,23 @@ fn footer<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, FindSimilarMsg> {
-    styles::dialog_footer_band(
-        Vec::new(),
-        vec![
-            dialog_button(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                DialogButtonKind::Cancel,
-                Some(FindSimilarMsg::Closed),
-                tokens,
-            ),
-            dialog_button(
-                select_label(state, i18n),
-                DialogButtonKind::Primary,
-                select_message(state),
-                tokens,
-            ),
-        ],
-        iced::Padding::from([FOOTER_PAD_V, FOOTER_PAD_H]),
+    crate::kit::dialog_footer(
         tokens,
+        vec![
+            crate::kit::FooterAction {
+                kind: crate::kit::FooterKind::Cancel,
+                label: t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+                on_press: Some(FindSimilarMsg::Closed),
+                icon: None,
+            },
+            crate::kit::FooterAction {
+                kind: crate::kit::FooterKind::Primary,
+                label: select_label(state, i18n).into(),
+                on_press: select_message(state),
+                icon: None,
+            },
+        ],
+        None,
     )
 }
 
@@ -635,8 +628,8 @@ mod tests {
         let window = iced::Size::new(DIALOG_W, 100.0);
         let pixels = crate::layout_probe::draw_pixels(footer(&state, &tokens, &en), window);
         // At the left end: the buttons sit on the right.
-        let x = FOOTER_PAD_H / 2.0;
-        let band = pixel(&pixels, window.width, x, FOOTER_PAD_V / 2.0 + 1.0);
+        let x = SP.l / 2.0;
+        let band = pixel(&pixels, window.width, x, SP.m / 2.0 + 1.0);
         assert_ne!(pixel(&pixels, window.width, x, 0.0), band);
         assert_ne!(band, [0, 0, 0, 255], "the band is filled");
     }

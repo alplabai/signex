@@ -20,9 +20,9 @@ use crate::app::sheet_sync::{
     SheetSyncMsg, SheetSyncPreviewMode, SheetSyncProblem, SheetSyncState,
 };
 use crate::app::{Message, Signex};
+use crate::kit::{FooterAction, FooterKind};
 use crate::styles::{
-    DialogButtonKind, DialogIcon, HAIRLINE, PillTone, Radii, Spacing, TypeScale, dialog_button,
-    pill_colors, ti, tokens,
+    DialogIcon, HAIRLINE, PillTone, Radii, Spacing, TypeScale, pill_colors, ti, tokens,
 };
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -96,22 +96,23 @@ fn footer<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    crate::styles::dialog_footer_split(
-        Vec::new(),
+    crate::kit::dialog_footer(
+        tokens,
         vec![
-            dialog_button(
-                t!(i18n, ids::SHEET_SYNC_CANCEL),
-                DialogButtonKind::Cancel,
-                cancel,
-                tokens,
-            ),
-            dialog_button(
-                apply_words(state, i18n),
-                super::graphite::call_to_action(tokens),
-                state.can_apply().then(|| ss(SheetSyncMsg::ApplyRequested)),
-                tokens,
-            ),
+            FooterAction {
+                kind: FooterKind::Cancel,
+                label: t!(i18n, ids::SHEET_SYNC_CANCEL).into(),
+                on_press: cancel,
+                icon: None,
+            },
+            FooterAction {
+                kind: FooterKind::Primary,
+                label: apply_words(state, i18n).into(),
+                on_press: state.can_apply().then(|| ss(SheetSyncMsg::ApplyRequested)),
+                icon: None,
+            },
         ],
+        None,
     )
 }
 

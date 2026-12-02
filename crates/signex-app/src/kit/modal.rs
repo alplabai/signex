@@ -117,6 +117,7 @@ impl<'a, M: Clone> ModalSpec<'a, M> {
             kind,
             label,
             on_press,
+            icon: None,
         });
         self
     }

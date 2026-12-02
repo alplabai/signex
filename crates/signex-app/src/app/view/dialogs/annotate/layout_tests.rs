@@ -192,22 +192,17 @@ fn fixed_options_is_an_uppercase_label_with_its_pill_at_the_right() {
     }
 }
 
-/// Already drawn on trunk: the count follows the label inside the button.
+/// The kit footer's primary reads "Accept Changes 2" and ends the footer,
+/// after Close.
 #[test]
-fn accept_changes_carries_its_count_after_the_label() {
+fn accept_changes_carries_its_count_and_ends_the_footer() {
     for window in WINDOWS {
         let texts = laid_out(window);
-        let accept = find(&texts, |t| t == "Accept Changes", "Accept Changes").bounds;
-        let count = texts
-            .iter()
-            .filter(|t| t.text == "2")
-            .map(|t| t.bounds)
-            .find(|b| (b.y + b.height / 2.0 - (accept.y + accept.height / 2.0)).abs() < TS.body)
-            .unwrap_or_else(|| panic!("no count on the Accept Changes line: {texts:#?}"));
+        let accept = find(&texts, |t| t == "Accept Changes 2", "Accept Changes 2").bounds;
+        let close = find(&texts, |t| t == "Close", "Close").bounds;
         assert!(
-            count.x >= accept.x + accept.width,
-            "at {window:?} the count ({count:?}) is not after the label ({accept:?})"
+            close.x + close.width <= accept.x,
+            "at {window:?} Close ({close:?}) is not before Accept ({accept:?})"
         );
-        assert!(count.x - (accept.x + accept.width) <= TS.body);
     }
 }

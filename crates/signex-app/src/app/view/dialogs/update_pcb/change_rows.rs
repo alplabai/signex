@@ -440,7 +440,11 @@ pub(in crate::app::view::dialogs) fn change_row<'a>(
 
 /// The ink of a row's text: muted when `dimmed`; on a `focused` row's
 /// `selected` fill (#3245) the `selected` inks.
-fn row_ink(dimmed: bool, focused: bool, tokens: &ThemeTokens) -> Color {
+pub(in crate::app::view::dialogs) fn row_ink(
+    dimmed: bool,
+    focused: bool,
+    tokens: &ThemeTokens,
+) -> Color {
     let r = tokens::resolve(tokens);
     match (focused, dimmed) {
         (true, true) => r.selected_ink_muted,

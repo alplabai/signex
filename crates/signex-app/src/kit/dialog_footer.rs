@@ -38,20 +38,28 @@ pub enum FooterKind {
     Apply,
     /// The dialog's main action: the last, at the right edge.
     Primary,
+    /// A destructive main action ("Reset & Renumber"): the danger look in
+    /// the primary slot, last at the right edge.
+    DangerPrimary,
 }
 
 impl FooterKind {
     /// Whether the action sits in the right group.
     pub fn is_right(self) -> bool {
-        matches!(self, Self::Cancel | Self::Apply | Self::Primary)
+        matches!(
+            self,
+            Self::Cancel | Self::Apply | Self::Primary | Self::DangerPrimary
+        )
     }
 }
 
-/// One footer button. Without `on_press` it is disabled.
+/// One footer button. Without `on_press` it is disabled. `icon` is a
+/// glyph before the label ("Run ERC"), drawn in the label colour.
 pub struct FooterAction<'a, M> {
     pub kind: FooterKind,
     pub label: Label<'a>,
     pub on_press: Option<M>,
+    pub icon: Option<iced::widget::svg::Handle>,
 }
 
 /// The actions at the left, then at the right, each in footer order: the
@@ -72,10 +80,19 @@ fn look(
 ) -> Box<dyn Fn(&Theme, iced::widget::button::Status) -> iced::widget::button::Style> {
     match kind {
         FooterKind::Primary => Box::new(kit_button::primary(tokens)),
-        FooterKind::Danger => Box::new(kit_button::danger(tokens)),
+        FooterKind::Danger | FooterKind::DangerPrimary => Box::new(kit_button::danger(tokens)),
         FooterKind::Secondary | FooterKind::Cancel | FooterKind::Apply => {
             Box::new(kit_button::secondary(tokens))
         }
+    }
+}
+
+/// The label (and glyph) colour of an enabled button of `kind`.
+fn ink(tokens: &ThemeTokens, kind: FooterKind) -> iced::Color {
+    match kind {
+        FooterKind::Primary => crate::styles::tokens::resolve(tokens).primary_ink,
+        FooterKind::Danger | FooterKind::DangerPrimary => crate::styles::tokens::danger(tokens),
+        FooterKind::Secondary | FooterKind::Cancel | FooterKind::Apply => ti(tokens.text),
     }
 }
 
@@ -84,7 +101,24 @@ fn action_button<'a, M: Clone + 'a>(
     action: FooterAction<'a, M>,
 ) -> Element<'a, M> {
     let size = kit_button::size(false);
-    button(text(action.label).size(TS.body))
+    let words = text(action.label).size(TS.body);
+    let face: Element<'a, M> = match action.icon {
+        Some(handle) => {
+            let glyph_ink = if action.on_press.is_some() {
+                ink(tokens, action.kind)
+            } else {
+                crate::styles::tokens::resolve(tokens).ink4
+            };
+            Row::<Element<'a, M>>::new()
+                .push(crate::styles::tinted_glyph(handle, TS.body, glyph_ink))
+                .push(words.boxed())
+                .spacing(super::metrics::BUTTON_GAP)
+                .align_y(Alignment::Center)
+                .boxed()
+        }
+        None => words.boxed(),
+    };
+    button(face)
         .height(size.height)
         .padding(size.padding)
         .on_press_maybe(action.on_press)
@@ -92,11 +126,35 @@ fn action_button<'a, M: Clone + 'a>(
         .boxed()
 }
 
+/// The height of the whole footer: the hairline, the button and the padding
+/// above and below it. A menu that floats over the body anchors on this.
+pub fn footer_height() -> f32 {
+    super::metrics::DIVIDER_THICKNESS + super::metrics::BUTTON_HEIGHT + 2.0 * SP.m
+}
+
 /// The footer row. `note` is a caption beside the left actions.
 pub fn dialog_footer<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
     actions: Vec<FooterAction<'a, M>>,
     note: Option<Label<'a>>,
+) -> Element<'a, M> {
+    let note = note.map(|note| {
+        text(note)
+            .size(TS.caption)
+            .color(crate::styles::tokens::resolve(tokens).ink3)
+            .boxed()
+    });
+    dialog_footer_with(tokens, actions, note, None)
+}
+
+/// [`dialog_footer`] with drawn status elements (a pill, a check line)
+/// instead of a plain note: `lead` sits beside the left actions, `trail`
+/// between the spacer and the right group.
+pub fn dialog_footer_with<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    actions: Vec<FooterAction<'a, M>>,
+    lead: Option<Element<'a, M>>,
+    trail: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
     let (left, right) = arranged(actions);
     let mut line = Row::<Element<'a, M>>::new()
@@ -106,15 +164,13 @@ pub fn dialog_footer<'a, M: Clone + 'a>(
     for action in left {
         line = line.push(action_button(tokens, action));
     }
-    if let Some(note) = note {
-        line = line.push(
-            text(note)
-                .size(TS.caption)
-                .color(crate::styles::tokens::resolve(tokens).ink3)
-                .boxed(),
-        );
+    if let Some(lead) = lead {
+        line = line.push(lead);
     }
     line = line.push(Space::new().width(Length::Fill).boxed());
+    if let Some(trail) = trail {
+        line = line.push(trail);
+    }
     for action in right {
         line = line.push(action_button(tokens, action));
     }
@@ -148,6 +204,54 @@ mod tests {
             kind,
             label: UserText::new(label).into(),
             on_press: Some(()),
+            icon: None,
+        }
+    }
+
+    /// A danger primary is last at the right edge, after the primary slot's
+    /// neighbours, and takes the danger look.
+    #[test]
+    fn a_danger_primary_sits_last_at_the_right_in_danger_look() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let r = resolve(&t);
+            let (left, right) = arranged(vec![
+                action(FooterKind::DangerPrimary, "Reset"),
+                action(FooterKind::Cancel, "Cancel"),
+            ]);
+            assert!(left.is_empty(), "{id:?}");
+            let names: Vec<_> = right.iter().map(|a| a.label.as_str().to_owned()).collect();
+            assert_eq!(names, ["Cancel", "Reset"], "{id:?}");
+            let at = look(&t, FooterKind::DangerPrimary)(&Theme::Dark, Status::Active);
+            assert_eq!(
+                at.background,
+                Some(Background::Color(r.err_soft)),
+                "{id:?}"
+            );
+        }
+    }
+
+    /// An icon does not change the footer's height, and the footer is as
+    /// tall as `footer_height` says.
+    #[test]
+    fn an_icon_keeps_the_height_and_the_height_constant_holds() {
+        use crate::layout_probe::root_size;
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let plain = root_size(
+                dialog_footer(&t, vec![action(FooterKind::Primary, "Run")], None),
+                iced::Size::new(400.0, 200.0),
+            );
+            let mut with = action(FooterKind::Primary, "Run");
+            with.icon = Some(iced::widget::svg::Handle::from_memory(
+                br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#.as_slice(),
+            ));
+            let iconed = root_size(
+                dialog_footer(&t, vec![with], None),
+                iced::Size::new(400.0, 200.0),
+            );
+            assert!((plain.height - footer_height()).abs() < 0.5, "{id:?} {plain:?}");
+            assert_eq!(plain.height, iconed.height, "{id:?}");
         }
     }
 
