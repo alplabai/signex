@@ -11,7 +11,7 @@ use signex_types::format::SnxSchematic;
 use signex_types::schematic::{SchematicSheet, Symbol};
 use uuid::Uuid;
 
-use super::design::values_of;
+use super::design::placed_values_of;
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -230,10 +230,25 @@ fn the_design_values_leave_out_power_and_unannotated_parts() {
         is_power: true,
         ..part("#PWR01", "VCC")
     });
-    let values = values_of([&sheet]);
+    // The sheet as a root page: what `placed_values_of` reads per placement.
+    let root = signex_types::schematic::InstancePath::root();
+    let values = signex_notebook::placed_values(&[signex_notebook::PlacedSheet {
+        file: "top.snxsch",
+        placement: &root,
+        sheet: &sheet,
+    }]);
     assert_eq!(values.get("L1"), Some("4.7 µH"));
     assert_eq!(values.get("R?"), None);
     assert_eq!(values.get("#PWR01"), None);
+}
+
+/// #3082: a design that cannot be stitched gives no values, not the bare
+/// designators of each sheet, so Mark still valid refuses rather than
+/// writing a `taken-with` without a reused sheet's instances.
+#[test]
+fn a_design_that_cannot_be_stitched_gives_no_values() {
+    let values = placed_values_of(Err("the root sheet could not be read".to_string()));
+    assert_eq!(values, signex_notebook::attachment::DesignValues::new());
 }
 
 /// #3080: an agent's copy is not written through an `attachments` folder

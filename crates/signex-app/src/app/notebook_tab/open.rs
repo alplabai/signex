@@ -135,10 +135,7 @@ impl Signex {
     /// Read `id`'s notebook at `path` afresh, the document marked as
     /// reading and the tab's text dropped until it lands.
     fn start_notebook_read(&mut self, id: ProjectId, path: PathBuf) -> Task<Message> {
-        self.document_state
-            .notebooks
-            .insert(id, NotebookDocument::reading(path.clone()));
-        self.ui_state.notebook_tabs.entry(id).or_default().text = None;
+        self.mark_notebook_reading(id, path.clone());
         let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
         Task::perform(
             async move {
@@ -155,6 +152,15 @@ impl Signex {
                 })
             },
         )
+    }
+
+    /// `id`'s notebook at `path` is being read: a fresh document marked as
+    /// reading, the tab's text dropped until the read lands.
+    pub(super) fn mark_notebook_reading(&mut self, id: ProjectId, path: PathBuf) {
+        self.document_state
+            .notebooks
+            .insert(id, NotebookDocument::reading(path));
+        self.ui_state.notebook_tabs.entry(id).or_default().text = None;
     }
 
     /// The read of `id`'s notebook landed. An Import .typ… asked for during
@@ -178,7 +184,7 @@ impl Signex {
     }
 
     /// Apply the landed read of `id`'s notebook to its document and tab.
-    fn land_notebook_read(
+    pub(super) fn land_notebook_read(
         &mut self,
         id: ProjectId,
         result: Result<Arc<NotebookRead>, String>,

@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::export::DesignNames;
-use signex_types::schematic::SchematicSheet;
 
 use crate::app::CaseFold;
 use crate::app::project_sheets::{self, OpenSheets};
@@ -68,35 +67,17 @@ impl DesignInputs {
     /// The part values of the design, under the designator each placement
     /// gives its part (`R1_A`, `R1_B` for a sheet placed twice), as the
     /// notebook names them (#3019). Empty when a sheet could not be read or
-    /// is missing: a part there would wrongly read as changed or gone. A
-    /// design that cannot be stitched is read sheet by sheet.
+    /// is missing: a part there would wrongly read as changed or gone. Empty
+    /// too when the design cannot be stitched (#3082).
     pub(crate) fn values(&self) -> DesignValues {
         let set = self.assemble();
         if !set.unreadable.is_empty() || !set.absent.is_empty() {
             return DesignValues::new();
         }
-        match crate::app::design_read::DesignGraph::read(&set, &self.project_dir) {
-            Ok(graph) => {
-                let placed = graph.placed();
-                let names: Vec<String> = placed
-                    .iter()
-                    .map(|(_, _, path)| path.display().to_string())
-                    .collect();
-                let sheets: Vec<signex_notebook::PlacedSheet<'_>> = placed
-                    .iter()
-                    .zip(&names)
-                    .map(
-                        |((placement, sheet, _), file)| signex_notebook::PlacedSheet {
-                            file,
-                            placement,
-                            sheet,
-                        },
-                    )
-                    .collect();
-                signex_notebook::placed_values(&sheets)
-            }
-            Err(_) => values_of(set.sheets.values()),
-        }
+        placed_values_of(crate::app::design_read::DesignGraph::read(
+            &set,
+            &self.project_dir,
+        ))
     }
 
     /// The designators, pins and nets of the design, read whole from the
@@ -136,14 +117,32 @@ impl DesignInputs {
     }
 }
 
-/// The designator and value of every placed part of `sheets`: power
-/// symbols and parts not annotated yet (`R?`) are left out.
-pub(crate) fn values_of<'a>(sheets: impl IntoIterator<Item = &'a SchematicSheet>) -> DesignValues {
-    sheets
-        .into_iter()
-        .flat_map(|sheet| sheet.symbols.iter())
-        .filter(|symbol| !symbol.is_power)
-        .filter(|symbol| !symbol.reference.is_empty() && !symbol.reference.ends_with('?'))
-        .map(|symbol| (symbol.reference.clone(), symbol.value.clone()))
-        .collect()
+/// The part values of the design `read`, under each placement's
+/// designator. A design that could not be stitched gives none: bare
+/// designators (`R1` for `R1_A` and `R1_B`) would let Mark still valid
+/// write a `taken-with` without the reused sheet's instances, so it refuses
+/// instead (#3082).
+pub(crate) fn placed_values_of(
+    read: Result<crate::app::design_read::DesignGraph, String>,
+) -> DesignValues {
+    let Ok(graph) = read else {
+        return DesignValues::new();
+    };
+    let placed = graph.placed();
+    let names: Vec<String> = placed
+        .iter()
+        .map(|(_, _, path)| path.display().to_string())
+        .collect();
+    let sheets: Vec<signex_notebook::PlacedSheet<'_>> = placed
+        .iter()
+        .zip(&names)
+        .map(
+            |((placement, sheet, _), file)| signex_notebook::PlacedSheet {
+                file,
+                placement,
+                sheet,
+            },
+        )
+        .collect();
+    signex_notebook::placed_values(&sheets)
 }
