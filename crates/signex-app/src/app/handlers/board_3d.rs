@@ -432,4 +432,3 @@ fn component_model(model: FootprintModel) -> ComponentModel {
         }),
     }
 }
-

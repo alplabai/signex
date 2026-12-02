@@ -77,9 +77,10 @@ impl Signex {
                 .get(docs.active_tab)
                 .and_then(|tab| tab.kind.as_symbol_editor()),
             InputTarget::UndockedTab => match self.ui_state.windows.get(&window) {
-                Some(WindowKind::UndockedTab { path, .. }) => {
-                    docs.symbol_editors.get_key_value(path).map(|(path, _)| path)
-                }
+                Some(WindowKind::UndockedTab { path, .. }) => docs
+                    .symbol_editors
+                    .get_key_value(path)
+                    .map(|(path, _)| path),
                 _ => None,
             },
             _ => None,
@@ -134,7 +135,9 @@ impl Signex {
                 [only] => stroke.as_ref() == Some(only),
                 _ => false,
             };
-            keymap.shown_sequence_for_id(command).is_some_and(one_stroke)
+            keymap
+                .shown_sequence_for_id(command)
+                .is_some_and(one_stroke)
                 || keymap
                     .sequences_in_context_for_id(command, ShortcutContext::Library)
                     .into_iter()

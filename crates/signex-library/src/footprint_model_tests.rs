@@ -131,7 +131,11 @@ fn a_file_the_host_refuses_is_not_read_and_its_part_is_a_failure() {
     let refuse = |_: &Path, _: &Path| false;
     let read = read_footprint_models(std::slice::from_ref(&source), &roots, Some(&refuse));
     assert!(read.models.is_empty());
-    assert!(read.failures[0].1.contains("it is not read"), "{:?}", read.failures);
+    assert!(
+        read.failures[0].1.contains("it is not read"),
+        "{:?}",
+        read.failures
+    );
     let allow = |_: &Path, _: &Path| true;
     let read = read_footprint_models(&[source], &roots, Some(&allow));
     assert_eq!(read.models.len(), 1);
@@ -143,7 +147,11 @@ fn a_library_not_among_the_roots_is_a_failure_with_its_reason() {
     let (_, source) = library_with(dir.path(), "L", Uuid::from_u128(4), &triangle_footprint());
     let read = read_footprint_models(&[source], &[], None);
     assert!(read.models.is_empty());
-    assert!(read.failures[0].1.contains("is not open"), "{:?}", read.failures);
+    assert!(
+        read.failures[0].1.contains("is not open"),
+        "{:?}",
+        read.failures
+    );
 }
 
 #[test]

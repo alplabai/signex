@@ -10,8 +10,8 @@ use crate::app::SymbolDocument;
 use crate::library::editor::symbol::canvas::{self as sym_canvas, SymbolCanvas};
 use crate::library::editor::symbol::state as sym_state;
 use crate::library::messages::{
-    GraphicHandleMsg, LibraryMessage, PrimitiveEdit, SymbolEditorMsg,
-    SymbolSelectionMsg, SymbolToolMsg,
+    GraphicHandleMsg, LibraryMessage, PrimitiveEdit, SymbolEditorMsg, SymbolSelectionMsg,
+    SymbolToolMsg,
 };
 use crate::library::state::LibraryDisplaySettings;
 use crate::panels::PanelContext;

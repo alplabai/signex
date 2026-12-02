@@ -468,10 +468,7 @@ mod tests {
             set.set_active_profile(profile).expect("built-in exists");
             let keymap = std::sync::Arc::new(set.compile_active());
             let global_backspace = keymap
-                .lookup(
-                    std::slice::from_ref(&backspace),
-                    &[ShortcutContext::Global],
-                )
+                .lookup(std::slice::from_ref(&backspace), &[ShortcutContext::Global])
                 .command;
             assert!(
                 global_backspace
@@ -492,7 +489,9 @@ mod tests {
                 let narrowed = app.without_symbol_only_delete_key(contexts.clone(), &backspace);
                 assert!(!narrowed.contains(&ShortcutContext::Library), "{profile}");
                 assert_eq!(
-                    keymap.lookup(std::slice::from_ref(&backspace), &narrowed).command,
+                    keymap
+                        .lookup(std::slice::from_ref(&backspace), &narrowed)
+                        .command,
                     global_backspace,
                     "{profile}: Backspace resolves as it did before the binding"
                 );

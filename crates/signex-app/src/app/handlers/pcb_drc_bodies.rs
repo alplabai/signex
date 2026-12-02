@@ -194,10 +194,7 @@ fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> {
 /// The models of `board`'s parts from `libraries`, and a line per model
 /// that could not be read (that part's stored height is used). Nothing is
 /// read when no library is given. Blocking IO.
-pub(crate) fn body_models(
-    board: &PcbBoard,
-    libraries: &DrcLibraries,
-) -> (BodyModels, Vec<String>) {
+pub(crate) fn body_models(board: &PcbBoard, libraries: &DrcLibraries) -> (BodyModels, Vec<String>) {
     if libraries.is_empty() {
         return (BodyModels::new(), Vec::new());
     }

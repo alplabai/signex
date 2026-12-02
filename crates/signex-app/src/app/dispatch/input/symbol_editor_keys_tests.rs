@@ -345,9 +345,7 @@ fn a_rebound_canvas_key_runs_and_the_old_key_does_nothing() {
         assert!(symbol_message_in(&app, window, space(), none).is_none());
         assert!(symbol_message_in(&app, window, named(Named::Delete), none).is_none());
         assert!(symbol_message_in(&app, window, named(Named::Backspace), none).is_none());
-        assert!(
-            symbol_message_in(&app, window, letter("a"), keyboard::Modifiers::CTRL).is_none()
-        );
+        assert!(symbol_message_in(&app, window, letter("a"), keyboard::Modifiers::CTRL).is_none());
     }
     use_bindings(&mut app, &[]);
     for window in [main, undocked] {
