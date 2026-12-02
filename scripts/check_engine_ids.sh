@@ -70,11 +70,14 @@ TEST_MOD_AWK='
 # Minting: a time-based or random `Uuid` constructor, the uuid `Builder`, a
 # `Uuid::from_*` fed by `rand`, the signex-types constructors that mint
 # their own id (`Label::new`, `DocumentId::new`, the sketch ids), and any use
-# of the production source `UuidV7Ids` outside a one-line `use`.
+# of the production source `UuidV7Ids` outside a `use` item.
 minting_fns() {
   awk "$TEST_MOD_AWK"'
     /^[[:space:]]*\/\// { next }
     {
+      # A `use` item, one line or wrapped by rustfmt up to its `;`.
+      is_use = in_use || ($0 ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?use[[:space:]]/)
+      if (is_use) in_use = ($0 !~ /;/)
       if (match($0, /(^|[^A-Za-z0-9_])fn[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
         name = substr($0, RSTART, RLENGTH)
         sub(/^.*fn[[:space:]]+/, "", name)
@@ -84,8 +87,7 @@ minting_fns() {
           || $0 ~ /uuid::Builder|Builder::from_(random_bytes|[a-z_]*timestamp)/ \
           || ($0 ~ /Uuid::from_/ && $0 ~ /rand/) \
           || $0 ~ /(^|[^A-Za-z0-9_])(Label|DocumentId|SketchEntityId|ConstraintId|PlaneId|ArrayId)::new[[:space:]]*\(/ \
-          || ($0 ~ /(^|[^A-Za-z0-9_])UuidV7Ids([^A-Za-z0-9_]|$)/ \
-              && $0 !~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?use[[:space:]]/)) {
+          || ($0 ~ /(^|[^A-Za-z0-9_])UuidV7Ids([^A-Za-z0-9_]|$)/ && !is_use)) {
         print (current == "" ? "<top level>" : current)
       }
     }

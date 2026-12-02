@@ -3,7 +3,8 @@
 # `<uses>` counts the production places that name the helper (its callers mint through it); it may only fall.
 #
 # What: the v7 source an engine draws its derived ids from until a shell sets one with
-# `Engine::set_id_source`; its one use is `DerivedIds::default`.
+# `Engine::set_id_source`; its one use is `DerivedIds::default`, which both engine constructors
+# take (`Engine::new_with_path`, through which `Engine::new` runs, and `Engine::open`).
 # Evidence: no production caller of `set_id_source` exists yet (only tests), so a real run mints v7 ids here.
 # Principle: ADR-0006, the caller passes new ids; this line goes when a shell sets the source (#2429).
 derived_ids.rs:v7_stand_in 1

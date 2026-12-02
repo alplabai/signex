@@ -49,6 +49,15 @@ fn reconcile() { let id = IdSource::next_id(&mut UuidV7Ids); }'
 run_case uuid_v7_ids_boxed fail derived_ids.rs 'fn make() -> Box<dyn IdSource> { Box::new(UuidV7Ids) }'
 run_case uuid_v7_ids_import_only pass lib.rs 'use signex_types::object_id::UuidV7Ids;
 fn f(ids: &mut dyn IdSource) { ids.next_id(); }'
+run_case uuid_v7_ids_import_multiline pass lib.rs 'use signex_types::object_id::{
+    IdSource, UuidV7Ids,
+};
+fn f(ids: &mut dyn IdSource) { ids.next_id(); }'
+# A use after a wrapped import still counts.
+run_case uuid_v7_ids_after_multiline_import fail lib.rs 'use signex_types::object_id::{
+    IdSource, UuidV7Ids,
+};
+fn f() { IdSource::next_id(&mut UuidV7Ids); }'
 run_case uuid_v7_ids_listed pass derived_ids.rs 'fn v7_stand_in() -> Box<dyn IdSource> { Box::new(UuidV7Ids) }
 fn default() -> Self { Self::new(v7_stand_in()) }' 'derived_ids.rs:v7_stand_in 1'
 # A `fn` named in a doc comment does not become the enclosing fn of a hit.
