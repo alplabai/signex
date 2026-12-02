@@ -12,7 +12,7 @@ use signex_types::pcb_end_cap::EndCap;
 use signex_widgets::property_illustration::{
     FieldId, Illustration, IllustrationMsg, property_illustration,
 };
-use signex_widgets::{Label, button, raw, text};
+use signex_widgets::{Label, button, text};
 
 use super::rows::{Look, PAD_X, input, labelled};
 use super::{PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, SP, TS, format_number};
@@ -131,9 +131,9 @@ pub(super) fn section_header<'a>(
     });
     shared_section_header(
         look.tokens(),
+        &look.ctx.i18n,
         SectionHeader {
-            // raw: the catalog title, upper-cased for the locale.
-            title: raw(look.ctx.i18n.upper_for_display(&title.into_string())),
+            title: title.into(),
             open: is_open,
             toggle: key,
             trailing: summary.into_iter().chain(badge).collect(),

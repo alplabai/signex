@@ -12,7 +12,7 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::enable_section::{EnableSection, dependents_veil};
 use signex_widgets::inert::Inert;
 use signex_widgets::property_illustration::Illustration;
-use signex_widgets::{CheckboxLabel as _, Label, button, checkbox, raw, text, text_input};
+use signex_widgets::{CheckboxLabel as _, Label, button, checkbox, text, text_input};
 
 use super::super::super::{
     FootprintEditorPanelContext, PROPERTY_LABEL_COLUMN, PROPERTY_ROW_GAP, PanelMsg, form_look,
@@ -124,9 +124,9 @@ pub(super) fn section_header<'a>(
 ) -> Element<'a, PanelMsg> {
     shared_section_header(
         tokens,
+        i18n,
         SectionHeader {
-            // raw: the catalog title, upper-cased for the locale.
-            title: raw(i18n.upper_for_display(&title.into_string())),
+            title: title.into(),
             open: is_open,
             toggle: key.to_owned(),
             trailing: Vec::new(),

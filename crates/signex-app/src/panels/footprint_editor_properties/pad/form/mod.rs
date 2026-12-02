@@ -393,10 +393,9 @@ impl<'f> Form<'f> {
         key: &str,
         title: MessageId,
     ) -> (Column<Element<'a, PanelMsg>>, bool) {
-        let title = t!(self.i18n, title).to_string();
         let header = collapsible_section_header(
             key,
-            &title,
+            t!(self.i18n, title),
             self.collapsed,
             self.palette.section,
             self.i18n,
