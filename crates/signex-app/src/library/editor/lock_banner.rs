@@ -1,4 +1,4 @@
-//! The read-only banner of a row another user holds (#3437, mockup row 219): at
+//! The read-only banner of a row another user holds (#3437, mockup row 222): at
 //! the top of the editor body, a lock and who is editing the row. The editor
 //! opens read-only with it ([`crate::library::edit_locks::Block::Refused`]).
 

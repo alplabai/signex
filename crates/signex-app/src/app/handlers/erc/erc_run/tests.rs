@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use super::super::erc_job::{ErcRunOutcome, run_erc_job};
+use super::super::erc_job::run_erc_job;
+use crate::app::core::checks::erc::ErcRunOutcome;
 use crate::app::handlers::menu::export::tests::app_workspace;
 
 fn outcome_for(path: &str) -> ErcRunOutcome {

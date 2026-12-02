@@ -15,7 +15,9 @@
 use std::collections::BTreeSet;
 use std::error::Error;
 
-use signex_library::component::{ComponentRow, DatasheetRef, PlmReserved};
+use signex_library::component::{
+    ComponentRow, DatasheetDoc, DatasheetRef, PinPadOverride, PlmReserved,
+};
 use signex_library::footprint_binding::FootprintBinding;
 use signex_library::identity::{ComponentClass, InternalPn};
 use signex_library::lifecycle::LifecycleState;
@@ -26,6 +28,7 @@ use signex_sketch::entity::EntityKind;
 use uuid::Uuid;
 
 use super::ids::{STOCK_IDS, STOCK_LIBRARY_ID, StockIds, StockKind, symbol_ids};
+use super::land::{self, LandSource};
 use super::{build, stock_timestamp, symbols};
 
 /// Revision every stock primitive and row ships at.
@@ -55,7 +58,10 @@ pub fn pinned_row_ids() -> Vec<Uuid> {
 /// is the cathode and carries the silkscreen mark; so does the polarised
 /// capacitor, whose pin 1 is the positive plate (the band a polarised chip
 /// capacitor carries); the four transistors pair with `SOT-23` (#2468);
-/// `SOIC-8` pairs with the 8-pin generic IC.
+/// `SOIC-8` pairs with the 8-pin generic IC. The crystal, the connectors,
+/// the screw terminals and the 74HC parts pair with the datasheet-derived
+/// lands of #3285 and #2479, and each such row names its land's data sheet
+/// as its document (see `land::source`), so every row has a footprint.
 const STOCK_ROWS: &[StockRow] = &[
     StockRow {
         symbol: "R",
@@ -145,7 +151,7 @@ const STOCK_ROWS: &[StockRow] = &[
         symbol: "Crystal",
         row_id: "01a18461-b586-751d-83ae-eb3cb7271b1e",
         class: "crystal",
-        footprint: None,
+        footprint: Some(StockKind::CrystalHc49Smd),
     },
     StockRow {
         symbol: "IC_Generic",
@@ -157,109 +163,109 @@ const STOCK_ROWS: &[StockRow] = &[
         symbol: "Conn_1x02",
         row_id: "01a18461-b58d-75dd-a724-5eb3dc524249",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header1x02),
     },
     StockRow {
         symbol: "Conn_1x03",
         row_id: "01a18461-b590-74fe-9267-fda68cbd460e",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header1x03),
     },
     StockRow {
         symbol: "Conn_1x04",
         row_id: "01a18461-b593-722e-b618-2aea834369a8",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header1x04),
     },
     StockRow {
         symbol: "Conn_1x05",
         row_id: "01a18461-b596-77b5-9358-f9dbd478797f",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header1x05),
     },
     StockRow {
         symbol: "Conn_1x06",
         row_id: "01a18461-b599-7183-bd6d-7cb2743c2871",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header1x06),
     },
     StockRow {
         symbol: "Conn_1x08",
         row_id: "01a18461-b59c-70cb-a1e1-c1163bafd166",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header1x08),
     },
     StockRow {
         symbol: "Conn_1x10",
         row_id: "01a18461-b59f-72f1-ad3b-1b1b4ad7d658",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header1x10),
     },
     StockRow {
         symbol: "Conn_2x05",
         row_id: "01a18461-b5a3-7719-9837-d621a7430117",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header2x05),
     },
     StockRow {
         symbol: "Conn_2x10",
         row_id: "01a18461-b5a6-7206-8fb7-3b4dfb26b5f6",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Header2x10),
     },
     StockRow {
         symbol: "Screw_1x02",
         row_id: "01a18461-b5a9-71cc-a68c-d4a504c446d5",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Screw1x02),
     },
     StockRow {
         symbol: "Screw_1x03",
         row_id: "01a18461-b5ac-7226-8212-40535e0ceeb2",
         class: "connector",
-        footprint: None,
+        footprint: Some(StockKind::Screw1x03),
     },
     StockRow {
         symbol: "74HC00",
         row_id: "01a18461-b5af-7262-b21e-aa1a5a4079de",
         class: "ic",
-        footprint: None,
+        footprint: Some(StockKind::Soic14),
     },
     StockRow {
         symbol: "74HC02",
         row_id: "01a18461-b5b2-723c-9f23-77e1bed55ae6",
         class: "ic",
-        footprint: None,
+        footprint: Some(StockKind::Soic14),
     },
     StockRow {
         symbol: "74HC04",
         row_id: "01a18461-b5b5-73ea-b833-411a906f34f3",
         class: "ic",
-        footprint: None,
+        footprint: Some(StockKind::Soic14),
     },
     StockRow {
         symbol: "74HC08",
         row_id: "01a18461-b5b8-766c-8e63-40d3df715155",
         class: "ic",
-        footprint: None,
+        footprint: Some(StockKind::Soic14),
     },
     StockRow {
         symbol: "74HC14",
         row_id: "01a18461-b5bb-7137-863b-5492b0a1fe63",
         class: "ic",
-        footprint: None,
+        footprint: Some(StockKind::Soic14),
     },
     StockRow {
         symbol: "74HC32",
         row_id: "01a18461-b5be-752d-9461-dc77c0d1ddaa",
         class: "ic",
-        footprint: None,
+        footprint: Some(StockKind::Soic14),
     },
     StockRow {
         symbol: "74HC86",
         row_id: "01a18461-b5c2-7105-9182-ccd452248d54",
         class: "ic",
-        footprint: None,
+        footprint: Some(StockKind::Soic14),
     },
 ];
 
@@ -286,6 +292,17 @@ fn alternate_kinds(default: StockKind) -> &'static [StockKind] {
             Chip1210Polarised,
             Chip2512Polarised,
         ],
+        CrystalHc49Smd => &[Crystal3225],
+        _ => &[],
+    }
+}
+
+/// Pin-to-pad overrides an alternate footprint needs; empty = pin n on pad n.
+/// The 3225 crystal has its terminals on pads 1 and 3 (pads 2 and 4 are the
+/// lid), so the two-pin crystal's pin 2 lands on pad 3.
+fn alternate_pin_map(alt: StockKind) -> &'static [(&'static str, &'static str)] {
+    match alt {
+        StockKind::Crystal3225 => &[("2", "3")],
         _ => &[],
     }
 }
@@ -299,6 +316,36 @@ fn stock_value(symbol: &str) -> ParamMap {
         params.insert("value".into(), ParamValue::Text(symbol.into()));
     }
     params
+}
+
+/// The row document naming a land's data sheet: its URL, labelled with the
+/// part, maker, document and revision.
+fn land_document(source: &LandSource) -> DatasheetDoc {
+    DatasheetDoc::new(source.label(), DatasheetRef::url(source.url))
+}
+
+/// True when every symbol pin lands on a distinct pad of the footprint. With
+/// no overrides the pins and pads must match exactly, as for a default
+/// footprint; an override moves one pin to another pad, and the pads no pin
+/// lands on stay unconnected (the 3225 crystal's lid pads).
+fn pins_land_on_pads(
+    pins: &BTreeSet<String>,
+    overrides: &[(&str, &str)],
+    pads: &BTreeSet<String>,
+) -> bool {
+    if overrides.is_empty() {
+        return pins == pads;
+    }
+    let landed: BTreeSet<&str> = pins
+        .iter()
+        .map(|pin| {
+            overrides
+                .iter()
+                .find(|(p, _)| *p == pin.as_str())
+                .map_or(pin.as_str(), |(_, pad)| *pad)
+        })
+        .collect();
+    landed.len() == pins.len() && landed.iter().all(|pad| pads.contains(*pad))
 }
 
 /// Pad numbers a footprint authors in its sketch.
@@ -326,6 +373,7 @@ pub fn stock_rows() -> Result<Vec<ComponentRow>, Box<dyn Error>> {
             .find(|s| s.name == spec.symbol)
             .ok_or_else(|| format!("stock row {} names no stock symbol", spec.symbol))?;
         let mut description = symbol.description.clone();
+        let mut documents: Vec<DatasheetDoc> = Vec::new();
         let mut footprint_ref = None;
         let mut footprint_version = String::new();
         let mut alternate_footprints = Vec::new();
@@ -342,6 +390,12 @@ pub fn stock_rows() -> Result<Vec<ComponentRow>, Box<dyn Error>> {
                 .into());
             }
             description.push_str(&format!(" {} footprint.", build(ids).name));
+            // A datasheet-derived land (#3285) names its source in the
+            // description and as the row's document.
+            if let Some(source) = land::source(kind) {
+                description.push_str(&format!(" {}.", source.label()));
+                documents.push(land_document(source));
+            }
             footprint_ref = Some(PrimitiveRef::new(library_id, ids.footprint_uuid()));
             // A row on a revised footprint carries the footprint's version
             // and bumps its own, as a footprint save cascades (#832).
@@ -351,17 +405,27 @@ pub fn stock_rows() -> Result<Vec<ComponentRow>, Box<dyn Error>> {
             }
             for alt in alternate_kinds(kind) {
                 let alt_ids = ids_for(*alt);
-                if pad_numbers(*alt) != pins {
+                let overrides = alternate_pin_map(*alt);
+                if !pins_land_on_pads(&pins, overrides, &pad_numbers(*alt)) {
                     return Err(format!(
                         "stock row {}: symbol pins {pins:?} do not match alternate footprint pads",
                         spec.symbol
                     )
                     .into());
                 }
-                alternate_footprints.push(FootprintBinding::new(PrimitiveRef::new(
-                    library_id,
-                    alt_ids.footprint_uuid(),
-                )));
+                let mut binding =
+                    FootprintBinding::new(PrimitiveRef::new(library_id, alt_ids.footprint_uuid()));
+                binding.pin_map_overrides = overrides
+                    .iter()
+                    .map(|(pin, pad)| PinPadOverride::new(*pin, *pad))
+                    .collect();
+                alternate_footprints.push(binding);
+                if let Some(source) = land::source(*alt) {
+                    let doc = land_document(source);
+                    if !documents.contains(&doc) {
+                        documents.push(doc);
+                    }
+                }
             }
         }
         let mut row = ComponentRow {
@@ -394,6 +458,7 @@ pub fn stock_rows() -> Result<Vec<ComponentRow>, Box<dyn Error>> {
             content_hash: [0; 32],
             server_revision: None,
         };
+        row.set_documents(documents);
         row.refresh_content_hash()?;
         rows.push(row);
     }

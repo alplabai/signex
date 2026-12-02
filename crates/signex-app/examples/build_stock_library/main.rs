@@ -20,15 +20,18 @@
 //!
 //! Clean-room: industry-standard footprint dimensions (JEDEC
 //! SOIC-8 / QFN-16 / chip lands at IPC-7351 Density Level B (manufacturer
-//! tables)) only. No third-party EDA-tool
+//! tables)) and, since #3285, lands taken from public maker data sheets
+//! (`land::source` names each one) only. No third-party EDA-tool
 //! source / file-format docs / wikis consulted.
 
 pub mod chip;
+pub mod crystal;
 pub mod header;
 pub mod ids;
 pub mod land;
 pub mod manifest;
 pub mod rows;
+pub mod screw;
 pub mod soic;
 pub mod sot23;
 pub mod symbols;
@@ -74,9 +77,15 @@ fn build(ids: &StockIds) -> Footprint {
         StockKind::Fiducial1mm => build_fiducial_1mm(ids),
         StockKind::Sot23 => sot23::build(ids),
         StockKind::Soic14 | StockKind::Soic16 => {
-            let (pins, len) = soic::lookup(ids.kind).expect("the caller passes a SOIC kind");
-            soic::build(ids, pins, len)
+            let spec = soic::lookup(ids.kind).expect("the caller passes a SOIC kind");
+            soic::build(ids, &spec)
         }
+        StockKind::Screw1x02 | StockKind::Screw1x03 => {
+            let ways = screw::lookup(ids.kind).expect("the caller passes a screw kind");
+            screw::build(ids, ways)
+        }
+        StockKind::CrystalHc49Smd => crystal::build_hc49_smd(ids),
+        StockKind::Crystal3225 => crystal::build_3225(ids),
         StockKind::Header1x02
         | StockKind::Header1x03
         | StockKind::Header1x04
@@ -140,11 +149,31 @@ fn describe(fp: &mut Footprint, kind: StockKind) {
     fp.default_designator = designator.to_string();
 }
 
-/// Description and designator of the SOIC and header lands.
+/// Description and designator of the datasheet-derived lands (#3285): the
+/// shape, then the data sheet the land is taken from.
 fn describe_other(kind: StockKind) -> Option<(String, &'static str)> {
-    if let Some((pins, len)) = soic::lookup(kind) {
-        let text = format!("SOIC-{pins}, 1.27 mm pitch, 3.9 x {len} mm body.");
+    let (shape, designator) = describe_shape(kind)?;
+    let source = land::source(kind).expect("every datasheet-derived land names its source");
+    Some((format!("{shape} {}.", source.label()), designator))
+}
+
+/// Shape and designator of a datasheet-derived land.
+fn describe_shape(kind: StockKind) -> Option<(String, &'static str)> {
+    if let Some(spec) = soic::lookup(kind) {
+        let text = format!(
+            "SOIC-{}, 1.27 mm pitch, 3.9 x {} mm body.",
+            spec.pins, spec.body_len
+        );
         return Some((text, "U?"));
+    }
+    if let Some(ways) = screw::lookup(kind) {
+        let text = format!(
+            "{ways}-way screw terminal, 5.08 mm pitch, through hole, pad 1 square, wire entry on the -Y side."
+        );
+        return Some((text, "J?"));
+    }
+    if let Some(text) = crystal::shape(kind) {
+        return Some((text.into(), "Y?"));
     }
     header::lookup(kind).map(|spec| {
         let text = format!(
@@ -155,12 +184,11 @@ fn describe_other(kind: StockKind) -> Option<(String, &'static str)> {
     })
 }
 
-/// Build the lands held by #3285 (not written to the library, bound to no
-/// row) so the tests can check their pads against the inputs table in
-/// `docs/STOCK_LIBRARY.md`.
-#[allow(dead_code, reason = "held lands (#3285): called by tests only")]
-pub fn build_held() -> Vec<Footprint> {
-    ids::HELD_IDS.iter().map(build).collect()
+/// Build every stock footprint, in [`ids::STOCK_IDS`] order, for the tests
+/// that check the lands against `docs/STOCK_LIBRARY.md`.
+#[allow(dead_code, reason = "called by the stock tests only")]
+pub fn build_all() -> Vec<Footprint> {
+    STOCK_IDS.iter().map(build).collect()
 }
 
 fn build_chip(kind: StockKind, ids: &StockIds) -> Footprint {
