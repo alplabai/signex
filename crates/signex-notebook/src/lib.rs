@@ -65,6 +65,7 @@ pub mod bench;
 pub mod cell;
 pub mod edit;
 pub mod export;
+pub mod fold;
 pub mod generate;
 pub mod measurement;
 pub mod note;
@@ -215,6 +216,8 @@ mod tests_design;
 mod tests_design_notes;
 #[cfg(test)]
 mod tests_file;
+#[cfg(test)]
+mod tests_fold;
 #[cfg(test)]
 mod tests_generate;
 #[cfg(test)]

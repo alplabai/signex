@@ -95,6 +95,7 @@ impl SidePanel {
 /// The text in the editor (the body after the header) and what is read
 /// from it after each edit, in `update`.
 pub struct NotebookText {
+    /// The whole body, with its undo history: every edit lands here.
     pub content: text_editor::Content,
     /// The Typst colours of every line.
     pub highlights: Arc<Highlights>,
@@ -102,13 +103,17 @@ pub struct NotebookText {
     pub outline: Outline,
     /// Bumped on every edit; a compile reports the one it read.
     pub generation: u64,
+    /// The folded sections (#3213) and the sections of the body.
+    pub folds: super::fold::Folding,
 }
 
 impl NotebookText {
     pub fn new(body: &str) -> Self {
+        let highlights = Highlights::of(body);
         NotebookText {
             content: text_editor::Content::with_text(body),
-            highlights: Arc::new(Highlights::of(body)),
+            folds: super::fold::Folding::of(body, &highlights),
+            highlights: Arc::new(highlights),
             outline: Outline::default(),
             generation: 0,
         }
@@ -128,7 +133,10 @@ impl NotebookText {
     /// Read the outline and the colours again after the body of `doc`
     /// changed.
     pub fn refresh(&mut self, doc: &NotebookDocument) {
-        self.highlights = Arc::new(Highlights::of(&self.body()));
+        let body = self.body();
+        let highlights = Highlights::of(&body);
+        self.folds.edited(&mut self.content, &body, &highlights);
+        self.highlights = Arc::new(highlights);
         self.outline = outline(&doc.compile_sources());
         self.generation += 1;
     }
