@@ -1121,10 +1121,14 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
   A Library Missing recovery the person skipped is raised again first, as
   the status bar chip raises it. `reinit` is answered once `git init` and
   the first commit land, or refused with why they failed; it is refused up
-  front for a read-only library or one still being written. `locate`,
-  `skip` and `read_only` are answered when started; their mount lands
-  before the next command of a headless run. It needs `save`, as Re-init
-  writes the library's Git history.
+  front for a read-only library or one still being written. `read_only` is
+  answered once the library is mounted, or refused with why it did not
+  open; a library already open is answered at once, and one whose open is
+  still preparing is refused (run it again once that has finished).
+  `locate` is answered once the picked library is open and the entries
+  repointed, or refused when it did not open. `remove` and `skip` are
+  answered when done. It needs `save`, as Re-init writes the library's Git
+  history.
 - `new_library` is the New Library dialog's Create Library (row 133). The
   library is registered with the project and written when the project is
   saved; the answer is `{"project", "library", "library_id", "name", "git",

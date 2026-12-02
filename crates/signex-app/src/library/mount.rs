@@ -118,6 +118,14 @@ impl PreparedMountCell {
         Self(Arc::new(Mutex::new(Some(result))))
     }
 
+    /// Whether the payload still in the cell is a mount (`Ok`) or why there
+    /// is none, without taking it; `None` once taken.
+    pub fn outcome(&self) -> Option<Result<(), String>> {
+        let held = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        held.as_ref()
+            .map(|result| result.as_ref().map(|_| ()).map_err(ToString::to_string))
+    }
+
     /// Take the payload. `None` on a second read — see the type docs.
     ///
     /// A poisoned lock is recovered rather than propagated: the only
