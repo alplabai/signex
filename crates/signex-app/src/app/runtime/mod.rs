@@ -24,6 +24,9 @@ mod not_fitted;
 mod not_fitted_tests;
 mod panel_ctx;
 mod pin_focus;
+mod unit_set;
+#[cfg(test)]
+mod unit_set_tests;
 mod placed_ctx;
 mod placed_references;
 #[cfg(test)]
@@ -250,6 +253,7 @@ impl Signex {
         }
 
         self.sync_visible_document_from_active_tab();
+        self.settle_unit_for_active_document();
         // The sheet now in view is the history's current one, and the net
         // highlight follows the tab (#1271, #1272).
         self.note_sheet_focused();

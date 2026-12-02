@@ -65,7 +65,8 @@ fn changing_the_unit_drops_the_typed_text() {
 }
 
 /// #2640 (Caner, 2026-11-27): picking inch or µm on the Units switch puts
-/// the panel in that unit.
+/// the panel in that unit. With no document open, no set narrows the pick
+/// (#3476).
 #[test]
 fn picking_inch_or_um_switches_the_panel_unit() {
     let mut app = app();

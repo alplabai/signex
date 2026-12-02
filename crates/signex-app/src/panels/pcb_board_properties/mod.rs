@@ -445,13 +445,10 @@ fn is_rectangle(outline: &[signex_types::pcb::Point], extent: (f64, f64, f64, f6
     ring.len() == 4 && ring.iter().all(|p| on(p.x, x0, x1) && on(p.y, y0, y1))
 }
 
-/// The unit the panel shows and reads lengths in: mm or mil, as its Units
-/// toggle offers; any other unit reads as mm.
+/// The unit the panel shows and reads lengths in: mm, mil or µm, as its
+/// Units toggle offers (`Unit::BOARD`); any other unit reads as mm.
 pub fn shown_unit(unit: Unit) -> Unit {
-    match unit {
-        Unit::Mil => Unit::Mil,
-        _ => Unit::Mm,
-    }
+    unit.settled_in(&Unit::BOARD)
 }
 
 /// The panel body for `board`.

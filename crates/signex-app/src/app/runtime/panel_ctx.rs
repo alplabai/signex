@@ -337,6 +337,7 @@ impl Signex {
         // `${CurrentTime}` shows the time the panel was last built, to the
         // minute, and `view` never reads the clock.
         self.read_clock();
+        self.settle_unit_for_active_document();
         // The app-wide requests (project probe, row summaries, Navigator
         // assembly, a pending profile update) belong to the main window. A
         // window's refresh runs with its sheet swapped in and must not

@@ -37,6 +37,11 @@ pub(super) fn section<'a>(
             active: unit == Unit::Mil,
             msg: Some(PanelMsg::SetUnit(Unit::Mil)),
         },
+        Segment {
+            label: form.t(ids::PROPERTIES_UNIT_UM),
+            active: unit == Unit::Micrometer,
+            msg: Some(PanelMsg::SetUnit(Unit::Micrometer)),
+        },
     ]);
     rows.push(form.row(&[&units], form.field(&units, toggle)));
 

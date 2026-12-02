@@ -856,12 +856,7 @@ impl Signex {
             }),
             PanelMsg::SymEditorCycleDisplayUnit => self.sym_editor_mutate_display(|d| {
                 use signex_types::coord::Unit;
-                d.unit = match d.unit {
-                    Unit::Mm => Unit::Mil,
-                    Unit::Mil => Unit::Inch,
-                    Unit::Inch => Unit::Micrometer,
-                    Unit::Micrometer => Unit::Mm,
-                };
+                d.unit = d.unit.next_in(&Unit::SCHEMATIC);
             }),
             PanelMsg::FpProperties(msg) => self.fp_properties_view_changed(msg),
             _ => false,
