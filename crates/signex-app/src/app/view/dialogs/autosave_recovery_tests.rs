@@ -214,3 +214,25 @@ fn discard_leads_and_decide_later_then_restore_end_the_footer() {
         );
     }
 }
+
+/// The recovery window is its fixed design size: the kit footer ends inside
+/// it, in both themes.
+#[test]
+fn the_kit_footer_stays_inside_the_recovery_window() {
+    let (w, h) = super::super::sizes::AUTOSAVE_RECOVERY;
+    for id in signex_types::theme::ThemeId::BUILTINS {
+        let (mut app, _boot) = Signex::new();
+        app.ui_state.theme_id = *id;
+        app.document_view.panel_ctx.tokens = app.tokens_for(*id);
+        let texts = lay_out_texts(
+            app.view_autosave_recovery_window(&offer(true)),
+            iced::Size::new(w, h),
+        );
+        let bottom = texts
+            .iter()
+            .map(|t| t.bounds.y + t.bounds.height)
+            .fold(0.0_f32, f32::max);
+        assert!(texts.iter().any(|t| t.text == "Restore"), "{id:?}");
+        assert!(bottom + 4.0 <= h, "{id:?}: reaches {bottom} of {h}");
+    }
+}

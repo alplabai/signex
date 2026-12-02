@@ -125,8 +125,22 @@ fn graphite_intro_extra(modal: ModalId) -> Option<f32> {
 /// See [`graphite_intro_extra`].
 fn graphite_extra(modal: ModalId) -> f32 {
     graphite_intro_extra(modal).map_or(0.0, |intro| {
-        intro + crate::styles::dense_footer_height() - crate::styles::dialog_footer_height()
+        intro + footer_height(modal) - crate::styles::dialog_footer_height()
     })
+}
+
+/// The footer height of `modal`'s window: the kit footer's for a dialog
+/// that draws it, the dense footer's for the rest.
+pub(crate) fn footer_height(modal: ModalId) -> f32 {
+    match modal {
+        ModalId::AppQuitConfirm
+        | ModalId::ProjectCloseConfirm
+        | ModalId::CreateChildSheet
+        | ModalId::ErrorNotice
+        | ModalId::SelectionFilterCustom
+        | ModalId::LibraryCloseConfirm => crate::kit::dialog_footer::HEIGHT,
+        _ => crate::styles::dense_footer_height(),
+    }
 }
 
 /// One line of body text and of caption text.

@@ -17,6 +17,8 @@ use super::{SP, TS};
 use crate::app::new_project::{NewProjectMsg, NewProjectState, ProfileTarget, SaveProfileProblem};
 use crate::styles::{Radii, ti, tokens};
 
+const PLUS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>"#;
+
 /// Height of a saved profile's row.
 const UCARD_H: f32 = TS.body * 34.0 / 12.0;
 
@@ -241,10 +243,18 @@ pub(crate) fn save_as<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, NewProjectMsg> {
     let Some(name) = &state.save_profile_name else {
-        return button(text(t!(i18n, ids::SETUP_PROFILE_SAVE_AS)).size(TS.label))
+        // The mockup's ghost button: a plus, then the label, in the accent.
+        let accent = tokens::resolve(tokens).accent_text;
+        let content = row![
+            super::card_parts::icon(PLUS, TS.label, accent),
+            text(t!(i18n, ids::SETUP_PROFILE_SAVE_AS)).size(TS.label),
+        ]
+        .spacing(SP.s)
+        .align_y(Alignment::Center);
+        return button(content)
             .padding([SP.s, SP.l])
             .on_press(NewProjectMsg::SaveProfileOpened)
-            .style(crate::styles::ghost_button(tokens))
+            .style(crate::kit::button::link(tokens))
             .boxed();
     };
     let input = text_input(t!(i18n, ids::SETUP_PROFILE_NAME_PLACEHOLDER), name.clone())
@@ -290,7 +300,7 @@ pub(crate) fn save_as<'a>(
 
 /// "Your profiles": the heading with Save as profile, then one row per
 /// saved profile (wrapping), its menu, the Rename field and the Delete
-/// confirm. No saved profile shows a hint instead.
+/// confirm.
 pub(crate) fn section<'a>(
     state: &NewProjectState,
     users: &[UserProfile],
@@ -308,15 +318,9 @@ pub(crate) fn section<'a>(
     .align_y(Alignment::Center);
     let mut col = column![heading].spacing(SP.m);
     let saved: Vec<&UserProfile> = saved_profiles(users).collect();
+    // No saved profile: the heading and Save as profile stand alone.
     if saved.is_empty() {
-        return col
-            .push(
-                text(t!(i18n, ids::SETUP_PROFILES_NONE))
-                    .size(TS.body)
-                    .color(tokens::muted_text(tokens))
-                    .boxed(),
-            )
-            .boxed();
+        return col.boxed();
     }
     col = col.push(saved_rows(state, &saved, caption, i18n, tokens));
     for open in open_parts(state, &saved, i18n, tokens) {

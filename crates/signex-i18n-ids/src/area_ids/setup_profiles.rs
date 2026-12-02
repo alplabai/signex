@@ -22,6 +22,8 @@ define_ids! {
     SETUP_PCB_INTRO = "setup-pcb-intro";
     SETUP_PCB_INTRO_NO_SETUP = "setup-pcb-intro-no-setup";
     SETUP_SHEET_INTRO = "setup-sheet-intro";
+    SETUP_PCB_INTRO_QUESTION = "setup-pcb-intro-question";
+    SETUP_SHEET_INTRO_QUESTION = "setup-sheet-intro-question";
     SETUP_CREATE_PCB = "setup-create-pcb";
     SETUP_CREATE_SHEET = "setup-create-sheet";
     SETUP_PCB_PREVIEW_NOTE = "setup-pcb-preview-note";
@@ -51,6 +53,8 @@ define_ids! {
     SETUP_SUMMARY_BLOCK_NONE = "setup-summary-block-none";
     SETUP_SUMMARY_OTHER = "setup-summary-other";
     SETUP_SUMMARY_KEEP = "setup-summary-keep";
+    SETUP_CUSTOMIZE_SUMMARY = "setup-customize-summary";
+    SETUP_FIELD_VIA_PAIR = "setup-field-via-pair";
     // Project and sheet templates (mockup row 216).
     SETUP_START_FROM = "setup-start-from";
     SETUP_START_PROFILE = "setup-start-profile";

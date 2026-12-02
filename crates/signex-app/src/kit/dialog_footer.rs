@@ -19,6 +19,12 @@ use crate::styles::{Spacing, TypeScale, ti};
 const SP: Spacing = Spacing::DEFAULT;
 const TS: TypeScale = TypeScale::DEFAULT;
 
+/// The height of the footer row: the hairline, the padding and a button.
+/// Window sizing reads this, so the two cannot drift apart.
+pub const HEIGHT: f32 = super::metrics::DIVIDER_THICKNESS
+    + 2.0 * SP.m
+    + super::metrics::BUTTON_HEIGHT;
+
 /// What an action is, which fixes its side, its place and its look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FooterKind {
@@ -182,6 +188,19 @@ mod tests {
             assert!(x("Open Folder") < x("Close"), "{id:?}");
             assert!(x("Close") < x("Apply"), "{id:?}");
             assert!(x("Apply") < x("Done"), "{id:?}");
+        }
+    }
+
+    /// The footer lays out as tall as [`HEIGHT`].
+    #[test]
+    fn the_footer_is_as_tall_as_its_constant() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let size = crate::layout_probe::root_size(
+                dialog_footer(&t, actions(), None),
+                iced::Size::new(700.0, 400.0),
+            );
+            assert!((size.height - HEIGHT).abs() < 0.5, "{id:?}: {}", size.height);
         }
     }
 

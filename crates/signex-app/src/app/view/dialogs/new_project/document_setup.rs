@@ -5,14 +5,13 @@
 use iced::widget::{Space, column, container, row, scrollable};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
-use signex_widgets::text;
 
 use super::{SP, TS, board_rules, cards, customize, preview, s, summary, templates, user_cards};
 use crate::app::design_reuse::{TemplatePicker, TemplatePickerMsg};
 use crate::app::new_project::NewProjectMsg;
 use crate::app::{DocumentSetupMsg, DocumentSetupState, Message, SetupKind, Signex};
 use crate::kit::{FooterAction, FooterKind};
-use crate::styles::ti;
+use crate::styles::{DialogIcon, dialog_intro};
 
 fn ds(msg: DocumentSetupMsg) -> Message {
     Message::from(msg)
@@ -62,11 +61,17 @@ fn intro<'a>(
     i18n: &I18n,
     tokens: &signex_types::theme::ThemeTokens,
 ) -> Element<'a, Message> {
+    let (icon, question) = match state.kind {
+        SetupKind::Pcb => (DialogIcon::File, ids::SETUP_PCB_INTRO_QUESTION),
+        SetupKind::Sheet => (DialogIcon::NewSheet, ids::SETUP_SHEET_INTRO_QUESTION),
+    };
     let id = intro_id(state.kind, state.shows_project_summary());
-    text(t!(i18n, id, "project" => state.project_name.as_str()))
-        .size(TS.body)
-        .color(ti(tokens.text_secondary))
-        .boxed()
+    dialog_intro(
+        icon,
+        t!(i18n, question, "project" => state.project_name.as_str()).into_string(),
+        Some(t!(i18n, id).into_string()),
+        tokens,
+    )
 }
 
 impl Signex {
@@ -93,7 +98,7 @@ impl Signex {
         let cancel = Some(ds(DocumentSetupMsg::CancelRequested));
         let header = super::super::header::graphite_header_closing(
             s(i18n, title),
-            None,
+            Some(state.project_name.clone()),
             None,
             cancel.clone(),
             super::super::header::DIALOG_HEADER_H,
@@ -154,7 +159,7 @@ impl Signex {
                 } else {
                     cards::profiles(draft, users, i18n, tokens)
                 },
-                customize::pcb_rules(draft, !summary_shown, i18n, tokens),
+                customize::pcb_form(draft, !summary_shown, i18n, tokens),
             ),
             SetupKind::Sheet => (
                 user_cards::section(draft, users, user_cards::Caption::Sheet, i18n, tokens),
