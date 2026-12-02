@@ -11,6 +11,7 @@ use super::{BodyState, body_state, view_body};
 use crate::app::{FootprintDocument, Message, Signex, TabInfo, TabKind};
 use crate::layout_probe::{LaidOutText, lay_out_texts, messages_on_click_at};
 use crate::library::editor::footprint::SnappingMode;
+use crate::library::editor::footprint::state::FootprintPropsPage;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::panels::{
     FootprintEditorPanelContext, FootprintModeKind, FootprintSketchEntitySummary,
@@ -53,13 +54,17 @@ pub(super) fn app_with_eight_pads() -> Signex {
     app
 }
 
+/// The panel context, on the Footprint page; a test of another page picks it.
 pub(super) fn panel_ctx(app: &Signex) -> FootprintEditorPanelContext {
-    app.document_view
+    let mut fp = app
+        .document_view
         .panel_ctx
         .footprint_editor
         .as_deref()
         .cloned()
-        .expect("the footprint editor panel context is built")
+        .expect("the footprint editor panel context is built");
+    fp.props_page = Some(FootprintPropsPage::Footprint);
+    fp
 }
 
 /// The body of `fp` as one element, at the dock width.
@@ -102,14 +107,16 @@ fn top_of(texts: &[LaidOutText], label: &str) -> f32 {
 }
 
 #[test]
-fn nothing_selected_is_the_one_scroll_body() {
+fn nothing_selected_is_the_paged_body() {
     let app = app_with_eight_pads();
     let fp = panel_ctx(&app);
     assert!(matches!(body_state(&fp), BodyState::NothingSelected));
 }
 
+/// Mockup row 124 (Caner, 2026-12-02): the Footprint page holds the
+/// footprint's own sections and the 3D model, and nothing of the other pages.
 #[test]
-fn nothing_selected_shows_every_section_in_one_scroll() {
+fn the_footprint_page_shows_its_sections_and_no_other_page() {
     let app = app_with_eight_pads();
     let mut fp = panel_ctx(&app);
     fp.mode_kind = FootprintModeKind::Pads;
@@ -121,6 +128,8 @@ fn nothing_selected_shows_every_section_in_one_scroll() {
     for label in [
         "Footprint",
         "8 pads",
+        "Snap & Grid",
+        "Sketch",
         "Name",
         "Description",
         "Designator",
@@ -133,24 +142,105 @@ fn nothing_selected_shows_every_section_in_one_scroll() {
         "Expansion",
         "0.25 mm",
         "3D MODEL",
-        "SNAP OPTIONS",
-        "GRID MANAGER",
-        "SKETCH SOLVE",
     ] {
         assert!(has(&texts, label), "{label:?} missing: {texts:#?}");
     }
-    // No section switch, and the empty Settings header is dropped.
-    for label in ["Snap & Grid", "Settings"] {
+    for label in ["SNAP OPTIONS", "GRID MANAGER", "SKETCH SOLVE", "Settings"] {
         assert!(!has(&texts, label), "{label:?} shown: {texts:#?}");
     }
-    assert!(top_of(&texts, "8 pads") < top_of(&texts, "Name"));
+    // The page switch sits under the header and above the page.
+    assert!(top_of(&texts, "8 pads") < top_of(&texts, "Snap & Grid"));
+    assert!(top_of(&texts, "Snap & Grid") < top_of(&texts, "Name"));
     assert!(top_of(&texts, "Name") < top_of(&texts, "COURTYARD & SILKSCREEN"));
     assert!(top_of(&texts, "COURTYARD & SILKSCREEN") < top_of(&texts, "3D MODEL"));
-    // The 3D model section (#3132) sits between the footprint's own sections
-    // and Snap & Grid.
-    assert!(top_of(&texts, "3D MODEL") < top_of(&texts, "SNAP OPTIONS"));
-    assert!(top_of(&texts, "SNAP OPTIONS") < top_of(&texts, "GRID MANAGER"));
-    assert!(top_of(&texts, "GRID MANAGER") < top_of(&texts, "SKETCH SOLVE"));
+}
+
+/// The Snap & Grid page holds Snap Options and the Grid Manager, the Sketch
+/// page the sketch sections; each shows alone.
+#[test]
+fn the_snap_and_sketch_pages_each_show_alone() {
+    let app = app_with_eight_pads();
+    let mut fp = panel_ctx(&app);
+    fp.snapping_mode = SnappingMode::AllLayers;
+    fp.props_page = Some(FootprintPropsPage::SnapGrid);
+    let snap = texts(&app, &fp);
+    assert!(has(&snap, "SNAP OPTIONS") && has(&snap, "GRID MANAGER"));
+    assert!(top_of(&snap, "SNAP OPTIONS") < top_of(&snap, "GRID MANAGER"));
+    for label in ["COURTYARD & SILKSCREEN", "3D MODEL", "SKETCH SOLVE"] {
+        assert!(!has(&snap, label), "{label:?} on Snap & Grid: {snap:#?}");
+    }
+
+    fp.props_page = Some(FootprintPropsPage::Sketch);
+    let sketch = texts(&app, &fp);
+    assert!(has(&sketch, "SKETCH SOLVE"), "{sketch:#?}");
+    for label in ["COURTYARD & SILKSCREEN", "3D MODEL", "SNAP OPTIONS", "GRID MANAGER"] {
+        assert!(!has(&sketch, label), "{label:?} on Sketch: {sketch:#?}");
+    }
+}
+
+/// Before a page is picked the panel follows the mode; a picked page wins.
+#[test]
+fn the_page_opens_by_mode_until_one_is_picked() {
+    let app = app_with_eight_pads();
+    let mut fp = panel_ctx(&app);
+    fp.props_page = None;
+    fp.mode_kind = FootprintModeKind::Pads;
+    assert_eq!(super::shown_page(&fp), FootprintPropsPage::Footprint);
+    fp.mode_kind = FootprintModeKind::Sketch;
+    assert_eq!(super::shown_page(&fp), FootprintPropsPage::Sketch);
+    fp.props_page = Some(FootprintPropsPage::SnapGrid);
+    assert_eq!(super::shown_page(&fp), FootprintPropsPage::SnapGrid);
+}
+
+/// Clicking a page label asks for that page, and the choice is kept on the
+/// editor tab through `update`.
+#[test]
+fn a_page_click_picks_the_page_and_the_tab_remembers_it() {
+    let mut app = app_with_eight_pads();
+    let fp = panel_ctx(&app);
+    let snap = lay_out_texts(body(&app, &fp), DOCK)
+        .into_iter()
+        .find(|t| t.text == "Snap & Grid")
+        .expect("the Snap & Grid page label")
+        .bounds
+        .center();
+    let on = messages_on_click_at(body(&app, &fp), DOCK, None, snap);
+    assert!(
+        on.iter().any(|m| matches!(
+            m,
+            PanelMsg::FpEditorSetPropsPage(FootprintPropsPage::SnapGrid)
+        )),
+        "{on:?}"
+    );
+    let _ = app.update(crate::app::Message::Dock(crate::dock::DockMessage::Panel(
+        PanelMsg::FpEditorSetPropsPage(FootprintPropsPage::SnapGrid),
+    )));
+    let kept = app
+        .document_view
+        .panel_ctx
+        .footprint_editor
+        .as_deref()
+        .and_then(|fp| fp.props_page);
+    assert_eq!(kept, Some(FootprintPropsPage::SnapGrid));
+}
+
+/// The header carries the DOF count beside the solve state.
+#[test]
+fn the_header_names_the_solve_state_and_its_dof() {
+    use crate::styles::PillTone;
+    let app = app_with_eight_pads();
+    let mut fp = panel_ctx(&app);
+    fp.sketch_state.tone = PillTone::Info;
+    fp.sketch_state.label = signex_i18n::ids::EDITORS_SKETCH_UNDER_CONSTRAINED;
+    fp.sketch_state.dof = Some(crate::panels::SketchDof::Under { dof: 2 });
+    let shown = texts(&app, &fp);
+    assert!(
+        shown.iter().any(|t| t.text.ends_with("· DOF 2")),
+        "{shown:#?}"
+    );
+    fp.sketch_state.dof = Some(crate::panels::SketchDof::Over { conflicts: 1 });
+    let shown = texts(&app, &fp);
+    assert!(!shown.iter().any(|t| t.text.contains("DOF")), "{shown:#?}");
 }
 
 /// Mockup row 124: numbered pads, the pin 1 dot, and the silkscreen and
@@ -314,8 +404,9 @@ fn the_pad_stack_check_sits_above_every_section() {
     assert!(has(&texts, "Keep as is"));
 }
 
-/// #2597 — Fix sits on the offer's action row beside Restore and Keep as
-/// is, and the no-paste warning carries its own Fix below it.
+/// #2597, mockup row 125 — Fix sits on one row with Keep as is, under the
+/// full-width Restore button, and the no-paste warning carries its own Fix
+/// below it.
 #[test]
 fn the_pad_stack_check_offers_fix_beside_restore_and_under_the_warning() {
     let app = app_with_eight_pads();
@@ -332,8 +423,9 @@ fn the_pad_stack_check_offers_fix_beside_restore_and_under_the_warning() {
     fp.paste_disabled_smd_pads.clear();
     let offer = texts(&app, &fp);
     let restore = top_of(&offer, "Enable paste and thermal relief on 3 pads");
-    assert_eq!(fixes(&offer), [restore], "{offer:#?}");
-    assert_eq!(top_of(&offer, "Keep as is"), restore);
+    let keep = top_of(&offer, "Keep as is");
+    assert_eq!(fixes(&offer), [keep], "{offer:#?}");
+    assert!(keep > restore, "Fix and Keep as is sit under Restore");
 
     let mut fp = panel_ctx(&app);
     fp.legacy_pad_stack_offer = None;
@@ -357,9 +449,10 @@ fn the_pad_stack_check_offers_fix_beside_restore_and_under_the_warning() {
 }
 
 #[test]
-fn nothing_selected_shows_the_snap_fields_and_the_grid_manager() {
+fn the_snap_and_grid_page_shows_the_snap_fields_and_the_grid_manager() {
     let app = app_with_eight_pads();
     let mut fp = panel_ctx(&app);
+    fp.props_page = Some(FootprintPropsPage::SnapGrid);
     fp.snapping_mode = SnappingMode::AllLayers;
     // Axis Snap Range is greyed and inert (hidden from the layout probe)
     // while snapping to axes is off.
@@ -393,6 +486,7 @@ fn nothing_selected_shows_the_snap_fields_and_the_grid_manager() {
 fn snapping_off_greys_the_snap_fields_and_they_take_no_clicks() {
     let app = app_with_eight_pads();
     let mut fp = panel_ctx(&app);
+    fp.props_page = Some(FootprintPropsPage::SnapGrid);
     fp.snapping_mode = SnappingMode::AllLayers;
     let grids = lay_out_texts(body(&app, &fp), DOCK)
         .into_iter()
@@ -428,6 +522,7 @@ fn snapping_off_greys_the_snap_fields_and_they_take_no_clicks() {
 fn the_sketch_sections_show_the_card_and_parameters_without_solver_diagnostics() {
     let app = app_with_eight_pads();
     let mut fp = panel_ctx(&app);
+    fp.props_page = Some(FootprintPropsPage::Sketch);
     fp.sketch_constraint_count = 7;
     fp.last_solve = Some(FootprintSolveSummary {
         elapsed_ms: 2,
@@ -466,6 +561,7 @@ fn the_sketch_sections_show_the_card_and_parameters_without_solver_diagnostics()
 fn the_sketch_solve_section_leads_with_the_dof_card_and_the_free_motions() {
     let app = app_with_eight_pads();
     let mut fp = panel_ctx(&app);
+    fp.props_page = Some(FootprintPropsPage::Sketch);
     fp.sketch_constraint_count = 46;
     fp.last_solve = Some(FootprintSolveSummary {
         elapsed_ms: 3,

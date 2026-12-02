@@ -451,6 +451,10 @@ define_ids! {
     EDITORS_SKETCH_BAKE_LIST_CAPTION = "editors-sketch-bake-list-caption";
     EDITORS_PAD_SHAPE_CUSTOM_FROM_SKETCH = "editors-pad-shape-custom-from-sketch";
     EDITORS_PAD_SHAPE_CUSTOM_CAPTION = "editors-pad-shape-custom-caption";
+    EDITORS_PAD_SOURCE_PROFILE = "editors-pad-source-profile";
+    EDITORS_PAD_BOUNDS = "editors-pad-bounds";
+    EDITORS_PAD_BOUNDS_FROM_SKETCH = "editors-pad-bounds-from-sketch";
+    EDITORS_FP_PAD_PILL_CUSTOM = "editors-fp-pad-pill-custom";
     EDITORS_PAD_EDIT_IN_SKETCH = "editors-pad-edit-in-sketch";
     EDITORS_PAD_SHAPE_CHANGE_QUESTION = "editors-pad-shape-change-question";
     EDITORS_PAD_SHAPE_CHANGE_REPLACE = "editors-pad-shape-change-replace";
