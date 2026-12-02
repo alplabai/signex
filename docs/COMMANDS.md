@@ -162,7 +162,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `cycle_unit` | Cycle display unit | view | `Q`, `Ctrl+Q` | `Q`, `Ctrl+Q` |
 | `cycle_wire_bus_graphic_mode` | Cycle the wire/bus corner mode: 90 degrees, 45 degrees start, 45 degrees end, any angle | interactive | — | `Shift+Space` |
 | `cycle_wiring_mode` | Change wiring mode while dragging connected electrical objects | interactive | `Ctrl+Space`, `Shift+Tab` (macOS) | — |
-| `delete_selection` | Delete selection | edit | `Delete` | `Delete` |
+| `delete_selection` | Delete selection | edit | `Backspace`, `Delete` | `Backspace`, `Delete` |
 | `document_info` | Document info | file | — | — |
 | `drag_keep_connections` | Drag while keeping connections | modify | — | `G` |
 | `duplicate` | Duplicate | edit | `Mod+D` | `Mod+D` |

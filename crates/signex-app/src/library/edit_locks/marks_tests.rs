@@ -1,4 +1,4 @@
-//! Lock marks of the Library Browser (#3437, mockup row 219): which rows get
+//! Lock marks of the Library Browser (#3437, mockup row 222): which rows get
 //! an icon, and when it clears.
 
 use std::path::Path;

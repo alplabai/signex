@@ -1,7 +1,7 @@
 //! Keyboard handling — the `KeyPressed` branch of `Program::update`,
 //! extracted verbatim. Escape cancels an in-progress multi-click draw;
-//! Delete/Backspace, Home, Ctrl+A, Space (rotate), and undo/redo keep
-//! their publish sites; letters match through `keymap::shortcut_char`.
+//! Home and undo/redo keep their publish sites; letters match through
+//! `keymap::shortcut_char`. Space, Ctrl+A and Delete follow the keymap.
 
 use super::super::*;
 use iced::widget::canvas;
@@ -94,53 +94,11 @@ impl SymbolCanvas<'_> {
                 state.polygon_last_click_pos = None;
                 Some(canvas::Action::publish(CanvasAction::PolygonCommit).and_capture())
             }
-            iced::keyboard::Key::Named(iced::keyboard::key::Named::Delete)
-            | iced::keyboard::Key::Named(iced::keyboard::key::Named::Backspace) => {
-                Some(canvas::Action::publish(CanvasAction::DeleteSelected))
-            }
             iced::keyboard::Key::Named(iced::keyboard::key::Named::Home) => {
                 Some(canvas::Action::publish(CanvasAction::Fit))
             }
-            iced::keyboard::Key::Character(_) if letter == Some('a') && modifiers.command() => {
-                Some(
-                    canvas::Action::publish(CanvasAction::Select(SymbolSelection::All))
-                        .and_capture(),
-                )
-            }
-            // Space turns the selection counter-clockwise ON SCREEN and
-            // Shift+Space clockwise (Altium convention, same as the
-            // schematic). The rotate maths is y-up like the world and
-            // `clockwise = false` is the CCW-positive turn, so the world
-            // to screen flip keeps the sense: `clockwise` is just Shift.
-            // Symbols have no per-item mirror to invert it.
-            iced::keyboard::Key::Named(iced::keyboard::key::Named::Space) => {
-                let pivot_mode = if modifiers.alt() {
-                    RotatePivotMode::GeometryCenter
-                } else {
-                    RotatePivotMode::WorldOrigin
-                };
-                Some(
-                    canvas::Action::publish(CanvasAction::RotateSelected {
-                        clockwise: modifiers.shift(),
-                        pivot_mode,
-                    })
-                    .and_capture(),
-                )
-            }
-            iced::keyboard::Key::Character(c) if c == " " => {
-                let pivot_mode = if modifiers.alt() {
-                    RotatePivotMode::GeometryCenter
-                } else {
-                    RotatePivotMode::WorldOrigin
-                };
-                Some(
-                    canvas::Action::publish(CanvasAction::RotateSelected {
-                        clockwise: modifiers.shift(),
-                        pivot_mode,
-                    })
-                    .and_capture(),
-                )
-            }
+            // Space, Ctrl+A and Delete are not handled here: the app runs
+            // them from the active keymap (`symbol_editor_keys.rs`).
             // Undo: Ctrl+Z
             iced::keyboard::Key::Character(_)
                 if letter == Some('z') && modifiers.command() && !modifiers.shift() =>
