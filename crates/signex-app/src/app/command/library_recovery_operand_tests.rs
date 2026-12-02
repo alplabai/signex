@@ -219,7 +219,11 @@ fn read_only_is_answered_once_the_mount_landed() {
     };
     assert_eq!(answer["action"], "read_only");
     assert!(app.library.library_at(&lib).is_some(), "mounted");
-    assert!(app.library.pending_mounts.is_empty(), "no mount is left");
+    // The boot queue holds other libraries' opens; this one's has landed.
+    assert!(
+        !app.library.pending_mounts.contains_key(&lib),
+        "its mount has landed"
+    );
 }
 
 /// #3275: a library that does not open is refused with why, never answered.
@@ -229,7 +233,10 @@ fn a_read_only_open_that_fails_is_refused_not_answered() {
     let lib = dir.path().join("lib").join("lib.snxlib");
     let (mut app, _boot) = Signex::new();
     app.library.recovery = Some(git_missing_for(&lib));
-    let reason = refusal(headless(&mut app, &[&arg("path", &lib), "action=read_only"]));
+    let reason = refusal(headless(
+        &mut app,
+        &[&arg("path", &lib), "action=read_only"],
+    ));
     assert!(reason.contains("did not open read only"), "{reason}");
     assert!(app.library.library_at(&lib).is_none());
 }
@@ -263,7 +270,10 @@ fn read_only_of_a_library_whose_open_is_preparing_is_refused() {
     app.library
         .pending_mounts
         .insert(lib.clone(), crate::library::mount::MountIntent::Silent);
-    let reason = refusal(headless(&mut app, &[&arg("path", &lib), "action=read_only"]));
+    let reason = refusal(headless(
+        &mut app,
+        &[&arg("path", &lib), "action=read_only"],
+    ));
     assert!(reason.contains("is still being opened"), "{reason}");
     assert!(app.library.recovery.is_some(), "the recovery stays open");
 }
