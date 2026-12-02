@@ -424,7 +424,8 @@ mod swatch_tests {
     fn each_swatch_applies_the_colour_it_shows() {
         for (label, color, action) in NET_COLORS {
             let (r, g, b) = net_color_rgb(&action).expect(label);
-            assert_eq!(Color::from_rgb8(r, g, b), color, "{label}");
+            let drawn = [color.r, color.g, color.b].map(|v| (v * 255.0).round() as u8);
+            assert_eq!(drawn, [r, g, b], "{label}");
         }
         assert_eq!(net_color_rgb(&ActiveBarAction::NetColorCustom), None);
     }
