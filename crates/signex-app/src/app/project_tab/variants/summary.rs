@@ -119,8 +119,9 @@ pub(super) fn card<'a>(
     let (fill, edge, edge_width) = if is_active {
         (
             tint_over_panel(r.selected, ACTIVE_FILL, m.tokens),
-            r.accent_text,
-            1.5,
+            // `.var-sc.on`: an `ink4` border, not the accent.
+            r.ink4,
+            1.0,
         )
     } else {
         (ti(m.tokens.panel_bg), ti(m.tokens.border), 1.0)

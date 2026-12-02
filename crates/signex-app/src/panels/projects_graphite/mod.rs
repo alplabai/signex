@@ -382,4 +382,6 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 }
 
 #[cfg(test)]
+mod look_tests;
+#[cfg(test)]
 mod tests;

@@ -26,11 +26,11 @@ const KIND_W: f32 = TS.body * 9.2;
 const STATE_W: f32 = TS.body * 12.5;
 /// Width of the Move up / Move down column (80 px).
 const ACTIONS_W: f32 = TS.body * 6.7;
-/// Shares of the width the fixed columns leave: Name takes 3 and Location 2,
-/// so a typical library name shows whole at the default tab width while the
-/// location is cut from its start (#2994).
-const NAME_SHARE: u16 = 3;
-const LOCATION_SHARE: u16 = 2;
+/// Shares of the width the fixed columns leave, as the mockup has them
+/// (Name 2 : Location 3): a typical library name still shows whole at the
+/// default tab width while a long location is cut from its start (#2994).
+const NAME_SHARE: u16 = 2;
+const LOCATION_SHARE: u16 = 3;
 /// Most characters a location shows before it is cut from the start.
 pub(super) const LOCATION_CHARS: usize = 48;
 
@@ -71,7 +71,7 @@ fn import_button<'a>(
         None,
         t!(i18n, ids::PROJECT_LIBRARIES_IMPORT),
         Some(message),
-        ButtonKind::Small,
+        ButtonKind::Outline,
         tokens,
     )
 }

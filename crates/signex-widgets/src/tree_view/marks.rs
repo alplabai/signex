@@ -11,7 +11,7 @@ use crate::theme_ext;
 /// Side of the "file is open" dot.
 const OPEN_DOT_SZ: f32 = 6.0;
 /// Side of the "file has unsaved changes" dot.
-const DIRTY_DOT_SZ: f32 = 6.0;
+const DIRTY_DOT_SZ: f32 = 7.0;
 /// Width of the slot left of every row of a tree that marks its active
 /// row; the edge sits at its left, the rest is the gap to the row fill.
 pub(super) const EDGE_SLOT: f32 = 4.0;
@@ -20,8 +20,8 @@ const EDGE_WIDTH: f32 = 2.0;
 /// Space the edge leaves above and below itself.
 const EDGE_INSET_Y: f32 = 4.0;
 
-/// The dot on the right of an open row: the theme's error colour when the
-/// file has unsaved changes, else `open_ink`. Only one fits a narrow panel,
+/// The dot on the right of an open row: the theme's accent when the file
+/// has unsaved changes (as the tab strip's dot), else `open_ink`. Only one fits a narrow panel,
 /// and unsaved implies open.
 pub(super) fn state_dot(
     dirty: bool,
@@ -29,7 +29,7 @@ pub(super) fn state_dot(
     tokens: &ThemeTokens,
 ) -> Element<'static, TreeMsg> {
     let (color, sz) = if dirty {
-        (theme_ext::error_color(tokens), DIRTY_DOT_SZ)
+        (theme_ext::accent(tokens), DIRTY_DOT_SZ)
     } else {
         (open_ink, OPEN_DOT_SZ)
     };

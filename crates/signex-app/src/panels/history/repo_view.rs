@@ -24,7 +24,21 @@ use super::model::{
 };
 use crate::panels::click_away::click_away_backdrop;
 use crate::panels::{PanelContext, PanelMsg, form_look, panel_scrollable};
-use crate::styles::{chip_style, file_kind_icon, ti};
+use crate::styles::{chip_style, ti};
+use signex_widgets::tree_view::TreeIcon;
+
+/// Side of the header's file glyph.
+const FILE_GLYPH: f32 = 16.0;
+
+/// The glyph of the tracked file: a schematic is the flat sheet glyph the
+/// Projects tree uses (mockup row 39), not the hierarchy one.
+pub(super) fn header_icon<'a>(file: &Path) -> Element<'a, PanelMsg> {
+    let icon = match TreeIcon::for_path(&file.to_string_lossy()) {
+        TreeIcon::SnxSchematic => TreeIcon::Sheet,
+        other => other,
+    };
+    svg(icon.svg()).width(FILE_GLYPH).height(FILE_GLYPH).boxed()
+}
 
 /// Height of the header row; the switcher popover opens just under it.
 const HEADER_EM: f32 = 44.0 / 12.0;
@@ -129,7 +143,7 @@ fn header<'a>(
         tooltip::Position::Bottom,
     );
     container(
-        row![file_kind_icon::<PanelMsg>(file), names, switch]
+        row![header_icon(file), names, switch]
             .spacing(s.em(HEADER_GAP_EM))
             .align_y(Alignment::Center),
     )

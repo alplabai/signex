@@ -343,20 +343,16 @@ impl DockArea {
 
         // Title + collapse/close on top, tabs on the bottom. Content grows
         // between them.
-        // Projects panel footer: the ERC / DRC / last-commit summary.
-        let footer = shows_project_summary(
-            position,
-            region.panels.get(region.active),
-            !ctx.projects.is_empty() || !ctx.erc_diagnostics.is_empty(),
-        )
-        .then(|| panels::graphite::summary_card(ctx))
-        .flatten()
-        .map(|card| {
-            container(card.map(DockMessage::Panel))
-                .padding(SP.s)
-                .width(Length::Fill)
-                .boxed()
-        });
+        // Projects panel foot: the one-line last commit caption.
+        let footer = shows_last_commit(position, region.panels.get(region.active))
+            .then(|| panels::graphite::last_commit_line(ctx))
+            .flatten()
+            .map(|line| {
+                container(line.map(DockMessage::Panel))
+                    .padding([SP.xs, SP.m])
+                    .width(Length::Fill)
+                    .boxed()
+            });
         let mut body = column![
             container(title_bar)
                 .width(Length::Fill)
@@ -619,15 +615,10 @@ fn tab_natural_width(panel: PanelKind, ctx: &panels::PanelContext, font: iced::F
     width + SP.xs
 }
 
-/// Whether a dock region draws the project ERC / DRC summary card: only
-/// under the left dock's Projects tab, and only with a project open or ERC
-/// findings to count (the card has nothing to summarise otherwise, #2262).
-fn shows_project_summary(
-    position: PanelPosition,
-    active: Option<&PanelKind>,
-    has_content: bool,
-) -> bool {
-    position == PanelPosition::Left && active == Some(&PanelKind::Projects) && has_content
+/// Whether a dock region draws the last commit caption: only under the left
+/// dock's Projects tab.
+fn shows_last_commit(position: PanelPosition, active: Option<&PanelKind>) -> bool {
+    position == PanelPosition::Left && active == Some(&PanelKind::Projects)
 }
 
 /// Font size for collapsed rail labels — every other dimension derives from this.
@@ -693,16 +684,14 @@ mod tests {
     }
 
     #[test]
-    fn the_project_summary_shows_under_projects_with_a_project_open_only() {
+    fn the_last_commit_caption_shows_under_the_left_projects_tab_only() {
         let projects = Some(&PanelKind::Projects);
-        assert!(shows_project_summary(PanelPosition::Left, projects, true));
-        assert!(!shows_project_summary(PanelPosition::Left, projects, false));
-        assert!(!shows_project_summary(PanelPosition::Right, projects, true));
-        assert!(!shows_project_summary(
+        assert!(shows_last_commit(PanelPosition::Left, projects));
+        assert!(!shows_last_commit(PanelPosition::Right, projects));
+        assert!(!shows_last_commit(
             PanelPosition::Left,
-            Some(&PanelKind::Navigator),
-            true
+            Some(&PanelKind::Navigator)
         ));
-        assert!(!shows_project_summary(PanelPosition::Left, None, true));
+        assert!(!shows_last_commit(PanelPosition::Left, None));
     }
 }

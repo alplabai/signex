@@ -16,7 +16,7 @@ use super::super::ProjectTabMsg;
 use super::super::general::tab_message;
 use super::super::look::{
     ButtonKind, CardHeader, Glyph, card, field_label, info_line, kv_row, mono_font, pill,
-    text_button, warn_line,
+    text_button, text_button_inked, warn_line,
 };
 use super::super::table::{SP, TS, section};
 use super::{ErcFacts, ErcSource};
@@ -244,12 +244,13 @@ fn edit_hint<'a>(project_id: ProjectId, i18n: &I18n, tokens: &ThemeTokens) -> El
             .size(TS.body)
             .color(resolve(tokens).ink4)
             .width(Length::Fill),
-        text_button(
+        text_button_inked(
             None,
             t!(i18n, ids::PROJECT_ERC_OPEN_DIALOG),
             Some(open_erc_message(project_id)),
             ButtonKind::Ghost,
             tokens,
+            Some(ti(tokens.accent)),
         ),
     ]
     .spacing(SP.m)

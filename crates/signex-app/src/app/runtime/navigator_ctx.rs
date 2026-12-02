@@ -187,6 +187,9 @@ impl Signex {
         match msg {
             NavigatorMsg::FilterChanged(filter) => navigator.filter = filter,
             NavigatorMsg::FilterCleared => navigator.filter.clear(),
+            NavigatorMsg::SheetsToggled => {
+                navigator.sheets_collapsed = !navigator.sheets_collapsed;
+            }
             NavigatorMsg::OpenProjectPressed => {
                 return Task::done(Message::Menu(MenuMessage::OpenProject));
             }

@@ -145,8 +145,7 @@ panels-navigator-no-match-body = Nothing named { $filter } in { $total ->
        *[other] { $total } sheets
     }.
 panels-navigator-clear-filter = Clear filter
-# The sheet count beside the Sheets heading, and a row's sheet number. Whole numbers.
-panels-navigator-sheet-count = { $count }
+# A row's sheet number. A whole number.
 panels-navigator-sheet-number = { $number }
 
 ## Components panel: the details of the selected row

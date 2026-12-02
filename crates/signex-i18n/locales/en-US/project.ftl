@@ -319,8 +319,9 @@ project-vcs-switch-unsafe-path = { $file } on that branch would be written outsi
 # $files is a comma-separated list of paths inside the repository.
 project-vcs-switch-not-restored = The branch was not switched, and these files could not be put back: { $files }. Check them before your next commit.
 project-vcs-last-commit = Last commit
-# $sha is the short commit id, $age how long ago, as the History panel says it.
-project-vcs-last-commit-line = { $sha } · { $subject } · { $age }
+# After the short commit id, which is drawn in mono: the subject and how long
+# ago, as the History panel says it.
+project-vcs-last-commit-rest = · { $subject } · { $age }
 project-vcs-no-commits = No commits yet
 project-vcs-read-failed = The repository could not be read: { $why }
 project-vcs-author = Author

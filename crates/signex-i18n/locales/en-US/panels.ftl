@@ -530,27 +530,10 @@ panels-component-sheet-no-value = —
 panels-component-sheet-section-component = Component
 panels-component-sheet-section-storage = Storage
 
-## Projects panel footer summary
+## Projects panel foot: last commit
 
-# Caption: electrical rule check results.
-panels-summary-erc = ERC
-# Caption: design rule check results.
-panels-summary-drc = DRC
 # Caption: how long ago the last git commit was made.
 panels-summary-last-commit = Last commit
-# The check has not run on this project yet.
-panels-summary-not-run = Not run
-# DRC result: violations in the last run. $count is a whole number.
-panels-summary-drc-violations = { $count ->
-        [one] { $count } violation
-       *[other] { $count } violations
-    }
-# ERC result counts. Both are whole numbers.
-panels-summary-erc-counts =
-    { $errors ->
-        [one] { $errors } error
-       *[other] { $errors } errors
-    } · { $warnings } warn
 # Age of the last commit, under a minute.
 panels-summary-age-now = just now
 # Age in whole minutes, hours or days.
