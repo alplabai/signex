@@ -6,13 +6,13 @@
     <LayerRef name="TopSilkscreen"/>
     <LayerRef name="TopPaste"/>
     <LayerRef name="TopSolderMask"/>
-    <LayerRef name="TopCopper"/>
+    <LayerRef name="L1"/>
     <LayerRef name="Dielectric1"/>
-    <LayerRef name="Inner1Copper"/>
+    <LayerRef name="L2"/>
     <LayerRef name="Dielectric2"/>
-    <LayerRef name="Inner2Copper"/>
+    <LayerRef name="L3"/>
     <LayerRef name="Dielectric3"/>
-    <LayerRef name="BottomCopper"/>
+    <LayerRef name="L4"/>
     <LayerRef name="BottomSolderMask"/>
     <LayerRef name="BottomPaste"/>
     <LayerRef name="BottomSilkscreen"/>
@@ -64,29 +64,29 @@
       <StepRef name="sensor-4layer"/>
     </BomHeader>
     <BomItem OEMDesignNumberRef="100nF|C_0603" quantity="1" category="ELECTRICAL">
-      <RefDes name="C3" packageRef="C_0603" populate="true" layerRef="TopCopper"/>
+      <RefDes name="C3" packageRef="C_0603" populate="true" layerRef="L1"/>
       <Characteristics category="ELECTRICAL"/>
     </BomItem>
     <BomItem OEMDesignNumberRef="1uF|C_0603" quantity="2" category="ELECTRICAL">
-      <RefDes name="C1" packageRef="C_0603" populate="true" layerRef="TopCopper"/>
-      <RefDes name="C2" packageRef="C_0603" populate="true" layerRef="TopCopper"/>
+      <RefDes name="C1" packageRef="C_0603" populate="true" layerRef="L1"/>
+      <RefDes name="C2" packageRef="C_0603" populate="true" layerRef="L1"/>
       <Characteristics category="ELECTRICAL"/>
     </BomItem>
     <BomItem OEMDesignNumberRef="4.7k|R_0603" quantity="2" category="ELECTRICAL">
-      <RefDes name="R1" packageRef="R_0603" populate="true" layerRef="TopCopper"/>
-      <RefDes name="R2" packageRef="R_0603" populate="true" layerRef="TopCopper"/>
+      <RefDes name="R1" packageRef="R_0603" populate="true" layerRef="L1"/>
+      <RefDes name="R2" packageRef="R_0603" populate="true" layerRef="L1"/>
       <Characteristics category="ELECTRICAL"/>
     </BomItem>
     <BomItem OEMDesignNumberRef="AP2112K-3.3|SOT-23-5" quantity="1" category="ELECTRICAL">
-      <RefDes name="U2" packageRef="SOT-23-5" populate="true" layerRef="TopCopper"/>
+      <RefDes name="U2" packageRef="SOT-23-5" populate="true" layerRef="L1"/>
       <Characteristics category="ELECTRICAL"/>
     </BomItem>
     <BomItem OEMDesignNumberRef="BME280|LGA-8_2.5x2.5mm" quantity="1" category="ELECTRICAL">
-      <RefDes name="U1" packageRef="LGA-8_2.5x2.5mm" populate="true" layerRef="TopCopper"/>
+      <RefDes name="U1" packageRef="LGA-8_2.5x2.5mm" populate="true" layerRef="L1"/>
       <Characteristics category="ELECTRICAL"/>
     </BomItem>
     <BomItem OEMDesignNumberRef="I2C|PinHeader_1x04_P2.54mm" quantity="1" category="ELECTRICAL">
-      <RefDes name="J1" packageRef="PinHeader_1x04_P2.54mm" populate="true" layerRef="TopCopper"/>
+      <RefDes name="J1" packageRef="PinHeader_1x04_P2.54mm" populate="true" layerRef="L1"/>
       <Characteristics category="ELECTRICAL"/>
     </BomItem>
   </Bom>
@@ -96,13 +96,13 @@
       <Layer name="TopSilkscreen" layerFunction="LEGEND" side="TOP" polarity="POSITIVE"/>
       <Layer name="TopPaste" layerFunction="SOLDERPASTE" side="TOP" polarity="POSITIVE"/>
       <Layer name="TopSolderMask" layerFunction="SOLDERMASK" side="TOP" polarity="POSITIVE"/>
-      <Layer name="TopCopper" layerFunction="SIGNAL" side="TOP" polarity="POSITIVE"/>
+      <Layer name="L1" layerFunction="SIGNAL" side="TOP" polarity="POSITIVE"/>
       <Layer name="Dielectric1" layerFunction="DIELCORE" side="INTERNAL" polarity="POSITIVE"/>
-      <Layer name="Inner1Copper" layerFunction="PLANE" side="INTERNAL" polarity="POSITIVE"/>
+      <Layer name="L2" layerFunction="PLANE" side="INTERNAL" polarity="POSITIVE"/>
       <Layer name="Dielectric2" layerFunction="DIELCORE" side="INTERNAL" polarity="POSITIVE"/>
-      <Layer name="Inner2Copper" layerFunction="PLANE" side="INTERNAL" polarity="POSITIVE"/>
+      <Layer name="L3" layerFunction="PLANE" side="INTERNAL" polarity="POSITIVE"/>
       <Layer name="Dielectric3" layerFunction="DIELCORE" side="INTERNAL" polarity="POSITIVE"/>
-      <Layer name="BottomCopper" layerFunction="SIGNAL" side="BOTTOM" polarity="POSITIVE"/>
+      <Layer name="L4" layerFunction="SIGNAL" side="BOTTOM" polarity="POSITIVE"/>
       <Layer name="BottomSolderMask" layerFunction="SOLDERMASK" side="BOTTOM" polarity="POSITIVE"/>
       <Layer name="BottomPaste" layerFunction="SOLDERPASTE" side="BOTTOM" polarity="POSITIVE"/>
       <Layer name="BottomSilkscreen" layerFunction="LEGEND" side="BOTTOM" polarity="POSITIVE"/>
@@ -112,20 +112,20 @@
       <Layer name="TopCourtyard" layerFunction="COURTYARD" side="TOP" polarity="POSITIVE"/>
       <Layer name="BottomCourtyard" layerFunction="COURTYARD" side="BOTTOM" polarity="POSITIVE"/>
       <Layer name="Drill_PTH" layerFunction="DRILL" side="ALL" polarity="POSITIVE">
-        <Span fromLayer="TopCopper" toLayer="BottomCopper"/>
+        <Span fromLayer="L1" toLayer="L4"/>
       </Layer>
       <Stackup name="Primary" overallThickness="1.6" tolPlus="0" tolMinus="0" whereMeasured="METAL" stackupStatus="PROPOSED">
         <StackupGroup name="Primary" thickness="1.6" tolPlus="0" tolMinus="0">
           <StackupLayer layerOrGroupRef="TopSilkscreen" thickness="0" tolPlus="0" tolMinus="0" sequence="1"/>
           <StackupLayer layerOrGroupRef="TopPaste" thickness="0" tolPlus="0" tolMinus="0" sequence="2"/>
           <StackupLayer layerOrGroupRef="TopSolderMask" thickness="0.01" tolPlus="0" tolMinus="0" sequence="3"/>
-          <StackupLayer layerOrGroupRef="TopCopper" thickness="0.035" tolPlus="0" tolMinus="0" sequence="4"/>
+          <StackupLayer layerOrGroupRef="L1" thickness="0.035" tolPlus="0" tolMinus="0" sequence="4"/>
           <StackupLayer layerOrGroupRef="Dielectric1" thickness="0.48" tolPlus="0" tolMinus="0" sequence="5"/>
-          <StackupLayer layerOrGroupRef="Inner1Copper" thickness="0.035" tolPlus="0" tolMinus="0" sequence="6"/>
+          <StackupLayer layerOrGroupRef="L2" thickness="0.035" tolPlus="0" tolMinus="0" sequence="6"/>
           <StackupLayer layerOrGroupRef="Dielectric2" thickness="0.48" tolPlus="0" tolMinus="0" sequence="7"/>
-          <StackupLayer layerOrGroupRef="Inner2Copper" thickness="0.035" tolPlus="0" tolMinus="0" sequence="8"/>
+          <StackupLayer layerOrGroupRef="L3" thickness="0.035" tolPlus="0" tolMinus="0" sequence="8"/>
           <StackupLayer layerOrGroupRef="Dielectric3" thickness="0.48" tolPlus="0" tolMinus="0" sequence="9"/>
-          <StackupLayer layerOrGroupRef="BottomCopper" thickness="0.035" tolPlus="0" tolMinus="0" sequence="10"/>
+          <StackupLayer layerOrGroupRef="L4" thickness="0.035" tolPlus="0" tolMinus="0" sequence="10"/>
           <StackupLayer layerOrGroupRef="BottomSolderMask" thickness="0.01" tolPlus="0" tolMinus="0" sequence="11"/>
           <StackupLayer layerOrGroupRef="BottomPaste" thickness="0" tolPlus="0" tolMinus="0" sequence="12"/>
           <StackupLayer layerOrGroupRef="BottomSilkscreen" thickness="0" tolPlus="0" tolMinus="0" sequence="13"/>
@@ -290,31 +290,31 @@
             <StandardPrimitiveRef id="RRECT_0.8x0.95_R0.2"/>
           </Pin>
         </Package>
-        <Component refDes="J1" packageRef="PinHeader_1x04_P2.54mm" part="I2C|PinHeader_1x04_P2.54mm" layerRef="TopCopper" mountType="THMT">
+        <Component refDes="J1" packageRef="PinHeader_1x04_P2.54mm" part="I2C|PinHeader_1x04_P2.54mm" layerRef="L1" mountType="THMT">
           <Location x="3" y="12.81"/>
         </Component>
-        <Component refDes="U2" packageRef="SOT-23-5" part="AP2112K-3.3|SOT-23-5" layerRef="TopCopper" mountType="SMT">
+        <Component refDes="U2" packageRef="SOT-23-5" part="AP2112K-3.3|SOT-23-5" layerRef="L1" mountType="SMT">
           <Location x="9.5" y="13.5"/>
         </Component>
-        <Component refDes="C1" packageRef="C_0603" part="1uF|C_0603" layerRef="TopCopper" mountType="SMT">
+        <Component refDes="C1" packageRef="C_0603" part="1uF|C_0603" layerRef="L1" mountType="SMT">
           <Xform rotation="270"/>
           <Location x="6.5" y="11.625"/>
         </Component>
-        <Component refDes="C2" packageRef="C_0603" part="1uF|C_0603" layerRef="TopCopper" mountType="SMT">
+        <Component refDes="C2" packageRef="C_0603" part="1uF|C_0603" layerRef="L1" mountType="SMT">
           <Xform rotation="270"/>
           <Location x="12.6" y="14.4"/>
         </Component>
-        <Component refDes="U1" packageRef="LGA-8_2.5x2.5mm" part="BME280|LGA-8_2.5x2.5mm" layerRef="TopCopper" mountType="SMT">
+        <Component refDes="U1" packageRef="LGA-8_2.5x2.5mm" part="BME280|LGA-8_2.5x2.5mm" layerRef="L1" mountType="SMT">
           <Location x="18" y="9"/>
         </Component>
-        <Component refDes="C3" packageRef="C_0603" part="100nF|C_0603" layerRef="TopCopper" mountType="SMT">
+        <Component refDes="C3" packageRef="C_0603" part="100nF|C_0603" layerRef="L1" mountType="SMT">
           <Location x="22" y="6.4"/>
         </Component>
-        <Component refDes="R1" packageRef="R_0603" part="4.7k|R_0603" layerRef="TopCopper" mountType="SMT">
+        <Component refDes="R1" packageRef="R_0603" part="4.7k|R_0603" layerRef="L1" mountType="SMT">
           <Xform rotation="270"/>
           <Location x="8" y="8.555"/>
         </Component>
-        <Component refDes="R2" packageRef="R_0603" part="4.7k|R_0603" layerRef="TopCopper" mountType="SMT">
+        <Component refDes="R2" packageRef="R_0603" part="4.7k|R_0603" layerRef="L1" mountType="SMT">
           <Xform rotation="270"/>
           <Location x="10" y="6.015"/>
         </Component>
@@ -1547,7 +1547,7 @@
             </Pad>
           </Set>
         </LayerFeature>
-        <LayerFeature layerRef="TopCopper">
+        <LayerFeature layerRef="L1">
           <Set net="VIN" padUsage="TERMINATION">
             <Pad>
               <Location x="3" y="12.81"/>
@@ -2176,7 +2176,7 @@
             </Pad>
           </Set>
         </LayerFeature>
-        <LayerFeature layerRef="Inner1Copper">
+        <LayerFeature layerRef="L2">
           <Set net="GND">
             <Features>
               <Location x="0" y="0"/>
@@ -2387,7 +2387,7 @@
             </Pad>
           </Set>
         </LayerFeature>
-        <LayerFeature layerRef="Inner2Copper">
+        <LayerFeature layerRef="L3">
           <Set net="+3V3">
             <Features>
               <Location x="0" y="0"/>
@@ -2598,7 +2598,7 @@
             </Pad>
           </Set>
         </LayerFeature>
-        <LayerFeature layerRef="BottomCopper">
+        <LayerFeature layerRef="L4">
           <Set net="VIN" padUsage="TERMINATION">
             <Pad>
               <Location x="3" y="12.81"/>

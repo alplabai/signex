@@ -170,7 +170,7 @@ fn a_file_without_x2_is_named_by_the_job_file_and_the_warning_stays() {
     let mut files = written_files(&four_layer_board());
     let l2 = files
         .iter_mut()
-        .find(|(name, _)| name.ends_with("-copper-l2-inner1.gbr"))
+        .find(|(name, _)| name.ends_with("-copper-l2.gbr"))
         .expect("the L2 file");
     let stripped: Vec<&str> =
         l2.1.lines()
@@ -179,7 +179,7 @@ fn a_file_without_x2_is_named_by_the_job_file_and_the_warning_stays() {
     l2.1 = stripped.join("\n") + "\n";
     let l2_name = l2.0.clone();
     let package = read_back(&files);
-    let layer = &package.layers[layer_named(&package, "-copper-l2-inner1.gbr")];
+    let layer = &package.layers[layer_named(&package, "-copper-l2.gbr")];
     assert_eq!(layer.name_source, NameSource::JobFile);
     assert_eq!(layer.function, Some(copper(2, CopperSide::Inner)));
     assert_eq!(layer.file_label, None);

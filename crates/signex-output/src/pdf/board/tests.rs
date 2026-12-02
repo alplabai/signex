@@ -470,3 +470,41 @@ fn a_track_prints_with_its_end_cap() {
     });
     assert!(top_page_ops(&board).contains("0 J\n"));
 }
+
+/// #3331: the title block names each set's copper by its stack place, L1
+/// the top and Ln the bottom, on a 2-, 4- and 6-layer board.
+#[test]
+fn the_title_block_names_the_copper_by_stack_place() {
+    use signex_types::pcb_layer::{CopperLayer, InnerCopper};
+    let text = BoardPrintText {
+        title: "b".into(),
+        sets: vec![
+            (BoardLayerSet::Top, "Top Side".into()),
+            (BoardLayerSet::Bottom, "Bottom Side".into()),
+            (BoardLayerSet::Inner, "Inner Copper".into()),
+            (BoardLayerSet::Mechanical, "Mechanical".into()),
+        ],
+        mirrored: "mirrored".into(),
+    };
+    let inner = |n: u8| CopperLayer::Inner(InnerCopper::new(n).unwrap());
+    for count in [2u8, 4, 6] {
+        let outer = [CopperLayer::Top, CopperLayer::Bottom];
+        let order = CopperOrder::from_layers(outer.into_iter().chain((1..count - 1).map(inner)));
+        assert_eq!(text.set_label(BoardLayerSet::Top, &order), "Top Side (L1)");
+        assert_eq!(
+            text.set_label(BoardLayerSet::Bottom, &order),
+            format!("Bottom Side (L{count})")
+        );
+        let names: Vec<String> = (2..count).map(|n| format!("L{n}")).collect();
+        let want = if names.is_empty() {
+            "Inner Copper".to_string()
+        } else {
+            format!("Inner Copper ({})", names.join(", "))
+        };
+        assert_eq!(text.set_label(BoardLayerSet::Inner, &order), want);
+        assert_eq!(
+            text.set_label(BoardLayerSet::Mechanical, &order),
+            "Mechanical"
+        );
+    }
+}

@@ -165,7 +165,7 @@ impl MatrixPlan<'_> {
         };
         let name = unique(
             out,
-            entity_name(&layer_label(self.board, layer)),
+            entity_name(&layer_label(self.board, self.copper, layer)),
             Some(entity_name(&pcb_layer_token(layer))),
         );
         out.push(MatrixLayer {
@@ -179,11 +179,12 @@ impl MatrixPlan<'_> {
 
     /// The matrix name of the `n`-th copper layer from the top (from 1).
     fn copper_name(&self, out: &[MatrixLayer], n: usize) -> String {
-        let layer = PcbLayer::Copper(self.copper.layers()[n - 1]);
+        let copper = self.copper.layers()[n - 1];
+        let layer = PcbLayer::Copper(copper);
         out.iter()
             .find(|l| l.source == Source::Board(layer))
             .map(|l| l.name.clone())
-            .unwrap_or_else(|| entity_name(&pcb_layer_token(layer)))
+            .unwrap_or_else(|| entity_name(&self.copper.name(copper)))
     }
 
     /// One drill layer per drilled span, running between its copper.

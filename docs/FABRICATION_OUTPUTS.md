@@ -95,7 +95,7 @@ Generate's goes to Messages. The operands and the answer:
 
 | File | Holds |
 |---|---|
-| `<name>-copper-l<n>-<top\|innerK\|bottom>.gbr` | one per copper layer of the stack |
+| `<name>-copper-l1-top.gbr`, `<name>-copper-l<n>.gbr`, `<name>-copper-l<n>-bottom.gbr` | one per copper layer of the stack, named by its stack name (#3331) |
 | `<name>-legend-<top\|bottom>.gbr` | silkscreen graphics, when there are any |
 | `<name>-soldermask-<top\|bottom>.gbr` | mask openings (negative polarity) |
 | `<name>-paste-<top\|bottom>.gbr` | paste apertures |
@@ -349,10 +349,12 @@ one.
 | A drilled span (not a board layer) | `DRILL` | `DRILL` |
 
 A layer's side comes from the typed id too: top, bottom, inner copper
-(`INTERNAL`), or board-wide (`ALL`). A layer is named by its file token
-(`TopCopper`, `Inner1Copper`, `TopSolderMask`); a mechanical layer keeps the
-name its layer table gives it, or `Mechanical<n>` when it has none (and when
-that name is another layer's).
+(`INTERNAL`), or board-wide (`ALL`). A copper layer is named by its stack
+name, `L1` the top to `Ln` the bottom, as the app names it (#3331); a
+drill span and a part's side name their copper the same way. Every other
+layer is named by its file token (`TopSolderMask`, `EdgeCuts`); a
+mechanical layer keeps the name its layer table gives it, or `Mechanical<n>`
+when it has none (and when that name is another layer's).
 
 ## IPC-2581
 
@@ -398,7 +400,7 @@ ticked (#2489); Generate makes every folder of that tree before it writes a
 file, and refuses a name that would step out of the output folder. Entity
 names (job, layers) are lowercase ASCII letters,
 digits and `_ + - .`, at most 64 characters: a layer is named by its export
-name from the table above, lowercased (`topcopper`, `inner1copper`, a
+name from the table above, lowercased (`l1`, `l2`, `topsoldermask`, a
 mechanical layer's own name such as `fold_lines`), and a name another layer
 already has falls back to the layer's token, then takes `_2`, `_3`, ...
 Record words (nets, designators, parts, pins) turn spaces, `;` and
