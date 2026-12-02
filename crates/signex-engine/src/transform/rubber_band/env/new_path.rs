@@ -27,7 +27,7 @@ pub(in crate::transform::rubber_band) struct NewPath {
     is_pin: bool,
 }
 
-impl Env {
+impl Env<'_> {
     /// Reroute every old tip of `by_tip`, after the wires that translate
     /// whole. A pin's new path that crosses or ends on the old tip of a pin
     /// not rerouted yet is laid last: the wires still on that tip may be
@@ -210,7 +210,7 @@ impl Env {
                     unknown_columns: Default::default(),
                     locked: false,
                 });
-                wire.uuid = Uuid::now_v7();
+                wire.uuid = self.ids.next_id();
                 // A new leg is a fresh wire; a lock stays on the wire it was set on.
                 wire.locked = false;
                 wire.start = a;

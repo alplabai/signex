@@ -172,7 +172,11 @@ fn without_the_checkboxes_the_mask_suppresses_and_the_chip_restores() {
             value: "3".into(),
         },
     );
-    assert!(sketch(&app, &path).arrays[0].kind.is_instance_suppressed(2, 0));
+    assert!(
+        sketch(&app, &path).arrays[0]
+            .kind
+            .is_instance_suppressed(2, 0)
+    );
     send(
         &mut app,
         PanelMsg::FpEditorToggleArrayInstance {
@@ -182,7 +186,11 @@ fn without_the_checkboxes_the_mask_suppresses_and_the_chip_restores() {
             value: true,
         },
     );
-    assert!(!sketch(&app, &path).arrays[0].kind.is_instance_suppressed(2, 0));
+    assert!(
+        !sketch(&app, &path).arrays[0]
+            .kind
+            .is_instance_suppressed(2, 0)
+    );
 }
 
 /// Mockup row 221: Increment numbering takes a Start and a Step, stored in

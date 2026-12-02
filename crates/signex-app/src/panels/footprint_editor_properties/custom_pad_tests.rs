@@ -87,8 +87,17 @@ fn texts(app: &Signex, edges: Option<usize>, theme: ThemeId) -> Vec<LaidOutText>
         signex_types::coord::Unit::Mm,
         &i18n,
     );
+    // The header (and its Custom pill) is a sibling of the body in the dock.
+    let header = super::pad::view_pad_header(
+        &fp,
+        super::pad::PadEditTarget::Selected(0),
+        &tokens,
+        &i18n,
+    );
+    let header_texts = lay_out_texts(header, DOCK);
     lay_out_texts(body.boxed(), DOCK)
         .into_iter()
+        .chain(header_texts)
         .map(|mut t| {
             t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
             t

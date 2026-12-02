@@ -170,7 +170,9 @@ impl Engine {
         let want = signex_net::net_signatures(&reference);
         for squares in [true, false] {
             self.document = moved.clone();
-            let follow = crate::follow_wire_grip(&mut self.document, wire, start, old, squares);
+            let ids = self.derived_ids.source();
+            let follow =
+                crate::follow_wire_grip(&mut self.document, wire, start, old, squares, ids);
             let mut touched = vec![item];
             touched.extend(follow.touched);
             let mut patch = self.reconciled_patch(&touched);

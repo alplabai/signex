@@ -186,7 +186,7 @@ fn a_footprint_pocket_opens_read_only_in_a_build_that_knows_only_1_14() {
 /// read-only here and its save is refused by name.
 #[test]
 fn a_newer_snxpcb_token_is_refused_by_name() {
-    let newer = SnxPcb::parse(&format!("format = \"snxpcb/1.18\"\n{PCB_ID}")).unwrap();
+    let newer = SnxPcb::parse(&format!("format = \"snxpcb/1.19\"\n{PCB_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     let err = newer.write_string().unwrap_err();
     assert!(err.to_string().contains("snxpcb/1.19"), "{err}");

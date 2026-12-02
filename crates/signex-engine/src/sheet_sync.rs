@@ -294,11 +294,10 @@ pub fn port_sync_commands(
         taken.push(at);
         commands.push(Command::PlaceLabel {
             label: Label {
-                uuid: ids.next_id(),
                 shape: direction.to_string(),
                 justify: HAlign::default(),
                 justify_v: VAlign::default(),
-                ..Label::new(name.as_str(), at, LabelType::Hierarchical)
+                ..Label::with_id(ids.next_id(), name.as_str(), at, LabelType::Hierarchical)
             },
         });
     }

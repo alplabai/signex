@@ -16,7 +16,16 @@ fn order(sweep: GridSweep, nx: usize, ny: usize) -> Vec<(usize, usize)> {
 #[test]
 fn every_sweep_numbers_each_cell_once() {
     for sweep in GridSweep::ALL {
-        for (nx, ny) in [(1, 1), (1, 4), (5, 1), (2, 2), (3, 3), (4, 3), (7, 2), (5, 6)] {
+        for (nx, ny) in [
+            (1, 1),
+            (1, 4),
+            (5, 1),
+            (2, 2),
+            (3, 3),
+            (4, 3),
+            (7, 2),
+            (5, 6),
+        ] {
             let mut places: Vec<usize> = (0..ny)
                 .flat_map(|j| (0..nx).map(move |i| (i, j)))
                 .map(|(i, j)| sweep.sequence(i, j, nx, ny))

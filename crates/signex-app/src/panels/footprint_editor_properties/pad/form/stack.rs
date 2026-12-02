@@ -236,7 +236,9 @@ pub(in crate::panels::footprint_editor_properties) fn bounds_mm(
         let (lo, hi) = polygon
             .points
             .iter()
-            .fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[axis]), hi.max(p[axis])));
+            .fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+                (lo.min(p[axis]), hi.max(p[axis]))
+            });
         hi - lo
     };
     (span(0), span(1))
