@@ -139,8 +139,8 @@ fn track_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64)
             };
             if draw_layer::place(editor, line) {
                 // Chain — the second click becomes the next
-                // segment's start, matching Altium's stroke-a-
-                // polyline workflow.
+                // segment's start, so one stroke draws a
+                // polyline.
                 editor.gui.state.track_first = Some((x_mm, y_mm));
                 editor.mark_dirty();
             }
