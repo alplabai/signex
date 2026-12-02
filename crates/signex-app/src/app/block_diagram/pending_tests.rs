@@ -287,13 +287,15 @@ fn hovering_a_mark_shows_its_line_and_clicking_it_names_its_change() {
 
     // Hover: the line of the list, with the two blocks, in a pill; it
     // goes with the pointer.
-    let mut probe = Capture::new(app.block_diagram_canvas_in_test(&file, true), CANVAS);
-    let before = probe.pixels();
-    probe.move_to(over);
-    let hovered = probe.pixels();
-    assert_ne!(hovered, before, "the line shows");
-    probe.move_to(away);
-    assert_eq!(probe.pixels(), before, "and leaves with the pointer");
+    {
+        let mut probe = Capture::new(app.block_diagram_canvas_in_test(&file, true), CANVAS);
+        let before = probe.pixels();
+        probe.move_to(over);
+        let hovered = probe.pixels();
+        assert_ne!(hovered, before, "the line shows");
+        probe.move_to(away);
+        assert_eq!(probe.pixels(), before, "and leaves with the pointer");
+    }
 
     // Click: the change is named, not an item picked.
     let canvas = app.block_diagram_canvas_in_test(&file, true);
