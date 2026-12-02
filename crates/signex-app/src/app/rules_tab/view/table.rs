@@ -186,7 +186,8 @@ fn group_header<'a>(
         };
         let room = group_width(frame.grid(), id, m) - 2.0 * m.pad - m.glyph - badge_room;
         // A name wider than its column ends in an ellipsis (the tooltip
-        // holds it whole).
+        // holds it whole). The name takes exactly the room left, so a
+        // findings badge sits at the header's end.
         face = face.push(
             container(
                 text(user(full.clone()))
@@ -195,7 +196,7 @@ fn group_header<'a>(
                     .wrapping(iced::widget::text::Wrapping::None)
                     .ellipsis(iced::widget::text::Ellipsis::End),
             )
-            .max_width(room.max(0.0))
+            .width(Length::Fixed(room.max(0.0)))
             .boxed(),
         );
         if findings > 0 {
