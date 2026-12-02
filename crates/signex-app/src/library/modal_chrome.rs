@@ -257,15 +257,16 @@ pub(crate) struct UnsavedActions<M> {
     pub save_all: Option<M>,
 }
 
-/// The footer buttons of an unsaved-changes prompt as `(left, right)`: the
-/// red discard alone at the left, away from Save All; Save Project As…,
-/// Cancel, then the primary Save All, at the right. Save Project As… is the
-/// primary while Save All is withheld. The caller lays them on its footer.
-pub(crate) fn unsaved_footer_parts<'a, M: Clone + 'a>(
+/// The footer of an unsaved-changes prompt, in the kit's D5 order: the red
+/// discard alone at the left; Cancel, Save Project As… and the primary Save
+/// All at the right. Save Project As… is the primary while Save All is
+/// withheld.
+pub(crate) fn unsaved_footer<'a, M: Clone + 'a>(
     i18n: &I18n,
     actions: UnsavedActions<M>,
     tokens: &ThemeTokens,
-) -> (Vec<Element<'a, M>>, Vec<Element<'a, M>>) {
+) -> Element<'a, M> {
+    use crate::kit::{FooterAction, FooterKind, dialog_footer};
     let UnsavedActions {
         discard,
         discard_label,
@@ -273,46 +274,32 @@ pub(crate) fn unsaved_footer_parts<'a, M: Clone + 'a>(
         cancel,
         save_all,
     } = actions;
-    let left = discard
-        .map(|message| {
-            dialog_button(
-                discard_label.unwrap_or_else(|| t!(i18n, ids::DIALOG_UNSAVED_DISCARD_ALL)),
-                DialogButtonKind::Danger,
-                Some(message),
-                tokens,
-            )
-        })
-        .into_iter()
-        .collect();
-    let mut right = Vec::new();
+    let action = |kind, label: Localized, on_press| FooterAction {
+        kind,
+        label: label.into(),
+        on_press: Some(on_press),
+    };
+    let mut footer = Vec::new();
+    if let Some(message) = discard {
+        let label = discard_label.unwrap_or_else(|| t!(i18n, ids::DIALOG_UNSAVED_DISCARD_ALL));
+        footer.push(action(FooterKind::Danger, label, message));
+    }
     if let Some(message) = save_as {
         let kind = if save_all.is_some() {
-            DialogButtonKind::Secondary
+            FooterKind::Apply
         } else {
-            DialogButtonKind::Primary
+            FooterKind::Primary
         };
-        right.push(dialog_button(
-            t!(i18n, signex_i18n::command_ids::CMD_MENU_SAVE_PROJECT_AS),
-            kind,
-            Some(message),
-            tokens,
-        ));
+        let label = t!(i18n, signex_i18n::command_ids::CMD_MENU_SAVE_PROJECT_AS);
+        footer.push(action(kind, label, message));
     }
-    right.push(dialog_button(
-        t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-        DialogButtonKind::Cancel,
-        Some(cancel),
-        tokens,
-    ));
+    let cancel_label = t!(i18n, ids::DIALOG_BUTTON_CANCEL);
+    footer.push(action(FooterKind::Cancel, cancel_label, cancel));
     if let Some(message) = save_all {
-        right.push(dialog_button(
-            t!(i18n, ids::DIALOG_BUTTON_SAVE_ALL),
-            DialogButtonKind::Primary,
-            Some(message),
-            tokens,
-        ));
+        let label = t!(i18n, ids::DIALOG_BUTTON_SAVE_ALL);
+        footer.push(action(FooterKind::Primary, label, message));
     }
-    (left, right)
+    dialog_footer(tokens, footer, None)
 }
 
 /// A notice inside a dialog body: `body` on the soft fill of `tone`, in the
@@ -431,7 +418,7 @@ mod tests {
     use signex_i18n::{UserText, ids, t};
     use signex_types::theme::ThemeId;
 
-    fn unsaved_footer(discard: bool) -> Element<'static, LibraryMessage> {
+    fn footer_with(discard: bool) -> Element<'static, LibraryMessage> {
         let tokens = signex_types::theme::theme_tokens(ThemeId::BUILTINS[0]);
         let actions = UnsavedActions {
             discard: discard.then_some(LibraryMessage::ClosePicker),
@@ -440,8 +427,7 @@ mod tests {
             cancel: LibraryMessage::ClosePicker,
             save_all: Some(LibraryMessage::ClosePicker),
         };
-        let (left, right) = unsaved_footer_parts(&I18n::en_us(), actions, &tokens);
-        dialog_footer_split(left, right)
+        unsaved_footer(&I18n::en_us(), actions, &tokens)
     }
 
     /// Mockup row 136: the red Discard All alone at the left, then Cancel
@@ -449,7 +435,7 @@ mod tests {
     #[test]
     fn the_unsaved_footer_puts_discard_all_at_the_left() {
         use crate::layout_probe::{find, lay_out_texts};
-        let texts = lay_out_texts(unsaved_footer(true), iced::Size::new(500.0, 100.0));
+        let texts = lay_out_texts(footer_with(true), iced::Size::new(500.0, 100.0));
         let discard = find(&texts, "Discard All").bounds;
         let cancel = find(&texts, "Cancel").bounds;
         let save = find(&texts, "Save All").bounds;
@@ -464,7 +450,7 @@ mod tests {
     #[test]
     fn a_withheld_discard_all_is_left_out() {
         use crate::layout_probe::lay_out_texts;
-        let texts = lay_out_texts(unsaved_footer(false), iced::Size::new(500.0, 100.0));
+        let texts = lay_out_texts(footer_with(false), iced::Size::new(500.0, 100.0));
         let labels: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
         assert_eq!(labels, vec!["Cancel", "Save All"]);
     }

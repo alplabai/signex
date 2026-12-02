@@ -12,9 +12,8 @@ use crate::app::new_project::{
     Blocker, NameProblem, NewProjectMsg, NewProjectState, StartFrom, TargetProblem,
 };
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, Spacing, TypeScale, dialog_button, dialog_footer_split, ti, tokens,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{Spacing, TypeScale, ti, tokens};
 
 mod board_rules;
 mod card_parts;
@@ -102,13 +101,9 @@ impl Signex {
             Some(step) => step,
             None => self.new_project_own_page(state),
         };
-        let hint = text(
-            self.new_project_step_hint(state)
-                .unwrap_or_else(|| t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT)),
-        )
-        .size(TS.body)
-        .color(tokens::muted_text(tokens))
-        .boxed();
+        let hint = self
+            .new_project_step_hint(state)
+            .unwrap_or_else(|| t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT));
         // Next stands where Create does while a step follows.
         let primary = if creating {
             ids::DIALOG_NEW_PROJECT_CREATING
@@ -117,22 +112,20 @@ impl Signex {
         } else {
             ids::DIALOG_NEW_PROJECT_CREATE
         };
-        let mut buttons = vec![dialog_button(
-            t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL),
-            DialogButtonKind::Cancel,
-            cancel,
-            tokens,
-        )];
+        let mut buttons = vec![FooterAction {
+            kind: FooterKind::Cancel,
+            label: t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL).into(),
+            on_press: cancel,
+        }];
         buttons.extend(self.new_project_step_buttons(state, i18n));
-        buttons.push(dialog_button(
-            t!(i18n, primary),
-            super::graphite::call_to_action(tokens),
-            state
+        buttons.push(FooterAction {
+            kind: FooterKind::Primary,
+            label: t!(i18n, primary).into(),
+            on_press: state
                 .can_create()
                 .then(|| np(NewProjectMsg::SubmitRequested)),
-            tokens,
-        ));
-        let footer = dialog_footer_split(vec![hint], buttons);
+        });
+        let footer = crate::kit::dialog_footer(tokens, buttons, Some(hint.into()));
         let (width, height) = if windowed {
             (Length::Fill, Length::Fill)
         } else {

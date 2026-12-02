@@ -16,9 +16,10 @@ use signex_widgets::{text, text_input};
 use super::widgets::modal_title_header;
 use super::*;
 use crate::app::contracts::CreateChildSheetConfirmState;
+use crate::kit::{FooterAction, FooterKind};
 use crate::styles::{
     CalloutTone, DialogButtonKind, dialog_body, dialog_button, dialog_callout, dialog_caption,
-    dialog_field_label, dialog_footer_split,
+    dialog_field_label,
 };
 
 fn msg(m: ProjectMsg) -> Message {
@@ -93,28 +94,18 @@ impl Signex {
         } else {
             Length::Shrink
         };
-        let hint = dialog_caption(t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT), tokens);
-        let buttons = footer_buttons(confirm, later, i18n, tokens);
+        let hint = t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT);
+        let buttons = footer_buttons(confirm, later, i18n);
         // Three buttons and the hint do not share one line at the design
         // width (mockup row 27): the hint goes above the buttons.
         let footer = if confirm.exists {
-            container(
-                column![
-                    hint,
-                    row![
-                        Space::new().width(Length::Fill),
-                        iced::widget::row(buttons)
-                            .spacing(SP.s)
-                            .align_y(iced::Alignment::Center),
-                    ],
-                ]
-                .spacing(SP.m),
-            )
-            .padding(SP.l)
-            .width(Length::Fill)
+            column![
+                container(dialog_caption(hint, tokens)).padding([SP.m, SP.l]),
+                crate::kit::dialog_footer(tokens, buttons, None),
+            ]
             .boxed()
         } else {
-            dialog_footer_split(vec![hint], buttons)
+            crate::kit::dialog_footer(tokens, buttons, Some(hint.into()))
         };
         container(
             column![header, dialog_body(body), footer]
@@ -211,29 +202,30 @@ fn footer_buttons<'a>(
     confirm: &CreateChildSheetConfirmState,
     later: Message,
     i18n: &signex_i18n::I18n,
-    tokens: &signex_types::theme::ThemeTokens,
-) -> Vec<Element<'a, Message>> {
-    let mut buttons = vec![dialog_button(
+) -> Vec<FooterAction<'a, Message>> {
+    let action = |kind, label: Localized, on_press| FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+    };
+    let mut buttons = vec![action(
+        FooterKind::Cancel,
         t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER),
-        DialogButtonKind::Cancel,
         Some(later),
-        tokens,
     )];
     if confirm.exists {
-        buttons.push(dialog_button(
+        buttons.push(action(
+            FooterKind::Apply,
             t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_OPEN_EXISTING),
-            DialogButtonKind::Secondary,
             Some(msg(ProjectMsg::CreateChildSheetOpenExisting)),
-            tokens,
         ));
     }
     let create =
         (!confirm.exists).then(|| msg(ProjectMsg::CreateChildSheetAnswered { create: true }));
-    buttons.push(dialog_button(
+    buttons.push(action(
+        FooterKind::Primary,
         t!(i18n, ids::DIALOG_BUTTON_CREATE),
-        DialogButtonKind::Primary,
         create,
-        tokens,
     ));
     buttons
 }
