@@ -308,7 +308,7 @@ pub enum ErcMsg {
     /// result is applied only if no newer run has started since.
     RunFinished {
         generation: u64,
-        result: std::sync::Arc<Result<crate::app::handlers::erc::ErcRunOutcome, String>>,
+        result: std::sync::Arc<Result<crate::app::core::checks::erc::ErcRunOutcome, String>>,
     },
     /// Live ERC (#1288): the wait after an edit, a finished check, the toggle.
     Live(crate::app::handlers::erc::LiveErcMsg),
