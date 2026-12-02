@@ -128,10 +128,5 @@ fn table<'a>(
         lines = lines.push(line.boxed());
     }
     let sized = container(lines).width(Length::Fixed(TS.body * TABLE_EMS));
-    scrollable(sized)
-        .direction(iced::widget::scrollable::Direction::Horizontal(
-            iced::widget::scrollable::Scrollbar::new().spacing(SP.xs),
-        ))
-        .width(Length::Fill)
-        .boxed()
+    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized).boxed()
 }

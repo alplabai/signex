@@ -206,6 +206,11 @@ pub enum PolygonMsg {
         board: PathBuf,
         state: Option<PourState>,
     },
+    /// The name filter's text changed: pours whose name or net holds it stay.
+    NameFilterTyped {
+        board: PathBuf,
+        text: String,
+    },
     /// The panel's All / Needs attention chips.
     AttentionPicked {
         board: PathBuf,
@@ -294,6 +299,7 @@ impl PolygonMsg {
             | M::LayerFilterPicked { board, .. }
             | M::NetFilterPicked { board, .. }
             | M::StateFilterPicked { board, .. }
+            | M::NameFilterTyped { board, .. }
             | M::AttentionPicked { board, .. }
             | M::RowClicked { board, .. }
             | M::RowTicked { board, .. }
@@ -323,6 +329,8 @@ pub struct PolygonsUi {
     pub layer: Option<String>,
     pub net: Option<String>,
     pub state: Option<PourState>,
+    /// The name filter's text; empty keeps every pour.
+    pub name: String,
     /// The panel's Needs attention chip is on.
     pub attention: bool,
     /// The ticked rows.
@@ -381,6 +389,7 @@ impl PolygonsUi {
             M::LayerFilterPicked { layer, .. } => self.layer.clone_from(layer),
             M::NetFilterPicked { net, .. } => self.net.clone_from(net),
             M::StateFilterPicked { state, .. } => self.state = *state,
+            M::NameFilterTyped { text, .. } => self.name.clone_from(text),
             M::AttentionPicked { on, .. } => self.attention = *on,
             M::RowClicked { zone, .. } => {
                 self.selected = BTreeSet::from([*zone]);
@@ -474,6 +483,16 @@ impl PolygonsUi {
         self.layer.as_ref().is_none_or(|layer| *layer == row.layer)
             && self.net.as_ref().is_none_or(|net| *net == row.net)
             && self.state.is_none_or(|state| state == row.state)
+            && self.names(row)
+    }
+
+    /// Whether the row's name or net holds the name filter's text, ignoring
+    /// case; an empty filter keeps every row.
+    fn names(&self, row: &PourRow) -> bool {
+        let wanted = self.name.trim().to_lowercase();
+        wanted.is_empty()
+            || row.name.to_lowercase().contains(&wanted)
+            || row.net.to_lowercase().contains(&wanted)
     }
 
     /// The draft of a cell, if one is typed.

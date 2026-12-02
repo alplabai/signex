@@ -85,6 +85,38 @@ fn the_filters_keep_the_layer_net_and_state_together() {
     assert!(ui.tab_rows(&facts).is_empty());
 }
 
+/// Mockup row 178: the name filter keeps the pours whose name or net holds
+/// its text, ignoring case, together with the other filters.
+#[test]
+fn the_name_filter_matches_a_name_or_a_net_ignoring_case() {
+    let facts = facts();
+    let mut ui = PolygonsUi::default();
+    apply(
+        &mut ui,
+        PolygonMsg::NameFilterTyped {
+            board: board(),
+            text: "gnd".into(),
+        },
+    );
+    assert_eq!(zones(&ui.tab_rows(&facts)), [2, 3]);
+    apply(
+        &mut ui,
+        PolygonMsg::LayerFilterPicked {
+            board: board(),
+            layer: Some("Bottom Layer".into()),
+        },
+    );
+    assert_eq!(zones(&ui.tab_rows(&facts)), [3]);
+    apply(
+        &mut ui,
+        PolygonMsg::NameFilterTyped {
+            board: board(),
+            text: String::new(),
+        },
+    );
+    assert_eq!(zones(&ui.tab_rows(&facts)), [3, 4]);
+}
+
 #[test]
 fn the_shelved_page_lists_only_shelved_pours() {
     let facts = facts();

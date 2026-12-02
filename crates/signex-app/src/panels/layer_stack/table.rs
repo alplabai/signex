@@ -4,9 +4,8 @@
 //! row's kind shows a dash. Net, Items and Drill pairs are read from the
 //! board; Cu % has nothing to read yet and shows a dash with a hint.
 
-use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::tooltip::Position;
-use iced::widget::{Column, Row, container, row, scrollable};
+use iced::widget::{Column, Row, container, row};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::pcb_stack::{StackLayer, StackLayerKind};
@@ -83,11 +82,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         rows = rows.push(layer_row(ctx, facts, index, place, layer));
     }
     let table = container(rows).width(Length::Fixed(TS.body * TABLE_EMS));
-    container(
-        scrollable(table)
-            .direction(Direction::Horizontal(Scrollbar::new().spacing(SP.xs)))
-            .width(Length::Fill),
-    )
+    container(crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table))
     .padding([0.0, SP.l])
     .width(Length::Fill)
     .boxed()

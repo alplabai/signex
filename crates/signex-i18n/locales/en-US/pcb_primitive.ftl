@@ -493,6 +493,7 @@ polygon-manager-state-not-filled = Not filled
 polygon-manager-all-layers = All layers
 polygon-manager-all-nets = All nets
 polygon-manager-all-states = All
+polygon-manager-filter-placeholder = Filter by name or net
 polygon-manager-col-order = Order
 polygon-manager-col-order-tip = Pour order on its layer: order 1 fills first and keeps its copper where pours overlap. A shelved pour has no place. Change it with Priority in Properties.
 polygon-manager-col-name = Name

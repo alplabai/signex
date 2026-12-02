@@ -26,6 +26,21 @@ pub fn pane_scroll<'a, M: 'a>(
         .height(Length::Fill)
 }
 
+/// `content` in a full-width sideways scroller, as tall as its content, with
+/// the embedded thin bar: the bar takes its own gutter under the last row
+/// instead of floating over it.
+pub fn pane_scroll_x<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    content: impl Into<Element<'a, M>>,
+) -> Scrollable<'a, M> {
+    scrollable(content.into())
+        .direction(Direction::Horizontal(
+            thin_scrollbar().spacing(PANE_SCROLL_GUTTER),
+        ))
+        .style(scrollbar_style(tokens))
+        .width(Length::Fill)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -214,6 +214,9 @@ bar_icon!(icon_wire, "wire.svg", "active_bar/graphite/wire.svg");
 
 // ─── Chrome (window controls, search, the Help cards) ──────────────
 
+canonical_icon!(icon_chrome_arrow_up, "chrome/arrow_up.svg");
+canonical_icon!(icon_chrome_arrow_down, "chrome/arrow_down.svg");
+canonical_icon!(icon_chrome_trash, "chrome/trash.svg");
 canonical_icon!(icon_chrome_sliders, "chrome/sliders.svg");
 canonical_icon!(icon_chrome_info, "chrome/info.svg");
 canonical_icon!(icon_chrome_lock, "chrome/lock.svg");

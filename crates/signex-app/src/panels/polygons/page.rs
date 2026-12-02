@@ -19,9 +19,10 @@ use crate::panels::pcb_primitive_properties::format_number;
 use crate::panels::{PanelContext, PanelMsg, empty_state_card, form_look};
 use crate::styles::{ti, tokens::resolve};
 
-/// The page's share of the width for the table, and for the detail.
-const TABLE_SHARE: u16 = 3;
-const DETAIL_SHARE: u16 = 1;
+/// The detail column's width (mockup `.pgm-side`); the table takes the rest.
+const DETAIL_WIDTH: f32 = 428.0;
+/// The name filter's width (mockup row 178).
+const NAME_FILTER_WIDTH: f32 = 170.0;
 
 /// The tab's content, or its empty state without a board or a pour.
 pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
@@ -99,12 +100,12 @@ fn pours_page<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a,
     } else {
         left = left.push(table::view(ctx, facts, &shown));
     }
-    let left = scrollable(left)
-        .width(Length::FillPortion(TABLE_SHARE))
+    let left = crate::kit::pane_scroll(&ctx.tokens, left)
+        .width(Length::Fill)
         .height(Length::Fill);
     let right = container(detail(ctx, facts))
         .padding(SP.m)
-        .width(Length::FillPortion(DETAIL_SHARE))
+        .width(Length::Fixed(DETAIL_WIDTH))
         .height(Length::Fill);
     row![left, right].height(Length::Fill).boxed()
 }
@@ -178,7 +179,7 @@ fn state_choices(i18n: &I18n) -> Vec<Choice<Option<PourState>>> {
     choices
 }
 
-/// The Layer, Net and State filters.
+/// The mockup's filter bar: name or net, Layer chips, Net list, State chips.
 fn filters<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, PanelMsg> {
     let ui = &ctx.pcb_panel.polygons;
     let ours = ui.is_for(&facts.board);
@@ -189,13 +190,32 @@ fn filters<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, Pa
     let layer = ui.layer.clone().filter(|_| ours);
     let net = ui.net.clone().filter(|_| ours);
     let state = ui.state.filter(|_| ours);
-    let (b1, b2, b3) = (
+    let (b1, b2, b3, b4) = (
+        facts.board.clone(),
         facts.board.clone(),
         facts.board.clone(),
         facts.board.clone(),
     );
+    let name_text = if ours { ui.name.as_str() } else { "" };
+    let name = container(crate::kit::search_field(
+        &ctx.tokens,
+        t!(i18n, ids::POLYGON_MANAGER_FILTER_PLACEHOLDER),
+        name_text,
+        move |text| {
+            msg(PolygonMsg::NameFilterTyped {
+                board: b4.clone(),
+                text,
+            })
+        },
+        None,
+    ))
+    .width(Length::Fixed(NAME_FILTER_WIDTH));
+    let muted = resolve(&ctx.tokens).ink3;
+    let caption = |id| text(t!(i18n, id)).size(TS.caption).color(muted);
     row![
-        filter_list(ctx, ids::PCB_PRIM_LAYER, layers, &layer, move |layer| {
+        name,
+        caption(ids::PCB_PRIM_LAYER),
+        chips(ctx, layers, &layer, move |layer| {
             msg(PolygonMsg::LayerFilterPicked {
                 board: b1.clone(),
                 layer,
@@ -207,23 +227,40 @@ fn filters<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, Pa
                 net,
             })
         }),
-        filter_list(
-            ctx,
-            ids::POLYGON_MANAGER_COL_STATE,
-            states,
-            &state,
-            move |state| {
-                msg(PolygonMsg::StateFilterPicked {
-                    board: b3.clone(),
-                    state,
-                })
-            }
-        ),
+        caption(ids::POLYGON_MANAGER_COL_STATE),
+        chips(ctx, states, &state, move |state| {
+            msg(PolygonMsg::StateFilterPicked {
+                board: b3.clone(),
+                state,
+            })
+        }),
     ]
     .spacing(SP.m)
     .padding([0.0, SP.l])
     .align_y(Alignment::Center)
     .boxed()
+}
+
+/// A filter as a row of toggle chips, one per entry (mockup `.chip`); the
+/// first entry is "all".
+fn chips<'a, T: Clone + PartialEq + 'a>(
+    ctx: &PanelContext,
+    options: Vec<Choice<T>>,
+    current: &T,
+    on_pick: impl Fn(T) -> PanelMsg,
+) -> Element<'a, PanelMsg> {
+    let mut line = row![].spacing(SP.xs).align_y(Alignment::Center);
+    for option in options {
+        let on = option.value == *current;
+        let picked = on_pick(option.value);
+        line = line.push(crate::kit::chip::plain_chip(
+            &ctx.tokens,
+            UserText::new(option.label),
+            on,
+            Some(picked),
+        ));
+    }
+    line.boxed()
 }
 
 /// A label and its value, one line of the detail.
