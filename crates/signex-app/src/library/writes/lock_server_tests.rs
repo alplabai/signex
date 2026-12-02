@@ -5,6 +5,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
@@ -35,11 +36,20 @@ pub(crate) struct Policy {
 /// The requests the server saw, one `method /path lock=yes|no` line each,
 /// lower-cased.
 #[derive(Clone, Default)]
-pub(crate) struct Log(Arc<Mutex<Vec<String>>>);
+pub(crate) struct Log {
+    lines: Arc<Mutex<Vec<String>>>,
+    lost: Arc<AtomicBool>,
+}
 
 impl Log {
     pub(crate) fn lines(&self) -> Vec<String> {
-        self.0.lock().expect("log lock").clone()
+        self.lines.lock().expect("log lock").clone()
+    }
+
+    /// From now on another user holds every row: a renew finds the lock gone
+    /// and a status read names them.
+    pub(crate) fn lose_locks(&self) {
+        self.lost.store(true, Ordering::SeqCst);
     }
 
     /// The lines that are lock routes or row writes, in order.
@@ -51,7 +61,7 @@ impl Log {
     }
 
     fn push(&self, line: String) {
-        self.0.lock().expect("log lock").push(line);
+        self.lines.lock().expect("log lock").push(line);
     }
 }
 
@@ -97,12 +107,16 @@ fn answer(mut stream: TcpStream, policy: Policy, log: &Log) {
     let mut first = head.lines().next().unwrap_or_default().split(' ');
     let (method, path) = (first.next().unwrap_or(""), first.next().unwrap_or(""));
     let has_lock = head.contains("\nx-signex-lock:");
+    // A write that asks the server to release the lock with it says so.
+    let releases = head.contains("\nx-signex-lock-release:");
     log.push(format!(
-        "{method} {} lock={}",
+        "{method} {} lock={}{}",
         path.split('?').next().unwrap_or(path),
-        if has_lock { "yes" } else { "no" }
+        if has_lock { "yes" } else { "no" },
+        if releases { " release=yes" } else { "" }
     ));
-    let (status, body) = reply(method, path, has_lock, policy);
+    let lost = log.lost.load(Ordering::SeqCst);
+    let (status, body) = reply(method, path, has_lock, policy, lost);
     let response = format!(
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n{body}",
@@ -111,10 +125,26 @@ fn answer(mut stream: TcpStream, policy: Policy, log: &Log) {
     let _ = stream.write_all(response.as_bytes());
 }
 
-fn reply(method: &str, path: &str, has_lock: bool, policy: Policy) -> (&'static str, String) {
+fn reply(
+    method: &str,
+    path: &str,
+    has_lock: bool,
+    policy: Policy,
+    lost: bool,
+) -> (&'static str, String) {
     let route = path.split('?').next().unwrap_or(path);
     if route.ends_with("/lock") {
         return match method {
+            "put" if lost => ("404 Not Found", r#"{"error":"not found"}"#.into()),
+            "get" if lost => (
+                "200 OK",
+                format!(r#"{{"held":true,"holder":{{"display_name":"{HOLDER}"}}}}"#),
+            ),
+            "put" => (
+                "200 OK",
+                r#"{"lock_id":"fake-lock","expires_at":"2099-01-01T00:00:00Z","ttl_secs":120}"#
+                    .into(),
+            ),
             "post" if policy.lock_not_found => ("404 Not Found", r#"{"error":"not found"}"#.into()),
             "post" if policy.held_by_other => (
                 "423 Locked",

@@ -96,6 +96,9 @@ mod rename_guard;
 pub(crate) mod row_command;
 #[cfg(test)]
 mod row_flows_tests;
+mod row_locks;
+#[cfg(test)]
+mod row_locks_tests;
 mod row_summary;
 #[cfg(test)]
 mod row_summary_tests;
@@ -742,6 +745,7 @@ impl Signex {
             LibraryMessage::ExternalEditsPolled(changed) => {
                 self.handle_external_edits_polled(changed)
             }
+            LibraryMessage::Lock(msg) => self.handle_row_lock(msg),
             LibraryMessage::PricingRefreshFinished {
                 library_path,
                 outcome,
