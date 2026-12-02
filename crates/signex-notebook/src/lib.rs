@@ -65,6 +65,7 @@ pub mod bench;
 pub mod cell;
 pub mod edit;
 pub mod export;
+pub mod fold;
 pub mod generate;
 pub mod measurement;
 pub mod note;
@@ -84,7 +85,9 @@ mod block;
 mod bounded;
 mod calculation;
 mod card;
+mod card_spot;
 mod compile;
+mod compute;
 mod date;
 mod design;
 mod design_notes;
@@ -105,6 +108,7 @@ mod lexer;
 mod links;
 mod location;
 mod outline;
+mod page_flow;
 mod page_map;
 mod preview;
 mod record;
@@ -126,10 +130,12 @@ pub use badge::{
 pub use card::{
     CONTEXT_ACTIONS, CardAction, CardFacts, ReferenceCard, last_measurement, reference_card,
 };
+pub use card_spot::{Area, card_spot};
 pub use compile::{
     Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity, PDF_CREATOR,
     PageImage, PageInfo, compile, compile_with_inputs,
 };
+pub use compute::{ComputeInput, Computed, compute_result};
 pub use date::IsoDate;
 pub use design::{DesignIndex, DesignNet, DesignPart, DesignPin, PinName, natural_order};
 pub use design_notes::{DesignNote, DesignNoteKind, board_notes, sheet_notes};
@@ -154,6 +160,7 @@ pub use location::{is_notebook_file, notebook_path};
 pub use outline::{
     BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline, outline_of_text,
 };
+pub use page_flow::step_reference;
 pub use page_map::{
     PageHit, PagePoint, PageRect, PageReference, REFERENCE_LINK_PREFIX, SourceSpot,
     reference_of_link,
@@ -200,17 +207,23 @@ mod tests_cells;
 #[cfg(test)]
 mod tests_cells_escapes;
 #[cfg(test)]
+mod tests_cells_preview;
+#[cfg(test)]
 mod tests_cells_run;
 #[cfg(test)]
 mod tests_cells_sandbox;
 #[cfg(test)]
 mod tests_compile;
 #[cfg(test)]
+mod tests_compute;
+#[cfg(test)]
 mod tests_design;
 #[cfg(test)]
 mod tests_design_notes;
 #[cfg(test)]
 mod tests_file;
+#[cfg(test)]
+mod tests_fold;
 #[cfg(test)]
 mod tests_generate;
 #[cfg(test)]
@@ -229,6 +242,8 @@ mod tests_measure_rows;
 mod tests_measurement;
 #[cfg(test)]
 mod tests_model;
+#[cfg(test)]
+mod tests_page_flow;
 #[cfg(test)]
 mod tests_page_map;
 #[cfg(test)]

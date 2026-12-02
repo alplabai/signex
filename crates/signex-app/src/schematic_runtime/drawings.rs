@@ -49,7 +49,7 @@ fn polygon(vertices: Vec<[f32; 2]>, look: &Look) -> OrderedItem {
 pub(super) fn push_drawing(
     drawing: &SchDrawing,
     colors: &CanvasColors,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     scale: f32,
     defaults: &signex_types::schematic::SchematicDefaults,
     out: &mut Vec<OrderedItem>,
@@ -179,7 +179,7 @@ pub(super) fn push_drawing(
 pub(super) fn push_drawing_texts(
     drawing: &SchDrawing,
     colors: &CanvasColors,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     power_nets: &std::collections::BTreeSet<String>,
     out: &mut Vec<TextInput>,
 ) {

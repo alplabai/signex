@@ -125,6 +125,9 @@ pdf-writer = "0.14"
 rust_xlsxwriter = "0.101"
 tiny-skia = "0.11"
 ttf-parser = "0.25"
+# Reading a cell figure's axes back for the out-of-date plot preview
+# (#3214). The release Typst's SVG reader already builds, so it adds no crate.
+roxmltree = "0.21"
 
 # Internal crates
 signex-types = { path = "crates/signex-types" }

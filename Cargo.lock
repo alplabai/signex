@@ -6911,9 +6911,11 @@ dependencies = [
 name = "signex-notebook"
 version = "26.11.1"
 dependencies = [
+ "roxmltree 0.21.2",
  "serde",
  "serde_json",
  "sha2",
+ "signex-expr",
  "signex-types",
  "thiserror 2.0.18",
  "toml 0.8.23",

@@ -159,4 +159,8 @@ define_ids! {
     // notebook-tab-annotations (#3386)
     NOTEBOOK_TAB_ANNOTATIONS = "notebook-tab-annotations";
     NOTEBOOK_TAB_ANNOTATIONS_TIP = "notebook-tab-annotations-tip";
+    // notebook-tab-fold-section (#3213)
+    NOTEBOOK_TAB_FOLD_SECTION = "notebook-tab-fold-section";
+    NOTEBOOK_TAB_UNFOLD_SECTION = "notebook-tab-unfold-section";
+    NOTEBOOK_TAB_FOLDED_LINES = "notebook-tab-folded-lines";
 }

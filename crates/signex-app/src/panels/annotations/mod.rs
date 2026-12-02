@@ -14,8 +14,8 @@ mod placed;
 mod rows;
 
 pub(crate) use badges::notebook_badges;
-pub(crate) use fields::record_fields;
 pub use fields::{FieldLabel, RowField, RowValue};
+pub(crate) use fields::{record_fields, verdict_text};
 pub use placed::{
     DesignNote, DesignNoteKind, PlacedDocument, PlacedGroup, PlacedKey, PlacedRead, PlacedRow,
 };
@@ -208,6 +208,8 @@ pub struct AnnotationsState {
     pub badges_hidden: bool,
     /// The badge under the pointer on the sheet in view, for its card.
     pub hovered_badge: Option<signex_notebook::BadgeTarget>,
+    /// A badge's Alt+click menu of its blocks, while open (#3211).
+    pub badge_menu: Option<crate::app::notebook_references::BadgeMenu>,
     /// The project whose Close Project is resolving its sheets: a change of
     /// the project in view does not read its notebook meanwhile.
     pub closing: Option<crate::app::ProjectId>,

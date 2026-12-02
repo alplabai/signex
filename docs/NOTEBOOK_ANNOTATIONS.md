@@ -109,7 +109,7 @@ page break. The fields each kind takes (`signex_notebook::Record`):
 | Kind | Fields |
 |---|---|
 | Note | `author` |
-| Calculation | `target: (3.30, 2%)` (the nominal and its tolerance, a percentage or an absolute value) or `limit: (min: .., max: ..)`; `result`, `unit`, `requirement`, `inputs` (what it reads: see "Calculation inputs" below) |
+| Calculation | `target: (3.30, 2%)` (the nominal and its tolerance, a percentage or an absolute value) or `limit: (min: .., max: ..)`; `result`, `unit`, `requirement`, `inputs` (what it reads: see "Calculation inputs" below), `compute` (the expression that gives the result: see "Computed results") |
 | Measurement | `rows: ((net("VBUS"), 5.00, 5%, 4.78), ...)` (what, nominal, tolerance, measured; or what, `(max: ..)`, measured), or one row of `target`, `value` and `limit`; `unit`, `conditions`, `instrument`, `operator`, `requirement` |
 | Issue | `owner`, `severity` (`minor`, `major` or `critical`), `due` (a revision), `from` (the block that raised it), `requirement`, `closes` (what closes it, the footer) |
 | Decision | `owner`, `review`, `requirement`, `chosen`, `alternatives: ((option, why it was dropped), ...)`, `supersedes`, `approver` |
@@ -185,14 +185,54 @@ Source) between its equations and its result line:
   reading with its unit. A part or parameter the design does not hold
   prints `missing`; with no design read (the command line) it prints `—`.
   Part parameters are not read from the design yet and print `missing`.
-- The result stays as typed. `was:` stores the part value the result was
-  computed with; while the design holds another (`4.7 µH` and `4.7uH` are
-  the same value), the row prints `33k (was 31.6k)` and the block prints
-  as Out of date.
+- Without `compute:` the result stays as typed. `was:` stores the part
+  value the result was computed with; while the design holds another
+  (`4.7 µH` and `4.7uH` are the same value), the row prints
+  `33k (was 31.6k)` and the block prints as Out of date.
 - The footer names what it is recomputed from, "Recomputed when R3 value,
   R4 value, U1 Vref, MEAS-2.1 changes", and in the preview the time of the
   compile, "computed 14:02". The PDF export prints no time, so the same
   notebook exports to the same file.
+
+### Computed results
+
+`compute:` gives the result from the inputs (#3219), recomputed at every
+compile:
+
+```text
+#calculation(id: "CALC-2.1", unit: "V", target: (3.30, 2%),
+  inputs: (
+    ($R_1$, [Upper divider], (part: "R3")),
+    ($R_2$, [Lower divider], (part: "R4")),
+    ($V_"in"$, [Input], "MEAS-2.1"),
+  ),
+  compute: "V_in * R_2 / (R_1 + R_2)",
+)[ ... ]
+```
+
+- The expression is the one Signex uses for every formula (`signex-expr`,
+  see `docs/architecture/signex-expr.md`): units are checked, `3.3V /
+  10mA` is `330Ω`, and `100k`, `4k7` and `4.7 µH` read as written. A
+  part value with no unit is a plain number (`100k` is 100000, not
+  100 kΩ), so a divider ratio works as written but `I * R` with `R` read
+  from `4k7` gives amperes. A leading `=` is allowed.
+- An input is read by its symbol without the dollars, spaces and quotes
+  (`$V_"ref"$` is `V_ref`), and a part's value also by its designator
+  (`R3`), a part parameter by `U1.Vref`. A Measurement input is its
+  reading with its unit.
+- The result is given in the block's `unit:`; with no `unit:` it must be a
+  plain number. It replaces a typed `result:`, and the verdict and margin
+  are taken from it. A computed result follows its inputs, so `was:` no
+  longer marks the block out of date.
+- The footer's "Recomputed when … changes" names only the inputs the
+  expression reads.
+- An error, an expression that does not read, a name that is no input, an
+  input with no value (a part the design does not hold, a part parameter,
+  no design read on the command line), a unit mismatch, or a result in
+  another unit, prints in the block as "Result not computed: compute: …"
+  with no number, and is a warning in Problems at the block's line, naming
+  its id: `CALC-2.1: compute: gives 100000mm, not a value in V`. A block
+  with `compute:` needs an `id:`; two blocks with one id print the error.
 
 **Equation numbers.** Under `report`, equations are numbered within their
 top-level section, `(2.1)`, `(2.2)`, then `(3.1)` after the next `=`
@@ -368,8 +408,7 @@ schematic canvas (mockup row 197; the annotation flags of mockup row 165,
 renamed). The badges are on by default; View ▸ Notebook Badges (B in the
 Signex Standard profile) hides or shows them on every sheet.
 
-- One badge per part, at its top-right corner, and one on each label of a
-  net. A badge is a pole with a notched pennant that holds how many blocks
+- One badge per part and one on each label of a net. A badge is a pole with a notched pennant that holds how many blocks
   name the part (or one of its pins) or the net. A block naming the part
   twice (`#component("U1")` and `#pin("U1", "3")`) counts once, and so do
   blocks under one id in several files; of those, the worst is the one the
@@ -378,6 +417,17 @@ Signex Standard profile) hides or shows them on every sheet.
   measurement ranks last, since `supersedes:` is marked first. So copies
   mixing Warn and Pass keep the badge blue until every copy passes
   (decision 2026-12-01). Power ports carry none.
+- Placement (#3210): a badge stands just outside a corner of its part's or
+  label's box, tried in the order top-right, top-left, bottom-right,
+  bottom-left. It takes the first corner where it covers no part (a part's
+  box holds its pins and pin names), no net label and no badge placed
+  before it; parts are placed before labels, each in sheet order. With no
+  free corner it stays at the top-right. The corners are chosen at the
+  size the badges have when the sheet's paper is fitted into a 1000 x 700 px
+  canvas, so they never change while panning or zooming, only when the
+  sheet changes; zoomed in a badge only gets smaller towards its corner,
+  so two badges that do not overlap there never do. Hover and click find
+  the badge where it is drawn.
 - The colour is the worst of those blocks: red for a failing measurement,
   else amber for an open issue, else green when there are measurements and
   every one passes, else blue (notes and calculations only). A measurement
@@ -431,8 +481,17 @@ found it on (#3090, mockup row 197).
   at R7: block 1 of 2", with Next block (when the badge has more than one
   block; after the last it goes back to the first) and Back to schematic,
   which brings the sheet the badge was clicked on forward. The banner closes
-  on Back to schematic, on Esc and on the first edit (decision Q12). Alt+click
-  listing the blocks is a follow-up (decision Q13, #3211).
+  on Back to schematic, on Esc and on the first edit (decision Q12).
+- Alt+click on a badge (#3211, decision Q13) opens a small menu where it
+  was clicked, over the badge's hover card: the part or net with its block
+  count, then one row per block with its kind, name (title, else id, else
+  kind) and, for a checked block, its verdict. Picking a row opens the
+  notebook at that block with the same landing, ring and banner as a
+  plain click; the banner counts from that block ("block 2 of 2"). Up and
+  Down move through the rows (wrapping), Enter opens the row, Esc, a click
+  on the canvas or a tab switch closes the menu. On a badge with one block
+  Alt+click opens it as a plain click does; Alt+click anywhere else is a
+  plain click.
 - The badge's hover card shows only while a sheet is the tab in front; a
   badge click and every tab switch clear it (#3091, decision Q6).
 
@@ -442,11 +501,14 @@ Cross-probe or Open sheet on a reference card while the notebook tab is in
 front (the margin lane's card, the page's right-click menu) goes to the part
 as from any card, and more (#3092, mockup row 197):
 
-- Every other symbol, wire and label of the sheet is dimmed, with the dim
-  the net highlight and AutoFocus use, until the next click on the canvas,
-  Esc, or leaving the sheet (decisions Q7, Q8). The decided amount is the
-  PCB "dim others" percentage; carrying it into the schematic draw is a
-  follow-up (#3217).
+- Every other symbol, wire and label of the sheet is dimmed until the next
+  click on the canvas, Esc, or leaving the sheet (decisions Q7, Q8). The
+  amount is Preferences ▸ PCB ▸ Display ▸ Dim other nets, one setting for
+  both editors (#3217): 0 % leaves the sheet as it is, 100 % hides the
+  rest. Saving a new amount while the dim shows redraws the sheet at once.
+  The net highlight and AutoFocus keep their fixed dim (alpha × 0.26);
+  while a cross-probe dim shows together with one of them, everything
+  dimmed is at the preference amount.
 - A strip over the sheet says "From Design Notebook · <section> · Back to
   notebook (Alt+←)", the section being the one the cursor was in. It stays
   while the sheet is in front, after the dim ends.

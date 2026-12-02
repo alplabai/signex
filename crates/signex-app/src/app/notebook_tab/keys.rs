@@ -10,8 +10,10 @@
 //! (Shift+Enter, Ctrl+Shift+Enter, Esc while cells run) are
 //! `notebook_cells::keys`': Shift+Enter in a cell runs it even with the
 //! find bar open, and Esc closes what is open over the editor before it
-//! stops a run (DECISIONS 2026-11-29). Each is claimed only while the tab
-//! is the one shown.
+//! stops a run (DECISIONS 2026-11-29). With the page holding the keyboard
+//! (#3212), Tab and Shift+Tab move through its references, Enter
+//! cross-probes the focused one and the context-menu key opens its menu.
+//! Each is claimed only while the tab is the one shown.
 
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use signex_notebook::{AnnotationKind, Insertion};
@@ -34,6 +36,30 @@ pub(super) enum TabKey {
     Find,
     FindNext,
     FindPrevious,
+    ReferenceNext,
+    ReferencePrevious,
+    ReferenceActivated,
+    ReferenceMenu,
+}
+
+/// The page's keys (#3212): Tab and Shift+Tab while the page holds the
+/// keyboard, Enter and the context-menu key on its focused reference.
+/// Nothing while the picker or the find bar has the keys.
+pub(super) fn page_key(key: &Key, modifiers: Modifiers, at: KeySituation) -> Option<TabKey> {
+    if !at.page_keys || at.picker || at.find_open {
+        return None;
+    }
+    match key.as_ref() {
+        Key::Named(Named::Tab) if modifiers.is_empty() => Some(TabKey::ReferenceNext),
+        Key::Named(Named::Tab) if modifiers == Modifiers::SHIFT => Some(TabKey::ReferencePrevious),
+        Key::Named(Named::Enter) if modifiers.is_empty() && at.focused => {
+            Some(TabKey::ReferenceActivated)
+        }
+        Key::Named(Named::ContextMenu) if modifiers.is_empty() && at.focused => {
+            Some(TabKey::ReferenceMenu)
+        }
+        _ => None,
+    }
 }
 
 /// The find bar's keys (#3101, Q29): Ctrl+F opens it; while it is open F3
@@ -69,6 +95,10 @@ pub(super) struct KeySituation {
     pub running: bool,
     /// An app overlay over the tab takes Esc first.
     pub overlay: bool,
+    /// The preview's page holds the keyboard (#3212).
+    pub page_keys: bool,
+    /// A reference on the page has the focus.
+    pub focused: bool,
 }
 
 /// What a key on the tab is routed to.
@@ -83,6 +113,9 @@ pub(super) enum RoutedKey {
 /// stops a run only when nothing is open to close), then the tab's.
 pub(super) fn route_key(key: &Key, modifiers: Modifiers, at: KeySituation) -> Option<RoutedKey> {
     if let Some(found) = find_key(key, modifiers, at.find_open) {
+        return Some(RoutedKey::Tab(found));
+    }
+    if let Some(found) = page_key(key, modifiers, at) {
         return Some(RoutedKey::Tab(found));
     }
     if !at.picker
@@ -150,6 +183,16 @@ impl TabKey {
                 project_id,
                 forward: false,
             },
+            TabKey::ReferenceNext => NotebookMsg::ReferenceFocusStepped {
+                project_id,
+                forward: true,
+            },
+            TabKey::ReferencePrevious => NotebookMsg::ReferenceFocusStepped {
+                project_id,
+                forward: false,
+            },
+            TabKey::ReferenceActivated => NotebookMsg::FocusedReferenceActivated { project_id },
+            TabKey::ReferenceMenu => NotebookMsg::FocusedReferenceMenuRequested { project_id },
         }
     }
 }
@@ -190,6 +233,8 @@ impl Signex {
                 .is_some_and(|doc| tab.cursor_in_cell(doc)),
             running: tab.cells.is_running(),
             overlay: self.escape_overlay_message().is_some(),
+            page_keys: tab.preview.has_keys && tab.view.shows_preview(),
+            focused: tab.preview.focus.is_some(),
         };
         let project_id = id;
         Some(match route_key(key, *modifiers, at)? {
@@ -267,6 +312,46 @@ mod tests {
         );
         assert_eq!(find_key(&enter, shift, false), None, "the editor's own");
         assert_eq!(find_key(&enter, none, true), None, "the field's submit");
+    }
+
+    /// #3212: Tab and Shift+Tab are the page's while it holds the keys;
+    /// Enter and the context-menu key only with a reference focused.
+    #[test]
+    fn the_page_takes_tab_enter_and_the_menu_key_only_while_it_has_the_keys() {
+        let (none, shift) = (Modifiers::empty(), Modifiers::SHIFT);
+        let tab = Key::Named(Named::Tab);
+        let (enter, menu) = (Key::Named(Named::Enter), Key::Named(Named::ContextMenu));
+        let page = KeySituation {
+            page_keys: true,
+            ..KeySituation::default()
+        };
+        assert_eq!(page_key(&tab, none, page), Some(TabKey::ReferenceNext));
+        assert_eq!(page_key(&tab, shift, page), Some(TabKey::ReferencePrevious));
+        assert_eq!(page_key(&enter, none, page), None, "nothing focused");
+        let focused = KeySituation {
+            focused: true,
+            ..page
+        };
+        assert_eq!(
+            page_key(&enter, none, focused),
+            Some(TabKey::ReferenceActivated)
+        );
+        assert_eq!(page_key(&menu, none, focused), Some(TabKey::ReferenceMenu));
+        assert_eq!(page_key(&enter, shift, focused), None);
+        let editor = KeySituation {
+            page_keys: false,
+            ..focused
+        };
+        assert_eq!(page_key(&tab, none, editor), None, "the editor's own");
+        let find = KeySituation {
+            find_open: true,
+            ..focused
+        };
+        assert_eq!(page_key(&tab, none, find), None, "the find bar's");
+        assert_eq!(
+            route_key(&tab, none, page),
+            Some(RoutedKey::Tab(TabKey::ReferenceNext))
+        );
     }
 
     /// DECISIONS 2026-11-29: Shift+Enter in a Python cell runs the cell,

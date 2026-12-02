@@ -44,7 +44,11 @@ impl Signex {
         if self.interaction_state.editing_text.is_some() {
             return None;
         }
-        // Mockup row 197: a Notebook badge's card lists the blocks about it.
+        // Mockup row 197: a badge's Alt+click menu (#3211), else the card
+        // of the badge under the pointer, lists the blocks about it.
+        if let Some(menu) = self.view_notebook_badge_menu(window_id) {
+            return Some(menu);
+        }
         if let Some(card) = self.view_notebook_badge_card(window_id) {
             return Some(card);
         }
