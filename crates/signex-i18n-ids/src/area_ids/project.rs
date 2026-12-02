@@ -520,6 +520,8 @@ define_ids! {
     PROJECT_BLOCK_DIAGRAM_SKIPPED = "project-block-diagram-skipped";
     PROJECT_BLOCK_DIAGRAM_BAD_UNLINK = "project-block-diagram-bad-unlink";
     PROJECT_BLOCK_DIAGRAM_SHEET_NO_ID = "project-block-diagram-sheet-no-id";
+    PROJECT_BLOCK_DIAGRAM_OPEN_SHEET_FILE_UNREADABLE =
+        "project-block-diagram-open-sheet-file-unreadable";
     // Snippets and templates (#1283).
     SNIPPET_SAVED = "snippet-saved";
     SNIPPET_NOT_WRITTEN = "snippet-not-written";

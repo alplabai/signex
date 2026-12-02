@@ -391,11 +391,22 @@ fn hovering_a_row_outlines_its_block() {
     assert_ne!(outlined, plain, "the hover outline is drawn");
 }
 
+/// The Messages lines logged since `mark`, without the isolation marks
+/// around their arguments.
+fn said_since(mark: Option<u64>) -> Vec<String> {
+    crate::diagnostics::entries_since(mark)
+        .entries
+        .iter()
+        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
 /// A sheet with no document id in its file refuses the tab's Re-sync: no
-/// undo step, the diagram and its file as they were, and the review stays
-/// closed.
+/// undo step, the diagram and its file as they were, the review stays
+/// closed, and Messages says why.
 #[test]
 fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
+    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("dir");
     let (mut app, file) = generated(dir.path());
     open(&mut app, &file);
@@ -406,6 +417,7 @@ fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
     let leaf = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../signex-types/tests/corpus/schematic/hierarchy-child-leaf.snxsch");
     std::fs::copy(leaf, dir.path().join("b.snxsch")).expect("Beta without an id");
+    let mark = crate::diagnostics::newest_entry_id();
     send(&mut app, &file, TabEvent::ResyncPressed);
 
     let editor = app.open_diagram(&file).expect("open");
@@ -417,6 +429,67 @@ fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
         bytes,
         "nothing written"
     );
+    let said = said_since(mark);
+    assert!(
+        said.iter().any(|line| line.contains(
+            "Block diagram: the sheet b.snxsch has no document id yet; \
+             open it and save it, then run again"
+        )),
+        "{said:?}"
+    );
+}
+
+/// An open sheet that was never saved has no file to read its id from: the
+/// tab's Re-sync refuses it as it refuses a sheet without an id, with the
+/// message for an unreadable file (not the advice to save a file that is
+/// not there), and Messages says so.
+#[test]
+fn resync_refuses_an_open_sheet_that_was_never_saved() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = generated(dir.path());
+    open(&mut app, &file);
+    let bytes = std::fs::read(&file).expect("bytes");
+    let before = app.document_state.block_diagrams.editors[&file]
+        .diagram
+        .clone();
+    write_hierarchy(
+        dir.path(),
+        &[
+            ("Alpha", "a.snxsch"),
+            ("Beta", "b.snxsch"),
+            ("New", "c.snxsch"),
+        ],
+    );
+    let unsaved = dir.path().join("c.snxsch");
+    std::fs::remove_file(&unsaved).expect("the sheet is not on disk");
+    let sheet = signex_types::schematic::SchematicSheet {
+        uuid: uuid::Uuid::now_v7(),
+        ..Default::default()
+    };
+    let engine =
+        signex_engine::Engine::new_with_path(sheet, Some(unsaved.clone())).expect("engine");
+    app.document_state.engines.insert(unsaved.clone(), engine);
+    let mark = crate::diagnostics::newest_entry_id();
+    send(&mut app, &file, TabEvent::ResyncPressed);
+
+    let editor = app.open_diagram(&file).expect("open");
+    assert!(editor.doc.undo.is_empty(), "no undo step");
+    assert_eq!(editor.doc.diagram, before, "the diagram as it was");
+    assert!(editor.tab.review.is_none());
+    assert_eq!(
+        std::fs::read(&file).expect("bytes"),
+        bytes,
+        "nothing written"
+    );
+    let said = said_since(mark);
+    assert!(
+        said.iter().any(|line| line
+            .contains("Block diagram: the open sheet's file c.snxsch could not be read (")
+            && line.contains("); save the sheet, then run again")),
+        "{said:?}"
+    );
+    assert!(!unsaved.exists(), "Re-sync saved nothing");
 }
 
 /// #3051: Apply selected shows a toast with Undo on the shared surface
