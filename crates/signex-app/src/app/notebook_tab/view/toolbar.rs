@@ -126,12 +126,11 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
 fn annotations_button<'a>(look: Look<'a>) -> Element<'a, Message> {
     let open = Message::Menu(crate::menu_bar::MenuMessage::OpenAnnotationsPanel);
     hint_tooltip(
-        button(text(look.t(ids::NOTEBOOK_TAB_ANNOTATIONS)).size(TS.dense))
-            .padding(crate::kit::button::size(true).padding)
-            .height(crate::kit::button::size(true).height)
-            .style(crate::styles::small_button(look.tokens))
-            .on_press(open)
-            .boxed(),
+        crate::kit::button::small_face(
+            look.tokens,
+            text(look.t(ids::NOTEBOOK_TAB_ANNOTATIONS)).size(TS.dense),
+            Some(open),
+        ),
         look.t(ids::NOTEBOOK_TAB_ANNOTATIONS_TIP),
         look.tokens,
         iced::widget::tooltip::Position::Bottom,
@@ -184,12 +183,7 @@ fn tool<'a>(
     let face = text(look.t(label))
         .size(TS.dense)
         .color(ti(look.tokens.text));
-    button(face)
-        .padding(crate::kit::button::size(true).padding)
-        .height(crate::kit::button::size(true).height)
-        .style(crate::styles::small_button(look.tokens))
-        .on_press_maybe(on_press)
-        .boxed()
+    crate::kit::button::small_face(look.tokens, face, on_press)
 }
 
 /// Block, with its dropdown under it while `block_menu` is open (#3100,

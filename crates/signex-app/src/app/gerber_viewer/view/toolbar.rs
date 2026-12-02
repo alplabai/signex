@@ -7,7 +7,7 @@
 use iced::{Element, Widget as _};
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_widgets::doc_tab_shell::Toolbar;
-use signex_widgets::{button, segmented, text};
+use signex_widgets::{segmented, text};
 
 /// The Open menu's shortcut as the keymap spells it; shown as this OS
 /// writes it (Ctrl+O, or ⌘O on macOS).
@@ -196,13 +196,13 @@ fn tool<'a>(
         (true, true) => ti(look.tokens.accent),
         (true, false) => ti(look.tokens.text),
     };
-    let face = button(text(look.t(label)).size(TS.dense).color(ink))
-        .padding(crate::kit::button::size(true).padding)
-        .height(crate::kit::button::size(true).height)
-        .style(crate::styles::small_button(look.tokens))
-        .on_press_maybe(on_press);
+    let face = crate::kit::button::small_face(
+        look.tokens,
+        text(look.t(label)).size(TS.dense).color(ink),
+        on_press,
+    );
     hint_tooltip(
-        face.boxed(),
+        face,
         tip,
         look.tokens,
         iced::widget::tooltip::Position::Bottom,
