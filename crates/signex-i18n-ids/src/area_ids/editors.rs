@@ -356,12 +356,12 @@ define_ids! {
     EDITORS_ROLE_PATTERN_CENTRE_LOST = "editors-role-pattern-centre-lost";
     EDITORS_ROLE_PATTERN_REPICK = "editors-role-pattern-repick";
     EDITORS_ROLE_PATTERN_REPICKING = "editors-role-pattern-repicking";
-    EDITORS_ROLE_PATTERN_INSTANCE_GRID = "editors-role-pattern-instance-grid";
     EDITORS_ROLE_PATTERN_NUMBERING = "editors-role-pattern-numbering";
     EDITORS_ROLE_PATTERN_SCHEME = "editors-role-pattern-scheme";
     EDITORS_ROLE_PATTERN_SCHEME_LINEAR = "editors-role-pattern-scheme-linear";
     EDITORS_ROLE_PATTERN_SCHEME_BGA = "editors-role-pattern-scheme-bga";
     EDITORS_ROLE_PATTERN_SCHEME_EXPLICIT = "editors-role-pattern-scheme-explicit";
+    EDITORS_ROLE_PATTERN_START_STEP = "editors-role-pattern-start-step";
     EDITORS_ROLE_PATTERN_SWEEP = "editors-role-pattern-sweep";
     EDITORS_ROLE_PATTERN_SWEEP_ROW = "editors-role-pattern-sweep-row";
     EDITORS_ROLE_PATTERN_SWEEP_COLUMN = "editors-role-pattern-sweep-column";

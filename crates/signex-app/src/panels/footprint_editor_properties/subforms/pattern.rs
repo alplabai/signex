@@ -8,11 +8,11 @@ use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::{button, checkbox, text};
+use signex_widgets::{button, text};
 
 use super::super::super::{
     ArrayKindSummary, ArrayParamField, ArraySummary, CollapsedSections,
-    FootprintEditorPanelContext, NumberingSchemeKindUi, PanelMsg, form_look,
+    FootprintEditorPanelContext, NumberingSchemeKindUi, PanelMsg,
 };
 use super::helpers::{
     SP, Segment, TS, caption, check, danger_action, example_input, field_row, form, gated,
@@ -24,10 +24,6 @@ use signex_sketch::array::GridSweep;
 
 const LAYOUT_SECTION: &str = "fp_role_pattern_layout";
 const NUMBERING_SECTION: &str = "fp_role_pattern_numbering";
-
-// Most per-instance checkboxes drawn (the shipped caps).
-const MAX_GRID_CHECKBOX_DIM: u32 = 32;
-const MAX_ROW_CHECKBOX_COUNT: u32 = 64;
 
 // The kind of a pattern, for the kind segment (the bake's, #2596).
 pub(super) use signex_bake::array::PatternKind;
@@ -66,13 +62,32 @@ pub(super) fn bga_rows_enabled(pattern: &ArraySummary) -> bool {
     pattern.bga_config.is_some()
 }
 
-fn scheme_label(i18n: &I18n, scheme: NumberingSchemeKindUi) -> String {
-    let id = match scheme {
-        NumberingSchemeKindUi::LinearIncrement => ids::EDITORS_ROLE_PATTERN_SCHEME_LINEAR,
-        NumberingSchemeKindUi::BgaRowCol => ids::EDITORS_ROLE_PATTERN_SCHEME_BGA,
-        NumberingSchemeKindUi::Explicit => ids::EDITORS_ROLE_PATTERN_SCHEME_EXPLICIT,
-    };
-    t!(i18n, id).into_string()
+/// The Scheme segment (mockup row 221): Increment | BGA | List, the
+/// pattern's scheme lit.
+pub(super) fn scheme_segments(pattern: &ArraySummary, i18n: &I18n) -> Vec<Segment> {
+    let array_id = pattern.array_id;
+    [
+        (
+            NumberingSchemeKindUi::LinearIncrement,
+            ids::EDITORS_ROLE_PATTERN_SCHEME_LINEAR,
+        ),
+        (
+            NumberingSchemeKindUi::BgaRowCol,
+            ids::EDITORS_ROLE_PATTERN_SCHEME_BGA,
+        ),
+        (
+            NumberingSchemeKindUi::Explicit,
+            ids::EDITORS_ROLE_PATTERN_SCHEME_EXPLICIT,
+        ),
+    ]
+    .into_iter()
+    .map(|(scheme, name)| Segment {
+        label: t!(i18n, name),
+        active: scheme == pattern.numbering,
+        msg: (scheme != pattern.numbering)
+            .then_some(PanelMsg::FpEditorSetArrayNumberingScheme { array_id, scheme }),
+    })
+    .collect()
 }
 
 /// The caption under the title: the source pad and the numbers the
@@ -283,91 +298,25 @@ pub(super) fn count_sweep_row<'a>(
     )
 }
 
-/// The Mask field and the per-instance checkboxes of a pattern. A linear
-/// pattern's row is a polar one's (#2688).
+/// The Mask field of a pattern. The per-instance checkboxes are gone: the
+/// Suppressed chips restore an instance and the Numbering Mask suppresses
+/// one (mockup row 126, Caner 2026-12-02).
 pub(super) fn mask_rows<'a>(
     pattern: &'a ArraySummary,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Vec<Element<'a, PanelMsg>> {
-    use ArrayParamField as F;
-    let mut rows = Vec::new();
-    match &pattern.kind {
-        ArrayKindSummary::Linear {
-            mask_expr,
-            suppressed_instances,
-            count_value,
-            ..
+    let (mask_expr, example) = match &pattern.kind {
+        ArrayKindSummary::Linear { mask_expr, .. } | ArrayKindSummary::Polar { mask_expr, .. } => {
+            (mask_expr, "i != 0")
         }
-        | ArrayKindSummary::Polar {
-            mask_expr,
-            suppressed_instances,
-            count_value,
-            ..
-        } => {
-            rows.push(field_row(
-                t!(i18n, ids::EDITORS_PATTERN_MASK),
-                param(pattern, F::MaskExpr, "i != 0", mask_expr),
-                tokens,
-            ));
-            instance_row(
-                pattern,
-                *count_value,
-                suppressed_instances,
-                &mut rows,
-                tokens,
-                i18n,
-            );
-        }
-        ArrayKindSummary::Grid {
-            mask_expr,
-            suppressed_instances,
-            nx_value,
-            ny_value,
-            ..
-        } => {
-            rows.push(field_row(
-                t!(i18n, ids::EDITORS_PATTERN_MASK),
-                param(pattern, F::MaskExpr, "i != 0 || j != 0", mask_expr),
-                tokens,
-            ));
-            if let (Some(nx), Some(ny)) = (nx_value, ny_value) {
-                rows.push(note(
-                    t!(i18n, ids::EDITORS_ROLE_PATTERN_INSTANCE_GRID),
-                    tokens,
-                ));
-                let nx = (*nx).min(MAX_GRID_CHECKBOX_DIM);
-                let ny = (*ny).min(MAX_GRID_CHECKBOX_DIM);
-                rows.push(instance_grid(pattern, nx, ny, |i, j| {
-                    suppressed_instances.contains(&(i, j))
-                }));
-            }
-        }
-    }
-    rows
-}
-
-/// The one row of per-instance checkboxes of a linear or polar pattern,
-/// once its count is known.
-fn instance_row<'a>(
-    pattern: &ArraySummary,
-    count: Option<u32>,
-    suppressed: &[u32],
-    rows: &mut Vec<Element<'a, PanelMsg>>,
-    tokens: &ThemeTokens,
-    i18n: &I18n,
-) {
-    let Some(count) = count else {
-        return;
+        ArrayKindSummary::Grid { mask_expr, .. } => (mask_expr, "i != 0 || j != 0"),
     };
-    rows.push(note(
-        t!(i18n, ids::EDITORS_ROLE_PATTERN_INSTANCE_GRID),
+    vec![field_row(
+        t!(i18n, ids::EDITORS_PATTERN_MASK),
+        param(pattern, ArrayParamField::MaskExpr, example, mask_expr),
         tokens,
-    ));
-    let count = count.min(MAX_ROW_CHECKBOX_COUNT);
-    rows.push(instance_grid(pattern, count, 1, |i, _| {
-        suppressed.contains(&i)
-    }));
+    )]
 }
 
 /// "Spacing 53.00 × 33.00 mm" under spacing fields that name a parameter,
@@ -447,40 +396,6 @@ pub(super) fn centre_row<'a>(
         .push(container(value_box(value)).width(Length::Fill).boxed())
         .push(action)
         .boxed()
-}
-
-/// The shipped per-instance checkboxes, `nx` by `ny`: ticked keeps the
-/// instance.
-fn instance_grid<'a>(
-    pattern: &ArraySummary,
-    nx: u32,
-    ny: u32,
-    is_suppressed: impl Fn(u32, u32) -> bool,
-) -> Element<'a, PanelMsg> {
-    let array_id = pattern.array_id;
-    let mut grid = Column::<Element<'a, PanelMsg>>::new()
-        .spacing(SP.xs)
-        .padding([0.0, SP.m]);
-    for j in 0..ny {
-        let mut cells = Row::<Element<'a, PanelMsg>>::new().spacing(SP.xs);
-        for i in 0..nx {
-            cells = cells.push(
-                checkbox(!is_suppressed(i, j))
-                    .size(TS.label)
-                    .spacing(0)
-                    .style(form_look::checkbox_style)
-                    .on_toggle(move |value| PanelMsg::FpEditorToggleArrayInstance {
-                        array_id,
-                        i,
-                        j,
-                        value,
-                    })
-                    .boxed(),
-            );
-        }
-        grid = grid.push(cells.boxed());
-    }
-    grid.boxed()
 }
 
 pub(super) fn sweep_label(i18n: &I18n, sweep: GridSweep) -> String {
@@ -665,6 +580,36 @@ fn number_mask_row<'a>(
     rows.boxed()
 }
 
+/// Start / Step of an Increment numbering (mockup row 221); greyed, with
+/// the defaults, under the other schemes.
+fn start_step_row<'a>(
+    pattern: &ArraySummary,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Element<'a, PanelMsg> {
+    let array_id = pattern.array_id;
+    let (start, step) = pattern
+        .increment
+        .clone()
+        .unwrap_or_else(|| ("1".to_owned(), "1".to_owned()));
+    let edit = move |field: ArrayParamField| {
+        move |value: String| PanelMsg::FpEditorEditArrayParam {
+            array_id,
+            field,
+            value,
+        }
+    };
+    let row = field_row(
+        t!(i18n, ids::EDITORS_ROLE_PATTERN_START_STEP),
+        pair(
+            example_input("1", start, edit(ArrayParamField::NumberStartExpr)),
+            example_input("1", step, edit(ArrayParamField::NumberStepExpr)),
+        ),
+        tokens,
+    );
+    gated(row, pattern.increment.is_some(), tokens)
+}
+
 fn numbering_rows<'a>(
     pattern: &'a ArraySummary,
     mask: Option<&String>,
@@ -672,30 +617,14 @@ fn numbering_rows<'a>(
     i18n: &I18n,
 ) -> Vec<Element<'a, PanelMsg>> {
     let array_id = pattern.array_id;
-    let labels: Vec<(NumberingSchemeKindUi, String)> = NumberingSchemeKindUi::ALL
-        .iter()
-        .map(|&scheme| (scheme, scheme_label(i18n, scheme)))
-        .collect();
-    let scheme = pick_list(
-        Some(pattern.numbering),
-        NumberingSchemeKindUi::ALL.to_vec(),
-        move |scheme: &NumberingSchemeKindUi| {
-            labels
-                .iter()
-                .find(|(s, _)| s == scheme)
-                .map(|(_, label)| label.clone())
-                .unwrap_or_default()
-        },
-    )
-    .graphite()
-    .on_select(move |scheme| PanelMsg::FpEditorSetArrayNumberingScheme { array_id, scheme })
-    .padding([SP.xs, SP.m])
-    .width(Length::Fill);
-    let mut rows = vec![field_row(
-        t!(i18n, ids::EDITORS_ROLE_PATTERN_SCHEME),
-        scheme.boxed(),
-        tokens,
-    )];
+    let mut rows = vec![
+        field_row(
+            t!(i18n, ids::EDITORS_ROLE_PATTERN_SCHEME),
+            segmented(scheme_segments(pattern, i18n)),
+            tokens,
+        ),
+        start_step_row(pattern, tokens, i18n),
+    ];
     if kind_of(pattern) == PatternKind::Grid {
         rows.push(sweep_row(pattern, tokens, i18n));
     }
