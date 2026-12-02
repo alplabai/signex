@@ -797,6 +797,7 @@ mod tests {
             page: Default::default(),
             unknown: Default::default(),
             font_family: None,
+            typst_release: None,
         }
     }
 

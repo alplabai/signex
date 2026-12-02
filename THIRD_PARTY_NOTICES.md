@@ -70,6 +70,42 @@ file(s) it derives from in its header.
     every binary that renders notebook pages, with or without the `fonts`
     feature.
 
+## Bundled Typst packages (#3030)
+
+- Use: the Typst packages a Design Notebook and a rich text note can import
+  offline, embedded in `signex-notebook` (and so in the app and
+  `signex-cli`) from `crates/signex-notebook/typst/preview/`, as published
+  on <https://packages.typst.org>. The list: `docs/NOTEBOOK_PACKAGES.md`.
+- Licence: MIT, each package's own `LICENSE` shipped in its folder:
+  - `@preview/physica:0.9.8` (<https://github.com/Leedehai/typst-physics>):
+    Copyright 2023 Leedehai
+  - `@preview/tablem:0.3.0` (<https://github.com/OrangeX4/typst-tablem>):
+    Copyright (c) 2023 OrangeX4 <orangex4@qq.com>
+  - `@preview/unify:0.8.1` (<https://github.com/ChHecker/unify>):
+    Copyright (c) 2023 Christopher Hecker
+
+The MIT licence each of them is under, with its copyright line above:
+
+```text
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## The Python runtime download (#2977)
 
 - Use: the Design Notebook's Python cells run in it. It is a separate

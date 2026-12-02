@@ -4,7 +4,8 @@
 //! saves. This is the earlier warning: each poll tick re-reads the files of
 //! open schematic and board tabs off the UI thread, and a file that no longer
 //! holds what the document knew raises the same card a save would, once per
-//! change. Files with a write in flight are not read: the save ledger holds
+//! change. The open Design Notebooks are polled on the same tick by their
+//! own slice (`notebook_tab::disk`, #3082). Files with a write in flight are not read: the save ledger holds
 //! them, and their own completion records the new baseline.
 
 use std::collections::{HashMap, HashSet};
@@ -104,8 +105,14 @@ fn read_all(paths: Vec<(PathBuf, Option<(FileStamp, ContentHash)>)>) -> Vec<Disk
 
 impl Signex {
     /// Poll tick: re-read the open documents' files, unless the last pass is
-    /// still running.
+    /// still running, and the open Design Notebooks' files (#3082).
     pub(crate) fn start_document_disk_poll(&mut self) -> Task<Message> {
+        let notebooks = self.start_notebook_disk_poll();
+        Task::batch([notebooks, self.start_sheet_and_board_disk_poll()])
+    }
+
+    /// The poll of the open sheets' and boards' files.
+    fn start_sheet_and_board_disk_poll(&mut self) -> Task<Message> {
         let d = &self.document_state;
         // A running branch switch is not an outside change.
         if d.disk_poll.in_flight || d.branch_switch.is_some() {

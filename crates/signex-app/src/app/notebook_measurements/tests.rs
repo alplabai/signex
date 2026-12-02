@@ -11,7 +11,7 @@ use signex_types::format::SnxSchematic;
 use signex_types::schematic::{SchematicSheet, Symbol};
 use uuid::Uuid;
 
-use super::design::values_of;
+use super::design::placed_values_of;
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -21,7 +21,7 @@ const NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n#import \"@signex/noteb
 
 const BENCH: &str = "+++\nformat = \"snxnbk/1\"\n+++\n= Bench\n\n#measurement(id: \"MEAS-002\", target: net(\"+3V3\"), quantity: \"ripple\", value: 41.0, unit: \"mV\", limit: (max: 30), timestamp: \"2026-10-02\")\n#measurement(id: \"MEAS-005\", target: net(\"+3V3\"), quantity: \"ripple\", value: 27.0, unit: \"mV\", limit: (max: 30), timestamp: \"2026-10-09\", taken-with: (\"L1\": \"3.3 µH\"))\n";
 
-fn part(reference: &str, value: &str) -> Symbol {
+pub(super) fn part(reference: &str, value: &str) -> Symbol {
     Symbol {
         uuid: Uuid::now_v7(),
         lib_id: "Device:L".into(),
@@ -230,10 +230,25 @@ fn the_design_values_leave_out_power_and_unannotated_parts() {
         is_power: true,
         ..part("#PWR01", "VCC")
     });
-    let values = values_of([&sheet]);
+    // The sheet as a root page: what `placed_values_of` reads per placement.
+    let root = signex_types::schematic::InstancePath::root();
+    let values = signex_notebook::placed_values(&[signex_notebook::PlacedSheet {
+        file: "top.snxsch",
+        placement: &root,
+        sheet: &sheet,
+    }]);
     assert_eq!(values.get("L1"), Some("4.7 µH"));
     assert_eq!(values.get("R?"), None);
     assert_eq!(values.get("#PWR01"), None);
+}
+
+/// #3082: a design that cannot be stitched gives no values, not the bare
+/// designators of each sheet, so Mark still valid refuses rather than
+/// writing a `taken-with` without a reused sheet's instances.
+#[test]
+fn a_design_that_cannot_be_stitched_gives_no_values() {
+    let values = placed_values_of(Err("the root sheet could not be read".to_string()));
+    assert_eq!(values, signex_notebook::attachment::DesignValues::new());
 }
 
 /// #3080: an agent's copy is not written through an `attachments` folder
@@ -270,4 +285,54 @@ fn an_agents_attachment_is_not_copied_through_a_link_out_of_the_project() {
     let notebook =
         std::fs::read_to_string(dir.path().join("notebook/design.snxnbk")).expect("the notebook");
     assert_eq!(notebook, NOTEBOOK, "no figure added");
+}
+
+/// #3080: an agent's Mark still valid reads the part values only from
+/// sheets inside the project. With a page linked out the design is not
+/// read whole, so the mark is refused and the chapter keeps its text; a
+/// person's read of the same design takes the linked page.
+#[cfg(unix)]
+#[test]
+fn an_agents_mark_valid_does_not_read_a_sheet_linked_out_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let _ = project(&dir);
+    let outside = tempfile::tempdir().unwrap();
+    let mut linked = SchematicSheet::default();
+    linked.symbols.push(part("R9", "1k"));
+    let text = SnxSchematic::new(linked).write_string().expect("encode");
+    std::fs::write(outside.path().join("child.snxsch"), text).expect("write sheet");
+    std::os::unix::fs::symlink(
+        outside.path().join("child.snxsch"),
+        dir.path().join("child.snxsch"),
+    )
+    .unwrap();
+    let workspace = dir.path().to_string_lossy();
+    let mut app = app_workspace(&workspace, &["top.snxsch", "child.snxsch"]);
+    let sheet = dir.path().join("top.snxsch");
+    app.agent.serving = true;
+    let reason = refusal(run(
+        &mut app,
+        &sheet,
+        "mark_notebook_attachment_valid",
+        &["id=MEAS-005"],
+    ));
+    assert!(
+        reason.contains("the schematic could not be read"),
+        "{reason}"
+    );
+    let chapter = std::fs::read_to_string(dir.path().join("notebook/chapters/bench.snxnbk"))
+        .expect("the chapter");
+    assert_eq!(chapter, BENCH, "nothing written");
+    // The confined design read is what refused the page.
+    let loaded = &app.document_state.projects[0];
+    let open = crate::app::project_sheets::open_sheets_snapshot(&app.document_state);
+    let person = super::DesignInputs::of(loaded, open.clone()).expect("a design");
+    assert!(
+        !person.values().is_empty(),
+        "a person's read takes the page"
+    );
+    let confined = super::DesignInputs::of(loaded, open)
+        .expect("a design")
+        .confined(Some(dir.path().to_path_buf()));
+    assert!(confined.values().is_empty(), "the linked page is not read");
 }

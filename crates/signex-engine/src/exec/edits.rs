@@ -193,20 +193,27 @@ impl Engine {
                             }
                         })
                         .unwrap_or(false),
-                    TextTarget::TextNote(uuid) => self
-                        .document
-                        .text_notes
-                        .iter_mut()
-                        .find(|text_note| text_note.uuid == uuid)
-                        .map(|text_note| {
-                            if text_note.text == value {
-                                false
-                            } else {
-                                text_note.text = value;
-                                true
-                            }
-                        })
-                        .unwrap_or(false),
+                    TextTarget::TextNote(uuid) => {
+                        let edited = self
+                            .document
+                            .text_notes
+                            .iter_mut()
+                            .find(|text_note| text_note.uuid == uuid)
+                            .and_then(|text_note| {
+                                if text_note.text == value {
+                                    None
+                                } else {
+                                    text_note.text = value;
+                                    Some(text_note.format)
+                                }
+                            });
+                        // A rich note's source is written for this build's
+                        // Typst (#3029).
+                        if edited.is_some_and(|format| !format.is_plain()) {
+                            self.document.record_typst_release();
+                        }
+                        edited.is_some()
+                    }
                     TextTarget::SymbolReference(uuid) => self
                         .document
                         .symbols

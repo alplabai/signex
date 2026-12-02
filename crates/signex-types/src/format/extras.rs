@@ -544,6 +544,7 @@ impl SheetExtras {
                 if !s.page.is_default() || !s.unknown.page.is_empty() {
                     extras.remove("page");
                 }
+                super::typst_release_extras::encode(s, &mut extras);
                 extras
             },
         }

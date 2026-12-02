@@ -133,8 +133,13 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         project.dir().to_path_buf(),
         project.data.name.clone(),
     );
-    let design = app.notebook_design_inputs(id);
-    let confined = app.headless_answers().is_some() || app.agent.serving;
+    let confine = app.read_confinement(&project_dir);
+    let confined = confine.is_some();
+    // A headless or agent export reads the design's sheets only inside the
+    // project, as it reads the notebook (#3080).
+    let design = app
+        .notebook_design_inputs(id)
+        .map(|design| design.confined(confine));
     // Q66: an agent runs cells only when Preferences ▸ Notebook allows it;
     // the CLI export only when the run holds `run-cells` (M4).
     let right = if app.agent.serving {

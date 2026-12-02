@@ -45,6 +45,7 @@ fn app_with_sheet(paper: &str) -> Signex {
         page: Default::default(),
         unknown: Default::default(),
         font_family: None,
+        typst_release: None,
     };
     let path = PathBuf::from("page-setup.snxsch");
     let engine = signex_engine::Engine::new(sheet).expect("engine");

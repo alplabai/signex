@@ -6,7 +6,7 @@
 //! shows (mockup row 199): the measurement counts, the stale attachments
 //! and the open timeline, against the part values of the open sheets.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -27,7 +27,7 @@ use crate::app::{Message, Signex};
 /// Pixels per typographic point of the preview page at Fit width: sharp at
 /// the zoom a page fits the pane in; the image widget scales it to the
 /// pane. A percentage zoom draws at its own scale (`page_map::Zoom`).
-pub(super) const PREVIEW_PIXELS_PER_PT: f64 = 2.0;
+pub(crate) const PREVIEW_PIXELS_PER_PT: f64 = 2.0;
 /// Pixels per point of a page thumbnail in the Pages panel.
 pub(super) const THUMBNAIL_PIXELS_PER_PT: f64 = 0.25;
 
@@ -139,8 +139,17 @@ impl CompileJob {
     /// the margin lane's counts, attachments and timeline.
     fn run(mut self) -> CompileOutcome {
         let started = Instant::now();
+        // An attachment is read only inside the project, as the PDF reads
+        // it, in a person's preview too: a link a cell or a received project
+        // planted under `notebook/` shows no file from outside (#3080).
+        let project_dir = self.folder.parent().map(Path::to_path_buf);
         for path in self.sources.missing_attachments() {
-            if let Ok(bytes) = std::fs::read(self.folder.join(&path)) {
+            let Some(project_dir) = project_dir.as_deref() else {
+                break;
+            };
+            let file = self.folder.join(&path);
+            let read = crate::app::notebook_project::read_notebook_file(Some(project_dir), &file);
+            if let Ok(bytes) = read {
                 let _held = self.sources.insert(&path, bytes);
             }
         }
@@ -235,7 +244,7 @@ pub(super) fn today() -> Option<IsoDate> {
 
 /// The page colours of the preview under `tokens`: the theme's paper and
 /// text (decided as drawn: the page follows the theme, the PDF is white).
-pub(super) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageColours {
+pub(crate) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageColours {
     PageColours {
         paper: [tokens.paper.r, tokens.paper.g, tokens.paper.b],
         ink: [tokens.text.r, tokens.text.g, tokens.text.b],
@@ -243,7 +252,7 @@ pub(super) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageCol
 }
 
 /// An image the image widget shows.
-pub(super) fn handle(image: &PageImage) -> image::Handle {
+pub(crate) fn handle(image: &PageImage) -> image::Handle {
     image::Handle::from_rgba(image.width, image.height, image.rgba.clone())
 }
 
@@ -320,28 +329,12 @@ impl Signex {
         tab.compile.running = Some(job.generation);
         tab.compile.owed = false;
         let generation = job.generation;
-        let compiled = Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || job.run())
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            move |result| match result {
-                Ok(outcome) => Message::from(NotebookMsg::Compiled {
-                    project_id: id,
-                    outcome: Arc::new(outcome),
-                }),
-                Err(error) => {
-                    crate::diagnostics::log_warning(format!(
-                        "[notebook] the compile did not finish: {error}"
-                    ));
-                    Message::from(NotebookMsg::Compiled {
-                        project_id: id,
-                        outcome: Arc::new(CompileOutcome::failed_to_run(error, generation)),
-                    })
-                }
-            },
-        );
+        let compiled = Task::perform(run_compile(move || job.run(), generation), move |outcome| {
+            Message::from(NotebookMsg::Compiled {
+                project_id: id,
+                outcome: Arc::new(outcome),
+            })
+        });
         // The status bar names the runtime: look at it once.
         Task::batch([compiled, self.check_cells_runtime_once()])
     }
@@ -431,6 +424,24 @@ impl Signex {
                 handle: handle(image),
                 pixels: (image.width, image.height),
             });
+        }
+    }
+}
+
+/// Run a compile's `work` off the UI thread. A worker that panics answers
+/// with a failed compile of `generation`, the one it ran for, so it lands
+/// and the next edit compiles again (#3022).
+pub(super) async fn run_compile(
+    work: impl FnOnce() -> CompileOutcome + Send + 'static,
+    generation: u64,
+) -> CompileOutcome {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            crate::diagnostics::log_warning(format!(
+                "[notebook] the compile did not finish: {error}"
+            ));
+            CompileOutcome::failed_to_run(error.to_string(), generation)
         }
     }
 }

@@ -7,7 +7,9 @@
 //! `SIGNEX_REQUIRE_PYTHON_RUNTIME=1` says a runtime is expected, when each
 //! fails instead. CI runs them in the `cell-escapes` job
 //! (`docs/NOTEBOOK_CELLS.md`, "Testing the sandbox"). Where cells do not
-//! run (`cells_run_here`: Windows and macOS, #3215) each skips.
+//! run (`cells_run_here`: Windows and macOS, #3215) each skips, except on
+//! Windows with the `escape-tests` feature, which runs them in the
+//! AppContainer to prove it.
 //!
 //! The same routes are pinned without a runtime, on the policy alone, in
 //! `signex-notebook` `tests_cells_escapes` and `tests_cells_sandbox`.
@@ -26,6 +28,10 @@ const RUNTIME_VAR: &str = "SIGNEX_TEST_PYTHON_RUNTIME";
 /// Set to `1` where a runtime is expected (the CI job): a test without one
 /// fails rather than skips.
 const REQUIRE_VAR: &str = "SIGNEX_REQUIRE_PYTHON_RUNTIME";
+/// Windows with the `escape-tests` feature: the cells' switch is still off
+/// there, and these tests run anyway, in the AppContainer, to prove it
+/// before it turns on (#3215).
+const PROVING: bool = cfg!(all(windows, feature = "escape-tests"));
 
 /// The installed runtime, or `None` with the reason printed; a panic when
 /// [`REQUIRE_VAR`] expects one and there is none.
@@ -36,7 +42,7 @@ fn runtime(test: &str) -> Option<InstalledRuntime> {
         eprintln!("skipped {test}: {why}");
         None
     };
-    if !cells_run_here() {
+    if !cells_run_here() && !PROVING {
         eprintln!("skipped {test}: cells do not run on this platform (#3215)");
         return None;
     }
@@ -86,6 +92,8 @@ fn run_with(
     assert!(problems.is_empty(), "{problems:?}");
     let policy = SandboxPolicy::new(&project.root.to_string_lossy());
     let runner = ProcessRunner::new(runtime, limits, StopFlag::new());
+    #[cfg(all(windows, feature = "escape-tests"))]
+    let runner = runner.confining_for_escape_tests();
     runner.run(CellRun {
         cell: &cells[0],
         inputs,

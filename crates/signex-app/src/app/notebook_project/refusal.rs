@@ -39,15 +39,17 @@ pub(crate) fn read_notebook_file(
     confine: Option<&std::path::Path>,
     file: &std::path::Path,
 ) -> std::io::Result<Vec<u8>> {
-    if let Some(dir) = confine {
-        crate::app::document_ids::confined_read(dir, file).map_err(std::io::Error::other)?;
-    }
+    crate::app::document_ids::confined_read_in(confine, file).map_err(std::io::Error::other)?;
     std::fs::read(file)
 }
 
 /// Blocking: refuse writing `target` for a headless or agent run (with
 /// `confine`, the project folder) when it is not inside that folder, or
-/// any existing folder on the way to it is a link out of it (#3020).
+/// any existing folder on the way to it is a link out of it (#3020). A
+/// target with `..` after its deepest existing part, or whose deepest
+/// existing part is a link that leads nowhere, is refused too: the folders
+/// made for it could climb out (#3080). A `..` within the existing part is
+/// resolved with it.
 pub(crate) fn confined_write(
     confine: Option<&std::path::Path>,
     target: &std::path::Path,
@@ -64,15 +66,26 @@ pub(crate) fn confined_write(
     let Ok(folder) = std::fs::canonicalize(dir) else {
         return Err(refused());
     };
-    // The deepest part of the path that exists, links followed, must be in
-    // the project; a link at the target itself is refused too.
+    // The deepest part of the path that exists (a link counts, whether it
+    // leads anywhere or not), links followed, must be in the project; a
+    // link at the target itself is refused too.
     let mut existing = target.to_path_buf();
-    while !existing.exists() {
+    while std::fs::symlink_metadata(&existing).is_err() {
         if !existing.pop() {
             break;
         }
     }
-    let resolved = std::fs::canonicalize(&existing).unwrap_or(existing);
+    let made_plainly = target.strip_prefix(&existing).is_ok_and(|made| {
+        !made
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+    });
+    if !made_plainly {
+        return Err(refused());
+    }
+    let Ok(resolved) = std::fs::canonicalize(&existing) else {
+        return Err(refused());
+    };
     let is_link = std::fs::symlink_metadata(target).is_ok_and(|m| m.file_type().is_symlink());
     if !resolved.starts_with(&folder) || is_link {
         return Err(refused());

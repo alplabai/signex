@@ -147,6 +147,10 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
         sources.set_design_values(design.values());
     }
     let held = job.held.is_some();
+    let place = NotebookPlace {
+        folder: &folder,
+        confine: job.confine.as_deref(),
+    };
     let notebook = format!("{NOTEBOOK_DIR}/{DEFAULT_NOTEBOOK_FILE}");
     let mut tab_edit = None;
     let mut answer = match job.ask {
@@ -176,7 +180,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             json!({ "path": path.display().to_string(), "readings": report.timeline.readings })
         }
         Ask::MarkValid(target) => {
-            let (value, edited) = mark_valid(&folder, &sources, &target, held)?;
+            let (value, edited) = mark_valid(&place, &sources, &target, held)?;
             tab_edit = edited;
             value
         }
@@ -186,10 +190,6 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             caption,
             targets,
         } => {
-            let place = CopyPlace {
-                folder: &folder,
-                confine: job.confine.as_deref(),
-            };
             let (value, edited) = attach(
                 &place,
                 &sources,
@@ -218,6 +218,17 @@ fn load(
     held: Option<&str>,
     confine: Option<&Path>,
 ) -> Result<(NotebookSources, Vec<LoadProblem>), String> {
+    // The tab's text came from the person's read, which is not confined: a
+    // confined run takes it only when the notebook file's place is inside
+    // the project, as the compile does (#3080).
+    if let (Some(dir), Some(_)) = (confine, held) {
+        crate::app::notebook_project::held_inside(
+            dir,
+            folder,
+            DEFAULT_NOTEBOOK_FILE,
+            DEFAULT_NOTEBOOK_FILE,
+        )?;
+    }
     let read = |path: &str| match (path, held) {
         (DEFAULT_NOTEBOOK_FILE, Some(text)) => Ok(text.as_bytes().to_vec()),
         _ => read_notebook_file(confine, &folder.join(path)),
@@ -257,9 +268,10 @@ fn editable<'a>(sources: &'a NotebookSources, file: &str) -> Result<&'a str, Tra
 
 /// Write `text` as notebook file `file`, or hand `edit` to the notebook tab
 /// when the tab holds the notebook: it is made again on the tab's text when
-/// the job lands; a chapter is refused (the tab would not see it).
+/// the job lands; a chapter is refused (the tab would not see it). A
+/// headless or agent write stays inside the project (#3080).
 fn write_or_hand(
-    folder: &Path,
+    place: &NotebookPlace<'_>,
     file: &str,
     text: String,
     held: bool,
@@ -270,7 +282,10 @@ fn write_or_hand(
         (true, false) => Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_CHAPTER_HELD)
             .arg("file", format!("{NOTEBOOK_DIR}/{file}"))),
         (false, _) => {
-            atomic_write_existing_dir(&folder.join(file), text.as_bytes())
+            let target = place.folder.join(file);
+            crate::app::notebook_project::confined_write(place.confine, &target)
+                .map_err(because)?;
+            atomic_write_existing_dir(&target, text.as_bytes())
                 .map_err(|e| because(format!("{NOTEBOOK_DIR}/{file} was not written: {e}")))?;
             Ok(None)
         }
@@ -280,7 +295,7 @@ fn write_or_hand(
 /// Mark still valid: store the current part values in the call `target`
 /// names, and write its notebook file (or hand it to the tab).
 fn mark_valid(
-    folder: &Path,
+    place: &NotebookPlace<'_>,
     sources: &NotebookSources,
     target: &StaleTarget,
     held: bool,
@@ -311,7 +326,7 @@ fn mark_valid(
         target: target.clone(),
         values: values.clone(),
     };
-    let handed = write_or_hand(folder, &file, marked, held, edit)?;
+    let handed = write_or_hand(place, &file, marked, held, edit)?;
     let answer = json!({
         "file": format!("{NOTEBOOK_DIR}/{file}"),
         "line": line,
@@ -321,9 +336,9 @@ fn mark_valid(
     Ok((answer, handed))
 }
 
-/// Where [`attach`] copies to: the notebook folder, and for a headless or
-/// agent run the project folder the copy must land inside (#3080).
-struct CopyPlace<'a> {
+/// Where a job writes: the notebook folder, and for a headless or agent run
+/// the project folder every write must land inside (#3080).
+struct NotebookPlace<'a> {
     folder: &'a Path,
     confine: Option<&'a Path>,
 }
@@ -331,9 +346,10 @@ struct CopyPlace<'a> {
 /// Copy `from` into the attachments folder and add its figure at the end
 /// of the notebook file (or hand that to the tab). A headless or agent copy
 /// is refused when it would land outside the project, a linked
-/// `attachments` folder included.
+/// `attachments` folder included, and when `from` is no regular file within
+/// the headless size cap (a FIFO would hang the run, #3080).
 fn attach(
-    place: &CopyPlace<'_>,
+    place: &NotebookPlace<'_>,
     sources: &NotebookSources,
     from: &Path,
     asked: Option<&str>,
@@ -350,17 +366,26 @@ fn attach(
             from.display()
         ))
     })?;
+    if place.confine.is_some() {
+        crate::app::document_ids::readable_file(from).map_err(because)?;
+    }
     let bytes = std::fs::read(from)
         .map_err(|e| because(format!("{} cannot be read: {e}", from.display())))?;
     let main = editable(sources, DEFAULT_NOTEBOOK_FILE)?;
     let call = attachment_call(copy.file(), caption, targets, sources.design_values());
     let target = folder.join(&copy.to);
+    // Both writes are checked before the copy lands, so a refused notebook
+    // file write leaves no copy behind with no figure naming it.
+    if !held {
+        let main = folder.join(DEFAULT_NOTEBOOK_FILE);
+        crate::app::notebook_project::confined_write(place.confine, &main).map_err(because)?;
+    }
     crate::app::notebook_project::confined_write(place.confine, &target).map_err(because)?;
     atomic_write(&target, &bytes)
         .map_err(|e| because(format!("{NOTEBOOK_DIR}/{} was not written: {e}", copy.to)))?;
     let edit = TabEdit::Append { call: call.clone() };
     let handed = write_or_hand(
-        folder,
+        place,
         DEFAULT_NOTEBOOK_FILE,
         append_call(main, &call),
         held,

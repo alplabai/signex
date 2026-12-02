@@ -58,6 +58,7 @@ mod stackup;
 mod text_extents_extras;
 mod text_size_repair;
 mod tsv;
+mod typst_release_extras;
 mod units;
 mod unknown;
 mod unknown_columns;
@@ -477,7 +478,7 @@ impl SnxSchematic {
 
         // Stage 3: rebuild the SchematicSheet from rows + extras.
         let extras = raw.extras.unwrap_or_default();
-        let sheet_extras = extras.sheet.unwrap_or_default();
+        let mut sheet_extras = extras.sheet.unwrap_or_default();
         let symbols = component_rows
             .into_iter()
             .map(|row| {
@@ -523,6 +524,7 @@ impl SnxSchematic {
             note_format_extras::decode(sheet_extras.note_formats);
         let (note_layouts, unread_note_layouts) =
             note_layout_extras::decode(sheet_extras.note_layouts);
+        let typst_release = typst_release_extras::decode(&mut sheet_extras.unknown);
         let mut sheet = SchematicSheet {
             uuid: raw.schematic_id,
             version: raw.version,
@@ -530,6 +532,7 @@ impl SnxSchematic {
             generator_version: raw.generator_version,
             paper_size: raw.paper_size,
             font_family: sheet_extras.font_family,
+            typst_release,
             root_sheet_page: raw.root_sheet_page,
             symbols,
             wires,

@@ -15,6 +15,7 @@
 mod card_actions;
 mod commands;
 mod compile;
+mod disk;
 mod edit;
 mod failing;
 mod find;
@@ -42,6 +43,8 @@ mod tests_cards;
 mod tests_chrome;
 #[cfg(test)]
 mod tests_data_loss;
+#[cfg(test)]
+mod tests_disk;
 #[cfg(test)]
 mod tests_edit;
 #[cfg(test)]
@@ -71,8 +74,11 @@ use signex_notebook::{Insertion, Reference, Template};
 
 pub(crate) use commands::{notebook_compile, notebook_insert, notebook_view};
 pub use compile::{CompileOutcome, CompileState, Lane, ShownPage};
+// The design report tab draws its pages as the preview does (#2978).
+pub(crate) use compile::{PREVIEW_PIXELS_PER_PT, handle as page_handle, page_colours};
 pub use landing::Landing;
 pub use open::NotebookRead;
+pub use outline_pages::OutlinePages;
 pub use page_map::{PreviewState, Zoom};
 pub use picker::Picker;
 pub use state::{
@@ -274,10 +280,28 @@ pub enum NotebookMsg {
         project_id: ProjectId,
     },
     /// A save finished; `written` is the file text it wrote.
+    /// `changed_on_disk`: it was refused because the file changed on disk
+    /// or appeared since it was read (#3082).
     Saved {
         project_id: ProjectId,
         written: String,
         result: Result<(), String>,
+        changed_on_disk: bool,
+    },
+    /// The disk poll read the notebook file (#3082): `expected` is the
+    /// fingerprint of the text the document knew when the read began,
+    /// `changed` the file's when it holds something else.
+    DiskPolled {
+        project_id: ProjectId,
+        expected: crate::persist::ContentHash,
+        changed: Option<crate::persist::ContentHash>,
+    },
+    /// The read for Reload from disk finished (#3082); `body` is the text
+    /// as typed when it began, so an edit made meanwhile is not dropped.
+    Reloaded {
+        project_id: ProjectId,
+        body: Option<String>,
+        result: Result<Arc<NotebookRead>, String>,
     },
     /// The empty state: a template card was picked.
     TemplateSelected {
@@ -482,6 +506,8 @@ impl NotebookMsg {
             | M::NextProblemRequested { project_id }
             | M::SavePressed { project_id }
             | M::Saved { project_id, .. }
+            | M::DiskPolled { project_id, .. }
+            | M::Reloaded { project_id, .. }
             | M::TemplateSelected { project_id, .. }
             | M::TemplatePicked { project_id, .. }
             | M::ImportPressed { project_id }
