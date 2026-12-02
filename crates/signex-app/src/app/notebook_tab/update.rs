@@ -65,6 +65,10 @@ impl Signex {
                 self.notebook_line_picked(project_id, line);
                 self.notebook_follow_cursor(project_id)
             }
+            M::SectionFoldToggled {
+                project_id,
+                heading,
+            } => self.notebook_section_fold_toggled(project_id, heading),
             M::InsertPressed {
                 project_id,
                 insertion,

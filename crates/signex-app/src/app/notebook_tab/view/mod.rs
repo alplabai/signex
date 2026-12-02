@@ -11,6 +11,7 @@
 mod editor;
 mod empty;
 mod find;
+mod fold;
 mod footer;
 mod lane;
 mod origin;

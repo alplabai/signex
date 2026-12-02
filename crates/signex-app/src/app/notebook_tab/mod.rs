@@ -18,6 +18,7 @@ mod compile;
 mod edit;
 mod failing;
 mod find;
+mod fold;
 pub(crate) mod highlighter;
 mod keys;
 mod landing;
@@ -44,6 +45,8 @@ mod tests_data_loss;
 mod tests_edit;
 #[cfg(test)]
 mod tests_failing;
+#[cfg(test)]
+mod tests_fold;
 #[cfg(test)]
 mod tests_landing;
 #[cfg(test)]
@@ -131,6 +134,12 @@ pub enum NotebookMsg {
     LinePicked {
         project_id: ProjectId,
         line: u32,
+    },
+    /// A heading's fold control in the gutter: its section folds or
+    /// unfolds (#3213). `heading` is its 0-based body line.
+    SectionFoldToggled {
+        project_id: ProjectId,
+        heading: usize,
     },
     /// A toolbar button or a Block menu row: insert at the cursor.
     InsertPressed {
@@ -417,6 +426,7 @@ impl NotebookMsg {
             | M::ViewCycled { project_id }
             | M::PanelPicked { project_id, .. }
             | M::LinePicked { project_id, .. }
+            | M::SectionFoldToggled { project_id, .. }
             | M::InsertPressed { project_id, .. }
             | M::BlockMenuToggled { project_id }
             | M::PickerOpened { project_id }

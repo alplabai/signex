@@ -211,7 +211,8 @@ impl Signex {
         let Some(text) = tab.text.as_ref() else {
             return Task::none();
         };
-        let y = super::view::line_offset(text.cursor().0, doc.header_lines > 0);
+        let shown = text.folds.shown_line(text.cursor().0);
+        let y = super::view::line_offset(shown, doc.header_lines > 0);
         scroll_to(
             EDITOR_SCROLL_ID,
             AbsoluteOffset {

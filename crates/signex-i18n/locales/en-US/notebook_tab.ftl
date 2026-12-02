@@ -229,3 +229,12 @@ notebook-tab-back-to-schematic = Back to schematic
 ## The Annotations entry on the toolbar (#3386, mockup row 165)
 notebook-tab-annotations = Annotations
 notebook-tab-annotations-tip = Open the Annotations panel, which lists the notebook's blocks
+## Fold per section in the code editor (#3213, mockup row 195)
+# The tooltip of a heading's fold control in the gutter.
+notebook-tab-fold-section = Fold section
+notebook-tab-unfold-section = Unfold section
+# At the end of a folded heading's line: the lines its fold hides.
+notebook-tab-folded-lines = { $count ->
+    [one] 1 line folded
+   *[other] { $count } lines folded
+}
