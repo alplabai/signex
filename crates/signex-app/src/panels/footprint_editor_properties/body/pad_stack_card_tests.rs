@@ -54,7 +54,10 @@ fn keep_as_is_stays_on_one_line_inside_the_panel() {
         let texts = shown(theme, Some(4), &["1", "2"]);
         let keep = at(&texts, "Keep as is");
         let fix = at(&texts, "Fix");
-        assert_eq!(keep.bounds.height, fix.bounds.height, "{theme:?}: {texts:#?}");
+        assert_eq!(
+            keep.bounds.height, fix.bounds.height,
+            "{theme:?}: {texts:#?}"
+        );
         assert!(keep.bounds.width > 40.0, "{theme:?}: crushed: {keep:?}");
         assert_eq!(keep.bounds.y, fix.bounds.y, "{theme:?}: one row");
         let first = texts
@@ -84,6 +87,9 @@ fn restore_has_its_own_row_above_fix_and_keep() {
         let texts = shown(theme, Some(4), &[]);
         let restore = at(&texts, "Enable paste and thermal relief on 4 pads");
         assert!(restore.bounds.y < at(&texts, "Fix").bounds.y, "{theme:?}");
-        assert!(restore.bounds.y < at(&texts, "Keep as is").bounds.y, "{theme:?}");
+        assert!(
+            restore.bounds.y < at(&texts, "Keep as is").bounds.y,
+            "{theme:?}"
+        );
     }
 }

@@ -69,7 +69,10 @@ fn texts(app: &Signex, edges: Option<usize>, theme: ThemeId) -> Vec<LaidOutText>
         .as_deref()
         .cloned()
         .expect("the footprint editor panel context is built");
-    let pad = fp.selected_pad.as_mut().expect("the custom pad is selected");
+    let pad = fp
+        .selected_pad
+        .as_mut()
+        .expect("the custom pad is selected");
     pad.sketch_source = edges.map(|edges| PadSketchSource {
         edges,
         instance: None,
@@ -111,7 +114,10 @@ fn a_custom_pad_names_its_profile_and_reads_its_bounds() {
             "1.600 × 0.950 mm",
             "from sketch",
         ] {
-            assert!(has(&shown, label), "{theme:?}: {label:?} missing: {shown:#?}");
+            assert!(
+                has(&shown, label),
+                "{theme:?}: {label:?} missing: {shown:#?}"
+            );
         }
         assert!(!has(&shown, "Size X / Y"), "{theme:?}: {shown:#?}");
         // The tag and the value stay inside the dock.
@@ -140,5 +146,7 @@ fn the_illustration_draws_the_outline_not_a_rectangle() {
     assert_eq!(drawn.len(), 6);
     assert_eq!((drawn[0].x, drawn[0].y), (-8.0, 4.75));
     assert_eq!((drawn[4].x, drawn[4].y), (0.0, -4.75));
-    assert!(super::pad::custom_outline(&Polygon::new(vec![[0.0, 0.0], [1.0, 0.0]]), 10.0).is_none());
+    assert!(
+        super::pad::custom_outline(&Polygon::new(vec![[0.0, 0.0], [1.0, 0.0]]), 10.0).is_none()
+    );
 }

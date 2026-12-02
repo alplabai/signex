@@ -372,8 +372,10 @@ fn editor_for_rows(
 ) -> FootprintDocument {
     let mut editor = editor_with_menu(target, submenu);
     match target {
-        FootprintContextTarget::Empty => {}
-        FootprintContextTarget::Pad(_) => {
+        // A pattern slot holds no pad: nothing to select, like bare canvas.
+        FootprintContextTarget::Empty | FootprintContextTarget::PatternSlot(_) => {}
+        // A pattern pad is a pad plus Suppress instance.
+        FootprintContextTarget::Pad(_) | FootprintContextTarget::PatternPad { .. } => {
             editor
                 .gui
                 .state
@@ -513,8 +515,10 @@ fn every_row_acts_or_is_greyed_with_a_reason(target: FootprintContextTarget) {
     // the pad menu 27 rows, the silk menu 3.
     let floor = match target {
         FootprintContextTarget::Empty => 6,
-        FootprintContextTarget::Pad(_) => 20,
+        FootprintContextTarget::Pad(_) | FootprintContextTarget::PatternPad { .. } => 20,
         FootprintContextTarget::SilkF(_) => 2,
+        // The header and the one Restore / Suppress instance row.
+        FootprintContextTarget::PatternSlot(_) => 0,
     };
     let labels: Vec<&str> = rows.iter().map(|row| row.label.as_str()).collect();
     assert!(

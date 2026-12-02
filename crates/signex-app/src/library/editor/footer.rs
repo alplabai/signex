@@ -385,7 +385,10 @@ mod tests {
         let reason = "\"4k7\" contains letters; type only the number, no unit".repeat(3);
         for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let (mut state, address) = editor();
-            state.gui.params_error.insert("value".into(), reason.clone());
+            state
+                .gui
+                .params_error
+                .insert("value".into(), reason.clone());
             let tokens = theme_tokens(theme);
             let i18n = I18n::en_us();
             let width = super::super::MIN_EDITOR_W;

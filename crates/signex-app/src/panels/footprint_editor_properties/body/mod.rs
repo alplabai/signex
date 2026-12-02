@@ -55,8 +55,8 @@ use super::super::{
     FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
     FootprintSketchEntitySummary, PanelMsg, PanelPalette, RenumberPanel, SketchDof,
 };
-use crate::panels::FootprintPropsPage;
 use crate::library::editor::standalone::sketch_exit::FootprintBakeCard;
+use crate::panels::FootprintPropsPage;
 use crate::styles::PillTone;
 
 pub(super) use header::{

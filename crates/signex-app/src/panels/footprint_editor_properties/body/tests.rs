@@ -14,8 +14,8 @@ use crate::library::editor::footprint::SnappingMode;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::panels::{
     FootprintEditorPanelContext, FootprintModeKind, FootprintPropsPage,
-    FootprintSketchEntitySummary,
-    FootprintSolveSummary, KeepoutSummary, PanelMsg, PanelPalette, SnapOptionFlag,
+    FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutSummary, PanelMsg, PanelPalette,
+    SnapOptionFlag,
 };
 use signex_library::{Footprint, FootprintFile, Pad};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};

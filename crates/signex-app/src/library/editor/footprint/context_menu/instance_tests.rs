@@ -165,7 +165,10 @@ fn right_click_suppress_and_restore_are_one_undo_step_each() {
             .undo_len()
     };
     let is_suppressed = |app: &Signex| {
-        app.document_state.footprint_editors[&path].draft.file.footprints[0]
+        app.document_state.footprint_editors[&path]
+            .draft
+            .file
+            .footprints[0]
             .sketch
             .as_ref()
             .expect("the sketch")
@@ -190,7 +193,13 @@ fn right_click_suppress_and_restore_are_one_undo_step_each() {
             target: FootprintContextTarget::PatternSlot(at(false)),
         },
     );
-    assert!(app.document_state.footprint_editors[&path].gui.state.context_menu.is_some());
+    assert!(
+        app.document_state.footprint_editors[&path]
+            .gui
+            .state
+            .context_menu
+            .is_some()
+    );
     let before = undo_len(&app);
     menu(&mut app, toggle(false));
     assert!(is_suppressed(&app), "suppressed");

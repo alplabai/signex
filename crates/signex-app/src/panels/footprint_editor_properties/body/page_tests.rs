@@ -67,7 +67,12 @@ fn the_snap_and_sketch_pages_each_show_alone() {
     fp.props_page = Some(FootprintPropsPage::Sketch);
     let sketch = texts(&app, &fp);
     assert!(has(&sketch, "SKETCH SOLVE"), "{sketch:#?}");
-    for label in ["COURTYARD & SILKSCREEN", "3D MODEL", "SNAP OPTIONS", "GRID MANAGER"] {
+    for label in [
+        "COURTYARD & SILKSCREEN",
+        "3D MODEL",
+        "SNAP OPTIONS",
+        "GRID MANAGER",
+    ] {
         assert!(!has(&sketch, label), "{label:?} on Sketch: {sketch:#?}");
     }
 }

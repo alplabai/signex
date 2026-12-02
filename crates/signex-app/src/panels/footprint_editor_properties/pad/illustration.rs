@@ -128,7 +128,6 @@ impl Outline {
                 Some(points) => Outline::Polygon(points),
                 None => Outline::Rounded { half, radius: 0.0 },
             },
-            _ => Outline::Rounded { half, radius: 0.0 },
         }
     }
 
@@ -207,7 +206,7 @@ impl Outline {
 
 /// A custom pad's polygon (mm about the pad centre, y up) as drawn: view
 /// units, y down. `None` for a polygon that is not a closed area.
-pub(super) fn custom_outline(
+pub(in crate::panels::footprint_editor_properties) fn custom_outline(
     polygon: &signex_library::Polygon,
     scale: f64,
 ) -> Option<Vec<Point>> {

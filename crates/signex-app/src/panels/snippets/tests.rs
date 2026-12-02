@@ -129,7 +129,8 @@ fn the_cards_show_their_counts_in_light_and_dark() {
         assert!(texts.iter().any(|t| t == "3 snippets"), "{texts:?}");
         // The foot names the sources on its right, level with the count.
         let count = crate::layout_probe::find(&laid(theme, listed()), "3 snippets").bounds;
-        let sources = crate::layout_probe::find(&laid(theme, listed()), "project + 1 library");
+        let foot = laid(theme, listed());
+        let sources = crate::layout_probe::find(&foot, "project + 1 library");
         assert!(sources.bounds.x > count.x + count.width - 1.0, "{sources:?}");
         assert!((sources.bounds.y - count.y).abs() < 1.0, "same line");
         assert!(sources.bounds.x + sources.bounds.width <= 300.0, "inside the panel");

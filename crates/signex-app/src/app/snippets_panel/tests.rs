@@ -136,7 +136,10 @@ fn the_panel_lists_what_list_snippets_lists_and_relists_after_a_save() {
     let summary = card.summary.as_ref().as_ref().expect("read");
     assert_eq!((summary.parts, summary.wires), (1, 1));
     // The thumbnail is the sheet's own line art, not a box per part.
-    let art = card.art.as_ref().expect("the readable snippet has line art");
+    let art = card
+        .art
+        .as_ref()
+        .expect("the readable snippet has line art");
     assert!(
         art.primitives
             .iter()

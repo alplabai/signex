@@ -170,7 +170,9 @@ impl Signex {
                 Task::none()
             }
             SnippetsMsg::AllGroupsCollapsed => {
-                state.folded.extend([ReuseScope::Project, ReuseScope::Library]);
+                state
+                    .folded
+                    .extend([ReuseScope::Project, ReuseScope::Library]);
                 Task::none()
             }
             SnippetsMsg::CardEntered(file) => {
