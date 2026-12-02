@@ -107,7 +107,10 @@ impl Signex {
             .map_or_else(|| pcb_geom::BoardStats::of(board), |s| s.stats.clone());
         let ratsnest = &self.interaction_state.pcb_ratsnest;
         let summary = crate::panels::PcbBoardSummary {
-            unrouted_nets: ratsnest.unrouted_nets(&key),
+            // The status bar's Unrouted count, one per ratsnest line.
+            unrouted_connections: ratsnest
+                .counts_for(&tab.path, revision)
+                .map(|counts| counts.unrouted),
             hidden_nets: ratsnest.hidden_net_count(&tab.path),
             filter: self.ui_state.pcb_pick_filter.clone(),
             presets: self.ui_state.pcb_filter_presets.clone(),

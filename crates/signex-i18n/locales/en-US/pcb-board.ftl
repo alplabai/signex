@@ -104,8 +104,8 @@ pcb-board-info-nets = Nets
 pcb-board-info-unrouted-connections = Unrouted connections
 # Tooltip of the Unrouted connections tile above zero.
 pcb-board-info-unrouted-tip = { $count ->
-    [one] 1 net has connections that are not routed yet
-   *[other] { $count } nets have connections that are not routed yet
+    [one] 1 connection is not routed yet
+   *[other] { $count } connections are not routed yet
 }
 # Nets whose ratsnest lines are hidden.
 pcb-board-info-hidden-nets = Hidden nets

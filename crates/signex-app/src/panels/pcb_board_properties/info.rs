@@ -188,11 +188,11 @@ fn tiles<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Vec<Tile<'a>> {
     tiles
 }
 
-/// Nets with a connection left to route; the not-counted state until the
-/// ratsnest of this revision is worked out.
+/// Connections left to route; the not-counted state until the ratsnest of
+/// this revision is worked out.
 fn unrouted<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Tile<'a> {
     let label = ids::PCB_BOARD_INFO_UNROUTED_CONNECTIONS;
-    match board.unrouted_nets {
+    match board.unrouted_connections {
         Some(n) => {
             let mut shown = tile(form, label, count(form, n));
             shown.warn = n > 0;

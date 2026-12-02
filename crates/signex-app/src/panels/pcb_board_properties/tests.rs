@@ -439,6 +439,24 @@ fn the_tile_values_fit_their_tiles_at_the_mockup_dock_in_both_themes() {
     }
 }
 
+/// LA1 A4: the Unrouted tile shows the connection count it is labelled
+/// with (a 3-pin net is 2).
+#[test]
+fn the_unrouted_tile_shows_the_connection_count() {
+    let mut ctx = context(0);
+    let mut summary = *ctx.pcb_board.take().expect("a board summary");
+    summary.unrouted_connections = Some(2);
+    ctx.pcb_board = Some(Box::new(summary));
+    let shown = laid_out(&ctx, MOCKUP_DOCK);
+    let info = board_information(&shown);
+    let label = crate::layout_probe::find(info, "Unrouted connections").bounds;
+    assert!(
+        info.iter()
+            .any(|t| t.text == "2" && t.bounds.y > label.y && t.bounds.x == label.x),
+        "no 2 under the label in {info:?}"
+    );
+}
+
 /// Mockup row 93: the illustration and Edit board shape… come before Search.
 #[test]
 fn the_board_illustration_and_edit_shape_come_before_search() {

@@ -322,9 +322,9 @@ pub struct PcbBoardSummary {
     /// The board and revision `stats` were counted for; a refresh at the
     /// same revision reuses them.
     pub stats_key: Option<(PathBuf, u64)>,
-    /// Nets with a connection left to route; `None` until the ratsnest of
-    /// this revision is worked out.
-    pub unrouted_nets: Option<usize>,
+    /// Connections left to route (the status bar's Unrouted); `None` until
+    /// the ratsnest of this revision is worked out.
+    pub unrouted_connections: Option<usize>,
     /// Nets whose ratsnest is hidden.
     pub hidden_nets: usize,
     /// The snap grid step in use, mm; `None` when the board has no setup
