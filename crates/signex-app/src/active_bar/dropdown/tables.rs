@@ -560,16 +560,35 @@ impl PowerRow {
     }
 }
 
-/// `row` with the active profile's key for its action's command, if any.
+/// The placement command a profile binds for an action whose own command id
+/// carries no key: the Wire and Bus rows run `place_wire` / `place_bus`.
+fn bound_alias(action: &ActiveBarAction) -> Option<&'static str> {
+    match action {
+        ActiveBarAction::DrawWire => Some("place_wire"),
+        ActiveBarAction::DrawBus => Some("place_bus"),
+        _ => None,
+    }
+}
+
+/// `row` with the active profile's key for its action's command, if any:
+/// the action's own command first, else the command a profile binds for it.
 fn with_key_hint(
     row: DropdownEntry<ActiveBarMsg>,
     action: Option<&ActiveBarAction>,
     hint: &dyn Fn(&str) -> String,
 ) -> DropdownEntry<ActiveBarMsg> {
-    let key = action
+    let own = action
         .and_then(crate::app::command::active_bar::id_for_action)
         .map(hint)
         .unwrap_or_default();
+    let key = if own.is_empty() {
+        action
+            .and_then(bound_alias)
+            .map(hint)
+            .unwrap_or_default()
+    } else {
+        own
+    };
     match row {
         DropdownEntry::Item(item) if !key.is_empty() => DropdownEntry::Item(item.shortcut(key)),
         other => other,

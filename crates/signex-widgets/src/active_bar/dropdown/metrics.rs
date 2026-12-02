@@ -68,7 +68,8 @@ pub struct MenuMetrics {
 }
 
 impl MenuMetrics {
-    /// The Graphite look: dense 13 px type on 28 px rows, a 16 px
+    /// The Graphite look (mockup `.mi`, `.menu`): 26 px rows padded 8, in a
+    /// card padded 4; dense type, a 16 px
     /// monochrome icon column, a mono shortcut column and a chevron column,
     /// cards fitted between 200 and 320 px.
     pub const GRAPHITE: Self = Self {
@@ -82,13 +83,13 @@ impl MenuMetrics {
         icon_size: 16.0,
         row_spacing: 8.0,
         cluster_gap: 24.0,
-        row_pad_x: 10.0,
-        row_height: Some(28.0),
+        row_pad_x: 8.0,
+        row_height: Some(26.0),
         row_pad_y: 0.0,
         header_height: Some(24.0),
         header_pad_y: 0.0,
         row_radius: 6.0,
-        panel_pad: 5.0,
+        panel_pad: 4.0,
         separator_margin: 4.0,
         min_width: 200.0,
         max_width: 320.0,

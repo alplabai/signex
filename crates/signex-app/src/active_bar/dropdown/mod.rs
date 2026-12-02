@@ -16,8 +16,8 @@ use super::{ActiveBarAction, ActiveBarMenu, ActiveBarMsg, action_enabled};
 use super::{CustomFilterPreset, SelectionFilter};
 pub use custom::SchematicFilterState;
 pub(crate) use custom::{
-    FilterChip, FilterMenu, editing_line, filter_menu_entry, preset_chips, preset_editing_line,
-    preset_label,
+    FilterChip, FilterMenu, editing_line, filter_menu_entry, net_color_rgb, preset_chips,
+    preset_editing_line, preset_label,
 };
 use custom::{filter_entry, net_color_entries};
 #[cfg(test)]

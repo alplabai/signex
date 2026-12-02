@@ -61,8 +61,8 @@ impl ViewOrientation {
         }
     }
 
-    /// Whether the Home button carries its accent dot: the view is turned or
-    /// flipped, exactly when the tile has a caption.
+    /// Whether the view is turned or flipped, exactly when the tile has a
+    /// caption row.
     pub fn away_from_home(self, i18n: &signex_i18n::I18n) -> bool {
         self.caption(i18n).is_some()
     }
@@ -169,7 +169,6 @@ impl Signex {
             crate::icons::icon_chrome_home(self.ui_state.theme_id),
             Message::Ui(UiMsg::HomeViewRequested),
             t!(i18n, hint).into(),
-            away,
         );
         let mut layers: Stack<Element<'_, Message>> = Stack::new()
             .width(Length::Fill)

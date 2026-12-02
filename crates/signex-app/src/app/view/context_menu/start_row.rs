@@ -93,6 +93,8 @@ pub(super) fn start_row_menu_entries(
             ),
         ]
     };
+    // Open and Pin, then the file actions, then Remove (mockup row 3).
+    rows.push(DropdownEntry::Separator);
     rows.push(row(
         crate::icons::icon_chrome_external_link(tid),
         ids::START_SHOW_IN_FOLDER,

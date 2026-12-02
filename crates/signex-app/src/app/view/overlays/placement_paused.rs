@@ -99,18 +99,25 @@ fn placement_paused_banner<'a>(
         ))
         .size(TS.body)
         .color(ink3),
-        signex_widgets::text(signex_i18n::t!(
-            i18n,
-            signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_ESC_HINT
-        ))
-        .size(TS.caption)
-        .color(ink4),
-        crate::styles::dialog_button(
-            signex_i18n::t!(i18n, signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_RESUME),
-            crate::styles::DialogButtonKind::Primary,
-            Some(Message::Tool(ToolMessage::ResumePlacement)),
+        crate::kit::key_cap::key_hint(
             tokens,
+            &i18n.message_plain(signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_ESC_HINT, &[]),
+            ink4,
         ),
+        // `btn primary sm` at the banner's 26 px: the small padding, the
+        // regular height.
+        iced::widget::button(
+            signex_widgets::text(signex_i18n::t!(
+                i18n,
+                signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_RESUME
+            ))
+            .size(TS.body)
+            .wrapping(iced::widget::text::Wrapping::None),
+        )
+        .height(Length::Fixed(crate::kit::metrics::BUTTON_HEIGHT))
+        .padding(crate::kit::button::size(true).padding)
+        .style(crate::kit::primary(tokens))
+        .on_press(Message::Tool(ToolMessage::ResumePlacement)),
     ]
     .spacing(SP.m + SP.xs)
     .align_y(iced::Alignment::Center);
@@ -187,5 +194,43 @@ mod tests {
         assert_eq!(hint, "Esc back to placing");
         let body = i18n.message_plain(signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_BODY, &[]);
         assert_eq!(body, "Editing properties in the panel.");
+    }
+
+    /// The Esc hint is a key cap then its caption, between the body and the
+    /// Resume button, all on one line, in Light and Dark.
+    #[test]
+    fn the_esc_cap_and_caption_sit_in_order_on_one_line() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let i18n = signex_i18n::I18n::en_us_ref();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let banner = placement_paused_banner(&tokens, i18n);
+            let texts =
+                crate::layout_probe::lay_out_texts(banner, iced::Size::new(900.0, 200.0));
+            let at = |s: &str| {
+                texts
+                    .iter()
+                    .find(|t| t.text == s)
+                    .unwrap_or_else(|| panic!("{id:?}: {s:?} is drawn"))
+                    .bounds
+            };
+            let order = [
+                "Editing properties in the panel.",
+                "Esc",
+                "back to placing",
+                "Resume Placement",
+            ]
+            .map(at);
+            for pair in order.windows(2) {
+                assert!(
+                    pair[0].x + pair[0].width <= pair[1].x + 0.5,
+                    "{id:?}: out of order {pair:?}"
+                );
+                assert!(
+                    (pair[0].y - pair[1].y).abs() < TS.body,
+                    "{id:?}: not one line"
+                );
+            }
+        }
     }
 }
