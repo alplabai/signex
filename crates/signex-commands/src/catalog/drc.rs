@@ -10,18 +10,23 @@ use super::{
 use signex_i18n_ids::command_ids;
 
 /// `fix_drc_violation` (#2940): one finding of the named board, by its
-/// waiver key; `dry_run` answers with the planned fix and changes nothing.
+/// waiver key; `dry_run` answers with the planned fix and changes nothing;
+/// `libraries` are the `.snxlib` files the parts' 3D models are read from
+/// (#3032), the open libraries when left out.
 const FIX_DRC_VIOLATION: &[Operand] = &[
     required("document", OperandKind::Document),
     required("violation", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
+    optional("libraries", OperandKind::Text),
 ];
 /// `fix_drc` (#2940): every finding of one rule kind (`clearance`,
-/// `track_width`, ...), or of every kind with a fix when left out.
+/// `track_width`, ...), or of every kind with a fix when left out;
+/// `libraries` as in `fix_drc_violation`.
 const FIX_DRC: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("rule", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
+    optional("libraries", OperandKind::Text),
 ];
 
 pub(super) const DRC: &[CommandMetadata] = &[
@@ -56,7 +61,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
-        operands: operands::DOCUMENT,
+        operands: operands::PART_HEIGHTS,
         ..CommandMetadata::DEFAULT
     },
     // #2339: the project's requirements list run as checks, headless.

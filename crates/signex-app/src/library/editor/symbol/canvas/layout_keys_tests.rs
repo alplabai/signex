@@ -1,4 +1,4 @@
-//! #2095: the symbol canvas matches Ctrl+A / Ctrl+Z / Ctrl+Y on any layout
+//! #2095: the symbol canvas matches Ctrl+Z / Ctrl+Y on any layout
 //! through `keymap::shortcut_char`; a Russian `я` on the Z key undoes.
 
 use super::*;
@@ -16,7 +16,31 @@ const BOUNDS: Rectangle = Rectangle {
 
 /// What the canvas publishes for `logical` typed on physical `code`.
 fn published(logical: &str, code: Code, modifiers: keyboard::Modifiers) -> Option<CanvasAction> {
-    let key = keyboard::Key::Character(logical.into());
+    published_key(keyboard::Key::Character(logical.into()), code, modifiers)
+}
+
+/// #3230: Space, Delete and Backspace are the keymap's, not the canvas's.
+#[test]
+fn the_canvas_leaves_space_delete_and_backspace_to_the_keymap() {
+    use keyboard::key::Named;
+    for (named, code) in [
+        (Named::Space, Code::Space),
+        (Named::Delete, Code::Delete),
+        (Named::Backspace, Code::Backspace),
+    ] {
+        let none = keyboard::Modifiers::default();
+        assert!(
+            published_key(keyboard::Key::Named(named), code, none).is_none(),
+            "{named:?}"
+        );
+    }
+}
+
+fn published_key(
+    key: keyboard::Key,
+    code: Code,
+    modifiers: keyboard::Modifiers,
+) -> Option<CanvasAction> {
     let event = Event::Keyboard(keyboard::Event::KeyPressed {
         key: key.clone(),
         modified_key: key,
@@ -58,7 +82,7 @@ fn published(logical: &str, code: Code, modifiers: keyboard::Modifiers) -> Optio
 }
 
 #[test]
-fn russian_ctrl_ya_undoes_and_ctrl_ef_selects_all() {
+fn russian_ctrl_ya_undoes_and_ctrl_ef_is_left_to_the_keymap() {
     let ctrl = keyboard::Modifiers::COMMAND;
     assert!(matches!(
         published("\u{44f}", Code::KeyZ, ctrl),
@@ -68,10 +92,8 @@ fn russian_ctrl_ya_undoes_and_ctrl_ef_selects_all() {
         published("\u{43d}", Code::KeyY, ctrl),
         Some(CanvasAction::Redo)
     ));
-    assert!(matches!(
-        published("\u{444}", Code::KeyA, ctrl),
-        Some(CanvasAction::Select(SymbolSelection::All))
-    ));
+    // Select All is the keymap's now (symbol_editor_keys_tests.rs).
+    assert!(published("\u{444}", Code::KeyA, ctrl).is_none());
 }
 
 #[test]

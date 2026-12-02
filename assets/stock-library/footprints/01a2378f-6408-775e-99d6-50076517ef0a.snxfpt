@@ -1,0 +1,184 @@
+format = "snxfpt/1.1"
+file_uuid = "01a2378f-6407-7b8f-ad73-fb03345f2536"
+display_name = "TerminalBlock-1x03-P5.08mm"
+created = "2026-05-04T19:01:13Z"
+updated = "2026-05-04T19:01:13Z"
+
+[[footprints]]
+uuid = "01a2378f-6408-775e-99d6-50076517ef0a"
+name = "TerminalBlock-1x03-P5.08mm"
+anchor = [
+    0.0,
+    0.0,
+]
+pads_tsv = '''
+number	kind	shape	size_x	size_y	pos_x	pos_y	rotation	layers	drill_diameter	drill_slot_length	solder_mask_margin	paste_margin
+1	Tht	rect	2.2	2.2	-5.08	0.225	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.6		0.05	
+2	Tht	round	2.2	2.2	0	0.225	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.6		0.05	
+3	Tht	round	2.2	2.2	5.08	0.225	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.6		0.05	
+'''
+silk_f = []
+silk_b = []
+fab_b = []
+version = "0.0.1"
+released = false
+created = "2026-05-04T19:01:13Z"
+updated = "2026-05-04T19:01:13Z"
+schema_version = 3
+description = "3-way screw terminal, 5.08 mm pitch, through hole, pad 1 square, wire entry on the -Y side. Land: Same Sky (formerly CUI Devices) TB007-508 series (5.08 mm screw terminal block), TB007-508 data sheet, rev. 1.04, 09/12/2024 (derived from the maker's drawing)."
+default_designator = "J?"
+
+[footprints.courtyard]
+points = [
+    [
+    -7.9,
+    -5.4,
+],
+    [
+    7.9,
+    -5.4,
+],
+    [
+    7.9,
+    5.4,
+],
+    [
+    -7.9,
+    5.4,
+],
+]
+
+[[footprints.fab_f]]
+stroke_width = 0.1
+filled = false
+
+[footprints.fab_f.kind]
+kind = "rectangle"
+from = [
+    -7.62,
+    -5.125,
+]
+to = [
+    7.62,
+    5.125,
+]
+
+[footprints.body_3d]
+shape = "Extrude"
+height_mm = 14.0
+offset_z_mm = 0.0
+top_color = [
+    0.20000000298023224,
+    0.20000000298023224,
+    0.20000000298023224,
+    1.0,
+]
+side_color = [
+    0.30000001192092896,
+    0.30000001192092896,
+    0.30000001192092896,
+    1.0,
+]
+
+[footprints.pcb_params]
+
+[footprints.sketch]
+constraints = []
+arrays = []
+
+[[footprints.sketch.planes]]
+id = "7959b0e4-1eab-478a-9911-f7a60c2c6ca9"
+kind = "BoardTop"
+
+[[footprints.sketch.entities]]
+id = "fcaba7d7-ada4-4125-b986-4115411faa55"
+plane = "7959b0e4-1eab-478a-9911-f7a60c2c6ca9"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "1"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_x_expr = "-1 * pad_pitch"
+offset_y_expr = "row_y"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "f460e89d-f5c7-4492-8067-1057e9b1f7ef"
+plane = "7959b0e4-1eab-478a-9911-f7a60c2c6ca9"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "2"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_x_expr = "0 * pad_pitch"
+offset_y_expr = "row_y"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "3c522833-77b7-440d-afb8-e7bd167f9003"
+plane = "7959b0e4-1eab-478a-9911-f7a60c2c6ca9"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "3"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_x_expr = "1 * pad_pitch"
+offset_y_expr = "row_y"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[footprints.sketch.parameters]
+drill_dia = "1.6mm"
+pad_dia = "2.2mm"
+pad_pitch = "5.08mm"
+row_y = "0.225mm"

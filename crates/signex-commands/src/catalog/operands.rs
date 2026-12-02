@@ -717,10 +717,18 @@ pub const CHECK_ERC: &[Operand] = &[
 /// flips.
 pub const TOGGLE_LIVE_ERC: &[Operand] = &[optional("enabled", OperandKind::Bool)];
 /// `check_drc` (#2199): DRC on the named board, answered as a check report;
-/// `baseline` is an earlier answer's `run` on the same board.
+/// `baseline` is an earlier answer's `run` on the same board; `libraries`
+/// the `.snxlib` files the parts' 3D models are read from (#3032).
 pub const CHECK_DRC: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("baseline", OperandKind::Text),
+    optional("libraries", OperandKind::Text),
+];
+/// `query_part_heights` (#2939): the named board; `libraries` as in
+/// `check_drc`.
+pub const PART_HEIGHTS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("libraries", OperandKind::Text),
 ];
 /// `check_requirements` (#2339): the requirements of the project the named
 /// document is (or belongs to), answered as a check report; `id` checks that
