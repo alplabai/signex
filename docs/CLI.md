@@ -51,6 +51,7 @@ Signex".
 | `--dry-run` | run every command with `dry_run=true`: a wire or bus run reports and changes nothing. A read-only query and `open_document` run as given; any other command without that operand is refused, and so is `--dry-run` together with `--save` or `--allow save`. `--dry-run` cannot dry-run a placement in an attached run (placements reach a running Signex only through `apply_edits`, which has no `dry_run` operand); put `dry_run=true` on a wire or bus edit inside `apply_edits` instead (the other placements take no `dry_run`) |
 | `--allow <caps>` | also allow capabilities (comma list) |
 | `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable) |
+| `--trust-origin <origin>` | trust the library server `scheme://host[:port]` for a library on a server (repeatable, headless runs only; an attached run is refused it). See "Libraries on a server" |
 | `--max-line-bytes`, `--max-commands`, `--max-file-bytes` | tighten or raise the input limits |
 
 ## Library tools
@@ -3193,6 +3194,42 @@ a library that is not open, a part it does not have, a library that is
 read-only, a table being renamed (the browser's own text), a stale
 `revision`, an unknown `field`, an invalid `value`, a part number another row
 holds and an unknown `state`.
+
+### Libraries on a server {#libraries-on-a-server}
+
+A project can list a library whose `.snxlib` is in `database` mode: its rows
+live on a library server. A headless run opens it from the server, never as a
+local copy.
+
+- **Trust.** The run sends a token only to a server named by `--trust-origin
+  <scheme://host[:port]>` on its command line (repeatable). The origin is
+  compared with the library's, exactly: scheme, host and port, with a default
+  port folded away (`https://h:443` is `https://h`), so `https://h:8443` does
+  not trust `https://h`. The flag takes an origin and nothing more: a path,
+  query or user info is refused. An origin named only in a project or library
+  file is never trusted, and neither is one the person confirmed in Signex:
+  a headless run uses a throwaway settings folder.
+- **Which auth.** A keychain entry (`@signex-keychain:NAME`), an
+  `${env:SIGNEX_NAME}` reference and a token written in the file all need the
+  library's origin trusted. A library with no `auth` sends no token and needs
+  no trust. Signex with a window never opens an `${env:...}` library from a
+  file; only a headless run does, and only for a trusted origin.
+- **Refusal.** With no `--trust-origin`, or a different one, the library is
+  not opened and no request is sent. The message names the library's origin
+  and the origins the run trusts, and never a token or the value of the
+  variable.
+- **Write confinement.** `library-write` still applies. A local library file
+  is checked as a write target (inside the project folder or an `--allow-path`
+  folder). A library on a server is not: its `.snxlib` only names the
+  server, so the target is the server's origin and its keychain entry, and
+  the local-folder check does not apply. A library that resolves to neither
+  is refused.
+- **Row locks.** A row write to a library on a server takes the row's edit
+  lock, writes, and releases it. A row someone else is editing is refused
+  with `reason` naming them (`... is being edited by <name>`), and the row is
+  not changed. A row the run holds a lock on already is written under it. A
+  server that requires locks (`SIGNEX_REQUIRE_LOCKS`) takes the write because
+  it locks. Adding a row takes no lock: the row is not on the server yet.
 
 ## Board reports and PDF
 

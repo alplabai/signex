@@ -28,6 +28,11 @@ pub(crate) struct DatabaseOpenEnv<'a> {
     /// Whether the origin (`scheme://host[:port]`) is confirmed. Asked before
     /// any request, so an unconfirmed origin never sees a token.
     pub trusted: &'a dyn Fn(&str) -> bool,
+    /// `Some(origins)` in a headless run (the CLI), which trusts exactly the
+    /// origins named on its command line (`--trust-origin`), never one read
+    /// from a file. Only such a run may use an `${env:...}` token, and then
+    /// only for a trusted origin; a library with no auth needs no trust.
+    pub headless_trusted: Option<&'a [String]>,
 }
 
 /// The mounted Database libraries by `library_id`, and which server origins
@@ -127,7 +132,7 @@ fn ensure_openable(
     let LibraryMode::Database { url, auth } = &manifest.mode else {
         return Ok(());
     };
-    if auth.contains("${") {
+    if auth.contains("${") && env.headless_trusted.is_none() {
         return Err(LibraryError::Backend(format!(
             "{} takes its library token from an environment variable; Signex opens a library \
              server from a file only with a keychain entry (@signex-keychain:NAME)",
@@ -135,11 +140,31 @@ fn ensure_openable(
         )));
     }
     let origin = origin_of(url)?;
-    if (env.trusted)(&origin) {
-        Ok(())
-    } else {
-        Err(unconfirmed_origin_error(&origin, path))
+    if env.headless_trusted.is_some() && auth.is_empty() {
+        return Ok(());
     }
+    if (env.trusted)(&origin) {
+        return Ok(());
+    }
+    Err(match env.headless_trusted {
+        Some(trusted) => untrusted_origin_error(&origin, trusted, path),
+        None => unconfirmed_origin_error(&origin, path),
+    })
+}
+
+/// A headless run's refusal: names the library's origin and the origins the
+/// run trusts, never a token or the variable a token would come from.
+fn untrusted_origin_error(origin: &str, trusted: &[String], path: &Path) -> LibraryError {
+    let trusted = if trusted.is_empty() {
+        "none".to_owned()
+    } else {
+        trusted.join(", ")
+    };
+    LibraryError::Backend(format!(
+        "{} names the library server {origin}, which this run does not trust (trusted: \
+         {trusted}); it was not opened and no token was sent; pass --trust-origin {origin}",
+        path.display()
+    ))
 }
 
 /// Open the Database library `manifest` names, off the UI thread: the origin
@@ -180,12 +205,16 @@ pub(crate) fn reopen_database_for_read(
 /// blocking pool.
 pub(crate) fn with_production_env<T>(body: impl FnOnce(&DatabaseOpenEnv<'_>) -> T) -> T {
     let confirmed = crate::fonts::read_confirmed_library_origins();
+    // A headless run's config root is a throwaway one the CLI filled from its
+    // `--trust-origin` flags alone (`headless::trust_library_origins`).
+    let headless = crate::config_root::is_override_active().then(|| confirmed.clone());
     let trusted = move |origin: &str| confirmed.iter().any(|known| known == origin);
     let keychain =
         |account: &str| -> Result<String, KeychainReadError> { read_library_token(account) };
     body(&DatabaseOpenEnv {
         keychain: &keychain,
         trusted: &trusted,
+        headless_trusted: headless.as_deref(),
     })
 }
 

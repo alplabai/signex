@@ -105,7 +105,12 @@ fn prepare(
     trusted: &dyn Fn(&str) -> bool,
 ) -> Result<super::mount::PreparedMount, LibraryError> {
     let manifest = database_manifest_at(file).expect("a Database library file");
-    prepare_database_mount(file, manifest, &DatabaseOpenEnv { keychain, trusted })
+    let env = DatabaseOpenEnv {
+        keychain,
+        trusted,
+        headless_trusted: None,
+    };
+    prepare_database_mount(file, manifest, &env)
 }
 
 fn files_under(dir: &Path) -> Vec<PathBuf> {

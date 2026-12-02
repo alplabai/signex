@@ -59,7 +59,12 @@ OPTIONS (run):
     --allow <caps>          also allow capabilities: read, edit, save, export,
                             delete, library-write, run-cells (default: read,edit)
     --allow-path <dir>      also allow paths inside <dir> (repeatable)
-    --max-line-bytes <n>    longest command line (default 65536)
+    --trust-origin <origin> trust the library server scheme://host[:port] for a
+                            library on a server, so its token (a keychain entry,
+                            ${env:SIGNEX_NAME} or one in the file) is sent there
+                            (repeatable, headless runs only); an origin named
+                            only in a file is never trusted
+    --max-line-bytes <n>   longest command line (default 65536)
     --max-commands <n>      most commands per run (default 10000)
     --max-file-bytes <n>    largest file a command may read (default 67108864)
 
@@ -126,6 +131,9 @@ pub struct RunOptions {
     pub mode: AgentPermissionMode,
     pub capabilities: BTreeSet<Capability>,
     pub allow_paths: Vec<PathBuf>,
+    /// The library-server origins this run trusts (`--trust-origin`), as the
+    /// keychain account binds them. The only origins it ever trusts.
+    pub trust_origins: Vec<String>,
     pub limits: Limits,
     /// The single command's answer is not ok unless its `status` is `ok`
     /// (`notebook generate --fail-on`).
@@ -181,6 +189,7 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
         mode: AgentPermissionMode::AutoEdit,
         capabilities: BTreeSet::new(),
         allow_paths: Vec::new(),
+        trust_origins: Vec::new(),
         limits: Limits::default(),
         status_exit: false,
     };
@@ -203,6 +212,12 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
             "--allow-path" => options
                 .allow_paths
                 .push(PathBuf::from(value("--allow-path")?)),
+            "--trust-origin" => {
+                let origin = signex_app::headless::trusted_origin_of(&value("--trust-origin")?)?;
+                if !options.trust_origins.contains(&origin) {
+                    options.trust_origins.push(origin);
+                }
+            }
             "--arg" => operands.push(value("--arg")?),
             "--max-line-bytes" => {
                 options.limits.max_line_bytes =
@@ -362,6 +377,30 @@ mod tests {
         assert_eq!(more.capabilities, want);
         assert!(more.keep_going && !more.dry_run);
         assert!(run(&["run", "p.snxprj", "--dry-run"]).dry_run);
+    }
+
+    #[test]
+    fn trust_origin_is_repeatable_normalised_and_only_an_origin() {
+        let options = run(&[
+            "run",
+            "p.snxprj",
+            "--trust-origin",
+            "https://lib.example:443",
+            "--trust-origin",
+            "https://lib.example:8443/",
+            "--trust-origin",
+            "https://lib.example",
+        ]);
+        assert_eq!(
+            options.trust_origins,
+            ["https://lib.example", "https://lib.example:8443"]
+        );
+        let none = run(&["run", "p.snxprj"]);
+        assert!(none.trust_origins.is_empty());
+        for bad in ["lib.example", "https://lib.example/api"] {
+            let err = parse_args(&["run", "p.snxprj", "--trust-origin", bad]).unwrap_err();
+            assert!(err.contains("--trust-origin"), "{err}");
+        }
     }
 
     #[test]
