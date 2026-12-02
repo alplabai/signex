@@ -38,7 +38,7 @@ const MARK_HEIGHT_EM: f32 = 1.45;
 const MARK_EXTRA_EM: f32 = 0.55;
 /// Average advance of a glyph character, in ems; sizes a label before it
 /// is drawn (the canvas cannot measure text).
-const ADVANCE_EM: f32 = 0.62;
+pub(in crate::library::editor::footprint::canvas) const ADVANCE_EM: f32 = 0.62;
 /// Height of a value or pattern label, in text heights.
 const LABEL_HEIGHT_EM: f32 = 1.7;
 /// Horizontal padding inside a label, in text heights.

@@ -1,0 +1,145 @@
+format = "snxfpt/1.1"
+file_uuid = "01a2378f-6409-75bf-aaa6-f6a9c49c6a56"
+display_name = "Crystal-HC49-SMD"
+created = "2026-05-04T19:01:13Z"
+updated = "2026-05-04T19:01:13Z"
+
+[[footprints]]
+uuid = "01a2378f-640a-70ce-8e94-c1bc34109706"
+name = "Crystal-HC49-SMD"
+anchor = [
+    0.0,
+    0.0,
+]
+pads_tsv = '''
+number	kind	shape	size_x	size_y	pos_x	pos_y	rotation	layers	drill_diameter	drill_slot_length	solder_mask_margin	paste_margin
+1	Smd	rect	5.6	2.1	-4.75	0	0	Top Layer|Top Solder|Top Paste			0.05	0
+2	Smd	rect	5.6	2.1	4.75	0	0	Top Layer|Top Solder|Top Paste			0.05	0
+'''
+silk_f = []
+silk_b = []
+fab_b = []
+version = "0.0.1"
+released = false
+created = "2026-05-04T19:01:13Z"
+updated = "2026-05-04T19:01:13Z"
+schema_version = 3
+description = "HC-49/US SMD crystal, two pads. Land: Abracon ABLS (HC-49/US SMD crystal), ABLS series data sheet, drawing 450669, rev. AD, issued Sept. 7, 2022 (maker's recommended land)."
+default_designator = "Y?"
+
+[footprints.courtyard]
+points = [
+    [
+    -7.8,
+    -2.6,
+],
+    [
+    7.8,
+    -2.6,
+],
+    [
+    7.8,
+    2.6,
+],
+    [
+    -7.8,
+    2.6,
+],
+]
+
+[[footprints.fab_f]]
+stroke_width = 0.1
+filled = false
+
+[footprints.fab_f.kind]
+kind = "rectangle"
+from = [
+    -5.7,
+    -2.35,
+]
+to = [
+    5.7,
+    2.35,
+]
+
+[footprints.body_3d]
+shape = "Extrude"
+height_mm = 4.199999809265137
+offset_z_mm = 0.0
+top_color = [
+    0.20000000298023224,
+    0.20000000298023224,
+    0.20000000298023224,
+    1.0,
+]
+side_color = [
+    0.30000001192092896,
+    0.30000001192092896,
+    0.30000001192092896,
+    1.0,
+]
+
+[footprints.pcb_params]
+
+[footprints.sketch]
+constraints = []
+arrays = []
+
+[[footprints.sketch.planes]]
+id = "3f167ae7-2bb9-4c82-b09d-0353d47e7e7c"
+kind = "BoardTop"
+
+[[footprints.sketch.entities]]
+id = "f61672a7-3e10-4f86-840d-4b8a277e2993"
+plane = "3f167ae7-2bb9-4c82-b09d-0353d47e7e7c"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "1"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-pad_half"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "db885ad1-45ba-462d-830d-17f73f0be744"
+plane = "3f167ae7-2bb9-4c82-b09d-0353d47e7e7c"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "2"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "pad_half"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[footprints.sketch.parameters]
+pad_h = "2.1mm"
+pad_half = "4.75mm"
+pad_w = "5.6mm"

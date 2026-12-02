@@ -131,17 +131,13 @@ impl Signex {
         requirements: &'a [String],
         with_drc: bool,
     ) -> PlanInput<'a> {
-        let net_classes = self.board_net_classes(path);
-        let revision = self.document_state.pcb_revisions.get(path).copied();
         let drc = self
-            .interaction_state
-            .pcb_drc
-            .done_for(path)
-            .filter(|done| with_drc && revision.is_some_and(|r| !done.is_stale(r, net_classes)))
-            .map(|done| &done.report);
+            .drc_run_for(path)
+            .filter(|run| with_drc && !run.stale)
+            .map(|run| &run.done.report);
         PlanInput {
             board,
-            net_classes,
+            net_classes: self.board_net_classes(path),
             requirements,
             drc,
         }

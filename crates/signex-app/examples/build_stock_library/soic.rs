@@ -1,24 +1,21 @@
-//! Narrow-body SOIC-14 and SOIC-16 (JEDEC MS-012), the 74HC logic
-//! packages. Pin 1 is top left, pins run down the left side and back up
-//! the right, as in the stock SOIC-8.
+//! Narrow-body SOIC-14 and SOIC-16, the 74HC logic packages. Pin 1 is top
+//! left, pins run down the left side and back up the right, as in the stock
+//! SOIC-8.
 //!
-//! Held (#3285): unverified against the standards, so the ids are in
-//! `HELD_IDS` and the generator writes no file for this land.
+//! Datasheet-derived (#3285, #2479): each land is the maker's recommended
+//! land from one concrete part's public data sheet, in mm:
 //!
-//! Outline from JEDEC MS-012 (variation AB, 14 leads; AC, 16 leads). Land
-//! from the IPC-7351B gull-wing formula at level B (nominal), in mm; the
-//! inputs and the arithmetic are tabulated in `docs/STOCK_LIBRARY.md`:
+//! - SOIC-14: Texas Instruments SN74HC00, SCLS181H, package D0014A
+//!   ("Example board layout"): pad 1.55 x 0.6, 1.27 pitch, rows 5.4 apart
+//!   centre to centre. Body 8.55 to 8.75 x 3.8 to 4.0 (8.65 x 3.9 drawn),
+//!   1.75 high maximum.
+//! - SOIC-16: onsemi MC74HC595A, Rev. 27, case 751B issue M ("Recommended
+//!   mounting footprint"): pad 1.12 x 0.58, 1.27 pitch, 6.40 across the
+//!   outer pad edges, so rows 5.28 apart centre to centre. Body 9.90 x 3.90
+//!   (basic), 1.75 high maximum.
 //!
-//! ```text
-//! Z = Lmin + 2 Jt + sqrt(CL^2 + F^2 + P^2)          = 6.92  (outer)
-//! G = Smax - 2 Jh - sqrt(CS^2 + F^2 + P^2)          = 2.56  (inner)
-//! X = Wmin + 2 Js + sqrt(CW^2 + F^2 + P^2)          = 0.61  (width)
-//! pad length (Z - G) / 2 = 2.18, centre (Z + G) / 2 = 4.74 (rows 4.74 apart)
-//! ```
-//!
-//! The stock SOIC-8 keeps its older 1.55 x 0.6 pads on rows 5.4 apart; the
-//! formula gives a longer pad for MS-012 because the lead foot tolerance
-//! (0.40 to 1.27) is wide. Courtyard: see `land`.
+//! The mask opening is 0.05 per side, inside the 0.07 maximum the TI
+//! example gives for a non-solder-mask-defined pad. Courtyard: see `land`.
 
 use signex_library::primitive::footprint::Footprint;
 use signex_sketch::SketchData;
@@ -26,26 +23,69 @@ use signex_sketch::attr::{PadShape, PadSide};
 use signex_sketch::plane::{Plane, PlaneKind};
 
 use super::ids::{StockIds, StockKind};
-use super::land::{finish, mm};
+use super::land::{LandSource, finish, mm};
 use super::{next_id, smd_pad, stock_timestamp};
 
 const PITCH: f64 = 1.27;
-const ROW_HALF: f64 = 2.37;
-const PAD_W: f64 = 2.18;
-const PAD_H: f64 = 0.61;
 const BODY_W: f64 = 3.9;
 const HEIGHT: f64 = 1.75;
 
-/// Pin count and body length of a SOIC kind; `None` for other footprints.
-pub fn lookup(kind: StockKind) -> Option<(usize, f64)> {
+/// Source of the SOIC-14 land.
+pub static SOURCE_14: LandSource = LandSource {
+    part: "SN74HC00 (D package, SOIC-14)",
+    maker: "Texas Instruments",
+    document: "SCLS181H, package drawing D0014A (4220718/A)",
+    revision: "Rev. H, August 2021",
+    url: "https://www.ti.com/lit/ds/symlink/sn74hc00.pdf",
+    recommended: true,
+};
+
+/// Source of the SOIC-16 land.
+pub static SOURCE_16: LandSource = LandSource {
+    part: "MC74HC595A (SOIC-16)",
+    maker: "onsemi",
+    document: "MC74HC595A/D, case 751B issue M (98ASB42566B)",
+    revision: "Rev. 27, February 2025",
+    url: "https://www.onsemi.com/download/data-sheet/pdf/mc74hc595a-d.pdf",
+    recommended: true,
+};
+
+/// One SOIC land, in mm.
+pub struct Spec {
+    pub pins: usize,
+    /// Body length along the pin rows.
+    pub body_len: f64,
+    /// Half the row-to-row centre distance.
+    row_half: f64,
+    /// Pad length along the lead.
+    pad_w: f64,
+    /// Pad width across the lead.
+    pad_h: f64,
+}
+
+/// The land of a SOIC kind; `None` for other footprints.
+pub fn lookup(kind: StockKind) -> Option<Spec> {
     match kind {
-        StockKind::Soic14 => Some((14, 8.65)),
-        StockKind::Soic16 => Some((16, 9.9)),
+        StockKind::Soic14 => Some(Spec {
+            pins: 14,
+            body_len: 8.65,
+            row_half: 2.7,
+            pad_w: 1.55,
+            pad_h: 0.6,
+        }),
+        StockKind::Soic16 => Some(Spec {
+            pins: 16,
+            body_len: 9.9,
+            row_half: 2.64,
+            pad_w: 1.12,
+            pad_h: 0.58,
+        }),
         _ => None,
     }
 }
 
-pub fn build(ids: &StockIds, pins: usize, body_len: f64) -> Footprint {
+pub fn build(ids: &StockIds, spec: &Spec) -> Footprint {
+    let pins = spec.pins;
     let mut fp = Footprint::with_identity(
         format!("SOIC-{pins}"),
         ids.footprint_uuid(),
@@ -61,11 +101,11 @@ pub fn build(ids: &StockIds, pins: usize, body_len: f64) -> Footprint {
         ..SketchData::default()
     };
     sketch.parameters.insert("pad_pitch", mm(PITCH));
-    sketch.parameters.insert("row_half", mm(ROW_HALF));
-    sketch.parameters.insert("pad_w", mm(PAD_W));
-    sketch.parameters.insert("pad_h", mm(PAD_H));
+    sketch.parameters.insert("row_half", mm(spec.row_half));
+    sketch.parameters.insert("pad_w", mm(spec.pad_w));
+    sketch.parameters.insert("pad_h", mm(spec.pad_h));
     sketch.parameters.insert("body_w", mm(BODY_W));
-    sketch.parameters.insert("body_h", mm(body_len));
+    sketch.parameters.insert("body_h", mm(spec.body_len));
 
     // Pad `k` of the left column is pin k + 1; the right column continues
     // upward, so pin `half + 1 + k` sits at the mirrored height.
@@ -98,8 +138,11 @@ pub fn build(ids: &StockIds, pins: usize, body_len: f64) -> Footprint {
 
     finish(
         &mut fp,
-        [BODY_W, body_len],
-        [ROW_HALF + PAD_W / 2.0, top * PITCH + PAD_H / 2.0],
+        [BODY_W, spec.body_len],
+        [
+            spec.row_half + spec.pad_w / 2.0,
+            top * PITCH + spec.pad_h / 2.0,
+        ],
         HEIGHT,
     );
     fp.sketch = Some(sketch);

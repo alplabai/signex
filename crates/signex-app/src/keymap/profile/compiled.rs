@@ -209,6 +209,38 @@ impl CompiledKeymap {
         Some(self.bindings[index].sequence.as_slice())
     }
 
+    /// Every sequence `command_id` is bound to in `context` that no later
+    /// `Unbind` of the same context and strokes shadows. A surface that
+    /// accepts a context's extra keys beside the hinted one reads these.
+    pub fn sequences_in_context_for_id(
+        &self,
+        command_id: &str,
+        context: ShortcutContext,
+    ) -> Vec<&[KeyStroke]> {
+        let Ok(command) = AppCommandId::new(command_id) else {
+            return Vec::new();
+        };
+        let mut unbound: Vec<&[KeyStroke]> = Vec::new();
+        let mut found: Vec<&[KeyStroke]> = Vec::new();
+        for binding in self.bindings.iter().rev() {
+            if binding.context != context {
+                continue;
+            }
+            match &binding.action {
+                ShortcutBindingAction::Unbind(unbinds) if *unbinds == command => {
+                    unbound.push(binding.sequence.as_slice());
+                }
+                ShortcutBindingAction::Command(bound)
+                    if *bound == command && !unbound.contains(&binding.sequence.as_slice()) =>
+                {
+                    found.push(binding.sequence.as_slice());
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
     /// The label for `command_id`, but `preferred` when the profile binds the
     /// command to exactly that sequence (and it is not unbound later); else
     /// the usual label. The chrome search field uses this to show `Ctrl+K`

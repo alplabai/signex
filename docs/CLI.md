@@ -1589,8 +1589,17 @@ signex-cli run demo.snxprj toggle_live_erc --arg enabled=false
 ### `check_drc`
 
 ```text
-check_drc document=<board> [baseline=<run>]
+check_drc document=<board> [baseline=<run>] [libraries=<files>]
 ```
+
+`libraries` (#3032) lists the `.snxlib` files the parts' 3D models are read
+from when a rule measures a body, separated as a `PATH` list is on the host
+(`;` on Windows, `:` elsewhere). Left out, the app's open libraries are read,
+as Run DRC reads them; given, only those files are, so the answer does not
+depend on what the session has open. A model that cannot be read (a file
+that does not open, a footprint it does not hold) is a note of the run and
+that part's stored height is used. `fix_drc_violation`, `fix_drc` and
+`query_part_heights` take the same operand.
 
 `check_drc` (#2199, decisions
 https://github.com/alplabai/signex/issues/2199#issuecomment-6817821301 and
@@ -1694,8 +1703,8 @@ Known limits:
 ### Fixing DRC findings
 
 ```text
-fix_drc_violation document=<board> violation=<evidence.waiver_key> [dry_run=true]
-fix_drc document=<board> [rule=<kind>] [dry_run=true]
+fix_drc_violation document=<board> violation=<evidence.waiver_key> [dry_run=true] [libraries=<files>]
+fix_drc document=<board> [rule=<kind>] [dry_run=true] [libraries=<files>]
 ```
 
 `fix_drc_violation` fixes one finding of the named board, by the
@@ -2340,7 +2349,7 @@ The settings and the answer are in [NOTEBOOK_PDF.md](NOTEBOOK_PDF.md).
 ### Part heights
 
 ```text
-query_part_heights document=<board>
+query_part_heights document=<board> [libraries=<files>]
 ```
 
 `query_part_heights` (#2939) answers each part of one open board, in board
@@ -2935,7 +2944,7 @@ changes nothing. Capability `read`.
  "parts": {"total": 24, "off_board": {"count": 2, "ids": ["<uuid>", "<uuid>"]}},
  "connections": {"total": 46, "routed": 38, "unrouted": 8},
  "unrouted_nets": 3,
- "drc": {"ran": true, "violations": 4, "waived": 1, "edits_since": 2},
+ "drc": {"ran": true, "violations": 4, "waived": 1, "edits_since": 2, "stale": true},
  "routed_length_mm": 512.4,
  "schematic": {"matches": false, "differences": 3, "summary": "3 differences",
    "revision": 12}}
@@ -2955,8 +2964,9 @@ changes nothing. Capability `read`.
   finding of the report whose rule is on, the waived ones too, not only
   the rows the DRC panel lists; `waived` how many of those are waived
   (#2986). A finding of a rule switched `off` counts in neither (#3044).
-  `edits_since` is the board's edits since the run. Before any run `ran`
-  is `false`. It does not run DRC; `check_drc` does.
+  `edits_since` is the board's edits since the run; `stale` is true when
+  the board or its project's net classes changed since, as the DRC panel
+  and `layout_plan_status` read it. Before any run `ran` is `false`. It does not run DRC; `check_drc` does.
 - `routed_length_mm` sums the routed length of every named net, as
   `query_board_nets` gives it per net.
 - `schematic` is the board against its schematic, the count
