@@ -836,7 +836,8 @@ The answer is `{"designator", "id", "changed", "from": {"lib_id",
 swap leaves, moves, carries along a hand mapping or makes, as the dialog's
 warnings list them; `mapping` is one row per old pin, `new` and `new_name`
 null when it goes to no pin, `net` null when nothing is connected to it and
-an empty name for an unnamed net. `changed` is false on a dry run and when
+the name the netlist and `query_net_ties` give the net otherwise (`N$4` for
+an unnamed one). `changed` is false on a dry run and when
 the swap changed nothing. In an `apply_edits` list its library row is read
 with the list, as for `place_component`.
 

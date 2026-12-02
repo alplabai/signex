@@ -365,7 +365,7 @@ fn kept_pins(change: &ChangePreview, i18n: &I18n) -> Vec<String> {
         .filter_map(|row| {
             let net = row.net.as_deref()?;
             let (pin, _) = row.new.as_ref()?;
-            let line = if net.is_empty() {
+            let line = if row.unnamed {
                 t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_KEPT_PIN_UNNAMED, "pin" => pin.as_str())
             } else {
                 t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_KEPT_PIN, "pin" => pin.as_str(), "net" => net)
@@ -441,7 +441,7 @@ fn dropped_pins(change: &ChangePreview, reference: &str, i18n: &I18n) -> Vec<Str
         .map(|row| {
             let pin = row.old.as_str();
             match row.net.as_deref() {
-                Some(net) if !net.is_empty() => t!(
+                Some(net) if !row.unnamed => t!(
                     i18n,
                     ids::LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED,
                     "pin" => pin,
