@@ -116,6 +116,7 @@ fn an_agents_attach_does_not_read_a_fifo() {
     // SAFETY: `name` is a valid NUL-terminated path.
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
     let writer = fifo.clone();
+    // ast-grep-ignore: no-raw-spawn (test only: the FIFO's writer, so the test fails instead of hanging)
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(3));
         for _ in 0..200 {
