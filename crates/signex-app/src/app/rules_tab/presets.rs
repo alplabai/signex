@@ -73,6 +73,14 @@ pub(crate) fn change_values(change: &RowChange) -> (Option<String>, Option<Strin
     (limits(&change.from), limits(&change.to))
 }
 
+/// What the rule of a preview row limits: its `on` target, read from the
+/// text it has (a removed rule has the text it had); `None` for a target
+/// this build does not know.
+pub(crate) fn change_kind(change: &RowChange) -> Option<signex_drc_dsl::table::RuleKind> {
+    let text = change.to.as_deref().or(change.from.as_deref())?;
+    signex_drc_dsl::table::table(text).rows.first()?.kind
+}
+
 /// The name the New Project cards give `tier`.
 pub(crate) fn tier_name(i18n: &signex_i18n::I18n, tier: FabTemplate) -> String {
     let card = match tier {

@@ -162,6 +162,16 @@ define_ids! {
     RULES_PRESET_PILL_CHANGED = "rules-preset-pill-changed";
     RULES_PRESET_PILL_REMOVED = "rules-preset-pill-removed";
     RULES_PRESET_FROM_TO = "rules-preset-from-to";
+    RULES_PRESET_RULE_CLEARANCE = "rules-preset-rule-clearance";
+    RULES_PRESET_RULE_TRACK = "rules-preset-rule-track";
+    RULES_PRESET_RULE_VIA = "rules-preset-rule-via";
+    RULES_PRESET_RULE_HOLE = "rules-preset-rule-hole";
+    RULES_PRESET_RULE_EDGE = "rules-preset-rule-edge";
+    RULES_PRESET_RULE_SILK = "rules-preset-rule-silk";
+    RULES_PRESET_RULE_MASK = "rules-preset-rule-mask";
+    RULES_PRESET_RULE_PASTE = "rules-preset-rule-paste";
+    RULES_PRESET_RULE_COURTYARD = "rules-preset-rule-courtyard";
+    RULES_PRESET_RULE_COMPONENT = "rules-preset-rule-component";
     RULES_TEXT_PROBLEM_AT = "rules-text-problem-at";
     RULES_TEXT_UNDO_NOTE = "rules-text-undo-note";
     RULES_TEXT_ALL_DOMAINS = "rules-text-all-domains";

@@ -1273,7 +1273,10 @@ panels-harness-section = Harness
 panels-harness-type = Type
 panels-harness-definition = Definition
 # A link that opens the harness definitions view.
-panels-harness-definition-link = { $type } · { $count } entries · edit…
+panels-harness-definition-link = { $type } · { $count ->
+    [one] 1 entry
+   *[other] { $count } entries
+} · edit…
 panels-harness-colour = Color
 panels-harness-colour-default = harness default
 panels-harness-placement = Placement
@@ -1299,13 +1302,19 @@ panels-harness-defs-caption = project { $project } · { $count ->
     [one] 1 type
    *[other] { $count } types
 }
-# $entries is the entry count, nested types named, such as "2 + UART".
-panels-harness-defs-uses = { $entries } entries · { $uses ->
+# $entries is the entry count, nested types named, such as "2 + UART"; $count is the number of entries, nested ones included, and picks the noun.
+panels-harness-defs-uses = { $entries } { $count ->
+    [one] entry
+   *[other] entries
+} · { $uses ->
     [one] 1 use
    *[other] { $uses } uses
 }
 # A type placed objects use that the project does not define (#3043); $entries as above, taken from its first connector.
-panels-harness-defs-undefined-uses = { $entries } entries · { $uses ->
+panels-harness-defs-undefined-uses = { $entries } { $count ->
+    [one] entry
+   *[other] entries
+} · { $uses ->
     [one] 1 use
    *[other] { $uses } uses
 } · not defined

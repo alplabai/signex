@@ -83,8 +83,19 @@ A placed symbol draws two of these decorations, from the shared lowering
 
 `InvertedClockBubble` is the two glyphs together, as the Symbol Editor draws
 a dot on the outside edge and a clock on the inside edge; there is no
-combined glyph. Both marks stroke at the pin's width in the pin colour. The
-Schmitt and hysteresis variants are not drawn yet (#3229).
+combined glyph. All marks stroke at the pin's width in the pin colour.
+
+- **Hysteresis loop** (`Schmitt`, `HysteresisInput`, `HysteresisOutput`, one
+  glyph for all three, #3229): two open strokes inside the body, each a
+  low-to-high step `PIN_HYSTERESIS_HALF_HEIGHT_MM` (0.4 mm) either side of the
+  pin, offset along the pin so together they bound a loop.
+
+The flat style holds one inside-edge mark. A pin whose symbol gives it a clock
+or Schmitt inside and a different outside mark keeps the outside one unless
+the pair is a clock with a dot; carrying the rest, and the inside-edge kinds
+with no style value (analog, digital, shifts, pi, sigma, open collector,
+open emitter, Hi-Z), needs new `PinShapeStyle` values, which is a format
+change.
 
 ### Differences from other EDA tools
 

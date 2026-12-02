@@ -94,3 +94,19 @@ fn an_inverted_pin_draws_the_bubble_only() {
     assert_eq!(wires.len(), 1, "the stub");
     assert_eq!(polygons.len(), 1, "the bubble");
 }
+
+/// #3229: the hysteresis loop is two three-segment strokes in the pin
+/// colour, for each of the three styles that carry it.
+#[test]
+fn a_hysteresis_pin_draws_the_stub_and_the_loop() {
+    for style in [
+        PinShapeStyle::Schmitt,
+        PinShapeStyle::HysteresisInput,
+        PinShapeStyle::HysteresisOutput,
+    ] {
+        let (wires, polygons) = drawn(style);
+        assert_eq!(wires.len(), 7, "stub and two steps of 3: {style:?}");
+        assert!(wires.iter().all(|w| w.explicit_color == Some(PIN_RED)));
+        assert!(polygons.is_empty(), "no bubble");
+    }
+}

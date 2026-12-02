@@ -1,5 +1,6 @@
 //! Edge marks of a placed pin: the active-low bubble on the outside edge of
-//! the body and the clock wedge on the inside edge. A pin that carries both
+//! the body, and on the inside edge the clock wedge or the hysteresis loop
+//! (#3229). A pin that carries both
 //! draws both, as two glyphs, as the Symbol Editor shows them (#3130); there
 //! is no combined inverted-clock glyph. Sizes: see
 //! `crates/signex-types/docs/pin-design.md`, "Drawing the edge marks".
@@ -21,6 +22,22 @@ pub enum PinMark {
     /// Clock wedge just inside the body: an open stroke from one base corner
     /// on the body edge, through the apex inside, to the other.
     ClockWedge { points: [Point; 3] },
+    /// Hysteresis loop just inside the body: two open strokes, each a step
+    /// from low to high, offset along the pin so they bound a loop.
+    Hysteresis { strokes: [[Point; 4]; 2] },
+}
+
+impl PinMark {
+    /// The mark as open polylines, for a drawing target with no circle of
+    /// its own to match on; a bubble has none and returns an empty list.
+    #[must_use]
+    pub fn open_strokes(&self) -> Vec<Vec<Point>> {
+        match self {
+            Self::Bubble { .. } => Vec::new(),
+            Self::ClockWedge { points } => vec![points.to_vec()],
+            Self::Hysteresis { strokes } => strokes.iter().map(|s| s.to_vec()).collect(),
+        }
+    }
 }
 
 impl PinShapeStyle {
@@ -35,7 +52,26 @@ impl PinShapeStyle {
     pub fn has_clock(self) -> bool {
         matches!(self, Self::ClockTriangle | Self::InvertedClockBubble)
     }
+
+    /// Whether the pin draws the hysteresis loop on its inside edge. The
+    /// three styles share one glyph.
+    #[must_use]
+    pub fn has_hysteresis(self) -> bool {
+        matches!(
+            self,
+            Self::HysteresisInput | Self::HysteresisOutput | Self::Schmitt
+        )
+    }
 }
+
+/// Where the hysteresis loop sits inside the body, mm along the pin: first
+/// and last x of the strokes, the two step positions.
+const HYST_NEAR_MM: f64 = 0.2;
+const HYST_FAR_MM: f64 = 1.4;
+const HYST_STEP_LOW_MM: f64 = 0.6;
+const HYST_STEP_HIGH_MM: f64 = 1.0;
+/// Half the height of the loop, across the pin, mm.
+pub const PIN_HYSTERESIS_HALF_HEIGHT_MM: f64 = 0.4;
 
 /// The edge marks of a pin whose stub meets the body at `body_end`, with
 /// `dir` the unit tip-to-body direction, both in library space; `t` takes
@@ -65,6 +101,27 @@ pub(super) fn pin_marks(
                 t.apply(along(PIN_CLOCK_DEPTH_MM)),
                 t.apply(Point::new(body_end.x - px * w, body_end.y - py * w)),
             ],
+        });
+    }
+    if style.has_hysteresis() {
+        let (px, py) = (-dy, dx);
+        let h = PIN_HYSTERESIS_HALF_HEIGHT_MM;
+        let at = |u: f64, v: f64| {
+            t.apply(Point::new(
+                body_end.x + dx * u + px * v,
+                body_end.y + dy * u + py * v,
+            ))
+        };
+        let step = |mid: f64| {
+            [
+                at(HYST_NEAR_MM, -h),
+                at(mid, -h),
+                at(mid, h),
+                at(HYST_FAR_MM, h),
+            ]
+        };
+        marks.push(PinMark::Hysteresis {
+            strokes: [step(HYST_STEP_HIGH_MM), step(HYST_STEP_LOW_MM)],
         });
     }
     marks

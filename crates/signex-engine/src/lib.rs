@@ -144,7 +144,8 @@ pub use find::{
     replace_all_ci, replace_commands, scan_sheet, stored_text, value_part_name,
 };
 pub use find_similar::{
-    SimilarProperty, SimilarValue, describe, find_similar, kind_label, properties_of,
+    SimilarProperty, SimilarValue, criteria_for_fields, describe, find_similar, item_by_id,
+    kind_label, properties_of,
 };
 pub use graphics_import::{
     GraphicsImportError, ImportedGraphics, MAX_IMPORTED_DRAWINGS, drawings_from_dxf,
