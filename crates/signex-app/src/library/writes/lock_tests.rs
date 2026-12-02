@@ -158,6 +158,43 @@ fn a_write_succeeds_where_the_server_requires_locks_because_it_locks() {
 }
 
 #[test]
+fn a_lock_the_server_cannot_find_for_a_row_that_exists_refuses_the_write() {
+    let mut f = fixture(Policy {
+        lock_not_found: true,
+        row_present: true,
+        ..Policy::default()
+    });
+    let done = delete(&mut f, Uuid::now_v7());
+
+    let reason = reason(&done);
+    assert!(reason.contains("could not take the row lock"), "{reason}");
+    assert!(
+        !f.log.lines().iter().any(|l| l.starts_with("delete ")),
+        "nothing is written: {:?}",
+        f.log.lines()
+    );
+}
+
+#[test]
+fn a_lock_the_server_cannot_find_for_a_row_that_is_not_there_writes() {
+    let mut f = fixture(Policy {
+        lock_not_found: true,
+        row_present: false,
+        ..Policy::default()
+    });
+    let done = delete(&mut f, Uuid::now_v7());
+
+    assert!(done.outcome.is_ok(), "{:?}", done.outcome);
+    let deletes = f
+        .log
+        .lines()
+        .into_iter()
+        .filter(|l| l.starts_with("delete ") && l.contains("/rows/"))
+        .count();
+    assert_eq!(deletes, 1);
+}
+
+#[test]
 fn a_row_being_added_takes_no_lock() {
     let mut f = fixture(Policy::default());
     let kind = WriteKind::RowCreated {

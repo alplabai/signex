@@ -3201,8 +3201,10 @@ A project can list a library whose `.snxlib` is in `database` mode: its rows
 live on a library server. A headless run opens it from the server, never as a
 local copy.
 
-- **Trust.** The run sends a token only to a server named by `--trust-origin
-  <scheme://host[:port]>` on its command line (repeatable). The origin is
+- **Trust.** The run contacts a server, with a token or without, only when it
+  is named by `--trust-origin <scheme://host[:port]>` on its command line
+  (repeatable): every library on a server needs it, so a downloaded project
+  cannot point a run at an address of its own choosing. The origin is
   compared with the library's, exactly: scheme, host and port, with a default
   port folded away (`https://h:443` is `https://h`), so `https://h:8443` does
   not trust `https://h`. The flag takes an origin and nothing more: a path,
@@ -3210,10 +3212,12 @@ local copy.
   file is never trusted, and neither is one the person confirmed in Signex:
   a headless run uses a throwaway settings folder.
 - **Which auth.** A keychain entry (`@signex-keychain:NAME`), an
-  `${env:SIGNEX_NAME}` reference and a token written in the file all need the
-  library's origin trusted. A library with no `auth` sends no token and needs
-  no trust. Signex with a window never opens an `${env:...}` library from a
-  file; only a headless run does, and only for a trusted origin.
+  `${env:...}` reference, a token written in the file and no `auth` at all
+  each need the library's origin trusted. A headless run reads an
+  `${env:...}` token only from `SIGNEX_LIBRARY_TOKEN` or a variable named
+  `SIGNEX_LIBRARY_TOKEN_<name>`: the file does not choose which variable is
+  read, and a reference to any other name is refused before anything is read.
+  Signex with a window never opens an `${env:...}` library from a file.
 - **Refusal.** With no `--trust-origin`, or a different one, the library is
   not opened and no request is sent. The message names the library's origin
   and the origins the run trusts, and never a token or the value of the

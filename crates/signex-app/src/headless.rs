@@ -102,6 +102,9 @@ pub fn trust_library_origins(origins: &[String]) -> Result<(), String> {
             return Err(format!("could not record the trusted origin {origin}"));
         }
     }
+    // Also the switch that makes this a run that may read a token from the
+    // environment (for a trusted origin); the window never turns it on.
+    crate::library::database_mounts::enable_headless_origin_trust();
     Ok(())
 }
 

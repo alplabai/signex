@@ -12,8 +12,8 @@ use super::writes::lock_server_tests::{Policy, database_file_with_auth, serve};
 use crate::headless::trusted_origin_of;
 
 const SECRET: &str = "env-secret-value-3425";
-const VAR: &str = "SIGNEX_LG9_U6_TOKEN";
-const ENV_AUTH: &str = "${env:SIGNEX_LG9_U6_TOKEN}";
+const VAR: &str = "SIGNEX_LIBRARY_TOKEN_LG9_U6";
+const ENV_AUTH: &str = "${env:SIGNEX_LIBRARY_TOKEN_LG9_U6}";
 
 /// A headless open of the library at `url` with `auth`, trusting `trusted`.
 fn open(url: &str, auth: &str, trusted: &[&str]) -> Result<PreparedMount, LibraryError> {
@@ -81,9 +81,17 @@ fn a_keychain_entry_and_a_plain_token_need_trust_origin_too() {
 }
 
 #[test]
-fn a_library_with_no_auth_needs_no_trust() {
+fn a_tokenless_library_without_trust_origin_is_refused_with_no_connection() {
     let (url, log) = serve(Policy::default());
-    assert!(open(&url, "", &[]).is_ok());
+    let text = refused(open(&url, "", &[]));
+    assert!(text.contains("trusted: none"), "{text}");
+    assert!(log.lines().is_empty(), "no request was sent");
+}
+
+#[test]
+fn a_tokenless_library_with_a_matching_trust_origin_opens() {
+    let (url, log) = serve(Policy::default());
+    assert!(open(&url, "", &[&url]).is_ok());
     assert!(!log.lines().is_empty());
 }
 
@@ -96,6 +104,59 @@ fn a_port_mismatch_is_refused() {
     ));
     assert!(text.contains("https://h.example:8443"), "{text}");
     assert!(text.contains("trusted: https://h.example"), "{text}");
+}
+
+#[test]
+fn an_env_name_outside_the_library_token_names_is_refused_even_for_a_trusted_origin() {
+    let (url, log) = serve(Policy::default());
+    // SAFETY: a variable only this test reads.
+    unsafe { std::env::set_var("SIGNEX_OTHER_LG9_U6", SECRET) };
+    let text = refused(open(&url, "${env:SIGNEX_OTHER_LG9_U6}", &[&url]));
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("SIGNEX_OTHER_LG9_U6") };
+    assert!(!text.contains("SIGNEX_OTHER_LG9_U6"), "{text}");
+    assert!(text.contains("SIGNEX_LIBRARY_TOKEN"), "{text}");
+    for odd in [
+        "${env:SIGNEX_LIBRARY_TOKENX}",
+        "${env:SIGNEX_LIBRARY_TOKEN_}",
+        "x${env:SIGNEX_LIBRARY_TOKEN}",
+    ] {
+        refused(open(&url, odd, &[&url]));
+    }
+    assert!(log.lines().is_empty(), "no request was sent");
+}
+
+#[test]
+fn the_plain_library_token_variable_works_for_a_trusted_origin() {
+    let (url, log) = serve(Policy::default());
+    // SAFETY: a variable only this test reads.
+    unsafe { std::env::set_var("SIGNEX_LIBRARY_TOKEN", SECRET) };
+    let result = open(&url, "${env:SIGNEX_LIBRARY_TOKEN}", &[&url]);
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("SIGNEX_LIBRARY_TOKEN") };
+    assert!(result.is_ok(), "{:?}", result.err());
+    assert!(!log.lines().is_empty());
+}
+
+#[test]
+fn a_window_open_refuses_any_env_reference_even_for_a_confirmed_origin() {
+    let (url, log) = serve(Policy::default());
+    let dir = tempfile::tempdir().unwrap();
+    let (file, _) = database_file_with_auth(dir.path(), &url, "${env:SIGNEX_LIBRARY_TOKEN}");
+    let manifest = database_manifest_at(&file).expect("a Database library file");
+    let env = DatabaseOpenEnv {
+        keychain: &|_| Ok("keychain-token".into()),
+        trusted: &|_| true,
+        headless_trusted: None,
+    };
+    let text = refused(prepare_database_mount(&file, manifest, &env));
+    assert!(text.contains("environment variable"), "{text}");
+    assert!(log.lines().is_empty());
+    // Only `trust_library_origins` turns the headless rule on; a config root
+    // override alone does not, so the production environment stays a window's.
+    super::database_mounts::with_production_env(|env| {
+        assert!(env.headless_trusted.is_none());
+    });
 }
 
 #[test]

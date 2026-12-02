@@ -9,8 +9,8 @@
 
 use std::sync::Arc;
 
-use signex_library::LibraryError;
 use signex_library::adapters::database::{DatabaseAdapter, LockTarget, with_row_lock};
+use signex_library::{LibraryAdapter, LibraryError, RowId};
 use uuid::Uuid;
 
 use super::{WriteFailure, WriteKind};
@@ -77,10 +77,37 @@ pub(super) fn run_guarded<T>(
         )
     });
     match (locked, write) {
-        // The acquire failed before the write was taken.
-        (Err(LibraryError::NotFound(_)), Some(run)) => run(),
+        // The acquire failed before the write was taken: write unlocked only
+        // when the row really is not on the server yet.
+        (Err(LibraryError::NotFound(_)), Some(run)) => match absent(guard) {
+            Absent::Yes => run(),
+            Absent::No => Err(no_lock("the server has the row but would not lock it")),
+            Absent::Unknown(why) => Err(no_lock(&why)),
+        },
         (result, _) => result,
     }
+}
+
+/// Whether the row of a guard is missing on the server, from a read of it.
+enum Absent {
+    Yes,
+    No,
+    Unknown(String),
+}
+
+fn absent(guard: &RowGuard) -> Absent {
+    let LockTarget::Row { table, row_id } = &guard.target else {
+        return Absent::Unknown("it is not a table row".into());
+    };
+    match guard.adapter.read_row(table, RowId::from_uuid(*row_id)) {
+        Err(LibraryError::NotFound(_)) => Absent::Yes,
+        Ok(_) => Absent::No,
+        Err(error) => Absent::Unknown(format!("the row could not be read ({error})")),
+    }
+}
+
+fn no_lock(why: &str) -> LibraryError {
+    LibraryError::Backend(format!("could not take the row lock: {why}"))
 }
 
 /// The failure a write reports. A row held by someone else is refused naming

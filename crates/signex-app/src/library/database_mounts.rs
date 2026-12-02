@@ -132,17 +132,27 @@ fn ensure_openable(
     let LibraryMode::Database { url, auth } = &manifest.mode else {
         return Ok(());
     };
-    if auth.contains("${") && env.headless_trusted.is_none() {
-        return Err(LibraryError::Backend(format!(
-            "{} takes its library token from an environment variable; Signex opens a library \
-             server from a file only with a keychain entry (@signex-keychain:NAME)",
-            path.display()
-        )));
+    if auth.contains("${") {
+        if env.headless_trusted.is_none() {
+            return Err(LibraryError::Backend(format!(
+                "{} takes its library token from an environment variable; Signex opens a \
+                 library server from a file only with a keychain entry (@signex-keychain:NAME)",
+                path.display()
+            )));
+        }
+        // The file does not choose which variable a headless run reads.
+        if !is_library_token_reference(auth) {
+            return Err(LibraryError::Backend(format!(
+                "{} takes its library token from an environment variable this run does not \
+                 read; a headless run reads only {HEADLESS_TOKEN_VAR} and \
+                 {HEADLESS_TOKEN_VAR}_<name>",
+                path.display()
+            )));
+        }
     }
     let origin = origin_of(url)?;
-    if env.headless_trusted.is_some() && auth.is_empty() {
-        return Ok(());
-    }
+    // Whatever the auth: a request is made to the file's server, so a file
+    // from a download cannot aim a run at an address of its own choosing.
     if (env.trusted)(&origin) {
         return Ok(());
     }
@@ -150,6 +160,35 @@ fn ensure_openable(
         Some(trusted) => untrusted_origin_error(&origin, trusted, path),
         None => unconfirmed_origin_error(&origin, path),
     })
+}
+
+/// The one variable name (and the prefix of the others) a headless run reads
+/// a library token from.
+const HEADLESS_TOKEN_VAR: &str = "SIGNEX_LIBRARY_TOKEN";
+
+/// Whether `auth` is exactly `${env:NAME}` with `NAME` one a headless run may
+/// read. Compares the name only; nothing is read from the environment.
+fn is_library_token_reference(auth: &str) -> bool {
+    let Some(name) = auth
+        .strip_prefix("${env:")
+        .and_then(|rest| rest.strip_suffix('}'))
+    else {
+        return false;
+    };
+    name == HEADLESS_TOKEN_VAR
+        || name
+            .strip_prefix(HEADLESS_TOKEN_VAR)
+            .is_some_and(|rest| rest.starts_with('_') && rest.len() > 1)
+}
+
+/// Set once by a headless run that trusts origins named on its command line
+/// (`headless::trust_library_origins`); the window never sets it.
+static HEADLESS_ORIGIN_TRUST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Turn headless origin trust on for this process.
+pub(crate) fn enable_headless_origin_trust() {
+    HEADLESS_ORIGIN_TRUST.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// A headless run's refusal: names the library's origin and the origins the
@@ -206,8 +245,11 @@ pub(crate) fn reopen_database_for_read(
 pub(crate) fn with_production_env<T>(body: impl FnOnce(&DatabaseOpenEnv<'_>) -> T) -> T {
     let confirmed = crate::fonts::read_confirmed_library_origins();
     // A headless run's config root is a throwaway one the CLI filled from its
-    // `--trust-origin` flags alone (`headless::trust_library_origins`).
-    let headless = crate::config_root::is_override_active().then(|| confirmed.clone());
+    // `--trust-origin` flags alone (`headless::trust_library_origins`), which
+    // also sets the flag read here; a config root override alone is not it.
+    let headless = HEADLESS_ORIGIN_TRUST
+        .load(std::sync::atomic::Ordering::SeqCst)
+        .then(|| confirmed.clone());
     let trusted = move |origin: &str| confirmed.iter().any(|known| known == origin);
     let keychain =
         |account: &str| -> Result<String, KeychainReadError> { read_library_token(account) };
