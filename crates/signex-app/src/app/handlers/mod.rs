@@ -85,6 +85,8 @@ mod pcb_drc_results;
 mod pcb_drc_results_tests;
 pub(crate) mod pcb_drc_run;
 #[cfg(test)]
+mod pcb_drc_run_tests;
+#[cfg(test)]
 mod pcb_drc_room_tests;
 pub(crate) mod pcb_dxf_import;
 pub(crate) mod pcb_dxf_sketch;
