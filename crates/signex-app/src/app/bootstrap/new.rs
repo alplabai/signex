@@ -322,7 +322,9 @@ impl Signex {
                 // fall back to defaults when the prefs file is absent
                 // or the key missing — same as a fresh install.
                 theme_id: crate::fonts::read_theme_pref_from(prefs),
-                unit: crate::fonts::read_unit_pref_from(prefs),
+                unit: crate::fonts::read_schematic_unit_pref_from(prefs),
+                schematic_unit: crate::fonts::read_schematic_unit_pref_from(prefs),
+                board_unit: crate::fonts::read_board_unit_pref_from(prefs),
                 grid_visible: crate::fonts::read_grid_visible_pref_from(prefs),
                 snap_enabled: crate::fonts::read_snap_enabled_pref_from(prefs),
                 cursor_x: 0.0,

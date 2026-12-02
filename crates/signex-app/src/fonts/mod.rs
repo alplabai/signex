@@ -512,6 +512,40 @@ pub fn read_unit_pref_from(json: Option<&serde_json::Value>) -> Unit {
         .unwrap_or(Unit::Mm)
 }
 
+/// The schematic family's unit (schematic sheets and the symbol editor): the
+/// `unit` key, read in mm / mil / inch, so a saved µm reads as mm (#3476).
+pub fn read_schematic_unit_pref_from(json: Option<&serde_json::Value>) -> Unit {
+    read_unit_pref_from(json).settled_in(&Unit::SCHEMATIC)
+}
+
+/// The board family's unit (boards and the footprint editor): the
+/// `board_unit` key, read in mm / mil / µm. A prefs file from before the key
+/// has only `unit`, which seeds it (µm stays, inch reads as mm). An older
+/// build ignores the key.
+pub fn read_board_unit_pref_from(json: Option<&serde_json::Value>) -> Unit {
+    json.and_then(|json| json.get("board_unit").cloned())
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_else(|| read_unit_pref_from(json))
+        .settled_in(&Unit::BOARD)
+}
+
+pub fn read_board_unit_pref_at(path: &Path) -> Unit {
+    read_board_unit_pref_from(read_prefs_json(path).as_ref())
+}
+
+/// Persist the board family's unit without clobbering other keys.
+pub fn write_board_unit_pref(unit: Unit) {
+    write_board_unit_pref_at(&prefs_path(), unit)
+}
+
+pub fn write_board_unit_pref_at(path: &Path, unit: Unit) {
+    update_prefs_json(path, "board_unit", |prefs| {
+        if let Ok(value) = serde_json::to_value(unit) {
+            prefs.insert("board_unit".to_string(), value);
+        }
+    })
+}
+
 /// Persist coordinate unit without clobbering other preference keys.
 pub fn write_unit_pref(unit: Unit) {
     write_unit_pref_at(&prefs_path(), unit)

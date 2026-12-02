@@ -439,9 +439,8 @@ impl Signex {
     pub(crate) fn handle_unit_cycle_request(&mut self) -> Task<Message> {
         // The active editor's own set (#3476); the schematic's when none.
         let set = self.active_unit_set().unwrap_or(&Unit::SCHEMATIC);
-        self.ui_state.unit = self.ui_state.unit.next_in(set);
-        let unit = self.ui_state.unit;
-        crate::fonts::background_pref_write("unit", move || crate::fonts::write_unit_pref(unit))
+        let next = self.ui_state.unit.next_in(set);
+        self.set_unit(next)
     }
 
     pub(crate) fn resolve_child_sheet_path(
