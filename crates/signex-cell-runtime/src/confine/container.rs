@@ -301,8 +301,15 @@ mod tests {
             resolved_as_given(&missing),
             Err(WorkerProblem::NotConfined { .. })
         ));
-        let dotted = real.join(".");
-        assert!(resolved_as_given(&dotted.join("..").join(real.file_name().unwrap())).is_err());
+        // Spelled as text: on Windows `real` is a `\\?\` path, and
+        // `PathBuf::join` folds `.` and `..` on those, giving `real` back.
+        let sep = std::path::MAIN_SEPARATOR_STR;
+        let mut dotted = real.clone().into_os_string();
+        for part in [sep, ".", sep, "..", sep] {
+            dotted.push(part);
+        }
+        dotted.push(real.file_name().unwrap());
+        assert!(resolved_as_given(std::path::Path::new(&dotted)).is_err());
         #[cfg(unix)]
         {
             let link = real.join("link");
