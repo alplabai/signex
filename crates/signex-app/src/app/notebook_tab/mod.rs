@@ -118,6 +118,17 @@ pub enum NotebookMsg {
         project_id: ProjectId,
         action: text_editor::Action,
     },
+    /// Copy was pressed in the code editor while a section is folded: the
+    /// selection goes on the clipboard from the body, hidden lines
+    /// included (#3428).
+    SelectionCopied {
+        project_id: ProjectId,
+    },
+    /// Cut was pressed in the code editor while a section is folded: what
+    /// goes on the clipboard is what is deleted (#3428).
+    SelectionCut {
+        project_id: ProjectId,
+    },
     /// Source, Split or Preview was picked.
     ViewPicked {
         project_id: ProjectId,
@@ -439,6 +450,8 @@ impl NotebookMsg {
             M::Cells(msg) => msg.project_id(),
             M::Read { project_id, .. }
             | M::TextActed { project_id, .. }
+            | M::SelectionCopied { project_id }
+            | M::SelectionCut { project_id }
             | M::ViewPicked { project_id, .. }
             | M::ViewCycled { project_id }
             | M::PanelPicked { project_id, .. }

@@ -16,6 +16,7 @@ use signex_notebook::{Diagnostic, DiagnosticSeverity, Token};
 use signex_widgets::{button, text};
 
 use super::{Look, SP, TS, user};
+use crate::app::notebook_tab::fold::clipboard_binding;
 use crate::app::notebook_tab::highlighter::{NotebookHighlighter, Paint, Paints};
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, NotebookText};
@@ -211,6 +212,7 @@ fn code<'a>(
     // (Caner, 2026-11-28).
     let in_cell = tab.cursor_in_cell(look.doc);
     let shown = folds.editor(&text.content);
+    let folding = folds.is_folding();
     let editor = text_editor(shown)
         .on_action(move |action| NotebookMsg::TextActed {
             project_id: id,
@@ -222,6 +224,7 @@ fn code<'a>(
                 return None;
             }
             text_editor::Binding::from_key_press(press)
+                .map(|binding| clipboard_binding(binding, folding, id))
         })
         .font(mono())
         .size(TS.body)
