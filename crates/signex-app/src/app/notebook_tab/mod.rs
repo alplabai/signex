@@ -24,6 +24,7 @@ mod landing;
 mod lane;
 mod open;
 mod outline_pages;
+mod page_focus;
 mod page_map;
 mod panes;
 mod picker;
@@ -48,6 +49,8 @@ mod tests_failing;
 mod tests_landing;
 #[cfg(test)]
 mod tests_lane;
+#[cfg(test)]
+mod tests_page_focus;
 #[cfg(test)]
 mod tests_preview;
 #[cfg(test)]
@@ -325,6 +328,20 @@ pub enum NotebookMsg {
         project_id: ProjectId,
         action: signex_notebook::CardAction,
     },
+    /// Tab (`forward`) or Shift+Tab with the page holding the keyboard:
+    /// the next or the previous reference takes the focus (#3212).
+    ReferenceFocusStepped {
+        project_id: ProjectId,
+        forward: bool,
+    },
+    /// Enter on the focused reference (#3212).
+    FocusedReferenceActivated {
+        project_id: ProjectId,
+    },
+    /// The context-menu key on the focused reference (#3212).
+    FocusedReferenceMenuRequested {
+        project_id: ProjectId,
+    },
     /// Ctrl+F on the tab: the find bar opens over the editor (#3101).
     FindOpened {
         project_id: ProjectId,
@@ -455,6 +472,9 @@ impl NotebookMsg {
             | M::PageClicked { project_id }
             | M::PageMenuRequested { project_id }
             | M::PageMenuPicked { project_id, .. }
+            | M::ReferenceFocusStepped { project_id, .. }
+            | M::FocusedReferenceActivated { project_id }
+            | M::FocusedReferenceMenuRequested { project_id }
             | M::FindOpened { project_id }
             | M::FindQueryChanged { project_id, .. }
             | M::FindStepped { project_id, .. }

@@ -42,6 +42,11 @@ impl Signex {
                 if edits {
                     self.on_notebook(project_id, |tab| tab.from_schematic.origin = None);
                 }
+                // A click or an edit in the editor takes the keyboard
+                // back from the page (#3212).
+                if moves {
+                    self.on_notebook(project_id, super::NotebookTab::release_page_keys);
+                }
                 let acted = self.notebook_text_acted(project_id, action);
                 if edits {
                     self.refresh_notebook_find(project_id);
@@ -241,6 +246,17 @@ impl Signex {
             }
             M::PageMenuPicked { project_id, action } => {
                 self.notebook_page_menu_picked(project_id, action)
+            }
+            M::ReferenceFocusStepped {
+                project_id,
+                forward,
+            } => self.notebook_reference_focus_stepped(project_id, forward),
+            M::FocusedReferenceActivated { project_id } => {
+                self.notebook_focused_reference_activated(project_id)
+            }
+            M::FocusedReferenceMenuRequested { project_id } => {
+                self.notebook_focused_reference_menu_opened(project_id);
+                Task::none()
             }
             M::FindOpened { project_id } => self.open_notebook_find(project_id),
             M::FindQueryChanged { project_id, query } => {
