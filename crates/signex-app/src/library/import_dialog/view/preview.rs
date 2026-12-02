@@ -76,7 +76,12 @@ pub(super) fn body<'a>(
                 col = col.push(stderr);
             }
         }
-        Some(PreviewState::Ready(outcome)) => col = ready(col, state, outcome, ctx, tokens, i18n),
+        Some(PreviewState::Ready(outcome)) => {
+            if !state.is_update() {
+                col = col.push(caption(super::parts::staged_note(i18n), tokens));
+            }
+            col = ready(col, state, outcome, ctx, tokens, i18n);
+        }
     }
     col.boxed()
 }
@@ -416,16 +421,14 @@ pub(super) fn footer<'a>(
         t!(i18n, ids::LIBRARY_IMPORT_DIALOG_IMPORT_PARTS, "count" => parts)
     };
     let ready = state.preview_outcome().is_some() && !state.checking_target;
-    let note = if state.is_update() {
-        t!(i18n, ids::LIBRARY_IMPORT_DIALOG_NOTHING_WRITTEN)
-    } else {
-        super::parts::staged_note(i18n)
-    };
+    // A short caption, so it never reaches Back (mockup row 211); the staged
+    // preview's note is under the route in the body.
+    let note = t!(i18n, ids::LIBRARY_IMPORT_DIALOG_NOTHING_WRITTEN);
     footer_strip(
         vec![caption(note, tokens)],
         vec![
             secondary_btn(
-                t!(i18n, ids::DIALOG_BUTTON_BACK),
+                t!(i18n, ids::LIBRARY_IMPORT_DIALOG_BACK),
                 msg(ImportDialogMsg::BackPressed),
                 tokens,
             ),

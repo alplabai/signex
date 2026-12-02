@@ -22,7 +22,7 @@ use signex_widgets::{text, theme_ext};
 
 use super::messages::{BrowserEditMsg, LibraryMessage};
 use super::modal_chrome::{
-    cancel_btn, footer_strip, header_with_note_closing, notice_banner, primary_btn_if,
+    cancel_btn, footer_strip_inset, header_with_note_closing, notice_banner, primary_btn_if,
     secondary_btn,
 };
 use super::state::{EditRowModalState, LibraryState};
@@ -219,7 +219,8 @@ pub fn view<'a>(
     .width(Length::Fill)
     .height(Length::Fill);
 
-    let footer = footer_strip(
+    // The footer's ends sit on the fields' edges (mockup row 130).
+    let footer = footer_strip_inset(
         vec![
             reload_control(edit, tokens, i18n, &send),
             summary(edit, &context, tokens, i18n),
@@ -237,6 +238,7 @@ pub fn view<'a>(
                 tokens,
             ),
         ],
+        COLUMN_PAD[1],
         tokens,
     );
 

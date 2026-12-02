@@ -531,6 +531,7 @@ define_ids! {
     LIBRARY_IMPORT_DIALOG_SKIPPED_BANNER = "library-import-dialog-skipped-banner";
     LIBRARY_IMPORT_DIALOG_REPORT_MISSING = "library-import-dialog-report-missing";
     LIBRARY_IMPORT_DIALOG_NOTHING_WRITTEN = "library-import-dialog-nothing-written";
+    LIBRARY_IMPORT_DIALOG_BACK = "library-import-dialog-back";
     LIBRARY_IMPORT_DIALOG_IMPORT_PARTS = "library-import-dialog-import-parts";
     LIBRARY_IMPORT_DIALOG_PHASE_READ = "library-import-dialog-phase-read";
     LIBRARY_IMPORT_DIALOG_PHASE_CONVERT = "library-import-dialog-phase-convert";

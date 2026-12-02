@@ -558,7 +558,9 @@ pub(super) fn view_grid<'a>(
     let library_for_scroll = lib_pb.clone();
     let scroller = scrollable(col)
         .id(grid_scroll_id(&lib_pb))
-        .direction(crate::styles::thin_both())
+        // Each bar takes its own gutter, so neither floats over the last
+        // column or the bottom row (mockup rows 118, 127).
+        .direction(crate::styles::thin_both_gutter())
         .style(crate::styles::scrollbar_style(tokens))
         .on_scroll(move |scroll| LibraryMessage::BrowserGridScrolled {
             library_path: library_for_scroll.clone(),

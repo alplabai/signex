@@ -1132,6 +1132,8 @@ library-import-dialog-skipped-banner = { $count ->
 # $why says what was wrong with the report.
 library-import-dialog-report-missing = The converter left no readable report ({ $why }); only the counts are shown.
 library-import-dialog-nothing-written = Nothing is written until Import.
+# Step 2's Back, with the arrow of the mockup (row 211).
+library-import-dialog-back = ← Back
 # $count is a whole number.
 library-import-dialog-import-parts = { $count ->
         [one] Import 1 part

@@ -298,8 +298,24 @@ pub fn dialog_footer_split<'a, M: 'a>(
     extras: Vec<Element<'a, M>>,
     buttons: Vec<Element<'a, M>>,
 ) -> Element<'a, M> {
+    dialog_footer_inset(extras, buttons, SP.l)
+}
+
+/// [`dialog_footer_split`] with `inset` at the left and right ends, for a
+/// dialog whose body is inset by more than the footer's default, so the
+/// buttons end on the fields' edges (mockup row 130).
+pub fn dialog_footer_inset<'a, M: 'a>(
+    extras: Vec<Element<'a, M>>,
+    buttons: Vec<Element<'a, M>>,
+    inset: f32,
+) -> Element<'a, M> {
     container(footer_line(extras, buttons, SP.s))
-        .padding(SP.l)
+        .padding(iced::Padding {
+            top: SP.l,
+            right: inset,
+            bottom: SP.l,
+            left: inset,
+        })
         .width(Length::Fill)
         .boxed()
 }

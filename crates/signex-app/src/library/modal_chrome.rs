@@ -203,6 +203,19 @@ pub(crate) fn footer_strip<'a, M: 'a>(
         .boxed()
 }
 
+/// [`footer_strip`] with `inset` at both ends, so the buttons end on the
+/// edges of a body inset by `inset` (the Edit Component fields).
+pub(crate) fn footer_strip_inset<'a, M: 'a>(
+    extras: Vec<Element<'a, M>>,
+    buttons: Vec<Element<'a, M>>,
+    inset: f32,
+    tokens: &ThemeTokens,
+) -> Element<'a, M> {
+    container(crate::styles::dialog_footer_inset(extras, buttons, inset))
+        .style(crate::styles::modal_footer_strip(tokens))
+        .boxed()
+}
+
 /// Destructive footer action (Delete, Discard): error-coloured outline.
 pub(crate) fn danger_btn<'a, M: Clone + 'a>(
     label: impl Into<Label<'a>>,
