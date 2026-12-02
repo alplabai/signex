@@ -44,7 +44,6 @@ mod pad_source;
 pub mod pad_thermal;
 pub mod placement;
 pub mod properties_view;
-mod props_page;
 pub mod selection;
 pub mod selection_filter;
 mod selection_filter_draft;
@@ -79,7 +78,6 @@ pub use properties_view::{
     COURTYARD_LINE_WIDTH_BUFFER, FOOTPRINT_HEIGHT_BUFFER, PAD_CLEARANCE_BUFFER,
     SILK_LINE_WIDTH_BUFFER, pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
-pub use props_page::FootprintPropsPage;
 pub use selection_filter::{FpSelectionMode, SelectionFilter, SelectionFilterKind};
 pub use sketch_overlay::SketchOverlay;
 pub use snap_options::{
@@ -280,7 +278,7 @@ pub struct FootprintEditorState {
     pub snap_subtab: SnapSubTab,
     /// The Properties page picked for this editor tab; `None` until one is
     /// (the page then follows the editor mode).
-    pub props_page: Option<FootprintPropsPage>,
+    pub props_page: Option<crate::panels::FootprintPropsPage>,
     /// v0.18.13 — Snapping 3-state.
     pub snapping_mode: SnappingMode,
     /// v0.13 — Open active-bar dropdown menu. `None` = no menu open.

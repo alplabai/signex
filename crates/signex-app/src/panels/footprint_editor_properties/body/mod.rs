@@ -40,6 +40,9 @@ mod clearance_tests;
 // The pad stack check card keeps its buttons on one line (mockup row 125).
 #[cfg(test)]
 mod pad_stack_card_tests;
+// The Footprint | Snap & Grid | Sketch pages (mockup row 124).
+#[cfg(test)]
+mod page_tests;
 
 use iced::widget::Column;
 use iced::{Element, Length};
@@ -52,7 +55,7 @@ use super::super::{
     FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
     FootprintSketchEntitySummary, PanelMsg, PanelPalette, RenumberPanel, SketchDof,
 };
-use crate::library::editor::footprint::state::FootprintPropsPage;
+use crate::panels::FootprintPropsPage;
 use crate::library::editor::standalone::sketch_exit::FootprintBakeCard;
 use crate::styles::PillTone;
 

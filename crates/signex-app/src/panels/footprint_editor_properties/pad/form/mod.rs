@@ -98,7 +98,7 @@ pub(in crate::panels::footprint_editor_properties) struct PadFormValues {
     pub(super) position_mm: Option<[f64; 2]>,
     /// The sketch profile behind the selected pad (mockup row 219); `None`
     /// for the next pad placed or a pad with no sketch geometry.
-    pub(super) sketch_source: Option<crate::library::editor::footprint::PadSketchSource>,
+    pub(super) sketch_source: Option<crate::panels::PadSketchSource>,
     /// What the Template dropdown offers (mockup row 125).
     pub(super) template_choices: template::TemplateChoices,
 }

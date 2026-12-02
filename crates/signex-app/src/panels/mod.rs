@@ -90,6 +90,8 @@ pub use validation_state::ValidationPanels;
 mod waiver_form;
 pub use waiver_form::{UserIdentity, WaiverReason};
 mod footprint_context;
+mod footprint_props_page;
+pub use footprint_props_page::FootprintPropsPage;
 mod fp_grid_msg;
 pub use fp_grid_msg::FpGridMsg;
 mod footprint_model;
@@ -211,7 +213,8 @@ pub use footprint_context::{
     CutoutSummary, FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling,
     FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
     FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
-    NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PourSummary,
+    NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PadSketchSource,
+    PourSummary,
     RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
     SuppressedConstraintSummary,
 };

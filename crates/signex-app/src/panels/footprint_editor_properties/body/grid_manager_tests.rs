@@ -15,7 +15,7 @@ fn grid(app: &mut Signex, msg: FpGridMsg) {
 
 fn shown(app: &Signex) -> Vec<LaidOutText> {
     let mut fp = panel_ctx(app);
-    fp.props_page = Some(crate::library::editor::footprint::state::FootprintPropsPage::SnapGrid);
+    fp.props_page = Some(crate::panels::FootprintPropsPage::SnapGrid);
     texts(app, &fp)
 }
 

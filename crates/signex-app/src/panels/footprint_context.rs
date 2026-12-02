@@ -1,5 +1,8 @@
 //! Footprint-editor panel context and its summary view-models.
 
+pub use crate::library::editor::footprint::PadSketchSource;
+use crate::panels::FootprintPropsPage;
+
 /// Context handed to the Properties panel when a `.snxfpt` editor
 /// tab is active. Mirrors a small read-only slice of the live
 /// `FootprintEditorState` — the panel never mutates this, edits flow
@@ -227,7 +230,7 @@ pub struct FootprintEditorPanelContext {
     pub selection_filter: crate::library::editor::footprint::state::SelectionFilter,
     pub snap_subtab: crate::library::editor::footprint::state::SnapSubTab,
     /// The Properties page picked for this tab, `None` until one is.
-    pub props_page: Option<crate::library::editor::footprint::state::FootprintPropsPage>,
+    pub props_page: Option<FootprintPropsPage>,
     pub snapping_mode: crate::library::editor::footprint::state::SnappingMode,
     /// v0.18.20 — Altium-style guide lines visible to the Guide
     /// Manager UI table. Cloned out of `editor.gui.state.guides` so the
@@ -697,7 +700,7 @@ pub struct FootprintPadSummary {
     pub copper_offset_x_mm: Option<f64>,
     pub copper_offset_y_mm: Option<f64>,
     /// The sketch geometry that drives the pad (mockup row 192, item D5).
-    pub sketch_source: Option<crate::library::editor::footprint::PadSketchSource>,
+    pub sketch_source: Option<PadSketchSource>,
     /// Each attribute on the baked pad and in the sketch, for the attribute
     /// scope table's value columns (Caner 2026-11-28, #3244); empty unless
     /// a pattern places the pad.
