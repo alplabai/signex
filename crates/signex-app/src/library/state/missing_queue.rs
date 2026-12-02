@@ -92,6 +92,7 @@ impl LibraryState {
     pub fn finish_recovery(&mut self) {
         self.recovery = None;
         self.missing.open_owner = None;
+        self.broken.clear_open();
         while let Some((path, owner)) = self.missing.waiting.pop_front() {
             if self.library_at(&path).is_some() {
                 continue;
@@ -99,6 +100,11 @@ impl LibraryState {
             self.missing.open_owner = Some(owner);
             self.recovery = Some(RecoveryDialog::LibraryMissing { path });
             return;
+        }
+        // Library Missing first: a row's dialog needs its library mounted.
+        if let Some((dialog, action)) = self.broken.pop_waiting() {
+            self.recovery = Some(dialog);
+            self.broken.set_open(action);
         }
     }
 

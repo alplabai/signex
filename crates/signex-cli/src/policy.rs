@@ -5,13 +5,11 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use signex_app::keymap::{
-    AppCommandId, CatalogTextExt, CommandMetadata, OperandKind, metadata_for,
-};
-
+use signex_app::command::catalog::{CatalogTextExt, CommandMetadata, OperandKind, metadata_for};
 use signex_app::headless::is_agent_window_command;
+use signex_app::keymap::AppCommandId;
 
-use signex_app::keymap::capability::{Capability, capability_of};
+use signex_app::keymap::capability::{Capability, capability_of, reaches_network};
 use signex_app::keymap::permission::AgentPermissionMode;
 
 use crate::confine::confine;
@@ -112,10 +110,7 @@ impl Policy {
         {
             return Err(reason);
         }
-        let needed = capability_of(meta);
-        if !self.capabilities.contains(&needed) {
-            return Err(needs_capability(command.as_str(), needed, self.mode));
-        }
+        let needed = self.check_capabilities(meta)?;
         let allowed = self.allowed(roots);
         let writes = needed.writes_files();
         let operands = request
@@ -139,6 +134,23 @@ impl Policy {
             meta,
             operands,
         })
+    }
+
+    /// The group `meta` needs, when this run holds it; a command that reaches
+    /// the network also needs `network-read`, whatever its group (#3065).
+    fn check_capabilities(&self, meta: &CommandMetadata) -> Result<Capability, String> {
+        let needed = capability_of(meta);
+        if !self.capabilities.contains(&needed) {
+            return Err(needs_capability(meta.id, needed, self.mode));
+        }
+        if reaches_network(meta) && !self.capabilities.contains(&Capability::NetworkRead) {
+            return Err(needs_capability(
+                meta.id,
+                Capability::NetworkRead,
+                self.mode,
+            ));
+        }
+        Ok(needed)
     }
 
     /// The check again, right before the command is handed to the app: each
@@ -379,6 +391,54 @@ mod tests {
     }
 
     const DEFAULT: [Capability; 2] = Capability::DEFAULT;
+
+    /// #3065: a command that reads from the network is refused unless the
+    /// run names `network-read`; one that also edits needs both.
+    #[test]
+    fn a_network_command_is_refused_without_the_network_read_grant() {
+        use signex_app::command::catalog::CommandFlags;
+        let query = CommandMetadata {
+            id: "network_query",
+            category: "library",
+            flags: CommandFlags::RUNS_HEADLESS,
+            needs_network: true,
+            ..CommandMetadata::DEFAULT
+        };
+        assert_eq!(
+            policy(&DEFAULT).check_capabilities(&query).unwrap_err(),
+            "`network_query` needs the `network-read` capability; pass --allow network-read"
+        );
+        let online = policy(&[Capability::Read, Capability::Edit, Capability::NetworkRead]);
+        assert_eq!(
+            online.check_capabilities(&query),
+            Ok(Capability::NetworkRead)
+        );
+        let fetch_and_edit = CommandMetadata {
+            id: "network_edit",
+            category: "edit",
+            flags: CommandFlags::MUTATES,
+            ..query
+        };
+        assert_eq!(
+            policy(&DEFAULT)
+                .check_capabilities(&fetch_and_edit)
+                .unwrap_err(),
+            "`network_edit` needs the `network-read` capability; pass --allow network-read"
+        );
+        assert_eq!(
+            online.check_capabilities(&fetch_and_edit),
+            Ok(Capability::Edit)
+        );
+        // The rows already flagged are window only: refused for that first.
+        let fx = fixture();
+        let err = authorize(
+            &policy(&Capability::ALL),
+            &fx,
+            &request("open_datasheet", &[]),
+        )
+        .unwrap_err();
+        assert_eq!(err, "`open_datasheet` only works in a window");
+    }
 
     #[test]
     fn an_edit_passes_the_default_policy_and_a_save_names_its_capability() {

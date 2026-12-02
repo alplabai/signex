@@ -21,6 +21,7 @@ use crate::schematic::SchematicSheet;
 mod board_dimension;
 mod board_free;
 mod board_layout_plan;
+mod board_mask_expansion;
 mod board_options;
 mod board_panel;
 mod board_sketch;
@@ -37,7 +38,9 @@ mod length_groups;
 mod load_repair;
 mod note_format_extras;
 mod note_layout_extras;
+mod pad_mask_cells;
 mod pad_shape_cells;
+mod pad_slot_cells;
 mod pad_thermal_cells;
 mod page_extras;
 mod pcb_cells;
@@ -55,6 +58,7 @@ mod stackup;
 mod text_extents_extras;
 mod text_size_repair;
 mod tsv;
+mod typst_release_extras;
 mod units;
 mod unknown;
 mod unknown_columns;
@@ -140,6 +144,8 @@ mod pcb_lib_ref_tests;
 #[cfg(test)]
 mod pcb_lock_name_tests;
 #[cfg(test)]
+mod pcb_pad_mask_tests;
+#[cfg(test)]
 mod pcb_pad_shape_tests;
 #[cfg(test)]
 mod pcb_pad_thermal_tests;
@@ -151,6 +157,8 @@ mod pcb_route_attrs_tests;
 mod pcb_stack_tests;
 #[cfg(test)]
 mod pcb_uuid_repair_tests;
+#[cfg(test)]
+mod pin_inside_mark_tests;
 #[cfg(test)]
 mod pocket_depth_tests;
 #[cfg(test)]
@@ -203,14 +211,15 @@ pub use pcb_token::{
     SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_LAYER_COLORS, SNXPCB_FORMAT_POCKETS,
     SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
     SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13,
-    SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read,
-    snxpcb_refuse_save, snxpcb_token,
+    SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17, SNXPCB_VERSION,
+    snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
-    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PROJECT_BODIES,
-    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+    SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
+    snxsch_token,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};
@@ -469,7 +478,7 @@ impl SnxSchematic {
 
         // Stage 3: rebuild the SchematicSheet from rows + extras.
         let extras = raw.extras.unwrap_or_default();
-        let sheet_extras = extras.sheet.unwrap_or_default();
+        let mut sheet_extras = extras.sheet.unwrap_or_default();
         let symbols = component_rows
             .into_iter()
             .map(|row| {
@@ -515,6 +524,7 @@ impl SnxSchematic {
             note_format_extras::decode(sheet_extras.note_formats);
         let (note_layouts, unread_note_layouts) =
             note_layout_extras::decode(sheet_extras.note_layouts);
+        let typst_release = typst_release_extras::decode(&mut sheet_extras.unknown);
         let mut sheet = SchematicSheet {
             uuid: raw.schematic_id,
             version: raw.version,
@@ -522,6 +532,7 @@ impl SnxSchematic {
             generator_version: raw.generator_version,
             paper_size: raw.paper_size,
             font_family: sheet_extras.font_family,
+            typst_release,
             root_sheet_page: raw.root_sheet_page,
             symbols,
             wires,

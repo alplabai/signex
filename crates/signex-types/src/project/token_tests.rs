@@ -93,18 +93,18 @@ fn snxprj_1_1_opens_read_only_in_a_build_that_knows_only_1() {
 fn a_newer_minor_opens_read_only_and_refuses_saves() {
     let dir = tempfile::tempdir().unwrap();
     let mut body = bare();
-    body["format"] = json!("snxprj/1.5");
+    body["format"] = json!("snxprj/1.6");
     body["future"] = json!(1);
     let path = write_raw(dir.path(), &body);
     let before = std::fs::read(&path).unwrap();
-    assert!(snxprj_opens_read_only("snxprj/1.5"));
+    assert!(snxprj_opens_read_only("snxprj/1.6"));
     let data = parse_project(&path).expect("a newer minor opens");
     assert!(data.is_from_newer_minor());
     assert!(data.refuse_save().is_err());
     assert!(encode_project(&data).is_err(), "no bytes for a save");
     match write_project(&path, &data) {
         Err(ProjectError::ReadOnly { source, .. }) => {
-            assert!(source.to_string().contains("snxprj/1.5"), "{source}");
+            assert!(source.to_string().contains("snxprj/1.6"), "{source}");
         }
         other => panic!("expected ReadOnly, got {other:?}"),
     }
@@ -131,21 +131,18 @@ fn a_missing_token_reads_as_1_and_a_newer_major_is_refused() {
     ));
 }
 
-/// `snxprj/1.2` is reserved for requirement waivers (#3066) and is none of
-/// this build's tokens: it sits below the current 1.3, so it is refused by
-/// name, never opened read-only as a newer minor or read as something it is
-/// not (`docs/FORMAT_VERSIONS.md`, "Numbers this build skips").
+/// `snxprj/1.2`, the number trunk reserved for requirement waivers, is this
+/// build's waiver token (#3066): it sits below the current 1.4 and is read
+/// as itself, in full, never opened read-only as a newer minor or read as
+/// something it is not (`docs/FORMAT_VERSIONS.md`).
 #[test]
-fn the_reserved_snxprj_1_2_is_refused_by_name() {
-    use crate::format_version::FormatVersionError;
-    let err = SNXPRJ_VERSION
-        .read(Some("snxprj/1.2"))
-        .expect_err("1.2 is refused");
-    assert!(
-        matches!(err, FormatVersionError::Unsupported { .. }),
-        "{err:?}"
+fn snxprj_1_2_is_the_waiver_token_and_reads_in_full() {
+    assert_eq!(SNXPRJ_FORMAT_V1_2, "snxprj/1.2");
+    assert_eq!(
+        SNXPRJ_VERSION.read(Some("snxprj/1.2")).unwrap(),
+        SNXPRJ_FORMAT_V1_2
     );
-    assert_eq!(err.found(), Some("snxprj/1.2"));
-    assert!(err.to_string().contains("snxprj/1.2"), "{err}");
     assert!(!SNXPRJ_VERSION.is_newer_minor("snxprj/1.2"));
+    assert!(!snxprj_opens_read_only("snxprj/1.2"));
+    assert!(SNXPRJ_VERSION.refuse_save("snxprj/1.2").is_ok());
 }

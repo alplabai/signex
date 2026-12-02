@@ -11,6 +11,9 @@
 //! * the handlers in `app/dispatch/library/external_edits.rs` — refresh the
 //!   libraries the poll named, on the update side.
 //!
+//! A library on a library server is not polled (`watched_libraries` leaves it
+//! out): remote changes show on a manual Refresh only.
+//!
 //! The comparison is stat-only (mtime + length). A same-length edit inside
 //! one mtime tick is not seen here; it is caught when the user next saves,
 //! which compares content (see `signex-library`'s `disk_sync`).

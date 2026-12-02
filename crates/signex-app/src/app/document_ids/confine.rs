@@ -18,8 +18,8 @@ pub(super) fn inside_project(project: &LoadedProject, path: &Path) -> Result<(),
     inside_folder(project.dir(), path)
 }
 
-/// [`inside_project`] for the project folder `dir`.
-fn inside_folder(dir: &Path, path: &Path) -> Result<(), String> {
+/// [`inside_project`] for the project folder `dir`: a file or a folder.
+pub(crate) fn inside_folder(dir: &Path, path: &Path) -> Result<(), String> {
     let folder = std::fs::canonicalize(dir)
         .map_err(|e| format!("the project folder cannot be read: {e}"))?;
     // A file that is not there yet cannot be read either, so it is no leak.
@@ -35,10 +35,24 @@ fn inside_folder(dir: &Path, path: &Path) -> Result<(), String> {
     ))
 }
 
+/// [`inside_folder`] for bytes already read from `path` (a file the
+/// notebook tab holds): a place that does not resolve now, gone or a link
+/// that leads nowhere, is refused, since what was read came from somewhere
+/// (#3080).
+pub(crate) fn resolves_inside(dir: &Path, path: &Path) -> Result<(), String> {
+    if std::fs::canonicalize(path).is_err() {
+        return Err(format!(
+            "{} is not in the project folder now; a headless run does not use what was read from it",
+            path.display()
+        ));
+    }
+    inside_folder(dir, path)
+}
+
 /// Why `path` may not be read: not a regular file (a FIFO or device would
 /// hang the read) or larger than [`crate::headless::MAX_FILE_BYTES`]. A file
 /// that is not there is no leak.
-fn readable_file(path: &Path) -> Result<(), String> {
+pub(crate) fn readable_file(path: &Path) -> Result<(), String> {
     let Ok(meta) = std::fs::metadata(path) else {
         return Ok(());
     };
@@ -66,7 +80,42 @@ pub(crate) fn confined_read(dir: &Path, path: &Path) -> Result<(), String> {
     inside_folder(dir, path).and_then(|()| readable_file(path))
 }
 
+/// [`confined_read`] with `confine` (the project folder of a headless or
+/// agent run, from [`Signex::read_confinement`]); every read for a person
+/// (`None`) is allowed. The one rule a confined read of a notebook, its
+/// chapters, attachments, the design's sheets and the board follows (#3080).
+pub(crate) fn confined_read_in(confine: Option<&Path>, path: &Path) -> Result<(), String> {
+    confine.map_or(Ok(()), |dir| confined_read(dir, path))
+}
+
+/// Blocking: the open sheets a run under `confine` may take as they are
+/// held. A sheet the person opened through a link out of the project is
+/// left out, so the guarded walk reads it from disk and refuses it, as a
+/// held chapter out of the project is left out (#3080).
+pub(crate) fn open_sheets_inside<'a>(
+    open: &'a crate::app::project_sheets::OpenSheets,
+    confine: Option<&Path>,
+) -> std::borrow::Cow<'a, crate::app::project_sheets::OpenSheets> {
+    let Some(dir) = confine else {
+        return std::borrow::Cow::Borrowed(open);
+    };
+    let inside = open
+        .iter()
+        .filter(|(path, _)| inside_folder(dir, path).is_ok())
+        .map(|(path, sheet)| (path.clone(), sheet.clone()))
+        .collect();
+    std::borrow::Cow::Owned(inside)
+}
+
 impl Signex {
+    /// The folder a read or write for project folder `dir` must stay
+    /// inside: `dir` for a headless run or an agent on the app's agent
+    /// channel, `None` for a person (#2172, #3080).
+    pub(crate) fn read_confinement(&self, dir: &Path) -> Option<std::path::PathBuf> {
+        let confined = self.headless_answers().is_some() || self.agent.serving;
+        confined.then(|| dir.to_path_buf())
+    }
+
     /// Whether a query may read `path`, a file `project` references. Always
     /// for a person in a GUI session; for a headless run or an agent on the
     /// app's agent channel (#1924) only inside the project folder. A refusal

@@ -105,7 +105,7 @@ impl SaveLibrary {
             (None, Some(nearest)) => (nearest, false),
             (None, None) => return Self::None,
         };
-        match LocalGitAdapter::open(&library) {
+        match crate::library::read_open::open_local(&library) {
             Ok(adapter) if is_mounted => Self::Mounted(Box::new(adapter)),
             Ok(adapter) => Self::Opened(Box::new(adapter)),
             Err(e) => Self::Unavailable {

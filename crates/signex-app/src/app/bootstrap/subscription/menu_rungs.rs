@@ -31,6 +31,8 @@ impl OpenOverlays {
             OverlayId::GridSnapPopover => self
                 .grid_snap_popover_open
                 .then_some(Message::Overlay(OverlayMsg::GridSnapPopoverDismissed)),
+            // An extension title bar item's popover (#3072).
+            OverlayId::TitleBarPopover => self.title_bar_popover.clone(),
             OverlayId::BoardStatusPopover => self.board_status_popover_open.then(|| {
                 Message::Ui(UiMsg::StatusBar(StatusBarRequest::BoardPopover(
                     crate::status_bar::BoardPopoverEvent::Dismissed,

@@ -295,6 +295,9 @@ impl Signex {
         if doc.is_read_only() {
             return Err(format!("the sheet of {designator} opened read-only"));
         }
+        if let Some((_, line)) = self.lease_refusal_line(&path, crate::extension::EditKind::Edit) {
+            return Err(line);
+        }
         let units: Vec<&Symbol> = signex_engine::placed_unit_ids(doc, part)
             .into_iter()
             .filter_map(|id| doc.symbols.iter().find(|s| s.uuid == id))

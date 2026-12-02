@@ -90,7 +90,12 @@ impl Signex {
                 project_id,
                 text,
                 result,
-            } => self.generated_report_saved(project_id, &text, result),
+            } => {
+                let failed = result.as_ref().err().cloned();
+                self.generated_report_saved(project_id, &text, result);
+                return self.report_tab_saved(project_id, failed);
+            }
+            M::ReportTab(msg) => return self.dispatch_report_tab_message(msg),
         }
         Task::none()
     }
@@ -186,6 +191,7 @@ impl Signex {
                     waiting: waiting.clone(),
                     ran,
                     outcome,
+                    finished_at: chrono::Local::now().format("%H:%M").to_string(),
                 };
                 Message::from(NotebookGenerateMsg::Generated(Box::new(finished)))
             },
@@ -200,6 +206,7 @@ impl Signex {
             waiting,
             ran,
             outcome,
+            finished_at,
         } = finished;
         // The checks it ran are kept whether or not the report was written
         // (#3021).
@@ -220,20 +227,20 @@ impl Signex {
             Some(waiting) => {
                 self.finish_waiting_command(waiting, &request.project, move |_| answer(outcome))
             }
-            None => {
-                self.show_generated(&request.project, outcome);
-                Task::none()
-            }
+            None => self.show_generated(request, outcome, finished_at),
         }
     }
 
-    /// The dialog's run landed: the report is held unsaved for Save (its
-    /// path in the dirty set), or the dialog says why there is none.
+    /// The run of the dialog or of Regenerate landed: the report is held
+    /// unsaved for Save (its path in the dirty set) and opens in its own tab
+    /// (#2978), or the dialog or the tab says why there is none.
     fn show_generated(
         &mut self,
-        project: &std::path::Path,
+        request: GenerateRequest,
         outcome: Result<GenerateOutcome, String>,
-    ) {
+        finished_at: String,
+    ) -> Task<Message> {
+        let project = request.project.clone();
         let i18n = &self.ui_state.i18n;
         match outcome {
             Ok(done) => {
@@ -246,15 +253,21 @@ impl Signex {
                 );
                 crate::diagnostics::log_info(line.into_string());
                 self.ui_state.notebook_generate.dialog = None;
-                self.hold_generated_report(project, done.notebook);
+                let shown = done.notebook.clone();
+                let Some(id) = self.hold_generated_report(&project, done.notebook) else {
+                    return Task::none();
+                };
+                self.show_report_tab(id, shown, request, finished_at)
             }
             Err(why) => {
                 let line = t!(i18n, ids::DIALOG_NB_GENERATE_FAILED, "why" => why.as_str());
                 crate::diagnostics::log_warning(line.into_string());
+                self.report_not_regenerated(&project, &why);
                 if let Some(dialog) = self.ui_state.notebook_generate.dialog.as_mut() {
                     dialog.running = false;
                     dialog.problem = Some(why);
                 }
+                Task::none()
             }
         }
     }

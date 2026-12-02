@@ -40,15 +40,16 @@ const BOARD_ARRAYS: &[(&str, &str)] = &[
     ("text", "texts"),
 ];
 
-/// A rectangle in mm: `x1,y1,x2,y2`, corners in any order.
+/// A rectangle in mm: `x1,y1,x2,y2`, corners in any order. `render_view`
+/// reads its `region` with it too.
 #[derive(Debug, Clone, Copy)]
-struct Region {
-    min: (f64, f64),
-    max: (f64, f64),
+pub(super) struct Region {
+    pub(super) min: (f64, f64),
+    pub(super) max: (f64, f64),
 }
 
 impl Region {
-    fn parse(text: &str) -> Result<Self, String> {
+    pub(super) fn parse(text: &str) -> Result<Self, String> {
         let parts: Vec<f64> = text
             .split(',')
             .map(|p| p.trim().parse::<f64>().ok().filter(|n| n.is_finite()))
@@ -260,6 +261,9 @@ impl Signex {
             }
             Some(DocumentKey::Row(_)) => {
                 return Err("a component row has no document data to read yet".into());
+            }
+            Some(DocumentKey::BlockDiagram(_)) => {
+                return Err("a block diagram is read with `query_block_diagram`".into());
             }
             // A board a project names that is not open: read from its file,
             // no tab made and nothing kept; it has no revision.

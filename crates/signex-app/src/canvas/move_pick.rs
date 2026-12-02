@@ -265,6 +265,7 @@ pub(in crate::canvas) mod tests {
             frame: Default::default(),
             page: Default::default(),
             font_family: None,
+            typst_release: None,
         };
         let mut slot = CanvasSlot::new();
         slot.set_render_cache(Some(

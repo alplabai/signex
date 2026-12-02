@@ -258,7 +258,8 @@ impl Signex {
         lookup: &ReprefixLookup,
         set: &crate::app::project_sheets::ProjectSheetSet,
     ) -> ReprefixPlan {
-        let read_only = read_only_sheets(&self.document_state, set);
+        let mut read_only = read_only_sheets(&self.document_state, set);
+        read_only.extend(self.leased_sheets(set.sheets.keys()));
         let ordered: Vec<PathBuf> = crate::app::project_sheets::ordered_project_sheet_paths(
             set,
             self.document_state.active_path.as_deref(),

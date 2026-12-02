@@ -13,6 +13,7 @@ pub(crate) use crate::app::handlers::document_files::new_project::project_file_i
 
 use super::target::{TargetProblem, TargetStatus};
 use super::{NewProjectMsg, ProfileTarget};
+use crate::app::design_reuse::{TemplateFor, TemplatePicker};
 
 /// Characters a project name cannot hold: they are separators or reserved on
 /// some platform's file systems.
@@ -159,6 +160,12 @@ pub struct NewProjectState {
     pub(crate) renaming: Option<Renaming>,
     /// The previews' open value, held handle and larger view.
     pub(crate) preview: super::SetupPreview,
+    /// The extensions' steps (#3073): the page shown and their values.
+    pub(crate) steps: super::ExtensionSteps,
+    /// Start from: Profile or Template (mockup row 216).
+    pub(crate) start_from: super::StartFrom,
+    /// The project template cards, read when Template is first picked.
+    pub(crate) templates: TemplatePicker,
 }
 
 /// A Rename in progress: the saved profile and the name as typed, with
@@ -195,6 +202,18 @@ impl NewProjectState {
             editing: None,
             renaming: None,
             preview: super::SetupPreview::default(),
+            steps: super::ExtensionSteps::default(),
+            start_from: super::StartFrom::Profile,
+            templates: TemplatePicker::new(TemplateFor::Project),
+        }
+    }
+
+    /// The project template Create puts on the new project: the picked
+    /// card while Start from is Template, else none.
+    pub(crate) fn chosen_template(&self) -> Option<PathBuf> {
+        match self.start_from {
+            super::StartFrom::Profile => None,
+            super::StartFrom::Template => self.templates.chosen().map(PathBuf::from),
         }
     }
 

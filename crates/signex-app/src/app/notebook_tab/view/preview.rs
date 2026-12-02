@@ -182,6 +182,9 @@ fn page_view<'a>(
     if let Some(ring) = block_ring(look, tab, page, scale) {
         layers.push(ring);
     }
+    if let Some(ring) = focus_ring(look, tab, page, scale) {
+        layers.push(ring);
+    }
     if let Some(menu) = menu {
         layers.push(reference_menu(look, menu, scale));
     }
@@ -265,7 +268,28 @@ fn block_ring<'a>(
         .bounds_of(MAIN_FILE, ring.lines.first, ring.lines.last)
         .into_iter()
         .find(|rect| rect.page == page)?;
-    let gap = SP.xs;
+    Some(ring_round(look, rect, scale, SP.xs))
+}
+
+/// The focus ring round the reference Tab moved to (#3212), on `page`. The
+/// reference's own drawing, a stale one's amber included, shows through.
+fn focus_ring<'a>(
+    look: Look<'a>,
+    tab: &NotebookTab,
+    page: usize,
+    scale: f32,
+) -> Option<Element<'a, NotebookMsg>> {
+    let focus = tab.preview.focus.as_ref().filter(|f| f.rect.page == page)?;
+    Some(ring_round(look, focus.rect, scale, 1.0))
+}
+
+/// An accent ring `gap` px outside `rect` on the page drawn at `scale`.
+fn ring_round<'a>(
+    look: Look<'a>,
+    rect: signex_notebook::PageRect,
+    scale: f32,
+    gap: f32,
+) -> Element<'a, NotebookMsg> {
     let accent = ti(look.tokens.accent);
     let frame = container(Space::new())
         .width(Length::Fixed(rect.width as f32 * scale + gap * 2.0))
@@ -281,13 +305,11 @@ fn block_ring<'a>(
         });
     let left = (rect.x as f32 * scale - gap).max(0.0);
     let top = (rect.y as f32 * scale - gap).max(0.0);
-    Some(
-        column![
-            Space::new().height(Length::Fixed(top)),
-            row![Space::new().width(Length::Fixed(left)), frame],
-        ]
-        .boxed(),
-    )
+    column![
+        Space::new().height(Length::Fixed(top)),
+        row![Space::new().width(Length::Fixed(left)), frame],
+    ]
+    .boxed()
 }
 
 /// What the preview says before it has a page.

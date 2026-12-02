@@ -1,73 +1,23 @@
-//! Shared blocking-HTTP client construction for the distributor adapters.
-//!
-//! Every adapter builds its `reqwest::blocking::Client` through
-//! [`client_builder`] so the connect and overall-request timeouts are
-//! defined once. The 30 s overall bound matches reqwest's implicit blocking
-//! default but is now explicit; the 10 s connect cap is additional.
+//! What the distributor clients share on top of the [`HttpTransport`] port:
+//! status-to-error mapping, JSON decoding and the cached MPN lookup. The
+//! blocking client, its timeouts and redirect policy live in the host that
+//! implements the port (#3329).
 
-use std::sync::OnceLock;
-use std::time::Duration;
+use oauth2::http::StatusCode;
 
 use crate::distributor::{DistributorError, DistributorPart};
+use crate::distributor_http::{HttpRequest, HttpResponse, HttpTransport};
 use crate::distributors::cache::{DEFAULT_TTL, DistributorCache};
 
-/// Maximum time to establish the TCP/TLS connection.
-const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// Maximum time for one whole request (connect + send + response body).
-const HTTP_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-
-const USER_AGENT: &str = concat!(
-    "signex-library/",
-    env!("CARGO_PKG_VERSION"),
-    " (+https://signex.dev)"
-);
-
-/// A client builder preloaded with the user agent and both timeouts.
-/// Callers add adapter-specific options (e.g. redirect policy), then pass
-/// it to [`finish`].
-pub(super) fn client_builder() -> reqwest::blocking::ClientBuilder {
-    builder_with_timeouts(HTTP_CONNECT_TIMEOUT, HTTP_REQUEST_TIMEOUT)
-}
-
-fn builder_with_timeouts(connect: Duration, request: Duration) -> reqwest::blocking::ClientBuilder {
-    reqwest::blocking::Client::builder()
-        .user_agent(USER_AGENT)
-        .connect_timeout(connect)
-        .timeout(request)
-}
-
-/// Builds a client, or the reason the platform TLS backend could not start.
-pub(super) type ClientBuild = fn() -> Result<reqwest::blocking::Client, String>;
-
-/// A client built on first use. Construction of an adapter never touches the
-/// TLS backend, so it cannot panic; a backend that cannot start surfaces as a
-/// [`DistributorError::Backend`] on the first request, and the failure is
-/// remembered.
-pub(super) struct LazyClient {
-    build: ClientBuild,
-    cell: OnceLock<Result<reqwest::blocking::Client, String>>,
-}
-
-impl LazyClient {
-    pub(super) fn new(build: ClientBuild) -> Self {
-        Self {
-            build,
-            cell: OnceLock::new(),
-        }
-    }
-
-    /// The default adapter client: [`client_builder`] with no extra options.
-    pub(super) fn standard() -> Self {
-        Self::new(|| client_builder().build().map_err(|e| e.to_string()))
-    }
-
-    pub(super) fn get(&self) -> Result<&reqwest::blocking::Client, DistributorError> {
-        self.cell
-            .get_or_init(self.build)
-            .as_ref()
-            .map_err(|e| DistributorError::Backend(format!("http client: {e}")))
-    }
+/// Send `request` through `transport`, then map the status onto the adapter
+/// error or hand the response back for decoding; see [`check_response`].
+pub(super) fn send_checked(
+    transport: &dyn HttpTransport,
+    request: &HttpRequest,
+    auth_rejection: Option<&str>,
+) -> Result<HttpResponse, DistributorError> {
+    let resp = transport.send(request)?;
+    check_response(resp, auth_rejection)
 }
 
 /// Turn a response status into the adapter error, or hand the response back
@@ -75,34 +25,52 @@ impl LazyClient {
 /// `"{auth_rejection} (HTTP {status})"` when the adapter has credentials to
 /// reject, and a plain backend error otherwise.
 pub(super) fn check_response(
-    resp: reqwest::blocking::Response,
+    resp: HttpResponse,
     auth_rejection: Option<&str>,
-) -> Result<reqwest::blocking::Response, DistributorError> {
-    use reqwest::StatusCode;
-    let status = resp.status();
+) -> Result<HttpResponse, DistributorError> {
+    let status = status_text(resp.status);
     if let Some(what) = auth_rejection
-        && matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+        && matches!(resp.status, 401 | 403)
     {
         return Err(DistributorError::Auth(format!("{what} (HTTP {status})")));
     }
-    if status == StatusCode::TOO_MANY_REQUESTS {
+    if resp.status == 429 {
         let retry_after_seconds = resp
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|v| v.to_str().ok())
+            .header_value("retry-after")
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(60);
         return Err(DistributorError::RateLimited {
             retry_after_seconds,
         });
     }
-    if status == StatusCode::NOT_FOUND {
+    if resp.status == 404 {
         return Err(DistributorError::NotFound);
     }
-    if !status.is_success() {
+    if !(200..300).contains(&resp.status) {
         return Err(DistributorError::Backend(format!("HTTP {status}")));
     }
     Ok(resp)
+}
+
+/// `404 Not Found` style text for a status code.
+fn status_text(status: u16) -> String {
+    match StatusCode::from_u16(status) {
+        Ok(code) => code.to_string(),
+        Err(_) => status.to_string(),
+    }
+}
+
+/// Decode a JSON reply body.
+pub(super) fn decode_json<T: serde::de::DeserializeOwned>(
+    resp: &HttpResponse,
+) -> Result<T, DistributorError> {
+    serde_json::from_slice(&resp.body)
+        .map_err(|e| DistributorError::Backend(format!("decode: {e}")))
+}
+
+/// A JSON request body that could not be serialised.
+pub(super) fn encode_error(e: serde_json::Error) -> DistributorError {
+    DistributorError::Backend(format!("encode: {e}"))
 }
 
 /// `lookup_by_mpn` for every adapter: a fresh cache hit wins, otherwise run
@@ -133,69 +101,47 @@ pub(super) fn cached_lookup(
     Ok(hits)
 }
 
+/// A transport that answers from a queue and records what it was asked.
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Read;
-    use std::net::TcpListener;
-    use std::time::Instant;
+pub(crate) mod fake {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
 
-    #[test]
-    fn built_client_times_out_against_a_server_that_never_answers() {
-        // Accepts the connection, reads the request, never responds.
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let _server = std::thread::spawn(move || {
-            if let Ok((mut s, _)) = listener.accept() {
-                let mut buf = [0u8; 1024];
-                let _ = s.read(&mut buf);
-                std::thread::sleep(Duration::from_secs(5));
-            }
-        });
-        // Same code path as `client_builder`, with a short overall timeout.
-        let client = builder_with_timeouts(Duration::from_secs(2), Duration::from_millis(300))
-            .build()
-            .unwrap();
-        let t0 = Instant::now();
-        let err = client.get(format!("http://{addr}/")).send().unwrap_err();
-        assert!(err.is_timeout(), "expected timeout, got {err}");
-        assert!(t0.elapsed() < Duration::from_secs(4));
+    use crate::distributor_http::{HttpError, HttpRequest, HttpResponse, HttpTransport};
+
+    #[derive(Default)]
+    pub(crate) struct FakeTransport {
+        replies: Mutex<VecDeque<Result<HttpResponse, HttpError>>>,
+        seen: Mutex<Vec<HttpRequest>>,
     }
 
-    #[test]
-    fn built_client_times_out_connecting_to_a_non_routable_address() {
-        // 10.255.255.1 is in a private range nothing answers on; the SYN is
-        // dropped (or the network is unreachable), so only the connect
-        // timeout can end the call. Either outcome below is accepted as long
-        // as it is a prompt error rather than a hang; on a host that routes
-        // it and fails fast the error is still a connect failure.
-        let client = builder_with_timeouts(Duration::from_millis(300), Duration::from_secs(20))
-            .build()
-            .unwrap();
-        let t0 = Instant::now();
-        let err = client.get("http://10.255.255.1/").send().unwrap_err();
-        assert!(
-            err.is_timeout() || err.is_connect(),
-            "expected a connect failure, got {err}"
-        );
-        assert!(t0.elapsed() < Duration::from_secs(15));
+    impl FakeTransport {
+        /// A fake that answers each request with the next reply in order.
+        pub(crate) fn replying(replies: Vec<Result<HttpResponse, HttpError>>) -> Arc<Self> {
+            Arc::new(Self {
+                replies: Mutex::new(replies.into()),
+                seen: Mutex::default(),
+            })
+        }
+
+        pub(crate) fn json(status: u16, body: serde_json::Value) -> Arc<Self> {
+            Self::replying(vec![Ok(HttpResponse::new(status, body.to_string()))])
+        }
+
+        /// Every request sent so far, oldest first.
+        pub(crate) fn requests(&self) -> Vec<HttpRequest> {
+            self.seen.lock().unwrap().clone()
+        }
     }
 
-    #[test]
-    fn lazy_client_reports_a_failed_build_as_an_error_not_a_panic() {
-        let lazy = LazyClient::new(|| Err("tls init failed".into()));
-        let err = lazy.get().unwrap_err();
-        assert!(
-            matches!(&err, DistributorError::Backend(m) if m.contains("tls init failed")),
-            "got {err:?}"
-        );
-        // The failure is remembered, still no panic.
-        assert!(lazy.get().is_err());
-    }
-
-    #[test]
-    fn lazy_client_builds_once_on_first_use() {
-        let lazy = LazyClient::standard();
-        assert!(lazy.get().is_ok());
+    impl HttpTransport for FakeTransport {
+        fn send(&self, request: &HttpRequest) -> Result<HttpResponse, HttpError> {
+            self.seen.lock().unwrap().push(request.clone());
+            self.replies.lock().unwrap().pop_front().unwrap_or_else(|| {
+                Err(HttpError::Network(
+                    "fake transport has no reply left".into(),
+                ))
+            })
+        }
     }
 }

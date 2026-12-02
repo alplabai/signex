@@ -175,7 +175,6 @@ impl Signex {
                 naming.designator_format.clone()
             }),
         });
-        let confined = self.headless_answers().is_some() || self.agent.serving;
         let board = project
             .and_then(|p| p.data.pcb_file.as_deref())
             .map(str::trim)
@@ -183,7 +182,7 @@ impl Signex {
             .map(|file| dir.join(file));
         ScanInputs {
             project_dir: dir.to_path_buf(),
-            confine: confined.then(|| dir.to_path_buf()),
+            confine: self.read_confinement(dir),
             design,
             boards: self.capture_board_input(board),
         }

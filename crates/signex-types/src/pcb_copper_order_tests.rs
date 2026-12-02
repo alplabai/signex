@@ -74,3 +74,16 @@ fn an_unlisted_layer_takes_its_place_among_the_listed() {
     let order = CopperOrder::from_layers([CopperLayer::Bottom, CopperLayer::Top, CopperLayer::Top]);
     assert_eq!(order.layers(), &[CopperLayer::Top, CopperLayer::Bottom]);
 }
+
+/// #3331: the stack name the output files carry is `L` and the number.
+#[test]
+fn the_stack_name_is_l_and_the_number_for_two_four_and_six_layers() {
+    for count in [2u8, 4, 6] {
+        let order = CopperOrder::of_layers(&board_of(count));
+        assert_eq!(order.name(CopperLayer::Top), "L1");
+        for n in 1..count - 1 {
+            assert_eq!(order.name(inner(n)), format!("L{}", n + 1));
+        }
+        assert_eq!(order.name(CopperLayer::Bottom), format!("L{count}"));
+    }
+}

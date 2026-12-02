@@ -25,6 +25,7 @@ use serde::Deserialize;
 use signex_library::component::ComponentRow;
 use uuid::Uuid;
 
+use crate::auth::{Caller, authorize};
 use crate::db::{AppState, Page};
 use crate::routes::error::ApiError;
 
@@ -49,8 +50,10 @@ struct RowsQuery {
 
 async fn list_tables(
     State(state): State<AppState>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
 ) -> Result<Json<Vec<String>>, ApiError> {
+    authorize(&caller, q.library_id)?;
     let names = state.list_table_names(q.library_id).await?;
     Ok(Json(names))
 }
@@ -58,8 +61,10 @@ async fn list_tables(
 async fn list_rows_in_table(
     State(state): State<AppState>,
     Path(name): Path<String>,
+    caller: Caller,
     Query(q): Query<RowsQuery>,
 ) -> Result<Json<Vec<ComponentRow>>, ApiError> {
+    authorize(&caller, q.library_id)?;
     let rows = state
         .list_rows_in_table(q.library_id, &name, Page::new(q.limit, q.offset))
         .await?;

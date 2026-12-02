@@ -404,16 +404,40 @@ predates the field keeps the key as an unknown key.
 ## Power rails (`rails`, #2943)
 
 An optional top-level object, a power rail by net name with its nominal
-`voltage` (volts, not 0) and an optional `tolerance_percent` (0 to below
-100): `"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5}}`. Unlike
+`voltage` (volts, not 0), an optional `tolerance_percent` (0 to below
+100) and an optional `current_limit_a` (amps above 0, #3052; written only
+when set, wins over the `Rail Supply <net>` part parameter):
+`"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5,
+"current_limit_a": 1.5}}`. Unlike
 `router_tool_diameter` it is not a declared field of `ProjectData`: the value
 stays in the unknown-key bag as stored and is read through
 `ProjectData::rails()` and written through `ProjectData::set_rail`, so every
 rail nobody edited saves in the form it was written (`5` stays `5`), and a
 project that sets none saves byte-identical. A value this build cannot read
 is kept as written and not edited over. No format token changes: a build
-that predates the key keeps it as an unknown key. Rules: `docs/CLI.md`,
+that predates the key keeps it as an unknown key, and a build that has the
+key but not `current_limit_a` reads the list as unreadable (a rail key it
+does not know), keeps it as written and reports it, losing nothing. Rules: `docs/CLI.md`,
 "Rail budgets".
+
+## Extension data (`extensions`, #3074)
+
+An optional top-level object, one opaque JSON value per installed extension,
+keyed by the extension's name: `"extensions": {"sample": {"board": "A"}}`.
+`ProjectData.extensions` (`ExtensionData`) holds each value as the exact text
+it was read as (a `serde_json` raw value), not as a parsed value, and
+`encode_project` splices that text back in at the key's sorted place, so a
+value is written back byte for byte (`1.50` stays `1.50`, key order and
+spacing stay) whether or not its extension is installed. A value stored
+through `ProjectData::set_extension_data` (a New Project step or a Project
+Options section) is written as compact JSON. The object is skipped while
+empty. An `extensions` entry that is not an object is kept in the unknown-key
+bag as read and refuses every store. So is an `extensions` key the file
+repeats: the raw read fails, the entry is kept as its last parsed value (no
+longer byte for byte: `1.50` is written `1.5`) and every store is refused
+until it is fixed by hand. No format token changes: a build that
+predates the key keeps it as an unknown key. Rules:
+`docs/EXTENSION_API.md`, "Project data".
 
 ## Variant settings (`variant_settings`)
 
@@ -466,6 +490,24 @@ the `snxprj/1` token. It sits beside `variant_definitions` and
   (`project::variant_settings_tests`).
 - A section this build cannot read opens the project, is not applied, is
   written back verbatim and refuses every variant settings edit.
+- `not_fitted_style` (#3393; Caner, 2026-12-01): how the project's sheets,
+  board and printouts draw a part not fitted in the active variant, chosen
+  in Variant Manager ▸ Settings.... One of `hidden`, `greyed`, `cross`,
+  `grey_cross`, `outline`, `marked`, `delta` (`NotFittedStyle`). Absent is
+  `grey_cross`, the default, and choosing the default removes the key, so a
+  project that never left it re-saves byte-identical.
+  ```json
+  "variant_settings": { "not_fitted_style": "outline" }
+  ```
+  A value this build does not know (a style a newer build added, or any
+  other JSON) does not make the section unreadable: it is kept as it is
+  (`StoredNotFittedStyle::Newer`), written back on save, and the parts draw
+  as Grey + cross; choosing a style here replaces it. The style alone does
+  not raise the token: a project whose only variant setting is the style
+  stays `snxprj/1` (a build that predates `variant_settings` keeps the whole
+  section in its unknown-key bag, one that predates the style keeps the key
+  in the section's bag; `project::not_fitted_style_tests`). With a default
+  variant or a part entry beside it the file is `snxprj/1.1`, as before.
 
 ## Library symbol bodies (`lib_symbols`, #2212)
 
@@ -496,7 +538,10 @@ placement. `ProjectData.lib_symbols` (`ProjectLibSymbols`) is that table:
   nothing is added to it; its 1.6 sheets stay read-only. While a held body
   has a shape with an explicit No fill (#2511) the file is `snxprj/1.4`
   instead: a body graphic keeps no unknown keys, so a build that reads up
-  to 1.3 would drop the No fill on save (Caner, 2026-11-29). For the same
+  to 1.3 would drop the No fill on save (Caner, 2026-11-29). A held body
+  with a pin carrying `inside_mark` (a second inside-edge mark, #3229) makes
+  the file `snxprj/1.5`, for the same reason: a library pin keeps no unknown
+  keys. For the same
   reason a project file from a newer minor gives its 1.6 sheets no bodies:
   they stay read-only, since what this build read of a body may be short of
   the file (#3301).
@@ -609,6 +654,24 @@ An optional top-level list of the font families the project carries in
   build cannot read is therefore kept byte for byte and refuses every font
   edit, and keys a newer build writes inside an entry are kept. The key is
   omitted when no font is listed (`project::fonts_tests`).
+
+## Board text font (`board_text_font`, #3379)
+
+An optional top-level text naming the family new board text is placed in,
+set from the Fonts section, added without a new token:
+
+```json
+"board_text_font": "Libertinus Mono"
+```
+
+- Any family, not only one of `fonts`; blank or absent means none. Written
+  only when set, so a project that never set it re-saves byte-identical.
+- Like `fonts`, it stays in the unknown-key bag and is read and written
+  through `ProjectData::board_text_font` and `set_board_text_font`, so an
+  older build keeps it. A value that is not a text reads as none, is kept
+  byte for byte, and refuses the edit (`project::fonts_tests`).
+- Board strings do not store a family yet: the value is the project
+  setting the board text pipeline will place and draw with.
 
 ## Known gaps (open questions)
 

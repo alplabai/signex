@@ -20,6 +20,32 @@ fn rail() -> Reference {
     Reference::Net("+3V3".to_string())
 }
 
+/// #3080: the tab's own preview reads an attachment only inside the
+/// project, as the PDF does: one linked out (a cell or a received project
+/// can plant the link) is shown missing, its outside file never read.
+#[cfg(unix)]
+#[test]
+fn the_preview_does_not_read_an_attachment_linked_out_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("secret.csv"), "t,v\n0,1\n").unwrap();
+    let scope = dir.path().join("notebook/attachments/scope");
+    std::fs::create_dir_all(&scope).unwrap();
+    std::fs::write(scope.join("in.csv"), "t,v\n0,1\n").unwrap();
+    std::os::unix::fs::symlink(outside.path().join("secret.csv"), scope.join("out.csv")).unwrap();
+    let text = "+++\nformat = \"snxnbk/1\"\n+++\n\
+        #import \"@signex/notebook:0.1.0\": *\n\
+        = Bring-up\n\
+        #attachment(\"scope/in.csv\", caption: \"Inside\")\n\
+        #attachment(\"scope/out.csv\", caption: \"Outside\")\n";
+    let (app, id) = app_with_notebook(dir.path(), text);
+    let lane = (app.ui_state.notebook_tabs[&id].compile.lane()).expect("a compile ran");
+    let present: Vec<(&str, bool)> = (lane.attachments.iter())
+        .map(|state| (state.attachment.file.as_str(), state.present))
+        .collect();
+    assert_eq!(present, [("scope/in.csv", true), ("scope/out.csv", false)]);
+}
+
 #[test]
 fn a_timeline_opens_beside_the_preview_with_its_readings() {
     let dir = tempfile::tempdir().unwrap();

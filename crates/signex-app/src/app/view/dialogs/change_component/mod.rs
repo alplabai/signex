@@ -18,6 +18,7 @@
 
 mod compare;
 mod list;
+mod pin_map;
 
 use iced::widget::{column, container, row};
 use iced::{Border, Element, Length, Theme, Widget};

@@ -368,9 +368,13 @@ names_json="$(jq -nc --arg std "$STD_WRITES" --arg tf "$TEST_FILE" '
 # `<kind>\t<key>\t<file>:<line>:<col>: <first line>` of each counted write:
 # kind F (key: the field), W (whole_struct), A (accessors) or C (key: the
 # counted-method name).
-hits="$(jq -r --argjson n "$names_json" --argjson skip "$skip_json" --arg tf "$TEST_FILE" \
+# The name and skip tables go in through files, not argv: they outgrew the
+# kernel's argument limit ("jq: Argument list too long").
+hits="$(jq -r --slurpfile nfile <(printf '%s' "$names_json") \
+  --slurpfile skipfile <(printf '%s' "$skip_json") --arg tf "$TEST_FILE" \
   --arg whole "$WHOLE_WRITES" --arg state "$STATE_DIR" '
-  select(.ruleId == "core-outside-write" or .ruleId == "counted-call" or .ruleId == "counted-path"
+  $nfile[0] as $n | $skipfile[0] as $skip
+  | select(.ruleId == "core-outside-write" or .ruleId == "counted-call" or .ruleId == "counted-path"
          or .ruleId == "self-launder")
   | select(.file | test($tf) | not)
   | .file as $f

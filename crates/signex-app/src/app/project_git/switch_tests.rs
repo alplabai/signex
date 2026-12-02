@@ -169,7 +169,8 @@ fn the_guard_holds_while_the_project_reopens() {
         root: root.clone(),
         branch: "other".into(),
         changed: vec![file.clone()],
-        reopen: vec![file],
+        reopen: vec![file.clone()],
+        projects: vec![(file, id)],
     };
     let _ = app.finish_branch_switch(SwitchSurface::ProjectTab(id), Ok(done));
     assert_eq!(app.document_state.branch_switch, Some(root));
@@ -188,6 +189,7 @@ fn a_landed_switch_releases_the_guard() {
         branch: "other".into(),
         changed: vec![PathBuf::from("a.snxsch")],
         reopen: Vec::new(),
+        projects: Vec::new(),
     };
     let _ = app.finish_branch_switch(SwitchSurface::ProjectTab(id), Ok(done));
     assert!(app.document_state.branch_switch.is_none());
@@ -208,8 +210,11 @@ fn reopening() -> (Signex, ProjectId, PathBuf, SwitchDone) {
         root: root.clone(),
         branch: "other".into(),
         changed: vec![rel.clone()],
-        reopen: vec![rel],
+        reopen: vec![rel.clone()],
+        projects: vec![(rel, id)],
     };
+    // The landing marks the project behind its file (#3076).
+    app.mark_projects_behind_switch(&done);
     (app, id, root, done)
 }
 
@@ -275,8 +280,10 @@ fn reopening_with_an_outside_sheet() -> (Signex, ProjectId, PathBuf, PathBuf, Sw
         root,
         branch: "other".into(),
         changed: vec![rel.clone()],
-        reopen: vec![rel],
+        reopen: vec![rel.clone()],
+        projects: vec![(rel, id)],
     };
+    app.mark_projects_behind_switch(&done);
     (app, id, top, outside, done)
 }
 
@@ -489,6 +496,403 @@ fn toggling_the_switcher_drops_the_offer() {
     app.ui_state.project_git.save_offer = Some(request(id, &root));
     send(&mut app, ProjectGitMsg::SwitcherToggled { project_id: id });
     assert!(!app.ui_state.project_git.offers_save_and_switch(id));
+}
+
+/// `app` with an extension whose lease hook holds its project file.
+fn held(app: Signex) -> Signex {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let (host, book) = holder_host();
+    let app = app.with_extensions(host);
+    hold(&book, &app.document_state.projects[0].path);
+    app
+}
+
+/// #3076: a project file an extension holds is one the switch may not
+/// change, so a branch with another one refuses the switch before the tree
+/// moves; a free project file reopens from the branch instead.
+#[test]
+fn a_held_project_file_is_one_the_switch_may_not_change() {
+    let (app, _id, root) = app();
+    let file = PathBuf::from(app.document_state.projects[0].path.file_name().unwrap());
+    let (files, free) = app.switch_job_paths(&root);
+    assert_eq!(files, std::slice::from_ref(&file));
+    assert!(
+        !free.contains(&file),
+        "fixture: a free project file may change"
+    );
+
+    let app = held(app);
+    let (_, held) = app.switch_job_paths(&root);
+
+    assert!(held.contains(&file));
+}
+
+/// The refusal names the file; Messages says which extension holds it.
+#[test]
+fn a_switch_refused_for_a_held_project_file_logs_the_lease_line() {
+    use crate::app::document_lease::tests::HELD_REASON;
+    let (app, id, root) = app();
+    let mut app = held(app);
+    let path = app.document_state.projects[0].path.clone();
+    let file = path.file_name().unwrap().to_string_lossy().into_owned();
+    let before = crate::diagnostics::logged_count(HELD_REASON);
+    app.document_state.branch_switch = Some(root);
+
+    let _ = app.finish_branch_switch(
+        SwitchSurface::ProjectTab(id),
+        Err(SwitchRefusal::HeldFileDiffers(file)),
+    );
+
+    assert_eq!(crate::diagnostics::logged_count(HELD_REASON), before + 1);
+    assert!(app.document_state.branch_switch.is_none());
+    assert!(app.document_state.project_by_id(id).is_some());
+}
+
+/// Held after the switch began: the project stays on its old file and says
+/// so, as for unsaved edits of it.
+#[test]
+fn a_project_held_during_the_switch_is_not_reopened() {
+    let (app, id, root, done) = reopening();
+    let mut app = held(app);
+    let refs = app.resolve_sheet_refs_blocking().unwrap();
+
+    let _ = app.finish_project_reopen(Box::new(done), Ok(refs));
+
+    assert!(app.document_state.project_by_id(id).is_some());
+    assert!(app.document_view.error_notice.is_some());
+    assert!(app.document_state.branch_switch.is_none());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// `app` with an open clean sheet `a.snxsch` and an open board `b.snxpcb`.
+fn with_sheet_and_board() -> (Signex, ProjectId, PathBuf) {
+    let (mut app, id, root) = app();
+    open_with(
+        &mut app.document_state,
+        &root.join("a.snxsch"),
+        SchematicSheet::default(),
+    );
+    let board = root.join("b.snxpcb");
+    let tab = crate::test_adapter::boardless_tab("b", &board, TabKind::Pcb);
+    app.document_state.tabs.push(tab);
+    (app, id, root)
+}
+
+/// #3076: a clean sheet or board reloads from the new branch, unless an
+/// extension holds it: then the switch may not change it, so a branch with
+/// another one refuses the switch before the tree moves, and Messages says
+/// which extension holds it.
+#[test]
+fn a_held_clean_sheet_or_board_refuses_the_switch() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    for file in ["a.snxsch", "b.snxpcb"] {
+        let (app, id, root) = with_sheet_and_board();
+        let (_, free) = app.switch_job_paths(&root);
+        assert!(
+            !free.contains(&PathBuf::from(file)),
+            "fixture: a free clean {file} may change"
+        );
+        let (host, book) = holder_host();
+        let mut app = app.with_extensions(host);
+        hold(&book, &root.join(file));
+
+        let (_, held) = app.switch_job_paths(&root);
+        assert!(held.contains(&PathBuf::from(file)), "{file} is held");
+
+        let before = crate::diagnostics::logged_count(HELD_REASON);
+        app.document_state.branch_switch = Some(root.clone());
+        let _ = app.finish_branch_switch(
+            SwitchSurface::ProjectTab(id),
+            Err(SwitchRefusal::HeldFileDiffers(file.to_owned())),
+        );
+        assert_eq!(
+            crate::diagnostics::logged_count(HELD_REASON),
+            before + 1,
+            "{file}: the lease line"
+        );
+        assert!(app.document_state.branch_switch.is_none());
+        assert!(app.document_state.project_by_id(id).is_some());
+    }
+}
+
+/// #3076: a project held while the switch rewrote its file keeps the old
+/// content in memory, so after the hold ends a save is refused and the new
+/// branch's file stays as the checkout wrote it.
+#[test]
+fn a_project_held_during_the_switch_is_not_saved_over_the_new_file() {
+    use crate::app::document_lease::tests::{hold, holder_host, release};
+    let (app, id, root, done) = reopening();
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    let path = app.document_state.projects[0].path.clone();
+    hold(&book, &path);
+    let new_branch = "{ \"name\": \"ProjectA\", \"from\": \"the other branch\" }";
+    std::fs::write(&path, new_branch).unwrap();
+    let refs = app.resolve_sheet_refs_blocking().unwrap();
+    let _ = app.finish_project_reopen(Box::new(done), Ok(refs));
+    assert!(
+        app.document_state.project_by_id(id).is_some(),
+        "not reopened"
+    );
+
+    release(&book);
+    app.document_state.mark_document_dirty(&path);
+    let Err(refused) = app.begin_project_save(id) else {
+        panic!("the save is refused");
+    };
+
+    assert!(refused.to_string().contains("changed on disk"), "{refused}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), new_branch);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The new branch's project file, written as the checkout would.
+const NEW_BRANCH: &str = "{ \"name\": \"ProjectA\", \"from\": \"the other branch\" }";
+
+/// After a refused reopen, an edit and a Save leave the new branch's file
+/// byte for byte as the checkout wrote it: the save is refused.
+fn assert_save_refused_and_file_kept(app: &mut Signex, id: ProjectId, why: &str) {
+    let path = app
+        .document_state
+        .project_by_id(id)
+        .expect(why)
+        .path
+        .clone();
+    app.document_state.mark_document_dirty(&path);
+    let Err(refused) = app.begin_project_save(id) else {
+        panic!("{why}: the save is refused");
+    };
+    assert!(
+        refused.to_string().contains("changed on disk"),
+        "{why}: {refused}"
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), NEW_BRANCH, "{why}");
+}
+
+/// #3076: a project edited during the switch stays open on its old content,
+/// so its save is refused rather than written over the new file.
+#[test]
+fn a_project_edited_during_the_switch_is_not_saved_over_the_new_file() {
+    let (mut app, id, root, done) = reopening();
+    let path = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&path);
+    std::fs::write(&path, NEW_BRANCH).unwrap();
+    let refs = app.resolve_sheet_refs_blocking().unwrap();
+    let _ = app.finish_project_reopen(Box::new(done), Ok(refs));
+
+    assert_save_refused_and_file_kept(&mut app, id, "an edited project file");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The same when an unsaved sheet only this project holds keeps it open.
+#[test]
+fn a_project_an_unsaved_sheet_kept_open_is_not_saved_over_the_new_file() {
+    let (mut app, id, top, _outside, done) = reopening_with_an_outside_sheet();
+    let path = app.document_state.projects[0].path.clone();
+    std::fs::write(&path, NEW_BRANCH).unwrap();
+    let refs = app.resolve_sheet_refs_blocking().unwrap();
+    let _ = app.finish_project_reopen(Box::new(done), Ok(refs));
+
+    assert_save_refused_and_file_kept(&mut app, id, "an unsaved outside sheet");
+    let _ = std::fs::remove_dir_all(top);
+}
+
+/// The same when the close itself is refused (a delete under the project
+/// is still running) and the project stays loaded.
+#[test]
+fn a_project_whose_close_was_refused_is_not_saved_over_the_new_file() {
+    use crate::app::path_ops::PathOpKind;
+    use crate::app::state::scope::CaseFold;
+    let (mut app, id, root, done) = reopening();
+    let path = app.document_state.projects[0].path.clone();
+    std::fs::write(&path, NEW_BRANCH).unwrap();
+    let delete = app.document_state.pending_path_ops.begin(
+        PathOpKind::Delete,
+        vec![root.join("gone.snxsch")],
+        CaseFold::PRESERVE,
+    );
+    let refs = app.resolve_sheet_refs_blocking().unwrap();
+    let _ = app.finish_project_reopen(Box::new(done), Ok(refs));
+    assert!(
+        app.document_state.project_by_id(id).is_some(),
+        "kept loaded"
+    );
+    app.document_state.pending_path_ops.finish(delete);
+
+    assert_save_refused_and_file_kept(&mut app, id, "a refused close");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Default-deny: a failed read of the sheet references abandons every
+/// reopen still owed and ends the switch, so the switch's save guard is off
+/// too; each abandoned project keeps its landing mark and refuses a save.
+#[test]
+fn an_abandoned_reopen_keeps_the_project_behind_its_file() {
+    let (mut app, id, root, done) = reopening();
+    let path = app.document_state.projects[0].path.clone();
+    std::fs::write(&path, NEW_BRANCH).unwrap();
+
+    let _ = app.finish_project_reopen(Box::new(done), Err("unreadable".into()));
+
+    assert!(app.document_state.project_by_id(id).is_some(), "left open");
+    assert!(
+        app.document_state.branch_switch.is_none(),
+        "the guard is off"
+    );
+    assert_save_refused_and_file_kept(&mut app, id, "an abandoned reopen");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A clean reopen reads the new file: the project that comes back carries
+/// no mark, and its save goes ahead.
+#[test]
+fn a_reopened_project_is_no_longer_behind_its_file() {
+    let (mut app, old, root, done) = reopening();
+    assert!(app.document_state.projects_behind_disk.contains(&old));
+    let refs = app.resolve_sheet_refs_blocking().unwrap();
+
+    let _ = app.finish_project_reopen(Box::new(done), Ok(refs));
+
+    let new = app.document_state.projects[0].id;
+    assert_ne!(new, old, "reopened from the file");
+    assert!(app.document_state.projects_behind_disk.is_empty());
+    let path = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&path);
+    assert!(app.begin_project_save(new).is_ok(), "the save goes ahead");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A project under the switch root whose file the switch changed but that
+/// was never scheduled to reopen (opened while the switch ran) is marked
+/// when the switch lands, and its save is refused.
+#[test]
+fn a_project_the_switch_did_not_schedule_is_marked_when_it_lands() {
+    let (mut app, id, root) = app();
+    let path = app.document_state.projects[0].path.clone();
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(&path, NEW_BRANCH).unwrap();
+    app.document_state.branch_switch = Some(root.clone());
+    let done = SwitchDone {
+        root: root.clone(),
+        branch: "other".into(),
+        changed: vec![PathBuf::from(path.file_name().unwrap())],
+        reopen: Vec::new(),
+        projects: Vec::new(),
+    };
+
+    let _ = app.finish_branch_switch(SwitchSurface::ProjectTab(id), Ok(done));
+
+    assert!(
+        app.document_state.branch_switch.is_none(),
+        "nothing to reopen"
+    );
+    assert!(app.document_state.projects_behind_disk.contains(&id));
+    assert_save_refused_and_file_kept(&mut app, id, "an unscheduled project");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A project whose file the switch did not change is not marked.
+#[test]
+fn a_project_the_switch_did_not_change_is_not_marked() {
+    let (mut app, id, root) = app();
+    app.document_state.branch_switch = Some(root.clone());
+    let done = SwitchDone {
+        root,
+        branch: "other".into(),
+        changed: vec![PathBuf::from("a.snxsch")],
+        reopen: Vec::new(),
+        projects: vec![(PathBuf::from("ProjectA.snxprj"), id)],
+    };
+
+    let _ = app.finish_branch_switch(SwitchSurface::ProjectTab(id), Ok(done));
+
+    assert!(app.document_state.projects_behind_disk.is_empty());
+}
+
+/// The per-save guard behind the modal checkout (defence in depth): while a
+/// switch's checkout runs, a project, sheet or library write asks it and is
+/// refused. The writes through `update` are in `app::branch_checkout`'s tests.
+#[test]
+fn a_save_while_the_checkout_runs_is_refused_by_its_own_guard() {
+    let (mut app, id, root) = app();
+    let project = app.document_state.projects[0].path.clone();
+    let sheet = root.join("a.snxsch");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(&project, NEW_BRANCH).unwrap();
+    std::fs::write(&sheet, "the sheet on disk").unwrap();
+    open_with(&mut app.document_state, &sheet, SchematicSheet::default());
+    app.document_state.mark_document_dirty(&project);
+    app.document_state.mark_document_dirty(&sheet);
+    // What `start_branch_switch` sets before the checkout job runs.
+    app.document_state.branch_switch = Some(root.clone());
+
+    let Err(project_refused) = app.begin_project_save(id) else {
+        panic!("the project save is refused");
+    };
+    let Err(sheet_refused) = app.begin_schematic_save(sheet.clone(), None) else {
+        panic!("the sheet save is refused");
+    };
+
+    for refused in [project_refused, sheet_refused] {
+        assert!(refused.to_string().contains("branch switch"), "{refused}");
+    }
+    // A library table or row write: every one asks this guard first.
+    let library = root.join("parts").join("parts.snxlib");
+    std::fs::create_dir_all(library.parent().unwrap()).unwrap();
+    std::fs::write(&library, "the library on disk").unwrap();
+    assert!(
+        app.refuse_read_only_write(&library),
+        "the library write is refused"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A switch whose rollback failed may leave the other branch's bytes in the
+/// files it names: an open project whose file is among them is marked, and
+/// its save is refused once the guard is released.
+#[test]
+fn a_project_a_failed_rollback_left_behind_is_marked() {
+    let (mut app, id, root) = app();
+    let path = app.document_state.projects[0].path.clone();
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(&path, NEW_BRANCH).unwrap();
+    app.document_state.branch_switch = Some(root.clone());
+    let file = path.file_name().unwrap().to_string_lossy().into_owned();
+
+    let _ = app.finish_branch_switch(
+        SwitchSurface::ProjectTab(id),
+        Err(SwitchRefusal::NotRestored(vec![file])),
+    );
+
+    assert!(
+        app.document_state.branch_switch.is_none(),
+        "the guard is off"
+    );
+    assert!(app.document_state.projects_behind_disk.contains(&id));
+    assert_save_refused_and_file_kept(&mut app, id, "a failed rollback");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The projects the switch captured when it started are marked by id: one
+/// renamed while the switch ran, so its path no longer names the changed
+/// file, is still marked when the switch lands.
+#[test]
+fn a_project_renamed_during_the_switch_is_still_marked() {
+    let (mut app, id, root) = app();
+    let started = PathBuf::from(app.document_state.projects[0].path.file_name().unwrap());
+    app.document_state.projects[0].path = root.join("Renamed.snxprj");
+    app.document_state.branch_switch = Some(root.clone());
+    let done = SwitchDone {
+        root,
+        branch: "other".into(),
+        changed: vec![started.clone()],
+        reopen: Vec::new(),
+        projects: vec![(started, id)],
+    };
+
+    let _ = app.finish_branch_switch(SwitchSurface::ProjectTab(id), Ok(done));
+
+    assert!(app.document_state.projects_behind_disk.contains(&id));
 }
 
 /// The settle of the Save All that Save and switch started for `request`,

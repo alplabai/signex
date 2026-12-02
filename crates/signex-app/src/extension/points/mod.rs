@@ -9,21 +9,32 @@
 //! Boundaries (ADR-0006): [`CatalogCommands`] is what the application core
 //! sees, so it names no iced type. The other points are GUI adapters.
 
+mod canvas_marks;
 mod commands;
 mod error;
+mod full_window;
 mod menu_rows;
 mod messages;
+mod new_project;
 mod panels;
 mod preferences;
+mod project_options;
 mod start_screen;
+mod title_bar;
 
+pub use canvas_marks::{CanvasMark, CanvasMarkLayer, CanvasMarks, MarkAnchor, MarkStyle, MarkTone};
+pub(crate) use canvas_marks::{DocumentKey, MarksChanged};
 pub use commands::{CatalogCommands, ExtensionCommand};
 pub use error::RegisterError;
+pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces};
 pub use menu_rows::{ActiveBarRow, MenuRoot, MenuRow, MenuRows, PcbBarGroup};
 pub use messages::Messages;
+pub use new_project::NewProjectSteps;
 pub use panels::{ExtensionPanelKind, Panels};
 pub use preferences::{PreferenceTexts, PreferenceValues, Preferences};
+pub use project_options::ProjectOptionsSections;
 pub use start_screen::{StartScreenSections, StartScreenSlot};
+pub use title_bar::TitleBarItems;
 
 use super::{ExtensionId, ExtensionView};
 
@@ -46,6 +57,16 @@ pub struct ExtensionPoints {
     pub preferences: Preferences,
     /// The extension's own `.ftl` message files.
     pub messages: Messages,
+    /// Mark layers drawn on sheet and board canvases (#3068).
+    pub canvas_marks: CanvasMarks,
+    /// Full-window surfaces (#3070).
+    pub full_window: FullWindowSurfaces,
+    /// Its one title bar item, before the window controls (#3072).
+    pub title_bar: TitleBarItems,
+    /// Steps in the New Project dialog (#3073).
+    pub new_project: NewProjectSteps,
+    /// Sections in Project Options (#3073).
+    pub project_options: ProjectOptionsSections,
 }
 
 /// Claim `id` for `owner`: refused when it is not under the owner's prefix,
@@ -80,6 +101,11 @@ impl ExtensionPoints {
             start_screen: StartScreenSections::new(owner.clone()),
             preferences: Preferences::new(owner.clone()),
             messages: Messages::new(owner.clone()),
+            canvas_marks: CanvasMarks::new(owner.clone()),
+            full_window: FullWindowSurfaces::new(owner.clone()),
+            title_bar: TitleBarItems::new(owner.clone()),
+            new_project: NewProjectSteps::new(owner.clone()),
+            project_options: ProjectOptionsSections::new(owner.clone()),
             owner,
         }
     }
@@ -98,14 +124,20 @@ impl ExtensionPoints {
             && self.start_screen.is_empty()
             && self.preferences.is_empty()
             && self.messages.is_empty()
+            && self.canvas_marks.is_empty()
+            && self.full_window.is_empty()
+            && self.title_bar.is_empty()
+            && self.new_project.is_empty()
+            && self.project_options.is_empty()
     }
 
     /// The first addition a point refused, if any. Two checks need the
-    /// whole registration and are made here: a panel and a Start-screen
-    /// section share one key space, since a message addressed to a key must
-    /// reach one surface, so a section key a panel already uses is refused;
-    /// and a menu or Active Bar row must run a command the extension added,
-    /// in any order within `register`.
+    /// whole registration and are made here: a panel, a Start-screen
+    /// section, the title bar item, a mark layer and a full-window surface
+    /// share one key space, since a message addressed to a key must reach
+    /// one of them, so a key another one already uses is refused; and a menu
+    /// or Active Bar row must run a command the extension added, in any
+    /// order within `register`.
     pub(crate) fn first_error(&self) -> Option<RegisterError> {
         let recorded = self
             .commands
@@ -116,12 +148,31 @@ impl ExtensionPoints {
             .chain(&self.start_screen.errors)
             .chain(&self.preferences.errors)
             .chain(&self.messages.errors)
+            .chain(&self.canvas_marks.errors)
+            .chain(&self.full_window.errors)
+            .chain(&self.title_bar.errors)
+            .chain(&self.new_project.errors)
+            .chain(&self.project_options.errors)
             .next()
             .cloned();
+        let is_panel = |key: &str| self.panels.find(key).is_some();
         let shared_key = || {
+            let item = self.title_bar.key();
+            let section = |key: &str| self.start_screen.keys().any(|taken| taken == key);
+            let in_use = |key: &str| is_panel(key) || section(key) || item == Some(key);
+            let mark_layer = |key: &str| self.canvas_marks.keys().any(|taken| taken == key);
             self.start_screen
                 .keys()
-                .find(|key| self.panels.find(key).is_some())
+                .chain(item)
+                .find(|key| is_panel(key))
+                .or_else(|| item.filter(|key| section(key)))
+                .or_else(|| self.canvas_marks.keys().find(|key| in_use(key)))
+                .or_else(|| {
+                    self.full_window
+                        .kinds()
+                        .map(|k| k.key())
+                        .find(|key| in_use(key) || mark_layer(key))
+                })
                 .map(|key| RegisterError::Duplicate(key.to_owned()))
         };
         let unregistered_row = || {
@@ -133,10 +184,14 @@ impl ExtensionPoints {
         recorded.or_else(shared_key).or_else(unregistered_row)
     }
 
-    /// The panel or section `key`'s view hooks, to update it.
+    /// The panel, section or full-window surface `key`'s view hooks, to
+    /// update it.
     pub(crate) fn view_mut(&mut self, key: &str) -> Option<&mut (dyn ExtensionView + 'static)> {
         if self.panels.find(key).is_some() {
             return self.panels.view_mut(key);
+        }
+        if self.full_window.find(key).is_some() {
+            return self.full_window.view_mut(key);
         }
         self.start_screen.view_mut(key)
     }

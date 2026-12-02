@@ -39,6 +39,44 @@ fn pick_prefers_via_over_pad() {
     assert!(pick(&idx, PointNm::new(100_000, 0), 0).is_none());
 }
 
+/// #2722: of two items of one kind under the pointer, the one on the active
+/// layer is picked; the kind still ranks first, and with no layer order
+/// the lower id decides, as before.
+#[test]
+fn the_layer_order_ranks_items_of_one_kind() {
+    let (top, bottom) = (ItemRef::Track(id(10)), ItemRef::Track(id(11)));
+    let pad = ItemRef::Pad {
+        footprint: id(2),
+        pad: id(3),
+    };
+    let idx = BoardIndex::from_items(vec![
+        disc(top, 0, 0, 500),
+        disc(bottom, 0, 0, 500),
+        disc(pad, 0, 0, 500),
+    ]);
+    let tracks = |item: ItemRef| matches!(item, ItemRef::Track(_));
+    let filter = PickFilter::default();
+    let stack = |layers: &LayerOrder| -> Vec<ItemRef> {
+        pick_stack(&idx, PointNm::ORIGIN, 0, layers, |_| true)
+            .iter()
+            .map(|i| i.item)
+            .collect()
+    };
+    let level = LayerOrder::default();
+    assert_eq!(stack(&level), [pad, top, bottom]);
+
+    let mut bottom_active = LayerOrder::default();
+    bottom_active.set(bottom, LayerPlace::OnTop);
+    bottom_active.set(top, LayerPlace::Under);
+    assert_eq!(stack(&bottom_active), [pad, bottom, top]);
+    let picked = pick_filtered(&idx, PointNm::ORIGIN, 0, &filter, &bottom_active);
+    assert_eq!(picked.map(|i| i.item), Some(pad), "the kind ranks first");
+    let first_track = pick_stack(&idx, PointNm::ORIGIN, 0, &bottom_active, tracks);
+    assert_eq!(first_track[0].item, bottom);
+    bottom_active.set(top, LayerPlace::Level);
+    assert_eq!(bottom_active.place(top), LayerPlace::Level);
+}
+
 #[test]
 fn click_modes_combine() {
     let (a, b) = (ItemRef::Via(id(1)), ItemRef::Track(id(4)));

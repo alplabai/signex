@@ -12,6 +12,14 @@ ERC and DRC treat the tie as an intended short.
   type Net Tie is a tie; `set_net_tie id=.. on=true|false` (`docs/CLI.md`,
   "Net ties") makes any placed part one, or an ordinary part again, in one
   undo step. A power port names its net and is never a tie.
+- A part's Properties (mockup row 215, #3145) show a Net tie switch in
+  General, after Library, that does what `set_net_tie` does. While it is on,
+  Joins lists the nets the part's pins are on as read-only chips, with a
+  note when the tie joins nothing or is open. A power port shows no switch.
+- The canvas draws a small bridge, an arc between two dots, right of the
+  designator of every net-tie part (above its body when the designator is
+  hidden), in the selection colour. It keeps its screen size and never
+  reaches a print or an export.
 - Connectivity is unchanged: each pin of a tie is on its own net, so a tie
   between `GND` and `AGND` leaves both nets in the netlist. The flag changes
   no net.
@@ -52,7 +60,7 @@ sorted. A design with no tie lists exactly what it listed before.
 
 ## Not yet
 
-- No Properties row or menu row sets the flag; there is no mockup row for
-  one. The CLI, an agent, and placement from a Net Tie library symbol set it.
+- No menu row sets the flag; Properties, the CLI, an agent and placement
+  from a Net Tie library symbol do.
 - A part with more or fewer than two pins may be marked; its status says what
   it joins.

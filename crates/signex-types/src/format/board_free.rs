@@ -15,6 +15,7 @@ use super::finite_toml;
 use super::pad_shape_cells::{
     check_shape, delta_cell, outline_cell, read_delta, read_outline, refuse_unreadable_shape,
 };
+use super::pad_slot_cells::{drill_slot_cell, read_drill_slot};
 use super::pcb_cells::{LAYER_SIZES_COLUMN, layer_sizes_cell, read_layer_sizes};
 use super::pcb_rows::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
@@ -99,6 +100,10 @@ struct PadRaw {
     trapezoid_delta: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     custom_outline: Option<String>,
+    /// A slotted drill's length and turn (#3128), in the `pads` rows'
+    /// `drill_slot` cell form; absent for a pad without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    drill_slot: Option<String>,
 }
 
 fn point(x: i64, y: i64) -> Point {
@@ -159,6 +164,8 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
             )
         })?),
     };
+    let width = p.drill.map(nm_to_mm);
+    let slot = read_drill_slot(p.drill_slot.as_deref(), width, PADS, row)?;
     let pad = Pad {
         uuid: p.uuid,
         number: p.number,
@@ -169,6 +176,7 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
         drill: p.drill.map(|d| DrillDef {
             diameter: nm_to_mm(d),
             shape: p.drill_shape,
+            slot,
         }),
         layers: p.layers,
         net: (p.net != 0).then_some(PadNet {
@@ -181,6 +189,7 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
         custom_outline: read_outline(p.custom_outline.as_deref(), PADS, row)?,
         net_locked: p.net_locked,
         thermal: Default::default(),
+        mask: Default::default(),
         layer_sizes,
         unknown: Default::default(),
         unknown_columns: Default::default(),
@@ -263,6 +272,11 @@ fn write_pad(p: &Pad) -> Result<PadRaw, NonFiniteField> {
     if !p.thermal.is_rule() {
         return Err(NonFiniteField("thermal"));
     }
+    // Likewise a free pad has no mask expansion key (#3228 sets placed pads
+    // only), and no edit gives it one.
+    if !p.mask.is_rule() {
+        return Err(NonFiniteField("mask_expansion"));
+    }
     let drill = p
         .drill
         .as_ref()
@@ -292,5 +306,6 @@ fn write_pad(p: &Pad) -> Result<PadRaw, NonFiniteField> {
         layer_sizes: p.layer_sizes.as_ref().map(layer_sizes_cell).transpose()?,
         trapezoid_delta: delta_cell(p)?,
         custom_outline: outline_cell(p)?,
+        drill_slot: drill_slot_cell(p.drill.as_ref())?,
     })
 }

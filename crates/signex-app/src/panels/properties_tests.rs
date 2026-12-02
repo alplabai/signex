@@ -127,7 +127,6 @@ const PLAIN: &[(MessageId, &str)] = &[
     (ids::PROPERTIES_VISIBLE_GRID, "Visible Grid"),
     (ids::PROPERTIES_SNAP_GRID, "Snap Grid"),
     (ids::PROPERTIES_SNAP_TO_HOTSPOTS, "Snap to Hotspots"),
-    (ids::PROPERTIES_CANVAS_FONT, "Canvas Font"),
     (ids::PROPERTIES_SHEET_COLOR, "Sheet Color"),
     (ids::PROPERTIES_SHEET_COLOR_DEFAULT, "Default"),
     (ids::PROPERTIES_SHEET_COLOR_BLACK, "Black"),

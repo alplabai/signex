@@ -106,6 +106,7 @@ impl Signex {
                 requirements::view(project, tab.map(|tab| &tab.requirements), i18n, tokens)
             }
             ProjectSection::Fonts => fonts::view(project, tab.map(|tab| &tab.fonts), i18n, tokens),
+            ProjectSection::Extension { key, .. } => self.view_extension_section(project, key),
         };
         // The Variant Manager fills the tab; the other sections sit on top.
         let body = if selected == ProjectSection::Variants {
@@ -118,6 +119,7 @@ impl Signex {
                 project,
                 &self.section_facts(project),
                 selected,
+                &self.extension_sections(),
                 i18n,
                 tokens
             ),

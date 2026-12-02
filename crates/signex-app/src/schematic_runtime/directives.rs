@@ -27,7 +27,7 @@ pub(super) fn push_lines(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     wires: &mut Vec<WireInput>,
     line_styles: &mut HashMap<u64, NetLineStyle>,
 ) {
@@ -76,7 +76,7 @@ pub(super) fn push_flag_texts(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     document_family: Option<&str>,
     texts: &mut Vec<TextInput>,
 ) {

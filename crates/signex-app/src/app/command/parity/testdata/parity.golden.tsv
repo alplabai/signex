@@ -738,6 +738,9 @@ import_parameters	bridge	ParameterManager(Io(ImportRequested))	gui	active docume
 import_parameters	in_window_rewrite	document_window	gui	window	routing
 import_parameters	refusal_needs	Schematic	gui	active document	routing
 import_parameters	headless_refusal	headless_refusal	gui	none	routing
+keep_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotSaveRequested))	gui	window	handler
+keep_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
+keep_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
 keepout_from_selection	translator	Pcb(Tools(KeepoutRequested))	gui	active document,selection	handler
 keepout_from_selection	operand_handler	run_operands: named document	core	origin,settings	handler
 keepout_from_selection	in_window_rewrite	document_window	gui	window	routing
@@ -759,6 +762,10 @@ layout_plan_set	refusal_needs_operands	needs_operands_reason	gui	none	routing
 layout_plan_set	headless_missing_operand	needs `document`	core	none	routing
 layout_plan_status	query	run_query	core	origin	handler
 layout_plan_status	headless_missing_operand	needs `document`	core	none	routing
+leave_full_window_surface	bridge	Window(FullWindow(LeaveRequested))	gui	window	handler
+leave_full_window_surface	in_window_rewrite	document_window	gui	window	routing
+leave_full_window_surface	refusal_needs	FullWindowSurface	gui	window	routing
+leave_full_window_surface	headless_refusal	headless_refusal	gui	none	routing
 leave_sheet	bridge	Menu(AscendToParentSheet)	gui	active document	gate
 leave_sheet	in_window_rewrite	document_window	gui	window	routing
 leave_sheet	refusal_needs	ParentSheet	gui	active document	routing
@@ -769,6 +776,21 @@ length_matching	operand_handler	run_operands: named document	core	origin	handler
 length_matching	in_window_rewrite	document_window	gui	window	routing
 length_matching	refusal_needs	Pcb	gui	active document	routing
 length_matching	headless_missing_operand	needs `document`	core	none	routing
+library_add_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_add_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_add_row	headless_missing_operand	needs `library`	core	none	routing
+library_remove_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_remove_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_remove_row	headless_missing_operand	needs `library`	core	none	routing
+library_set_part	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_part	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_set_part	headless_missing_operand	needs `library`	core	none	routing
+library_set_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_set_row	headless_missing_operand	needs `library`	core	none	routing
+library_set_state	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_state	refusal_needs_operands	needs_operands_reason	gui	none	routing
+library_set_state	headless_missing_operand	needs `library`	core	none	routing
 list_annotations	query	run_query	core	origin	handler
 list_annotations	headless_missing_operand	needs `document`	core	none	routing
 list_diff_pairs	query	run_query	core	origin	handler
@@ -1507,6 +1529,8 @@ query_pins	query	run_query	core	origin	handler
 query_pins	headless_missing_operand	needs `document`	core	none	routing
 query_power_tree	query	run_query	core	origin	handler
 query_power_tree	headless_missing_operand	needs `document`	core	none	routing
+query_provenance	query	run_query	core	origin	handler
+query_provenance	headless_missing_operand	needs `document`	core	none	routing
 query_rail_budget	query	run_query	core	origin	handler
 query_rail_budget	headless_missing_operand	needs `document`	core	none	routing
 read_document	query	run_query	core	origin	handler
@@ -1524,7 +1548,7 @@ recover_library	headless_missing_operand	needs `action`	core	none	routing
 redo	bridge	Edit(Redo)	core	active document	handler
 redo	operand_handler	run_operands: named document	core	in-progress edit,origin	handler
 redo	undo_router_sheet_window	schematic|symbol|footprint|library_row|project|erc_rules|rules_tab	gui	active document,window	routing
-redo	undo_router_own_window	pcb|symbol|footprint|library_row|project|rules_tab|none	gui	active document,window	routing
+redo	undo_router_own_window	pcb|symbol|footprint|block_diagram|library_row|project|rules_tab|none	gui	active document,window	routing
 redo	undo_router_erc_dialog	Erc(RulesRedone)	gui	window	routing
 redo	in_window_rewrite	document_window	gui	window	routing
 redo	refusal_needs	Redo	core	active document	routing
@@ -1567,6 +1591,7 @@ remove_teardrops	headless_missing_operand	needs `document`	core	none	routing
 rename_net_class	operand_handler	run_operands: named document	core	origin	handler
 rename_net_class	refusal_needs_operands	needs_operands_reason	gui	none	routing
 rename_net_class	headless_missing_operand	needs `document`	core	none	routing
+render_view	query	run_query	core	active document,origin	handler
 repair_pin_junctions	bridge	Erc(PinJunctionRepairRequested)	core	active document	handler
 repair_pin_junctions	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
 repair_pin_junctions	in_window_rewrite	document_window	gui	window	routing
@@ -1608,6 +1633,9 @@ reset_workspace_layout	in_window_rewrite	document_window	gui	window	routing
 reset_workspace_layout	headless_refusal	headless_refusal	gui	none	routing
 resolve	query	run_query	core	origin	handler
 resolve	headless_missing_operand	needs `id`	core	none	routing
+restore_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotRestoreRequested))	gui	window	handler
+restore_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
+restore_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
 revert	operand_handler	run_operands: named document	core	active document,window,in-progress edit,origin	handler
 revert	refusal_needs_operands	needs_operands_reason	gui	none	routing
 revert	headless_missing_operand	needs `document`	core	none	routing
@@ -2159,7 +2187,7 @@ tune_net_length	headless_missing_operand	needs `document`	core	none	routing
 undo	bridge	Edit(Undo)	core	active document	handler
 undo	operand_handler	run_operands: named document	core	in-progress edit,origin	handler
 undo	undo_router_sheet_window	schematic|symbol|footprint|library_row|project|erc_rules|rules_tab	gui	active document,window	routing
-undo	undo_router_own_window	pcb|symbol|footprint|library_row|project|rules_tab|none	gui	active document,window	routing
+undo	undo_router_own_window	pcb|symbol|footprint|block_diagram|library_row|project|rules_tab|none	gui	active document,window	routing
 undo	undo_router_erc_dialog	Erc(RulesUndone)	gui	window	routing
 undo	in_window_rewrite	document_window	gui	window	routing
 undo	refusal_needs	Undo	core	active document	routing

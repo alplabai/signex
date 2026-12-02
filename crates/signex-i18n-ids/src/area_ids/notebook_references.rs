@@ -85,4 +85,6 @@ define_ids! {
     NOTEBOOK_PROBE_FROM = "notebook-probe-from";
     NOTEBOOK_PROBE_SECTION = "notebook-probe-section";
     NOTEBOOK_PROBE_BACK = "notebook-probe-back";
+    // A badge's Alt+click menu of its blocks (#3211)
+    NOTEBOOK_BADGE_MENU_TITLE = "notebook-badge-menu-title";
 }

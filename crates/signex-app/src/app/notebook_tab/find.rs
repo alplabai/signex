@@ -121,9 +121,10 @@ fn match_at(line: &str, from: usize, needle: &[char]) -> Option<usize> {
     None
 }
 
-/// Select `found` in the editor of `text`, its start as the anchor.
+/// Select `found` in the editor of `text`, its start as the anchor,
+/// unfolding the section that hides it (#3213).
 fn select(text: &mut NotebookText, found: FindMatch) {
-    text.content.move_to(Cursor {
+    text.move_cursor(Cursor {
         position: Position {
             line: found.line,
             index: found.end,

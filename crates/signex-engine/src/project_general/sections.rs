@@ -11,6 +11,7 @@ use signex_types::project::{
     AnnotateUndo, BomLineAlternates, ChannelNaming, ListMove, PartRef, PlacedPart, ProjectData,
     RequirementEntry, SheetFit, VariantProblem, VariantSettings,
 };
+use signex_types::schematic::NotFittedStyle;
 
 /// One edit of a Project tab section. Plain data, so a script can emit it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +54,10 @@ pub enum ProjectSectionCommand {
     /// `None` makes Base the default variant (mockup row 32).
     SetDefaultVariant {
         name: Option<String>,
+    },
+    /// How the project's not-fitted parts draw (#3393, mockup row 32).
+    SetNotFittedStyle {
+        style: NotFittedStyle,
     },
     /// A part's fit in a variant; `None` follows the sheets (mockup row 32).
     /// `part` is the placed part, which keeps the setting on it through a
@@ -155,6 +160,7 @@ impl ProjectSectionCommand {
                 sheet_fits,
             } => data.duplicate_variant(from, name, sheet_fits)?,
             Self::SetDefaultVariant { name } => data.set_default_variant(name.as_deref())?,
+            Self::SetNotFittedStyle { style } => data.set_not_fitted_style(*style)?,
             Self::SetVariantPartFit {
                 variant,
                 designator,
@@ -258,6 +264,9 @@ pub(super) struct SectionsSnapshot {
     rails: Option<serde_json::Value>,
     /// The BOM lines' alternates (#2938); only the `bom_*` edits write them.
     bom_alternates: Vec<BomLineAlternates>,
+    /// The extensions' project data (#3074); only
+    /// `ProjectExtensionCommand` writes it.
+    extensions: signex_types::project::ExtensionData,
 }
 
 impl SectionsSnapshot {
@@ -275,6 +284,7 @@ impl SectionsSnapshot {
             design_checklist: data.design_checklist_value().cloned(),
             rails: data.rails_value(),
             bom_alternates: data.bom_alternates.clone(),
+            extensions: data.extensions.clone(),
         }
     }
 
@@ -291,5 +301,6 @@ impl SectionsSnapshot {
         data.restore_design_checklist_value(self.design_checklist);
         data.restore_rails_value(self.rails);
         data.bom_alternates = self.bom_alternates;
+        data.extensions = self.extensions;
     }
 }

@@ -14,6 +14,9 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 mod buttons;
 mod graphite;
+mod items;
+#[cfg(test)]
+mod items_tests;
 #[cfg(test)]
 mod keymap_page_tests;
 #[cfg(test)]
@@ -69,8 +72,11 @@ impl Signex {
     /// and only clamps to clear it.
     fn search_slot_beside(&self, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
         let fullscreen = self.ui_state.main_window_is_fullscreen();
-        let (leading_w, trailing_w) =
+        let (leading_w, controls_w) =
             buttons::extents_for(&self.window_controls_layout(), fullscreen, true);
+        // Extension items sit between the toggle and the controls (#3072):
+        // the search clears them as it clears the controls.
+        let trailing_w = controls_w + items::items_width(self.extensions.title_bar_items().len());
         let menu_w = if self.native_menu.hides_in_window_menu() {
             0.0
         } else {
@@ -160,6 +166,7 @@ impl Signex {
             keymap_saving: ui.preferences_keymap_writing.is_some(),
             machine_rules_issue: self.machine_rules_issue(),
             default_profile: ui.default_rule_profile.as_deref(),
+            live_erc: ui.live_erc.enabled,
             distributor_settings: &self.library.settings,
             notebook_cells: &ui.notebook_tabs.cells,
             panel_tokens: &self.document_view.panel_ctx.tokens,

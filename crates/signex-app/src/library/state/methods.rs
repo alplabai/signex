@@ -80,6 +80,7 @@ impl Default for LibraryState {
             document_options: None,
             recovery: None,
             missing: Default::default(),
+            broken: Default::default(),
             create_options: None,
             library_updates: None,
             queued_library_updates: Vec::new(),
@@ -96,6 +97,7 @@ impl Default for LibraryState {
             components_panel: ComponentsPanelState::default(),
             properties_footprints: Default::default(),
             pending_mounts: HashMap::new(),
+            database: Default::default(),
             requires_unchecked: Vec::new(),
             external_poll_in_flight: false,
             external_poll_stat_running: Default::default(),
@@ -630,10 +632,12 @@ impl LibraryState {
     }
 
     /// Each open library with the stamp its caches were filled under — the
-    /// input of the external-edit poll.
+    /// input of the external-edit poll. A library server's library has no
+    /// file that changes under it, so it is not watched; Refresh reads it.
     pub fn watched_libraries(&self) -> Vec<super::super::external_poll::WatchedLibrary> {
         self.open_libraries
             .iter()
+            .filter(|lib| !self.database.is_database(&self.set, lib.library_id))
             .map(|lib| (lib.root.clone(), lib.observed_stamp))
             .collect()
     }

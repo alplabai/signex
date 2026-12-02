@@ -33,8 +33,11 @@ pub use graphite::{
 };
 pub use grid_popover::{GridPopoverEvent, GridSnapPopover, GridSnapSettings};
 pub(crate) use grid_popover::{HOTSPOTS_COMMAND, view as grid_popover_view};
+pub(crate) use variant::{
+    VariantAnchorBar, VariantReadout, popover_left as variant_popover_left,
+    popover_view as variant_popover_view,
+};
 pub use variant::{VariantEvent, VariantPopover};
-pub(crate) use variant::{VariantReadout, popover_view as variant_popover_view};
 
 /// Height of the status bar: a fixed band from [`styles::ChromeMetrics`].
 /// A layout probe in `canvas_region` ties it to the laid-out bar.
@@ -140,7 +143,7 @@ impl Activity {
 /// The selection segment: the breakdown of the selection and, while a click
 /// has picked a pin of the selected part, that pin (#2998, mockup row 50).
 /// `None` when the selection is empty (the status bar omits the segment).
-fn selection_summary(
+pub(crate) fn selection_summary(
     selected: &[SelectedItem],
     focused_pin: Option<&str>,
     i18n: &signex_i18n::I18n,
@@ -157,10 +160,12 @@ fn selection_summary(
     })
 }
 
-/// Format a one-line breakdown of the active canvas selection.
+/// Format a one-line breakdown of the active canvas selection, counting
+/// objects as the Object List does (#3348): a part's fields go with it.
 /// Returns `None` when the selection is empty.
 fn selection_kinds(selected: &[SelectedItem], i18n: &signex_i18n::I18n) -> Option<Localized> {
     use signex_i18n::ids;
+    let selected = signex_types::schematic::selected_objects(selected);
     if selected.is_empty() {
         return None;
     }
@@ -169,7 +174,7 @@ fn selection_kinds(selected: &[SelectedItem], i18n: &signex_i18n::I18n) -> Optio
     let mut labels = 0usize;
     let mut shapes = 0usize;
     let mut other = 0usize;
-    for it in selected {
+    for it in &selected {
         match it.kind {
             SelectedKind::Symbol => components += 1,
             SelectedKind::Wire | SelectedKind::Bus | SelectedKind::BusEntry => wires += 1,
@@ -291,6 +296,26 @@ mod tests {
             .map(|text| text.into_string().replace(['\u{2068}', '\u{2069}'], ""));
         assert_ne!(shown.as_deref(), Some("Sel: 1 component · pin 3"));
         assert!(shown.is_some_and(|s| s.contains('3')));
+    }
+
+    /// #3348: a part's designator and value fields are the part, as in the
+    /// Object List, so a box around one part reads one object, not three.
+    #[test]
+    fn a_part_and_its_fields_count_as_one_object() {
+        let part = uuid::Uuid::now_v7();
+        let with_fields = [
+            SelectedItem::new(part, SelectedKind::Symbol),
+            SelectedItem::new(part, SelectedKind::SymbolRefField),
+            SelectedItem::new(part, SelectedKind::SymbolValField),
+            SelectedItem::new(uuid::Uuid::now_v7(), SelectedKind::Wire),
+        ];
+        let shown = selection_summary(&with_fields, None, &signex_i18n::I18n::en_us())
+            .map(|text| text.into_string().replace(['\u{2068}', '\u{2069}'], ""));
+        assert_eq!(
+            shown.as_deref(),
+            Some("Sel: 2 (1 component, 1 wire)"),
+            "the fields do not add to the count"
+        );
     }
 
     /// The selection segment reads as it did before the catalog (#2059).

@@ -37,6 +37,7 @@ fn lib(id: &str, dir: PinDirection) -> LibSymbol {
             pin: Pin {
                 direction: dir,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: pt(0.0, 0.0),
                 rotation: 0.0,
                 length: 0.0,

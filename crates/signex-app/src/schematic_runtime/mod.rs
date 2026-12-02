@@ -27,6 +27,9 @@ mod dimension;
 mod directives;
 mod drawings;
 pub(crate) use drawings::annotation_aabb;
+mod focus;
+use focus::focus_color;
+pub use focus::{FOCUS_DIM_ALPHA, FocusSet};
 pub(crate) mod drawn_value;
 mod harness;
 pub mod hit_index;
@@ -37,6 +40,8 @@ mod sch_table;
 pub use invalidation::RenderInvalidation;
 pub mod label;
 pub mod lock_indicator;
+pub mod net_tie_mark;
+mod not_fitted_marks;
 pub mod notebook_badges;
 pub mod overlay;
 mod repeat_stack;
@@ -327,8 +332,10 @@ pub struct SceneOverrides<'a> {
     pub designator_standard: Option<signex_types::designator::DesignatorStandard>,
     /// The compiled rich text notes (#1114); `None` draws them as text.
     pub rich_notes: Option<&'a rich_note::RichNoteRenders>,
-    /// Symbols drawn greyed and crossed out, not fitted (#1294).
+    /// Symbols not fitted (#1294), drawn in `not_fitted_style`.
     pub not_fitted: Option<&'a HashSet<uuid::Uuid>>,
+    /// The project's not-fitted style (#3393); Grey + cross by default.
+    pub not_fitted_style: signex_types::schematic::NotFittedStyle,
     /// The active variant's own values (#2948), by symbol uuid.
     pub variant_values: Option<&'a signex_output::DrawnValueMap>,
     /// The ink of a variant's own value (#3140): the chrome accent,
@@ -343,7 +350,7 @@ pub fn render_schematic(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     overrides: SceneOverrides<'_>,
 ) {
     render_schematic_with_renderer(
@@ -363,7 +370,7 @@ fn render_schematic_with_renderer(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     overrides: SceneOverrides<'_>,
 ) {
     if let Some(scene) =
@@ -380,7 +387,7 @@ pub fn build_schematic_scene(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     overrides: SceneOverrides<'_>,
 ) -> Option<Scene> {
     let renderer_snapshot =
@@ -1044,18 +1051,6 @@ fn to_iced(color: &ThemeColor) -> Color {
     Color::from_rgba8(color.r, color.g, color.b, color.a as f32 / 255.0)
 }
 
-fn focus_color(base: Color, focus_set: Option<&HashSet<uuid::Uuid>>, uuid: uuid::Uuid) -> Color {
-    if let Some(set) = focus_set
-        && !set.contains(&uuid)
-    {
-        return Color {
-            a: (base.a * 0.26).clamp(0.0, 1.0),
-            ..base
-        };
-    }
-    base
-}
-
 fn line_visible(p0: iced::Point, p1: iced::Point, bounds: Rectangle) -> bool {
     let min_x = p0.x.min(p1.x);
     let max_x = p0.x.max(p1.x);
@@ -1136,6 +1131,8 @@ mod defaults_tests;
 mod directives_tests;
 #[cfg(test)]
 mod drawings_tests;
+#[cfg(test)]
+mod focus_dim_tests;
 #[cfg(test)]
 mod font_geometry_tests;
 #[cfg(test)]

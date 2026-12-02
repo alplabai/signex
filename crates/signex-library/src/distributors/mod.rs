@@ -1,19 +1,26 @@
 //! Community distributor adapters (DigiKey, Mouser, LCSC, JLCPCB).
 //!
 //! Gated behind the `distributors-community` Cargo feature so the core
-//! library crate stays free of `reqwest`/`oauth2`/`keyring` when consumers
-//! don't need vendor lookups (e.g. CI builds of `signex-app` that ship
-//! without distributor integrations).
+//! library crate stays free of `oauth2`/`keyring` when consumers don't need
+//! vendor lookups (e.g. CI builds of `signex-app` that ship without
+//! distributor integrations).
+//!
+//! The clients send nothing themselves: each takes the host's
+//! [`HttpTransport`](crate::HttpTransport) (#3329), so this crate makes no
+//! network call and links no HTTP client.
 //!
 //! See `docs/internal/docs/v0.9-library-plan.md` → §14a Distributor Data Sources.
 
 pub mod cache;
 pub mod digikey;
+#[cfg(test)]
+mod digikey_port_tests;
 mod http;
 pub mod jlcpcb;
 pub mod keyring;
 pub mod lcsc;
 pub mod mouser;
+mod oauth_bridge;
 pub(crate) mod price;
 mod throttle;
 
@@ -70,18 +77,28 @@ mod pricing_sources_tests {
     /// must say what each client says.
     #[test]
     fn pricing_sources_match_what_each_client_reports() {
+        let port = || -> crate::SharedTransport { http::fake::FakeTransport::replying(vec![]) };
         let clients: Vec<Box<dyn DistributorAdapter>> = vec![
             Box::new(
-                DigiKeyAdapter::with_access_token("http://unused.invalid", "t", None)
+                DigiKeyAdapter::with_access_token("http://unused.invalid", "t", None, port())
                     .with_client_id("client-id"),
             ),
             Box::new(MouserAdapter::with_api_key(
                 "http://unused.invalid",
                 "k",
                 None,
+                port(),
             )),
-            Box::new(LcscAdapter::with_base_url("http://unused.invalid", None)),
-            Box::new(JlcpcbAdapter::with_base_url("http://unused.invalid", None)),
+            Box::new(LcscAdapter::with_base_url(
+                "http://unused.invalid",
+                None,
+                port(),
+            )),
+            Box::new(JlcpcbAdapter::with_base_url(
+                "http://unused.invalid",
+                None,
+                port(),
+            )),
         ];
         for c in &clients {
             assert_eq!(

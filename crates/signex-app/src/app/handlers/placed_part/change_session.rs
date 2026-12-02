@@ -5,10 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use iced::Task;
 use signex_engine::ComponentReplacement;
-use signex_library::{ComponentRow, PrimitiveRef, RowPricing, TemplateRegistry, best_stock};
+use signex_library::{
+    ComponentRow, LibraryAdapter, PrimitiveRef, RowPricing, TemplateRegistry, best_stock,
+};
 use signex_types::schematic::{LibSymbol, SchematicSheet, Symbol, normalized_lib_id, pin_key};
 use uuid::Uuid;
 
@@ -16,6 +19,7 @@ use crate::app::contracts::Message;
 use crate::app::state::Signex;
 use crate::library::messages::{LibraryMessage, PlacedPartMsg, PlacedPartTarget};
 use crate::library::place::lib_id_of;
+use crate::library::read_open::{MountedReaders, mounted_readers, open_reader};
 use crate::library::state::{
     ChangeFilter, ChangeFilters, ChangeScope, ChangeSession, CompareField, CompareKind, CompareRow,
     OpenLibrary, PickerMode, PinMatch, PlacedNow,
@@ -217,11 +221,9 @@ fn pin_reads(libs: &[OpenLibrary], placed: &PlacedNow) -> PinReads {
 fn read_pin_counts(
     reads: Vec<(Uuid, PrimitiveRef)>,
     roots: Vec<(Uuid, PathBuf)>,
+    mounted: MountedReaders,
 ) -> Vec<(Uuid, usize)> {
-    use signex_library::LibraryAdapter as _;
-    use signex_library::adapters::local_git::LocalGitAdapter;
-
-    let mut adapters: HashMap<Uuid, Option<LocalGitAdapter>> = HashMap::new();
+    let mut adapters: HashMap<Uuid, Option<Arc<dyn LibraryAdapter>>> = HashMap::new();
     let mut counts: HashMap<PrimitiveRef, Option<usize>> = HashMap::new();
     let mut out = Vec::new();
     for (row_id, reference) in reads {
@@ -230,7 +232,7 @@ fn read_pin_counts(
                 .entry(reference.library_id)
                 .or_insert_with(|| {
                     let (_, root) = roots.iter().find(|(id, _)| *id == reference.library_id)?;
-                    LocalGitAdapter::open_to_read(root).ok()
+                    open_reader(root, &mounted).ok()
                 })
                 .as_ref()?;
             let symbol = adapter.get_symbol(reference.uuid).ok()?;
@@ -267,9 +269,11 @@ impl Signex {
             .iter()
             .map(|l| (l.library_id, l.root.clone()))
             .collect();
+        // A library-server library reads through its mounted adapter.
+        let mounted = mounted_readers(&self.library.set, roots.iter().cloned());
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_pin_counts(reads, roots))
+                tokio::task::spawn_blocking(move || read_pin_counts(reads, roots, mounted))
                     .await
                     .map_err(|e| e.to_string())
             },

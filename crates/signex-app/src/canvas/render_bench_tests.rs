@@ -76,6 +76,7 @@ fn lib(name: &str, half: (f64, f64), pins: &[(f64, f64, f64)], text: bool) -> Li
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(*x, *y),
                 rotation: *rotation,
                 length: 2.54,
@@ -509,7 +510,7 @@ fn frame(
     let whole = Instant::now();
     let element: Element<'_, crate::app::Message> = match path {
         Path::Canvas => SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed(),
-        Path::Gpu => super::gpu_mount::view(slot, prefs),
+        Path::Gpu => super::gpu_mount::view(slot, prefs, None),
         Path::Backdrop => canvas(super::gpu_mount::SchematicBackdrop::new(slot, prefs))
             .width(iced::Length::Fill)
             .height(iced::Length::Fill)

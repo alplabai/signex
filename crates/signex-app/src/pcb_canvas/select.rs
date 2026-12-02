@@ -17,6 +17,8 @@ use super::highlight::Highlight;
 
 #[path = "select_drag.rs"]
 mod drag;
+#[path = "select_layers.rs"]
+mod layers;
 pub use drag::{DraggedItems, DraggedSelection};
 
 #[derive(Debug, Default)]
@@ -42,6 +44,9 @@ pub struct PcbSelectionState {
     /// What a press grabs, built once per index build and filter
     /// (`drag::GrabCache`), not on every paint.
     grab_cache: Option<drag::GrabCache>,
+    /// Where each item is drawn under the view, built with the index: of
+    /// two items of one kind a pick takes the nearer one (#2722).
+    layers: pcb_geom::LayerOrder,
 }
 
 /// What a drag or Move is carrying: it is drawn where it is going, so
@@ -197,7 +202,8 @@ impl PcbSelectionState {
         let p = PointNm::from_mm(at, "pointer").ok()?;
         let tol = pcb_geom::mm_to_nm(tolerance_mm, "tolerance").ok()?;
         self.ensure_index(board);
-        pick_under_texts(self.index.as_ref()?, p, tol, &self.filter).map(|i| i.item)
+        let index = self.index.as_ref()?;
+        pick_under_texts(index, p, tol, &self.filter, &self.layers).map(|i| i.item)
     }
 
     /// A box from `from` to `to`, drawn along the screen of a view turned
@@ -406,20 +412,20 @@ impl PcbSelectionState {
         let Some(index) = &self.index else {
             return BTreeSet::new();
         };
-        // A pad outranks the body it sits on, as a click picks.
-        let under: Vec<(bool, ItemRef, Uuid)> = index
-            .items_at(p, tol)
+        // In the order a click picks (#2722): a pad over the body it sits
+        // on, the part on the active side over one on the other side.
+        let parts = |item| matches!(item, ItemRef::Pad { .. } | ItemRef::Footprint(_));
+        let under: Vec<Uuid> = pcb_geom::pick_stack(index, p, tol, &self.layers, parts)
             .into_iter()
             .filter_map(|i| match i.item {
-                ItemRef::Pad { footprint, .. } => Some((false, i.item, footprint)),
-                ItemRef::Footprint(id) => Some((true, i.item, id)),
+                ItemRef::Pad { footprint: id, .. } | ItemRef::Footprint(id) => Some(id),
                 _ => None,
             })
             .collect();
-        if under.iter().any(|(_, _, id)| selected.contains(id)) {
+        if under.iter().any(|id| selected.contains(id)) {
             return selected;
         }
-        let Some(&(_, _, id)) = under.iter().min_by_key(|(body, item, _)| (*body, *item)) else {
+        let Some(&id) = under.first() else {
             return BTreeSet::new();
         };
         self.selection
@@ -537,7 +543,8 @@ impl PcbSelectionState {
         let p = PointNm::from_mm(at, "pointer").ok()?;
         let tol = pcb_geom::mm_to_nm(tolerance_mm, "tolerance").ok()?;
         self.ensure_index(board);
-        pick_filtered(self.index.as_ref()?, p, tol, &self.filter).map(|i| (i.item, i.shape.clone()))
+        let index = self.index.as_ref()?;
+        pick_filtered(index, p, tol, &self.filter, &self.layers).map(|i| (i.item, i.shape.clone()))
     }
 
     fn ensure_index(&mut self, board: &PcbBoard) {
@@ -550,6 +557,7 @@ impl PcbSelectionState {
         }
         self.quiet_rebuild = false;
         let index = self.without_hidden(index, board);
+        self.layers = layers::layer_order(board, &self.view);
         self.selection.retain_in(&index);
         if self
             .hover

@@ -423,6 +423,22 @@ impl Signex {
         else {
             return;
         };
+        // The sheets whose connectors follow the rename are asked first
+        // (#3076): a refusal renames nothing, so no sheet keeps the old type.
+        let using: Vec<std::path::PathBuf> = (self.document_state.engines.iter())
+            .filter(|(_, engine)| {
+                let connectors = &engine.document().harness.connectors;
+                connectors.iter().any(|c| c.harness_type == old)
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        if old != name
+            && self
+                .refuse_if_any_leased(&using, crate::extension::EditKind::Edit)
+                .is_some()
+        {
+            return;
+        }
         let edited = self.edit_harness_definitions(|defs| defs[index].name = name.clone());
         if !edited || old == name {
             return;

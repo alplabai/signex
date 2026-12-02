@@ -105,3 +105,60 @@ bom-rule-unit-field-conflict = Conflicting unit fields
 bom-query-refused = BOM not read: { $why }
 # A `bom_*` alternate edit that changed nothing; $why is the reason in words.
 bom-alternate-refused = Alternates not changed: { $why }
+# Computed columns on the Columns tab (#3164): the button under the list.
+bom-computed-add = Add computed column…
+# Heading of the inline form, adding a column or editing one.
+bom-computed-form-new = New computed column
+bom-computed-form-edit = Edit computed column
+# The form's field labels.
+bom-computed-name = Name
+bom-computed-expression = Expression
+# Opens the list of fields an expression can read.
+bom-computed-insert-field = Insert field
+# Beside Insert field: how an expression is written.
+bom-computed-hint = fields by name · + − × ÷ and round()
+# Heading of the field list; each field shows the first line's value.
+bom-computed-fields = Fields
+# The preview of the first line; $line is its number, $designators its parts
+# ("R1, R2").
+bom-computed-preview = Preview · line { $line } ({ $designators })
+# The preview when the BOM has no line.
+bom-computed-no-line = No line to preview
+# A line whose cell cannot be worked out; $why is the reason in words.
+bom-computed-failed-line = line { $line } ({ $designators }): { $why }
+# Why the form's name is refused.
+bom-computed-name-blank = Give the column a name
+bom-computed-name-taken = A computed column named { $name } exists
+# The form's commit button: adding a column, or saving the one edited.
+bom-computed-submit-add = Add column
+bom-computed-submit-save = Save column
+# The tag of a computed column in the list, and its tooltip.
+bom-computed-tag = fx
+bom-computed-row-menu = Computed column: Edit, Remove
+# A computed column's row menu.
+bom-computed-edit = Edit
+bom-computed-remove = Remove
+# The row's menu glyph, and the mark of a cell that exports empty.
+bom-computed-more = ⋯
+bom-computed-no-value = —
+# The footer's Template button and its menu.
+bom-template = Template
+# The Template button's dropdown caret.
+bom-template-caret = ▾
+# The menu's heading; $name is the template in use.
+bom-template-in-use = Template · { $name }
+# The template in use when none was loaded or saved.
+bom-template-default = BOM default
+bom-template-load = Load…
+bom-template-save-as = Save as…
+bom-template-reset = Reset to the default columns
+# Load… with column changes not saved in a template.
+bom-template-unsaved = The columns have changes not saved in a template. Loading replaces them.
+bom-template-load-anyway = Load anyway
+# The file-type filter and window titles of the template file panels.
+bom-template-filter = BOM template
+bom-template-load-title = Load BOM Template
+bom-template-save-title = Save BOM Template
+# Messages lines; $file is the file's path, $why the reason in words.
+bom-template-not-loaded = BOM template { $file } not loaded: { $why }
+bom-template-not-saved = BOM template not saved: { $why }

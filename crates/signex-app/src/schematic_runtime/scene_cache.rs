@@ -40,7 +40,9 @@ pub(crate) struct SceneInputs {
     offset: (f32, f32),
     viewport: iced::Size,
     colors: CanvasColors,
-    focus: Option<HashSet<uuid::Uuid>>,
+    /// What stays bright and how faint the rest is: a new dim amount
+    /// rebuilds too (#3217).
+    focus: Option<FocusSet>,
     styling: Option<wire_style::OwnedWireStyling>,
     designators: Option<HashMap<uuid::Uuid, String>>,
     defaults: signex_types::schematic::SchematicDefaults,
@@ -48,6 +50,7 @@ pub(crate) struct SceneInputs {
     /// The rich note renders' revision (#1114): a landed compile rebuilds.
     rich_notes: Option<u64>,
     not_fitted: Option<HashSet<uuid::Uuid>>,
+    not_fitted_style: signex_types::schematic::NotFittedStyle,
     variant_values: Option<signex_output::DrawnValueMap>,
     variant_value_ink: Option<Color>,
 }
@@ -97,7 +100,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<&Arc<Scene>> {
         self.scene_for_with(
@@ -118,7 +121,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<u64> {
         let _ = self.scene_for(sheet, transform, colors, bounds, focus_set, overrides);
@@ -133,7 +136,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<&Arc<Scene>> {
         let reusable = self.entry.as_ref().is_some_and(|entry| {
@@ -188,7 +191,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Self {
         Self {
@@ -204,6 +207,7 @@ impl SceneInputs {
             designator_standard: overrides.designator_standard,
             rich_notes: overrides.rich_notes.map(|r| r.revision()),
             not_fitted: overrides.not_fitted.cloned(),
+            not_fitted_style: overrides.not_fitted_style,
             variant_values: overrides.variant_values.cloned(),
             variant_value_ink: overrides.variant_value_ink,
         }
@@ -215,7 +219,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         (self.scale - transform.scale).abs() < 0.0001
@@ -229,6 +233,7 @@ impl SceneInputs {
             && self.designator_standard == overrides.designator_standard
             && self.rich_notes == overrides.rich_notes.map(|r| r.revision())
             && self.not_fitted.as_ref() == overrides.not_fitted
+            && self.not_fitted_style == overrides.not_fitted_style
             && self.variant_values.as_ref() == overrides.variant_values
             && self.variant_value_ink == overrides.variant_value_ink
     }
@@ -240,7 +245,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         self.same_but_pan(transform, colors, viewport, focus_set, overrides)
@@ -253,7 +258,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         if !self.same_but_pan(transform, colors, viewport, focus_set, overrides) {

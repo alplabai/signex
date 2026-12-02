@@ -139,19 +139,40 @@ pub(super) fn project_sheet_rows(
         .collect()
 }
 
-/// The rooms of `project`'s board as the tree lists them: none unless the
-/// board is loaded in a tab, as the tree never reads the disk (#3305).
+/// The rooms of `project`'s board as the tree lists them (#3305): a loaded
+/// board's own, else what the probe last read from the closed file (#3381),
+/// as the tree never reads the disk.
 pub(super) fn project_room_rows(
     docs: &crate::app::state::DocumentState,
+    facts: &ProjectFsFacts,
     project: &LoadedProject,
 ) -> Vec<crate::panels::RoomRow> {
-    let Some(pcb) = project.data.pcb_file.as_deref() else {
+    let Some(board) = project_board_path(project) else {
         return Vec::new();
     };
-    let board = docs.pcb_board(&project.dir().join(pcb));
-    board.map_or_else(Vec::new, |board| {
-        board.rooms.iter().map(crate::panels::RoomRow::of).collect()
-    })
+    let rooms = match docs.pcb_board(&board) {
+        Some(loaded) => loaded.rooms.as_slice(),
+        None => facts.rooms_of_board(&board).unwrap_or_default(),
+    };
+    rooms.iter().map(crate::panels::RoomRow::of).collect()
+}
+
+/// The boards of open projects that no document holds: the probe reads
+/// their rooms (#3381).
+pub(super) fn closed_project_boards(docs: &crate::app::state::DocumentState) -> Vec<PathBuf> {
+    let mut boards: Vec<PathBuf> = (docs.projects.iter())
+        .filter_map(project_board_path)
+        .filter(|board| docs.pcb_board(board).is_none())
+        .collect();
+    boards.sort();
+    boards.dedup();
+    boards
+}
+
+/// The board file `project` lists, joined to its folder.
+fn project_board_path(project: &LoadedProject) -> Option<PathBuf> {
+    let pcb = project.data.pcb_file.as_deref()?;
+    Some(project.dir().join(pcb))
 }
 
 /// What every row of one project is built against.

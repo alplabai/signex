@@ -67,6 +67,12 @@ pub(in crate::status_bar) fn grid_glyph<'a, M: 'a>(tokens: &ThemeTokens) -> Elem
     glyph(Glyph::Grid, BAR_GLYPH, resolve(tokens).ink3)
 }
 
+/// The variants glyph before the Variant segment's name (mockup row 59 a),
+/// in the segment's own ink.
+pub(in crate::status_bar) fn variants_glyph<'a, M: 'a>(ink: Color) -> Element<'a, M> {
+    glyph(Glyph::Variants, BAR_GLYPH, ink)
+}
+
 /// The label of a counter, in the bar's caption size.
 fn label<'a>(s: Localized, tokens: &ThemeTokens) -> Element<'a, StatusBarRequest> {
     text(s)
@@ -399,6 +405,11 @@ pub(super) fn counter_widths(b: &BoardReadout, i18n: &I18n) -> Vec<(BoardCounter
             (counter, width)
         })
         .collect()
+}
+
+/// Width of [`board_counters`] for `b`: its counters side by side.
+pub(in crate::status_bar) fn counters_width(b: &BoardReadout, i18n: &I18n) -> f32 {
+    counter_widths(b, i18n).iter().map(|(_, width)| width).sum()
 }
 
 #[cfg(test)]

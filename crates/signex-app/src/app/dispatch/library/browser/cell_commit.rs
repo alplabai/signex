@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::library::refresh::RefreshFollowUp;
+use crate::library::state::HeldAction;
 use crate::library::writes::{RowEdit, RowPatch, RowStart, WriteFailure, WriteKind, row_edit_task};
 
 impl Signex {
@@ -15,6 +16,12 @@ impl Signex {
         column: String,
     ) -> Task<Message> {
         if self.refuse_read_only_write(&library_path) {
+            return Task::none();
+        }
+        // The write names the table, which a rename running would take
+        // away; the typed text stays in the buffer (#3351).
+        let address = EditorAddress::new(library_path.clone(), table.clone(), row_id);
+        if self.say_table_renaming(&address).is_some() {
             return Task::none();
         }
         // The buffer stays until the write has landed: a failed or refused
@@ -48,6 +55,7 @@ impl Signex {
                 return Task::none();
             }
         };
+        let stored = row.clone();
         match column.as_str() {
             "internal_pn" => {
                 row.internal_pn = signex_library::InternalPn::new(buf.trim());
@@ -107,6 +115,20 @@ impl Signex {
                 );
                 return Task::none();
             }
+        }
+        // A dangling symbol or footprint asks first, but only when the typed
+        // text changes the row; the buffer stays while the dialog is open and
+        // Skip for now runs this commit again (#3366).
+        if row != stored
+            && self.hold_for_broken_binding(
+                &address,
+                HeldAction::CellCommit {
+                    address: address.clone(),
+                    column: column.clone(),
+                },
+            )
+        {
+            return Task::none();
         }
         match signex_library::hash_row_content(&row) {
             Ok(h) => row.content_hash = h,

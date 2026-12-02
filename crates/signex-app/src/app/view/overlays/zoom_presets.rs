@@ -43,7 +43,7 @@ pub(in crate::app::view) fn zoom_preset_entries(
         })
         .collect();
     rows.push(DropdownEntry::Separator);
-    let fit_all = crate::keymap::command_menu_text(i18n, FIT_ALL_COMMAND);
+    let fit_all = crate::command::catalog::command_menu_text(i18n, FIT_ALL_COMMAND);
     rows.push(command_row(fit_all, FIT_ALL_COMMAND, true));
     let fit_selection = t!(i18n, menu_ids::ZOOM_PRESETS_FIT_SELECTION).into_string();
     rows.push(command_row(

@@ -1,8 +1,9 @@
 //! #3238, mockup rows 32 and 59: Settings... in the Variant Manager's top
 //! bar opens the not-fitted style picker in place of the cards and the
-//! matrix, and Close brings them back; nothing in the project changes. The
-//! Value · Footprint column ends long text in an ellipsis inside the column
-//! and names it in full on hover.
+//! matrix, and Close brings them back; opening and closing it changes
+//! nothing in the project, a click on a card chooses the project's style
+//! (#3393). The Value · Footprint column ends long text in an ellipsis
+//! inside the column and names it in full on hover.
 
 use std::sync::Arc;
 
@@ -93,15 +94,11 @@ fn settings_opens_the_not_fitted_style_picker_and_close_brings_the_matrix_back()
             !texts.iter().any(|t| t.text == "R2"),
             "{theme:?}: the picker shows in place of the matrix"
         );
-        // Grey + cross is what the drawing does; the other styles say they
-        // are not built yet.
-        let drawn = find(&texts, "Grey + cross");
-        assert!(tips_on(&app, id, WINDOW, drawn).is_empty(), "{theme:?}");
-        for name in STYLES.iter().filter(|name| **name != "Grey + cross") {
+        // Every style is drawn (#3393): no card says it is not built yet.
+        for name in STYLES {
             let card = find(&texts, name);
-            assert_eq!(
-                tips_on(&app, id, WINDOW, card),
-                ["Not built yet"],
+            assert!(
+                tips_on(&app, id, WINDOW, card).is_empty(),
                 "{theme:?}: {name}"
             );
         }
@@ -187,6 +184,56 @@ fn the_chosen_style_card_takes_the_selected_fill() {
         near(other, rgb(crate::styles::ti(tokens.panel_bg))),
         "other card: {other:?}"
     );
+}
+
+/// #3393: a click on a card chooses the project's not-fitted style, one
+/// undo step; the chosen card takes the selected fill, and a click on it
+/// again sends nothing.
+#[test]
+fn a_click_on_a_card_chooses_the_projects_style() {
+    use signex_types::schematic::NotFittedStyle;
+    crate::layout_probe::load_app_fonts();
+    let (mut app, id, _dir) = app();
+    open_manager(&mut app, id);
+    let _ = manage(&mut app, id, VariantManagerMsg::SettingsOpened);
+    assert_eq!(data(&app).not_fitted_style(), NotFittedStyle::GreyCross);
+
+    let clicked = messages_on_click(app.view_variant_manager_tab(id), WINDOW, "Outline only");
+    assert!(
+        matches!(clicked.as_slice(), [msg] if is_manager_msg(msg, |msg| matches!(
+            msg,
+            VariantManagerMsg::NotFittedStylePicked { style: NotFittedStyle::Outline }
+        ))),
+        "the card sends {clicked:?}"
+    );
+    for msg in clicked {
+        let _ = app.update(msg);
+    }
+    assert_eq!(data(&app).not_fitted_style(), NotFittedStyle::Outline);
+    assert!(app.project_tab_history_available(id).0, "one undo step");
+    assert!(
+        messages_on_click(app.view_variant_manager_tab(id), WINDOW, "Outline only").is_empty(),
+        "the chosen card sends nothing"
+    );
+
+    let texts = laid_out(&app, id, WINDOW);
+    let tokens = app.document_view.panel_ctx.tokens;
+    let r = crate::styles::tokens::resolve(&tokens);
+    let pixels = crate::layout_probe::draw_pixels(app.view_variant_manager_tab(id), WINDOW);
+    let t = find(&texts, "Outline only");
+    let (x, y) = ((t.bounds.x - 2.0) as usize, t.bounds.center_y() as usize);
+    let i = (y * WINDOW.width as usize + x) * 4;
+    let [sr, sg, sb, _] = r.selected.into_rgba8();
+    let got = [pixels[i], pixels[i + 1], pixels[i + 2]];
+    assert!(
+        got.iter()
+            .zip([sr, sg, sb])
+            .all(|(g, w)| g.abs_diff(w) <= 2),
+        "the chosen card: {got:?}"
+    );
+
+    assert!(app.step_project_tab_history(id, true));
+    assert_eq!(data(&app).not_fitted_style(), NotFittedStyle::GreyCross);
 }
 
 /// Opening one of Settings and Compare variants closes the other: one

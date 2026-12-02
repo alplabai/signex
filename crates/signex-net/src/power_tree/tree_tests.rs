@@ -88,6 +88,28 @@ fn the_roots_are_the_rails_no_converter_feeds() {
 }
 
 #[test]
+fn a_rail_missing_from_the_list_takes_its_name_and_a_listed_one_its_spec() {
+    let specs = BTreeMap::from([(
+        "+3V3".to_string(),
+        signex_types::project::RailSpec {
+            voltage: 3.0,
+            tolerance_percent: Some(2.0),
+            current_limit_a: None,
+        },
+    )]);
+    let listed = listed_rails(&specs);
+    let parts = vec![part("U1", &["+5V", "+3V3"], &[("Rail Load +5V", "1")])];
+    let tree = power_tree(&topology(&["+3V3", "+5V"], parts), &listed);
+    let declared = tree.rail("+3V3").unwrap().voltage.unwrap();
+    assert_eq!(
+        (declared.volts, declared.tolerance_percent, declared.from),
+        (3.0, Some(2.0), VoltageFrom::Project)
+    );
+    let named = tree.rail("+5V").unwrap().voltage.unwrap();
+    assert_eq!((named.volts, named.from), (5.0, VoltageFrom::NetName));
+}
+
+#[test]
 fn the_project_rail_list_beats_the_net_name_and_a_rail_without_either_says_so() {
     let parts = vec![part("U1", &["VBUS", "+3V3"], &[("Rail Load +3V3", "1")])];
     let listed = BTreeMap::from([(
@@ -95,6 +117,7 @@ fn the_project_rail_list_beats_the_net_name_and_a_rail_without_either_says_so() 
         ListedRail {
             voltage: 3.25,
             tolerance_percent: Some(1.0),
+            current_limit_a: None,
         },
     )]);
     let tree = power_tree(&topology(&["+3V3", "VBUS"], parts), &listed);
@@ -145,6 +168,65 @@ fn several_sources_have_no_one_limit_and_an_unread_parameter_is_named() {
         ]
     );
     assert!(tree.converters.is_empty(), "sources fed from nothing");
+}
+
+fn limited(limit_a: f64) -> BTreeMap<String, ListedRail> {
+    BTreeMap::from([(
+        "+5V".to_string(),
+        ListedRail {
+            voltage: 5.0,
+            tolerance_percent: None,
+            current_limit_a: Some(limit_a),
+        },
+    )])
+}
+
+/// #3052: the listed limit wins over `Rail Supply`, also over several
+/// sources and an unreadable parameter, and a rail with none keeps the
+/// parameter's.
+#[test]
+fn a_listed_current_limit_beats_the_rail_supply_parameter() {
+    let parts = vec![
+        part("J1", &["+5V"], &[("Rail Supply +5V", "1A")]),
+        part("U1", &["+5V"], &[("Rail Load +5V", "0.4")]),
+    ];
+    let rails = topology(&["+5V"], parts);
+
+    let tree = power_tree(&rails, &limited(2.0));
+    let rail = tree.rail("+5V").unwrap();
+    assert_eq!(rail.limit_a(), Some(2.0));
+    assert_eq!(rail.limit_from(), Some(LimitFrom::Project));
+    assert!(close(rail.headroom_a().unwrap(), 1.6));
+    assert_eq!(
+        rail.sources[0].limit_a,
+        Some(1.0),
+        "the part still says 1 A"
+    );
+
+    let tree = power_tree(&rails, &BTreeMap::new());
+    let rail = tree.rail("+5V").unwrap();
+    assert_eq!(rail.limit_a(), Some(1.0));
+    assert_eq!(rail.limit_from(), Some(LimitFrom::Parameter));
+    assert!(close(rail.headroom_a().unwrap(), 0.6));
+}
+
+#[test]
+fn a_listed_limit_needs_no_one_source() {
+    let parts = vec![
+        part("J1", &["+5V"], &[("Rail Supply +5V", "1A")]),
+        part("J2", &["+5V"], &[("Rail Supply +5V", "lots")]),
+        part("U1", &["+5V"], &[("Rail Load +5V", "0.4")]),
+    ];
+    let tree = power_tree(&topology(&["+5V"], parts), &limited(3.0));
+    let rail = tree.rail("+5V").unwrap();
+    assert_eq!(rail.limit_a(), Some(3.0));
+    assert!(rail.problems.is_empty(), "{:?}", rail.problems);
+
+    let sourceless = vec![part("U1", &["+5V"], &[("Rail Load +5V", "0.4")])];
+    let tree = power_tree(&topology(&["+5V"], sourceless), &limited(3.0));
+    let rail = tree.rail("+5V").unwrap();
+    assert_eq!(rail.limit_a(), Some(3.0));
+    assert!(rail.problems.is_empty(), "{:?}", rail.problems);
 }
 
 #[test]

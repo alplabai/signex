@@ -2,7 +2,8 @@
 //!
 //! A pour's fill is its outline less its holes, less the copper of every
 //! other net on its layer grown by the pour's clearance, less the keepouts
-//! that keep pours off that layer, inside the board outline. Copper of the
+//! that keep pours off that layer and the pockets that cut into it (#3206,
+//! `crate::pocket_copper`), inside the board outline. Copper of the
 //! pour's own net is filled over; a pad of its net is joined solidly, or
 //! with Thermal Relief on through spokes across an air gap (#2580, module
 //! `relief`). Pours fill in priority order (a higher `Zone::priority` first,
@@ -81,9 +82,18 @@ pub struct ZoneFills {
     fills: Vec<ZoneFill>,
     /// `(index in PcbBoard::zones, zone, why)`, in board order.
     unfilled: Vec<(usize, Uuid, Unfilled)>,
+    /// The pockets whose depth the stack cannot place (#3206), which took
+    /// the copper of every layer; empty on a board with no pour to fill.
+    unresolved_pockets: Vec<Uuid>,
 }
 
 impl ZoneFills {
+    /// The pockets that took the copper of every layer because the stack
+    /// cannot place their depth (#3206), in board order.
+    pub fn unresolved_pockets(&self) -> &[Uuid] {
+        &self.unresolved_pockets
+    }
+
     /// Why the pour at `index` of `PcbBoard::zones` has no fill; `None`
     /// when it has one or is no pour.
     pub fn unfilled(&self, index: usize) -> Option<Unfilled> {
@@ -139,7 +149,16 @@ pub fn zone_fills(board: &PcbBoard) -> ZoneFills {
     }
     fills.sort_by_key(|fill| fill.index);
     unfilled.sort_by_key(|(index, _, _)| *index);
-    ZoneFills { fills, unfilled }
+    let unresolved_pockets = if fills.is_empty() {
+        Vec::new()
+    } else {
+        crate::pocket_copper::unresolved_pockets(board)
+    };
+    ZoneFills {
+        fills,
+        unfilled,
+        unresolved_pockets,
+    }
 }
 
 /// The pours of `board` in the order they fill, as indices of

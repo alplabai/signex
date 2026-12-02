@@ -2,7 +2,9 @@
 //! command takes and whether a headless run can use it.
 
 use serde_json::{Value, json};
-use signex_app::keymap::{CatalogTextExt, CommandMetadata, all_command_ids, metadata_for_str};
+use signex_app::command::catalog::{
+    CatalogTextExt, CommandMetadata, all_command_ids, metadata_for_str,
+};
 
 use signex_app::keymap::capability::capability_of;
 
@@ -45,7 +47,7 @@ pub fn catalog_json() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use signex_app::keymap::HeadlessUse;
+    use signex_app::command::catalog::HeadlessUse;
 
     fn find<'a>(catalog: &'a Value, id: &str) -> &'a Value {
         catalog["commands"]
@@ -92,12 +94,42 @@ mod tests {
         assert_eq!(find(&catalog, "save_document")["capability"], "save");
     }
 
+    /// #2944: the row writes run headless and need `library-write`, which a
+    /// run holds only when it names it; the query that reads them needs `read`.
+    #[test]
+    fn the_library_row_writes_are_runnable_and_need_library_write() {
+        let catalog = catalog_json();
+        for id in [
+            "library_add_row",
+            "library_set_row",
+            "library_remove_row",
+            "library_set_state",
+            "library_set_part",
+        ] {
+            let command = find(&catalog, id);
+            assert_eq!(command["headless"], "runnable", "{id}");
+            assert_eq!(command["capability"], "library-write", "{id}");
+            assert_eq!(command["operands"][0]["name"], "library", "{id}");
+        }
+        assert_eq!(find(&catalog, "query_library")["capability"], "read");
+    }
+
     /// The `library` commands a headless run may run: each was reviewed to
-    /// read only the open libraries and the cache, never a library server
-    /// or a distributor (#2938, #1297). A new runnable `library` command
-    /// fails [`no_network_command_is_runnable_headless`] until it is
-    /// reviewed and listed here.
-    const RUNNABLE_LIBRARY_COMMANDS: &[&str] = &["query_library", "search_parts"];
+    /// touch only the open libraries and the cache, never a library server
+    /// or a distributor (#2938, #1297). The row writes of #2944 write an
+    /// open local library through its adapter and need `library-write`. A
+    /// new runnable `library` command fails
+    /// [`no_network_command_is_runnable_headless`] until it is reviewed and
+    /// listed here.
+    const RUNNABLE_LIBRARY_COMMANDS: &[&str] = &[
+        "query_library",
+        "search_parts",
+        "library_add_row",
+        "library_set_row",
+        "library_remove_row",
+        "library_set_state",
+        "library_set_part",
+    ];
 
     /// No network and no launches: the `library` commands are the ones that
     /// could reach a library server, a distributor or a browser, and none is

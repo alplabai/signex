@@ -26,9 +26,6 @@ impl PanelContext {
         self.visible_grid_mm = main.visible_grid_mm;
         self.symbol_grid_style = main.symbol_grid_style;
         self.snap_hotspots = main.snap_hotspots;
-        self.canvas_font_size = main.canvas_font_size;
-        self.canvas_font_bold = main.canvas_font_bold;
-        self.canvas_font_italic = main.canvas_font_italic;
         self.active_custom_filter_tab = main.active_custom_filter_tab;
         self.erc_running = main.erc_running;
         self.erc_results_stale = main.erc_results_stale;
@@ -44,9 +41,6 @@ impl PanelContext {
             .clone_from(&main.project_tree_selected);
         if self.ui_font_name != main.ui_font_name {
             self.ui_font_name.clone_from(&main.ui_font_name);
-        }
-        if self.canvas_font_name != main.canvas_font_name {
-            self.canvas_font_name.clone_from(&main.canvas_font_name);
         }
         if self.diagnostics_level != main.diagnostics_level {
             self.diagnostics_level.clone_from(&main.diagnostics_level);

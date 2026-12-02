@@ -26,6 +26,7 @@ pub enum RestoreKind {
     Pcb,
     Footprint,
     Symbol,
+    BlockDiagram,
     /// Library tabs reload from their mounted adapter on the UI side.
     Library,
 }
@@ -37,6 +38,7 @@ pub enum RestoreJobDocument {
     Pcb(Box<PcbBoard>),
     Footprint(Box<signex_library::FootprintFile>),
     Symbol(Box<signex_library::SymbolFile>),
+    BlockDiagram(Box<signex_types::block_diagram::ReadBlockDiagram>),
     Library,
 }
 
@@ -153,6 +155,12 @@ pub(crate) fn read_back(
         RestoreKind::Footprint | RestoreKind::Symbol => {
             let bytes = std::fs::read(path).map_err(unreadable)?;
             parse_primitive(kind, &bytes)
+        }
+        RestoreKind::BlockDiagram => {
+            let text = std::fs::read_to_string(path).map_err(unreadable)?;
+            let read =
+                signex_types::block_diagram::parse_block_diagram(&text).map_err(unparsable)?;
+            Ok(RestoreJobDocument::BlockDiagram(Box::new(read)))
         }
         RestoreKind::Library => Ok(RestoreJobDocument::Library),
     }

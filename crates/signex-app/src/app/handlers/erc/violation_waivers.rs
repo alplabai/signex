@@ -133,6 +133,13 @@ impl Signex {
         if draft.awaits_identity {
             return Task::none();
         }
+        // A held project file keeps the draft and the reason typed (#3076).
+        if let Some(line) = self.refuse_if_active_project_leased() {
+            if let Some(d) = self.ui_state.erc_waive_draft.as_mut() {
+                d.error = Some(line);
+            }
+            return Task::none();
+        }
         // The fingerprint is taken from the sheet as it is now, not as it was
         // when the row was drawn, so an edit in between cannot make the new
         // waiver lapse on arrival.
@@ -167,6 +174,12 @@ impl Signex {
             return Task::none();
         };
         rules.erc_waivers = signex_erc::waivers::violation::with_waiver(&rules.erc_waivers, waiver);
+        if let Err(line) = self.replace_project_rules(Some(rules), true) {
+            if let Some(d) = self.ui_state.erc_waive_draft.as_mut() {
+                d.error = Some(line);
+            }
+            return Task::none();
+        }
         self.ui_state.erc_waive_draft = None;
         let line = format!(
             "ERC: waived {} ({}): {}",
@@ -176,7 +189,6 @@ impl Signex {
         );
         let object = self.waived_object(&draft.sheet, &draft.key);
         crate::diagnostics::log_info_at(module_path!(), line, draft.sheet.clone(), object);
-        self.replace_project_rules(Some(rules), true);
         self.handle_run_erc()
     }
 
@@ -256,7 +268,9 @@ impl Signex {
             return Task::none();
         }
         rules.erc_waivers = kept;
-        self.replace_project_rules(Some(rules), true);
+        if self.replace_project_rules(Some(rules), true).is_err() {
+            return Task::none();
+        }
         self.handle_run_erc()
     }
 }

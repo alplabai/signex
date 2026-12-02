@@ -65,12 +65,21 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     } else {
         table(ctx, view)
     };
-    let footer = t!(
-        i18n,
-        ids::PANELS_OBJECT_LIST_FOOTER,
-        "total" => view.counts.total(),
-        "selected" => view.selected_count
-    );
+    let footer = match view.selected_unlisted {
+        0 => t!(
+            i18n,
+            ids::PANELS_OBJECT_LIST_FOOTER,
+            "total" => view.counts.total(),
+            "selected" => view.selected_count
+        ),
+        unlisted => t!(
+            i18n,
+            ids::PANELS_OBJECT_LIST_FOOTER_UNLISTED,
+            "total" => view.counts.total(),
+            "selected" => view.selected_count,
+            "unlisted" => unlisted
+        ),
+    };
     let footer = container(text(footer).size(TS.caption).color(muted))
         .padding([SP.m, SP.l])
         .width(Length::Fill);

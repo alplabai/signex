@@ -291,6 +291,7 @@ fn switching_to_by_component_and_expanding_a_part_lists_its_pins() {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(0.0, y),
             rotation: 0.0,
             length: 0.0,

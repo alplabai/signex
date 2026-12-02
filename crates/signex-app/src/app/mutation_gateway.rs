@@ -61,6 +61,11 @@ impl Signex {
         {
             return (MutationOutcome::Failed, Some(reason));
         }
+        if !commands.is_empty()
+            && let Some(reason) = self.refuse_edit_path_if_leased()
+        {
+            return (MutationOutcome::Failed, Some(reason));
+        }
         let recorded = self.sheet_edit_to_record(&commands);
         let edit = self.document_state.execute_batch_on_edit_path(commands);
         let done = self.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
@@ -186,6 +191,9 @@ impl Signex {
         if let Some(reason) = self.refuse_if_channel_view() {
             return (MutationOutcome::Failed, Some(reason), Vec::new());
         }
+        if let Some(reason) = self.refuse_edit_path_if_leased() {
+            return (MutationOutcome::Failed, Some(reason), Vec::new());
+        }
         let recorded = record_history
             .then(|| self.sheet_edit_to_record(std::slice::from_ref(&command)))
             .flatten();
@@ -256,6 +264,9 @@ impl Signex {
             .and_then(|engine| direction.top(engine))
         {
             let undo = direction == StepDirection::Undo;
+            if self.refuse_if_group_leased(group, undo).is_some() {
+                return false;
+            }
             let stepped = if self.undo_group_has_boards(group) {
                 self.step_board_undo_group(group, undo)
             } else {
@@ -273,6 +284,14 @@ impl Signex {
                 crate::diagnostics::log_info(format!("{verb}: {label}"));
             }
             return stepped;
+        }
+        let undo = direction == StepDirection::Undo;
+        if let Some(path) = self.document_state.active_path.clone()
+            && self
+                .refuse_if_leased(&path, super::document_lease::step_kind(undo))
+                .is_some()
+        {
+            return false;
         }
         let Some(step) = self
             .document_state

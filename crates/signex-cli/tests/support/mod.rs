@@ -68,6 +68,7 @@ pub fn fixture(root: &Path) -> Fixture {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: origin,
                 rotation: 0.0,
                 length: 0.0,
@@ -121,6 +122,7 @@ pub fn pins_fixture(root: &Path) -> Fixture {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(x, 0.0),
             rotation: 0.0,
             length: 2.54,
@@ -191,6 +193,7 @@ fn project_data(dir: &Path, libraries: Vec<LibraryEntry>) -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),

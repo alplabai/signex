@@ -12,6 +12,8 @@ define_ids! {
     EDITORS_LAYERS_SIDE_BOARD = "editors-layers-side-board";
     EDITORS_LAYERS_EYE_SHOWN = "editors-layers-eye-shown";
     EDITORS_LAYERS_EYE_HIDDEN = "editors-layers-eye-hidden";
+    EDITORS_FOOTPRINT_DRAW_LAYER_TIP = "editors-footprint-draw-layer-tip";
+    EDITORS_FOOTPRINT_DRAW_LAYER_COPPER_REFUSED = "editors-footprint-draw-layer-copper-refused";
     EDITORS_LAYER_TOP = "editors-layer-top";
     EDITORS_LAYER_BOTTOM = "editors-layer-bottom";
     EDITORS_LAYER_TOP_OVERLAY = "editors-layer-top-overlay";

@@ -25,8 +25,13 @@ pub(crate) struct BoardInput {
 }
 
 /// Read the notes of the sheets in `set` and of `boards`. Blocking: runs on
-/// a worker.
-pub(super) fn read_placed(set: Option<&ProjectSheetSet>, boards: &[BoardInput]) -> PlacedRead {
+/// a worker. With `confine` (a headless or agent run) a board file is read
+/// only inside that project folder (#3080).
+pub(super) fn read_placed(
+    set: Option<&ProjectSheetSet>,
+    boards: &[BoardInput],
+    confine: Option<&Path>,
+) -> PlacedRead {
     let mut read = PlacedRead::default();
     if let Some(set) = set {
         let mut paths: Vec<&PathBuf> = set.sheets.keys().collect();
@@ -40,7 +45,7 @@ pub(super) fn read_placed(set: Option<&ProjectSheetSet>, boards: &[BoardInput]) 
     for board in boards {
         let notes = match &board.open {
             Some(notes) => Ok(Some(notes.clone())),
-            None => read_board_notes(&board.path),
+            None => read_board_notes(&board.path, confine),
         };
         match notes {
             Ok(Some(notes)) => {
@@ -56,7 +61,11 @@ pub(super) fn read_placed(set: Option<&ProjectSheetSet>, boards: &[BoardInput]) 
 }
 
 /// The notes of the board file at `path`; `None` when there is no file.
-fn read_board_notes(path: &Path) -> Result<Option<Vec<DesignNote>>, String> {
+fn read_board_notes(
+    path: &Path,
+    confine: Option<&Path>,
+) -> Result<Option<Vec<DesignNote>>, String> {
+    crate::app::document_ids::confined_read_in(confine, path)?;
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),

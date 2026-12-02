@@ -455,6 +455,7 @@ fn snxpcb_round_trip_with_data() {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
     };
     let pad2 = Pad {
         unknown_columns: Default::default(),
@@ -478,6 +479,7 @@ fn snxpcb_round_trip_with_data() {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
     };
 
     let footprint = Footprint {

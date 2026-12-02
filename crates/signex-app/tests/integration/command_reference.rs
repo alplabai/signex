@@ -18,9 +18,8 @@
 
 use std::collections::BTreeMap;
 
-use signex_app::keymap::{
-    AppCommandId, CatalogTextExt, CommandGroup, all_command_ids, metadata_for,
-};
+use signex_app::command::catalog::{CatalogTextExt, CommandGroup, all_command_ids, metadata_for};
+use signex_app::keymap::AppCommandId;
 
 const SIGNEX_STANDARD_TOML: &str =
     include_str!("../../assets/keyboard-shortcuts/signex_standard.toml");
@@ -132,9 +131,10 @@ fn render() -> String {
          `check_drc document=<board> [baseline=<run>]` does the same for DRC on\n\
          one board. Rules in [CLI.md](CLI.md), \"Checks on demand\".\n\
          `check_requirements document=<project or one of its documents>\n\
-         [baseline=<run>]` runs the project's requirements list as checks and\n\
-         answers in the same shape; rules in [CLI.md](CLI.md), \"Requirement\n\
-         checks\".\n\
+         [id=<requirement>] [baseline=<run>]` runs the project's requirements\n\
+         list, or the one requirement `id` names, as checks and answers in the\n\
+         same shape, with a pass, fail or not checked verdict per requirement;\n\
+         rules in [CLI.md](CLI.md), \"Requirement checks\".\n\
          `query_cross_references document=<sheet>` lists each Global label of an\n\
          open sheet with the pages and frame zones its net continues on, the\n\
          `[2/B3]` text the canvas and the PDF print beside it; it answers once the\n\
@@ -157,10 +157,11 @@ fn render() -> String {
          attachment with its stale mark; `export_notebook_timeline`,\n\
          `mark_notebook_attachment_valid` and `attach_notebook_file` write a file.\n\
          Rules in [NOTEBOOK_MEASUREMENTS.md](NOTEBOOK_MEASUREMENTS.md).\n\
-         `measure_board`, `query_board_nets` and `find_similar_items` are board\n\
-         queries: a distance on one board, point to point or edge to edge between\n\
-         two items; each net's routed length, members and routed state; and the\n\
-         objects that agree with an item on the properties named.\n\
+         `measure_board` and `query_board_nets` are board queries: a distance on\n\
+         one board, point to point or edge to edge between two items; and each\n\
+         net's routed length, members and routed state. `find_similar_items`\n\
+         answers on a board or a schematic sheet: the objects that agree with an\n\
+         item on the properties named.\n\
          `select_board_net` and `highlight_board_net` take an optional\n\
          `net=<name>` (compared without case); without it they act on the net of\n\
          the selection or of what is under the cursor.\n\
@@ -184,6 +185,12 @@ fn render() -> String {
          (`pins=1:2,3:-`), and answers with the pin table (old pin, new pin, net);\n\
          without operands it opens the Change Component dialog on the selection.\n\
          Rules in [CLI.md](CLI.md), \"Changing a part's component\".\n\
+         \n\
+         `library_add_row`, `library_set_row`, `library_remove_row`, `library_set_state`\n\
+         and `library_set_part` edit the rows of an open library and write them at\n\
+         once, as the Library Browser does (capability `library-write`); each answers\n\
+         with the row it left in the shape of `query_library`. Rules in\n\
+         [CLI.md](CLI.md), \"Library rows\".\n\
          \n\
          Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).\n",
     );

@@ -248,7 +248,7 @@ pub(super) struct StaticView<'a> {
     pub transform: &'a ScreenTransform,
     pub colors: &'a CanvasColors,
     pub viewport: iced::Size,
-    pub focus_set: Option<&'a HashSet<Uuid>>,
+    pub focus_set: Option<&'a crate::schematic_runtime::FocusSet>,
     pub overrides: SceneOverrides<'a>,
 }
 
@@ -459,6 +459,7 @@ mod tests {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(-half, 0.0),
                 rotation: 0.0,
                 length: 0.0,
@@ -622,7 +623,9 @@ mod tests {
             &transform,
             &canvas_colors(ThemeId::GraphiteLight),
             bounds,
-            Some(&setup.focus),
+            Some(&crate::schematic_runtime::FocusSet::new(
+                setup.focus.clone(),
+            )),
             SceneOverrides {
                 wire_styling: Some(WireStyling {
                     color_overrides: &setup.overrides,
@@ -635,6 +638,7 @@ mod tests {
                 designator_standard: None,
                 rich_notes: None,
                 not_fitted: None,
+                not_fitted_style: Default::default(),
                 variant_values: None,
                 variant_value_ink: None,
             },

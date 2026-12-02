@@ -574,6 +574,9 @@ pub struct LibraryState {
     pub recovery: Option<super::recovery::RecoveryDialog>,
     /// Library Missing dialogs queued behind `recovery` (#1897).
     pub missing: missing_queue::MissingLibraries,
+    /// Broken Binding dialogs queued behind `recovery`, and the action the
+    /// open one holds (#3366).
+    pub broken: broken_bindings::BrokenBindings,
     /// New Library dialog state — `None` while closed. Opens
     /// after the user picks a `.snxlib` save target in the New Library
     /// Save-As dialog (Stage 11 of `v0.9-snxlib-as-file-plan.md`). The
@@ -661,6 +664,8 @@ pub struct LibraryState {
     /// concurrent mounts of *different* libraries are both legitimate,
     /// so a single counter would cancel the wrong one.
     pub pending_mounts: HashMap<PathBuf, super::mount::MountIntent>,
+    /// Libraries mounted from a library server, with their typed adapters.
+    pub database: super::database_mounts::DatabaseMounts,
     /// Libraries mounted whose `requires` were not checked yet; checked
     /// once no mount is pending (`library::requires`, #3112).
     pub requires_unchecked: Vec<PathBuf>,
@@ -1068,6 +1073,7 @@ pub struct LibraryCreateOptionsState {
     pub path_refused: bool,
 }
 
+mod broken_bindings;
 mod browser_preview;
 mod closing;
 mod id_precedence;
@@ -1103,6 +1109,7 @@ mod tests;
 mod uncommitted;
 mod under_folder;
 
+pub use broken_bindings::{BrokenBindings, HeldAction};
 pub use browser_preview::BrowserPreviewError;
 pub use id_precedence::IdClashNotice;
 pub use methods::*;

@@ -6,6 +6,8 @@
 use iced::Task;
 use signex_types::project::{ErcRules, ProjectRules};
 
+use crate::ignore::IgnoreResult;
+
 use super::super::super::state::rules_history::{RuleState, RulesHistory};
 use super::super::super::*;
 
@@ -58,14 +60,15 @@ impl Signex {
             return Task::none();
         }
         let rules = self.seeded_project_rules();
-        self.replace_project_rules(Some(rules), true);
+        self.replace_project_rules(Some(rules), true)
+            .ignore("a held project file refused it; the lease line is already in Messages");
         Task::none()
     }
 
     /// Apply `edit` to the project's stored ERC rules as one undoable step.
     /// Returns false when the project stores no rules (the caller edits the
     /// preferences instead); true otherwise, even when the edit changed
-    /// nothing.
+    /// nothing or a held project file refused it (the line is in Messages).
     pub(crate) fn edit_project_erc_rules(&mut self, edit: impl FnOnce(&mut ErcRules)) -> bool {
         let Some(mut rules) = self
             .document_state
@@ -79,7 +82,8 @@ impl Signex {
         // An edit that changes nothing (the selected severity clicked again)
         // records no undo step and leaves the project clean.
         if rules != before {
-            self.replace_project_rules(Some(rules), true);
+            self.replace_project_rules(Some(rules), true)
+                .ignore("a held project file refused it; the lease line is already in Messages");
         }
         true
     }
@@ -121,6 +125,11 @@ impl Signex {
         } else {
             RulesHistory::redo
         };
+        // The rules are the project file's: a lease on it holds them (#3076).
+        let kind = crate::app::document_lease::step_kind(undo);
+        if self.refuse_if_project_leased(id, kind).is_some() {
+            return false;
+        }
         let Some(current) = self.rule_state_of(id) else {
             return false;
         };
@@ -132,12 +141,12 @@ impl Signex {
         else {
             return false;
         };
-        self.replace_rule_state_of(id, restored, false);
-        true
+        // A step (`record` false) is never refused there: it was asked above.
+        self.replace_rule_state_of(id, restored, false).is_ok()
     }
 
     /// What a rule-history step of `id` keeps: its rules and router tool.
-    fn rule_state_of(&self, id: ProjectId) -> Option<RuleState> {
+    pub(crate) fn rule_state_of(&self, id: ProjectId) -> Option<RuleState> {
         let data = &self.document_state.project_by_id(id)?.data;
         Some(RuleState {
             rules: data.rules.clone(),
@@ -146,44 +155,62 @@ impl Signex {
     }
 
     /// [`Self::replace_rules_of`] the active document's project.
-    pub(super) fn replace_project_rules(&mut self, rules: Option<ProjectRules>, record: bool) {
+    pub(super) fn replace_project_rules(
+        &mut self,
+        rules: Option<ProjectRules>,
+        record: bool,
+    ) -> Result<(), String> {
         match self.document_state.active_document_project().map(|p| p.id) {
             Some(id) => self.replace_rules_of(id, rules, record),
-            None => self.invalidate_pending_profile_update(),
+            None => {
+                self.invalidate_pending_profile_update();
+                Ok(())
+            }
         }
     }
 
     /// Swap `id`'s rule set, flip it dirty (the explicit save writes it)
-    /// and, for a fresh edit, remember the prior state for undo.
+    /// and, for a fresh edit, remember the prior state for undo. `Err` is
+    /// the lease refusal line (already in Messages): nothing changed.
     pub(crate) fn replace_rules_of(
         &mut self,
         id: ProjectId,
         rules: Option<ProjectRules>,
         record: bool,
-    ) {
+    ) -> Result<(), String> {
         let Some(router_tool_diameter) = self
             .document_state
             .project_by_id(id)
             .map(|p| p.data.router_tool_diameter())
         else {
-            return;
+            return Ok(());
         };
         let state = RuleState {
             rules,
             router_tool_diameter,
         };
-        self.replace_rule_state_of(id, state, record);
+        self.replace_rule_state_of(id, state, record)
     }
 
     /// [`Self::replace_rules_of`] with the router tool diameter too: a
     /// fab preset's rules and router tool are one step, and an undo or
     /// redo restores both.
-    pub(crate) fn replace_rule_state_of(&mut self, id: ProjectId, state: RuleState, record: bool) {
+    pub(crate) fn replace_rule_state_of(
+        &mut self,
+        id: ProjectId,
+        state: RuleState,
+        record: bool,
+    ) -> Result<(), String> {
+        // A step (`record` false) was asked by `step_rules_of` (#3076).
+        let edit = crate::extension::EditKind::Edit;
+        if record && let Some(line) = self.refuse_if_project_leased(id, edit) {
+            return Err(line);
+        }
         // Any change to the rules (edit, undo, redo, store) outdates a diff
         // computed against the old ones.
         self.invalidate_pending_profile_update();
         let Some(before) = self.rule_state_of(id) else {
-            return;
+            return Ok(());
         };
         let min_slot_of = |state: &RuleState| state.rules.as_ref().and_then(|r| r.min_slot());
         let fab_moved = before.router_tool_diameter != state.router_tool_diameter
@@ -211,5 +238,6 @@ impl Signex {
             self.sync_board_sketch_fab();
         }
         self.refresh_panel_ctx();
+        Ok(())
     }
 }

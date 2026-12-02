@@ -507,6 +507,7 @@ impl Signex {
         let revisions = self.watched_revisions(target);
         let edits = &mut self.document_state.agent_edits;
         edits.tickets += 1;
+        edits.in_flight += 1;
         let ticket = edits.tickets;
         let request = ReadsLoaded {
             ticket,

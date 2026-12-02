@@ -16,6 +16,7 @@ use signex_notebook::{Diagnostic, DiagnosticSeverity, Token};
 use signex_widgets::{button, text};
 
 use super::{Look, SP, TS, user};
+use crate::app::notebook_tab::fold::clipboard_binding;
 use crate::app::notebook_tab::highlighter::{NotebookHighlighter, Paint, Paints};
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, NotebookText};
@@ -167,7 +168,7 @@ fn anchored<'a>(look: Look<'a>, tab: &'a NotebookTab, text: &NotebookText) -> Op
         let advance = TS.body * MONO_ADVANCE_EM;
         return Some(Anchored {
             card: super::picker::card(look, picker),
-            line,
+            line: text.folds.shown_line(line),
             left: SP.m + column.min(PICKER_MAX_COLUMN) as f32 * advance,
             room: super::picker::CARD_LINES,
         });
@@ -175,7 +176,7 @@ fn anchored<'a>(look: Look<'a>, tab: &'a NotebookTab, text: &NotebookText) -> Op
     let (line, card) = peek(look, tab)?;
     Some(Anchored {
         card,
-        line,
+        line: text.folds.shown_line(line),
         left: SP.m,
         room: PEEK_LINES,
     })
@@ -192,19 +193,27 @@ fn code<'a>(
     let r = resolve(tokens);
     let colours = Colours::of(look);
     let line_px = TS.body * LINE_EM;
-    let marks = marks(look.doc, tab);
-    let (cursor_line, _) = text.cursor();
+    // While a section is folded the editor shows fewer lines than the body
+    // has (#3213): every body line below is mapped to the line it shows on.
+    let folds = &text.folds;
+    let marks: Vec<(usize, Mark)> = marks(look.doc, tab)
+        .into_iter()
+        .map(|(line, mark)| (folds.shown_line(line), mark))
+        .collect();
+    let cursor_line = folds.shown_line(text.cursor().0);
     let found_line = tab
         .find
         .as_ref()
         .and_then(|find| find.selected())
-        .map(|found| found.line);
+        .map(|found| folds.shown_line(found.line));
     let (placeholder, value, selection) = (r.ink4, ti(tokens.text), ti(tokens.selection));
     // Shift+Enter runs the cell under the cursor and Ctrl+Shift+Enter all
     // (#2977): no line break then. Outside a cell Shift+Enter types one
     // (Caner, 2026-11-28).
     let in_cell = tab.cursor_in_cell(look.doc);
-    let editor = text_editor(&text.content)
+    let shown = folds.editor(&text.content);
+    let folding = folds.is_folding();
+    let editor = text_editor(shown)
         .on_action(move |action| NotebookMsg::TextActed {
             project_id: id,
             action,
@@ -215,6 +224,7 @@ fn code<'a>(
                 return None;
             }
             text_editor::Binding::from_key_press(press)
+                .map(|binding| clipboard_binding(binding, folding, id))
         })
         .font(mono())
         .size(TS.body)
@@ -230,10 +240,10 @@ fn code<'a>(
             selection,
         })
         .highlight_with::<NotebookHighlighter>(
-            Paints::new(text.highlights.clone(), tab.find.as_ref()),
+            Paints::new(text.highlights.clone(), tab.find.as_ref()).shown(folds.shown_lines()),
             move |paint: Paint, _: &Theme| colours.style(paint),
         );
-    let lines = text.content.line_count().max(1);
+    let lines = shown.line_count().max(1);
     // The block a badge or Open in notebook landed on, for two seconds.
     let ringed = tab.from_schematic.ring.map(|ring| {
         let first = look.doc.body_line(ring.lines.first);
@@ -248,10 +258,8 @@ fn code<'a>(
     let mut wash: Column<Element<'a, NotebookMsg>> = Column::new();
     let mut gutter: Column<Element<'a, NotebookMsg>> = Column::new().padding([0.0, SP.s]);
     for line in 0..lines {
-        let mark = marks
-            .iter()
-            .find(|(held, _)| *held == line)
-            .map(|(_, m)| *m);
+        let body_line = folds.text_line(line);
+        let mark = super::fold::worst(&marks, line);
         let band = match mark {
             Some(Mark::Error) => Some(r.err_soft),
             Some(Mark::Warning) => Some(r.warn_soft),
@@ -259,21 +267,25 @@ fn code<'a>(
             // neutral `selected` fill, never the copper wash (#3245,
             // DECISIONS 2026-11-29).
             None if found_line == Some(line) => Some(r.selected),
-            None if rung(line) => Some(r.selected),
+            None if rung(body_line) => Some(r.selected),
             None if line == cursor_line => Some(r.raised),
             None => None,
         };
-        wash = wash.push(
-            container(Space::new())
-                .width(Length::Fill)
-                .height(line_px)
-                .style(move |_: &Theme| container::Style {
-                    background: band.map(Background::Color),
-                    ..container::Style::default()
-                })
-                .boxed(),
+        let hidden = folds
+            .section(body_line)
+            .filter(|_| folds.is_folded(body_line))
+            .map(|span| span.hidden().len());
+        wash = wash.push(super::fold::band_row(look, band, hidden, line_px));
+        gutter = gutter.push(
+            row![
+                gutter_row(look, look.doc.file_line(body_line), mark, line_px),
+                super::fold::control(look, folds, body_line),
+            ]
+            .spacing(SP.xs)
+            .height(line_px)
+            .align_y(Alignment::Center)
+            .boxed(),
         );
-        gutter = gutter.push(gutter_row(look, look.doc.file_line(line), mark, line_px));
     }
     let anchored = anchored(look, tab, text);
     // A card near the last line keeps its room: the code grows under it.

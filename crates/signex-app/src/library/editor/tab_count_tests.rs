@@ -17,6 +17,7 @@ use crate::app::{Message, Signex};
 use crate::layout_probe::{LaidOutText, find, lay_out_texts};
 use crate::library::component_preview::test_row;
 use crate::library::messages::LibraryMessage;
+use crate::library::recovery::{BrokenBindingChoice, RecoveryDialog};
 use crate::library::state::EditorAddress;
 use crate::styles::PillTone;
 
@@ -74,6 +75,24 @@ fn opened(read_only: bool) -> (tempfile::TempDir, EditorAddress, Signex) {
         row_id,
     }));
     settle_task(&mut app, task);
+    // The row's symbol is dangling, so an editable library asks first
+    // (#3366); Skip for now opens the row as it is. A read-only library
+    // never asks: it cannot be repaired.
+    let asked = matches!(
+        app.library.recovery,
+        Some(RecoveryDialog::BrokenPrimitiveBinding { row_id: asked, .. })
+            if asked == row_id.as_uuid()
+    );
+    assert_eq!(
+        asked, !read_only,
+        "the Broken Binding dialog asks only when editable"
+    );
+    if asked {
+        let task = app.update(Message::Library(LibraryMessage::RecoveryBrokenBinding(
+            BrokenBindingChoice::Cancel,
+        )));
+        settle_task(&mut app, task);
+    }
     let address = EditorAddress::new(root, TABLE.into(), row_id);
     assert!(
         app.library.editors.contains_key(&address),

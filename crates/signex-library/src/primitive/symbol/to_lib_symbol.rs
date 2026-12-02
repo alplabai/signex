@@ -48,10 +48,13 @@
 //! `.snxsym` carries four independent glyph slots per pin
 //! (`inside_symbol`, `inside_edge_symbol`, `outside_edge_symbol`,
 //! `outside_symbol`), each a 15-variant [`PinSymbolKind`]. The schematic
-//! side has one flat 7-variant `PinShapeStyle` per pin. `outside_edge_symbol`
-//! is the authoritative slot, and a clock on `inside_edge_symbol` is added
-//! to it, so a dot plus a clock carries both edges (#3130) — see
-//! [`pin_shape_style`].
+//! side has one flat 7-variant `PinShapeStyle` per pin, plus an optional
+//! second inside-edge `PinInsideMark` (#3229). Both edge slots are read: a
+//! bubble outside and a clock or Schmitt trigger on either edge are carried
+//! by the style, and what the style cannot hold (a Schmitt loop beside a
+//! clock or a bubble, or an analog, digital, shift, pi, sigma, open-collector,
+//! open-emitter or Hi-Z glyph on the inside edge) by the mark, so a pair
+//! keeps both marks (#3130, #3229) — see [`pin_marks_from`].
 //!
 //! ## Fill — kept with its colour
 //!
@@ -61,8 +64,8 @@
 //! #2512), so the placed symbol draws the colour the author chose.
 
 use signex_types::schematic::{
-    AuthoredFill, FillType, Graphic, HAlign, LibGraphic, LibPin, LibSymbol, Pin, PinShapeStyle,
-    Point, VAlign,
+    AuthoredFill, FillType, Graphic, HAlign, LibGraphic, LibPin, LibSymbol, Pin, PinInsideMark,
+    PinShapeStyle, Point, VAlign,
 };
 
 use super::{PinSymbolKind, Symbol, SymbolGraphic, SymbolGraphicKind, SymbolPin};
@@ -110,12 +113,15 @@ impl Symbol {
 /// sym.unit`). `body_style` follows the same shape: `0` common to both
 /// bodies, `1` normal, `2` alternate (De Morgan).
 fn lib_pin_from(pin: &SymbolPin) -> LibPin {
+    let (shape_style, inside_mark) =
+        pin_marks_from(pin.inside_edge_symbol, pin.outside_edge_symbol);
     LibPin {
         unit: u32::from(pin.part_number),
         body_style: u32::from(pin.body_style),
         pin: Pin {
             direction: pin.electrical,
-            shape_style: pin_shape_style(pin.inside_edge_symbol, pin.outside_edge_symbol),
+            shape_style,
+            inside_mark,
             position: Point::new(pin.position[0], pin.position[1]),
             rotation: pin.orientation.rotation_deg(),
             length: pin.length,
@@ -128,55 +134,56 @@ fn lib_pin_from(pin: &SymbolPin) -> LibPin {
     }
 }
 
-/// `outside_edge_symbol` is the authoritative glyph slot: its own doc
-/// comment (`SymbolPin::outside_edge_symbol`) calls it out as the slot that
-/// "most commonly carries the inverted-pin dot". A clock on the inside edge
-/// is added to it (#3130): `Plain` becomes `ClockTriangle` and
-/// `InvertedBubble` becomes `InvertedClockBubble`, which placement draws as
-/// two glyphs, the bubble outside and the wedge inside. Any other
-/// inside-edge glyph, and `inside_symbol` / `outside_symbol`, are dropped:
-/// the flat `PinShapeStyle` has no room for them.
-fn pin_shape_style(
+/// The placed pin's style and second inside mark from the two edge slots
+/// (`inside_symbol` and `outside_symbol` stay dropped).
+///
+/// The style holds a bubble (outside edge: a dot or an active-low chevron), a
+/// clock (either edge) and a Schmitt loop (either edge) as far as one style
+/// value can: `Plain`, the bubble, the clock, both, or the loop alone. A loop
+/// beside a clock or a bubble goes to the mark as `Schmitt`, and an inside-edge
+/// glyph kind goes to the mark as itself (#3229). The two never compete: a
+/// glyph takes the inside slot, so a clock, a loop or a bubble beside it came
+/// from the outside slot alone. An inside-slot dot or chevron is not carried.
+fn pin_marks_from(
     inside_edge_symbol: PinSymbolKind,
     outside_edge_symbol: PinSymbolKind,
-) -> PinShapeStyle {
-    let outside = outside_edge_shape_style(outside_edge_symbol);
-    if inside_edge_symbol != PinSymbolKind::ClockEdge {
-        return outside;
-    }
-    match outside {
-        PinShapeStyle::Plain => PinShapeStyle::ClockTriangle,
-        PinShapeStyle::InvertedBubble => PinShapeStyle::InvertedClockBubble,
-        // Already a clock, or a glyph with no clock variant to combine with.
-        other => other,
-    }
+) -> (PinShapeStyle, Option<PinInsideMark>) {
+    let bubble = is_bubble(outside_edge_symbol);
+    let clock = inside_edge_symbol == PinSymbolKind::ClockEdge
+        || outside_edge_symbol == PinSymbolKind::ClockEdge;
+    let schmitt = inside_edge_symbol == PinSymbolKind::SchmittTrigger
+        || outside_edge_symbol == PinSymbolKind::SchmittTrigger;
+    let (style, loop_mark) = match (bubble, clock, schmitt) {
+        (false, false, false) => (PinShapeStyle::Plain, None),
+        (true, false, false) => (PinShapeStyle::InvertedBubble, None),
+        (false, true, false) => (PinShapeStyle::ClockTriangle, None),
+        (true, true, false) => (PinShapeStyle::InvertedClockBubble, None),
+        (false, false, true) => (PinShapeStyle::Schmitt, None),
+        (true, false, true) => (PinShapeStyle::InvertedBubble, Some(PinInsideMark::Schmitt)),
+        (false, true, true) => (PinShapeStyle::ClockTriangle, Some(PinInsideMark::Schmitt)),
+        (true, true, true) => (
+            PinShapeStyle::InvertedClockBubble,
+            Some(PinInsideMark::Schmitt),
+        ),
+    };
+    (style, loop_mark.or(inside_glyph(inside_edge_symbol)))
 }
 
-/// The flat style of the outside-edge glyph alone.
+/// Whether the glyph is an active-low marker, drawn as the bubble. The
+/// chevrons carry the same active-low/active-high SEMANTIC as the dot, and
+/// the style set has no distinct chevron shape.
 ///
 /// `PinSymbolKind` is `#[non_exhaustive]` for downstream crates, but this
 /// match lives in the crate that defines it, so it stays exhaustive with
 /// no wildcard arm — a future glyph fails this match at compile time
 /// instead of silently degrading.
-fn outside_edge_shape_style(outside_edge_symbol: PinSymbolKind) -> PinShapeStyle {
+fn is_bubble(outside_edge_symbol: PinSymbolKind) -> bool {
     match outside_edge_symbol {
-        PinSymbolKind::None => PinShapeStyle::Plain,
-        PinSymbolKind::Dot => PinShapeStyle::InvertedBubble,
-        PinSymbolKind::ClockEdge => PinShapeStyle::ClockTriangle,
-        // Chevron markers carry the same active-low/active-high SEMANTIC
-        // as the dot bubble; the target style set has no distinct chevron
-        // shape, so both fold into the closest available glyph.
-        PinSymbolKind::ActiveLowInput | PinSymbolKind::ActiveLowOutput => {
-            PinShapeStyle::InvertedBubble
-        }
-        PinSymbolKind::SchmittTrigger => PinShapeStyle::Schmitt,
-        // No matching shape for the rest in the 7-variant target set.
-        // Where an electrical meaning exists (open-collector/-emitter,
-        // tri-state) it already survives in the shared `PinDirection`
-        // (`OpenDrainLow`/`OpenDrainHigh`/`ThreeStatable`), so the glyph
-        // itself safely degrades to `Plain` rather than picking an
-        // unrelated shape.
-        PinSymbolKind::Analog
+        PinSymbolKind::Dot | PinSymbolKind::ActiveLowInput | PinSymbolKind::ActiveLowOutput => true,
+        PinSymbolKind::None
+        | PinSymbolKind::ClockEdge
+        | PinSymbolKind::SchmittTrigger
+        | PinSymbolKind::Analog
         | PinSymbolKind::Digital
         | PinSymbolKind::ShiftRight
         | PinSymbolKind::ShiftLeft
@@ -184,7 +191,31 @@ fn outside_edge_shape_style(outside_edge_symbol: PinSymbolKind) -> PinShapeStyle
         | PinSymbolKind::Sigma
         | PinSymbolKind::OpenCollector
         | PinSymbolKind::OpenEmitter
-        | PinSymbolKind::HiZ => PinShapeStyle::Plain,
+        | PinSymbolKind::HiZ => false,
+    }
+}
+
+/// The inside mark a glyph kind of the inside edge becomes: every kind the
+/// Symbol Editor offers there other than the clock and the Schmitt trigger,
+/// which the style carries. Exhaustive for the reason [`is_bubble`] is. A
+/// glyph on the outside edge has no placed mark and is not carried.
+fn inside_glyph(inside_edge_symbol: PinSymbolKind) -> Option<PinInsideMark> {
+    match inside_edge_symbol {
+        PinSymbolKind::Analog => Some(PinInsideMark::Analog),
+        PinSymbolKind::Digital => Some(PinInsideMark::Digital),
+        PinSymbolKind::ShiftRight => Some(PinInsideMark::ShiftRight),
+        PinSymbolKind::ShiftLeft => Some(PinInsideMark::ShiftLeft),
+        PinSymbolKind::Pi => Some(PinInsideMark::Pi),
+        PinSymbolKind::Sigma => Some(PinInsideMark::Sigma),
+        PinSymbolKind::OpenCollector => Some(PinInsideMark::OpenCollector),
+        PinSymbolKind::OpenEmitter => Some(PinInsideMark::OpenEmitter),
+        PinSymbolKind::HiZ => Some(PinInsideMark::HiZ),
+        PinSymbolKind::None
+        | PinSymbolKind::Dot
+        | PinSymbolKind::ClockEdge
+        | PinSymbolKind::ActiveLowInput
+        | PinSymbolKind::ActiveLowOutput
+        | PinSymbolKind::SchmittTrigger => None,
     }
 }
 

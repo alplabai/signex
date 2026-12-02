@@ -231,6 +231,18 @@ pub type StepId = u64;
 struct Step {
     id: StepId,
     classes: Vec<NetClass>,
+    /// Who made the step and the revision it left (#3067).
+    stamp: crate::provenance::StepStamp,
+}
+
+impl crate::provenance::StampedStep for Step {
+    fn stamp(&self) -> &crate::provenance::StepStamp {
+        &self.stamp
+    }
+
+    fn stamp_mut(&mut self) -> &mut crate::provenance::StepStamp {
+        &mut self.stamp
+    }
 }
 
 /// Undo/redo for one project's net-class table.
@@ -290,6 +302,7 @@ impl NetClassHistory {
         self.history.record(Step {
             id,
             classes: before,
+            stamp: crate::provenance::StepStamp::recorded_now(),
         });
         Ok(())
     }
@@ -308,9 +321,9 @@ impl NetClassHistory {
         let Some(step) = self.history.begin_step(undo) else {
             return false;
         };
-        let id = step.id;
+        let (id, stamp) = (step.id, step.stamp.carried_now(undo));
         let classes = std::mem::replace(classes, step.classes);
-        self.history.finish_step(Step { id, classes }, undo);
+        self.history.finish_step(Step { id, classes, stamp }, undo);
         true
     }
 
@@ -330,6 +343,38 @@ impl NetClassHistory {
 
     pub fn can_redo(&self) -> bool {
         self.history.can_redo()
+    }
+
+    /// Give `provenance` to every step recorded after `mark` that has none
+    /// yet (#3067). Returns how many took it.
+    pub fn stamp_steps_after(
+        &mut self,
+        mark: crate::provenance::StepMark,
+        provenance: &std::sync::Arc<crate::provenance::StepProvenance>,
+    ) -> usize {
+        crate::provenance::stamp_history_after(&mut self.history, mark, provenance)
+    }
+
+    /// The applied steps whose last application left a revision after
+    /// `since`, oldest first, each with the classes it added, changed and
+    /// removed, by name. `classes` is the table as it is now.
+    pub fn applied_steps_since(
+        &self,
+        classes: &[NetClass],
+        since: u64,
+    ) -> Vec<crate::provenance::AppliedStep> {
+        crate::provenance::applied_steps(&self.history, since, |step, next| {
+            let after = next.map_or(classes, |next| next.classes.as_slice());
+            let mut changes = crate::provenance::ObjectChanges::default();
+            crate::provenance::diff_by_key(
+                "net_class",
+                &step.classes,
+                after,
+                |class| class.name.clone(),
+                &mut changes,
+            );
+            changes
+        })
     }
 }
 

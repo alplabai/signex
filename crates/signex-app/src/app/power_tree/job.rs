@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use signex_net::power_tree::{ListedRail, power_topology, power_tree, sheet_budgets};
+use signex_net::power_tree::{listed_rails, power_topology, power_tree, sheet_budgets};
+use signex_types::project::RailSpec;
 use signex_types::schematic::Symbol;
 
 use super::answer::{AnswerContext, power_tree_answer};
@@ -33,9 +34,10 @@ pub(crate) struct PowerTreeJob {
     naming: SavedChannelNaming,
     /// The variant whose fitted parts count; `None` is Base.
     variant: Option<String>,
-    /// The project's own rails. Empty until the project's rail list is read
-    /// here (#2943); a rail then takes the voltage its net name spells.
-    listed: BTreeMap<String, ListedRail>,
+    /// The project's rail list, or why it cannot be read (#3052). Read by
+    /// `ProjectData::rails`, as the rail budget reads it; a rail it does not
+    /// list takes the voltage its net name spells.
+    rails: Result<BTreeMap<String, RailSpec>, String>,
     /// The folder closed sheets must be read from, in a headless run or for
     /// an agent.
     confine: Option<PathBuf>,
@@ -58,7 +60,7 @@ impl Signex {
             fold: crate::app::state::project_case::fold_of(Some(project)),
             naming: SavedChannelNaming::of(&project.data),
             variant,
-            listed: BTreeMap::new(),
+            rails: project.data.rails(),
             confine: confined.then(|| project.dir().to_path_buf()),
             project_file: project.path.clone(),
         }
@@ -138,9 +140,18 @@ impl PowerTreeJob {
             .map_err(|refused| refused.to_string())?;
         let variant = self.variant.as_deref();
         let fitted = |units: &[&Symbol]| signex_output::part_is_fitted(units, variant);
-        let listed: BTreeSet<String> = self.listed.keys().cloned().collect();
-        let topology = power_topology(&walk, naming, &listed, &fitted);
-        let tree = power_tree(&topology, &self.listed);
+        let listed = match &self.rails {
+            Ok(rails) => listed_rails(rails),
+            Err(why) => {
+                warnings.push(format!(
+                    "Power tree: the project's rails cannot be read ({why}), so every voltage comes from its net name"
+                ));
+                BTreeMap::new()
+            }
+        };
+        let listed_nets: BTreeSet<String> = listed.keys().cloned().collect();
+        let topology = power_topology(&walk, naming, &listed_nets, &fitted);
+        let tree = power_tree(&topology, &listed);
         Ok(PowerTreeRead {
             variant: self.variant.clone(),
             topology,

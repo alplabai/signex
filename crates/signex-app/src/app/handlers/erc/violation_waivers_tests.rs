@@ -110,6 +110,37 @@ fn a_waived_finding_is_hidden_from_results_but_listed_as_waived() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// #3076: a held project file refuses Confirm: the form stays with the
+/// reason typed and the lease line, and Messages says nothing was waived.
+#[test]
+fn confirm_on_a_held_project_file_keeps_the_form_and_its_reason() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let _ = crate::diagnostics::init_logging();
+    let (app, dir, _) = app_with_two_failing_nets();
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    app.run_erc_blocking();
+    hold(&book, &app.document_state.projects[0].path.clone());
+    let since = crate::diagnostics::newest_entry_id();
+
+    waive_net_t(&mut app, "pulled up off-board");
+
+    let draft = app
+        .ui_state
+        .erc_waive_draft
+        .as_ref()
+        .expect("the form stays");
+    let error = draft.error.clone().unwrap_or_default();
+    assert!(error.contains(HELD_REASON), "{error}");
+    assert_eq!(draft.reason.text().trim(), "pulled up off-board");
+    assert_eq!(flagged(&app), ["NET_C", "NET_T"]);
+    let waived = crate::diagnostics::recent_entries()
+        .iter()
+        .any(|e| Some(e.id) > since && e.message.starts_with("ERC: waived"));
+    assert!(!waived, "no line says it was waived");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn a_blank_reason_is_refused_and_keeps_the_editor_open() {
     let (mut app, dir, _) = app_with_two_failing_nets();

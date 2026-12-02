@@ -11,6 +11,7 @@
 mod editor;
 mod empty;
 mod find;
+mod fold;
 mod footer;
 mod lane;
 mod origin;
@@ -26,7 +27,7 @@ pub(super) use editor::line_offset;
 pub(super) use editor::{Mark, marks};
 use place::{CardPlace, LANE_EMS, SIDE_EMS};
 
-use iced::widget::{Row, Space, Stack, column, container, stack};
+use iced::widget::{Row, Space, Stack, column, container, row, stack};
 use iced::{Element, Length, Size, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_notebook::{DesignIndex, NotebookDocument, ReferenceReport};
@@ -122,7 +123,7 @@ pub(super) fn tab_view<'a>(
         Load::Open => with_cells_banner(
             look,
             tab,
-            iced::widget::responsive(move |size: Size| open_body(look, tab, with_lane, size.width))
+            iced::widget::responsive(move |size: Size| open_body(look, tab, with_lane, size))
                 .boxed(),
         ),
     };
@@ -160,16 +161,17 @@ fn with_cells_banner<'a>(
     }
 }
 
-/// Side panel, editor, preview and margin lane in a body `width` wide,
-/// folded as the width needs; the width also places the reference card
-/// level with its reference, or over the page when the lane would leave
-/// the page too narrow.
+/// Side panel, editor, preview and margin lane in a body `size`, folded as
+/// the width needs; the size also places the reference card level with
+/// its reference, or over the page when the lane would leave the page too
+/// narrow, clear of the page's equations.
 fn open_body<'a>(
     look: Look<'a>,
     tab: &'a NotebookTab,
     with_lane: bool,
-    width: f32,
+    size: Size,
 ) -> Element<'a, Message> {
+    let width = size.width;
     let card_at = place::card_place(tab, width);
     let lane = if with_lane {
         lane::view(look, tab, card_at)
@@ -199,7 +201,7 @@ fn open_body<'a>(
         let preview = match (card_at, lane::card_with_close(look, tab)) {
             (CardPlace::OverPage, Some(card)) => stack![
                 preview,
-                over_page(card, place::over_page_top(tab, preview_width))
+                over_page(card, place::over_page_spot(tab, preview_width, size.height))
             ]
             .boxed(),
             _ => preview,
@@ -260,13 +262,15 @@ fn with_side<'a>(
     panes.push(over_editor.boxed()).boxed()
 }
 
-/// The reference card over the page, `top` pixels down the preview pane,
-/// at most the lane's width (question 16).
-fn over_page<'a>(card: Element<'a, Message>, top: f32) -> Element<'a, Message> {
+/// The reference card over the page at `at` in the preview pane, at most
+/// the lane's width (question 16, #3218).
+fn over_page<'a>(card: Element<'a, Message>, at: place::OverPage) -> Element<'a, Message> {
     let card = container(card).width(Length::Fill.max(TS.body * LANE_EMS));
     column![
-        Space::new().height(Length::Fixed(top)).boxed(),
-        container(card).padding([0.0, SP.m]).boxed(),
+        Space::new().height(Length::Fixed(at.top)).boxed(),
+        row![Space::new().width(Length::Fixed(at.left)), card]
+            .padding(iced::Padding::ZERO.right(SP.m))
+            .boxed(),
     ]
     .width(Length::Fill)
     .boxed()

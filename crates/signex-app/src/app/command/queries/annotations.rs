@@ -59,8 +59,7 @@ impl Signex {
             Err(reason) => return refusal(reason),
         };
         // A headless or agent read stays inside the project folder (#3080).
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = confined.then(|| dir.clone());
+        let confine = self.read_confinement(&dir);
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
         let task = Task::perform(

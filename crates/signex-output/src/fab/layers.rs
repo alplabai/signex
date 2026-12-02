@@ -3,6 +3,7 @@
 
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 
 /// One Gerber image: a copper layer, a side's legend, mask or paste, the
@@ -110,39 +111,45 @@ impl FabLayer {
 
 /// The board's copper layers top to bottom: top and bottom always, every
 /// inner layer the stack lists, and any inner layer an item is drawn on.
+/// Numbered and named by the board's own copper order (`CopperOrder`), the
+/// one the app names its layers by (#2569, #3331).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CopperStack {
-    layers: Vec<CopperLayer>,
+    order: CopperOrder,
 }
 
 impl CopperStack {
     pub(crate) fn of(board: &PcbBoard, used: impl Iterator<Item = CopperLayer>) -> Self {
-        let mut layers = vec![CopperLayer::Top, CopperLayer::Bottom];
         let listed = board
             .layers
             .iter()
             .filter_map(|def| def.pcb_layer())
             .filter_map(PcbLayer::copper);
-        for layer in listed.chain(used) {
-            if !layers.contains(&layer) {
-                layers.push(layer);
-            }
+        let outer = [CopperLayer::Top, CopperLayer::Bottom];
+        Self {
+            order: CopperOrder::from_layers(outer.into_iter().chain(listed).chain(used)),
         }
-        layers.sort();
-        Self { layers }
     }
 
     pub(crate) fn layers(&self) -> &[CopperLayer] {
-        &self.layers
+        self.order.layers()
     }
 
     pub(crate) fn count(&self) -> usize {
-        self.layers.len()
+        self.order.count()
     }
 
     /// 1-based position of `layer` in the stack, top first.
     pub(crate) fn number(&self, layer: CopperLayer) -> Option<usize> {
-        self.layers.iter().position(|l| *l == layer).map(|i| i + 1)
+        self.layers()
+            .contains(&layer)
+            .then(|| self.order.number(layer) as usize)
+    }
+
+    /// The stack name of `layer`, `L1` the top: the name the ODB++ and
+    /// IPC-2581 layers and the Gerber file names carry.
+    pub(crate) fn name(&self, layer: CopperLayer) -> String {
+        self.order.name(layer)
     }
 }
 
@@ -193,17 +200,18 @@ pub(crate) fn layer_id(layer: FabLayer) -> String {
     }
 }
 
-/// The file-name suffix of an image, before `.gbr`.
+/// The file-name suffix of an image, before `.gbr`. Copper is named by its
+/// stack name, the outer layers with their side as the app names them
+/// (`copper-l1-top`, `copper-l2`, `copper-l4-bottom`; #3331).
 pub(crate) fn file_suffix(layer: FabLayer, stack: &CopperStack) -> String {
     match layer {
         FabLayer::Copper(copper) => {
             let n = stack.number(copper).unwrap_or(0);
-            let place = match copper {
-                CopperLayer::Top => "top".to_string(),
-                CopperLayer::Bottom => "bottom".to_string(),
-                CopperLayer::Inner(inner) => format!("inner{}", inner.index()),
-            };
-            format!("copper-l{n}-{place}")
+            match copper {
+                CopperLayer::Top => format!("copper-l{n}-top"),
+                CopperLayer::Bottom => format!("copper-l{n}-bottom"),
+                CopperLayer::Inner(_) => format!("copper-l{n}"),
+            }
         }
         FabLayer::Legend(face) => format!("legend-{}", face.file_word()),
         FabLayer::Mask(face) => format!("soldermask-{}", face.file_word()),
@@ -236,10 +244,9 @@ mod tests {
             file_function(FabLayer::Copper(inner(2)), &stack),
             "Copper,L2,Inr"
         );
-        assert_eq!(
-            file_suffix(FabLayer::Copper(inner(2)), &stack),
-            "copper-l2-inner2"
-        );
+        assert_eq!(file_suffix(FabLayer::Copper(inner(2)), &stack), "copper-l2");
+        assert_eq!(stack.name(inner(2)), "L2");
+        assert_eq!(stack.number(inner(3)), None);
     }
 
     /// #2569: a 4- and a 6-layer board's images carry the stack numbers the
@@ -262,10 +269,19 @@ mod tests {
                 file_function(FabLayer::Copper(CopperLayer::Top), &stack),
                 "Copper,L1,Top"
             );
+            assert_eq!(
+                file_suffix(FabLayer::Copper(CopperLayer::Top), &stack),
+                "copper-l1-top"
+            );
             for n in 1..count - 1 {
                 assert_eq!(
                     file_function(FabLayer::Copper(inner(n)), &stack),
                     format!("Copper,L{},Inr", n + 1)
+                );
+                // #3331: an inner file is named by its stack name alone.
+                assert_eq!(
+                    file_suffix(FabLayer::Copper(inner(n)), &stack),
+                    format!("copper-l{}", n + 1)
                 );
             }
         }

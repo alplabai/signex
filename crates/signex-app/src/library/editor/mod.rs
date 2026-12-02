@@ -22,6 +22,9 @@ pub mod footprint;
 mod general;
 mod header;
 pub(crate) mod kit;
+mod lock_banner;
+#[cfg(test)]
+mod lock_banner_tests;
 mod measurement_cell;
 pub mod move_by;
 pub mod params;
@@ -45,6 +48,7 @@ use signex_widgets::theme_ext;
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use self::kit::{SP, TS};
+use super::edit_locks::Block;
 use super::messages::{EditorMsg, LibraryMessage};
 use super::state::{EditorAddress, LibraryState, PreviewTab, RowEditor};
 
@@ -100,12 +104,22 @@ pub(crate) fn view<'a>(
             address.clone(),
             i18n,
         );
-        let footer = footer::view(state, tokens, i18n, &address, read_only);
-        column![header, tabs, body, footer]
+        let lock = library_state.database.locks.blocked(&address);
+        let footer = footer::view(state, tokens, i18n, &address, read_only, lock);
+        // A row another user holds opens read-only; the banner names them
+        // (mockup row 219).
+        let banner = match lock {
+            Some(Block::Refused { holder }) => Some(lock_banner::view(holder, tokens, i18n)),
+            _ => None,
+        };
+        let mut page = column![header, tabs]
             .spacing(0)
             .width(Length::Fill)
-            .height(Length::Fill)
-            .boxed()
+            .height(Length::Fill);
+        if let Some(banner) = banner {
+            page = page.push(banner);
+        }
+        page.push(body).push(footer).boxed()
     })
 }
 

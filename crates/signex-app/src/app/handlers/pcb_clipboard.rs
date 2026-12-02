@@ -12,6 +12,7 @@ use iced::Task;
 use pcb_geom::{BoardIndex, ItemRef};
 use signex_engine::pcb::placement::{self, grid_step_mm};
 use signex_engine::pcb::{BoardClipboard, BoardItemId};
+use signex_i18n::{ids, t};
 use signex_types::pcb::Point;
 use uuid::Uuid;
 
@@ -50,6 +51,14 @@ impl Signex {
     pub(crate) fn cut_pcb_selection(&mut self) -> Option<Task<Message>> {
         if !self.has_active_pcb() {
             return None;
+        }
+        // A board sketch has no pads to cut; the board's items are hidden
+        // under it (#3351).
+        if self.board_sketch_in_view().is_some() {
+            crate::diagnostics::log_warning(
+                t!(self.ui_state.i18n, ids::BOARD_SKETCH_CUT_REFUSED).into_string(),
+            );
+            return Some(Task::none());
         }
         let items = self.pcb_copy_items();
         let (Some(board), Some(path)) = (self.active_pcb(), self.active_tab_path()) else {
@@ -226,6 +235,14 @@ impl Signex {
     /// The board copy to paste, or `None` with the reason in the Messages
     /// panel.
     fn board_paste_source(&self, what: &str) -> Option<BoardClipboard> {
+        // The board is hidden under its sketch: nothing is pasted there (#3351).
+        if self.board_sketch_in_view().is_some() {
+            crate::diagnostics::log_warning(
+                t!(self.ui_state.i18n, ids::BOARD_SKETCH_PASTE_REFUSED, "command" => what)
+                    .into_string(),
+            );
+            return None;
+        }
         if let Some(copy) = &self.interaction_state.pcb_clipboard {
             return Some(copy.clone());
         }

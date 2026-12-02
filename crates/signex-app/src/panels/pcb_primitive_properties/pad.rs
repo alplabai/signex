@@ -20,14 +20,18 @@ use super::drawing::pad as drawing;
 use super::linked::{Segment, segments};
 use super::mask::{greyed_unless, subhead};
 use super::rows::{
-    Look, Section, dropdown, field, labelled, mm_field, net_row, pair, stack, sunken_box,
-    sunken_ink, sunken_value, value_box, with_tip,
+    Look, Section, dropdown, field, fixed_mm, labelled, mm_field, net_row, pair, stack, sunken_box,
+    sunken_ink, sunken_value, with_tip,
 };
 use super::stack_rows::{illustration, linked, mode_tiles, rows_column, unstored, unstored_row};
-use super::{PadFacts, PcbPrimitiveMsg, PrimitiveField as F, SP, TS, format_number, net_info};
+use super::{
+    PadFacts, PadMaskFacts, PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField as F, SP, TS,
+    format_number, net_info,
+};
 use crate::panels::enable_section::enable_section_style;
 use crate::panels::{PanelContext, PanelMsg, form_look};
 use crate::pcb_canvas::layer_style;
+use signex_types::pcb_pad_mask::MaskValue;
 
 /// Width shares of the copper table's columns: layer, X, Y, shape.
 const TABLE_PORTIONS: [u16; 4] = [3, 2, 2, 3];
@@ -292,45 +296,66 @@ fn hole_row<'a>(look: Look<'a>, f: &'a PadFacts) -> Element<'a, PanelMsg> {
     )
 }
 
-/// Source and Expansion of a pad mask (mockup row 97), live while the
-/// switch heading them allows editing. The board stores no expansion per
-/// pad, so the pad follows the rule: Rule is chosen, Manual is inert with
-/// that reason, and Expansion reads "Rule", greyed while the rule decides.
-fn mask_rows<'a>(look: Look<'a>, unit: Option<MessageId>) -> Element<'a, PanelMsg> {
+/// Source and Expansion of a pad mask (#3228, mockup row 97), live while
+/// the switch heading them allows editing. Under Rule, Expansion shows the
+/// value the board's rule gives the pad, read-only; under Manual it edits
+/// the pad's own value. A free pad follows the rule: Source is inert with
+/// that reason.
+fn mask_rows<'a>(
+    look: Look<'a>,
+    common: &PrimitiveCommon,
+    field: F,
+    mask: PadMaskFacts,
+) -> Element<'a, PanelMsg> {
+    let live = mask.editable && common.is_editable();
+    let cell = |id: MessageId, manual: bool| {
+        let is_on = mask.manual == Some(manual);
+        Segment {
+            label: look.t(id),
+            is_on,
+            msg: (live && !is_on).then(|| PcbPrimitiveMsg::MaskModePicked {
+                target: common.target.clone(),
+                field,
+                manual,
+            }),
+        }
+    };
     let source = segments(vec![
-        Segment {
-            label: look.t(ids::PCB_PRIM_RULE),
-            is_on: true,
-            msg: None,
-        },
-        Segment {
-            label: look.t(ids::PCB_PRIM_MANUAL),
-            is_on: false,
-            msg: None,
-        },
+        cell(ids::PCB_PRIM_RULE, false),
+        cell(ids::PCB_PRIM_MANUAL, true),
     ]);
-    let mut expansion = row![value_box(look, look.t(ids::PCB_PRIM_RULE))]
-        .spacing(SP.s)
-        .align_y(iced::Alignment::Center);
-    if let Some(unit) = unit {
-        expansion = expansion.push(text(look.t(unit)).size(TS.body).color(look.muted).boxed());
-    }
+    let source = if mask.editable {
+        source
+    } else {
+        with_tip(look, source, ids::PCB_PRIM_PAD_MASK_FREE)
+    };
+    // A typed number makes a mixed selection manual.
+    let typed = live && mask.manual != Some(false);
+    let unit = look.t(match mask.value {
+        Some(MaskValue::Percent { .. }) => ids::PCB_PRIM_PERCENT,
+        Some(MaskValue::Length { .. }) => ids::PCB_PRIM_MM_UNIT,
+        None if field == F::PasteMask => ids::PCB_PRIM_PERCENT,
+        None => ids::PCB_PRIM_MM_UNIT,
+    });
+    let value = mask.value.map(mask_text);
+    let expansion = super::rows::field(common, field, value, Some(unit), look);
     rows_column(vec![
-        labelled(
-            look,
-            ids::PCB_PRIM_SOURCE,
-            with_tip(look, source, ids::PCB_PRIM_MASK_UNSUPPORTED),
-        ),
+        labelled(look, ids::PCB_PRIM_SOURCE, source),
         labelled(
             look,
             ids::PCB_PRIM_EXPANSION,
-            with_tip(
-                look,
-                greyed_unless(look, false, expansion.boxed()),
-                ids::PCB_PRIM_MASK_UNSUPPORTED,
-            ),
+            greyed_unless(look, typed, expansion),
         ),
     ])
+}
+
+/// An expansion as the Expansion field shows it: a length to three
+/// decimals ("0.050"), a percentage as typed ("-40").
+pub(super) fn mask_text(value: MaskValue) -> String {
+    match value {
+        MaskValue::Length { mm } => fixed_mm(mm),
+        MaskValue::Percent { pct } => format_number(pct),
+    }
 }
 
 /// The Paste subsection: its switch heads it, ticked for a surface pad.
@@ -343,7 +368,7 @@ fn paste<'a>(look: Look<'a>, f: &'a PadFacts) -> Element<'a, PanelMsg> {
         drawing::PASTE,
         header.view(
             enable_section_style(look.tokens()),
-            mask_rows(look, Some(ids::PCB_PRIM_PERCENT)),
+            mask_rows(look, &f.common, F::PasteMask, f.paste_mask),
         ),
     )
 }
@@ -360,7 +385,10 @@ fn solder<'a>(look: Look<'a>, f: &'a PadFacts) -> Element<'a, PanelMsg> {
         look,
         &f.common,
         drawing::MASK,
-        header.view(enable_section_style(look.tokens()), mask_rows(look, None)),
+        header.view(
+            enable_section_style(look.tokens()),
+            mask_rows(look, &f.common, F::SolderMask, f.solder_mask),
+        ),
     )
 }
 

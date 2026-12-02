@@ -34,24 +34,9 @@ impl Signex {
             M::BadgesToggled => self.toggle_notebook_badges(),
             M::Generate(msg) => self.dispatch_notebook_generate_message(msg),
             M::Read { project_id, result } => self.notebook_read(project_id, result),
-            M::TextActed { project_id, action } => {
-                // A scroll moves no cursor: the preview stays where it is.
-                let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
-                let edits = action.is_edit();
-                // The badge banner closes on the first edit (decision Q12).
-                if edits {
-                    self.on_notebook(project_id, |tab| tab.from_schematic.origin = None);
-                }
-                let acted = self.notebook_text_acted(project_id, action);
-                if edits {
-                    self.refresh_notebook_find(project_id);
-                }
-                if moves {
-                    Task::batch([acted, self.notebook_follow_cursor(project_id)])
-                } else {
-                    acted
-                }
-            }
+            M::TextActed { project_id, action } => self.notebook_editor_acted(project_id, action),
+            M::SelectionCopied { project_id } => self.notebook_selection_copied(project_id, false),
+            M::SelectionCut { project_id } => self.notebook_selection_copied(project_id, true),
             M::ViewPicked { project_id, view } => {
                 self.on_notebook(project_id, |tab| tab.view = view);
                 Task::none()
@@ -65,6 +50,10 @@ impl Signex {
                 self.notebook_line_picked(project_id, line);
                 self.notebook_follow_cursor(project_id)
             }
+            M::SectionFoldToggled {
+                project_id,
+                heading,
+            } => self.notebook_section_fold_toggled(project_id, heading),
             M::InsertPressed {
                 project_id,
                 insertion,
@@ -184,10 +173,21 @@ impl Signex {
                 project_id,
                 written,
                 result,
+                changed_on_disk,
             } => {
-                self.notebook_saved(project_id, &written, result);
+                self.notebook_saved(project_id, &written, result, changed_on_disk);
                 Task::none()
             }
+            M::DiskPolled {
+                project_id,
+                expected,
+                changed,
+            } => self.notebook_disk_polled(project_id, expected, changed),
+            M::Reloaded {
+                project_id,
+                body,
+                result,
+            } => self.notebook_reloaded(project_id, body.as_deref(), result),
             M::TemplateSelected {
                 project_id,
                 template,
@@ -242,6 +242,17 @@ impl Signex {
             M::PageMenuPicked { project_id, action } => {
                 self.notebook_page_menu_picked(project_id, action)
             }
+            M::ReferenceFocusStepped {
+                project_id,
+                forward,
+            } => self.notebook_reference_focus_stepped(project_id, forward),
+            M::FocusedReferenceActivated { project_id } => {
+                self.notebook_focused_reference_activated(project_id)
+            }
+            M::FocusedReferenceMenuRequested { project_id } => {
+                self.notebook_focused_reference_menu_opened(project_id);
+                Task::none()
+            }
             M::FindOpened { project_id } => self.open_notebook_find(project_id),
             M::FindQueryChanged { project_id, query } => {
                 self.notebook_find_query_changed(project_id, query);
@@ -284,6 +295,35 @@ impl Signex {
             }
             M::OriginNextPressed { project_id } => self.notebook_origin_next(project_id),
             M::OriginBackPressed { project_id } => self.notebook_origin_back(project_id),
+        }
+    }
+
+    /// Something happened in the code editor: a key, a click, a paste.
+    pub(super) fn notebook_editor_acted(
+        &mut self,
+        project_id: ProjectId,
+        action: iced::widget::text_editor::Action,
+    ) -> Task<Message> {
+        // A scroll moves no cursor: the preview stays where it is.
+        let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
+        let edits = action.is_edit();
+        // The badge banner closes on the first edit (decision Q12).
+        if edits {
+            self.on_notebook(project_id, |tab| tab.from_schematic.origin = None);
+        }
+        // A click or an edit in the editor takes the keyboard
+        // back from the page (#3212).
+        if moves {
+            self.on_notebook(project_id, super::NotebookTab::release_page_keys);
+        }
+        let acted = self.notebook_text_acted(project_id, action);
+        if edits {
+            self.refresh_notebook_find(project_id);
+        }
+        if moves {
+            Task::batch([acted, self.notebook_follow_cursor(project_id)])
+        } else {
+            acted
         }
     }
 
@@ -356,11 +396,12 @@ impl Signex {
     }
 
     /// Import .typ… from outside the tab (the Annotations panel's empty
-    /// card, #3187), after the tab was asked to open: the picker opens now
-    /// on the empty state, or once a running read finds no notebook file.
-    /// A notebook the tab already holds (one read, or a template not saved
-    /// yet) takes no import, nor does a file that could not be read; the
-    /// Messages panel says why.
+    /// card, #3187), after the tab was asked to open. During a read it is
+    /// answered once the read lands. The picker opens on the empty state;
+    /// a notebook the tab already holds (one read, or a template not saved
+    /// yet) takes no import, nor does a file that could not be read, and
+    /// the Messages panel says why. The reason comes before the path: the
+    /// panel cuts a line at 160 bytes.
     pub(crate) fn import_into_notebook(&mut self, id: ProjectId) -> Task<Message> {
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();

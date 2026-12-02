@@ -11,6 +11,7 @@ impl CanvasEvent {
             self,
             Self::Clicked { .. }
                 | Self::CtrlClicked { .. }
+                | Self::AltClicked { .. }
                 | Self::DoubleClicked { .. }
                 | Self::BoxSelect { .. }
                 | Self::MoveSelected { .. }

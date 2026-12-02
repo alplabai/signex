@@ -35,6 +35,7 @@ fn one_pin_part(pin_at: Point) -> LibSymbol {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: pin_at,
                 rotation: 0.0,
                 length: 0.0,

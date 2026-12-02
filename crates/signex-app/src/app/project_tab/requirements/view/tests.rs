@@ -196,3 +196,107 @@ fn other_findings_read_as_their_messages_joined() {
         )
     );
 }
+
+/// #3066: a requirement whose shortfall a waiver accepts still failed, so
+/// its card reads Failed with its findings, not Not checked.
+#[test]
+fn a_waived_requirement_reads_failed_with_its_findings() {
+    let entry = RequirementEntry::read(json!({
+        "id": "size", "kind": "board_size", "max_width_mm": 1, "max_height_mm": 1,
+        "waiver": {"reason": "Accepted"},
+    }));
+    let finding = Finding {
+        rule: "req::size".into(),
+        severity: Severity::Error,
+        message: "The board is 10 x 10 mm, over the limit of 1 x 1 mm".into(),
+        evidence: json!({"kind": "board_size"}),
+        items: Vec::new(),
+        sheet: "board.snxpcb".into(),
+        key: "k".into(),
+    };
+    let waived = signex_types::check::WaivedFinding {
+        finding,
+        waiver: json!({"kind": "requirement", "rule_id": "req::size", "reason": "Accepted"}),
+    };
+    let report = CheckReport::new(
+        "requirements",
+        Vec::new(),
+        vec![waived],
+        Vec::new(),
+        Vec::new(),
+    );
+    assert_eq!(
+        super::verdict(Some(&report), &entry, 0),
+        super::Verdict::Failed
+    );
+    assert_eq!(super::findings_of(Some(&report), &entry, 0).len(), 1);
+}
+
+/// #3066: the tab reads the run's own verdict, so a requirement whose only
+/// findings are what could not be evaluated reads Not checked, as
+/// `check_requirements` reports it, and a verdict of a list that has moved
+/// on (another entry at that place) is not taken.
+#[test]
+fn the_tab_reads_the_runs_own_verdict() {
+    use signex_types::check::{RequirementVerdict, VerdictStatus};
+    let entry = RequirementEntry::read(json!({
+        "id": "size", "kind": "board_size", "max_width_mm": 1, "max_height_mm": 1,
+    }));
+    let finding = Finding {
+        rule: "req::size".into(),
+        severity: Severity::Error,
+        message: "No board is listed, so the board size was not checked".into(),
+        evidence: json!({"kind": "board_size"}),
+        items: Vec::new(),
+        sheet: String::new(),
+        key: "k".into(),
+    };
+    let own = |status, index| RequirementVerdict {
+        rule: "req::size".into(),
+        index,
+        id: Some("size".into()),
+        kind: Some("board_size".into()),
+        status,
+        reason: None,
+        waiver: None,
+        evidence: Vec::new(),
+    };
+    let report_with = |verdict: RequirementVerdict| {
+        CheckReport::new(
+            "requirements",
+            vec![finding.clone()],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .with_verdicts(vec![verdict])
+    };
+    let read = |report: &CheckReport| super::verdict(Some(report), &entry, 0);
+    assert_eq!(
+        read(&report_with(own(VerdictStatus::NotChecked, 0))),
+        super::Verdict::NotChecked
+    );
+    assert_eq!(
+        read(&report_with(own(VerdictStatus::Pass, 0))),
+        super::Verdict::Passed
+    );
+    assert_eq!(
+        read(&report_with(own(VerdictStatus::Fail, 0))),
+        super::Verdict::Failed
+    );
+    assert_eq!(
+        read(&report_with(own(VerdictStatus::NotChecked, 3))),
+        super::Verdict::Failed,
+        "a verdict filed at another place falls back to the findings"
+    );
+    assert_eq!(
+        super::findings_of(
+            Some(&report_with(own(VerdictStatus::NotChecked, 0))),
+            &entry,
+            0
+        )
+        .len(),
+        1,
+        "a Not checked card still shows why"
+    );
+}

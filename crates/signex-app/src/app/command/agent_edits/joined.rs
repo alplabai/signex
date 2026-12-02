@@ -48,6 +48,11 @@ impl Signex {
         if read_only {
             return Err(format!("{} opens read-only", path.display()));
         }
+        // The edit did not name this sheet, so the up-front lease check
+        // (`apply.rs`) never saw it: ask here (#3076).
+        if let Some(why) = self.refuse_if_leased(path, crate::extension::EditKind::Edit) {
+            return Err(why);
+        }
         if tabless && !self.install_tabless_engine(label, path, loaded) {
             return Err(format!("{} could not be loaded", path.display()));
         }

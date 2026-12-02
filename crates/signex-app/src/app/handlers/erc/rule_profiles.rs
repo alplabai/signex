@@ -333,7 +333,12 @@ impl Signex {
         };
         if rules.profile.as_ref() != Some(&saved.reference) {
             rules.profile = Some(saved.reference.clone());
-            self.replace_project_rules(Some(rules), true);
+            if self.replace_project_rules(Some(rules), true).is_err() {
+                crate::diagnostics::log_warning(
+                    "The profile was saved, but the project file is held, so the project does \
+                     not record it.",
+                );
+            }
         }
         relist
     }
@@ -502,7 +507,11 @@ impl Signex {
             .filter(|s| !s.is_empty())
             .unwrap_or(pending.source);
         rules.profile = Some(profile_ref(&pending.profile, source));
-        self.replace_project_rules(Some(rules), true);
+        // A held project file keeps the panel open, so Apply can be pressed
+        // again once it is let go (#3076).
+        if self.replace_project_rules(Some(rules), true).is_err() {
+            self.ui_state.pending_profile_update = Some(pending);
+        }
         Task::none()
     }
 

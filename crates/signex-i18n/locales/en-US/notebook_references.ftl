@@ -70,7 +70,7 @@ notebook-badge-tone-notes = Notes and calculations only
 notebook-badge-tone-pass = All measurements pass
 notebook-badge-tone-open-issue = An issue is open
 notebook-badge-tone-failing = A measurement fails
-notebook-badge-card-hint = Click opens the notebook at the first block
+notebook-badge-card-hint = Click opens the notebook at the first block · Alt+click lists every block
 
 ## Properties > Design notes
 properties-section-design-notes = Design notes
@@ -137,3 +137,9 @@ notebook-probe-from = From Design Notebook
 # $section is the title of the notebook section the cross-probe came from.
 notebook-probe-section = · { $section }
 notebook-probe-back = Back to notebook (Alt+←)
+## A badge's Alt+click menu of its blocks (#3211, mockup row 197)
+# Over the rows: the part or net and how many blocks name it.
+notebook-badge-menu-title = { $name } · { $count ->
+        [one] 1 block
+       *[other] { $count } blocks
+    }

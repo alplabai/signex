@@ -1,0 +1,338 @@
+//! The viewer's canvas: it reads gestures into [`ViewerMsg`]s and draws the
+//! document fitted to its box under the state's zoom and pan, the
+//! highlighted objects outlined on top. Nothing here writes the document.
+
+use std::cell::Cell;
+
+use iced::widget::canvas::{self, Action, Frame, Geometry, Path, Stroke};
+use iced::{Color, Point, Rectangle, Renderer, Size, Theme, mouse};
+use signex_gfx::primitive::text::TextSizePolicy;
+use signex_gfx::scene::{DirtyFlags, Scene};
+use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
+use signex_renderer::schematic::ViewRenderer;
+use signex_renderer::theme::ResolvedTheme;
+use signex_types::theme::CanvasColors;
+
+use super::highlight::{highlight_boxes, union};
+use super::{ViewedDocument, ViewerMsg, ViewerState};
+use crate::canvas::WheelMode;
+use crate::preview_gesture::{GestureInput, PreviewView};
+use crate::renderer_scene_canvas::{SceneDrawOptions, draw_scene_with_world_to_screen};
+use crate::schematic_runtime::{
+    SceneOverrides, ScreenTransform, build_schematic_scene, draw_built_scene,
+};
+use crate::styles::Spacing;
+
+/// Clear space kept around the fitted extent, px.
+const FIT_MARGIN: f32 = Spacing::DEFAULT.l;
+/// How far a highlight's outline stands off its object, px.
+const HIGHLIGHT_PAD: f32 = Spacing::DEFAULT.xs;
+/// The highlight outline's width, px.
+const HIGHLIGHT_STROKE: f32 = 2.0;
+/// The extent a document with nothing to fit is shown at, mm.
+const EMPTY_EXTENT_MM: [f64; 4] = [0.0, 0.0, 100.0, 100.0];
+
+pub(super) struct DocumentViewer<'a> {
+    pub(super) document: ViewedDocument<'a>,
+    pub(super) state: &'a ViewerState,
+    pub(super) colors: CanvasColors,
+    pub(super) wheel_mode: WheelMode,
+    /// The document's revision: a new one redraws it.
+    pub(super) revision: u64,
+}
+
+/// What a drawing was made from, so the cache redraws only when it changes.
+/// Every field is cheap to read: the extent, the highlight boxes and a
+/// board's snapshot are built only when the drawing is redrawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct DrawnAt {
+    size: Size,
+    view: PreviewView,
+    follows: bool,
+    colors: CanvasColors,
+    document: usize,
+    revision: u64,
+    highlights: u64,
+}
+
+/// A key of the highlighted uuids, so a new highlight redraws.
+fn highlight_key(ids: &[uuid::Uuid]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    ids.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The widget's own state: the gesture being read and the drawing cache.
+#[derive(Default)]
+pub(super) struct ViewerInput {
+    input: GestureInput,
+    cache: canvas::Cache,
+    drawn: Cell<Option<DrawnAt>>,
+}
+
+/// Pixels per mm and the screen point of the world origin.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct ViewCamera {
+    pub(super) scale: f32,
+    pub(super) offset: Point,
+}
+
+impl ViewCamera {
+    fn to_screen(self, x: f64, y: f64) -> Point {
+        Point::new(
+            x as f32 * self.scale + self.offset.x,
+            y as f32 * self.scale + self.offset.y,
+        )
+    }
+}
+
+/// The camera that frames `extent` (mm) in a box of `size`.
+pub(super) fn fit(extent: [f64; 4], size: Size) -> ViewCamera {
+    let w = (extent[2] - extent[0]).max(f64::EPSILON) as f32;
+    let h = (extent[3] - extent[1]).max(f64::EPSILON) as f32;
+    let room_w = (size.width - 2.0 * FIT_MARGIN).max(1.0);
+    let room_h = (size.height - 2.0 * FIT_MARGIN).max(1.0);
+    let scale = (room_w / w).min(room_h / h);
+    let centre = (
+        (extent[0] + extent[2]) as f32 / 2.0,
+        (extent[1] + extent[3]) as f32 / 2.0,
+    );
+    ViewCamera {
+        scale,
+        offset: Point::new(
+            size.width / 2.0 - centre.0 * scale,
+            size.height / 2.0 - centre.1 * scale,
+        ),
+    }
+}
+
+impl DocumentViewer<'_> {
+    /// A board's render snapshot, built once per drawing; `None` for a sheet.
+    fn board_snapshot(&self) -> Option<PcbSnapshot> {
+        match self.document {
+            ViewedDocument::Schematic(_) => None,
+            ViewedDocument::Board(board) => Some(PcbSnapshot::from_board(board)),
+        }
+    }
+
+    /// The whole document's extent, mm: the sheet's paper or the drawn
+    /// extent of `board`, the board's snapshot.
+    fn document_extent(&self, board: Option<&PcbSnapshot>) -> Option<[f64; 4]> {
+        match self.document {
+            ViewedDocument::Schematic(sheet) => {
+                let (w, h) = sheet.paper_mm();
+                Some([0.0, 0.0, w, h])
+            }
+            ViewedDocument::Board(_) => {
+                let bounds = crate::pcb_canvas::renderer_snapshot_bounds(board?)?;
+                Some([
+                    f64::from(bounds.x),
+                    f64::from(bounds.y),
+                    f64::from(bounds.x + bounds.width),
+                    f64::from(bounds.y + bounds.height),
+                ])
+            }
+        }
+    }
+
+    /// [`Self::camera_over`] with a board snapshot of its own.
+    #[cfg(test)]
+    pub(super) fn camera(&self, size: Size, highlights: &[[f64; 4]]) -> ViewCamera {
+        self.camera_over(size, highlights, self.board_snapshot().as_ref())
+    }
+
+    /// The camera the view draws with in a box of `size`: the fit (of the
+    /// highlighted objects while following, else of the document) under the
+    /// state's zoom and pan. `board` is the board's snapshot.
+    fn camera_over(
+        &self,
+        size: Size,
+        highlights: &[[f64; 4]],
+        board: Option<&PcbSnapshot>,
+    ) -> ViewCamera {
+        let followed = self.state.follows.then(|| union(highlights)).flatten();
+        let extent = followed
+            .or_else(|| self.document_extent(board))
+            .or_else(|| union(highlights))
+            .unwrap_or(EMPTY_EXTENT_MM);
+        let fitted = fit(extent, size);
+        let (scale, offset) = self.state.view().place(fitted.scale, fitted.offset);
+        ViewCamera { scale, offset }
+    }
+
+    /// The cache key of a drawing in a box of `size`.
+    pub(super) fn drawn_at(&self, size: Size) -> DrawnAt {
+        DrawnAt {
+            size,
+            view: self.state.view(),
+            follows: self.state.follows,
+            colors: self.colors,
+            document: self.document_key(),
+            revision: self.revision,
+            highlights: highlight_key(&self.state.highlighted),
+        }
+    }
+
+    fn document_key(&self) -> usize {
+        match self.document {
+            ViewedDocument::Schematic(sheet) => std::ptr::from_ref(sheet) as usize,
+            ViewedDocument::Board(board) => std::ptr::from_ref(board) as usize,
+        }
+    }
+
+    /// [`Self::scene_over`] with a board snapshot of its own.
+    #[cfg(test)]
+    pub(super) fn scene(&self, camera: ViewCamera, size: Size) -> Option<Scene> {
+        self.scene_over(camera, size, self.board_snapshot().as_ref())
+    }
+
+    /// The document's scene in world mm; `board` is the board's snapshot.
+    fn scene_over(
+        &self,
+        camera: ViewCamera,
+        size: Size,
+        board: Option<&PcbSnapshot>,
+    ) -> Option<Scene> {
+        match self.document {
+            ViewedDocument::Schematic(sheet) => build_schematic_scene(
+                sheet,
+                &transform(camera),
+                &self.colors,
+                Rectangle::new(Point::ORIGIN, size),
+                None,
+                SceneOverrides::default(),
+            ),
+            ViewedDocument::Board(_) => {
+                let mut scene = Scene::default();
+                PcbRenderer::build_scene(
+                    board?,
+                    &ResolvedTheme::from_canvas_colors(self.colors),
+                    DirtyFlags::LINES
+                        | DirtyFlags::CIRCLES
+                        | DirtyFlags::POLYGONS
+                        | DirtyFlags::OVERLAY,
+                    &mut scene,
+                );
+                Some(scene)
+            }
+        }
+    }
+
+    /// Draw the document and its highlights: run only when the cache is
+    /// empty, so the board snapshot is built once per drawing.
+    fn paint(&self, frame: &mut Frame) {
+        let size = frame.size();
+        let boxes = highlight_boxes(self.document, &self.state.highlighted);
+        let board = self.board_snapshot();
+        let camera = self.camera_over(size, &boxes, board.as_ref());
+        frame.fill_rectangle(Point::ORIGIN, size, color(self.colors.background));
+        let scene = self.scene_over(camera, size, board.as_ref());
+        match self.document {
+            ViewedDocument::Schematic(sheet) => {
+                let (w, h) = sheet.paper_mm();
+                let top_left = camera.to_screen(0.0, 0.0);
+                let paper = Size::new(w as f32 * camera.scale, h as f32 * camera.scale);
+                frame.fill_rectangle(top_left, paper, color(self.colors.paper));
+                if let Some(scene) = &scene {
+                    draw_built_scene(frame, scene, &transform(camera), Point::ORIGIN);
+                }
+            }
+            ViewedDocument::Board(_) => {
+                if let Some(scene) = &scene {
+                    let text = TextSizePolicy::UNCLAMPED;
+                    let options = SceneDrawOptions {
+                        scale_px_per_mm: camera.scale,
+                        device_px_per_logical_px: 1.0,
+                        text_min_px: text.min_px,
+                        text_max_px: text.max_px,
+                        frame_origin: Point::ORIGIN,
+                    };
+                    draw_scene_with_world_to_screen(
+                        frame,
+                        scene,
+                        |p| camera.to_screen(f64::from(p[0]), f64::from(p[1])),
+                        options,
+                    );
+                }
+            }
+        }
+        let outline = Stroke::default()
+            .with_width(HIGHLIGHT_STROKE)
+            .with_color(color(self.colors.selection));
+        for b in &boxes {
+            let min = camera.to_screen(b[0], b[1]);
+            let max = camera.to_screen(b[2], b[3]);
+            let corner = Point::new(min.x - HIGHLIGHT_PAD, min.y - HIGHLIGHT_PAD);
+            let size = Size::new(
+                max.x - min.x + 2.0 * HIGHLIGHT_PAD,
+                max.y - min.y + 2.0 * HIGHLIGHT_PAD,
+            );
+            frame.stroke(&Path::rectangle(corner, size), outline);
+        }
+    }
+}
+
+fn transform(camera: ViewCamera) -> ScreenTransform {
+    ScreenTransform {
+        offset_x: camera.offset.x,
+        offset_y: camera.offset.y,
+        scale: camera.scale,
+        device_px_per_logical_px: 1.0,
+    }
+}
+
+fn color(c: signex_types::theme::Color) -> Color {
+    crate::styles::ti(c)
+}
+
+impl canvas::Program<ViewerMsg> for DocumentViewer<'_> {
+    type State = ViewerInput;
+
+    /// Only zoom, pan and fit come out of here: a click, a drag or a key
+    /// that would edit on the editor canvas never reaches the document.
+    fn update(
+        &self,
+        state: &mut ViewerInput,
+        event: &iced::Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<Action<ViewerMsg>> {
+        let action = state.input.read(event, bounds, cursor, self.wheel_mode)?;
+        let (gesture, _, status) = action.into_inner();
+        let mapped = gesture.map_or_else(Action::none, |g| Action::publish(ViewerMsg(g)));
+        Some(if status == iced::event::Status::Captured {
+            mapped.and_capture()
+        } else {
+            mapped
+        })
+    }
+
+    fn draw(
+        &self,
+        state: &ViewerInput,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let drawn = self.drawn_at(bounds.size());
+        if state.drawn.replace(Some(drawn)) != Some(drawn) {
+            state.cache.clear();
+        }
+        vec![
+            state
+                .cache
+                .draw(renderer, bounds.size(), |frame| self.paint(frame)),
+        ]
+    }
+
+    fn mouse_interaction(
+        &self,
+        state: &ViewerInput,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> mouse::Interaction {
+        state.input.interaction(bounds, cursor)
+    }
+}

@@ -77,7 +77,14 @@ pub(crate) fn write_ipc2581(
     ecad.open("Step", &[("name", step.clone())]);
     ecad.leaf("Datum", &xy(PointNm::new(0, 0)));
     profile(&mut ecad, board, frame, &mut tally.skipped);
-    parts.write_step_parts(&mut ecad, &mut dictionary, frame, &mut tally.skipped);
+    let sides = plan.side_layers(&declared);
+    parts.write_step_parts(
+        &mut ecad,
+        &mut dictionary,
+        frame,
+        &sides,
+        &mut tally.skipped,
+    );
     let copper_marks = images
         .iter()
         .filter(|(layer, _)| layer.is_copper())
@@ -122,7 +129,7 @@ pub(crate) fn write_ipc2581(
     doc.close();
     logistics(&mut doc);
     if !parts.is_empty() {
-        parts.write_bom(&mut doc, &bom, &step);
+        parts.write_bom(&mut doc, &bom, &step, &sides);
     }
     debug_assert_eq!(doc.depth(), 1, "the CAD data is spliced under the root");
     doc.splice(ecad);

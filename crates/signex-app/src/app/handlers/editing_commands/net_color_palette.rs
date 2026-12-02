@@ -35,8 +35,8 @@ const VISIBLE_ROWS: usize = 12;
 /// Width of the palette card and of the window it opens in (mockup row 71).
 pub(crate) const PALETTE_WIDTH: f32 = 360.0;
 
-/// How long the Clear toast shows (mockup row 71).
-const CLEAR_TOAST: std::time::Duration = std::time::Duration::from_secs(6);
+/// How long the Clear toast shows (mockup row 71): the shared toast's time.
+const CLEAR_TOAST: std::time::Duration = crate::app::toast::TOAST_DURATION;
 
 /// One palette row: a net label text and the colour its net shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -369,10 +369,10 @@ impl Signex {
             sheet,
             revision,
         });
-        // Built inside the future: `sleep` needs the runtime the task runs on.
-        Task::perform(async { tokio::time::sleep(CLEAR_TOAST).await }, move |()| {
-            Message::NetColor(NetColorMsg::ToastExpired(revision))
-        })
+        crate::app::toast::expire_after(
+            CLEAR_TOAST,
+            Message::NetColor(NetColorMsg::ToastExpired(revision)),
+        )
     }
 
     /// Whether the toast's Undo would take back its clear: the toast's sheet

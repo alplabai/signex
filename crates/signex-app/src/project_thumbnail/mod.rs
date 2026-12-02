@@ -33,7 +33,7 @@ use signex_i18n::{ids, t};
 
 use crate::app::{Message, ProjectMsg, Signex};
 
-pub use tile::{Inks, ink_colour, sheet_canvas, tile};
+pub use tile::{Inks, ink_colour, sheet_canvas, stroke_width, tile};
 
 /// The longest side of a thumbnail's view box; every coordinate lies in
 /// `0..=VIEW_BOX_SIDE`.

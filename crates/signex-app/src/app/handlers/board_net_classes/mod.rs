@@ -89,6 +89,10 @@ impl Signex {
         command: NetClassCommand,
     ) -> Result<Value, String> {
         let id = self.board_net_class_project(board)?;
+        // The table is the project file's: a lease on it holds it (#3076).
+        if let Some(line) = self.refuse_if_project_leased(id, crate::extension::EditKind::Edit) {
+            return Err(line);
+        }
         let document = &mut self.document_state;
         // The cursor to undo back to is the state before the first edit.
         document.note_project_clean_state(id);
@@ -118,6 +122,10 @@ impl Signex {
         let Ok(id) = self.board_net_class_project(board) else {
             return false;
         };
+        let kind = crate::app::document_lease::step_kind(!redo);
+        if self.refuse_if_project_leased(id, kind).is_some() {
+            return false;
+        }
         let document = &mut self.document_state;
         let Some(project) = document.projects.iter_mut().find(|p| p.id == id) else {
             return false;

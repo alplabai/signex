@@ -196,6 +196,12 @@ impl AgentState {
         self.runtime_dir.as_ref().map_err(String::as_str)
     }
 
+    /// [`Self::runtime_dir`] for tests outside the agent module.
+    #[cfg(test)]
+    pub(crate) fn runtime_dir_for_tests(&self) -> Result<&PathBuf, &str> {
+        self.runtime_dir()
+    }
+
     /// What the listener's subscription runs on, `None` while the setting is
     /// off (nothing is then created) or this boot has no ids or directory.
     pub(super) fn listener_config(&self, enabled: bool) -> Option<ListenerConfig> {

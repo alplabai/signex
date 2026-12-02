@@ -68,7 +68,7 @@ pcb-prim-picking-net = Click copper on the board to take its net. Esc cancels.
 pcb-prim-rule = Rule
 pcb-prim-manual = Manual
 pcb-prim-expansion = Expansion
-pcb-prim-mask-unsupported = The board does not store a mask expansion per pad yet.
+pcb-prim-mask-unsupported = The board does not store whether a pad takes paste or is tented yet.
 pcb-prim-top = Top
 pcb-prim-bottom = Bottom
 pcb-prim-fabrication = Fabrication
@@ -268,8 +268,6 @@ pcb-prim-ends = Ends
 pcb-prim-ends-round = Round
 pcb-prim-ends-square = Square
 pcb-prim-ends-flat = Flat
-# While placing: the next item ends Round; the cap is set once it is placed.
-pcb-prim-ends-placing-tip = Placed with round ends. Select it after placing to make them square or flat.
 # Point rows; their two fields are marked X and Y.
 pcb-prim-point-start = Start
 pcb-prim-point-end = End
@@ -374,7 +372,6 @@ pcb-prim-testpoint-summary = Fabrication · Assembly
 ## Mask rows of tracks and vias (mockup rows 95 and 96).
 pcb-prim-source = Source
 pcb-prim-tenting-moved = Tented Top/Bottom moved to Protection above; a tented side has no opening.
-pcb-prim-track-tent-unstored = Tracks do not store tenting yet.
 
 ## Via and pad illustrations (mockup rows 96 and 97).
 pcb-prim-top-view = Top view
@@ -408,7 +405,7 @@ pcb-prim-dim-value-mil = { $value } mil
 pcb-prim-pour-fill-mode = Fill Mode
 pcb-prim-pour-fill-solid = Solid
 pcb-prim-pour-fill-hatched = Hatched
-pcb-prim-pour-hatched-tip = Hatched: a square grid of copper lines inside a copper border, Hatch Width wide with Hatch Gap between them. There is no None: a pour that keeps only its outline is shelved.
+pcb-prim-pour-hatched-tip = Hatched: a square grid of copper lines inside a copper border, Hatch Width wide with Hatch Gap between them. None keeps only the outline: the pour is shelved, and Solid or Hatched unshelves it.
 # #2579: a hatched pour's line width and the gap between its lines.
 pcb-prim-pour-hatch-width = Hatch Width
 pcb-prim-pour-hatch-gap = Hatch Gap
@@ -643,3 +640,11 @@ length-matching-no-board = Open a board to match the lengths of its nets.
 length-matching-no-match = No group has a member out of band.
 # The editor of the group picked in the list.
 length-matching-edit = Edit { $group }
+# #3380: Fill Mode None keeps only the pour's outline: the pour is shelved.
+pcb-prim-pour-fill-none = None
+# #2581: a track's Tented Top / Bottom boxes in its Solder Mask section.
+pcb-prim-track-tented-tip = Mask covers the track on this side: no opening.
+# #3228: the unit after a pad's mask Expansion given as a length.
+pcb-prim-mm-unit = mm
+# #3228: tooltip on a free pad's mask and paste Source.
+pcb-prim-pad-mask-free = A free pad follows the board's mask and paste rule.

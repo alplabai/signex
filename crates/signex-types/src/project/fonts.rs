@@ -20,6 +20,11 @@ use super::{ProjectData, UnknownJson};
 /// The `.snxprj` key of the font list.
 pub const PROJECT_FONTS_KEY: &str = "fonts";
 
+/// The `.snxprj` key of the family new board text is placed in (#3379): a
+/// top-level text, written only when set. Read lazily like the font list,
+/// so an older build keeps it in `unknown`; no format token changes.
+pub const BOARD_TEXT_FONT_KEY: &str = "board_text_font";
+
 /// The project folder the font files are copied into.
 pub const PROJECT_FONTS_DIR: &str = "assets/fonts";
 
@@ -157,6 +162,12 @@ pub enum ProjectFontProblem {
     LicenseTooLong,
     #[error("the font file names no family")]
     NoFamily,
+    #[error("the project's board text font could not be read; it is kept as it is")]
+    UnreadableBoardTextFont,
+    /// The project file may not change now (another program holds it); the
+    /// reason as the app worded it.
+    #[error("{0}")]
+    Held(String),
 }
 
 /// The project-relative path a font file with this content is stored at.
@@ -232,6 +243,47 @@ impl ProjectData {
             Some(raw) => self.unknown.insert(PROJECT_FONTS_KEY.to_string(), raw),
             None => self.unknown.remove(PROJECT_FONTS_KEY),
         }
+    }
+
+    /// The family new board text is placed in (#3379), when one is set. A
+    /// stored value that is not a text reads as none.
+    pub fn board_text_font(&self) -> Option<String> {
+        match self.unknown.get(BOARD_TEXT_FONT_KEY) {
+            Some(Value::String(family)) if !family.trim().is_empty() => {
+                Some(family.trim().to_string())
+            }
+            _ => None,
+        }
+    }
+
+    /// The board text font as stored, for an undo snapshot.
+    pub fn board_text_font_raw(&self) -> Option<&Value> {
+        self.unknown.get(BOARD_TEXT_FONT_KEY)
+    }
+
+    /// Put back a value taken with [`Self::board_text_font_raw`].
+    pub fn restore_board_text_font_raw(&mut self, raw: Option<Value>) {
+        match raw {
+            Some(raw) => self.unknown.insert(BOARD_TEXT_FONT_KEY.to_string(), raw),
+            None => self.unknown.remove(BOARD_TEXT_FONT_KEY),
+        }
+    }
+
+    /// Set the family new board text is placed in; `None` or a blank name
+    /// drops the key. A stored value this build cannot read is kept and the
+    /// edit refused.
+    pub fn set_board_text_font(&mut self, family: Option<&str>) -> Result<(), ProjectFontProblem> {
+        if matches!(self.unknown.get(BOARD_TEXT_FONT_KEY), Some(raw) if !raw.is_string()) {
+            return Err(ProjectFontProblem::UnreadableBoardTextFont);
+        }
+        match family.map(str::trim).filter(|family| !family.is_empty()) {
+            Some(family) => self.unknown.insert(
+                BOARD_TEXT_FONT_KEY.to_string(),
+                Value::String(family.to_string()),
+            ),
+            None => self.unknown.remove(BOARD_TEXT_FONT_KEY),
+        }
+        Ok(())
     }
 
     /// Store `fonts`; an empty list drops the key, so a project that never

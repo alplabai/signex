@@ -118,6 +118,10 @@ impl Signex {
     /// Store `kinds` in project `project_id` through its General history,
     /// as the Project tab's edits are.
     fn store_fab_kinds(&mut self, project_id: ProjectId, kinds: FabOutputKinds) {
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            return;
+        }
         let document = &mut self.document_state;
         document.note_project_clean_state(project_id);
         let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {
@@ -217,6 +221,7 @@ impl Signex {
                 pdf,
                 svg: kinds.assembly_svg,
                 step,
+                not_fitted: self.printed_not_fitted(&state.board),
             },
             folder: PathBuf::from(state.folder.trim()),
             designator_standard: self.document_state.designator_standard_for(&state.board),

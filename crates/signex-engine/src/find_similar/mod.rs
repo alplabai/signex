@@ -296,6 +296,36 @@ pub fn properties_of(sheet: &SchematicSheet, item: &SelectedItem) -> Vec<Similar
         .unwrap_or_default()
 }
 
+/// The object of `sheet` whose uuid is `id`, as a seed for [`properties_of`]:
+/// a script's or agent's way to name one, where the dialog hit-tests. `None`
+/// when nothing on the sheet has that uuid.
+pub fn item_by_id(sheet: &SchematicSheet, id: uuid::Uuid) -> Option<SelectedItem> {
+    entries(sheet)
+        .into_iter()
+        .find_map(|(item, _)| (item.uuid == id).then_some(item))
+}
+
+/// The seed's values for the properties `fields` lists, comma separated
+/// (`kind` when none is given): the Same choices of the dialog, where every
+/// other property is Any. A name that is no property, or one the seed lacks,
+/// is refused with the reason.
+pub fn criteria_for_fields(
+    values: &[SimilarValue],
+    fields: Option<&str>,
+) -> Result<Vec<SimilarValue>, String> {
+    let mut criteria = Vec::new();
+    for key in fields.unwrap_or(SimilarProperty::Kind.key()).split(',') {
+        let property = SimilarProperty::from_key(key)
+            .ok_or_else(|| format!("`{}` is not a property", key.trim()))?;
+        let value = values
+            .iter()
+            .find(|v| v.property == property)
+            .ok_or_else(|| format!("the seed has no `{}`", property.key()))?;
+        criteria.push(value.clone());
+    }
+    Ok(criteria)
+}
+
 /// Every object on `sheet` whose value for each of `criteria` equals the
 /// criterion's. An object that has no such property does not match. Empty
 /// criteria match everything on the sheet. One pass over the sheet.
@@ -307,5 +337,7 @@ pub fn find_similar(sheet: &SchematicSheet, criteria: &[SimilarValue]) -> Vec<Se
         .collect()
 }
 
+#[cfg(test)]
+mod id_tests;
 #[cfg(test)]
 mod tests;

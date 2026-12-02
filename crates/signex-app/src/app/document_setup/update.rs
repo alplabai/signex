@@ -5,6 +5,8 @@ use signex_i18n::{ids, t};
 use signex_types::project::ResolvedSetup;
 
 use super::{DocumentSetupMsg, DocumentSetupState, SetupKind};
+use crate::app::design_reuse::picker::list_templates_task;
+use crate::app::design_reuse::{TemplateFor, TemplatePicker};
 use crate::app::new_project::{
     NewProjectMsg, NewProjectState, ProfileStored, ProfileTarget, store_profile,
 };
@@ -109,8 +111,27 @@ impl Signex {
             profile_picked: false,
             project_setup,
             other_profile_open: false,
+            templates: None,
         }));
         Task::none()
+    }
+
+    /// Add New ▸ Schematic from template... (mockup row 216): the New
+    /// Schematic dialog with the sheet template cards of the project and
+    /// the library, read off the update thread. Nothing is written until
+    /// Create.
+    pub(crate) fn open_sheet_template_setup(&mut self, project: ProjectId) -> Task<Message> {
+        let opened = self.open_document_setup(SetupKind::Sheet, Some(project));
+        let target = TemplateFor::Sheet;
+        let roots = self.template_roots(target, Some(project));
+        let Some(state) = self.ui_state.document_setup.as_mut() else {
+            return opened;
+        };
+        state.templates = Some(TemplatePicker::new(target));
+        let listed = list_templates_task(roots, target, |msg| {
+            Message::from(DocumentSetupMsg::Template(msg))
+        });
+        Task::batch([opened, listed])
     }
 
     pub(crate) fn dispatch_document_setup_message(
@@ -128,6 +149,17 @@ impl Signex {
             }
             DocumentSetupMsg::OtherProfileToggled => {
                 self.toggle_other_profile();
+                Task::none()
+            }
+            DocumentSetupMsg::Template(msg) => {
+                if let Some(picker) = self
+                    .ui_state
+                    .document_setup
+                    .as_mut()
+                    .and_then(|state| state.templates.as_mut())
+                {
+                    picker.apply(msg);
+                }
                 Task::none()
             }
             // Enter in an open Rename field renames; it never creates.
@@ -232,7 +264,10 @@ impl Signex {
             | M::CustomizeToggled
             | M::ImportRequested
             | M::TargetChecked { .. }
+            | M::StartFromPicked(_)
+            | M::Template(_)
             | M::SubmitRequested
+            | M::Step(_)
             | M::CancelRequested => Task::none(),
         }
     }

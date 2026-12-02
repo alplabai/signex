@@ -224,8 +224,7 @@ impl Signex {
             rules: Some(after),
             router_tool_diameter: router_after,
         };
-        self.replace_rule_state_of(id, state, true);
-        Ok(())
+        self.replace_rule_state_of(id, state, true)
     }
 
     /// `id` when its stored rules can take a write, else why not. A caller

@@ -5,10 +5,11 @@
 //! sheet key never shadows a global one and never makes it wait.
 
 use super::{
-    AppCommandId, CatalogTextExt, KeyStroke, Platform, ShortcutBindingAction, ShortcutContext,
-    ShortcutProfileSet, ShortcutTrigger,
+    AppCommandId, KeyStroke, Platform, ShortcutBindingAction, ShortcutContext, ShortcutProfileSet,
+    ShortcutTrigger,
 };
 use crate::app::command::CommandContext;
+use crate::command::catalog::CatalogTextExt;
 
 /// The facts of a window showing a sheet.
 fn on_a_sheet() -> CommandContext {
@@ -133,7 +134,7 @@ fn the_shortcuts_sheet_lists_the_common_tools_in_both_profiles() {
             .map(|row| row.label)
             .collect();
         for id in COMMON_TOOLS {
-            let label = super::metadata_for_str(id)
+            let label = crate::command::catalog::metadata_for_str(id)
                 .expect("a catalog command")
                 .label_in(i18n);
             assert!(

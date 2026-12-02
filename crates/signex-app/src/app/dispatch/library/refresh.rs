@@ -65,11 +65,13 @@ impl Signex {
                 ));
             }
         }
+        let mut tasks = Vec::new();
         if applied {
             // An in-use symbol Delete counts its rows again (#2572).
             self.recount_symbol_delete();
+            // Who holds which row, for the browser's lock icons (#3437).
+            tasks.push(self.list_row_locks_after_refresh(&path));
         }
-        let mut tasks = Vec::new();
         for follow_up in finish.follow_ups {
             match &failure {
                 None => tasks.push(self.after_refresh_applied(&path, follow_up)),

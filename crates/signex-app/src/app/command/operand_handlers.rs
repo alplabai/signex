@@ -32,6 +32,7 @@ use super::hierarchy_operands as hierarchy;
 use super::layer_strip_operands as strip;
 use super::library_dialog_operands as lib_dialog;
 use super::library_recovery_operands as lib_recovery;
+use super::library_row_operands as lib_rows;
 use super::library_update_operands as lib_updates;
 use super::live_erc_operands as live_erc;
 use super::part_height_operands as part_heights;
@@ -373,6 +374,12 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("copy_stock_to_library", lib_dialog::copy_stock_to_library),
     ("recover_library", lib_recovery::recover_library),
     ("new_library", lib_dialog::new_library),
+    // #2944: the library row writes, committed through the browser's path.
+    ("library_add_row", lib_rows::library_add_row),
+    ("library_set_row", lib_rows::library_set_row),
+    ("library_remove_row", lib_rows::library_remove_row),
+    ("library_set_state", lib_rows::library_set_state),
+    ("library_set_part", lib_rows::library_set_part),
     // #2696: the Start screen project row actions (mockup row 3).
     ("show_project_in_folder", start_rows::show_project_in_folder),
     ("copy_project_path", start_rows::copy_project_path),
@@ -840,7 +847,7 @@ pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
 /// Does `command` always name its document (a required `document` operand)?
 /// A placement takes an optional one and keeps the active tab's gate without it.
 pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
-    crate::keymap::metadata_for(command).is_some_and(|meta| {
+    crate::command::catalog::metadata_for(command).is_some_and(|meta| {
         meta.operands
             .iter()
             .any(|op| op.name == "document" && op.required)
@@ -854,7 +861,7 @@ pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
 /// is active, and refuses with the boards to name otherwise (Caner,
 /// 2026-11-25).
 pub(crate) fn picks_its_own_project(command: &AppCommandId) -> bool {
-    crate::keymap::metadata_for(command).is_some_and(|meta| meta.picks_own_project)
+    crate::command::catalog::metadata_for(command).is_some_and(|meta| meta.picks_own_project)
 }
 
 impl Signex {

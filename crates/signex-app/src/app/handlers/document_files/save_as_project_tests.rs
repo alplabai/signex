@@ -139,6 +139,37 @@ fn save_as_of_a_child_sheet_re_points_an_unopened_parent_on_disk() {
     assert!(!fx.app.document_state.engines.contains_key(&fx.top));
 }
 
+/// #3076: a parent an extension holds keeps its reference, on disk and in
+/// memory; the copy and the project's entry are still written (Save is
+/// never asked), and Messages names the parent.
+#[test]
+fn save_as_of_a_child_leaves_a_held_parents_reference_as_it_is() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let fx = fixture(dir.path());
+    let (host, book) = holder_host();
+    let mut app = fx.app.with_extensions(host);
+    app.document_state.engines.remove(&fx.top);
+    app.document_state.tabs.clear();
+    app.open_or_focus_sheet_path(fx.child.clone());
+    let top_bytes = std::fs::read(&fx.top).unwrap();
+    hold(&book, &fx.top);
+    let to = dir.path().join("kid.snxsch");
+    let since = crate::diagnostics::newest_entry_id();
+
+    save_as(&mut app, &fx.child.clone(), to.clone());
+
+    assert_eq!(std::fs::read(&fx.top).unwrap(), top_bytes, "parent on disk");
+    assert!(!app.document_state.engines.contains_key(&fx.top));
+    assert!(to.exists(), "the copy is written");
+    assert_eq!(listed(&reopened(&fx.project)), ["top.snxsch", "kid.snxsch"]);
+    let named = crate::diagnostics::recent_entries()
+        .iter()
+        .any(|e| Some(e.id) > since && e.message.contains(HELD_REASON));
+    assert!(named, "the lease line is in Messages");
+}
+
 #[test]
 fn save_as_does_not_write_a_parents_other_unsaved_edits() {
     let dir = tempfile::tempdir().unwrap();
@@ -407,4 +438,31 @@ fn a_target_the_project_already_lists_is_not_re_pointed() {
         ["top.snxsch", "child.snxsch"]
     );
     assert!(!fx.app.document_state.is_document_dirty(&fx.project));
+}
+
+/// #3076: a held project file is not re-pointed, on disk or in memory; the
+/// new file is still written, as a copy outside the project.
+#[test]
+fn save_as_into_a_held_project_leaves_the_project_file_as_it_is() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let dir = tempfile::tempdir().unwrap();
+    let fx = fixture(dir.path());
+    let (host, book) = holder_host();
+    let mut app = fx.app.with_extensions(host);
+    let project_bytes = std::fs::read(&fx.project).unwrap();
+    hold(&book, &fx.project);
+    let to = dir.path().join("HeldCopy.snxsch");
+    let warning = "held, so the project was not re-pointed: HeldCopy.snxsch";
+    let before = crate::diagnostics::logged_count(warning);
+
+    save_as(&mut app, &fx.top.clone(), to.clone());
+
+    assert!(to.exists(), "the copy is written");
+    assert_eq!(std::fs::read(&fx.project).unwrap(), project_bytes);
+    assert_eq!(
+        listed(&app.document_state.projects[0].data),
+        ["top.snxsch", "child.snxsch"]
+    );
+    assert!(!app.document_state.is_document_dirty(&fx.project));
+    assert_eq!(crate::diagnostics::logged_count(warning), before + 1);
 }

@@ -17,6 +17,7 @@ use super::registry::{self, Entry, Kind, Owner};
 use super::reply::{MessageLine, Status};
 use super::token::boot_id;
 use super::transport::endpoint_name;
+use super::wire::MAX_REPLY_BYTES;
 use crate::keymap::permission::AgentPermissionMode;
 
 /// How long a reply may take before the client gives up. The app answers
@@ -26,9 +27,6 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(120);
 /// How long a connect may take: a socket whose backlog is full blocks it.
 #[cfg(unix)]
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// The longest reply line read, in bytes.
-const MAX_REPLY_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The token is 64 hex characters; a file larger than this is not one.
 const MAX_TOKEN_BYTES: u64 = 256;

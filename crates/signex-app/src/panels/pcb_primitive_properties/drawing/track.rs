@@ -188,6 +188,8 @@ mod tests {
             locked: Some(false),
             paste_mask: None,
             solder_mask: None,
+            tented: (Some(false), Some(false)),
+            mask_open: true,
             pair: None,
         }
     }

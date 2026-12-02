@@ -16,7 +16,8 @@ use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::command::interaction_snapshot_tests::interaction_snapshot;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
-use crate::keymap::{AppCommandId, HeadlessUse, all_command_ids, metadata_for_str};
+use crate::command::catalog::{HeadlessUse, all_command_ids, metadata_for_str};
+use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
 const PROBE_ENV: &str = "SIGNEX_HEADLESS_GUI_ONLY_PROBE";

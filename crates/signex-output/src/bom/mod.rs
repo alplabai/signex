@@ -45,8 +45,8 @@ pub use html::emit as html_emit;
 pub use signex_bom::{
     BomGrouping, BomIssueSeverity, BomMetadata, BomPrice, BomRow, BomRule, BomRuleOptions,
     BomTable, BomValidationIssue, BomValidationReport, BuildOrder, ComputedCell, ComputedColumn,
-    ComputedIssue, PriceBook, PriceQuote, PricedBom, Shortfall, library_row_key, line_key, mpn_key,
-    price_of, price_totals, priced_bom,
+    ComputedIssue, PriceBook, PriceQuote, PricedBom, Shortfall, library_row_key, line_fields,
+    line_key, mpn_key, price_of, price_totals, priced_bom,
 };
 pub use template::{columns_of_template, template_of_columns};
 pub use xlsx::emit as xlsx_emit;

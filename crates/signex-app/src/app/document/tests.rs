@@ -64,6 +64,7 @@ fn project_at(app: &mut Signex, dir: &Path) {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
@@ -239,6 +240,10 @@ fn the_key_names_the_document_a_tab_hosts() {
         (
             TabKind::FootprintEditor(p.clone()),
             Some(DocumentKey::Footprint(p.clone())),
+        ),
+        (
+            TabKind::BlockDiagram(p.clone()),
+            Some(DocumentKey::BlockDiagram(p.clone())),
         ),
         (TabKind::LibraryBrowser(p.clone()), None),
     ];

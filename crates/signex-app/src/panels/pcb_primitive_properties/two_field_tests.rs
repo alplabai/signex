@@ -109,6 +109,8 @@ fn track() -> TrackFacts {
         locked: Some(false),
         paste_mask: None,
         solder_mask: None,
+        tented: (Some(false), Some(false)),
+        mask_open: true,
         pair: None,
     }
 }
@@ -225,16 +227,17 @@ fn a_value_that_rounds_to_zero_reads_without_a_minus_sign() {
     assert_eq!(fixed_degrees(-0.01), "0.0");
 }
 
-/// While placing (#2575; before it, always) Square and Flat are faded.
+/// Every cap is live, while placing too (#3332; greyed while placing before
+/// it); a disabled segment is faded below an inert one.
 #[test]
-fn square_and_flat_ends_are_faded_as_disabled_controls() {
+fn every_end_is_live_and_a_disabled_segment_is_faded() {
     use iced::widget::button::Status;
-    let disabled: Vec<EndCap> = end_choices(None, true)
+    let disabled: Vec<EndCap> = end_choices(Some(EndCap::Flat))
         .into_iter()
         .filter(|c| !c.is_enabled)
         .map(|c| c.cap)
         .collect();
-    assert_eq!(disabled, [EndCap::Square, EndCap::Flat]);
+    assert!(disabled.is_empty(), "{disabled:?}");
     for theme in [Theme::Dark, Theme::Light] {
         let faded = segment_style(&theme, false, false, true, Status::Active);
         let inert = segment_style(&theme, false, false, false, Status::Active);

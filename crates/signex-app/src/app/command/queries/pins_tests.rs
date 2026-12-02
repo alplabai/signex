@@ -22,6 +22,7 @@ fn lib_pin(number: &str, unit: u32, x: f64, visible: bool) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(x, 0.0),
             rotation: 0.0,
             length: 2.54,

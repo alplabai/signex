@@ -272,7 +272,7 @@ fn paste_is_refused_on_a_newer_minor_sheet() {
     {
         let engine = app.document_state.engines.get_mut(&other).expect("engine");
         let mut sheet = engine.document().clone();
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".to_owned());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".to_owned());
         engine.set_document(sheet);
     }
     show(&mut app, &other_name);
@@ -544,6 +544,7 @@ fn a_paste_into_a_sheet_of_another_project_brings_the_body() {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                extensions: Default::default(),
                 lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),

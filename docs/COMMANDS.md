@@ -41,9 +41,10 @@ lands and writes nothing to the ERC panel or Messages;
 `check_drc document=<board> [baseline=<run>]` does the same for DRC on
 one board. Rules in [CLI.md](CLI.md), "Checks on demand".
 `check_requirements document=<project or one of its documents>
-[baseline=<run>]` runs the project's requirements list as checks and
-answers in the same shape; rules in [CLI.md](CLI.md), "Requirement
-checks".
+[id=<requirement>] [baseline=<run>]` runs the project's requirements
+list, or the one requirement `id` names, as checks and answers in the
+same shape, with a pass, fail or not checked verdict per requirement;
+rules in [CLI.md](CLI.md), "Requirement checks".
 `query_cross_references document=<sheet>` lists each Global label of an
 open sheet with the pages and frame zones its net continues on, the
 `[2/B3]` text the canvas and the PDF print beside it; it answers once the
@@ -66,10 +67,11 @@ reading with its result, one net's, part's or pin's timeline, every
 attachment with its stale mark; `export_notebook_timeline`,
 `mark_notebook_attachment_valid` and `attach_notebook_file` write a file.
 Rules in [NOTEBOOK_MEASUREMENTS.md](NOTEBOOK_MEASUREMENTS.md).
-`measure_board`, `query_board_nets` and `find_similar_items` are board
-queries: a distance on one board, point to point or edge to edge between
-two items; each net's routed length, members and routed state; and the
-objects that agree with an item on the properties named.
+`measure_board` and `query_board_nets` are board queries: a distance on
+one board, point to point or edge to edge between two items; and each
+net's routed length, members and routed state. `find_similar_items`
+answers on a board or a schematic sheet: the objects that agree with an
+item on the properties named.
 `select_board_net` and `highlight_board_net` take an optional
 `net=<name>` (compared without case); without it they act on the net of
 the selection or of what is under the cursor.
@@ -93,6 +95,12 @@ an open library in one undo step, its pins mapped by number or by hand
 (`pins=1:2,3:-`), and answers with the pin table (old pin, new pin, net);
 without operands it opens the Change Component dialog on the selection.
 Rules in [CLI.md](CLI.md), "Changing a part's component".
+
+`library_add_row`, `library_set_row`, `library_remove_row`, `library_set_state`
+and `library_set_part` edit the rows of an open library and write them at
+once, as the Library Browser does (capability `library-write`); each answers
+with the row it left in the shape of `query_library`. Rules in
+[CLI.md](CLI.md), "Library rows".
 
 Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
@@ -186,8 +194,15 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `home_view` | Reset the view rotation and Flip, then fit the board or sheet | view | — | — |
 | `import_graphics` | Import graphics | place | — | `Mod+Shift+F` |
 | `import_library` | Import a library made in another tool | file | — | — |
+| `keep_workspace_snapshot` | Save a snapshot of the whole workspace | window | — | — |
 | `keymap_assign` | Give a command a key in a custom keyboard profile | preferences | — | — |
 | `keymap_clear` | Take a command's keys away in a custom keyboard profile | preferences | — | — |
+| `leave_full_window_surface` | Leave the full-window view | window | — | — |
+| `library_add_row` | Add a row to a library table | library | — | — |
+| `library_remove_row` | Remove a row from a library | library | — | — |
+| `library_set_part` | Set the manufacturer part of a library row | library | — | — |
+| `library_set_row` | Set a field of a library row | library | — | — |
+| `library_set_state` | Set the lifecycle state of a library row | library | — | — |
 | `list_annotations` | List the annotation blocks of the project's Design Notebook | design | — | — |
 | `list_documents` | List documents | file | — | — |
 | `list_image_assets` | List the project's image assets | file | — | — |
@@ -292,6 +307,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `query_net_ties` | Query net ties | file | — | — |
 | `query_pins` | Query pins | file | — | — |
 | `query_power_tree` | Query the project's power tree | design | — | — |
+| `query_provenance` | Query who made each undo step | file | — | — |
 | `query_rail_budget` | Query the project's rail budget | validation | — | — |
 | `read_document` | Read document | file | — | — |
 | `read_output_job` | Read an Export Job: its outputs, profiles, history and run | design | — | — |
@@ -300,11 +316,13 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `refresh_view` | Refresh/redraw | view | `End` | `F5` |
 | `remove_last_vertex` | Remove last placed vertex while drawing | interactive | `Backspace` | — |
 | `remove_recent_project` | Remove a project from the recent list | file | — | — |
+| `render_view` | Render a view to an image | view | — | — |
 | `repeat_last_item` | Repeat last item | edit | — | `Insert` |
 | `report_manager_bom` | Report Manager / BOM | reports | `R I` | — |
 | `reset_local_coordinates` | Reset local coordinates | view | — | `Space` |
 | `reset_workspace_layout` | Reset the edited built-in workspace layout | window | — | — |
 | `resolve` | Resolve id | file | — | — |
+| `restore_workspace_snapshot` | Restore the saved workspace snapshot | window | — | — |
 | `revert` | Revert an agent's edit step | edit | — | — |
 | `rotate_clockwise` | Rotate clockwise by 90 degrees | modify | `Shift+Space` | `Shift+R` |
 | `rotate_counterclockwise` | Rotate counterclockwise by 90 degrees | modify | `Space` | `R` |
@@ -533,7 +551,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `sync_sheet_entries` | Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview | design | — | — |
 | `sync_sheet_pins` | Sync the selected sheet symbol's pins with its child sheet | design | — | — |
 | `toggle_notebook_badges` | Show or hide the Notebook badges on the schematic | view | `B` | — |
-| `toggle_part_fit` | Toggle the selected parts between fitted and not fitted in the active variant | design | `Shift+N` | — |
+| `toggle_part_fit` | Toggle the selected parts between fitted and not fitted in the active variant | design | `Shift+N`, `Shift+N` | — |
 | `tool_select` | Tool select | select | — | — |
 | `update_pcb_from_schematic` | Update PCB from schematic | pcb_sync | — | — |
 | `wrap_rich_note_selection` | Wrap the selection of a rich text note in Typst markup | edit | — | — |
@@ -576,7 +594,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `export_net_lengths_csv` | Export the board's net lengths as a CSV file | reports | — | — |
 | `fabrication_outputs` | Generate the board's fabrication outputs | file | — | — |
 | `filter_drc_results` | Filter the DRC results by rule, layer and severity | pcb | — | — |
-| `find_similar_items` | Find similar items on a board | search | — | — |
+| `find_similar_items` | Find similar items on a board or a schematic sheet | search | — | — |
 | `fix_drc` | Fix the DRC violations of one rule, or of every rule with a fix | pcb | — | — |
 | `fix_drc_violation` | Fix one DRC violation without waiving it | pcb | — | — |
 | `flip_board_3d` | Turn the board over in the 3D view | view | `F` | `F` |

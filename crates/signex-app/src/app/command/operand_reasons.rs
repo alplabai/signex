@@ -233,6 +233,12 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`new_library` needs the operands `document` and `path` — \
              use Add New to Project ▸ Component Library in the project tree",
         ),
+        // #2944: a person edits the rows in the Library Browser.
+        "library_add_row" | "library_set_row" | "library_remove_row" | "library_set_state"
+        | "library_set_part" => Some(
+            "the `library_*` row commands need their operands, `library` first — \
+             use the table of the Library Browser",
+        ),
         // #2696: a person right-clicks the project's row on the Start screen.
         "show_project_in_folder"
         | "copy_project_path"
@@ -431,7 +437,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         // #2943: no panel edits the rails yet.
         "project_set_rail" => Some(
             "`project_set_rail` needs the operands `document` and `net`, with `voltage`, \
-             `tolerance_percent` or `remove` — run it from the command line",
+             `tolerance_percent`, `current_limit_a` or `remove` — run it from the command line",
         ),
         // #2938: alternates have no window surface yet.
         "bom_add_alternate" | "bom_remove_alternate" | "bom_set_alternate_order" => Some(

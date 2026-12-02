@@ -56,6 +56,7 @@ pub(crate) fn pane_tab(tab: &TabInfo) -> PaneTab {
         TabKind::DesignChecklist(_) => "checklist",
         TabKind::BlockDiagram(_) => "block_diagram",
         TabKind::Notebook(_) => "notebook",
+        TabKind::DesignReport(_) => "design_report",
     };
     PaneTab {
         path: tab.path.clone(),

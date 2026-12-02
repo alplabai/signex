@@ -49,7 +49,7 @@ context = "global"
 
 Command labels and categories are not stored in the TOML. They are owned by
 the command catalog in `crates/signex-commands/src/catalog/` (one file per
-domain area, such as `documents.rs`, `wiring.rs` or `view.rs`), as message ids; the app's `keymap/catalog` only renders them
+domain area, such as `documents.rs`, `wiring.rs` or `view.rs`), as message ids; the app's `command/catalog` only renders them
 (`CatalogTextExt`).
 
 ## Runtime Flow
@@ -68,6 +68,26 @@ domain area, such as `documents.rs`, `wiring.rs` or `view.rs`), as message ids; 
 If a keymap entry matches but maps to an unknown command or an explicit unbind,
 the event is consumed as `Noop`. This prevents the old fallback code from making
 custom unbinds ineffective.
+
+### The keyboard subscription {#keyboard-subscription}
+
+The keyboard subscription in `Signex::subscription` is a pure transport
+(#557 phase 1): it filters and forwards, and which consumer owns a key is
+decided in `app/dispatch/input.rs` against live state.
+
+- **Not `keyboard::listen()`.** That source drops the window id: its filter
+  matches `subscription::Event::Interaction { .. }` and the `..` swallows
+  `window` (`iced_futures-0.14.0/src/keyboard.rs`). `event::listen_with` hands
+  the id to its filter (`iced_futures-0.14.0/src/event.rs:26`); the predicate
+  is otherwise the one `keyboard::listen()` applies: keyboard events whose
+  status is `Ignored`.
+- **No `.with(...)` and no `.map(...)`.** The message is built in the filter
+  itself. `listen_with` takes a plain `fn`, and the closure captures nothing,
+  so it coerces. And `Subscription::with` folds its value into the
+  subscription's identity hash: the old `KeyContext` made every command
+  palette, recorder or shortcuts open and close tear down and respawn the
+  keyboard stream. The subscription's identity is now constant for the life
+  of the process.
 
 ## Modifiers
 
@@ -190,7 +210,10 @@ not fitted in the active variant, as one undo step; a mixed selection all
 leaves the variant, and only a selection all not fitted comes back. Classic
 keeps `Shift+N` as its global Previous Grid and binds no fit key; Fitted
 has no key in either. The In variant flyout's Not fitted row shows
-whichever key the active profile binds (2026-11-30).
+whichever key the active profile binds (2026-11-30). On a board (the `pcb`
+context) Signex Standard binds `Shift+N` to the same command (#3371): the
+parts of the selected footprints toggle by the same rule, as one undo step;
+Classic's `Shift+N` stays Previous Grid there too.
 
 ### One-time macOS prompt for a custom profile
 

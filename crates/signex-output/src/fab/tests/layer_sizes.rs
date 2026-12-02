@@ -29,7 +29,7 @@ fn a_pad_and_a_via_larger_or_smaller_inside_flash_their_inner_size_there() {
     });
     let set = generated(&board);
 
-    let inner = file(&set, "fab-copper-l2-inner1.gbr").expect("inner copper");
+    let inner = file(&set, "fab-copper-l2.gbr").expect("inner copper");
     assert!(inner.contains("C,2.4*%"), "the pin's inner size: {inner}");
     assert!(inner.contains("C,0.4*%"), "the via's inner size: {inner}");
     assert!(!inner.contains("C,1.6*%"), "{inner}");

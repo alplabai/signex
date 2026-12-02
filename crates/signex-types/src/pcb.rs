@@ -5,6 +5,7 @@ use crate::format::{BoardUnknown, UnknownColumns, UnknownFields, parse_pcb_layer
 use crate::pad_thermal::PadThermal;
 use crate::part::FootprintSourceRef;
 use crate::pcb_layer::{CopperLayer, PcbLayer};
+use crate::pcb_pad_mask::PadMask;
 pub use crate::pcb_stack::{LayerSize, LayerSizes, LayerStack};
 use crate::property::PcbProperty;
 use crate::schematic::InstancePath;
@@ -176,6 +177,10 @@ pub struct DrillDef {
     pub diameter: f64,
     #[serde(default)]
     pub shape: String,
+    /// The exact slot of a slotted drill (#3128); `None` for a round drill
+    /// or an older `oval` drill whose slot follows the pad.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<crate::pcb_drill_slot::DrillSlot>,
 }
 
 // ---------------------------------------------------------------------------
@@ -239,6 +244,11 @@ pub struct Pad {
     /// the pour. Saved in the optional `thermal` pad column.
     #[serde(default, skip_serializing_if = "PadThermal::is_rule")]
     pub thermal: PadThermal,
+    /// The pad's own solder mask and paste expansion (#3228), each `None`
+    /// following the board's rule. Saved in the optional `mask_expansion`
+    /// pad column (`snxpcb/1.17`).
+    #[serde(default, skip_serializing_if = "PadMask::is_rule")]
+    pub mask: PadMask,
     /// Keys in this pad's `[extras.pads.<uuid>]` table that this build
     /// does not recognise, kept so a save re-emits them.
     #[serde(default, skip_serializing_if = "UnknownFields::is_empty")]

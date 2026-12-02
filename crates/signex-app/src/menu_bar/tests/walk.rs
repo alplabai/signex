@@ -305,7 +305,7 @@ fn command_rows_name_real_commands_and_every_one_runs_its_id() {
             continue;
         };
         assert!(
-            crate::keymap::metadata_for(&shortcut.command_id).is_some(),
+            crate::command::catalog::metadata_for(&shortcut.command_id).is_some(),
             "{path} names {} which is not in the catalog",
             shortcut.command_id.as_str()
         );

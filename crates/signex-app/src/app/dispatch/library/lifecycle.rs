@@ -222,6 +222,13 @@ impl Signex {
                 link
             }
             Err(e) => {
+                // A library server the user has not confirmed: ask, rather
+                // than report a failure (`origin_trust.rs`).
+                if let Some(origin) = crate::library::database_mounts::unconfirmed_origin_of(&e) {
+                    self.picker_mount_settled(&path, Some(e.to_string()));
+                    self.ask_origin_trust(origin, path, intent);
+                    return Task::none();
+                }
                 report(self, &path, &e);
                 return self.readmit_stock_copies(&path);
             }

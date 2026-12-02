@@ -8,7 +8,7 @@ pub(in crate::canvas) struct ContentView<'a> {
     pub(in crate::canvas) snapshot: &'a crate::schematic_runtime::SchematicRenderSnapshot,
     pub(in crate::canvas) transform: &'a crate::schematic_runtime::ScreenTransform,
     pub(in crate::canvas) bounds: Rectangle,
-    pub(in crate::canvas) focus_set: Option<&'a std::collections::HashSet<uuid::Uuid>>,
+    pub(in crate::canvas) focus_set: Option<&'a crate::schematic_runtime::FocusSet>,
 }
 
 /// Which part of the content scene a layer draws.
@@ -477,10 +477,12 @@ impl SchematicCanvas<'_> {
         // ERC markers live on this layer too, so it must draw whenever there
         // is a marker, not only while something is selected (#1333).
         // Locked objects carry a padlock, so they need the layer too (#1250, #1573),
-        // and so do the Notebook badges (mockup row 197).
+        // and so do the Notebook badges (mockup row 197) and the net-tie
+        // bridges (mockup row 215).
         if let Some(snapshot) = effective_snapshot
             && (self.selection_layer_needed()
                 || crate::schematic_runtime::lock_indicator::has_locked_item(snapshot)
+                || crate::schematic_runtime::net_tie_mark::has_net_tie(snapshot)
                 || crate::schematic_runtime::unions::has_unions(snapshot)
                 || self.prefs.notebook_badges.has_badges())
         {
@@ -554,8 +556,8 @@ impl SchematicCanvas<'_> {
     }
 
     /// What the selection layer draws over the halos: the clicked pin, the end
-    /// grips of selected wires, the padlocks of locked items, the annotation
-    /// flags and the ERC markers.
+    /// grips of selected wires, the padlocks of locked items, the net-tie
+    /// bridges, the annotation flags and the ERC markers.
     pub(in crate::canvas) fn draw_selection_extras(
         &self,
         frame: &mut canvas::Frame,
@@ -576,6 +578,14 @@ impl SchematicCanvas<'_> {
         self.draw_focused_pin(frame, snapshot, bounds);
         self.draw_wire_grips(frame, snapshot, bounds);
         crate::schematic_runtime::lock_indicator::draw_lock_indicators(
+            frame,
+            snapshot,
+            transform,
+            &self.prefs.canvas_colors,
+            &self.designators,
+            self.wire_widths(),
+        );
+        crate::schematic_runtime::net_tie_mark::draw_net_tie_marks(
             frame,
             snapshot,
             transform,

@@ -16,6 +16,7 @@ use signex_types::project::{
     ProjectData, ProjectDefaults, ProjectSetup, ResolvedSetup, SheetDefaults, UserProfile,
 };
 
+use crate::app::design_reuse::{TemplatePicker, TemplatePickerMsg};
 use crate::app::new_project::{NewProjectMsg, NewProjectState};
 use crate::app::state::ProjectId;
 
@@ -46,6 +47,9 @@ pub struct DocumentSetupState {
     pub(crate) project_setup: Option<ProjectSetup>,
     /// "Use another profile..." unfolded the cards under the summary row.
     pub(crate) other_profile_open: bool,
+    /// New Schematic from template (mockup row 216): the sheet template
+    /// cards. `None` in the plain New Schematic and New PCB dialogs.
+    pub(crate) templates: Option<TemplatePicker>,
 }
 
 impl DocumentSetupState {
@@ -94,8 +98,17 @@ impl DocumentSetupState {
         SheetChoice {
             sheet: self.draft.setup.sheet.clone(),
             designators: chosen.then_some(self.draft.setup.designators),
-            template: None,
+            template: self
+                .templates
+                .as_ref()
+                .and_then(TemplatePicker::chosen)
+                .map(std::path::Path::to_path_buf),
         }
+    }
+
+    /// The dialog is New Schematic from template.
+    pub fn picks_a_template(&self) -> bool {
+        self.templates.is_some()
     }
 }
 
@@ -124,6 +137,8 @@ pub enum DocumentSetupMsg {
     /// The summary row's "Use another profile..." unfolded the cards, or
     /// "Keep project setup" folded them and took the project's setup back.
     OtherProfileToggled,
+    /// New Schematic from template's listing landed or a card was picked.
+    Template(TemplatePickerMsg),
     SubmitRequested,
     CancelRequested,
 }

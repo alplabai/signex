@@ -140,6 +140,7 @@ impl BaseRule {
                 p.drill = Some(DrillDef {
                     diameter: pick(2.0, 3.5),
                     shape: String::new(),
+                    slot: None,
                 });
                 b.footprints = vec![footprint(1, (25.0, 25.0), vec![p], Vec::new())];
             }
@@ -343,6 +344,7 @@ fn pad(n: u128, at: (f64, f64), net: Option<u32>, pad_type: PadType) -> Pad {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }

@@ -10,18 +10,22 @@ mod assembly;
 mod draw;
 mod frame;
 
+use std::collections::HashSet;
+
 use pdf_writer::{Finish, Name, Pdf, Rect, Ref};
 use serde::{Deserialize, Serialize};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::{BoardSide, PcbLayer, TechnicalLayer};
 use signex_types::schematic::SheetOrientation;
 use thiserror::Error;
+use uuid::Uuid;
 
 use super::embed::{FontUsage, write_fonts};
 use super::surface::PdfSurface;
 use super::{MM_TO_PT, PageSize, PdfError};
-use crate::assembly::{assembly_drawing, assembly_ink};
+use crate::assembly::{assembly_drawing_marked, assembly_ink};
 
 pub(crate) use draw::{TitleBlock, fill, label, stroke, title_block};
 pub(crate) use frame::PageFrame;
@@ -239,6 +243,23 @@ impl BoardPrintText {
             .find(|(s, _)| *s == set)
             .map_or(set.id(), |(_, name)| name.as_str())
     }
+
+    /// A set's name in the title block, followed by the stack names of the
+    /// copper it prints (#3331): `Top Side (L1)`, `Inner Copper (L2, L3)`.
+    fn set_label(&self, set: BoardLayerSet, order: &CopperOrder) -> String {
+        let name = self.set_name(set);
+        let copper: Vec<String> = order
+            .layers()
+            .iter()
+            .filter(|c| set.contains(PcbLayer::Copper(**c)))
+            .map(|c| order.name(*c))
+            .collect();
+        if copper.is_empty() {
+            name.to_string()
+        } else {
+            format!("{name} ({})", copper.join(", "))
+        }
+    }
 }
 
 /// What one printed page holds.
@@ -271,15 +292,27 @@ pub enum BoardPdfError {
     Pdf(#[from] PdfError),
 }
 
-/// Draw `board` as `options` ask and return the PDF.
+/// Draw `board` as `options` ask, every part fitted, and return the PDF.
 pub fn board_pdf(
     board: &PcbBoard,
     options: &BoardPrintOptions,
     text: &BoardPrintText,
 ) -> Result<BoardPdfOutput, BoardPdfError> {
+    board_pdf_marked(board, options, text, &HashSet::new())
+}
+
+/// [`board_pdf`] with the footprints `not_fitted` (by uuid) drawn as the
+/// board view draws them (#3376): faint under a cross on a layer page of
+/// their side, crossed out on their side's assembly drawing.
+pub fn board_pdf_marked(
+    board: &PcbBoard,
+    options: &BoardPrintOptions,
+    text: &BoardPrintText,
+    not_fitted: &HashSet<Uuid>,
+) -> Result<BoardPdfOutput, BoardPdfError> {
     let (page_w_mm, page_h_mm) = options.page_size.dimensions_mm(options.orientation);
     let mut fonts = FontUsage::new();
-    let (contents, pages) = render_pages(board, options, text, &mut fonts)?;
+    let (contents, pages) = render_pages(board, options, text, not_fitted, &mut fonts)?;
     let bytes = assemble(&contents, &fonts, page_w_mm, page_h_mm)?;
     Ok(BoardPdfOutput {
         bytes,
@@ -294,6 +327,7 @@ fn render_pages(
     board: &PcbBoard,
     options: &BoardPrintOptions,
     text: &BoardPrintText,
+    not_fitted: &HashSet<Uuid>,
     fonts: &mut FontUsage,
 ) -> Result<(Vec<Vec<u8>>, Vec<BoardPdfPage>), BoardPdfError> {
     let plan = options.page_plan();
@@ -308,12 +342,13 @@ fn render_pages(
     let mut contents = Vec::with_capacity(plan.len());
     let mut pages = Vec::with_capacity(plan.len());
     let fills = pcb_geom::zone_fills(board);
+    let copper = board.copper_order();
     for (index, (sets, mirrored)) in plan.iter().enumerate() {
         let mut surface = PdfSurface::new(fonts);
         let drawing = match sets.as_slice() {
             [set] => set
                 .assembly_side()
-                .map(|side| assembly_drawing(board, side)),
+                .map(|side| assembly_drawing_marked(board, side, not_fitted)),
             _ => None,
         };
         let frame = match &drawing {
@@ -325,14 +360,15 @@ fn render_pages(
             }
             None => {
                 let frame = PageFrame::new(board, options, page_mm, *mirrored);
-                draw::page(&mut surface, board, &fills, options, &frame, sets);
+                let marked = draw::Marked { sets, not_fitted };
+                draw::page_marked(&mut surface, board, &fills, options, &frame, &marked);
                 frame
             }
         };
         if options.title_block {
             let label = sets
                 .iter()
-                .map(|s| text.set_name(*s))
+                .map(|s| text.set_label(*s, &copper))
                 .collect::<Vec<_>>()
                 .join(" + ");
             let label = if *mirrored {
@@ -400,6 +436,8 @@ pub(crate) fn assemble(
 
 #[cfg(test)]
 mod assembly_tests;
+#[cfg(test)]
+mod not_fitted_tests;
 #[cfg(test)]
 mod plan_tests;
 #[cfg(test)]

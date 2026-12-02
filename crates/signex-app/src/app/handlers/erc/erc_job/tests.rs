@@ -301,6 +301,7 @@ fn with_one_pin_part(mut sheet: SchematicSheet) -> SchematicSheet {
     let pin = Pin {
         direction: PinDirection::Passive,
         shape_style: PinShapeStyle::Plain,
+        inside_mark: None,
         position: pt(0.0, 0.0),
         rotation: 0.0,
         length: 0.0,

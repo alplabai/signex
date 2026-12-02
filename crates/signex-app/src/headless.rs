@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use iced::Task;
 use signex_types::project::RuleProfile;
 
-use crate::keymap::CatalogTextExt;
+use crate::command::catalog::CatalogTextExt;
 
 pub use crate::app::agent::{
     ChangeSnapshot, MessageLine, Status, changed_between, client as agent_client,
@@ -56,6 +56,57 @@ pub fn user_cell_trust_answers() -> CellTrustAnswers {
 /// The largest file a headless run reads for a query without being named it:
 /// the runner's default file size cap.
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Where a library write lands (#3425).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LibraryWriteTarget {
+    /// A library file on this machine: the write confinement applies to it.
+    LocalFile(PathBuf),
+    /// A library on a library server. `file` is the `.snxlib` that names it
+    /// (its identity here, not a write target), `origin` the server, and
+    /// `keychain_entry` the keychain entry its token is read from, if any.
+    Server {
+        file: PathBuf,
+        origin: String,
+        keychain_entry: Option<String>,
+    },
+}
+
+/// The library-server origin a `--trust-origin` value names, spelled as the
+/// keychain account binds it (default ports folded away), or why it is not an
+/// origin. A path, query, fragment or user info is refused: the flag trusts a
+/// server, not an address on it.
+pub fn trusted_origin_of(text: &str) -> Result<String, String> {
+    let text = text.trim();
+    let not_origin = || format!("--trust-origin `{text}` must be scheme://host[:port]");
+    let (_, rest) = text.split_once("://").ok_or_else(not_origin)?;
+    let rest = rest.strip_suffix('/').unwrap_or(rest);
+    if rest.is_empty() || rest.contains(['/', '?', '#', '@']) {
+        return Err(not_origin());
+    }
+    crate::library::database_mounts::origin_of(text)
+        .map_err(|_| format!("--trust-origin `{text}` is not a server origin"))
+}
+
+/// Trust exactly `origins` for library servers in this headless run, and no
+/// other: they become the confirmed origins of the run's throwaway config
+/// root, which nothing else has written. Call it after
+/// [`crate::config_root::set_config_root_override`] and before
+/// [`Signex::boot_headless`] mounts a project's libraries.
+pub fn trust_library_origins(origins: &[String]) -> Result<(), String> {
+    if !crate::config_root::is_override_active() {
+        return Err("origins are trusted only under a config root override".into());
+    }
+    for origin in origins {
+        if !crate::fonts::confirm_library_origin(origin) {
+            return Err(format!("could not record the trusted origin {origin}"));
+        }
+    }
+    // Also the switch that makes this a run that may read a token from the
+    // environment (for a trusted origin); the window never turns it on.
+    crate::library::database_mounts::enable_headless_origin_trust();
+    Ok(())
+}
 
 /// Why [`Signex::boot_headless`] refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,6 +251,43 @@ impl Signex {
         entry
             .path
             .ok_or_else(|| format!("{} has no file", entry.name))
+    }
+
+    /// The `.snxlib` the open library `text` names (its id, or its path), for
+    /// a runner that checks the file before it lets a library write run
+    /// (#2944). An `Err` carries the reason when no open library is named.
+    pub fn library_path(&self, text: &str) -> Result<PathBuf, String> {
+        self.open_library_named(text)
+            .map(|library| library.root.clone())
+    }
+
+    /// Where a write to the open library `text` names lands: a local library
+    /// file, or the library server a Database library lives on. For a runner
+    /// that confines library writes (#3425); an `Err` carries the reason when
+    /// no open library is named or its server does not resolve.
+    pub fn library_write_target(&self, text: &str) -> Result<LibraryWriteTarget, String> {
+        let library = self.open_library_named(text)?;
+        let Some(adapter) = self
+            .library
+            .database
+            .adapter_of(&self.library.set, library.library_id)
+        else {
+            return Ok(LibraryWriteTarget::LocalFile(library.root.clone()));
+        };
+        let origin = crate::library::database_mounts::origin_of(adapter.base_url())
+            .map_err(|why| format!("library `{}`: {why}", library.display_name))?;
+        let keychain_entry = crate::library::database_mounts::database_manifest_at(&library.root)
+            .and_then(|manifest| match manifest.mode {
+                signex_library::manifest::LibraryMode::Database { auth, .. } => {
+                    auth.strip_prefix("@signex-keychain:").map(str::to_owned)
+                }
+                _ => None,
+            });
+        Ok(LibraryWriteTarget::Server {
+            file: library.root.clone(),
+            origin,
+            keychain_entry,
+        })
     }
 
     /// The files, besides `path` itself, that saving the document at `path`

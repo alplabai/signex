@@ -202,8 +202,9 @@ impl Signex {
     /// Adopt `fresh` on `sheet` and on every follower as one undo group:
     /// `stamps` and `part_syncs` are `sheet`'s, as the one-sheet update
     /// takes them; a follower's part on a row `sheet` stamped takes that
-    /// row's stamp. A refusal anywhere changes nothing. Returns whether the
-    /// update landed.
+    /// row's stamp. A refusal anywhere changes nothing; a held project file
+    /// (#3076) is asked about before any sheet is written. Returns whether
+    /// the update landed.
     pub(super) fn adopt_across_project(
         &mut self,
         sheet: &Path,
@@ -212,7 +213,9 @@ impl Signex {
         part_syncs: Vec<PartSync>,
         followers: Followers,
     ) -> bool {
-        if self.project_table_collides(sheet, &fresh) {
+        if self.refuse_whole_update_if_project_leased(sheet)
+            || self.project_table_collides(sheet, &fresh)
+        {
             return false;
         }
         let edits = self.project_update_edits(sheet, &fresh, stamps, &part_syncs, &followers);

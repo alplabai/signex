@@ -80,11 +80,17 @@ gives each copper row its token by place, an add, a removal or a reorder in
 the manager renames the layers at once, and the Gerber and drill files,
 numbered by the same place (`CopperStack`), follow.
 
-Only the names change: the file keeps each layer by its token (`TopCopper`,
-`Inner<n>Copper`, `BottomCopper`), and file names keep their role word
-(`copper-l2-inner1`). ODB++ and IPC-2581 keep the tokens as their layer
-names. A footprint has no stack, so the footprint editor and the baked
-footprint keep the role names (Top Layer, Mid-Layer n, Bottom Layer).
+Only the names change: the `.snxpcb` file keeps each layer by its token
+(`TopCopper`, `Inner<n>Copper`, `BottomCopper`). The output files carry the
+stack name `CopperOrder::name` gives, `L<n>` in every language (#3331): the
+ODB++ and IPC-2581 copper layers (`l1` .. `ln` in ODB++, `L1` .. `Ln` in
+IPC-2581, the drill spans and part sides naming them the same), the Gerber
+file names (`copper-l1-top`, `copper-l2`, ..., `copper-ln-bottom`) and the
+board PDF title block, which follows each set's name with its copper
+(`Top Side (L1)`, `Inner Copper (L2, L3)`). The fabrication outputs number
+by `CopperStack`, the same order with any copper an item is drawn on added.
+A footprint has no stack, so the footprint editor and the baked footprint
+keep the role names (Top Layer, Mid-Layer n, Bottom Layer).
 
 ## Materials and finish {#materials}
 

@@ -380,9 +380,24 @@ define_ids! {
     LIBRARY_COMMAND_RECOVERY_OTHER = "library-command-recovery-other";
     LIBRARY_COMMAND_RECOVERY_NO_GIT = "library-command-recovery-no-git";
     LIBRARY_COMMAND_RECOVERY_BUSY = "library-command-recovery-busy";
+    LIBRARY_COMMAND_RECOVERY_MOUNTING = "library-command-recovery-mounting";
+    LIBRARY_COMMAND_RECOVERY_READ_ONLY_FAILED = "library-command-recovery-read-only-failed";
+    LIBRARY_COMMAND_RECOVERY_LOCATE_FAILED = "library-command-recovery-locate-failed";
     LIBRARY_COMMAND_NEW_OPEN = "library-command-new-open";
     LIBRARY_COMMAND_NEW_LFS = "library-command-new-lfs";
     LIBRARY_COMMAND_NEW_NOT_REGISTERED = "library-command-new-not-registered";
+    // #2944: why a library row command wrote nothing.
+    LIBRARY_COMMAND_ROW_READ_ONLY = "library-command-row-read-only";
+    LIBRARY_COMMAND_ROW_FIELD = "library-command-row-field";
+    LIBRARY_COMMAND_ROW_VALUE = "library-command-row-value";
+    LIBRARY_COMMAND_ROW_STATE = "library-command-row-state";
+    LIBRARY_COMMAND_ROW_REVISION = "library-command-row-revision";
+    LIBRARY_COMMAND_ROW_PART_NEEDS = "library-command-row-part-needs";
+    LIBRARY_COMMAND_ROW_TABLE = "library-command-row-table";
+    LIBRARY_COMMAND_ROW_PN_TAKEN = "library-command-row-pn-taken";
+    LIBRARY_COMMAND_ROW_EMPTY = "library-command-row-empty";
+    LIBRARY_COMMAND_ROW_STALE = "library-command-row-stale";
+    LIBRARY_COMMAND_ROW_FAILED = "library-command-row-failed";
     // library import (#3113, #3114)
     LIBRARY_IMPORT_NOT_INSTALLED = "library-import-not-installed";
     LIBRARY_IMPORT_OVERRIDE_NOT_A_FILE = "library-import-override-not-a-file";
@@ -629,10 +644,32 @@ define_ids! {
     LIBRARY_STEP_FOOTPRINT_GONE = "library-step-footprint-gone";
     LIBRARY_TABLE_RENAME_WHILE_SAVING = "library-table-rename-while-saving";
     LIBRARY_ROW_SAVE_WHILE_TABLE_RENAMING = "library-row-save-while-table-renaming";
+    LIBRARY_BIND_WHILE_TABLE_RENAMING = "library-bind-while-table-renaming";
     LIBRARY_DATASHEET_PIN_MISSING = "library-datasheet-pin-missing";
     LIBRARY_DATASHEET_PIN_MISSING_KEPT = "library-datasheet-pin-missing-kept";
     // library-browser-narrow
     LIBRARY_BROWSER_PREVIEW_SHOW = "library-browser-preview-show";
     LIBRARY_BROWSER_PREVIEW_HIDE = "library-browser-preview-hide";
     LIBRARY_BROWSER_RAIL_READ_ONLY = "library-browser-rail-read-only";
+    // change-component-pin-mapping (#3143)
+    LIBRARY_CHANGE_COMPONENT_PIN_MAPPING = "library-change-component-pin-mapping";
+    LIBRARY_CHANGE_COMPONENT_COLUMN_OLD_PIN = "library-change-component-column-old-pin";
+    LIBRARY_CHANGE_COMPONENT_COLUMN_NET = "library-change-component-column-net";
+    LIBRARY_CHANGE_COMPONENT_COLUMN_NEW_PIN = "library-change-component-column-new-pin";
+    LIBRARY_CHANGE_COMPONENT_PIN_UNCONNECTED = "library-change-component-pin-unconnected";
+    LIBRARY_CHANGE_COMPONENT_PIN_NO_NET = "library-change-component-pin-no-net";
+    LIBRARY_CHANGE_COMPONENT_PIN_UNNAMED_NET = "library-change-component-pin-unnamed-net";
+    LIBRARY_CHANGE_COMPONENT_NET_DROPPED = "library-change-component-net-dropped";
+    LIBRARY_CHANGE_COMPONENT_PIN_COUNTS = "library-change-component-pin-counts";
+    LIBRARY_CHANGE_COMPONENT_PIN_RESET = "library-change-component-pin-reset";
+    LIBRARY_CHANGE_COMPONENT_PIN_HELP = "library-change-component-pin-help";
+    LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED = "library-change-component-kept-dropped";
+    LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED_UNNAMED = "library-change-component-kept-dropped-unnamed";
+    // library-server-refusals (#3425)
+    LIBRARY_SERVER_NO_COMMIT = "library-server-no-commit";
+    LIBRARY_SERVER_NO_HISTORY = "library-server-no-history";
+    LIBRARY_SERVER_NO_RESTORE = "library-server-no-restore";
+    LIBRARY_SERVER_NO_VERSION_CONTROL = "library-server-no-version-control";
+    LIBRARY_SERVER_NO_PRIMITIVE_FILES = "library-server-no-primitive-files";
+    LIBRARY_SERVER_NO_GIT_REPAIR = "library-server-no-git-repair";
 }

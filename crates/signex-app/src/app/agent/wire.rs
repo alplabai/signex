@@ -14,6 +14,11 @@ use crate::keymap::permission::AgentPermissionMode;
 /// refused and the connection closed, as the bytes after it cannot be framed.
 pub(crate) const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 
+/// The longest reply line a client reads, in bytes, newline included. An
+/// answer that would not fit is refused by the command that makes it
+/// (`render_view`, #3075).
+pub(crate) const MAX_REPLY_BYTES: u64 = 64 * 1024 * 1024;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WireRequest {

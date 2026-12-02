@@ -255,6 +255,24 @@ fn project_undo_steps_an_edit_made_without_a_project_tab() {
     assert_eq!(classes_of(&app), [class("USB")]);
 }
 
+/// #3076: the classes are the project file's, so a held one refuses OK,
+/// changes nothing and keeps the dialog open with its edits.
+#[test]
+fn ok_on_a_held_project_file_changes_nothing_and_keeps_the_dialog() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let (host, book) = holder_host();
+    let mut app = app_with_project(vec![class("USB")]).with_extensions(host);
+    open(&mut app);
+    send(&mut app, DiffPairClassesMsg::ClassDeleted(0));
+    let project = app.document_state.projects[0].path.clone();
+    hold(&book, &project);
+    send(&mut app, DiffPairClassesMsg::OkRequested);
+    assert_eq!(classes_of(&app), [class("USB")]);
+    assert!(dialog(&app).classes.is_empty(), "the dialog keeps its edit");
+    let asked = book.lock().expect("the book").asked.clone();
+    assert!(asked.contains(&(project, crate::extension::EditKind::Edit)));
+}
+
 #[test]
 fn cancel_changes_nothing() {
     let mut app = app_with_project(vec![class("USB")]);

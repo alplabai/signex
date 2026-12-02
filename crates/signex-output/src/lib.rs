@@ -30,8 +30,12 @@ pub mod substitution;
 pub mod svg;
 pub mod template;
 pub mod variant_fit;
+pub mod view_raster;
 
-pub use assembly::{AssemblyDrawing, AssemblyInk, AssemblyMark, assembly_drawing, assembly_ink};
+pub use assembly::{
+    AssemblyDrawing, AssemblyInk, AssemblyMark, assembly_drawing, assembly_drawing_marked,
+    assembly_ink,
+};
 pub use block_diagram::{
     BlockDiagramDrawing, BlockDiagramFormat, BlockDiagramLook, BlockMark, block_diagram_drawing,
 };
@@ -56,7 +60,7 @@ pub use pdf::block_diagram::{
 };
 pub use pdf::board::{
     BoardLayerSet, BoardPdfError, BoardPdfOutput, BoardPdfPage, BoardPrintOptions, BoardPrintPages,
-    BoardPrintScale, BoardPrintText, board_pdf,
+    BoardPrintScale, BoardPrintText, board_pdf, board_pdf_marked,
 };
 pub use pdf::{
     ColourMode, MAX_PAGE_EDGE_MM, MAX_SCALE_PERCENT, MIN_CUSTOM_EDGE_MM, MIN_PRINTABLE_MM,

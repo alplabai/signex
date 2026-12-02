@@ -88,6 +88,30 @@ line:column message`. The peek's place comes from the line height, since
 the text editor reports no positions; the picker takes the place of the
 peek while it is open.
 
+**Fold per section (#3213).** A heading whose section has a line under it
+has a chevron after its line number. Pressed, the section folds: the lines
+up to the next heading of the same or a higher level leave the editor, and
+the heading's line ends in `12 lines folded`. A problem on a hidden line
+marks the heading's line. Folding changes no text: the file is not marked
+unsaved and nothing compiles. The fold state is per notebook while the
+project is loaded; it survives a recompile and is not saved.
+
+The text editor cannot hide lines, so while a section is folded it is
+handed a second text, the body without the hidden lines, with a map from
+each shown line to its body line (`signex_notebook::fold::FoldedText`).
+Cursor moves, clicks and selections land on the shown text and are copied
+to the body. Every edit, undo and redo lands on the body, which keeps the
+one undo history, and the shown text is made again after it. Which folds
+an edit keeps is one rule (`SectionFolds::edited`): a fold whose heading
+or hidden lines the edit touched unfolds, one below the edit moves with
+its lines, and one whose heading text or section end changed unfolds, so
+no edit hides a line it did not hide before. Going to a hidden line (an
+Outline, Problems or References row, Go to error, a Find match, a badge's
+landing) unfolds its section. The risks this leaves: a copy or cut of a
+selection across a folded heading copies the shown lines only (the cut
+still deletes the hidden ones, and Undo brings them back), and the shown
+text is made again on every edit while a section is folded.
+
 **Find.** Ctrl+F opens a bar over the editor: the text to find, the match
 count (`2 of 7`), previous and next, and close. Matching ignores case.
 Every match is coloured through the editor's highlighter and the line of
@@ -264,6 +288,26 @@ is written back byte for byte. The save of the tab runs off the UI
 thread; Save All and the close and quit prompts write on the calling
 thread, as they do for every other document.
 
+The file changed on disk (#3019, #3082). Save does not replace a file
+something else wrote after the notebook read or saved it, nor, on a new
+notebook's first Save, a file written at its path meanwhile. That refusal
+raises the File Changed on Disk card every other document uses, with two
+choices beside Cancel:
+
+- **Overwrite** writes the text as typed over the file, without the check.
+- **Reload from disk** reads the file and drops the unsaved text. The text
+  goes only once the read succeeded and the file opens as a notebook, and
+  only when nothing was typed or saved while it was read; otherwise the
+  text stays, unsaved, and Messages says why.
+
+The disk poll that watches open sheets and boards also reads each open
+notebook's file, off the UI thread. A notebook with no unsaved text whose
+file changed is read again. One with unsaved text keeps it and raises the
+card, once per change of the file; a card already up keeps the slot, and a
+later tick asks. A running branch switch is not polled: the switch reads
+a clean notebook again itself. Save All lists a notebook it could not
+write under the notebook's own reason.
+
 ## Commands
 
 Each names the project with `document` (the `.snxprj`, or any document of
@@ -275,7 +319,15 @@ the project). JSON shapes:
   size in points), `problems` (`severity`, `file`, `line`, `column`,
   `message`, `hints`), `errors`, `warnings`, `outline` (`sections`,
   `figures`, `blocks`), `references` and `blocks` (counts per kind). With
-  no notebook file: `{"notebook": "...", "exists": false}`.
+  no notebook file: `{"notebook": "...", "exists": false}`. A headless or
+  agent compile reads and compiles only files inside the project, through
+  no link out of it; with the tab open, a chapter the tab's read took from
+  outside the project, or whose file is gone since, is left out, and a
+  notebook file that is itself a link out of the project is refused
+  (#3080). While an agent is served, a cell run runs only the cells of such
+  files too. An include or attachment path holding a drive (`C:`), a
+  stream (`a:b`), a segment of dots and spaces only (`.. `) or a Windows
+  device name (`con.snxnbk`) leaves the notebook folder and is not read.
 - `notebook_insert {document, kind, name?, line?}` writes what an insert
   button writes into the open tab: `kind` is `calculation`, `measurement`,
   `figure`, `note`, `issue` or `decision`, or `component`, `pin` or `net`
@@ -292,10 +344,8 @@ without its operands.
 
 ## Not yet
 
-- Folding per section in the editor (mockup row 195) is not built: the
-  text editor cannot hide lines, and drawing a projected text without the
-  folded lines would make every edit and undo map between two texts. It is
-  recorded as a decision (Question 30), follow-up #3213.
+- Fold per section (#3213) has no key, no command and no Fold all /
+  Unfold all, and the TOML header's folded line cannot be unfolded.
 - On a reference in the page: Ctrl+click to open its sheet in a new tab,
   and Tab through the page's references (question 15, follow-up #3212).
 - A card drawn over the page is not yet moved aside from an equation it

@@ -6,6 +6,8 @@ use super::super::*;
 
 mod altium_import;
 #[cfg(test)]
+mod block_diagram_restore_tests;
+#[cfg(test)]
 mod commit_bytes_tests;
 mod dir_case;
 mod disk_poll;
@@ -44,6 +46,8 @@ pub(crate) mod restore_commit_tests;
 #[cfg(test)]
 mod restore_epoch_tests;
 mod restore_fingerprint;
+#[cfg(test)]
+mod restore_lease_tests;
 #[cfg(test)]
 mod restore_library_tests;
 #[cfg(test)]
@@ -208,6 +212,7 @@ fn blank_schematic_sheet() -> signex_types::schematic::SchematicSheet {
         frame: Default::default(),
         page: Default::default(),
         font_family: None,
+        typst_release: None,
     }
 }
 
