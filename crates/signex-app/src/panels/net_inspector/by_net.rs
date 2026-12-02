@@ -2,6 +2,7 @@
 //! lists its members on the selection fill, with a "+ N more" row past the
 //! preview.
 
+use iced::alignment::Horizontal;
 use iced::widget::{Column, Row, Space, column, container, row, svg};
 use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, ids, t};
@@ -11,6 +12,7 @@ use signex_widgets::text;
 use super::{
     NetInspectorMsg, NetInspectorView, NetMemberRow, NetMemberRowKind, NetRow, SP, TS, msg,
 };
+use crate::kit;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ChromeMetrics, ti, tokens::resolve};
 
@@ -37,13 +39,23 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
     let mut list: Column<Element<'a, PanelMsg>> = column![
         heading(
             ctx,
+            CHEVRON_LEAD,
             &[
-                (ids::PANELS_NET_INSPECTOR_COLUMN_NET, Length::Fill),
+                (
+                    ids::PANELS_NET_INSPECTOR_COLUMN_NET,
+                    Length::Fill,
+                    Horizontal::Left
+                ),
                 (
                     ids::PANELS_NET_INSPECTOR_COLUMN_CLASS,
-                    Length::Fixed(CLASS_W)
+                    Length::Fixed(CLASS_W),
+                    Horizontal::Left
                 ),
-                (ids::PANELS_NET_INSPECTOR_COLUMN_PINS, Length::Fixed(PINS_W)),
+                (
+                    ids::PANELS_NET_INSPECTOR_COLUMN_PINS,
+                    Length::Fixed(PINS_W),
+                    Horizontal::Right
+                ),
             ],
         ),
         super::rule(ctx),
@@ -53,27 +65,38 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
         let hovered = view.hovered_net.as_deref() == Some(net.name.as_str());
         list = list.push(net_block(ctx, net, hovered));
     }
-    super::scrolled(list.boxed())
+    super::scrolled(ctx, list.boxed())
 }
 
-/// A row of column headings, each `(id, width)`.
+/// A row of column headings on the chrome fill, each `(id, width, align)`,
+/// laid out like the rows under them: the first starts `lead` in, after the
+/// chevron column the rows carry, and a number column is right-aligned over
+/// its digits.
 pub(super) fn heading<'a>(
     ctx: &'a PanelContext,
-    columns: &[(MessageId, Length)],
+    lead: f32,
+    columns: &[(MessageId, Length, Horizontal)],
 ) -> Element<'a, PanelMsg> {
-    let muted = resolve(&ctx.tokens).ink3;
     let mut line: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.s).padding([0.0, SP.l]);
-    for &(id, width) in columns {
-        line = line.push(
-            container(text(t!(ctx.i18n, id)).size(TS.section).color(muted))
-                .width(width)
-                .height(CM.row)
-                .align_y(iced::alignment::Vertical::Center)
-                .boxed(),
-        );
+    for (at, &(id, width, align)) in columns.iter().enumerate() {
+        let cell = kit::table_header_flush(&ctx.tokens, t!(ctx.i18n, id), Length::Fill, align);
+        let cell: Element<'a, PanelMsg> = if at == 0 && lead > 0.0 {
+            row![Space::new().width(lead).height(Length::Shrink), cell]
+                .width(Length::Fill)
+                .boxed()
+        } else {
+            cell
+        };
+        line = line.push(container(cell).width(width));
     }
-    line.boxed()
+    container(line)
+        .width(Length::Fill)
+        .style(crate::styles::toolbar_strip(&ctx.tokens))
+        .boxed()
 }
+
+/// Width of the chevron column of a net or part row, with its gap to the name.
+pub(super) const CHEVRON_LEAD: f32 = signex_widgets::chevron::side(TS.body) + SP.s;
 
 /// A net row and, when expanded, its members: one block on the selection
 /// fill so the members read as the net's.

@@ -2,7 +2,7 @@
 //! reads the model and the cache `update` built.
 
 use iced::widget::{Column, column, container, pick_list, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Background, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -134,28 +134,29 @@ fn tool_frame<'a>(
     pressed: ComponentsTableMsg,
     tokens: &ThemeTokens,
 ) -> Element<'a, LibraryMessage> {
+    // The kit's small bordered button (mockup `.tbtn`); a lit tool takes the
+    // `selected` fill and ink inside the same frame.
     let r = resolve(tokens);
-    let (fill, ink) = if on {
-        (Some(r.selected), r.selected_ink)
-    } else {
-        (None, ti(tokens.text))
-    };
-    let hover = ti(tokens.hover);
-    button(content)
-        .padding([3.0, 6.0])
-        .on_press(msg(pressed))
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: fill
-                .or_else(|| matches!(status, button::Status::Hovered).then_some(hover))
-                .map(Background::Color),
-            text_color: ink,
-            border: Border {
-                radius: 4.0.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
-        .boxed()
+    let (selected, selected_ink) = (r.selected, r.selected_ink);
+    let size = crate::kit::button::size(true);
+    let frame = crate::kit::small(tokens);
+    button(
+        container(content)
+            .height(Length::Fill)
+            .align_y(iced::alignment::Vertical::Center),
+    )
+    .height(size.height)
+    .padding(size.padding)
+    .on_press(msg(pressed))
+    .style(move |theme: &Theme, status: button::Status| {
+        let mut style = frame(theme, status);
+        if on {
+            style.background = Some(Background::Color(selected));
+            style.text_color = selected_ink;
+        }
+        style
+    })
+    .boxed()
 }
 
 /// Everything under the search field: the open popover, the group bar,

@@ -344,3 +344,21 @@ fn the_tool_line_fits_a_240_px_dock_below_the_category_line() {
         assert!(columns.y >= filter.y && previews.y >= filter.y);
     }
 }
+
+/// A tool is the kit's small bordered button, 22 px high, lit or not.
+#[test]
+fn a_tool_button_is_22_px_high_in_both_themes() {
+    for theme in THEMES {
+        let tokens = theme_tokens(theme);
+        for on in [false, true] {
+            let button = super::tool_button(
+                signex_i18n::t!(I18n::en_us(), signex_i18n::ids::PANELS_COMPONENTS_COLUMNS_BUTTON),
+                on,
+                M::ColumnsToggled,
+                &tokens,
+            );
+            let size = crate::layout_probe::root_size(button, DOCK);
+            assert!((size.height - 22.0).abs() < 0.5, "{theme:?} on={on}: {size:?}");
+        }
+    }
+}

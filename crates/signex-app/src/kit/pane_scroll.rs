@@ -26,6 +26,22 @@ pub fn pane_scroll<'a, M: 'a>(
         .height(Length::Fill)
 }
 
+/// [`pane_scroll`] for content wider than the pane too (a table): both bars
+/// take their own gutter, so neither floats over the last column or row.
+pub fn pane_scroll_both<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    content: impl Into<Element<'a, M>>,
+) -> Scrollable<'a, M> {
+    scrollable(content.into())
+        .direction(Direction::Both {
+            vertical: thin_scrollbar().spacing(PANE_SCROLL_GUTTER),
+            horizontal: thin_scrollbar().spacing(PANE_SCROLL_GUTTER),
+        })
+        .style(scrollbar_style(tokens))
+        .width(Length::Fill)
+        .height(Length::Fill)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

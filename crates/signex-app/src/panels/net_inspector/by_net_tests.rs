@@ -65,6 +65,30 @@ fn the_hovered_net_row_shows_highlight_and_its_press_highlights_the_net() {
     );
 }
 
+/// Mockup `.nhead`: NET starts over the names, not over the chevron column,
+/// and PINS ends over the digits, in both Graphite themes.
+#[test]
+fn the_heading_lines_up_with_the_names_and_the_pin_counts() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let (app, _boot) = crate::app::Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        ctx.tokens = theme_tokens(id);
+        let laid = lay_out_texts(list(&ctx, &view_hovering(None)), WINDOW);
+        let at = |label: &str| {
+            laid.iter()
+                .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)
+                .unwrap_or_else(|| panic!("{id:?}: no {label:?} in {laid:?}"))
+                .bounds
+        };
+        let (head, name) = (at("NET"), at("GND"));
+        assert!((head.x - name.x).abs() < 0.5, "{id:?} {head:?} {name:?}");
+        let (head, count) = (at("PINS"), at("2"));
+        let (head_end, count_end) = (head.x + head.width, count.x + count.width);
+        assert!((head_end - count_end).abs() < 1.5, "{id:?} {head:?} {count:?}");
+    }
+}
+
 #[test]
 fn a_press_on_the_net_name_still_folds_the_row() {
     let (app, _boot) = crate::app::Signex::new();

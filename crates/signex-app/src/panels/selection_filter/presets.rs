@@ -34,10 +34,13 @@ fn msg(m: SchFilterMsg) -> PanelMsg {
 
 /// The Presets section, collapsible like a Properties section.
 pub(super) fn section<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
-    ctx.collapsible(
+    // The saved-preset count rides the header as a pill (mockup #56 `.sec`).
+    let count = u32::try_from(ctx.custom_filter_presets.len()).unwrap_or(u32::MAX);
+    ctx.collapsible_with_action(
         SECTION_KEY,
         ids::PANELS_FILTER_PRESETS,
         &ctx.collapsed_sections,
+        crate::kit::section::count_pill(&ctx.tokens, &ctx.i18n, count),
         || body(ctx),
     )
     .width(Length::Fill)

@@ -1,6 +1,7 @@
 //! The Net Inspector with a board in view (#2403): the board's nets, each
 //! with its routed length, vias, pads, state and its Select and Highlight.
 
+use iced::alignment::Horizontal::Left as LEFT;
 use iced::widget::{Column, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
@@ -46,12 +47,17 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a BoardNetView) -> Element<'a, Panel
     let mut list: Column<Element<'a, PanelMsg>> = column![
         heading(
             ctx,
+            0.0,
             &[
-                (ids::PANELS_NET_INSPECTOR_COLUMN_NET, Length::Fill),
-                (ids::BOARD_NETS_COLUMN_LENGTH, Length::Fixed(LENGTH_W)),
-                (ids::BOARD_NETS_COLUMN_VIAS, Length::Fixed(PINS_W)),
-                (ids::BOARD_NETS_COLUMN_PADS, Length::Fixed(PINS_W)),
-                (ids::BOARD_NETS_COLUMN_STATE, Length::Fixed(STATE_W)),
+                (ids::PANELS_NET_INSPECTOR_COLUMN_NET, Length::Fill, LEFT),
+                (
+                    ids::BOARD_NETS_COLUMN_LENGTH,
+                    Length::Fixed(LENGTH_W),
+                    LEFT
+                ),
+                (ids::BOARD_NETS_COLUMN_VIAS, Length::Fixed(PINS_W), LEFT),
+                (ids::BOARD_NETS_COLUMN_PADS, Length::Fixed(PINS_W), LEFT),
+                (ids::BOARD_NETS_COLUMN_STATE, Length::Fixed(STATE_W), LEFT),
             ],
         ),
         super::rule(ctx),
@@ -72,7 +78,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a BoardNetView) -> Element<'a, Panel
         list = list.push(net_row(ctx, net));
         list = list.push(super::rule(ctx));
     }
-    super::scrolled(list.boxed())
+    super::scrolled(ctx, list.boxed())
 }
 
 /// A board net: name, length, vias, pads, state, then its two actions.

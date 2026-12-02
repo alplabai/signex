@@ -160,3 +160,20 @@ pub const SECTION_ROW_HEIGHT: f32 = 26.0;
 pub const SECTION_BODY_PAD_BOTTOM: f32 = 4.0;
 /// Inset left of the chevron (`.sec` `padding-left`).
 pub const SECTION_INSET_LEFT: f32 = 2.0;
+
+/// Height of a filter kind toggle (mockup #55 `.ftog`).
+pub const FILTER_TOGGLE_HEIGHT: f32 = 28.0;
+/// Gap between filter kind toggles: a 32px pitch.
+pub const FILTER_TOGGLE_GAP: f32 = 4.0;
+/// Side padding inside a filter kind toggle.
+pub const FILTER_TOGGLE_PAD_X: f32 = 8.0;
+/// Padding around the toggle grid: top, bottom, left (right is `--sp-m`).
+pub const FILTER_GRID_PAD_TOP: f32 = 4.0;
+pub const FILTER_GRID_PAD_BOTTOM: f32 = 8.0;
+pub const FILTER_GRID_PAD_LEFT: f32 = 12.0;
+
+/// Margin around a framed table in a side panel (mockup #57): top, bottom,
+/// left; the right is `--sp-m`.
+pub const TABLE_FRAME_MARGIN_TOP: f32 = 2.0;
+pub const TABLE_FRAME_MARGIN_BOTTOM: f32 = 8.0;
+pub const TABLE_FRAME_MARGIN_LEFT: f32 = 12.0;

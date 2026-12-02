@@ -15,12 +15,12 @@ mod model;
 #[cfg(test)]
 mod states_tests;
 
-use iced::widget::{Space, column, container, row, scrollable};
+use iced::widget::{Space, column, container, row};
 use iced::{Background, Element, Length, Theme, Widget as _};
 use signex_i18n::{Localized, ids, t};
 use signex_net::NetAnchor;
 use signex_widgets::segmented::segmented;
-use signex_widgets::{text, text_input};
+use signex_widgets::text;
 
 pub(crate) use model::preview;
 pub use model::{
@@ -196,15 +196,14 @@ pub(super) fn filter_field<'a>(
     placeholder: signex_i18n::MessageId,
     filter: &'a str,
 ) -> Element<'a, PanelMsg> {
-    container(
-        text_input(t!(ctx.i18n, placeholder), filter)
-            .on_input(|s| msg(NetInspectorMsg::FilterChanged(s)))
-            .style(super::form_look::text_input_style)
-            .size(TS.body)
-            .padding([SP.xs, SP.s])
-            .width(Length::Fill),
-    )
-    .padding([SP.m, SP.l])
+    container(crate::kit::search_field(
+        &ctx.tokens,
+        t!(ctx.i18n, placeholder),
+        filter,
+        |s| msg(NetInspectorMsg::FilterChanged(s)),
+        None,
+    ))
+    .padding(crate::kit::inset::panel())
     .width(Length::Fill)
     .boxed()
 }
@@ -253,12 +252,11 @@ pub(super) fn rule<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
 }
 
 /// The list in a thin-scrollbar scrollable filling the space left.
-pub(super) fn scrolled<'a>(list: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
-    scrollable(list)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(super::form_look::scrollbar_style)
-        .boxed()
+pub(super) fn scrolled<'a>(
+    ctx: &PanelContext,
+    list: Element<'a, PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    crate::kit::pane_scroll(&ctx.tokens, list).boxed()
 }
 
 /// The no-match card under the filter, with Clear filter; or, for an empty

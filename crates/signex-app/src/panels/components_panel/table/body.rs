@@ -6,7 +6,7 @@
 //! too (mockup row 52). With Previews on, rows are taller and start with
 //! the part's symbol thumbnail (Caner, 2026-11-27).
 
-use iced::widget::{Column, Row, Space, column, container, mouse_area, row, scrollable};
+use iced::widget::{Column, Row, Space, column, container, mouse_area, row};
 use iced::{Alignment, Background, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_library::components_view::CellValue;
@@ -178,10 +178,10 @@ pub(super) fn view<'a>(
                 .boxed(),
         );
     }
-    scrollable(container(col).width(Length::Fixed(width.max(1.0))))
+    // Both bars take their own gutter, so neither covers the last column
+    // (the Description) or the last row.
+    crate::kit::pane_scroll_both(tokens, container(col).width(Length::Fixed(width.max(1.0))))
         .id(BODY_SCROLL)
-        .direction(crate::styles::thin_both())
-        .style(crate::panels::form_look::scrollbar_style)
         .on_scroll(|scroll| {
             let offset = scroll.viewport.absolute_offset();
             msg(ComponentsTableMsg::Scrolled {
@@ -190,8 +190,6 @@ pub(super) fn view<'a>(
                 viewport_h: scroll.viewport.bounds.height,
             })
         })
-        .width(Length::Fill)
-        .height(Length::Fill)
         .boxed()
 }
 
