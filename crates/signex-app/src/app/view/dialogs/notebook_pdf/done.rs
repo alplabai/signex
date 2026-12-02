@@ -16,7 +16,8 @@ use super::{Parts, SP, TS, file_size, out};
 use crate::app::Message;
 use crate::app::NotebookPdfMsg as M;
 use crate::app::notebook_pdf::ExportDone;
-use crate::styles::{DialogButtonKind, PillTone, dialog_button, dialog_footer_split};
+use crate::kit::FooterKind;
+use crate::styles::PillTone;
 
 /// Characters of the checksum shown at each end: `3f9c…a41e`.
 const CHECKSUM_ENDS: usize = 4;
@@ -108,27 +109,26 @@ pub(super) fn parts<'a>(done: &'a ExportDone, i18n: &I18n, tokens: &ThemeTokens)
     .padding(SP.l + SP.xs)
     .width(Length::Fill)
     .boxed();
-    let footer = dialog_footer_split(
-        vec![dialog_button(
-            t!(i18n, ids::NOTEBOOK_PDF_SHOW_IN_FOLDER),
-            DialogButtonKind::Link,
-            Some(out(M::ShowInFolderRequested)),
-            tokens,
-        )],
+    let footer = crate::kit::dialog_footer(
+        tokens,
         vec![
-            dialog_button(
-                t!(i18n, ids::NOTEBOOK_PDF_CLOSE),
-                DialogButtonKind::Cancel,
-                close,
-                tokens,
+            kit::footer_action(
+                FooterKind::Secondary,
+                t!(i18n, ids::NOTEBOOK_PDF_SHOW_IN_FOLDER),
+                Some(out(M::ShowInFolderRequested)),
             ),
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Cancel,
+                t!(i18n, ids::NOTEBOOK_PDF_CLOSE),
+                close,
+            ),
+            kit::footer_action(
+                FooterKind::Primary,
                 t!(i18n, ids::NOTEBOOK_PDF_OPEN_PDF),
-                super::super::graphite::call_to_action(tokens),
                 Some(out(M::OpenPdfRequested)),
-                tokens,
             ),
         ],
+        None,
     );
     (header, body, footer)
 }

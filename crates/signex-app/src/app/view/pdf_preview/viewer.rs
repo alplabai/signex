@@ -22,6 +22,9 @@ const TOOLBAR_H: f32 = 36.0;
 /// Side of a page-step button and of its icon.
 const STEP_BUTTON: f32 = 24.0;
 const STEP_ICON: f32 = 14.0;
+/// The zoom-out and Fit-to-page glyphs of the toolbar, tinted by their ink.
+const MINUS_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>"##;
+const FIT_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>"##;
 /// Space around the page.
 const PAGE_MARGIN: f32 = SP.xl + SP.s;
 
@@ -126,13 +129,12 @@ impl Signex {
         look: &Look,
     ) -> Element<'a, Message> {
         let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
         let theme = self.ui_state.theme_id;
         let look = *look;
         let count = preview.pages.len();
         let selected = preview.selected.min(count.saturating_sub(1));
-        let step = |icon: svg::Handle, target: Option<usize>| -> Element<'a, Message> {
-            let ink = if target.is_some() {
+        let step = |icon: svg::Handle, press: Option<Message>| -> Element<'a, Message> {
+            let ink = if press.is_some() {
                 look.ink3
             } else {
                 look.ink4
@@ -150,19 +152,18 @@ impl Signex {
             .width(STEP_BUTTON)
             .height(STEP_BUTTON)
             .padding(0)
-            .on_press_maybe(
-                target.map(|page| Message::PrintPreview(PrintPreviewMsg::SelectPage(page))),
-            )
+            .on_press_maybe(press)
             .style(crate::panels::form_look::ghost_button)
             .boxed()
         };
+        let page_msg = |page: usize| Message::PrintPreview(PrintPreviewMsg::SelectPage(page));
         let mut bar: iced::widget::Row<Element<'a, Message>> = row![]
             .spacing(SP.s)
             .align_y(iced::Alignment::Center)
             .height(TOOLBAR_H);
         bar = bar.push(step(
             crate::icons::icon_collapse_left(theme),
-            (count > 0 && selected > 0).then(|| selected - 1),
+            (count > 0 && selected > 0).then(|| page_msg(selected - 1)),
         ));
         if count > 0 {
             bar = bar.push(
@@ -179,7 +180,7 @@ impl Signex {
         }
         bar = bar.push(step(
             crate::icons::icon_collapse_right(theme),
-            (selected + 1 < count).then_some(selected + 1),
+            (selected + 1 < count).then(|| page_msg(selected + 1)),
         ));
         // The shown page's sheet file, when the pages map to the sheets.
         let file = rail_entries(preview)
@@ -210,13 +211,25 @@ impl Signex {
             );
         }
         bar = bar.push(Space::new().width(Length::Fill).boxed());
-        bar = bar.push(crate::canvas::zoom_pill::view(
-            tokens,
-            f64::from(preview.zoom) * 100.0,
-            Message::PrintPreview(PrintPreviewMsg::Zoom(-1.0)),
-            Message::PrintPreview(PrintPreviewMsg::Zoom(1.0)),
-            Message::PrintPreview(PrintPreviewMsg::ZoomFitPressed),
-        ));
+        // Flat `.vtool` zoom group: minus, readout, plus, and Fit as an icon
+        // button (mockup row 111).
+        let zoom_msg = |by: f32| Some(Message::PrintPreview(PrintPreviewMsg::Zoom(by)));
+        bar = bar
+            .push(step(crate::icons::static_glyph(MINUS_GLYPH), zoom_msg(-1.0)))
+            .push(
+                text(signex_i18n::UserText::new(format!(
+                    "{:.0}%",
+                    f64::from(preview.zoom) * 100.0
+                )))
+                    .size(TS.body)
+                    .color(look.ink)
+                    .boxed(),
+            )
+            .push(step(crate::icons::icon_plus(theme), zoom_msg(1.0)))
+            .push(step(
+                crate::icons::static_glyph(FIT_GLYPH),
+                Some(Message::PrintPreview(PrintPreviewMsg::ZoomFitPressed)),
+            ));
         container(bar)
             .padding([0.0, SP.l])
             .width(Length::Fill)

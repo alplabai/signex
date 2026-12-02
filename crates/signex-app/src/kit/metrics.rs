@@ -10,6 +10,10 @@ pub const BUTTON_HEIGHT: f32 = 26.0;
 pub const BUTTON_PAD_X: f32 = 10.0;
 /// `.btn` gap between icon and label.
 pub const BUTTON_GAP: f32 = 5.0;
+/// `.btn` leading glyph (`svg.i`) side.
+pub const BUTTON_GLYPH: f32 = 12.0;
+/// `.field.sel` picker in a tab toolbar (the Output Jobs Profile field).
+pub const TOOLBAR_FIELD_WIDTH: f32 = 250.0;
 /// `.btn.sm` height.
 pub const BUTTON_SMALL_HEIGHT: f32 = 22.0;
 /// `.btn.sm` horizontal padding.
