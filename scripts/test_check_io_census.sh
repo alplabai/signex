@@ -53,15 +53,27 @@ case_one() {
 # ---- the ratchet
 case_one clean 0 "$LIB" 'fn f() -> u32 { 1 }'
 case_one new_fs_call 1 "$LIB" 'fn f() { std::fs::read("a"); }'
-case_one listed_exact 0 "$LIB" 'fn f() { std::fs::read("a"); }' 'demo src/lib.rs::f file 1'
-case_one raised_count 1 "$LIB" 'fn f() { std::fs::read("a"); std::fs::write("b", ""); }' 'demo src/lib.rs::f file 1'
-case_one lower_count 1 "$LIB" 'fn f() { std::fs::read("a"); }' 'demo src/lib.rs::f file 2'
-case_one stale_line 1 "$LIB" 'fn f() {}' 'demo src/lib.rs::f file 1'
-case_one moved_to_other_fn 1 "$LIB" 'fn g() { std::fs::read("a"); }' 'demo src/lib.rs::f file 1'
-case_one top_level_key 0 "$LIB" 'static T: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(|| std::time::Instant::now());' 'demo src/lib.rs::<top> clock 1'
-case_one inner_fn_key 0 "$LIB" 'fn f() { fn g() { std::fs::read("a"); } }' 'demo src/lib.rs::g file 1'
+case_one listed_exact 0 "$LIB" 'fn f() { std::fs::read("a"); }' 'demo file 1'
+case_one raised_count 1 "$LIB" 'fn f() { std::fs::read("a"); std::fs::write("b", ""); }' 'demo file 1'
+case_one lower_count 1 "$LIB" 'fn f() { std::fs::read("a"); }' 'demo file 2'
+case_one stale_line 1 "$LIB" 'fn f() {}' 'demo file 1'
+# The gated baseline is per crate and kind, so the fn holding the IO does not
+# matter to it; --report names the fn.
+case_one moved_to_other_fn_passes 0 "$LIB" 'fn g() { std::fs::read("a"); }' 'demo file 1'
+# reported <case> <line>: --report on the case's tree prints <line>.
+reported() {
+  if ! (cd "$TMP/$1" && IO_CENSUS_ROOT="$TMP/$1" bash "$GATE" --report) 2>/dev/null | grep -xF "$2" >/dev/null; then
+    echo "FAIL  $1 — --report has no line: $2"
+    failures=$((failures + 1))
+  fi
+}
+case_one top_level_key 0 "$LIB" 'static T: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(|| std::time::Instant::now());' 'demo clock 1'
+reported top_level_key 'demo src/lib.rs::<top> clock 1'
+case_one inner_fn_key 0 "$LIB" 'fn f() { fn g() { std::fs::read("a"); } }' 'demo file 1'
+reported inner_fn_key 'demo src/lib.rs::g file 1'
+reported moved_to_other_fn_passes 'demo src/lib.rs::g file 1'
 case_one bad_baseline_line 1 "$LIB" 'fn f() {}' 'demo f file 1'
-case_one qualified_helper_caller 0 "$LIB" 'fn f(p: &Path) { signex_engine::Engine::open(p); }' 'demo src/lib.rs::f helper 1'
+case_one qualified_helper_caller 0 "$LIB" 'fn f(p: &Path) { signex_engine::Engine::open(p); }' 'demo helper 1'
 case_one fn_pointer_fs 1 "$LIB" 'fn f(p: Option<&Path>) { p.map_or(Ok(()), fs::create_dir_all); }'
 case_one suppression 1 "$LIB" 'fn f() {
     // ast-grep-ignore: io-file
@@ -132,12 +144,12 @@ done
 case_one domain_blocking_client_call 1 crates/signex-library/src/a.rs 'use reqwest::blocking::Client;
 fn f(c: &Client) { c.post("u").send(); }'
 # Shapes the type-resolved half (check_domain_io.sh) found the census missing.
-case_one domain_clock_as_value 0 crates/signex-library/src/a.rs 'fn f(t: Option<DateTime<Utc>>) { t.unwrap_or_else(Utc::now); }' 'signex-library src/a.rs::f clock 1'
-case_one domain_open_options_open 0 crates/signex-library/src/a.rs 'fn f() { fs::OpenOptions::new().read(true).open("a"); }' 'signex-library src/a.rs::f file 2'
+case_one domain_clock_as_value 0 crates/signex-library/src/a.rs 'fn f(t: Option<DateTime<Utc>>) { t.unwrap_or_else(Utc::now); }' 'signex-library clock 1'
+case_one domain_open_options_open 0 crates/signex-library/src/a.rs 'fn f() { fs::OpenOptions::new().read(true).open("a"); }' 'signex-library file 2'
 case_one domain_client_request 0 crates/signex-library/src/a.rs 'use reqwest::blocking::Client;
-fn f(&self) { self.client.post(url); }' 'signex-library src/a.rs::f network 1'
-case_one domain_io_in_macro 0 crates/signex-library/src/a.rs 'fn f() { format!("{} {:?}", Uuid::now_v7().simple(), fs::read("a")); }' 'signex-library src/a.rs::f file 1
-signex-library src/a.rs::f random 1'
+fn f(&self) { self.client.post(url); }' 'signex-library network 1'
+case_one domain_io_in_macro 0 crates/signex-library/src/a.rs 'fn f() { format!("{} {:?}", Uuid::now_v7().simple(), fs::read("a")); }' 'signex-library file 1
+signex-library random 1'
 case_one domain_engine_fs 1 crates/signex-engine/src/b.rs 'fn f() { std::fs::read("a"); }'
 case_one domain_comment 0 crates/signex-types/src/a.rs '// std::fs::read("a") in a comment
 fn f() {}'
@@ -191,34 +203,33 @@ said suppression_nospace 'ast-grep-ignore comment would hide'
 case_one suppression_other_rule 0 "$LIB" 'fn f() {
     // ast-grep-ignore: no-raw-spawn (a reason)
     std::fs::read("a");
-}' 'demo src/lib.rs::f file 1'
+}' 'demo file 1'
 
 # ---- callers of IO functions (helpers), one level.
 case_one caller_of_private_io_fn 0 "$LIB" 'fn read_it() { std::fs::read("a"); }
 pub fn load() { read_it(); }
-fn user() { load(); }' 'demo src/lib.rs::read_it file 1
-demo src/lib.rs::load helper 1'
+fn user() { load(); }' 'demo file 1
+demo helper 1'
 # A caller of a caller is not counted: `user` calls `load`, which holds only a
-# helper hit, so a `user` line is stale.
+# helper hit, so a total of 2 helper calls is too high.
 case_one caller_of_caller_not_counted 1 "$LIB" 'fn read_it() { std::fs::read("a"); }
 pub fn load() { read_it(); }
-fn user() { load(); }' 'demo src/lib.rs::read_it file 1
-demo src/lib.rs::load helper 1
-demo src/lib.rs::user helper 1'
-said caller_of_caller_not_counted 'demo src/lib.rs::user helper'
+fn user() { load(); }' 'demo file 1
+demo helper 2'
+said caller_of_caller_not_counted 'demo helper (listed 2, found 1)'
 case_one caller_not_on_baseline 1 "$LIB" 'fn read_it() { std::fs::read("a"); }
-pub fn load() { read_it(); }' 'demo src/lib.rs::read_it file 1'
-case_one recursion_not_a_caller 0 "$LIB" 'fn walk(n: u32) { std::fs::read("a"); if n > 0 { walk(n - 1); } }' 'demo src/lib.rs::walk file 1'
+pub fn load() { read_it(); }' 'demo file 1'
+case_one recursion_not_a_caller 0 "$LIB" 'fn walk(n: u32) { std::fs::read("a"); if n > 0 { walk(n - 1); } }' 'demo file 1'
 t="$(tree caller_in_other_crate)"
 put "$t" "$LIB" 'pub fn load_prefs() { std::fs::read("a"); }'
 put "$t" crates/other/src/lib.rs 'fn user() { demo::load_prefs(); }'
-printf '%s\n' 'demo src/lib.rs::load_prefs file 1' 'other src/lib.rs::user helper 1' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo file 1' 'other helper 1' > "$t/scripts/io-census-baseline.txt"
 expect caller_in_other_crate 0 "$t"
 t="$(tree ambiguous_io_fn_unlisted)"
 put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
 fn user() { open(); }'
 put "$t" crates/other/src/lib.rs 'pub fn open() {}'
-printf '%s\n' 'demo src/lib.rs::open file 1' 'demo src/lib.rs::user helper? 1' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
 expect ambiguous_io_fn_unlisted 1 "$t"
 said ambiguous_io_fn_unlisted 'helpers.txt does not match'
 printf '%s\n' 'ambiguous open 2 definitions' > "$t/scripts/io-census/helpers.txt"
@@ -246,7 +257,6 @@ while IFS= read -r p; do
     *) mkdir -p "$t/$p" ;;
   esac
 done < <(grep -vE '^[[:space:]]*(#|$)' "$ROOT/scripts/io-census/shell-own.txt")
-base=""
 for p in fonts/erc.rs fonts/library_origins.rs fonts/agent_modes.rs fonts/extension_prefs.rs \
          fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs fonts/misc.rs fonts/catalog.rs \
          panels/components_panel/global_prefs.rs; do
@@ -254,23 +264,26 @@ for p in fonts/erc.rs fonts/library_origins.rs fonts/agent_modes.rs fonts/extens
 done
 put "$t" crates/signex-cli/src/agent_log.rs 'fn journal() { std::fs::read("a"); }'
 expect real_shell_own_list_counts_core_scope 1 "$t"
+printf '%s\n' 'signex-app file 11' 'signex-cli file 1' > "$t/scripts/io-census-baseline.txt"
+expect real_shell_own_list_baselined 0 "$t"
 for p in fonts/erc.rs fonts/library_origins.rs fonts/agent_modes.rs fonts/extension_prefs.rs \
          fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs fonts/misc.rs fonts/catalog.rs \
          panels/components_panel/global_prefs.rs; do
-  base="${base}signex-app src/$p::core_$(basename "$p" .rs) file 1"$'\n'
+  if ! (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --report) 2>/dev/null | grep -xF "signex-app src/$p::core_$(basename "$p" .rs) file 1" >/dev/null; then
+    echo "FAIL  real_shell_own_list — $p is not counted"
+    failures=$((failures + 1))
+  fi
 done
-printf '%s%s\n' "$base" 'signex-cli src/agent_log.rs::journal file 1' > "$t/scripts/io-census-baseline.txt"
-expect real_shell_own_list_baselined 0 "$t"
 
 # ---- --generate only shrinks
 t="$(tree generate_shrinks)"
 put "$t" "$LIB" 'fn f() { std::fs::read("a"); }'
-printf '%s\n' 'demo src/lib.rs::f file 3' 'demo src/lib.rs::gone clock 1' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo file 3' 'demo clock 1' > "$t/scripts/io-census-baseline.txt"
 expect generate_shrinks 0 "$t" --generate
 expect generate_shrinks_then_passes 0 "$t"
 t="$(tree generate_refuses_growth)"
 put "$t" "$LIB" 'fn f() { std::fs::read("a"); std::fs::read("b"); }'
-printf '%s\n' 'demo src/lib.rs::f file 1' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo file 1' > "$t/scripts/io-census-baseline.txt"
 expect generate_refuses_growth 1 "$t" --generate
 if ! grep -q 'file 1$' "$t/scripts/io-census-baseline.txt"; then
   echo "FAIL  generate_refuses_growth — the baseline was rewritten"
@@ -285,7 +298,7 @@ repo() {
     let x = 1;
     std::fs::read("a");
 }'
-  printf '%s\n' 'demo src/lib.rs::f file 1' > "$t/scripts/io-census-baseline.txt"
+  printf '%s\n' 'demo file 1' > "$t/scripts/io-census-baseline.txt"
   git -C "$t" init -q
   git -C "$t" -c user.name=t -c user.email=t@t add -A
   git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
@@ -299,24 +312,48 @@ put "$t" "$LIB" 'fn f() {
     std::fs::read("a");
 }
 fn g() { std::fs::read("b"); }'
-printf '%s\n' 'demo src/lib.rs::f file 1' 'demo src/lib.rs::g file 1' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo file 2' > "$t/scripts/io-census-baseline.txt"
 expect no_growth_baseline_added 1 "$t" --no-growth HEAD
+said no_growth_baseline_added 'grew against HEAD'
+said no_growth_baseline_added 'adds or edits IO lines'
+# An edit to an existing IO line fails on the diff, the total unchanged.
 t="$(repo no_growth_line_edited)"
 put "$t" "$LIB" 'fn f() {
     let x = 1;
     std::fs::read("b");
 }'
 expect no_growth_line_edited 1 "$t" --no-growth HEAD
-t="$(repo no_growth_fn_edited_is_notice)"
+said no_growth_line_edited 'src/lib.rs:3  file'
+# An edit elsewhere in a fn with IO passes.
+t="$(repo no_growth_other_line_edited)"
 put "$t" "$LIB" 'fn f() {
     let x = 2;
     std::fs::read("a");
 }'
-expect no_growth_fn_edited_is_notice 0 "$t" --no-growth HEAD
-if ! grep -q 'notice' "$TMP/no_growth_fn_edited_is_notice.out"; then
-  echo "FAIL  no_growth_fn_edited_is_notice — no notice printed"
-  failures=$((failures + 1))
-fi
+expect no_growth_other_line_edited 0 "$t" --no-growth HEAD
+# Renaming the fn that holds the IO passes.
+t="$(repo no_growth_fn_renamed)"
+put "$t" "$LIB" 'fn read_settings() {
+    let x = 1;
+    std::fs::read("a");
+}'
+expect no_growth_fn_renamed 0 "$t" --no-growth HEAD
+# Moving the IO call to another fn in the crate passes (git pairs the line).
+t="$(repo no_growth_call_moved)"
+put "$t" "$LIB" 'fn f() {
+    let x = 1;
+}
+fn g() {
+    std::fs::read("a");
+}'
+expect no_growth_call_moved 0 "$t" --no-growth HEAD
+# Lowering a total without lowering the baseline fails.
+t="$(repo no_growth_total_not_lowered)"
+put "$t" "$LIB" 'fn f() {
+    let x = 1;
+}'
+expect no_growth_total_not_lowered 1 "$t" --no-growth HEAD
+said no_growth_total_not_lowered 'demo file (listed 1, found 0)'
 t="$(repo no_growth_bad_ref)"
 expect no_growth_bad_ref 1 "$t" --no-growth no-such-ref
 
@@ -359,7 +396,7 @@ t="$(tree shared_name_listed)"
 put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
 mod other { pub fn io_fn() {} }
 fn d() { io_fn(); io_fn(); }'
-printf '%s\n' 'demo src/lib.rs::io_fn file 1' 'demo src/lib.rs::d helper? 2' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt"
 printf '%s\n' 'ambiguous io_fn 2 definitions' > "$t/scripts/io-census/helpers.txt"
 expect shared_name_listed 0 "$t"
 
@@ -372,7 +409,7 @@ put "$t" "$LIB" 'mod prod;
 mod t;'
 put "$t" crates/demo/src/prod.rs 'pub fn f() { std::fs::read("a"); }'
 expect path_double_inclusion 1 "$t"
-said path_double_inclusion 'demo src/prod.rs::f file'
+reported path_double_inclusion 'demo src/prod.rs::f file 1'
 
 # ---- guessed tier (helper?): calls of a shared IO name
 # shared_tree <name>: `resolve` is an IO fn in lib.rs and a theme fn in
@@ -388,8 +425,8 @@ fn heading() { resolve(1); }'
   printf '%s\n' "$t"
 }
 t="$(shared_tree guessed_line_edit_passes)"
-if ! grep -qF 'heading helper? 1' "$t/scripts/io-census-baseline.txt"; then
-  echo "FAIL  guessed_line_edit_passes — heading is not a helper? line"
+if ! (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --report) 2>/dev/null | grep -xF 'demo src/lib.rs::heading helper? 1' >/dev/null; then
+  echo "FAIL  guessed_line_edit_passes — heading is not a helper? call"
   failures=$((failures + 1))
 fi
 put "$t" "$LIB" 'mod theme;
@@ -402,11 +439,29 @@ pub fn resolve(p: u32) { std::fs::read("a"); }
 fn heading() { resolve(1); }
 fn footer() { resolve(3); }'
 expect guessed_site_new_fails 1 "$t" --no-growth HEAD
-said guessed_site_new_fails 'helper?, maybe not IO'
-if grep -q 'footer.*do it through a port' "$TMP/guessed_site_new_fails.out"; then
-  echo "FAIL  guessed_site_new_fails — a guessed line is sent to a port"
+said guessed_site_new_fails 'more helper calls'
+if grep -qiE '(behind|through) a port' "$TMP/guessed_site_new_fails.out"; then
+  echo "FAIL  guessed_site_new_fails — a helper growth message mentions a port"
   failures=$((failures + 1))
 fi
+# Resolving a shared name passes: renaming theme::resolve turns heading's
+# guessed call certain, and the helper total stays.
+t="$(shared_tree shared_name_resolved_passes)"
+put "$t" crates/demo/src/theme.rs 'pub fn shade(x: u32) -> u32 { x }'
+(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
+expect shared_name_resolved_passes 0 "$t" --no-growth HEAD
+# A call through the IO fn's module or type is certain, also for a shared
+# name and an inline module; a bare call stays guessed.
+t="$(tree qualified_shared_call_certain)"
+put "$t" "$LIB" 'mod a { pub fn resolve() { std::fs::read("a"); } }
+mod b { pub fn resolve() {} }
+fn heading() { a::resolve(); }
+fn footer() { resolve(); }'
+printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'ambiguous resolve 2 definitions' > "$t/scripts/io-census/helpers.txt"
+expect qualified_shared_call_certain 0 "$t"
+reported qualified_shared_call_certain 'demo src/lib.rs::heading helper 1'
+reported qualified_shared_call_certain 'demo src/lib.rs::footer helper? 1'
 # A certain line keeps the edit rule.
 t="$(tree certain_line_edit_fails)"
 put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
@@ -415,24 +470,27 @@ commit_base "$t"
 put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
 fn heading() { load(2); }'
 expect certain_line_edit_fails 1 "$t" --no-growth HEAD
-said certain_line_edit_fails 'edits baselined IO lines'
+said certain_line_edit_fails 'adds or edits IO lines'
+# A certain call that leaves through an uncounted shape (a generic call)
+# lowers the total; the edited fn is named for review.
+t="$(tree certain_call_left_notice)"
+put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
+fn heading() { load(1); }'
+commit_base "$t"
+put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
+fn heading() { load::<u8>(1); }'
+(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
+expect certain_call_left_notice 0 "$t" --no-growth HEAD
+said certain_call_left_notice 'src/lib.rs::heading'
 
 # ---- launch hits in test code are keyed by their test fn
-t="$(tree launch_test_fn_keys)"
-put "$t" "$APP/app/menu.rs" '#[cfg(test)]
+case_one launch_test_fn_keys 1 "$APP/app/menu.rs" '#[cfg(test)]
 mod tests {
     fn a() { rfd::FileDialog::new(); }
     fn b() { rfd::FileDialog::new(); }
 }'
-rm -f "$t/scripts/io-census-baseline.txt"
-(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
-for k in 'src/app/menu.rs::a launch 1' 'src/app/menu.rs::b launch 1'; do
-  if ! grep -qF "$k" "$t/scripts/io-census-baseline.txt" 2>/dev/null; then
-    echo "FAIL  launch_test_fn_keys — no baseline line $k"
-    failures=$((failures + 1))
-  fi
-done
-echo "ok    launch_test_fn_keys (checked)"
+reported launch_test_fn_keys 'signex-app src/app/menu.rs::a launch 1'
+reported launch_test_fn_keys 'signex-app src/app/menu.rs::b launch 1'
 
 # ---- CODEOWNERS covers the census files
 for p in /scripts/check_io_census.sh /scripts/io-census-baseline.txt /scripts/io-census/; do

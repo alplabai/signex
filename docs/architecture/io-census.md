@@ -4,9 +4,13 @@ ADR-0006 ("One IO path") says nobody does IO directly: core-scope IO happens
 only in the `signex-io-*` crates, through ports, and shell-own IO only in the
 listed shell-own modules. `scripts/check_io_census.sh` counts every production
 IO site that is in neither place. Until each slice of the migration lands,
-those sites are lines on `scripts/io-census-baseline.txt`, a baseline that only
-shrinks and has no override. When its last line goes, the file goes and the
-census keeps running on an empty list.
+those sites are counted in `scripts/io-census-baseline.txt`, one total per
+crate and kind, a baseline that only shrinks and has no override. When its
+last line goes, the file goes and the census keeps running on an empty list.
+Totals, not per-function lines, are gated (maintainer decision of 2026-12-03):
+renaming or moving code inside a crate adds no IO and changes no total, so
+other people's refactors do not break on the baseline. The per-function
+detail is `--report`.
 
 The census replaced the native-side-effect gate (`check_io_ports.sh`, OS
 dialogs, browsers and launchers only in `io_ports/native.rs`); rule
@@ -21,7 +25,10 @@ type-resolved half, with no list of its own (maintainer decision of
   code and fails on any banned call that is not inside a census hit
   (`check_io_census.sh --hits`). Clippy resolves types, so it catches what text
   rules miss: a renamed or glob import, a method on an already-built client.
-  The fix is to write the call so the census sees it, or to extend a rule.
+  The fix is to write the call so the census sees it, or to extend a rule. It
+  matches each clippy call to one census hit (same file and kind, the
+  innermost holding its line), so it needs no baseline keys and is unchanged
+  by the move to totals.
 
 Both enforce one rule: a DOMAIN IO site is allowed only as a census line.
 `scripts/test_check_io_census.sh` holds a control case for each check of the
@@ -49,7 +56,8 @@ The rules are ast-grep rules in `scripts/io-census/rules/`, one per kind:
 | `watch` | file-system watchers |
 | `stdio` | `println!`, `eprintln!`, `dbg!`, the standard streams |
 | `thread` | threads and async runtimes |
-| `helper` | a call of an IO function (see below) |
+| `helper` | a call of an IO function the text ties to it (see below); certain |
+| `helper?` | a call that may be an IO function, of a name it shares with another fn (see below); guessed. In the baseline it counts in the `helper` total |
 
 The `file`, `clock`, `random`, `env`, `process` and `launch` rules also match
 a call inside a macro's arguments (`format!("{}", Uuid::now_v7())`,
@@ -66,15 +74,18 @@ nobody thought of.
 
 **Shared names.** When an IO function shares its name with another fn
 (`open`, `run`), a call of that name counts where the text allows it to be the
-IO function: a bare call when the IO function is a free fn; a path call
-through its impl type or module, through `Self`/`self` inside that type, or
-through `super`/`crate`; a method call on `self` inside that type. That
-over-counts (a call of the other fn in those forms counts too), so these
-calls are their own tier, kind `helper?` (guessed), beside the certain tier
-(direct hits and `helper` calls of a uniquely named IO function). A guessed
-line counts and may not grow, and its growth message does not send the author
-to a port; the edit rule does not apply to it, so editing a guessed call
-(`resolve(1)` to `resolve(2)` in UI code) is not blocked. A method call on any other receiver
+IO function. Certain (`helper`): a path call through its impl type or module
+(the last path segment: `SketchEntityId::new()`, `cache::cache_path()`,
+`super::compile::today()`, an inline `mod a { .. }` as `a::resolve()`), or
+through `Self`/`self` inside that type or module, and a method call on `self`
+inside that type. Guessed (`helper?`): a bare call of a free one, and a path
+call through bare `super`/`crate`; these over-count (a call of the other fn
+counts too). Both tiers count in the crate's `helper` total, so a guessed call
+that becomes certain (the other fn renamed) is no growth. The tier decides
+only the edit rule: it applies to certain lines, not to guessed ones, so
+editing a guessed call (`resolve(1)` to `resolve(2)` in UI code) is not
+blocked, and growth messages for the helper total send nobody to a port. A
+method call on any other receiver
 (`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
 text, and counting every such call added about 15,000 lines that measure
 nothing. To keep that gap from growing, `scripts/io-census/helpers.txt` lists
@@ -89,9 +100,12 @@ clippy half also catches direct calls the text rules miss. Callers are found
 by name, so these caller shapes are not counted: a method call on a receiver
 other than `self` for a shared (frozen) name, a generic call `f::<T>()`, a
 call through a fn pointer, and a call through a renamed import or a
-re-export path. Test calls are left out by the line ranges of test items, so
-a call under a statement-level `#[cfg(test)]` inside a production fn counts,
-a safe over-count.
+re-export path. A counted call that turns into one of these shapes lowers a
+total without a port; with `--no-growth`, when a crate's totals fall the fns
+this change edited in that crate are printed as a review notice (a total
+cannot say which call left, so it is a notice, not a failure). Test calls are
+left out by the line ranges of test items, so a call under a statement-level
+`#[cfg(test)]` inside a production fn counts, a safe over-count.
 
 Production code only: `crates/*/src`. Test code is left out by module, never
 by file name: items under a test attribute (`utils/in-test.yml`), the file of
@@ -104,28 +118,45 @@ stores, admits or runs). `launch` is stricter: it counts test code and
 shell-own paths too, and only `crates/signex-app/src/io_ports/native.rs` is
 exempt.
 
-## Reading a line
+## Reading the baseline and the report
+
+A baseline line is a total:
+
+```
+signex-types helper 33
+```
+
+crate, kind (`helper` holds both tiers), and how many such sites the crate's
+production code holds.
+
+`bash scripts/check_io_census.sh --report [file]` prints the per-function
+list behind the totals, to stdout or a file; it is not committed and not
+gated. It is the tool for picking the next site to port:
 
 ```
 signex-types src/project.rs::write_project helper 1
 ```
 
 is crate, file under the crate, the function that encloses the call (`<top>`
-outside any function), the kind, and how many such calls that function holds.
+outside any function), the kind (`helper` or `helper?` apart here), and how
+many such calls that function holds.
 
 ## Rules
 
-- A key that is not on the baseline fails, and so does a count above its line:
-  do the new IO through a port.
-- A count below its line, or a line with no hit left, fails too: run
-  `bash scripts/check_io_census.sh --generate` and commit the shorter file.
-  `--generate` refuses to add a key or raise a count.
-- In CI (`--no-growth <base>`) the baseline may not grow against the base, and
-  a hit on a line the change edits fails when its key is on the base's
-  baseline: an edited site moves behind a port (ADR-0006, hotfixes included).
-  An edit elsewhere in a function with baselined IO is listed as a notice for
-  review, not a failure: the census compares lines, so it cannot tell a
-  reformat or a moved line from a real change.
+- A total that is not on the baseline fails, and so does a total above its
+  line: do the new IO through a port.
+- A total below its line, or a line with no hit left, fails too: lower it in
+  the same change with `bash scripts/check_io_census.sh --generate`.
+  `--generate` refuses to add a line or raise a total.
+- In CI (`--no-growth <base>`) the baseline may not grow against the base.
+- The edit rule works from the diff (ADR-0006: an edited IO site moves behind
+  a port, hotfixes included): with `--no-growth`, any line the change adds or
+  modifies that holds a certain hit (a direct hit or a `helper` call) fails.
+  Guessed (`helper?`) hits on changed lines do not. A line git pairs as moved
+  unchanged (`--color-moved=plain`, whitespace ignored) is no edit, so
+  renaming a fn or moving an IO call to another fn passes; a line moved and
+  changed in the same change counts as edited, and so may a moved line git
+  does not pair.
 - ast-grep honours many suppression spellings (`//ast-grep-ignore`,
   `ast-grep-ignore:io-file`, block and doc comments, a trailing comment), so
   only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
@@ -143,9 +174,9 @@ the calls `scripts/domain-clippy/clippy.toml` bans; elsewhere review does.
 
 ## Shrinking the baseline
 
-Move the site behind a port (or into a `signex-io-*` crate), then run
-`--generate` in the same change. Move a whole function where you can: a key
-disappears only when its last call goes.
+Pick a site from `--report`, move it behind a port (or into a
+`signex-io-*` crate), then run `--generate` in the same change to lower the
+total.
 
 ## CI
 
@@ -164,7 +195,7 @@ An extension repository runs the same rules in either of two ways:
 - the whole gate, with its own `scripts/io-census-baseline.txt` and
   `scripts/io-census/shell-own.txt` in a `crates/*/src` layout:
   `IO_CENSUS_ROOT=<extension repo> bash <signex>/scripts/check_io_census.sh`
-  (add `--no-growth <base>` in CI);
+  (add `--no-growth <base>` in CI, `--report` for the per-function list);
 - the raw hits only, for another layout:
   `ast-grep scan -c <signex>/scripts/io-census/sgconfig.yml --json=stream <source dirs>`
   (rule ids starting with `io-`; test files are not filtered).
