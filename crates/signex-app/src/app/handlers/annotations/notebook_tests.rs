@@ -348,3 +348,5 @@ fn import_over_an_unsaved_template_runs_nothing_and_says_why() {
     assert!(said[0].contains("already holds a notebook"), "{}", said[0]);
     assert!(!notebook_file(dir.path()).exists(), "nothing written");
 }
+
+mod import;

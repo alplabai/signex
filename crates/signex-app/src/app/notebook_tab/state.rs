@@ -209,8 +209,9 @@ pub struct NotebookTab {
     /// lands on once the read lands, the ring around it, the banner, and
     /// the place the tab was left at for Back to notebook.
     pub from_schematic: super::landing::FromSchematic,
-    /// An Import .typ… asked for while the file was still being read: the
-    /// picker opens once the read finds no notebook file (#3187).
+    /// An Import .typ… asked for while the file was still being read: it is
+    /// answered once the read lands, the picker on no notebook file and
+    /// otherwise a Messages line saying why it did not run (#3187).
     pub import_pending: bool,
     /// The Python cells' run state (#2977).
     pub cells: crate::app::notebook_cells::CellsTab,
