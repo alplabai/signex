@@ -291,3 +291,46 @@ impl canvas::Program<PrefMsg> for Thumbnail {
         vec![frame.into_geometry()]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout_probe::{draw_pixels, root_size};
+    use signex_types::theme::theme_tokens;
+
+    const WINDOW: Size = Size::new(400.0, 300.0);
+
+    fn card_of<'a>(active: &ThemeTokens, selected: bool, i18n: &I18n) -> Element<'a, PrefMsg> {
+        let (id, name, pill, desc) = FEATURED[0];
+        let preview = theme_tokens(id);
+        card(id, [name, pill, desc], selected, (active, &preview), i18n)
+    }
+
+    /// Mockup `.tcard.on`: the 2 px `ink4` ring runs round the whole card,
+    /// the preview's top edge included, and the card keeps its size.
+    #[test]
+    fn the_selected_ring_covers_the_preview_and_keeps_the_card_size() {
+        let i18n = I18n::en_us();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let active = theme_tokens(id);
+            let size = |selected| root_size(card_of(&active, selected, &i18n), WINDOW);
+            assert_eq!(size(true), size(false), "{id:?}");
+            assert!(size(true).height > THUMB_H, "{id:?}");
+
+            let ring = tokens::resolve(&active).ink4;
+            let pixels = draw_pixels(card_of(&active, true, &i18n), WINDOW);
+            let at = |x: usize, y: usize| {
+                let i = (y * WINDOW.width as usize + x) * 4;
+                [pixels[i], pixels[i + 1], pixels[i + 2]]
+            };
+            // Over the preview, away from the corners: both ring rows match.
+            let x = (size(true).width / 2.0) as usize;
+            assert_eq!(at(x, 0), at(x, 1), "{id:?}: the top ring is 2 px");
+            let want = [ring.r, ring.g, ring.b].map(|c| (c * 255.0).round() as i32);
+            let got = at(x, 0).map(i32::from);
+            for (g, w) in got.iter().zip(want) {
+                assert!((g - w).abs() <= 2, "{id:?}: ring {got:?} is not ink4 {want:?}");
+            }
+        }
+    }
+}

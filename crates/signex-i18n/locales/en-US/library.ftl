@@ -310,6 +310,10 @@ library-digikey-connecting = Connecting…
 # $account is the signed-in DigiKey account.
 library-digikey-connected-as = Connected as { $account }
 library-digikey-not-connected = Not connected
+# Name of the DigiKey card while nothing is connected: the account, then the state.
+library-digikey-not-connected-title = DigiKey, not connected
+# Small tag on that card: it shows the state with nothing set up yet.
+library-digikey-empty-state-tag = empty state
 library-digikey-help = OAuth2: opens your browser, then stores the refresh token in the OS keyring.
 # Button of a connected DigiKey card: forgets the account and its stored token.
 library-digikey-disconnect = Disconnect

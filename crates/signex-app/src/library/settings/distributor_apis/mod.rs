@@ -134,14 +134,15 @@ fn card<'a>(
 }
 
 /// A card for a state with nothing set up yet: the mockup's dashed
-/// `line-strong` frame, no fill.
+/// `line-strong` frame on the same panel fill as a card.
 fn empty_card<'a>(
     content: impl Widget<LibraryMessage, Theme, iced::Renderer> + 'a,
     tokens: &ThemeTokens,
 ) -> Element<'a, LibraryMessage> {
     let inside = container(content.boxed())
         .padding(crate::kit::card::padding())
-        .width(Length::Fill);
+        .width(Length::Fill)
+        .style(crate::styles::panel_content(tokens));
     crate::styles::dashed_frame(inside.boxed(), crate::styles::empty_card_outline(tokens))
 }
 

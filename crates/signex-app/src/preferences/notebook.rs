@@ -13,7 +13,7 @@ use signex_widgets::{button, text};
 use super::editing::{Help, toggle_row};
 use super::pages_view::controls::{readout, slider_style};
 use super::setting_row::{
-    SettingRow, help_text, last_setting_row, page, section_header, setting_row, small_button_style,
+    SettingRow, help_text, page, section_header, setting_row, small_button_style,
 };
 use super::{PrefMsg, PrefsView};
 use crate::app::notebook_cells::{CellsShared, NotebookPrefsMsg, RuntimeState};
@@ -53,7 +53,7 @@ pub(super) fn content_notebook<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         .clamp(*RUN_SECONDS.start(), *RUN_SECONDS.end());
     page(vec![
         section_header(t!(i18n, ids::PREFERENCES_SECTION_NOTEBOOK_RUNTIME), None, t),
-        last_setting_row(
+        setting_row(
             SettingRow {
                 label: t!(i18n, ids::PREFERENCES_NOTEBOOK_RUNTIME),
                 pills: Vec::new(),
@@ -96,7 +96,7 @@ pub(super) fn content_notebook<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             Help::Plain(ids::PREFERENCES_NOTEBOOK_AGENTS_HELP),
             (draft.agents_may_run, agents_toggled),
         ),
-        last_setting_row(
+        setting_row(
             SettingRow {
                 label: t!(i18n, ids::PREFERENCES_NOTEBOOK_FORGET_ANSWERS),
                 pills: Vec::new(),

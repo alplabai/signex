@@ -257,6 +257,45 @@ fn reset_confirmation<'a>(count: usize, tokens: &ThemeTokens, i18n: &I18n) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout_probe::{find, lay_out_texts, root_size};
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    /// Mockup row 150: the toolbar is a 26 px filter beside 22 px small
+    /// buttons, 8 px apart, 8 px under the heading's padding and 8 px above
+    /// the table.
+    #[test]
+    fn the_toolbar_is_a_26_px_filter_beside_22_px_buttons_with_8_px_around() {
+        let i18n = I18n::en_us();
+        let window = iced::Size::new(900.0, 400.0);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let bar = || toolbar(12, "", &tokens, &i18n);
+            let size = root_size(bar(), window);
+            let tall = crate::kit::metrics::FIELD_HEIGHT;
+            assert!(
+                (size.height - (tall + 2.0 * SP.m)).abs() < 0.5,
+                "{id:?}: {size:?} is not the 26 px filter plus 8 px above and below"
+            );
+
+            let texts = lay_out_texts(bar(), window);
+            let reset = find(&texts, &t!(i18n, ids::PREFERENCES_CLASSES_RESET).into_string());
+            let add = find(&texts, &t!(i18n, ids::PREFERENCES_CLASSES_ADD).into_string());
+            let button_h = crate::kit::metrics::BUTTON_SMALL_HEIGHT;
+            for label in [reset, add] {
+                assert!(label.bounds.height < button_h, "{id:?}: {label:?}");
+                // Centred in the 26 px band, so a 22 px button fits in it.
+                let mid = SP.m + tall / 2.0;
+                assert!((label.bounds.center_y() - mid).abs() < 1.0, "{id:?}: {label:?}");
+            }
+            // Text to text: both buttons' side padding and the 8 px gap.
+            let pad = crate::kit::metrics::BUTTON_SMALL_PAD_X;
+            let gap = add.bounds.x - (reset.bounds.x + reset.bounds.width);
+            assert!(
+                (gap - (2.0 * pad + SP.m)).abs() < 1.0,
+                "{id:?}: the buttons are {gap} px apart"
+            );
+        }
+    }
 
     /// Mockup row 150: the help says the list only seeds new libraries, so
     /// removing a class here leaves existing libraries as they are.

@@ -85,7 +85,7 @@ pub(super) fn content_annotation<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             t,
         ),
         setting_row::section_header(t!(i18n, ids::PREFERENCES_ANNOTATION_SECTION_UNDO), None, t),
-        setting_row::last_setting_row(
+        setting_row::setting_row(
             SettingRow {
                 label: t!(i18n, ids::PREFERENCES_ANNOTATE_UNDO),
                 pills: Vec::new(),
@@ -103,7 +103,7 @@ pub(super) fn content_annotation<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             None,
             t,
         ),
-        setting_row::last_setting_row(
+        setting_row::setting_row(
             SettingRow {
                 label: t!(i18n, ids::PREFERENCES_PASTE_DESIGNATORS),
                 pills: Vec::new(),
