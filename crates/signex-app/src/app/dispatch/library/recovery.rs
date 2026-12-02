@@ -20,6 +20,7 @@ use super::*;
 use crate::library::recovery::{
     BrokenBindingChoice, GitMissingChoice, LibraryMissingChoice, RecoveryDialog,
 };
+use crate::library::server_gate::ServerFeature;
 use crate::library::state::{HeldAction, LibraryState};
 use signex_library::{LibraryError, LocalGitAdapter};
 
@@ -485,6 +486,13 @@ pub(super) fn handle_recovery_git_missing(
                     return Task::none();
                 }
             };
+            // The dialog is never opened for a library-server library (it
+            // has no repository to repair); a command that answers one for a
+            // mounted library is refused with the reason.
+            if app.refuse_server_library(&path, ServerFeature::GitRepair) {
+                app.library.finish_recovery();
+                return Task::none();
+            }
             if app.library.is_read_only_target(&path) {
                 // Defence in depth: the dialog is never opened for a
                 // read-only library, but never write to one regardless.
