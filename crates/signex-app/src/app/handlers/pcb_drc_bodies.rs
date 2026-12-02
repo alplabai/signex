@@ -146,10 +146,6 @@ impl DrcLibraries {
         self.roots.is_empty()
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.roots.len()
-    }
-
     /// The model of each of `sources`; in a confined run a file that does
     /// not resolve into its library's folder is not read. Blocking IO.
     pub(crate) fn read(&self, sources: &[FootprintSourceRef]) -> ModelsRead {
