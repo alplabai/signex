@@ -36,7 +36,13 @@ impl Signex {
                     let is_note = item.kind == signex_types::schematic::SelectedKind::TextNote;
                     let note = (sheet.text_notes.iter())
                         .find(|n| is_note && n.uuid == item.uuid)
-                        .map(|n| (item, n.text.clone(), n.font_size, n.rich));
+                        .map(|n| {
+                            // A rich note's sheet written for another Typst (#3029).
+                            let other = (!n.format.is_plain())
+                                .then(|| sheet.other_typst_release().map(str::to_string))
+                                .flatten();
+                            (item, n.text.clone(), n.font_size, n.rich, other)
+                        });
                     (geometry.map(|_| item), geometry, locked, end, note)
                 }
                 _ => (None, None, None, None, None),
@@ -63,10 +69,11 @@ impl Signex {
         placed.geometry = geometry;
         placed.end = end;
         placed.locked = locked;
-        placed.note_size_mm = note.as_ref().map(|(_, _, size, _)| *size);
-        placed.note_rich = note.as_ref().map(|(_, _, _, rich)| *rich);
+        placed.note_size_mm = note.as_ref().map(|(_, _, size, _, _)| *size);
+        placed.note_rich = note.as_ref().map(|(_, _, _, rich, _)| *rich);
+        placed.other_typst_release = note.as_ref().and_then(|(_, _, _, _, other)| other.clone());
         let selected_note = match (&note, sheet_path.as_deref()) {
-            (Some((item, text, _, _)), Some(sheet)) => Some((sheet, *item, text.as_str())),
+            (Some((item, text, _, _, _)), Some(sheet)) => Some((sheet, *item, text.as_str())),
             _ => None,
         };
         placed.sync_note(selected_note);

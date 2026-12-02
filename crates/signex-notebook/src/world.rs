@@ -1,6 +1,7 @@
 //! The Typst world a notebook compiles in: the notebook's files from
-//! [`NotebookSources`], the bundled `@signex/notebook` package and the
-//! fonts in [`crate::fonts`]. Nothing is read from the disk, the network
+//! [`NotebookSources`], the bundled `@signex/notebook` package, the
+//! `@preview` packages of [`crate::packages`] and the fonts in
+//! [`crate::fonts`]. Nothing is read from the disk, the network
 //! or the system fonts, so the same sources give the same pages on every
 //! machine.
 
@@ -8,7 +9,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
-use typst::diag::{FileError, FileResult, PackageError};
+use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Dict, Duration, Str, Value};
 use typst::syntax::package::{PackageSpec, PackageVersion};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
@@ -182,8 +183,10 @@ impl NotebookWorld {
 
     fn missing(&self, id: FileId) -> FileError {
         match id.root() {
-            VirtualRoot::Package(spec) if !is_bundled(spec) => {
-                FileError::Package(PackageError::NotFound(spec.clone()))
+            VirtualRoot::Package(spec)
+                if !is_bundled(spec) && !crate::packages::is_bundled(spec) =>
+            {
+                FileError::Package(crate::packages::refusal(spec))
             }
             VirtualRoot::Package(_) | VirtualRoot::Project => {
                 FileError::NotFound(PathBuf::from(id.vpath().get_without_slash()))
@@ -209,12 +212,18 @@ impl World for NotebookWorld {
         match self.sources.get(&id) {
             Some(source) => Ok(source.clone()),
             None if self.files.contains_key(&id) => Err(FileError::NotSource),
-            None => Err(self.missing(id)),
+            None => match crate::packages::source(id) {
+                Some(source) => Ok(source),
+                None if crate::packages::file(id).is_some() => Err(FileError::NotSource),
+                None => Err(self.missing(id)),
+            },
         }
     }
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
-        self.files.get(&id).cloned().ok_or_else(|| self.missing(id))
+        (self.files.get(&id).cloned())
+            .or_else(|| crate::packages::file(id))
+            .ok_or_else(|| self.missing(id))
     }
 
     fn font(&self, index: usize) -> Option<Font> {

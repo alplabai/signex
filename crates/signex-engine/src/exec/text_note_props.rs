@@ -41,10 +41,12 @@ impl Engine {
             note.font_size = size;
             changed = true;
         }
+        let mut made_rich = false;
         if let Some(format) = props.format
             && note.format != format
         {
             note.format = format;
+            made_rich = !format.is_plain();
             changed = true;
         }
         if let Some(rich) = props.rich.filter(lengths_are_valid)
@@ -52,6 +54,12 @@ impl Engine {
         {
             note.rich = rich;
             changed = true;
+        }
+        let is_rich = !note.format.is_plain();
+        // A note made rich is written for this build's Typst; Re-render
+        // records it for a rich note's sheet (#3029).
+        if made_rich || (props.record_typst_release && is_rich) {
+            changed |= self.document.record_typst_release();
         }
         if !changed {
             return CommandResult::unchanged();
@@ -233,5 +241,83 @@ mod tests {
             assert!(!done.changed, "{props:?}");
         }
         assert!(!engine.can_undo());
+    }
+
+    fn set(engine: &mut Engine, id: uuid::Uuid, props: TextNoteProps) -> bool {
+        let done = engine
+            .execute(Command::UpdateTextNoteProps {
+                note_id: id,
+                props: Box::new(props),
+            })
+            .expect("ran");
+        done.changed
+    }
+
+    fn edit_text(engine: &mut Engine, id: uuid::Uuid, text: &str) -> bool {
+        let done = engine
+            .execute(Command::UpdateText {
+                target: crate::TextTarget::TextNote(id),
+                value: text.to_string(),
+            })
+            .expect("ran");
+        done.changed
+    }
+
+    /// #3029: a note made rich or a rich note's source edited records the
+    /// Typst release in the same undo step; a plain note's edit does not.
+    #[test]
+    fn a_rich_note_made_or_edited_records_the_typst_release() {
+        use signex_types::schematic::{RICH_NOTE_TYPST_RELEASE, TextNoteFormat};
+        let (mut engine, id) = engine_with_note();
+        assert!(edit_text(&mut engine, id, "plain edit"));
+        assert_eq!(engine.document().typst_release, None, "a plain note");
+        let rich = TextNoteProps {
+            format: Some(TextNoteFormat::Typst),
+            ..Default::default()
+        };
+        assert!(set(&mut engine, id, rich));
+        let recorded = engine.document().typst_release.as_deref();
+        assert_eq!(recorded, Some(RICH_NOTE_TYPST_RELEASE));
+        engine.undo().expect("one step back");
+        assert_eq!(engine.document().typst_release, None, "undone with it");
+        engine.redo().expect("again");
+        let mut sheet = engine.document().clone();
+        sheet.typst_release = Some("0.13.0".into());
+        let mut engine = Engine::new(sheet).expect("engine");
+        assert!(edit_text(&mut engine, id, "= Edited"));
+        let recorded = engine.document().typst_release.as_deref();
+        assert_eq!(
+            recorded,
+            Some(RICH_NOTE_TYPST_RELEASE),
+            "an edit records it"
+        );
+        engine.undo().expect("one step back");
+        assert_eq!(engine.document().typst_release.as_deref(), Some("0.13.0"));
+    }
+
+    /// #3029: Re-render records the release once, one undo step; a plain
+    /// note or a sheet already on it records nothing.
+    #[test]
+    fn re_render_records_the_release_once() {
+        use signex_types::schematic::{RICH_NOTE_TYPST_RELEASE, TextNoteFormat};
+        let rerender = TextNoteProps {
+            record_typst_release: true,
+            ..Default::default()
+        };
+        let (mut engine, id) = engine_with_note();
+        assert!(!set(&mut engine, id, rerender), "a plain note");
+        let mut sheet = engine.document().clone();
+        sheet.text_notes[0].format = TextNoteFormat::Typst;
+        sheet.typst_release = Some("0.13.0".into());
+        let mut engine = Engine::new(sheet).expect("engine");
+        assert_eq!(engine.document().other_typst_release(), Some("0.13.0"));
+        assert!(set(&mut engine, id, rerender));
+        let recorded = engine.document().typst_release.as_deref();
+        assert_eq!(recorded, Some(RICH_NOTE_TYPST_RELEASE));
+        assert_eq!(engine.document().other_typst_release(), None, "cleared");
+        assert!(!set(&mut engine, id, rerender), "already recorded");
+        engine.undo().expect("one step back");
+        assert_eq!(engine.document().other_typst_release(), Some("0.13.0"));
+        assert!(!engine.can_undo(), "one step only");
     }
 }

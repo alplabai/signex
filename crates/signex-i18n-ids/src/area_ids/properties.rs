@@ -616,4 +616,8 @@ define_ids! {
     PROPERTIES_NET_TIE_JOINS_NOTE = "properties-net-tie-joins-note";
     PROPERTIES_NET_TIE_ONE_NET = "properties-net-tie-one-net";
     PROPERTIES_NET_TIE_OPEN = "properties-net-tie-open";
+    // #3029
+    PROPERTIES_NOTE_TYPST = "properties-note-typst";
+    PROPERTIES_NOTE_TYPST_RELEASE = "properties-note-typst-release";
+    PROPERTIES_NOTE_RERENDER = "properties-note-rerender";
 }

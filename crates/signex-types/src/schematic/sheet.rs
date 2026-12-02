@@ -437,6 +437,12 @@ pub struct SchematicSheet {
     /// `[extras.sheet]` only when set, so legacy files stay byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// The Typst release the sheet's rich notes were written for (#3029):
+    /// set when a note is made rich, its source edited or Re-render chosen.
+    /// `None` for a sheet that never recorded one. Stored as
+    /// `typst_version` in `[extras.sheet]` only while a note is rich.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typst_release: Option<String>,
     #[serde(default = "default_root_sheet_page")]
     pub root_sheet_page: String,
     #[serde(default)]
@@ -535,6 +541,7 @@ impl Default for SchematicSheet {
             generator_version: String::new(),
             paper_size: String::new(),
             font_family: None,
+            typst_release: None,
             root_sheet_page: default_root_sheet_page(),
             symbols: Vec::new(),
             wires: Vec::new(),
