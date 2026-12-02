@@ -25,7 +25,7 @@ fn field_key(field: &'static str, idx: usize) -> Option<(&'static str, u128)> {
 impl Signex {
     pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_set_props_page(
         &mut self,
-        page: &crate::library::editor::footprint::state::FootprintPropsPage,
+        page: &crate::panels::FootprintPropsPage,
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
             editor.gui.state.props_page = Some(*page);

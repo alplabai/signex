@@ -13,9 +13,8 @@ use signex_types::theme::{ThemeId, theme_tokens};
 use super::body::view_body;
 use crate::app::{FootprintDocument, Message, Signex, TabInfo, TabKind};
 use crate::layout_probe::{LaidOutText, lay_out_texts};
-use crate::library::editor::footprint::PadSketchSource;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
-use crate::panels::PanelPalette;
+use crate::panels::{PadSketchSource, PanelPalette};
 
 const PATH: &str = "custom-pad.snxfpt";
 const DOCK: iced::Size = iced::Size::new(300.0, 4000.0);
