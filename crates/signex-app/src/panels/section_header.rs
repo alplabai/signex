@@ -21,6 +21,8 @@ const TS: TypeScale = TypeScale::DEFAULT;
 pub(crate) const SECTION_MARGIN_TOP: f32 = 4.0;
 /// Height of the header row under the hairline (`.sec` `height`).
 pub(crate) const SECTION_ROW_HEIGHT: f32 = 26.0;
+/// Space under an open section's rows (`.secbody` `padding-bottom`).
+pub(crate) const SECTION_BODY_PAD_BOTTOM: f32 = 4.0;
 /// Inset left of the chevron (`.sec` `padding-left`).
 pub(crate) const SECTION_INSET_LEFT: f32 = 2.0;
 

@@ -140,7 +140,11 @@ impl<'a> Section<'a> {
                 ))
                 .padding([SP.s, PAD_X])
             ]
-            .spacing(SP.xs);
+            .spacing(SP.xs)
+            .padding(iced::Padding {
+                top: SP.m,
+                ..iced::Padding::ZERO
+            });
             for r in self.rows {
                 col = col.push(r);
             }
@@ -161,14 +165,21 @@ impl<'a> Section<'a> {
             for r in self.rows {
                 col = col.push(r);
             }
+            // The mockup's `.secbody` bottom padding.
+            col = col.padding(iced::Padding {
+                bottom: crate::panels::section_header::SECTION_BODY_PAD_BOTTOM,
+                ..iced::Padding::ZERO
+            });
         }
         Some(col.boxed())
     }
 }
 
-/// The sections that are left, one under the other.
+/// The sections that are left, one under the other. The space between two
+/// is the body's bottom padding and the next header's margin, as in the
+/// mockup, so the stack adds none.
 pub(super) fn stack<'a>(sections: Vec<Option<Element<'a, PanelMsg>>>) -> Element<'a, PanelMsg> {
-    let mut col: Column<Element<'a, PanelMsg>> = column![].spacing(SP.m);
+    let mut col: Column<Element<'a, PanelMsg>> = column![].spacing(0);
     for s in sections.into_iter().flatten() {
         col = col.push(s);
     }

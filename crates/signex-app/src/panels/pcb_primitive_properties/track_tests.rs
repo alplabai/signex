@@ -212,3 +212,48 @@ fn a_primitive_section_has_the_shared_hairline() {
         &[title],
     );
 }
+
+/// Mockup `.secbody` + `.sec`: from the last row of a section to the next
+/// section's hairline is the body's 4px bottom padding plus the header's 4px
+/// margin, and the stack adds nothing.
+#[test]
+fn the_gap_between_two_sections_is_the_mockup_gap() {
+    use crate::panels::pcb_primitive_properties::rows::{Section, stack};
+    use crate::panels::section_header::{SECTION_BODY_PAD_BOTTOM, SECTION_MARGIN_TOP};
+    use iced::Widget as _;
+
+    let ctx = context();
+    let look = Look::of(&ctx);
+    let section = |title: MessageId, key: &'static str, row: &'static str| {
+        let mut s = Section::new(look, title).collapsible(key, false, None);
+        s.push_row(
+            signex_widgets::text(signex_widgets::raw(row))
+                .size(12.0)
+                .boxed(),
+        );
+        s.finish()
+    };
+    let view = || {
+        stack(vec![
+            section(ids::PCB_PRIM_PROPERTIES, "gap.a", "ROW-A"),
+            section(ids::PCB_PRIM_NET, "gap.b", "ROW-B"),
+        ])
+    };
+    let texts = strip(lay_out_texts(view(), DOCK));
+    let find = |text: &str| {
+        texts
+            .iter()
+            .find(|t| t.text == text)
+            .unwrap_or_else(|| panic!("no {text:?} in {texts:#?}"))
+            .bounds
+    };
+    let last_row = find("ROW-A");
+    let next_title = find(&crate::panels::section_header_tests::caps(
+        &ctx.i18n,
+        &said(&ctx, ids::PCB_PRIM_NET),
+    ));
+    let hairline_top = next_title.center_y() - 14.0;
+    let gap = hairline_top - (last_row.y + last_row.height);
+    let want = SECTION_BODY_PAD_BOTTOM + SECTION_MARGIN_TOP;
+    assert!((gap - want).abs() < 0.6, "gap {gap}, mockup {want}");
+}
