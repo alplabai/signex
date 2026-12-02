@@ -997,6 +997,7 @@ fn synthesize_legacy_manifest(snx: SnxlibManifest) -> Manifest {
 }
 
 mod edit_lock;
+mod open;
 mod pn_unique;
 
 pub use edit_lock::{LockTarget, RowLock, RowLockSession, with_row_lock};
