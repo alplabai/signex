@@ -259,7 +259,9 @@ at another server never reads this token. `set` replaces an earlier token;
 `remove` deletes it and succeeds when none is stored. There is no plaintext
 fallback: without a usable OS keychain (a headless Linux box with no Secret
 Service) the command fails, and CI uses `auth = "${env:SIGNEX_NAME}"` instead.
-The exit code is `0`, or `2` on a usage or keychain error.
+The exit code is `0`, or `2` on a usage or keychain error. For the whole
+setup (trust, `--trust-origin`, row locks) see
+[Libraries on a library server](LIBRARY_SERVER.md).
 
 ## JSON Lines
 
