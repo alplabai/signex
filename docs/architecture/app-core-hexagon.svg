@@ -62,6 +62,8 @@
   <text x="670" y="310" class="port-title">Driven port</text>
   <text x="670" y="326" class="port-line">Effect →</text>
   <text x="670" y="341" class="port-line">EffectResult</text>
+  <text x="670" y="368" class="port-line">admission</text>
+  <text x="670" y="384" class="port-line">extension port</text>
 
   <g class="adapter"><rect x="20" y="120" width="190" height="56" rx="6"/><text x="115" y="144" class="a-title">Desktop GUI</text><text x="115" y="162" class="a-sub">iced · agents attach here</text></g>
   <g class="adapter"><rect x="20" y="206" width="190" height="56" rx="6"/><text x="115" y="230" class="a-title">CLI</text><text x="115" y="248" class="a-sub">signex-cli · scripts · agents</text></g>

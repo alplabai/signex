@@ -106,19 +106,23 @@ C4Context
   title System context: Signex
   Person(eng, "Hardware engineer", "Draws schematics and boards, manages libraries")
   System_Ext(agents, "Agents and scripts", "AI agents, CI jobs, other services")
+  System_Ext(hosted, "Hosted service", "Hosts the core in its own shell, outside this repository")
+  Person_Ext(extauthor, "Extension author", "Ships an extension crate registered under ext.name")
   System(signex, "Signex", "EDA suite: schematic, PCB, library, checks, output")
   SystemDb_Ext(files, "Project storage", "Project, sheet, board and library files")
   System_Ext(git, "Git remote", "Design history and collaboration")
   System_Ext(parts, "Library server and distributors", "Parts, stock, datasheets")
   Rel(eng, signex, "Designs with")
   Rel(agents, signex, "Runs commands through")
+  Rel(hosted, signex, "Embeds the core")
+  Rel(extauthor, signex, "Extends at construction")
   Rel(signex, files, "Reads and writes")
   Rel(signex, git, "Commits, pulls")
   Rel(signex, parts, "Fetches parts from")
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```
 
-**C4 level 2, containers (target).** One application core; every shell is its own container. In a running window the agent socket enters through the GUI loop (see "Events are a return value, not a bus"); only a process without a GUI owns the core itself. The service API is planned, not built.
+**C4 level 2, containers (target).** One application core; every shell is its own container. In a running window the agent socket enters through the GUI loop (see "Events are a return value, not a bus"); only a process without a GUI owns the core itself. The service API is planned, not built. *Amended 2026-12-02:* the diagram shows the IO contracts, the adapters, the shell ports and an extension crate; "Crate edges" under "Crates of the IO path" shows which crate depends on which.
 
 ```mermaid
 C4Container
@@ -126,14 +130,19 @@ C4Container
   Person(eng, "Hardware engineer")
   System_Ext(agents, "Agents and scripts")
   System_Boundary(sx, "Signex") {
+    Container(shellio, "Shell ports", "Rust, signex-shell-io", "ProfileStore, CacheStore; used by the shells only")
     Container(gui, "Desktop GUI", "Rust, iced", "Translator and projector: windows, dialogs, canvas, selection")
-    Container(sock, "Agent socket", "Rust", "Attach transport; enters through the GUI loop")
     Container(cli, "CLI", "Rust, signex-cli", "Runs catalog commands without a window")
     Container(api, "Service API", "REST, planned", "The core offered to other services")
-    Container(core, "Application core", "Rust, signex-core (planned)", "Documents, undo history, dirty and saved state, check results; execute, complete, query; no IO")
+    Container(adapters, "Adapters", "Rust, signex-io-native / -memory / -browser", "Do the IO; the shell's runner picks the thread")
+    Container(core, "Application core", "Rust, signex-core (planned)", "Documents, history, saved state, checks; admission; execute, complete, query; perform; no IO")
+    Container(io, "IO contracts", "Rust, signex-io", "DocumentStore, RecoveryStore, PersonalStore, DerivedCache, EffectScope, Reply")
     Container(domain, "Domain crates", "Rust", "engine, erc, drc, net, library, output, types")
-    Container(runner, "Effect runner and adapters", "Rust, signex-io-native", "The shell's runner calls the core's perform; the adapters do the IO: files, git, network")
+    Container(sock, "Agent socket", "Rust", "Attach transport; enters through the GUI loop")
+    Container(commands, "Driving vocabulary", "Rust, signex-commands", "Catalog, operands, Origin, CallContext, CoreEvent")
   }
+  Container_Ext(ext, "Extension crate", "outside this repository", "Registered at construction under ext.name; its own namespaced IO port")
+  Container_Ext(hosted, "Hosted shell", "outside this repository", "Its own runner and signex-io adapter")
   SystemDb_Ext(files, "Project storage")
   System_Ext(git, "Git remote")
   System_Ext(parts, "Library server and distributors")
@@ -145,11 +154,20 @@ C4Container
   Rel(gui, core, "execute / complete / query")
   Rel(cli, core, "execute / complete / query")
   Rel(api, core, "execute / complete / query")
+  Rel(hosted, core, "execute / complete / query")
+  Rel(ext, core, "Registers contexts, commands, kinds")
   Rel(core, domain, "Uses")
-  Rel(core, runner, "Returns effects; the runner calls perform, the adapters do the IO")
-  Rel(runner, files, "Reads, writes")
-  Rel(runner, git, "Commits, pulls")
-  Rel(runner, parts, "Fetches")
+  Rel(core, commands, "Names")
+  Rel(core, io, "perform calls ports with an EffectScope")
+  Rel(adapters, io, "Implement")
+  Rel(adapters, shellio, "Implement")
+  Rel(gui, shellio, "Profile, caches")
+  Rel(adapters, files, "Reads, writes")
+  Rel(adapters, git, "Commits, pulls")
+  Rel(adapters, parts, "Fetches")
+  UpdateRelStyle(adapters, io, $offsetX="-40")
+  UpdateRelStyle(core, domain, $offsetX="40", $offsetY="-15")
+  UpdateRelStyle(core, commands, $offsetX="40", $offsetY="60")
   UpdateElementStyle(api, $bgColor="#8a939f", $borderColor="#5a6475")
   UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
 ```
@@ -174,13 +192,20 @@ flowchart TB
     native["native adapters (signex-io-native)<br/>files · git · network"]
     testrunner["in-memory adapter (signex-io-memory)"]
   end
-  core -.->|"Effect"| native
-  core -.->|"Effect"| testrunner
-  subgraph adapters["Driving adapters"]
+  io["signex-io<br/>port contracts · EffectScope · Reply"]
+  core -->|"perform calls the ports"| io
+  native -.->|"implements"| io
+  testrunner -.->|"implements"| io
+  subgraph adapters["Driving adapters: each stamps the Origin"]
     gui["GUI adapter (signex-app, iced)<br/>translator · projector · GUI-only table"]
     cli["CLI adapter (signex-cli)<br/>Box of AppCore · inline runner"]
     sock["Agent socket<br/>enters through the GUI loop"]
   end
+  shellio["signex-shell-io<br/>ProfileStore · CacheStore<br/>shells only, not the core"]
+  ext["extension crate (outside repo)<br/>registered at construction"]
+  gui --> shellio
+  cli --> shellio
+  ext -->|"ext.name"| core
   gui --> core
   cli --> core
   sock --> gui
@@ -206,8 +231,14 @@ flowchart LR
     core --> docs
     core --> svc
   end
+  subgraph dispatch["Effect path (inside the core)"]
+    adm["admission<br/>CallContext → EffectScope<br/>origin class · capability · confine"]
+    perform["perform<br/>on the runner's thread"]
+  end
   subgraph driven["Driven: adapters (signex-io-env)"]
-    native["native adapters (signex-io-native)<br/>files · git · network"]
+    native["native adapters (signex-io-native)<br/>DocumentStore · RecoveryStore · git · network"]
+    personal["PersonalStore<br/>Settings · Grants · ext.name kinds"]
+    extport["extension port<br/>installed per extension"]
     browser["browser adapter (later)<br/>browser storage / remote"]
     test["in-memory adapter (signex-io-memory)"]
   end
@@ -215,10 +246,14 @@ flowchart LR
   cli -->|"execute / complete / query"| core
   sock -.->|"via GUI"| gui
   web -.-> core
-  core -->|"Effect"| native
-  core -.->|"Effect"| browser
-  core -.->|"Effect"| test
-  core -->|"perform, on the runner's thread"| native
+  core -->|"Effect"| adm
+  adm -->|"EffectScope"| perform
+  perform -->|"port call + scope"| native
+  perform -->|"port call + scope"| personal
+  perform -->|"port call + scope"| extport
+  perform -.-> browser
+  perform -.-> test
+  native -->|"Reply → runner → complete"| core
 ```
 
 Arrows into the core are calls. The core returns events and effects to its caller; it publishes nothing. The adapters are chosen per platform. The core depends on no adapter crate; it names the port contracts of `signex-io` and the `Effect` / `EffectResult` types it defines (*amended 2026-12-02*, N10, see "The effect contract").
@@ -404,6 +439,34 @@ The reason: a core that touches its host directly cannot move to another shell, 
 | `signex-shell-io` | contract | The shell's own ports: `ProfileStore` (preferences UI values, keymap, layout, recent files) and `CacheStore` (the shell's caches), keyed by a slot name the shell owns and holding opaque bytes; schema and migration are the shell's. They are the shell's rooted handles; there is no separate `ShellFiles` (*decided 2026-12-02*). On a hosted shell the profile is per user, with device-scoped kinds for window and layout state (*decided 2026-12-02*). The same `signex-io-<env>` adapters implement it. The core does not depend on it, so Cargo enforces H7. |
 | `signex-commands` | contract | The driving vocabulary: the catalog, operands, `Origin`, `CallContext` and `CoreEvent`. The event payload types move down into it with `CoreEvent`. |
 
+**Crate edges** (*amended 2026-12-02*). Every arrow points one way; none runs back.
+
+```mermaid
+flowchart LR
+  shells["shells<br/>signex-app · signex-cli · hosted"]
+  ext["extension crate<br/>(outside this repo)"]
+  core["signex-core"]
+  commands["signex-commands"]
+  domain["domain crates<br/>holding port traits"]
+  adapters["signex-io-env adapters"]
+  shellio["signex-shell-io"]
+  io["signex-io (leaf)"]
+  shells --> core
+  shells --> commands
+  shells --> adapters
+  shells --> shellio
+  ext --> core
+  ext --> io
+  core --> commands
+  core --> io
+  commands --> io
+  domain --> io
+  adapters --> io
+  adapters --> shellio
+```
+
+`signex-core` never depends on `signex-shell-io` or on any adapter crate.
+
 **The port table** (*amended 2026-12-02*). Storage traits live in `signex-io`; every other trait lives in the domain crate that owns its vocabulary (ADR-0001 A3.2), which depends on `signex-io` for `Reply`. All ports are completion-style; implementations exist only in `signex-io-*` crates. An effect for an optional port the shell did not install completes as a typed `Unsupported`.
 
 | Port | Purpose | Trait in | Required | First needed |
@@ -547,8 +610,9 @@ sequenceDiagram
   P->>G: key, menu or palette
   A->>G: request through the D8 channel and Subscription
   G->>G: fill implicit operands: document, targets, form defaults, person-busy data
-  G->>C: execute(id, args, origin)
+  G->>C: execute(id, args, CallContext: origin stamped by G, now, consent)
   Note over C: a boundary command first finishes or settles owed work (ADR-0003 D2)
+  Note over C: admission: CallContext → EffectScope (origin class, capability, confine) on each effect
   C-->>G: outcome + events + effects
   G->>G: project events into GUI-only state
   G-->>A: reply + events
@@ -557,7 +621,8 @@ sequenceDiagram
   G->>C: complete(effect id, result)
   Note over C: applied only to the same document instance and generation (ADR-0003 D4)
   C-->>G: events + follow-up effects, e.g. a git commit after its write
-  L->>C: execute(id, args, origin)
+  L->>C: execute(id, args, CallContext: origin stamped by L)
+  Note over C: admission stamps the EffectScope
   C-->>L: outcome + events + effects
   L->>H: runner calls perform inline (adapters do the IO)
   H-->>L: EffectResult
@@ -863,8 +928,16 @@ flowchart LR
   S9["9 · lift the crate<br/>CLI drops signex-app"]
   SIO["S-IO · domain IO out<br/>not scheduled · accepted from ADR-0007:<br/>DOMAIN part by issue 2431"]
   SP["S-P · plugin host<br/>not scheduled"]
-  S0 --> S1 --> S1b --> SC --> S2 --> S3 --> S4 --> S5 --> S7 --> S6 --> S8 --> S9
-  S1 --> SA --> S9
+  IO0["IO-0 · IO census gate"]
+  S0 --> S1 --> S1b --> SC --> S2 --> S3 --> S4
+  S4 -->|"needs N12, port table,<br/>compat rules, IO-0"| S5
+  IO0 --> S5
+  S5 --> S7
+  S7 -->|"needs the open registry"| S6
+  S6 --> S8
+  S8 -->|"needs Extension API v2<br/>checked against #3452"| S9
+  S1 -->|"needs the wire protocol version"| SA
+  SA --> S9
   S5 --> SL --> S9
   SC -.-> SIO
   S9 -.-> SP
