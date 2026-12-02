@@ -423,7 +423,7 @@ pub(super) fn view_grid<'a>(
                                 .font(look::cell_font(&c.kind))
                                 .wrapping(iced::widget::text::Wrapping::None)
                                 .color(cell_muted)
-                                .into(),
+                                .boxed(),
                             lock_icon,
                         ))
                         .padding([SP.s, 6.0])
@@ -500,7 +500,7 @@ pub(super) fn view_grid<'a>(
                     .size(BROWSER_TEXT_SIZE);
                 let input = input.style(look::plain_cell_input(tokens, is_selected));
                 data_row = data_row.push(
-                    container(super::lock_mark::beside(input.into(), lock_icon))
+                    container(super::lock_mark::beside(input.boxed(), lock_icon))
                         .padding([SP.xs, SP.xs])
                         .width(Length::Fixed(c.width))
                         .clip(true)
@@ -613,10 +613,11 @@ pub(super) fn with_tooltip<'a>(
 pub(super) fn tip_card<'a>(
     tip: impl Into<signex_widgets::Label<'a>>,
     tokens: &ThemeTokens,
-) -> iced::widget::Container<'a, LibraryMessage> {
+) -> Element<'a, LibraryMessage> {
     container(text(tip).size(BROWSER_HEADER_SIZE))
         .padding([SP.xs, SP.s])
         .style(crate::styles::context_menu(tokens))
+        .boxed()
 }
 
 /// What a Sym or Fpt status cell marks.

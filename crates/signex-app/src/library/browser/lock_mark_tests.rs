@@ -84,9 +84,9 @@ fn the_tooltip_card_is_one_line_in_light_and_dark() {
     for id in THEMES {
         let tokens = theme_tokens(id);
         let card = || tip_card(tip_label(HOLDER, &i18n), &tokens);
-        let texts = lay_out_texts(card().into(), Size::new(400.0, 100.0));
+        let texts = lay_out_texts(card(), Size::new(400.0, 100.0));
         assert_eq!(texts.len(), 1, "{id:?}: {texts:?}");
-        let size = root_size(card().into(), Size::new(400.0, 100.0));
+        let size = root_size(card(), Size::new(400.0, 100.0));
         assert!(
             size.height <= BROWSER_ROW_HEIGHT,
             "{id:?}: the card is {size:?}, a row is {BROWSER_ROW_HEIGHT} px"
