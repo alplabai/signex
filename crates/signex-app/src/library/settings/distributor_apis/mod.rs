@@ -128,21 +128,21 @@ fn card<'a>(
     content: impl Widget<LibraryMessage, Theme, iced::Renderer> + 'a,
     tokens: &ThemeTokens,
 ) -> Element<'a, LibraryMessage> {
-    let (fill, line) = (ti(tokens.panel_bg), ti(tokens.border));
-    container(content.boxed())
-        .padding([SP.l, SP.l + SP.xs])
+    container(crate::kit::card(tokens, content.boxed()))
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
         .boxed()
+}
+
+/// A card for a state with nothing set up yet: the mockup's dashed
+/// `line-strong` frame, no fill.
+fn empty_card<'a>(
+    content: impl Widget<LibraryMessage, Theme, iced::Renderer> + 'a,
+    tokens: &ThemeTokens,
+) -> Element<'a, LibraryMessage> {
+    let inside = container(content.boxed())
+        .padding(crate::kit::card::padding())
+        .width(Length::Fill);
+    crate::styles::dashed_frame(inside.boxed(), crate::styles::empty_card_outline(tokens))
 }
 
 /// A Graphite text field: field fill, hairline, accent border when focused.

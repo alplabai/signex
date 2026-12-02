@@ -9,7 +9,7 @@ use signex_types::theme::ThemeTokens;
 
 use super::PrefMsg;
 use super::pages_view::controls::{readout, slider_style};
-use super::setting_row::{SettingRow, help_text, page, section_header, setting_row};
+use super::setting_row::{SettingRow, help_text, last_setting_row, page, section_header};
 use crate::styles;
 
 const SP: styles::Spacing = styles::Spacing::DEFAULT;
@@ -37,7 +37,7 @@ pub(super) fn content_pcb_display<'a>(
     .align_y(Alignment::Center);
     page(vec![
         section_header(t!(i18n, ids::PREFERENCES_SECTION_PCB_DISPLAY), None, t),
-        setting_row(
+        last_setting_row(
             SettingRow {
                 label: t!(i18n, ids::PREFERENCES_PCB_DIM_OTHERS),
                 pills: Vec::new(),

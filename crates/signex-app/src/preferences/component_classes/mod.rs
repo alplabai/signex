@@ -10,9 +10,9 @@ pub(crate) use rules::saved_classes;
 
 use iced::widget::{Space, container, mouse_area, row};
 use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{text, text_input};
+use signex_widgets::{button, text};
 
 use super::setting_row;
 use super::{PrefMsg, PrefNav, PrefsView};
@@ -162,65 +162,53 @@ fn toolbar<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PrefMsg> {
-    row![
-        filter_field(filter, tokens, i18n),
+    // `.btn.sm`: 22 px high, content width, like the mockup's toolbar.
+    let small = crate::kit::button::size(true);
+    let action = |label: MessageId, msg: ClassesViewMsg, ghost: bool| {
+        let look = button(text(t!(i18n, label)).size(TS.caption))
+            .height(small.height)
+            .padding(small.padding)
+            .on_press(classes_msg(msg));
+        if ghost {
+            look.style(crate::kit::button::ghost(tokens))
+        } else {
+            look.style(crate::kit::button::small(tokens))
+        }
+    };
+    // 12 px under the intro (4 px already in its padding), 8 px above the table.
+    let bar = row![
+        container(crate::kit::search_field(
+            tokens,
+            t!(i18n, ids::PREFERENCES_CLASSES_FILTER),
+            filter,
+            |q| classes_msg(ClassesViewMsg::FilterChanged(q)),
+            None,
+        ))
+        .width(FILTER_W),
         text(t!(i18n, ids::PREFERENCES_CLASSES_COUNT, "count" => count))
             .size(TS.caption)
             .color(resolve(tokens).ink3),
         Space::new().width(Length::Fill),
-        dialog_button(
-            t!(i18n, ids::PREFERENCES_CLASSES_RESET),
-            DialogButtonKind::Ghost,
-            Some(classes_msg(ClassesViewMsg::ResetRequested)),
-            tokens,
+        action(
+            ids::PREFERENCES_CLASSES_RESET,
+            ClassesViewMsg::ResetRequested,
+            true
         ),
-        dialog_button(
-            t!(i18n, ids::PREFERENCES_CLASSES_ADD),
-            DialogButtonKind::Secondary,
-            Some(classes_msg(ClassesViewMsg::AddRequested)),
-            tokens,
+        action(
+            ids::PREFERENCES_CLASSES_ADD,
+            ClassesViewMsg::AddRequested,
+            false
         ),
     ]
     .spacing(SP.m)
-    .align_y(iced::Alignment::Center)
-    .boxed()
-}
-
-/// The "Filter classes" field: a search glyph and a borderless input in a
-/// Graphite field frame.
-fn filter_field<'a>(query: &'a str, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
-    let r = resolve(tokens);
-    let (hint, ink) = (r.ink4, ti(tokens.text));
-    let glyph = iced::widget::svg(crate::icons::icon_chrome_search(
-        signex_types::theme::ThemeId::GraphiteDark,
-    ))
-    .width(TS.label)
-    .height(TS.label)
-    .style(move |_: &Theme, _| iced::widget::svg::Style {
-        color: Some(hint),
-        ..Default::default()
-    });
-    let input = text_input(t!(i18n, ids::PREFERENCES_CLASSES_FILTER), query)
-        .on_input(|q| classes_msg(ClassesViewMsg::FilterChanged(q)))
-        .padding(Padding::ZERO)
-        .size(TS.body)
-        .width(Length::Fill)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(iced::Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: hint,
-            value: ink,
-            selection: iced::Color { a: 0.3, ..ink },
-        });
-    container(
-        row![glyph, input]
-            .spacing(SP.s + SP.xs / 2.0)
-            .align_y(iced::Alignment::Center),
-    )
-    .padding([SP.s, SP.m])
-    .width(FILTER_W)
-    .style(crate::styles::field(tokens, false))
-    .boxed()
+    .align_y(iced::Alignment::Center);
+    container(bar)
+        .padding(Padding {
+            top: SP.m,
+            bottom: SP.m,
+            ..Padding::ZERO
+        })
+        .boxed()
 }
 
 /// The inline confirmation Reset to Defaults… asks before replacing the list.

@@ -179,7 +179,16 @@ pub(in crate::preferences) fn setting_row<'a>(
     row_data: SettingRow<'a>,
     t: &ThemeTokens,
 ) -> Element<'a, PrefMsg> {
-    row_with_control_column(row_data, CONTROL_COLUMN_W, t)
+    row_with_control_column(row_data, CONTROL_COLUMN_W, true, t)
+}
+
+/// The last [`setting_row`] of a section: no hairline under it (the mock's
+/// `.srow:last-child`).
+pub(in crate::preferences) fn last_setting_row<'a>(
+    row_data: SettingRow<'a>,
+    t: &ThemeTokens,
+) -> Element<'a, PrefMsg> {
+    row_with_control_column(row_data, CONTROL_COLUMN_W, false, t)
 }
 
 /// A [`setting_row`] whose control column is [`CONTROL_COLUMN_WIDE_W`].
@@ -187,12 +196,13 @@ pub(in crate::preferences) fn wide_setting_row<'a>(
     row_data: SettingRow<'a>,
     t: &ThemeTokens,
 ) -> Element<'a, PrefMsg> {
-    row_with_control_column(row_data, CONTROL_COLUMN_WIDE_W, t)
+    row_with_control_column(row_data, CONTROL_COLUMN_WIDE_W, true, t)
 }
 
 fn row_with_control_column<'a>(
     row_data: SettingRow<'a>,
     control_w: f32,
+    rule: bool,
     t: &ThemeTokens,
 ) -> Element<'a, PrefMsg> {
     let SettingRow {
@@ -233,23 +243,23 @@ fn row_with_control_column<'a>(
             ..Padding::ZERO
         });
     let tint = failed.then(|| tokens::resolve(t).err_soft);
-    column![
-        container(
-            row![left, control]
-                .spacing(ROW_GAP)
-                .align_y(Alignment::Start)
-                .width(Length::Fill),
-        )
-        .padding([ROW_PAD_Y, 0.0])
-        .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: tint.map(Background::Color),
-            ..container::Style::default()
-        }),
-        hairline(t),
-    ]
+    let body = container(
+        row![left, control]
+            .spacing(ROW_GAP)
+            .align_y(Alignment::Start)
+            .width(Length::Fill),
+    )
+    .padding([ROW_PAD_Y, 0.0])
     .width(Length::Fill)
-    .boxed()
+    .style(move |_: &Theme| container::Style {
+        background: tint.map(Background::Color),
+        ..container::Style::default()
+    });
+    let mut rows = column![body].width(Length::Fill);
+    if rule {
+        rows = rows.push(hairline(t));
+    }
+    rows.boxed()
 }
 
 /// A row's help: caption size in `ink3`.

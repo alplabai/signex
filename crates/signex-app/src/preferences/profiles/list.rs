@@ -203,11 +203,14 @@ fn actions<'a>(
 ) -> Element<'a, PrefMsg> {
     let kind = manager.selected_profile().map(|l| l.kind);
     let ink = ti(tokens.text);
+    // `.btn.sm`: 22 px high, content width.
+    let small = crate::kit::button::size(true);
     let action = |label: MessageId, enabled: bool, msg: PrefMsg| {
-        button(text(t!(i18n, label)).size(TS.body))
-            .padding([SP.xs, SP.m])
+        button(text(t!(i18n, label)).size(TS.caption))
+            .height(small.height)
+            .padding(small.padding)
             .on_press_maybe(enabled.then_some(msg))
-            .style(crate::styles::outline_button(tokens))
+            .style(crate::kit::button::small(tokens))
     };
     let new = button(
         row![
@@ -218,16 +221,17 @@ fn actions<'a>(
                     color: Some(ink),
                     ..Default::default()
                 }),
-            text(t!(i18n, ids::PREFERENCES_PROFILES_NEW)).size(TS.body),
+            text(t!(i18n, ids::PREFERENCES_PROFILES_NEW)).size(TS.caption),
         ]
         .spacing(SP.xs)
         .align_y(Alignment::Center),
     )
-    .padding([SP.xs, SP.m])
+    .height(small.height)
+    .padding(small.padding)
     .on_press(page(ProfilePageMsg::NamePromptOpened(
         ProfileNameAction::New,
     )))
-    .style(crate::styles::outline_button(tokens));
+    .style(crate::kit::button::small(tokens));
     let can_delete = kind == Some(ProfileKind::User);
     let delete_ink = if can_delete {
         ti(tokens.error)
@@ -236,12 +240,13 @@ fn actions<'a>(
     };
     let delete = button(
         text(t!(i18n, ids::PREFERENCES_PROFILES_DELETE_ACTION))
-            .size(TS.body)
+            .size(TS.caption)
             .color(delete_ink),
     )
-    .padding([SP.xs, SP.m])
+    .height(small.height)
+    .padding(small.padding)
     .on_press_maybe(can_delete.then_some(pane(ProfilesMsg::DeleteRequested)))
-    .style(crate::styles::outline_button(tokens));
+    .style(crate::kit::button::small(tokens));
     let bar: Row<Element<'a, PrefMsg>> = Row::new()
         .spacing(SP.xs)
         .push(new.boxed())

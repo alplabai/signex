@@ -2,20 +2,19 @@
 //! Designators on paste, which lives on Editing.
 
 use crate::annotate_undo::{AnnotateUndo, annotate_undo_label};
-use iced::widget::Column;
-use iced::{Element, Length, Theme, Widget as _};
+use iced::widget::{Column, row};
+use iced::{Alignment, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, ids, t};
-use signex_widgets::{button, radio, text};
+use signex_widgets::{button, text};
 
 use super::setting_row::{self, SettingRow};
+use super::theme_cards;
 use super::{PrefMsg, PrefNav, PrefsView};
-use crate::styles::{Spacing, TypeScale, chrome_px, tokens};
+use crate::styles::{Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
-/// Side of a radio button (14 px).
-const RADIO: f32 = chrome_px(14.0 * 11.0 / 12.0);
 /// Gap between the two radio rows (6 px).
 const RADIO_GAP: f32 = chrome_px(6.0 * 11.0 / 12.0);
 
@@ -43,17 +42,23 @@ fn annotate_undo_help_runs(i18n: &I18n) -> Vec<(signex_i18n::Localized, bool)> {
 /// The Annotation page.
 pub(super) fn content_annotation<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     let (i18n, t) = (v.i18n, v.panel_tokens);
-    let selected = Some(v.draft_annotate_undo);
+    let chosen = v.draft_annotate_undo;
+    let ink = ti(t.text);
+    // The mockup's `.rd`: a `line-strong` ring until chosen, then the accent.
     let radios = Column::with_children(AnnotateUndo::ALL.iter().map(|&scope| {
-        radio(
-            t!(i18n, annotate_undo_label(scope)),
-            scope,
-            selected,
-            PrefMsg::DraftAnnotateUndo,
+        button(
+            row![
+                theme_cards::radio(scope == chosen, t),
+                text(t!(i18n, annotate_undo_label(scope)))
+                    .size(TS.body)
+                    .color(ink),
+            ]
+            .spacing(SP.m)
+            .align_y(Alignment::Center),
         )
-        .size(RADIO)
-        .spacing(SP.m)
-        .text_size(TS.body)
+        .padding(0)
+        .on_press(PrefMsg::DraftAnnotateUndo(scope))
+        .style(crate::styles::ghost_button(t))
         .boxed()
     }))
     .spacing(RADIO_GAP)
@@ -80,7 +85,7 @@ pub(super) fn content_annotation<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             t,
         ),
         setting_row::section_header(t!(i18n, ids::PREFERENCES_ANNOTATION_SECTION_UNDO), None, t),
-        setting_row::setting_row(
+        setting_row::last_setting_row(
             SettingRow {
                 label: t!(i18n, ids::PREFERENCES_ANNOTATE_UNDO),
                 pills: Vec::new(),
@@ -98,7 +103,7 @@ pub(super) fn content_annotation<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             None,
             t,
         ),
-        setting_row::setting_row(
+        setting_row::last_setting_row(
             SettingRow {
                 label: t!(i18n, ids::PREFERENCES_PASTE_DESIGNATORS),
                 pills: Vec::new(),

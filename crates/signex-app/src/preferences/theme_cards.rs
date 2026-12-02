@@ -80,7 +80,7 @@ fn card<'a>(
     i18n: &I18n,
 ) -> Element<'a, PrefMsg> {
     let a = tokens::resolve(active);
-    let (accent, edge, ink) = (ti(active.accent), ti(active.border), ti(active.text));
+    let (edge, ink) = (ti(active.border), ti(active.text));
     let meta = row![
         radio(selected, active),
         column![
@@ -105,20 +105,45 @@ fn card<'a>(
         container(meta).padding([SP.m, SP.l]).width(Length::Fill),
     ];
     let panel = ti(active.panel_bg);
-    button(body)
+    let card = button(body)
         .padding(0)
-        .width(Length::FillPortion(1))
+        .width(Length::Fill)
         .on_press(PrefMsg::DraftTheme(id))
         .style(move |_: &Theme, _| button::Style {
             background: Some(Background::Color(panel)),
             text_color: ink,
             border: Border {
-                width: if selected { 2.0 } else { 1.0 },
-                color: if selected { accent } else { edge },
+                width: 1.0,
+                color: edge,
                 radius: Radii::GRAPHITE.card.into(),
                 ..Border::default()
             },
             ..button::Style::default()
+        })
+        .boxed();
+    if !selected {
+        return container(card).width(Length::FillPortion(1)).boxed();
+    }
+    // The mockup's `.tcard.on`: a 2 px `ink4` ring round the whole card, the
+    // preview included, so it is drawn over the card, not as its border.
+    let ring = selected_ring(a.ink4);
+    iced::widget::stack![card, ring]
+        .width(Length::FillPortion(1))
+        .boxed()
+}
+
+/// An overlay that only draws a 2 px ring in `color`; clicks pass through.
+fn selected_ring<'a>(color: Color) -> Element<'a, PrefMsg> {
+    container(Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |_: &Theme| container::Style {
+            border: Border {
+                width: 2.0,
+                color,
+                radius: Radii::GRAPHITE.card.into(),
+            },
+            ..container::Style::default()
         })
         .boxed()
 }
