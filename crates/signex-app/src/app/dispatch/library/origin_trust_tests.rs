@@ -83,7 +83,8 @@ fn cancel_saves_nothing_sends_nothing_and_says_the_library_was_not_opened() {
         "nothing persisted"
     );
     assert_eq!(seen.load(Ordering::SeqCst), 0);
-    assert!(app.library.pending_mounts.is_empty());
+    // Boot may queue other libraries; this one is not mounted again.
+    assert!(!app.library.pending_mounts.contains_key(&file));
     // The answer was given, so the origin can be asked about again.
     assert!(
         app.library
@@ -170,6 +171,7 @@ fn a_failed_save_does_not_mount_and_says_so() {
         saved: false,
     }));
 
-    assert!(app.library.pending_mounts.is_empty());
+    // Boot may queue other libraries; this one is not mounted.
+    assert!(!app.library.pending_mounts.contains_key(&file));
     assert!(said_since(since, "could not be saved"));
 }
