@@ -106,6 +106,7 @@ define_ids! {
     BLOCK_DIAGRAM_REFUSED_NOT_OPEN = "block-diagram-refused-not-open";
     BLOCK_DIAGRAM_REFUSED_READ_ONLY = "block-diagram-refused-read-only";
     BLOCK_DIAGRAM_REFUSED_SAVING = "block-diagram-refused-saving";
+    BLOCK_DIAGRAM_REFUSED_RESTORING = "block-diagram-refused-restoring";
     BLOCK_DIAGRAM_REFUSED_NO_PROJECT = "block-diagram-refused-no-project";
     BLOCK_DIAGRAM_REFUSED_ALREADY_OPEN = "block-diagram-refused-already-open";
     BLOCK_DIAGRAM_REFUSED_BAD_NAME = "block-diagram-refused-bad-name";

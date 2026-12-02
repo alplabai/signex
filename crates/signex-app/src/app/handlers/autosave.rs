@@ -86,6 +86,8 @@ impl Signex {
                 .project_by_id(*id)
                 .is_some_and(|project| self.is_dirty_project(&project.path)),
             DocumentKey::Row(address) => self.is_dirty_row(&address.synthetic_tab_path()),
+            // A diagram keeps no recovery copy: nothing writes or reads one.
+            DocumentKey::BlockDiagram(_) => false,
         }
     }
 
@@ -146,6 +148,8 @@ impl Signex {
                 let bytes = self.row_autosave_bytes(&path)?;
                 self.autosave_bytes_task(dir, &path, bytes)
             }
+            // Never a candidate (`autosave_candidates`): no recovery copy.
+            DocumentKey::BlockDiagram(_) => None,
         }
     }
 

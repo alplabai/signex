@@ -14,12 +14,12 @@ pub(super) fn is_history_step(command: &AppCommandId) -> bool {
 }
 
 /// Undo / Redo typed in an undocked sheet window run inside that window
-/// when the window's history is one the swap reaches: not none and not a
-/// board's (#1546).
+/// when the window's history is one the swap reaches: not none, not a
+/// board's (#1546) and not a block diagram's, which no swap moves.
 pub(super) fn steps_through_window_swap(target: &UndoTarget) -> bool {
     !matches!(
         target,
-        UndoTarget::None | UndoTarget::Document(DocumentKey::Pcb(_))
+        UndoTarget::None | UndoTarget::Document(DocumentKey::Pcb(_) | DocumentKey::BlockDiagram(_))
     )
 }
 
@@ -144,6 +144,9 @@ mod tests {
     #[test]
     fn the_window_swap_steps_no_board_and_nothing_without_a_history() {
         assert!(!steps_through_window_swap(&document(DocumentKey::Pcb)));
+        assert!(!steps_through_window_swap(&document(
+            DocumentKey::BlockDiagram
+        )));
         assert!(!steps_through_window_swap(&UndoTarget::None));
         assert!(steps_through_window_swap(&document(DocumentKey::Schematic)));
         assert!(steps_through_window_swap(&document(DocumentKey::Footprint)));

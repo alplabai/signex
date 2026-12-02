@@ -111,18 +111,6 @@ impl Signex {
         if self.document_state.output_jobs.contains_key(path) {
             return Ok(Some(self.write_output_job_draft(path, None)));
         }
-        // A block diagram is held by its slice (mockup row 171).
-        if self
-            .document_state
-            .block_diagrams
-            .editors
-            .contains_key(path)
-        {
-            return self
-                .begin_block_diagram_save(path)
-                .map(Some)
-                .map_err(|refusal| anyhow::anyhow!(refusal.english()));
-        }
         if self.notebook_at_path(path).is_some() {
             return self.begin_notebook_save_at(path).map(Some);
         }
@@ -138,6 +126,11 @@ impl Signex {
             }
             Some(DocumentKey::Project(_)) => self.save_project_at_path(path).map(Some),
             Some(DocumentKey::Pcb(_)) => self.begin_pcb_save(path.to_path_buf()),
+            // A block diagram is held by its slice (mockup row 171).
+            Some(DocumentKey::BlockDiagram(_)) => self
+                .begin_block_diagram_save(path)
+                .map(Some)
+                .map_err(|refusal| anyhow::anyhow!(refusal.english())),
             Some(DocumentKey::Row(_)) | None => anyhow::bail!(
                 "no open editor, engine, or project backs this file — it can't be saved automatically"
             ),
