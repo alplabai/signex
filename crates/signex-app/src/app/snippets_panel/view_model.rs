@@ -9,6 +9,7 @@ use signex_types::reuse::ReuseScope;
 use signex_types::reuse::summary::SnippetSummary;
 
 use super::SnippetsPanelState;
+use crate::project_thumbnail::Thumbnail;
 
 /// Where the listing stands.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -26,6 +27,10 @@ pub struct SnippetsView {
     pub query: String,
     /// Every snippet listed, before the search.
     pub total: usize,
+    /// Whether the project's folder, and the user library's, list a snippet
+    /// (before the search): the foot names these sources.
+    pub has_project: bool,
+    pub has_library: bool,
     /// The groups with a snippet the search keeps, project first.
     pub groups: Vec<SnippetGroup>,
 }
@@ -48,6 +53,8 @@ pub struct SnippetCard {
     /// The file under its scope's folder, `/`-separated.
     pub relative: String,
     pub summary: Arc<Result<SnippetSummary, String>>,
+    /// The line art its thumbnail draws; `None` for an unreadable file.
+    pub art: Option<Arc<Thumbnail>>,
     pub hovered: bool,
     pub dragged: bool,
 }
@@ -66,6 +73,7 @@ pub(super) fn build(state: &SnippetsPanelState) -> SnippetsView {
         .as_ref()
         .filter(|drag| drag.started)
         .map(|drag| drag.file.as_path());
+    let scope_listed = |scope| listing.snippets.iter().any(|s| s.entry.scope == scope);
     let mut groups: Vec<SnippetGroup> = Vec::new();
     for listed in &listing.snippets {
         if !needle.is_empty() && !listed.entry.name.to_lowercase().contains(&needle) {
@@ -90,6 +98,7 @@ pub(super) fn build(state: &SnippetsPanelState) -> SnippetsView {
             file: file.clone(),
             relative: relative(file, &listed.root),
             summary: Arc::clone(&listed.summary),
+            art: listed.art.clone(),
             hovered: state.hovered.as_ref() == Some(file),
             dragged: dragged == Some(file.as_path()),
         });
@@ -98,6 +107,8 @@ pub(super) fn build(state: &SnippetsPanelState) -> SnippetsView {
         status: SnippetsStatus::Ready,
         query: state.query.clone(),
         total: listing.snippets.len(),
+        has_project: scope_listed(ReuseScope::Project),
+        has_library: scope_listed(ReuseScope::Library),
         groups,
     }
 }

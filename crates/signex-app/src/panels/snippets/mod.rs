@@ -1,7 +1,8 @@
 //! The Snippets panel (#3141, mockup row 212): the search field, one group
 //! per scope (the project's snippets, then the user library's) with its
 //! count, a card per snippet with its thumbnail, name and counts, the drag
-//! hint, and the snippet count at the foot. With no snippet at all it shows
+//! hint, and the snippet count and its sources at the foot. Collapse all is
+//! a title-bar action (`panels::title_actions`). With no snippet at all it shows
 //! the dashed empty card. A pure view over [`SnippetsView`], which
 //! `app/snippets_panel/` builds in `update`.
 
@@ -213,11 +214,13 @@ fn card_view<'a>(ctx: &'a PanelContext, card: &'a SnippetCard) -> Element<'a, Pa
     } else {
         counts.into()
     };
+    // The thumbnail draws in the canvas inks, so it sits on the paper.
+    let paper = ti(crate::project_thumbnail::sheet_canvas(tokens).paper);
     let thumb_frame = container(thumb::view(card, tokens))
         .center_x(THUMB_W)
         .center_y(THUMB_H)
         .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.sunken)),
+            background: Some(Background::Color(paper)),
             border: Border {
                 color: r.line_soft,
                 width: 1.0,
@@ -291,7 +294,7 @@ fn card_caption(i18n: &I18n, card: &SnippetCard) -> Localized {
     }
 }
 
-/// The foot: how many snippets are listed.
+/// The foot: how many snippets are listed, and the sources they come from.
 fn foot<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
     let line = r.line_soft;
@@ -302,10 +305,21 @@ fn foot<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
             background: Some(Background::Color(line)),
             ..container::Style::default()
         });
+    let sources = t!(
+        ctx.i18n,
+        ids::PANELS_SNIPPETS_FOOT_SOURCES,
+        "project" => usize::from(view.has_project),
+        "library" => usize::from(view.has_library)
+    );
     let count = container(
-        text(t!(ctx.i18n, ids::PANELS_SNIPPETS_FOOT, "count" => view.total))
-            .size(TS.caption)
-            .color(r.ink3),
+        row![
+            text(t!(ctx.i18n, ids::PANELS_SNIPPETS_FOOT, "count" => view.total))
+                .size(TS.caption)
+                .color(r.ink3)
+                .width(Length::Fill),
+            text(sources).size(TS.caption).color(r.ink3),
+        ]
+        .align_y(Alignment::Center),
     )
     .padding([0.0, PAD])
     .center_y(METRICS.status)

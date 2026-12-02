@@ -135,6 +135,16 @@ fn the_panel_lists_what_list_snippets_lists_and_relists_after_a_save() {
     assert_eq!(card.relative, "snippets/divider.snxsch");
     let summary = card.summary.as_ref().as_ref().expect("read");
     assert_eq!((summary.parts, summary.wires), (1, 1));
+    // The thumbnail is the sheet's own line art, not a box per part.
+    let art = card.art.as_ref().expect("the readable snippet has line art");
+    assert!(
+        art.primitives
+            .iter()
+            .any(|p| p.ink == crate::project_thumbnail::Ink::Wire),
+        "the saved wire is drawn"
+    );
+    assert!(app.document_view.panel_ctx.snippets.has_project);
+    assert!(!app.document_view.panel_ctx.snippets.has_library);
 
     // A second save is listed without reopening the panel.
     save(&mut app, dir.path(), "pull-up");
@@ -157,6 +167,38 @@ fn a_listing_keeps_an_unreadable_snippet_with_why() {
         "listed as list_snippets lists it"
     );
     assert!(listing.snippets[0].summary.is_err());
+    assert!(listing.snippets[0].art.is_none());
+}
+
+#[test]
+fn collapse_all_folds_every_group_and_the_title_button_then_rests() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let project = dir.path().join("p");
+    let library = dir.path().join("l");
+    for root in [&project, &library] {
+        let folder = root.join("snippets");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("one.snxsch"), "x").unwrap();
+    }
+    let (mut app, _boot) = Signex::new();
+    app.ui_state.snippets.listing = Some(std::sync::Arc::new(read_listing(&[
+        (ReuseScope::Project, project),
+        (ReuseScope::Library, library),
+    ])));
+    app.refresh_snippets_view();
+    let ctx = |app: &Signex| app.document_view.panel_ctx.clone();
+    let press = |ctx: &crate::panels::PanelContext| {
+        crate::panels::title_actions(PanelKind::Snippets, ctx)
+            .pop()
+            .expect("the Collapse all action")
+            .on_press
+    };
+    assert!(press(&ctx(&app)).is_some(), "groups are open");
+    let _ = app.handle_snippets_message(super::SnippetsMsg::AllGroupsCollapsed);
+    let after = ctx(&app);
+    assert!(after.snippets.groups.iter().all(|g| g.folded));
+    assert!(press(&after).is_none(), "nothing left to fold");
+    assert!(after.snippets.has_project && after.snippets.has_library);
 }
 
 #[test]
