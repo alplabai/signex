@@ -10,8 +10,8 @@ use serde_json::Value;
 use signex_app::app::Signex;
 use signex_app::diagnostics;
 use signex_app::headless::{
-    ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, RequestSurface, changed_between,
-    messages_since,
+    ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, LibraryWriteTarget, RequestSurface,
+    changed_between, messages_since,
 };
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::task_driver::TaskDriver;
@@ -296,10 +296,8 @@ impl Session {
         else {
             return Err(format!("{command}: a library write must name its library"));
         };
-        let file = self.app.library_path(named)?;
-        self.policy
-            .check_write_targets(std::slice::from_ref(&file), &self.roots)
-            .map_err(|why| format!("{command} writes the library file: {why}"))?;
+        let target = self.app.library_write_target(named)?;
+        let file = confine_library_target(&self.policy, &self.roots, &command, target)?;
         *named = file
             .to_str()
             .ok_or_else(|| format!("{} is not valid UTF-8", file.display()))?
@@ -400,9 +398,71 @@ fn honest_status(
     }
 }
 
+/// The `.snxlib` a library write is pinned to. Its file is checked as a write
+/// target whichever kind of library it names, so a file outside the allowed
+/// folders, or a link, is refused (fail closed); a library on a server is
+/// confined by its origin trust as well (`--trust-origin`, at open), because
+/// its rows are written there and not in the file.
+fn confine_library_target(
+    policy: &Policy,
+    roots: &[PathBuf],
+    command: &str,
+    target: LibraryWriteTarget,
+) -> Result<PathBuf, String> {
+    let (file, what) = match target {
+        LibraryWriteTarget::LocalFile(file) => (file, "the library file"),
+        LibraryWriteTarget::Server { file, .. } => (file, "the library file of a server library"),
+    };
+    policy
+        .check_write_targets(std::slice::from_ref(&file), roots)
+        .map_err(|why| format!("{command} writes {what}: {why}"))?;
+    Ok(file)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::Limits;
+    use signex_app::keymap::permission::AgentPermissionMode;
+
+    fn policy() -> Policy {
+        Policy {
+            mode: AgentPermissionMode::AutoEdit,
+            capabilities: BTreeSet::new(),
+            allow_paths: Vec::new(),
+            limits: Limits::default(),
+        }
+    }
+
+    fn server(file: PathBuf) -> LibraryWriteTarget {
+        LibraryWriteTarget::Server {
+            file,
+            origin: "https://lib.example".into(),
+            keychain_entry: Some("team".into()),
+        }
+    }
+
+    #[test]
+    fn a_server_library_file_outside_the_allowed_roots_is_refused() {
+        let inside = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let roots = vec![crate::confine::canonical(inside.path()).unwrap()];
+        let elsewhere = crate::confine::canonical(outside.path())
+            .unwrap()
+            .join("Shared.snxlib");
+        std::fs::write(&elsewhere, "x").unwrap();
+        let why = confine_library_target(&policy(), &roots, "library_set_row", server(elsewhere))
+            .expect_err("outside the roots");
+        assert!(why.contains("library_set_row"), "{why}");
+
+        let here = roots[0].join("Shared.snxlib");
+        std::fs::write(&here, "x").unwrap();
+        assert_eq!(
+            confine_library_target(&policy(), &roots, "library_set_row", server(here.clone()))
+                .unwrap(),
+            here
+        );
+    }
 
     #[test]
     fn a_ran_command_with_a_dropped_window_or_a_refused_dialog_is_refused_and_nothing_else_changes()

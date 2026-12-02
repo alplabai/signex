@@ -33,7 +33,9 @@ toml = { workspace = true }
 [dev-dependencies]
 # Re-import signex-library with the `database` feature so the in-tree integration
 # tests can construct a `DatabaseAdapter` against an in-process server.
-signex-library = { workspace = true, features = ["database"] }
+# `local-git` is for the end-to-end test that writes a `.snxlib` and proves a
+# server library does not open as a local one.
+signex-library = { workspace = true, features = ["database", "local-git"] }
 tokio = { workspace = true }
 reqwest = { workspace = true }
 tower = { version = "0.5", features = ["util"] }

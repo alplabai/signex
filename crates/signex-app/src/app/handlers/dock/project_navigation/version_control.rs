@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::app::contracts::{CommitAuthor, TrackKind};
+use crate::library::server_gate::ServerFeature;
 
 /// The generated-outputs folder; its row starts unticked (mockup row 26).
 const OUTPUTS_FOLDER: &str = "outputs";
@@ -227,6 +228,12 @@ impl Signex {
         library_file_path: std::path::PathBuf,
         root_dir: std::path::PathBuf,
     ) -> Task<Message> {
+        // Neither entry offers this for a library-server library; a command
+        // that still arrives is told why instead of scanning a folder the
+        // library does not keep its content in.
+        if self.refuse_server_library(&library_file_path, ServerFeature::VersionControl) {
+            return Task::none();
+        }
         let library_name = library_file_path
             .file_stem()
             .and_then(|s| s.to_str())

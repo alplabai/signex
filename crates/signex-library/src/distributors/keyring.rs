@@ -123,6 +123,26 @@ pub fn read_library_token(
     })
 }
 
+/// Store `token` under `account` (the one [`read_library_token`] reads),
+/// replacing any earlier value. The error never carries the token.
+#[cfg(feature = "database")]
+pub fn write_library_token(account: &str, token: &str) -> Result<(), KeyringError> {
+    ::keyring::Entry::new(LIBRARY_TOKEN_SERVICE, account)
+        .and_then(|e| e.set_password(token))
+        .map_err(KeyringError::from)
+}
+
+/// Remove the token stored under `account`. Idempotent: an absent entry is
+/// `Ok`.
+#[cfg(feature = "database")]
+pub fn delete_library_token(account: &str) -> Result<(), KeyringError> {
+    match ::keyring::Entry::new(LIBRARY_TOKEN_SERVICE, account).and_then(|e| e.delete_credential())
+    {
+        Ok(()) | Err(::keyring::Error::NoEntry) => Ok(()),
+        Err(other) => Err(KeyringError::Backend(other.to_string())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

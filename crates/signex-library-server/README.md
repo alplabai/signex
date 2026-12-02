@@ -2,7 +2,8 @@
 
 HTTP service that hosts Signex component libraries (rows, symbols,
 footprints, simulation models) for the database library adapter in
-`signex-library`.
+`signex-library`. For the people who use a library on this server (tokens, the
+trust card, row locks), see `docs/LIBRARY_SERVER.md`.
 
 ## Running
 

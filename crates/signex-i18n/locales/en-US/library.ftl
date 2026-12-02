@@ -1361,3 +1361,10 @@ library-change-component-pin-help = Pins start matched by number. Pick another p
 library-change-component-kept-dropped = pin { $pin } left unconnected: { $net } loses { $reference }
 # The same for a net no label names.
 library-change-component-kept-dropped-unnamed = pin { $pin } left unconnected: an unnamed net loses { $reference }
+# Refusals for a library on a library server (#3425); $library is the library's name. Each names the feature the library does not have: it keeps no git repository and no files beside its library file.
+library-server-no-commit = Commit now is not available for a library-server library: { $library } keeps its changes on the server, not in a git repository.
+library-server-no-history = History is not available for a library-server library: { $library } keeps no git history.
+library-server-no-restore = Restoring from history is not available for a library-server library: { $library } keeps no git history.
+library-server-no-version-control = Enable Version Control is not available for a library-server library: { $library } is not a folder of files.
+library-server-no-primitive-files = Saving a symbol or footprint file is not available for a library-server library: { $library } keeps no files beside its library file.
+library-server-no-git-repair = Repairing a git repository is not available for a library-server library: { $library } has none.

@@ -324,6 +324,15 @@ impl DatabaseAdapter {
         Err(lock_failure(resp, "release lock", &lock.target))
     }
 
+    /// Does this adapter hold a lock on `target` right now? A write funnel
+    /// uses it to skip [`with_row_lock`] on a row an editor session already
+    /// holds: `with_row_lock` would take the lock again and release it at
+    /// the end, ending the session's lock. Local knowledge only: a lock that
+    /// lapsed on the server is still reported until a renew or write finds out.
+    pub fn holds_lock(&self, target: &LockTarget) -> bool {
+        self.locks.with(|held| held.contains_key(target))
+    }
+
     /// Ask the next save of `lock`'s target to release the lock in the same
     /// request (`x-signex-lock-release: true`), one round trip. Opt-in; the
     /// adapter drops the lock after that save succeeds.
