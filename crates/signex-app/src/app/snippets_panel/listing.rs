@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_types::reuse::summary::{SnippetSummary, summarize};
+
+use crate::project_thumbnail::Thumbnail;
 use signex_types::reuse::{ReuseEntry, ReuseKind, ReuseScope};
 
 /// One listed snippet and what its file holds.
@@ -17,6 +19,9 @@ pub struct ListedSnippet {
     /// Its counts and thumbnail, or why its file could not be read. A file
     /// that cannot be read is still listed, as `list_snippets` lists it.
     pub summary: Arc<Result<SnippetSummary, String>>,
+    /// The line art of its symbols and wires, drawn by the project tile's
+    /// lowering; `None` when the file could not be read.
+    pub art: Option<Arc<Thumbnail>>,
 }
 
 /// What a read of the snippet folders found.
@@ -39,15 +44,19 @@ pub(crate) fn read_listing(roots: &[(ReuseScope, PathBuf)]) -> SnippetListing {
                 .find(|(scope, _)| *scope == entry.scope)
                 .map(|(_, root)| root.clone())
                 .unwrap_or_default();
-            let summary = match crate::app::project_sheets::load_sheet_file(&entry.file) {
-                Ok(Some(sheet)) => Ok(summarize(&sheet)),
-                Ok(None) => Err("the file is gone".to_string()),
-                Err(why) => Err(why),
+            let (summary, art) = match crate::app::project_sheets::load_sheet_file(&entry.file) {
+                Ok(Some(sheet)) => (
+                    Ok(summarize(&sheet)),
+                    Some(Arc::new(crate::project_thumbnail::snapshot::sheet(&sheet))),
+                ),
+                Ok(None) => (Err("the file is gone".to_string()), None),
+                Err(why) => (Err(why), None),
             };
             ListedSnippet {
                 entry: entry.clone(),
                 root,
                 summary: Arc::new(summary),
+                art,
             }
         })
         .collect();

@@ -604,6 +604,18 @@ pub fn title_actions(kind: PanelKind, ctx: &PanelContext) -> Vec<TitleAction> {
                 crate::app::unions::UnionsMsg::CreateRequested,
             )),
         }],
+        PanelKind::Snippets => vec![TitleAction {
+            icon: crate::icons::icon_chrome_collapse(tid),
+            tip: t!(ctx.i18n, ids::PANELS_SNIPPETS_COLLAPSE_ALL),
+            on_press: ctx
+                .snippets
+                .groups
+                .iter()
+                .any(|group| !group.folded)
+                .then_some(PanelMsg::Snippets(
+                    crate::app::snippets_panel::SnippetsMsg::AllGroupsCollapsed,
+                )),
+        }],
         _ => Vec::new(),
     }
 }
