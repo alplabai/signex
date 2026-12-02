@@ -38,20 +38,8 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, f: &'a TrackFacts) -> Element<'a, 
         Some(linked::illustration(look, common, drawn)),
         net_section,
         properties(look, f),
-        track_mask_section(
-            look,
-            common,
-            ids::PCB_PRIM_PASTE_MASK,
-            F::PasteMask,
-            f.paste_mask,
-        ),
-        track_mask_section(
-            look,
-            common,
-            ids::PCB_PRIM_SOLDER_MASK,
-            F::SolderMask,
-            f.solder_mask,
-        ),
+        track_mask_section(look, f, F::PasteMask),
+        track_mask_section(look, f, F::SolderMask),
     ])
 }
 

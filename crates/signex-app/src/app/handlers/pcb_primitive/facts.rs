@@ -373,6 +373,11 @@ pub(super) fn track_facts(
         locked: shared(tracks.iter().map(|s| s.locked)),
         paste_mask: shared(tracks.iter().map(|s| s.attributes.paste_mask)),
         solder_mask: shared(tracks.iter().map(|s| s.attributes.solder_mask)),
+        tented: (
+            shared(tracks.iter().map(|s| s.attributes.tented_top)),
+            shared(tracks.iter().map(|s| s.attributes.tented_bottom)),
+        ),
+        mask_open: !tracks.iter().all(|s| s.is_tented_on_its_side()),
         pair: None,
         common,
     }

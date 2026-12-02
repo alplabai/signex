@@ -43,10 +43,10 @@ fn snxpcb_older_minor_saves_as_current_newer_minor_is_read_only() {
         "{out}"
     );
 
-    let newer = SnxPcb::parse(&format!("format = \"snxpcb/1.17\"\n{PCB_ID}")).unwrap();
+    let newer = SnxPcb::parse(&format!("format = \"snxpcb/1.18\"\n{PCB_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxpcb/1.17"), "{err}");
+    assert!(err.to_string().contains("snxpcb/1.18"), "{err}");
     assert!(SnxPcb::new(newer.board.clone()).write_string().is_err());
 
     assert!(SnxPcb::parse(&format!("format = \"snxpcb/2.0\"\n{PCB_ID}")).is_err());
@@ -60,7 +60,7 @@ fn snxpcb_1_10_is_readable_and_opens_for_editing() {
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_9));
     let file = SnxPcb::parse(&format!("format = \"{SNXPCB_FORMAT_V1_10}\"\n{PCB_ID}")).unwrap();
     assert!(!file.is_from_newer_minor());
-    assert!(snxpcb_opens_read_only("snxpcb/1.17"));
+    assert!(snxpcb_opens_read_only("snxpcb/1.18"));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_9));
 }
 
@@ -76,7 +76,7 @@ fn snxpcb_1_11_is_readable_and_opens_for_editing() {
     assert!(file.write_string().is_ok(), "this build saves 1.11");
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_11));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_10));
-    assert!(snxpcb_opens_read_only("snxpcb/1.17"));
+    assert!(snxpcb_opens_read_only("snxpcb/1.18"));
 }
 
 /// #2942, #2797, #2578 / #2579 and the teardrop rule: `snxpcb/1.12` (a
@@ -91,7 +91,7 @@ fn snxpcb_1_12_is_readable_and_opens_for_editing() {
     assert!(file.write_string().is_ok(), "this build saves 1.12");
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_12));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_11));
-    assert!(snxpcb_opens_read_only("snxpcb/1.17"));
+    assert!(snxpcb_opens_read_only("snxpcb/1.18"));
 }
 
 /// #2688: `SNXPCB_FORMAT_V1_13` (a linear pattern's suppression list) is one
@@ -105,7 +105,7 @@ fn snxpcb_1_13_is_readable_and_opens_for_editing() {
     assert!(file.write_string().is_ok(), "this build saves 1.13");
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_13));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_12));
-    assert!(snxpcb_opens_read_only("snxpcb/1.17"));
+    assert!(snxpcb_opens_read_only("snxpcb/1.18"));
 }
 
 /// #2595: `snxpcb/1.14` (a pocket depth) is one of this build's own tokens:
@@ -121,13 +121,13 @@ fn snxpcb_1_14_is_readable_and_opens_for_editing() {
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_POCKETS));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_13));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_12));
-    assert!(snxpcb_opens_read_only("snxpcb/1.17"));
+    assert!(snxpcb_opens_read_only("snxpcb/1.18"));
 }
 
 /// The P1 batch (Caner, 2026-11-29): `snxpcb/1.15` is one of this build's
 /// own tokens, one for every P1 board addition: it opens for editing, ranks
-/// above 1.14, a build that knows only 1.14 opens it read-only, and 1.17
-/// opens read-only here. #3201 made 1.16 the current token.
+/// above 1.14, a build that knows only 1.14 opens it read-only, and 1.18
+/// opens read-only here. #3201 made 1.16 the current token, #2581 1.17.
 #[test]
 fn snxpcb_1_15_is_readable_and_opens_for_editing() {
     assert_ne!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_15);
@@ -141,7 +141,7 @@ fn snxpcb_1_15_is_readable_and_opens_for_editing() {
     assert!(file.write_string().is_ok(), "this build saves 1.15");
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_15));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_POCKETS));
-    assert!(snxpcb_opens_read_only("snxpcb/1.17"));
+    assert!(snxpcb_opens_read_only("snxpcb/1.18"));
     let up_to_1_14 = FormatVersion {
         current: SNXPCB_FORMAT_POCKETS,
         readable: &SNXPCB_VERSION.readable[..at],

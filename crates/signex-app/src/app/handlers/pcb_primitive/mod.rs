@@ -637,6 +637,8 @@ fn track_edit(edit: &PrimitiveEdit) -> Option<TrackEdit> {
         PrimitiveEdit::Mask(F::PasteMask, m) => TrackEdit::PasteMask(m),
         PrimitiveEdit::Mask(F::SolderMask, m) => TrackEdit::SolderMask(m),
         PrimitiveEdit::Flag(PrimitiveFlag::Locked, on) => TrackEdit::Locked(on),
+        PrimitiveEdit::Flag(PrimitiveFlag::TentedTop, on) => TrackEdit::TentedTop(on),
+        PrimitiveEdit::Flag(PrimitiveFlag::TentedBottom, on) => TrackEdit::TentedBottom(on),
         PrimitiveEdit::EndCap(cap) => TrackEdit::EndCap(cap),
         _ => return None,
     })

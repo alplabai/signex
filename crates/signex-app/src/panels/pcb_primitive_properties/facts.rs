@@ -350,6 +350,12 @@ pub struct TrackFacts {
     pub locked: Option<bool>,
     pub paste_mask: Option<MaskExpansion>,
     pub solder_mask: Option<MaskExpansion>,
+    /// Tented Top and Bottom the tracks share (#2581); `None` where they
+    /// differ.
+    pub tented: (Option<bool>, Option<bool>),
+    /// Whether some track is not tented on the side its copper faces, so
+    /// the solder mask Source and Expansion have an opening to size.
+    pub mask_open: bool,
     /// The differential pair the tracks belong to (#2585); `None` for
     /// tracks of no pair, of two pairs, or while placing.
     pub pair: Option<PairFacts>,

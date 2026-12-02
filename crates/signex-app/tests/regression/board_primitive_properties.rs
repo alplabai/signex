@@ -605,3 +605,49 @@ fn via_tenting_and_masks_are_one_step_each_and_survive_the_file() {
     let back = SnxPcb::parse(&saved).unwrap().board;
     assert_eq!(back.vias[0].attributes, live(&f.app).vias[0].attributes);
 }
+
+// ─── #2581: tracks store tenting per side ───────────────────────────────
+
+/// Tented Top and Bottom are live on a track: each toggle is one undo
+/// step, the panel reads it back, the side the copper faces (T1 is on top)
+/// closes the opening, so Source and Expansion have nothing to size, and
+/// the tenting survives a save and a reload as `snxpcb/1.17`.
+#[test]
+fn track_tenting_is_one_step_per_side_and_survives_the_file() {
+    use signex_app::panels::pcb_primitive_properties::PrimitiveFlag;
+    use signex_types::format::SNXPCB_FORMAT_V1_17;
+    let mut f = open_board();
+    let t = select_t1(&mut f);
+    let flag = |flag: PrimitiveFlag, on: bool| {
+        panel(PcbPrimitiveMsg::FlagToggled {
+            target: t.clone(),
+            flag,
+            on,
+        })
+    };
+    let edited = assert_one_step(&mut f, |f| {
+        send(&mut f.app, flag(PrimitiveFlag::TentedBottom, true));
+    });
+    let attributes = segment(&edited, T1).attributes;
+    assert!(attributes.tented_bottom && !attributes.tented_top);
+    let PcbPrimitiveFacts::Track(track) = facts(&f.app) else {
+        panic!("the track panel shows");
+    };
+    assert_eq!(track.tented, (Some(false), Some(true)));
+    assert!(track.mask_open, "the bottom is not the side T1 faces");
+    let edited = assert_one_step(&mut f, |f| {
+        send(&mut f.app, flag(PrimitiveFlag::TentedTop, true));
+    });
+    assert!(segment(&edited, T1).attributes.tented_top);
+    let PcbPrimitiveFacts::Track(track) = facts(&f.app) else {
+        panic!("the track panel shows");
+    };
+    assert!(!track.mask_open, "tented on its own side: no opening");
+    let saved = SnxPcb::new(live(&f.app)).write_string().unwrap();
+    assert!(saved.starts_with(&format!("format = \"{SNXPCB_FORMAT_V1_17}\"")));
+    let back = SnxPcb::parse(&saved).unwrap().board;
+    assert_eq!(
+        segment(&back, T1).attributes,
+        segment(&live(&f.app), T1).attributes
+    );
+}
