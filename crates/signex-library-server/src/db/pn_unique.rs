@@ -48,6 +48,8 @@ impl AppState {
             ignore_missing: true,
             locking: all.locking,
             no_tx: all.no_tx,
+            table_name: all.table_name.clone(),
+            create_schemas: all.create_schemas.clone(),
         };
         match &self.pool {
             DbPool::Sqlite(p) => migrator.run(p).await?,
