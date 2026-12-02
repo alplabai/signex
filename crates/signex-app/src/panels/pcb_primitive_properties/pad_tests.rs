@@ -8,7 +8,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use uuid::Uuid;
 
-use super::{layer_value, paste, solder};
+use super::{layer_value, paste, properties, solder};
 use crate::app::Signex;
 use crate::layout_probe::{draw_pixels, find, lay_out_inputs, lay_out_texts, messages_on_click};
 use crate::panels::PanelContext;
@@ -340,4 +340,62 @@ fn a_placed_pads_manual_is_live_and_shows_its_own_value() {
         1,
         "{shown:?}"
     );
+}
+
+/// Mockup row 97 (#3461): Position reads "X 31.750  Y 22.250  mm" and
+/// Rotation "0.0 °", in Graphite Light and Dark: the prefixes stand left of
+/// their fields and the units right of them, on one line each.
+#[test]
+fn position_has_x_y_prefixes_and_mm_and_rotation_has_a_degree_unit() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut ctx = context();
+        ctx.tokens = theme_tokens(id);
+        let look = Look::of(&ctx);
+        let mut f = pad(false);
+        f.x = Some(31.75);
+        f.y = Some(22.25);
+        f.rotation = Some(0.0);
+        let element = properties(look, &f).expect("the Properties section");
+        let strip = |t: crate::layout_probe::LaidOutText| crate::layout_probe::LaidOutText {
+            text: t.text.replace(['\u{2068}', '\u{2069}'], ""),
+            ..t
+        };
+        let shown: Vec<_> = lay_out_texts(element, MASK_WINDOW)
+            .into_iter()
+            .map(strip)
+            .collect();
+        let element = properties(look, &f).expect("the Properties section");
+        let inputs = lay_out_inputs(element, MASK_WINDOW);
+        let input = |value: &str| {
+            inputs
+                .iter()
+                .find(|i| i.text == value)
+                .unwrap_or_else(|| panic!("{id:?}: no input {value:?} in {inputs:?}"))
+                .bounds
+        };
+        let (x, y, rotation) = (input("31.750"), input("22.250"), input("0.0"));
+        let prefix = |label: MessageId| find(&shown, &said(&ctx, label)).bounds;
+        let (x_prefix, y_prefix) = (prefix(ids::PCB_PRIM_X), prefix(ids::PCB_PRIM_Y));
+        assert!(
+            x_prefix.x + x_prefix.width <= x.x && y_prefix.x + y_prefix.width <= y.x,
+            "{id:?}: the prefixes stand left of their fields: {x_prefix:?} {y_prefix:?}"
+        );
+        assert!(
+            (x_prefix.center_y() - x.center_y()).abs() < x.height / 2.0
+                && (y_prefix.center_y() - y.center_y()).abs() < y.height / 2.0,
+            "{id:?}: the prefixes share their fields' line"
+        );
+        let mm = find(&shown, &said(&ctx, ids::PCB_PRIM_UNIT_MM)).bounds;
+        assert!(
+            mm.x >= y.x + y.width && (mm.center_y() - y.center_y()).abs() < y.height / 2.0,
+            "{id:?}: mm follows the Y field on its line: {mm:?} {y:?}"
+        );
+        let degrees = find(&shown, &said(&ctx, ids::PCB_PRIM_UNIT_DEGREES)).bounds;
+        assert!(
+            degrees.x >= rotation.x + rotation.width
+                && (degrees.center_y() - rotation.center_y()).abs() < rotation.height / 2.0,
+            "{id:?}: ° follows Rotation on its line: {degrees:?} {rotation:?}"
+        );
+    }
 }

@@ -30,9 +30,11 @@ pub(in crate::panels::pcb_primitive_properties) const MASK: FieldId = FieldId::n
 /// The mask opening drawn around the copper, in mm: the board does not
 /// store a pad's expansion, so the drawing shows an opening, not a value.
 const MASK_MARGIN_MM: f64 = 0.05;
-/// Top view centre and the room the pad is fitted into.
-const TOP_VIEW: (f32, f32) = (64.0, 60.0);
-const TOP_ROOM: f32 = 70.0;
+/// Top view centre and the room the pad is fitted into. The centre leaves
+/// the left side room for the Y-Size label, which stands left of its
+/// dimension line.
+const TOP_VIEW: (f32, f32) = (92.0, 64.0);
+const TOP_ROOM: f32 = 56.0;
 /// The side view's left and right x, and the board's top and bottom y.
 const SIDE_X: (f32, f32) = (150.0, 250.0);
 const SIDE_Y: (f32, f32) = (52.0, 82.0);
@@ -135,7 +137,9 @@ fn top_view(
                 Point::new(left, cy + ph / 2.0),
             )
             .label(word(look, ids::PCB_PRIM_Y_SIZE))
-            .label_at(Point::new(left - 3.0, cy), Anchor::End)
+            // The baseline sits just below the middle, so the text is
+            // centred on it and clear of the extension lines at the ends.
+            .label_at(Point::new(left - 3.0, cy + 5.0), Anchor::End)
             .extension(
                 Point::new(cx, cy - ph / 2.0),
                 Point::new(left - 3.0, cy - ph / 2.0),

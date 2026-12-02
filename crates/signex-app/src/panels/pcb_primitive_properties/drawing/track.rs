@@ -22,6 +22,19 @@ const STAND_IN_GAP_MM: f64 = 0.15;
 /// The drawn gap stays between these, view units, so it shows and fits.
 const GAP_VIEW_RANGE: (f32, f32) = (4.0, 16.0);
 
+/// How far the Gap label's baseline sits below the partner track's far edge,
+/// view units: a label height and the dimension line's overhang.
+const PARTNER_LABEL_DROP: f32 = 20.0;
+/// How far a short dimension line runs past its span (about 1.1 captions
+/// at the narrowest dock), view units; the Width label stays beyond it.
+const TICK_REACH: f32 = 14.0;
+/// A Width label's gap from the end of the tick, view units, and the room
+/// its text takes above its baseline.
+const WIDTH_LABEL_GAP: f32 = 3.0;
+const WIDTH_LABEL_BODY: f32 = 15.0;
+/// A span at least this long (view units) has its heads inside: no overhang.
+const LONG_SPAN: f32 = 16.0;
+
 /// Where the run's two levels sit: a pair's moves up to leave room for the
 /// partner track and the Gap callout below it.
 fn levels(is_pair: bool) -> (f32, f32) {
@@ -58,7 +71,7 @@ fn gap_callout(i18n: &I18n, edge_y: f32, gap: f32, ws: f32, gap_mm: Option<f64>)
     callout(
         at(40.0, edge_y),
         at(40.0, edge_y + gap),
-        Some((text, at(40.0, edge_y + gap + ws + 12.0), Anchor::Middle)),
+        Some((text, at(40.0, edge_y + gap + ws + PARTNER_LABEL_DROP), Anchor::Middle)),
         &[keys::PAIR_GAP],
     )
 }
@@ -124,10 +137,12 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     }
     let width_label = t!(i18n, ids::PCB_PRIM_DRAWING_WIDTH_VALUE, "value" => fixed_mm(width));
     // A pair's Width label goes above the run: the Gap callout takes below.
+    // Either way it starts past the tick's end: a short tick overhangs.
+    let reach = if ws < LONG_SPAN { TICK_REACH } else { 2.0 };
     let width_label_y = if pair.is_some() {
-        lower_y - ws / 2.0 - 6.0
+        lower_y - ws / 2.0 - reach - WIDTH_LABEL_GAP
     } else {
-        lower_y + ws / 2.0 + 14.0
+        lower_y + ws / 2.0 + reach + WIDTH_LABEL_BODY + WIDTH_LABEL_GAP
     };
     drawing = drawing.part(callout(
         at(60.0, lower_y - ws / 2.0),
