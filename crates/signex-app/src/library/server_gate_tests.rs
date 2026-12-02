@@ -89,6 +89,7 @@ pub(crate) fn mount_server_library(library: &mut LibraryState, dir: &Path, name:
     let env = DatabaseOpenEnv {
         keychain: &no_token,
         trusted: &trust_all,
+        headless_trusted: None,
     };
     let prepared = prepare_database_mount(&file, manifest, &env).expect("the library mounts");
     library.mount_prepared(prepared).expect("mounted");
