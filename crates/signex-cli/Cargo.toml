@@ -20,7 +20,10 @@ signex-app = { path = "../signex-app" }
 signex-i18n.workspace = true
 signex-types.workspace = true
 # `library check` (#3111) and `library textconv` (#3109).
-signex-library = { workspace = true, features = ["local-git"] }
+# `library token` (#3425) stores a server token in the OS keychain.
+signex-library = { workspace = true, features = ["local-git", "database", "distributors-community"] }
+# The server origin a keychain token is bound to.
+url = "2"
 # `library render` (#3116): the scene-to-SVG writer and the primitive scenes.
 signex-renderer.workspace = true
 # PNG for `library render --png`: already built for the UI toolkit; text only.
@@ -34,8 +37,12 @@ dirs = "5"
 tempfile = "3"
 
 [dev-dependencies]
+# Decodes the image a `render_view` answer carries.
+base64 = "0.22"
 # Seeds fixture projects on disk for the end-to-end tests.
 signex-engine.workspace = true
+# The timestamps of a library row the library tests seed.
+chrono.workspace = true
 
 [lints]
 workspace = true

@@ -15,7 +15,7 @@ use super::forms::Form::{self, ActiveBar, Bridge, BridgeContextMenu, HeadlessWit
 use super::forms::Form::{AgentWindowLayout, Check, CloseInWindow, HeadlessNewDocument};
 use super::forms::Form::{Operand, Query, SplitCore, StillRunsRefusal, StillRunsUnavailable};
 use super::inputs::Input::{self, *};
-use super::plain_operands::{LIBRARY_DIALOGS, NAMED_DOCUMENT_ONLY, PLACEMENTS};
+use super::plain_operands::{LIBRARY_DIALOGS, LIBRARY_ROW_WRITES, NAMED_DOCUMENT_ONLY, PLACEMENTS};
 
 mod checklist;
 mod gerber_viewer;
@@ -200,6 +200,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // #3013: the library dialogs' actions read the dialog they fill, the
     // library state and their operands; nothing implicit.
     (LIBRARY_DIALOGS, Operand, &[]),
+    // #2944: the row writes read the library state and their operands; the
+    // browser's selection and open editors are not read.
+    (LIBRARY_ROW_WRITES, Operand, &[]),
     // #2457: from the palette, Arrange in Room acts on the room Properties
     // shows on the board in view.
     (
@@ -502,6 +505,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             // Mockup row 198: the review records of the named project's
             // notebook files, read from disk.
             "list_annotations",
+            // #3067: the histories of the named sheet or project.
+            "query_provenance",
         ],
         Query,
         &[],
@@ -516,6 +521,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // #2944: a relative library path is read from the edited sheet's
     // project folder (`open_library_named`), as `place_component` reads it.
     (&["query_library"], Query, &[ActiveDocument]),
+    // #3075: the active document when the call names none.
+    (&["render_view"], Query, &[ActiveDocument]),
     // #2939: the named board and the open libraries' models.
     (&["query_part_heights"], Operand, &[]),
     // What the open or the new project dialog answers.
@@ -885,6 +892,18 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &["save_workspace_layout", "manage_workspace_layouts"],
         Bridge,
         &[Settings],
+    ),
+    // The workspace snapshot (#3069) reads the dock, the dock sizes, the
+    // split and the tabs; leaving the full-window surface (#3070) puts the
+    // snapshot taken on entering back.
+    (
+        &[
+            "keep_workspace_snapshot",
+            "restore_workspace_snapshot",
+            "leave_full_window_surface",
+        ],
+        Bridge,
+        &[Window],
     ),
     // Dialogs, pickers and panels that open on nothing implicit, and the
     // tools that are only armed.

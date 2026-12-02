@@ -162,6 +162,7 @@ fn lib_resistor() -> LibSymbol {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(0.0, 0.0),
                 rotation: 0.0,
                 length: 0.0,

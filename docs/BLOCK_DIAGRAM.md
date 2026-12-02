@@ -26,8 +26,10 @@ tab behaves.
   and opens its tab when the read lands. A file from a newer Signex opens
   read-only: the toolbar's edits are greyed with the reason, and the bar
   says Read-only.
-- One tab per diagram, in the main window only: it does not undock, and
-  History does not restore a diagram yet.
+- One tab per diagram, in the main window only: it does not undock. History
+  lists the diagram's file and restores a revision of it: the open diagram
+  becomes the restored file, clean and with a new undo history, and a diagram
+  with unsaved edits asks first ([DOCUMENT_IDS.md](DOCUMENT_IDS.md)).
 - The Projects tree lists every `.snxblk` in a project's folder (three
   folders deep, hidden folders skipped) and every diagram held open there,
   under Source Documents, with the `.snxblk` icon and a BLK tag; a double

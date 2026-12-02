@@ -423,12 +423,41 @@ impl Signex {
                     return Claim::consume(message);
                 }
                 // The Differential Pair Classes dialog sits above the tabs.
+                // A full-window surface hides the tabs, so their keys pass
+                // (Esc then leaves the surface).
+                let tabs_shown = !self.surface_hides_documents_from(target);
                 let key = self
                     .diff_pair_preview_key(event)
-                    .or_else(|| self.rules_drawing_key(window, event))
-                    .or_else(|| self.project_preview_key(window, event))
-                    .or_else(|| self.gerber_viewer_key(window, event))
-                    .or_else(|| self.notebook_key(window, event));
+                    .or_else(|| {
+                        tabs_shown
+                            .then(|| self.rules_drawing_key(window, event))
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        tabs_shown
+                            .then(|| self.project_preview_key(window, event))
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        tabs_shown
+                            .then(|| self.gerber_viewer_key(window, event))
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        tabs_shown
+                            .then(|| self.notebook_key(window, event))
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        tabs_shown
+                            .then(|| self.design_report_key(window, event))
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        tabs_shown
+                            .then(|| self.notebook_badge_menu_key(event))
+                            .flatten()
+                    });
                 match (target, key) {
                     (InputTarget::Main | InputTarget::UndockedTab, Some(message)) => {
                         Claim::consume(message)
@@ -449,11 +478,28 @@ impl Signex {
             InputConsumer::ConfirmDefault => self.claim_confirm_default(target, event),
             InputConsumer::FindStep => self.claim_find_step(target, window, event),
             InputConsumer::ShortcutsSheet => self.claim_shortcuts_sheet(target, event),
-            InputConsumer::TextEditTab => self.claim_text_edit_tab(target, window, event),
-            InputConsumer::ComponentsTable => self.claim_components_table(target, event),
-            InputConsumer::SelectionSlots => Self::claim_selection_slots(event),
-            InputConsumer::SymbolEditorKeys => self.claim_symbol_editor_key(target, event),
+            InputConsumer::TextEditTab => {
+                self.unless_hidden(target, self.claim_text_edit_tab(target, window, event))
+            }
+            InputConsumer::ComponentsTable => {
+                self.unless_hidden(target, self.claim_components_table(target, event))
+            }
+            InputConsumer::SelectionSlots => {
+                self.unless_hidden(target, Self::claim_selection_slots(event))
+            }
+            InputConsumer::SymbolEditorKeys => {
+                self.unless_hidden(target, self.claim_symbol_editor_key(target, event))
+            }
             InputConsumer::Keymap => self.claim_keymap(target, window, event),
+        }
+    }
+
+    /// `claim` of a consumer that acts on the main window's documents, or a
+    /// swallow in its place while a full-window surface hides them (#3070).
+    fn unless_hidden(&self, target: InputTarget, claim: Claim) -> Claim {
+        match claim {
+            Claim::Consume(_) if self.surface_hides_documents_from(target) => Claim::Swallow,
+            claim => claim,
         }
     }
 

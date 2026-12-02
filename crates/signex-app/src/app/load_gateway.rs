@@ -87,6 +87,7 @@ impl Signex {
             self.document_view.tab_placements.forget(&old_path);
             self.rekey_undocked_windows(&old_path, &to);
             self.rekey_message_links(&old_path, &to);
+            self.rekey_canvas_marks(&old_path, &to);
         }
         // Write back only a change `finish` made: a dirty mark re-written
         // here would count as one from outside the history and keep undo
@@ -233,9 +234,16 @@ impl Signex {
             && !sheet.is_read_only();
         self.park_active_schematic_session();
         let scan_path = path.clone();
+        let previous_path = self.document_state.active_path.clone();
         self.document_state.register_schematic_tab(path, title);
 
         let installed = self.apply_loaded_schematic(Some(sheet), true, true, true);
+        // The selection belongs to the sheet it was picked in, as on a tab
+        // switch (#102).
+        if previous_path != self.document_state.active_path {
+            self.interaction_state.active_canvas_mut().selected.clear();
+            self.update_selection_info();
+        }
         // Read from disk: the opened document is the saved state, so undoing
         // every edit made since returns to a clean sheet. (A recovery copy
         // is installed by a different path and stays dirty-safe.) Every

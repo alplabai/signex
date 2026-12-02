@@ -31,6 +31,9 @@ pub(super) struct GridCaches<'a> {
     pub(super) names: super::names::PrimitiveNames<'a>,
     /// Thumbnail rows (mockup rows 118 and 119); `None` draws compact rows.
     pub(super) thumbs: Option<RowThumbs<'a>>,
+    /// The rows another user holds (mockup row 219): each gets a lock icon.
+    /// `None` for a local library, or before the first list.
+    pub(super) holders: Option<&'a crate::library::edit_locks::RowHolders>,
 }
 
 /// What the tiles of thumbnail rows draw: each row's symbol, from the
@@ -61,6 +64,7 @@ pub(super) fn view_grid<'a>(
         prices,
         names,
         thumbs,
+        holders,
     } = caches;
     let row_h = if thumbs.is_some() {
         BROWSER_THUMB_ROW_HEIGHT
@@ -271,6 +275,17 @@ pub(super) fn view_grid<'a>(
                 };
                 let column_key = c.kind.sort_key();
                 let row_value = c.kind.cell_value_named(r, &names);
+                // A row another user holds carries a lock icon at the end of
+                // its Internal PN cell (mockup row 219).
+                let held_by = holders
+                    .filter(|_| matches!(c.kind, ColumnKind::InternalPn))
+                    .and_then(|h| h.holder_of(table, r.row_id));
+                let lock_icon = held_by.map(|holder| super::lock_mark::mark(holder, tokens, i18n));
+                let lock_slot = if lock_icon.is_some() {
+                    super::lock_mark::LOCK_SLOT_W
+                } else {
+                    0.0
+                };
 
                 // Rev column: read-only, prefixes a 🔒 glyph when
                 // released. Stage 14 of v0.9-snxlib-as-file. Edit
@@ -402,13 +417,15 @@ pub(super) fn view_grid<'a>(
                 // rather than failing on commit.
                 if read_only {
                     data_row = data_row.push(
-                        container(
-                            text(UserText::new(fit(row_value, c.width)))
+                        container(super::lock_mark::beside(
+                            text(UserText::new(fit(row_value, c.width - lock_slot)))
                                 .size(BROWSER_TEXT_SIZE)
                                 .font(look::cell_font(&c.kind))
                                 .wrapping(iced::widget::text::Wrapping::None)
-                                .color(cell_muted),
-                        )
+                                .color(cell_muted)
+                                .boxed(),
+                            lock_icon,
+                        ))
                         .padding([SP.s, 6.0])
                         .width(Length::Fixed(c.width))
                         .clip(true)
@@ -483,7 +500,7 @@ pub(super) fn view_grid<'a>(
                     .size(BROWSER_TEXT_SIZE);
                 let input = input.style(look::plain_cell_input(tokens, is_selected));
                 data_row = data_row.push(
-                    container(input)
+                    container(super::lock_mark::beside(input.boxed(), lock_icon))
                         .padding([SP.xs, SP.xs])
                         .width(Length::Fixed(c.width))
                         .clip(true)
@@ -586,12 +603,21 @@ pub(super) fn with_tooltip<'a>(
 ) -> Element<'a, LibraryMessage> {
     signex_widgets::tooltip(
         content,
-        container(text(tip).size(BROWSER_HEADER_SIZE))
-            .padding([SP.xs, SP.s])
-            .style(crate::styles::context_menu(tokens)),
+        tip_card(tip, tokens),
         iced::widget::tooltip::Position::Bottom,
     )
     .boxed()
+}
+
+/// The card a grid tooltip shows: `tip` in the context-menu look.
+pub(super) fn tip_card<'a>(
+    tip: impl Into<signex_widgets::Label<'a>>,
+    tokens: &ThemeTokens,
+) -> Element<'a, LibraryMessage> {
+    container(text(tip).size(BROWSER_HEADER_SIZE))
+        .padding([SP.xs, SP.s])
+        .style(crate::styles::context_menu(tokens))
+        .boxed()
 }
 
 /// What a Sym or Fpt status cell marks.

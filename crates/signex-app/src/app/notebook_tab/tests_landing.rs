@@ -324,3 +324,117 @@ fn a_badge_click_clears_the_hovered_badge_and_no_card_shows_off_a_sheet() {
     );
     assert!(app.ui_state.notebook_tabs.contains_key(&id));
 }
+
+fn menu_msg(m: crate::app::notebook_references::NotebookReferenceMsg) -> Message {
+    Message::Dock(crate::dock::DockMessage::Panel(
+        crate::panels::PanelMsg::NotebookReferences(m),
+    ))
+}
+
+/// The badge-menu event `message` carries, if it is one.
+fn menu_event(
+    message: Option<Message>,
+) -> Option<crate::app::notebook_references::NotebookReferenceMsg> {
+    match message? {
+        Message::Dock(crate::dock::DockMessage::Panel(
+            crate::panels::PanelMsg::NotebookReferences(m),
+        )) => Some(m),
+        _ => None,
+    }
+}
+
+fn open_menu(app: &mut Signex) {
+    app.ui_state.annotations.badge_menu = Some(crate::app::notebook_references::BadgeMenu {
+        target: part(),
+        at: (100.0, 100.0),
+        row: 0,
+    });
+}
+
+fn key(named: iced::keyboard::key::Named) -> iced::keyboard::Event {
+    iced::keyboard::Event::KeyPressed {
+        key: iced::keyboard::Key::Named(named),
+        modified_key: iced::keyboard::Key::Named(named),
+        physical_key: iced::keyboard::key::Physical::Unidentified(
+            iced::keyboard::key::NativeCode::Unidentified,
+        ),
+        location: iced::keyboard::Location::Standard,
+        modifiers: iced::keyboard::Modifiers::default(),
+        text: None,
+        repeat: false,
+    }
+}
+
+/// #3211: the Alt+click menu of a badge with two blocks has a row each;
+/// each row opens the notebook at its own block, with the banner on it.
+#[test]
+fn each_row_of_the_badge_menu_opens_its_own_block() {
+    use crate::app::notebook_references::NotebookReferenceMsg as M;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    let badge = signex_notebook::badge_of(&app.ui_state.annotations.badges, &part())
+        .expect("L1's badge")
+        .clone();
+    let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+    let menu =
+        crate::app::notebook_references::badge_menu_list(&badge, 0, &app.ui_state.i18n, &tokens);
+    let texts: Vec<String> = lay_out_texts(menu, iced::Size::new(400.0, 400.0))
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect();
+    assert!(texts.iter().any(|t| t.contains("Pick L1")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("Warm")), "{texts:?}");
+    assert!(
+        texts.iter().any(|t| t.contains("L1 · 2 blocks")),
+        "{texts:?}"
+    );
+
+    for (row, line) in [(1, NOTE_BODY_LINE), (0, DECISION_BODY_LINE)] {
+        open_menu(&mut app);
+        let task = app.update(menu_msg(M::BadgeMenuRowPicked { row }));
+        crate::task_driver::TaskDriver::new()
+            .settle(&mut app, task)
+            .expect("the task settles");
+        assert_eq!(cursor_line(&app, id), line, "row {row}");
+        let origin = from_schematic(&app, id).origin.clone().expect("the banner");
+        assert_eq!((origin.at, origin.blocks.len()), (row, 2));
+        assert!(app.ui_state.annotations.badge_menu.is_none(), "closed");
+    }
+}
+
+/// #3211: arrows move through the rows and wrap, Enter opens the row, Esc
+/// closes; with no menu open the keys are left alone.
+#[test]
+fn the_badge_menu_answers_arrows_enter_and_esc() {
+    use crate::app::notebook_references::NotebookReferenceMsg as M;
+    use iced::keyboard::key::Named;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _id) = closed_tab(dir.path(), FILE, FILE);
+    assert!(
+        app.notebook_badge_menu_key(&key(Named::ArrowDown))
+            .is_none()
+    );
+    open_menu(&mut app);
+
+    let down = app.notebook_badge_menu_key(&key(Named::ArrowDown));
+    assert!(matches!(
+        menu_event(down),
+        Some(M::BadgeMenuStepped { forward: true })
+    ));
+    let _ = app.update(menu_msg(M::BadgeMenuStepped { forward: true }));
+    let row = |app: &Signex| app.ui_state.annotations.badge_menu.as_ref().map(|m| m.row);
+    assert_eq!(row(&app), Some(1));
+    let _ = app.update(menu_msg(M::BadgeMenuStepped { forward: true }));
+    assert_eq!(row(&app), Some(0), "wraps after the last row");
+    let _ = app.update(menu_msg(M::BadgeMenuStepped { forward: false }));
+    assert_eq!(row(&app), Some(1), "and before the first");
+    assert_eq!(
+        menu_event(app.notebook_badge_menu_key(&key(Named::Enter))),
+        Some(M::BadgeMenuRowPicked { row: 1 })
+    );
+
+    let esc = menu_event(app.notebook_badge_menu_key(&key(Named::Escape)));
+    assert_eq!(esc, Some(M::BadgeMenuDismissed));
+    let _ = app.update(menu_msg(M::BadgeMenuDismissed));
+    assert!(app.ui_state.annotations.badge_menu.is_none());
+}

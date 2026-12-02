@@ -1,9 +1,11 @@
+use crate::command::catalog::{
+    CatalogTextExt, CommandGroup, all_command_ids, fallback_label, metadata_for,
+};
 use crate::keymap::ExtensionCommandNames;
 use crate::keymap::{
-    AppCommandId, BindingConflict, CatalogTextExt, CommandGroup, CompiledKeymap, Platform,
-    ProfileLoadError, ShortcutBinding, ShortcutBindingAction, ShortcutContext, ShortcutProfile,
-    ShortcutProfileKind, ShortcutProfileSet, ShortcutTrigger, all_command_ids, fallback_label,
-    metadata_for,
+    AppCommandId, BindingConflict, CompiledKeymap, Platform, ProfileLoadError, ShortcutBinding,
+    ShortcutBindingAction, ShortcutContext, ShortcutProfile, ShortcutProfileKind,
+    ShortcutProfileSet, ShortcutTrigger,
 };
 use std::collections::{BTreeMap, BTreeSet};
 

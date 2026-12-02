@@ -5,11 +5,13 @@
 //! with their units ([`value_reads`], [`Quantity`]), the result cache
 //! ([`CellCache`]), when cells run and what each shows ([`run_cells`],
 //! [`CellState`]), the sandbox rules ([`SandboxPolicy`]), asking before a
-//! notebook from outside the project runs ([`TrustAnswers`]) and what the
-//! page prints ([`PageCells`]). The runtime is a [`CellRunner`];
+//! notebook from outside the project runs ([`TrustAnswers`]), what the
+//! page prints ([`PageCells`]) and the preview of a changed value on an
+//! out-of-date plot ([`preview_svg`]). The runtime is a [`CellRunner`];
 //! `docs/NOTEBOOK_CELLS.md` has the rules.
 
 mod cache;
+mod figure_preview;
 mod inputs;
 mod model;
 mod page;
@@ -24,6 +26,7 @@ pub use cache::{
     CELL_CACHE_FORMAT, CELL_CACHE_PATH, CacheNote, CacheRecord, CachedCell, CellCache,
     cache_file_hash, cache_state, source_hash, trusted_cache,
 };
+pub use figure_preview::{PREVIEW_GROUP_ID, PREVIEW_INK, ValueShift, preview_svg, value_shifts};
 pub use inputs::{DesignValues, Field, InputValue, ValueRead, current_inputs, value_reads};
 pub use model::{
     CELL_FUNCTION, CELL_LANGUAGE, CellProblem, CellProblemKind, LabelEdit, PythonCell,

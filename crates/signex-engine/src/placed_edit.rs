@@ -112,7 +112,7 @@ pub fn placed_item(sheet: &SchematicSheet, id: uuid::Uuid) -> Option<SelectedIte
 /// Every kind an object of a sheet is selected as, the two symbol fields
 /// left out: a field carries its symbol's uuid, so a uuid alone names the
 /// symbol.
-const OBJECT_KINDS: [SelectedKind; 16] = [
+pub const OBJECT_KINDS: [SelectedKind; 16] = [
     SelectedKind::Symbol,
     SelectedKind::Wire,
     SelectedKind::Bus,

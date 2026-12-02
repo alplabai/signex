@@ -305,7 +305,7 @@ fn an_agent_gets_the_persons_read_only_reason_and_the_warning() {
     ] {
         let mut app = app_at_work();
         let mut read_only = super::sheet(super::SHEET_A);
-        read_only.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        read_only.unknown.newer_minor_source = Some("snxsch/1.10".into());
         fixture::add_sheet_with(&mut app, &path("a.snxsch"), read_only);
 
         // The agent first: the warning is said once per sheet.
@@ -315,9 +315,9 @@ fn an_agent_gets_the_persons_read_only_reason_and_the_warning() {
         assert_eq!(reply["status"], "refused", "{reply}");
         let reason = reply["reason"].as_str().expect("a reason");
         assert_eq!(reason, person, "{name}");
-        assert!(reason.contains("snxsch/1.9"), "{reason}");
+        assert!(reason.contains("snxsch/1.10"), "{reason}");
         let said = reply["messages"].to_string();
-        assert!(said.contains("snxsch/1.9"), "{name}: the warning: {said}");
+        assert!(said.contains("snxsch/1.10"), "{name}: the warning: {said}");
         // Once for the sheet, not once per check the transaction adds.
         let warnings = reply["messages"]
             .as_array()
@@ -326,7 +326,7 @@ fn an_agent_gets_the_persons_read_only_reason_and_the_warning() {
             .filter(|line| {
                 line["message"]
                     .as_str()
-                    .is_some_and(|m| m.contains("snxsch/1.9"))
+                    .is_some_and(|m| m.contains("snxsch/1.10"))
             })
             .count();
         assert_eq!(warnings, 1, "{name}: the warning is said once: {said}");

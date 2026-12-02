@@ -14,7 +14,9 @@ use signex_widgets::command_wheel::CommandWheel;
 use signex_widgets::{button, text};
 
 use super::editor::main_problems;
+use super::place::CardPlace;
 use super::{Look, SP, TS};
+use crate::app::Message;
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, ShownPage, Zoom};
 use crate::styles::tokens::resolve;
@@ -27,22 +29,83 @@ const RING_WIDTH: f32 = 2.0;
 /// the pane's width.
 pub(super) const PAGE_INSET: f32 = SP.s * 4.0 + 10.0;
 
-pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg> {
-    iced::widget::responsive(move |size: Size| pane(look, tab, size.width)).boxed()
+/// The margin lane folded over the page (#3099, Q25): its Hide / Show
+/// toggle sits in the navigator row and the lane over the page under the
+/// header, so neither covers the navigator or a failed compile's banner
+/// (#3388, Q5). The page keeps a strip beside the lane (Q6).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct FoldedLane {
+    /// Where the lane's reference card goes.
+    pub card_at: CardPlace,
+}
+
+pub(super) fn view<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    folded: Option<FoldedLane>,
+) -> Element<'a, Message> {
+    iced::widget::responsive(move |size: Size| pane(look, tab, size.width, folded)).boxed()
 }
 
 /// The pane at `width` pixels: what the page and the readout scale by.
-fn pane<'a>(look: Look<'a>, tab: &'a NotebookTab, width: f32) -> Element<'a, NotebookMsg> {
+fn pane<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    width: f32,
+    folded: Option<FoldedLane>,
+) -> Element<'a, Message> {
     let fit = Fit {
         available: (width - PAGE_INSET).max(1.0),
         page_width_pt: shown_size(tab).map_or(0.0, |size| size.width),
     };
-    let mut pane: Column<Element<'a, NotebookMsg>> = column![].spacing(SP.s).padding(SP.s);
+    let mut pane: Column<Element<'a, Message>> = column![].spacing(SP.s).padding(SP.s);
     if let Some(banner) = failed_banner(look, tab) {
-        pane = pane.push(banner);
+        pane = pane.push(banner.map(Message::from).boxed());
     }
-    pane = pane.push(navigator(look, tab, fit));
-    let page: Element<'a, NotebookMsg> = match (&tab.compile.shown, shown_size(tab)) {
+    let lane_shown = folded.map(|_| tab.panes.lane_shown(tab));
+    pane = pane.push(
+        navigator(look, tab, fit, lane_shown)
+            .map(Message::from)
+            .boxed(),
+    );
+    let page = page_or_waiting(look, tab, fit).map(Message::from).boxed();
+    let page = match folded {
+        Some(folded) if lane_shown == Some(true) => lane_over_page(look, tab, page, folded),
+        _ => page,
+    };
+    pane.push(page).height(Length::Fill).boxed()
+}
+
+/// The page under the folded lane, which takes the page's right side at
+/// the lane's width.
+fn lane_over_page<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    page: Element<'a, Message>,
+    folded: FoldedLane,
+) -> Element<'a, Message> {
+    let Some(lane) = super::lane::view(look, tab, folded.card_at) else {
+        return page;
+    };
+    let lane = container(lane)
+        .width(Length::Fixed(super::PANE_WIDTHS.lane))
+        .height(Length::Fill)
+        .style(crate::styles::card(look.tokens));
+    let layer = container(lane)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(iced::alignment::Horizontal::Right);
+    Stack::new()
+        .push(page)
+        .push(layer.boxed())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed()
+}
+
+/// The page, or what the preview says before it has one.
+fn page_or_waiting<'a>(look: Look<'a>, tab: &'a NotebookTab, fit: Fit) -> Element<'a, NotebookMsg> {
+    match (&tab.compile.shown, shown_size(tab)) {
         (Some(shown), Some(size)) => page_view(look, tab, shown, size, fit),
         _ => container(
             text(look.t(waiting_label(tab)))
@@ -54,8 +117,7 @@ fn pane<'a>(look: Look<'a>, tab: &'a NotebookTab, width: f32) -> Element<'a, Not
         .center_x(Length::Fill)
         .center_y(Length::Fill)
         .boxed(),
-    };
-    pane.push(page).height(Length::Fill).boxed()
+    }
 }
 
 /// The pane width the page fits and the shown page's width in points.
@@ -118,6 +180,9 @@ fn page_view<'a>(
         .filter(|menu| menu.rect.page == page);
     let mut layers = vec![pointed];
     if let Some(ring) = block_ring(look, tab, page, scale) {
+        layers.push(ring);
+    }
+    if let Some(ring) = focus_ring(look, tab, page, scale) {
         layers.push(ring);
     }
     if let Some(menu) = menu {
@@ -203,7 +268,28 @@ fn block_ring<'a>(
         .bounds_of(MAIN_FILE, ring.lines.first, ring.lines.last)
         .into_iter()
         .find(|rect| rect.page == page)?;
-    let gap = SP.xs;
+    Some(ring_round(look, rect, scale, SP.xs))
+}
+
+/// The focus ring round the reference Tab moved to (#3212), on `page`. The
+/// reference's own drawing, a stale one's amber included, shows through.
+fn focus_ring<'a>(
+    look: Look<'a>,
+    tab: &NotebookTab,
+    page: usize,
+    scale: f32,
+) -> Option<Element<'a, NotebookMsg>> {
+    let focus = tab.preview.focus.as_ref().filter(|f| f.rect.page == page)?;
+    Some(ring_round(look, focus.rect, scale, 1.0))
+}
+
+/// An accent ring `gap` px outside `rect` on the page drawn at `scale`.
+fn ring_round<'a>(
+    look: Look<'a>,
+    rect: signex_notebook::PageRect,
+    scale: f32,
+    gap: f32,
+) -> Element<'a, NotebookMsg> {
     let accent = ti(look.tokens.accent);
     let frame = container(Space::new())
         .width(Length::Fixed(rect.width as f32 * scale + gap * 2.0))
@@ -219,13 +305,11 @@ fn block_ring<'a>(
         });
     let left = (rect.x as f32 * scale - gap).max(0.0);
     let top = (rect.y as f32 * scale - gap).max(0.0);
-    Some(
-        column![
-            Space::new().height(Length::Fixed(top)),
-            row![Space::new().width(Length::Fixed(left)), frame],
-        ]
-        .boxed(),
-    )
+    column![
+        Space::new().height(Length::Fixed(top)),
+        row![Space::new().width(Length::Fixed(left)), frame],
+    ]
+    .boxed()
 }
 
 /// What the preview says before it has a page.
@@ -238,8 +322,15 @@ fn waiting_label(tab: &NotebookTab) -> signex_i18n::MessageId {
 }
 
 /// "Preview", the zoom readout with −, + and Fit width, and "page 3 of 12"
-/// with the previous and next page; it wraps when the pane is narrow.
-fn navigator<'a>(look: Look<'a>, tab: &NotebookTab, fit: Fit) -> Element<'a, NotebookMsg> {
+/// with the previous and next page; it wraps when the pane is narrow. With
+/// the lane folded (`lane_shown` given), its Hide / Show toggle ends the
+/// row (#3388).
+fn navigator<'a>(
+    look: Look<'a>,
+    tab: &NotebookTab,
+    fit: Fit,
+    lane_shown: Option<bool>,
+) -> Element<'a, NotebookMsg> {
     let r = resolve(look.tokens);
     let count = tab
         .compile
@@ -298,19 +389,34 @@ fn navigator<'a>(look: Look<'a>, tab: &NotebookTab, fit: Fit) -> Element<'a, Not
     ]
     .spacing(SP.s)
     .align_y(Alignment::Center);
-    row![
+    let mut header = row![
         text(look.t(ids::NOTEBOOK_TAB_VIEW_PREVIEW))
             .size(TS.section)
             .color(r.ink3)
             .boxed(),
         zoom_row.boxed(),
         page_row.boxed(),
-    ]
-    .spacing(SP.m)
-    .align_y(Alignment::Center)
-    .wrap()
-    .vertical_spacing(SP.xs)
-    .boxed()
+    ];
+    if let Some(shown) = lane_shown {
+        let label = if shown {
+            ids::NOTEBOOK_TAB_LANE_HIDE
+        } else {
+            ids::NOTEBOOK_TAB_LANE_SHOW
+        };
+        header = header.push(
+            button(text(look.t(label)).size(TS.caption))
+                .padding([0.0, SP.s])
+                .style(crate::styles::outline_button(look.tokens))
+                .on_press(NotebookMsg::LaneFoldToggled { project_id: id })
+                .boxed(),
+        );
+    }
+    header
+        .spacing(SP.m)
+        .align_y(Alignment::Center)
+        .wrap()
+        .vertical_spacing(SP.xs)
+        .boxed()
 }
 
 /// On a failed compile: where it failed, from when the preview is, and Go

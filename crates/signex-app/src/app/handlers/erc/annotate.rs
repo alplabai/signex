@@ -322,6 +322,29 @@ impl Signex {
         Task::none()
     }
 
+    /// A Page Numbering choice in the dialog (#3159): the same project edit
+    /// `project_set_annotate_numbering` makes, one General undo step. Ignored
+    /// for a sheet in no project and while a run holds the sheets.
+    pub(crate) fn handle_annotate_numbering_picked(
+        &mut self,
+        scheme: signex_types::designator::NumberingScheme,
+    ) {
+        if self.ui_state.annotate_runs.is_running() {
+            return;
+        }
+        let Some(project_id) = self
+            .document_state
+            .active_document_project()
+            .map(|project| project.id)
+        else {
+            return;
+        };
+        let command = signex_engine::ProjectSectionCommand::SetAnnotateNumbering { scheme };
+        if let Err(problem) = self.apply_project_section(project_id, &command) {
+            crate::diagnostics::log_warning(format!("Annotate: {problem}"));
+        }
+    }
+
     /// Forget the dialog session's view, filter and ticks; the reset the
     /// confirm runs stays, as a confirm may be open over the dialog.
     fn reset_annotate_session(&mut self) {

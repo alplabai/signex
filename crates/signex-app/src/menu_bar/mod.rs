@@ -9,7 +9,8 @@ use iced_aw::menu::{DrawPath, Item, Menu, MenuBar};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
-use crate::keymap::{AppCommandId, CatalogTextExt, CompiledKeymap};
+use crate::command::catalog::CatalogTextExt;
+use crate::keymap::{AppCommandId, CompiledKeymap};
 use crate::styles;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
@@ -396,7 +397,7 @@ pub use view::view;
 /// [`shortcut_for`] so a menu row's label and keybinding come from the same
 /// `AppCommandId`.
 pub(crate) fn cmd_label(i18n: &signex_i18n::I18n, command_id: &str, fallback: &str) -> String {
-    crate::keymap::metadata_for_str(command_id)
+    crate::command::catalog::metadata_for_str(command_id)
         .map(|meta| meta.menu_label_in(i18n))
         .unwrap_or_else(|| fallback.to_string())
 }
@@ -407,7 +408,7 @@ pub(crate) fn cmd_label(i18n: &signex_i18n::I18n, command_id: &str, fallback: &s
 pub(crate) fn erc_menu_path() -> signex_i18n::Translatable {
     use signex_i18n::{Translatable, UserText};
     const COMMAND: &str = "open_erc_dialog";
-    let row = crate::keymap::metadata_for_str(COMMAND).map_or_else(
+    let row = crate::command::catalog::metadata_for_str(COMMAND).map_or_else(
         || Translatable::verbatim(UserText::new(COMMAND)),
         |meta| Translatable::new(meta.menu_label_id()),
     );

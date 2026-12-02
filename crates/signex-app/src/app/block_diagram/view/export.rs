@@ -7,12 +7,13 @@
 use iced::widget::{Column, Space, column, container, pick_list, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids};
+use signex_output::BlockDiagramFormat;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{CheckboxLabel as _, checkbox, segmented, text, text_input};
 
 use super::{Look, SP, TS};
 use crate::app::block_diagram::export::KINDS;
-use crate::app::block_diagram::state::{ExportDraft, ExportKind, ExportPage, ExportPaper};
+use crate::app::block_diagram::state::{ExportDraft, ExportPage, ExportPaper};
 use crate::app::block_diagram::{ExportEvent, OpenDiagram, TabEvent};
 use crate::choice::{Choice, chosen};
 use crate::styles::tokens::resolve;
@@ -23,10 +24,10 @@ const CARD_EMS: f32 = 24.0;
 /// The label column's width, in body-text ems (mockup: 76 px).
 const LABEL_EMS: f32 = 6.0;
 
-fn kind_label(look: Look<'_>, kind: ExportKind) -> signex_widgets::Label<'static> {
+fn kind_label(look: Look<'_>, kind: BlockDiagramFormat) -> signex_widgets::Label<'static> {
     match kind {
-        ExportKind::Svg => look.t(ids::BLOCK_DIAGRAM_EXPORT_SVG).into(),
-        ExportKind::Pdf => look.t(ids::BLOCK_DIAGRAM_EXPORT_PDF_FORMAT).into(),
+        BlockDiagramFormat::Svg => look.t(ids::BLOCK_DIAGRAM_EXPORT_SVG).into(),
+        BlockDiagramFormat::Pdf => look.t(ids::BLOCK_DIAGRAM_EXPORT_PDF_FORMAT).into(),
     }
 }
 
@@ -123,7 +124,7 @@ pub(super) fn view<'a>(
         .size(TS.label)
         .color(ti(look.tokens.text))
         .boxed();
-    let kinds: Vec<(ExportKind, signex_widgets::Label<'a>)> =
+    let kinds: Vec<(BlockDiagramFormat, signex_widgets::Label<'a>)> =
         KINDS.iter().map(|k| (*k, kind_label(look, *k))).collect();
     let format = segmented(kinds, draft.kind, r.segmented(TS.dense), |kind| {
         sent(ExportEvent::KindPicked(kind))
@@ -154,7 +155,7 @@ pub(super) fn view<'a>(
     ]
     .spacing(SP.s)
     .width(Length::Fixed(TS.body * CARD_EMS));
-    if draft.kind == ExportKind::Pdf {
+    if draft.kind == BlockDiagramFormat::Pdf {
         body = body.push(line(
             look,
             ids::BLOCK_DIAGRAM_EXPORT_PAGES,
@@ -181,8 +182,8 @@ pub(super) fn view<'a>(
                 .boxed(),
         );
     }
-    let ready =
-        !draft.file.trim().is_empty() && (draft.kind == ExportKind::Svg || !draft.pages.is_empty());
+    let ready = !draft.file.trim().is_empty()
+        && (draft.kind == BlockDiagramFormat::Svg || !draft.pages.is_empty());
     let buttons = row![
         Space::new().width(Length::Fill),
         dialog_button(

@@ -103,6 +103,7 @@ pub(crate) fn sheet_with_net(reference: &str, net_name: &str, children: &[&str])
                 pin: Pin {
                     direction: PinDirection::Passive,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: origin,
                     rotation: 0.0,
                     length: 0.0,
@@ -192,6 +193,7 @@ pub(crate) fn app_workspace(dir: &str, listed: &[&str]) -> Signex {
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
             lib_symbols: Default::default(),
+            extensions: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -1006,6 +1008,7 @@ mod base_variant;
 mod case_probe;
 mod class_assign;
 mod class_picker;
+mod class_picker_sync;
 mod class_shared;
 mod class_styles;
 mod cross_refs;
@@ -1070,6 +1073,7 @@ pub(crate) fn add_project(app: &mut Signex, dir: &str, listed: &[&str]) {
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
             lib_symbols: Default::default(),
+            extensions: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),

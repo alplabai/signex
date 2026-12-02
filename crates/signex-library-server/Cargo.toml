@@ -21,13 +21,21 @@ tracing-subscriber = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
 uuid = { workspace = true }
+# OS randomness for secrets: tokens and lock ids (a lock id is a bearer
+# secret, so every bit is random, unlike the time-ordered v7 object ids).
+getrandom = "0.4"
 chrono = { workspace = true }
 subtle = { workspace = true }
+# Token hashes (per-user token file) and the token file itself.
+sha2 = { workspace = true }
+toml = { workspace = true }
 
 [dev-dependencies]
 # Re-import signex-library with the `database` feature so the in-tree integration
 # tests can construct a `DatabaseAdapter` against an in-process server.
-signex-library = { workspace = true, features = ["database"] }
+# `local-git` is for the end-to-end test that writes a `.snxlib` and proves a
+# server library does not open as a local one.
+signex-library = { workspace = true, features = ["database", "local-git"] }
 tokio = { workspace = true }
 reqwest = { workspace = true }
 tower = { version = "0.5", features = ["util"] }

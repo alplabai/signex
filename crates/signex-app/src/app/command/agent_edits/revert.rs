@@ -121,6 +121,10 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
     {
         return refused(reason);
     }
+    // A revert is an undo of the agent's step: each sheet's lease is asked.
+    if let Some(reason) = app.refuse_if_any_leased(&members, crate::extension::EditKind::Undo) {
+        return refused(reason);
+    }
     let mut taken: Vec<(PathBuf, u64, signex_engine::DocumentPatch)> = Vec::new();
     let mut failure: Option<String> = None;
     for member in &members {

@@ -55,6 +55,7 @@ pub(super) fn app_with_wires(wires: Vec<Wire>) -> (Signex, PathBuf) {
         frame: Default::default(),
         page: Default::default(),
         font_family: None,
+        typst_release: None,
     };
     let path = PathBuf::from("click-click-move.snxsch");
     let engine = signex_engine::Engine::new(sheet.clone()).expect("engine");

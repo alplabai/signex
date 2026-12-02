@@ -24,13 +24,16 @@ fn ipc_4761_options() -> impl Iterator<Item = (Ipc4761, &'static str)> {
         .filter_map(|class| class.code().map(|code| (class, code)))
 }
 
-/// The `misc/userattr` declaration of [`IPC_4761`].
+/// The `misc/userattr` declaration of [`IPC_4761`]. An option's `DEF` is
+/// an option name, not its number (#3333): the first option, which is
+/// also what a reader assumes without one.
 pub(crate) fn ipc_4761_userattr() -> String {
     let options: Vec<&str> = ipc_4761_options().map(|(_, code)| code).collect();
     format!(
         "OPTION {{\nNAME={IPC_4761}\nPROMPT=IPC-4761 via protection\nENTITY=FEATURE\n\
-         OPTIONS={}\nDEF=0\n}}\n",
-        options.join(";")
+         OPTIONS={}\nDEF={}\n}}\n",
+        options.join(";"),
+        options.first().copied().unwrap_or_default()
     )
 }
 

@@ -68,13 +68,21 @@ fn answer_missing(app: &mut Signex, library: &Path, action: &str, args: &Command
         return refuse(reason);
     }
     let task = match (action, located) {
-        // Locate…'s pick, answered with `located`.
+        // Locate…'s pick, answered with `located` once it opened: the open
+        // and the repointing run inside this `send`, so what they left is
+        // read straight after it (#3275).
         ("locate", Some(located)) => {
             app.library.missing.start_locating(library.to_path_buf());
-            send(
+            let task = send(
                 app,
-                LibraryMessage::RecoveryLibraryMissingLocateResult(Some(located)),
-            )
+                LibraryMessage::RecoveryLibraryMissingLocateResult(Some(located.clone())),
+            );
+            if app.library.library_at(&located).is_none() {
+                let reason = Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_LOCATE_FAILED)
+                    .arg("located", shown(&located));
+                return (CommandOutcome::Disabled { reason }, task);
+            }
+            task
         }
         ("remove", _) => send(
             app,
@@ -105,14 +113,7 @@ fn answer_git_missing(app: &mut Signex, library: &Path, action: &str, args: &Com
         );
     }
     if action != "reinit" {
-        let task = send(
-            app,
-            LibraryMessage::RecoveryGitMissing(GitMissingChoice::Skip),
-        );
-        return (
-            CommandOutcome::Answered(answer(library, action, args)),
-            task,
-        );
+        return read_only(app, library, action, args);
     }
     // What makes the dialog's Re-init do nothing is refused here, so the
     // re-init that is sent always runs and lands.
@@ -138,6 +139,72 @@ fn answer_git_missing(app: &mut Signex, library: &Path, action: &str, args: &Com
     );
     let task = answered_when_reinit(task, waiting, answer(library, action, args));
     (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// `read_only` on the Git Repository Missing recovery open for `library`:
+/// answered once the library is open without its history (#3275). One
+/// already open is answered at once, since no mount lands for it; one whose
+/// open is already preparing is refused, since that open lands on its own
+/// and this command would wait on a message it never gets.
+fn read_only(app: &mut Signex, library: &Path, action: &str, args: &CommandArgs) -> Ran {
+    let answered = answer(library, action, args);
+    let skip = LibraryMessage::RecoveryGitMissing(GitMissingChoice::Skip);
+    if app.library.library_at(library).is_some() {
+        let task = send(app, skip);
+        return (CommandOutcome::Answered(answered), task);
+    }
+    if app.library.pending_mounts.contains_key(library) {
+        return refuse(
+            Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_MOUNTING).arg("path", shown(library)),
+        );
+    }
+    let Ok(command) = AppCommandId::new("recover_library") else {
+        return refuse(Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_ACTION));
+    };
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let task = send(app, skip);
+    let task = answered_when_mounted(task, waiting, library.to_path_buf(), answered);
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// `task` with `recover_library action=read_only` answered once the mount in
+/// it lands (#3275): `answer`, or why the library did not open. The mount's
+/// own message still runs, for its tab and its error card.
+fn answered_when_mounted(
+    task: Task<Message>,
+    waiting: WaitingCommand,
+    library: std::path::PathBuf,
+    answer: serde_json::Value,
+) -> Task<Message> {
+    task.then(move |message| {
+        let finished = match &message {
+            Message::Library(LibraryMessage::MountFinished { path, prepared })
+                if *path == library =>
+            {
+                prepared.outcome()
+            }
+            _ => None,
+        };
+        let Some(outcome) = finished else {
+            return Task::done(message);
+        };
+        let answer = match outcome {
+            Ok(()) => Ok(answer.clone()),
+            Err(error) => Err(
+                Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_READ_ONLY_FAILED)
+                    .arg("path", shown(&library))
+                    .arg("error", error),
+            ),
+        };
+        let answered = QueryAnswered {
+            waiting: waiting.clone(),
+            document: library.clone(),
+            answer,
+        };
+        let answered = Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)));
+        Task::batch([Task::done(message), Task::done(answered)])
+    })
 }
 
 /// `task` with `recover_library action=reinit` answered once the `git
@@ -183,9 +250,13 @@ fn answer(library: &Path, action: &str, args: &CommandArgs) -> serde_json::Value
 /// `recover_library path=<.snxlib> action=locate|remove|skip|reinit|read_only
 /// [located=<.snxlib>]`: Locate… (with `located`), Remove from project and
 /// Skip for now of Library Missing; Re-init and Skip for now (the library
-/// opened read-only) of Git Repository Missing. A Locate or a Re-init
-/// finishes off the UI thread, as the dialog's does; a Re-init is answered
-/// once its `git init` landed, or refused with why it failed (#3250).
+/// opened read-only) of Git Repository Missing. A Re-init is answered once
+/// its `git init` landed, or refused with why it failed (#3250). A
+/// `read_only` is answered once the library mounted, or refused with why it
+/// did not; one already mounted is answered at once, one whose open is
+/// already preparing is refused (#3275). A `locate` is answered once the
+/// picked library mounted, or refused when it did not open (#3275).
+/// `remove` and `skip` are plain state changes of an open dialog.
 pub(super) fn recover_library(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(library) = path(args, "path") else {
         return needs("recover_library", "path");

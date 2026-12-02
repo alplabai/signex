@@ -253,8 +253,9 @@ fn general_pane<'a>(
 
 /// Columns: the exported (ticked) columns in their order, then the others;
 /// a ticked row's grip drags it to a new place, a click ticks or clears it.
+/// The computed columns follow, then the add form or its button.
 fn columns_pane<'a>(
-    preview: &BomPreviewState,
+    preview: &'a BomPreviewState,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -274,16 +275,32 @@ fn columns_pane<'a>(
             },
         }
     };
-    let mut rows: Vec<Element<'a, Message>> = Vec::new();
-    for (idx, col) in preview.options.columns.iter().enumerate() {
+    // A computed column's row ends in its fx tag and row menu (#3164).
+    let row_menu = preview.column_set.row_menu.as_deref();
+    let push_row = |rows: &mut Vec<Element<'a, Message>>, slot, col: BomColumn, ink| {
+        let computed = match &col {
+            BomColumn::Computed(computed) => Some(computed.name().to_string()),
+            _ => None,
+        };
+        let trail = computed
+            .as_deref()
+            .map(|name| super::computed::trail(name, i18n, tokens));
         rows.push(column_row(
             preview,
-            name_of(col),
-            Some(idx),
-            col.clone(),
+            name_of(&col),
+            slot,
+            col,
             ink,
+            trail,
             tokens,
         ));
+        if let Some(name) = computed.filter(|name| row_menu == Some(name.as_str())) {
+            rows.push(super::computed::row_menu(&name, i18n, tokens));
+        }
+    };
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    for (idx, col) in preview.options.columns.iter().enumerate() {
+        push_row(&mut rows, Some(idx), col.clone(), ink);
     }
     let unticked = COLUMN_OPTIONS
         .iter()
@@ -293,22 +310,24 @@ fn columns_pane<'a>(
                 .iter()
                 .map(|k| BomColumn::Custom((*k).to_owned())),
         )
+        .chain(
+            preview
+                .column_set
+                .computed
+                .iter()
+                .map(|c| BomColumn::Computed(c.clone())),
+        )
         .filter(|col| !preview.options.columns.contains(col));
     for col in unticked {
-        rows.push(column_row(
-            preview,
-            name_of(&col),
-            None,
-            col,
-            r.ink4,
-            tokens,
-        ));
+        push_row(&mut rows, None, col, r.ink4);
     }
     column![
         Space::new().height(SP.m),
         caption(t!(i18n, ids::BOM_COLUMNS_HINT), tokens),
         Space::new().height(SP.s),
         card_list(rows, tokens),
+        Space::new().height(SP.m),
+        super::computed::below_list(&preview.column_set, i18n, tokens),
     ]
     .spacing(0)
     .boxed()
@@ -316,13 +335,15 @@ fn columns_pane<'a>(
 
 /// One Columns-tab row. `slot` is the column's place among the exported
 /// ones (`None`: not exported). A press on the grip arms the same drag the
-/// header uses; releasing over another exported row drops it there.
+/// header uses; releasing over another exported row drops it there. `trail`
+/// ends the row (a computed column's fx tag and row menu).
 fn column_row<'a>(
     preview: &BomPreviewState,
     name: Label<'static>,
     slot: Option<usize>,
     col: BomColumn,
     ink: Color,
+    trail: Option<Element<'a, Message>>,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let r = resolve(tokens);
@@ -352,15 +373,17 @@ fn column_row<'a>(
         ..button::Style::default()
     });
     let line = r.line_soft;
-    let body = container(
-        row![grip, tick]
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center),
-    )
-    .padding([0.0, SP.m])
-    .width(Length::Fill)
-    .height(COLUMN_ROW_H)
-    .align_y(iced::alignment::Vertical::Center);
+    let mut line_items = row![grip, tick]
+        .spacing(SP.m)
+        .align_y(iced::Alignment::Center);
+    if let Some(trail) = trail {
+        line_items = line_items.push(trail);
+    }
+    let body = container(line_items)
+        .padding([0.0, SP.m])
+        .width(Length::Fill)
+        .height(COLUMN_ROW_H)
+        .align_y(iced::alignment::Vertical::Center);
     let rule = container(Space::new())
         .width(Length::Fill)
         .height(HAIRLINE)

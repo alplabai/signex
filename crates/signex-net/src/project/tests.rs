@@ -19,6 +19,7 @@ fn lib_pin(number: &str, local: Point) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: local,
             rotation: 0.0,
             length: 0.0,

@@ -192,6 +192,7 @@ impl Signex {
             }
         }
         request.hierarchy = self.hierarchy_request();
+        request.boards = super::sheet_tree::closed_project_boards(&self.document_state);
         request.exists.extend(self.hierarchy_exists_paths());
         request.exists.sort();
         request.exists.dedup();
@@ -512,7 +513,7 @@ impl Signex {
                     pcb_file_missing,
                     has_notebook: crate::app::notebook_project::has_notebook(p, fs_facts),
                     sheets: super::sheet_tree::project_sheet_rows(p, fs_facts, &marks),
-                    rooms: super::sheet_tree::project_room_rows(&self.document_state, p),
+                    rooms: super::sheet_tree::project_room_rows(&self.document_state, fs_facts, p),
                     libraries,
                     is_active: Some(p.id) == active_id,
                     is_dirty: dirty_paths.contains(&p.path),
@@ -563,7 +564,6 @@ impl Signex {
         let active_schematic_snapshot = self.active_render_snapshot();
         let active_pcb_snapshot = self.active_pcb_snapshot();
 
-        let canvas_font_popup_open = self.document_view.panel_ctx.canvas_font_popup_open;
         let properties_tab = self.document_view.panel_ctx.properties_tab;
         let document_options = self.document_view.panel_ctx.document_options.clone();
         let projects_view = self.document_view.panel_ctx.projects_view.clone();
@@ -738,11 +738,6 @@ impl Signex {
             snap_hotspots: self.ui_state.snap_hotspots,
             ui_font_name: self.ui_state.ui_font_name.clone(),
             component_classes: self.ui_state.component_classes.clone(),
-            canvas_font_name: self.ui_state.canvas_font_name.clone(),
-            canvas_font_size: self.ui_state.canvas_font_size,
-            canvas_font_bold: self.ui_state.canvas_font_bold,
-            canvas_font_italic: self.ui_state.canvas_font_italic,
-            canvas_font_popup_open,
             properties_tab,
             document_options,
             projects_view,
@@ -772,6 +767,8 @@ impl Signex {
             command_log: std::sync::Arc::clone(&self.document_view.panel_ctx.command_log),
             // Kept in step with the scan and filters by `handlers/annotations/`.
             annotations: std::sync::Arc::clone(&self.document_view.panel_ctx.annotations),
+            // Kept in step with the listing by `snippets_panel`.
+            snippets: std::sync::Arc::clone(&self.document_view.panel_ctx.snippets),
             notebook_badges: std::sync::Arc::clone(&self.ui_state.annotations.badges),
             pcb_board: self.pcb_board_summary().map(Box::new),
             pcb_frame_text,

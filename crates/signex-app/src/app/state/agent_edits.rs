@@ -34,6 +34,9 @@ pub struct AgentEdits {
     pub(crate) project_wanted: std::cell::Cell<bool>,
     /// The last ticket handed to an edit waiting for its reads.
     pub(crate) tickets: u64,
+    /// Edits and checks waiting for their reads or their run: a branch
+    /// switch does not start while one is in flight (#3076).
+    pub(crate) in_flight: usize,
     /// The outcome of each waiting edit that ran, by ticket, until the caller
     /// that is not the agent socket (a headless run) takes it.
     pub(crate) finished: HashMap<u64, signex_commands::CommandOutcome>,
@@ -100,6 +103,12 @@ impl DocumentState {
     /// Whether an agent's edit list is running.
     pub(crate) fn agent_edit_running(&self) -> bool {
         self.agent_edits.target.is_some()
+    }
+
+    /// An agent edit's reads or a check's run landed (or was refused): one
+    /// fewer in flight.
+    pub(crate) fn agent_edit_landed(&mut self) {
+        self.agent_edits.in_flight = self.agent_edits.in_flight.saturating_sub(1);
     }
 
     /// A new ticket for an agent request that waits (#2274: an approval).

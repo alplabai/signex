@@ -6,6 +6,11 @@
 
 mod datasheet_pin;
 pub mod gate;
+mod lock;
+#[cfg(test)]
+pub(crate) mod lock_server_tests;
+#[cfg(test)]
+mod lock_tests;
 mod part_version;
 #[cfg(test)]
 mod read_failure_tests;
@@ -56,6 +61,13 @@ pub enum WriteKind {
         /// The row that was written.
         saved: Box<ComponentRow>,
     },
+    /// A library row command's edit of a row (#2944).
+    RowCommand {
+        table: String,
+        row_id: RowId,
+        /// The row with the edit applied, as the command built it.
+        saved: Box<ComponentRow>,
+    },
     /// Browser: `+ Add Table`.
     TableCreated { name: String },
     /// Browser: rename a table.
@@ -92,6 +104,8 @@ pub enum AfterRowCreated {
     SelectInBrowser,
     /// Open its Component Preview.
     OpenPreview,
+    /// Only read the rows again: a command added it (#2944).
+    Stay,
 }
 
 /// What a Component Preview's Save wrote, for settling the editor.
@@ -126,6 +140,9 @@ impl WriteFailure {
             LibraryError::PrimitiveChanged { subject, .. } => format!(
                 "{subject} was changed in the library since this editor read it; reload to see it"
             ),
+            LibraryError::Locked { holder, .. } => {
+                format!("this row is being edited by {holder}")
+            }
             other => other.to_string(),
         };
         Self {
@@ -167,7 +184,6 @@ pub struct WriteDone {
 struct Written {
     revision: Option<u64>,
     row: Option<ComponentRow>,
-    cascaded_elsewhere: CascadedElsewhere,
 }
 
 /// Run `write` against the library at `root` on the blocking pool, after
@@ -184,11 +200,10 @@ pub fn write_task<F>(
 where
     F: FnOnce(&dyn LibraryAdapter) -> Result<Option<u64>, LibraryError> + Send + 'static,
 {
-    spawn(state, root, kind, move |adapter, _turn| {
+    spawn(state, root, kind, move |adapter, _turn, _cascade| {
         write(adapter).map(|revision| Written {
             revision,
             row: None,
-            cascaded_elsewhere: CascadedElsewhere::default(),
         })
     })
 }
@@ -238,7 +253,7 @@ pub fn row_edit_task(
     kind: WriteKind,
     edit: RowEdit,
 ) -> Task<Message> {
-    spawn(state, root, kind, move |adapter, turn| {
+    spawn(state, root, kind, move |adapter, turn, cascade| {
         let own = turn.own_revisions();
         let RowEdit {
             table,
@@ -264,16 +279,17 @@ pub fn row_edit_task(
             RowStart::FromStored { base_revision } => *base_revision,
         };
         let saver = (table.as_str(), row_id, base);
-        let mut cascaded_elsewhere = CascadedElsewhere::default();
+        // The cascade is reported whether or not the row lands: a refused
+        // row after a stored model still leaves a skipped library owed.
         let model = match sim {
             Some(ModelSave::Edited(model)) => {
                 let (uuid, name) = (model.sim.uuid, model.sim.name.clone());
                 let stored = sim_model::store_before_row(adapter, own, *model, saver, message)?;
-                cascaded_elsewhere = stored.moved_elsewhere;
+                *cascade = stored.moved_elsewhere;
                 Some((uuid, name, stored.version))
             }
             Some(ModelSave::Owed(debt)) => {
-                cascaded_elsewhere = sim_model::pay_debt(adapter, own, debt, saver);
+                *cascade = sim_model::pay_debt(adapter, own, debt, saver);
                 None
             }
             None => None,
@@ -386,19 +402,23 @@ pub fn row_edit_task(
         Ok(Written {
             revision,
             row: Some(written),
-            cascaded_elsewhere,
         })
     })
 }
 
+/// Runs a write on its turn; the last argument takes what the write's
+/// cascade into other libraries did, which is reported on failure too.
 fn spawn<F>(state: &mut LibraryState, root: &Path, kind: WriteKind, run: F) -> Task<Message>
 where
-    F: FnOnce(&dyn LibraryAdapter, &Turn) -> Result<Written, LibraryError> + Send + 'static,
+    F: FnOnce(&dyn LibraryAdapter, &Turn, &mut CascadedElsewhere) -> Result<Written, LibraryError>
+        + Send
+        + 'static,
 {
     let path = root.to_path_buf();
-    let adapter = state
-        .library_at(root)
-        .and_then(|lib| state.set.get_shared(lib.library_id));
+    let library_id = state.library_at(root).map(|lib| lib.library_id);
+    let adapter = library_id.and_then(|id| state.set.get_shared(id));
+    // A library-server row write runs under the row's edit lock (`lock.rs`).
+    let guard = library_id.and_then(|id| lock::guard_for(state, id, &kind));
     let Some(adapter) = adapter else {
         let error = LibraryError::NotFound(root.display().to_string());
         let failed = (Err(WriteFailure::of(&error)), None, Default::default());
@@ -411,13 +431,21 @@ where
         async move {
             tokio::task::spawn_blocking(move || {
                 turn.wait();
-                match run(adapter.as_ref(), &turn) {
+                let mut cascaded_elsewhere = CascadedElsewhere::default();
+                let written = lock::run_guarded(guard.as_ref(), || {
+                    run(adapter.as_ref(), &turn, &mut cascaded_elsewhere)
+                });
+                match written {
                     Ok(written) => (
                         Ok(written.revision),
                         written.row.map(Box::new),
-                        written.cascaded_elsewhere,
+                        cascaded_elsewhere,
                     ),
-                    Err(e) => (Err(WriteFailure::of(&e)), None, Default::default()),
+                    Err(e) => (
+                        Err(lock::failure(&e, guard.as_ref())),
+                        None,
+                        cascaded_elsewhere,
+                    ),
                 }
             })
             .await

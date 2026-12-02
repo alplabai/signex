@@ -104,8 +104,8 @@ impl FootprintCanvas<'_> {
     /// v0.26-F — Ctrl+X / Ctrl+C / Ctrl+V clipboard shortcuts.
     /// Mode-agnostic (works in Normal AND Sketch). Captures the event
     /// so iced's global key subscription doesn't fire a duplicate.
-    /// A board sketch has no pads: the keys pass to the keymap, where Cut,
-    /// Copy and Paste are grey while the sketch holds the board (#3246).
+    /// A board sketch has no pads: the keys pass to the keymap, where Cut
+    /// and Paste say why they do nothing and Copy is grey (#3246, #3351).
     fn key_clipboard(
         &self,
         letter: Option<char>,

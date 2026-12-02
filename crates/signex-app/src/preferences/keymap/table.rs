@@ -15,7 +15,8 @@ use signex_widgets::{raw, text, tooltip};
 
 use super::filters::RowState;
 use super::{ButtonLook, SP, TS, context_label, page_button, recorder, stroke_labels};
-use crate::keymap::{BindingConflict, KeymapEditorRow, Platform, ShortcutTrigger, category_title};
+use crate::command::catalog::category_title;
+use crate::keymap::{BindingConflict, KeymapEditorRow, Platform, ShortcutTrigger};
 use crate::preferences::{PrefMsg, keycaps};
 use crate::styles::{self, HAIRLINE, PillTone, Radii, ti, tokens};
 

@@ -106,6 +106,7 @@ pub(crate) fn pad(
         rotation: 0.0,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         layer_sizes: None,
         unknown: Default::default(),
         unknown_columns: Default::default(),
@@ -117,6 +118,7 @@ pub(crate) fn drilled(pad: Pad, diameter: f64, shape: &str) -> Pad {
         drill: Some(DrillDef {
             diameter,
             shape: shape.into(),
+            slot: None,
         }),
         ..pad
     }

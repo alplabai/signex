@@ -51,6 +51,7 @@ pub mod part_place;
 pub mod placement;
 pub mod pour_edit;
 pub mod primitive_edit;
+mod provenance;
 mod replace;
 mod replay_guard;
 pub mod reuse_block;

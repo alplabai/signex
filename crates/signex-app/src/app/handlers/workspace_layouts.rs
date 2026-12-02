@@ -51,6 +51,8 @@ impl Signex {
         match msg {
             WorkspaceLayoutMsg::ApplyRequested(id) => self.apply_workspace_layout(&id),
             WorkspaceLayoutMsg::ResetActiveRequested => self.reset_active_workspace_layout(),
+            WorkspaceLayoutMsg::SnapshotSaveRequested => self.keep_workspace_snapshot(),
+            WorkspaceLayoutMsg::SnapshotRestoreRequested => self.restore_saved_workspace_snapshot(),
             WorkspaceLayoutMsg::Save(msg) => self.dispatch_save_layout(msg),
             WorkspaceLayoutMsg::Manage(msg) => self.dispatch_manage_layouts(msg),
             WorkspaceLayoutMsg::Saved(Ok(())) => Task::none(),
@@ -494,11 +496,9 @@ impl Signex {
                 generation,
             });
         }
-        let expire = Task::perform(
-            async {
-                tokio::time::sleep(crate::workspace_layouts::UNDO_TOAST_DURATION).await;
-            },
-            move |()| ManageLayoutsMsg::ToastExpired(generation).into(),
+        let expire = crate::app::toast::expire_after(
+            crate::workspace_layouts::UNDO_TOAST_DURATION,
+            ManageLayoutsMsg::ToastExpired(generation).into(),
         );
         Task::batch([self.persist_workspace_layouts(), expire])
     }

@@ -8,12 +8,19 @@ use signex_output::{BomColumn, BomExporter, BomFormat, BomGrouping, BomOptions, 
 use super::super::super::super::*;
 
 #[cfg(test)]
+#[path = "bom_column_set_tests.rs"]
+mod column_set_tests;
+#[path = "bom_computed_form.rs"]
+mod computed_form;
+#[cfg(test)]
 #[path = "bom_computed_tests.rs"]
 mod computed_tests;
 #[path = "bom_lines.rs"]
 mod lines;
 #[path = "bom_rows.rs"]
 mod rows;
+#[path = "bom_template.rs"]
+mod template;
 #[cfg(test)]
 #[path = "bom_tests.rs"]
 mod tests;
@@ -85,7 +92,9 @@ impl Signex {
             .iter()
             .position(|c| matches!(c, signex_output::BomColumn::Designator))
             .map(|idx| (idx, true));
+        let column_set = crate::app::state::BomColumnSet::new(&opts.columns);
         let mut preview = crate::app::state::BomPreviewState {
+            column_set,
             row_order: Vec::new(),
             source,
             options: opts,
@@ -415,6 +424,9 @@ impl Signex {
             .bom_preview
             .as_ref()
             .is_some_and(|preview| preview.export_pending);
+        if let BomPreviewMsg::ColumnSet(column_set) = msg {
+            return pending && column_set.edits_columns();
+        }
         pending
             && matches!(
                 msg,

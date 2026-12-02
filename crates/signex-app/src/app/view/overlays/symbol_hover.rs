@@ -44,7 +44,11 @@ impl Signex {
         if self.interaction_state.editing_text.is_some() {
             return None;
         }
-        // Mockup row 197: a Notebook badge's card lists the blocks about it.
+        // Mockup row 197: a badge's Alt+click menu (#3211), else the card
+        // of the badge under the pointer, lists the blocks about it.
+        if let Some(menu) = self.view_notebook_badge_menu(window_id) {
+            return Some(menu);
+        }
         if let Some(card) = self.view_notebook_badge_card(window_id) {
             return Some(card);
         }
@@ -67,11 +71,12 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let ink = crate::styles::ti(tokens.text);
         let label_ink = crate::styles::tokens::resolve(tokens).ink4;
-        // The values are data read off the canvas, so they keep the canvas
-        // font. Mockup row 10 draws the chrome mono instead; that is an open
-        // maintainer decision.
-        let canvas_font_name = self.document_view.panel_ctx.canvas_font_name.as_str();
-        let canvas_font = crate::fonts::canvas_iced_font(canvas_font_name);
+        // The values are data read off the canvas, so they draw in the face
+        // the symbol's value text draws in. Mockup row 10 draws the chrome
+        // mono instead; that is an open maintainer decision.
+        let value_family = value_family(engine.document(), symbol);
+        let value_family = value_family.as_deref();
+        let canvas_font = crate::fonts::canvas_iced_font(value_family.unwrap_or_default());
         let ui_font_name = self.panel_ctx_for(window_id).ui_font_name.as_str();
 
         let i18n = &self.ui_state.i18n;
@@ -95,7 +100,12 @@ impl Signex {
             ));
         }
         let designator = self.shown_designator(symbol).to_owned();
-        let card_w = symbol_card_width(&designator, &fields, ui_font_name, canvas_font_name);
+        let card_w = symbol_card_width(
+            &designator,
+            &fields,
+            ui_font_name,
+            value_family.unwrap_or_default(),
+        );
 
         let rows_len = fields.len();
         let rows: Vec<Element<'_, Message>> = fields
@@ -208,6 +218,19 @@ pub(super) fn hover_card_title<'a>(
     line.width(Length::Fill).boxed()
 }
 
+/// The face the symbol's value text draws in: its own family, else the
+/// sheet's, resolved as the canvas does; `None` is the bundled default.
+fn value_family(
+    sheet: &signex_types::schematic::SchematicSheet,
+    symbol: &signex_types::schematic::Symbol,
+) -> Option<String> {
+    let own = symbol
+        .val_text
+        .as_ref()
+        .and_then(|prop| prop.font_family.as_deref());
+    signex_types::font::resolve_family(own, sheet.font_family.as_deref())
+}
+
 /// Width of the symbol card: the wider of the title row and the label
 /// gutter plus the longest value, plus the padding, held between
 /// [`HOVER_CARD_MIN_W`] and [`HOVER_CARD_MAX_W`].
@@ -278,6 +301,34 @@ mod tests {
         assert_eq!(find("Value").bounds.y, find("10k").bounds.y);
         assert!(find("10k").bounds.x > find("Value").bounds.x);
         assert!(texts.iter().all(|t| t.text != "Designator"), "{texts:?}");
+    }
+
+    /// The card's values draw in the symbol's own face, else the sheet's: a
+    /// symbol with no family on a Roboto sheet shows Roboto (#3274).
+    #[test]
+    fn the_symbol_card_uses_the_family_the_value_resolves_to() {
+        let mut sheet = signex_types::schematic::SchematicSheet::default();
+        let mut symbol = Symbol::default();
+        assert_eq!(
+            super::value_family(&sheet, &symbol),
+            None,
+            "bundled default"
+        );
+        sheet.font_family = Some("Roboto".to_string());
+        assert_eq!(
+            super::value_family(&sheet, &symbol).as_deref(),
+            Some("Roboto")
+        );
+        symbol.val_text = Some(signex_types::schematic::TextProp {
+            position: Point::new(0.0, 0.0),
+            rotation: 0.0,
+            font_size: 0.0,
+            font_family: Some("Iosevka".to_string()),
+            justify_h: Default::default(),
+            justify_v: Default::default(),
+            hidden: false,
+        });
+        assert_eq!(super::value_family(&sheet, &symbol), None, "its own wins");
     }
 
     /// The card is never narrower than the mockup row 10 minimum nor wider than the cap.

@@ -19,9 +19,9 @@ use crate::app::{CommandPaletteMsg, Message, Signex, UiMsg, WindowMsg};
 use crate::styles::{self, ChromeMetrics, Radii, ti, tokens::resolve};
 
 /// Side of the square theme toggle.
-const THEME_W: f32 = 28.0;
-/// Padding after the theme toggle.
-const CLUSTER_PAD: f32 = 6.0;
+pub(super) const THEME_W: f32 = 28.0;
+/// Padding after the theme toggle (and any extension item after it).
+pub(super) const CLUSTER_PAD: f32 = 6.0;
 /// Widest the search field gets (mockup row 4: 400 px with eight menu roots).
 const SEARCH_MAX_W: f32 = 400.0;
 /// Height of the "Ctrl K" key cap.
@@ -161,7 +161,12 @@ impl Signex {
                 .push(pill)
                 .push(Space::new().width(unsaved_pill::PILL_GAP).boxed());
         }
-        let cluster = container(cluster_row.push(toggle)).padding(iced::Padding {
+        cluster_row = cluster_row.push(toggle);
+        // Extension items sit after the toggle, before the window controls.
+        if let Some(items) = self.title_bar_items_row(ink3) {
+            cluster_row = cluster_row.push(items);
+        }
+        let cluster = container(cluster_row).padding(iced::Padding {
             right: CLUSTER_PAD,
             ..iced::Padding::ZERO
         });
@@ -341,13 +346,13 @@ fn search_button(
 }
 
 /// A title-bar button with its tooltip below it.
-pub(super) fn chrome_tooltip(
-    btn: Element<'static, Message>,
+pub(super) fn chrome_tooltip<'a>(
+    btn: Element<'a, Message>,
     label: signex_i18n::Localized,
     hover: Color,
     border: Color,
     ink: Color,
-) -> Element<'static, Message> {
+) -> Element<'a, Message> {
     let hint = container(text(label).size(TS.caption).color(ink))
         .padding([3, 8])
         .style(signex_widgets::active_bar_dropdown::tooltip_style(

@@ -10,7 +10,8 @@ use signex_types::format::mm_as_stored_nm;
 use uuid::Uuid;
 
 use crate::app::document_ids::DocumentTarget;
-use crate::keymap::{AppCommandId, Operand, OperandKind, metadata_for};
+use crate::command::catalog::{Operand, OperandKind, metadata_for};
+use crate::keymap::AppCommandId;
 
 use super::CommandArgs;
 use super::args::Operands;
@@ -321,7 +322,9 @@ fn parse_color(text: &str) -> Option<OperandValue> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keymap::{CommandMetadata, OperandKind, all_command_ids, metadata_for_str};
+    use crate::command::catalog::{
+        CommandMetadata, OperandKind, all_command_ids, metadata_for_str,
+    };
 
     fn parse(id: &str, args: &[&str]) -> Result<CommandArgs, OperandError> {
         CommandArgs::parse_operands(&AppCommandId::new(id).unwrap(), args)
@@ -604,7 +607,7 @@ mod tests {
     /// #2326: every command listed as keeping a text `ids` has one.
     #[test]
     fn the_ids_still_text_list_names_commands_with_a_text_ids() {
-        for id in crate::keymap::IDS_STILL_TEXT {
+        for id in crate::command::catalog::IDS_STILL_TEXT {
             let meta = metadata_for_str(id).unwrap();
             let ids = meta.operands.iter().find(|op| op.name == "ids");
             assert_eq!(ids.map(|op| op.kind), Some(OperandKind::Text), "{id}");
@@ -626,8 +629,9 @@ mod tests {
             );
             let mut seen = Vec::new();
             for op in meta.operands {
-                let still_text = op.name == "ids" && crate::keymap::IDS_STILL_TEXT.contains(&id);
-                let want = crate::keymap::OPERAND_CONVENTION
+                let still_text =
+                    op.name == "ids" && crate::command::catalog::IDS_STILL_TEXT.contains(&id);
+                let want = crate::command::catalog::OPERAND_CONVENTION
                     .iter()
                     .find(|(name, _)| *name == op.name)
                     .map(|(_, kind)| if still_text { OperandKind::Text } else { *kind });

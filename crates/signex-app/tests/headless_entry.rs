@@ -676,6 +676,7 @@ fn net_class_assign() {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: origin,
                 rotation: 0.0,
                 length: 0.0,
@@ -736,6 +737,7 @@ fn net_class_assign() {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),

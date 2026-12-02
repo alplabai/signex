@@ -130,6 +130,9 @@ pub struct MoveFailure {
     pub error: ImportError,
     /// The staging folder is still whole, so Import can be tried again.
     pub preview_kept: bool,
+    /// Refused with nothing at the target touched, whether or not the
+    /// preview is still there to try again.
+    pub refused: bool,
 }
 
 impl StagedLibrary {
@@ -213,9 +216,12 @@ impl StagedLibrary {
     fn not_moved(&self, error: ImportError) -> MoveFailure {
         let whole = std::fs::symlink_metadata(self.dir())
             .is_ok_and(|meta| meta.is_dir() && !is_link(&meta));
+        // A changed target was refused before anything moved, preview or no.
+        let refused = whole || matches!(error, ImportError::TargetChanged { .. });
         MoveFailure {
             error,
             preview_kept: whole,
+            refused,
         }
     }
 
@@ -304,6 +310,7 @@ impl StagedLibrary {
                 detail,
             },
             preview_kept: false,
+            refused: false,
         }
     }
 
@@ -402,6 +409,7 @@ fn kept(error: ImportError) -> MoveFailure {
     MoveFailure {
         error,
         preview_kept: true,
+        refused: true,
     }
 }
 

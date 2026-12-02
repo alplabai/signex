@@ -32,6 +32,19 @@ impl Signex {
             .map(|(_, draft)| draft)
     }
 
+    /// The library holding the row of the open Component Preview whose tab
+    /// path is `path`.
+    pub(super) fn row_library_at(&self, path: &Path) -> Option<std::path::PathBuf> {
+        if !EditorAddress::is_synthetic_tab_path(path) {
+            return None;
+        }
+        self.document_state
+            .row_drafts
+            .keys()
+            .find(|address| address.synthetic_tab_path() == path)
+            .map(|address| address.library_path.clone())
+    }
+
     /// Does the row editor at `path` hold edits that are not in the library?
     /// A save in flight still counts: if it fails the row stays dirty.
     pub(super) fn is_dirty_row(&self, path: &Path) -> bool {

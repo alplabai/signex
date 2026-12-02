@@ -335,3 +335,123 @@ fn rows_a_save_skipped_are_moved_by_the_next_save_without_a_new_edit() {
         "nothing is owed any more"
     );
 }
+
+/// #3351: the model is stored and its cascade runs before the row is
+/// written, so a row the library then refuses (it moved on meanwhile) must
+/// not lose what the cascade skipped: Far stays owed, and a retry, which
+/// finds the model stored and runs no cascade, leaves it so.
+#[cfg(unix)]
+#[test]
+fn a_refused_row_write_keeps_the_library_its_cascade_skipped_owed() {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    let model = seed_model(&f);
+    let (far, far_rows) = library_using(&f, "Far", model, 1);
+    f.app.library.open_library(far.clone()).expect("mount Far");
+    let before = stored_in(&far, far_rows[0]);
+    let mode = std::fs::metadata(&far).unwrap().permissions().mode();
+    std::fs::set_permissions(&far, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // A sandbox that ignores the mode (root) cannot make the error.
+    if std::fs::read(&far).is_ok() {
+        std::fs::set_permissions(&far, std::fs::Permissions::from_mode(mode)).unwrap();
+        return;
+    }
+    let file = f.file.clone();
+    let address = open_on_model(&mut f.app, &file, f.rows[0]);
+    edit(
+        &mut f.app,
+        &address,
+        EditorMsg::SimSetName("M-EDITED".into()),
+    );
+    // The stored row moves on after the editor read it: its save is stale.
+    let mut moved_on = stored_in(&f.file, f.rows[0]);
+    moved_on.description = "changed elsewhere".into();
+    LocalGitAdapter::open(&f.file)
+        .unwrap()
+        .update_row(TABLE, moved_on, "elsewhere")
+        .unwrap();
+
+    edit(&mut f.app, &address, EditorMsg::SaveDraft);
+    std::fs::set_permissions(&far, std::fs::Permissions::from_mode(mode)).unwrap();
+
+    assert!(
+        f.app.document_view.error_notice.is_some(),
+        "the row write was refused"
+    );
+    assert_eq!(
+        model_in(&f.file, model).name,
+        "M-EDITED",
+        "the model was stored before the row was refused"
+    );
+    assert_eq!(
+        stored_in(&far, far_rows[0]),
+        before,
+        "Far's row was skipped"
+    );
+    assert_eq!(
+        f.app.library.owed_cascades.files().count(),
+        1,
+        "Far is owed although the row was refused"
+    );
+
+    edit(&mut f.app, &address, EditorMsg::SaveDraft);
+    assert_eq!(
+        f.app.library.owed_cascades.files().count(),
+        1,
+        "a retry that stores nothing new leaves the debt as it was"
+    );
+}
+
+/// #3351 item 5: a row that adds a datasheet pin the library lacks writes
+/// nothing, not even its model or the cascade of it. Without the check
+/// ahead of the model, the model is stored and Far's rows move before the
+/// row's own check refuses it.
+#[test]
+fn a_row_pinning_a_missing_pdf_writes_neither_its_model_nor_other_libraries() {
+    let mut f = fixture();
+    let model = seed_model(&f);
+    let (far, far_rows) = library_using(&f, "Far", model, 1);
+    f.app.library.open_library(far.clone()).expect("mount Far");
+    let far_before = stored_in(&far, far_rows[0]);
+    let home_before = stored_in(&f.file, f.rows[0]);
+    let model_before = model_in(&f.file, model);
+    let file = f.file.clone();
+    let address = open_on_model(&mut f.app, &file, f.rows[0]);
+    edit(
+        &mut f.app,
+        &address,
+        EditorMsg::SimSetName("M-EDITED".into()),
+    );
+    let missing = signex_library::datasheet_hash(b"%PDF-1.7 a datasheet nobody stored");
+    let state = f.app.row_editor_mut(&address).unwrap();
+    state.draft.row.datasheet = signex_library::DatasheetRef::hash_pinned(missing, "gone.pdf");
+    state.draft.dirty = true;
+
+    edit(&mut f.app, &address, EditorMsg::SaveDraft);
+
+    let notice = f.app.document_view.error_notice.clone().expect("a card");
+    let detail = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
+    assert!(detail.contains("gone.pdf"), "{detail}");
+    let model_now = model_in(&f.file, model);
+    assert_eq!(
+        (&model_now.name, &model_now.version),
+        (&model_before.name, &model_before.version),
+        "the model was not stored"
+    );
+    assert_eq!(
+        stored_in(&f.file, f.rows[0]),
+        home_before,
+        "the row is as it was"
+    );
+    assert_eq!(
+        stored_in(&far, far_rows[0]),
+        far_before,
+        "Far's row was not moved"
+    );
+    assert_eq!(
+        f.app.library.owed_cascades.files().count(),
+        0,
+        "no cascade ran, so none is owed"
+    );
+}

@@ -1,6 +1,8 @@
 pub mod active_bar;
 pub(crate) mod annotations;
 pub mod autosave;
+#[cfg(test)]
+mod autosave_lease_tests;
 pub mod autosave_pcb;
 pub mod autosave_primitives;
 pub mod autosave_project;
@@ -134,6 +136,8 @@ mod pcb_origin;
 mod pcb_origin_tests;
 mod pcb_parking;
 mod pcb_part_place;
+#[cfg(test)]
+mod pcb_pick_order_tests;
 pub(crate) mod pcb_placement;
 #[cfg(test)]
 mod pcb_placement_tests;
@@ -183,3 +187,6 @@ pub mod window_tiling;
 pub(crate) mod workspace_layouts;
 #[cfg(test)]
 mod workspace_layouts_undo_tests;
+mod workspace_snapshot;
+#[cfg(test)]
+mod workspace_snapshot_tests;

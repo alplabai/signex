@@ -162,20 +162,10 @@ fn size_position_rotation_and_drill_are_carried_exactly() {
     assert_eq!(board.net, None);
 }
 
+/// A slot is placed since #3128 (`board_footprint_slot_tests`); a copper
+/// offset is still refused.
 #[test]
-fn a_slot_and_a_copper_offset_are_refused() {
-    let mut slot = pad("1", PadKind::Tht, PadShape::Oval, &["*.Cu"]);
-    slot.drill = Some(Drill {
-        diameter: 0.8,
-        slot_length: Some(2.0),
-    });
-    assert!(matches!(
-        convert_one(slot),
-        Err(FootprintResolveError::Unconvertible {
-            what: "slotted drill of length",
-            ..
-        })
-    ));
+fn a_copper_offset_is_refused() {
     let mut offset = pad("1", PadKind::Smd, PadShape::Rect, &["F.Cu"]);
     offset.copper_offset_x_mm = Some(0.1);
     assert!(matches!(

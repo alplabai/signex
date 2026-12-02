@@ -15,15 +15,18 @@
 mod card_actions;
 mod commands;
 mod compile;
+mod disk;
 mod edit;
 mod failing;
 mod find;
+mod fold;
 pub(crate) mod highlighter;
 mod keys;
 mod landing;
 mod lane;
 mod open;
 mod outline_pages;
+mod page_focus;
 mod page_map;
 mod panes;
 mod picker;
@@ -41,15 +44,23 @@ mod tests_chrome;
 #[cfg(test)]
 mod tests_data_loss;
 #[cfg(test)]
+mod tests_disk;
+#[cfg(test)]
 mod tests_edit;
 #[cfg(test)]
 mod tests_failing;
+#[cfg(test)]
+mod tests_fold;
 #[cfg(test)]
 mod tests_landing;
 #[cfg(test)]
 mod tests_lane;
 #[cfg(test)]
+mod tests_page_focus;
+#[cfg(test)]
 mod tests_preview;
+#[cfg(test)]
+mod tests_replace;
 #[cfg(test)]
 mod tests_save;
 #[cfg(test)]
@@ -63,8 +74,11 @@ use signex_notebook::{Insertion, Reference, Template};
 
 pub(crate) use commands::{notebook_compile, notebook_insert, notebook_view};
 pub use compile::{CompileOutcome, CompileState, Lane, ShownPage};
+// The design report tab draws its pages as the preview does (#2978).
+pub(crate) use compile::{PREVIEW_PIXELS_PER_PT, handle as page_handle, page_colours};
 pub use landing::Landing;
 pub use open::NotebookRead;
+pub use outline_pages::OutlinePages;
 pub use page_map::{PreviewState, Zoom};
 pub use picker::Picker;
 pub use state::{
@@ -110,6 +124,17 @@ pub enum NotebookMsg {
         project_id: ProjectId,
         action: text_editor::Action,
     },
+    /// Copy was pressed in the code editor while a section is folded: the
+    /// selection goes on the clipboard from the body, hidden lines
+    /// included (#3428).
+    SelectionCopied {
+        project_id: ProjectId,
+    },
+    /// Cut was pressed in the code editor while a section is folded: what
+    /// goes on the clipboard is what is deleted (#3428).
+    SelectionCut {
+        project_id: ProjectId,
+    },
     /// Source, Split or Preview was picked.
     ViewPicked {
         project_id: ProjectId,
@@ -129,6 +154,12 @@ pub enum NotebookMsg {
     LinePicked {
         project_id: ProjectId,
         line: u32,
+    },
+    /// A heading's fold control in the gutter: its section folds or
+    /// unfolds (#3213). `heading` is its 0-based body line.
+    SectionFoldToggled {
+        project_id: ProjectId,
+        heading: usize,
     },
     /// A toolbar button or a Block menu row: insert at the cursor.
     InsertPressed {
@@ -180,6 +211,11 @@ pub enum NotebookMsg {
     },
     TimelineClosed {
         project_id: ProjectId,
+    },
+    /// A quantity was picked in the timeline's header (#3390).
+    TimelineQuantityPicked {
+        project_id: ProjectId,
+        quantity: String,
     },
     /// A timeline reading was pressed: the cursor moves to its block.
     TimelineReadingClicked {
@@ -244,10 +280,28 @@ pub enum NotebookMsg {
         project_id: ProjectId,
     },
     /// A save finished; `written` is the file text it wrote.
+    /// `changed_on_disk`: it was refused because the file changed on disk
+    /// or appeared since it was read (#3082).
     Saved {
         project_id: ProjectId,
         written: String,
         result: Result<(), String>,
+        changed_on_disk: bool,
+    },
+    /// The disk poll read the notebook file (#3082): `expected` is the
+    /// fingerprint of the text the document knew when the read began,
+    /// `changed` the file's when it holds something else.
+    DiskPolled {
+        project_id: ProjectId,
+        expected: crate::persist::ContentHash,
+        changed: Option<crate::persist::ContentHash>,
+    },
+    /// The read for Reload from disk finished (#3082); `body` is the text
+    /// as typed when it began, so an edit made meanwhile is not dropped.
+    Reloaded {
+        project_id: ProjectId,
+        body: Option<String>,
+        result: Result<Arc<NotebookRead>, String>,
     },
     /// The empty state: a template card was picked.
     TemplateSelected {
@@ -317,6 +371,20 @@ pub enum NotebookMsg {
     PageMenuPicked {
         project_id: ProjectId,
         action: signex_notebook::CardAction,
+    },
+    /// Tab (`forward`) or Shift+Tab with the page holding the keyboard:
+    /// the next or the previous reference takes the focus (#3212).
+    ReferenceFocusStepped {
+        project_id: ProjectId,
+        forward: bool,
+    },
+    /// Enter on the focused reference (#3212).
+    FocusedReferenceActivated {
+        project_id: ProjectId,
+    },
+    /// The context-menu key on the focused reference (#3212).
+    FocusedReferenceMenuRequested {
+        project_id: ProjectId,
     },
     /// Ctrl+F on the tab: the find bar opens over the editor (#3101).
     FindOpened {
@@ -406,10 +474,13 @@ impl NotebookMsg {
             M::Cells(msg) => msg.project_id(),
             M::Read { project_id, .. }
             | M::TextActed { project_id, .. }
+            | M::SelectionCopied { project_id }
+            | M::SelectionCut { project_id }
             | M::ViewPicked { project_id, .. }
             | M::ViewCycled { project_id }
             | M::PanelPicked { project_id, .. }
             | M::LinePicked { project_id, .. }
+            | M::SectionFoldToggled { project_id, .. }
             | M::InsertPressed { project_id, .. }
             | M::BlockMenuToggled { project_id }
             | M::PickerOpened { project_id }
@@ -421,6 +492,7 @@ impl NotebookMsg {
             | M::ReferenceShown { project_id, .. }
             | M::TimelineOpened { project_id, .. }
             | M::TimelineClosed { project_id }
+            | M::TimelineQuantityPicked { project_id, .. }
             | M::TimelineReadingClicked { project_id, .. }
             | M::TimelineExportPressed { project_id }
             | M::TimelineExportChosen { project_id, .. }
@@ -434,6 +506,8 @@ impl NotebookMsg {
             | M::NextProblemRequested { project_id }
             | M::SavePressed { project_id }
             | M::Saved { project_id, .. }
+            | M::DiskPolled { project_id, .. }
+            | M::Reloaded { project_id, .. }
             | M::TemplateSelected { project_id, .. }
             | M::TemplatePicked { project_id, .. }
             | M::ImportPressed { project_id }
@@ -447,6 +521,9 @@ impl NotebookMsg {
             | M::PageClicked { project_id }
             | M::PageMenuRequested { project_id }
             | M::PageMenuPicked { project_id, .. }
+            | M::ReferenceFocusStepped { project_id, .. }
+            | M::FocusedReferenceActivated { project_id }
+            | M::FocusedReferenceMenuRequested { project_id }
             | M::FindOpened { project_id }
             | M::FindQueryChanged { project_id, .. }
             | M::FindStepped { project_id, .. }

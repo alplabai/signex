@@ -10,8 +10,8 @@ use serde_json::Value;
 use signex_app::app::Signex;
 use signex_app::diagnostics;
 use signex_app::headless::{
-    ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, RequestSurface, changed_between,
-    messages_since,
+    ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, LibraryWriteTarget, RequestSurface,
+    changed_between, messages_since,
 };
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::task_driver::TaskDriver;
@@ -21,7 +21,7 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use signex_app::keymap::capability::capability_of;
+use signex_app::keymap::capability::{Capability, capability_of};
 
 /// How much of a command line the audit log keeps.
 const AUDIT_LINE_CHARS: usize = 400;
@@ -168,6 +168,9 @@ impl Session {
             Ok(paths) => paths,
             Err(reason) => return (Status::Refused, Some(reason), None),
         };
+        if let Err(reason) = self.pin_library_write(&mut approved) {
+            return (Status::Refused, Some(reason), None);
+        }
         let args = match operands_for(&approved) {
             Ok(args) => args,
             Err(reason) => return (Status::Refused, Some(reason), None),
@@ -275,6 +278,33 @@ impl Session {
         Ok(())
     }
 
+    /// A library write lands in the library file the `library` operand names,
+    /// a file the project lists (#2944). It fails closed: a library write
+    /// that names no library is refused, the file the operand resolves to is
+    /// checked as a write target (inside the allowed folders, not a link),
+    /// and the operand is replaced by that very path, so the app writes the
+    /// library checked here and never resolves the name again.
+    fn pin_library_write(&self, approved: &mut Approved) -> Result<(), String> {
+        if !matches!(capability_of(approved.meta), Capability::LibraryWrite) {
+            return Ok(());
+        }
+        let command = approved.command.as_str().to_string();
+        let Some((_, named)) = approved
+            .operands
+            .iter_mut()
+            .find(|(name, _)| name == "library")
+        else {
+            return Err(format!("{command}: a library write must name its library"));
+        };
+        let target = self.app.library_write_target(named)?;
+        let file = confine_library_target(&self.policy, &self.roots, &command, target)?;
+        *named = file
+            .to_str()
+            .ok_or_else(|| format!("{} is not valid UTF-8", file.display()))?
+            .to_string();
+        Ok(())
+    }
+
     /// File dialogs refused so far in this session.
     fn dialog_refusals(&self) -> u64 {
         self.app
@@ -368,9 +398,107 @@ fn honest_status(
     }
 }
 
+/// The `.snxlib` a library write is pinned to. Its file is checked as a write
+/// target whichever kind of library it names, so a file outside the allowed
+/// folders, or a link, is refused (fail closed). A library on a server has
+/// its rows written over the network, so the run must hold `network-read`
+/// (#3065), and its origin is confined by `--trust-origin` at open.
+fn confine_library_target(
+    policy: &Policy,
+    roots: &[PathBuf],
+    command: &str,
+    target: LibraryWriteTarget,
+) -> Result<PathBuf, String> {
+    let (file, what) = match target {
+        LibraryWriteTarget::LocalFile(file) => (file, "the library file"),
+        LibraryWriteTarget::Server { .. }
+            if !policy.capabilities.contains(&Capability::NetworkRead) =>
+        {
+            return Err(crate::policy::needs_capability(
+                command,
+                Capability::NetworkRead,
+                policy.mode,
+            ));
+        }
+        LibraryWriteTarget::Server { file, .. } => (file, "the library file of a server library"),
+    };
+    policy
+        .check_write_targets(std::slice::from_ref(&file), roots)
+        .map_err(|why| format!("{command} writes {what}: {why}"))?;
+    Ok(file)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::Limits;
+    use signex_app::keymap::permission::AgentPermissionMode;
+
+    fn policy() -> Policy {
+        Policy {
+            mode: AgentPermissionMode::AutoEdit,
+            capabilities: BTreeSet::new(),
+            allow_paths: Vec::new(),
+            limits: Limits::default(),
+        }
+    }
+
+    fn server(file: PathBuf) -> LibraryWriteTarget {
+        LibraryWriteTarget::Server {
+            file,
+            origin: "https://lib.example".into(),
+            keychain_entry: Some("team".into()),
+        }
+    }
+
+    fn online() -> Policy {
+        Policy {
+            capabilities: BTreeSet::from([Capability::NetworkRead]),
+            ..policy()
+        }
+    }
+
+    #[test]
+    fn a_server_library_file_outside_the_allowed_roots_is_refused() {
+        let inside = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let roots = vec![crate::confine::canonical(inside.path()).unwrap()];
+        let elsewhere = crate::confine::canonical(outside.path())
+            .unwrap()
+            .join("Shared.snxlib");
+        std::fs::write(&elsewhere, "x").unwrap();
+        let why = confine_library_target(&online(), &roots, "library_set_row", server(elsewhere))
+            .expect_err("outside the roots");
+        assert!(why.contains("library_set_row"), "{why}");
+
+        let here = roots[0].join("Shared.snxlib");
+        std::fs::write(&here, "x").unwrap();
+        assert_eq!(
+            confine_library_target(&online(), &roots, "library_set_row", server(here.clone()))
+                .unwrap(),
+            here
+        );
+    }
+
+    /// #3065: a server library's rows are written over the network, so a
+    /// run without `network-read` is refused; a local library needs no grant.
+    #[test]
+    fn a_server_library_write_needs_network_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = vec![crate::confine::canonical(dir.path()).unwrap()];
+        let file = roots[0].join("Shared.snxlib");
+        std::fs::write(&file, "x").unwrap();
+        let why =
+            confine_library_target(&policy(), &roots, "library_set_row", server(file.clone()))
+                .expect_err("offline");
+        assert!(why.contains("network-read"), "{why}");
+        assert!(why.contains("library_set_row"), "{why}");
+        let local = LibraryWriteTarget::LocalFile(file.clone());
+        assert_eq!(
+            confine_library_target(&policy(), &roots, "library_set_row", local).unwrap(),
+            file
+        );
+    }
 
     #[test]
     fn a_ran_command_with_a_dropped_window_or_a_refused_dialog_is_refused_and_nothing_else_changes()

@@ -49,6 +49,7 @@ fn pad(n: u128, x: f64) -> Pad {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }
@@ -138,7 +139,7 @@ fn open_board_as(newer: bool) -> Fixture {
     let path = tmp.path().join("board.snxpcb");
     let mut text = SnxPcb::new(board()).write_string().unwrap();
     if newer {
-        text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.17", 1);
+        text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.18", 1);
     }
     std::fs::write(&path, text).unwrap();
     let (mut app, _boot) = Signex::new();

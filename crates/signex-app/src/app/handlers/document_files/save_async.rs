@@ -76,6 +76,9 @@ impl Signex {
         self.refuse_save_while_path_op(&target)?;
         self.refuse_while_project_moves(&source, "save")?;
         self.refuse_while_project_moves(&target, "save")?;
+        // A checkout still running would be raced by the write.
+        self.refuse_during_branch_switch(&source)?;
+        self.refuse_during_branch_switch(&target)?;
         // A plain save of a project sheet may leave its library symbol
         // bodies in the project's table (#2212); a Save As embeds them.
         let refs_only = save_as_from
@@ -163,6 +166,7 @@ impl Signex {
     ) -> Result<Option<Task<Message>>> {
         self.refuse_save_while_path_op(&path)?;
         self.refuse_while_project_moves(&path, "save")?;
+        self.refuse_during_branch_switch(&path)?;
         if !self.document_state.holds_pcb(&path) {
             anyhow::bail!("no open PCB at {}", path.display());
         }

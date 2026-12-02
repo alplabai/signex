@@ -33,6 +33,9 @@ pub enum PanelMsg {
     FpEditorLayersShowAllClicked,
     /// Layers panel — "Top side only" was pressed.
     FpEditorLayersTopSideOnlyClicked,
+    /// Layers panel — a layer row was clicked: the footprint editor's
+    /// drawing tools draw on that layer (#3205).
+    FpEditorDrawLayerPicked(signex_types::pcb_layer::PcbLayer),
     /// v0.16.2 — Properties-panel Role pick_list emit. Routed
     /// through the dock handler which forwards to
     /// `LibraryMessage::PrimitiveEditorEvent { ... FootprintSketchSetRole }`
@@ -755,6 +758,8 @@ pub enum PanelMsg {
     CommandLog(super::CommandLogMsg),
     /// The Annotations panel and its scans (mockup row 165).
     Annotations(super::AnnotationsMsg),
+    /// The Snippets panel and its listings (#3141, mockup row 212).
+    Snippets(crate::app::snippets_panel::SnippetsMsg),
     /// Notebook references, their cards, the Notebook badges and
     /// Properties ▸ Design notes (mockup rows 196 and 197).
     NotebookReferences(crate::app::notebook_references::NotebookReferenceMsg),
@@ -1098,18 +1103,6 @@ pub enum PanelMsg {
     ToggleSnapHotspots,
     /// Change the UI font (saved to prefs; applies on next restart).
     SetUiFont(String),
-    /// Change the canvas font (applied immediately to schematic/PCB text).
-    SetCanvasFont(String),
-    /// Change canvas font size (px) applied to canvas text rendering.
-    SetCanvasFontSize(f32),
-    /// Toggle canvas font bold style.
-    SetCanvasFontBold(bool),
-    /// Toggle canvas font italic style.
-    SetCanvasFontItalic(bool),
-    /// Open canvas font popup.
-    OpenCanvasFontPopup,
-    /// Close canvas font popup.
-    CloseCanvasFontPopup,
     /// Change one of the active sheet's frame settings (Page Options).
     EditSheetFrame(SheetFrameEdit),
     /// Toggle a single selection filter — shared with the Active Bar.

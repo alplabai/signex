@@ -18,6 +18,7 @@ mod change_list;
 mod controls;
 #[cfg(test)]
 mod layout_tests;
+mod numbering;
 mod options;
 mod reprefix_confirm;
 mod reset_confirm;

@@ -5,7 +5,7 @@
 //! evaluated on its sheet, #1986).
 
 use signex_types::designator::compare_references;
-use signex_types::project::is_base_variant;
+use signex_types::project::{PlacedPart, is_base_variant};
 use signex_types::schematic::{PartKey, Symbol, group_into_parts, normalized_lib_id};
 
 use super::channels::{MatrixChannels, RowChannel, row_channel};
@@ -166,6 +166,21 @@ impl VariantMatrix {
         (1..=self.variants.len())
             .map(|column| self.changes(column))
             .sum()
+    }
+
+    /// What the sheets say of the part `placed` names in the variant in
+    /// `column` (#3377): the row found as the variant settings find a part,
+    /// by the placed part when both know it, else by the designator. `None`
+    /// when no row is that part or the column was not read.
+    pub fn sheet_fit(&self, placed: PlacedPart<'_>, column: usize) -> Option<bool> {
+        let row = self
+            .rows
+            .iter()
+            .find(|row| match (row.link.as_ref(), placed.link) {
+                (Some(own), Some(link)) => own.names_part(&link.sheet, &link.units),
+                _ => row.designator == placed.designator.trim(),
+            })?;
+        row.fitted.get(column).copied()
     }
 }
 

@@ -211,7 +211,8 @@ impl Signex {
         let Some(text) = tab.text.as_ref() else {
             return Task::none();
         };
-        let y = super::view::line_offset(text.cursor().0, doc.header_lines > 0);
+        let shown = text.folds.shown_line(text.cursor().0);
+        let y = super::view::line_offset(shown, doc.header_lines > 0);
         scroll_to(
             EDITOR_SCROLL_ID,
             AbsoluteOffset {
@@ -245,17 +246,19 @@ impl Signex {
         }
     }
 
-    /// A badge click (mockup row 197): `project`'s notebook opens at the
-    /// badge's first block, under the banner naming `part`, which steps
+    /// A badge click (mockup row 197): `project`'s notebook opens at block
+    /// `at` of the badge (the first for a plain click, a row of the
+    /// Alt+click menu, #3211), under the banner naming `part`, which steps
     /// through `blocks` and goes back to `sheet`.
     pub(crate) fn open_notebook_from_badge(
         &mut self,
         project: ProjectId,
         part: String,
         blocks: Vec<BlockMention>,
+        at: usize,
         sheet: Option<PathBuf>,
     ) -> Task<Message> {
-        let Some(first) = blocks.first().cloned() else {
+        let Some(first) = blocks.get(at).cloned() else {
             return Task::none();
         };
         let open = self.dispatch_notebook_message(NotebookMsg::OpenRequested {
@@ -265,7 +268,7 @@ impl Signex {
             tab.from_schematic.origin = Some(SchematicOrigin {
                 part,
                 blocks,
-                at: 0,
+                at,
                 sheet,
             });
         }

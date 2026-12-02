@@ -177,4 +177,7 @@ define_ids! {
     BOARD_SKETCH_REFUSED_PLACE_END = "board-sketch-refused-place-end";
     BOARD_SKETCH_REFUSED_PLACE_TOOLTIP = "board-sketch-refused-place-tooltip";
     BOARD_SKETCH_REFUSED_DISMISS = "board-sketch-refused-dismiss";
+    // Cut and Paste stay live in the mode and say why they do nothing (#3351)
+    BOARD_SKETCH_PASTE_REFUSED = "board-sketch-paste-refused";
+    BOARD_SKETCH_CUT_REFUSED = "board-sketch-cut-refused";
 }

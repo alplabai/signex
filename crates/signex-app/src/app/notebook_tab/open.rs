@@ -135,10 +135,7 @@ impl Signex {
     /// Read `id`'s notebook at `path` afresh, the document marked as
     /// reading and the tab's text dropped until it lands.
     fn start_notebook_read(&mut self, id: ProjectId, path: PathBuf) -> Task<Message> {
-        self.document_state
-            .notebooks
-            .insert(id, NotebookDocument::reading(path.clone()));
-        self.ui_state.notebook_tabs.entry(id).or_default().text = None;
+        self.mark_notebook_reading(id, path.clone());
         let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
         Task::perform(
             async move {
@@ -157,8 +154,37 @@ impl Signex {
         )
     }
 
-    /// The read of `id`'s notebook landed.
+    /// `id`'s notebook at `path` is being read: a fresh document marked as
+    /// reading, the tab's text dropped until the read lands.
+    pub(super) fn mark_notebook_reading(&mut self, id: ProjectId, path: PathBuf) {
+        self.document_state
+            .notebooks
+            .insert(id, NotebookDocument::reading(path));
+        self.ui_state.notebook_tabs.entry(id).or_default().text = None;
+    }
+
+    /// The read of `id`'s notebook landed. An Import .typ… asked for during
+    /// the read is answered now, as if asked after it: the picker on an
+    /// empty state, otherwise the Messages line saying why it did not run.
     pub(super) fn notebook_read(
+        &mut self,
+        id: ProjectId,
+        result: Result<Arc<NotebookRead>, String>,
+    ) -> Task<Message> {
+        let import = self
+            .ui_state
+            .notebook_tabs
+            .get_mut(&id)
+            .is_some_and(|tab| std::mem::take(&mut tab.import_pending));
+        let landed = self.land_notebook_read(id, result);
+        if !import {
+            return landed;
+        }
+        Task::batch([landed, self.import_into_notebook(id)])
+    }
+
+    /// Apply the landed read of `id`'s notebook to its document and tab.
+    pub(super) fn land_notebook_read(
         &mut self,
         id: ProjectId,
         result: Result<Arc<NotebookRead>, String>,
@@ -166,8 +192,6 @@ impl Signex {
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();
         };
-        // An import asked for during the read runs only on an empty state.
-        let import = std::mem::take(&mut tab.import_pending);
         // An edit or a template since the read started wins over it.
         if doc.load != Load::Reading {
             return Task::none();
@@ -189,9 +213,6 @@ impl Signex {
         doc.sources = read.sources.clone();
         let Some(text) = read.text.as_deref() else {
             doc.load = Load::Missing;
-            if import {
-                return self.pick_notebook_import(id);
-            }
             return Task::none();
         };
         match doc.open_text(text) {
@@ -254,6 +275,7 @@ impl Signex {
         self.document_state.notebooks.remove(&id);
         self.ui_state.notebook_tabs.remove(&id);
         self.document_state.generated_reports.remove(&id);
+        self.ui_state.notebook_generate.reports.remove(&id);
     }
 
     /// The project whose notebook tab the main window shows, if it shows

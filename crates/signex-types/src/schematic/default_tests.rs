@@ -58,6 +58,7 @@ fn every_field_is_accounted_for() {
         generator_version: _,
         paper_size: _,
         font_family: _,
+        typst_release: _,
         root_sheet_page: _,
         symbols: _,
         wires: _,

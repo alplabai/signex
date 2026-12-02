@@ -75,7 +75,7 @@ impl Signex {
         }
         // An extension panel's message goes to its extension alone (#2495).
         if let DockMessage::Extension(extension_msg) = msg {
-            return self.extensions.route(extension_msg);
+            return self.route_extension_message(extension_msg);
         }
         if let Some(task) = self.handle_dock_title_menu_message(&msg) {
             return Task::batch([task, self.finish_update()]);
@@ -142,6 +142,10 @@ impl Signex {
             }
             if let crate::panels::PanelMsg::Annotations(annotations_msg) = panel_msg {
                 let task = self.handle_annotations_message(annotations_msg.clone());
+                return Task::batch([task, self.finish_update()]);
+            }
+            if let crate::panels::PanelMsg::Snippets(snippets_msg) = panel_msg {
+                let task = self.handle_snippets_message(snippets_msg.clone());
                 return Task::batch([task, self.finish_update()]);
             }
             if let crate::panels::PanelMsg::NotebookReferences(reference_msg) = panel_msg {

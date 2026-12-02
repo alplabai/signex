@@ -130,6 +130,11 @@ impl SchematicCanvas<'_> {
                 layers.push(dim);
             }
 
+            // Layer 2.75: extension marks, under the selection (#3068).
+            if let Some(marks) = self.draw_marks(renderer, bounds, snapshot) {
+                layers.push(marks);
+            }
+
             // Layer 3: selection overlay
             let selection_probe = crate::frame_probe::span("canvas.selection");
             if let Some(selection) = self.draw_selection(renderer, bounds, snapshot, drag_offset) {
@@ -168,6 +173,11 @@ impl SchematicCanvas<'_> {
         // Layer 2.5: AutoFocus dim
         if let Some(dim) = self.draw_autofocus_dim(renderer, bounds, moving) {
             layers.push(dim);
+        }
+
+        // Layer 2.75: extension marks, at the objects' places before the drag.
+        if let Some(marks) = self.draw_marks(renderer, bounds, self.active_snapshot()) {
+            layers.push(marks);
         }
 
         // Layer 3: selection overlay

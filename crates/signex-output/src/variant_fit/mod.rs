@@ -32,6 +32,8 @@ mod settings;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]
+mod sheet_fit_tests;
+#[cfg(test)]
 mod tests;
 
 use signex_types::project::is_base_variant;

@@ -3,13 +3,13 @@
 //! Only a limit a written rule sets is checked. See `docs/DRC_RULES.md`,
 //! "The base rules".
 
-use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
+use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_stack::board_copper_layers;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, mm_to_nm, pad_layers, pad_shape, pad_world_center, via_layers,
-    via_shape,
+    ItemRef, PointNm, Shape, mm_to_nm, pad_drill_slot, pad_layers, pad_shape, pad_world_center,
+    via_layers, via_shape,
 };
 
 use crate::limits::Object;
@@ -22,17 +22,19 @@ struct Hole {
     object: Object,
     /// The drill diameter, nm.
     drill: i64,
-    /// The smallest copper size around it, nm; `None` for a hole without
+    /// The narrowest copper ring around it, nm; `None` for a hole without
     /// plated copper.
-    copper: Option<i64>,
+    ring: Option<i64>,
+    /// An exact slot's cut (#3128); `None` for a round hole at `object.at`.
+    slot: Option<Shape>,
 }
 
 impl Hole {
-    fn disc(&self) -> Shape {
-        Shape::Disc {
+    fn cut(&self) -> Shape {
+        self.slot.clone().unwrap_or(Shape::Disc {
             center: self.object.at,
             radius: self.drill / 2,
-        }
+        })
     }
 }
 
@@ -54,8 +56,7 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
             }
             hole.object
                 .check(rules, LimitKind::MaxHoleSize, hole.drill, &mut found);
-            if let Some(copper) = hole.copper {
-                let ring = (copper - hole.drill) / 2;
+            if let Some(ring) = hole.ring {
                 hole.object
                     .check(rules, LimitKind::MinAnnularRing, ring, &mut found);
             }
@@ -99,7 +100,8 @@ fn holes(board: &PcbBoard) -> Vec<Hole> {
                 at,
             },
             drill,
-            copper: Some(ring),
+            ring: Some((ring - drill) / 2),
+            slot: None,
         });
     }
     for footprint in &board.footprints {
@@ -124,6 +126,11 @@ fn pad_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Hole> {
     let at = pad_world_center(footprint, pad).ok()?;
     let plated = pad.pad_type == PadType::Thru;
     let copper = mm_to_nm(pad.size.x.min(pad.size.y), "pad size").ok()?;
+    let slot = pad_drill_slot(footprint, pad).ok()?;
+    let ring = match &slot {
+        Some(_) => slot_ring(pad, drill)?,
+        None => (copper - drill) / 2,
+    };
     Some(Hole {
         object: Object {
             item,
@@ -137,8 +144,28 @@ fn pad_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Hole> {
             at,
         },
         drill,
-        copper: plated.then_some(copper),
+        ring: plated.then_some(ring),
+        slot,
     })
+}
+
+/// The narrowest copper left around `pad`'s exact slot (#3128), `drill` nm
+/// wide: the slot's reach along each pad axis against the pad's half size
+/// there, or against the radius of a round pad. A rectangle's corners and
+/// an oval's sides are read as the pad's box, so a slot turned off the
+/// pad's axes may read a wider ring than it has.
+fn slot_ring(pad: &Pad, drill: i64) -> Option<i64> {
+    let slot = pad.drill.as_ref()?.slot?;
+    let half_w = mm_to_nm(pad.size.x, "pad size").ok()?.abs() / 2;
+    let half_h = mm_to_nm(pad.size.y, "pad size").ok()?.abs() / 2;
+    let radius = drill / 2;
+    let reach = (mm_to_nm(slot.length, "pad drill slot").ok()? - drill).max(0) / 2;
+    if pad.shape == PadShape::Circle {
+        return Some(half_w.min(half_h) - reach - radius);
+    }
+    let turn = slot.rotation.to_radians();
+    let along = |part: f64| (reach as f64 * part.abs()).round() as i64;
+    Some((half_w - along(turn.cos()) - radius).min(half_h - along(turn.sin()) - radius))
 }
 
 /// Two holes closer, edge to edge, than the larger of their two limits.
@@ -151,7 +178,7 @@ fn hole_to_hole(holes: &[Hole], rules: &DrcRules, found: &mut Vec<Violation>) {
         )
     };
     let limits: Vec<_> = holes.iter().map(limit).collect();
-    let discs: Vec<Shape> = holes.iter().map(Hole::disc).collect();
+    let discs: Vec<Shape> = holes.iter().map(Hole::cut).collect();
     let reach = rules.widest_limit(LimitKind::MinHoleToHole);
     for (i, j) in near_pairs(&discs, reach, |i, j| {
         holes[i].object.item != holes[j].object.item

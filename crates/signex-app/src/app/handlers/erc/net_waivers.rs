@@ -49,13 +49,19 @@ impl Signex {
         net: &str,
         waive: bool,
     ) -> Task<Message> {
+        // Asked first, so a held project file logs no rules copied into it.
+        if self.refuse_if_active_project_leased().is_some() {
+            return Task::none();
+        }
         let Some(mut rules) = self.rules_for_waiver_edit() else {
             return Task::none();
         };
         if !signex_erc::waivers::set_waived(&mut rules.erc_net_waivers, rule_id, net, waive) {
             return Task::none();
         }
-        self.replace_project_rules(Some(rules), true);
+        if self.replace_project_rules(Some(rules), true).is_err() {
+            return Task::none();
+        }
         self.handle_run_erc()
     }
 

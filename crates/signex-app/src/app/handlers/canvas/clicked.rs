@@ -21,8 +21,10 @@ impl Signex {
         world_y: f64,
         wire_point: WirePoint,
     ) -> Task<Message> {
-        // The dim of a notebook cross-probe ends at the next click (#3092).
+        // The dim of a notebook cross-probe ends at the next click (#3092),
+        // and a badge's block menu closes (#3211).
         self.end_notebook_probe_dim();
+        self.ui_state.annotations.badge_menu = None;
         // Altium-style lasso: first click anchors the start,
         // the cursor path auto-samples vertices, a second
         // click closes the polygon and commits. Escape /
@@ -61,6 +63,7 @@ impl Signex {
                             })
                             .collect();
                     self.update_selection_info();
+                    self.sync_label_class_pick();
                 }
             }
             // `lasso_polygon` already drained via `.take()` above;

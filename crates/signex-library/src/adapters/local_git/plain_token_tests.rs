@@ -57,7 +57,9 @@ fn warnings_of_reopened_library(auth: &str) -> (usize, usize) {
     }
     let first = adapter.plain_token_warnings.load(Ordering::Relaxed);
     drop(adapter);
-    let reopened = LocalGitAdapter::open(&file).unwrap();
+    // `open` refuses a database-mode file, so the reopen skips the mode check;
+    // the warning under test is the same save path either way.
+    let reopened = LocalGitAdapter::read_library_any_mode(&file).unwrap();
     let id = rng.uuid();
     let mut row = random_row(&mut rng, &w, id);
     row.internal_pn = InternalPn::new("PN-3");

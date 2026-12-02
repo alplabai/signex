@@ -278,3 +278,25 @@ fn a_bad_kind_or_a_board_without_an_outline_writes_nothing() {
     assert!(reason.contains("no outline"), "{reason}");
     assert!(!out.exists(), "nothing written");
 }
+
+/// #3076: the dialog's ticks are the project file's, so a held one keeps
+/// them as they are.
+#[test]
+fn a_tick_on_a_held_project_file_is_not_stored() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _board) = app_with_board(dir.path(), true);
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    let task = app.update(Message::Menu(MenuMessage::command("fabrication_outputs")));
+    settle(&mut app, task);
+    let project = app.document_state.projects[0].path.clone();
+    hold(&book, &project);
+    let before = app.document_state.projects[0].data.fab_outputs;
+    let toggled = FabOutputsMsg::OutputToggled(FabOutput::AssemblyPdf);
+    let _ = app.update(Message::from(toggled));
+    assert_eq!(app.document_state.projects[0].data.fab_outputs, before);
+    assert!(!app.document_state.is_document_dirty(&project));
+    let asked = book.lock().expect("the book").asked.clone();
+    assert!(asked.contains(&(project, crate::extension::EditKind::Edit)));
+}

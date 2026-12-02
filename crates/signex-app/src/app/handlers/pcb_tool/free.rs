@@ -84,6 +84,7 @@ impl BoardToolDefaults {
         if let Some(net) = self.arc_net.filter(|_| layer.is_copper()) {
             arc.net = net;
         }
+        arc.end_cap = self.arc_end_cap;
         Some(arc)
     }
 

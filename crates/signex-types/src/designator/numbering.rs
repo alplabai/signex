@@ -60,6 +60,19 @@ impl NumberingScheme {
             NumberingScheme::PageThousands => Some(1000),
         }
     }
+
+    /// The first number page `page` hands out (#3159): `None` under the
+    /// continuous scheme or for a page past the largest designator number.
+    pub fn page_start(self, page: usize) -> Option<u32> {
+        block_of(page, self.block_size()?).ok().map(|b| b.first)
+    }
+
+    /// The page whose block holds `number`; `None` under the continuous
+    /// scheme or for a block's base number, which no page hands out.
+    pub fn page_of(self, number: u32) -> Option<usize> {
+        let size = self.block_size()?;
+        (!number.is_multiple_of(size)).then(|| (number / size) as usize)
+    }
 }
 
 impl std::fmt::Display for NumberingScheme {

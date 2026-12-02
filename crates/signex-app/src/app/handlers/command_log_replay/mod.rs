@@ -5,6 +5,7 @@
 //! - [`safe_list`]: the only commands Replay may run, with their proofs.
 //! - [`gate`]: the check every Replay passes first.
 //! - [`sheet_guard`]: the target check of Move, Delete and Duplicate.
+//! - [`fit_guard`]: the target check of the fit toggle.
 //! - [`scope`]: how each catalog command replays.
 //! - [`book`]: the recorded input of each row.
 //! - [`capture`]: recording a finished edit.
@@ -19,6 +20,7 @@ mod capture;
 mod editor_panel;
 mod editors;
 mod edits;
+mod fit_guard;
 mod gate;
 mod rebase;
 mod run;

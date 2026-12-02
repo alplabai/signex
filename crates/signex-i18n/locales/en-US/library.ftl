@@ -151,6 +151,9 @@ library-browser-add-class = + Class
 library-browser-no-matching-rows = No matching rows.
 library-browser-no-symbol-bound = No symbol bound
 library-browser-no-footprint-bound = No footprint bound
+# Tooltip of the lock icon on a row of a library server library that another
+# user holds (mockup row 219). $holder is that user's display name.
+library-browser-row-locked = Being edited by { $holder }
 library-range-filter-add = Add range filter…
 library-range-filter-and = and
 library-range-filter-number-placeholder = number
@@ -930,9 +933,24 @@ library-command-recovery-not-missing = { $path } is not a missing library of an 
 library-command-recovery-other = The recovery of { $path } is open; answer it first
 library-command-recovery-no-git = No Git Repository Missing recovery is open for { $path }; open the library to raise it
 library-command-recovery-busy = { $path } is still being written; run the re-init again once that has finished
+library-command-recovery-mounting = { $path } is still being opened; run read_only again once that has finished
+library-command-recovery-read-only-failed = { $path } did not open read only: { $error }
+library-command-recovery-locate-failed = { $located } did not open as a library; the open's error card or recovery says why
 library-command-new-open = The New Library dialog is open for { $path }; finish it first
 library-command-new-lfs = `lfs=true` needs `git=true`: Git LFS works only in a Git repository
 library-command-new-not-registered = { $path } cannot be a library path; nothing was registered
+# #2944: the library row commands. $field, $state, $revision, $operand and $part are what was given.
+library-command-row-read-only = Library { $library } is read-only, so nothing was written
+library-command-row-field = A row has no field `{ $field }`; use internal_pn, class, description, manufacturer, mpn or parameters.<name>
+library-command-row-value = `{ $field }` cannot be set to that value: { $reason }
+library-command-row-state = `state` must be draft, in_review, released, deprecated or obsolete, not `{ $state }`
+library-command-row-revision = `revision` must be a whole number, not `{ $revision }`
+library-command-row-part-needs = `library_set_part` needs `manufacturer`, `mpn` or both
+library-command-row-table = Library { $library } has no table `{ $table }`; its tables are { $tables }
+library-command-row-pn-taken = Part number `{ $part }` is already used by a row of table { $table }; nothing was written
+library-command-row-empty = `{ $operand }` cannot be empty
+library-command-row-stale = Row { $part } of { $library } changed after it was read, so nothing was written; query it again and retry
+library-command-row-failed = `{ $command }` wrote nothing: { $reason }
 
 # Library import (#3113, #3114). $env is an environment variable.
 library-import-not-installed = No library converter was found. Install one as a program named signex-<format>-import on PATH, or list converter programs in { $env }.
@@ -1276,6 +1294,9 @@ library-table-rename-while-saving = A row of this library is still being saved, 
 # A row save refused while its table is being renamed (#3260). $table is the
 # table's current name. The edit is kept.
 library-row-save-while-table-renaming = Table { $table } is being renamed, so this row was not saved. Your edit is kept; save again once the rename has finished.
+# A symbol or footprint bind refused because the row's table is being renamed
+# (#3351). $table is the table's current name. Nothing is bound.
+library-bind-while-table-renaming = Table { $table } is being renamed, so nothing was bound. Pick it again once the rename has finished.
 # A row save refused because a document newly pins a PDF the library does not
 # hold (#3262). $file is the pinned file's name. The fix comes first: the
 # Messages panel cuts a long line.
@@ -1317,3 +1338,39 @@ library-update-project-check-failed = Update from library changed nothing: the p
 project-bodies-collision = { $sheet } holds a library symbol body under { $ref } that differs from the project's; the sheet keeps its bodies in its own file.
 # $path is a sheet whose library symbol bodies are kept in its project file, which does not hold all of them.
 project-bodies-not-held = { $path } opens read-only: its project does not hold every library symbol body the sheet draws with.
+
+## Change Component pin mapping (#3143, mockup row 214).
+# Section heading over the pin mapping table.
+library-change-component-pin-mapping = Pin mapping
+# Column headings of the pin mapping table.
+library-change-component-column-old-pin = Old pin
+library-change-component-column-net = Net
+library-change-component-column-new-pin = New pin
+# The New pin choice that maps an old pin to no pin of the new part.
+library-change-component-pin-unconnected = — leave unconnected
+# The Net cell of an old pin nothing is connected to.
+library-change-component-pin-no-net = not connected
+# The Net cell of an old pin on a net no label names.
+library-change-component-pin-unnamed-net = unnamed net
+# Tag on a row whose net would lose its only connection to the part.
+library-change-component-net-dropped = net dropped
+# Table footer; $mapped and $unconnected are whole numbers of old pins.
+library-change-component-pin-counts = { $mapped ->
+        [one] { $mapped } pin mapped
+       *[other] { $mapped } pins mapped
+    }, { $unconnected } left unconnected
+# Text action under the table: drop the hand mapping.
+library-change-component-pin-reset = Reset to match by number
+# Caption under the pin mapping table.
+library-change-component-pin-help = Pins start matched by number. Pick another pin of the new part, or leave a pin unconnected; a net that would lose its only connection to this part is marked.
+# Kept line: an old pin left unconnected whose net loses the part; $pin is a pin number, $net a net name, $reference the designator.
+library-change-component-kept-dropped = pin { $pin } left unconnected: { $net } loses { $reference }
+# The same for a net no label names.
+library-change-component-kept-dropped-unnamed = pin { $pin } left unconnected: an unnamed net loses { $reference }
+# Refusals for a library on a library server (#3425); $library is the library's name. Each names the feature the library does not have: it keeps no git repository and no files beside its library file.
+library-server-no-commit = Commit now is not available for a library-server library: { $library } keeps its changes on the server, not in a git repository.
+library-server-no-history = History is not available for a library-server library: { $library } keeps no git history.
+library-server-no-restore = Restoring from history is not available for a library-server library: { $library } keeps no git history.
+library-server-no-version-control = Enable Version Control is not available for a library-server library: { $library } is not a folder of files.
+library-server-no-primitive-files = Saving a symbol or footprint file is not available for a library-server library: { $library } keeps no files beside its library file.
+library-server-no-git-repair = Repairing a git repository is not available for a library-server library: { $library } has none.

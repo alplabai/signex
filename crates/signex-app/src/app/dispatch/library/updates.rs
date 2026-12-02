@@ -12,7 +12,11 @@ use crate::library::drift::{ApplyInput, CapturedStamp, SymbolRead, SymbolsRead, 
 use crate::library::part_sync::PartSync;
 use signex_types::schematic::{LibSymbol, LinkStamp};
 
+#[cfg(test)]
+mod lease_tests;
 mod project;
+#[cfg(test)]
+mod project_lease_tests;
 mod scan;
 mod selection;
 #[cfg(test)]
@@ -614,15 +618,32 @@ impl Signex {
         closed: &crate::library::drift::ClosedRead,
     ) -> bool {
         let mut all_applied = true;
+        // An Update of every placement also changes the project's table: a
+        // held project file (#3076) refuses it before any sheet is written,
+        // asked once for every row.
+        let whole = only.is_none();
+        let mut project_held = None;
         for r in reads {
-            for why in &r.skipped {
-                crate::diagnostics::log_warning(why);
+            for (part, why) in &r.skipped {
+                // Show selects the instance; the held-back summary has none.
+                match part {
+                    Some(part) => crate::diagnostics::log_part_warning(why, sheet, *part),
+                    None => crate::diagnostics::log_warning(why),
+                }
                 all_applied = false;
             }
             if r.held_back {
                 continue;
             }
             match r.symbol {
+                Ok(_)
+                    if whole
+                        && *project_held.get_or_insert_with(|| {
+                            self.refuse_whole_update_if_project_leased(sheet)
+                        }) =>
+                {
+                    all_applied = false;
+                }
                 Ok(fresh) => {
                     let (stamps, relinked) = self.stamps_still_linked(sheet, r.stamps);
                     let mut part_syncs = r.part_syncs;
@@ -658,7 +679,6 @@ impl Signex {
                     // current one, so a collision there refuses it first. "Only
                     // this one" leaves `current` alone; its body joins the
                     // table when the sheet is saved.
-                    let whole = only.is_none();
                     if whole && self.project_table_collides(sheet, &fresh) {
                         all_applied = false;
                         continue;
@@ -832,6 +852,12 @@ impl Signex {
         mut commands: Vec<signex_engine::Command>,
         record_history: bool,
     ) -> bool {
+        if self
+            .refuse_if_leased(sheet, crate::extension::EditKind::Edit)
+            .is_some()
+        {
+            return true;
+        }
         let Some(engine) = self.document_state.engines.get_mut(sheet) else {
             return true;
         };

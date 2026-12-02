@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{ids, t};
+use signex_output::BlockDiagramFormat;
 
 use super::ExportEvent;
-use super::state::{ExportDraft, ExportKind};
+use super::state::ExportDraft;
 use crate::app::command::{CommandOutcome, OperandValue, translator};
 use crate::app::{Message, Signex};
 
@@ -82,12 +83,12 @@ impl Signex {
                 "path",
                 OperandValue::Path(target.to_string_lossy().into_owned()),
             ),
-            ("kind", OperandValue::Text(draft.kind.token().to_string())),
+            ("kind", OperandValue::Text(draft.kind.id().to_string())),
             ("monochrome", OperandValue::Bool(draft.monochrome)),
             ("title_block", OperandValue::Bool(draft.title_block)),
         ];
         // An SVG is the diagram alone; a PDF prints the pages ticked.
-        if draft.kind == ExportKind::Pdf {
+        if draft.kind == BlockDiagramFormat::Pdf {
             let pages: Vec<&str> = draft.pages.iter().map(|page| page.token()).collect();
             let orientation = if draft.portrait {
                 "portrait"
@@ -136,4 +137,4 @@ fn edit_draft(draft: &mut ExportDraft, event: ExportEvent, stem: &str) {
 }
 
 /// The formats the popover offers, in order.
-pub(super) const KINDS: [ExportKind; 2] = [ExportKind::Svg, ExportKind::Pdf];
+pub(super) const KINDS: [BlockDiagramFormat; 2] = BlockDiagramFormat::ALL;

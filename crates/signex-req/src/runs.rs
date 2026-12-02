@@ -23,7 +23,7 @@ pub(crate) fn drc_clean(
     allow_warnings: bool,
 ) -> Vec<Miss> {
     match board {
-        Board::NotListed => vec![Miss::new(
+        Board::NotListed => vec![Miss::not_checked(
             "The project lists no board, so there is no DRC to run",
         )],
         Board::Read { path, .. } | Board::Unreadable { path, .. } => {
@@ -43,9 +43,13 @@ fn clean(
         None => miss,
     };
     let report = match run {
-        None => return vec![file(Miss::new(format!("The {name} run was not prepared")))],
+        None => {
+            return vec![file(Miss::not_checked(format!(
+                "The {name} run was not prepared"
+            )))];
+        }
         Some(Err(why)) => {
-            let miss = Miss::new(format!("The {name} run did not finish: {why}"));
+            let miss = Miss::not_checked(format!("The {name} run did not finish: {why}"));
             return vec![file(miss.with("reason", json!(why)))];
         }
         Some(Ok(report)) => report,

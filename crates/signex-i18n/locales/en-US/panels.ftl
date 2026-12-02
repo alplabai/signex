@@ -734,14 +734,6 @@ panels-properties-one-object-selected = 1 object selected
 panels-properties-tab-general = General
 panels-properties-tab-parameters = Parameters
 panels-properties-template-defaults = Template: using A-series defaults
-panels-canvas-font-title = Canvas Font Settings
-panels-canvas-font-close = Close
-panels-canvas-font-family = Family
-panels-canvas-font-size = Size
-panels-canvas-font-style = Style
-panels-canvas-font-bold = Bold
-panels-canvas-font-italic = Italic
-panels-canvas-font-hint = Applies immediately to canvas text rendering.
 panels-shape-fill = Fill
 panels-shape-fill-none = None
 panels-shape-fill-outline = Outline
@@ -1281,7 +1273,10 @@ panels-harness-section = Harness
 panels-harness-type = Type
 panels-harness-definition = Definition
 # A link that opens the harness definitions view.
-panels-harness-definition-link = { $type } · { $count } entries · edit…
+panels-harness-definition-link = { $type } · { $count ->
+    [one] 1 entry
+   *[other] { $count } entries
+} · edit…
 panels-harness-colour = Color
 panels-harness-colour-default = harness default
 panels-harness-placement = Placement
@@ -1307,13 +1302,19 @@ panels-harness-defs-caption = project { $project } · { $count ->
     [one] 1 type
    *[other] { $count } types
 }
-# $entries is the entry count, nested types named, such as "2 + UART".
-panels-harness-defs-uses = { $entries } entries · { $uses ->
+# $entries is the entry count, nested types named, such as "2 + UART"; $count is the number of entries, nested ones included, and picks the noun.
+panels-harness-defs-uses = { $entries } { $count ->
+    [one] entry
+   *[other] entries
+} · { $uses ->
     [one] 1 use
    *[other] { $uses } uses
 }
 # A type placed objects use that the project does not define (#3043); $entries as above, taken from its first connector.
-panels-harness-defs-undefined-uses = { $entries } entries · { $uses ->
+panels-harness-defs-undefined-uses = { $entries } { $count ->
+    [one] entry
+   *[other] entries
+} · { $uses ->
     [one] 1 use
    *[other] { $uses } uses
 } · not defined
@@ -1472,9 +1473,6 @@ panels-compiled-design-fit-refused = Channel fit not changed: { $why }
 # (mockup row 154); $variant is the variant's name.
 panels-compiled-design-not-fitted = Not fitted ({ $variant })
 
-# sch-panels-tidy
-# The Canvas Font field (mockup row 40): $family is the font, $size its size in points.
-panels-canvas-font-summary = { $family } · { $size } pt
 # harness-connector-properties
 panels-harness-add-entry = Add entry
 # components-panel-cx
@@ -1757,3 +1755,11 @@ panels-variants-cost-more = +{ $amount }
 panels-variants-hint = Click a variant to make it active. Click a change to go to its part.
 # Messages: a change row's part is not on the project's sheets any more.
 panels-variants-part-not-found = Variants: { $designator } is not placed on a sheet of the project.
+# Object List footer when the selection also holds $unlisted objects of a
+# kind the list does not list (no-connects, bus entries, harness parts), so
+# $selected plus $unlisted is the status bar's selection count (#3348).
+panels-object-list-footer-unlisted =
+    { $total ->
+        [one] { $total } object
+       *[other] { $total } objects
+    } · { $selected } selected · { $unlisted } not listed

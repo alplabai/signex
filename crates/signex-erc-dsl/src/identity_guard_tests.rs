@@ -16,6 +16,7 @@ fn pin(number: &str, y: f64) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(0.0, y),
             rotation: 0.0,
             length: 2.54,

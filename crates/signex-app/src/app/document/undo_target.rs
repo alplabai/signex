@@ -87,6 +87,15 @@ impl Signex {
                     .map_or((false, false), |e| {
                         (e.draft.history.can_undo(), e.draft.history.can_redo())
                     }),
+                // A diagram from a newer minor is read-only: no step runs.
+                DocumentKey::BlockDiagram(path) => docs
+                    .block_diagrams
+                    .editors
+                    .get(path)
+                    .filter(|editor| !editor.is_read_only())
+                    .map_or((false, false), |editor| {
+                        (!editor.undo.is_empty(), !editor.redo.is_empty())
+                    }),
                 DocumentKey::Row(address) => self.component_history_of(address),
                 DocumentKey::Project(id) => self.project_history_available(*id),
                 DocumentKey::Schematic(path) => self.sheet_history_available(path),
@@ -154,7 +163,7 @@ impl Signex {
             DocumentKey::Project(id) => self.step_project_tab_history(*id, undo),
             DocumentKey::Row(address) => self.step_component_editor_at(address, undo),
             DocumentKey::Symbol(path) => {
-                let moved = self.editor_edit_allowed(path)
+                let moved = self.editor_step_allowed(path, undo)
                     && self
                         .document_state
                         .symbol_editors
@@ -168,12 +177,19 @@ impl Signex {
             DocumentKey::Footprint(path) => {
                 // The Import DXF card holds the sketch, as on a board (#2818).
                 let moved = !self.footprint_dxf_holds(path)
-                    && self.editor_edit_allowed(path)
+                    && self.editor_step_allowed(path, undo)
                     && self
                         .document_state
                         .footprint_editors
                         .get_mut(path)
                         .is_some_and(|e| if undo { e.undo() } else { e.redo() });
+                if moved {
+                    self.refresh_panel_ctx();
+                }
+                moved
+            }
+            DocumentKey::BlockDiagram(path) => {
+                let moved = self.step_block_diagram(path, undo);
                 if moved {
                     self.refresh_panel_ctx();
                 }

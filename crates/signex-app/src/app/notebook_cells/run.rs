@@ -73,10 +73,14 @@ impl Signex {
             return Task::none();
         };
         let project_dir = project.dir().to_path_buf();
+        // An agent's run reads the design's sheets, and runs the cells of
+        // held chapters, only inside the project (#3080).
+        let confine = self.read_confinement(&project_dir);
         let design = DesignInputs::of(
             project,
             crate::app::project_sheets::open_sheets_snapshot(&self.document_state),
-        );
+        )
+        .map(|design| design.confined(confine.clone()));
         let Some(doc) = self.document_state.notebooks.get(&id) else {
             return Task::none();
         };
@@ -160,6 +164,7 @@ impl Signex {
             data_dir: runtime_data_dir(),
             protected,
             checked: (!unchecked).then_some(inputs),
+            confine,
         };
         Task::perform(
             async move {

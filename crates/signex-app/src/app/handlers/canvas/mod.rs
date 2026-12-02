@@ -211,6 +211,19 @@ impl Signex {
             CanvasEvent::Clicked { world_x, world_y } => {
                 return self.handle_canvas_clicked(world_x, world_y, WirePoint::EndsWire);
             }
+            // #3211: Alt+click on a badge lists its blocks; elsewhere it is
+            // the plain click it always was.
+            CanvasEvent::AltClicked { world_x, world_y } => {
+                self.ui_state.annotations.badge_menu = None;
+                if self.interaction_state.current_tool == Tool::Select
+                    && self.interaction_state.placement.is_none()
+                    && let Some(task) = self.alt_click_notebook_badge(world_x, world_y)
+                {
+                    self.end_notebook_probe_dim();
+                    return task;
+                }
+                return self.handle_canvas_clicked(world_x, world_y, WirePoint::EndsWire);
+            }
             CanvasEvent::MoveSelected {
                 dx,
                 dy,
@@ -415,6 +428,7 @@ impl Signex {
                         .active_canvas_mut()
                         .clear_overlay_cache();
                     self.update_selection_info();
+                    self.sync_label_class_pick();
                 }
             }
         }

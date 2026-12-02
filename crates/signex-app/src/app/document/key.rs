@@ -11,8 +11,9 @@ use crate::app::{TabInfo, TabKind};
 impl DocumentState {
     /// The document the file at `path` is held as, by the precedence Save
     /// All routes by: a live engine, then a PCB tab or parked board, then a
-    /// symbol or footprint editor, then an open project's own `.snxprj`. A
-    /// file nothing holds, a library manifest included, has no key.
+    /// symbol or footprint editor, then an open block diagram, then an open
+    /// project's own `.snxprj`. A file nothing holds, a library manifest
+    /// included, has no key.
     pub(crate) fn document_key_for_path(&self, path: &Path) -> Option<DocumentKey> {
         if self.engines.contains_key(path) {
             return Some(DocumentKey::Schematic(path.to_path_buf()));
@@ -25,6 +26,9 @@ impl DocumentState {
         }
         if self.footprint_editors.contains_key(path) {
             return Some(DocumentKey::Footprint(path.to_path_buf()));
+        }
+        if self.block_diagrams.editors.contains_key(path) {
+            return Some(DocumentKey::BlockDiagram(path.to_path_buf()));
         }
         self.projects
             .iter()
@@ -62,11 +66,14 @@ impl DocumentKey {
             TabKind::GerberViewer => None,
             // Saved by its own path (`app/output_job/document`); no undo.
             TabKind::OutputJob => None,
-            // Saved and undone by its own slice (`app::block_diagram`).
-            TabKind::BlockDiagram(_) => None,
+            // Saved, undone and restored by path through its slice
+            // (`app::block_diagram`).
+            TabKind::BlockDiagram(path) => Some(Self::BlockDiagram(path.clone())),
             // The notebook's text saves from its tab (Ctrl+S on the tab, Save
             // All) and its editor keeps its own undo; no project step.
             TabKind::Notebook(_) => None,
+            // The design report saves from its tab; it is never edited.
+            TabKind::DesignReport(_) => None,
         }
     }
 }

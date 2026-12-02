@@ -11,6 +11,7 @@ use super::{Answer, text_operand};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::command::part_operands::library_row;
+use crate::library::state::OpenLibrary;
 
 impl Signex {
     pub(super) fn query_library(&self, args: &CommandArgs) -> Answer {
@@ -37,16 +38,23 @@ impl Signex {
                 }
             }
         }
-        Ok(json!({
-            "library": {
-                "id": library.library_id.to_string(),
-                "name": library.display_name,
-                "path": library.root.display().to_string(),
-            },
-            "count": rows.len(),
-            "rows": rows,
-        }))
+        Ok(rows_answer(library_json(library), rows))
     }
+}
+
+/// The library as an answer names it.
+pub(crate) fn library_json(library: &OpenLibrary) -> Value {
+    json!({
+        "id": library.library_id.to_string(),
+        "name": library.display_name,
+        "path": library.root.display().to_string(),
+    })
+}
+
+/// The answer of `query_library`, and of a library edit command, which
+/// answers the one row it left. `library` is [`library_json`].
+pub(crate) fn rows_answer(library: Value, rows: Vec<Value>) -> Value {
+    json!({ "library": library, "count": rows.len(), "rows": rows })
 }
 
 /// Whether `row` holds `text` (already lower case) in a part number, its

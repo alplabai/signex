@@ -196,6 +196,106 @@ fn read_only_by_operands_is_git_missings_skip() {
     assert!(!state(&by_command).0, "the recovery is answered");
 }
 
+fn git_missing_for(path: &Path) -> RecoveryDialog {
+    RecoveryDialog::GitMissing {
+        path: path.to_path_buf(),
+        remote: None,
+        error: None,
+    }
+}
+
+/// #3275: `read_only` is answered only once the mount landed, so the library
+/// is open by the time the agent hears.
+#[test]
+fn read_only_is_answered_once_the_mount_landed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let lib = dir.path().join("lib").join("lib.snxlib");
+    crate::library::commands::create_library_file(&lib, &Default::default()).expect("library");
+    let (mut app, _boot) = Signex::new();
+    app.library.recovery = Some(git_missing_for(&lib));
+    let outcome = headless(&mut app, &[&arg("path", &lib), "action=read_only"]);
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(answer["action"], "read_only");
+    assert!(app.library.library_at(&lib).is_some(), "mounted");
+    // The boot queue holds other libraries' opens; this one's has landed.
+    assert!(
+        !app.library.pending_mounts.contains_key(&lib),
+        "its mount has landed"
+    );
+}
+
+/// #3275: a library that does not open is refused with why, never answered.
+#[test]
+fn a_read_only_open_that_fails_is_refused_not_answered() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let lib = dir.path().join("lib").join("lib.snxlib");
+    let (mut app, _boot) = Signex::new();
+    app.library.recovery = Some(git_missing_for(&lib));
+    let reason = refusal(headless(
+        &mut app,
+        &[&arg("path", &lib), "action=read_only"],
+    ));
+    assert!(reason.contains("did not open read only"), "{reason}");
+    assert!(app.library.library_at(&lib).is_none());
+}
+
+/// #3275: no mount lands for a library that is open already, so waiting on
+/// one would hang the agent; it is answered at once.
+#[test]
+fn read_only_of_an_already_open_library_is_answered_at_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let lib = dir.path().join("lib").join("lib.snxlib");
+    crate::library::commands::create_library_file(&lib, &Default::default()).expect("library");
+    let (mut app, _boot) = Signex::new();
+    crate::library::commands::open_library(&mut app.library, lib.clone()).expect("open");
+    app.library.recovery = Some(git_missing_for(&lib));
+    let outcome = headless(&mut app, &[&arg("path", &lib), "action=read_only"]);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+}
+
+/// #3275: an open already preparing lands on its own; the command is refused
+/// rather than left waiting, and the recovery stays open.
+#[test]
+fn read_only_of_a_library_whose_open_is_preparing_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let lib = dir.path().join("lib").join("lib.snxlib");
+    crate::library::commands::create_library_file(&lib, &Default::default()).expect("library");
+    let (mut app, _boot) = Signex::new();
+    app.library.recovery = Some(git_missing_for(&lib));
+    app.library
+        .pending_mounts
+        .insert(lib.clone(), crate::library::mount::MountIntent::Silent);
+    let reason = refusal(headless(
+        &mut app,
+        &[&arg("path", &lib), "action=read_only"],
+    ));
+    assert!(reason.contains("is still being opened"), "{reason}");
+    assert!(app.library.recovery.is_some(), "the recovery stays open");
+}
+
+/// #3275: a picked file that does not open is refused, not answered.
+#[test]
+fn a_locate_whose_file_does_not_open_is_refused_not_answered() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, gone) = app_missing(dir.path());
+    let nowhere = dir.path().join("nowhere").join("nowhere.snxlib");
+    let reason = refusal(headless(
+        &mut app,
+        &[
+            &arg("path", &gone),
+            "action=locate",
+            &arg("located", &nowhere),
+        ],
+    ));
+    assert!(reason.contains("did not open as a library"), "{reason}");
+    assert!(app.library.library_at(&nowhere).is_none());
+}
+
 /// Re-init on Git Repository Missing: the command presses the dialog's
 /// button, `git init` and the first commit run off the UI thread under the
 /// test Git identity, and both paths leave the library with its history.

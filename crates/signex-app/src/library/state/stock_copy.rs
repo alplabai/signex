@@ -110,13 +110,15 @@ impl LibraryState {
             .filter(|root| self.can_receive_stock_copy(root))
     }
 
-    /// Whether the library at `root` is mounted, writable and not the
-    /// stock library itself.
+    /// Whether the library at `root` is mounted, writable, not the stock
+    /// library itself and not a library-server library (the copy writes a
+    /// file beside the library file, which a server library does not keep).
     pub fn can_receive_stock_copy(&self, root: &Path) -> bool {
         self.library_at(root)
             .is_some_and(|lib| lib.root_dir().is_some())
             && !self.is_read_only(root)
             && !self.is_stock_root(root)
+            && !self.is_server_library_at(root)
     }
 
     /// What to call the stock file at `path` in the dialog: the name the

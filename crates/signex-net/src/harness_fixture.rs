@@ -32,6 +32,7 @@ fn add_part_lib(sheet: &mut SchematicSheet, lib_id: &str, pins: usize) {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: pt(0.0, -PITCH * i as f64),
                 rotation: 0.0,
                 length: 0.0,

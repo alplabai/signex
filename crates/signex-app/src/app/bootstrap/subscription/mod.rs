@@ -144,6 +144,9 @@ struct OpenOverlays {
     grid_snap_popover_open: bool,
     /// A board counter's popover (#2460): Esc closes it, not the tool.
     board_status_popover_open: bool,
+    /// The message that closes an extension title bar item's open popover
+    /// (#3072): Esc closes it, not the tool.
+    title_bar_popover: Option<Message>,
     /// The Properties part ⋯ menu's close message, for the window whose
     /// panel holds it (#3063).
     part_menu: Option<Message>,

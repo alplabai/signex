@@ -1,8 +1,8 @@
 //! The toolbar (mockup row 195): Source | Split | Preview, then Insert
 //! reference, Calculation, Measurement, Figure and Block (its dropdown
-//! under it: Note, Issue, Decision, Python cell), and at the end Export
-//! PDF… and Save (Ctrl+S). With no notebook the view switch and Export PDF
-//! are greyed.
+//! under it: Note, Issue, Decision, Python cell), and at the end
+//! Annotations (#3386), Export PDF… and Save (Ctrl+S). With no notebook
+//! the view switch and Export PDF are greyed.
 
 use iced::widget::{Column, column, container};
 use iced::{Element, Length, Widget as _};
@@ -93,6 +93,9 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
             bar = bar.push(item);
         }
     }
+    // #3386: opens the Annotations panel, as View ▸ Panels ▸ Annotations
+    // does (Q3); shown on a read-only notebook too, it edits nothing (Q4).
+    bar = bar.push_end(annotations_button(look));
     // The export reads the notebook as saved, so it waits for a file.
     let saved = look
         .doc
@@ -116,6 +119,21 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
         bar = bar.push_end(lift(save_button(look, tab)));
     }
     bar
+}
+
+/// Annotations: the View menu's Annotations panel row, from the tab.
+fn annotations_button<'a>(look: Look<'a>) -> Element<'a, Message> {
+    let open = Message::Menu(crate::menu_bar::MenuMessage::OpenAnnotationsPanel);
+    hint_tooltip(
+        button(text(look.t(ids::NOTEBOOK_TAB_ANNOTATIONS)).size(TS.dense))
+            .padding([SP.xs, SP.s])
+            .style(crate::styles::ghost_button(look.tokens))
+            .on_press(open)
+            .boxed(),
+        look.t(ids::NOTEBOOK_TAB_ANNOTATIONS_TIP),
+        look.tokens,
+        iced::widget::tooltip::Position::Bottom,
+    )
 }
 
 /// Source | Split | Preview; greyed with no notebook.

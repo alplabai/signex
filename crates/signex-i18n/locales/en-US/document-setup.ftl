@@ -137,3 +137,55 @@ setup-summary-other = Use another profile…
 
 # The same button while the cards are unfolded: folds them and takes the project's setup back.
 setup-summary-keep = Keep project setup
+
+## Project and sheet templates (mockup row 216).
+
+# New Project: the Start from switch, its two choices and the caption beside it.
+setup-start-from = Start from
+setup-start-profile = Profile
+setup-start-template = Template
+setup-start-caption = A template brings a saved project's settings and its first sheet's frame; a profile brings the setup only.
+
+# Group headings of the template cards.
+setup-templates-built-in = Built-in
+setup-templates-this-project = This project
+setup-templates-library = Library templates
+
+# Caption at the right of the Library templates heading.
+setup-templates-library-caption = from your library
+
+# A group while the template folders are read.
+setup-templates-reading = Reading templates…
+
+# A group with nothing in it.
+setup-templates-none-project = No project templates in your library
+setup-templates-none-sheet-here = No sheet templates in this project
+setup-templates-none-sheet-library = No sheet templates in your library
+
+# Under the cards when a template folder could not be read; $why says which and why.
+setup-templates-unreadable = Some templates could not be read: { $why }
+
+# The blank cards, first in the Built-in group, and their captions.
+setup-template-blank-project = Blank project
+setup-template-blank-project-sub = one blank sheet · the default setup
+setup-template-blank-sheet = Blank sheet
+setup-template-blank-sheet-sub = project sheet setup
+
+# Captions of a saved template's card.
+setup-template-project-sub = settings and first sheet frame
+setup-template-sheet-sub = frame, title block and sheet parameters
+
+# Heading of the template preview column.
+setup-template-preview = Preview
+
+# Where the picked template comes from, under its name in the preview.
+setup-template-kind-built-in = Built-in
+setup-template-kind-project = Project template
+setup-template-kind-library = Library template
+
+# Notes under the preview.
+setup-template-note-project = The new project takes the template's settings, and its first sheet takes the template's frame. Nothing is written until you click Create project.
+setup-template-note-sheet = Create asks where to save the sheet, then writes it with the template's frame.
+
+# Title of Add New ▸ Schematic from template...
+setup-sheet-template-title = New Schematic from template

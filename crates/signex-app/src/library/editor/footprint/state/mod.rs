@@ -31,6 +31,7 @@ pub mod context_menu;
 mod courtyard;
 #[cfg(test)]
 mod courtyard_tests;
+pub mod draw_layer;
 mod grid_manager;
 #[cfg(test)]
 mod grid_manager_tests;
@@ -254,6 +255,8 @@ pub struct FootprintEditorState {
     pub selected_layer_graphics: Vec<usize>,
     /// The board layer ids whose `layer_graphics` the canvas hides (#3133).
     pub hidden_layer_ids: Vec<String>,
+    /// The board layer the drawing tools draw on (#3205).
+    pub draw_layer: signex_types::pcb_layer::PcbLayer,
     /// v0.18.20 — Altium-style guide lines.
     pub guides: Vec<Guide>,
     /// v0.18.21 — Altium-style grid table.
@@ -440,6 +443,7 @@ impl FootprintEditorState {
             selected_silk_f: None,
             selected_layer_graphics: Vec::new(),
             hidden_layer_ids: Vec::new(),
+            draw_layer: draw_layer::DEFAULT_DRAW_LAYER,
             guides: Vec::new(),
             grids: vec![GridDef::from_snap_options(&SnapOptions::default())],
             active_grid_idx: 0,

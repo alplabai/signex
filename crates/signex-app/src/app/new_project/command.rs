@@ -82,6 +82,7 @@ pub(crate) fn new_project_with_profile(app: &mut Signex, args: &CommandArgs) -> 
         layout,
         setup: Some(setup),
         template,
+        extension_data: Default::default(),
     };
     match app.start_new_project(chosen, plan) {
         Ok(task) => (CommandOutcome::Ran, task),

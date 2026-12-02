@@ -116,6 +116,11 @@ pub struct PreviewState {
     /// How far the page is scrolled down, in pixels, for the card's place
     /// and Back to notebook.
     pub scroll_y: f32,
+    /// The page has the keyboard: a click on it gave it, a click or an
+    /// edit in the editor takes it back (#3212).
+    pub has_keys: bool,
+    /// The reference Tab moved to, drawn with a focus ring (#3212).
+    pub focus: Option<PageReference>,
 }
 
 /// The place of `tab`'s cursor in the notebook file, at its line's start.
@@ -221,17 +226,23 @@ impl Signex {
     }
 
     /// A click on the page: a reference opens its card, text moves the
-    /// cursor to the line it was written on. An open menu closes.
+    /// cursor to the line it was written on. An open menu closes. The page
+    /// takes the keyboard. Ctrl+click on a reference opens the sheet that
+    /// holds it in a tab of its own with it selected (#3212); the notebook
+    /// tab stays open.
     pub(super) fn notebook_page_clicked(&mut self, id: ProjectId) -> Task<Message> {
+        let command = self.ui_state.notebook_tabs.command_held;
         let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
             return Task::none();
         };
         tab.preview.menu = None;
+        tab.preview.has_keys = true;
         let hit = tab.preview.pointer.and_then(|at| {
             let good = tab.compile.last_good.as_ref()?;
             good.notebook.as_ref()?.hit(at)
         });
         match hit {
+            Some(PageHit::Reference(found)) if command => self.jump_to_reference(&found.reference),
             Some(PageHit::Reference(found)) => {
                 self.show_page_reference(id, &found);
                 Task::none()
@@ -280,7 +291,7 @@ impl Signex {
     }
 
     /// Open the card of the reference `found` on the page, level with it.
-    fn show_page_reference(&mut self, id: ProjectId, found: &PageReference) {
+    pub(super) fn show_page_reference(&mut self, id: ProjectId, found: &PageReference) {
         self.notebook_reference_shown(id, Some(&found.reference));
         if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
             tab.preview.card_anchor = tab.card.is_some().then_some(found.rect);

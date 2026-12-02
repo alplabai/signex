@@ -227,6 +227,8 @@ fn back_footprint_l1() -> BackRow {
             reference: "L1".into(),
             board: "L_4x4".into(),
             schematic: "L_5x5".into(),
+            board_name: "L_4x4".into(),
+            schematic_name: "L_5x5".into(),
         },
     );
     row.on = false;

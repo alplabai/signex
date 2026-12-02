@@ -15,6 +15,9 @@ pub(crate) struct LiveEdit {
     before: SchematicSheet,
     drawing: uuid::Uuid,
     patch: PatchPair,
+    /// When it opened: the step it lands as is the work of whoever opened
+    /// it (#3067).
+    opened: crate::provenance::StepMark,
 }
 
 impl Engine {
@@ -30,6 +33,7 @@ impl Engine {
             self.commit_live_edit();
         }
         let before = self.live_edit.is_none().then(|| self.document.clone());
+        let opened = crate::provenance::step_mark();
         self.field_edit_run = None;
         self.history_suppressed = true;
         let result = self.execute(Command::UpdateSchDrawing { drawing });
@@ -41,9 +45,17 @@ impl Engine {
                 before,
                 drawing: id,
                 patch,
+                opened,
             });
         }
         result
+    }
+
+    /// The sheet without an open preview: what the history's steps reach.
+    pub(crate) fn committed_document(&self) -> &SchematicSheet {
+        self.live_edit
+            .as_ref()
+            .map_or(&self.document, |live| &live.before)
     }
 
     /// The drawing an open preview is editing.
@@ -72,7 +84,7 @@ impl Engine {
         if ended_as_it_began {
             return None;
         }
-        self.record_grouped_history(live.before, live.patch, None);
+        self.record_history_opened(live.before, live.patch, None, Some(live.opened));
         Some(live.patch)
     }
 
@@ -263,5 +275,46 @@ mod tests {
         ));
         engine.rollback_transaction();
         assert_eq!(right(&engine), 20.0);
+    }
+
+    fn by(command: &str) -> std::sync::Arc<crate::StepProvenance> {
+        std::sync::Arc::new(crate::StepProvenance {
+            command: command.to_string(),
+            operands: Vec::new(),
+            origin: crate::StepOrigin::Socket,
+        })
+    }
+
+    /// #3067: a request that lands a preview opened before it stamps only
+    /// its own step; the preview stays the person's, made by no command.
+    #[test]
+    fn a_request_landing_an_open_preview_stamps_only_its_own_step() {
+        let (mut engine, id) = engine();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+        let mark = crate::step_mark();
+        engine
+            .execute(Command::PlaceNoConnect {
+                no_connect: NoConnect {
+                    uuid: uuid::Uuid::now_v7(),
+                    position: Point::new(0.0, 0.0),
+                },
+            })
+            .unwrap();
+        let by = by("apply_edits");
+        assert_eq!(engine.stamp_steps_after(mark, &by), 1, "the edit alone");
+        let steps = engine.applied_steps_since(0);
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].provenance, None, "the preview is the person's");
+        assert_eq!(steps[1].provenance.as_deref(), Some(&*by));
+    }
+
+    /// A preview the request itself opened is the request's step.
+    #[test]
+    fn a_preview_opened_inside_a_request_is_its_step() {
+        let (mut engine, id) = engine();
+        let mark = crate::step_mark();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+        engine.commit_live_edit();
+        assert_eq!(engine.stamp_steps_after(mark, &by("set_drawing")), 1);
     }
 }

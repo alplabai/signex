@@ -61,7 +61,9 @@ Decided by Caner on 2026-11-25 (`docs/DECISIONS.md`).
 - **Schematic link.** The placed footprint has no schematic part
   (`Footprint::schematic_link` is none) and keeps its library link
   (`library_ref`). The next Update PCB lists it as kept unlinked
-  (`EcoNote::KeptUnlinked`) and never ticks its removal; a part later
+  (`EcoNote::KeptUnlinked`) and never ticks its removal; Compare Board
+  with Schematic lists it as Extra on board, its removal blocked and its
+  Update schematic adding the part (#3394); a part later
   given the same designator on the sheet is linked to it by that
   designator, as for any unlinked footprint (`docs/UPDATE_PCB.md`).
 - **Bar group.** The Components group's button shows Component until
@@ -170,10 +172,19 @@ caps (#2575), set by the Ends row of their Properties panel; each pick is
 one undo step, and a locked track refuses it:
 
 - **Round**: a half circle of the width past each end point. Every item
-  ends Round unless set, and every item is placed Round: while a tool is
-  armed the row shows Round with Square and Flat greyed.
+  ends Round unless set.
 - **Square**: cut square, half the width past each end point.
 - **Flat**: cut square at the end points.
+
+While a tool is armed, the row is the cap the tool places with (#3332): the
+Track, Interactive Routing and Quick Route tools (and the Graphics Line on
+copper) share one, the Arc tool (and the Graphics Arc on copper) has its
+own, and the Graphics Line has its own. Each starts Round, stays the
+tool's for the session, and a pick mid-run applies from the next leg; Esc
+in a pause puts the previous cap back. The router plans a leg's clearance
+with round ends whatever the cap; the design rule check measures the
+placed track's true shape. Differential Pair, Multi-Route and the
+operand forms of the tools place Round.
 
 A selection whose caps differ shows no cap chosen, and the illustration
 note says "mixed ends". A drawn arc, circle, rectangle or text frame has no
@@ -592,6 +603,18 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   forbids copper or pours on it, with no clearance;
 - less the fills of the other nets' pours on the layer that filled before it,
   grown by its clearance (pour-to-pour clearance);
+- less every pocket (a cutout that is not through the board, the board
+  sketch's and the placed parts') that cuts into the layer, grown by the
+  clearance (#3206, `pcb_geom::pocket_copper`). A pocket is cut from its face
+  to `PcbCutout::pocket_cut_depth`, and cuts into a copper layer when its
+  floor lies below the layer's face-side surface; the depths are the stored
+  layer stack's, or the derived stack's when none is stored (overlay and
+  paste rows take no room). A copper or dielectric row with no thickness, or
+  a copper row naming no copper layer, leaves the pocket unplaced: it is cut
+  from every layer and Messages names it once per board. A pour on a layer
+  the stack does not list is cut too. A pocket no output cuts (no depth, or
+  one not inside the board) takes no copper. Via stitching keeps out of every
+  cutout and pocket, since a via passes through the pocket floor;
 - inside the board outline less its through cutouts, when the board has an
   outline;
 - with every part narrower than the zone's `min_thickness` removed, when it
@@ -748,8 +771,13 @@ Copper, and the Copper card. Each edit is one undo step; on a board that
 cannot be edited the Fill Mode and Corners segments send nothing. The same
 rows set the values the Polygon Pour tool places with while it is armed.
 `min_island_area` and `remove_dead_islands` are written to the file only
-when set. Fill Mode has no None: the outline-only state is Shelve. The
-illustration still draws a sharp, solid corner.
+when set. Fill Mode's None is the outline-only state, Shelve (#3380): it
+is on while the pours are shelved (Solid and Hatched are then off),
+picking it shelves them, and picking Solid or Hatched on shelved pours
+unshelves them and sets the mode in one undo step. None is not a stored
+fill mode, so the board file has no None token; it is greyed for the
+pour the tool is about to place. The illustration still draws a sharp,
+solid corner.
 
 The Copper card shows the copper the fill holds (area and pieces, read from
 the fills the app holds), or "shelved · no copper". Its buttons:
@@ -1827,6 +1855,36 @@ answers with the rule (`teardrop_rule`: `pads`, `vias`, `width_share`,
 `length_share`, `pad_overrides`) or the pads (`pads`: `id`, `teardrop`,
 `takes_teardrop`). No panel shows the rule yet; there is no mockup row for
 it or for a pad's Teardrop row.
+
+### Pad mask and paste expansion
+
+A pad's solder mask opening and paste stencil opening are its copper grown
+by an expansion (#3228, `signex_types::pcb_pad_mask`). An expansion is a
+length every edge moves out by (negative shrinks the opening) or a
+percentage of the pad's size on each axis: -40 % makes an opening 60 % of
+the pad's width and height. A percentage is from -100 % to 100 %; an
+opening shrunk to nothing opens nothing.
+
+The board's value rule (`BoardOptions::mask_expansion`) gives every pad its
+solder and paste expansion; a board without one has none, as before the
+rule existed. A placed pad may set its own (`Pad::mask`).
+`PcbBoard::pad_mask_value` is the one resolver: the pad's own value, then
+the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
+mask, the DRC mask sliver check and the Pad panel all read it, so the panel
+shows what is fabricated. The DRC expansion range check measures a pad's
+own value by its smaller per-edge growth; a pad that follows the rule has
+no value of its own to check. A grown pad keeps its shape; a custom pad's
+outline is not grown.
+
+In the Pad panel (mockup row 97), Source Rule shows the value the rule
+gives the pad, read-only; Manual starts at that value and Expansion edits
+the pad's own one. A bare number is read in the unit shown; `%` or `mm`
+after it picks the unit. Each change is one undo step; Rule drops the
+pad's value. A free pad follows the rule: its Source is inert. The rule is
+board data saved in `[board_options.mask_expansion]` and a pad's value in
+the `mask_expansion` pad cell, both under `snxpcb/1.17`
+(`docs/FORMAT_VERSIONS.md`). No panel or command edits the rule yet; it is
+set in the file.
 
 ### Pour properties
 

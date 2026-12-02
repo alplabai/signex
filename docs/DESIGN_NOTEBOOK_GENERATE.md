@@ -18,6 +18,35 @@ documents, so Save All and the close and quit prompts list it; their Save
 writes it (replacing the report made before) and Discard drops it. With `save=true` (always, from `signex-cli notebook generate`) the run
 writes it, and refuses when one is there unless `update=true` (`--force`).
 
+## The report tab
+
+A run from the dialog opens the report in its own page tab,
+`<project> — Design Report` (#2978, mockup row 201), one per project, whose
+path is the report file, so the tab shows unsaved while the report is held.
+The tab is read only: edits belong in `design.snxnbk`. It shows:
+
+- the toolbar: Regenerate, and Save (Ctrl+S, or File ▸ Save);
+- a banner: "Generated 14:20 from buck-3v3.snxprj rev B, variant Base.
+  Unsaved: Save writes notebook/generated/design-report.snxnbk." (after
+  Save: "Saved to …");
+- the generated sections, each with its page (a press shows that page), and
+  where each section came from (the summary's `sources`);
+- the pages, compiled off the UI thread from the report text, with a page
+  step; the footer says when it was generated, the page count and whether it
+  is saved.
+
+Regenerate runs Generate again with the options the report was made with
+(never `save`), replaces the held report and the tab's text, and keeps it
+unsaved. Save writes the held report as Save All does, atomically, and the
+tab stays, showing the saved report. Closing the tab (its close button,
+Ctrl+W, Close in its menu) of an unsaved report asks first, in a bar on the
+tab: Save writes it and then closes, Discard drops it and closes, Cancel
+keeps the tab. Close All and the other bulk closes do not ask: the report
+stays held, as any closed document with unsaved work, for Save All and the
+close and quit prompts. A run with operands (the command line, an agent)
+opens no tab. The slice is `app/notebook_generate/report_tab`; its state is
+kept apart from the notebook tab's, keyed by project.
+
 ## How it is built
 
 The domain is `signex_notebook::generate`; the app only gathers.

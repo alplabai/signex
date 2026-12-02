@@ -293,6 +293,10 @@ impl Signex {
         project_id: ProjectId,
         command: &ProjectRequirementCommand,
     ) -> Result<bool, RequirementProblem> {
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            return Ok(false);
+        }
         let document = &mut self.document_state;
         let document_view = &mut self.document_view;
         document.note_project_clean_state(project_id);

@@ -1,0 +1,107 @@
+# Provenance of undo steps
+
+Every undo step the app keeps says which catalog command made it, the
+operands it ran with and where it came from (#3067). That covers every undo
+history: a sheet, a board and the working copy of its open sketch, a symbol
+file, a footprint file, a component row, and a project's General, rule and
+net-class histories. `query_provenance` reads it; its answer is in
+[CLI.md](CLI.md), "Who made each step".
+
+The code is `signex_engine::provenance` (the stamp a step carries, the
+helpers every stamped history shares and the objects a sheet step touched),
+`signex_engine::pcb::provenance` (a board's steps), the `applied_steps_since`
+of each history, `app::command::request::provenance` (stamping) and
+`app::command::queries::provenance` (the query).
+
+## How a step gets its provenance
+
+- **The stamp travels with the step.** A history step carries a stamp: when
+  it was recorded, the revision it left the document at and, once known, its
+  command. An undo moves the step to the redo stack with its stamp; a redo
+  moves it back with the same command and the revision it now leaves. So
+  the listed steps are always the applied ones, each with its own command.
+  A board keeps its stamps by timeline position, beside its undo labels,
+  because its history holds inverse commands, not board states.
+- **One place stamps.** `Signex::run_command_request`, the one request path
+  every surface uses (`docs/EXTENSION_API.md`, "One request path"), takes a
+  mark before it runs the request and, once the request returns, gives the
+  request's provenance to every step recorded after the mark in any of the
+  histories above. The second run of a waiting agent request
+  (`app/agent/deferred.rs`) stamps the same way.
+- **A stamp is never replaced.** A request run inside another (an undocked
+  window's Undo, an agent request's own command) stamps first and keeps its
+  provenance. An undo or a redo records no step, so it stamps nothing.
+- **A step is dated when it began.** A drawing field previewed while it is
+  typed lands as a step only when something else lands; that step keeps the
+  time the preview opened, so a request that lands the person's preview
+  does not take it as its own.
+- **A CLI or socket request never shares a typing run.** Before and after
+  such a request every open typing run (a sheet cell, a symbol or footprint
+  field, a project's General field) is closed, so the request's edit is a
+  step of its own and the person's next keystroke starts a new one.
+- **A window request may join the person's typing run.** A request from the
+  window (the command palette, a keybinding) is the person's own and closes
+  no run, so its edit can merge into the step their typing opened before the
+  request. That step keeps no command: it answers `"command": null` with the
+  origin `window`, so the edit is never credited to a CLI or socket client.
+- **Origin.** A window request is `window`. A headless run is `cli`. An
+  agent socket request is `cli` when its client names itself `signex-cli`
+  (the Command Log's rule, `LogSource::of_agent`) and `socket` otherwise.
+- **A step no request made** (a canvas drag, a typed field, a panel edit)
+  has no command; the answer gives `"command": null` and the origin
+  `window`.
+- **What a step holds.** The operands are kept as the request gave them, so
+  a long `apply_edits` payload is held by the steps it made, up to the undo
+  depth; the steps of one request share one copy.
+
+## Revisions
+
+Every history dates its steps from one process-wide revision source, except
+a board, whose revisions count per board. `revision` in the answer is the
+one to pass as `since` next time:
+
+- a sheet answers its own revision, a board its board revision;
+- a symbol file, a footprint file and a component row have no revision of
+  their own and answer the newest value of the revision source;
+- a project answers the newest revision any of its three histories left it
+  at.
+
+## What the query lists
+
+- The applied steps (the undo stack), oldest first. With `since` only the
+  steps whose last application left a revision after `since`. Each step
+  names its `history`: `sheet`, `board`, `symbol`, `footprint`,
+  `component_row`, `general`, `rules` or `net_classes`.
+- For a sheet, the objects of its thirteen object collections (symbols,
+  wires, junctions, labels, sheet symbols, no-connects, text notes, buses,
+  bus entries, drawings, no-ERC directives, directives and unions), by uuid,
+  comparing the sheet before the step with the sheet after it. Sheet-level
+  settings (paper, title block, net colours) are not listed. A net-class
+  pick is listed in the project's `net_classes` history, not the sheet's.
+- For a board, the items its patches named: `footprint`, `track`, `via`,
+  `zone`, `text`, `arc`, `free_pad`, `dimension` and `drawing` by uuid, each
+  added, changed or removed once; a board setting no item stands for is one
+  changed `board` object (`outline`, `sketch`, `grid`, `options`,
+  `layer_stack`, `drawings`, `panel`, `nets`, `rooms`).
+- For a board in sketch mode, `sketch_steps` lists every applied step of
+  the sketch's working copy (`since` does not apply: the copy's steps are
+  dated from the revision source, not the board's). When the session ends
+  the sketch lands on the board as one board step.
+- For a symbol or footprint file, each `symbol` or `footprint` by uuid, and
+  a renamed file as the `setting` `display_name`.
+- For a component row, each changed top-level field of the row by its
+  stored name (`field`).
+- For a project, one timeline of three histories, ordered by revision:
+  General (each parameter by name as `parameter`, every other setting as one
+  `setting`: `description`, `annotation`, `schematic_defaults`,
+  `project_defaults`, `agent_journal`, `fab_outputs`, `diff_pair_classes`,
+  `sections`, `rules`), rules (each changed section of the rule set by its
+  stored name as `rule`; storing or dropping the rule set and the router
+  tool as a `setting`) and net classes (each class by name as `net_class`).
+- Steps the undo depth dropped are gone from the list, as from Undo.
+
+## On the agent socket
+
+The socket reads a project's provenance by naming its project file. Only
+`query_provenance` may name an open project file there; every other command
+names one of the project's sheets, as before.

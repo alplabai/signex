@@ -28,6 +28,7 @@ fn pad(n: u128, x: f64, y: f64, net: u32) -> Pad {
         rotation: 0.0,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         layer_sizes: None,
         unknown: Default::default(),
         unknown_columns: Default::default(),

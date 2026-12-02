@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use pcb_geom::{ConnectionCounts, PointNm, RatLine, RouteRats, ZoneFills};
 use signex_renderer::pcb::PcbSnapshot;
 use signex_types::pcb::PcbBoard;
+use uuid::Uuid;
 
 /// A board and the revision of it the lines were computed for.
 pub(crate) type RatsnestKey = (PathBuf, u64);
@@ -41,6 +42,9 @@ pub struct PcbRatsnest {
     /// the lines were computed for, with that board's revision: a board
     /// shown in its own window keeps its counts while another is in view.
     counts: BTreeMap<PathBuf, (u64, ConnectionCounts)>,
+    /// Per board, the pockets Messages was already told take the copper
+    /// of every layer (#3206), so it is told once per pocket.
+    told_pockets: BTreeMap<PathBuf, BTreeSet<Uuid>>,
 }
 
 impl PcbRatsnest {
@@ -72,6 +76,20 @@ impl PcbRatsnest {
 
     pub fn lines(&self) -> &[RatLine] {
         &self.lines
+    }
+
+    /// The pockets of the fills held that the stack cannot place (#3206)
+    /// and Messages has not been told of on the board the fills are of,
+    /// now marked told. None for fills of a board with no revision.
+    pub(crate) fn untold_pockets(&mut self) -> Vec<Uuid> {
+        let Some((path, _)) = &self.key else {
+            return Vec::new();
+        };
+        let told = self.told_pockets.entry(path.clone()).or_default();
+        (self.fills.unresolved_pockets().iter())
+            .filter(|id| told.insert(**id))
+            .copied()
+            .collect()
     }
 
     /// The pour fills of the board last refreshed.
@@ -225,6 +243,7 @@ mod tests {
             layer_sizes: None,
             net_locked: false,
             thermal: Default::default(),
+            mask: Default::default(),
             unknown: Default::default(),
             unknown_columns: Default::default(),
         }
@@ -318,6 +337,75 @@ mod tests {
         // No revision: nothing to key the counts by.
         state.refresh(None, &board(&[0.0, 5.0]));
         assert!(state.counts_for(a, 1).is_some());
+    }
+
+    /// #3206: a pocket the stack cannot place is told once per board, not
+    /// on every refresh.
+    #[test]
+    fn an_unresolved_pocket_is_told_once_per_board() {
+        use signex_types::pcb_sketch::{BoardSketch, PcbCutout};
+        use signex_types::zone_pour::POUR_FILL;
+        let mut b = board(&[0.0]);
+        b.zones.push(signex_types::pcb::Zone {
+            uuid: Uuid::from_u128(40),
+            net: 1,
+            net_name: String::new(),
+            layer: "TopCopper".into(),
+            outline: vec![
+                Point::new(-5.0, -5.0),
+                Point::new(5.0, -5.0),
+                Point::new(5.0, 5.0),
+                Point::new(-5.0, 5.0),
+            ],
+            holes: Vec::new(),
+            priority: 0,
+            fill_type: POUR_FILL.into(),
+            thermal_relief: false,
+            thermal_gap: 0.0,
+            thermal_width: 0.0,
+            clearance: 0.5,
+            min_thickness: 0.0,
+            min_island_area: 0.0,
+            remove_dead_islands: false,
+            shelved: false,
+            unfilled: false,
+            corners: Default::default(),
+            corner_size: 0.0,
+            fill_mode: Default::default(),
+            hatch_width: 0.0,
+            hatch_gap: 0.0,
+            blanket: None,
+            unknown: Default::default(),
+            locked: false,
+        });
+        let mut stack = signex_types::pcb_stack::LayerStack::derived(&[], 1.6);
+        for row in &mut stack.layers {
+            row.thickness_mm = 0.0;
+        }
+        b.stackup = Some(stack);
+        let id = Uuid::from_u128(50);
+        b.sketch = Some(BoardSketch {
+            cutouts: vec![PcbCutout {
+                uuid: id,
+                boundary: vec![
+                    Point::new(-1.0, -1.0),
+                    Point::new(1.0, -1.0),
+                    Point::new(1.0, 1.0),
+                ],
+                edge_radius: 0.0,
+                through: false,
+                depth: Some(0.3),
+                side: Default::default(),
+            }],
+            ..Default::default()
+        });
+        let mut state = PcbRatsnest::default();
+        state.refresh(key(1), &b);
+        assert_eq!(state.untold_pockets(), [id]);
+        state.refresh(key(2), &b);
+        assert!(state.untold_pockets().is_empty(), "told already");
+        state.refresh(Some((PathBuf::from("b.snxpcb"), 1)), &b);
+        assert_eq!(state.untold_pockets(), [id], "another board");
     }
 
     #[test]

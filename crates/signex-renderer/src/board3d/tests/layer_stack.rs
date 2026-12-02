@@ -121,6 +121,25 @@ fn a_tented_via_has_no_exposed_copper_on_its_tented_side() {
     );
 }
 
+/// #2581: a track with a manual mask expansion bares its copper in the
+/// finish; tented on its own side it is covered again, and tenting the
+/// other side changes nothing.
+#[test]
+fn a_tented_track_has_no_exposed_copper_on_its_tented_side() {
+    use signex_types::pcb::MaskExpansion;
+    let opened = |top: bool, bottom: bool| {
+        let mut board = routed();
+        let attributes = &mut board.segments[0].attributes;
+        attributes.solder_mask = MaskExpansion::Manual { mm: 0.05 };
+        attributes.tented_top = top;
+        attributes.tented_bottom = bottom;
+        seen(&layers_of(&board), TOP_TRACK, Face::Top)
+    };
+    assert_eq!(opened(false, false), colors().finish);
+    assert_eq!(opened(false, true), colors().finish, "not its side");
+    assert_eq!(opened(true, false), mask_over_copper(colors().mask));
+}
+
 #[test]
 fn copper_lies_between_the_laminate_and_the_mask_on_both_sides() {
     let board = routed();

@@ -164,12 +164,67 @@ pub fn other_layer_rows(
             visible: !hidden.iter().any(|h| h == g.layer.as_str()),
         });
     }
-    let order = |row: &OtherLayerRow| {
-        let at = row.layer.and_then(|l| PcbLayer::all().position(|p| p == l));
-        (at.unwrap_or(usize::MAX), row.id.clone())
-    };
-    rows.sort_by_key(order);
+    rows.sort_by_key(row_order);
     rows
+}
+
+/// Board layer order, unknown ids last by name.
+fn row_order(row: &OtherLayerRow) -> (usize, String) {
+    let at = row.layer.and_then(|l| PcbLayer::all().position(|p| p == l));
+    (at.unwrap_or(usize::MAX), row.id.clone())
+}
+
+/// The layers the Layers panel always offers as draw layers, whether or not
+/// a graphic is on them yet (#3205): Mechanical 1 to 4 and Notes. The fixed
+/// Top and Bottom Assembly rows already cover the assembly drawings. A layer
+/// drawn on is listed as soon as it holds a graphic.
+fn starter_draw_layers() -> impl Iterator<Item = PcbLayer> {
+    let mechanical = (1..=4)
+        .filter_map(signex_types::pcb_layer::MechanicalLayer::new)
+        .map(PcbLayer::Mechanical);
+    [PcbLayer::Technical(TechnicalLayer::Notes)]
+        .into_iter()
+        .chain(mechanical)
+}
+
+/// The panel's rows for layers outside the seven fixed ones: those
+/// [`other_layer_rows`] lists, then the starter draw layers and the current
+/// draw layer when they hold nothing yet, in board layer order (#3205).
+pub fn panel_layer_rows(
+    fp: &signex_library::primitive::Footprint,
+    hidden: &[String],
+    draw_layer: PcbLayer,
+) -> Vec<OtherLayerRow> {
+    let mut rows = other_layer_rows(fp, hidden);
+    for layer in starter_draw_layers().chain([draw_layer]) {
+        let id = signex_types::format::pcb_layer_token(layer);
+        let fixed = FpLayer::ORDER.iter().any(|l| l.board_layer() == layer);
+        if layer.is_copper() || fixed || rows.iter().any(|r| r.id == id) {
+            continue;
+        }
+        rows.push(OtherLayerRow {
+            id,
+            layer: Some(layer),
+            side: match layer.side() {
+                Some(signex_types::pcb_layer::BoardSide::Top) => FpSide::Top,
+                Some(signex_types::pcb_layer::BoardSide::Bottom) => FpSide::Bottom,
+                None => FpSide::Board,
+            },
+            colour: crate::pcb_canvas::layer_style::board_layer_colour(layer),
+            visible: true,
+        });
+    }
+    rows.sort_by_key(row_order);
+    rows
+}
+
+/// The name the editor shows for a draw layer: the footprint editor's own
+/// name for one of its seven fixed layers, else the board's name (#3205).
+pub fn draw_layer_name(i18n: &signex_i18n::I18n, layer: PcbLayer) -> signex_i18n::Localized {
+    match FpLayer::ORDER.iter().find(|l| l.board_layer() == layer) {
+        Some(fixed) => i18n.message(fixed.message(), &[]),
+        None => crate::pcb_canvas::layer_style::role_layer_name(i18n, layer),
+    }
 }
 
 /// How the footprint canvases draw the layers. The colours always come

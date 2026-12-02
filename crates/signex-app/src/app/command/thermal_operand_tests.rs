@@ -64,6 +64,7 @@ fn board() -> PcbBoard {
             layer_sizes: None,
             net_locked: false,
             thermal: PadThermal::RULE,
+            mask: Default::default(),
             unknown: Default::default(),
             unknown_columns: Default::default(),
         }],

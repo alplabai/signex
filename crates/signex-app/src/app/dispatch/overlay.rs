@@ -76,6 +76,7 @@ impl Signex {
                 // Inlined rather than a handler in `menu/export`, which
                 // is where it used to live: the card is not export-only
                 // (#532), so neither is clearing it.
+                self.decline_origin_trust();
                 self.document_view.error_notice = None;
                 Task::none()
             }
@@ -691,6 +692,12 @@ impl Signex {
                 }
                 self.recompute_annotate_entries();
                 Task::none()
+            }
+            AnnotateMsg::NumberingPicked(scheme) => {
+                self.handle_annotate_numbering_picked(scheme);
+                // The scheme is in the preview's fingerprint: the Start
+                // column and the proposed numbers reload under it.
+                self.refresh_annotate_preview()
             }
         }
     }

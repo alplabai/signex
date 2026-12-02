@@ -16,7 +16,7 @@ use serde_json::Value;
 use signex_app::headless::agent_client::{Connection, Reply};
 use signex_app::headless::names_document_on_channel;
 
-use signex_app::keymap::OperandKind;
+use signex_app::command::catalog::OperandKind;
 
 use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};

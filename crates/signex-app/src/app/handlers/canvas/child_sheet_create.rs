@@ -279,6 +279,11 @@ impl Signex {
             self.set_dialog_error(untranslated(why.to_string()), false);
             return None;
         }
+        let owner = self.document_state.document_project(&confirm.parent);
+        if let Err(why) = self.refuse_child_sheet_if_project_leased(owner.map(|p| p.id)) {
+            self.set_dialog_error(why, false);
+            return None;
+        }
         let symbol = self
             .document_state
             .engines
@@ -459,6 +464,7 @@ impl Signex {
         symbol: Uuid,
         path: std::path::PathBuf,
     ) -> Result<Task<Message>, Translatable> {
+        self.refuse_child_sheet_if_project_leased(project_id)?;
         self.point_symbol_at_file(parent, symbol, &path)?;
         if let Some(id) = project_id {
             self.register_child_sheet_in_project(id, &path);
@@ -569,5 +575,18 @@ impl Signex {
         let project_path = project.path.clone();
         self.document_state.mark_document_dirty(&project_path);
         self.refresh_panel_ctx();
+    }
+
+    /// A child sheet is listed in its project, so a held project file
+    /// refuses it before the sheet is written or linked (#3076).
+    fn refuse_child_sheet_if_project_leased(
+        &mut self,
+        project_id: Option<ProjectId>,
+    ) -> Result<(), Translatable> {
+        let edit = crate::extension::EditKind::Edit;
+        match project_id.and_then(|id| self.refuse_if_project_leased(id, edit)) {
+            Some(line) => Err(untranslated(line)),
+            None => Ok(()),
+        }
     }
 }

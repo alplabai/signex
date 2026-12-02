@@ -366,6 +366,11 @@ fn the_section_renders_every_kind_an_unreadable_entry_drafts_and_a_run() {
     let report = run.report.as_mut().expect("a report");
     report.findings.retain(|f| f.rule != "req::drc_clean");
     report.passed.push("req::drc_clean".into());
+    // The run's own verdict decides the pill (#3066), so it passes too.
+    let own = report.verdicts.iter_mut();
+    for verdict in own.filter(|verdict| verdict.rule == "req::drc_clean") {
+        verdict.status = signex_types::check::VerdictStatus::Pass;
+    }
     state.last_run = Some(Arc::new(run));
     let report = state.last_run.as_ref().unwrap().report.as_ref().unwrap();
     let entries = &app.document_state.projects[0].data.requirements;

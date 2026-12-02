@@ -152,13 +152,7 @@ fn fit_transform(extent: Aabb, size: Size, device_px_per_logical_px: f32) -> Scr
     }
 }
 
-/// Where a drag-pan's pointer is, in the same space as the press that
-/// started it: the widget cursor, which a scrolled pane shifts by its scroll
-/// offset, never the event's window position, which it does not. Observed,
-/// so a drag over a scrollbar or a layer above keeps going.
-pub(super) fn drag_position(cursor: mouse::Cursor) -> Option<Point> {
-    cursor.observe().position()
-}
+pub(super) use crate::preview_gesture::drag_position;
 
 /// The camera `transform` stands for.
 fn camera_of(transform: &ScreenTransform) -> Camera {

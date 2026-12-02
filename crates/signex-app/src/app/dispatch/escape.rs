@@ -73,6 +73,10 @@ impl Signex {
             }
             return Task::none();
         }
+        // Esc mid-drag of a Snippets card drops nothing (#3141).
+        if self.cancel_snippet_drag() {
+            return Task::none();
+        }
         match self.input_target(window) {
             // #547 — an Esc inside a detached modal's own window
             // addresses THAT modal and nothing else. The ladder is not
@@ -211,6 +215,12 @@ impl Signex {
                 // user is looking at.
                 if let Some(overlay_msg) = self.escape_overlay_message() {
                     return self.update(overlay_msg);
+                }
+                // A full-window extension surface hides the panels and the
+                // documents, so Esc leaves it before reaching them (#3070).
+                if self.ui_state.full_window.is_some() {
+                    return self
+                        .update(crate::extension::points::FullWindowSurfaceKind::leave_message());
                 }
                 if let Some(dismiss) = self.panel_menu_escape() {
                     return self.update(dismiss);

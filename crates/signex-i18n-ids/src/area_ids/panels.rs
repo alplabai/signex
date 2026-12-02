@@ -511,8 +511,6 @@ define_ids! {
     PANELS_COMPILED_DESIGN_NAMING_REFUSED = "panels-compiled-design-naming-refused";
     PANELS_COMPILED_DESIGN_FIT_REFUSED = "panels-compiled-design-fit-refused";
     PANELS_COMPILED_DESIGN_NOT_FITTED = "panels-compiled-design-not-fitted";
-    // sch-panels-tidy
-    PANELS_CANVAS_FONT_SUMMARY = "panels-canvas-font-summary";
     // harness-connector-properties
     PANELS_HARNESS_ADD_ENTRY = "panels-harness-add-entry";
     // components-panel-cx
@@ -674,4 +672,5 @@ define_ids! {
     PANELS_VARIANTS_COST_MORE = "panels-variants-cost-more";
     PANELS_VARIANTS_HINT = "panels-variants-hint";
     PANELS_VARIANTS_PART_NOT_FOUND = "panels-variants-part-not-found";
+    PANELS_OBJECT_LIST_FOOTER_UNLISTED = "panels-object-list-footer-unlisted";
 }

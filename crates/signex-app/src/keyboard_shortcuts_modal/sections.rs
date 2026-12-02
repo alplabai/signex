@@ -69,7 +69,7 @@ fn is_listed(row: &KeymapEditorRow) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keymap::category_title;
+    use crate::command::catalog::category_title;
 
     #[test]
     fn category_titles_capitalise_by_the_message_language() {

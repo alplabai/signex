@@ -5,6 +5,9 @@
 //! project stores no rules", which makes the store action undoable too.
 //! The steps live in the shared snapshot [`History`] (depth capped).
 
+use std::sync::Arc;
+
+use signex_engine::{AppliedStep, ObjectChanges, ObjectRef, Stamped, StepMark, StepProvenance};
 use signex_history::History;
 
 use crate::app::core::rule_state::RuleState;
@@ -19,7 +22,7 @@ const HISTORY_DEPTH: usize = signex_history::DEFAULT_UNDO_DEPTH;
 /// is exposed here.
 #[derive(Debug)]
 pub struct RulesHistory {
-    steps: History<RuleState>,
+    steps: History<Stamped<RuleState>>,
     /// Per undo step, oldest first: the project's General history position
     /// when the step was recorded, which orders the two histories.
     undo_marks: Vec<usize>,
@@ -52,7 +55,7 @@ impl RulesHistory {
     /// Remember `before` as the state to return to, made with the General
     /// history at `general_position`; a new edit drops redo.
     pub fn record_at(&mut self, before: impl Into<RuleState>, general_position: usize) {
-        self.steps.record(before.into());
+        self.steps.record(Stamped::recorded_now(before.into()));
         self.undo_marks.push(general_position);
         self.redo_marks.clear();
         self.trim_marks();
@@ -66,7 +69,7 @@ impl RulesHistory {
 
     /// Step back from `current`; returns the state to restore.
     pub fn undo(&mut self, current: RuleState) -> Option<RuleState> {
-        let restored = self.steps.step(current, true)?;
+        let restored = self.step(current, true)?;
         self.redo_marks.extend(self.undo_marks.pop());
         self.trim_marks();
         Some(restored)
@@ -74,7 +77,7 @@ impl RulesHistory {
 
     /// Step forward from `current`; returns the state to restore.
     pub fn redo(&mut self, current: RuleState) -> Option<RuleState> {
-        let restored = self.steps.step(current, false)?;
+        let restored = self.step(current, false)?;
         self.undo_marks.extend(self.redo_marks.pop());
         self.trim_marks();
         Some(restored)
@@ -110,10 +113,58 @@ impl RulesHistory {
         self.redo_marks.drain(..redo);
     }
 
+    /// Move one step from `current`: the state to restore, `current` going
+    /// to the other stack with the step's stamp (#3067).
+    fn step(&mut self, current: RuleState, undo: bool) -> Option<RuleState> {
+        let target = self.steps.begin_step(undo)?;
+        let stamp = target.stamp.carried_now(undo);
+        self.steps.finish_step(Stamped::new(current, stamp), undo);
+        Some(target.state)
+    }
+
+    /// Give `provenance` to every step recorded after `mark` that has none
+    /// yet. Returns how many took it.
+    pub fn stamp_steps_after(&mut self, mark: StepMark, provenance: &Arc<StepProvenance>) -> usize {
+        signex_engine::stamp_history_after(&mut self.steps, mark, provenance)
+    }
+
+    /// The applied steps whose last application left a revision after
+    /// `since`, oldest first, each with the rule sections it changed and the
+    /// router tool as a `setting`. `now` is the project's rule state now.
+    pub fn applied_steps_since(&self, now: &RuleState, since: u64) -> Vec<AppliedStep> {
+        signex_engine::applied_steps(&self.steps, since, |step, next| {
+            rule_changes(&step.state, next.map_or(now, |next| &next.state))
+        })
+    }
+
     #[cfg(test)]
     pub(crate) fn undo_len(&self) -> usize {
         self.steps.undo_len()
     }
+}
+
+/// What a rule step changed: each section of the rule set by its stored name
+/// (`rule`), the rule set itself when it was stored or dropped, and the
+/// router tool.
+fn rule_changes(before: &RuleState, after: &RuleState) -> ObjectChanges {
+    let mut changes = match (&before.rules, &after.rules) {
+        (Some(before), Some(after)) => signex_engine::field_changes("rule", before, after),
+        (None, Some(_)) => ObjectChanges {
+            added: vec![ObjectRef::new("setting", "rules")],
+            ..ObjectChanges::default()
+        },
+        (Some(_), None) => ObjectChanges {
+            removed: vec![ObjectRef::new("setting", "rules")],
+            ..ObjectChanges::default()
+        },
+        (None, None) => ObjectChanges::default(),
+    };
+    if before.router_tool_diameter != after.router_tool_diameter {
+        changes
+            .changed
+            .push(ObjectRef::new("setting", "router_tool_diameter"));
+    }
+    changes
 }
 
 #[cfg(test)]

@@ -222,6 +222,11 @@ pub enum HeadlessUse {
     Runs,
 }
 
+/// The grant a headless caller names to run a [`CommandMetadata::needs_network`]
+/// command (#3065): `signex-cli --allow network-read`, and the same word in
+/// an agent request's `grants`. Without it a run stays offline.
+pub const NETWORK_READ_GRANT: &str = "network-read";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandMetadata {
     pub id: &'static str,
@@ -251,9 +256,10 @@ pub struct CommandMetadata {
     /// command has no operand form (#1934).
     pub operands: &'static [Operand],
     /// It may reach the network or launch a program: a library server, a
-    /// distributor, a web page. A headless caller may only run one behind a
-    /// capability check for that (`signex-cli`'s
-    /// `no_network_command_is_runnable_headless`). Defaults to `false`.
+    /// distributor, a web page. No such command is runnable headless yet
+    /// (`signex-cli`'s `no_network_command_is_runnable_headless`); the first
+    /// one will need the [`NETWORK_READ_GRANT`] grant (#3065). Defaults to
+    /// `false`.
     pub needs_network: bool,
     /// Run from operands without `document`, it picks its project itself
     /// (the active project, or the one project open) and refuses with the
@@ -472,6 +478,9 @@ const GLOBAL_COMMANDS: &[&str] = &[
     "save_workspace_layout",
     "manage_workspace_layouts",
     "reset_workspace_layout",
+    "keep_workspace_snapshot",
+    "restore_workspace_snapshot",
+    "leave_full_window_surface",
     "next_document_tab",
     "previous_document_tab",
     "undo",

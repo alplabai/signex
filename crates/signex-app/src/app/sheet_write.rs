@@ -84,6 +84,13 @@ impl Signex {
             if read_only {
                 return Err(SheetWriteRefusal::ReadOnly(path));
             }
+            // An extension's lease hook (#3076): its reason is in Messages.
+            if self
+                .refuse_if_leased(&path, crate::extension::EditKind::Edit)
+                .is_some()
+            {
+                return Err(SheetWriteRefusal::NotChanged(path));
+            }
             targets.push((listed, path, tabless, edit));
         }
         let group = self.mint_undo_group();

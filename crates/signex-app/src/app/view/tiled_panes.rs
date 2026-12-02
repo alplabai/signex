@@ -151,7 +151,7 @@ impl Signex {
                 })
                 .or_else(|| {
                     let board = panes.board.of(&tab.path, pane)?;
-                    Some(self.pane_board(board, window_id))
+                    Some(self.pane_board(board, &tab.path, window_id))
                 }),
             None => None,
         };
@@ -198,8 +198,11 @@ impl Signex {
             notebook_badges: self.notebook_badge_view(Some(path)),
             ..prefs
         };
-        crate::canvas::SchematicSurface::new(crate::canvas::SchematicCanvas::new(slot, prefs))
-            .boxed()
+        let marks = self.canvas_mark_layer(Some(path));
+        crate::canvas::SchematicSurface::new(
+            crate::canvas::SchematicCanvas::new(slot, prefs).with_marks(marks),
+        )
+        .boxed()
     }
 
     /// The board on its pane canvas: background and grid, the board drawn on
@@ -208,6 +211,7 @@ impl Signex {
     fn pane_board<'a>(
         &'a self,
         board: &'a crate::pcb_canvas::PcbCanvas,
+        path: &Path,
         window_id: iced::window::Id,
     ) -> Element<'a, Message> {
         let base = canvas(board).width(Length::Fill).height(Length::Fill);
@@ -218,9 +222,17 @@ impl Signex {
         let texts = canvas(board.text_layer())
             .width(Length::Fill)
             .height(Length::Fill);
+        // Extension marks above the board and its texts (#3068).
+        let marks = canvas(crate::pcb_canvas::BoardMarksLayer::new(
+            board,
+            self.document_state.pcb_board(path),
+            self.canvas_mark_layer(Some(path)),
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill);
         let outline = canvas(board.highlight_layer())
             .width(Length::Fill)
             .height(Length::Fill);
-        stack![base, content, texts, outline].boxed()
+        stack![base, content, texts, marks, outline].boxed()
     }
 }

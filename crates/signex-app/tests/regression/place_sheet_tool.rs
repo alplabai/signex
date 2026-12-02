@@ -46,6 +46,7 @@ pub(crate) fn empty_sheet() -> SchematicSheet {
         page: Default::default(),
         unknown: Default::default(),
         font_family: None,
+        typst_release: None,
     }
 }
 
@@ -229,6 +230,7 @@ fn defaults_are_unique_in_the_parent_and_the_project() {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
@@ -303,6 +305,7 @@ fn defaults_are_unique_across_parents_of_one_project() {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),

@@ -15,10 +15,11 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use crate::app::Signex;
 use crate::panels::pcb_primitive_properties::{
-    Editability, LayerChoice, MaskSideFacts, NetChoice, NetInfo, PadFacts, PcbPrimitiveFacts,
-    PrimitiveCommon, PrimitiveTarget, ShapeChoice, TrackFacts, ViaFacts, shared,
+    Editability, LayerChoice, MaskSideFacts, NetChoice, NetInfo, PadFacts, PadMaskFacts,
+    PcbPrimitiveFacts, PrimitiveCommon, PrimitiveTarget, ShapeChoice, TrackFacts, ViaFacts, shared,
 };
 use crate::pcb_canvas::layer_style;
+use signex_types::pcb_pad_mask::MaskKind;
 
 use super::stack_facts;
 
@@ -113,13 +114,7 @@ impl Signex {
                 };
                 let common = self.primitive_common(board, target, locked)?;
                 let copper = signex_renderer::pcb::board_copper_layers(&board.layers);
-                PcbPrimitiveFacts::Pad(pad_facts(
-                    board.options.origin,
-                    common,
-                    &pads,
-                    &copper,
-                    i18n,
-                ))
+                PcbPrimitiveFacts::Pad(pad_facts(board, common, &pads, &copper, i18n))
             }
             ItemRef::Zone { .. } => {
                 let zones: Vec<&signex_types::pcb::Zone> = target
@@ -373,6 +368,11 @@ pub(super) fn track_facts(
         locked: shared(tracks.iter().map(|s| s.locked)),
         paste_mask: shared(tracks.iter().map(|s| s.attributes.paste_mask)),
         solder_mask: shared(tracks.iter().map(|s| s.attributes.solder_mask)),
+        tented: (
+            shared(tracks.iter().map(|s| s.attributes.tented_top)),
+            shared(tracks.iter().map(|s| s.attributes.tented_bottom)),
+        ),
+        mask_open: !tracks.iter().all(|s| s.is_tented_on_its_side()),
         pair: None,
         common,
     }
@@ -447,13 +447,23 @@ pub(super) fn via_facts(
 }
 
 pub(super) fn pad_facts(
-    origin: signex_types::pcb_options::BoardOrigin,
+    board: &PcbBoard,
     common: PrimitiveCommon,
     pads: &[(&signex_types::pcb::Footprint, &Pad)],
     copper: &[CopperLayer],
     i18n: &I18n,
 ) -> PadFacts {
+    let origin = board.options.origin;
     let only_pads: Vec<&Pad> = pads.iter().map(|(_, p)| *p).collect();
+    // Only placed pads store their own expansion (#3228); a free pad or
+    // one being placed follows the rule.
+    let placed = matches!(common.target.items.first(), Some(ItemRef::Pad { .. }));
+    let mask = |kind| PadMaskFacts {
+        manual: shared(only_pads.iter().map(|p| p.mask.get(kind).is_some())),
+        value: shared(only_pads.iter().map(|p| board.pad_mask_value(p, kind))),
+        editable: placed,
+    };
+    let (paste_mask, solder_mask) = (mask(MaskKind::Paste), mask(MaskKind::Solder));
     let order = CopperOrder::from_layers(copper.iter().copied());
     let mode = shared(
         only_pads
@@ -526,6 +536,8 @@ pub(super) fn pad_facts(
                 .map(|(_, p)| p.drill.as_ref().map(|_| p.pad_type != PadType::NpThru)),
         )
         .flatten(),
+        paste_mask,
+        solder_mask,
     }
 }
 

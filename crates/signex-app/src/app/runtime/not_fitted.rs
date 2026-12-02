@@ -280,11 +280,18 @@ impl Signex {
     }
 }
 
-/// Record `key` on `canvas` and redraw it when its not-fitted parts changed.
+/// Record `key` on `canvas` and redraw it when its not-fitted parts or the
+/// project's not-fitted style (#3393, in the key's variant settings)
+/// changed.
 fn store_not_fitted(canvas: &mut CanvasSlot, key: NotFittedKey, not_fitted: HashSet<uuid::Uuid>) {
+    let style = key
+        .as_ref()
+        .map(|(.., settings)| settings.not_fitted_style())
+        .unwrap_or_default();
     canvas.not_fitted_key = Some(key);
-    if canvas.not_fitted != not_fitted {
+    if canvas.not_fitted != not_fitted || canvas.not_fitted_style != style {
         canvas.not_fitted = not_fitted;
+        canvas.not_fitted_style = style;
         canvas.clear_content_cache();
     }
 }

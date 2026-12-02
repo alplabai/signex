@@ -94,6 +94,12 @@ pub enum TabKind {
     /// this id; `TabInfo.path` is the notebook file, which its Save writes
     /// (`app/notebook_tab`).
     Notebook(super::state::ProjectId),
+    /// The design report Generate made for the project (#2978, mockup row
+    /// 201), one tab per project, read only. Tab state lives in
+    /// `NotebookGenerateUi::reports` keyed by this id; `TabInfo.path` is
+    /// `notebook/generated/design-report.snxnbk`, which its Save writes
+    /// (`app/notebook_generate/report_tab`).
+    DesignReport(super::state::ProjectId),
 }
 
 impl TabKind {
@@ -218,6 +224,14 @@ impl TabKind {
         }
     }
 
+    /// `Some(id)` if this tab is a project's design report tab (#2978).
+    pub fn as_design_report(&self) -> Option<super::state::ProjectId> {
+        match self {
+            TabKind::DesignReport(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// A page of an open document that holds no document of its own and
     /// shares its owner's path: the board pages (Layer Stack, Polygon
     /// Manager) and the Pin table tab. It sits after its owner's tab and
@@ -244,6 +258,7 @@ impl TabKind {
                 | TabKind::VariantManager(_)
                 | TabKind::DesignChecklist(_)
                 | TabKind::Notebook(_)
+                | TabKind::DesignReport(_)
         )
     }
 }
@@ -783,8 +798,9 @@ impl FootprintDocument {
     /// See [`FootprintDraft::commit_history`](super::FootprintDraft::commit_history).
     pub(crate) fn commit_history(
         &mut self,
-        snap: FootprintHistorySnapshot,
+        mut snap: FootprintHistorySnapshot,
     ) -> Option<FootprintHistorySnapshot> {
+        snap.stamp = signex_engine::StepStamp::recorded_now();
         self.draft.commit_history(snap)
     }
 
@@ -807,7 +823,8 @@ impl FootprintDocument {
                 &self.gui.state,
             );
         let pads = FootprintContent::pads_of(primitive);
-        self.draft.content.switched_to(pads);
+        let sketched = primitive.sketch.is_some();
+        self.draft.content.switched_to(pads, sketched);
     }
 
     /// True when the footprint and pad list equal `snap`, i.e. the edit
@@ -836,6 +853,8 @@ impl FootprintDocument {
         }
         if let Some(snap) = snap {
             self.commit_history(snap);
+        } else if let Some(step) = self.draft.history.undo_steps_mut().last_mut() {
+            step.stamp.moved_now();
         }
         self.draft.last_edit_key = key;
         true
@@ -853,7 +872,8 @@ impl FootprintDocument {
             return false;
         };
         self.draft.last_edit_key = None;
-        let current = self.snapshot();
+        let mut current = self.snapshot();
+        current.stamp = snap.stamp.carried_now(true);
         self.draft.history.finish_step(current, true);
         self.restore(snap);
         self.draft.sync_dirty_to_history();
@@ -870,7 +890,8 @@ impl FootprintDocument {
             return false;
         };
         self.draft.last_edit_key = None;
-        let current = self.snapshot();
+        let mut current = self.snapshot();
+        current.stamp = snap.stamp.carried_now(false);
         self.draft.history.finish_step(current, false);
         self.restore(snap);
         self.draft.sync_dirty_to_history();
@@ -891,6 +912,7 @@ impl FootprintDocument {
             switch_minted_centres: self.draft.content.switch_minted_centres.clone(),
             step_id,
             point: self.draft.history.point(),
+            stamp: signex_engine::StepStamp::default(),
         }
     }
 
@@ -913,6 +935,7 @@ impl FootprintDocument {
         draft.active_idx = snap.active_idx;
         let content = &mut draft.content;
         content.pads = snap.pads;
+        content.recompute_courtyard();
         let selection = state.selection_memo.recall(&snap.step_id);
         state.selected_pad = selection.pad;
         state.selected_sketch = selection.sketch;

@@ -19,6 +19,8 @@ mod exclude_dirty;
 #[cfg(test)]
 mod exclude_dirty_tests;
 #[cfg(test)]
+mod lease_tests;
+#[cfg(test)]
 mod library_row_tests;
 mod missing_child;
 #[cfg(test)]
@@ -393,6 +395,9 @@ impl Signex {
             }
             ProjectTreeAction::AddNewSchematic(_) => {
                 return self.add_new_schematic(tree_path);
+            }
+            ProjectTreeAction::AddNewSchematicFromTemplate(_) => {
+                return self.add_new_schematic_from_template(tree_path);
             }
             ProjectTreeAction::AddNewPcb(_) => {
                 return self.pcb_sync_from_tree(&tree_path, true);

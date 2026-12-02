@@ -20,14 +20,18 @@
 //! section's edits (#2339, `requirements`), the rails edit (#2943,
 //! `rails`), a BOM line's alternates (#2938, `bom_alternates`), the Design
 //! Checklist tab's (#1291, `checklist`) and the Fonts section's edits
-//! (#1178, `fonts`).
+//! (#1178, `fonts`). An extension's project data (#3074, `extension_data`)
+//! edits through it as a run: the values one extension sends in a row join
+//! one step.
 
 mod bom_alternates;
 mod checklist;
+mod extension_data;
 mod fonts;
 mod rails;
 mod requirements;
 mod sections;
+mod steps;
 
 use std::collections::BTreeMap;
 
@@ -42,11 +46,13 @@ use signex_types::project::{
 
 pub use bom_alternates::ProjectBomCommand;
 pub use checklist::ProjectChecklistCommand;
+pub use extension_data::ProjectExtensionCommand;
 pub use fonts::ProjectFontCommand;
 pub use rails::ProjectRailCommand;
 pub use requirements::ProjectRequirementCommand;
 pub use sections::ProjectSectionCommand;
 use sections::SectionsSnapshot;
+use steps::GeneralStep;
 
 /// How many undo steps are kept unless the `undo_depth` setting says
 /// otherwise.
@@ -148,6 +154,8 @@ struct GeneralSnapshot {
     diff_pair_classes: Vec<signex_types::diff_pair_class::DiffPairClass>,
     /// The font list as stored (#1178), read or not.
     fonts: Option<serde_json::Value>,
+    /// The board text font as stored (#3379), read or not.
+    board_text_font: Option<serde_json::Value>,
     sections: SectionsSnapshot,
     /// The project's rules, held only by the two sides of a
     /// [`ProjectGeneralCommand::SetFabTier`] step.
@@ -166,6 +174,7 @@ impl GeneralSnapshot {
             fab_outputs: data.fab_outputs,
             diff_pair_classes: data.schematic_design.diff_pair_classes.clone(),
             fonts: data.project_fonts_raw().cloned(),
+            board_text_font: data.board_text_font_raw().cloned(),
             sections: SectionsSnapshot::of(data),
             rules: None,
         }
@@ -194,6 +203,7 @@ impl GeneralSnapshot {
         data.fab_outputs = self.fab_outputs;
         data.schematic_design.diff_pair_classes = self.diff_pair_classes;
         data.restore_project_fonts_raw(self.fonts);
+        data.restore_board_text_font_raw(self.board_text_font);
         self.sections.restore(data);
     }
 }
@@ -201,7 +211,10 @@ impl GeneralSnapshot {
 /// Undo/redo for one project's General settings.
 #[derive(Debug, Clone)]
 pub struct ProjectGeneralHistory {
-    history: History<GeneralSnapshot>,
+    history: History<GeneralStep>,
+    /// Moves whenever an edit, an undo or a redo changes the settings, from
+    /// the engine's revision source (#3067).
+    revision: u64,
     /// An edit run is open: the next edit joins the last step.
     run_open: bool,
     /// What the open run edits; an edit of something else starts a new step.
@@ -209,14 +222,17 @@ pub struct ProjectGeneralHistory {
 }
 
 /// What a typing run edits. Description and parameter edits share one run,
-/// as before; each schematic default is a run of its own (#2026).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// as before; each schematic default is a run of its own (#2026), and so is
+/// each extension's project data (#3073).
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum RunField {
     General,
     SchematicDefault(SchematicDefaultField),
     SchematicDefaultFont,
     ProjectRule(PcbField),
     AgentJournalLines,
+    /// The named extension's value: what its section sends in a row.
+    ExtensionData(String),
 }
 
 impl RunField {
@@ -248,6 +264,7 @@ impl ProjectGeneralHistory {
     pub fn with_depth(depth: usize) -> Self {
         Self {
             history: History::unknown(depth),
+            revision: crate::next_revision(),
             run_open: false,
             run_field: None,
         }
@@ -282,7 +299,7 @@ impl ProjectGeneralHistory {
                 | ProjectGeneralCommand::SetDiffPairClasses(_)
         );
         let field = RunField::of(&command);
-        if is_pick || self.run_field != Some(field) {
+        if is_pick || self.run_field.as_ref() != Some(&field) {
             self.run_open = false;
         }
         self.run_field = Some(field);
@@ -356,9 +373,13 @@ impl ProjectGeneralHistory {
         if GeneralSnapshot::of_step(data, owns_rules) == before {
             return false;
         }
+        self.revision = crate::next_revision();
         // An open run follows a recorded step, so no redo step exists to cut.
-        if !self.run_open {
-            self.history.record(before);
+        if self.run_open {
+            self.run_moved();
+        } else {
+            self.history
+                .record(GeneralStep::recorded(before, self.revision));
             // A pick stays a step of its own: the next edit opens a new one.
             self.run_open = !is_pick;
         }
@@ -427,6 +448,40 @@ impl ProjectGeneralHistory {
         self.apply_step(data, |data| command.apply(data))
     }
 
+    /// Store one extension's project data (#3074). Values the same
+    /// extension sends in a row join one undo step, like typing in a field,
+    /// until the run is closed (a section or tab switch, an undo) or another
+    /// edit comes between. A refused store records nothing and ends the run.
+    pub fn apply_extension_data(
+        &mut self,
+        data: &mut ProjectData,
+        command: &ProjectExtensionCommand,
+    ) -> Result<bool, signex_types::project::ExtensionDataError> {
+        let field = RunField::ExtensionData(command.extension.clone());
+        if self.run_field.as_ref() != Some(&field) {
+            self.run_open = false;
+        }
+        let before = GeneralSnapshot::of(data);
+        if let Err(error) = command.apply(data) {
+            self.run_open = false;
+            self.run_field = None;
+            return Err(error);
+        }
+        self.run_field = Some(field);
+        if GeneralSnapshot::of(data) == before {
+            return Ok(false);
+        }
+        self.revision = crate::next_revision();
+        if self.run_open {
+            self.run_moved();
+        } else {
+            self.history
+                .record(GeneralStep::recorded(before, self.revision));
+            self.run_open = true;
+        }
+        Ok(true)
+    }
+
     /// Run `edit` as a step of its own: recorded when a field changed,
     /// nothing recorded when it changed nothing or was refused.
     fn apply_step<E>(
@@ -441,7 +496,9 @@ impl ProjectGeneralHistory {
         if GeneralSnapshot::of(data) == before {
             return Ok(false);
         }
-        self.history.record(before);
+        self.revision = crate::next_revision();
+        self.history
+            .record(GeneralStep::recorded(before, self.revision));
         Ok(true)
     }
 
@@ -456,9 +513,11 @@ impl ProjectGeneralHistory {
         let Some(previous) = self.history.begin_step(true) else {
             return false;
         };
-        let current = GeneralSnapshot::of_step(data, previous.rules.is_some());
-        self.history.finish_step(current, true);
-        previous.restore(data);
+        self.revision = crate::next_revision();
+        let current = GeneralSnapshot::of_step(data, previous.snapshot.rules.is_some());
+        self.history
+            .finish_step(GeneralStep::new(current, previous.stamp), true);
+        previous.snapshot.restore(data);
         true
     }
 
@@ -468,9 +527,12 @@ impl ProjectGeneralHistory {
         let Some(next) = self.history.begin_step(false) else {
             return false;
         };
-        let current = GeneralSnapshot::of_step(data, next.rules.is_some());
-        self.history.finish_step(current, false);
-        next.restore(data);
+        self.revision = crate::next_revision();
+        let current = GeneralSnapshot::of_step(data, next.snapshot.rules.is_some());
+        let stamp = next.stamp.reapplied(self.revision);
+        self.history
+            .finish_step(GeneralStep::new(current, stamp), false);
+        next.snapshot.restore(data);
         true
     }
 
@@ -491,6 +553,8 @@ impl ProjectGeneralHistory {
 
 #[cfg(test)]
 mod bom_alternate_tests;
+#[cfg(test)]
+mod extension_data_tests;
 #[cfg(test)]
 mod font_tests;
 #[cfg(test)]

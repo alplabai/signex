@@ -226,16 +226,15 @@ fn set_pads_tool(
             // store filled-ness on the in-flight stash
             // alongside vertices.
             let vertices: Vec<[f64; 2]> = verts.iter().map(|(x, y)| [*x, *y]).collect();
-            let primitive = editor.primitive_mut();
-            primitive
-                .silk_f
-                .push(signex_library::primitive::footprint::FpGraphic {
-                    kind: signex_library::primitive::footprint::FpGraphicKind::Polygon { vertices },
-                    stroke_width: 0.15,
-                    filled: false,
-                    sketch_entity: None,
-                });
-            editor.mark_dirty();
+            let polygon = signex_library::primitive::footprint::FpGraphic {
+                kind: signex_library::primitive::footprint::FpGraphicKind::Polygon { vertices },
+                stroke_width: 0.15,
+                filled: false,
+                sketch_entity: None,
+            };
+            if super::draw_layer::place(editor, polygon) {
+                editor.mark_dirty();
+            }
         }
     }
     // v0.14 — close any open active-bar dropdown after a tool

@@ -521,12 +521,17 @@ impl Signex {
     /// General history and mark the `.snxprj` dirty: the tab's and the
     /// catalog commands' one commit path. `Ok(false)` when nothing changed
     /// or the project is no longer loaded. Drafts are keyed by item id, so
-    /// an edit keeps every other item's.
+    /// an edit keeps every other item's. A held project file (#3076) is a
+    /// refusal, so the tab keeps what was typed and shows why.
     pub(crate) fn apply_project_checklist(
         &mut self,
         project_id: ProjectId,
         command: &ProjectChecklistCommand,
     ) -> Result<bool, ChecklistProblem> {
+        let edit = crate::extension::EditKind::Edit;
+        if let Some(line) = self.refuse_if_project_leased(project_id, edit) {
+            return Err(ChecklistProblem::Held(line));
+        }
         let document = &mut self.document_state;
         document.note_project_clean_state(project_id);
         let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {

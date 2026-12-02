@@ -119,6 +119,7 @@ const fn section_glyph(section: ProjectSection) -> Glyph {
         ProjectSection::Setup => Glyph::Gear,
         ProjectSection::VersionControl => Glyph::Branch,
         ProjectSection::Requirements => Glyph::Target,
+        ProjectSection::Extension { .. } => Glyph::Plus,
     }
 }
 
@@ -339,24 +340,32 @@ fn group_heading<'a>(id: MessageId, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
 }
 
 /// The list: the header, then each group under its heading, with a gap
-/// between groups.
+/// between groups. The installed extensions' sections (#3073) follow under
+/// Extensions; with none the group is not shown.
 pub(super) fn section_list<'a>(
     project: &LoadedProject,
     facts: &SectionFacts,
     selected: ProjectSection,
+    extensions: &[ProjectSection],
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let mut groups: Column<Element<'a, Message>> =
         Column::new().spacing(SP.l).padding([SP.m, SP.s]);
-    for (sections, heading) in GROUPS.into_iter().zip(GROUP_HEADINGS) {
+    let group_of = |sections: &[ProjectSection], heading: MessageId| -> Element<'a, Message> {
         let mut group: Column<Element<'a, Message>> = Column::new()
             .spacing(SP.xs)
             .push(group_heading(heading, i18n, tokens));
         for section in sections {
             group = group.push(entry(project.id, *section, selected, facts, i18n, tokens));
         }
-        groups = groups.push(iced::Widget::boxed(group));
+        group.boxed()
+    };
+    for (sections, heading) in GROUPS.into_iter().zip(GROUP_HEADINGS) {
+        groups = groups.push(group_of(sections, heading));
+    }
+    if !extensions.is_empty() {
+        groups = groups.push(group_of(extensions, ids::PROJECT_SECTION_GROUP_EXTENSIONS));
     }
     container(column![header(project, tokens), groups])
         .width(Length::Fixed(LIST_W))

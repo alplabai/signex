@@ -306,6 +306,11 @@ impl Signex {
             ));
             return Task::none();
         }
+        // The project file lists the library: a held one refuses it (#3076).
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_leased(&project_path, edit).is_some() {
+            return Task::none();
+        }
         let Some(loaded) = self
             .document_state
             .projects
@@ -643,6 +648,11 @@ impl Signex {
         ) {
             return Task::none();
         }
+        // The project file will list it: a held one refuses it (#3076).
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            return Task::none();
+        }
         self.begin_project_write(&path);
         Task::perform(
             {
@@ -691,6 +701,15 @@ impl Signex {
         path: &std::path::Path,
     ) {
         use signex_types::project::LibraryEntry;
+        // Held since the write started (#3076): the file stays, unlisted.
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            crate::diagnostics::log_warning(format!(
+                "New library file {} is on disk but not listed in the project",
+                path.display()
+            ));
+            return;
+        }
         let target_idx = self
             .document_state
             .projects

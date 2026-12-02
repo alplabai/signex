@@ -302,6 +302,12 @@ impl Signex {
                 .is_none()
                 && !self.open_in_flight(parent)
         });
+        // A parent an extension holds is not rewritten on disk either (#3076);
+        // `drop_held_parents` already named it in Messages.
+        if !self.extensions.is_empty() {
+            let edit = crate::extension::EditKind::Edit;
+            candidates.retain(|parent| self.lease_refusal_line(parent, edit).is_none());
+        }
         candidates
     }
 
@@ -342,6 +348,25 @@ impl Signex {
         parents.sort();
         parents.dedup();
         parents
+    }
+
+    /// The lease line of the first parent in `plan` an extension holds
+    /// (#3076): a rename that would re-point it must not start.
+    pub(super) fn refuse_rename_of_held_parents(&mut self, plan: &ReferencePlan) -> Option<String> {
+        let parents: Vec<PathBuf> = plan.rewrites.iter().map(|r| r.parent.clone()).collect();
+        self.refuse_if_any_leased(&parents, crate::extension::EditKind::Edit)
+    }
+
+    /// Take out of `plan` the parents an extension holds (#3076): a Save As
+    /// leaves their reference as it is, on disk and in memory, and each
+    /// refusal line goes to Messages.
+    pub(crate) fn drop_held_parents(&mut self, plan: &mut ReferencePlan) {
+        if self.extensions.is_empty() {
+            return;
+        }
+        let edit = crate::extension::EditKind::Edit;
+        plan.rewrites
+            .retain(|rewrite| self.refuse_if_leased(&rewrite.parent, edit).is_none());
     }
 
     /// After a Save As moved the sheet `from` to `to` (same folder): re-point
@@ -436,6 +461,12 @@ impl Signex {
         on_disk: bool,
     ) -> Result<(), String> {
         let parent = &rewrite.parent;
+        // A parent an extension holds is not re-pointed (#3076). A rename
+        // refuses before the file moves (`refuse_rename_of_held_parents`);
+        // this is the last word for every other caller.
+        if let Some(line) = self.refuse_if_leased(parent, crate::extension::EditKind::Edit) {
+            return Err(line);
+        }
         let loaded_here = !self.document_state.engines.contains_key(parent);
         // An open of this parent that started before the rename is still in
         // flight: it read the old bytes and would install them as a clean
@@ -593,7 +624,7 @@ mod tests {
             &["Parent.snxsch", "child.snxsch"],
         );
         let mut sheet = fx::sheet_with_net("R_TOP", "TOP_NET", &["child.snxsch"]);
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
         fx::open_with(&mut app.document_state, &parent, sheet);
 
         app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
@@ -628,7 +659,7 @@ mod tests {
         use crate::app::handlers::menu::export::tests as fx;
         let parent = std::path::PathBuf::from("/w/ro-parent/Parent.snxsch");
         let mut sheet = fx::sheet_with_net("R_TOP", "TOP_NET", &["child.snxsch"]);
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
         let (mut app, _boot) = Signex::new();
         fx::open_with(&mut app.document_state, &parent, sheet);
         let outcome = app.apply_reference_rewrites(
@@ -655,7 +686,7 @@ mod tests {
         use crate::app::handlers::menu::export::tests as fx;
         let parent = std::path::PathBuf::from("/w/ro-parent2/Parent.snxsch");
         let mut sheet = fx::sheet_with_net("R_TOP", "TOP_NET", &["child.snxsch"]);
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
         let (mut app, _boot) = Signex::new();
         fx::open_with(&mut app.document_state, &parent, sheet);
         app.document_state.mark_document_clean(&parent);
@@ -681,5 +712,83 @@ mod tests {
         );
         assert_eq!(outcome.failed.len(), 1, "{outcome:?}");
         assert!(app.document_state.is_document_dirty(&parent));
+    }
+
+    /// #3076: a parent an extension holds refuses the rename of its child
+    /// before the file moves, so the reference never dangles.
+    #[test]
+    fn renaming_a_child_of_a_held_parent_is_refused_before_the_file_moves() {
+        use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+        use crate::app::handlers::menu::export::tests as fx;
+        use crate::app::{Message, RenameDialogState, RenameMsg};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let parent = dir.path().join("Parent.snxsch");
+        let child = dir.path().join("child.snxsch");
+        let text = signex_types::format::SnxSchematic::new(Default::default())
+            .write_string()
+            .expect("serialise");
+        std::fs::write(&child, text).expect("write child");
+        let app = fx::app_workspace(
+            &dir.path().to_string_lossy(),
+            &["Parent.snxsch", "child.snxsch"],
+        );
+        let (host, book) = holder_host();
+        let mut app = app.with_extensions(host);
+        let sheet = fx::sheet_with_net("R_TOP", "TOP_NET", &["child.snxsch"]);
+        fx::open_with(&mut app.document_state, &parent, sheet);
+        hold(&book, &parent);
+
+        app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
+            project_id: None,
+            target_path: child.clone(),
+            tree_path: vec![0],
+            buffer: "renamed.snxsch".to_string(),
+            error: None,
+            is_project_rename: false,
+            placing_symbols: Vec::new(),
+            name_clash: None,
+            placing_known: true,
+        }));
+        let _task = app.update(Message::Rename(RenameMsg::Submit));
+
+        assert!(child.exists(), "the file must not move");
+        assert!(!dir.path().join("renamed.snxsch").exists());
+        let error = (app.ui_state.rename_dialog.as_ref()).and_then(|d| d.error.clone());
+        assert!(error.is_some_and(|e| e.contains(HELD_REASON)));
+        let engine = &app.document_state.engines[&parent];
+        assert_eq!(engine.document().child_sheets[0].filename, "child.snxsch");
+    }
+
+    /// #3076: applied directly, the rewrite of a held parent is reported with
+    /// the extension's reason and its reference is left as it is.
+    #[test]
+    fn a_held_parent_rewrite_is_reported_not_applied() {
+        use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+        use crate::app::handlers::menu::export::tests as fx;
+        let parent = std::path::PathBuf::from("/w/held-parent/Parent.snxsch");
+        let sheet = fx::sheet_with_net("R_TOP", "TOP_NET", &["child.snxsch"]);
+        let (host, book) = holder_host();
+        let (app, _boot) = Signex::new();
+        let mut app = app.with_extensions(host);
+        fx::open_with(&mut app.document_state, &parent, sheet);
+        hold(&book, &parent);
+        let outcome = app.apply_reference_rewrites(
+            &super::ReferencePlan {
+                rewrites: vec![ReferenceRewrite {
+                    parent: parent.clone(),
+                    from: "child.snxsch".to_string(),
+                    to: "renamed.snxsch".to_string(),
+                }],
+                unchecked: Vec::new(),
+                read_only_parents: Vec::new(),
+            },
+            Default::default(),
+            &Default::default(),
+        );
+        assert_eq!(outcome.failed.len(), 1, "{outcome:?}");
+        assert!(outcome.failed[0].contains(HELD_REASON), "{outcome:?}");
+        let engine = &app.document_state.engines[&parent];
+        assert_eq!(engine.document().child_sheets[0].filename, "child.snxsch");
+        assert!(!app.document_state.is_document_dirty(&parent));
     }
 }

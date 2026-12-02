@@ -68,8 +68,18 @@ impl RailBudget {
         self.loads.iter().map(|load| load.current_a).sum()
     }
 
-    /// What the rail's one source can supply; `None` without exactly one.
+    /// The limit the project lists for the rail, which wins over the
+    /// sources' parameters (#3052).
+    fn listed_limit_a(&self) -> Option<f64> {
+        self.spec.and_then(|spec| spec.current_limit_a)
+    }
+
+    /// What the rail can supply: the project's listed limit, else its one
+    /// source's; `None` with neither a listed limit nor exactly one source.
     pub fn supply_a(&self) -> Option<f64> {
+        if let Some(listed) = self.listed_limit_a() {
+            return Some(listed);
+        }
         match self.sources.as_slice() {
             [source] => Some(source.current_a),
             _ => None,
@@ -84,7 +94,9 @@ impl RailBudget {
         if self.spec.is_none() {
             out.push(format!("Rail {net} has no voltage in the project's rails"));
         }
+        let is_listed = self.listed_limit_a().is_some();
         match self.sources.len() {
+            _ if is_listed => {}
             0 => out.push(format!(
                 "No fitted part names a `{SUPPLY_PARAMETER}{net}` current, so rail {net} has no source"
             )),
@@ -100,6 +112,9 @@ impl RailBudget {
             ));
         }
         for unread in &self.unread {
+            if is_listed && unread.parameter.starts_with(SUPPLY_PARAMETER) {
+                continue;
+            }
             out.push(format!(
                 "{}'s `{}` is `{}`, not a current in A",
                 unread.designator, unread.parameter, unread.text
@@ -116,6 +131,7 @@ impl RailBudget {
             "net": self.net,
             "voltage": self.spec.map(|spec| spec.voltage),
             "tolerance_percent": self.spec.and_then(|spec| spec.tolerance_percent),
+            "current_limit_a": self.listed_limit_a(),
             "source": self.sources.first().filter(|_| self.sources.len() == 1).map(part_json),
             "sources": self.sources.iter().map(part_json).collect::<Vec<_>>(),
             "loads": self.loads.iter().map(part_json).collect::<Vec<_>>(),
@@ -213,7 +229,7 @@ impl RailWanted<'_> {
     fn problems(&self) -> Vec<Miss> {
         let mut out = Vec::new();
         let not_checked =
-            |what: String| Miss::new(format!("{what}, so the requirement was not checked"));
+            |what: String| Miss::not_checked(format!("{what}, so the requirement was not checked"));
         if self.net.trim().is_empty() {
             out.push(not_checked("`net` is empty".into()));
         }
@@ -257,14 +273,14 @@ pub(crate) fn rail_budget(
     let rails = match rails {
         Ok(rails) => rails,
         Err(why) => {
-            let miss = Miss::new(format!("The project's rails could not be read: {why}"));
+            let miss = Miss::not_checked(format!("The project's rails could not be read: {why}"));
             return vec![miss.with("reason", json!(why))];
         }
     };
     let table = match parts {
-        None => return vec![Miss::new("The parts were not prepared")],
+        None => return vec![Miss::not_checked("The parts were not prepared")],
         Some(Err(why)) => {
-            let miss = Miss::new(format!("The parts could not be listed: {why}"));
+            let miss = Miss::not_checked(format!("The parts could not be listed: {why}"));
             return vec![miss.with("reason", json!(why))];
         }
         Some(Ok(table)) => table,
@@ -274,7 +290,7 @@ pub(crate) fn rail_budget(
         .filter(|budget| glob_matches(wanted.net, &budget.net))
         .collect();
     if matched.is_empty() {
-        let miss = Miss::new(format!("No rail matches {}", wanted.net));
+        let miss = Miss::not_checked(format!("No rail matches {}", wanted.net));
         return vec![miss.with("net", json!(wanted.net))];
     }
     matched
@@ -295,7 +311,7 @@ fn rail_misses(budget: &RailBudget, wanted: &RailWanted) -> Vec<Miss> {
         .into_iter()
         .map(|message| {
             let about = format!("data:{message}");
-            with_rail(Miss::new(message), &about)
+            with_rail(Miss::not_checked(message), &about)
         })
         .collect();
     if let (Some(want), Some(spec)) = (wanted.voltage, budget.spec)

@@ -166,6 +166,9 @@ pub(super) fn push_text_note_sections<'a>(
                 // A rich note is edited in place over the sheet (mockup row 203).
                 if note_format == TextNoteFormat::Typst {
                     c = c.push(super::rich_note::edit_row(ctx, item));
+                    if let Some(notice) = super::rich_note::release_notice(ctx, item) {
+                        c = c.push(notice);
+                    }
                 }
                 let Some(draft) = draft else {
                     // The box is seeded on the next selection refresh.

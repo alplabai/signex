@@ -5,13 +5,15 @@
 //! The writer takes no variant, so an output that lists parts is refused for
 //! a variant other than the base one (docs/OUTPUT_JOBS.md, "Board outputs").
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use signex_i18n::I18n;
 use signex_renderer::board3d::StepSchema;
 use signex_types::output_job::{OutputKind, PlannedOutput};
 use signex_types::pcb::PcbBoard;
-use signex_types::project::{FabOutputKinds, is_base_variant};
+use signex_types::project::{BASE_VARIANT, FabOutputKinds, is_base_variant};
+use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::fab_outputs::{
@@ -118,6 +120,7 @@ impl Signex {
             )
         });
         let whole_panel = board.options.panel.is_some();
+        let not_fitted = self.job_not_fitted(&path, variant);
         let job = GenerateJob {
             board,
             whole_panel,
@@ -127,6 +130,7 @@ impl Signex {
                 pdf,
                 svg: false,
                 step,
+                not_fitted,
             },
             folder: PathBuf::new(),
             designator_standard: self.document_state.designator_standard_for(&path),
@@ -137,6 +141,21 @@ impl Signex {
             i18n: self.ui_state.i18n.clone(),
             job: Box::new(job),
         })
+    }
+
+    /// The footprints the job's assembly drawings cross out (#3376): the
+    /// board view's, which follow the active variant, so only while the job
+    /// writes that variant; none for another.
+    fn job_not_fitted(&self, path: &Path, variant: &str) -> HashSet<Uuid> {
+        let project = self.document_state.document_project(path);
+        let active = project.map_or(BASE_VARIANT, |p| p.data.active_variant_name());
+        let same = active.eq_ignore_ascii_case(variant.trim())
+            || (is_base_variant(active) && is_base_variant(variant));
+        if same {
+            self.printed_not_fitted(path)
+        } else {
+            HashSet::new()
+        }
     }
 }
 

@@ -99,6 +99,15 @@ impl Signex {
     }
 
     fn run_library_import(&mut self, job: ImportJob, target: MountTarget) -> Task<Message> {
+        // The import lists its library on the project: a held project file
+        // is asked before anything is written (#3076).
+        if let MountTarget::Project(project) = &target
+            && self
+                .refuse_if_leased(project, crate::extension::EditKind::Edit)
+                .is_some()
+        {
+            return Task::none();
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         self.library.import.running = Some(ImportRun {
             output: job.request.output.clone(),
@@ -435,7 +444,9 @@ impl Signex {
 
     /// Put `file` on the project's library list (once), so the next save
     /// records it in the `.snxprj`. The project's name, or `None` when the
-    /// library has no readable id or the project closed meanwhile.
+    /// library has no readable id or the project closed meanwhile. The
+    /// project file's lease hook is asked first (#3076): a held project is
+    /// left as it is and Messages says why.
     fn add_imported_library_to_project(
         &mut self,
         project: &std::path::Path,
@@ -446,6 +457,12 @@ impl Signex {
             log::warn!("Library import: {} has no readable id", file.display());
             return None;
         };
+        if self
+            .refuse_if_leased(project, crate::extension::EditKind::Edit)
+            .is_some()
+        {
+            return None;
+        }
         let Some(loaded) = self
             .document_state
             .projects
@@ -529,3 +546,7 @@ impl Signex {
         Task::none()
     }
 }
+
+#[cfg(test)]
+#[path = "library_import_tests.rs"]
+mod tests;
