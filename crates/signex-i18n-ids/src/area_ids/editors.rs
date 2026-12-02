@@ -366,6 +366,7 @@ define_ids! {
     EDITORS_ROLE_PATTERN_SWEEP_ROW = "editors-role-pattern-sweep-row";
     EDITORS_ROLE_PATTERN_SWEEP_COLUMN = "editors-role-pattern-sweep-column";
     EDITORS_ROLE_PATTERN_SWEEP_DIP = "editors-role-pattern-sweep-dip";
+    EDITORS_ROLE_PATTERN_SWEEP_CCW = "editors-role-pattern-sweep-ccw";
     EDITORS_ROLE_PATTERN_START_ROW_COL = "editors-role-pattern-start-row-col";
     EDITORS_ROLE_PATTERN_DELETE = "editors-role-pattern-delete";
     EDITORS_ROLE_PATTERN_DX_CALLOUT = "editors-role-pattern-dx-callout";

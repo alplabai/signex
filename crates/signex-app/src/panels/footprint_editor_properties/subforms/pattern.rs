@@ -403,6 +403,7 @@ pub(super) fn sweep_label(i18n: &I18n, sweep: GridSweep) -> String {
         GridSweep::RowByRow => ids::EDITORS_ROLE_PATTERN_SWEEP_ROW,
         GridSweep::ColumnByColumn => ids::EDITORS_ROLE_PATTERN_SWEEP_COLUMN,
         GridSweep::DownThenUp => ids::EDITORS_ROLE_PATTERN_SWEEP_DIP,
+        GridSweep::CounterClockwise => ids::EDITORS_ROLE_PATTERN_SWEEP_CCW,
     };
     t!(i18n, id).into_string()
 }

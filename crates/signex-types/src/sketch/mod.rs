@@ -28,6 +28,8 @@ pub use host::{RoleShape, SketchAction, SketchHost, SketchRole};
 
 #[cfg(test)]
 mod board_tests;
+#[cfg(test)]
+mod grid_sweep_tests;
 pub mod format_level;
 pub mod pad_override;
 pub mod pattern_instance;

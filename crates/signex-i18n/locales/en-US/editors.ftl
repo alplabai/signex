@@ -1018,6 +1018,7 @@ editors-role-pattern-sweep = Sweep
 editors-role-pattern-sweep-row = Row by row
 editors-role-pattern-sweep-column = Column by column
 editors-role-pattern-sweep-dip = Down then up (DIP)
+editors-role-pattern-sweep-ccw = Counter-clockwise from pin 1
 editors-role-pattern-start-row-col = Start row / col
 editors-role-pattern-delete = Delete pattern
 # Drawing callouts; $value is a length in mm.

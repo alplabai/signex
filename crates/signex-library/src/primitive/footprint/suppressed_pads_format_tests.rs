@@ -126,8 +126,9 @@ fn a_1_8_build_refuses_close_up_by_name() {
     let message = refused.to_string();
     assert!(message.contains(SNXFPT_FORMAT_V1_9), "{message}");
     assert!(message.contains("newer Signex"), "{message}");
-    // 1.11 is pocket depth (#2595; Caner, 2026-11-29); 1.10 stays readable.
-    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.11");
+    // 1.11 is pocket depth (#2595; Caner, 2026-11-29), 1.12 the
+    // counter-clockwise sweep; 1.10 stays readable.
+    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.12");
     assert!(
         FOOTPRINT_FILE_VERSION
             .readable
