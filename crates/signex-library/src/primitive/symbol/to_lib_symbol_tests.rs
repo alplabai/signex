@@ -6,7 +6,8 @@
 //! exercised here, exactly what a real caller has.
 
 use signex_types::schematic::{
-    AuthoredFill, FillType, Graphic, PinDirection as SchematicPinDirection, PinShapeStyle,
+    AuthoredFill, FillType, Graphic, PinDirection as SchematicPinDirection, PinInsideMark,
+    PinShapeStyle,
 };
 
 use super::{
@@ -294,15 +295,16 @@ fn header_fields_map_designator_comment_description_and_caller_supplied_id() {
     assert_eq!(lib.description, "Dual op-amp");
 }
 
-/// `outside_edge_symbol` is the authoritative glyph slot; `inside_symbol`
-/// and `outside_symbol` are dropped. A clock on the inside edge is kept
-/// (#3130), pinned by the tests below.
+/// `outside_edge_symbol` is the authoritative outside slot and
+/// `inside_edge_symbol` the inside one; `inside_symbol` and `outside_symbol`
+/// are dropped. A clock on the inside edge is kept (#3130) and so is a glyph
+/// (#3229), pinned by the tests below.
 #[test]
-fn pin_shape_style_uses_outside_edge_symbol_as_the_authoritative_slot() {
+fn pin_shape_style_uses_the_edge_slots_and_drops_the_others() {
     let mut sym = Symbol::empty("GLYPH-CHECK");
     let mut ignored_slots_pin = pin(1, PinOrientation::Right, PinDirection::Input);
     ignored_slots_pin.inside_symbol = PinSymbolKind::Dot;
-    ignored_slots_pin.inside_edge_symbol = PinSymbolKind::Pi;
+    ignored_slots_pin.inside_edge_symbol = PinSymbolKind::None;
     ignored_slots_pin.outside_edge_symbol = PinSymbolKind::None;
     ignored_slots_pin.outside_symbol = PinSymbolKind::Sigma;
 
@@ -314,16 +316,27 @@ fn pin_shape_style_uses_outside_edge_symbol_as_the_authoritative_slot() {
     let lib = sym.to_lib_symbol("id");
 
     assert_eq!(lib.pins[0].pin.shape_style, PinShapeStyle::Plain);
+    assert_eq!(lib.pins[0].pin.inside_mark, None);
     assert_eq!(lib.pins[1].pin.shape_style, PinShapeStyle::InvertedBubble);
+    assert_eq!(lib.pins[1].pin.inside_mark, None);
 }
 
-fn edge_style(inside_edge: PinSymbolKind, outside_edge: PinSymbolKind) -> PinShapeStyle {
+/// The placed pin's style and second inside mark for the two edge slots.
+fn edge_marks(
+    inside_edge: PinSymbolKind,
+    outside_edge: PinSymbolKind,
+) -> (PinShapeStyle, Option<PinInsideMark>) {
     let mut sym = Symbol::empty("EDGE-CHECK");
     let mut p = pin(1, PinOrientation::Right, PinDirection::Input);
     p.inside_edge_symbol = inside_edge;
     p.outside_edge_symbol = outside_edge;
     sym.pins = vec![p];
-    sym.to_lib_symbol("id").pins[0].pin.shape_style
+    let placed = &sym.to_lib_symbol("id").pins[0].pin;
+    (placed.shape_style, placed.inside_mark)
+}
+
+fn edge_style(inside_edge: PinSymbolKind, outside_edge: PinSymbolKind) -> PinShapeStyle {
+    edge_marks(inside_edge, outside_edge).0
 }
 
 /// #3130: a clock on the inside edge reaches the placed symbol; it used to
@@ -355,19 +368,89 @@ fn an_inside_edge_schmitt_is_carried_to_the_placed_pin() {
     );
 }
 
-/// #3229: pairs no flat style holds keep the outside edge, as before. A
-/// clock inside with an outside Schmitt, or a Schmitt inside with a dot,
-/// needs a new style value (a format change); this pins today's result.
+/// #3229: a clock and a Schmitt trigger keep both marks, whichever edge slot
+/// holds which: the style keeps the clock, the inside mark the loop.
 #[test]
-fn combinations_without_a_flat_style_keep_the_outside_edge() {
+fn a_clock_and_a_schmitt_trigger_carry_both_marks() {
+    let both = (PinShapeStyle::ClockTriangle, Some(PinInsideMark::Schmitt));
     assert_eq!(
-        edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::SchmittTrigger),
-        PinShapeStyle::Schmitt
+        edge_marks(PinSymbolKind::ClockEdge, PinSymbolKind::SchmittTrigger),
+        both
     );
     assert_eq!(
-        edge_style(PinSymbolKind::SchmittTrigger, PinSymbolKind::Dot),
-        PinShapeStyle::InvertedBubble
+        edge_marks(PinSymbolKind::SchmittTrigger, PinSymbolKind::ClockEdge),
+        both
     );
+}
+
+/// #3229: a Schmitt trigger inside and a dot outside keep both marks, for
+/// the active-low chevrons too.
+#[test]
+fn a_schmitt_trigger_and_a_dot_carry_both_marks() {
+    for dot in [
+        PinSymbolKind::Dot,
+        PinSymbolKind::ActiveLowInput,
+        PinSymbolKind::ActiveLowOutput,
+    ] {
+        assert_eq!(
+            edge_marks(PinSymbolKind::SchmittTrigger, dot),
+            (PinShapeStyle::InvertedBubble, Some(PinInsideMark::Schmitt))
+        );
+    }
+}
+
+/// #3229: every other inside-edge kind the Symbol Editor offers is carried
+/// beside each outside mark it can pair with: nothing, a dot, a clock.
+#[test]
+fn each_inside_edge_glyph_is_carried_beside_every_outside_mark() {
+    let kinds = [
+        (PinSymbolKind::Analog, PinInsideMark::Analog),
+        (PinSymbolKind::Digital, PinInsideMark::Digital),
+        (PinSymbolKind::ShiftRight, PinInsideMark::ShiftRight),
+        (PinSymbolKind::ShiftLeft, PinInsideMark::ShiftLeft),
+        (PinSymbolKind::Pi, PinInsideMark::Pi),
+        (PinSymbolKind::Sigma, PinInsideMark::Sigma),
+        (PinSymbolKind::OpenCollector, PinInsideMark::OpenCollector),
+        (PinSymbolKind::OpenEmitter, PinInsideMark::OpenEmitter),
+        (PinSymbolKind::HiZ, PinInsideMark::HiZ),
+    ];
+    let outsides = [
+        (PinSymbolKind::None, PinShapeStyle::Plain),
+        (PinSymbolKind::Dot, PinShapeStyle::InvertedBubble),
+        (PinSymbolKind::ClockEdge, PinShapeStyle::ClockTriangle),
+        (PinSymbolKind::SchmittTrigger, PinShapeStyle::Schmitt),
+    ];
+    for (kind, mark) in kinds {
+        for (outside, style) in outsides {
+            assert_eq!(
+                edge_marks(kind, outside),
+                (style, Some(mark)),
+                "{kind:?} inside, {outside:?} outside"
+            );
+        }
+    }
+}
+
+/// #3229: a pin with none of the new combinations converts as before and
+/// carries no inside mark, so its file keeps its bytes.
+#[test]
+fn the_flat_cases_carry_no_inside_mark() {
+    let flat = [
+        (PinSymbolKind::None, PinSymbolKind::None),
+        (PinSymbolKind::ClockEdge, PinSymbolKind::None),
+        (PinSymbolKind::ClockEdge, PinSymbolKind::Dot),
+        (PinSymbolKind::SchmittTrigger, PinSymbolKind::None),
+        (PinSymbolKind::None, PinSymbolKind::Dot),
+        (PinSymbolKind::None, PinSymbolKind::ClockEdge),
+        (PinSymbolKind::ClockEdge, PinSymbolKind::ClockEdge),
+    ];
+    for (inside, outside) in flat {
+        assert_eq!(
+            edge_marks(inside, outside).1,
+            None,
+            "{inside:?} {outside:?}"
+        );
+    }
 }
 
 /// #3130: the outside edge alone maps as before.

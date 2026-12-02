@@ -273,7 +273,7 @@ fn session_refused_on_newer_minor_sheet() {
     let mut app = app_with_library(&f);
     let engine = app.document_state.active_engine_mut().expect("engine");
     let mut sheet = engine.document().clone();
-    sheet.unknown.newer_minor_source = Some("snxsch/1.9".to_owned());
+    sheet.unknown.newer_minor_source = Some("snxsch/1.10".to_owned());
     engine.set_document(sheet);
 
     complete(&mut app, &f, "place-364.snxsch", resolve(&f, f.row_id));

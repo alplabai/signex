@@ -8,11 +8,14 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use iced::Size;
 use signex_library::RowId;
 use signex_library::adapters::database::LockTarget;
+use signex_types::theme::{ThemeId, theme_tokens};
 use uuid::Uuid;
 
 use crate::app::{Message, Signex};
+use crate::layout_probe::lay_out_texts;
 use crate::library::edit_locks::{Block, RowLockMsg, tick};
 use crate::library::messages::{EditorMsg, LibraryMessage};
 use crate::library::state::EditorAddress;
@@ -374,4 +377,146 @@ fn a_local_library_row_opens_at_once_with_no_lock() {
     );
     assert!(app.row_editor(&address).is_some());
     assert!(app.library.database.locks.is_empty());
+}
+
+// ── Lock marks and the read-only banner (#3437, mockup row 219) ──────────
+
+impl Fixture {
+    fn address_of(&self, row_id: RowId) -> EditorAddress {
+        EditorAddress::new(self.file.clone(), "R".into(), row_id)
+    }
+
+    /// What a refresh of the library asks for next: the list of its live row
+    /// locks, run and landed.
+    fn list_locks(&mut self) {
+        let file = self.file.clone();
+        let task = self.app.list_row_locks_after_refresh(&file);
+        run_task(&mut self.app, task);
+    }
+
+    /// Who the browser marks as holding the row, if anyone.
+    fn marked_holder(&self, row_id: RowId) -> Option<String> {
+        let holders = self.app.library.database.locks.holders(&self.file)?;
+        holders.holder_of("R", row_id.as_uuid()).map(str::to_owned)
+    }
+
+    /// The texts of the row's editor in theme `id`, without Fluent's
+    /// isolation marks.
+    fn editor_texts(&self, address: &EditorAddress, id: ThemeId) -> Vec<String> {
+        let tokens = theme_tokens(id);
+        let look = crate::library::browser::PreviewLook::for_tests();
+        let state = self.app.row_editor(address).expect("the editor is open");
+        let view = crate::library::editor::view(
+            state,
+            &self.app.library,
+            &tokens,
+            &look.canvas_colors,
+            look.grid,
+            1.0,
+            address.clone(),
+            &self.app.ui_state.i18n,
+        );
+        lay_out_texts(view, Size::new(1400.0, 900.0))
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect()
+    }
+}
+
+const BANNER: &str = "is editing this component. It is open read-only.";
+
+#[test]
+fn a_row_another_user_holds_is_marked_after_the_refresh_and_clears_when_it_is_gone() {
+    let row = RowId::new();
+    let mut f = fixture(Policy {
+        listed_row: Some(row.as_uuid()),
+        ..Policy::default()
+    });
+    assert_eq!(f.marked_holder(row), None, "nothing before the first list");
+
+    f.list_locks();
+    assert_eq!(f.marked_holder(row).as_deref(), Some(HOLDER));
+
+    // The holder lets go; the next refresh's list no longer has the row.
+    f.log.clear_listed_locks();
+    f.list_locks();
+    assert_eq!(f.marked_holder(row), None, "the icon clears");
+    let lists = f
+        .log
+        .lines()
+        .iter()
+        .filter(|l| l.starts_with("get /locks "))
+        .count();
+    assert_eq!(lists, 2, "one request per refresh, not one per row");
+}
+
+#[test]
+fn a_row_the_user_holds_has_no_mark_and_opens_editable() {
+    let _ = crate::diagnostics::init_logging();
+    let row = RowId::new();
+    let mut f = fixture(Policy {
+        listed_row: Some(row.as_uuid()),
+        listed_mine: true,
+        ..Policy::default()
+    });
+    f.list_locks();
+    assert_eq!(f.marked_holder(row), None, "no icon on your own lock");
+
+    let address = f.address_of(row);
+    f.open(&address);
+
+    assert!(f.app.library.database.locks.is_held(&address));
+    assert!(f.app.library.database.locks.blocked(&address).is_none());
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let texts = f.editor_texts(&address, id);
+        assert!(
+            !texts.iter().any(|t| t.contains(BANNER)),
+            "{id:?}: no banner on an editable row"
+        );
+    }
+}
+
+#[test]
+fn opening_a_marked_row_is_read_only_with_the_banner_naming_the_holder() {
+    let _ = crate::diagnostics::init_logging();
+    let row = RowId::new();
+    let mut f = fixture(Policy {
+        held_by_other: true,
+        listed_row: Some(row.as_uuid()),
+        ..Policy::default()
+    });
+    f.list_locks();
+    assert_eq!(f.marked_holder(row).as_deref(), Some(HOLDER));
+
+    let address = f.address_of(row);
+    f.open(&address);
+
+    assert_eq!(
+        f.app.library.database.locks.blocked(&address),
+        Some(&Block::Refused {
+            holder: HOLDER.into()
+        })
+    );
+    let sentence = format!("{HOLDER} {BANNER}");
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let shown = f
+            .editor_texts(&address, id)
+            .iter()
+            .filter(|t| **t == sentence)
+            .count();
+        assert_eq!(shown, 1, "{id:?}: the holder is named once, in the banner");
+    }
+}
+
+#[test]
+fn a_local_library_lists_no_locks() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _task) = Signex::new();
+    app.library.open_libraries.clear();
+    let file = mount_local(&mut app.library, dir.path());
+
+    let task = app.list_row_locks_after_refresh(&file);
+
+    assert!(outputs(task).is_empty(), "no request for a local library");
+    assert!(app.library.database.locks.holders(&file).is_none());
 }

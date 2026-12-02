@@ -31,6 +31,10 @@ pub(crate) struct Policy {
     pub lock_not_found: bool,
     /// A read of a row answers it (200) instead of 404.
     pub row_present: bool,
+    /// The lock list (`GET /locks`) names a lock on this row (table `R`):
+    /// another user's, or the caller's own with `listed_mine`.
+    pub listed_row: Option<Uuid>,
+    pub listed_mine: bool,
 }
 
 /// The requests the server saw, one `method /path lock=yes|no` line each,
@@ -39,9 +43,16 @@ pub(crate) struct Policy {
 pub(crate) struct Log {
     lines: Arc<Mutex<Vec<String>>>,
     lost: Arc<AtomicBool>,
+    listing_cleared: Arc<AtomicBool>,
 }
 
 impl Log {
+    /// From now on the lock list is empty, as after the holder released the
+    /// row or its lock expired.
+    pub(crate) fn clear_listed_locks(&self) {
+        self.listing_cleared.store(true, Ordering::SeqCst);
+    }
+
     pub(crate) fn lines(&self) -> Vec<String> {
         self.lines.lock().expect("log lock").clone()
     }
@@ -56,6 +67,7 @@ impl Log {
     pub(crate) fn lock_traffic(&self) -> Vec<String> {
         self.lines()
             .into_iter()
+            .filter(|line| !line.starts_with("get /locks "))
             .filter(|line| line.contains("/lock") || line.contains("/rows/"))
             .collect()
     }
@@ -116,7 +128,8 @@ fn answer(mut stream: TcpStream, policy: Policy, log: &Log) {
         if releases { " release=yes" } else { "" }
     ));
     let lost = log.lost.load(Ordering::SeqCst);
-    let (status, body) = reply(method, path, has_lock, policy, lost);
+    let listed = !log.listing_cleared.load(Ordering::SeqCst);
+    let (status, body) = reply(method, path, has_lock, policy, (lost, listed));
     let response = format!(
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n{body}",
@@ -130,9 +143,20 @@ fn reply(
     path: &str,
     has_lock: bool,
     policy: Policy,
-    lost: bool,
+    (lost, listed): (bool, bool),
 ) -> (&'static str, String) {
     let route = path.split('?').next().unwrap_or(path);
+    if route == "/locks" {
+        let locks = match policy.listed_row.filter(|_| listed) {
+            Some(row) => format!(
+                r#"[{{"table":"R","row_id":"{row}","holder":{{"display_name":"{HOLDER}"}},
+                    "expires_at":"2099-01-01T00:00:00Z","mine":{}}}]"#,
+                policy.listed_mine
+            ),
+            None => "[]".into(),
+        };
+        return ("200 OK", format!(r#"{{"locks":{locks}}}"#));
+    }
     if route.ends_with("/lock") {
         return match method {
             "put" if lost => ("404 Not Found", r#"{"error":"not found"}"#.into()),

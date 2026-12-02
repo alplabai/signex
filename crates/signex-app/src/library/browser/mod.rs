@@ -34,6 +34,9 @@ mod grid_scroll_tests;
 mod header;
 mod keyed;
 mod layout;
+mod lock_mark;
+#[cfg(test)]
+mod lock_mark_tests;
 mod look;
 mod names;
 #[cfg(test)]
@@ -293,6 +296,7 @@ pub(crate) fn view_at<'a>(
             prices: &prices,
             names: names::PrimitiveNames::of(lib),
             thumbs,
+            holders: library_state.database.locks.holders(library_path),
         },
         tokens,
         i18n,

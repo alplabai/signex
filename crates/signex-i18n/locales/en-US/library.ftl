@@ -151,6 +151,9 @@ library-browser-add-class = + Class
 library-browser-no-matching-rows = No matching rows.
 library-browser-no-symbol-bound = No symbol bound
 library-browser-no-footprint-bound = No footprint bound
+# Tooltip of the lock icon on a row of a library server library that another
+# user holds (mockup row 219). $holder is that user's display name.
+library-browser-row-locked = Being edited by { $holder }
 library-range-filter-add = Add range filter…
 library-range-filter-and = and
 library-range-filter-number-placeholder = number
@@ -930,6 +933,9 @@ library-command-recovery-not-missing = { $path } is not a missing library of an 
 library-command-recovery-other = The recovery of { $path } is open; answer it first
 library-command-recovery-no-git = No Git Repository Missing recovery is open for { $path }; open the library to raise it
 library-command-recovery-busy = { $path } is still being written; run the re-init again once that has finished
+library-command-recovery-mounting = { $path } is still being opened; run read_only again once that has finished
+library-command-recovery-read-only-failed = { $path } did not open read only: { $error }
+library-command-recovery-locate-failed = { $located } did not open as a library; the open's error card or recovery says why
 library-command-new-open = The New Library dialog is open for { $path }; finish it first
 library-command-new-lfs = `lfs=true` needs `git=true`: Git LFS works only in a Git repository
 library-command-new-not-registered = { $path } cannot be a library path; nothing was registered

@@ -886,3 +886,90 @@ pub async fn a_write_racing_an_acquire_never_lands_under_a_live_lock(state: AppS
         assert_locked_by(&late, b);
     }
 }
+
+/// The `(table, row_id, holder name, mine)` of each entry of a lock list.
+fn listed(reply: &Reply) -> Vec<(String, String, String, bool)> {
+    reply.body["locks"]
+        .as_array()
+        .expect("locks array")
+        .iter()
+        .map(|l| {
+            (
+                l["table"].as_str().unwrap().to_string(),
+                l["row_id"].as_str().unwrap().to_string(),
+                l["holder"]["display_name"].as_str().unwrap().to_string(),
+                l["mine"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+pub async fn the_lock_list_has_the_live_locks_of_one_library(state: AppState) {
+    let u = users(2);
+    let (app, (a, b)) = (app(&state, &u), (&u[0], &u[1]));
+    let (lib, first) = seed_row(&state).await;
+    let second = fixture_row(&format!("L-{}", Uuid::now_v7().simple()));
+    state.insert_row(lib, "resistors", &second).await.unwrap();
+    let (other_lib, elsewhere) = seed_row(&state).await;
+    let list_url = format!("/locks?library_id={lib}");
+
+    let empty = status_of(&app, b, &list_url).await;
+    assert_eq!(empty.status, StatusCode::OK, "{:?}", empty.body);
+    assert!(listed(&empty).is_empty());
+
+    assert_eq!(
+        acquire(&app, a, &lock_url(lib, &first)).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        acquire(&app, b, &lock_url(lib, &second)).await.status,
+        StatusCode::OK
+    );
+    acquire(&app, a, &lock_url(other_lib, &elsewhere)).await;
+
+    // B sees A's lock as A's and its own as its own; the other library's
+    // lock is not in this library's list; no lock id is sent.
+    let seen = status_of(&app, b, &list_url).await;
+    let mut want = vec![
+        (
+            "resistors".to_string(),
+            first.row_id.to_string(),
+            a.name.clone(),
+            false,
+        ),
+        (
+            "resistors".to_string(),
+            second.row_id.to_string(),
+            b.name.clone(),
+            true,
+        ),
+    ];
+    want.sort();
+    let mut got = listed(&seen);
+    got.sort();
+    assert_eq!(got, want);
+    assert!(!String::from_utf8_lossy(&seen.raw).contains("lock_id"));
+
+    // An expired lock is not live.
+    expire_lock(&state, &first).await;
+    let after = listed(&status_of(&app, b, &list_url).await);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].1, second.row_id.to_string());
+}
+
+pub async fn the_lock_list_is_for_signed_in_members_only(state: AppState) {
+    let u = users(1);
+    let (app, a) = (app(&state, &u), &u[0]);
+    let (lib, row) = seed_row(&state).await;
+    acquire(&app, a, &lock_url(lib, &row)).await;
+    let list_url = format!("/locks?library_id={lib}");
+
+    for token in [None, Some("not-a-token")] {
+        let r = call(&app, "GET", &list_url, token, &[], None).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{token:?}");
+        assert!(r.raw.is_empty(), "a 401 carries no body: {:?}", r.raw);
+    }
+    let member = status_of(&app, a, &list_url).await;
+    assert_eq!(member.status, StatusCode::OK);
+    assert_eq!(listed(&member)[0].2, a.name);
+}

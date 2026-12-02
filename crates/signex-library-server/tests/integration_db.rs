@@ -1144,6 +1144,8 @@ mod postgres_locks {
         the_sweep_deletes_only_expired_locks,
         concurrent_acquires_by_one_user_never_pass_the_cap,
         a_write_racing_an_acquire_never_lands_under_a_live_lock,
+        the_lock_list_has_the_live_locks_of_one_library,
+        the_lock_list_is_for_signed_in_members_only,
     );
 
     #[tokio::test]

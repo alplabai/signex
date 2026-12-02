@@ -394,6 +394,7 @@ fn grid_element<'a>(
             prices: &prices,
             names: crate::library::browser::names::PrimitiveNames::of(lib),
             thumbs: None,
+            holders: None,
         },
         tokens,
         &signex_i18n::I18n::en_us(),

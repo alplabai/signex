@@ -158,6 +158,8 @@ mod pcb_stack_tests;
 #[cfg(test)]
 mod pcb_uuid_repair_tests;
 #[cfg(test)]
+mod pin_inside_mark_tests;
+#[cfg(test)]
 mod pocket_depth_tests;
 #[cfg(test)]
 mod pour_cutouts_tests;
@@ -215,8 +217,9 @@ pub use pcb_token::{
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
-    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PROJECT_BODIES,
-    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+    SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
+    snxsch_token,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};

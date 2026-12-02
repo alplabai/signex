@@ -676,6 +676,7 @@ fn net_class_assign() {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: origin,
                 rotation: 0.0,
                 length: 0.0,

@@ -39,6 +39,7 @@ fn pin(number: &str, unit: u32, body_style: u32) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(0.0, number.parse::<f64>().unwrap_or(0.0) * 2.54),
             rotation: 0.0,
             length: 2.54,

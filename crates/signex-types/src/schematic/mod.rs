@@ -631,6 +631,10 @@ pub enum Graphic {
 pub struct Pin {
     pub direction: PinDirection,
     pub shape_style: PinShapeStyle,
+    /// A second inside-edge mark `shape_style` has no room for (#3229).
+    /// Written only when set: a file without one keeps its bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_mark: Option<PinInsideMark>,
     pub position: Point,
     #[serde(default)]
     pub rotation: f64,
@@ -921,6 +925,12 @@ pub use pin_labels::{
     PIN_NUMBER_ALONG_RATIO, PIN_NUMBER_OFFSET_MM, PinLabel, PinLabelKind, PinTextLayout,
     lower_pin_labels, pin_text_layout,
 };
+mod pin_glyphs;
+pub use pin_glyphs::PIN_GLYPH_HALF_MM;
+mod pin_inside_mark;
+pub use pin_inside_mark::PinInsideMark;
+#[cfg(test)]
+mod pin_inside_mark_tests;
 mod pin_marks;
 pub use pin_marks::{
     PIN_BUBBLE_RADIUS_MM, PIN_CLOCK_DEPTH_MM, PIN_CLOCK_HALF_WIDTH_MM,

@@ -123,6 +123,15 @@ impl fmt::Debug for LockInfo {
     }
 }
 
+/// One live row lock in a library's list: no lock id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LockedRow {
+    pub table: String,
+    pub row_id: String,
+    pub holder: LockHolder,
+    pub expires_at: String,
+}
+
 #[derive(Clone, Debug)]
 enum Target {
     /// A component row of this table.
@@ -555,6 +564,37 @@ impl AppState {
             .await?;
         tx.commit().await?;
         rows.first().map(|r| lock_from_columns(r)).transpose()
+    }
+
+    /// The live row locks of `library_id` (primitives excluded), by table and
+    /// row id. One read for the whole library; `lock_id` is never selected.
+    pub async fn live_row_locks(&self, library_id: Uuid) -> sqlx::Result<Vec<LockedRow>> {
+        let (_, now_text) = now_and_stamp();
+        let library = library_id.to_string();
+        let mut tx = Tx::begin(self.pool()).await?;
+        let rows = tx
+            .fetch_texts(
+                "SELECT table_name, row_id, user_id, display_name, expires_at FROM row_locks \
+                 WHERE library_id = ? AND table_name LIKE 'row:%' AND expires_at > ? \
+                 ORDER BY table_name, row_id",
+                &[Bind::Text(&library), Bind::Text(&now_text)],
+            )
+            .await?;
+        tx.commit().await?;
+        rows.iter()
+            .map(|cols| match cols.as_slice() {
+                [scope, row_id, user_id, display_name, expires_at] => Ok(LockedRow {
+                    table: scope.strip_prefix("row:").unwrap_or(scope).to_string(),
+                    row_id: row_id.clone(),
+                    holder: LockHolder {
+                        user_id: user_id.clone(),
+                        display_name: display_name.clone(),
+                    },
+                    expires_at: expires_at.clone(),
+                }),
+                _ => Err(sqlx::Error::Protocol("lock row has the wrong shape".into())),
+            })
+            .collect()
     }
 
     /// Delete every expired lock; how many went.

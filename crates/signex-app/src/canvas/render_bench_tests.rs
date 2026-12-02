@@ -76,6 +76,7 @@ fn lib(name: &str, half: (f64, f64), pins: &[(f64, f64, f64)], text: bool) -> Li
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(*x, *y),
                 rotation: *rotation,
                 length: 2.54,

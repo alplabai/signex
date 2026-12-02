@@ -75,6 +75,7 @@ fn lib_symbol(id: &str, description: &str) -> LibSymbol {
                 pin: Pin {
                     direction: PinDirection::Passive,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: pt(at, at),
                     rotation: 0.0,
                     length: 2.54,

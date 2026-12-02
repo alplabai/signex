@@ -47,6 +47,7 @@ mod headless_trust_tests;
 pub mod held_back;
 pub mod http_transport;
 pub mod import_dialog;
+pub(crate) mod lock_glyph;
 pub mod loose_symbols;
 pub(crate) mod measurement_slot;
 pub mod messages;

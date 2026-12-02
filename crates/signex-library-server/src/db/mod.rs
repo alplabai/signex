@@ -29,8 +29,8 @@ mod tx;
 use std::str::FromStr;
 
 pub use locks::{
-    AcquireOutcome, LockHolder, LockInfo, LockKey, LockPolicy, ReleaseOutcome, RenewOutcome,
-    WriteGuard,
+    AcquireOutcome, LockHolder, LockInfo, LockKey, LockPolicy, LockedRow, ReleaseOutcome,
+    RenewOutcome, WriteGuard,
 };
 pub use page::{DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page};
 

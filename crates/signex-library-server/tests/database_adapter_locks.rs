@@ -215,6 +215,32 @@ fn status(mock: &Mock, headers: &HeaderMap, id: Uuid) -> Response {
     }
 }
 
+/// `GET /locks`: the live locks of the library, `mine` for the caller's own.
+async fn list_locks(State(mock): State<Mock>, headers: HeaderMap) -> Response {
+    let Some(user) = user_of(&headers) else {
+        return reply(StatusCode::UNAUTHORIZED, json!({"error": "unauthorized"}));
+    };
+    let mut guard = mock.0.lock().expect("mock state");
+    let ids: Vec<Uuid> = guard.locks.keys().copied().collect();
+    for id in ids {
+        guard.purge(id);
+    }
+    let locks: Vec<Value> = guard
+        .locks
+        .iter()
+        .map(|(id, rec)| {
+            json!({
+                "table": "parts",
+                "row_id": id,
+                "holder": {"user_id": rec.user, "display_name": rec.name},
+                "expires_at": expires_at(rec.expires),
+                "mine": rec.user == user.id,
+            })
+        })
+        .collect();
+    reply(StatusCode::OK, json!({ "locks": locks }))
+}
+
 async fn version() -> Json<Value> {
     Json(json!({"row_schema": ROW_SCHEMA, "primitive_revisions": true}))
 }
@@ -343,6 +369,7 @@ impl Harness {
         })));
         let app = Router::new()
             .route("/version", get(version))
+            .route("/locks", get(list_locks))
             .route("/tables/:table/rows/:id", get(get_row).put(put_row))
             .route(
                 "/tables/:table/rows/:id/lock",
@@ -452,6 +479,27 @@ fn a_write_with_the_lock_and_if_match_succeeds() {
     );
     assert!(!state.writes[0].release, "release is opt-in");
     assert_eq!(state.locks.len(), 1, "a plain save keeps the lock");
+}
+
+#[test]
+fn the_lock_list_names_the_holder_and_marks_the_callers_own() {
+    let server = Harness::start();
+    let (ada, bob) = (server.adapter(ADA), server.adapter(BOB));
+    assert!(bob.list_row_locks().expect("list").is_empty());
+
+    let _lock = ada
+        .acquire_row_lock("parts", server.row_id, None)
+        .expect("acquire");
+    let seen = bob.list_row_locks().expect("list");
+    assert_eq!(seen.len(), 1);
+    assert_eq!(
+        (seen[0].holder.as_str(), seen[0].mine, seen[0].row_id),
+        ("Ada", false, server.row_id)
+    );
+    assert!(ada.list_row_locks().expect("list")[0].mine);
+
+    server.state().clock = 10_000;
+    assert!(bob.list_row_locks().expect("list").is_empty());
 }
 
 #[test]

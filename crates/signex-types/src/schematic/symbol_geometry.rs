@@ -214,7 +214,7 @@ pub fn lower_symbol(
             width: pin_width,
         });
         out.extend(
-            pin_marks(pin.shape_style, body, (dx, dy), &t)
+            pin_marks(pin.shape_style, pin.inside_mark, body, (dx, dy), &t)
                 .into_iter()
                 .map(|mark| SymbolPrimitive::PinMark {
                     mark,
@@ -479,6 +479,7 @@ fn primitive_bounds(primitive: &SymbolPrimitive, family: Option<&str>) -> Option
             PinMark::Hysteresis { strokes } => {
                 points_bounds(&strokes.concat())?.expand(width * 0.5)
             }
+            PinMark::Glyph { strokes } => points_bounds(&strokes.concat())?.expand(width * 0.5),
         }),
     }
 }

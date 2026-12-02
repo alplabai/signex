@@ -15,6 +15,7 @@ fn ctx_with_pin(style: PinShapeStyle) -> crate::ExportContext {
         pin: Pin {
             direction: PinDirection::Input,
             shape_style: style,
+            inside_mark: None,
             position: Point::new(0.0, 0.0),
             rotation: 0.0,
             length: 2.54,

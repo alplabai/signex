@@ -888,7 +888,7 @@ fn save_all_reports_the_restoring_file_and_still_saves_the_others() {
     assert!(other.exists());
 }
 
-/// A restored `snxsch/1.9` blob is read-only: it matches disk and can never
+/// A restored `snxsch/1.10` blob is read-only: it matches disk and can never
 /// be saved, so the tab must not stay dirty and quit must not ask (#1402).
 #[test]
 fn restoring_a_newer_minor_schematic_leaves_it_clean_and_quit_does_not_prompt() {
@@ -897,8 +897,8 @@ fn restoring_a_newer_minor_schematic_leaves_it_clean_and_quit_does_not_prompt() 
     let current = signex_types::format::SnxSchematic::new(Default::default())
         .write_string()
         .expect("encode");
-    let newer = current.replacen("snxsch/1.1", "snxsch/1.9", 1);
-    assert!(newer.contains("snxsch/1.9"), "{newer}");
+    let newer = current.replacen("snxsch/1.1", "snxsch/1.10", 1);
+    assert!(newer.contains("snxsch/1.10"), "{newer}");
     let sha = commit_revision(dir.path(), &path, &newer);
     commit_revision(dir.path(), &path, &current);
     let mut app = open_tab(dir.path(), &path, TabKind::Schematic);

@@ -1084,7 +1084,7 @@ mod tests {
 
     fn read_only_sheet() -> SchematicSheet {
         let mut sheet = test_sheet();
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
         sheet
     }
 

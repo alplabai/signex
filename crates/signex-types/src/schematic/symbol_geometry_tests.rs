@@ -36,6 +36,7 @@ fn pin(x: f64, y: f64, rotation: f64, length: f64) -> Pin {
     Pin {
         direction: PinDirection::Passive,
         shape_style: PinShapeStyle::Plain,
+        inside_mark: None,
         position: Point::new(x, y),
         rotation,
         length,

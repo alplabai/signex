@@ -32,30 +32,42 @@ pub const SNXPRJ_FORMAT_LIB_SYMBOLS: &str = "snxprj/1.3";
 /// without one keeps 1.3, byte for byte.
 pub const SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL: &str = "snxprj/1.4";
 
+/// Written when a body of the project's table has a pin with a second
+/// inside-edge mark (`inside_mark`, #3229). A library pin keeps no unknown
+/// keys, so a build that reads up to 1.4 would drop the mark on save; it
+/// opens 1.5 read-only instead. A table without one keeps its token, byte
+/// for byte.
+pub const SNXPRJ_FORMAT_PIN_INSIDE_MARKS: &str = "snxprj/1.5";
+
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
 /// lowest token its content needs ([`snxprj_token`]).
 pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
-    current: SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
+    current: SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
     readable: &[
         SNXPRJ_FORMAT_V1,
         SNXPRJ_FORMAT_V1_1,
         SNXPRJ_FORMAT_LIB_SYMBOLS,
         SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
+        SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
 };
 
-/// The token a save of `data` writes: [`SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL`]
-/// when a table body has an explicit No fill, else
+/// The token a save of `data` writes: [`SNXPRJ_FORMAT_PIN_INSIDE_MARKS`] when
+/// a table body has a pin with a second inside-edge mark, else
+/// [`SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL`] when a table body has an explicit No
+/// fill, else
 /// [`SNXPRJ_FORMAT_LIB_SYMBOLS`] when it holds library symbol bodies, else
 /// [`SNXPRJ_FORMAT_V1_1`] when it has variant settings beyond the
 /// not-fitted style (#3393: an older build keeps a lone style in its
 /// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
 /// whose table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if data.lib_symbols.has_explicit_no_fill() {
+    if data.lib_symbols.has_pin_inside_marks() {
+        SNXPRJ_FORMAT_PIN_INSIDE_MARKS
+    } else if data.lib_symbols.has_explicit_no_fill() {
         SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL
     } else if !data.lib_symbols.is_empty() || data.has_unreadable_lib_symbols() {
         SNXPRJ_FORMAT_LIB_SYMBOLS

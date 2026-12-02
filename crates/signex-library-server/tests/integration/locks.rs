@@ -111,3 +111,13 @@ async fn deleting_a_row_removes_its_lock_and_a_missing_row_cannot_be_locked() {
 async fn the_sweep_deletes_only_expired_locks() {
     s::the_sweep_deletes_only_expired_locks(fresh_state().await).await;
 }
+
+#[tokio::test]
+async fn the_lock_list_has_the_live_locks_of_one_library() {
+    s::the_lock_list_has_the_live_locks_of_one_library(fresh_state().await).await;
+}
+
+#[tokio::test]
+async fn the_lock_list_is_for_signed_in_members_only() {
+    s::the_lock_list_is_for_signed_in_members_only(fresh_state().await).await;
+}
