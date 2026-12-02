@@ -20,7 +20,9 @@ define_ids! {
     PANELS_MESSAGES_COLUMN_MESSAGE = "panels-messages-column-message";
     PANELS_MESSAGES_COLUMN_TIME = "panels-messages-column-time";
     PANELS_MESSAGES_EMPTY = "panels-messages-empty";
-    PANELS_MESSAGES_VERBOSE_HINT = "panels-messages-verbose-hint";
+    PANELS_MESSAGES_HINT_SET = "panels-messages-hint-set";
+    PANELS_MESSAGES_HINT_OR = "panels-messages-hint-or";
+    PANELS_MESSAGES_HINT_FOR = "panels-messages-hint-for";
     PANELS_MESSAGES_NO_VALUE = "panels-messages-no-value";
     PANELS_MESSAGES_LEVEL_ERROR = "panels-messages-level-error";
     PANELS_MESSAGES_LEVEL_WARNING = "panels-messages-level-warning";

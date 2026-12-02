@@ -82,3 +82,53 @@ fn a_press_on_the_net_name_still_folds_the_row() {
         "{pressed:?}"
     );
 }
+
+/// D8: of an expanded net only its own row is on the selection wash; the
+/// member rows under it are not.
+#[test]
+fn only_the_open_net_row_takes_the_wash() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    let (app, _boot) = crate::app::Signex::new();
+    let mut ctx = app.document_view.panel_ctx.clone();
+    let member = NetMemberRow {
+        kind: NetMemberRowKind::Label,
+        text: "VCC_LABEL".to_string(),
+        pin_name: String::new(),
+        sheet: "top".to_string(),
+        anchor: signex_net::NetAnchor {
+            sheet: signex_net::SheetKey::default(),
+            id: uuid::Uuid::nil(),
+            occurrence: signex_types::schematic::InstancePath::default(),
+            pin: None,
+        },
+    };
+    let view = NetInspectorView {
+        nets: vec![NetRow {
+            expanded: true,
+            members: vec![member],
+            ..net("GND")
+        }],
+        total: 1,
+        ..NetInspectorView::default()
+    };
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        ctx.tokens = theme_tokens(id);
+        let washes: Vec<_> = crate::layout_probe::lay_out_containers(list(&ctx, &view), WINDOW)
+            .into_iter()
+            .filter(|(i, _)| *i == iced::advanced::widget::Id::new(NET_WASH_ID))
+            .collect();
+        assert_eq!(washes.len(), 1, "{id:?}: one net, one wash");
+        let wash = washes[0].1;
+        let laid = lay_out_texts(list(&ctx, &view), WINDOW);
+        let name = crate::layout_probe::find(&laid, "GND").bounds;
+        assert!(
+            name.y >= wash.y && name.y + name.height <= wash.y + wash.height + 0.5,
+            "{id:?}: the net name sits in the wash {wash:?} {name:?}"
+        );
+        let member = crate::layout_probe::find(&laid, "VCC_LABEL").bounds;
+        assert!(
+            member.y >= wash.y + wash.height - 0.5,
+            "{id:?}: the member is below the wash {wash:?} {member:?}"
+        );
+    }
+}
