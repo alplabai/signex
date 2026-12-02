@@ -2917,7 +2917,7 @@ changes nothing. Capability `read`.
  "parts": {"total": 24, "off_board": {"count": 2, "ids": ["<uuid>", "<uuid>"]}},
  "connections": {"total": 46, "routed": 38, "unrouted": 8},
  "unrouted_nets": 3,
- "drc": {"ran": true, "violations": 4, "waived": 1, "edits_since": 2},
+ "drc": {"ran": true, "violations": 4, "waived": 1, "edits_since": 2, "stale": true},
  "routed_length_mm": 512.4,
  "schematic": {"matches": false, "differences": 3, "summary": "3 differences",
    "revision": 12}}
@@ -2937,8 +2937,9 @@ changes nothing. Capability `read`.
   finding of the report whose rule is on, the waived ones too, not only
   the rows the DRC panel lists; `waived` how many of those are waived
   (#2986). A finding of a rule switched `off` counts in neither (#3044).
-  `edits_since` is the board's edits since the run. Before any run `ran`
-  is `false`. It does not run DRC; `check_drc` does.
+  `edits_since` is the board's edits since the run; `stale` is true when
+  the board or its project's net classes changed since, as the DRC panel
+  and `layout_plan_status` read it. Before any run `ran` is `false`. It does not run DRC; `check_drc` does.
 - `routed_length_mm` sums the routed length of every named net, as
   `query_board_nets` gives it per net.
 - `schematic` is the board against its schematic, the count

@@ -83,6 +83,7 @@ pub(crate) mod pcb_drc_fix;
 mod pcb_drc_results;
 #[cfg(test)]
 mod pcb_drc_results_tests;
+pub(crate) mod pcb_drc_run;
 #[cfg(test)]
 mod pcb_drc_room_tests;
 pub(crate) mod pcb_dxf_import;
