@@ -99,7 +99,7 @@ pub use keymap_writing::{KeymapWriting, WriteEnded};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
-pub(crate) use pcb_drc::DrcInput;
+pub(crate) use pcb_drc::{DrcDone, DrcInput};
 pub(crate) use pcb_ratsnest::{PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,

@@ -245,8 +245,8 @@ impl Signex {
                 copper: board.copper_order(),
             };
         };
-        let time = done.finished_time();
         let (done, edits) = (run.done, run.edits_since);
+        let time = done.finished_time();
         let mut rows = self.pcb_drc_panel_for(path, board).rows;
         let total = done.report.violations.len();
         rows.truncate(POPOVER_ROWS);

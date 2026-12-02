@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use crate::app::Signex;
-use crate::app::state::pcb_drc::DrcDone;
+use crate::app::state::DrcDone;
 
 /// The last finished DRC run of one board, with its state against the
 /// board as it is now.
