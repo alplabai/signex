@@ -49,8 +49,9 @@ impl Signex {
         let Some(roots) = libraries_operand(args) else {
             let session = self.session_library_roots();
             return Ok(match confine {
-                // An open library's files stay in its own folder.
-                Some(_) => session.into_iter().map(confined_open).collect(),
+                // An open library's files stay in its own folder; one whose
+                // file no longer resolves is not read at all (fail closed).
+                Some(_) => session.into_iter().filter_map(confined_open).collect(),
                 None => session,
             });
         };
@@ -100,16 +101,12 @@ impl Signex {
 }
 
 /// `root`, an open library, with its files confined to its own canonical
-/// folder; as it was when that folder does not resolve (then nothing of it
-/// opens either).
-fn confined_open(root: LibraryRoot) -> LibraryRoot {
-    match std::fs::canonicalize(&root.file) {
-        Ok(file) => match file.parent().map(Path::to_path_buf) {
-            Some(folder) => LibraryRoot { file, ..root }.confined_to(folder),
-            None => root,
-        },
-        Err(_) => root,
-    }
+/// folder. `None` when its file or folder does not resolve: a confined run
+/// then reads nothing of it, never an unconfined root.
+fn confined_open(root: LibraryRoot) -> Option<LibraryRoot> {
+    let file = std::fs::canonicalize(&root.file).ok()?;
+    let folder = file.parent()?.to_path_buf();
+    Some(LibraryRoot { file, ..root }.confined_to(folder))
 }
 
 /// The libraries the `libraries` operand names: `.snxlib` files, separated
