@@ -79,6 +79,7 @@ fn part_lib() -> LibSymbol {
         pin: Pin {
             direction: PinDirection::Input,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(12.54, 2.0),
             rotation: 180.0,
             length: 2.54,

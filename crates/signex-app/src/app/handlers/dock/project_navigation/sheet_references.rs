@@ -593,7 +593,7 @@ mod tests {
             &["Parent.snxsch", "child.snxsch"],
         );
         let mut sheet = fx::sheet_with_net("R_TOP", "TOP_NET", &["child.snxsch"]);
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
         fx::open_with(&mut app.document_state, &parent, sheet);
 
         app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
@@ -628,7 +628,7 @@ mod tests {
         use crate::app::handlers::menu::export::tests as fx;
         let parent = std::path::PathBuf::from("/w/ro-parent/Parent.snxsch");
         let mut sheet = fx::sheet_with_net("R_TOP", "TOP_NET", &["child.snxsch"]);
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
         let (mut app, _boot) = Signex::new();
         fx::open_with(&mut app.document_state, &parent, sheet);
         let outcome = app.apply_reference_rewrites(
@@ -655,7 +655,7 @@ mod tests {
         use crate::app::handlers::menu::export::tests as fx;
         let parent = std::path::PathBuf::from("/w/ro-parent2/Parent.snxsch");
         let mut sheet = fx::sheet_with_net("R_TOP", "TOP_NET", &["child.snxsch"]);
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
         let (mut app, _boot) = Signex::new();
         fx::open_with(&mut app.document_state, &parent, sheet);
         app.document_state.mark_document_clean(&parent);

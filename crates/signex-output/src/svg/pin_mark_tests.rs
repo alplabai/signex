@@ -14,6 +14,7 @@ fn lib_with_pin(style: PinShapeStyle) -> LibSymbol {
         pin: Pin {
             direction: PinDirection::Input,
             shape_style: style,
+            inside_mark: None,
             position: Point::new(0.0, 0.0),
             rotation: 0.0,
             length: 2.54,

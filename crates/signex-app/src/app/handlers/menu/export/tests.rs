@@ -103,6 +103,7 @@ pub(crate) fn sheet_with_net(reference: &str, net_name: &str, children: &[&str])
                 pin: Pin {
                     direction: PinDirection::Passive,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: origin,
                     rotation: 0.0,
                     length: 0.0,

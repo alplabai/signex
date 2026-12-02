@@ -514,7 +514,10 @@ placement. `ProjectData.lib_symbols` (`ProjectLibSymbols`) is that table:
   nothing is added to it; its 1.6 sheets stay read-only. While a held body
   has a shape with an explicit No fill (#2511) the file is `snxprj/1.4`
   instead: a body graphic keeps no unknown keys, so a build that reads up
-  to 1.3 would drop the No fill on save (Caner, 2026-11-29). For the same
+  to 1.3 would drop the No fill on save (Caner, 2026-11-29). A held body
+  with a pin carrying `inside_mark` (a second inside-edge mark, #3229) makes
+  the file `snxprj/1.5`, for the same reason: a library pin keeps no unknown
+  keys. For the same
   reason a project file from a newer minor gives its 1.6 sheets no bodies:
   they stay read-only, since what this build read of a body may be short of
   the file (#3301).

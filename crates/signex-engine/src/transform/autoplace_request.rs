@@ -76,6 +76,7 @@ mod tests {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(0.0, 3.81),
                 rotation: 270.0,
                 length: 2.54,

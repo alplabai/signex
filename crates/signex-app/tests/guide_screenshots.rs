@@ -152,6 +152,7 @@ fn sheet() -> SchematicSheet {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(0.0, y),
             rotation,
             length: 2.54,
