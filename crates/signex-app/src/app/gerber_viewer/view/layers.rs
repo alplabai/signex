@@ -206,7 +206,7 @@ fn badge<'a>(look: Look<'a>, entry: &PackageLayer) -> Element<'a, GerberViewerMs
         ),
     };
     let pill = container(text(look.t(label)).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .style(crate::styles::pill(look.tokens, PillTone::Neutral));
     hint_tooltip(pill.boxed(), tip, look.tokens, below())
 }
@@ -221,7 +221,7 @@ fn not_read_row<'a>(look: Look<'a>, file: &str) -> Element<'a, GerberViewerMsg> 
             .width(Length::Fill)
             .boxed(),
         container(text(look.t(ids::GERBER_VIEWER_NOT_READ)).size(TS.caption))
-            .padding([0.0, SP.xs])
+            .padding(crate::kit::inset::horizontal(SP.xs))
             .style(crate::styles::pill(look.tokens, PillTone::Warn))
             .boxed(),
     ]

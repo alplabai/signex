@@ -162,7 +162,7 @@ fn at_row<'a>(
         );
     }
     button(face)
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .width(Length::Fill)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press_maybe(press)
@@ -233,7 +233,7 @@ fn references<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookM
                     .boxed(),
             ]
             .spacing(SP.s)
-            .padding([0.0, SP.xs])
+            .padding(crate::kit::inset::horizontal(SP.xs))
             .boxed(),
         );
     }

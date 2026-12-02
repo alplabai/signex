@@ -61,7 +61,7 @@ pub(crate) fn tag_pill<'a, M: Clone + 'a>(
     }
     let fill = r.sunken;
     container(line)
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .height(Length::Fixed(chrome_px(16.0 * 11.0 / 12.0)))
         .align_y(iced::alignment::Vertical::Center)
         .style(move |_: &Theme| container::Style {

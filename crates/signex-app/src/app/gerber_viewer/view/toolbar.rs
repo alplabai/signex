@@ -15,7 +15,7 @@ const OPEN_SHORTCUT: &str = "Mod+O";
 /// Measure's key, handled on the tab (`measure/keys.rs`).
 const MEASURE_SHORTCUT: &str = "M";
 
-use super::{Look, SP, TS};
+use super::{Look, TS};
 use crate::app::gerber_viewer::state::{GerberViewerState, LengthUnit};
 use crate::app::gerber_viewer::{CompareMsg, GerberViewerMsg, MeasureMsg};
 use crate::panels::graphite::hint_tooltip;
@@ -178,8 +178,9 @@ fn tool<'a>(
         (true, false) => ti(look.tokens.text),
     };
     let face = button(text(look.t(label)).size(TS.dense).color(ink))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::ghost_button(look.tokens))
+        .padding(crate::kit::button::size(true).padding)
+        .height(crate::kit::button::size(true).height)
+        .style(crate::styles::small_button(look.tokens))
         .on_press_maybe(on_press);
     hint_tooltip(
         face.boxed(),

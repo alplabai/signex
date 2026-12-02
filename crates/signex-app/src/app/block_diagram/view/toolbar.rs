@@ -276,8 +276,9 @@ fn tool<'a>(
         (true, false) => ti(look.tokens.text),
     };
     let face = button(text(look.t(label)).size(TS.dense).color(ink))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::ghost_button(look.tokens))
+        .padding(crate::kit::button::size(true).padding)
+        .height(crate::kit::button::size(true).height)
+        .style(crate::styles::small_button(look.tokens))
         .on_press_maybe(on_press);
     hint_tooltip(
         face.boxed(),

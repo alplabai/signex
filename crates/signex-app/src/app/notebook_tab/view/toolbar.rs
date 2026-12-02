@@ -106,8 +106,9 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
         }));
     let export = hint_tooltip(
         button(text(look.t(ids::NOTEBOOK_TAB_EXPORT_PDF)).size(TS.dense))
-            .padding([SP.xs, SP.s])
-            .style(crate::styles::ghost_button(look.tokens))
+            .padding(crate::kit::button::size(true).padding)
+            .height(crate::kit::button::size(true).height)
+            .style(crate::styles::primary_button(look.tokens))
             .on_press_maybe(saved)
             .boxed(),
         look.t(ids::NOTEBOOK_TAB_EXPORT_PDF_TIP),
@@ -126,8 +127,9 @@ fn annotations_button<'a>(look: Look<'a>) -> Element<'a, Message> {
     let open = Message::Menu(crate::menu_bar::MenuMessage::OpenAnnotationsPanel);
     hint_tooltip(
         button(text(look.t(ids::NOTEBOOK_TAB_ANNOTATIONS)).size(TS.dense))
-            .padding([SP.xs, SP.s])
-            .style(crate::styles::ghost_button(look.tokens))
+            .padding(crate::kit::button::size(true).padding)
+            .height(crate::kit::button::size(true).height)
+            .style(crate::styles::small_button(look.tokens))
             .on_press(open)
             .boxed(),
         look.t(ids::NOTEBOOK_TAB_ANNOTATIONS_TIP),
@@ -183,8 +185,9 @@ fn tool<'a>(
         .size(TS.dense)
         .color(ti(look.tokens.text));
     button(face)
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::ghost_button(look.tokens))
+        .padding(crate::kit::button::size(true).padding)
+        .height(crate::kit::button::size(true).height)
+        .style(crate::styles::small_button(look.tokens))
         .on_press_maybe(on_press)
         .boxed()
 }
@@ -240,8 +243,16 @@ fn block_menu<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
 fn save_button<'a>(look: Look<'a>, _tab: &NotebookTab) -> Element<'a, NotebookMsg> {
     let doc = look.doc;
     let can_save = doc.is_unsaved() && !doc.saving && !doc.is_read_only();
-    let face = button(text(look.t(ids::NOTEBOOK_TAB_SAVE)).size(TS.dense))
-        .padding([SP.xs, SP.m])
+    let chip = crate::kit::key_cap(
+        look.tokens,
+        signex_i18n::UserText::new(crate::keymap::shown_in(SAVE_SHORTCUT, look.i18n)),
+    );
+    let label = iced::widget::row![text(look.t(ids::NOTEBOOK_TAB_SAVE)).size(TS.dense), chip]
+        .spacing(crate::kit::metrics::BUTTON_GAP)
+        .align_y(iced::Alignment::Center);
+    let face = button(label)
+        .padding(crate::kit::button::size(true).padding)
+        .height(crate::kit::button::size(true).height)
         .style(crate::styles::primary_button(look.tokens))
         .on_press_maybe(can_save.then_some(NotebookMsg::SavePressed {
             project_id: look.id,

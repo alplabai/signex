@@ -30,8 +30,17 @@ pub fn panel_sides() -> Padding {
     }
 }
 
+/// Padding of `x` at the left and right only, none above or below.
+pub fn horizontal(x: f32) -> Padding {
+    Padding {
+        right: x,
+        left: x,
+        ..Padding::ZERO
+    }
+}
+
 /// Padding of a dialog body.
-pub fn dialog() -> Padding {
+pub fn dialog()-> Padding {
     Padding::new(SP.xl)
 }
 
