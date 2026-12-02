@@ -54,6 +54,7 @@ pub use review::ReviewEvent;
 
 use std::path::{Path, PathBuf};
 
+use signex_output::BlockDiagramFormat;
 use signex_types::block_diagram::{BlockDiagram, BlockShape, Endpoint};
 use signex_types::schematic::Point;
 use signex_types::theme::Color;
@@ -72,7 +73,7 @@ pub(crate) use commands::{
 /// what the tab shows of a diagram is adapter state (`view_state.rs`,
 /// `panes.rs`), held by `DocumentViewState::block_diagrams`.
 mod state {
-    pub use super::panes::{DiagramView, ExportDraft, ExportKind, ResyncReview, UnlinkRow};
+    pub use super::panes::{DiagramView, ExportDraft, ResyncReview, UnlinkRow};
     pub use super::view_state::{BlockDiagramViewState, Camera, DiagramTool, PropertyField};
     pub use crate::app::core::block_diagram_editor::{
         BlockDiagramEditor, BlockDiagrams, DiagramItem, has_item,
@@ -83,7 +84,7 @@ mod state {
 pub use io::{DiagramFile, FileFailure};
 pub use state::{
     BlockDiagramEditor, BlockDiagramViewState, BlockDiagrams, Camera, DiagramItem, DiagramTool,
-    DiagramView, ExportKind, ExportPage, ExportPaper, PropertyField, ResyncReview, UnlinkRow,
+    DiagramView, ExportPage, ExportPaper, PropertyField, ResyncReview, UnlinkRow,
 };
 pub use sync_status::{SyncFound, SyncState, SyncStatus};
 
@@ -162,8 +163,8 @@ pub enum BlockDiagramMsg {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExportEvent {
     /// The toolbar's SVG or PDF… opened the popover for that format.
-    Opened(ExportKind),
-    KindPicked(ExportKind),
+    Opened(BlockDiagramFormat),
+    KindPicked(BlockDiagramFormat),
     FileEdited(String),
     /// Print colours (black) or as shown.
     MonochromePicked(bool),

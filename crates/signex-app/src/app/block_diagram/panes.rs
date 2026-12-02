@@ -3,6 +3,7 @@
 //! read it, the export settings being filled in and the Re-sync review
 //! (mockup row 210). View state of the tab, kept with the GUI side; pure data.
 
+use signex_output::BlockDiagramFormat;
 use uuid::Uuid;
 
 use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
@@ -69,27 +70,12 @@ pub struct PowerTreeView {
     pub variant: Option<String>,
 }
 
-/// The export popover's file format.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExportKind {
-    Svg,
-    Pdf,
-}
-
-impl ExportKind {
-    /// The `kind` operand and file extension.
-    pub const fn token(self) -> &'static str {
-        match self {
-            Self::Svg => "svg",
-            Self::Pdf => "pdf",
-        }
-    }
-}
-
 /// The export popover as filled in so far.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportDraft {
-    pub kind: ExportKind,
+    /// The file format; its `id` is the command's `kind` operand and the
+    /// file extension.
+    pub kind: BlockDiagramFormat,
     /// The file, relative to the diagram's folder unless absolute.
     pub file: String,
     /// Print colours: every mark black.
@@ -105,7 +91,7 @@ pub struct ExportDraft {
 impl ExportDraft {
     /// The popover for `kind`, offering `outputs/<stem>_blocks.<ext>`, the
     /// diagram and power tree pages ticked, on A4 landscape (as drawn).
-    pub fn new(kind: ExportKind, stem: &str) -> Self {
+    pub fn new(kind: BlockDiagramFormat, stem: &str) -> Self {
         Self {
             kind,
             file: draft_file(stem, kind),
@@ -118,7 +104,7 @@ impl ExportDraft {
     }
 
     /// Switch the format; a file still named as offered follows it.
-    pub fn pick_kind(&mut self, kind: ExportKind, stem: &str) {
+    pub fn pick_kind(&mut self, kind: BlockDiagramFormat, stem: &str) {
         if self.file == draft_file(stem, self.kind) {
             self.file = draft_file(stem, kind);
         }
@@ -135,6 +121,6 @@ impl ExportDraft {
     }
 }
 
-fn draft_file(stem: &str, kind: ExportKind) -> String {
-    format!("outputs/{stem}_blocks.{}", kind.token())
+fn draft_file(stem: &str, kind: BlockDiagramFormat) -> String {
+    format!("outputs/{stem}_blocks.{}", kind.id())
 }
