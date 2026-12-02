@@ -198,17 +198,16 @@ fn a_caption_wider_than_its_row_is_cut_inside_it() {
     assert_eq!(inked(room + 1..width), 0, "drawn past its row");
 }
 
-/// The footer order is unchanged by the redraw: Restore, then Discard, at
-/// the left; Decide later alone at the right. The mockup row 15 split is an open
-/// maintainer question.
+/// Mockup row 15 (D5): the danger Discard stands alone at the left; Decide
+/// later, then Restore, end the footer.
 #[test]
-fn restore_and_discard_lead_and_decide_later_ends_the_footer() {
+fn discard_leads_and_decide_later_then_restore_end_the_footer() {
     for older in [false, true] {
         let texts = laid_out(&offer(older));
-        let restore = find(&texts, "Restore").bounds;
         let discard = find(&texts, "Discard").bounds;
         let later = find(&texts, "Decide later").bounds;
-        assert!(restore.x < discard.x && discard.x < later.x, "{texts:#?}");
+        let restore = find(&texts, "Restore").bounds;
+        assert!(discard.x < later.x && later.x < restore.x, "{texts:#?}");
         assert!(
             later.x - (discard.x + discard.width) > 100.0,
             "Decide later stands apart"

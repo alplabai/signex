@@ -1,6 +1,6 @@
 //! The recovery prompt (#1164): a document was opened and a recovery copy
 //! with edits its file lacks exists. The two versions are listed with their
-//! times, the newer one marked. Discard / Decide later / Restore; Esc and the
+//! times, the newer one marked. Discard, then Decide later and Restore; Esc and the
 //! header close are Decide later (`OpenOverlays::rung`), so a stray key never
 //! deletes or loads anything.
 
@@ -19,9 +19,7 @@ use super::graphite_list::{
     LIST_TILE_ROW_H, TILE_W, kind_code, kind_tile, list_box, list_row, status_pill,
 };
 use crate::autosave::{AutosaveMsg, RecoveryChoice, RecoveryOffer, describe_age};
-use crate::styles::{
-    DialogButtonKind, DialogIcon, dialog_body, dialog_button, dialog_footer_split,
-};
+use crate::styles::{DialogIcon, dialog_body};
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -335,33 +333,44 @@ impl Signex {
         Column::with_children(notes).spacing(SP.m).boxed()
     }
 
-    /// Restore and Discard at the left, a quiet Decide later at the right;
-    /// Esc keeps meaning Decide later.
-    fn recovery_footer(&self) -> Element<'_, Message> {
+    /// Discard at the left; Decide later, then Restore, at the right. Restore
+    /// is the primary only while the copy is the newer version. Esc keeps
+    /// meaning Decide later.
+    fn recovery_footer(&self, offer: &RecoveryOffer) -> Element<'_, Message> {
+        use crate::kit::{FooterAction, FooterKind, dialog_footer};
         let i18n = self.ui_state.i18n.as_ref();
         let tokens = &self.document_view.panel_ctx.tokens;
         let choose = |choice| Some(Message::Autosave(AutosaveMsg::Recovery(choice)));
-        dialog_footer_split(
+        let restore = if copy_is_newer(offer) {
+            FooterKind::Primary
+        } else {
+            FooterKind::Apply
+        };
+        let action = |kind, label: Localized, choice| FooterAction {
+            kind,
+            label: label.into(),
+            on_press: choose(choice),
+        };
+        dialog_footer(
+            tokens,
             vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_RESTORE),
-                    DialogButtonKind::Primary,
-                    choose(RecoveryChoice::Restore),
-                    tokens,
-                ),
-                dialog_button(
+                action(
+                    FooterKind::Danger,
                     t!(i18n, ids::DIALOG_BUTTON_DISCARD),
-                    DialogButtonKind::Danger,
-                    choose(RecoveryChoice::Discard),
-                    tokens,
+                    RecoveryChoice::Discard,
+                ),
+                action(
+                    FooterKind::Cancel,
+                    t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_LATER),
+                    RecoveryChoice::Later,
+                ),
+                action(
+                    restore,
+                    t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_RESTORE),
+                    RecoveryChoice::Restore,
                 ),
             ],
-            vec![dialog_button(
-                t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_LATER),
-                DialogButtonKind::Ghost,
-                choose(RecoveryChoice::Later),
-                tokens,
-            )],
+            None,
         )
     }
 
@@ -389,7 +398,7 @@ impl Signex {
             self.recovery_notes(offer, &name),
         ]
         .spacing(SP.l);
-        let footer = self.recovery_footer();
+        let footer = self.recovery_footer(offer);
         let dialog = container(
             column![header, dialog_body(body), footer].width(if windowed {
                 Length::Fill

@@ -11,7 +11,8 @@ use super::{SP, TS, board_rules, cards, customize, preview, s, summary, template
 use crate::app::design_reuse::{TemplatePicker, TemplatePickerMsg};
 use crate::app::new_project::NewProjectMsg;
 use crate::app::{DocumentSetupMsg, DocumentSetupState, Message, SetupKind, Signex};
-use crate::styles::{DialogButtonKind, dialog_button, dialog_footer_split, ti, tokens};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::ti;
 
 fn ds(msg: DocumentSetupMsg) -> Message {
     Message::from(msg)
@@ -102,28 +103,23 @@ impl Signex {
             Some(picker) => template_body(state, picker, i18n, tokens),
             None => self.setup_body(state),
         };
-        let hint = text(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT))
-            .size(TS.body)
-            .color(tokens::muted_text(tokens))
-            .boxed();
-        let footer = dialog_footer_split(
-            vec![hint],
+        let footer = crate::kit::dialog_footer(
+            tokens,
             vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, create),
-                    super::super::graphite::call_to_action(tokens),
-                    state
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL).into(),
+                    on_press: cancel,
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: t!(i18n, create).into(),
+                    on_press: state
                         .can_create()
                         .then(|| ds(DocumentSetupMsg::SubmitRequested)),
-                    tokens,
-                ),
+                },
             ],
+            Some(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT).into()),
         );
         let (w, h) =
             super::super::widgets::fit_modal_size(self.ui_state.window_size, dialog_size(state));

@@ -50,7 +50,7 @@ fn caption_text(profile: &UserProfile, caption: Caption, i18n: &I18n) -> Localiz
 }
 
 /// Look of a saved profile's row: panel fill and a hairline, the hover token
-/// on hover; picked: the accent border over the `selected` fill.
+/// on hover; picked: the `ink4` border over the `selected` fill.
 pub(in crate::app::view) fn ucard_style(
     tokens: &ThemeTokens,
     picked: bool,
