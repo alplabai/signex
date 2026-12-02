@@ -7,11 +7,36 @@ use signex_library::component::ComponentRow;
 use signex_library::identity::RowId;
 use uuid::Uuid;
 
+use super::locks::{LockKey, WriteGuard, guard_refusal, release_after_write};
 use super::pn_unique::pn_key;
+use super::tx::{Bind, Tx};
 use super::{
     AppState, DbPool, Page, RowInsert, RowWrite, is_pn_violation, is_unique_violation,
-    read_stored_row, row_payload,
+    read_stored_row, row_payload, stale_or_missing,
 };
+
+/// Why a conditional write matched no row: the row is gone, or it has moved
+/// past the caller's base revision. Ends `tx`; nothing was written.
+async fn refused_write(
+    mut tx: Tx,
+    library_id: &str,
+    table_name: &str,
+    row_id: &str,
+) -> sqlx::Result<RowWrite> {
+    let current = tx
+        .fetch_texts(
+            "SELECT CAST(revision AS TEXT) FROM component_rows \
+             WHERE library_id = ? AND table_name = ? AND row_id = ?",
+            &[
+                Bind::Text(library_id),
+                Bind::Text(table_name),
+                Bind::Text(row_id),
+            ],
+        )
+        .await?;
+    tx.rollback().await?;
+    stale_or_missing(&current)
+}
 
 impl AppState {
     // ── Component-row CRUD ─────────────────────────────────────────────────
@@ -92,105 +117,66 @@ impl AppState {
     }
 
     /// Replace a row if it is still at `base_revision`, bumping the
-    /// revision. The check and the write are one `UPDATE ... WHERE
-    /// revision = ?`, so of two writers with the same base only one wins.
+    /// revision. The lock check and one `UPDATE ... WHERE revision = ?` run in
+    /// one transaction, so of two writers with the same base only one wins and
+    /// a lock taken meanwhile cannot be bypassed.
     pub async fn update_row(
         &self,
         library_id: Uuid,
         table_name: &str,
         row: &ComponentRow,
         base_revision: i64,
+        guard: &WriteGuard,
     ) -> sqlx::Result<RowWrite> {
         signex_library::validate_row_for_write(row)
             .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
         let payload = row_payload(row)?;
         let now = Utc::now().to_rfc3339();
         let row_id = row.row_id.to_string();
+        let lib = library_id.to_string();
         let internal_pn = row.internal_pn.as_str().to_string();
-        let key = pn_key(&internal_pn).to_string();
-        let affected = match &self.pool {
-            DbPool::Sqlite(pool) => sqlx::query(
+        let pn = pn_key(&internal_pn).to_string();
+        let lock_key = LockKey::row(library_id, table_name, &row_id);
+        let mut tx = Tx::begin(&self.pool).await?;
+        if let Some(refused) =
+            guard_refusal(&mut tx, &lock_key, guard, self.lock_policy().require_locks).await?
+        {
+            tx.rollback().await?;
+            return Ok(refused);
+        }
+        let updated = tx
+            .execute(
                 "UPDATE component_rows SET \
-                         internal_pn = ?, pn_key = ?, payload = ?, updated_at = ?, revision = revision + 1 \
-                     WHERE library_id = ? AND table_name = ? AND row_id = ? AND revision = ?",
+                     internal_pn = ?, pn_key = ?, payload = ?, updated_at = ?, revision = revision + 1 \
+                 WHERE library_id = ? AND table_name = ? AND row_id = ? AND revision = ?",
+                &[
+                    Bind::Text(&internal_pn),
+                    Bind::Text(&pn),
+                    Bind::Text(&payload),
+                    Bind::Text(&now),
+                    Bind::Text(&lib),
+                    Bind::Text(table_name),
+                    Bind::Text(&row_id),
+                    Bind::Int(base_revision),
+                ],
             )
-            .bind(&internal_pn)
-            .bind(&key)
-            .bind(&payload)
-            .bind(&now)
-            .bind(library_id.to_string())
-            .bind(table_name)
-            .bind(&row_id)
-            .bind(base_revision)
-            .execute(pool)
-            .await
-            .map(|r| r.rows_affected()),
-            DbPool::Postgres(pool) => sqlx::query(
-                "UPDATE component_rows SET \
-                         internal_pn = $1, pn_key = $2, payload = $3, updated_at = $4, revision = revision + 1 \
-                     WHERE library_id = $5 AND table_name = $6 AND row_id = $7 AND revision = $8",
-            )
-            .bind(&internal_pn)
-            .bind(&key)
-            .bind(&payload)
-            .bind(&now)
-            .bind(library_id.to_string())
-            .bind(table_name)
-            .bind(&row_id)
-            .bind(base_revision)
-            .execute(pool)
-            .await
-            .map(|r| r.rows_affected()),
-        };
-        let affected = match affected {
+            .await;
+        let affected = match updated {
             Ok(n) => n,
-            Err(e) if is_pn_violation(&e) => return Ok(RowWrite::PnTaken),
+            Err(e) if is_pn_violation(&e) => {
+                tx.rollback().await?;
+                return Ok(RowWrite::PnTaken);
+            }
             Err(e) => return Err(e),
         };
         if affected > 0 {
+            release_after_write(&mut tx, &lock_key, guard, false).await?;
+            tx.commit().await?;
             return Ok(RowWrite::Applied {
                 revision: base_revision + 1,
             });
         }
-        self.refused_write(library_id, table_name, &row_id).await
-    }
-
-    /// Why a conditional write matched no row: the row is gone, or it has
-    /// moved past the caller's base revision.
-    async fn refused_write(
-        &self,
-        library_id: Uuid,
-        table_name: &str,
-        row_id: &str,
-    ) -> sqlx::Result<RowWrite> {
-        let current: Option<i64> = match &self.pool {
-            DbPool::Sqlite(pool) => {
-                sqlx::query_scalar(
-                    "SELECT revision FROM component_rows \
-                 WHERE library_id = ? AND table_name = ? AND row_id = ?",
-                )
-                .bind(library_id.to_string())
-                .bind(table_name)
-                .bind(row_id)
-                .fetch_optional(pool)
-                .await?
-            }
-            DbPool::Postgres(pool) => {
-                sqlx::query_scalar(
-                    "SELECT revision FROM component_rows \
-                 WHERE library_id = $1 AND table_name = $2 AND row_id = $3",
-                )
-                .bind(library_id.to_string())
-                .bind(table_name)
-                .bind(row_id)
-                .fetch_optional(pool)
-                .await?
-            }
-        };
-        Ok(match current {
-            Some(current_revision) => RowWrite::Stale { current_revision },
-            None => RowWrite::Missing,
-        })
+        refused_write(tx, &lib, table_name, &row_id).await
     }
 
     pub async fn fetch_row(
@@ -228,45 +214,45 @@ impl AppState {
     }
 
     /// Delete a row if it is still at `base_revision`; conditional the
-    /// same way as [`Self::update_row`].
+    /// same way as [`Self::update_row`]. The row's lock goes with it.
     pub async fn delete_row(
         &self,
         library_id: Uuid,
         table_name: &str,
         row_id: RowId,
         base_revision: i64,
+        guard: &WriteGuard,
     ) -> sqlx::Result<RowWrite> {
         let id_str = row_id.to_string();
-        let affected = match &self.pool {
-            DbPool::Sqlite(pool) => sqlx::query(
+        let lib = library_id.to_string();
+        let lock_key = LockKey::row(library_id, table_name, &id_str);
+        let mut tx = Tx::begin(&self.pool).await?;
+        if let Some(refused) =
+            guard_refusal(&mut tx, &lock_key, guard, self.lock_policy().require_locks).await?
+        {
+            tx.rollback().await?;
+            return Ok(refused);
+        }
+        let affected = tx
+            .execute(
                 "DELETE FROM component_rows \
                  WHERE library_id = ? AND table_name = ? AND row_id = ? AND revision = ?",
+                &[
+                    Bind::Text(&lib),
+                    Bind::Text(table_name),
+                    Bind::Text(&id_str),
+                    Bind::Int(base_revision),
+                ],
             )
-            .bind(library_id.to_string())
-            .bind(table_name)
-            .bind(&id_str)
-            .bind(base_revision)
-            .execute(pool)
-            .await?
-            .rows_affected(),
-            DbPool::Postgres(pool) => sqlx::query(
-                "DELETE FROM component_rows \
-                 WHERE library_id = $1 AND table_name = $2 AND row_id = $3 AND revision = $4",
-            )
-            .bind(library_id.to_string())
-            .bind(table_name)
-            .bind(&id_str)
-            .bind(base_revision)
-            .execute(pool)
-            .await?
-            .rows_affected(),
-        };
+            .await?;
         if affected > 0 {
+            release_after_write(&mut tx, &lock_key, guard, true).await?;
+            tx.commit().await?;
             return Ok(RowWrite::Applied {
                 revision: base_revision,
             });
         }
-        self.refused_write(library_id, table_name, &id_str).await
+        refused_write(tx, &lib, table_name, &id_str).await
     }
 
     /// List the names of every distinct table that has at least one row

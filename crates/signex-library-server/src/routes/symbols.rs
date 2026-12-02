@@ -7,7 +7,7 @@
 //! sub-router.
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::Response,
@@ -17,8 +17,10 @@ use serde::Deserialize;
 use signex_library::primitive::Symbol;
 use uuid::Uuid;
 
+use crate::auth::AuthUser;
 use crate::db::{AppState, Page, PrimitiveSummary};
 use crate::routes::error::ApiError;
+use crate::routes::locks::write_guard;
 use crate::routes::primitives::{already_exists, require_same_uuid, subject, with_etag};
 use crate::routes::rows::{applied, base_revision};
 
@@ -62,6 +64,7 @@ async fn create_symbol(
 
 async fn update_symbol(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
     Path(uuid): Path<String>,
     headers: HeaderMap,
     Json(body): Json<CreateBody>,
@@ -69,8 +72,9 @@ async fn update_symbol(
     let url_uuid = Uuid::parse_str(&uuid).map_err(|e| ApiError::bad_request(e.to_string()))?;
     require_same_uuid(url_uuid, body.symbol.uuid)?;
     let base = base_revision(&headers, "symbol")?;
+    let guard = write_guard(&user, &headers);
     let write = state
-        .update_symbol(body.library_id, &body.symbol, base)
+        .update_symbol(body.library_id, &body.symbol, base, &guard)
         .await?;
     let revision = applied(write, &subject("symbol", body.library_id, url_uuid))?;
     Ok(with_etag(StatusCode::OK, revision, body.symbol))

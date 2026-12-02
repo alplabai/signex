@@ -5,7 +5,7 @@
 //! pin → SPICE-node mapping).
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::Response,
@@ -15,8 +15,10 @@ use serde::Deserialize;
 use signex_library::primitive::SimModel;
 use uuid::Uuid;
 
+use crate::auth::AuthUser;
 use crate::db::{AppState, Page, PrimitiveSummary};
 use crate::routes::error::ApiError;
+use crate::routes::locks::write_guard;
 use crate::routes::primitives::{already_exists, require_same_uuid, subject, with_etag};
 use crate::routes::rows::{applied, base_revision};
 
@@ -54,6 +56,7 @@ async fn create_sim(
 
 async fn update_sim(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
     Path(uuid): Path<String>,
     headers: HeaderMap,
     Json(body): Json<CreateBody>,
@@ -61,7 +64,10 @@ async fn update_sim(
     let url_uuid = Uuid::parse_str(&uuid).map_err(|e| ApiError::bad_request(e.to_string()))?;
     require_same_uuid(url_uuid, body.sim.uuid)?;
     let base = base_revision(&headers, "sim")?;
-    let write = state.update_sim(body.library_id, &body.sim, base).await?;
+    let guard = write_guard(&user, &headers);
+    let write = state
+        .update_sim(body.library_id, &body.sim, base, &guard)
+        .await?;
     let revision = applied(write, &subject("sim", body.library_id, url_uuid))?;
     Ok(with_etag(StatusCode::OK, revision, body.sim))
 }

@@ -23,9 +23,12 @@
 //! the server's `ROW_SCHEMA`; an older build would drop row fields it does
 //! not know, so a missing, malformed or lower value answers 400 with
 //! `code: "row_schema_too_old"`.
+//!
+//! PUT and DELETE also honour edit locks (`routes::locks`): another user's
+//! live lock answers 423 `row_locked` before the revision is compared.
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, header::IF_MATCH},
     response::IntoResponse,
@@ -36,8 +39,10 @@ use signex_library::component::{ComponentRow, ROW_SCHEMA, ROW_SCHEMA_HEADER};
 use signex_library::identity::RowId;
 use uuid::Uuid;
 
+use crate::auth::AuthUser;
 use crate::db::{AppState, RowInsert, RowWrite};
 use crate::routes::error::ApiError;
+use crate::routes::locks::write_guard;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -99,6 +104,7 @@ async fn get_row(
 
 async fn update_row(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
     Path((name, row_id)): Path<(String, String)>,
     Query(q): Query<LibraryQuery>,
     headers: HeaderMap,
@@ -117,8 +123,11 @@ async fn update_row(
     let base = base_revision(&headers, "row")?;
     signex_library::validate_row_for_write(&row)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let guard = write_guard(&user, &headers);
     let revision = applied(
-        state.update_row(q.library_id, &name, &row, base).await?,
+        state
+            .update_row(q.library_id, &name, &row, base, &guard)
+            .await?,
         &row_subject(url_row_id, &name),
     )?;
     row.server_revision = Some(revision.unsigned_abs());
@@ -127,14 +136,18 @@ async fn update_row(
 
 async fn delete_row(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
     Path((name, row_id)): Path<(String, String)>,
     Query(q): Query<LibraryQuery>,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     let row_id = parse_row_id(&row_id)?;
     let base = base_revision(&headers, "row")?;
+    let guard = write_guard(&user, &headers);
     applied(
-        state.delete_row(q.library_id, &name, row_id, base).await?,
+        state
+            .delete_row(q.library_id, &name, row_id, base, &guard)
+            .await?,
         &row_subject(row_id, &name),
     )?;
     Ok(StatusCode::NO_CONTENT)
@@ -189,14 +202,16 @@ pub(crate) fn applied(write: RowWrite, subject: &str) -> Result<i64, ApiError> {
         RowWrite::PnTaken => Err(ApiError::conflict(format!(
             "{subject}: that internal_pn already exists in the library"
         ))),
+        RowWrite::Locked(lock) => Err(ApiError::locked(subject, &lock)),
+        RowWrite::LockRequired => Err(ApiError::lock_required(subject)),
     }
 }
 
-fn row_subject(row_id: RowId, table: &str) -> String {
+pub(crate) fn row_subject(row_id: RowId, table: &str) -> String {
     format!("row {row_id} in table {table}")
 }
 
-fn parse_row_id(raw: &str) -> Result<RowId, ApiError> {
+pub(crate) fn parse_row_id(raw: &str) -> Result<RowId, ApiError> {
     raw.parse()
         .map_err(|e: uuid::Error| ApiError::bad_request(format!("row_id: {e}")))
 }
