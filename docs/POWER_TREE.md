@@ -14,7 +14,7 @@ A rail is a net, by name, that is one of:
 
 - named by a power port or a Power label (the same test the compiled design
   uses, `NetMember::names_power_net`);
-- listed in the project's rail list (see "Open seam" below);
+- listed in the project's rail list (`.snxprj` `rails`, #2943);
 - named by a fitted part's `Rail Supply <net>` or `Rail Load <net>` parameter.
 
 A ground is no rail. A net is a ground when one of its words (split at any
@@ -30,7 +30,8 @@ unit's value winning. A part is on a rail when one of its pins is on the rail's
 net or one of its rail parameters names the rail. On a rail, a part is:
 
 - a **source** when it has `Rail Supply <net>`: the most current it can
-  supply, which is the rail's limit when it is the rail's only source;
+  supply, which is the rail's limit when it is the rail's only source and the
+  project's rail list sets no limit for the rail (see "Limits");
 - a **converter** when it is a source fed from another rail it is on;
 - **passive** when it is a capacitor without a rail parameter: its
   designator class (the letters that head its designator, `C` of `C12`, in
@@ -59,7 +60,22 @@ percentage.
 A rail's voltage is the project's (its rail list), else the voltage its net
 name spells in its last word that spells one: `3V3`, `+3V3`, `1V8`, `5V0`,
 `12V`, `3.3V`, `-12V` (`VOUT_3V3` is 3.3 V, `VIN_12V` is 12 V). Words are split
-at `_`, `/` and spaces. The answer says which (`voltage_from`).
+at `_`, `/` and spaces. The answer says which (`voltage_from`). A listed
+voltage wins over the name, also when they differ (a rail `+3V3` listed at
+3.0 V is 3.0 V); the list is read by `ProjectData::rails`, as the rail budget
+reads it (#3052). A list that cannot be read adds a warning and leaves every
+rail to its name.
+
+## Limits
+
+A rail's limit is the `current_limit_a` the project's rail list sets for it
+(amps above 0, #3052), else its one source's `Rail Supply <net>`. A listed
+limit wins also when a source says otherwise, and it needs no source: a rail
+with a listed limit has no `no_source` or `several_sources` problem, and an
+unread `Rail Supply` parameter on it is not reported. The answer says which
+limit it used (`limit_from`). The rail budget reads the same field through
+`ProjectData::rails`, so it and the tree agree. A source's own `limit_a` and
+the sheet `feeds` stay what the parts say.
 
 ## Problems
 
@@ -144,7 +160,8 @@ known.
     "loads": [{"part": {...}, "current_a": 0.14, "current_from": "parameter",
                "share_of_rail": 0.22}],
     "passive": [{...}],
-    "total_a": 0.64, "complete": true, "limit_a": 3.0, "headroom_a": 2.36,
+    "total_a": 0.64, "complete": true, "limit_a": 3.0, "limit_from": "parameter",
+    "headroom_a": 2.36,
     "level": "fine", "fed_from": ["VIN_12V"], "problems": []
   }],
   "converters": [{"part": {...}, "inputs": ["VIN_12V"], "outputs": ["VOUT_3V3"],
@@ -162,7 +179,8 @@ known.
 A `part` is `{"designator", "value", "sheet", "sheet_path", "symbol"}`: `sheet`
 is the sheet's document id and `symbol` the part's first placed unit, where a
 click on the part goes. `current_from` is `parameter` or `converter`.
-`voltage_from` is `project` or `net_name`. Numbers not known are `null`.
+`voltage_from` is `project` or `net_name`; `limit_from` is `project`,
+`parameter` or `null` when the rail has no limit. Numbers not known are `null`.
 `passive` lists the rail's capacitors that are no load, as `part`s
 (#3183); they are in neither `loads` nor `problems`.
 
@@ -176,8 +194,5 @@ headroom against its limit.
 
 ## Open seam
 
-The project's rail list (`.snxprj` `rails`, #2943) is not on trunk yet. The job
-passes an empty list, so every voltage comes from the net name until it lands;
-`PowerTreeJob::listed` is where it goes. Manual overrides stored in the block
-diagram file and several load scenarios are not built (mockup row 171, "Needs a
-decision").
+Manual overrides stored in the block diagram file and several load scenarios
+are not built (mockup row 171, "Needs a decision").

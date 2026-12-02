@@ -210,7 +210,8 @@ impl DocumentState {
     /// The block diagram at `path` is held now: it gets its first-seen
     /// order, so a copy opened later yields the id to it (#3053).
     pub(crate) fn note_block_diagram_seen(&mut self, path: &std::path::Path) {
-        self.document_ids.diagram_seen_order(path);
+        let key = crate::app::core::document_key::DocumentKey::BlockDiagram(path.to_path_buf());
+        self.document_ids.seen_order(&key);
     }
 
     /// Give the held block diagram at `path` the new id `id` (the id
@@ -223,6 +224,27 @@ impl DocumentState {
         if let Some(editor) = self.block_diagrams.editors.get_mut(path) {
             editor.reassign_id(id);
         }
+    }
+
+    /// Hold `editor` as the diagram at `path`, in place of the one held (a
+    /// History restore). The diagram then reads clean when `editor` does.
+    pub(crate) fn replace_block_diagram(
+        &mut self,
+        path: &std::path::Path,
+        editor: crate::app::core::block_diagram_editor::BlockDiagramEditor,
+    ) {
+        self.block_diagrams
+            .editors
+            .insert(path.to_path_buf(), editor);
+        self.note_block_diagram_seen(path);
+        self.sync_block_diagram_dirty(path);
+    }
+
+    /// Let go of the diagram at `path` (a restore that could not be read
+    /// back): nothing is left for a save to write over the restored file.
+    pub(crate) fn drop_block_diagram(&mut self, path: &std::path::Path) {
+        self.block_diagrams.editors.remove(path);
+        self.clear_document_dirty(path);
     }
 
     /// The open in flight at `path`, started behind the person's tab, is

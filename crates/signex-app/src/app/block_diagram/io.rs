@@ -165,6 +165,13 @@ impl Signex {
                 file: file_name(path),
             });
         }
+        // The restore's rewrite and re-read would race this write, as on a
+        // sheet (`refuse_save_while_restoring`).
+        if docs.pending_restores.contains(path) {
+            return Err(Refusal::Restoring {
+                file: file_name(path),
+            });
+        }
         let written = editor.diagram.clone();
         let is_new = editor.is_new();
         let bytes = encode_block_diagram(&written)

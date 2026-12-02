@@ -14,6 +14,8 @@ pub(crate) enum DocumentKey {
     Pcb(PathBuf),
     Symbol(PathBuf),
     Footprint(PathBuf),
+    /// A `.snxblk` block diagram, held by its slice (`app::block_diagram`).
+    BlockDiagram(PathBuf),
     Row(EditorAddress),
     Project(ProjectId),
 }

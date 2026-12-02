@@ -130,7 +130,11 @@ impl SyncJob {
                     .arg("reason", why.to_string()),
             );
         }
-        forget_unsaved_ids(&mut set.sheets, &self.open);
+        forget_unsaved_ids(&mut set.sheets, &self.open).map_err(|(path, why)| {
+            Translatable::new(ids::PROJECT_BLOCK_DIAGRAM_OPEN_SHEET_FILE_UNREADABLE)
+                .arg("path", project_relative(&path, &self.project_dir))
+                .arg("reason", why.to_string())
+        })?;
         let design = DesignGraph::read(&set, &self.project_dir).map_err(not_run)?;
         let paths: HashMap<_, _> = design
             .graph
@@ -217,17 +221,24 @@ pub(super) fn not_run(reason: String) -> Translatable {
 /// An open sheet whose id is not in its file yet (minted when it was opened,
 /// not saved since) is read as having none: the id would change next
 /// session, so a block linked to it would not stay linked. Reads the head of
-/// each open sheet's file; off the UI thread.
-fn forget_unsaved_ids(sheets: &mut HashMap<PathBuf, SchematicSheet>, open: &OpenSheets) {
+/// each open sheet's file; off the UI thread. An open sheet whose file is
+/// missing (never saved, or deleted since) or does not read is not one
+/// without an id: `Err` names its path and why, for its own message.
+fn forget_unsaved_ids(
+    sheets: &mut HashMap<PathBuf, SchematicSheet>,
+    open: &OpenSheets,
+) -> Result<(), (PathBuf, std::io::Error)> {
     for (path, sheet) in sheets.iter_mut() {
-        if !open.contains_key(path) || sheet.uuid.is_nil() {
+        if !open.contains_key(path) {
             continue;
         }
-        let on_disk = crate::app::document_ids::read_header_id(path);
-        if on_disk.map(|id| id.as_uuid()) != Some(sheet.uuid) {
+        let on_disk = crate::app::document_ids::try_read_header_id(path)
+            .map_err(|why| (path.clone(), why))?;
+        if !sheet.uuid.is_nil() && on_disk.map(|id| id.as_uuid()) != Some(sheet.uuid) {
             sheet.uuid = uuid::Uuid::nil();
         }
     }
+    Ok(())
 }
 
 /// The counts a person reads first.

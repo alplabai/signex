@@ -135,6 +135,9 @@ impl Signex {
             Some(DocumentKey::Symbol(path) | DocumentKey::Footprint(path)) => {
                 Ok(self.save_primitive_document(path))
             }
+            Some(DocumentKey::BlockDiagram(path)) => self
+                .begin_block_diagram_save(&path)
+                .map_err(|refusal| anyhow::anyhow!(refusal.english())),
             key => self.save_sheet_pcb_and_project(key),
         }
     }
@@ -326,7 +329,7 @@ impl Signex {
     }
 
     /// Start the write of the document at `path`, by the kind that holds it
-    /// (a sheet, a symbol or footprint draft, a project file), without
+    /// (a sheet, a symbol or footprint draft, a diagram, a project file), without
     /// asking which tab is active (#2172). Like Save All's per-file write,
     /// but a sheet also keeps the case-variant guard of Ctrl+S.
     pub(crate) fn begin_document_path_save(
@@ -349,6 +352,9 @@ impl Signex {
                 self.save_primitive_tab_at(path)
             }
             Some(DocumentKey::Project(_)) => self.save_project_at_path(path),
+            Some(DocumentKey::BlockDiagram(_)) => self
+                .begin_block_diagram_save(path)
+                .map_err(|refusal| anyhow::anyhow!(refusal.english())),
             Some(DocumentKey::Pcb(_) | DocumentKey::Row(_)) | None => anyhow::bail!(
                 "no open editor, engine or project backs this file, so it cannot be saved"
             ),

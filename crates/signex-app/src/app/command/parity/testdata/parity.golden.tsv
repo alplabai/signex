@@ -1539,7 +1539,7 @@ recover_library	headless_missing_operand	needs `action`	core	none	routing
 redo	bridge	Edit(Redo)	core	active document	handler
 redo	operand_handler	run_operands: named document	core	in-progress edit,origin	handler
 redo	undo_router_sheet_window	schematic|symbol|footprint|library_row|project|erc_rules|rules_tab	gui	active document,window	routing
-redo	undo_router_own_window	pcb|symbol|footprint|library_row|project|rules_tab|none	gui	active document,window	routing
+redo	undo_router_own_window	pcb|symbol|footprint|block_diagram|library_row|project|rules_tab|none	gui	active document,window	routing
 redo	undo_router_erc_dialog	Erc(RulesRedone)	gui	window	routing
 redo	in_window_rewrite	document_window	gui	window	routing
 redo	refusal_needs	Redo	core	active document	routing
@@ -2174,7 +2174,7 @@ tune_net_length	headless_missing_operand	needs `document`	core	none	routing
 undo	bridge	Edit(Undo)	core	active document	handler
 undo	operand_handler	run_operands: named document	core	in-progress edit,origin	handler
 undo	undo_router_sheet_window	schematic|symbol|footprint|library_row|project|erc_rules|rules_tab	gui	active document,window	routing
-undo	undo_router_own_window	pcb|symbol|footprint|library_row|project|rules_tab|none	gui	active document,window	routing
+undo	undo_router_own_window	pcb|symbol|footprint|block_diagram|library_row|project|rules_tab|none	gui	active document,window	routing
 undo	undo_router_erc_dialog	Erc(RulesUndone)	gui	window	routing
 undo	in_window_rewrite	document_window	gui	window	routing
 undo	refusal_needs	Undo	core	active document	routing

@@ -9,12 +9,13 @@
 use iced::widget::{pick_list, row};
 use iced::{Element, Widget as _};
 use signex_i18n::{Localized, MessageId, ids};
+use signex_output::BlockDiagramFormat;
 use signex_widgets::doc_tab_shell::Toolbar;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{CheckboxLabel as _, button, checkbox, segmented, text};
 
 use super::{Look, SP, TS, VariantField};
-use crate::app::block_diagram::state::{DiagramItem, DiagramTool, DiagramView, ExportKind};
+use crate::app::block_diagram::state::{DiagramItem, DiagramTool, DiagramView};
 use crate::app::block_diagram::{ExportEvent, OpenDiagram, TabEvent};
 use crate::choice::{Choice, chosen};
 use crate::panels::graphite::hint_tooltip;
@@ -129,8 +130,10 @@ pub(super) fn view<'a>(
                 .tab
                 .export
                 .as_ref()
-                .is_some_and(|d| d.kind == ExportKind::Svg),
-            Some(TabEvent::Export(ExportEvent::Opened(ExportKind::Svg))),
+                .is_some_and(|d| d.kind == BlockDiagramFormat::Svg),
+            Some(TabEvent::Export(ExportEvent::Opened(
+                BlockDiagramFormat::Svg,
+            ))),
             look.t(ids::BLOCK_DIAGRAM_EXPORT_SVG_TIP),
         ))
         .push(tool(
@@ -140,8 +143,10 @@ pub(super) fn view<'a>(
                 .tab
                 .export
                 .as_ref()
-                .is_some_and(|d| d.kind == ExportKind::Pdf),
-            Some(TabEvent::Export(ExportEvent::Opened(ExportKind::Pdf))),
+                .is_some_and(|d| d.kind == BlockDiagramFormat::Pdf),
+            Some(TabEvent::Export(ExportEvent::Opened(
+                BlockDiagramFormat::Pdf,
+            ))),
             look.t(ids::BLOCK_DIAGRAM_EXPORT_PDF_TIP),
         ));
     if !editable {

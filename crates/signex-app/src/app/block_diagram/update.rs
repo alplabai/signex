@@ -108,6 +108,7 @@ impl Signex {
                 self.diagram_view_mut(&path).sync.expanded = on;
                 Ok(())
             }
+            TabEvent::ChangeClicked(change) => return self.focus_sync_change(&path, change),
             TabEvent::Export(event) => return self.block_diagram_export_event(&path, event),
             TabEvent::EndPicked(end) => self.pick_connection_end(&path, end),
             TabEvent::BlockMoved { block, to } => {
@@ -154,6 +155,27 @@ impl Signex {
             log_refusal(&refusal);
         }
         Task::none()
+    }
+
+    /// A click on a pending connection's amber mark (#3227): the banner
+    /// opens its list, marks the line of `change` and scrolls to it. View
+    /// state only; the diagram and its file are not touched.
+    fn focus_sync_change(&mut self, path: &Path, change: usize) -> Task<Message> {
+        let sync = &mut self.diagram_view_mut(path).sync;
+        let count = sync.changes.len();
+        if change >= count {
+            return Task::none();
+        }
+        sync.expanded = true;
+        sync.focused = Some(change);
+        iced::widget::operation::scrollable::snap_to(
+            super::CHANGES_LIST_ID,
+            iced::widget::scrollable::RelativeOffset {
+                x: 0.0,
+                y: super::list_offset(change, count),
+            },
+            iced::widget::operation::Animation::Instant,
+        )
     }
 
     /// The events that change only the tab's own state: no undo step, no
