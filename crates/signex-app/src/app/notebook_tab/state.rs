@@ -244,6 +244,10 @@ pub struct NotebookTabs {
     /// field steps back with it, since the field's submit carries no
     /// modifiers (DECISIONS 2026-11-29).
     pub shift_held: bool,
+    /// Ctrl (Cmd on macOS) is held: a click on a reference in the page
+    /// opens its sheet in a tab of its own, since the click carries no
+    /// modifiers (#3212).
+    pub command_held: bool,
 }
 
 impl NotebookTabs {

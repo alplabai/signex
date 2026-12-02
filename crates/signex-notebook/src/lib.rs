@@ -84,6 +84,7 @@ mod block;
 mod bounded;
 mod calculation;
 mod card;
+mod card_spot;
 mod compile;
 mod date;
 mod design;
@@ -105,6 +106,7 @@ mod lexer;
 mod links;
 mod location;
 mod outline;
+mod page_flow;
 mod page_map;
 mod preview;
 mod record;
@@ -154,6 +156,8 @@ pub use location::{is_notebook_file, notebook_path};
 pub use outline::{
     BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline, outline_of_text,
 };
+pub use card_spot::{Area, card_spot};
+pub use page_flow::step_reference;
 pub use page_map::{
     PageHit, PagePoint, PageRect, PageReference, REFERENCE_LINK_PREFIX, SourceSpot,
     reference_of_link,
@@ -229,6 +233,8 @@ mod tests_measure_rows;
 mod tests_measurement;
 #[cfg(test)]
 mod tests_model;
+#[cfg(test)]
+mod tests_page_flow;
 #[cfg(test)]
 mod tests_page_map;
 #[cfg(test)]

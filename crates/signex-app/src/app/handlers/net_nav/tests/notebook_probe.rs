@@ -1,11 +1,14 @@
 //! A cross-probe from the Design Notebook tab (#3092, mockup row 197): the
 //! part's sheet comes forward with everything but the part dimmed until Esc
 //! or a click, the notebook goes on the back history, and Back returns to
-//! the notebook where it was left; leaving the sheet ends the probe.
+//! the notebook where it was left; leaving the sheet ends the probe. A
+//! Ctrl+click on a reference in the page opens its sheet with the part
+//! selected and leaves the notebook tab open (#3212).
 
 use std::collections::HashSet;
 
-use signex_notebook::{CardAction, Reference};
+use signex_notebook::{CardAction, PagePoint, Reference};
+use signex_types::schematic::SelectedKind;
 
 use super::fixture::*;
 use crate::app::notebook_references::NotebookReferenceMsg;
@@ -184,4 +187,73 @@ fn leaving_the_sheet_ends_the_probe() {
 
     assert!(p.app.ui_state.annotations.probe.is_none());
     assert_eq!(probe_bright(&p), None);
+}
+
+/// Put the pointer on `part` in the notebook's preview page.
+fn point_at(p: &mut Project, id: ProjectId, part: &str) {
+    let tab = &p.app.ui_state.notebook_tabs[&id];
+    let compiled = tab
+        .compile
+        .last_good
+        .as_ref()
+        .and_then(|good| good.notebook.clone())
+        .expect("the notebook compiled");
+    let found = compiled
+        .references_on(0)
+        .into_iter()
+        .find(|found| found.reference == Reference::Component(part.into()))
+        .expect("the part prints on page 1");
+    let at = PagePoint {
+        page: 0,
+        x: found.rect.x + found.rect.width / 2.0,
+        y: found.rect.y + found.rect.height / 2.0,
+    };
+    notebook(
+        p,
+        NotebookMsg::PageHovered {
+            project_id: id,
+            at: Some(at),
+        },
+    );
+}
+
+#[test]
+fn ctrl_click_on_a_reference_opens_its_sheet_with_it_selected() {
+    // The hover wait's timer is made in iced's tokio runtime.
+    let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+    let _in_runtime = runtime.enter();
+    let mut p = project();
+    let project_id = with_notebook(&mut p);
+    point_at(&mut p, project_id, "R2");
+    p.app.ui_state.notebook_tabs.command_held = true;
+
+    notebook(&mut p, NotebookMsg::PageClicked { project_id });
+
+    assert_eq!(p.active(), Some(p.mid.clone()), "R2's sheet is in front");
+    let picked: Vec<_> = p.selected().iter().map(|i| (i.uuid, i.kind)).collect();
+    assert_eq!(picked, [(id(MID_R2), SelectedKind::Symbol)]);
+    let tabs = &p.app.document_state.tabs;
+    assert!(
+        tabs.iter()
+            .any(|tab| tab.kind.as_notebook() == Some(project_id)),
+        "the notebook tab stays open"
+    );
+    assert!(
+        tabs.iter().any(|tab| tab.path == p.mid),
+        "the sheet has a tab"
+    );
+    assert_eq!(probe_bright(&p), None, "no probe dims the sheet");
+}
+
+#[test]
+fn a_plain_click_on_a_reference_keeps_the_notebook_in_front() {
+    let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+    let _in_runtime = runtime.enter();
+    let mut p = project();
+    let id = with_notebook(&mut p);
+    point_at(&mut p, id, "R2");
+
+    notebook(&mut p, NotebookMsg::PageClicked { project_id: id });
+
+    assert_eq!(notebook_in_front(&p), Some(id));
 }

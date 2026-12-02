@@ -22,6 +22,8 @@ impl Signex {
                         mods.control() || mods.command();
                     // Shift+Enter in the notebook's find field steps back.
                     self.ui_state.notebook_tabs.shift_held = mods.shift();
+                    // Ctrl+click on a reference in the notebook's page.
+                    self.ui_state.notebook_tabs.command_held = mods.command();
                 }
                 self.handle_key_input(window, event)
             }
