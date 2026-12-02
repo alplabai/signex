@@ -151,7 +151,6 @@ fn general_section<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
             (Unit::Mm, t!(i18n, ids::PROPERTIES_UNIT_MM).into()),
             (Unit::Mil, t!(i18n, ids::PROPERTIES_UNIT_MILS).into()),
             (Unit::Inch, t!(i18n, ids::PROPERTIES_UNIT_INCH).into()),
-            (Unit::Micrometer, t!(i18n, ids::PROPERTIES_UNIT_UM).into()),
         ],
         ctx.unit,
         &ctx.tokens,

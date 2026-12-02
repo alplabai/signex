@@ -296,12 +296,7 @@ impl Signex {
             SymbolEditorMsg::CycleUnit => {
                 if let Some(lib) = self.library.containing_library_mut_with(&path, fold) {
                     use signex_types::coord::Unit;
-                    lib.display.unit = match lib.display.unit {
-                        Unit::Mm => Unit::Mil,
-                        Unit::Mil => Unit::Inch,
-                        Unit::Inch => Unit::Micrometer,
-                        Unit::Micrometer => Unit::Mm,
-                    };
+                    lib.display.unit = lib.display.unit.next_in(&Unit::SCHEMATIC);
                 }
                 // The unit only changes the status bar text: no canvas redraw.
                 return Task::none();

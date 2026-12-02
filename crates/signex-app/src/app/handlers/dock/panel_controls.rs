@@ -242,7 +242,7 @@ impl Signex {
         let mut follow = Task::none();
         match panel_msg {
             crate::panels::PanelMsg::SetUnit(unit) => {
-                self.ui_state.unit = *unit;
+                follow = self.set_unit(*unit);
                 // Typed pitches and lengths were read in the old unit.
                 self.document_view.panel_ctx.visible_grid_draft = None;
                 self.document_view.panel_ctx.snap_grid_draft = None;
