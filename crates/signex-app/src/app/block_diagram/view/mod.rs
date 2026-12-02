@@ -35,7 +35,7 @@ use super::state::DiagramView;
 use super::{BlockDiagramMsg, TabEvent};
 use crate::app::{Message, Signex};
 use crate::styles::tokens::resolve;
-use crate::styles::{Spacing, TypeScale, ti};
+use crate::styles::{PillTone, Spacing, TypeScale, pill_colors, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -108,7 +108,13 @@ impl Signex {
         };
         let canvas = canvas_look(look, editor.tab.show_ground);
         let parts = hierarchy::block_captions(look, editor);
-        diagram_canvas(editor, canvas, words, parts)
+        diagram_canvas(
+            editor,
+            canvas,
+            words,
+            parts,
+            sync::pending_tips(look, editor),
+        )
     }
 
     /// The parts line the canvas draws on each block of the diagram at
@@ -184,6 +190,7 @@ pub(super) fn canvas_look(look: Look<'_>, show_ground: bool) -> CanvasLook {
         unlinked: ti(tokens.warning),
         added: ti(tokens.success),
         moved: resolve(tokens).info,
+        pending: pill_colors(tokens, PillTone::Warn).1,
         text_size: TS.body,
         slop: TS.body * SLOP_EMS,
         show_ground,
@@ -249,6 +256,7 @@ fn blocks_main<'a>(look: Look<'a>, editor: OpenDiagram<'a>) -> Element<'a, TabEv
         canvas_look(look, editor.tab.show_ground),
         review::preview_tags(look),
         hierarchy::block_captions(look, editor),
+        sync::pending_tips(look, editor),
     );
     let canvas = match sync::empty_state(look, editor) {
         Some(line) => stack![canvas, line].boxed(),

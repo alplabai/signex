@@ -50,6 +50,10 @@ impl Signex {
         let review = review_of(&merged);
         let tab = crate::app::block_diagram::view_of(&mut self.document_view.block_diagrams, &path);
         let had_review = tab.review.is_some();
+        // The listed changes are applied: no amber mark outlives the merge
+        // while the check that follows reads the hierarchy again (#3227).
+        tab.sync.changes.clear();
+        tab.sync.focused = None;
         if merged.diagram != editor.diagram {
             tab.camera.hold(&editor.diagram);
             let before = std::mem::replace(&mut editor.diagram, merged.diagram);
