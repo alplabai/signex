@@ -77,7 +77,7 @@ fn query(row: Option<(Uuid, Uuid)>, text: &str) -> CandidateQuery {
     }
 }
 
-fn no_other(_: Uuid) -> Option<Box<dyn signex_library::LibraryAdapter>> {
+fn no_other(_: Uuid) -> Option<std::sync::Arc<dyn signex_library::LibraryAdapter>> {
     None
 }
 
