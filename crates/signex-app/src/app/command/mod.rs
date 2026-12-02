@@ -55,6 +55,8 @@ pub(crate) mod enablement;
 mod file_operand_tests;
 mod file_operands;
 #[cfg(test)]
+mod find_similar_sheet_tests;
+#[cfg(test)]
 mod footprint_assign_operand_tests;
 mod footprint_assign_operands;
 #[cfg(test)]

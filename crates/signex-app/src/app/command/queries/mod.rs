@@ -63,6 +63,7 @@ mod power_tree;
 mod rail_budget;
 mod read;
 mod sheet_view;
+mod similar_items;
 mod transient;
 
 use iced::Task;

@@ -182,6 +182,7 @@ fn on_two_nets(change: &mut ChangePreview) {
         old_name: String::new(),
         new: Some((pin.into(), String::new())),
         net: Some(net.into()),
+        unnamed: false,
     };
     change.pins = vec![row("1", "VOUT_3V3"), row("2", "FB")];
     change.preview.mapping.pairs = ["1", "2"]
