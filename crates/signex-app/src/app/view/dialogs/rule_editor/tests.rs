@@ -282,7 +282,7 @@ fn rule_profiles_start_the_control_with_off() {
         [off, e, w, i]
     );
     assert_eq!(
-        labels(SeverityLook::SoftPills, rule, Severity::Warning),
+        labels(SeverityLook::Solid, rule, Severity::Warning),
         [e, w, i, off]
     );
     assert_eq!(
@@ -291,20 +291,22 @@ fn rule_profiles_start_the_control_with_off() {
     );
 }
 
-/// ERC dialog: the picked segment is a soft tone pill. Rule Profiles: a
-/// raised chip with the tone as its text. Never a solid saturated fill.
+/// ERC dialog (mockup `.sevseg`): the picked segment is a solid tone fill
+/// with paper text. Rule Profiles: a raised chip with the tone as its text.
 #[test]
-fn the_picked_segment_is_soft_in_the_dialog_and_tone_text_in_profiles() {
+fn the_picked_segment_is_solid_in_the_dialog_and_tone_text_in_profiles() {
     use super::severity_control::{SeverityLook, segment_colors};
     use crate::styles::{tokens::resolve, ti};
     for id in THEMES {
         let t = signex_types::theme::theme_tokens(id);
         let r = resolve(&t);
         let pick = |look, value| segment_colors(&t, &r, look, (value, false), true);
-        let (fill, ink, _) = pick(SeverityLook::SoftPills, Severity::Error);
-        assert_eq!((fill, ink), (r.err_soft, ti(t.error)), "{id:?}");
-        let (fill, ink, _) = pick(SeverityLook::SoftPills, Severity::Warning);
-        assert_eq!((fill, ink), (r.warn_soft, ti(t.warning)), "{id:?}");
+        let (fill, ink, _) = pick(SeverityLook::Solid, Severity::Error);
+        assert_eq!((fill, ink), (ti(t.error), ti(t.paper)), "{id:?}");
+        let (fill, ink, _) = pick(SeverityLook::Solid, Severity::Warning);
+        assert_eq!((fill, ink), (ti(t.warning), ti(t.paper)), "{id:?}");
+        let (fill, ink, raised) = pick(SeverityLook::Solid, Severity::Off);
+        assert_eq!((fill, ink, raised), (r.raised, ti(t.text), true), "{id:?}");
         let (fill, ink, raised) = pick(SeverityLook::ToneText, Severity::Info);
         assert_eq!((fill, ink, raised), (r.raised, r.info, true), "{id:?}");
         let (fill, ink, _) = pick(SeverityLook::ToneText, Severity::Error);

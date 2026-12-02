@@ -171,11 +171,13 @@ fn footer<'a>(
                 kind: crate::kit::FooterKind::Cancel,
                 label: t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_CANCEL).into(),
                 on_press: cancel,
+                icon: None,
             },
             crate::kit::FooterAction {
                 kind: crate::kit::FooterKind::Primary,
                 label: t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_APPLY).into(),
                 on_press: apply,
+                icon: None,
             },
         ],
         summary,

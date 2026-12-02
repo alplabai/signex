@@ -1,6 +1,7 @@
 //! A rule's severity control, in the look of the surface that shows it
-//! (mockup rows 84 and 148): soft tone pills in the ERC dialog, tone-text
-//! chips in Preferences > Rule Profiles, where the order starts with Off.
+//! (mockup rows 84 and 148): the solid `.sevseg` in the ERC dialog,
+//! tone-text chips in Preferences > Rule Profiles, where the order starts
+//! with Off.
 
 use iced::widget::{Row, container};
 use iced::{Background, Border, Color, Element, Font, Length, Shadow, Theme, Vector, Widget};
@@ -30,9 +31,9 @@ pub(super) const SEVERITY_COL: f32 = SEG_TONE_W * 4.0 + SP.s * 2.0;
 /// How a surface draws the control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SeverityLook {
-    /// ERC dialog: the picked segment is a soft tone pill, mono letters,
-    /// order E, W, I, Off.
-    SoftPills,
+    /// ERC dialog (mockup `.sevseg`): the picked segment is a solid tone
+    /// fill with paper text, mono letters, order E, W, I, Off.
+    Solid,
     /// Rule Profiles: the picked segment is a raised chip with tone text,
     /// order Off, E, W, I.
     ToneText,
@@ -63,20 +64,21 @@ pub(super) fn segment_colors(
 ) -> (Color, Color, bool) {
     if !selected {
         let muted = match look {
-            SeverityLook::SoftPills => r.ink4,
+            SeverityLook::Solid => r.ink4,
             SeverityLook::ToneText => r.ink3,
         };
         return (Color::TRANSPARENT, muted, false);
     }
-    let (soft, tone) = match value {
-        Severity::Error => (r.err_soft, ti(tokens.error)),
-        Severity::Warning => (r.warn_soft, ti(tokens.warning)),
-        Severity::Info => (r.info_soft, r.info),
-        Severity::Off => (r.raised, ti(tokens.text)),
+    let tone = match value {
+        Severity::Error => ti(tokens.error),
+        Severity::Warning => ti(tokens.warning),
+        Severity::Info => r.info,
+        Severity::Off => ti(tokens.text),
     };
     match look {
-        SeverityLook::SoftPills if value == Severity::Off => (soft, tone, true),
-        SeverityLook::SoftPills => (soft, tone, false),
+        // `.sevseg button.on.e/w/i`: the tone fill, paper text; Off is raised.
+        SeverityLook::Solid if value == Severity::Off => (r.raised, tone, true),
+        SeverityLook::Solid => (tone, ti(tokens.paper), false),
         // "On" is a word, not a level: plain ink on the chip.
         SeverityLook::ToneText if is_word => (r.raised, ti(tokens.text), true),
         SeverityLook::ToneText => (r.raised, tone, true),
@@ -95,7 +97,7 @@ pub(super) fn severity_control<M: Clone + 'static>(
     let look = if editor.on_open_rule.is_some() {
         SeverityLook::ToneText
     } else {
-        SeverityLook::SoftPills
+        SeverityLook::Solid
     };
     let m = SegmentedMetrics::from_text_size(TS.body);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
@@ -125,11 +127,11 @@ pub(super) fn severity_control<M: Clone + 'static>(
                 },
                 ..signex_widgets::ui_font::regular()
             },
-            SeverityLook::SoftPills if is_word => Font {
+            SeverityLook::Solid if is_word => Font {
                 weight: iced::font::Weight::Medium,
                 ..signex_widgets::ui_font::regular()
             },
-            SeverityLook::SoftPills => Font {
+            SeverityLook::Solid => Font {
                 weight: iced::font::Weight::Semibold,
                 ..mono
             },

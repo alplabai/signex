@@ -341,11 +341,13 @@ fn footer<'a>(
                 kind: crate::kit::FooterKind::Cancel,
                 label: t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
                 on_press: Some(FindSimilarMsg::Closed),
+                icon: None,
             },
             crate::kit::FooterAction {
                 kind: crate::kit::FooterKind::Primary,
                 label: select_label(state, i18n).into(),
                 on_press: select_message(state),
+                icon: None,
             },
         ],
         None,

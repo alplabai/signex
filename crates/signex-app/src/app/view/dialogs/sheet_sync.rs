@@ -103,11 +103,13 @@ fn footer<'a>(
                 kind: FooterKind::Cancel,
                 label: t!(i18n, ids::SHEET_SYNC_CANCEL).into(),
                 on_press: cancel,
+                icon: None,
             },
             FooterAction {
                 kind: FooterKind::Primary,
                 label: apply_words(state, i18n).into(),
                 on_press: state.can_apply().then(|| ss(SheetSyncMsg::ApplyRequested)),
+                icon: None,
             },
         ],
         None,

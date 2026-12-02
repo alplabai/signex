@@ -142,6 +142,7 @@ impl Signex {
             kind: FooterKind::Secondary,
             label: label.into(),
             on_press: message,
+            icon: None,
         };
         let reset = |mode| (!busy).then_some(Message::Annotate(AnnotateMsg::ResetPressed(mode)));
 
@@ -185,11 +186,13 @@ impl Signex {
                     kind: FooterKind::Cancel,
                     label: t!(i18n, ids::DIALOG_BUTTON_CLOSE).into(),
                     on_press: Some(Message::Annotate(AnnotateMsg::CloseDialog)),
+                    icon: None,
                 },
                 FooterAction {
                     kind: FooterKind::Primary,
                     label: signex_i18n::UserText::new(accept_label).into(),
                     on_press: accept,
+                    icon: None,
                 },
             ],
             None,

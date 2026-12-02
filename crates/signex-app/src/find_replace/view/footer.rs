@@ -70,6 +70,7 @@ fn action<'a>(
         kind,
         label: label.into(),
         on_press,
+        icon: None,
     }
 }
 

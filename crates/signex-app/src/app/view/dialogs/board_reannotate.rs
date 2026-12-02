@@ -76,6 +76,7 @@ impl Signex {
                     kind: FooterKind::Cancel,
                     label: t!(i18n, ids::PCB_REANNOTATE_CANCEL).into(),
                     on_press: cancel,
+                    icon: None,
                 },
                 FooterAction {
                     kind: FooterKind::Primary,
@@ -83,6 +84,7 @@ impl Signex {
                     on_press: state
                         .can_execute()
                         .then(|| ra(BoardReannotateMsg::ExecuteRequested)),
+                    icon: None,
                 },
             ],
             Some(t!(i18n, ids::PCB_REANNOTATE_FOOTER_NOTE).into()),

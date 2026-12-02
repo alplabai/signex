@@ -106,6 +106,7 @@ impl Signex {
                             kind: crate::kit::FooterKind::Cancel,
                             label: t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
                             on_press: Some(Message::Annotate(AnnotateMsg::ReprefixCancelled)),
+                            icon: None,
                         },
                         crate::kit::FooterAction {
                             kind: crate::kit::FooterKind::Primary,
@@ -116,6 +117,7 @@ impl Signex {
                             )
                             .into(),
                             on_press: Some(Message::Annotate(AnnotateMsg::ReprefixConfirmed)),
+                            icon: None,
                         },
                     ],
                     None,

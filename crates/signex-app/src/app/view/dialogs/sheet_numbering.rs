@@ -121,6 +121,7 @@ impl Signex {
                     kind: FooterKind::Cancel,
                     label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_CANCEL).into(),
                     on_press: cancel,
+                    icon: None,
                 },
                 FooterAction {
                     kind: FooterKind::Primary,
@@ -128,6 +129,7 @@ impl Signex {
                     on_press: state
                         .can_apply()
                         .then(|| sn(SheetNumberingMsg::ApplyRequested)),
+                    icon: None,
                 },
             ],
             Some(auto_number_button(state, i18n, tokens, false)),
@@ -173,12 +175,15 @@ fn body<'a>(
     }
     col = col.push(table(state.numbered_rows(), i18n, tokens));
     let lines = banner_lines(state, i18n);
-    if !lines.is_empty() {
-        col = col.push(error_banner(state, lines, i18n, tokens));
-    }
-    // A gap only warns (mockup row 78): a warning line that holds nothing back.
-    for line in warning_lines(state, i18n) {
-        col = col.push(text(line).size(TS.body).color(ti(tokens.warning)).boxed());
+    let gaps = warning_lines(state, i18n);
+    if lines.is_empty() {
+        // A gap alone only warns: a warning line that holds nothing back.
+        for line in gaps {
+            col = col.push(text(line).size(TS.body).color(ti(tokens.warning)).boxed());
+        }
+    } else {
+        // Mockup row 78: under a banner the gap is part of its sentence.
+        col = col.push(error_banner(state, with_gaps(lines, gaps), i18n, tokens));
     }
     if let Some(problem) = state.error.as_ref() {
         col = col.push(
@@ -262,6 +267,13 @@ fn banner_lines(state: &SheetNumberingState, i18n: &I18n) -> Vec<Localized> {
     lines
 }
 
+/// The banner's lines with the gap lines after them (mockup row 78: "More
+/// than one page is numbered 3. No page is numbered 4.").
+fn with_gaps(mut lines: Vec<Localized>, gaps: Vec<Localized>) -> Vec<Localized> {
+    lines.extend(gaps);
+    lines
+}
+
 /// What only warns: the numbers no page prints.
 fn warning_lines(state: &SheetNumberingState, i18n: &I18n) -> Vec<Localized> {
     state
@@ -291,10 +303,15 @@ fn error_banner<'a>(
 ) -> Element<'a, Message> {
     let r = tokens::resolve(tokens);
     let (fill, danger, ink) = (r.err_soft, tokens::danger(tokens), ti(tokens.text));
-    let mut grow: Column<Element<'a, Message>> = Column::new().spacing(SP.xs).width(Length::Fill);
-    for line in lines {
-        grow = grow.push(text(line).size(TS.body).color(ink).boxed());
-    }
+    // One paragraph: the clashes and the gap read as one sentence run.
+    let words = lines
+        .into_iter()
+        .map(Localized::into_string)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let grow: Column<Element<'a, Message>> = Column::new()
+        .width(Length::Fill)
+        .push(text(UserText::new(words)).size(TS.body).color(ink).boxed());
     let bar = Row::<Element<'a, Message>>::new()
         .push(glyph(ERR_GLYPH, danger))
         .push(grow.boxed())
@@ -363,16 +380,7 @@ fn table<'a>(
     for (index, numbered) in rows.into_iter().enumerate() {
         let fill = numbered.clash.then_some(bad_fill);
         list = list.push(rule());
-        list = list.push(
-            container(page_row(index, numbered, i18n, tokens))
-                .padding([SP.s, SP.m])
-                .width(Length::Fill)
-                .style(move |_: &Theme| container::Style {
-                    background: fill.map(Background::Color),
-                    ..container::Style::default()
-                })
-                .boxed(),
-        );
+        list = list.push(ruled_row(index, numbered, fill, i18n, tokens));
     }
     let head = container(head)
         .padding([SP.s, SP.m])
@@ -392,6 +400,26 @@ fn table<'a>(
     .clip(true)
     .style(crate::styles::card(tokens))
     .boxed()
+}
+
+/// A page row at the mockup's 26 px, on `fill` when it clashes.
+fn ruled_row<'a>(
+    index: usize,
+    numbered: NumberedRow<'a>,
+    fill: Option<Color>,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    container(page_row(index, numbered, i18n, tokens))
+        .padding(iced::Padding::ZERO.left(SP.m).right(SP.m))
+        .width(Length::Fill)
+        .height(Length::Fixed(crate::kit::metrics::FIELD_HEIGHT))
+        .align_y(iced::alignment::Vertical::Center)
+        .style(move |_: &Theme| container::Style {
+            background: fill.map(Background::Color),
+            ..container::Style::default()
+        })
+        .boxed()
 }
 
 /// One page: its name indented by depth (a top-level page with its pill),
@@ -515,10 +543,55 @@ fn number_ink(numbered: &NumberedRow<'_>, tokens: &ThemeTokens) -> Color {
 mod tests {
     use super::*;
 
-    /// Mockup row 78 (Caner 2026-11-24): with 1, 1, 2 typed the clash is in
-    /// the error banner and the gap only in the warning line under it.
+    /// Mockup row 78: the page rows are 26 px, as the field row, in both
+    /// themes, and a clashing row keeps that height.
     #[test]
-    fn a_gap_leaves_the_banner_for_the_warning_line() {
+    fn a_page_row_is_26_px_tall() {
+        use crate::layout_probe::root_size;
+        for id in [
+            signex_types::theme::ThemeId::GraphiteLight,
+            signex_types::theme::ThemeId::GraphiteDark,
+        ] {
+            let en = I18n::en_us();
+            let tokens = signex_types::theme::theme_tokens(id);
+            let mut state = crate::app::sheet_numbering::tests::shown();
+            state.edit(1, "1".into());
+            for (index, numbered) in state.numbered_rows().into_iter().enumerate() {
+                let fill = numbered.clash.then_some(tokens::resolve(&tokens).err_soft);
+                let size = root_size(
+                    ruled_row(index, numbered, fill, &en, &tokens),
+                    iced::Size::new(TS.body * 60.0, 200.0),
+                );
+                assert!((size.height - 26.0).abs() < 0.5, "{id:?} row {index}: {size:?}");
+            }
+        }
+    }
+
+    /// Mockup row 78: under the error banner the gap joins its sentence.
+    #[test]
+    fn a_gap_joins_the_banner_sentence_when_a_banner_shows() {
+        let en = I18n::en_us();
+        let mut state = crate::app::sheet_numbering::tests::shown();
+        state.edit(1, "1".into());
+        state.edit(2, "2".into());
+        let lines = with_gaps(banner_lines(&state, &en), warning_lines(&state, &en));
+        let plain: Vec<String> = lines
+            .iter()
+            .map(|l| l.to_string().replace(['\u{2068}', '\u{2069}'], ""))
+            .collect();
+        assert_eq!(
+            plain,
+            [
+                "More than one page is numbered 1.".to_owned(),
+                "No page is numbered 3.".to_owned()
+            ]
+        );
+    }
+
+    /// Without a clash a gap stays its own line: the model still keeps it
+    /// out of the blocking lines.
+    #[test]
+    fn a_gap_is_not_a_blocking_line() {
         let en = I18n::en_us();
         let mut state = crate::app::sheet_numbering::tests::shown();
         state.edit(1, "1".into());
