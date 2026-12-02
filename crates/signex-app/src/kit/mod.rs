@@ -51,17 +51,11 @@ pub use card::card;
 pub use chip::{chip, plain_chip};
 pub use confirm::{Choice, Confirm, confirm};
 pub use dialog::{Dialog, dialog, dialog_card};
-<<<<<<< HEAD
 pub use dialog_footer::{FooterAction, FooterKind, dialog_footer, dialog_footer_with};
-pub use empty_state::{EmptyState, empty_state};
-pub use field_row::{field_line, field_row};
-pub use glyph_button::{GlyphButtonKind, glyph_button};
-=======
-pub use dialog_footer::{FooterAction, FooterKind, dialog_footer};
 pub use dot::dot;
 pub use empty_state::{EmptyState, empty_state};
 pub use field_row::{field_line, field_row};
->>>>>>> batch/la1-u6
+pub use glyph_button::{GlyphButtonKind, glyph_button};
 pub use icon_button::icon_button;
 pub use key_cap::key_cap;
 pub use list_panel::{ListPanel, list_panel};
