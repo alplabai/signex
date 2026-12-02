@@ -6,6 +6,11 @@
 
 mod datasheet_pin;
 pub mod gate;
+mod lock;
+#[cfg(test)]
+pub(crate) mod lock_server_tests;
+#[cfg(test)]
+mod lock_tests;
 mod part_version;
 #[cfg(test)]
 mod read_failure_tests;
@@ -135,6 +140,9 @@ impl WriteFailure {
             LibraryError::PrimitiveChanged { subject, .. } => format!(
                 "{subject} was changed in the library since this editor read it; reload to see it"
             ),
+            LibraryError::Locked { holder, .. } => {
+                format!("this row is being edited by {holder}")
+            }
             other => other.to_string(),
         };
         Self {
@@ -407,9 +415,10 @@ where
         + 'static,
 {
     let path = root.to_path_buf();
-    let adapter = state
-        .library_at(root)
-        .and_then(|lib| state.set.get_shared(lib.library_id));
+    let library_id = state.library_at(root).map(|lib| lib.library_id);
+    let adapter = library_id.and_then(|id| state.set.get_shared(id));
+    // A library-server row write runs under the row's edit lock (`lock.rs`).
+    let guard = library_id.and_then(|id| lock::guard_for(state, id, &kind));
     let Some(adapter) = adapter else {
         let error = LibraryError::NotFound(root.display().to_string());
         let failed = (Err(WriteFailure::of(&error)), None, Default::default());
@@ -423,13 +432,20 @@ where
             tokio::task::spawn_blocking(move || {
                 turn.wait();
                 let mut cascaded_elsewhere = CascadedElsewhere::default();
-                match run(adapter.as_ref(), &turn, &mut cascaded_elsewhere) {
+                let written = lock::run_guarded(guard.as_ref(), || {
+                    run(adapter.as_ref(), &turn, &mut cascaded_elsewhere)
+                });
+                match written {
                     Ok(written) => (
                         Ok(written.revision),
                         written.row.map(Box::new),
                         cascaded_elsewhere,
                     ),
-                    Err(e) => (Err(WriteFailure::of(&e)), None, cascaded_elsewhere),
+                    Err(e) => (
+                        Err(lock::failure(&e, guard.as_ref())),
+                        None,
+                        cascaded_elsewhere,
+                    ),
                 }
             })
             .await

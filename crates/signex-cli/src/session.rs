@@ -10,8 +10,8 @@ use serde_json::Value;
 use signex_app::app::Signex;
 use signex_app::diagnostics;
 use signex_app::headless::{
-    ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, RequestSurface, changed_between,
-    messages_since,
+    ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, LibraryWriteTarget, RequestSurface,
+    changed_between, messages_since,
 };
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::task_driver::TaskDriver;
@@ -296,10 +296,19 @@ impl Session {
         else {
             return Err(format!("{command}: a library write must name its library"));
         };
-        let file = self.app.library_path(named)?;
-        self.policy
-            .check_write_targets(std::slice::from_ref(&file), &self.roots)
-            .map_err(|why| format!("{command} writes the library file: {why}"))?;
+        // A local library file is confined to the allowed folders. A library
+        // on a server is written on the server: its `.snxlib` only names it,
+        // so the local-folder check does not apply (decided 2026-12-02, to
+        // confirm). Nothing resolving is still a refusal.
+        let file = match self.app.library_write_target(named)? {
+            LibraryWriteTarget::LocalFile(file) => {
+                self.policy
+                    .check_write_targets(std::slice::from_ref(&file), &self.roots)
+                    .map_err(|why| format!("{command} writes the library file: {why}"))?;
+                file
+            }
+            LibraryWriteTarget::Server { file, .. } => file,
+        };
         *named = file
             .to_str()
             .ok_or_else(|| format!("{} is not valid UTF-8", file.display()))?
