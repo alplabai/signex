@@ -7,7 +7,7 @@
 //! a one-shot caller (the CLI). [`RowLockSession`] keeps a lock across a long
 //! edit and renews it about every TTL/3; a caller (an app editor) drives it
 //! from its own timer, so no thread is spawned here and the clock comes in
-//! as a value.
+//! as a value. A lapsed lock that nobody took is silently re-acquired by `tick`.
 //!
 //! A lock id is a bearer secret for renew and release: it is never logged,
 //! never in an error text, and left out of every `Debug` output.
@@ -358,8 +358,14 @@ impl DatabaseAdapter {
         target: &LockTarget,
     ) -> reqwest::blocking::RequestBuilder {
         let url = self.url(&format!("{}?{}", target.route(), self.library_id_query()));
-        // Blocking HTTP, like the rest of this adapter (#3220).
-        self.auth(self.client.request(method, url))
+        // Blocking HTTP in a domain crate: allowlisted (#3220).
+        let req = match method {
+            Method::POST => self.client.post(url),
+            Method::PUT => self.client.put(url),
+            Method::DELETE => self.client.delete(url),
+            _ => self.client.get(url),
+        };
+        self.auth(req)
     }
 
     fn lock_request_with_id(
