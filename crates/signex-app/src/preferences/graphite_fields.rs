@@ -2,13 +2,12 @@
 //! mock's page names and the pane scroller style.
 //! Legacy themes never reach these helpers.
 
-use super::{PrefMsg, PrefNav, SP, TS};
-use crate::styles::{self, ti, tokens};
-use iced::widget::{container, scrollable};
-use iced::{Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use super::{PrefMsg, PrefNav};
+use crate::styles::tokens;
+use iced::widget::scrollable;
+use iced::{Background, Border, Element, Theme};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::text_input;
 
 /// The page name on Graphite: the mock's wording for the pages it names.
 pub(super) fn graphite_label(item: PrefNav) -> MessageId {
@@ -223,25 +222,13 @@ pub(super) fn nav_matches(i18n: &I18n, item: PrefNav, query: &str) -> bool {
 /// The "Search preferences" field above the nav: a bordered frame around a
 /// transparent input.
 pub(super) fn nav_search<'a>(query: &'a str, t: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
-    let r = tokens::resolve(t);
-    let (ink4, ink) = (r.ink4, ti(t.text));
-    let input = text_input(t!(i18n, ids::PREFERENCES_SEARCH), query)
-        .on_input(PrefMsg::NavSearchChanged)
-        .padding(Padding::ZERO)
-        .size(TS.label)
-        .width(Length::Fill)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..ink },
-        });
-    container(input)
-        .padding([SP.s, SP.m])
-        .width(Length::Fill)
-        .style(styles::field(t, false))
-        .boxed()
+    crate::kit::search_field(
+        t,
+        t!(i18n, ids::PREFERENCES_SEARCH),
+        query,
+        PrefMsg::NavSearchChanged,
+        None,
+    )
 }
 
 /// `scrollable` style of the Preferences panes: a thin neutral scroller.

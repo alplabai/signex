@@ -21,6 +21,8 @@ mod items_tests;
 mod keymap_page_tests;
 #[cfg(test)]
 mod preferences_text_tests;
+#[cfg(test)]
+mod preferences_graphite_tests;
 mod unsaved_pill;
 
 pub(in crate::app::view) use graphite::SearchSlot;

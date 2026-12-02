@@ -404,6 +404,15 @@ pub fn later_fold_outline(tokens: &ThemeTokens) -> DashedOutline {
     }
 }
 
+/// The frame of an empty-state or "not connected" card (mockup `border-style:
+/// dashed`): 1 px dashed `line-strong`, card corners.
+pub fn empty_card_outline(tokens: &ThemeTokens) -> DashedOutline {
+    DashedOutline {
+        radius: Radii::GRAPHITE.card,
+        ..later_fold_outline(tokens)
+    }
+}
+
 // ─── Button styles ────────────────────────────────────────────
 
 pub fn dock_tab_container(

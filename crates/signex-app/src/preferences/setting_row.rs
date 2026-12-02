@@ -29,8 +29,8 @@ pub(in crate::preferences) const CONTROL_COLUMN_W: f32 = px(232.0);
 /// `.srow.wide`, 300 px), for a control whose value is a phrase.
 pub(in crate::preferences) const CONTROL_COLUMN_WIDE_W: f32 = px(300.0);
 /// Page padding: 18 px on top, 24 px at the sides and the bottom.
-const PAGE_PAD_TOP: f32 = px(18.0);
-const PAGE_PAD: f32 = px(24.0);
+pub(in crate::preferences) const PAGE_PAD_TOP: f32 = px(18.0);
+pub(in crate::preferences) const PAGE_PAD: f32 = px(24.0);
 /// Gap between the label column and the control column.
 const ROW_GAP: f32 = px(24.0);
 /// Vertical padding of a setting row.
@@ -123,7 +123,7 @@ pub(in crate::preferences) fn page_heading<'a>(
 
 /// A section header: the label in capitals (a catalog message written in
 /// capitals, the catalog's rule for caps labels), an optional control at the
-/// right, a hairline under it.
+/// right. The hairline under it is drawn by the first row below it.
 pub(in crate::preferences) fn section_header<'a>(
     title: Localized,
     trailing: Option<Element<'a, PrefMsg>>,
@@ -141,20 +141,31 @@ pub(in crate::preferences) fn section_header<'a>(
     if let Some(trailing) = trailing {
         line = line.push(trailing);
     }
+    // The rule is drawn over the first pixel row below the header, where a
+    // row's own top rule lands too: one rule whether a row or other content
+    // follows.
     column![
         container(line).padding(Padding {
             top: SECTION_TOP,
             bottom: SECTION_PAD_BOTTOM,
             ..Padding::ZERO
         }),
-        hairline(t),
+        overlay_rule(t),
     ]
-    .padding(Padding {
-        bottom: SP.xs,
-        ..Padding::ZERO
-    })
     .width(Length::Fill)
     .boxed()
+}
+
+/// A 1 px rule that takes no height: it is drawn over the first pixel row
+/// of what follows (negative bottom padding cancels its height).
+fn overlay_rule<'a>(t: &ThemeTokens) -> Element<'a, PrefMsg> {
+    container(hairline(t))
+        .padding(Padding {
+            bottom: -1.0,
+            ..Padding::ZERO
+        })
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// One setting: what [`setting_row`] draws.
@@ -172,9 +183,12 @@ pub(in crate::preferences) struct SettingRow<'a> {
 }
 
 /// A setting row: the name (label size, weight 500) with its pills, the help
-/// under it, the control in the [`CONTROL_COLUMN_W`] column, a hairline under
-/// the row. An error tints the row `err_soft` and adds a warn glyph and the
-/// message in the error ink under the help.
+/// under it, the control in the [`CONTROL_COLUMN_W`] column. A hairline is
+/// drawn over the row's first pixel row, so the last row of a section has none
+/// under it (the mock's `.srow:last-child`) and it lands on a section header's
+/// rule when it follows one.
+/// An error tints the row `err_soft`, from the nav divider to the pane's right
+/// edge, and adds a warn glyph and the message in the error ink under the help.
 pub(in crate::preferences) fn setting_row<'a>(
     row_data: SettingRow<'a>,
     t: &ThemeTokens,
@@ -232,24 +246,41 @@ fn row_with_control_column<'a>(
             top: 1.0,
             ..Padding::ZERO
         });
-    let tint = failed.then(|| tokens::resolve(t).err_soft);
-    column![
-        container(
-            row![left, control]
-                .spacing(ROW_GAP)
-                .align_y(Alignment::Start)
-                .width(Length::Fill),
-        )
-        .padding([ROW_PAD_Y, 0.0])
+    let content = row![left, control]
+        .spacing(ROW_GAP)
+        .align_y(Alignment::Start)
+        .width(Length::Fill);
+    let body = if failed {
+        // The tint runs past the page padding to the pane's edges (the pane
+        // scroller clips it there): negative side padding widens the box, the
+        // inner padding keeps the text in the content column.
+        let fill = tokens::resolve(t).err_soft;
+        let tinted = container(content)
+            .padding([ROW_PAD_Y, PAGE_PAD])
+            .width(Length::Fill)
+            .style(move |_: &Theme| container::Style {
+                background: Some(Background::Color(fill)),
+                ..container::Style::default()
+            });
+        container(tinted)
+            .padding(Padding {
+                left: -PAGE_PAD,
+                right: -PAGE_PAD,
+                ..Padding::ZERO
+            })
+            .width(Length::Fill)
+            .boxed()
+    } else {
+        container(content)
+            .padding([ROW_PAD_Y, 0.0])
+            .width(Length::Fill)
+            .boxed()
+    };
+    // The rule is drawn over the row's first pixel row (padding, or the tint),
+    // so a section's last row has none under it and the row keeps its height.
+    iced::widget::stack![body, overlay_rule(t)]
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: tint.map(Background::Color),
-            ..container::Style::default()
-        }),
-        hairline(t),
-    ]
-    .width(Length::Fill)
-    .boxed()
+        .boxed()
 }
 
 /// A row's help: caption size in `ink3`.
@@ -425,6 +456,111 @@ pub(in crate::preferences) fn banner<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout_probe::{draw_pixels, find, lay_out_texts, root_size};
+    use signex_i18n::{I18n, ids, t};
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    const WINDOW: iced::Size = iced::Size::new(800.0, 600.0);
+
+    fn row_of<'a>(i18n: &I18n, t: &ThemeTokens, error: Option<Localized>) -> Element<'a, PrefMsg> {
+        setting_row(
+            SettingRow {
+                label: t!(i18n, ids::PREFERENCES_ANNOTATE_UNDO),
+                pills: Vec::new(),
+                help: None,
+                control: Space::new().boxed(),
+                error,
+            },
+            t,
+        )
+    }
+
+    /// The pixel at (`x`, `y`) of a window-sized RGBA capture.
+    fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
+        let i = (y * WINDOW.width as usize + x) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+    }
+
+    /// The mock's `.srow:last-child` has no rule under it: a row has its rule
+    /// on its first pixel row and none on its last, and takes no height for it.
+    #[test]
+    fn a_setting_row_has_a_rule_above_it_and_none_below() {
+        let i18n = I18n::en_us();
+        let label = t!(i18n, ids::PREFERENCES_ANNOTATE_UNDO).into_string();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let texts = lay_out_texts(row_of(&i18n, &t, None), WINDOW);
+            let text_h = find(&texts, &label).bounds.height;
+            let height = root_size(row_of(&i18n, &t, None), WINDOW).height;
+            assert!(
+                (height - (2.0 * ROW_PAD_Y + text_h)).abs() < 1.5,
+                "{id:?}: {height} is more than the padding around the label"
+            );
+            let pixels = draw_pixels(row_of(&i18n, &t, None), WINDOW);
+            let x = 700;
+            let blank = pixel(&pixels, x, 5);
+            assert_ne!(pixel(&pixels, x, 0), blank, "{id:?}: no rule above the row");
+            assert_eq!(
+                pixel(&pixels, x, height as usize - 1),
+                blank,
+                "{id:?}: a rule under the last row"
+            );
+        }
+    }
+
+    /// A section header keeps its rule whether a row or other content (help
+    /// text) follows, and a row right under it does not add a second one.
+    #[test]
+    fn a_section_header_keeps_one_rule_before_a_row_or_other_content() {
+        let i18n = I18n::en_us();
+        let header = |t: &ThemeTokens| {
+            section_header(t!(i18n, ids::PREFERENCES_ANNOTATION_SECTION_UNDO), None, t)
+        };
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let below = root_size(header(&t), WINDOW).height as usize;
+            let x = 700;
+
+            let with_help: Element<'_, PrefMsg> =
+                column![header(&t), Space::new().height(20).boxed()].boxed();
+            let pixels = draw_pixels(with_help, WINDOW);
+            assert_ne!(
+                pixel(&pixels, x, below),
+                pixel(&pixels, x, below + 5),
+                "{id:?}: no rule under a header followed by other content"
+            );
+
+            let with_row: Element<'_, PrefMsg> =
+                column![header(&t), row_of(&i18n, &t, None)].boxed();
+            let pixels = draw_pixels(with_row, WINDOW);
+            let blank = pixel(&pixels, x, below + 5);
+            assert_ne!(pixel(&pixels, x, below), blank, "{id:?}: no rule");
+            for y in 1..4 {
+                assert_eq!(
+                    pixel(&pixels, x, below + y),
+                    blank,
+                    "{id:?}: a second rule {y} px under the header"
+                );
+            }
+        }
+    }
+
+    /// The editing-error tint runs past the page padding to the pane's
+    /// edges, while the row keeps its width and its text its column.
+    #[test]
+    fn an_error_tint_bleeds_to_the_pane_edges_and_the_text_stays_in_the_column() {
+        let i18n = I18n::en_us();
+        let label = t!(i18n, ids::PREFERENCES_ANNOTATE_UNDO).into_string();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let failing = || row_of(&i18n, &t, Some(t!(i18n, ids::PREFERENCES_ANNOTATE_UNDO)));
+            let size = root_size(failing(), WINDOW);
+            assert!((size.width - WINDOW.width).abs() < 0.5, "{id:?}: {size:?}");
+            let texts = lay_out_texts(failing(), WINDOW);
+            let x = find(&texts, &label).bounds.x;
+            assert!(x.abs() < 0.5, "{id:?}: the label moved to {x}");
+        }
+    }
 
     #[test]
     fn the_grid_matches_the_mock_at_the_default_base() {

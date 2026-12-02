@@ -41,6 +41,7 @@ define_ids! {
     LIBRARY_DIGIKEY_CONNECTING = "library-digikey-connecting";
     LIBRARY_DIGIKEY_CONNECTED_AS = "library-digikey-connected-as";
     LIBRARY_DIGIKEY_NOT_CONNECTED = "library-digikey-not-connected";
+    LIBRARY_DIGIKEY_NOT_CONNECTED_TITLE = "library-digikey-not-connected-title";
     LIBRARY_DIGIKEY_HELP = "library-digikey-help";
     LIBRARY_DIGIKEY_DISCONNECT = "library-digikey-disconnect";
     LIBRARY_DIGIKEY_DISCONNECT_FAILED = "library-digikey-disconnect-failed";

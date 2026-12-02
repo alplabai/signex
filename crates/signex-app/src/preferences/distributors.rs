@@ -4,6 +4,7 @@
 
 use super::setting_row;
 use super::{PrefMsg, PrefsView};
+use iced::widget::container;
 use iced::{Element, Widget as _};
 use signex_i18n::{ids, t};
 
@@ -22,10 +23,16 @@ pub(super) fn content_library_distributors<'a>(v: PrefsView<'a>) -> Element<'a, 
         t!(i18n, ids::LIBRARY_DISTRIBUTORS_INTRO),
         tokens,
     );
-    let pane =
+    // The cards sit 12 px under the intro (4 px are the heading's padding).
+    let pane = container(
         crate::library::settings::distributor_apis::view(v.distributor_settings, tokens, i18n)
-            .map(wrap_library_message)
-            .boxed();
+            .map(wrap_library_message),
+    )
+    .padding(iced::Padding {
+        top: crate::styles::Spacing::DEFAULT.m,
+        ..iced::Padding::ZERO
+    })
+    .boxed();
     setting_row::page(vec![heading, pane])
 }
 
