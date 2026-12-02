@@ -157,3 +157,152 @@ fn a_linear_mask_edit_keeps_the_suppression_list_and_an_empty_one_clears() {
     );
     assert_eq!(baked_numbers(&cleared), ["1", "2", "3", "4", "5"]);
 }
+
+/// Mockup row 126 (Caner 2026-12-02): the Instances checkboxes are gone, so
+/// the Numbering Mask suppresses an instance and its chip restores it; both
+/// are one undo step each.
+#[test]
+fn without_the_checkboxes_the_mask_suppresses_and_the_chip_restores() {
+    let (mut app, path, array) = app_with_linear("linear-chips");
+    send(
+        &mut app,
+        PanelMsg::FpEditorEditArrayParam {
+            array_id: array,
+            field: ArrayParamField::NumberMask,
+            value: "3".into(),
+        },
+    );
+    assert!(sketch(&app, &path).arrays[0].kind.is_instance_suppressed(2, 0));
+    send(
+        &mut app,
+        PanelMsg::FpEditorToggleArrayInstance {
+            array_id: array,
+            i: 2,
+            j: 0,
+            value: true,
+        },
+    );
+    assert!(!sketch(&app, &path).arrays[0].kind.is_instance_suppressed(2, 0));
+}
+
+/// Mockup row 221: Increment numbering takes a Start and a Step, stored in
+/// the scheme's own `start_expr` / `step_expr`.
+#[test]
+fn increment_numbering_takes_a_start_and_a_step() {
+    let (mut app, path, array) = app_with_linear("linear-start-step");
+    for (field, value) in [
+        (ArrayParamField::NumberStartExpr, "10"),
+        (ArrayParamField::NumberStepExpr, "2"),
+    ] {
+        send(
+            &mut app,
+            PanelMsg::FpEditorEditArrayParam {
+                array_id: array,
+                field,
+                value: value.into(),
+            },
+        );
+    }
+    let edited = sketch(&app, &path);
+    assert_eq!(baked_numbers(&edited), ["10", "12", "14", "16", "18"]);
+    assert!(matches!(
+        &edited.arrays[0].numbering,
+        NumberingScheme::LinearIncrement { start_expr, step_expr, .. }
+            if start_expr == "10" && step_expr == "2"
+    ));
+}
+
+/// Mockup row 221: right-click on a pattern instance → Suppress instance is
+/// the instance's own edit, one undo step, and the menu closes; the same row
+/// on a suppressed instance reads Restore and brings it back, undoable too.
+#[test]
+fn right_click_suppress_and_restore_are_one_undo_step_each() {
+    use signex_app::library::editor::footprint::state::{
+        FootprintContextAction, FootprintContextTarget, PatternInstance,
+    };
+    use signex_app::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
+
+    let (mut app, path, array) = app_with_linear("linear-right-click");
+    let menu = |app: &mut Signex, msg: FootprintEditorMsg| {
+        let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            path: path.clone(),
+            msg: PrimitiveEdit::Footprint(msg),
+        }));
+    };
+    let instance = |is_suppressed| PatternInstance {
+        array_id: array,
+        i: 2,
+        j: 0,
+        is_suppressed,
+    };
+    let undo_len = |app: &Signex| {
+        app.document_state.footprint_editors[&path]
+            .draft
+            .history
+            .undo_len()
+    };
+    let is_suppressed = |app: &Signex| sketch(app, &path).arrays[0].kind.is_instance_suppressed(2, 0);
+
+    // Suppress: the menu opens on the kept instance and its row suppresses.
+    menu(
+        &mut app,
+        FootprintEditorMsg::ShowContextMenu {
+            x: 10.0,
+            y: 10.0,
+            target: FootprintContextTarget::PatternSlot(instance(false)),
+        },
+    );
+    assert!(app.document_state.footprint_editors[&path].gui.state.context_menu.is_some());
+    let before = undo_len(&app);
+    menu(
+        &mut app,
+        FootprintEditorMsg::ContextMenuAction(FootprintContextAction::ToggleInstance(instance(
+            false,
+        ))),
+    );
+    assert!(is_suppressed(&app), "suppressed");
+    assert_eq!(undo_len(&app), before + 1, "one undo step");
+    assert!(
+        app.document_state.footprint_editors[&path]
+            .gui
+            .state
+            .context_menu
+            .is_none(),
+        "the menu closes"
+    );
+    // Undo brings the instance back.
+    assert!(
+        app.document_state
+            .footprint_editors
+            .get_mut(&path)
+            .expect("editor")
+            .undo()
+    );
+    assert!(!is_suppressed(&app), "undone");
+
+    // Restore: on a suppressed instance the same row restores it.
+    menu(
+        &mut app,
+        FootprintEditorMsg::ContextMenuAction(FootprintContextAction::ToggleInstance(instance(
+            false,
+        ))),
+    );
+    assert!(is_suppressed(&app));
+    let before = undo_len(&app);
+    menu(
+        &mut app,
+        FootprintEditorMsg::ContextMenuAction(FootprintContextAction::ToggleInstance(instance(
+            true,
+        ))),
+    );
+    assert!(!is_suppressed(&app), "restored");
+    assert_eq!(undo_len(&app), before + 1, "one undo step");
+    assert!(
+        app.document_state
+            .footprint_editors
+            .get_mut(&path)
+            .expect("editor")
+            .undo()
+    );
+    assert!(is_suppressed(&app), "the restore is undone");
+}

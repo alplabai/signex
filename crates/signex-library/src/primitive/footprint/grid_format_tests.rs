@@ -142,7 +142,7 @@ fn snxfpt_1_10_sorts_above_1_9_and_1_12_is_refused() {
     assert_eq!(refused.found(), Some(SNXFPT_FORMAT_V1_10));
     assert!(refused.to_string().contains("newer Signex"), "{refused}");
 
-    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.11");
+    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.12");
     for token in [SNXFPT_FORMAT_V1_9, SNXFPT_FORMAT_V1_10] {
         assert_eq!(
             FOOTPRINT_FILE_VERSION.read(Some(token)).as_deref(),
@@ -150,8 +150,8 @@ fn snxfpt_1_10_sorts_above_1_9_and_1_12_is_refused() {
         );
     }
     let refused = FOOTPRINT_FILE_VERSION
-        .read(Some("snxfpt/1.12"))
-        .expect_err("1.12 is newer than this build");
-    assert_eq!(refused.found(), Some("snxfpt/1.12"));
-    assert!(refused.to_string().contains("snxfpt/1.12"));
+        .read(Some("snxfpt/1.13"))
+        .expect_err("1.13 is newer than this build");
+    assert_eq!(refused.found(), Some("snxfpt/1.13"));
+    assert!(refused.to_string().contains("snxfpt/1.13"));
 }

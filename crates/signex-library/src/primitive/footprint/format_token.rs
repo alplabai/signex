@@ -12,7 +12,9 @@
 //! [`SNXFPT_FORMAT_V1_9`]; one whose Grid Manager list differs from the
 //! defaults (`FootprintFile::needs_1_10`, #3284) writes
 //! [`SNXFPT_FORMAT_V1_10`]; one with a pocket depth writes
-//! [`SNXFPT_FORMAT_POCKETS`], `snxfpt/1.11` (#2595), whatever else it holds.
+//! [`SNXFPT_FORMAT_POCKETS`], `snxfpt/1.11` (#2595), whatever else it holds;
+//! one with a pattern numbered counter-clockwise from pin 1
+//! (`FootprintFile::needs_1_12`) writes [`SNXFPT_FORMAT_V1_12`].
 //! `snxfpt/1.6` is retired: it is not read here, so a file carrying it is
 //! refused by name.
 
@@ -78,12 +80,19 @@ pub(super) const SNXFPT_FORMAT_V1_10: &str = "snxfpt/1.10";
 /// constant is the only place the number is set.
 pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.11";
 
+/// Written while a pattern's numbering sweep is Counter-clockwise from pin 1
+/// (`FootprintFile::needs_1_12`, mockup row 221), whatever else the file
+/// holds. A build that reads up to 1.11 cannot read that sweep value, so it
+/// refuses the file by name. Above 1.11; this constant is the only place the
+/// number is set.
+pub(super) const SNXFPT_FORMAT_V1_12: &str = "snxfpt/1.12";
+
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
 /// `snxfpt/1.6` (retired) is not in the list, so a file carrying it is
 /// refused by name too.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_POCKETS,
+    current: SNXFPT_FORMAT_V1_12,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
@@ -96,6 +105,7 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_V1_9,
         SNXFPT_FORMAT_V1_10,
         SNXFPT_FORMAT_POCKETS,
+        SNXFPT_FORMAT_V1_12,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -119,6 +129,9 @@ impl FootprintFile {
     /// file whose last pocket, model, link, sweep or generated feature goes
     /// drops back down.
     pub fn format_token(&self) -> &'static str {
+        if self.needs_1_12() {
+            return SNXFPT_FORMAT_V1_12;
+        }
         if self.footprints.iter().any(has_pocket_data) {
             return SNXFPT_FORMAT_POCKETS;
         }
@@ -157,6 +170,17 @@ impl FootprintFile {
         } else {
             SNXFPT_FORMAT_V1_1
         }
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_12`] carries.
+    /// The one rule for every 1.12 trigger: a pattern numbered
+    /// counter-clockwise from pin 1. A file without one keeps its lower
+    /// token, byte for byte.
+    fn needs_1_12(&self) -> bool {
+        self.footprints
+            .iter()
+            .filter_map(|fp| fp.sketch.as_ref())
+            .any(|sketch| sketch.has_counter_clockwise_sweep())
     }
 
     /// Whether the file holds content only [`SNXFPT_FORMAT_V1_10`] carries.

@@ -604,7 +604,7 @@ fn a_refused_number_mask_says_why_under_the_field() {
 
 /// A line of 12 pads numbered 1 to 12 whose 6th and 7th instances are
 /// suppressed, under `mode` (#3280); returns the context and the source.
-fn line_ctx(
+pub(super) fn line_ctx(
     mode: signex_sketch::array::SuppressedPads,
 ) -> (FootprintEditorPanelContext, SketchEntityId) {
     let mut source = None;
@@ -725,7 +725,10 @@ fn the_number_mask_explains_numbers_and_places_under_the_field() {
 }
 
 /// The texts the pattern form of `ctx` lays out, isolation marks dropped.
-fn pattern_form_texts(ctx: &FootprintEditorPanelContext, source: SketchEntityId) -> Vec<String> {
+pub(super) fn pattern_form_texts(
+    ctx: &FootprintEditorPanelContext,
+    source: SketchEntityId,
+) -> Vec<String> {
     let tokens = theme_tokens(ThemeId::GraphiteLight);
     let palette = PanelPalette::from_tokens(&tokens);
     let collapsed = CollapsedSections::default();

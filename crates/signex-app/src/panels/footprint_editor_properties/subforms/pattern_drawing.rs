@@ -11,6 +11,7 @@ use signex_widgets::property_illustration::{
 
 use super::super::super::{ArrayKindSummary, ArraySummary};
 use super::drawing::{bottom_note, canvas, centred, label};
+use super::pattern_suppressed::instance_text;
 use crate::styles::board_palette::BoardPalette;
 use signex_bake::array::{ArrayPreview, InstancePreview as Instance};
 
@@ -136,7 +137,7 @@ pub(super) fn drawing(pattern: &ArraySummary, preview: &ArrayPreview, i18n: &I18
         };
         drawing = drawing.part(part).part(label(
             fit.point(c.offset_mm),
-            UserText::new(c.number.as_str()),
+            UserText::new(instance_text(c, pattern.suppressed_pads)),
             Anchor::Middle,
             TextRole::Mono,
         ));
