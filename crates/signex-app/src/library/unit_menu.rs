@@ -51,6 +51,24 @@ pub(crate) struct UnitMenu<M> {
     pub is_open: bool,
     pub on_open: M,
     pub on_dismiss: M,
+    /// The parameter the menu sets ("Resistance"): the list's header
+    /// (mockup row 139). `None` for a menu with no parameter to name.
+    pub title: Option<String>,
+}
+
+/// The parameter header at the top of the open list, in ink.
+fn title_row<'a, M: 'a>(title: String, tokens: &ThemeTokens) -> Element<'a, M> {
+    container(
+        text(UserText::new(title))
+            .size(TS.body)
+            .color(theme_ext::text_primary(tokens))
+            .font(iced::Font {
+                weight: iced::font::Weight::Medium,
+                ..signex_widgets::ui_font::regular()
+            }),
+    )
+    .padding([SP.xs, SP.s + SP.xs])
+    .boxed()
 }
 
 /// The menu. `on_pick` gets the unit's canonical token, or an empty string
@@ -133,6 +151,10 @@ fn dropdown<'a, M: Clone + 'a>(
     body: Column<Element<'a, M>>,
     tokens: &ThemeTokens,
 ) -> Element<'a, M> {
+    let body = match menu.title {
+        Some(title) => Column::new().push(title_row(title, tokens)).push(body),
+        None => body,
+    };
     let face = face(label, menu.is_open, menu.on_open, tokens);
     let list = list(body, tokens);
     // A press anywhere off the list closes it, the face included: the face
@@ -415,6 +437,7 @@ mod tests {
                 is_open: false,
                 on_open: SiPrefix::One,
                 on_dismiss: SiPrefix::One,
+                title: None,
             };
             prefix_menu(menu, prefix, |p| p, &tokens, &i18n)
         };
@@ -442,6 +465,7 @@ mod tests {
             is_open: true,
             on_open: Hit::Opened,
             on_dismiss: Hit::Dismissed,
+            title: None,
         };
         let menu = unit_menu(menu, Hit::Picked, &tokens, &i18n);
         let gap = Space::new().height(Length::Fill).boxed();
@@ -601,6 +625,7 @@ mod tests {
                 is_open: true,
                 on_open: Pick::Unit("opened".into()),
                 on_dismiss: Pick::Unit("dismissed".into()),
+                title: None,
             };
             let menu = prefix_menu(menu, SiPrefix::Kilo, Pick::Prefix, &tokens, &i18n)
                 .expect("ohm takes prefixes");
@@ -628,6 +653,7 @@ mod tests {
             is_open: true,
             on_open: Pick::Unit("opened".into()),
             on_dismiss: Pick::Unit("dismissed".into()),
+            title: None,
         };
         let menu = prefix_menu(menu, SiPrefix::Kilo, Pick::Prefix, &tokens, &i18n)
             .expect("ohm takes prefixes");
@@ -648,6 +674,7 @@ mod tests {
             is_open: true,
             on_open: Pick::Unit("opened".into()),
             on_dismiss: Pick::Unit("dismissed".into()),
+            title: None,
         };
         let menu = measurement_menu(
             menu,
@@ -727,8 +754,34 @@ mod tests {
             is_open: false,
             on_open: None,
             on_dismiss: None,
+            title: None,
         };
         assert!(filter_prefix_menu(menu, None, |p| p, &tokens, &i18n).is_none());
+    }
+
+    /// Mockup row 139: the open list's header names the parameter, above the
+    /// Prefix section, in both Graphite themes.
+    #[test]
+    fn the_open_list_is_headed_by_the_parameter_name() {
+        use signex_types::theme::ThemeId;
+        let i18n = I18n::en_us();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = signex_types::theme::theme_tokens(id);
+            let menu = UnitMenu {
+                selected: Some(Unit::Ohm),
+                offers_no_unit: true,
+                is_open: true,
+                on_open: Pick::Unit("opened".into()),
+                on_dismiss: Pick::Unit("dismissed".into()),
+                title: Some("Resistance".into()),
+            };
+            let menu = measurement_menu(menu, SiPrefix::Kilo, Pick::Prefix, Pick::Unit, &tokens, &i18n);
+            let page: Element<'_, Pick> = Column::new().push(menu).boxed();
+            let texts = crate::layout_probe::lay_out_overlay_texts(page, WINDOW);
+            let title = crate::layout_probe::find(&texts, "Resistance").bounds;
+            let prefix = crate::layout_probe::find(&texts, "Prefix").bounds;
+            assert!(title.y < prefix.y, "{id:?}: {title:?} above {prefix:?}");
+        }
     }
 
     /// The component editor's custom row keeps "no unit" out of the list
