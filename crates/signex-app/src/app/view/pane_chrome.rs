@@ -1,7 +1,7 @@
 //! The chrome of the document area's panes (mockup row 207, #1307): a tab
 //! strip on each pane with its ⋯ button, the pane menu it opens, and the
 //! splitters between the panes. The tab a pane draws carries a 2 px line on
-//! top: the accent on the focused pane, grey on the others. A splitter
+//! top: the ink on the focused pane, grey on the others. A splitter
 //! drags, and a double click makes the panes equal. Design:
 //! docs/MENU_BAR.md, "Panes".
 
@@ -35,6 +35,34 @@ const PANE_MENU_ROWS: [&str; 7] = [
     "sync_pane_zoom",
     "equalize_panes",
 ];
+
+/// The 2 px line on a pane's drawn tab: the ink on the focused pane, grey on
+/// the others; never the copper accent.
+fn pane_line(tokens: &signex_types::theme::ThemeTokens, focused: bool) -> Color {
+    if focused {
+        ti(tokens.text)
+    } else {
+        ti(tokens.text_secondary)
+    }
+}
+
+#[cfg(test)]
+mod pane_line_tests {
+    use super::*;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    /// The focused pane's line is ink and the others' grey, in Graphite
+    /// Light and Dark; neither is the accent.
+    #[test]
+    fn the_focused_pane_line_is_ink_not_accent() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            assert_eq!(pane_line(&t, true), ti(t.text), "{id:?}");
+            assert_eq!(pane_line(&t, false), ti(t.text_secondary), "{id:?}");
+            assert_ne!(pane_line(&t, true), ti(t.accent), "{id:?}");
+        }
+    }
+}
 
 fn pane_msg(msg: PaneMsg) -> Message {
     Message::Window(WindowMsg::Pane(msg))
@@ -124,11 +152,7 @@ impl Signex {
         focused: bool,
     ) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
-        let line = if focused {
-            ti(tokens.accent)
-        } else {
-            ti(tokens.text_secondary)
-        };
+        let line = pane_line(tokens, focused);
         let last = tabs.len().saturating_sub(1);
         let pills = tabs.iter().enumerate().filter_map(|(n, &tab)| {
             let info = self.document_state.tabs.get(tab)?;

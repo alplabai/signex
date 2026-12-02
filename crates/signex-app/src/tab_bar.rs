@@ -8,14 +8,13 @@ use signex_widgets::tab_pill::TabPill;
 use signex_widgets::{Label, text, tooltip};
 
 use crate::app::{Document, DocumentKey, LoadedProject, TabInfo};
-use crate::styles::{self, Spacing, TypeScale};
+use crate::styles::{self, TypeScale};
 
 pub mod find;
 mod graphite;
 pub(crate) mod overflow;
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
-const SP: Spacing = Spacing::DEFAULT;
 
 #[derive(Debug, Clone)]
 pub enum TabMessage {
@@ -88,6 +87,13 @@ pub fn reveal_active_tab<M: Send + 'static>(active: usize, count: usize) -> iced
     )
 }
 
+/// The hover text of a tab: the file's path and, on a read-only sheet, the
+/// note under it.
+struct TabTip {
+    path: String,
+    note: Option<Label<'static>>,
+}
+
 /// The hover text of a tab, or `None` when tooltips are off. They are off
 /// while the tab's context menu is open, since the tooltip hangs below the
 /// tab and would cover the menu's first row (#1770).
@@ -96,16 +102,37 @@ fn tab_tooltip(
     read_only: bool,
     enabled: bool,
     i18n: &signex_i18n::I18n,
-) -> Option<Label<'static>> {
-    if !enabled {
-        return None;
-    }
-    let path = path.display().to_string();
-    Some(if read_only {
-        signex_i18n::t!(i18n, signex_i18n::ids::CHROME_TAB_READ_ONLY_TOOLTIP, "path" => path).into()
-    } else {
-        signex_i18n::UserText::new(path).into()
+) -> Option<TabTip> {
+    enabled.then(|| TabTip {
+        path: path.display().to_string(),
+        note: read_only
+            .then(|| signex_i18n::t!(i18n, signex_i18n::ids::CHROME_TAB_READ_ONLY_TOOLTIP).into()),
     })
+}
+
+/// The tip as a popover card (the kit tooltip's look): the path in mono
+/// caption, then the note, inside 300 px when there is one.
+fn tab_tip_view(tip: TabTip, tokens: &ThemeTokens) -> Element<'static, TabMessage> {
+    let ink = styles::ti(tokens.text);
+    let has_note = tip.note.is_some();
+    let mut lines = iced::widget::Column::new().push(
+        text(signex_i18n::UserText::new(tip.path))
+            .size(TS.caption)
+            .font(graphite::mono())
+            .color(ink),
+    );
+    if let Some(note) = tip.note {
+        lines = lines.push(text(note).size(TS.caption).color(ink));
+    }
+    container(lines)
+        .padding(crate::kit::tooltip::padding())
+        .width(if has_note {
+            Length::Fixed(TAB_TIP_READ_ONLY_W)
+        } else {
+            Length::Shrink
+        })
+        .style(crate::kit::tooltip::style(tokens))
+        .boxed()
 }
 
 /// Per-tab state the strip marks: unsaved edits, a read-only sheet, and
@@ -130,9 +157,9 @@ pub struct TabMarks<'p> {
     pub strip_width: f32,
     /// The "+N" menu is open.
     pub overflow_open: bool,
-    /// The Find a tab field's text, `Some` while the strip shows the field
-    /// (the main window's strip with two tabs or more, or a filter on); the
-    /// strip shows only the tabs that match it.
+    /// The Find a tab text, `Some` while a filter is on (the main window's
+    /// strip, typed in the "+N" menu); the strip shows only the tabs that
+    /// match it.
     pub find_query: Option<&'p str>,
     /// Indices of the pinned Project tabs: each shows a pin, not a close
     /// button.
@@ -254,9 +281,7 @@ pub fn view<'a>(
             match tab_tooltip(&tab.path, is_read_only, tooltips_enabled, i18n) {
                 Some(tip) => tooltip(
                     tab_el,
-                    container(text(tip).size(TAB_FONT_SIZE))
-                        .padding([SP.xs, 6.0])
-                        .style(styles::context_menu(tokens)),
+                    tab_tip_view(tip, tokens),
                     tooltip::Position::Bottom,
                 )
                 .boxed(),
@@ -270,9 +295,6 @@ pub fn view<'a>(
         .direction(Direction::Horizontal(styles::thin_scrollbar()))
         .style(styles::scrollbar_style(tokens))
         .width(Length::Fill);
-    let field = marks
-        .find_query
-        .map(|query| find::find_field(query, marks.theme_id, tokens, i18n));
     let more = (!fit.hidden.is_empty()).then(|| {
         overflow::overflow_button(
             fit.hidden.len(),
@@ -282,15 +304,7 @@ pub fn view<'a>(
             i18n,
         )
     });
-    // The Find a tab field sits before the "+N" button, so the button and
-    // its menu keep their place at the strip's end.
-    let trailing: Vec<Element<'a, TabMessage>> = field.into_iter().chain(more).collect();
-    let trailing = (!trailing.is_empty()).then(|| {
-        Row::with_children(trailing)
-            .align_y(iced::Alignment::Center)
-            .boxed()
-    });
-    graphite::strip(tabs.boxed(), trailing, project_name, tokens)
+    graphite::strip(tabs.boxed(), more, project_name, tokens)
 }
 
 /// Height of the document tab strip: the 34 px band from
@@ -315,8 +329,8 @@ pub fn placeholder<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
         .boxed()
 }
 
-/// Tab label font size; the dirty dot is sized from it.
-const TAB_FONT_SIZE: f32 = TS.body;
+/// Width of the read-only tab's tooltip.
+const TAB_TIP_READ_ONLY_W: f32 = 300.0;
 
 /// Whether `tab` has unsaved changes: the file it saves into is in `dirty`,
 /// the set from [`dirty_tab_paths`] (Component Preview tabs have a
@@ -378,8 +392,8 @@ fn ellipsize_title(title: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        ellipsize_title, read_only_tab_paths, reveal_active_tab, reveal_offset, tab_is_dirty,
-        tab_tooltip,
+        TAB_TIP_READ_ONLY_W, TS, ellipsize_title, read_only_tab_paths, reveal_active_tab,
+        reveal_offset, tab_is_dirty, tab_tip_view, tab_tooltip,
     };
     use crate::app::{TabInfo, TabKind};
     use std::collections::HashSet;
@@ -491,17 +505,45 @@ mod tests {
     fn a_tab_tooltip_names_the_path_and_the_read_only_reason() {
         let path = std::path::Path::new("a/b.snxsch");
         let i18n = signex_i18n::I18n::en_us();
-        let tip = |read_only| {
-            tab_tooltip(path, read_only, true, &i18n)
-                .expect("a tooltip")
-                .as_str()
-                .replace(['\u{2068}', '\u{2069}'], "")
-        };
-        assert_eq!(tip(false), "a/b.snxsch");
+        let tip = |read_only| tab_tooltip(path, read_only, true, &i18n).expect("a tooltip");
+        let plain = tip(false);
+        assert_eq!(plain.path, "a/b.snxsch");
+        assert!(plain.note.is_none());
+        let note = tip(true).note.expect("a read-only note").as_str().replace(['\u{2068}', '\u{2069}'], "");
         assert_eq!(
-            tip(true),
-            "a/b.snxsch\nRead-only: written by a newer Signex. Edit it in that version."
+            note,
+            "Read-only: written by a newer Signex. Edit it in that version."
         );
+    }
+
+    /// The tooltip is a card: the path in mono caption, then the note
+    /// (read-only only), in Graphite Light and Dark.
+    #[test]
+    fn the_tooltip_draws_the_path_in_mono_then_the_note() {
+        use crate::layout_probe::lay_out_texts;
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let path = std::path::Path::new("/work/illumination.snxsch");
+        let i18n = signex_i18n::I18n::en_us();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let tip = tab_tooltip(path, true, true, &i18n).expect("a tooltip");
+            let laid = lay_out_texts(tab_tip_view(tip, &tokens), iced::Size::new(600.0, 200.0));
+            let at = |needle: &str| {
+                laid.iter()
+                    .find(|t| t.text.contains(needle))
+                    .unwrap_or_else(|| panic!("{id:?}: no {needle:?} in {laid:?}"))
+            };
+            let shown = at("illumination");
+            let mono_w = crate::dock::measure::text_width_in(
+                &shown.text,
+                TS.caption,
+                super::graphite::mono(),
+            );
+            assert!((shown.bounds.width - mono_w).abs() < 1.5, "{id:?}: not mono");
+            let note = at("Read-only");
+            assert!(note.bounds.y > shown.bounds.y, "{id:?}: note under the path");
+            assert!(note.bounds.width <= TAB_TIP_READ_ONLY_W, "{id:?}");
+        }
     }
 
     #[test]

@@ -156,6 +156,12 @@ pub(super) fn floating_card(tokens: &ThemeTokens) -> impl Fn(&Theme) -> containe
 /// wider labels end in an ellipsis (`tab_fit`), the label size never shrinks.
 pub(super) const TAB_PAD: f32 = 10.0;
 
+/// The 2 px marker over the active dock tab: the ink (mockup `--sel-ink`),
+/// not the copper accent.
+pub(super) fn tab_marker(tokens: &ThemeTokens) -> Color {
+    ti(tokens.text)
+}
+
 /// The count chip after a dock tab label, from the panel's own data: messages
 /// logged, ERC diagnostics (a warning tone) and history entries. `None` when
 /// the panel has nothing to count.
@@ -172,4 +178,20 @@ pub(super) fn tab_badge(
         _ => return None,
     };
     (count > 0).then_some((count, tone))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    /// The active dock tab's marker is the ink in Graphite Light and Dark.
+    #[test]
+    fn the_active_tab_marker_is_ink_not_accent() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            assert_eq!(tab_marker(&t), ti(t.text), "{id:?}");
+            assert_ne!(tab_marker(&t), ti(t.accent), "{id:?}");
+        }
+    }
 }

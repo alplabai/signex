@@ -1,15 +1,15 @@
-//! The Find a tab field at the right of the main window's tab strip (mockup
-//! row 5): what is typed filters the strip to the open tabs whose title or
-//! kind code holds it, ignoring case. Enter makes the first match active and
-//! empties the field; the cross in the field empties it too.
+//! The Find a tab row, the last row of the "+N" overflow menu (mockup row
+//! 5, ruling D7): what is typed filters the strip to the open tabs whose
+//! title or kind code holds it, ignoring case. Enter makes the first match
+//! active and empties the field; the cross in the field empties it too.
 
-use iced::widget::{Widget, container, row, svg};
+use iced::widget::{Widget, container, row};
 use iced::{Background, Border, Color, Element, Length};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text, text_input, tooltip};
 
 use super::graphite::{self, CLOSE_CROSS_SVG};
-use super::{TabMarks, TabMessage};
+use super::TabMessage;
 use crate::app::{LoadedProject, TabInfo, page_tab};
 use crate::styles::tokens::resolve;
 use crate::styles::{self, ChromeMetrics, Radii, Spacing, TypeScale, ti};
@@ -17,11 +17,11 @@ use crate::styles::{self, ChromeMetrics, Radii, Spacing, TypeScale, ti};
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
-/// Width of the field: room for the placeholder at body size.
-pub(super) const FIELD_W: f32 = TS.body * 12.0;
-/// Space on each side of the field inside the strip.
-const FIELD_MARGIN_X: f32 = SP.m;
-/// Height of the field: the chrome's field height, inside the 34 px strip.
+/// Id of the field's input, so opening the menu can focus it.
+pub(crate) const FIND_INPUT_ID: &str = "document-tab-find";
+/// The shortcut the row's key cap shows.
+const FIND_KEY: &str = "Ctrl+Tab";
+/// Height of the field: the chrome's field height.
 const FIELD_H: f32 = ChromeMetrics::DEFAULT.field;
 /// Side of the search glyph and of the clear cross.
 const GLYPH: f32 = TS.body;
@@ -46,7 +46,7 @@ pub(crate) fn tab_matches(
     if needle.is_empty() {
         return true;
     }
-    let title = page_tab::tab_title(&tab.kind, projects, i18n).unwrap_or_else(|| tab.title.clone());
+    let title = page_tab::tab_title(&tab.kind, projects, i18n).unwrap_or_else(|| super::overflow::display_name(tab).to_owned());
     let code = signex_i18n::t!(i18n, graphite::kind_glyph(&tab.kind)).into_string();
     [title, code].iter().any(|hay| {
         hay.replace(['\u{2068}', '\u{2069}'], "")
@@ -74,21 +74,11 @@ pub(crate) fn filter_tabs(
         .collect()
 }
 
-/// Width the field takes in the strip of `marks`, its margins included;
-/// zero when the strip shows no field.
-pub(crate) fn field_room(marks: &TabMarks<'_>) -> f32 {
-    if marks.find_query.is_some() {
-        FIELD_W + 2.0 * FIELD_MARGIN_X
-    } else {
-        0.0
-    }
-}
-
-/// The field: a search glyph, the input with its "Find a tab…" placeholder
-/// and, while something is typed, a cross that empties it. The `field` fill
-/// and hairline of the title-bar search, with the accent border while a
-/// filter is on.
-pub(super) fn find_field(
+/// The menu row: a search glyph, the input with its "Find a tab…"
+/// placeholder, while something is typed a cross that empties it, and the
+/// shortcut's key cap. The `field` fill and hairline of the title-bar
+/// search, with the accent border while a filter is on.
+pub(crate) fn find_row(
     query: &str,
     theme: ThemeId,
     tokens: &ThemeTokens,
@@ -96,17 +86,12 @@ pub(super) fn find_field(
 ) -> Element<'static, TabMessage> {
     let r = resolve(tokens);
     let (ink, ink4) = (ti(tokens.text), r.ink4);
-    let glyph = svg(crate::icons::icon_chrome_search(theme))
-        .width(GLYPH)
-        .height(GLYPH)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink4),
-            ..Default::default()
-        });
+    let glyph = graphite::glyph::<TabMessage>(crate::icons::icon_chrome_search(theme), GLYPH, ink4);
     let input = text_input(
         signex_i18n::t!(i18n, signex_i18n::ids::CHROME_TAB_FIND_PLACEHOLDER),
         query.to_owned(),
     )
+    .id(FIND_INPUT_ID)
     .on_input(TabMessage::FindQueryChanged)
     .on_submit(TabMessage::FindSubmitted)
     .padding(iced::Padding::ZERO)
@@ -121,23 +106,23 @@ pub(super) fn find_field(
             selection: Color { a: 0.4, ..ink },
         },
     );
-    let mut content = row![glyph.boxed(), input.boxed()]
+    let mut content = row![glyph, input.boxed()]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center);
     let filtering = !query.trim().is_empty();
     if !query.is_empty() {
         content = content.push(clear_button(tokens, i18n, ink4));
     }
-    let field = container(content)
+    content = content.push(crate::kit::key_cap(
+        tokens,
+        signex_i18n::UserText::new(FIND_KEY),
+    ));
+    container(content)
         .padding([0.0, SP.m])
-        .width(FIELD_W)
+        .width(Length::Fill)
         .height(FIELD_H)
         .align_y(iced::alignment::Vertical::Center)
-        .style(styles::field(tokens, filtering));
-    container(field)
-        .padding([0.0, FIELD_MARGIN_X])
-        .height(graphite::strip_height())
-        .align_y(iced::alignment::Vertical::Center)
+        .style(styles::field(tokens, filtering))
         .boxed()
 }
 
@@ -148,13 +133,11 @@ fn clear_button(
     ink: Color,
 ) -> Element<'static, TabMessage> {
     let hover = ti(tokens.hover);
-    let cross = svg(svg::Handle::from_memory(CLOSE_CROSS_SVG))
-        .width(GLYPH)
-        .height(GLYPH)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let cross = graphite::glyph::<TabMessage>(
+        iced::widget::svg::Handle::from_memory(CLOSE_CROSS_SVG),
+        GLYPH,
+        ink,
+    );
     let btn = button(container(cross))
         .padding(0)
         .on_press(TabMessage::FindCleared)
@@ -180,6 +163,7 @@ fn clear_button(
 
 #[cfg(test)]
 mod tests {
+    use super::super::TabMarks;
     use super::*;
     use crate::app::TabKind;
 
@@ -258,45 +242,44 @@ mod tests {
         (texts.collect(), inputs.collect())
     }
 
-    /// Mockup row 5: the strip shows the Find a tab field, and what is typed
-    /// in it leaves only the matching tabs on the strip.
+    /// Ruling D7: the strip draws no Find a tab field; what is typed in the
+    /// menu row leaves only the matching tabs on the strip.
     #[test]
-    fn the_field_filters_the_tabs_the_strip_shows() {
+    fn the_query_filters_the_tabs_and_the_strip_has_no_field() {
         let tabs = [
             tab("power.snxsch", TabKind::Schematic),
             tab("carrier.snxpcb", TabKind::Pcb),
         ];
-        let (texts, inputs) = strip_texts(&tabs, Some(""));
+        let (texts, inputs) = strip_texts(&tabs, None);
         assert!(texts.iter().any(|t| t == "power.snxsch"), "{texts:?}");
         assert!(texts.iter().any(|t| t == "carrier.snxpcb"), "{texts:?}");
-        assert!(inputs.iter().any(|t| t == "Find a tab…"), "{inputs:?}");
+        assert!(inputs.is_empty(), "{inputs:?}");
         let (texts, inputs) = strip_texts(&tabs, Some("carrier"));
         assert!(!texts.iter().any(|t| t == "power.snxsch"), "{texts:?}");
         assert!(texts.iter().any(|t| t == "carrier.snxpcb"), "{texts:?}");
-        assert!(inputs.iter().any(|t| t == "carrier"), "{inputs:?}");
-        // No field (an undocked window's strip): every tab, no input.
-        let (texts, inputs) = strip_texts(&tabs, None);
-        assert!(texts.iter().any(|t| t == "power.snxsch"), "{texts:?}");
         assert!(inputs.is_empty(), "{inputs:?}");
     }
 
-    /// The field fits the strip: it is no taller than the strip, its glyph no
-    /// taller than the field, and it takes its width plus margins only while
-    /// shown.
+    /// The menu row shows the "Find a tab…" placeholder and the shortcut's
+    /// key cap, fills the menu width, and is the field height, in both
+    /// Graphite themes.
     #[test]
-    fn the_field_fits_the_strip_and_takes_room_only_when_shown() {
+    fn the_menu_row_shows_the_placeholder_and_the_key_cap() {
+        use crate::layout_probe::{lay_out_inputs, lay_out_texts};
         use iced::advanced::Widget as _;
         const {
-            assert!(FIELD_H <= ChromeMetrics::DEFAULT.tab_strip);
             assert!(GLYPH < FIELD_H);
         }
-        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
         let i18n = signex_i18n::I18n::en_us();
-        let el = find_field("", ThemeId::GraphiteLight, &tokens, &i18n);
-        assert_eq!(el.size().height, Length::Fixed(graphite::strip_height()));
-        let none = std::collections::HashSet::new();
-        assert_eq!(field_room(&marks(&none, &i18n, None)), 0.0);
-        let shown = field_room(&marks(&none, &i18n, Some("")));
-        assert_eq!(shown, FIELD_W + 2.0 * FIELD_MARGIN_X);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = signex_types::theme::theme_tokens(id);
+            let el = find_row("", id, &tokens, &i18n);
+            assert_eq!(el.size().height, Length::Fixed(FIELD_H), "{id:?}");
+            let window = iced::Size::new(240.0, 40.0);
+            let inputs = lay_out_inputs(find_row("", id, &tokens, &i18n), window);
+            assert!(inputs.iter().any(|t| t.text == "Find a tab…"), "{id:?} {inputs:?}");
+            let texts = lay_out_texts(find_row("", id, &tokens, &i18n), window);
+            assert!(texts.iter().any(|t| t.text == FIND_KEY), "{id:?}");
+        }
     }
 }

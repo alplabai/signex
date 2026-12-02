@@ -687,6 +687,8 @@ panels-status-bar-variant-manage = Manage variants…
 # After a variant in the list: $fitted parts it fits out of $total parts
 # placed, as in mockup row 59 a ("42/48").
 panels-status-bar-variant-fitted = { $fitted }/{ $total }
+# The right end of the variant list's caption, over the fitted counts.
+panels-status-bar-variant-fitted-caption = fitted
 # The Grid & Snap popover a right-click on the Grid read-out opens.
 panels-grid-snap-title = Grid & Snap
 # The label of a grid's spacing field.
@@ -694,6 +696,8 @@ panels-grid-snap-pitch = Pitch
 # A pitch callout on the drawing; $pitch is the spacing with its unit symbol.
 panels-grid-snap-pitch-value = { $pitch }
 panels-grid-snap-foot = The same settings as Properties ▸ Document Options ▸ General; a change here shows there.
+# Under the drawing: hovering a dimension lights its field; Enter applies a typed pitch.
+panels-grid-snap-preview-caption = Hover a dimension to find its field. Enter applies a typed pitch.
 # Group captions of the status bar's panel list.
 panels-list-group-project = Project
 panels-list-group-inspect = Inspect

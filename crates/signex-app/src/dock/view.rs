@@ -169,7 +169,8 @@ impl DockArea {
                 // document tab bar uses. Panel tabs and document tabs stay
                 // visually in lockstep — the accent line is drawn by
                 // `TabPill` itself from `accent` + `is_active` below.
-                let accent = styles::ti(ctx.tokens.accent);
+                // Ink marker, not the copper accent.
+                let accent = graphite::tab_marker(&ctx.tokens);
                 let fill = if is_dragging_this {
                     styles::tokens::resolve(&ctx.tokens).selected
                 } else {

@@ -35,7 +35,7 @@ impl Signex {
             &self.ui_state.i18n,
             self.ui_state.effective_theme_id(),
             &TabMenuFacts {
-                title: &tab.title,
+                title: crate::tab_bar::overflow::display_name(tab),
                 tab_idx: ctx.tab_idx,
                 total_tabs: self.document_state.tabs.len(),
                 strip_tabs_to_the_right: !self.strip_tabs_right_of(ctx.tab_idx).is_empty(),
@@ -71,11 +71,10 @@ impl Signex {
         let document_view = &self.document_view;
         let is_main = ui.main_window_id == Some(window_id);
         let overflow_open = is_main && ui.tab_overflow_menu_open;
-        // Find a tab (mockup row 5): the main strip only, once it holds two
-        // tabs, or while a filter is on so it can be cleared.
+        // Find a tab (mockup row 5): typed in the "+N" menu, filters the
+        // main strip only.
         let query = ui.tab_find.query.as_str();
-        let shows_find = is_main && (!query.is_empty() || self.main_strip_tab_indices().len() >= 2);
-        let find_query = shows_find.then_some(query);
+        let find_query = (is_main && !query.is_empty()).then_some(query);
         crate::tab_bar::TabMarks {
             dirty_paths,
             read_only_paths,
@@ -131,11 +130,23 @@ impl Signex {
         };
         let fit =
             crate::tab_bar::overflow::strip_split(tabs, &visible, document.active_tab, &marks);
-        if fit.hidden.is_empty() {
+        // A filter that matches only shown tabs keeps the menu open, so the
+        // field the user is typing in stays.
+        if fit.hidden.is_empty() && marks.find_query.is_none() {
             return Vec::new();
         }
         let tokens = &document_view.panel_ctx.tokens;
         let titled = (tabs.as_slice(), document.projects.as_slice());
+        let find = crate::tab_bar::find::find_row(
+            ui.tab_find.query.as_str(),
+            marks.theme_id,
+            tokens,
+            &ui.i18n,
+        )
+        .map(move |msg| Message::Tab {
+            window_id: main,
+            msg,
+        });
         let entries = crate::tab_bar::overflow::hidden_tab_entries(
             titled,
             &fit.hidden,
@@ -145,6 +156,7 @@ impl Signex {
                 window_id: main,
                 msg: crate::tab_bar::TabMessage::OverflowTabPicked(i),
             },
+            find,
         );
         let width = crate::tab_bar::overflow::hidden_menu_width(
             titled,

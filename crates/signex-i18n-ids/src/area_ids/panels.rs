@@ -54,10 +54,12 @@ define_ids! {
     PANELS_STATUS_BAR_VARIANT_COMPARE = "panels-status-bar-variant-compare";
     PANELS_STATUS_BAR_VARIANT_MANAGE = "panels-status-bar-variant-manage";
     PANELS_STATUS_BAR_VARIANT_FITTED = "panels-status-bar-variant-fitted";
+    PANELS_STATUS_BAR_VARIANT_FITTED_CAPTION = "panels-status-bar-variant-fitted-caption";
     PANELS_GRID_SNAP_TITLE = "panels-grid-snap-title";
     PANELS_GRID_SNAP_PITCH = "panels-grid-snap-pitch";
     PANELS_GRID_SNAP_PITCH_VALUE = "panels-grid-snap-pitch-value";
     PANELS_GRID_SNAP_FOOT = "panels-grid-snap-foot";
+    PANELS_GRID_SNAP_PREVIEW_CAPTION = "panels-grid-snap-preview-caption";
     PANELS_LIST_GROUP_PROJECT = "panels-list-group-project";
     PANELS_LIST_GROUP_INSPECT = "panels-list-group-inspect";
     PANELS_LIST_GROUP_VERIFY = "panels-list-group-verify";

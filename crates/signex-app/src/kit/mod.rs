@@ -4,7 +4,8 @@
 //!
 //! Leaf elements: [`button`], [`card`], [`chip`], [`divider`],
 //! [`field_row`], [`inset`], [`key_cap`], [`pane_scroll`], [`search_field`],
-//! [`stat_tile`], [`table_header`], [`tooltip`] and the [`dialog_footer`].
+//! [`stat_tile`], [`table_header`], [`tooltip`], [`unit_field`] and the
+//! [`dialog_footer`].
 //!
 //! Structure: [`panel`], [`section`], [`property_grid`], [`list_panel`] with
 //! its [`table`] and [`empty_state`], [`tile_grid`], and the one modal
@@ -40,6 +41,7 @@ pub mod table;
 pub mod table_header;
 pub mod tile_grid;
 pub mod tooltip;
+pub mod unit_field;
 
 pub use button::{ButtonSize, danger, ghost, link, primary, secondary, small};
 pub use card::card;
@@ -62,3 +64,4 @@ pub use table::{TableColumn, TableRow, table};
 pub use table_header::{table_header, table_header_sized};
 pub use tile_grid::{Tile, tile_grid};
 pub use tooltip::tooltip;
+pub use unit_field::unit_field;
