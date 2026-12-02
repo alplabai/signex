@@ -49,11 +49,16 @@ pub(crate) fn placement_scale(paper: (f64, f64)) -> f32 {
 /// badge sits outside the box, touching it at that corner.
 pub(crate) fn foot_at(corner: BadgeCorner, target: &Aabb, m: &AnnotationFlagMetrics) -> [f32; 2] {
     let (width, pole) = (f64::from(m.pennant_width_mm), f64::from(m.pole_mm));
+    // A left badge ends one stroke short of the target's left edge, as a
+    // right one starts one stroke inside its right edge: ending exactly on
+    // the edge put the pennant a rounding error over a neighbour flush with
+    // that edge, so the corner never read as free.
+    let left = target.min_x - width - f64::from(m.stroke_mm);
     let (x, y) = match corner {
         BadgeCorner::TopRight => (target.max_x, target.min_y),
-        BadgeCorner::TopLeft => (target.min_x - width, target.min_y),
+        BadgeCorner::TopLeft => (left, target.min_y),
         BadgeCorner::BottomRight => (target.max_x, target.max_y + pole),
-        BadgeCorner::BottomLeft => (target.min_x - width, target.max_y + pole),
+        BadgeCorner::BottomLeft => (left, target.max_y + pole),
     };
     [x as f32, y as f32]
 }
