@@ -544,7 +544,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `sync_sheet_entries` | Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview | design | — | — |
 | `sync_sheet_pins` | Sync the selected sheet symbol's pins with its child sheet | design | — | — |
 | `toggle_notebook_badges` | Show or hide the Notebook badges on the schematic | view | `B` | — |
-| `toggle_part_fit` | Toggle the selected parts between fitted and not fitted in the active variant | design | `Shift+N` | — |
+| `toggle_part_fit` | Toggle the selected parts between fitted and not fitted in the active variant | design | `Shift+N`, `Shift+N` | — |
 | `tool_select` | Tool select | select | — | — |
 | `update_pcb_from_schematic` | Update PCB from schematic | pcb_sync | — | — |
 | `wrap_rich_note_selection` | Wrap the selection of a rich text note in Typst markup | edit | — | — |

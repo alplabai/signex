@@ -160,6 +160,8 @@ fn multi_binding_hints_keep_the_order_they_had_on_trunk() {
                 ("open_command_palette", "Ctrl+Shift+P"),
                 // `Q` on a board loads first, so `Ctrl+Q` stays the hint (#2406).
                 ("cycle_unit", "Ctrl+Q"),
+                // `Shift+N` on a board as on a sheet (#3371).
+                ("toggle_part_fit", "Shift+N"),
             ],
         ),
         (
@@ -201,8 +203,10 @@ fn multi_binding_hints_keep_the_order_they_had_on_trunk() {
             .map(|(a, _)| a.as_str())
             .collect();
         // `*` moved to next_signal_layer, so it has two bindings too (#2357);
-        // `Q` on a board gave cycle_unit its second (#2406).
-        assert_eq!(multi.len(), 5, "{id}: {multi:?}");
+        // `Q` on a board gave cycle_unit its second (#2406); Signex Standard's
+        // `Shift+N` on a board gave toggle_part_fit its second (#3371).
+        let expected = if id == "signex_standard" { 6 } else { 5 };
+        assert_eq!(multi.len(), expected, "{id}: {multi:?}");
     }
 }
 
