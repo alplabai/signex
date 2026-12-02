@@ -22,6 +22,7 @@ mod panes;
 mod power;
 mod query;
 mod refusal;
+mod restore;
 mod review;
 mod sync_status;
 mod tab;
@@ -33,6 +34,8 @@ mod view_state;
 mod command_tests;
 #[cfg(test)]
 mod doc_id_tests;
+#[cfg(test)]
+mod key_tests;
 #[cfg(test)]
 mod on_demand_tests;
 #[cfg(test)]

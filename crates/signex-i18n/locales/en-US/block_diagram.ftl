@@ -117,6 +117,7 @@ block-diagram-refused-not-a-diagram = { $name } is a { $kind }, not a block diag
 block-diagram-refused-not-open = { $file } is not an open block diagram; open it first.
 block-diagram-refused-read-only = { $file } is from a newer Signex ({ $token }) and opens read-only.
 block-diagram-refused-saving = { $file } is already being saved.
+block-diagram-refused-restoring = { $file } is being restored from History, so the save was refused. Try again when that finishes.
 block-diagram-refused-no-project = Open a project first: a new block diagram goes in its folder.
 block-diagram-refused-already-open = { $file } is already open.
 block-diagram-refused-bad-name = `{ $name }` is not a file name for a block diagram.
