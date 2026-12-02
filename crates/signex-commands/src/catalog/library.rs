@@ -130,6 +130,56 @@ const NEW_LIBRARY: &[Operand] = &[
     optional("lfs", OperandKind::Bool),
 ];
 
+// #2944: the row writes. `library` is an open library (its id or path),
+// `part` a row id or a part number, `revision` the base revision the caller
+// read (`query_library`'s `revision`); left out, the row as the app holds it
+// is the base. Each write is committed at once, as the browser's are.
+
+/// Add a row to an existing `table`, with the part number `part`.
+const LIBRARY_ADD_ROW: &[Operand] = &[
+    required("library", OperandKind::Text),
+    required("table", OperandKind::Text),
+    required("part", OperandKind::Text),
+    optional("class", OperandKind::Text),
+    optional("description", OperandKind::Text),
+    optional("manufacturer", OperandKind::Text),
+    optional("mpn", OperandKind::Text),
+];
+
+/// Set one `field` of a row to `value`, as a cell commit does; a `value`
+/// left out or empty clears a field that may be empty.
+const LIBRARY_SET_ROW: &[Operand] = &[
+    required("library", OperandKind::Text),
+    required("part", OperandKind::Text),
+    required("field", OperandKind::Text),
+    optional("value", OperandKind::Text),
+    optional("revision", OperandKind::Text),
+];
+
+/// Remove a row.
+const LIBRARY_REMOVE_ROW: &[Operand] = &[
+    required("library", OperandKind::Text),
+    required("part", OperandKind::Text),
+    optional("revision", OperandKind::Text),
+];
+
+/// Set a row's lifecycle `state`.
+const LIBRARY_SET_STATE: &[Operand] = &[
+    required("library", OperandKind::Text),
+    required("part", OperandKind::Text),
+    required("state", OperandKind::Text),
+    optional("revision", OperandKind::Text),
+];
+
+/// Set a row's primary manufacturer part; at least one of the two.
+const LIBRARY_SET_PART: &[Operand] = &[
+    required("library", OperandKind::Text),
+    required("part", OperandKind::Text),
+    optional("manufacturer", OperandKind::Text),
+    optional("mpn", OperandKind::Text),
+    optional("revision", OperandKind::Text),
+];
+
 pub(super) const LIBRARY: &[CommandMetadata] = &[
     CommandMetadata {
         id: "open_library_browser",
@@ -363,6 +413,62 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: NEW_LIBRARY,
+        ..CommandMetadata::DEFAULT
+    },
+    // #2944: the library row writes (docs/CLI.md, "Library rows").
+    CommandMetadata {
+        id: "library_add_row",
+        category: "library",
+        label: command_ids::CMD_LIBRARY_ADD_ROW,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES_NOT_UNDOABLE,
+        operands: LIBRARY_ADD_ROW,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "library_set_row",
+        category: "library",
+        label: command_ids::CMD_LIBRARY_SET_ROW,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES_NOT_UNDOABLE,
+        operands: LIBRARY_SET_ROW,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "library_remove_row",
+        category: "library",
+        label: command_ids::CMD_LIBRARY_REMOVE_ROW,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES_NOT_UNDOABLE,
+        operands: LIBRARY_REMOVE_ROW,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "library_set_state",
+        category: "library",
+        label: command_ids::CMD_LIBRARY_SET_STATE,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES_NOT_UNDOABLE,
+        operands: LIBRARY_SET_STATE,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "library_set_part",
+        category: "library",
+        label: command_ids::CMD_LIBRARY_SET_PART,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES_NOT_UNDOABLE,
+        operands: LIBRARY_SET_PART,
         ..CommandMetadata::DEFAULT
     },
     // Mockup row 220 (#3256): Pad Actions ▸ Renumber Pads…, a tool mode of the

@@ -73,6 +73,11 @@ impl Signex {
                 },
                 outcome,
             ),
+            WriteKind::RowCommand {
+                table,
+                row_id,
+                saved,
+            } => self.row_command_saved(library_path, table, row_id, saved, row, outcome),
             WriteKind::TableCreated { name } => self.table_created(library_path, name, outcome),
             WriteKind::TableRenamed { old, new } => {
                 self.table_renamed(library_path, old, new, outcome)

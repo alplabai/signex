@@ -86,7 +86,8 @@ impl EditAttempt {
                 msg,
                 FootprintEditorMsg::DeleteSilkF
                     | FootprintEditorMsg::SketchAddConstraintForSelection(_)
-            ) || answers_centre_pick(editor, msg),
+            ) || answers_centre_pick(editor, msg)
+                || super::draw_layer::is_refused_draw(editor, msg),
         }
     }
 

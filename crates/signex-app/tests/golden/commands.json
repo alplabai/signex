@@ -1065,6 +1065,31 @@
     "category": "pcb"
   },
   {
+    "id": "library_add_row",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "library_remove_row",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "library_set_part",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "library_set_row",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "library_set_state",
+    "group": "General",
+    "category": "library"
+  },
+  {
     "id": "list_annotations",
     "group": "General",
     "category": "design"

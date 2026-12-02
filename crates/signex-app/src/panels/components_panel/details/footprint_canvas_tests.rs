@@ -292,10 +292,11 @@ fn preview_shows_drill_hole_pad_shapes_and_silk_text() {
     assert_eq!(draw_preview(&model, &show(&model)).texts(), 5);
 }
 
-/// #2895: a slotted pad, which the board cannot hold, is drawn by the
-/// editor's pad renderer in both the preview and the editor canvas, with
-/// its slot: a longer slot or a turned slot paints a different hole than
-/// a slot as short as the drill, which draws round.
+/// #2895: a slotted pad is drawn with its slot in both the preview and the
+/// editor canvas: a longer slot or a turned slot paints a different hole
+/// than a slot as short as the drill, which draws round. Since #3128 the
+/// board holds a slot exactly, so the preview draws it with the board pads,
+/// not the editor's pad renderer for pads the board cannot hold.
 #[test]
 fn a_slotted_pad_draws_its_slot_in_the_preview_and_the_editor() {
     let slotted = |length: f64, hole_rotation: Option<f64>| {
@@ -313,10 +314,9 @@ fn a_slotted_pad_draws_its_slot_in_the_preview_and_the_editor() {
     let round = slotted(0.6, None);
     let model = preview_of(&round);
     let at = show(&model);
-    assert_eq!(
-        model.unheld_pads().len(),
-        1,
-        "the board does not hold a slot"
+    assert!(
+        model.unheld_pads().is_empty(),
+        "the board holds a slot since #3128"
     );
     type Draw<'a> = &'a dyn Fn(&Footprint) -> String;
     let preview: Draw<'_> = &|fp| draw_preview(&preview_of(fp), &at).dump;

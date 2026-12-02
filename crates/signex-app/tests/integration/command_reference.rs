@@ -185,6 +185,12 @@ fn render() -> String {
          without operands it opens the Change Component dialog on the selection.\n\
          Rules in [CLI.md](CLI.md), \"Changing a part's component\".\n\
          \n\
+         `library_add_row`, `library_set_row`, `library_remove_row`, `library_set_state`\n\
+         and `library_set_part` edit the rows of an open library and write them at\n\
+         once, as the Library Browser does (capability `library-write`); each answers\n\
+         with the row it left in the shape of `query_library`. Rules in\n\
+         [CLI.md](CLI.md), \"Library rows\".\n\
+         \n\
          Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).\n",
     );
 

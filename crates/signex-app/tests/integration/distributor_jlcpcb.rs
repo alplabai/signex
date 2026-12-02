@@ -1,14 +1,19 @@
 //! JLCPCB adapter integration tests using wiremock.
 
-#![cfg(feature = "distributors-community")]
-
 use std::future::Future;
 
 use serde_json::json;
+use signex_app::library::http_transport::ReqwestTransport;
+use signex_library::SharedTransport;
 use signex_library::distributor::{DistributorAdapter, DistributorSource};
 use signex_library::distributors::jlcpcb::JlcpcbAdapter;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// The real HTTP adapter, as the app hands it to every client.
+fn http() -> SharedTransport {
+    ReqwestTransport::shared()
+}
 
 fn fixture_response(mpn: &str) -> serde_json::Value {
     json!({
@@ -66,7 +71,7 @@ fn lookup_by_mpn_parses_wiremock_fixture() {
             })
         },
         |base| {
-            let adapter = JlcpcbAdapter::with_base_url(base, None);
+            let adapter = JlcpcbAdapter::with_base_url(base, None, http());
             let parts = adapter.lookup_by_mpn("RC0805FR-0710KL").unwrap();
             assert_eq!(parts.len(), 1);
             let p = &parts[0];
@@ -98,7 +103,7 @@ fn lookup_by_mpn_handles_empty_list() {
             })
         },
         |base| {
-            let adapter = JlcpcbAdapter::with_base_url(base, None);
+            let adapter = JlcpcbAdapter::with_base_url(base, None, http());
             let parts = adapter.lookup_by_mpn("UNKNOWN").unwrap();
             assert!(parts.is_empty());
         },
@@ -139,7 +144,7 @@ fn cache_hit_short_circuits_post() {
             })
         },
         move |base| {
-            let adapter = JlcpcbAdapter::with_base_url(base, Some(cache_for_test));
+            let adapter = JlcpcbAdapter::with_base_url(base, Some(cache_for_test), http());
             let parts = adapter.lookup_by_mpn("RC0805FR-0710KL").unwrap();
             assert_eq!(parts.len(), 1);
             assert_eq!(parts[0].description, "Pre-cached");
@@ -150,7 +155,7 @@ fn cache_hit_short_circuits_post() {
 #[test]
 #[ignore = "live API — requires network access"]
 fn live_lookup_smoke() {
-    let adapter = JlcpcbAdapter::new(None);
+    let adapter = JlcpcbAdapter::new(None, http());
     let _ = adapter.lookup_by_mpn("RC0805FR-0710KL").expect("network");
 }
 
@@ -172,7 +177,7 @@ fn lookup_by_url_picks_the_hit_with_the_url_code_not_the_last() {
             })
         },
         |base| {
-            let adapter = JlcpcbAdapter::with_base_url(base, None);
+            let adapter = JlcpcbAdapter::with_base_url(base, None, http());
             let url = url::Url::parse("https://jlcpcb.com/partdetail/X?partno=C17414").unwrap();
             let part = adapter.lookup_by_url(&url).unwrap().unwrap();
             assert_eq!(part.mpn, "RC0805FR-0710KL");
@@ -182,7 +187,7 @@ fn lookup_by_url_picks_the_hit_with_the_url_code_not_the_last() {
 
 #[test]
 fn refresh_pricing_reports_that_jlcpcb_has_no_pricing() {
-    let adapter = JlcpcbAdapter::with_base_url("http://unused.invalid", None);
+    let adapter = JlcpcbAdapter::with_base_url("http://unused.invalid", None, http());
     let part = signex_library::distributor::DistributorPart {
         mpn: "RC0805FR-0710KL".into(),
         manufacturer: "Yageo".into(),

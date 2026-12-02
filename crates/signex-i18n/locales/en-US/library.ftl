@@ -933,6 +933,18 @@ library-command-recovery-busy = { $path } is still being written; run the re-ini
 library-command-new-open = The New Library dialog is open for { $path }; finish it first
 library-command-new-lfs = `lfs=true` needs `git=true`: Git LFS works only in a Git repository
 library-command-new-not-registered = { $path } cannot be a library path; nothing was registered
+# #2944: the library row commands. $field, $state, $revision, $operand and $part are what was given.
+library-command-row-read-only = Library { $library } is read-only, so nothing was written
+library-command-row-field = A row has no field `{ $field }`; use internal_pn, class, description, manufacturer, mpn or parameters.<name>
+library-command-row-value = `{ $field }` cannot be set to that value: { $reason }
+library-command-row-state = `state` must be draft, in_review, released, deprecated or obsolete, not `{ $state }`
+library-command-row-revision = `revision` must be a whole number, not `{ $revision }`
+library-command-row-part-needs = `library_set_part` needs `manufacturer`, `mpn` or both
+library-command-row-table = Library { $library } has no table `{ $table }`; its tables are { $tables }
+library-command-row-pn-taken = Part number `{ $part }` is already used by a row of table { $table }; nothing was written
+library-command-row-empty = `{ $operand }` cannot be empty
+library-command-row-stale = Row { $part } of { $library } changed after it was read, so nothing was written; query it again and retry
+library-command-row-failed = `{ $command }` wrote nothing: { $reason }
 
 # Library import (#3113, #3114). $env is an environment variable.
 library-import-not-installed = No library converter was found. Install one as a program named signex-<format>-import on PATH, or list converter programs in { $env }.
@@ -1276,6 +1288,9 @@ library-table-rename-while-saving = A row of this library is still being saved, 
 # A row save refused while its table is being renamed (#3260). $table is the
 # table's current name. The edit is kept.
 library-row-save-while-table-renaming = Table { $table } is being renamed, so this row was not saved. Your edit is kept; save again once the rename has finished.
+# A symbol or footprint bind refused because the row's table is being renamed
+# (#3351). $table is the table's current name. Nothing is bound.
+library-bind-while-table-renaming = Table { $table } is being renamed, so nothing was bound. Pick it again once the rename has finished.
 # A row save refused because a document newly pins a PDF the library does not
 # hold (#3262). $file is the pinned file's name. The fix comes first: the
 # Messages panel cuts a long line.

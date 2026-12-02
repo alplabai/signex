@@ -15,7 +15,7 @@ use super::forms::Form::{self, ActiveBar, Bridge, BridgeContextMenu, HeadlessWit
 use super::forms::Form::{AgentWindowLayout, Check, CloseInWindow, HeadlessNewDocument};
 use super::forms::Form::{Operand, Query, SplitCore, StillRunsRefusal, StillRunsUnavailable};
 use super::inputs::Input::{self, *};
-use super::plain_operands::{LIBRARY_DIALOGS, NAMED_DOCUMENT_ONLY, PLACEMENTS};
+use super::plain_operands::{LIBRARY_DIALOGS, LIBRARY_ROW_WRITES, NAMED_DOCUMENT_ONLY, PLACEMENTS};
 
 mod checklist;
 mod gerber_viewer;
@@ -200,6 +200,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // #3013: the library dialogs' actions read the dialog they fill, the
     // library state and their operands; nothing implicit.
     (LIBRARY_DIALOGS, Operand, &[]),
+    // #2944: the row writes read the library state and their operands; the
+    // browser's selection and open editors are not read.
+    (LIBRARY_ROW_WRITES, Operand, &[]),
     // #2457: from the palette, Arrange in Room acts on the room Properties
     // shows on the board in view.
     (

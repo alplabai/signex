@@ -214,6 +214,11 @@ layout_plan_set
 layout_plan_status
 leave_sheet
 length_matching
+library_add_row
+library_remove_row
+library_set_part
+library_set_row
+library_set_state
 list_annotations
 list_diff_pairs
 list_documents

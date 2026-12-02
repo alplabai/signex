@@ -1,12 +1,16 @@
 //! Footprint Layers panel: the layers grouped by board side, an eye toggle
 //! and a colour swatch per layer, and the "Show all" / "Top side only"
 //! shortcuts. Each board layer the footprint's graphics on other layers use
-//! gets a row of its own in its side's group, shown only while used (#3133). A pure view over the panel context; every press is a
-//! `PanelMsg` that the dock handler forwards to the editor.
+//! gets a row of its own in its side's group, shown only while used (#3133),
+//! and the panel also lists Mechanical 1 to 4 and Notes as draw layers
+//! (#3205). A click on a row's name makes it the layer the drawing tools draw
+//! on; the eye keeps its own press. A pure view over the panel context; every
+//! press is a `PanelMsg` that the dock handler forwards to the editor.
 
 use iced::widget::{Column, container, row};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
+use signex_types::pcb_layer::PcbLayer;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, text};
 
@@ -76,10 +80,12 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 colour: layer.color(),
                 name: t!(i18n, layer.message()).into(),
                 id: layer.standard_name().to_string(),
+                pick: Some(layer.board_layer()),
             };
             col = col.push(layer_row(
                 face,
                 fp.layer_visibility.get(*layer),
+                fp.draw_layer,
                 tokens,
                 i18n,
             ));
@@ -88,6 +94,7 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             col = col.push(layer_row(
                 other_face(other, i18n),
                 other.visible,
+                fp.draw_layer,
                 tokens,
                 i18n,
             ));
@@ -103,6 +110,9 @@ struct RowFace {
     colour: Color,
     name: Label<'static>,
     id: String,
+    /// The board layer a click on the row makes the draw layer; `None` for
+    /// a layer id this build does not know.
+    pick: Option<PcbLayer>,
 }
 
 /// The row of a board layer the graphics on other layers use: the board's
@@ -117,6 +127,7 @@ fn other_face(row: &OtherLayerRow, i18n: &I18n) -> RowFace {
         colour: row.colour,
         name,
         id: row.id.clone(),
+        pick: row.layer,
     }
 }
 
@@ -124,6 +135,7 @@ fn other_face(row: &OtherLayerRow, i18n: &I18n) -> RowFace {
 fn layer_row<'a>(
     face: RowFace,
     visible: bool,
+    draw_layer: PcbLayer,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
@@ -186,21 +198,48 @@ fn layer_row<'a>(
             ..container::Style::default()
         });
 
+    // A click on the rest of the row makes it the draw layer (#3205); the
+    // draw layer's row is tinted.
+    let active = face.pick.is_some() && face.pick == Some(draw_layer);
+    let name = row![
+        swatch.boxed(),
+        text(face.name).size(TS.body).color(label_ink).boxed(),
+        text(UserText::new(face.id))
+            .size(TS.caption)
+            .font(crate::fonts::iced_font_for_family(
+                crate::fonts::CHROME_MONO_FONT,
+            ))
+            .color(muted)
+            .boxed(),
+    ]
+    .spacing(SP.m)
+    .align_y(iced::Alignment::Center);
+    let mut pick = button(name)
+        .width(Length::Fill)
+        .padding([SP.xs, 0.0])
+        .style(move |_: &Theme, status| button::Style {
+            background: match (active, status) {
+                (true, _) => Some(Background::Color(Color { a: 0.16, ..ink })),
+                (false, button::Status::Hovered) => {
+                    Some(Background::Color(Color { a: 0.08, ..ink }))
+                }
+                _ => None,
+            },
+            text_color: label_ink,
+            border: Border {
+                radius: radius.into(),
+                ..Border::default()
+            },
+            ..button::Style::default()
+        });
+    if let Some(layer) = face.pick {
+        pick = pick.on_press(PanelMsg::FpEditorDrawLayerPicked(layer));
+    }
+
     container(
-        row![
-            eye.boxed(),
-            swatch.boxed(),
-            text(face.name).size(TS.body).color(label_ink).boxed(),
-            text(UserText::new(face.id))
-                .size(TS.caption)
-                .font(crate::fonts::iced_font_for_family(
-                    crate::fonts::CHROME_MONO_FONT,
-                ))
-                .color(muted)
-                .boxed(),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+        row![eye.boxed(), pick.boxed()]
+            .spacing(SP.m)
+            .align_y(iced::Alignment::Center),
     )
     .padding([0.0, SP.m])
     .width(Length::Fill)
