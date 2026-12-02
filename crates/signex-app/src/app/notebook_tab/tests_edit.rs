@@ -302,6 +302,48 @@ fn a_panicked_compile_lands_and_the_next_edit_compiles() {
     );
 }
 
+/// #3083: the compile runner, not the test, gives a panicked job its
+/// generation: a job that panics in its worker lands as a failed compile
+/// of the generation that was running, and the next edit compiles again.
+#[test]
+fn a_job_that_panics_in_its_worker_lands_with_its_generation() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);
+    let _compiling = app.update(crate::app::Message::from(NotebookMsg::TextActed {
+        project_id: id,
+        action: typed('x'),
+    }));
+    let generation = app.ui_state.notebook_tabs[&id]
+        .compile
+        .running
+        .expect("a compile runs");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let outcome = runtime.block_on(super::compile::run_compile(
+        || panic!("the compile worker panicked"),
+        generation,
+    ));
+    assert_eq!(outcome.generation, generation);
+    assert!(!outcome.status.compiled);
+    let _ = app.update(crate::app::Message::from(NotebookMsg::Compiled {
+        project_id: id,
+        outcome: Arc::new(outcome),
+    }));
+    assert!(app.ui_state.notebook_tabs[&id].compile.running.is_none());
+    let _again = app.update(crate::app::Message::from(NotebookMsg::TextActed {
+        project_id: id,
+        action: typed('y'),
+    }));
+    let compile = &app.ui_state.notebook_tabs[&id].compile;
+    assert!(
+        compile.running.is_some_and(|next| next > generation),
+        "the next edit compiles"
+    );
+}
+
 #[test]
 fn a_compile_that_is_not_the_running_one_is_dropped() {
     let dir = tempfile::tempdir().unwrap();

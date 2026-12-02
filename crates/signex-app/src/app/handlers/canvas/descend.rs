@@ -115,10 +115,9 @@ impl Signex {
             if !open && !path.exists() {
                 match on_missing {
                     OnMissingFile::Refuse => log_missing_sheet_refused(&path),
-                    OnMissingFile::OfferCreate => crate::diagnostics::log_warning(format!(
-                        "The sheet {} is missing; open its parent sheet in the main window to create it.",
-                        path.display()
-                    )),
+                    OnMissingFile::OfferCreate => {
+                        crate::diagnostics::log_warning(missing_sheet_in_window_line(&path));
+                    }
                 }
                 return Task::none();
             }
@@ -291,8 +290,30 @@ pub(crate) fn refused_descent_line(why: &str, path: &std::path::Path) -> String 
     )
 }
 
+/// The Messages line for a missing child sheet met from an undocked window,
+/// reason first for the same 160-byte cut.
+pub(crate) fn missing_sheet_in_window_line(path: &std::path::Path) -> String {
+    format!(
+        "The sheet is missing; open its parent sheet in the main window to create it. Sheet: {}",
+        path.display()
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    /// #3083: the missing-sheet line keeps its advice after compaction.
+    #[test]
+    fn a_missing_sheet_line_keeps_its_advice_after_compaction() {
+        let path = std::path::PathBuf::from(format!("/{}/child.snxsch", "d".repeat(200)));
+        let line = super::missing_sheet_in_window_line(&path);
+        let out = crate::diagnostics::compact_message(&line);
+        assert_ne!(out, line, "the line must need compacting");
+        assert!(
+            out.contains("open its parent sheet in the main window to create it"),
+            "{out}"
+        );
+    }
+
     #[test]
     fn a_refused_descent_line_keeps_its_reason_after_compaction() {
         let why = "the sheet is entered through another placement now";
