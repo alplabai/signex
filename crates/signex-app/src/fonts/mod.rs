@@ -806,6 +806,9 @@ pub use extension_prefs::*;
 pub use fast_grids::*;
 pub use language::*;
 pub use layer_strip::*;
+pub use library_origins::{
+    confirm_library_origin, read_confirmed_library_origins, read_confirmed_library_origins_from,
+};
 pub use misc::*;
 pub use ordered_write::{
     OrderedPrefWrite, background_pref_merge, background_pref_write, wait_for_pref_writes,
@@ -813,9 +816,6 @@ pub use ordered_write::{
 #[cfg(test)]
 pub(crate) use ordered_write::{install_wait_probe, take_wait_probe};
 pub(crate) use pcb_bar::*;
-pub use library_origins::{
-    confirm_library_origin, read_confirmed_library_origins, read_confirmed_library_origins_from,
-};
 pub use presets::*;
 pub use recent::*;
 pub use setup_profiles::{

@@ -178,7 +178,12 @@ pub(crate) fn prepare_database_mount(
     env: &database_mounts::DatabaseOpenEnv<'_>,
 ) -> Result<PreparedMount, LibraryError> {
     let adapter = database_mounts::open_database(path, manifest, env)?;
-    let mut entry = new_entry(path, adapter.as_ref());
+    // A server library records no file provenance (no repository or remote).
+    let mut entry = new_entry(
+        path,
+        adapter.as_ref(),
+        signex_library::LibraryProvenance::default(),
+    );
     if let Err(e) = entry.reload_tables(adapter.as_ref()) {
         tracing::warn!(
             target: "signex::library",
