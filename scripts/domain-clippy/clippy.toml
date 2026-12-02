@@ -4,8 +4,9 @@
 # through the host ports of ADR-0006. They make no blocking network call
 # either (#3220), so the reqwest::blocking request calls are banned too. The script points CLIPPY_CONF_DIR here,
 # so the root clippy.toml (the app's bans) does not apply to that run, and the
-# normal workspace clippy never sees these. Sites not moved yet are in
-# scripts/domain-io-allowlist.txt, which only shrinks.
+# normal workspace clippy never sees these. Sites not moved yet are lines of the
+# IO census baseline, scripts/io-census-baseline.txt, which only shrinks; the
+# script fails on a banned call the census does not count.
 disallowed-methods = [
     { path = "std::fs::read", reason = "a domain crate takes file contents as bytes from the host (#2431)" },
     { path = "std::fs::read_to_string", reason = "a domain crate takes file contents from the host (#2431)" },

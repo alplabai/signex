@@ -111,6 +111,12 @@ for c in 'read_to_string("a")' 'std::fs::write("a", "")' 'fs::read_dir("a")' 'fs
 done
 case_one domain_blocking_client_call 1 crates/signex-library/src/a.rs 'use reqwest::blocking::Client;
 fn f(c: &Client) { c.post("u").send(); }'
+# Shapes the type-resolved half (check_domain_io.sh) found the census missing.
+case_one domain_clock_as_value 0 crates/signex-library/src/a.rs 'fn f(t: Option<DateTime<Utc>>) { t.unwrap_or_else(Utc::now); }' 'signex-library src/a.rs::f clock 1'
+case_one domain_open_options_open 0 crates/signex-library/src/a.rs 'fn f() { fs::OpenOptions::new().read(true).open("a"); }' 'signex-library src/a.rs::f file 2'
+case_one domain_client_request 0 crates/signex-library/src/a.rs 'use reqwest::blocking::Client;
+fn f(&self) { self.client.post(url); }' 'signex-library src/a.rs::f network 1'
+case_one domain_io_in_macro 0 crates/signex-library/src/a.rs 'fn f() { format!("{}", Uuid::now_v7().simple()); }' 'signex-library src/a.rs::f macro 1'
 case_one domain_engine_fs 1 crates/signex-engine/src/b.rs 'fn f() { std::fs::read("a"); }'
 case_one domain_comment 0 crates/signex-types/src/a.rs '// std::fs::read("a") in a comment
 fn f() {}'

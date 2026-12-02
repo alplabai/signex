@@ -30,11 +30,13 @@
 # launchers) also counts test code and shell-own paths; only
 # crates/signex-app/src/io_ports/native.rs may do it.
 #
-# Blind spots: a call inside a macro's token tree (`format!(.., fs::read(..))`,
-# `assert!(..)`) is not parsed; calls are matched by path text, so a renamed
-# import (`use std::fs as f`), a glob import, a fn pointer (`.map(fs::read)`)
-# and a method on an already-built client (`client.post(..)`) are not seen,
-# while another type's method named like a path probe (`.exists()`) counts;
+# Blind spots: a macro's token tree is matched by text (io-macro, one hit per
+# macro, a narrower name list); calls are matched by path text, so a renamed
+# import (`use std::fs as f`), a glob import, a fn pointer other than an fs
+# function, clock or id source, and a method on a client not named `client`
+# are not seen, while another type's method named like a path probe
+# (`.exists()`) counts; in the DOMAIN crates the clippy half below closes these
+# for the banned calls;
 # two fns with one name in one file share a key; an outline test module with
 # `#[path]` is not followed; the edit rule compares lines, so it cannot tell
 # a reformat from a change.
@@ -42,6 +44,11 @@
 # Usage: scripts/check_io_census.sh                    # check
 #        scripts/check_io_census.sh --no-growth <ref>  # check, and the <ref> rules above (CI)
 #        scripts/check_io_census.sh --generate         # shrink the baseline to the tree
+#        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per counted hit
+# The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
+# bans over the DOMAIN crates and fails on any banned call the census does not
+# count, so a renamed or glob import cannot hide one. Both enforce one rule and
+# share this baseline.
 # IO_CENSUS_ROOT=<dir> checks another tree with the rules from this script's
 # folder (the controls; an extension repository with a crates/*/src layout).
 set -euo pipefail
@@ -55,6 +62,7 @@ growth_ref=""
 while (( $# )); do
   case "$1" in
     --generate) mode=generate ;;
+    --hits) mode=hits ;;
     --no-growth)
       [[ -n "${2:-}" ]] || stop "--no-growth needs a git ref."
       growth_ref="$2"
@@ -131,8 +139,15 @@ hits="$(jq -nr --arg tf "$TEST_FILE" --arg own "$own_paths" --arg adapter "$LAUN
         and (any($f | sub("\\.rs$"; ""), folders; $testmods[.]) | not)
         and (any($f, ($f | folders); $own[.]) | not)
       end)
-  | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; ""))] | @tsv
+  | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1)] | @tsv
 ' <<<"$scan")" || stop "jq could not read the scan."
+
+# The census hits themselves, for the clippy half (scripts/check_domain_io.sh).
+if [[ "$mode" == hits ]]; then
+  printf '%s\n' "$hits"
+  verdict=ok
+  exit 0
+fi
 
 # ---- enclosing fns of the hit files: `<file>\t<start>\t<end>\t<name>`.
 fns=""

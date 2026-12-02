@@ -1,0 +1,14 @@
+# IO written inside a macro's arguments (`format!("{}", Uuid::now_v7())`):
+# ast-grep does not parse a macro's token tree as code, so the other rules
+# cannot see these calls. One hit per macro call, whatever it holds.
+id: io-macro
+language: rust
+severity: info
+message: IO inside a macro's arguments
+rule:
+  all:
+    - kind: token_tree
+    - inside:
+        kind: macro_invocation
+    - regex: '\b(fs::[a-z_]+|File::(open|create|create_new|options)|OpenOptions::new|(Instant|SystemTime)::now|(Utc|Local)::(now|today)|Uuid::(new_v4|now_v7)|Command::new|env::(var|var_os|current_dir|home_dir|temp_dir|args))\b|\.(exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)\(\)'
+    - not: { matches: in-test }

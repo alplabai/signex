@@ -4,9 +4,15 @@ severity: info
 message: randomness or a time-based or random id; ids come from the caller's IdSource
 rule:
   all:
-    - kind: call_expression
-    - has:
-        field: function
-        kind: scoped_identifier
-        regex: '^(uuid::)?Uuid::(new_v4|now_v7|now_v6|now_v1)$|^(rand|fastrand|getrandom)::'
+    - any:
+        - kind: call_expression
+          has:
+            field: function
+            kind: scoped_identifier
+            regex: '^(uuid::)?Uuid::(new_v4|now_v7|now_v6|now_v1)$|^(rand|fastrand|getrandom)::'
+        # An id source passed as a value (`.unwrap_or_else(Uuid::now_v7)`).
+        - kind: scoped_identifier
+          regex: '^(uuid::)?Uuid::(new_v4|now_v7|now_v6|now_v1)$'
+          inside:
+            kind: arguments
     - not: { matches: in-test }

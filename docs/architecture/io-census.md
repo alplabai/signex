@@ -8,11 +8,24 @@ those sites are lines on `scripts/io-census-baseline.txt`, a baseline that only
 shrinks and has no override. When its last line goes, the file goes and the
 census keeps running on an empty list.
 
-The census replaced two gates (one decision, one helper): the domain IO gate
-(`check_domain_io.sh`, clippy bans over the DOMAIN crates) and the
-native-side-effect gate (`check_io_ports.sh`, OS dialogs, browsers and
-launchers only in `io_ports/native.rs`). `scripts/test_check_io_census.sh`
-holds a control case for each check of both, next to the census's own cases.
+The census replaced the native-side-effect gate (`check_io_ports.sh`, OS
+dialogs, browsers and launchers only in `io_ports/native.rs`); rule
+`io-launch` does that job. The domain IO gate stays as the census's
+type-resolved half, with no list of its own (maintainer decision of
+2026-12-02):
+
+- `scripts/check_io_census.sh` reads source text: it counts and holds the one
+  baseline.
+- `scripts/check_domain_io.sh` runs clippy's bans
+  (`scripts/domain-clippy/clippy.toml`) over the DOMAIN crates' production
+  code and fails on any banned call that is not inside a census hit
+  (`check_io_census.sh --hits`). Clippy resolves types, so it catches what text
+  rules miss: a renamed or glob import, a method on an already-built client.
+  The fix is to write the call so the census sees it, or to extend a rule.
+
+Both enforce one rule: a DOMAIN IO site is allowed only as a census line.
+`scripts/test_check_io_census.sh` holds a control case for each check of the
+two old gates, and `scripts/test_check_domain_io.sh` the clippy half's own.
 
 ## What counts
 
@@ -24,7 +37,7 @@ The rules are ast-grep rules in `scripts/io-census/rules/`, one per kind:
 | `tempfile` | temporary files and folders |
 | `process` | `Command::new`, `process::exit` |
 | `launch` | `rfd`, `webbrowser`, and `open` / `xdg-open` / `explorer` processes |
-| `network` | reqwest, ureq, hyper, sockets, listeners; `.send()` / `.execute()` in a file that names reqwest |
+| `network` | reqwest, ureq, hyper, sockets, listeners; in a file that names reqwest, `.send()` / `.execute()` and a request built on a `client` |
 | `env` | environment variables, working folder, launch arguments, user folders |
 | `clock` | `Instant::now`, `SystemTime::now`, chrono and time `now`, sleeps |
 | `random` | `Uuid::now_v7` / `new_v4`, `rand`, `fastrand`, `getrandom` |
@@ -36,6 +49,7 @@ The rules are ast-grep rules in `scripts/io-census/rules/`, one per kind:
 | `watch` | file-system watchers |
 | `stdio` | `println!`, `eprintln!`, `dbg!`, the standard streams |
 | `thread` | threads and async runtimes |
+| `macro` | a macro whose arguments name IO (`format!("{}", Uuid::now_v7())`), once per macro call |
 | `helper` | calls of the public IO functions listed in `rules/io-helper.yml` (`atomic_write`, `parse_project`, `write_project`, `Engine::open`, …) |
 
 Production code only: `crates/*/src`, without test files (`tests.rs`,
@@ -73,9 +87,10 @@ outside any function), the kind, and how many such calls that function holds.
   reformat or a moved line from a real change.
 - An `ast-grep-ignore` comment with no rule id, or naming an `io-` rule, fails.
 
-The blind spots (calls inside macro arguments, renamed imports, fn pointers
-other than `std::fs`, a method on an already-built client outside reqwest
-files) are listed at the top of the script.
+The text rules' blind spots (renamed and glob imports, fn pointers other than
+`std::fs`, clocks and ids, a method on an already-built client) are listed at
+the top of the script. In the DOMAIN crates the clippy half closes them for
+the calls `scripts/domain-clippy/clippy.toml` bans; elsewhere review does.
 
 ## Shrinking the baseline
 
@@ -89,6 +104,8 @@ disappears only when its last call goes.
 its controls. The three `check · <os>` jobs run the plain census as well, as
 ADR-0006 decides. ast-grep reads source text whatever the `cfg`, so one run
 already sees the code of every OS; the per-OS runs cost a few seconds each.
+`check · ubuntu-latest` also runs the clippy half (it needs a build), and
+`lint` its controls on canned clippy output.
 
 ## Extension repositories
 

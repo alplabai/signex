@@ -116,8 +116,8 @@ fn fetch_version(
 ) -> Result<(u32, bool), LibraryError> {
     let fail =
         |e: &dyn std::fmt::Display| LibraryError::Backend(format!("library server /version: {e}"));
-    // Blocking HTTP in a domain crate: allowlisted in
-    // scripts/domain-io-allowlist.txt (#3220).
+    // Blocking HTTP in a domain crate: a line of
+    // scripts/io-census-baseline.txt (#3220).
     let resp = client.get(version_url).send().map_err(|e| fail(&e))?;
     if !resp.status().is_success() {
         return Err(fail(&resp.status()));

@@ -9,7 +9,7 @@ rule:
           has:
             field: function
             kind: scoped_identifier
-            regex: '^(::)?(std::|tokio::)?fs::[a-z_]+$|^(std::fs::|tokio::fs::)?(File::(open|create|create_new|options)|OpenOptions::new)$|^(std::path::)?(Path|PathBuf)::(exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)$|^(same_file::)?is_same_file$|^(walkdir::)?WalkDir::new$'
+            regex: '^(::)?(std::|tokio::)?fs::[a-z_]+$|^((std::|tokio::)?fs::)?(File::(open|create|create_new|options)|OpenOptions::new)$|^(std::path::)?(Path|PathBuf)::(exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)$|^(same_file::)?is_same_file$|^(walkdir::)?WalkDir::new$'
         # A path probe as a method; any receiver with these names counts.
         - kind: call_expression
           has:
@@ -18,6 +18,21 @@ rule:
             has:
               field: field
               regex: '^(exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)$'
+        # The `.open(..)` that ends an OpenOptions chain (clippy counts it apart).
+        - kind: call_expression
+          all:
+            - has:
+                field: function
+                kind: field_expression
+                has:
+                  field: field
+                  regex: '^open$'
+            - has:
+                field: function
+                has:
+                  stopBy: end
+                  kind: scoped_identifier
+                  regex: '(OpenOptions::new|File::options)$'
         # A std::fs function passed as a value (`.map_or(Ok(()), fs::create_dir_all)`).
         - kind: scoped_identifier
           regex: '^(::)?(std::|tokio::)?fs::[a-z_]+$'
