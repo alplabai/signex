@@ -57,8 +57,9 @@ Signex".
 ## Library tools
 
 `library <verb>` runs a library tool. It needs no project and no window,
-only reads (`render` writes only into its `--out` folder), and takes none of the
-`run` options. The verbs are `check`, `render` and `textconv`.
+only reads (`render` writes only into its `--out` folder, `token` writes the OS
+keychain), and takes none of the `run` options. The verbs are `check`, `render`,
+`textconv` and `token`.
 
 ### `library check`
 
@@ -224,6 +225,43 @@ An ordinary library's repository keeps a driver it already names. Release
 builds ship the app without `signex-cli`; then the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
+
+### `library token` {#library-server-tokens}
+
+```
+signex-cli library token set <server-url> <name>
+signex-cli library token remove <server-url> <name>
+```
+
+A library on a library server names its token as `auth = "@signex-keychain:NAME"`
+in its `.snxlib`. `library token set` stores that token in the OS keychain
+(service `signex-library-token`) under the server's origin and `NAME`:
+
+```
+printf '%s' "$TOKEN" | signex-cli library token set https://lib.example.com team
+```
+
+The token is read from standard input only, never from an argument, so it
+stays out of shell history and `ps`. All of standard input is the token, with
+one trailing line end removed; it must be one non-empty line of at most 16 KiB.
+A terminal on standard input is refused, since it would show what is typed.
+Nothing prints the token: on success one JSON line names the account, and an
+error never carries it:
+
+```
+{"account":"https://lib.example.com team","command":"library token set","ok":true}
+```
+
+`<server-url>` is an origin with an optional path (`http` or `https`, no user
+name, query or fragment). Only the origin counts: `https://lib.example.com:443/api`
+and `https://lib.example.com` name the same account, so a library file pointing
+at another server never reads this token. `set` replaces an earlier token;
+`remove` deletes it and succeeds when none is stored. There is no plaintext
+fallback: without a usable OS keychain (a headless Linux box with no Secret
+Service) the command fails, and CI uses `auth = "${env:SIGNEX_NAME}"` instead.
+The exit code is `0`, or `2` on a usage or keychain error. For the whole
+setup (trust, `--trust-origin`, row locks) see
+[Libraries on a library server](LIBRARY_SERVER.md).
 
 ## JSON Lines
 
