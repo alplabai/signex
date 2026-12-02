@@ -49,6 +49,10 @@ impl InputSource {
 /// One input of a Calculation.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CalculationInput {
+    /// The name `compute:` reads it by (#3219): its symbol without the
+    /// dollars, spaces and quotes, `$V_"ref"$` is `V_ref`; `None` when the
+    /// symbol is not a plain name or not written.
+    pub name: Option<String>,
     /// What it is, `Upper divider`; `None` when not written.
     pub quantity: Option<String>,
     pub source: InputSource,
@@ -75,9 +79,10 @@ pub(super) fn read_inputs(reader: &mut Reader) -> Vec<CalculationInput> {
 fn input_of(item: &FieldValue) -> Option<CalculationInput> {
     match item {
         FieldValue::Array(cells) => match cells.as_slice() {
-            [_symbol, quantity, source] => {
+            [symbol, quantity, source] => {
                 let (source, was) = source_of(source)?;
                 Some(CalculationInput {
+                    name: symbol_name(symbol),
                     quantity: quantity.as_text().map(|t| t.trim().to_string()),
                     source,
                     was,
@@ -86,11 +91,26 @@ fn input_of(item: &FieldValue) -> Option<CalculationInput> {
             _ => None,
         },
         other => Some(CalculationInput {
+            name: None,
             quantity: None,
             source: id_source(other)?,
             was: None,
         }),
     }
+}
+
+/// The name an input's symbol gives `compute:`: `$R_1$` is `R_1`,
+/// `$V_"ref"$` is `V_ref`. None for a symbol that is not an equation, or
+/// one that does not come down to a plain name (`$1/R$`).
+fn symbol_name(symbol: &FieldValue) -> Option<String> {
+    let FieldValue::Math(math) = symbol else {
+        return None;
+    };
+    let name: String = math
+        .chars()
+        .filter(|c| !matches!(c, '"' | '(' | ')') && !c.is_whitespace())
+        .collect();
+    (signex_expr::is_identifier(&name) && !signex_expr::is_reserved_constant(&name)).then_some(name)
 }
 
 /// A source and the value it was computed with.

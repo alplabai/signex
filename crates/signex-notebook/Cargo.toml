@@ -20,6 +20,9 @@ sha2 = { workspace = true }
 # The axes of a cell figure, for the out-of-date plot preview
 # (src/cell/figure_preview).
 roxmltree = { workspace = true }
+# A Calculation's `compute:` expression (src/compute.rs): the one
+# unit-checked expression engine.
+signex-expr = { workspace = true }
 signex-types = { workspace = true }
 thiserror = { workspace = true }
 toml = { workspace = true }

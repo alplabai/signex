@@ -87,6 +87,7 @@ mod calculation;
 mod card;
 mod card_spot;
 mod compile;
+mod compute;
 mod date;
 mod design;
 mod design_notes;
@@ -133,6 +134,7 @@ pub use compile::{
     Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity, PDF_CREATOR,
     PageImage, PageInfo, compile, compile_with_inputs,
 };
+pub use compute::{ComputeInput, Computed, compute_result};
 pub use date::IsoDate;
 pub use design::{DesignIndex, DesignNet, DesignPart, DesignPin, PinName, natural_order};
 pub use design_notes::{DesignNote, DesignNoteKind, board_notes, sheet_notes};
@@ -212,6 +214,8 @@ mod tests_cells_run;
 mod tests_cells_sandbox;
 #[cfg(test)]
 mod tests_compile;
+#[cfg(test)]
+mod tests_compute;
 #[cfg(test)]
 mod tests_design;
 #[cfg(test)]
