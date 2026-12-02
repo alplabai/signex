@@ -128,19 +128,10 @@ pub(super) fn digikey<'a>(
         // Nothing set up yet: a dashed card, a muted title that names the
         // state, then the status pill with the primary action on the row
         // under it (mockup row 149).
-        let name = row![
-            text(t!(i18n, ids::LIBRARY_DIGIKEY_NOT_CONNECTED_TITLE))
-                .size(TS.label)
-                .font(semibold())
-                .color(resolve(tokens).ink3),
-            status_pill(
-                t!(i18n, ids::LIBRARY_DIGIKEY_EMPTY_STATE_TAG),
-                PillTone::Info,
-                tokens,
-            ),
-        ]
-        .spacing(SP.m)
-        .align_y(Alignment::Center);
+        let name = text(t!(i18n, ids::LIBRARY_DIGIKEY_NOT_CONNECTED_TITLE))
+            .size(TS.label)
+            .font(semibold())
+            .color(resolve(tokens).ink3);
         let status_row = row![pill, Space::new().width(Length::Fill).boxed(), action]
             .align_y(Alignment::Center);
         let mut body = column![name, status_row].spacing(SP.s);
