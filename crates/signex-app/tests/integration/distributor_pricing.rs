@@ -3,15 +3,20 @@
 //! `PriceBreaks[]`; DigiKey Product Information v4 `ProductVariations[].
 //! StandardPricing[]`). The numbers are synthetic.
 
-#![cfg(feature = "distributors-community")]
-
 use std::future::Future;
 
+use signex_app::library::http_transport::ReqwestTransport;
+use signex_library::SharedTransport;
 use signex_library::distributor::{DistributorAdapter, DistributorError, DistributorPart};
 use signex_library::distributors::digikey::DigiKeyAdapter;
 use signex_library::distributors::mouser::MouserAdapter;
 use wiremock::matchers::{body_partial_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// The real HTTP adapter, as the app hands it to every client.
+fn http() -> SharedTransport {
+    ReqwestTransport::shared()
+}
 
 const MOUSER_PARTNUMBER_USD: &str =
     include_str!("../fixtures/distributors/mouser_partnumber_usd.json");
@@ -89,7 +94,12 @@ fn mouser_refresh_by_sku_uses_the_partnumber_search_and_reads_breaks() {
             })
         },
         |base| {
-            let a = MouserAdapter::with_api_key(format!("{base}/api/v1/search/keyword"), "k", None);
+            let a = MouserAdapter::with_api_key(
+                format!("{base}/api/v1/search/keyword"),
+                "k",
+                None,
+                http(),
+            );
             assert!(a.supports_pricing());
             let snap = a
                 .refresh_pricing(&part("RC0805FR-0710KL", Some("603-RC0805FR-0710KL")))
@@ -128,7 +138,7 @@ async fn mount_mouser(
 }
 
 fn mouser(base: &str) -> MouserAdapter {
-    MouserAdapter::with_api_key(format!("{base}/api/v1/search/keyword"), "k", None)
+    MouserAdapter::with_api_key(format!("{base}/api/v1/search/keyword"), "k", None, http())
 }
 
 #[test]
@@ -246,7 +256,12 @@ fn mouser_reads_comma_decimal_prices_by_currency() {
             })
         },
         |base| {
-            let a = MouserAdapter::with_api_key(format!("{base}/api/v1/search/keyword"), "k", None);
+            let a = MouserAdapter::with_api_key(
+                format!("{base}/api/v1/search/keyword"),
+                "k",
+                None,
+                http(),
+            );
             let snap = a.refresh_pricing(&part("RC0805FR-0710KL", None)).unwrap();
             assert_eq!(snap.currency, "EUR");
             assert_eq!(snap.stock, Some(8000), "numeric AvailabilityInStock");
@@ -272,7 +287,12 @@ fn mouser_unreadable_price_is_a_named_error_not_a_zero() {
             })
         },
         |base| {
-            let a = MouserAdapter::with_api_key(format!("{base}/api/v1/search/keyword"), "k", None);
+            let a = MouserAdapter::with_api_key(
+                format!("{base}/api/v1/search/keyword"),
+                "k",
+                None,
+                http(),
+            );
             let mut quote = part("QUOTE-ONLY-1", None);
             quote.manufacturer = "ACME".into();
             match a.refresh_pricing(&quote) {
@@ -298,7 +318,12 @@ fn mouser_error_for(body: &'static str) -> DistributorError {
             })
         },
         move |base| {
-            let a = MouserAdapter::with_api_key(format!("{base}/api/v1/search/keyword"), "k", None);
+            let a = MouserAdapter::with_api_key(
+                format!("{base}/api/v1/search/keyword"),
+                "k",
+                None,
+                http(),
+            );
             let p = part("M-1", Some("M-1"));
             tx.send(a.refresh_pricing(&p).unwrap_err()).unwrap();
         },
@@ -341,7 +366,7 @@ fn digikey_refresh_by_sku_prices_that_packaging_in_the_requested_currency() {
             })
         },
         |base| {
-            let a = DigiKeyAdapter::with_access_token(base, "tok", None)
+            let a = DigiKeyAdapter::with_access_token(base, "tok", None, http())
                 .with_client_id("cid")
                 .with_currency("eur");
             assert!(a.supports_pricing());
@@ -376,7 +401,8 @@ fn digikey_reel_sku_gets_the_reel_breaks() {
             })
         },
         |base| {
-            let a = DigiKeyAdapter::with_access_token(base, "tok", None).with_client_id("cid");
+            let a =
+                DigiKeyAdapter::with_access_token(base, "tok", None, http()).with_client_id("cid");
             let snap = a
                 .refresh_pricing(&part("RC0805FR-0710KL", Some("311-10.0KCRTR-ND")))
                 .unwrap();
@@ -398,7 +424,8 @@ fn digikey_sku_missing_from_the_variations_is_refused_not_mispriced() {
             })
         },
         |base| {
-            let a = DigiKeyAdapter::with_access_token(base, "tok", None).with_client_id("cid");
+            let a =
+                DigiKeyAdapter::with_access_token(base, "tok", None, http()).with_client_id("cid");
             match a.refresh_pricing(&part("RC0805FR-0710KL", Some("311-OTHER-ND"))) {
                 Err(DistributorError::Backend(m)) => {
                     assert!(
@@ -426,7 +453,8 @@ fn digikey_without_sku_uses_the_keyword_search_and_first_priced_variation() {
             })
         },
         |base| {
-            let a = DigiKeyAdapter::with_access_token(base, "tok", None).with_client_id("cid");
+            let a =
+                DigiKeyAdapter::with_access_token(base, "tok", None, http()).with_client_id("cid");
             let snap = a.refresh_pricing(&part("RC0805FR-0710KL", None)).unwrap();
             assert_eq!(snap.by_distributor["DigiKey"].len(), 2);
         },
@@ -452,7 +480,8 @@ fn digikey_sku_details_404_is_not_found_and_never_falls_back_to_the_keyword_sear
             })
         },
         |base| {
-            let a = DigiKeyAdapter::with_access_token(base, "tok", None).with_client_id("cid");
+            let a =
+                DigiKeyAdapter::with_access_token(base, "tok", None, http()).with_client_id("cid");
             let err = a
                 .refresh_pricing(&part("RC0805FR-0710KL", Some("311-10.0KCRTR-ND")))
                 .unwrap_err();
@@ -479,7 +508,8 @@ fn digikey_sku_details_failure_is_reported_not_swallowed() {
             })
         },
         |base| {
-            let a = DigiKeyAdapter::with_access_token(base, "tok", None).with_client_id("cid");
+            let a =
+                DigiKeyAdapter::with_access_token(base, "tok", None, http()).with_client_id("cid");
             let err = a
                 .refresh_pricing(&part("RC0805FR-0710KL", Some("311-10.0KCRTR-ND")))
                 .unwrap_err();
@@ -502,7 +532,8 @@ fn digikey_mpn_only_row_must_match_the_mpn_exactly() {
             })
         },
         |base| {
-            let a = DigiKeyAdapter::with_access_token(base, "tok", None).with_client_id("cid");
+            let a =
+                DigiKeyAdapter::with_access_token(base, "tok", None, http()).with_client_id("cid");
             let snap = a.refresh_pricing(&part("RC0805FR-0710KL", None)).unwrap();
             assert_eq!(snap.part_number.as_deref(), Some("311-10.0KCRCT-ND"));
             let err = a.refresh_pricing(&part("RC0805FR-0710", None)).unwrap_err();
@@ -513,7 +544,7 @@ fn digikey_mpn_only_row_must_match_the_mpn_exactly() {
 
 #[test]
 fn digikey_claims_prices_only_once_it_sends_the_client_id() {
-    let bare = DigiKeyAdapter::with_access_token("http://unused.invalid", "tok", None);
+    let bare = DigiKeyAdapter::with_access_token("http://unused.invalid", "tok", None, http());
     assert!(
         !bare.supports_pricing(),
         "DigiKey rejects calls without X-DIGIKEY-Client-Id"
@@ -553,6 +584,7 @@ fn digikey_walk_over_many_rows_exchanges_the_refresh_token_once() {
                 "http://localhost/cb",
                 &format!("{base}/oauth/authorize"),
                 &format!("{base}/oauth/token"),
+                http(),
             )
             .unwrap()
             .with_test_refresh_token("refresh-1");
@@ -608,6 +640,7 @@ fn digikey_expired_access_token_is_exchanged_again_with_the_rotated_refresh_toke
                 "http://localhost/cb",
                 &format!("{base}/oauth/authorize"),
                 &format!("{base}/oauth/token"),
+                http(),
             )
             .unwrap()
             .with_test_refresh_token("refresh-1");
@@ -668,6 +701,7 @@ fn a_rotated_refresh_token_outlives_the_walk_that_got_it() {
                     "http://localhost/cb",
                     &format!("{base}/oauth/authorize"),
                     &format!("{base}/oauth/token"),
+                    http(),
                 )
                 .unwrap()
                 .with_test_refresh_token("refresh-1");
@@ -699,7 +733,8 @@ fn digikey_break_without_a_unit_price_is_not_a_free_part() {
             })
         },
         |base| {
-            let a = DigiKeyAdapter::with_access_token(base, "tok", None).with_client_id("cid");
+            let a =
+                DigiKeyAdapter::with_access_token(base, "tok", None, http()).with_client_id("cid");
             match a.refresh_pricing(&part("X", Some("X-ND"))) {
                 Err(DistributorError::Backend(m)) => assert!(m.contains("no UnitPrice"), "{m}"),
                 other => panic!("{other:?}"),
@@ -713,6 +748,8 @@ fn digikey_break_without_a_unit_price_is_not_a_free_part() {
 #[test]
 fn lcsc_and_jlcpcb_do_not_claim_prices_their_models_do_not_read() {
     use signex_library::distributors::{JlcpcbAdapter, LcscAdapter};
-    assert!(!LcscAdapter::with_base_url("http://unused.invalid", None).supports_pricing());
-    assert!(!JlcpcbAdapter::with_base_url("http://unused.invalid", None).supports_pricing());
+    assert!(!LcscAdapter::with_base_url("http://unused.invalid", None, http()).supports_pricing());
+    assert!(
+        !JlcpcbAdapter::with_base_url("http://unused.invalid", None, http()).supports_pricing()
+    );
 }

@@ -90,6 +90,7 @@ mod recovery_read_only_tests;
 mod refresh;
 mod registration;
 mod rename_guard;
+pub(crate) mod row_command;
 #[cfg(test)]
 mod row_flows_tests;
 mod row_summary;

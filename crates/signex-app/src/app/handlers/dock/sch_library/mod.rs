@@ -117,6 +117,12 @@ impl Signex {
                 );
                 true
             }
+            PanelMsg::FpEditorDrawLayerPicked(layer) => {
+                follow = self.handle_fp_editor_layer_msg(
+                    crate::library::messages::FootprintEditorMsg::DrawLayerPicked(*layer),
+                );
+                true
+            }
             PanelMsg::FpEditorSetRole { id, role } => {
                 follow = self.handle_fp_editor_set_role(id, role);
                 true

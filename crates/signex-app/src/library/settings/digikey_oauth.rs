@@ -9,8 +9,8 @@
 //!   `DigiKeyAuth::exchange_code` (which internally persists the
 //!   refresh token via `KeyringStore`).
 //!
-//! Why blocking, not async: the underlying `oauth2`/`reqwest` calls
-//! that `signex-library` exposes are blocking, and the iced runtime
+//! Why blocking, not async: the token requests `signex-library` makes
+//! through the HTTP port ([`ReqwestTransport`]) are blocking, and the iced runtime
 //! happily spawns blocking work via `Task::perform` over `tokio`'s
 //! `spawn_blocking`. Keeping the whole flow blocking inside one
 //! function makes the borrow shape obvious and avoids needing a
@@ -41,6 +41,7 @@ use std::time::Duration;
 use signex_library::distributors::digikey::{DigiKeyAuth, DigiKeyAuthError};
 
 use crate::ignore::IgnoreResult;
+use crate::library::http_transport::ReqwestTransport;
 
 /// Environment variable that holds the DigiKey OAuth client_id.
 pub const ENV_CLIENT_ID: &str = "SIGNEX_DIGIKEY_CLIENT_ID";
@@ -170,6 +171,7 @@ pub fn run_blocking(
         redirect_uri,
         &auth_url_endpoint,
         &token_url_endpoint,
+        ReqwestTransport::shared(),
     ) {
         Ok(a) => a,
         Err(e) => {

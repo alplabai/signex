@@ -318,7 +318,10 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `apply_library_updates` (#3013; the Library Updates dialog's Update
   Selected Components for the named sheet; [CLI.md](CLI.md), "Library
   dialogs"). The other library dialog commands take a file path or name no
-  document, so they stay off the channel. The Design Checklist's commands
+  document, so they stay off the channel, as do the library row writes
+  (#2944; `library_add_row`, `library_set_row`, `library_remove_row`,
+  `library_set_state` and `library_set_part`, [CLI.md](CLI.md), "Library
+  rows"): they name a library, not a document. The Design Checklist's commands
   (#1291; [DESIGN_CHECKLIST.md](DESIGN_CHECKLIST.md), "Commands")
   `project_checklist`, `project_checklist_link_choices`,
   `project_checklist_templates`, `project_start_checklist`,

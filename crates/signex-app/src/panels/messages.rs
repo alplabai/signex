@@ -33,6 +33,9 @@ pub enum PanelMsg {
     FpEditorLayersShowAllClicked,
     /// Layers panel — "Top side only" was pressed.
     FpEditorLayersTopSideOnlyClicked,
+    /// Layers panel — a layer row was clicked: the footprint editor's
+    /// drawing tools draw on that layer (#3205).
+    FpEditorDrawLayerPicked(signex_types::pcb_layer::PcbLayer),
     /// v0.16.2 — Properties-panel Role pick_list emit. Routed
     /// through the dock handler which forwards to
     /// `LibraryMessage::PrimitiveEditorEvent { ... FootprintSketchSetRole }`

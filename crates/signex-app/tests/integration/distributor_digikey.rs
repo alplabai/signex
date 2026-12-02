@@ -7,16 +7,21 @@
 //!    path that production runs on every API call. Refresh token comes
 //!    from the OS keyring; we plant it before the test runs.
 
-#![cfg(feature = "distributors-community")]
-
 use std::future::Future;
 
 use serde_json::json;
+use signex_app::library::http_transport::ReqwestTransport;
+use signex_library::SharedTransport;
 use signex_library::distributor::{DistributorAdapter, DistributorSource};
 use signex_library::distributors::digikey::{DigiKeyAdapter, DigiKeyAuth, DigiKeyAuthError};
 use signex_library::distributors::keyring::KeyringStore;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// The real HTTP adapter, as the app hands it to every client.
+fn http() -> SharedTransport {
+    ReqwestTransport::shared()
+}
 
 fn fixture_response(mpn: &str) -> serde_json::Value {
     json!({
@@ -75,7 +80,8 @@ fn lookup_by_mpn_with_inline_token() {
             })
         },
         |base| {
-            let adapter = DigiKeyAdapter::with_access_token(base, "test-access-token", None);
+            let adapter =
+                DigiKeyAdapter::with_access_token(base, "test-access-token", None, http());
             let parts = adapter.lookup_by_mpn("RC0805FR-0710KL").unwrap();
             assert_eq!(parts.len(), 1);
             let p = &parts[0];
@@ -102,7 +108,7 @@ fn http_401_surfaces_auth_error() {
             })
         },
         |base| {
-            let adapter = DigiKeyAdapter::with_access_token(base, "expired", None);
+            let adapter = DigiKeyAdapter::with_access_token(base, "expired", None, http());
             let err = adapter.lookup_by_mpn("X").unwrap_err();
             assert!(err.to_string().contains("auth"), "got {err}");
         },
@@ -149,6 +155,7 @@ fn refresh_token_grant_calls_token_endpoint() {
                 "http://localhost/cb",
                 &auth_url,
                 &token_url,
+                http(),
             )
             .unwrap()
             .with_test_refresh_token("refresh-tok-1");
@@ -177,6 +184,7 @@ fn no_refresh_token_yields_auth_error() {
         "http://localhost/cb",
         "http://example.invalid/auth",
         "http://example.invalid/token",
+        http(),
     )
     .unwrap();
     // The auth above uses the "refresh" username slot; we don't write anything
@@ -209,6 +217,7 @@ fn live_lookup_smoke() {
         std::env::var("DIGIKEY_CLIENT_ID").expect("DIGIKEY_CLIENT_ID"),
         std::env::var("DIGIKEY_CLIENT_SECRET").expect("DIGIKEY_CLIENT_SECRET"),
         std::env::var("DIGIKEY_REDIRECT_URI").expect("DIGIKEY_REDIRECT_URI"),
+        http(),
     )
     .unwrap();
     let adapter = DigiKeyAdapter::new(auth, None);
@@ -254,6 +263,7 @@ fn code_exchange_auth(base: &str) -> DigiKeyAuth {
         "http://localhost/cb",
         &format!("{base}/oauth/authorize"),
         &format!("{base}/oauth/token"),
+        http(),
     )
     .unwrap()
 }
@@ -395,6 +405,7 @@ fn exchange_with_secret(base: &str, secret: &str) -> Result<String, DigiKeyAuthE
         "http://localhost/cb",
         &format!("{base}/oauth/authorize"),
         &format!("{base}/oauth/token"),
+        http(),
     )
     .unwrap();
     let (_url, csrf, verifier) = auth.start_authorization();

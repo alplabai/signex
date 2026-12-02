@@ -8,6 +8,7 @@ use super::*;
 
 impl Signex {
     pub(super) fn handle_library_settings_message(&mut self, msg: SettingsMsg) -> Task<Message> {
+        use crate::library::http_transport::ReqwestTransport;
         use crate::library::settings::digikey_oauth;
         use signex_library::distributor::DistributorAdapter;
         use signex_library::distributors::digikey::{DIGIKEY_AUTH_URL, DIGIKEY_TOKEN_URL};
@@ -219,6 +220,7 @@ impl Signex {
                                 "https://api.mouser.com/api/v1/search/keyword",
                                 key_for_test,
                                 None,
+                                ReqwestTransport::shared(),
                             );
                             adapter
                                 .lookup_by_mpn(SENTINEL_MPN)
