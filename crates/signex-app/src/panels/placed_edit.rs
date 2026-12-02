@@ -98,6 +98,9 @@ pub enum NoteLayout {
     /// A pick in a rich note's Frame or Size section: the sections as they
     /// become.
     Rich(RichNoteLayout),
+    /// Re-render beside the notice that the sheet's rich notes were written
+    /// for another Typst release (#3029): record this build's.
+    Rerender,
 }
 
 impl NoteLayout {
@@ -123,6 +126,10 @@ impl NoteLayout {
             },
             Self::Rich(layout) => signex_engine::TextNoteProps {
                 rich: Some(layout),
+                ..none
+            },
+            Self::Rerender => signex_engine::TextNoteProps {
+                record_typst_release: true,
                 ..none
             },
         }
@@ -228,6 +235,9 @@ pub struct PlacedPanel {
     pub note_size_mm: Option<f64>,
     /// The Frame and Size sections of the selected text note (#1114).
     pub note_rich: Option<RichNoteLayout>,
+    /// The Typst release the selected rich note's sheet was written for,
+    /// when it is not this build's (#3029): Properties says so.
+    pub other_typst_release: Option<String>,
     /// The selected power port's Name box, while typed.
     pub port_name: Option<PortNameDraft>,
     /// Typed names whose port is no longer selected: owed to their sheets,

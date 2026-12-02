@@ -168,6 +168,9 @@ pub struct TextNoteProps {
     /// The Frame and Size sections of a rich note (#1114, mockup row 203);
     /// ignored whole when a length is not a finite number at or above zero.
     pub rich: Option<signex_types::schematic::RichNoteLayout>,
+    /// Re-render (#3029): record this build's Typst release as the one the
+    /// sheet's rich notes are written for. Ignored for a plain note.
+    pub record_typst_release: bool,
 }
 
 #[derive(Debug, Clone)]

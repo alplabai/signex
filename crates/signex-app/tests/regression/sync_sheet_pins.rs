@@ -48,6 +48,7 @@ fn empty_sheet() -> SchematicSheet {
         frame: Default::default(),
         page: Default::default(),
         font_family: None,
+        typst_release: None,
     }
 }
 
