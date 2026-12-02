@@ -35,8 +35,15 @@ notice-disk-missing-title = File Missing on Disk
 notice-disk-folder-missing-title = Folder Missing on Disk
 # The confirm of Remove from Signex on the Start screen's Libraries page.
 notice-library-remove-title = Remove Library from { -brand-name }
+# The confirm before a library file's server first gets the user's token.
+notice-trust-server-title = Trust this library server?
+# The confirm button of that card.
+notice-trust-server-confirm = Confirm
 
 ## Details
+
+# $origin is the server (scheme://host[:port]); $library is the library file.
+notice-trust-server-detail = The library file { $library } is on the library server { $origin }. { -brand-name } will send your library token to this server.
 
 # $library is the library's name.
 notice-library-read-only-detail = The library "{ $library }" ships with { -brand-name } and is not editable.

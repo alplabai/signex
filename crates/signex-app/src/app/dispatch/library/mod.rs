@@ -70,6 +70,9 @@ mod menu_escape_tests;
 mod missing_mount_tests;
 mod new_component;
 mod new_row;
+mod origin_trust;
+#[cfg(test)]
+mod origin_trust_tests;
 mod picker_keys;
 #[cfg(test)]
 mod preview_delete_guard_tests;
@@ -96,6 +99,7 @@ mod row_flows_tests;
 mod row_summary;
 #[cfg(test)]
 mod row_summary_tests;
+mod server_refusal;
 #[cfg(test)]
 pub(crate) use import_dialog::check_target as import_dialog_check_target;
 pub(crate) use rename_guard::LIBRARY_BACKGROUND_WRITE_REFUSAL;
@@ -429,6 +433,17 @@ impl Signex {
             LibraryMessage::MountFinished { path, prepared } => {
                 self.handle_mount_finished(path, prepared)
             }
+            LibraryMessage::OriginTrustConfirmed {
+                origin,
+                path,
+                intent,
+            } => self.handle_origin_trust_confirmed(origin, path, intent),
+            LibraryMessage::OriginTrustSaved {
+                origin,
+                path,
+                intent,
+                saved,
+            } => self.handle_origin_trust_saved(origin, path, intent, saved),
             LibraryMessage::RefreshFinished {
                 path,
                 generation,

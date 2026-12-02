@@ -7,6 +7,7 @@
 //!   plus an embedded libgit2 repo.
 //! - `database` → [`database::DatabaseAdapter`] HTTP client speaking to
 //!   `signex-library-server`.
+//! - `local-git` + `database` → [`open`] routes a `.snxlib` by its mode.
 //! - [`library_set::LibrarySet`] composes any number of `LibraryAdapter`
 //!   trait objects into a single resolver for cross-library
 //!   [`crate::primitive::PrimitiveRef`] lookup.
@@ -26,4 +27,6 @@ pub mod database;
 mod database_row_schema;
 
 pub mod library_set;
+#[cfg(all(feature = "local-git", feature = "database"))]
+pub mod open;
 pub mod read_only;

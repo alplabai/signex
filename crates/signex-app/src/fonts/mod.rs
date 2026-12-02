@@ -769,6 +769,7 @@ mod ordered_write;
 mod pcb_bar;
 #[cfg(test)]
 pub(crate) use ordered_write::pref_slots_taken_on_this_thread;
+mod library_origins;
 mod prefs_file;
 mod presets;
 pub mod project_fonts;
@@ -805,6 +806,9 @@ pub use extension_prefs::*;
 pub use fast_grids::*;
 pub use language::*;
 pub use layer_strip::*;
+pub use library_origins::{
+    confirm_library_origin, read_confirmed_library_origins, read_confirmed_library_origins_from,
+};
 pub use misc::*;
 pub use ordered_write::{
     OrderedPrefWrite, background_pref_merge, background_pref_write, wait_for_pref_writes,

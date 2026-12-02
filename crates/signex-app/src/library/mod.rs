@@ -31,6 +31,9 @@ pub mod commands;
 pub mod component_preview;
 pub mod create_options;
 pub mod dangling;
+pub mod database_mounts;
+#[cfg(test)]
+pub(crate) mod database_mounts_tests;
 pub mod details_read;
 pub mod document_options;
 pub mod drift;
@@ -38,6 +41,8 @@ pub mod edit_row_modal;
 mod edit_row_params;
 pub mod editor;
 pub mod external_poll;
+#[cfg(test)]
+mod headless_trust_tests;
 pub mod held_back;
 pub mod http_transport;
 pub mod import_dialog;
@@ -66,6 +71,7 @@ pub(crate) mod primitive_label;
 pub mod primitive_picker;
 pub mod primitive_scene;
 pub mod range_filter;
+pub(crate) mod read_open;
 pub mod recovery;
 pub mod refresh;
 pub(crate) mod renumber_pins;
@@ -74,6 +80,9 @@ pub mod requires;
 pub mod resolve;
 pub mod row_documents;
 pub mod row_summaries;
+pub mod server_gate;
+#[cfg(test)]
+pub(crate) mod server_gate_tests;
 pub mod settings;
 pub mod shared_resolver;
 pub mod state;

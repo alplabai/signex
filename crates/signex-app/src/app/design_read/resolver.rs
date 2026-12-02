@@ -4,14 +4,16 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use signex_library::ComponentRow;
-use signex_library::LibraryAdapter as _;
-use signex_library::adapters::local_git::LocalGitAdapter;
+use signex_library::LibraryAdapter;
 use signex_library::part_footprint::resolve_symbol_footprint;
 use signex_types::part::{FootprintResolveError, ResolvedFootprint};
 use signex_types::schematic::Symbol;
 use uuid::Uuid;
+
+use crate::library::read_open::open_reader;
 
 /// One open library: its id, `.snxlib` path and rows.
 #[derive(Debug, Clone)]
@@ -25,7 +27,7 @@ pub(crate) struct LibraryRows {
 /// library opened once.
 pub(crate) struct Resolver<'a> {
     libraries: &'a [LibraryRows],
-    adapters: HashMap<Uuid, LocalGitAdapter>,
+    adapters: HashMap<Uuid, Arc<dyn LibraryAdapter>>,
     /// The libraries that did not open, with why.
     pub(crate) errors: Vec<(PathBuf, String)>,
 }
@@ -35,7 +37,7 @@ impl<'a> Resolver<'a> {
         let mut adapters = HashMap::new();
         let mut errors = Vec::new();
         for lib in libraries {
-            match LocalGitAdapter::open_to_read(&lib.root) {
+            match open_reader(&lib.root, &[]) {
                 Ok(adapter) => {
                     adapters.insert(lib.id, adapter);
                 }

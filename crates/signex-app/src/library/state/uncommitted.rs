@@ -53,6 +53,11 @@ impl LibraryState {
     pub fn sync_uncommitted(&mut self) {
         let mut pending = HashMap::new();
         for lib in &self.open_libraries {
+            // A library on a server commits nothing to git: no banner, no
+            // held-back report, whatever its adapter would answer.
+            if self.database.is_database(&self.set, lib.library_id) {
+                continue;
+            }
             let Some(adapter) = self.set.get(lib.library_id) else {
                 continue;
             };

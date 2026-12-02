@@ -97,6 +97,14 @@ impl LibrarySet {
     ///
     /// Use [`Self::remount`] to replace an existing mount in one step.
     pub fn mount(&mut self, lib: Box<dyn LibraryAdapter>) -> Result<(), LibraryError> {
+        self.mount_shared(Arc::from(lib))
+    }
+
+    /// [`Self::mount`] for an adapter the caller keeps a handle on: the app
+    /// holds an `Arc<DatabaseAdapter>` (a lock session needs the concrete
+    /// type) and mounts a clone of it, so the set and the caller share one
+    /// adapter. Same conflict rules as [`Self::mount`].
+    pub fn mount_shared(&mut self, lib: Arc<dyn LibraryAdapter>) -> Result<(), LibraryError> {
         let key = MountKey::for_adapter(lib.as_ref());
         if self.libs.contains_key(&key) {
             return Err(LibraryError::Conflict(match &key {
@@ -122,7 +130,7 @@ impl LibrarySet {
                  it is probably a copy. Close the other one first, or give the copy its own id"
             )));
         }
-        self.libs.insert(key, Arc::from(lib));
+        self.libs.insert(key, lib);
         Ok(())
     }
 
@@ -909,6 +917,28 @@ mod tests {
             set.get(id_a).and_then(|l| l.library_file_path()),
             Some(Path::new("/tmp/a/a.snxlib"))
         );
+    }
+
+    #[test]
+    fn mount_shared_mounts_the_callers_own_adapter() {
+        let id = Uuid::now_v7();
+        let mine = Arc::new(FakeAdapter::new(id));
+        let mut set = LibrarySet::new();
+        set.mount_shared(mine.clone()).unwrap();
+
+        let in_set = set.get_shared(id).expect("mounted");
+        assert!(std::ptr::addr_eq(Arc::as_ptr(&in_set), Arc::as_ptr(&mine)));
+        assert_eq!(set.len(), 1);
+    }
+
+    #[test]
+    fn mount_shared_keeps_the_conflict_rules_of_mount() {
+        let id = Uuid::now_v7();
+        let mut set = LibrarySet::new();
+        set.mount_shared(Arc::new(FakeAdapter::new(id))).unwrap();
+        let again = set.mount_shared(Arc::new(FakeAdapter::new(id)));
+        assert!(matches!(again, Err(LibraryError::Conflict(_))));
+        assert_eq!(set.len(), 1);
     }
 
     /// #1894: even with several mounts under one id, a lookup answers the

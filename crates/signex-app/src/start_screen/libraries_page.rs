@@ -53,6 +53,9 @@ pub struct LoadedLibrary {
     /// The folder's version control as last read; `None` before the first
     /// read lands, and always for Stock, which shows `—`.
     pub vcs: Option<LibraryVcsState>,
+    /// The library lives on a library server: it has no git folder, so its
+    /// Version control cell shows `—` like Stock's.
+    pub server: bool,
 }
 
 /// The folder a library file's version control lives in: the one holding
@@ -83,6 +86,7 @@ pub fn loaded_libraries(
                 components: lib.cached_components.len(),
                 scope,
                 vcs,
+                server: library.is_server_library_at(&lib.root),
             }
         })
         .collect();
@@ -305,7 +309,7 @@ pub fn is_removable(scope: ComponentsMountSource) -> bool {
 /// reason. `…` until the state is read, so a pending read never looks
 /// like no version control.
 fn vcs_cell<'a>(tokens: &ThemeTokens, i18n: &I18n, lib: &LoadedLibrary) -> Element<'a, Message> {
-    if lib.scope == ComponentsMountSource::Stock {
+    if lib.scope == ComponentsMountSource::Stock || lib.server {
         return quiet_text(tokens, t!(i18n, ids::START_LIBRARIES_VCS_NONE));
     }
     match &lib.vcs {
@@ -388,5 +392,6 @@ pub(super) fn sample(name: &str, scope: ComponentsMountSource, components: usize
         components,
         scope,
         vcs: None,
+        server: false,
     }
 }

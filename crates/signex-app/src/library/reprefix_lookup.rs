@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::drift::MountedLibrary;
+use super::read_open::open_reader;
 
 /// What decides one library row's reference prefix.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,10 +71,7 @@ impl ReprefixLookupJob {
 }
 
 fn read_library(lib: &MountedLibrary) -> Result<HashMap<Uuid, RowFacts>, String> {
-    use signex_library::LibraryAdapter as _;
-    use signex_library::adapters::local_git::LocalGitAdapter;
-
-    let adapter = LocalGitAdapter::open_to_read(&lib.path).map_err(|e| {
+    let adapter = open_reader(&lib.path, &[]).map_err(|e| {
         format!(
             "Re-prefix: could not open library '{}' ({}): {e}",
             lib.display_name,
