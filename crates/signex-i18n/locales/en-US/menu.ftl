@@ -256,6 +256,10 @@ ctx-fp-grid = Grid
 ctx-fp-paste-no-pad = The clipboard holds no pad to paste
 # Header of the menu on a pad. { $number } is the pad number.
 ctx-fp-pad-header = Pad { $number }
+# Header of the menu on a pattern instance; { $row } and { $col } count from 1.
+ctx-fp-instance-header = Pattern instance R{ $row } C{ $col }
+ctx-fp-instance-suppress = Suppress instance
+ctx-fp-instance-restore = Restore instance
 ctx-fp-pad-actions = Pad Actions
 ctx-fp-rotate-90 = Rotate 90°
 ctx-fp-flip-layer = Flip Layer

@@ -35,7 +35,7 @@ fn an_index_header_has_no_digit_grouping() {
     );
 }
 
-fn keymap_with(bindings: Vec<(ShortcutBindingAction, &str)>) -> CompiledKeymap {
+pub(super) fn keymap_with(bindings: Vec<(ShortcutBindingAction, &str)>) -> CompiledKeymap {
     CompiledKeymap::compile(&ShortcutProfile {
         id: "t".to_string(),
         name: "T".to_string(),
@@ -99,7 +99,7 @@ fn a_baked_silk_entry_has_no_delete_message() {
     ));
 }
 
-fn editor_with_menu(
+pub(super) fn editor_with_menu(
     target: FootprintContextTarget,
     submenu: Option<FootprintContextSubmenu>,
 ) -> FootprintDocument {
@@ -124,7 +124,7 @@ fn editor_with_menu(
 }
 
 /// Each row as (label, message), headers and dividers left out.
-fn rows(
+pub(super) fn rows(
     editor: &FootprintDocument,
     keymap: &CompiledKeymap,
 ) -> Vec<(String, Option<FootprintEditorMsg>)> {

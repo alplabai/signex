@@ -59,7 +59,7 @@ pub use board_backdrop::{BackdropTrack, BoardBackdrop};
 pub use board_checks::{CheckLine, CheckStatus, check_lines, check_lines_against};
 pub use context_menu::{
     FootprintContextAction, FootprintContextMenuState, FootprintContextSubmenu,
-    FootprintContextTarget, PadClipboardOp,
+    FootprintContextTarget, PadClipboardOp, PatternInstance,
 };
 pub use grid_manager::GridManagerView;
 pub use mode::{EditorMode, FpActiveBarMenu, PadStackTab};
