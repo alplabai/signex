@@ -476,6 +476,9 @@ fn primitive_bounds(primitive: &SymbolPrimitive, family: Option<&str>) -> Option
                 points_bounds(&[*center])?.expand(radius + width * 0.5)
             }
             PinMark::ClockWedge { points } => points_bounds(points)?.expand(width * 0.5),
+            PinMark::Hysteresis { strokes } => {
+                points_bounds(&strokes.concat())?.expand(width * 0.5)
+            }
         }),
     }
 }

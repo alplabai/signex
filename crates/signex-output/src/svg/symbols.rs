@@ -233,24 +233,25 @@ pub(super) fn push_symbol_lib_graphics(
                     fill_rgb: None,
                     stroke_width: (defaults.symbol_line_mm(width) * xform.mm_to_unit) as f32,
                 };
-                out.push(match mark {
-                    PinMark::Bubble { center, radius } => circle_path(
+                if let PinMark::Bubble { center, radius } = &mark {
+                    out.push(circle_path(
                         xform.x(center.x),
                         xform.px_y(center.y),
                         (radius * xform.mm_to_unit) as f32,
                         style,
-                    ),
-                    PinMark::ClockWedge {
-                        points: [a, apex, b],
-                    } => SvgElement::Path {
-                        commands: vec![
-                            SvgPathCommand::MoveTo(px(&a)),
-                            SvgPathCommand::LineTo(px(&apex)),
-                            SvgPathCommand::LineTo(px(&b)),
-                        ],
-                        style,
-                    },
-                });
+                    ));
+                }
+                for stroke in mark.open_strokes() {
+                    let mut commands = Vec::with_capacity(stroke.len());
+                    for (i, p) in stroke.iter().enumerate() {
+                        commands.push(if i == 0 {
+                            SvgPathCommand::MoveTo(px(p))
+                        } else {
+                            SvgPathCommand::LineTo(px(p))
+                        });
+                    }
+                    out.push(SvgElement::Path { commands, style });
+                }
             }
         }
     }
