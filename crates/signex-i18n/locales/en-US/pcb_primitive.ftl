@@ -374,7 +374,6 @@ pcb-prim-testpoint-summary = Fabrication · Assembly
 ## Mask rows of tracks and vias (mockup rows 95 and 96).
 pcb-prim-source = Source
 pcb-prim-tenting-moved = Tented Top/Bottom moved to Protection above; a tented side has no opening.
-pcb-prim-track-tent-unstored = Tracks do not store tenting yet.
 
 ## Via and pad illustrations (mockup rows 96 and 97).
 pcb-prim-top-view = Top view
@@ -645,3 +644,5 @@ length-matching-no-match = No group has a member out of band.
 length-matching-edit = Edit { $group }
 # #3380: Fill Mode None keeps only the pour's outline: the pour is shelved.
 pcb-prim-pour-fill-none = None
+# #2581: a track's Tented Top / Bottom boxes in its Solder Mask section.
+pcb-prim-track-tented-tip = Mask covers the track on this side: no opening.

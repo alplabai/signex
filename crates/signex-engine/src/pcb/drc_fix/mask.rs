@@ -70,8 +70,9 @@ fn opening_grown(board: &PcbBoard, item: ItemRef, by: f64) -> Option<BoardItem> 
         }
         ItemRef::Track(id) => {
             let mut track = board.segments.iter().find(|s| s.uuid == id)?.clone();
-            // A track bares copper only with a manual expansion of its own.
-            track.attributes.solder_mask.manual_mm()?;
+            // A track bares copper only with a manual expansion of its own,
+            // on an outer side it is not tented on (#2581).
+            track.mask_opening_mm()?;
             track.attributes.solder_mask = grow(track.attributes.solder_mask);
             Some(BoardItem::Segment(track))
         }

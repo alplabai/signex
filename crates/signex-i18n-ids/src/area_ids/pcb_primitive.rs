@@ -272,7 +272,6 @@ define_ids! {
     PCB_PRIM_TESTPOINT_SUMMARY = "pcb-prim-testpoint-summary";
     PCB_PRIM_SOURCE = "pcb-prim-source";
     PCB_PRIM_TENTING_MOVED = "pcb-prim-tenting-moved";
-    PCB_PRIM_TRACK_TENT_UNSTORED = "pcb-prim-track-tent-unstored";
     PCB_PRIM_TOP_VIEW = "pcb-prim-top-view";
     PCB_PRIM_SIDE_VIEW = "pcb-prim-side-view";
     PCB_PRIM_LAYER_POSITION = "pcb-prim-layer-position";
@@ -470,4 +469,6 @@ define_ids! {
     LENGTH_MATCHING_EDIT = "length-matching-edit";
     // #3380: Fill Mode None, the pour's Shelve state.
     PCB_PRIM_POUR_FILL_NONE = "pcb-prim-pour-fill-none";
+    // #2581: a track's Tented Top / Bottom.
+    PCB_PRIM_TRACK_TENTED_TIP = "pcb-prim-track-tented-tip";
 }

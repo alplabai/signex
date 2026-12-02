@@ -2,7 +2,8 @@
 //! openings narrower than a rule's minimum (a sliver), and manual mask and
 //! paste expansions outside a rule's range. The openings are the exposed
 //! pads (a pad has no expansion of its own), the vias not tented on that
-//! side and the tracks with a manual mask expansion, each grown by its
+//! side and the tracks with a manual mask expansion not tented on their own
+//! side (#2581), each grown by its
 //! manual expansion. An item that follows the rule has no expansion to
 //! check. Board-wide rules only.
 
@@ -110,15 +111,13 @@ pub(crate) fn openings(board: &PcbBoard) -> Vec<Piece> {
         }
     }
     for segment in &board.segments {
-        let Some(grow) = manual_nm(segment.attributes.solder_mask.manual_mm()) else {
+        // An inner, rule-following or tented track has no opening (#2581).
+        let Some((side, grow)) = segment
+            .mask_opening_mm()
+            .and_then(|(side, mm)| Some((side, manual_nm(Some(mm))?)))
+        else {
             continue;
         };
-        let side =
-            match signex_types::format::parse_pcb_layer(&segment.layer).and_then(|l| l.copper()) {
-                Some(signex_types::pcb_layer::CopperLayer::Top) => BoardSide::Top,
-                Some(signex_types::pcb_layer::CopperLayer::Bottom) => BoardSide::Bottom,
-                _ => continue,
-            };
         // A Square or Flat track (#2575) is a rectangle: its opening grows
         // on every side.
         let shape = match track_shape(segment) {
@@ -154,7 +153,7 @@ fn manual_nm(mm: Option<f64>) -> Option<i64> {
     mm.and_then(|mm| mm_to_nm(mm, "mask expansion").ok())
 }
 
-/// Manual mask expansions of vias (each side not tented) and tracks, and
+/// Manual mask expansions of vias and tracks (each side not tented), and
 /// manual paste expansions of tracks, against the rules' range.
 fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
     let mask = [LimitKind::MinMaskExpansion, LimitKind::MaxMaskExpansion];
@@ -203,8 +202,11 @@ fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
             at: PointNm::new(a.x + (b.x - a.x) / 2, a.y + (b.y - a.y) / 2),
         };
         let attributes = segment.attributes;
+        // A side the mask covers has no opening to size (#2581), as a via's.
+        let tented = segment.is_tented_on_its_side();
+        let solder = attributes.solder_mask.manual_mm().filter(|_| !tented);
         let values = [
-            (checks_mask, attributes.solder_mask.manual_mm(), mask),
+            (checks_mask, solder, mask),
             (checks_paste, attributes.paste_mask.manual_mm(), paste),
         ];
         for (checks, mm, kinds) in values {

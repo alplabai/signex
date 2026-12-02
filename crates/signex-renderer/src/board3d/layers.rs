@@ -12,7 +12,7 @@ use pcb_geom::{
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
-use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
+use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 
 use super::copper::{ROUND_SEGMENTS, bar, capsule, circle};
 use super::drawings::{graphic_polygons, text_polygons};
@@ -399,7 +399,8 @@ fn pad_opens(footprint: &Footprint, pad: &Pad, face: Face) -> bool {
 }
 
 /// The mask openings of `face`: pads, vias not tented there, tracks with a
-/// manual mask expansion and shapes drawn on the mask layer.
+/// manual mask expansion not tented there and shapes drawn on the mask
+/// layer.
 fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
     let board = input.board;
     let layer = mask_layer(face);
@@ -425,16 +426,17 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
         };
         out.extend(disc(drawn.center, base * 0.5 + grow));
     }
-    let copper = PcbLayer::Copper(match face {
-        Face::Top => CopperLayer::Top,
-        Face::Bottom => CopperLayer::Bottom,
-    });
+    let board_side = match face {
+        Face::Top => BoardSide::Top,
+        Face::Bottom => BoardSide::Bottom,
+    };
     for segment in &board.segments {
-        let Some(grow) = segment.attributes.solder_mask.manual_mm() else {
+        // A tented or rule-following track has no opening (#2581).
+        let Some((side, grow)) = segment.mask_opening_mm() else {
             continue;
         };
         let radius = (segment.width * 0.5 + grow) as f32;
-        if parse_pcb_layer(&segment.layer) == Some(copper) && radius > 0.0 {
+        if side == board_side && radius > 0.0 {
             let a = board_xy([segment.start.x as f32, segment.start.y as f32]);
             let b = board_xy([segment.end.x as f32, segment.end.y as f32]);
             out.extend(polygon(&capsule(a, b, radius), &[]));

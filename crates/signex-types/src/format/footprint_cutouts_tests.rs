@@ -182,15 +182,15 @@ fn a_footprint_pocket_opens_read_only_in_a_build_that_knows_only_1_14() {
     );
 }
 
-/// A token newer than 1.16 opens read-only here and its save is refused by
-/// name.
+/// A token newer than this build's (1.17 since #2581) opens read-only here
+/// and its save is refused by name.
 #[test]
 fn a_newer_snxpcb_token_is_refused_by_name() {
-    let newer = SnxPcb::parse(&format!("format = \"snxpcb/1.17\"\n{PCB_ID}")).unwrap();
+    let newer = SnxPcb::parse(&format!("format = \"snxpcb/1.18\"\n{PCB_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxpcb/1.17"), "{err}");
-    assert!(snxpcb_opens_read_only("snxpcb/1.17"));
+    assert!(err.to_string().contains("snxpcb/1.18"), "{err}");
+    assert!(snxpcb_opens_read_only("snxpcb/1.18"));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_16));
 }
 
