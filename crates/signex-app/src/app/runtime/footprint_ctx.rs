@@ -774,6 +774,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
         snap_options: editor.gui.state.snap_options,
         selection_filter: editor.gui.state.selection_filter,
         snap_subtab: editor.gui.state.snap_subtab,
+        props_page: editor.gui.state.props_page,
         snapping_mode: editor.gui.state.snapping_mode,
         // As the user reads them; the state keeps model coordinates.
         guides: editor

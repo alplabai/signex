@@ -388,6 +388,15 @@ editors-fp-props-status-solved = { $pads ->
         [one] { $pads } pad
        *[other] { $pads } pads
     } · { $state }
+# Status line once the sketch was solved, with its free degrees of freedom.
+editors-fp-props-status-solved-dof = { $pads ->
+        [one] { $pads } pad
+       *[other] { $pads } pads
+    } · { $state } · DOF { $dof }
+# The page switch under the footprint Properties header.
+editors-fp-props-page-footprint = Footprint
+editors-fp-props-page-snap-grid = Snap & Grid
+editors-fp-props-page-sketch = Sketch
 editors-fp-props-section-footprint = Footprint
 editors-fp-props-name = Name
 editors-fp-props-description = Description
@@ -1138,6 +1147,15 @@ editors-sketch-bake-list-custom = Custom
 editors-sketch-bake-list-caption = A plain rectangle or slot bakes as a standard shape; any other outline bakes as a custom pad.
 editors-pad-shape-custom-from-sketch = Custom (from sketch)
 editors-pad-shape-custom-caption = The outline and its size are edited in sketch mode only.
+# The sketch profile that outlines a custom pad. $number is the pad's designator.
+editors-pad-source-profile = Pad { $number } profile · { $edges ->
+        [one] 1 edge
+       *[other] { $edges } edges
+    }
+editors-pad-bounds = Bounds
+editors-pad-bounds-from-sketch = from sketch
+# Kind pill of a pad whose outline is a sketch profile.
+editors-fp-pad-pill-custom = Custom
 editors-pad-edit-in-sketch = Edit in sketch ▸
 editors-pad-shape-change-question = Pad { $designator }: changing the shape replaces the outline drawn in the sketch.
 editors-pad-shape-change-replace = Replace outline

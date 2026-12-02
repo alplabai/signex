@@ -226,6 +226,8 @@ pub struct FootprintEditorPanelContext {
     /// v0.18.13 — Altium 5-section Properties layout state.
     pub selection_filter: crate::library::editor::footprint::state::SelectionFilter,
     pub snap_subtab: crate::library::editor::footprint::state::SnapSubTab,
+    /// The Properties page picked for this tab, `None` until one is.
+    pub props_page: Option<crate::library::editor::footprint::state::FootprintPropsPage>,
     pub snapping_mode: crate::library::editor::footprint::state::SnappingMode,
     /// v0.18.20 — Altium-style guide lines visible to the Guide
     /// Manager UI table. Cloned out of `editor.gui.state.guides` so the

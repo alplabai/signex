@@ -251,7 +251,11 @@ fn the_footprint_solve_section_and_its_fixes_show_without_scrolling() {
         let shown = texts(&app, &fp, theme);
         let solve = top_of(&shown, "SKETCH SOLVE");
         assert!(top_of(&shown, "Footprint") < solve, "{theme:?}: {shown:#?}");
-        assert!(solve < top_of(&shown, "SNAP OPTIONS"), "{theme:?}");
+        // The Sketch page opens first in Sketch mode and shows alone.
+        assert!(
+            !shown.iter().any(|t| t.text == "SNAP OPTIONS"),
+            "{theme:?}: {shown:#?}"
+        );
         for fix in ["Remove conflicting constraint", "Convert to reference"] {
             let bottom = bottom_of(&shown, fix);
             assert!(

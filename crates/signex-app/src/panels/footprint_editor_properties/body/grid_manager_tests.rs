@@ -14,7 +14,9 @@ fn grid(app: &mut Signex, msg: FpGridMsg) {
 }
 
 fn shown(app: &Signex) -> Vec<LaidOutText> {
-    texts(app, &panel_ctx(app))
+    let mut fp = panel_ctx(app);
+    fp.props_page = Some(crate::library::editor::footprint::state::FootprintPropsPage::SnapGrid);
+    texts(app, &fp)
 }
 
 /// How many laid-out texts read exactly `label`; counted, because a word
