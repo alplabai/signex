@@ -139,14 +139,11 @@ fn editable_line<'a>(
     } else {
         line = line.push(reload_button(acts.reload.clone(), tokens, i18n));
     }
-    if let Some(block) = lock {
+    // A refused open is the banner's (`lock_banner.rs`); only a lock lost
+    // mid-edit is the footer's.
+    if let Some(block @ Block::Lost { .. }) = lock {
         let holder = block.holder();
-        let notice = match block {
-            Block::Refused { .. } => {
-                t!(i18n, ids::EDITORS_COMPONENT_LOCK_REFUSED, "holder" => holder)
-            }
-            Block::Lost { .. } => t!(i18n, ids::EDITORS_COMPONENT_LOCK_LOST, "holder" => holder),
-        };
+        let notice = t!(i18n, ids::EDITORS_COMPONENT_LOCK_LOST, "holder" => holder);
         line = line.push(
             container(
                 text(notice)

@@ -143,6 +143,31 @@ impl std::fmt::Debug for RowLock {
     }
 }
 
+/// One live row lock of the library, as `GET /locks` lists it. No lock id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedLock {
+    pub table: String,
+    pub row_id: Uuid,
+    /// The holder's display name, as the server sends it to members.
+    pub holder: String,
+    /// The caller holds it: the server compares the token's user.
+    pub mine: bool,
+}
+
+#[derive(Deserialize)]
+struct ListedLocks {
+    locks: Vec<WireListed>,
+}
+
+#[derive(Deserialize)]
+struct WireListed {
+    table: String,
+    row_id: Uuid,
+    holder: WireHolder,
+    #[serde(default)]
+    mine: bool,
+}
+
 /// A lock the adapter holds, kept so writes to its target send the header.
 #[derive(Clone)]
 struct Held {
@@ -324,6 +349,36 @@ impl DatabaseAdapter {
         Err(lock_failure(resp, "release lock", &lock.target))
     }
 
+    /// Every live row lock of this library, in one request (`GET /locks`),
+    /// the caller's own included and marked. For the Library Browser's lock
+    /// marks; the server sends names only to signed-in members.
+    pub fn list_row_locks(&self) -> Result<Vec<ListedLock>, LibraryError> {
+        let resp = self
+            .lock_request_at(Method::GET, &format!("/locks?{}", self.library_id_query()))
+            .send()
+            .map_err(|e| LibraryError::Backend(format!("list locks: {e}")))?;
+        let status = resp.status();
+        if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            return Err(LibraryError::Unauthorized(format!("list locks: {status}")));
+        }
+        if !status.is_success() {
+            return Err(LibraryError::Backend(format!("list locks: {status}")));
+        }
+        let body: ListedLocks = resp
+            .json()
+            .map_err(|e| LibraryError::Backend(format!("list locks: {e}")))?;
+        Ok(body
+            .locks
+            .into_iter()
+            .map(|l| ListedLock {
+                table: l.table,
+                row_id: l.row_id,
+                holder: l.holder.display_name,
+                mine: l.mine,
+            })
+            .collect())
+    }
+
     /// Does this adapter hold a lock on `target` right now? A write funnel
     /// uses it to skip [`with_row_lock`] on a row an editor session already
     /// holds: `with_row_lock` would take the lock again and release it at
@@ -366,7 +421,19 @@ impl DatabaseAdapter {
         method: Method,
         target: &LockTarget,
     ) -> reqwest::blocking::RequestBuilder {
-        let url = self.url(&format!("{}?{}", target.route(), self.library_id_query()));
+        self.lock_request_at(
+            method,
+            &format!("{}?{}", target.route(), self.library_id_query()),
+        )
+    }
+
+    /// A request to `path_and_query` of the lock routes, signed in.
+    fn lock_request_at(
+        &self,
+        method: Method,
+        path_and_query: &str,
+    ) -> reqwest::blocking::RequestBuilder {
+        let url = self.url(path_and_query);
         // Blocking HTTP in a domain crate: allowlisted (#3220).
         let req = match method {
             Method::POST => self.client.post(url),

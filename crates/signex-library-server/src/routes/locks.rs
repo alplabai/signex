@@ -10,6 +10,10 @@
 //! and the same four on `/symbols/:uuid/lock`, `/footprints/:uuid/lock` and
 //! `/sims/:uuid/lock`. One handler per verb serves both kinds.
 //!
+//! `GET /locks?library_id=` lists the live row locks of a library in one
+//! reply, `{locks: [{table, row_id, holder, expires_at, mine}]}`, for the
+//! Library Browser (#3437).
+//!
 //! The holder is the user the bearer token resolves to; no header or body
 //! field names one. Acquire and renew take an optional body `{"ttl_secs": n}`
 //! (default 120, at most 900) and answer `{lock_id, holder: {user_id,
@@ -23,7 +27,7 @@ use axum::body::Bytes;
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{MethodRouter, post};
+use axum::routing::{MethodRouter, get, post};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::json;
@@ -45,6 +49,7 @@ pub const LOCK_RELEASE_HEADER: &str = "x-signex-lock-release";
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/locks", get(list_row_locks))
         .route(
             "/tables/:name/rows/:row_id/lock",
             post(acquire_row)
@@ -196,6 +201,31 @@ async fn status(state: &AppState, key: LockKey) -> Result<Response, ApiError> {
         }),
     };
     Ok(Json(body).into_response())
+}
+
+/// `GET /locks?library_id=`: every live row lock of the library, for the
+/// browser's lock marks. Same auth as the per-row `GET`; never the lock id.
+/// `mine` is true on the caller's own locks, so a client needs no user id.
+async fn list_row_locks(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Query(q): Query<LibraryQuery>,
+) -> Result<Response, ApiError> {
+    let locks: Vec<_> = state
+        .live_row_locks(q.library_id)
+        .await?
+        .iter()
+        .map(|l| {
+            json!({
+                "table": l.table,
+                "row_id": l.row_id,
+                "holder": holder_json(&l.holder),
+                "expires_at": l.expires_at,
+                "mine": l.holder.user_id == user.user_id,
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "locks": locks })).into_response())
 }
 
 // ── Row routes ─────────────────────────────────────────────────────────────

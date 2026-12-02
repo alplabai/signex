@@ -7,7 +7,7 @@ use signex_library::ComponentRow;
 
 use crate::app::{Message, Signex};
 use crate::library::edit_locks::{
-    Block, Held, OpenLock, OpenedRow, RowLockMsg, TickOutcome, release, tick,
+    Block, Held, OpenLock, OpenedRow, RowLockMsg, TickOutcome, marks, release, tick,
 };
 use crate::library::state::{ComponentPreviewState, EditorAddress};
 
@@ -20,6 +20,24 @@ impl Signex {
                 self.row_lock_renewed(&address, &outcome);
                 Task::none()
             }
+            RowLockMsg::Listed {
+                path,
+                generation,
+                result,
+            } => {
+                if let Err(why) = self
+                    .library
+                    .database
+                    .locks
+                    .listed(&path, generation, result)
+                {
+                    tracing::warn!(
+                        target: "signex::library",
+                        "could not list the row locks, no lock icons shown: {why}"
+                    );
+                }
+                Task::none()
+            }
             RowLockMsg::Released { row, result } => {
                 if let Err(why) = result {
                     crate::diagnostics::log_warning(format!(
@@ -30,6 +48,25 @@ impl Signex {
                 Task::none()
             }
         }
+    }
+
+    /// After a refresh of the library at `path` landed: when it is one from a
+    /// library server, list its live row locks (one request, on the pool) for
+    /// the browser's lock icons (#3437). No task for a local library.
+    pub(super) fn list_row_locks_after_refresh(&mut self, path: &std::path::Path) -> Task<Message> {
+        let Some(library_id) = self.library.library_at(path).map(|lib| lib.library_id) else {
+            return Task::none();
+        };
+        let Some(adapter) = self
+            .library
+            .database
+            .adapter_of(&self.library.set, library_id)
+            .cloned()
+        else {
+            return Task::none();
+        };
+        let generation = self.library.database.locks.begin_list(path);
+        marks::list_task(adapter, path.to_path_buf(), generation)
     }
 
     /// The lock and the row of a library-server row came back: keep the

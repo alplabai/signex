@@ -1000,7 +1000,7 @@ mod edit_lock;
 mod open;
 mod pn_unique;
 
-pub use edit_lock::{LockTarget, RowLock, RowLockSession, with_row_lock};
+pub use edit_lock::{ListedLock, LockTarget, RowLock, RowLockSession, with_row_lock};
 
 #[cfg(test)]
 mod tests;

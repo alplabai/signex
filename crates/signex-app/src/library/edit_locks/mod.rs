@@ -15,21 +15,31 @@
 //!   draft stays, Save is off.
 //! * save: the write funnel sends the lock; a final save asks the server to
 //!   release it with the write ([`EditLocks::begin_final_save`]).
+//! * marks: after a refresh, [`marks::list_task`] lists the library's live
+//!   locks in one request; the Library Browser marks the rows another user
+//!   holds ([`EditLocks::holders`], #3437).
 //! * close: after every update, [`EditLocks::retire`] hands each lock whose tab
 //!   is gone to [`release::release_task`]; quit releases the rest best-effort.
 
+pub mod marks;
+#[cfg(test)]
+mod marks_tests;
 mod messages;
 pub mod open;
 pub mod release;
 pub mod tick;
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use signex_library::adapters::database::{DatabaseAdapter, LockTarget, RowLock, RowLockSession};
+use signex_library::adapters::database::{
+    DatabaseAdapter, ListedLock, LockTarget, RowLock, RowLockSession,
+};
 
 use crate::library::state::EditorAddress;
 
+pub use marks::RowHolders;
 pub use messages::{OpenedRow, RowLockMsg};
 pub use open::OpenLock;
 pub use tick::TickOutcome;
@@ -97,6 +107,11 @@ pub struct EditLocks {
     blocked: HashMap<EditorAddress, Block>,
     /// Rows whose open (lock and read) is still on the pool.
     opening: HashSet<EditorAddress>,
+    /// The rows other users hold, by library path: the Library Browser's lock
+    /// icons (#3437). Replaced by every list; never persisted.
+    marks: HashMap<PathBuf, RowHolders>,
+    /// The newest list asked for per library; an older reply is dropped.
+    lists_asked: HashMap<PathBuf, u64>,
 }
 
 #[derive(Debug)]
@@ -112,6 +127,45 @@ impl EditLocks {
     /// Why the row at `address` may not save, if it may not.
     pub fn blocked(&self, address: &EditorAddress) -> Option<&Block> {
         self.blocked.get(address)
+    }
+
+    /// The rows of the library at `path` that another user holds, as of the
+    /// last list; `None` before the first one.
+    pub fn holders(&self, path: &Path) -> Option<&RowHolders> {
+        self.marks.get(path)
+    }
+
+    /// A list of the locks of `path` starts; the number to hand back to
+    /// [`EditLocks::listed`].
+    pub(crate) fn begin_list(&mut self, path: &Path) -> u64 {
+        let asked = self.lists_asked.entry(path.to_path_buf()).or_insert(0);
+        *asked += 1;
+        *asked
+    }
+
+    /// A list came back. One overtaken by a newer list is dropped. A list that
+    /// failed clears the marks (an unknown holder is not shown) and returns
+    /// why, for the log.
+    pub(crate) fn listed(
+        &mut self,
+        path: &Path,
+        generation: u64,
+        result: Result<Vec<ListedLock>, String>,
+    ) -> Result<(), String> {
+        if self.lists_asked.get(path) != Some(&generation) {
+            return Ok(());
+        }
+        match result {
+            Ok(locks) => {
+                self.marks
+                    .insert(path.to_path_buf(), RowHolders::from_listed(locks));
+                Ok(())
+            }
+            Err(why) => {
+                self.marks.remove(path);
+                Err(why)
+            }
+        }
     }
 
     /// Whether a lock is held: the renew timer runs only then.

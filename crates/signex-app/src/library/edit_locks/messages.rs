@@ -26,6 +26,13 @@ pub enum RowLockMsg {
         address: EditorAddress,
         outcome: TickOutcome,
     },
+    /// The live row locks of a library server library came back, after a
+    /// refresh (#3437); `generation` orders lists of the same library.
+    Listed {
+        path: std::path::PathBuf,
+        generation: u64,
+        result: Result<Vec<signex_library::adapters::database::ListedLock>, String>,
+    },
     /// A lock was given up; `Err` says why it may linger until it expires.
     Released {
         row: String,

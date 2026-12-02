@@ -91,9 +91,13 @@ on the server. The lock lasts while the editor tab is open. Signex renews it
 in the background and gives it up when you close the tab or save for the last
 time.
 
-While you hold a row, nobody else can write it. They see a notice such as
-"Ada is editing this component. It is open read-only." Their editor opens, but
-Save is off. When you close it, they can open the row to edit.
+While you hold a row, nobody else can write it. In the Library Browser the
+row shows a small lock icon in its Internal PN cell; hover it to read "Being
+edited by Ada". The icon is read when the library refreshes, so it clears on the
+next refresh after the lock is released or expires. Your own locks show no icon.
+If they open the row anyway, its editor shows a banner at the top, "Ada is
+editing this component. It is open read-only.", and Save is off. When you close
+it, they can open the row to edit.
 
 The server may also require a lock for every write (its
 `SIGNEX_REQUIRE_LOCKS` setting). Signex takes the lock for each write it makes,
