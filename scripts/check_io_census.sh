@@ -25,9 +25,11 @@
 #     in the same change);
 #   - with `--no-growth <ref>`: a baseline line that is new or higher than in
 #     <ref>'s baseline, and a certain-tier hit on a line this change added or
-#     modified (ADR-0006: an edited IO site moves behind a port). Lines git
-#     sees as moved unchanged (`--color-moved`, whitespace changes ignored)
-#     are not edits; a line moved and changed is. When a crate's totals fall,
+#     modified (ADR-0006: an edited IO site moves behind a port). An added
+#     line is a move, not an edit, only when it pairs 1:1 (same text, only
+#     indentation and trailing whitespace ignored) with a removed line that
+#     held a certain hit in <ref> (this census run on <ref>'s tree); a line
+#     moved and changed is an edit. When a crate's totals fall,
 #     the fns this change edited there are printed as a review notice, since
 #     a counted call may have left through an uncounted shape (a notice: a
 #     total cannot say which call left);
@@ -67,14 +69,15 @@
 # production fn counts (a safe over-count: test calls are left out by test
 # item ranges, and a statement is no item). In --report, two fns with one
 # name in one file share a key. The edit rule compares lines, so it cannot tell
-# a reformat from a change, and a moved line git does not pair (moved and
-# edited, or below git's move threshold) counts as edited.
+# a reformat inside a line from a change, and a moved line whose text changed
+# beyond indentation counts as edited.
 #
 # Usage: scripts/check_io_census.sh                    # check
 #        scripts/check_io_census.sh --no-growth <ref>  # check, and the <ref> rules above (CI)
 #        scripts/check_io_census.sh --generate         # shrink the baseline to the tree
 #        scripts/check_io_census.sh --report [file]    # per-function list, not gated
 #        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per direct hit
+#        scripts/check_io_census.sh --hits-all         # print `<file>\t<line>\t<kind>` per hit, helpers included
 # The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
 # bans over the DOMAIN crates and fails on any banned call the census does not
 # count, so a renamed or glob import cannot hide one. Both enforce one rule and
@@ -94,6 +97,7 @@ while (( $# )); do
   case "$1" in
     --generate) mode=generate ;;
     --hits) mode=hits ;;
+    --hits-all) mode=hits-all ;;
     --report)
       mode=report
       if [[ -n "${2:-}" && "$2" != --* ]]; then report_file="$2"; shift; fi
@@ -444,7 +448,7 @@ derived="$(awk -F'\t' -v OFS='\t' '
     for (n in io) {
       if (!(n in rows)) continue
       shared = (defs[n] != 1)
-      if (shared) print "ambiguous", n, defs[n] " definitions"
+      if (shared) print "ambiguous", n
       k = split(rows[n], r, " ")
       for (j = 1; j <= k; j++) {
         x = r[j]
@@ -474,13 +478,21 @@ derived="$(awk -F'\t' -v OFS='\t' '
     }
   }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$callees"))"
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6 }' <<<"$derived")" | grep -v '^$' || true)"
-catalogue="$(awk -F'\t' -v OFS='\t' '$1 == "ambiguous"' <<<"$derived" | sort -u)"
+catalogue="$(awk -F'\t' -v OFS='\t' '$1 == "ambiguous" { print $1, $2 }' <<<"$derived" | sort -u)"
 
-# helpers.txt must list exactly the IO functions the census cannot follow.
+# Every hit with its tier, for the edit rule's run on the base tree
+# (`<file>\t<line>\t<kind>`; kind `helper?` is guessed).
+if [[ "$mode" == hits-all ]]; then
+  cut -f1-3 <<<"$hits"
+  verdict=ok
+  exit 0
+fi
+
+# helpers.txt must list exactly the shared names of IO functions (names only,
+# so a new non-IO fn with a listed name changes nothing).
 HELPERS="scripts/io-census/helpers.txt"
 listed_helpers=""
-[[ -f "$HELPERS" ]] && listed_helpers="$(tr -d '\r' < "$HELPERS" | grep -vE '^[[:space:]]*(#|$)' | awk -v OFS='\t' '
-  { rest = $0; sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]*/, "", rest); print $1, $2, rest }' | sort -u || true)"
+[[ -f "$HELPERS" ]] && listed_helpers="$(tr -d '\r' < "$HELPERS" | grep -vE '^[[:space:]]*(#|$)' | awk -v OFS='\t' '{ print $1, $2 }' | sort -u || true)"
 if [[ "$mode" != generate && "$listed_helpers" != "$catalogue" ]]; then
   fail "$HELPERS does not match the IO functions with a shared name; run \`bash scripts/check_io_census.sh --generate\` and review the change (- listed, + found):"
   diff <(printf '%s\n' "$listed_helpers") <(printf '%s\n' "$catalogue") | awk '/^</ { print "    -" substr($0, 3) } /^>/ { print "    +" substr($0, 3) }' | tr '\t' ' ' || true
@@ -577,7 +589,7 @@ if [[ "$mode" == generate ]]; then
   } > "$BASELINE"
   {
     echo "# IO functions with a shared name (scripts/check_io_census.sh, #3478):"
-    echo "# \`ambiguous <fn> <n> definitions\`: a production fn that does IO and is called,"
+    echo "# \`ambiguous <fn>\`: a production fn that does IO and is called,"
     echo "# but whose name another fn shares. Its calls through its type or module count as"
     echo "# helper, its bare calls as guessed helper? (both in the helper total); its method"
     echo "# calls on a receiver other than self do not count. Generated; may not gain a name"
@@ -635,36 +647,50 @@ if [[ -n "$growth_ref" ]]; then
       fail "$HELPERS gained names against $growth_ref; a fn now shares its name with an IO function, so the census cannot tell their callers apart. Rename one of them:"
       printf '%s\n' "$new_names"
     fi
-    # The edit rule, from the diff: lines this change added or modified,
-    # `<file>\t<line>`. A line git pairs as moved unchanged (plain
-    # --color-moved, whitespace ignored) is no edit: the colours are fixed
-    # here, so a moved line starts with yellow (added) or magenta (removed).
-    # Rows: `A\t<file>\t<line>` per added or modified line, `R\t<file>\t<line>`
-    # per removed line (at its place in the new file).
-    changed="$(git -c color.diff.new=green -c color.diff.old=red \
-        -c color.diff.newMoved=yellow -c color.diff.newMovedAlternative=yellow \
-        -c color.diff.newMovedDimmed=yellow -c color.diff.newMovedAlternativeDimmed=yellow \
-        -c color.diff.oldMoved=magenta -c color.diff.oldMovedAlternative=magenta \
-        -c color.diff.oldMovedDimmed=magenta -c color.diff.oldMovedAlternativeDimmed=magenta \
-        diff -U0 --no-renames --color=always --color-moved=plain --color-moved-ws=ignore-all-space "$growth_ref" -- crates \
+    # The edit rule, from the diff. Rows: `A\t<file>\t<line>\t<text>` per
+    # added line, `R\t<old file>\t<old line>\t<file>\t<line>\t<text>` per
+    # removed line (<file>:<line> is its place in the new file). The prefixes,
+    # colour, external diff and textconv are pinned, so a user's git config
+    # (diff.noprefix, diff.external, color.ui) cannot change what is parsed.
+    changed="$(git -c core.quotepath=false diff -U0 --no-renames --no-color --no-ext-diff --no-textconv \
+        --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- crates \
       | awk -v OFS='\t' '
-        {
-          raw = $0; s = $0; gsub(/\033\[[0-9;]*m/, "", s)
-          if (substr(s, 1, 4) == "+++ ") { f = substr(s, 7); next }
-          if (substr(s, 1, 4) == "--- ") next
-          if (substr(s, 1, 2) == "@@") { split(s, h, " "); split(h[3], a, ","); cur = substr(a[1], 2) + 0; next }
-          if (substr(s, 1, 1) == "+") {
-            if (index(raw, "\033[33m+") != 1) print "A", f, cur
-            cur++
-          } else if (substr(s, 1, 1) == "-" && index(raw, "\033[35m-") != 1) print "R", f, cur
-        }')" || stop "git diff against $growth_ref failed."
+        substr($0, 1, 4) == "--- " { o = substr($0, 7); next }
+        substr($0, 1, 4) == "+++ " { f = substr($0, 7); next }
+        substr($0, 1, 2) == "@@" { split($0, h, " "); split(h[2], d, ","); old = substr(d[1], 2) + 0; split(h[3], a, ","); cur = substr(a[1], 2) + 0; next }
+        substr($0, 1, 1) == "+" { print "A", f, cur, substr($0, 2); cur++; next }
+        substr($0, 1, 1) == "-" { print "R", o, old, f, cur, substr($0, 2); old++; next }
+      ')" || stop "git diff against $growth_ref failed."
     if [[ -n "$changed" ]]; then
-      # A certain-tier hit on an added or modified line. Guessed hits
-      # (helper?) are exempt: the call may not be IO.
+      # A certain hit (not helper?) on an added line fails, unless the line is
+      # a move: it pairs 1:1, on text with only leading and trailing
+      # whitespace ignored (an indentation change), with a removed line that
+      # held a certain hit in the base. The base's hits come from this census
+      # run on the base tree (`--hits-all`).
+      base_tree="$(mktemp -d)"
+      base_hits=""
+      if git archive "$growth_ref" -- crates scripts | tar -x -C "$base_tree" \
+        && base_hits="$(IO_CENSUS_ROOT="$base_tree" bash "$HERE/check_io_census.sh" --hits-all)"; then
+        rm -rf "$base_tree"
+      else
+        rm -rf "$base_tree"
+        stop "--no-growth: the census could not run on $growth_ref's tree."
+      fi
       edited="$(awk -F'\t' '
-        FNR == NR { if ($1 == "A") e[$2 "\t" $3] = 1; next }
-        NF && $3 != "helper?" && (($1 "\t" $2) in e) { print "    " $1 ":" $2 "  " $3 }
-      ' <(printf '%s\n' "$changed") <(printf '%s\n' "$hits") | sort -u)"
+        function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+        # text <first field>: the line text, tabs inside it kept.
+        function text(first,   i, t) { t = $first; for (i = first + 1; i <= NF; i++) t = t "\t" $i; return t }
+        FNR == 1 { part++ }
+        part == 1 { if (NF && $3 != "helper?") now[$1 "\t" $2] = $3; next }
+        part == 2 { if (NF && $3 != "helper?") was[$1 "\t" $2] = 1; next }
+        $1 == "R" { if (($2 "\t" $3) in was) free[trim(text(6))]++; next }
+        $1 == "A" && (($2 "\t" $3) in now) { na++; af[na] = $2; al[na] = $3; ak[na] = now[$2 "\t" $3]; at[na] = trim(text(4)) }
+        END {
+          for (i = 1; i <= na; i++) {
+            if (free[at[i]] > 0) { free[at[i]]--; continue }
+            print "    " af[i] ":" al[i] "  " ak[i]
+          }
+        }' <(printf '\n%s\n' "$hits") <(printf '\n%s\n' "$base_hits") <(printf '%s\n' "$changed") | sort -u)"
       if [[ -n "$edited" ]]; then
         fail "this change adds or edits IO lines; an edited site moves behind a port (ADR-0006, no override):"
         printf '%s\n' "$edited"
@@ -677,10 +703,12 @@ if [[ -n "$growth_ref" ]]; then
           part == 1 { if (NF) want[$1] = 1; next }
           part == 2 { if (NF && $5 != "census-test-item") { n[$1]++; fs[$1, n[$1]] = $2 + 0; fe[$1, n[$1]] = $3 + 0; nm = $4; sub(/ .*/, "", nm); fname[$1, n[$1]] = nm } next }
           NF {
-            split($2, p, "/"); if (!(p[2] in want)) next
+            # The place in the new file: column 2-3 of an added line, 4-5 of a removed one.
+            if ($1 == "A") { f = $2; l = $3 + 0 } else { f = $4; l = $5 + 0 }
+            split(f, p, "/"); if (!(p[2] in want)) next
             b = "<top>"; bs = 0
-            for (i = 1; i <= n[$2]; i++) if (fs[$2, i] <= $3 && $3 <= fe[$2, i] && fs[$2, i] >= bs) { b = fname[$2, i]; bs = fs[$2, i] }
-            print "    " $2 "::" b
+            for (i = 1; i <= n[f]; i++) if (fs[f, i] <= l && l <= fe[f, i] && fs[f, i] >= bs) { b = fname[f, i]; bs = fs[f, i] }
+            print "    " f "::" b
           }' <(printf '\n%s\n' "$fell") <(printf '\n%s\n' "$all_fns") <(printf '%s\n' "$changed") | sort -u)"
         if [[ -n "$review" ]]; then
           echo "IO census: notice — totals fell in a crate where this change edits these fns; check the IO left and did not move to a call the census cannot see (f::<T>(), a fn pointer, a renamed import):"

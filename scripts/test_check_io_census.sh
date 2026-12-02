@@ -232,7 +232,7 @@ put "$t" crates/other/src/lib.rs 'pub fn open() {}'
 printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
 expect ambiguous_io_fn_unlisted 1 "$t"
 said ambiguous_io_fn_unlisted 'helpers.txt does not match'
-printf '%s\n' 'ambiguous open 2 definitions' > "$t/scripts/io-census/helpers.txt"
+printf '%s\n' 'ambiguous open' > "$t/scripts/io-census/helpers.txt"
 expect ambiguous_io_fn_listed 0 "$t"
 
 # ---- --hits fails when the census itself fails
@@ -397,8 +397,105 @@ put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
 mod other { pub fn io_fn() {} }
 fn d() { io_fn(); io_fn(); }'
 printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt"
-printf '%s\n' 'ambiguous io_fn 2 definitions' > "$t/scripts/io-census/helpers.txt"
+printf '%s\n' 'ambiguous io_fn' > "$t/scripts/io-census/helpers.txt"
 expect shared_name_listed 0 "$t"
+# A new non-IO fn with a name helpers.txt already lists changes nothing.
+t="$(tree listed_name_new_fn)"
+put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
+mod other { pub fn open() {} }
+fn user() { open(); }'
+commit_base "$t"
+put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
+mod other { pub fn open() {} }
+fn user() { open(); }
+pub struct Z;
+impl Z { pub fn open(&self) {} }'
+expect listed_name_new_fn 0 "$t" --no-growth HEAD
+
+# ---- the edit rule's moves pair 1:1 with removed lines that held a certain
+# hit in the base
+# pair_repo <name> <base lib.rs>: committed base with its generated baseline.
+pair_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "$2"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+# One removed `read("a")` cannot excuse two copies (in b and d); the totals
+# stay equal because `read("z")` goes too.
+t="$(pair_repo pair_two_copies 'fn a() {
+    std::fs::read("a");
+}
+fn p() {
+    std::fs::read("z");
+}')"
+put "$t" "$LIB" 'fn a() {
+}
+fn b() {
+    std::fs::read("a");
+}
+fn d() {
+    std::fs::read("a");
+}'
+expect pair_two_copies 1 "$t" --no-growth HEAD
+said pair_two_copies 'adds or edits IO lines'
+# A removed test-code `read("a")` does not excuse the same line in
+# production; `read("z")` goes so the totals stay equal.
+t="$(pair_repo pair_test_line_reused 'fn a() {
+}
+fn p() {
+    std::fs::read("z");
+}
+#[cfg(test)]
+mod tests {
+    fn t() {
+        std::fs::read("a");
+    }
+}')"
+put "$t" "$LIB" 'fn a() {
+    std::fs::read("a");
+}
+#[cfg(test)]
+mod tests {
+}'
+expect pair_test_line_reused 1 "$t" --no-growth HEAD
+said pair_test_line_reused 'adds or edits IO lines'
+# Moving an IO call into a nested block (indentation only) passes.
+t="$(repo no_growth_call_reindented)"
+put "$t" "$LIB" 'fn f() {
+    let x = 1;
+    if x > 0 {
+        std::fs::read("a");
+    }
+}'
+expect no_growth_call_reindented 0 "$t" --no-growth HEAD
+# A whitespace change inside the line (a string literal included) is an edit.
+t="$(repo no_growth_string_space_edited)"
+put "$t" "$LIB" 'fn f() {
+    let x = 1;
+    std::fs::read("a ");
+}'
+expect no_growth_string_space_edited 1 "$t" --no-growth HEAD
+said no_growth_string_space_edited 'adds or edits IO lines'
+# A user git config that drops or changes the diff prefixes does not switch
+# the rule off.
+t="$(repo no_growth_noprefix_config)"
+put "$t" "$LIB" 'fn f() {
+    let x = 1;
+    std::fs::read("b");
+}'
+status=0
+(cd "$t" && GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=diff.noprefix GIT_CONFIG_VALUE_0=true \
+  GIT_CONFIG_KEY_1=diff.mnemonicPrefix GIT_CONFIG_VALUE_1=true \
+  IO_CENSUS_ROOT="$t" bash "$GATE" --no-growth HEAD) > "$TMP/no_growth_noprefix_config.out" 2>&1 || status=$?
+if [[ $status -ne 1 ]]; then
+  echo "FAIL  no_growth_noprefix_config — expected exit 1, gate exit $status"
+  failures=$((failures + 1))
+else
+  echo "ok    no_growth_noprefix_config"
+fi
+said no_growth_noprefix_config 'src/lib.rs:3  file'
 
 # ---- a file a production `mod` reaches is production, also when a test
 # module names it through #[path]
@@ -458,7 +555,7 @@ mod b { pub fn resolve() {} }
 fn heading() { a::resolve(); }
 fn footer() { resolve(); }'
 printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt"
-printf '%s\n' 'ambiguous resolve 2 definitions' > "$t/scripts/io-census/helpers.txt"
+printf '%s\n' 'ambiguous resolve' > "$t/scripts/io-census/helpers.txt"
 expect qualified_shared_call_certain 0 "$t"
 reported qualified_shared_call_certain 'demo src/lib.rs::heading helper 1'
 reported qualified_shared_call_certain 'demo src/lib.rs::footer helper? 1'

@@ -152,18 +152,24 @@ many such calls that function holds.
 - The edit rule works from the diff (ADR-0006: an edited IO site moves behind
   a port, hotfixes included): with `--no-growth`, any line the change adds or
   modifies that holds a certain hit (a direct hit or a `helper` call) fails.
-  Guessed (`helper?`) hits on changed lines do not. A line git pairs as moved
-  unchanged (`--color-moved=plain`, whitespace ignored) is no edit, so
-  renaming a fn or moving an IO call to another fn passes; a line moved and
-  changed in the same change counts as edited, and so may a moved line git
-  does not pair.
+  Guessed (`helper?`) hits on changed lines do not. An added line is a move,
+  not an edit, only when it pairs 1:1 with a removed line of the same text
+  (indentation and trailing whitespace ignored; whitespace inside the line,
+  string literals included, is kept) that held a certain hit in the base. The
+  base's hits come from running the census on the base tree, so one removed
+  line excuses one added copy, and a removed test-code line excuses nothing.
+  Renaming a fn or moving an IO call to another fn passes; a line moved and
+  changed counts as edited. The diff is read with pinned prefixes and no
+  colour, external diff or textconv, so a user's git config cannot switch
+  the rule off.
 - ast-grep honours many suppression spellings (`//ast-grep-ignore`,
   `ast-grep-ignore:io-file`, block and doc comments, a trailing comment), so
   only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
   any other comment that names ast-grep-ignore fails.
-- `scripts/io-census/helpers.txt` must list exactly the IO functions with a
-  shared name; `--generate` rewrites it, and with `--no-growth` it may not
-  gain a name against the base.
+- `scripts/io-census/helpers.txt` must list exactly the shared names of IO
+  functions (`ambiguous <name>`, names only, so a new non-IO fn with a listed
+  name changes nothing); `--generate` rewrites it, and with `--no-growth` it
+  may not gain a name against the base.
 - A file that any production `mod` reaches is production, even when a test
   module also names it through `#[path]`.
 
@@ -177,6 +183,18 @@ the calls `scripts/domain-clippy/clippy.toml` bans; elsewhere review does.
 Pick a site from `--report`, move it behind a port (or into a
 `signex-io-*` crate), then run `--generate` in the same change to lower the
 total.
+
+**Bootstrap.** The PR that adds the census (IO-0) generates the baseline and
+helpers.txt from scratch on its final trunk merge; its base has no census, so
+`--no-growth` has nothing to compare. Every later PR only shrinks them.
+
+**Stale totals.** Two PRs that each lower the same total both pass on their
+own and merge cleanly as text, but the second one to merge then holds a total
+above the tree (the first already lowered it), which fails. The required rule
+that a PR's head contains current trunk with its checks green on that head
+(`running-signex-gates-locally`, "Merging: trunk is always green") catches it
+before the second merge: after the first lands, the second must merge trunk,
+rerun `--generate` and push again.
 
 ## CI
 
