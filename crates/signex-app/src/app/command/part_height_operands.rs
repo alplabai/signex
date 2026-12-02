@@ -62,7 +62,11 @@ pub(crate) fn query_part_heights(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Ok(command) = AppCommandId::new("query_part_heights") else {
         return refused("the command id is not valid");
     };
-    let libraries = app.drc_library_roots(args);
+    let project = app.document_state.board_project(&path, None);
+    let libraries = match app.drc_library_roots(args, project.map(|p| p.dir()), &path) {
+        Ok(libraries) => libraries,
+        Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
+    };
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
     let task = Task::perform(

@@ -14,7 +14,7 @@ use signex_types::part::FootprintSourceRef;
 use signex_types::project::ProjectRules;
 
 use super::check_drc_tests::{
-    BOARD, dsl, open_board, report, rules_and_items, set_rules, write_board,
+    BOARD, check, dsl, open_board, report, rules_and_items, set_rules, write_board,
 };
 use crate::app::Signex;
 use crate::app::command::project_name_tests::project_app;
@@ -131,4 +131,83 @@ fn query_part_heights_reads_a_body_from_a_library_it_is_given() {
         .unwrap_or(Value::Null);
     assert_eq!(u1["height_mm"], 9.0, "{answer}");
     assert_eq!(answer["unread"], serde_json::json!([]), "{answer}");
+}
+
+/// The roots `check_drc` of `path` would read given `libraries=<file>`.
+fn roots_for(
+    app: &Signex,
+    path: &Path,
+    file: &Path,
+) -> Result<Vec<signex_library::footprint_model::LibraryRoot>, String> {
+    use crate::app::command::CommandArgs;
+    use crate::keymap::AppCommandId;
+    use signex_i18n::RenderTranslatable;
+
+    let id = AppCommandId::new("check_drc").expect("a catalog id");
+    let doc = format!("document={}", path.display());
+    let given = format!("libraries={}", file.display());
+    let args = CommandArgs::parse_operands(&id, &[doc.as_str(), given.as_str()]).expect("operands");
+    let project = app.document_state.projects.first().map(|p| p.dir());
+    app.drc_library_roots(&args, project, path)
+        .map_err(|reason| reason.render_en_us())
+}
+
+#[test]
+fn an_agent_may_not_name_a_library_outside_the_project() {
+    use crate::app::command::CommandOutcome;
+    use signex_i18n::RenderTranslatable;
+
+    let libraries = tempfile::tempdir().unwrap();
+    let (file, source) = tall_library(libraries.path());
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir, source);
+    app.agent.serving = true;
+
+    let given = format!("libraries={}", file.display());
+    let CommandOutcome::Disabled { reason } = check(&mut app, &path, &[given.as_str()]) else {
+        panic!("an outside library was not refused");
+    };
+    let said = reason.render_en_us();
+    assert!(said.contains(&file.display().to_string()), "{said}");
+    assert!(said.contains("outside the project folder"), "{said}");
+}
+
+#[test]
+fn an_agent_may_name_a_library_inside_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let inside = dir.path().join("libs");
+    std::fs::create_dir_all(&inside).unwrap();
+    let (file, source) = tall_library(&inside);
+    let (mut app, path) = app_with_board(&dir, source);
+    app.agent.serving = true;
+
+    let roots = roots_for(&app, &path, &file).expect("accepted");
+    assert_eq!(roots.len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_inside_the_project_that_leads_out_counts_as_outside() {
+    let libraries = tempfile::tempdir().unwrap();
+    let (file, source) = tall_library(libraries.path());
+    let dir = tempfile::tempdir().unwrap();
+    let link = dir.path().join("link.snxlib");
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    let (mut app, path) = app_with_board(&dir, source);
+    app.agent.serving = true;
+
+    let why = roots_for(&app, &path, &link).expect_err("refused");
+    assert!(why.contains("outside the project folder"), "{why}");
+}
+
+#[test]
+fn a_person_may_name_a_library_anywhere() {
+    let libraries = tempfile::tempdir().unwrap();
+    let (file, source) = tall_library(libraries.path());
+    let dir = tempfile::tempdir().unwrap();
+    let (app, path) = app_with_board(&dir, source);
+    assert!(!app.agent.serving);
+
+    let roots = roots_for(&app, &path, &file).expect("a person's run is not confined");
+    assert_eq!(roots.len(), 1);
 }
