@@ -805,6 +805,12 @@ editors-component-cancel = Cancel
 editors-component-save = Save
 # Tooltip of the disabled Save. $field is the parameter that does not parse.
 editors-component-save-blocked = { $field } does not parse. Fix it to save.
+# Footer notice of a row on a library server that another user is editing;
+# the editor is read-only. $holder is that user's display name.
+editors-component-lock-refused = { $holder } is editing this component. It is open read-only.
+# Footer notice when the edit lock was lost mid-edit. $holder is the user who
+# holds the row now.
+editors-component-lock-lost = The edit lock was lost: { $holder } is editing this component. Your edits are kept; Save is off.
 # Footer summary of the fields that do not parse. $count is a whole number,
 # $field the first such parameter and $reason why it was refused (English).
 editors-component-footer-unparsed = { $count ->

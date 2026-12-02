@@ -295,6 +295,8 @@ impl Signex {
         }
         // A row view exists exactly when its draft does (#2326 slice 4a).
         self.reconcile_row_views();
+        // A row whose tab closed gives up its library-server edit lock (#3425).
+        tasks.push(self.sync_row_edit_locks());
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();

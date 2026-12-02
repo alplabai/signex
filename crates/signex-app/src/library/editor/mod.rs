@@ -100,7 +100,8 @@ pub(crate) fn view<'a>(
             address.clone(),
             i18n,
         );
-        let footer = footer::view(state, tokens, i18n, &address, read_only);
+        let lock = library_state.database.locks.blocked(&address);
+        let footer = footer::view(state, tokens, i18n, &address, read_only, lock);
         column![header, tabs, body, footer]
             .spacing(0)
             .width(Length::Fill)

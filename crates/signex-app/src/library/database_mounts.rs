@@ -41,6 +41,8 @@ pub(crate) struct DatabaseOpenEnv<'a> {
 pub struct DatabaseMounts {
     typed: HashMap<Uuid, Arc<DatabaseAdapter>>,
     asked: BTreeSet<String>,
+    /// The edit locks of the rows open from these libraries.
+    pub locks: crate::library::edit_locks::EditLocks,
 }
 
 impl DatabaseMounts {
