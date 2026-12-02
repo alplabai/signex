@@ -5,6 +5,8 @@
 
 mod empty;
 pub(super) mod layers;
+#[cfg(test)]
+mod layers_tests;
 mod properties;
 mod run_banner;
 mod toolbar;
