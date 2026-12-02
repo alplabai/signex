@@ -275,9 +275,9 @@ impl Signex {
         entries
     }
 
-    /// The open block diagrams. A diagram has no [`DocumentKey`]: its slice
-    /// saves and undoes it, and a command names it by path or id. Its
-    /// project is the open project whose folder holds it.
+    /// The open block diagrams, held under their [`DocumentKey`]. Its
+    /// project is the open project whose folder holds it, not the one that
+    /// lists it: a diagram is not listed in `.snxprj`.
     fn push_block_diagrams(&self, entries: &mut Vec<DocumentEntry>) {
         let docs = &self.document_state;
         let diagrams = &docs.block_diagrams;
@@ -286,7 +286,7 @@ impl Signex {
             entries.push(DocumentEntry {
                 id: Some(editor.diagram.id),
                 kind: DocumentKind::BlockDiagram,
-                key: None,
+                key: Some(DocumentKey::BlockDiagram(path.clone())),
                 name: file_stem(path),
                 project,
                 loaded: true,

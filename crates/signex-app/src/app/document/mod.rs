@@ -75,6 +75,10 @@ pub(crate) enum DocumentRef<'a> {
         path: &'a Path,
         draft: &'a FootprintDocument,
     },
+    /// An open block diagram: it answers by comparing with its saved copy.
+    BlockDiagram {
+        editor: &'a crate::app::core::block_diagram_editor::BlockDiagramEditor,
+    },
     /// An open Component row: its draft, and the core map and library state
     /// the unsaved-work gate reads it through (`row_editor.rs`).
     Row {
@@ -97,6 +101,7 @@ impl Document for DocumentRef<'_> {
             Self::Footprint { docs, path, draft } => {
                 docs.is_document_stored_dirty(path) || Document::is_dirty(*draft)
             }
+            Self::BlockDiagram { editor } => editor.is_dirty(),
             Self::Row { draft, .. } => draft.dirty,
         }
     }
@@ -154,6 +159,10 @@ pub(crate) fn resolve_document<'a>(
         DocumentKey::Footprint(path) => {
             let draft = docs.footprint_editors.get(path)?;
             Some(DocumentRef::Footprint { docs, path, draft })
+        }
+        DocumentKey::BlockDiagram(path) => {
+            let editor = docs.block_diagrams.editors.get(path)?;
+            Some(DocumentRef::BlockDiagram { editor })
         }
     }
 }

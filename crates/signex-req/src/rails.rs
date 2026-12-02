@@ -68,8 +68,18 @@ impl RailBudget {
         self.loads.iter().map(|load| load.current_a).sum()
     }
 
-    /// What the rail's one source can supply; `None` without exactly one.
+    /// The limit the project lists for the rail, which wins over the
+    /// sources' parameters (#3052).
+    fn listed_limit_a(&self) -> Option<f64> {
+        self.spec.and_then(|spec| spec.current_limit_a)
+    }
+
+    /// What the rail can supply: the project's listed limit, else its one
+    /// source's; `None` with neither a listed limit nor exactly one source.
     pub fn supply_a(&self) -> Option<f64> {
+        if let Some(listed) = self.listed_limit_a() {
+            return Some(listed);
+        }
         match self.sources.as_slice() {
             [source] => Some(source.current_a),
             _ => None,
@@ -84,7 +94,9 @@ impl RailBudget {
         if self.spec.is_none() {
             out.push(format!("Rail {net} has no voltage in the project's rails"));
         }
+        let is_listed = self.listed_limit_a().is_some();
         match self.sources.len() {
+            _ if is_listed => {}
             0 => out.push(format!(
                 "No fitted part names a `{SUPPLY_PARAMETER}{net}` current, so rail {net} has no source"
             )),
@@ -100,6 +112,9 @@ impl RailBudget {
             ));
         }
         for unread in &self.unread {
+            if is_listed && unread.parameter.starts_with(SUPPLY_PARAMETER) {
+                continue;
+            }
             out.push(format!(
                 "{}'s `{}` is `{}`, not a current in A",
                 unread.designator, unread.parameter, unread.text
@@ -116,6 +131,7 @@ impl RailBudget {
             "net": self.net,
             "voltage": self.spec.map(|spec| spec.voltage),
             "tolerance_percent": self.spec.and_then(|spec| spec.tolerance_percent),
+            "current_limit_a": self.listed_limit_a(),
             "source": self.sources.first().filter(|_| self.sources.len() == 1).map(part_json),
             "sources": self.sources.iter().map(part_json).collect::<Vec<_>>(),
             "loads": self.loads.iter().map(part_json).collect::<Vec<_>>(),

@@ -2044,18 +2044,22 @@ The result line's `data` is the summary:
 ## Rail budgets
 
 ```text
-project_set_rail document=<project, or one of its documents> net=<name> [voltage=<V>] [tolerance_percent=<%>] [remove=true]
+project_set_rail document=<project, or one of its documents> net=<name> [voltage=<V>] [tolerance_percent=<%>] [current_limit_a=<A>] [remove=true]
 query_rail_budget document=<project, or one of its documents>
 ```
 
 A power rail's budget (#2943) is what its source can supply against what its
 loads draw. The data lives in two places:
 
-- **The rail** — its nominal voltage and tolerance, by net name, in the
-  top-level `rails` object of the `.snxprj`:
-  `"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5}}`. `voltage`
+- **The rail** — its nominal voltage, tolerance and current limit, by net
+  name, in the top-level `rails` object of the `.snxprj`:
+  `"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5,
+  "current_limit_a": 1.5}}`. `voltage`
   is a number of volts other than 0 (negative for a negative rail);
-  `tolerance_percent` is optional, from 0 to below 100. A project that sets no
+  `tolerance_percent` is optional, from 0 to below 100; `current_limit_a`
+  is optional, a number of amps above 0 (#3052): when set it is the rail's
+  supply and wins over the `Rail Supply <net>` parameter, and the rail needs
+  no source part. A project that sets no
   rail writes no `rails` key, a save writes every rail nobody edited as it was
   written, and an older build keeps the key as one it does not know. A
   `rails` value this build cannot read (another shape, a key it does not
@@ -2069,8 +2073,9 @@ loads draw. The data lives in two places:
   in the BOM and on the board, the active variant applied, each placement of
   a child sheet once), as for `parts_state`.
 
-`project_set_rail` sets the rail `net`: `voltage` and `tolerance_percent` as
-typed (a new rail needs a `voltage`; an empty `tolerance_percent` clears it),
+`project_set_rail` sets the rail `net`: `voltage`, `tolerance_percent` and
+`current_limit_a` (amps) as typed (a new rail needs a `voltage`; an empty
+`tolerance_percent` or `current_limit_a` clears it),
 or `remove=true` takes the rail out. It is one undo step of the project's
 history (the Project tab's Undo takes it back), marks the project unsaved and
 writes nothing until it is saved. It needs the `edit` capability. It answers
@@ -2095,8 +2100,11 @@ may read), so the answer comes once that read lands. It answers:
 - `rails` lists, by name, every rail the project sets and every rail a
   fitted part's parameter names.
 - `source` is the rail's one source, `null` with none or more than one
-  (`sources` lists them all); `supply_a` and `headroom_a` (`supply_a` less
-  `total_a`, no margin) are `null` then too.
+  (`sources` lists them all); `supply_a` is the rail's listed
+  `current_limit_a` (also in the answer as `current_limit_a`) when it sets
+  one, else the one source's supply, and `null` with neither; `headroom_a`
+  (`supply_a` less `total_a`, no margin) is `null` then too. A listed limit
+  takes away the no-source and several-sources problems.
 - `problems` says what keeps the budget from being told: no voltage, no
   source, more than one source, no load, a rail parameter that is no
   current. A `rail_budget` requirement reports each one as a finding.

@@ -404,15 +404,20 @@ predates the field keeps the key as an unknown key.
 ## Power rails (`rails`, #2943)
 
 An optional top-level object, a power rail by net name with its nominal
-`voltage` (volts, not 0) and an optional `tolerance_percent` (0 to below
-100): `"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5}}`. Unlike
+`voltage` (volts, not 0), an optional `tolerance_percent` (0 to below
+100) and an optional `current_limit_a` (amps above 0, #3052; written only
+when set, wins over the `Rail Supply <net>` part parameter):
+`"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5,
+"current_limit_a": 1.5}}`. Unlike
 `router_tool_diameter` it is not a declared field of `ProjectData`: the value
 stays in the unknown-key bag as stored and is read through
 `ProjectData::rails()` and written through `ProjectData::set_rail`, so every
 rail nobody edited saves in the form it was written (`5` stays `5`), and a
 project that sets none saves byte-identical. A value this build cannot read
 is kept as written and not edited over. No format token changes: a build
-that predates the key keeps it as an unknown key. Rules: `docs/CLI.md`,
+that predates the key keeps it as an unknown key, and a build that has the
+key but not `current_limit_a` reads the list as unreadable (a rail key it
+does not know), keeps it as written and reports it, losing nothing. Rules: `docs/CLI.md`,
 "Rail budgets".
 
 ## Variant settings (`variant_settings`)

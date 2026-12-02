@@ -737,6 +737,9 @@ project-block-diagram-sheet-no-id = { $count ->
     [one] the sheet { $path } has no document id yet; open it and save it, then run again
    *[other] { $count } sheets have no document id yet (the first is { $path }); open and save them, then run again
 }
+# An open sheet's file is missing (never saved, or deleted) or does not read,
+# so its saved id cannot be checked. $path is the file, $reason the OS answer.
+project-block-diagram-open-sheet-file-unreadable = the open sheet's file { $path } could not be read ({ $reason }); save the sheet, then run again
 # Snippets (#1283), in Messages. $name is the snippet's name, $file its file,
 # $items how many objects it holds.
 snippet-saved = Snippet { $name } saved to { $file }: { $items } objects
