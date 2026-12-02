@@ -471,4 +471,8 @@ define_ids! {
     PCB_PRIM_POUR_FILL_NONE = "pcb-prim-pour-fill-none";
     // #2581: a track's Tented Top / Bottom.
     PCB_PRIM_TRACK_TENTED_TIP = "pcb-prim-track-tented-tip";
+    // #3228: a pad's mask and paste Expansion unit, and why a free pad's
+    // Source is inert.
+    PCB_PRIM_MM_UNIT = "pcb-prim-mm-unit";
+    PCB_PRIM_PAD_MASK_FREE = "pcb-prim-pad-mask-free";
 }

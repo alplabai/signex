@@ -656,6 +656,7 @@ fn free_pad(n: u128, x: f64, layers: &[&str], through: bool) -> signex_types::pc
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
     }
 }
 

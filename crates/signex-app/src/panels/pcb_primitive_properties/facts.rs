@@ -16,6 +16,7 @@ use signex_types::pcb_dimension_style::{
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
+use signex_types::pcb_pad_mask::MaskValue;
 use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::ViaProtection;
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
@@ -453,6 +454,23 @@ pub struct PadFacts {
     /// Whether the hole is plated; `None` without a hole or when the pads
     /// differ.
     pub plated: Option<bool>,
+    /// The paste and solder mask Source and Expansion (#3228).
+    pub paste_mask: PadMaskFacts,
+    pub solder_mask: PadMaskFacts,
+}
+
+/// One pad mask's Source and Expansion (#3228, mockup row 97).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PadMaskFacts {
+    /// The pads set their own value (`Some(true)`) or follow the rule;
+    /// `None` when they differ.
+    pub manual: Option<bool>,
+    /// The expansion the pads are made with, from the board's resolver;
+    /// `None` when they differ.
+    pub value: Option<MaskValue>,
+    /// Source and Expansion take edits: placed pads only, a free pad
+    /// follows the rule.
+    pub editable: bool,
 }
 
 /// Fills, solid regions, polygon pours or keepouts (#2393).

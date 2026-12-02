@@ -209,21 +209,27 @@ fn board_has_drill_slots(board: &PcbBoard) -> bool {
         .any(slotted)
 }
 
-/// Written while the board holds any 1.17 content ([`needs_1_17`]): a build
+/// Written while the board holds any 1.17 content ([`needs_1_17`]). A build
 /// that knows only 1.16 would keep a track's tenting cells on save but open
-/// the mask over the track, so it opens 1.17 read-only. A board without any
-/// keeps its token, byte for byte.
+/// the mask over the track, and would drop a pad mask or paste expansion
+/// rule on save and make every opening the copper's size, so it opens 1.17
+/// read-only. A board without any keeps its token, byte for byte.
 pub const SNXPCB_FORMAT_V1_17: &str = "snxpcb/1.17";
 
 /// Whether `board` holds content only [`SNXPCB_FORMAT_V1_17`] carries. One
-/// rule for every 1.17 trigger: a track tented on either side (#2581).
+/// rule for every 1.17 trigger: a track tented on either side (#2581), or a
+/// pad mask or paste expansion, a value rule in
+/// `[board_options.mask_expansion]` or a placed pad's own `mask_expansion`
+/// cell ([`crate::pcb_pad_mask::board_has_pad_mask`], #3228).
 fn needs_1_17(board: &PcbBoard) -> bool {
     board.segments.iter().any(|s| s.attributes.has_tenting())
+        || crate::pcb_pad_mask::board_has_pad_mask(board)
 }
 
 /// The token a save of `board` writes, from its content, highest need
-/// first: a tented track needs [`SNXPCB_FORMAT_V1_17`]; a placed part's
-/// own cutout or pocket [`SNXPCB_FORMAT_V1_16`]; any 1.15 content [`SNXPCB_FORMAT_V1_15`]; a
+/// first: a tented track or a pad mask or paste expansion needs
+/// [`SNXPCB_FORMAT_V1_17`]; a placed part's own cutout or pocket
+/// [`SNXPCB_FORMAT_V1_16`]; any 1.15 content [`SNXPCB_FORMAT_V1_15`]; a
 /// pocket depth [`SNXPCB_FORMAT_POCKETS`]; a board sketch's
 /// linear suppression list or pour corners [`SNXPCB_FORMAT_V1_13`]; a
 /// layout plan, a length-matching group, a teardrop rule or a shaped pour

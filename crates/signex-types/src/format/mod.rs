@@ -21,6 +21,7 @@ use crate::schematic::SchematicSheet;
 mod board_dimension;
 mod board_free;
 mod board_layout_plan;
+mod board_mask_expansion;
 mod board_options;
 mod board_panel;
 mod board_sketch;
@@ -37,6 +38,7 @@ mod length_groups;
 mod load_repair;
 mod note_format_extras;
 mod note_layout_extras;
+mod pad_mask_cells;
 mod pad_shape_cells;
 mod pad_slot_cells;
 mod pad_thermal_cells;
@@ -140,6 +142,8 @@ mod pcb_layer_tests;
 mod pcb_lib_ref_tests;
 #[cfg(test)]
 mod pcb_lock_name_tests;
+#[cfg(test)]
+mod pcb_pad_mask_tests;
 #[cfg(test)]
 mod pcb_pad_shape_tests;
 #[cfg(test)]

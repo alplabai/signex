@@ -68,7 +68,7 @@ pcb-prim-picking-net = Click copper on the board to take its net. Esc cancels.
 pcb-prim-rule = Rule
 pcb-prim-manual = Manual
 pcb-prim-expansion = Expansion
-pcb-prim-mask-unsupported = The board does not store a mask expansion per pad yet.
+pcb-prim-mask-unsupported = The board does not store whether a pad takes paste or is tented yet.
 pcb-prim-top = Top
 pcb-prim-bottom = Bottom
 pcb-prim-fabrication = Fabrication
@@ -646,3 +646,7 @@ length-matching-edit = Edit { $group }
 pcb-prim-pour-fill-none = None
 # #2581: a track's Tented Top / Bottom boxes in its Solder Mask section.
 pcb-prim-track-tented-tip = Mask covers the track on this side: no opening.
+# #3228: the unit after a pad's mask Expansion given as a length.
+pcb-prim-mm-unit = mm
+# #3228: tooltip on a free pad's mask and paste Source.
+pcb-prim-pad-mask-free = A free pad follows the board's mask and paste rule.

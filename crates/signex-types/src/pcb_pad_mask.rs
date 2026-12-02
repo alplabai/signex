@@ -1,0 +1,213 @@
+//! Solder mask and paste expansion of board pads (#3228): how far a pad's
+//! mask opening and paste stencil reach past its copper. The board's value
+//! rule ([`MaskExpansionRule`], `[board_options.mask_expansion]`) sets one
+//! for every pad; a pad may set its own ([`PadMask`], the `mask_expansion`
+//! pad column). [`PcbBoard::pad_mask_value`] is the one resolver: the pad's
+//! own value, else the rule's, else none. Fabrication output, the 3D view,
+//! DRC and the Pad panel all read it. Rules: `docs/PCB_TOOLS.md`, "Pad mask
+//! and paste expansion".
+
+use serde::{Deserialize, Serialize};
+
+use crate::pcb::{LayerSizes, Pad, PcbBoard, Point};
+
+/// The smallest percentage: an opening of no size.
+pub const MIN_PERCENT: f64 = -100.0;
+
+/// The largest percentage: an opening twice the pad's size.
+pub const MAX_PERCENT: f64 = 100.0;
+
+/// Which opening of a pad: the solder mask's or the paste stencil's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MaskKind {
+    Solder,
+    Paste,
+}
+
+/// One expansion: a length every edge moves out by, or a share of the
+/// pad's size on each axis.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MaskValue {
+    /// mm each edge moves out; negative shrinks the opening.
+    Length { mm: f64 },
+    /// Percent of the pad's size added on each axis: -40 makes an opening
+    /// 60 % of the pad's width and height.
+    Percent { pct: f64 },
+}
+
+impl Default for MaskValue {
+    fn default() -> Self {
+        Self::ZERO
+    }
+}
+
+impl MaskValue {
+    /// No expansion: the opening is the copper.
+    pub const ZERO: MaskValue = MaskValue::Length { mm: 0.0 };
+
+    /// Whether the value can be stored: a finite length the file holds as
+    /// whole nm, or a finite percentage in [`MIN_PERCENT`]..=[`MAX_PERCENT`].
+    pub fn is_valid(self) -> bool {
+        match self {
+            Self::Length { mm } => crate::format::mm_as_stored_nm(mm).is_some(),
+            Self::Percent { pct } => pct.is_finite() && (MIN_PERCENT..=MAX_PERCENT).contains(&pct),
+        }
+    }
+
+    /// How far each edge of a pad of `size` moves out, mm, per axis.
+    pub fn grow(self, size: Point) -> Point {
+        match self {
+            Self::Length { mm } => Point::new(mm, mm),
+            Self::Percent { pct } => Point::new(size.x * pct / 200.0, size.y * pct / 200.0),
+        }
+    }
+
+    /// The opening over copper of `size`: grown on every edge, never
+    /// below nothing.
+    pub fn opening(self, size: Point) -> Point {
+        let grow = self.grow(size);
+        Point::new(
+            (size.x + 2.0 * grow.x).max(0.0),
+            (size.y + 2.0 * grow.y).max(0.0),
+        )
+    }
+
+    /// The smaller per-edge growth over copper of `size`, mm: what a
+    /// minimum or maximum expansion limit measures.
+    pub fn edge_mm(self, size: Point) -> f64 {
+        let grow = self.grow(size);
+        grow.x.min(grow.y)
+    }
+}
+
+/// A pad's own expansions; `None` follows the board's rule.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct PadMask {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solder: Option<MaskValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paste: Option<MaskValue>,
+}
+
+impl PadMask {
+    /// Both follow the rule: the pad writes no cell.
+    pub const RULE: PadMask = PadMask {
+        solder: None,
+        paste: None,
+    };
+
+    pub fn is_rule(&self) -> bool {
+        *self == Self::RULE
+    }
+
+    pub fn get(&self, kind: MaskKind) -> Option<MaskValue> {
+        match kind {
+            MaskKind::Solder => self.solder,
+            MaskKind::Paste => self.paste,
+        }
+    }
+
+    pub fn set(&mut self, kind: MaskKind, value: Option<MaskValue>) {
+        match kind {
+            MaskKind::Solder => self.solder = value,
+            MaskKind::Paste => self.paste = value,
+        }
+    }
+
+    /// Every value set can be stored.
+    pub fn is_valid(&self) -> bool {
+        [self.solder, self.paste]
+            .into_iter()
+            .flatten()
+            .all(MaskValue::is_valid)
+    }
+}
+
+/// The board's value rule: the expansion of every pad that sets none.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MaskExpansionRule {
+    pub solder: MaskValue,
+    pub paste: MaskValue,
+}
+
+impl MaskExpansionRule {
+    /// No expansion: what every board had before the rule existed, so a
+    /// board with it writes no table.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn get(&self, kind: MaskKind) -> MaskValue {
+        match kind {
+            MaskKind::Solder => self.solder,
+            MaskKind::Paste => self.paste,
+        }
+    }
+
+    pub fn is_valid(&self) -> bool {
+        self.solder.is_valid() && self.paste.is_valid()
+    }
+}
+
+/// The expansion of a pad whose own values are `own` under `rule`: the
+/// pad's value first, then the rule's. A value that cannot be stored reads
+/// as no expansion.
+pub fn resolve(rule: &MaskExpansionRule, own: &PadMask, kind: MaskKind) -> MaskValue {
+    let value = own.get(kind).unwrap_or_else(|| rule.get(kind));
+    if value.is_valid() {
+        value
+    } else {
+        MaskValue::ZERO
+    }
+}
+
+impl PcbBoard {
+    /// The solder mask or paste expansion `pad` is made with: its own value,
+    /// else the board's rule. The one resolver every output reads.
+    pub fn pad_mask_value(&self, pad: &Pad, kind: MaskKind) -> MaskValue {
+        resolve(&self.options.mask_expansion, &pad.mask, kind)
+    }
+
+    /// `pad` sized as its `kind` opening: every copper size grown by the
+    /// resolved expansion. Shapes drawn from an outline (custom pads) keep it.
+    pub fn pad_opening(&self, pad: &Pad, kind: MaskKind) -> Pad {
+        let value = self.pad_mask_value(pad, kind);
+        let mut opening = pad.clone();
+        opening.size = value.opening(pad.size);
+        match opening.layer_sizes.as_mut() {
+            Some(LayerSizes::TopMiddleBottom {
+                top,
+                middle,
+                bottom,
+            }) => {
+                for size in [top, middle, bottom] {
+                    *size = value.opening(*size);
+                }
+            }
+            Some(LayerSizes::Full { layers }) => {
+                for layer in layers {
+                    layer.size = value.opening(layer.size);
+                }
+            }
+            None => {}
+        }
+        opening
+    }
+}
+
+/// Whether `board` stores any pad expansion: a rule other than none, or a
+/// placed pad with its own value. Such a board needs `snxpcb/1.17`.
+pub fn board_has_pad_mask(board: &PcbBoard) -> bool {
+    !board.options.mask_expansion.is_default()
+        || board
+            .footprints
+            .iter()
+            .flat_map(|f| &f.pads)
+            .any(|p| !p.mask.is_rule())
+}
+
+#[cfg(test)]
+#[path = "pcb_pad_mask_tests.rs"]
+mod tests;

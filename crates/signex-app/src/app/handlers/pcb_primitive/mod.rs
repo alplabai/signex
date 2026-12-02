@@ -13,6 +13,7 @@ mod frame_text;
 mod free;
 mod graphic;
 mod links;
+mod pad_mask;
 mod pair;
 mod placement;
 mod stack_facts;
@@ -48,6 +49,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_types::pcb::{MaskExpansion, PadShape, PcbBoard};
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_stack::StackMode;
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
 use signex_widgets::property_illustration::IllustrationHover;
@@ -144,6 +146,11 @@ pub(crate) enum PrimitiveEdit {
     Mode(StackMode),
     /// A mask expansion field set to the rule or a manual value (#2378).
     Mask(PrimitiveField, MaskExpansion),
+    /// A pad's own mask or paste expansion (#3228); `None` is the rule.
+    PadMask(MaskKind, Option<MaskValue>),
+    /// A pad's mask or paste Source switched to Manual, at the value the
+    /// rule gives it now (#3228).
+    PadMaskManual(MaskKind),
     Flag(PrimitiveFlag, bool),
     /// A pour's Remove Dead Copper (#2216).
     DeadIslands(bool),
@@ -246,16 +253,18 @@ impl Signex {
                 field,
                 manual,
             } => {
-                let mask = if *manual {
-                    MaskExpansion::Manual { mm: 0.0 }
-                } else {
-                    MaskExpansion::Rule
+                let edit = match pad_mask::mask_kind(*field) {
+                    Some(kind) if pad_mask::is_pad_target(target) => {
+                        if *manual {
+                            PrimitiveEdit::PadMaskManual(kind)
+                        } else {
+                            PrimitiveEdit::PadMask(kind, None)
+                        }
+                    }
+                    _ if *manual => PrimitiveEdit::Mask(*field, MaskExpansion::Manual { mm: 0.0 }),
+                    _ => PrimitiveEdit::Mask(*field, MaskExpansion::Rule),
                 };
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::Mask(*field, mask),
-                    field_name(*field),
-                );
+                self.apply_primitive_edit(target, edit, field_name(*field));
             }
             M::FlagToggled { target, flag, on } => {
                 self.apply_primitive_edit(
@@ -368,6 +377,17 @@ impl Signex {
             PrimitiveEdit::DimensionStyle(words)
         } else if field.is_text() {
             PrimitiveEdit::Designator(text.to_string())
+        } else if let Some(kind) =
+            pad_mask::mask_kind(field).filter(|_| pad_mask::is_pad_target(target))
+        {
+            match self.typed_pad_mask(target, kind, text) {
+                Some(edit) => edit,
+                None => {
+                    let line = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
+                    self.refuse_primitive_edit(what, line.into_string());
+                    return;
+                }
+            }
         } else {
             match self.typed_number(target, field, text) {
                 Some(value) if field == PrimitiveField::TuneLength => {
@@ -693,6 +713,8 @@ pub(super) fn pad_edit(edit: &PrimitiveEdit) -> Option<PadEdit> {
         PrimitiveEdit::Number(F::LayerSize(layer), v) => PadEdit::LayerSizeX(*layer, *v),
         PrimitiveEdit::Number(F::LayerSizeY(layer), v) => PadEdit::LayerSizeY(*layer, *v),
         PrimitiveEdit::Mode(mode) => PadEdit::Mode(*mode),
+        PrimitiveEdit::PadMask(kind, value) => PadEdit::Mask(*kind, *value),
+        PrimitiveEdit::PadMaskManual(kind) => PadEdit::MaskManual(*kind),
         _ => return None,
     })
 }

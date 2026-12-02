@@ -1835,6 +1835,36 @@ answers with the rule (`teardrop_rule`: `pads`, `vias`, `width_share`,
 `takes_teardrop`). No panel shows the rule yet; there is no mockup row for
 it or for a pad's Teardrop row.
 
+### Pad mask and paste expansion
+
+A pad's solder mask opening and paste stencil opening are its copper grown
+by an expansion (#3228, `signex_types::pcb_pad_mask`). An expansion is a
+length every edge moves out by (negative shrinks the opening) or a
+percentage of the pad's size on each axis: -40 % makes an opening 60 % of
+the pad's width and height. A percentage is from -100 % to 100 %; an
+opening shrunk to nothing opens nothing.
+
+The board's value rule (`BoardOptions::mask_expansion`) gives every pad its
+solder and paste expansion; a board without one has none, as before the
+rule existed. A placed pad may set its own (`Pad::mask`).
+`PcbBoard::pad_mask_value` is the one resolver: the pad's own value, then
+the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
+mask, the DRC mask sliver check and the Pad panel all read it, so the panel
+shows what is fabricated. The DRC expansion range check measures a pad's
+own value by its smaller per-edge growth; a pad that follows the rule has
+no value of its own to check. A grown pad keeps its shape; a custom pad's
+outline is not grown.
+
+In the Pad panel (mockup row 97), Source Rule shows the value the rule
+gives the pad, read-only; Manual starts at that value and Expansion edits
+the pad's own one. A bare number is read in the unit shown; `%` or `mm`
+after it picks the unit. Each change is one undo step; Rule drops the
+pad's value. A free pad follows the rule: its Source is inert. The rule is
+board data saved in `[board_options.mask_expansion]` and a pad's value in
+the `mask_expansion` pad cell, both under `snxpcb/1.17`
+(`docs/FORMAT_VERSIONS.md`). No panel or command edits the rule yet; it is
+set in the file.
+
 ### Pour properties
 
 A polygon pour's fill priority and island removal are set in its

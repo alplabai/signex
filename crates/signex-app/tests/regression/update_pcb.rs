@@ -423,6 +423,7 @@ fn board_footprint(
         layer_sizes: None,
         net_locked: locked,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };
