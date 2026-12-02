@@ -1,0 +1,354 @@
+format = "snxfpt/1.1"
+file_uuid = "01a229f1-2972-76a5-8a16-7b28e9ce3c69"
+display_name = "PinHeader-1x09-P2.54mm"
+created = "2026-05-04T19:01:13Z"
+updated = "2026-05-04T19:01:13Z"
+
+[[footprints]]
+uuid = "01a229f1-2972-7658-9256-ccc0b0b997df"
+name = "PinHeader-1x09-P2.54mm"
+anchor = [
+    0.0,
+    0.0,
+]
+pads_tsv = '''
+number	kind	shape	size_x	size_y	pos_x	pos_y	rotation	layers	drill_diameter	drill_slot_length	solder_mask_margin	paste_margin
+1	Tht	rect	1.7	1.7	0	10.16	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+2	Tht	round	1.7	1.7	0	7.62	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+3	Tht	round	1.7	1.7	0	5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+4	Tht	round	1.7	1.7	0	2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+5	Tht	round	1.7	1.7	0	0	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+6	Tht	round	1.7	1.7	0	-2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+7	Tht	round	1.7	1.7	0	-5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+8	Tht	round	1.7	1.7	0	-7.62	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+9	Tht	round	1.7	1.7	0	-10.16	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+'''
+silk_f = []
+silk_b = []
+fab_b = []
+version = "0.0.1"
+released = false
+created = "2026-05-04T19:01:13Z"
+updated = "2026-05-04T19:01:13Z"
+schema_version = 3
+description = "9 pads at 2.54 mm pitch, through hole, pad 1 square. Land: Harwin M20-999 series (2.54 mm single-row vertical pin header), customer information sheet M20-999XXXX (DRG-00479), issue 23, 17.12.18 (derived from the maker's drawing)."
+default_designator = "J?"
+
+[footprints.courtyard]
+points = [
+    [
+    -1.55,
+    -11.7,
+],
+    [
+    1.55,
+    -11.7,
+],
+    [
+    1.55,
+    11.7,
+],
+    [
+    -1.55,
+    11.7,
+],
+]
+
+[[footprints.fab_f]]
+stroke_width = 0.1
+filled = false
+
+[footprints.fab_f.kind]
+kind = "rectangle"
+from = [
+    -1.27,
+    -11.43,
+]
+to = [
+    1.27,
+    11.43,
+]
+
+[footprints.body_3d]
+shape = "Extrude"
+height_mm = 2.5399999618530273
+offset_z_mm = 0.0
+top_color = [
+    0.20000000298023224,
+    0.20000000298023224,
+    0.20000000298023224,
+    1.0,
+]
+side_color = [
+    0.30000001192092896,
+    0.30000001192092896,
+    0.30000001192092896,
+    1.0,
+]
+
+[footprints.pcb_params]
+
+[footprints.sketch]
+constraints = []
+arrays = []
+
+[[footprints.sketch.planes]]
+id = "96386507-9ebf-417e-bf9c-18be57e55c48"
+kind = "BoardTop"
+
+[[footprints.sketch.entities]]
+id = "ba80cfcf-6794-4266-a0db-f0e4d589d78d"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "1"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "4 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "8c323c29-35b6-4f11-be9e-62b7b6d48d6c"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "2"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "3 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "38301671-941a-470c-8bb1-81c4f3a94fe9"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "3"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "2 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "aeca6094-cbb1-45bf-bd21-01f2c16a2022"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "4"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "1 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "9747319f-a042-4092-ac11-b54cf6654b15"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "5"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "0 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "156b50c6-d835-488f-8095-03d5615cf541"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "6"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "-1 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "d3c7f4b3-205c-4ee9-980b-782a7101078e"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "7"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "-2 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "159897e9-0258-4cab-bc8d-7d9cd4200096"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "8"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "-3 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "075a94ea-cbf9-4d3b-ae1f-e438d51b8ca5"
+plane = "96386507-9ebf-417e-bf9c-18be57e55c48"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "9"
+kind = "Tht"
+side = "All"
+size_x_expr = "pad_dia"
+size_y_expr = "pad_dia"
+offset_y_expr = "-4 * pad_pitch"
+mask_margin_expr = "0.05mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Round"
+
+[footprints.sketch.entities.pad.drill]
+diameter_expr = "drill_dia"
+plated = true
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[footprints.sketch.parameters]
+drill_dia = "1.02mm"
+pad_dia = "1.7mm"
+pad_pitch = "2.54mm"

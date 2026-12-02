@@ -27,6 +27,14 @@ context = "pcb"
 [keyboard_shortcuts.sections.bindings]
 "Q" = "cycle_unit"
 
+# Backspace deletes on the symbol canvas as Delete does (#3230). It loads
+# before the global `Delete` so that stays the command's menu hint.
+[[keyboard_shortcuts.sections]]
+context = "library"
+
+[keyboard_shortcuts.sections.bindings]
+"Backspace" = "delete_selection"
+
 [[keyboard_shortcuts.sections]]
 context = "global"
 

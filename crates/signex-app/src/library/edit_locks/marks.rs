@@ -1,5 +1,5 @@
 //! Who holds the rows of a library server library, for the Library Browser's
-//! lock marks (#3437, mockup row 219).
+//! lock marks (#3437, mockup row 222).
 //!
 //! One request per refresh lists the live row locks ([`list_task`]); the
 //! rows another user holds get a lock icon whose tooltip names that user. The

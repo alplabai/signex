@@ -124,8 +124,8 @@ struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 # the person, so it stays out.
 struct crates/signex-app/src/app/core/check_runs.rs CheckRuns
 struct crates/signex-app/src/app/core/check_runs.rs KeptRun
-struct crates/signex-app/src/app/handlers/erc/erc_job.rs ErcRunOutcome
-struct crates/signex-app/src/app/handlers/erc/erc_job.rs WaivedFinding
+struct crates/signex-app/src/app/core/checks/erc.rs ErcRunOutcome
+struct crates/signex-app/src/app/core/checks/erc.rs WaivedFinding
 struct crates/signex-app/src/app/state/pcb_drc.rs PcbDrc
 struct crates/signex-app/src/app/state/pcb_drc.rs DrcDone
 struct crates/signex-app/src/app/state/pcb_drc.rs DrcInput

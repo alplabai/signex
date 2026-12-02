@@ -1,4 +1,4 @@
-//! Mockup row 219 (#3437): the lock icon of a row another user holds fits the
+//! Mockup row 222 (#3437): the lock icon of a row another user holds fits the
 //! grid row, and its tooltip names the holder on one line, in Graphite Light and
 //! Graphite Dark.
 

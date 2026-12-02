@@ -152,7 +152,7 @@ library-browser-no-matching-rows = No matching rows.
 library-browser-no-symbol-bound = No symbol bound
 library-browser-no-footprint-bound = No footprint bound
 # Tooltip of the lock icon on a row of a library server library that another
-# user holds (mockup row 219). $holder is that user's display name.
+# user holds (mockup row 222). $holder is that user's display name.
 library-browser-row-locked = Being edited by { $holder }
 library-range-filter-add = Add range filter…
 library-range-filter-and = and
