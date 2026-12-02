@@ -69,7 +69,7 @@ pub const SNXSCH_FORMAT_BLANKET_POURS: &str = "snxsch/1.8";
 /// pin without the mark and would drop it on save, so it opens 1.9
 /// read-only. A refs-only sheet holds no body: its project says it in
 /// `snxprj/1.5`.
-pub const SNXSCH_FORMAT_PIN_INSIDE_MARKS: &str = "snxsch/1.10";
+pub const SNXSCH_FORMAT_PIN_INSIDE_MARKS: &str = "snxsch/1.9";
 
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).

@@ -37,7 +37,7 @@ pub const SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL: &str = "snxprj/1.4";
 /// keys, so a build that reads up to 1.4 would drop the mark on save; it
 /// opens 1.5 read-only instead. A table without one keeps its token, byte
 /// for byte.
-pub const SNXPRJ_FORMAT_PIN_INSIDE_MARKS: &str = "snxprj/1.6";
+pub const SNXPRJ_FORMAT_PIN_INSIDE_MARKS: &str = "snxprj/1.5";
 
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the

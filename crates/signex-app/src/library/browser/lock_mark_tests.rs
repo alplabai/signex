@@ -40,9 +40,11 @@ fn the_icon_fits_the_row_in_light_and_dark() {
             size.width <= LOCK_SLOT_W + 0.5 && size.height <= BROWSER_ROW_HEIGHT,
             "{id:?}: the icon is {size:?} in a {BROWSER_ROW_HEIGHT} px row"
         );
-        assert!(LOCK_ICON_SIDE < BROWSER_ROW_HEIGHT);
     }
 }
+
+// The glyph is drawn smaller than the row it sits in.
+const _: () = assert!(LOCK_ICON_SIDE < BROWSER_ROW_HEIGHT);
 
 /// A typical Internal PN still fits on one line beside the icon in the
 /// Internal PN column, and the icon takes the cell's right end.
