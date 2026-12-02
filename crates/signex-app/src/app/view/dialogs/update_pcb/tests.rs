@@ -239,6 +239,8 @@ fn back_annotate_and_reannotate_build_in_both_themes() {
             reference: "L1".into(),
             board: "IND_4040".into(),
             schematic: "IND_5050".into(),
+            board_name: "IND_4040".into(),
+            schematic_name: "IND_5050".into(),
         },
         on: false,
         blocked: None,
@@ -477,6 +479,67 @@ fn the_footer_says_validated() {
     let (glyph, _, ok) = super::validation_verdict(&state, i18n).expect("a verdict");
     assert_eq!(glyph, StatusGlyph::Blocked);
     assert!(!ok);
+}
+
+/// #3160, mockup row 82: a Footprints row names the two footprints, not the
+/// library and footprint ids, and stays inside the dialog, in both themes.
+#[test]
+fn a_back_annotate_footprint_row_names_the_footprints() {
+    use signex_engine::pcb::eco::{BackChange, BackChangeList, BackGroup, BackKey, BackRow};
+    use uuid::Uuid;
+
+    use crate::app::back_annotate::BackAnnotateState;
+    use crate::app::state::ProjectId;
+
+    let window = iced::Size::new(1100.0, 760.0);
+    let row = BackRow {
+        key: BackKey::Footprint(Uuid::from_u128(2)),
+        group: BackGroup::Footprints,
+        change: BackChange::Footprint {
+            footprint: Uuid::from_u128(2),
+            reference: "R1".into(),
+            board: "R_0603".into(),
+            schematic:
+                "019df45d-0000-7000-8000-000000000001/019df45d-0000-7000-8000-000000000002/1.0.0"
+                    .into(),
+            board_name: "R_0603".into(),
+            schematic_name: "R_0805".into(),
+        },
+        on: false,
+        blocked: None,
+    };
+    let (mut app, _t) = crate::app::Signex::new();
+    app.ui_state.window_size = (window.width, window.height);
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        let mut state = BackAnnotateState::new(
+            ProjectId::test_id(1),
+            "p.snxprj".into(),
+            Some("b.snxpcb".into()),
+        );
+        state.list = Some(BackChangeList {
+            revision: 1,
+            rows: vec![row.clone()],
+            notes: Vec::new(),
+            designators: Vec::new(),
+        });
+        state.phase = Phase::Ready;
+        app.ui_state.back_annotate = Some(Box::new(state));
+        let texts = crate::layout_probe::lay_out_texts(app.view_back_annotate_dialog(), window);
+        let line = texts
+            .iter()
+            .map(|t| (t.text.replace(['\u{2068}', '\u{2069}'], ""), t.bounds))
+            .find(|(text, _)| text.starts_with("R1:"))
+            .unwrap_or_else(|| panic!("{theme:?}: no footprint row in {texts:#?}"));
+        assert_eq!(
+            line.0, "R1: the board has R_0603, the schematic R_0805",
+            "{theme:?}"
+        );
+        assert!(
+            line.1.x + line.1.width <= window.width,
+            "{theme:?}: {line:?}"
+        );
+    }
 }
 
 /// Mockup row 82: a ticked Back Annotate row that applies shows the green
