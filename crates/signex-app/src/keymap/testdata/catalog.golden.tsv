@@ -325,16 +325,16 @@ open_erc_dialog	validation	Open electrical rules check dialog	Electrical Rules C
 toggle_live_erc	validation	Turn live electrical rules checking on or off	Live ERC	General	-	-	Always	-	enabled:bool?
 repair_pin_junctions	validation	Add a junction where a pin end touches a wire	Repair Pin Junctions	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?
 run_drc	pcb	Run the design rule check on the board	Design Rule Check	PCB	-	-	RequiresDocument(Pcb)	runs_headless	-
-check_drc	validation	Check design rules	-	General	-	-	Always	-	document:document,baseline:text?
-query_part_heights	validation	Query part heights	-	PCB	-	-	Always	-	document:document
+check_drc	validation	Check design rules	-	General	-	-	Always	-	document:document,baseline:text?,libraries:text?
+query_part_heights	validation	Query part heights	-	PCB	-	-	Always	-	document:document,libraries:text?
 check_requirements	validation	Check project requirements	-	General	-	-	Always	-	document:document,baseline:text?
 query_rail_budget	validation	Query the project's rail budget	-	General	-	-	Always	-	document:document
 open_drc_panel	pcb	Open the DRC results panel	DRC	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 show_drc_violation	pcb	Select a DRC violation and centre the view on it	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,id:text
 waive_drc_violation	pcb	Waive a DRC violation with a note	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text,text:text?,author:text?
 unwaive_drc_violation	pcb	Take back the waiver of a DRC violation	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text
-fix_drc_violation	pcb	Fix one DRC violation without waiving it	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,violation:text,dry_run:bool?
-fix_drc	pcb	Fix the DRC violations of one rule, or of every rule with a fix	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rule:text?,dry_run:bool?
+fix_drc_violation	pcb	Fix one DRC violation without waiving it	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,violation:text,dry_run:bool?,libraries:text?
+fix_drc	pcb	Fix the DRC violations of one rule, or of every rule with a fix	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rule:text?,dry_run:bool?,libraries:text?
 filter_drc_results	pcb	Filter the DRC results by rule, layer and severity	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,rule:text?,layer:text?,severity:text?,waived:bool?
 open_rules	design	Open the design rules of the project	Rules...	PCB	-	-	Always	gui_only	-
 rules_list	validation	List the design rules	-	PCB	-	-	Always	-	document:document,kind:text?,enabled:bool?

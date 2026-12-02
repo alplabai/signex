@@ -1,5 +1,6 @@
 # profile	kind	context	sequence	action
 signex_standard	bind	Pcb	Q	command:cycle_unit
+signex_standard	bind	Library	BACKSPACE	command:delete_selection
 signex_standard	bind	Global	⌥A	command:annotate_schematic_quietly
 signex_standard	bind	Global	⌥LEFT	command:sheet_navigation_back
 signex_standard	bind	Global	BACKSPACE	command:remove_last_vertex
@@ -745,6 +746,7 @@ signex_standard	hint	-	-	copy_project_path
 signex_standard	hint	-	-	remove_recent_project
 signex_standard	hint	-	-	locate_project
 classic	bind	Pcb	Q	command:cycle_unit
+classic	bind	Library	BACKSPACE	command:delete_selection
 classic	bind	Global	/	command:switch_segment_posture
 classic	bind	Global	A	command:place_symbol
 classic	bind	Global	⌥1	command:fast_grid_1
