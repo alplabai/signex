@@ -240,6 +240,10 @@ fn the_key_names_the_document_a_tab_hosts() {
             TabKind::FootprintEditor(p.clone()),
             Some(DocumentKey::Footprint(p.clone())),
         ),
+        (
+            TabKind::BlockDiagram(p.clone()),
+            Some(DocumentKey::BlockDiagram(p.clone())),
+        ),
         (TabKind::LibraryBrowser(p.clone()), None),
     ];
     for (kind, want) in kinds {

@@ -1,9 +1,10 @@
 //! The project's power rails (#2943): the nominal voltage of a power net and
 //! its tolerance, by net name, in the top-level `rails` object of the
-//! `.snxprj`: `{"+3V3": {"voltage": 3.3, "tolerance_percent": 5}}`. The
-//! current a part draws from a rail, or can supply to it, is a parameter of
-//! the part (`signex_req::rails`). Rules and shapes: `docs/CLI.md`, "Rail
-//! budgets".
+//! `.snxprj`: `{"+3V3": {"voltage": 3.3, "tolerance_percent": 5,
+//! "current_limit_a": 1.5}}`. The current a part draws from a rail is a
+//! parameter of the part (`signex_req::rails`), and so is what a part can
+//! supply, unless the rail lists a `current_limit_a`, which wins. Rules and
+//! shapes: `docs/CLI.md`, "Rail budgets".
 //!
 //! The object is kept as its stored JSON value, so a save writes back every
 //! rail nobody edited in the form it was written, and a project that sets no
@@ -21,7 +22,8 @@ use super::ProjectData;
 /// The `.snxprj` key of the rails.
 pub const RAILS_KEY: &str = "rails";
 
-/// One rail: its nominal voltage and, when set, its tolerance.
+/// One rail: its nominal voltage and, when set, its tolerance and its
+/// current limit.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RailSpec {
@@ -30,6 +32,11 @@ pub struct RailSpec {
     /// Plus or minus this percentage of `voltage`, from 0 to below 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tolerance_percent: Option<f64>,
+    /// The most current the rail can supply, in A, above 0. When set it
+    /// wins over the `Rail Supply <net>` parameter of the part that feeds
+    /// the rail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_limit_a: Option<f64>,
 }
 
 impl RailSpec {
@@ -41,8 +48,15 @@ impl RailSpec {
     }
 
     fn is_usable(&self) -> bool {
-        is_voltage(self.voltage) && self.tolerance_percent.is_none_or(is_percent)
+        is_voltage(self.voltage)
+            && self.tolerance_percent.is_none_or(is_percent)
+            && self.current_limit_a.is_none_or(is_current_limit)
     }
+}
+
+/// A current limit a rail may have: finite and above 0.
+fn is_current_limit(amps: f64) -> bool {
+    amps.is_finite() && amps > 0.0
 }
 
 /// A voltage a rail may have: finite and not 0.
@@ -56,11 +70,13 @@ pub fn is_percent(value: f64) -> bool {
 }
 
 /// What one `project_set_rail` asks, as typed. `None` leaves a value as it
-/// is; an empty `tolerance_percent` clears it.
+/// is; an empty `tolerance_percent` or `current_limit_a` clears it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RailEdit {
     pub voltage: Option<String>,
     pub tolerance_percent: Option<String>,
+    /// A number of amps above 0, as typed.
+    pub current_limit_a: Option<String>,
     /// Take the rail out of the list.
     pub remove: bool,
 }
@@ -77,6 +93,8 @@ pub enum RailProblem {
     NotAVoltage(String),
     /// Not a number from 0 to below 100.
     NotAPercent(String),
+    /// Not a number of amps above 0.
+    NotACurrentLimit(String),
     /// A rail the project does not list needs a voltage.
     NoVoltage(String),
     /// The project lists no rail of this name.
@@ -102,14 +120,17 @@ impl std::fmt::Display for RailProblem {
             Self::NotAPercent(text) => {
                 write!(f, "`{text}` is not a percentage from 0 to below 100")
             }
+            Self::NotACurrentLimit(text) => {
+                write!(f, "`{text}` is not a current limit: amps above 0")
+            }
             Self::NoVoltage(net) => write!(f, "the rail {net} is new and needs a `voltage`"),
             Self::NoRail(net) => write!(f, "the project lists no rail {net}"),
-            Self::NothingToSet => {
-                f.write_str("give a `voltage`, a `tolerance_percent` or `remove`")
-            }
-            Self::RemoveWithValues => {
-                f.write_str("`remove` takes the rail out; it sets no voltage or tolerance")
-            }
+            Self::NothingToSet => f.write_str(
+                "give a `voltage`, a `tolerance_percent`, a `current_limit_a` or `remove`",
+            ),
+            Self::RemoveWithValues => f.write_str(
+                "`remove` takes the rail out; it sets no voltage, tolerance or current limit",
+            ),
         }
     }
 }
@@ -130,7 +151,9 @@ impl ProjectData {
                 return Err(format!("the rail name `{net}` is empty or padded"));
             }
             if !spec.is_usable() {
-                return Err(format!("the rail {net} has no usable voltage or tolerance"));
+                return Err(format!(
+                    "the rail {net} has no usable voltage, tolerance or current limit"
+                ));
             }
         }
         Ok(rails)
@@ -164,7 +187,9 @@ impl ProjectData {
             Some(Value::Object(map)) => map.clone(),
             _ => Map::new(),
         };
-        let asks_values = edit.voltage.is_some() || edit.tolerance_percent.is_some();
+        let asks_values = edit.voltage.is_some()
+            || edit.tolerance_percent.is_some()
+            || edit.current_limit_a.is_some();
         if edit.remove {
             if asks_values {
                 return Err(RailProblem::RemoveWithValues);
@@ -195,6 +220,15 @@ impl ProjectData {
                 }
                 None => {}
             }
+            match edit.current_limit_a.as_deref().map(str::trim) {
+                Some("") => {
+                    rail.remove("current_limit_a");
+                }
+                Some(text) => {
+                    rail.insert("current_limit_a".into(), current_limit_value(text)?);
+                }
+                None => {}
+            }
             all.insert(net.to_string(), Value::Object(rail));
         }
         let value = (!all.is_empty()).then_some(Value::Object(all));
@@ -220,6 +254,17 @@ fn percent_value(typed: &str) -> Result<Value, RailProblem> {
     let refused = || RailProblem::NotAPercent(typed.to_string());
     let value: f64 = typed.parse().map_err(|_| refused())?;
     if !is_percent(value) {
+        return Err(refused());
+    }
+    typed_number(typed, value).ok_or_else(refused)
+}
+
+/// `typed` as a current limit in A above 0, in the form it was typed.
+fn current_limit_value(typed: &str) -> Result<Value, RailProblem> {
+    let typed = typed.trim();
+    let refused = || RailProblem::NotACurrentLimit(typed.to_string());
+    let value: f64 = typed.parse().map_err(|_| refused())?;
+    if !is_current_limit(value) {
         return Err(refused());
     }
     typed_number(typed, value).ok_or_else(refused)

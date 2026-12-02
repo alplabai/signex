@@ -25,7 +25,9 @@ pub(crate) use confine::{
 pub(crate) use entries::referenced_files;
 pub(crate) use entries::{DocumentEntry, DocumentKind};
 pub use headers::HeaderRead;
+#[cfg(test)]
 pub(crate) use headers::read_header_id;
+pub(crate) use headers::try_read_header_id;
 pub(crate) use project_named::NoProjectNamed;
 pub use target::DocumentTarget;
 

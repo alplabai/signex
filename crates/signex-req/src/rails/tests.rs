@@ -29,7 +29,49 @@ fn spec(voltage: f64, tolerance_percent: Option<f64>) -> RailSpec {
     RailSpec {
         voltage,
         tolerance_percent,
+        current_limit_a: None,
     }
+}
+
+/// #3052: the listed limit wins over `Rail Supply`, as in the power tree;
+/// without one the parameter is the supply.
+#[test]
+fn a_listed_current_limit_beats_the_rail_supply_parameter() {
+    let parts = table(vec![
+        part("U1", 1, &[("Rail Supply +3V3", "1A")]),
+        part("U2", 1, &[("Rail Supply +3V3", "lots")]),
+        part("U3", 1, &[("Rail Load +3V3", "0.4")]),
+    ]);
+    let listed = RailSpec {
+        current_limit_a: Some(2.0),
+        ..spec(3.3, None)
+    };
+    let rails = BTreeMap::from([("+3V3".to_string(), listed)]);
+    let budget = &rail_budgets(&rails, &parts)[0];
+    assert_eq!(budget.supply_a(), Some(2.0));
+    assert_eq!(budget.to_json()["current_limit_a"], json!(2.0));
+    assert!(
+        budget.missing_data().is_empty(),
+        "{:?}",
+        budget.missing_data()
+    );
+
+    let one = table(vec![
+        part("U1", 1, &[("Rail Supply +3V3", "1A")]),
+        part("U3", 1, &[("Rail Load +3V3", "0.4")]),
+    ]);
+    let rails = BTreeMap::from([("+3V3".to_string(), spec(3.3, None))]);
+    let budget = &rail_budgets(&rails, &one)[0];
+    assert_eq!(budget.supply_a(), Some(1.0));
+    assert_eq!(budget.to_json()["current_limit_a"], Value::Null);
+
+    let over = RailSpec {
+        current_limit_a: Some(0.3),
+        ..spec(3.3, None)
+    };
+    let rails = Ok(BTreeMap::from([("+3V3".to_string(), over)]));
+    let misses = rail_budget(&rails, Some(&Ok(one)), &wanted("+3V3"));
+    assert_eq!(misses.len(), 1, "0.4 A draws over the listed 0.3 A");
 }
 
 #[test]

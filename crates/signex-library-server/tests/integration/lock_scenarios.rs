@@ -227,18 +227,22 @@ async fn stored(state: &AppState, lib: Uuid, row: &ComponentRow) -> (u64, String
     (got.server_revision.unwrap(), got.description)
 }
 
+// Test setup and probes: every `sql` here is built from the test's own
+// values, so it goes to sqlx as `AssertSqlSafe`.
 async fn exec(state: &AppState, sql: &str) {
+    let q = || sqlx::AssertSqlSafe(sql.to_owned());
     match state.pool() {
-        DbPool::Sqlite(p) => sqlx::query(sql).execute(p).await.map(|_| ()),
-        DbPool::Postgres(p) => sqlx::query(sql).execute(p).await.map(|_| ()),
+        DbPool::Sqlite(p) => sqlx::query(q()).execute(p).await.map(|_| ()),
+        DbPool::Postgres(p) => sqlx::query(q()).execute(p).await.map(|_| ()),
     }
     .unwrap_or_else(|e| panic!("{sql}: {e}"));
 }
 
 async fn count(state: &AppState, sql: &str) -> i64 {
+    let q = || sqlx::AssertSqlSafe(sql.to_owned());
     match state.pool() {
-        DbPool::Sqlite(p) => sqlx::query_scalar(sql).fetch_one(p).await.unwrap(),
-        DbPool::Postgres(p) => sqlx::query_scalar(sql).fetch_one(p).await.unwrap(),
+        DbPool::Sqlite(p) => sqlx::query_scalar(q()).fetch_one(p).await.unwrap(),
+        DbPool::Postgres(p) => sqlx::query_scalar(q()).fetch_one(p).await.unwrap(),
     }
 }
 

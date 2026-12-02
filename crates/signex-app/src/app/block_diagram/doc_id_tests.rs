@@ -9,7 +9,7 @@ use signex_types::document_id::DocumentId;
 use super::state::BlockDiagramEditor;
 use super::{BlockDiagramMsg, TabEvent};
 use crate::app::command::project_name_tests::project_app;
-
+use crate::app::document::DocumentKey;
 use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::task_driver::TaskDriver;
 
@@ -93,7 +93,11 @@ fn an_undo_after_the_repair_keeps_the_new_id() {
 
     let repaired = app.reconcile_document_ids();
 
-    assert!(repaired.is_empty(), "a diagram has no key to list");
+    assert_eq!(
+        repaired,
+        vec![DocumentKey::BlockDiagram(second.clone())],
+        "the repaired diagram is listed by its key"
+    );
     assert_eq!(id_of(&app, &first), id, "the first tab keeps it");
     let new = id_of(&app, &second);
     assert_ne!(new, id);
@@ -138,4 +142,61 @@ fn a_diagram_held_with_no_tab_keeps_its_id_against_a_copy_opened_later() {
         "the diagram seen first keeps it"
     );
     assert_ne!(id_of(&app, &copy), id, "the copy is repaired");
+}
+
+/// A held diagram is a document under a key, found by its tab, by its path
+/// and in the document list (#3053).
+#[test]
+fn a_held_diagram_has_a_document_key() {
+    use crate::app::Document as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    app.document_state.active_project = Some(app.document_state.projects[0].id);
+    let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
+    let path = dir.path().join("ProjectA.snxblk");
+    let key = DocumentKey::BlockDiagram(path.clone());
+
+    let tab = (app.document_state.tabs.iter())
+        .find(|tab| tab.path == path)
+        .expect("the diagram has a tab");
+    assert_eq!(DocumentKey::of(tab), Some(key.clone()));
+    assert_eq!(
+        app.document_state.document_key_for_path(&path),
+        Some(key.clone())
+    );
+    let entry = (app.document_entries().into_iter())
+        .find(|entry| entry.path.as_deref() == Some(path.as_path()))
+        .expect("the diagram is listed");
+    assert_eq!(entry.key, Some(key.clone()));
+    assert!(app.document(&key).expect("held").is_dirty(), "never saved");
+
+    send(&mut app, &path, TabEvent::SavePressed);
+    assert!(!app.document(&key).expect("held").is_dirty(), "saved");
+}
+
+/// A diagram file with no id is given one when it opens, as a sheet is; two
+/// of them do not share it, and neither reads as edited.
+#[test]
+fn diagram_files_with_no_id_are_given_distinct_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    app.document_state.active_project = Some(app.document_state.projects[0].id);
+    let bare: Vec<&str> = (DCDC.lines())
+        .filter(|line| !line.starts_with("diagram_id"))
+        .collect();
+    let bare = bare.join("\n");
+    let (a, b) = (dir.path().join("a.snxblk"), dir.path().join("b.snxblk"));
+    for path in [&a, &b] {
+        std::fs::write(path, &bare).expect("write the diagram");
+        let task = app.open_block_diagram_file(path.clone());
+        TaskDriver::new().settle(&mut app, task).expect("settles");
+    }
+
+    let (first, second) = (id_of(&app, &a), id_of(&app, &b));
+    assert!(!first.as_uuid().is_nil() && !second.as_uuid().is_nil());
+    assert_ne!(first, second, "each file has an id of its own");
+    for path in [&a, &b] {
+        assert!(!app.document_state.block_diagrams.editors[path].is_dirty());
+    }
 }

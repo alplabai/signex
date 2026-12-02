@@ -106,6 +106,7 @@ define_ids! {
     BLOCK_DIAGRAM_REFUSED_NOT_OPEN = "block-diagram-refused-not-open";
     BLOCK_DIAGRAM_REFUSED_READ_ONLY = "block-diagram-refused-read-only";
     BLOCK_DIAGRAM_REFUSED_SAVING = "block-diagram-refused-saving";
+    BLOCK_DIAGRAM_REFUSED_RESTORING = "block-diagram-refused-restoring";
     BLOCK_DIAGRAM_REFUSED_NO_PROJECT = "block-diagram-refused-no-project";
     BLOCK_DIAGRAM_REFUSED_ALREADY_OPEN = "block-diagram-refused-already-open";
     BLOCK_DIAGRAM_REFUSED_BAD_NAME = "block-diagram-refused-bad-name";
@@ -239,6 +240,9 @@ define_ids! {
     BLOCK_DIAGRAM_SYNC_CONNECTION_ADDED = "block-diagram-sync-connection-added";
     BLOCK_DIAGRAM_SYNC_CONNECTION_CHANGED = "block-diagram-sync-connection-changed";
     BLOCK_DIAGRAM_SYNC_CONNECTION_REMOVED = "block-diagram-sync-connection-removed";
+    // What hovering an amber connection shows (#3227).
+    BLOCK_DIAGRAM_SYNC_PENDING_ADDED = "block-diagram-sync-pending-added";
+    BLOCK_DIAGRAM_SYNC_PENDING_REMOVED = "block-diagram-sync-pending-removed";
     // The empty diagram's line (#3178).
     BLOCK_DIAGRAM_EMPTY = "block-diagram-empty";
     BLOCK_DIAGRAM_EMPTY_REFUSED = "block-diagram-empty-refused";

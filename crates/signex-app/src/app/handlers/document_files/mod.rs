@@ -6,6 +6,8 @@ use super::super::*;
 
 mod altium_import;
 #[cfg(test)]
+mod block_diagram_restore_tests;
+#[cfg(test)]
 mod commit_bytes_tests;
 mod dir_case;
 mod disk_poll;

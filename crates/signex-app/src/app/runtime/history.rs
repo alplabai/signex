@@ -320,8 +320,8 @@ fn history_target_of(
         | crate::app::TabKind::PinTable
         | crate::app::TabKind::VariantManager(_)
         | crate::app::TabKind::DesignChecklist(_) => None,
-        // Not restored from History yet (#2796): no restore reads a diagram.
-        crate::app::TabKind::BlockDiagram(_) => None,
+        // The diagram's own file; a restore reads it back into the tab.
+        crate::app::TabKind::BlockDiagram(path) => Some(path.clone()),
         // A notebook restore would replace text the tab holds; not offered
         // until the tab can reload a restored file.
         crate::app::TabKind::Notebook(_) => None,

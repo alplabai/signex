@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use signex_net::SheetKey;
 use signex_net::power_tree::{
-    BudgetLevel, Converter, CurrentFrom, PowerProblem, PowerRail, PowerTopology, PowerTree,
-    SheetBudget, VoltageFrom,
+    BudgetLevel, Converter, CurrentFrom, LimitFrom, PowerProblem, PowerRail, PowerTopology,
+    PowerTree, SheetBudget, VoltageFrom,
 };
 use uuid::Uuid;
 
@@ -123,6 +123,7 @@ impl Parts<'_> {
             "total_a": rail.total_a,
             "complete": rail.is_complete,
             "limit_a": limit,
+            "limit_from": rail.limit_from().map(limit_from),
             "headroom_a": rail.headroom_a(),
             "level": level.map(level_token),
             "fed_from": rail.fed_from,
@@ -186,6 +187,13 @@ fn voltage_from(from: VoltageFrom) -> &'static str {
     match from {
         VoltageFrom::Project => "project",
         VoltageFrom::NetName => "net_name",
+    }
+}
+
+fn limit_from(from: LimitFrom) -> &'static str {
+    match from {
+        LimitFrom::Project => "project",
+        LimitFrom::Parameter => "parameter",
     }
 }
 

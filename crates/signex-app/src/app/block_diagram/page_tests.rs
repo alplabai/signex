@@ -274,7 +274,7 @@ fn the_popover_sends_its_pages_and_paper() {
     let (mut app, path) = with_rails(&dir);
     send(&mut app, &path, TabEvent::AddBlockPressed);
     send(&mut app, &path, TabEvent::SavePressed);
-    let pdf = super::state::ExportKind::Pdf;
+    let pdf = signex_output::BlockDiagramFormat::Pdf;
     send(&mut app, &path, TabEvent::Export(ExportEvent::Opened(pdf)));
     let shown = texts(&app, &path);
     for expected in [

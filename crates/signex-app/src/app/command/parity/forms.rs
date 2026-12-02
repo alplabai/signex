@@ -321,7 +321,11 @@ fn undo_targets() -> Vec<(&'static str, UndoTarget)> {
         ),
         (
             "footprint",
-            UndoTarget::Document(DocumentKey::Footprint(path)),
+            UndoTarget::Document(DocumentKey::Footprint(path.clone())),
+        ),
+        (
+            "block_diagram",
+            UndoTarget::Document(DocumentKey::BlockDiagram(path)),
         ),
         ("library_row", UndoTarget::Document(DocumentKey::Row(row))),
         (

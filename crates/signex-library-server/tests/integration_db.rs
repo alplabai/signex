@@ -855,13 +855,16 @@ async fn postgres_racing_posts_of_one_part_number_have_one_winner() {
     assert_racing_same_pn_has_one_winner(state).await;
 }
 
+// Test setup: `sql` is built from the test's own values, so it goes to sqlx
+// as `AssertSqlSafe`.
 async fn exec(state: &AppState, sql: &str) {
+    let q = || sqlx::AssertSqlSafe(sql.to_owned());
     match state.pool() {
         signex_library_server::db::DbPool::Sqlite(p) => {
-            sqlx::query(sql).execute(p).await.map(|_| ())
+            sqlx::query(q()).execute(p).await.map(|_| ())
         }
         signex_library_server::db::DbPool::Postgres(p) => {
-            sqlx::query(sql).execute(p).await.map(|_| ())
+            sqlx::query(q()).execute(p).await.map(|_| ())
         }
     }
     .unwrap_or_else(|e| panic!("{sql}: {e}"));
@@ -898,10 +901,16 @@ async fn stored_pn_key(state: &AppState, row: &ComponentRow) -> String {
     );
     match state.pool() {
         signex_library_server::db::DbPool::Sqlite(p) => {
-            sqlx::query_scalar(&sql).fetch_one(p).await.unwrap()
+            sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .fetch_one(p)
+                .await
+                .unwrap()
         }
         signex_library_server::db::DbPool::Postgres(p) => {
-            sqlx::query_scalar(&sql).fetch_one(p).await.unwrap()
+            sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .fetch_one(p)
+                .await
+                .unwrap()
         }
     }
 }

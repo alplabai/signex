@@ -374,15 +374,16 @@ async fn insert_primitive(
 ) -> sqlx::Result<bool> {
     assert_primitive_table(table);
     let now = Utc::now().to_rfc3339();
-    // sqlx 0.8 doesn't templatise identifiers; format!() with the
-    // whitelisted table is safe (see `assert_primitive_table`).
+    // sqlx doesn't templatise identifiers; format!() with the whitelisted
+    // table is safe (see `assert_primitive_table`), so these queries hand
+    // their text to sqlx as `AssertSqlSafe`. Every value is a bind.
     let result = match pool {
         DbPool::Sqlite(pool) => {
             let sql = format!(
                 "INSERT INTO {table} (library_id, uuid, name, payload, created_at, updated_at) \
                  VALUES (?, ?, ?, ?, ?, ?)",
             );
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(library_id.to_string())
                 .bind(uuid.to_string())
                 .bind(name)
@@ -398,7 +399,7 @@ async fn insert_primitive(
                 "INSERT INTO {table} (library_id, uuid, name, payload, created_at, updated_at) \
                  VALUES ($1, $2, $3, $4, $5, $6)",
             );
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(library_id.to_string())
                 .bind(uuid.to_string())
                 .bind(name)
@@ -508,7 +509,7 @@ async fn fetch_primitive_payload(
         DbPool::Sqlite(pool) => {
             let sql =
                 format!("SELECT payload, revision FROM {table} WHERE library_id = ? AND uuid = ?");
-            sqlx::query_as(&sql)
+            sqlx::query_as(sqlx::AssertSqlSafe(sql))
                 .bind(library_id.to_string())
                 .bind(uuid.to_string())
                 .fetch_optional(pool)
@@ -518,7 +519,7 @@ async fn fetch_primitive_payload(
             let sql = format!(
                 "SELECT payload, revision FROM {table} WHERE library_id = $1 AND uuid = $2"
             );
-            sqlx::query_as(&sql)
+            sqlx::query_as(sqlx::AssertSqlSafe(sql))
                 .bind(library_id.to_string())
                 .bind(uuid.to_string())
                 .fetch_optional(pool)
@@ -541,7 +542,7 @@ async fn list_primitive_summaries(
                     "SELECT library_id, uuid, name FROM {table} \
                      WHERE library_id = ? ORDER BY name, uuid LIMIT ? OFFSET ?"
                 );
-                sqlx::query(&sql)
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(lib.to_string())
                     .bind(page.limit)
                     .bind(page.offset)
@@ -551,7 +552,7 @@ async fn list_primitive_summaries(
                 let sql = format!(
                     "SELECT library_id, uuid, name FROM {table} ORDER BY name, uuid LIMIT ? OFFSET ?"
                 );
-                sqlx::query(&sql)
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(page.limit)
                     .bind(page.offset)
                     .fetch_all(pool)
@@ -581,7 +582,7 @@ async fn list_primitive_summaries(
                     "SELECT library_id, uuid, name FROM {table} \
                      WHERE library_id = $1 ORDER BY name, uuid LIMIT $2 OFFSET $3"
                 );
-                sqlx::query(&sql)
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(lib.to_string())
                     .bind(page.limit)
                     .bind(page.offset)
@@ -591,7 +592,7 @@ async fn list_primitive_summaries(
                 let sql = format!(
                     "SELECT library_id, uuid, name FROM {table} ORDER BY name, uuid LIMIT $1 OFFSET $2"
                 );
-                sqlx::query(&sql)
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(page.limit)
                     .bind(page.offset)
                     .fetch_all(pool)
