@@ -1,15 +1,16 @@
-//! The board queries (#2403): `measure_board`, `query_board_nets` and
-//! `find_similar_items`. Each reads the one board it names, through the same
+//! The board queries (#2403): `measure_board`, `query_board_nets` and the
+//! board half of `find_similar_items`. Each reads the one board it names, through the same
 //! domain functions as the Measure tool, the Net Inspector and the Find
 //! Similar dialog, answers with data and changes nothing. Shapes:
 //! `docs/CLI.md`, "Board queries".
 
 use pcb_geom::{ItemRef, NetReport, Span};
 use serde_json::{Value, json};
-use signex_engine::SimilarProperty;
+use signex_engine::criteria_for_fields;
 use signex_engine::pcb::similar;
 use signex_types::pcb::{PcbBoard, Point};
 
+use super::similar_items::criteria_json;
 use super::{Answer, text_operand};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, OperandValue};
@@ -145,32 +146,21 @@ impl Signex {
         Ok(json!({ "document": name, "count": nets.len(), "nets": nets }))
     }
 
-    /// `find_similar_items document= id= [fields=]`: the objects of the board
-    /// that agree with the item `id` on each property `fields` lists (`kind`
-    /// when left out), as Find Similar Objects selects them.
-    pub(super) fn find_similar_items(&self, args: &CommandArgs) -> Answer {
+    /// The board half of `find_similar_items document= id= [fields=]`: the
+    /// objects of the board that agree with the item `id` on each property
+    /// `fields` lists (`kind` when left out), as Find Similar Objects
+    /// selects them.
+    pub(super) fn find_similar_on_board(&self, args: &CommandArgs) -> Answer {
         let (board, name) = self.named_board(args)?;
         let seed = item_by_id(board, text_operand(args, "id").unwrap_or_default())?;
         let values = similar::properties_of(board, seed);
-        let mut criteria = Vec::new();
-        for key in text_operand(args, "fields").unwrap_or("kind").split(',') {
-            let property = SimilarProperty::from_key(key)
-                .ok_or_else(|| format!("`{}` is not a property", key.trim()))?;
-            let value = values
-                .iter()
-                .find(|v| v.property == property)
-                .ok_or_else(|| format!("the seed has no `{}`", property.key()))?;
-            criteria.push(value.clone());
-        }
+        let criteria = criteria_for_fields(&values, text_operand(args, "fields"))?;
         let items = similar::find_similar(board, &criteria);
-        let criteria_json: Vec<Value> = criteria
-            .iter()
-            .map(|c| json!({ "property": c.property.key(), "value": c.value }))
-            .collect();
         Ok(json!({
             "document": name,
+            "kind": "pcb",
             "seed": similar::describe(board, seed),
-            "criteria": criteria_json,
+            "criteria": criteria_json(&criteria),
             "count": items.len(),
             "ids": items.into_iter().map(item_id).collect::<Vec<_>>(),
         }))

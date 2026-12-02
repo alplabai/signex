@@ -2128,7 +2128,7 @@ board that is not loaded is refused with the reason.
 measure_board document=<board> start=x,y end=x,y
 measure_board document=<board> ids=<uuid>,<uuid>
 query_board_nets document=<board> [net=<name>]
-find_similar_items document=<board> id=<uuid> [fields=kind,value,...]
+find_similar_items document=<board or sheet> id=<uuid> [fields=kind,value,...]
 ```
 
 - `measure_board` answers `kind` (`point_to_point`, or `edge_to_edge` for
@@ -2139,11 +2139,17 @@ find_similar_items document=<board> id=<uuid> [fields=kind,value,...]
 - `query_board_nets` answers `count` and `nets`, by name: `net`, `name`,
   `routed_length_mm` (the tracks' centre lines), `tracks`, `vias`, `pads`,
   `unrouted` (connections still to route) and `routed`.
-- `find_similar_items` answers the `seed`, the `criteria` (each property
-  and the seed's value) and the matching `ids`. `fields` names the
-  properties that must match, `kind` when left out: `kind`, `value`,
-  `footprint`, `designator_prefix`, `net_name`, `layer`, `width`, `size`,
-  `drill`, `shape`. A property the seed does not have is refused.
+- `find_similar_items` answers the `kind` of the document (`pcb` or
+  `schematic`), the `seed`, the `criteria` (each property and the seed's
+  value) and the matching `ids`. `fields` names the properties that must
+  match, the dialog's Same choices (every other one is Any), `kind` when
+  left out: `kind`, `value`, `footprint`, `library_part`,
+  `designator_prefix`, `net_name`, `label_type`, `text`, `name`,
+  `file_name`, `layer`, `width`, `size`, `drill`, `shape`. A property the
+  seed does not have is refused. On a sheet `id` is the uuid of a part,
+  wire, label, sheet symbol or any other object of that sheet, and a sheet
+  of the project that is not open is read for the answer, as `query_pins`
+  reads one.
 
 Find by text on a board is `find_items` (designator and value).
 
