@@ -2,4 +2,4 @@
 # Regenerate with: bash scripts/check_style_ratchet.sh --generate
 inline_style_closures=1248
 raw_colors=236
-numeric_padding_spacing=1036
+numeric_padding_spacing=1035

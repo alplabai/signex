@@ -36,9 +36,10 @@ pub(super) fn titled_header<'a, M: Clone + 'a>(
     )
 }
 
-/// The button kind of a dialog's call to action: copper.
+/// The button kind of a dialog's call to action: the theme's primary
+/// (near black on Light, near white on Dark), never the copper accent.
 pub(super) fn call_to_action(_theme_tokens: &ThemeTokens) -> DialogButtonKind {
-    DialogButtonKind::Accent
+    DialogButtonKind::Primary
 }
 
 /// Ink of a proposed designator that changes.

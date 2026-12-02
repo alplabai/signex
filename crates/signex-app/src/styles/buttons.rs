@@ -144,38 +144,10 @@ pub fn accent_button(
     }
 }
 
-/// Destructive action (Discard, Delete, Remove): an outline in the theme
-/// `error` colour with `error` text, never a fill. Hover and press tint the
-/// inside with the error colour at low alpha.
+/// Destructive action (Discard, Delete, Remove): the kit's danger button,
+/// ink text with a faint error edge at rest and the soft error fill on hover.
 pub fn danger_button(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let danger = tokens::danger(tokens);
-    let disabled = ti(tokens.text_secondary);
-    let faint = Color { a: 0.0, ..danger };
-    let hover = Color { a: 0.14, ..danger };
-    let pressed = Color { a: 0.24, ..danger };
-    move |_: &Theme, status: button::Status| button::Style {
-        background: fill(match status {
-            button::Status::Hovered => hover,
-            button::Status::Pressed => pressed,
-            _ => faint,
-        }),
-        text_color: if status == button::Status::Disabled {
-            disabled
-        } else {
-            danger
-        },
-        border: Border {
-            width: 1.0,
-            radius: RADIUS.into(),
-            color: if status == button::Status::Disabled {
-                disabled
-            } else {
-                danger
-            },
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    crate::kit::button::danger(tokens)
 }

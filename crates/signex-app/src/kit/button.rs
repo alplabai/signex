@@ -53,14 +53,28 @@ fn edged(color: Color, radius: f32) -> Border {
     }
 }
 
+/// Opacity of a disabled primary (mockup `.btn.dis`).
+pub const PRIMARY_DISABLED_ALPHA: f32 = 0.45;
+
 /// The theme's `primary` / `primary_ink` button. Hover and press darken the
-/// fill toward black.
+/// fill toward black; disabled fades the fill and the ink to
+/// [`PRIMARY_DISABLED_ALPHA`].
 pub fn primary(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (base, ink) = (r.primary, r.primary_ink);
     let black = |a: f32| composite_over(Color { a, ..Color::BLACK }, base);
     let (hover, pressed) = (black(0.08), black(0.16));
-    let disabled = composite_over(Color { a: 0.5, ..base }, ti(tokens.panel_bg));
+    let paper = ti(tokens.panel_bg);
+    let faded = |c: Color| {
+        composite_over(
+            Color {
+                a: PRIMARY_DISABLED_ALPHA,
+                ..c
+            },
+            paper,
+        )
+    };
+    let (disabled, disabled_ink) = (faded(base), faded(ink));
     move |_: &Theme, status: button::Status| button::Style {
         background: fill(match status {
             button::Status::Hovered => hover,
@@ -68,7 +82,11 @@ pub fn primary(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> butto
             button::Status::Disabled => disabled,
             button::Status::Active => base,
         }),
-        text_color: ink,
+        text_color: if status == button::Status::Disabled {
+            disabled_ink
+        } else {
+            ink
+        },
         border: rounded(Radii::GRAPHITE.button),
         ..button::Style::default()
     }
@@ -83,11 +101,15 @@ fn bordered(
     let r = resolve(tokens);
     let (field, edge, ink) = (r.field, ti(tokens.border), ti(tokens.text));
     let hover = composite_over(tokens::hover_overlay(tokens), field);
+    let pressed = composite_over(tokens::overlay(tokens, Overlay::Pressed), field);
     let disabled = r.ink4;
     move |_: &Theme, status: button::Status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
-            background: fill(if hovered { hover } else { field }),
+            background: fill(match status {
+                button::Status::Hovered => hover,
+                button::Status::Pressed => pressed,
+                _ => field,
+            }),
             text_color: if status == button::Status::Disabled {
                 disabled
             } else {
@@ -155,20 +177,33 @@ pub fn link(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::
     }
 }
 
-/// Destructive action: the `err_soft` fill, error ink and an error edge;
-/// hover washes the fill.
+/// Alpha of a danger button's error edge at rest (mockup `.btn.danger`).
+pub const DANGER_EDGE_ALPHA: f32 = 0.35;
+
+/// Destructive action (mockup `.btn.danger`): the field fill, ink text and
+/// a 35 % error edge at rest; hover and press take the `err_soft` fill and
+/// the full error edge.
 pub fn danger(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
-    let (base, ink) = (r.err_soft, tokens::danger(tokens));
-    let hover = composite_over(tokens::hover_overlay(tokens), base);
+    let (field, soft, err, ink) = (r.field, r.err_soft, tokens::danger(tokens), ti(tokens.text));
+    let rest_edge = Color {
+        a: DANGER_EDGE_ALPHA,
+        ..err
+    };
+    let hover = composite_over(soft, field);
+    let pressed = composite_over(tokens::overlay(tokens, Overlay::Pressed), hover);
     let disabled = r.ink4;
     move |_: &Theme, status: button::Status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let inert = status == button::Status::Disabled;
+        let (background, edge, text) = match status {
+            button::Status::Active => (field, rest_edge, ink),
+            button::Status::Hovered => (hover, err, ink),
+            button::Status::Pressed => (pressed, err, ink),
+            button::Status::Disabled => (field, disabled, disabled),
+        };
         button::Style {
-            background: fill(if hovered { hover } else { base }),
-            text_color: if inert { disabled } else { ink },
-            border: edged(if inert { disabled } else { ink }, Radii::GRAPHITE.button),
+            background: fill(background),
+            text_color: text,
+            border: edged(edge, Radii::GRAPHITE.button),
             ..button::Style::default()
         }
     }
@@ -242,14 +277,34 @@ mod tests {
         }
     }
 
-    /// Danger reads in the error token on the soft error fill.
+    /// Danger at rest is the field fill with ink text and a faint error edge;
+    /// hover takes the soft error fill and the full edge.
     #[test]
-    fn danger_uses_the_error_tokens() {
+    fn danger_is_quiet_at_rest_and_soft_red_on_hover() {
         for id in THEMES {
             let t = theme_tokens(id);
+            let r = resolve(&t);
             let s = active(danger(&t));
-            assert_eq!(s.background, fill(resolve(&t).err_soft), "{id:?}");
-            assert_eq!(s.text_color, ti(t.error), "{id:?}");
+            assert_eq!(s.background, fill(r.field), "{id:?}");
+            assert_eq!(s.text_color, ti(t.text), "{id:?}");
+            assert_eq!(s.border.color.a, DANGER_EDGE_ALPHA, "{id:?}");
+            let hot = danger(&t)(&Theme::Dark, button::Status::Hovered);
+            assert_ne!(hot.background, s.background, "{id:?}");
+            assert_eq!(hot.border.color, tokens::danger(&t), "{id:?}");
+        }
+    }
+
+    /// A disabled primary is the primary faded to 45 %: still filled, never
+    /// an outline.
+    #[test]
+    fn disabled_primary_is_a_faded_fill() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let live = active(primary(&t));
+            let off = primary(&t)(&Theme::Dark, button::Status::Disabled);
+            assert!(off.background.is_some(), "{id:?}");
+            assert_ne!(off.background, live.background, "{id:?}");
+            assert_ne!(off.text_color, live.text_color, "{id:?}");
         }
     }
 
