@@ -141,6 +141,9 @@ pub(crate) fn graphite_header_stacked<'a, M: Clone + 'a>(
     header_bar(heading.boxed(), None, on_close, height, theme_tokens)
 }
 
+#[cfg(test)]
+mod header_tests;
+
 /// A title or subtitle the caller already rendered (a `t!` result or
 /// user text), passed through as it is.
 fn rendered<'a>(already_rendered: String) -> Label<'a> {
