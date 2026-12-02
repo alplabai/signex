@@ -2,12 +2,13 @@
 //! 12 14 padding.
 
 use iced::widget::container;
-use iced::{Background, Border, Element, Padding, Theme, Widget as _};
+use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
 
 use super::metrics::{CARD_BORDER, CARD_PAD_X, CARD_PAD_Y};
 use crate::styles::radii::Radii;
-use crate::styles::ti;
+use crate::styles::tokens::resolve;
+use crate::styles::{DashedOutline, HAIRLINE, dashed_frame, ti};
 
 /// Padding inside a card.
 pub fn padding() -> Padding {
@@ -28,6 +29,26 @@ pub fn style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'sta
         },
         ..container::Style::default()
     }
+}
+
+/// The frame of a hint, empty or "not connected" card (mockup `.hint`): 1 px
+/// dashed `--line-strong`, the card radius.
+pub fn dashed_outline(tokens: &ThemeTokens) -> DashedOutline {
+    DashedOutline {
+        color: resolve(tokens).line_strong,
+        width: HAIRLINE,
+        radius: Radii::GRAPHITE.card,
+        dash: [3.0, 3.0],
+    }
+}
+
+/// `content` in a card-padded, full-width hint card with a dashed edge.
+pub fn dashed<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    let inner = container(content).padding(padding()).width(Length::Fill);
+    dashed_frame(inner.boxed(), dashed_outline(tokens))
 }
 
 /// `content` inside a card.

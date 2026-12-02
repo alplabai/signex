@@ -258,9 +258,13 @@ fn fab_profile<'a>(ctx: &'a PanelContext, facts: &LayerStackFacts) -> Element<'a
     } else {
         ids::PCB_STACK_FAB_NO_PROJECT_TIP
     };
-    let face = button(text(name).size(TS.dense).color(ti(ctx.tokens.accent)))
-        .padding([SP.xs, SP.s])
-        .style(form_look::ghost_button)
+    // The accent link text of the mockup's `.lnk`; neutral (disabled ink)
+    // without a project, never a copper chip.
+    let size = crate::kit::button::size(true);
+    let face = button(text(name).size(TS.dense))
+        .height(size.height)
+        .padding(size.padding)
+        .style(crate::kit::button::link(&ctx.tokens))
         .on_press_maybe(facts.has_project.then_some(PanelMsg::OpenRules));
     let link = hint_tooltip(
         face.boxed(),

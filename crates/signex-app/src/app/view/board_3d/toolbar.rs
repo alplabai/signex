@@ -10,13 +10,11 @@ use iced::font::Weight;
 use iced::widget::button::{Status, Style as ButtonStyle};
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, container, mouse_area, row};
-use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _,
-};
+use iced::{Alignment, Background, Border, Element, Font, Length, Padding, Theme, Widget as _};
 use signex_gfx::camera3d::{ViewPreset, ViewSide};
 use signex_i18n::{I18n, Localized, MessageId, Translatable, ids, t};
 use signex_widgets::active_bar_dropdown::tooltip_style;
-use signex_widgets::{Label, SegmentedStyle, button, segmented, text, theme_ext, tooltip};
+use signex_widgets::{button, text, theme_ext, tooltip};
 
 use iced_aw::DropDown;
 use iced_aw::drop_down::Alignment as DropAlignment;
@@ -112,27 +110,22 @@ pub(super) fn toolbar<'a>(
         .boxed()
 }
 
-/// 2D | 3D: the 3D segment is the one shown; 2D leaves the view.
+/// 2D | 3D (mockup row 175): the 3D segment, with the cube icon, is the one
+/// shown; 2D leaves the view.
 fn mode_switch<'a>(i18n: &I18n, look: &Look) -> Element<'a, Message> {
-    let style = SegmentedStyle::new(
-        Color::TRANSPARENT,
-        look.r.selected,
-        Color::TRANSPARENT,
-        look.r.ink3,
-        look.r.selected_ink,
-        TS.body,
+    let flat = tool_button_with(
+        label(t!(i18n, ids::PCB_3D_FLAT), false, look),
+        false,
+        event(Board3dMsg::LeaveRequested),
+        look,
     );
-    let options: [(bool, Label<'a>); 2] = [
-        (false, t!(i18n, ids::PCB_3D_FLAT).into()),
-        (true, t!(i18n, ids::PCB_3D_SOLID).into()),
-    ];
-    segmented(options, true, style, |solid| {
-        if solid {
-            Message::noop()
-        } else {
-            event(Board3dMsg::LeaveRequested)
-        }
-    })
+    let solid = tool_button_with(
+        icon_label(Icon::Cube, t!(i18n, ids::PCB_3D_SOLID), true, look),
+        true,
+        Message::noop(),
+        look,
+    );
+    row![flat, solid].align_y(Alignment::Center).boxed()
 }
 
 /// Flip: reads Bottom and is tinted while the bottom shows; its tooltip
@@ -321,6 +314,16 @@ fn tool_button<'a>(
     press: Board3dMsg,
     look: &Look,
 ) -> Element<'a, Message> {
+    tool_button_with(content, on, event(press), look)
+}
+
+/// [`tool_button`] sending any `message`.
+fn tool_button_with<'a>(
+    content: Element<'a, Message>,
+    on: bool,
+    message: Message,
+    look: &Look,
+) -> Element<'a, Message> {
     let (fill, hover, ink) = (look.r.selected, look.hover, look.ink2);
     let content = container(content)
         .height(Length::Fill)
@@ -328,7 +331,7 @@ fn tool_button<'a>(
     button(content)
         .height(M.button)
         .padding(Padding::from([0.0, M.button_pad]))
-        .on_press(event(press))
+        .on_press(message)
         .style(move |_: &Theme, status| ButtonStyle {
             background: if on {
                 Some(Background::Color(fill))

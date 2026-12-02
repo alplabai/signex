@@ -174,6 +174,25 @@ pub fn danger(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button
     }
 }
 
+/// A text button at the small size (`.btn.sm`: 22 px tall, padded 8) in the
+/// given look; inert without `on_press`.
+pub fn small_labelled<'a, M: Clone + 'a>(
+    label: signex_widgets::Label<'a>,
+    look: impl Fn(&Theme, button::Status) -> button::Style + 'static,
+    on_press: Option<M>,
+) -> iced::Element<'a, M> {
+    use iced::Widget as _;
+    let size = size(true);
+    signex_widgets::button(
+        signex_widgets::text(label).size(crate::styles::TypeScale::DEFAULT.caption),
+    )
+    .height(size.height)
+    .padding(size.padding)
+    .style(look)
+    .on_press_maybe(on_press)
+    .boxed()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

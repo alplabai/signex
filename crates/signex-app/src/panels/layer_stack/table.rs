@@ -119,7 +119,14 @@ fn header<'a>(ctx: &'a PanelContext, facts: &LayerStackFacts) -> Element<'a, Pan
         } else {
             t!(ctx.i18n, column.title)
         };
-        let title = text(title).size(TS.dense).color(muted).boxed();
+        // One line ending in an ellipsis: a title never orphans its unit.
+        let title = text(title)
+            .size(TS.dense)
+            .color(muted)
+            .width(Length::Fill)
+            .wrapping(text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End)
+            .boxed();
         let title = match column.tip {
             Some(tip) => hint_tooltip(title, t!(ctx.i18n, tip), &ctx.tokens, Position::Bottom),
             None => title,

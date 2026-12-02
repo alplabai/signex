@@ -99,11 +99,17 @@ fn table<'a>(
             t!(ctx.i18n, id)
         };
         header = header.push(
-            text(title)
-                .size(TS.dense)
-                .color(muted)
-                .width(Length::Fill)
-                .boxed(),
+            container(
+                text(title)
+                    .size(TS.dense)
+                    .color(muted)
+                    .width(Length::Fill)
+                    .wrapping(text::Wrapping::None)
+                    .ellipsis(iced::widget::text::Ellipsis::End),
+            )
+            .width(Length::Fill)
+            .clip(true)
+            .boxed(),
         );
     }
     let mut lines: Column<Element<'a, PanelMsg>> =
