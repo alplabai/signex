@@ -810,7 +810,8 @@ fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
         | crate::app::TabKind::VariantManager(_)
         | crate::app::TabKind::DesignChecklist(_)
         | crate::app::TabKind::BlockDiagram(_)
-        | crate::app::TabKind::Notebook(_) => None,
+        | crate::app::TabKind::Notebook(_)
+        | crate::app::TabKind::DesignReport(_) => None,
     }
 }
 

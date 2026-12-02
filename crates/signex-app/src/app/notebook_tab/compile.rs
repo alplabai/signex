@@ -27,7 +27,7 @@ use crate::app::{Message, Signex};
 /// Pixels per typographic point of the preview page at Fit width: sharp at
 /// the zoom a page fits the pane in; the image widget scales it to the
 /// pane. A percentage zoom draws at its own scale (`page_map::Zoom`).
-pub(super) const PREVIEW_PIXELS_PER_PT: f64 = 2.0;
+pub(crate) const PREVIEW_PIXELS_PER_PT: f64 = 2.0;
 /// Pixels per point of a page thumbnail in the Pages panel.
 pub(super) const THUMBNAIL_PIXELS_PER_PT: f64 = 0.25;
 
@@ -235,7 +235,7 @@ pub(super) fn today() -> Option<IsoDate> {
 
 /// The page colours of the preview under `tokens`: the theme's paper and
 /// text (decided as drawn: the page follows the theme, the PDF is white).
-pub(super) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageColours {
+pub(crate) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageColours {
     PageColours {
         paper: [tokens.paper.r, tokens.paper.g, tokens.paper.b],
         ink: [tokens.text.r, tokens.text.g, tokens.text.b],
@@ -243,7 +243,7 @@ pub(super) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageCol
 }
 
 /// An image the image widget shows.
-pub(super) fn handle(image: &PageImage) -> image::Handle {
+pub(crate) fn handle(image: &PageImage) -> image::Handle {
     image::Handle::from_rgba(image.width, image.height, image.rgba.clone())
 }
 

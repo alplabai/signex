@@ -67,6 +67,8 @@ impl DocumentKey {
             // The notebook's text saves from its tab (Ctrl+S on the tab, Save
             // All) and its editor keeps its own undo; no project step.
             TabKind::Notebook(_) => None,
+            // The design report saves from its tab; it is never edited.
+            TabKind::DesignReport(_) => None,
         }
     }
 }
