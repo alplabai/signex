@@ -258,7 +258,7 @@ expect hits_all_with_bad_shell_own 1 "$t" --hits-all
 t="$(tree hits_all_with_stale_helpers)"
 put "$t" "$LIB" 'fn f() {}'
 printf '%s\n' 'ambiguous gone' > "$t/scripts/io-census/helpers.txt"
-expect hits_all_with_stale_helpers 1 "$t" --hits-all
+expect hits_all_with_stale_helpers 0 "$t" --hits-all
 
 # ---- core-scope files in the real shell-own list stay counted (ADR-0006
 # boundary test): each gets one fs call in a copy of the list's tree.
@@ -611,6 +611,87 @@ put "$t" "$LIB" 'fn f() {
     });
 }'
 expect closure_body_edited 0 "$t" --no-growth HEAD
+# A helper call covers its whole call: editing an argument line fails.
+t="$(pair_repo helper_multi_line_edited 'pub fn with_retry(p: &str) { std::fs::read(p); }
+fn f() {
+    with_retry(
+        "/tmp/scratch",
+    );
+}')"
+put "$t" "$LIB" 'pub fn with_retry(p: &str) { std::fs::read(p); }
+fn f() {
+    with_retry(
+        "/home/user/project",
+    );
+}'
+expect helper_multi_line_edited 1 "$t" --no-growth HEAD
+said helper_multi_line_edited 'src/lib.rs:4  helper'
+# A call with a closure argument: its own lines are watched, the closure body
+# is not.
+FS_MAP='fn f(rows: Vec<u32>) {
+    std::fs::write(
+        "/tmp/a",
+        rows.iter().map(|r| {
+            r + 1
+        }).count().to_string(),
+    );
+}'
+t="$(pair_repo closure_arg_path_edited "$FS_MAP")"
+put "$t" "$LIB" "${FS_MAP/\/tmp\/a/\/home\/a}"
+expect closure_arg_path_edited 1 "$t" --no-growth HEAD
+said closure_arg_path_edited 'src/lib.rs:3  file'
+t="$(pair_repo closure_arg_body_edited "$FS_MAP")"
+put "$t" "$LIB" "${FS_MAP/r + 1/r + 2}"
+expect closure_arg_body_edited 0 "$t" --no-growth HEAD
+# Importing a shared IO name fails.
+t="$(pair_repo import_swap 'mod a { pub fn resolve() { std::fs::read("a"); } }
+mod b { pub fn resolve() {} }
+fn x() {
+    a::resolve();
+}')"
+put "$t" "$LIB" 'use crate::a::resolve;
+mod a { pub fn resolve() { std::fs::read("a"); } }
+mod b { pub fn resolve() {} }
+fn x() {
+    resolve();
+}'
+expect import_swap 1 "$t" --no-growth HEAD
+said import_swap 'importing a shared IO name'
+# A guessed call moved into another fn fails, also inside one hunk.
+t="$(tree guessed_one_hunk_move)"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
+    resolve(1);
+}'
+put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+commit_base "$t"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
+}
+fn new_caller() {
+    resolve(1);
+}'
+expect guessed_one_hunk_move 1 "$t" --no-growth HEAD
+said guessed_one_hunk_move 'give the callee a unique name'
+# The base run skips the helpers.txt comparison: a rules change that alters
+# the shared names (here, a base helpers.txt from other rules) does not stop
+# --no-growth.
+t="$(tree base_helpers_from_other_rules)"
+put "$t" "$LIB" 'fn f() {
+    let x = 1;
+    std::fs::read("a");
+}'
+commit_base "$t"
+printf '%s\n' 'ambiguous gone' > "$t/scripts/io-census/helpers.txt"
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'old rules'
+: > "$t/scripts/io-census/helpers.txt"
+put "$t" "$LIB" 'fn f() {
+    let x = 2;
+    std::fs::read("a");
+}'
+expect base_helpers_from_other_rules 0 "$t" --no-growth HEAD
 t="$(shared_tree guessed_site_new_fails)"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }

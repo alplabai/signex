@@ -83,10 +83,9 @@ call through bare `super`/`crate`; these over-count (a call of the other fn
 counts too). Both tiers count in the crate's `helper` total, so a guessed call
 that becomes certain (the other fn renamed) is no growth. The tier decides
 only how the edit rule treats a line (see Rules): a certain line moves behind
-a port, a guessed call is paired 1:1 with a removed guessed call of the same
-name in the same hunk or fn, so editing one (`resolve(1)` to `resolve(2)` in
-UI code) is not blocked, and growth messages for the helper total send
-nobody to a port. A
+a port, guessed calls are paired 1:1 per fn and name, so editing one
+(`resolve(1)` to `resolve(2)` in UI code) is not blocked, and growth messages
+for the helper total send nobody to a port. A
 method call on any other receiver
 (`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
 text, and counting every such call added about 15,000 lines that measure
@@ -154,16 +153,28 @@ many such calls that function holds.
 - The edit rule works from the diff (ADR-0006: an edited IO site moves behind
   a port, hotfixes included): with `--no-growth`, any line the change adds or
   modifies that holds a certain hit (a direct hit or a `helper` call) fails.
-  A certain hit covers every line of its call (`remove_dir_all(` / `temp,` /
-  `);`), except a call holding a closure or an async block
-  (`thread::spawn(move || { .. })`), where only its start line counts, so
-  the body stays ordinary code. Guessed (`helper?`) hits are summed with the
-  certain ones for growth and paired 1:1 on the diff: each added guessed
-  call needs a removed guessed call of the same name in the base, in the
-  same hunk or the same fn (so `resolve(1)` to `resolve(2)` passes); an
-  unpaired one fails with "give the callee a unique name or call it through
-  its type", so a guessed call cannot take the place of a removed call of
-  another IO function under an equal total. For a certain line, an added line is a move,
+  A certain hit, a `helper` call included, covers every line of its call
+  (`remove_dir_all(` / `temp,` / `);`, `with_retry(` / `"/tmp/scratch",` /
+  `);`) except the inner lines of closure and async-block bodies inside it,
+  which are ordinary code (`fs::write(path, rows.map(|r| { .. }))` watches
+  `path` but not the closure body). A `thread` hit (a spawn or runtime call)
+  watches its start line only: its argument is the work that runs there.
+  Guessed (`helper?`) hits are summed with the certain ones for growth and
+  paired 1:1 on the diff per fn and name: in a file the change touches, a
+  fn may not hold more guessed calls of a name than it did in the base (so
+  `resolve(1)` to `resolve(2)` passes, and a call moved into another fn,
+  even inside one hunk, does not). An unpaired one fails with "give the
+  callee a unique name or call it through its type", so a guessed call
+  cannot take the place of a removed call of another IO function under an
+  equal total. The pairing is by fn name, so renaming a fn that holds a
+  guessed call counts as a new call; make the call certain first. An added
+  or changed `use` line that imports a shared IO name (`use crate::a::resolve;`)
+  fails with "importing a shared IO name: call it through its type or module";
+  a `use` list spread over several lines is checked on its first line only.
+  The base's watched lines come from `--hits-all` on the base tree, which
+  runs the shell-own and suppression checks but not the helpers.txt
+  comparison: helpers.txt follows the rules, and a change to the rules must
+  not stop the base run. For a certain line, an added line is a move,
   not an edit, only when it pairs 1:1 with a removed line of the same text
   (indentation and trailing whitespace ignored; whitespace inside the line,
   string literals included, is kept) that held a certain hit in the base. The

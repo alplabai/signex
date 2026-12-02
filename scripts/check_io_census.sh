@@ -30,9 +30,11 @@
 #     indentation and trailing whitespace ignored) with a removed line that
 #     held a certain hit in <ref> (this census run on <ref>'s tree); a line
 #     moved and changed is an edit. A certain hit covers its call's every
-#     line (the start line only for a call holding a closure). An added
-#     guessed call fails unless it pairs 1:1 with a removed guessed call of
-#     the same name in the same hunk or fn. When a crate's totals fall,
+#     line except the inner lines of closure and async-block bodies (a thread
+#     call: its start line only). In a file the change touches, a fn may not
+#     hold more guessed calls of a name than in the base (renaming such a fn
+#     counts as a new one), and an added `use` line importing a shared IO
+#     name fails. When a crate's totals fall,
 #     the fns this change edited there are printed as a review notice, since
 #     a counted call may have left through an uncounted shape (a notice: a
 #     total cannot say which call left);
@@ -80,7 +82,7 @@
 #        scripts/check_io_census.sh --generate         # shrink the baseline to the tree
 #        scripts/check_io_census.sh --report [file]    # per-function list, not gated
 #        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per direct hit
-#        scripts/check_io_census.sh --hits-all         # print `<file>\t<line>\t<kind>` per hit, helpers included
+#        scripts/check_io_census.sh --hits-all         # print the lines the edit rule watches (the base run)
 # The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
 # bans over the DOMAIN crates and fails on any banned call the census does not
 # count, so a renamed or glob import cannot hide one. Both enforce one rule and
@@ -221,11 +223,12 @@ hits="$(jq -nr --argjson testmods "$testmods" --argjson own "$own" --arg adapter
   inputs | select(.ruleId | startswith("io-"))
   | (.file | norm) as $f
   | select(if .ruleId == "io-launch" then $f != $adapter else ($f | in_test | not) and ($f | in_own | not) end)
-  # Column 7, the last line the edit rule watches: the whole call, unless it
-  # holds a closure or an async block (`thread::spawn(move || { .. })`),
-  # whose body is other code; then the start line only.
+  # Column 7, the last line the edit rule watches: the start line only for a
+  # thread or runtime call (its argument is the work that runs there), else
+  # the whole call; closure and async-block bodies inside it are left out
+  # later (`watched`).
   | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1), (.range.start.column + 1), "-",
-     (if (.text | test("\\|[^|]*\\|\\s*\\{|async\\s+(move\\s+)?\\{")) then (.range.start.line + 1) else (.range.end.line + 1) end)] | @tsv
+     (if .ruleId == "io-thread" then (.range.start.line + 1) else (.range.end.line + 1) end)] | @tsv
 ' <<<"$scan")" || stop "jq could not read the scan."
 
 # The direct hits, for the clippy half (scripts/check_domain_io.sh).
@@ -347,57 +350,57 @@ fns="$(awk -F'\t' -v OFS='\t' '
     sub(/<.*/, "", t); sub(/.*::/, "", t); gsub(/[^A-Za-z0-9_]/, "", t)
     print $1, $2, $3, n, t
   }' <<<"$all_fns" | in_scope test)"
-# `<file>\t<line>\t<line>\t<name> [<path>]\t<form>` per call by name: `f(..)`
-# (census-call), `p::f(..)` (census-call-path, with the segment before f),
-# `x.f(..)` (census-call-method).
+# `<file>\t<start>\t<end>\t<name> [<path>]\t<form>` per call by name, the
+# start and end lines of the whole call: `f(..)` (census-call), `p::f(..)`
+# (census-call-path, with the segment before f), `x.f(..)`
+# (census-call-method, census-call-self on `self`).
 callees="$(gh_scan '
 id: census-call
 language: rust
 severity: info
 message: $N
 rule:
-  kind: identifier
-  pattern: $N
-  inside: {field: function, kind: call_expression}
+  kind: call_expression
+  has: {field: function, kind: identifier, pattern: $N}
 ---
 id: census-call-path
 language: rust
 severity: info
 message: $N $P
 rule:
-  kind: identifier
-  pattern: $N
-  inside:
-    field: name
+  kind: call_expression
+  has:
+    field: function
     kind: scoped_identifier
-    has: {field: path, pattern: $P}
-    inside: {field: function, kind: call_expression}
+    all:
+      - has: {field: name, pattern: $N}
+      - has: {field: path, pattern: $P}
 ---
 id: census-call-method
 language: rust
 severity: info
 message: $N
 rule:
-  kind: field_identifier
-  pattern: $N
-  inside:
-    field: field
+  kind: call_expression
+  has:
+    field: function
     kind: field_expression
-    not: {has: {field: value, kind: self}}
-    inside: {field: function, kind: call_expression}
+    all:
+      - has: {field: field, pattern: $N}
+      - not: {has: {field: value, kind: self}}
 ---
 id: census-call-self
 language: rust
 severity: info
 message: $N
 rule:
-  kind: field_identifier
-  pattern: $N
-  inside:
-    field: field
+  kind: call_expression
+  has:
+    field: function
     kind: field_expression
-    has: {field: value, kind: self}
-    inside: {field: function, kind: call_expression}' | in_scope code | awk -F'\t' -v OFS='\t' '
+    all:
+      - has: {field: field, pattern: $N}
+      - has: {field: value, kind: self}' | in_scope code | awk -F'\t' -v OFS='\t' '
   # Test code: drop calls inside an outermost test item (cheaper than the
   # in-test rule on every call).
   FNR == 1 { part++ }
@@ -451,7 +454,7 @@ derived="$(awk -F'\t' -v OFS='\t' '
     }
     next
   }
-  NF { rows[$4] = rows[$4] " " FNR; cf[FNR] = $1; cl[FNR] = $2 + 0; form[FNR] = $5; via[FNR] = $6 }
+  NF { rows[$4] = rows[$4] " " FNR; cf[FNR] = $1; cl[FNR] = $2 + 0; ce[FNR] = $3 + 0; form[FNR] = $5; via[FNR] = $6 }
   END {
     for (n in io) {
       if (!(n in rows)) continue
@@ -481,13 +484,67 @@ derived="$(awk -F'\t' -v OFS='\t' '
           else if (via[x] ~ /^(super|crate)$/) kind = "helper?"
           else if (!((n, via[x]) in owner)) continue
         }
-        print "hit", cf[x], cl[x], kind, cl[x], 0, n
+        print "hit", cf[x], cl[x], kind, ce[x], 0, n
       }
     }
   }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$callees"))"
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
-hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $3 }' <<<"$derived")" | grep -v '^$' || true)"
+hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"
 catalogue="$(awk -F'\t' -v OFS='\t' '$1 == "ambiguous" { print $1, $2 }' <<<"$derived" | sort -u)"
+
+# watched_rows: `<file>\t<line>\t<kind>\t<callee name or ->` per line the edit
+# rule watches: each certain hit's lines from its start to its edit end,
+# without the inner lines of closure and async-block bodies inside it (their
+# first and last lines stay, where the call goes on); a guessed hit's start
+# line.
+watched_rows() {
+  local bodies
+  bodies="$(gh_scan '
+id: census-closure-body
+language: rust
+severity: info
+message: body
+rule:
+  kind: block
+  any:
+    - inside: {kind: closure_expression, field: body}
+    - inside: {kind: async_block}')" || stop "ast-grep could not list closure bodies."
+  awk -F'\t' -v OFS='\t' '
+    FNR == 1 { part++ }
+    part == 1 { if (NF) { nb[$1]++; bs[$1, nb[$1]] = $2 + 0; be[$1, nb[$1]] = $3 + 0 } next }
+    part == 2 {
+      if (NF && $5 != "census-test-item") { nm = $4; sub(/ .*/, "", nm); nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = nm }
+      next
+    }
+    NF {
+      # A guessed hit: its start line and its enclosing fn.
+      if ($3 == "helper?") {
+        b = "<top>"; st = 0
+        for (i = 1; i <= nf[$1]; i++) if (fs[$1, i] <= $2 && $2 <= fe[$1, i] && fs[$1, i] >= st) { b = fname[$1, i]; st = fs[$1, i] }
+        print $1, $2, $3, $6, b
+        next
+      }
+      s = $2 + 0; e = $7 + 0
+      for (l = s; l <= e; l++) {
+        skip = 0
+        for (i = 1; i <= nb[$1] && !skip; i++)
+          if (bs[$1, i] >= s && be[$1, i] <= e && bs[$1, i] < l && l < be[$1, i]) skip = 1
+        if (!skip) print $1, l, $3, $6
+      }
+    }' <(printf '\n%s\n' "$bodies") <(printf '\n%s\n' "$all_fns") <(printf '%s\n' "$hits")
+}
+
+# The watched lines, for the edit rule's run on the base tree. Like --hits,
+# it fails when the shell-own or suppression check failed. It skips the
+# helpers.txt comparison: helpers.txt follows the rules, so a change to the
+# rules would otherwise fail the base run.
+if [[ "$mode" == hits-all ]]; then
+  verdict=fail
+  (( status )) && exit 1
+  watched_rows
+  verdict=ok
+  exit 0
+fi
 
 # helpers.txt must list exactly the shared names of IO functions (names only,
 # so a new non-IO fn with a listed name changes nothing).
@@ -497,18 +554,6 @@ listed_helpers=""
 if [[ "$mode" != generate && "$listed_helpers" != "$catalogue" ]]; then
   fail "$HELPERS does not match the IO functions with a shared name; run \`bash scripts/check_io_census.sh --generate\` and review the change (- listed, + found):"
   diff <(printf '%s\n' "$listed_helpers") <(printf '%s\n' "$catalogue") | awk '/^</ { print "    -" substr($0, 3) } /^>/ { print "    +" substr($0, 3) }' | tr '\t' ' ' || true
-fi
-
-# Every hit with its tier, for the edit rule's run on the base tree:
-# `<file>\t<line>\t<kind>\t<callee name or ->\t<edit end>` (kind `helper?` is
-# guessed). Like --hits, it fails when the shell-own, suppression or
-# helpers.txt check failed.
-if [[ "$mode" == hits-all ]]; then
-  verdict=fail
-  (( status )) && exit 1
-  cut -f1-3,6,7 <<<"$hits"
-  verdict=ok
-  exit 0
 fi
 
 # `<file>\t<line>\t<kind>\t<fn>\t<fn start>\t<fn end>`: the innermost fn holds the hit.
@@ -676,17 +721,21 @@ if [[ -n "$growth_ref" ]]; then
         substr($0, 1, 1) == "-" { print "R", o, old, f, cur, hunk, substr($0, 2); old++; next }
       ')" || stop "git diff against $growth_ref failed."
     if [[ -n "$changed" ]]; then
-      # Certain hits: an added line inside a certain hit (its whole call, the
-      # start line only for a call that holds a closure) fails, unless the
-      # line is a move: it pairs 1:1, on text with only leading and trailing
-      # whitespace ignored (an indentation change), with a removed line that
-      # was inside a certain hit in the base.
+      # Certain hits: an added line the rule watches (`watched_rows`: a
+      # certain hit's whole call, closure and async-block bodies left out, the
+      # start line only for a thread call) fails, unless the line is a move:
+      # it pairs 1:1, on text with only leading and trailing whitespace
+      # ignored (an indentation change), with a removed line the rule watched
+      # in the base.
       # Guessed hits: each added `helper?` call pairs 1:1 with a removed
-      # `helper?` call of the same name in the base, in the same hunk or the
-      # same fn (`resolve(1)` to `resolve(2)`); an unpaired one fails, so a
+      # `helper?` call of the same name in the base, in the same fn of the
+      # same file (`resolve(1)` to `resolve(2)`); an unpaired one fails, so a
       # guessed call cannot replace a removed call of another IO fn.
-      # The base's hits come from this census run on the base tree
+      # Imports: an added `use` line that names a shared IO name fails; a
+      # bare call through such an import is the guessed kind.
+      # The base's watched lines come from this census run on the base tree
       # (`--hits-all`).
+      watched="$(watched_rows)"
       base_tree="$(mktemp -d)"
       git archive "$growth_ref" -- crates scripts | tar -x -C "$base_tree" \
         || stop "--no-growth: could not unpack $growth_ref's tree."
@@ -704,48 +753,57 @@ if [[ -n "$growth_ref" ]]; then
           return b
         }
         FNR == 1 { part++ }
-        # Hits now: `<file> <line> <kind> <end> <col> <name> <edit end>`.
+        # Watched lines now and in the base: `<file> <line> <kind> <name>`.
         part == 1 {
           if (!NF) next
-          if ($3 == "helper?") { nowg[$1 "\t" $2] = nowg[$1 "\t" $2] " " $6; next }
-          for (l = $2 + 0; l <= $7 + 0; l++) if (!(($1 "\t" l) in nowc)) nowc[$1 "\t" l] = $3
+          # A guessed row: `<file> <line> helper? <name> <fn>`.
+          if ($3 == "helper?") nowg[$1 SUBSEP $5 SUBSEP $4]++
+          else if (!(($1 "\t" $2) in nowc)) nowc[$1 "\t" $2] = $3
           next
         }
-        # Hits in the base: `<file> <line> <kind> <name> <edit end>`.
         part == 2 {
           if (!NF) next
-          if ($3 == "helper?") { wasg[$1 "\t" $2] = wasg[$1 "\t" $2] " " $4; next }
-          for (l = $2 + 0; l <= $5 + 0; l++) was[$1 "\t" l] = 1
+          if ($3 == "helper?") wasg[$1 SUBSEP $5 SUBSEP $4]++
+          else was[$1 "\t" $2] = 1
           next
         }
         part == 3 { if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4 } next }
+        # The shared IO names (helpers.txt as found).
+        part == 4 { if (NF == 2) shared[$2] = 1; next }
         $1 == "R" {
+          touched[$2] = 1; touched[$4] = 1
           if (($2 "\t" $3) in was) free[trim(text(7))]++
-          if (($2 "\t" $3) in wasg) {
-            k = split(wasg[$2 "\t" $3], ns, " ")
-            for (j = 1; j <= k; j++) { nr++; rn[nr] = ns[j]; rh[nr] = $6; rf[nr] = $4; rfn[nr] = inner($4, $5 + 0) }
-          }
           next
         }
         $1 == "A" {
-          if (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3; ak[na] = nowc[$2 "\t" $3]; at[na] = trim(text(5)) }
-          if (($2 "\t" $3) in nowg) {
-            k = split(nowg[$2 "\t" $3], ns, " ")
-            for (j = 1; j <= k; j++) { ng++; gn[ng] = ns[j]; gl[ng] = $2 ":" $3; gh[ng] = $4; gf[ng] = $2; gfn[ng] = inner($2, $3 + 0) }
+          # A `use` line that imports a shared IO name.
+          t = trim(text(5))
+          if (t ~ /^(pub(\([^)]*\))?[ \t]+)?use[ \t]/) {
+            rest = t
+            while (match(rest, /[A-Za-z_][A-Za-z0-9_]*/)) {
+              w = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+              # An imported item, not a path segment: `;`, `,`, `}` or `as` follows.
+              if ((w in shared) && rest ~ /^[ \t]*([;,}]|as[ \t])/) print "U", "    " $2 ":" $3 "  " w
+            }
           }
+          touched[$2] = 1
+          if (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3; ak[na] = nowc[$2 "\t" $3]; at[na] = t }
         }
         END {
           for (i = 1; i <= na; i++) {
             if (free[at[i]] > 0) { free[at[i]]--; continue }
             print "C", "    " af[i] ":" al[i] "  " ak[i]
           }
-          for (i = 1; i <= ng; i++) {
-            hit = 0
-            for (j = 1; j <= nr && !hit; j++)
-              if (!used[j] && rn[j] == gn[i] && (rh[j] == gh[i] || (rf[j] == gf[i] && rfn[j] == gfn[i]))) { used[j] = 1; hit = 1 }
-            if (!hit) print "G", "    " gl[i] "  helper? " gn[i]
+          # Guessed calls pair 1:1 per file, fn and name: in a file this
+          # change touches, a fn may not hold more calls of a shared name than
+          # it did in the base (a call moved into another fn is a new one,
+          # even when git shows only its braces moving).
+          for (k in nowg) {
+            split(k, p, SUBSEP)
+            if (!(p[1] in touched)) continue
+            if (nowg[k] > wasg[k] + 0) print "G", "    " p[1] "::" p[2] "  helper? " p[3] " (" wasg[k] + 0 " in the base, " nowg[k] " now)"
           }
-        }' <(printf '\n%s\n' "$hits") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$fns") <(printf '%s\n' "$changed") | sort -u)"
+        }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$fns") <(printf '\n%s\n' "$catalogue") <(printf '%s\n' "$changed") | sort -u)"
       certain_edits="$(awk -F'\t' '$1 == "C" { print $2 }' <<<"$edited")"
       if [[ -n "$certain_edits" ]]; then
         fail "this change adds or edits IO lines; an edited site moves behind a port (ADR-0006, no override):"
@@ -753,8 +811,13 @@ if [[ -n "$growth_ref" ]]; then
       fi
       guessed_edits="$(awk -F'\t' '$1 == "G" { print $2 }' <<<"$edited")"
       if [[ -n "$guessed_edits" ]]; then
-        fail "this change adds calls of a name an IO function shares (helper?) with no removed call of that name in the same hunk or fn to stand for; give the callee a unique name or call it through its type:"
+        fail "this change adds calls of a name an IO function shares (helper?) with no removed call of that name in the same fn to stand for; give the callee a unique name or call it through its type:"
         printf '%s\n' "$guessed_edits"
+      fi
+      import_edits="$(awk -F'\t' '$1 == "U" { print $2 }' <<<"$edited")"
+      if [[ -n "$import_edits" ]]; then
+        fail "importing a shared IO name: call it through its type or module:"
+        printf '%s\n' "$import_edits"
       fi
       # Review notice: in a crate whose totals fell, the fns this change
       # edited, where a counted call may have left through an uncounted shape.
