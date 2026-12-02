@@ -10,11 +10,11 @@ use std::sync::Arc;
 
 use iced::Task;
 use iced::advanced::text::Position;
-use iced::widget::text_editor::{Action, Content, Cursor, Edit};
+use iced::widget::text_editor::{Action, Binding, Content, Cursor, Edit};
 use signex_notebook::Highlights;
 use signex_notebook::fold::{FoldedText, LineChange, SectionFolds, SectionSpan, section_spans};
 
-use super::NotebookText;
+use super::{NotebookMsg, NotebookText};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -216,7 +216,44 @@ impl NotebookText {
     }
 }
 
+/// The editor's key binding while `folding`: Copy and Cut become the tab's
+/// own messages, since the editor would copy only the shown lines while a
+/// Cut deletes the hidden ones too (#3428). Any other binding is kept.
+pub(super) fn clipboard_binding(
+    binding: Binding<NotebookMsg>,
+    folding: bool,
+    project_id: ProjectId,
+) -> Binding<NotebookMsg> {
+    match binding {
+        Binding::Copy if folding => Binding::Custom(NotebookMsg::SelectionCopied { project_id }),
+        Binding::Cut if folding => Binding::Custom(NotebookMsg::SelectionCut { project_id }),
+        binding => binding,
+    }
+}
+
 impl Signex {
+    /// Copy or Cut while a section is folded: the body's selection, hidden
+    /// lines included, goes on the clipboard, and a Cut then deletes that
+    /// same text as the editor's own Cut does (a Backspace over the
+    /// selection). No selection does nothing, as in the editor.
+    pub(super) fn notebook_selection_copied(&mut self, id: ProjectId, cuts: bool) -> Task<Message> {
+        let selected = self
+            .ui_state
+            .notebook_tabs
+            .get(&id)
+            .and_then(|tab| tab.text.as_ref())
+            .and_then(|text| text.content.selection());
+        let Some(selected) = selected else {
+            return Task::none();
+        };
+        let write = iced::clipboard::write(selected).discard();
+        if !cuts {
+            return write;
+        }
+        let deleted = self.notebook_editor_acted(id, Action::Edit(Edit::Backspace));
+        Task::batch([write, deleted])
+    }
+
     /// A heading's fold control in the gutter was pressed. Folding changes
     /// no text: nothing is marked unsaved and nothing compiles.
     pub(super) fn notebook_section_fold_toggled(

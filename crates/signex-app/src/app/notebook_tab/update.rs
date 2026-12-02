@@ -34,29 +34,9 @@ impl Signex {
             M::BadgesToggled => self.toggle_notebook_badges(),
             M::Generate(msg) => self.dispatch_notebook_generate_message(msg),
             M::Read { project_id, result } => self.notebook_read(project_id, result),
-            M::TextActed { project_id, action } => {
-                // A scroll moves no cursor: the preview stays where it is.
-                let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
-                let edits = action.is_edit();
-                // The badge banner closes on the first edit (decision Q12).
-                if edits {
-                    self.on_notebook(project_id, |tab| tab.from_schematic.origin = None);
-                }
-                // A click or an edit in the editor takes the keyboard
-                // back from the page (#3212).
-                if moves {
-                    self.on_notebook(project_id, super::NotebookTab::release_page_keys);
-                }
-                let acted = self.notebook_text_acted(project_id, action);
-                if edits {
-                    self.refresh_notebook_find(project_id);
-                }
-                if moves {
-                    Task::batch([acted, self.notebook_follow_cursor(project_id)])
-                } else {
-                    acted
-                }
-            }
+            M::TextActed { project_id, action } => self.notebook_editor_acted(project_id, action),
+            M::SelectionCopied { project_id } => self.notebook_selection_copied(project_id, false),
+            M::SelectionCut { project_id } => self.notebook_selection_copied(project_id, true),
             M::ViewPicked { project_id, view } => {
                 self.on_notebook(project_id, |tab| tab.view = view);
                 Task::none()
@@ -304,6 +284,35 @@ impl Signex {
             }
             M::OriginNextPressed { project_id } => self.notebook_origin_next(project_id),
             M::OriginBackPressed { project_id } => self.notebook_origin_back(project_id),
+        }
+    }
+
+    /// Something happened in the code editor: a key, a click, a paste.
+    pub(super) fn notebook_editor_acted(
+        &mut self,
+        project_id: ProjectId,
+        action: iced::widget::text_editor::Action,
+    ) -> Task<Message> {
+        // A scroll moves no cursor: the preview stays where it is.
+        let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
+        let edits = action.is_edit();
+        // The badge banner closes on the first edit (decision Q12).
+        if edits {
+            self.on_notebook(project_id, |tab| tab.from_schematic.origin = None);
+        }
+        // A click or an edit in the editor takes the keyboard
+        // back from the page (#3212).
+        if moves {
+            self.on_notebook(project_id, super::NotebookTab::release_page_keys);
+        }
+        let acted = self.notebook_text_acted(project_id, action);
+        if edits {
+            self.refresh_notebook_find(project_id);
+        }
+        if moves {
+            Task::batch([acted, self.notebook_follow_cursor(project_id)])
+        } else {
+            acted
         }
     }
 
