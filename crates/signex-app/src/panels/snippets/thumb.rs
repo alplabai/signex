@@ -89,7 +89,10 @@ fn paint(frame: &mut canvas::Frame, thumbnail: &Thumbnail, size: iced::Size, ink
             frame.fill(&path, colour);
         } else {
             let width = art::stroke_width(primitive.ink);
-            frame.stroke(&path, Stroke::default().with_color(colour).with_width(width));
+            frame.stroke(
+                &path,
+                Stroke::default().with_color(colour).with_width(width),
+            );
         }
     }
 }

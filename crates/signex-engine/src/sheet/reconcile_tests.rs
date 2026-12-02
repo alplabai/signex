@@ -15,7 +15,8 @@ use crate::test_support::test_sheet;
 
 /// Reconcile with nothing on the parent sheet to avoid.
 fn reconcile_child_sheet_pins(child: &mut ChildSheet, ports: &[SheetPort]) -> bool {
-    reconcile_with(child, ports, &SheetPinContacts::default())
+    let ids = &mut signex_types::object_id::SequentialIds::default();
+    reconcile_with(child, ports, &SheetPinContacts::default(), ids)
 }
 
 fn port(name: &str, direction: &str) -> SheetPort {
@@ -280,7 +281,12 @@ fn wired_pins_keep_their_nets_when_a_label_is_added_and_synced() {
 /// come from the parent sheet's own wires, labels and junctions.
 fn sync(parent: &mut SchematicSheet, ports: &[SheetPort]) {
     let blockers = SheetPinContacts::of_sheet(parent);
-    reconcile_with(&mut parent.child_sheets[0], ports, &blockers);
+    reconcile_with(
+        &mut parent.child_sheets[0],
+        ports,
+        &blockers,
+        &mut signex_types::object_id::SequentialIds::default(),
+    );
 }
 
 /// A parent sheet whose symbol was synced to `{A, B}` and whose pin A has a
@@ -415,6 +421,7 @@ fn a_pin_never_lands_on_another_sheet_symbols_pin() {
         &mut parent.child_sheets[1],
         &[port("Z", "input")],
         &contacts,
+        &mut signex_types::object_id::SequentialIds::default(),
     );
 
     assert_ne!(pin_at(&parent.child_sheets[1], "Z").position, o);

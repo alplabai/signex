@@ -59,6 +59,7 @@ mod tests {
     use super::*;
     use crate::Engine;
     use crate::test_support::test_sheet;
+    use signex_types::object_id::SequentialIds;
     use signex_types::schematic::{
         Label, LabelType, LibSymbol, Point, SelectedItem, SelectedKind, Symbol, Wire,
     };
@@ -100,7 +101,10 @@ mod tests {
         sheet.wires.push(wire);
         sheet.labels.push(label);
         let engine = Engine::new(sheet).unwrap();
-        engine.copy_selection(&items, 1.27).unwrap().unwrap()
+        engine
+            .copy_selection(&items, 1.27, &mut SequentialIds::default())
+            .unwrap()
+            .unwrap()
     }
 
     #[test]
@@ -139,7 +143,10 @@ mod tests {
         let items = vec![SelectedItem::new(part.uuid, SelectedKind::Symbol)];
         sheet.symbols.push(part);
         let engine = Engine::new(sheet).unwrap();
-        let fragment = engine.copy_selection(&items, 1.27).unwrap().unwrap();
+        let fragment = engine
+            .copy_selection(&items, 1.27, &mut SequentialIds::default())
+            .unwrap()
+            .unwrap();
         let body = SnxSchematic::new(fragment.payload.fragment().clone())
             .write_string()
             .unwrap();

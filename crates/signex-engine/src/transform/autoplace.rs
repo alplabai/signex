@@ -1,6 +1,7 @@
 //! Field autoplace algorithm (reference/value text placement).
 
 use super::wire_index::WireIndex;
+use signex_types::object_id::IdSource;
 use signex_types::schematic::shown_on;
 
 // ---------------------------------------------------------------------------
@@ -364,11 +365,14 @@ fn junction_is_honoured(point: signex_types::schematic::Point, index: &WireIndex
         >= 2
 }
 
-fn junction_at(point: signex_types::schematic::Point) -> signex_types::schematic::Junction {
+fn junction_at(
+    point: signex_types::schematic::Point,
+    ids: &mut dyn IdSource,
+) -> signex_types::schematic::Junction {
     signex_types::schematic::Junction {
         unknown: Default::default(),
         unknown_columns: Default::default(),
-        uuid: uuid::Uuid::now_v7(),
+        uuid: ids.next_id(),
         position: point,
         diameter: 0.0,
         // Every dot this module places is algorithmically derived, never
@@ -385,18 +389,20 @@ fn junction_at(point: signex_types::schematic::Point) -> signex_types::schematic
 /// Call with `wire` already present in `document`. Any command that creates or
 /// moves wire geometry must route through here; reconciling only the placement
 /// path leaves drag / rotate / mirror minting junction-less Ts (issue #402).
+/// The dots' ids come from `ids`.
 pub(crate) fn junctions_for_wire(
     wire: &signex_types::schematic::Wire,
     junctions: &[signex_types::schematic::Junction],
     index: &WireIndex,
+    ids: &mut dyn IdSource,
 ) -> Vec<signex_types::schematic::Junction> {
     let mut placed: Vec<signex_types::schematic::Junction> = Vec::new();
     for point in [wire.start, wire.end] {
-        if let Some(junction) = needed_junction(point, junctions, index) {
+        if let Some(junction) = needed_junction(point, junctions, index, ids) {
             placed.push(junction);
         }
     }
-    placed.extend(junctions_under_new_wire(wire, junctions, index));
+    placed.extend(junctions_under_new_wire(wire, junctions, index, ids));
     placed
 }
 
@@ -414,6 +420,7 @@ pub(crate) fn junctions_under_new_wire(
     wire: &signex_types::schematic::Wire,
     junctions: &[signex_types::schematic::Junction],
     index: &WireIndex,
+    ids: &mut dyn IdSource,
 ) -> Vec<signex_types::schematic::Junction> {
     let tolerance = index.tolerance();
     let mut placed: Vec<signex_types::schematic::Junction> = Vec::new();
@@ -430,7 +437,7 @@ pub(crate) fn junctions_under_new_wire(
         if already {
             continue;
         }
-        placed.push(junction_at(point));
+        placed.push(junction_at(point, ids));
     }
     placed
 }
@@ -490,6 +497,7 @@ pub(crate) fn needed_junction(
     point: signex_types::schematic::Point,
     junctions: &[signex_types::schematic::Junction],
     index: &WireIndex,
+    ids: &mut dyn IdSource,
 ) -> Option<signex_types::schematic::Junction> {
     let tolerance = index.tolerance();
     let already_present = junctions.iter().any(|junction| {
@@ -504,7 +512,7 @@ pub(crate) fn needed_junction(
         return None;
     }
 
-    Some(junction_at(point))
+    Some(junction_at(point, ids))
 }
 
 #[cfg(test)]

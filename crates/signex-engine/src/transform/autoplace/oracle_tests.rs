@@ -181,7 +181,12 @@ fn indexed_predicates_match_the_full_scan_on_random_dense_sheets() {
             );
         }
         for w in &wires {
-            let got = junctions_for_wire(w, &junctions, &index);
+            let got = junctions_for_wire(
+                w,
+                &junctions,
+                &index,
+                &mut signex_types::object_id::SequentialIds::default(),
+            );
             let want = scan_for_wire(w, &wires, &junctions);
             assert!(same(&want, &got), "seed {seed} wire {:?}", w.uuid);
         }
@@ -214,7 +219,12 @@ fn enormous_or_non_finite_wires_neither_overflow_nor_hang() {
     let index = WireIndex::new(&wires, TOL);
     for w in &wires {
         let _ = index.endpoint_candidates_near_wire(w);
-        let _ = junctions_for_wire(w, &[], &index);
+        let _ = junctions_for_wire(
+            w,
+            &[],
+            &index,
+            &mut signex_types::object_id::SequentialIds::default(),
+        );
     }
     let _ = wire_meeting_justifies_junction(Point::new(5.0, 0.0), &index);
 }
