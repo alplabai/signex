@@ -15,6 +15,7 @@ use std::path::Path;
 use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::MirrorAxis;
+use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::{Point, Symbol, pin_tips};
 use uuid::Uuid;
 
@@ -318,7 +319,7 @@ impl Signex {
             payload = payload.with_rotation(*degrees).map_err(|e| e.to_string())?;
         }
         let commands = payload
-            .place_commands(at, &mut signex_types::object_id::UuidV7Ids)
+            .place_commands(at, &mut UuidV7Ids)
             .map_err(|e| e.to_string())?;
         self.refuse_contacts(&commands, "part")?;
         let placed: HashSet<Uuid> = self.place_part_at(&payload, at)?;

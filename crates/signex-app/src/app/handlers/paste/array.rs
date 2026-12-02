@@ -2,6 +2,7 @@
 
 use iced::Task;
 use signex_engine::Command;
+use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::Point;
 
 use crate::app::{Message, PasteIntent, PasteRequest, Signex};
@@ -211,7 +212,7 @@ impl Signex {
                 origin.x + f64::from(k) * input.dx_mm,
                 origin.y + f64::from(k) * input.dy_mm,
             );
-            commands.extend(copy.place_commands(at, &mut signex_types::object_id::UuidV7Ids)?);
+            commands.extend(copy.place_commands(at, &mut UuidV7Ids)?);
         }
         Ok(commands)
     }

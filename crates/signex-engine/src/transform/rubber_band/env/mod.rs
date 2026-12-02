@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 
 use signex_net::{point_on_segment, pt_key, uf::Key};
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{Point, SchematicSheet, SymbolTransform, Wire, instance_pins};
 use uuid::Uuid;
 
@@ -25,6 +26,13 @@ use new_path::NewPath;
 #[cfg(test)]
 pub(crate) use overlap::wires_overlap;
 
+/// A deterministic id source for a test's working copy, which outlives the
+/// helper that builds it (a few bytes leaked per test).
+#[cfg(test)]
+fn test_ids() -> &'static mut dyn IdSource {
+    Box::leak(Box::new(signex_types::object_id::SequentialIds::default()))
+}
+
 pub(super) fn same_delta(a: &Move, b: &Move) -> bool {
     pt_key(&Point::new(a.new.x - a.old.x, a.new.y - a.old.y))
         == pt_key(&Point::new(b.new.x - b.old.x, b.new.y - b.old.y))
@@ -32,7 +40,9 @@ pub(super) fn same_delta(a: &Move, b: &Move) -> bool {
 
 /// Working copy of everything a tip can touch. Pin tips never change during
 /// the pass; wires and dots do.
-pub(super) struct Env {
+pub(super) struct Env<'i> {
+    /// Where the ids of the wires the pass adds come from (#2429).
+    ids: &'i mut dyn IdSource,
     wires: Vec<Wire>,
     removed: HashSet<usize>,
     /// Wire ends already put at their final place (`(index, is start)`); a
@@ -101,13 +111,14 @@ pub(super) fn zero_length(a: &Point, b: &Point) -> bool {
     key(a) == key(b)
 }
 
-impl Env {
+impl<'i> Env<'i> {
     pub(in crate::transform::rubber_band) fn new(
         document: &SchematicSheet,
         selected: HashSet<Uuid>,
         moving: HashSet<Uuid>,
         old_tips: HashSet<Key>,
         policy: Policy,
+        ids: &'i mut dyn IdSource,
     ) -> Self {
         let mut tips = Vec::new();
         for symbol in &document.symbols {
@@ -123,6 +134,7 @@ impl Env {
             tips.push((pin.uuid, key(&pin.position)));
         }
         let mut env = Self {
+            ids,
             wires: document.wires.clone(),
             removed: HashSet::new(),
             placed: HashSet::new(),
@@ -395,7 +407,7 @@ mod collides_tests {
     use super::*;
     use signex_types::schematic::SchematicSheet;
 
-    fn env_with(locked: bool) -> Env {
+    fn env_with(locked: bool) -> Env<'static> {
         let sheet = SchematicSheet {
             wires: vec![Wire {
                 uuid: Uuid::now_v7(),
@@ -412,6 +424,7 @@ mod collides_tests {
             HashSet::new(),
             HashSet::new(),
             Policy::default(),
+            test_ids(),
         )
     }
 

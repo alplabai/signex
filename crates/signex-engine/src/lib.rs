@@ -117,6 +117,8 @@ mod symbol_drag_local_tests;
 #[cfg(test)]
 mod corner_dot_tests;
 #[cfg(test)]
+mod derived_id_tests;
+#[cfg(test)]
 mod id_source_tests;
 #[cfg(test)]
 mod pin_junction_tests;
@@ -172,7 +174,7 @@ pub use placed_edit::{
     OBJECT_KINDS, PlacedGeometry, move_to_command, placed_geometry, placed_item, rotate_to_command,
     run_end_command, run_ends, text_note_props_command,
 };
-pub use placement::PlacementPayload;
+pub use placement::{PlacedCopy, PlacementPayload};
 pub use placement_sources::DesignBlock;
 pub use power_port::{place_power_port, restyle_power_port};
 pub use project_general::{
@@ -623,8 +625,10 @@ impl Engine {
         })
     }
 
-    /// Where the ids of the dots this engine derives (pin junctions) come
-    /// from: the host's source; the production v7 source until it is set.
+    /// Where the ids of the objects this engine derives come from (pin and
+    /// wire junction dots, rubber-band wires, automatic sheet entries, pin
+    /// uuids a part swap splits off): the host's source; a v7 source until
+    /// it is set.
     pub fn set_id_source(&mut self, ids: Box<dyn signex_types::object_id::IdSource + Send + Sync>) {
         self.derived_ids = derived_ids::DerivedIds::new(ids);
     }
@@ -1616,6 +1620,7 @@ mod tests {
             &mut child,
             &ports,
             &signex_net::SheetPinContacts::default(),
+            &mut signex_types::object_id::SequentialIds::default(),
         );
 
         assert!(changed);

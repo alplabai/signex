@@ -8,6 +8,7 @@ use super::change_component_pins::{
 use super::pin_changes::{has_connection, shown_pins, unit_missing};
 use crate::*;
 use signex_net::{connected_points, pt_key};
+use signex_types::object_id::{IdSource, SequentialIds};
 use signex_types::schematic::{
     LibPin, LibSymbol, PinMapping, Symbol, SymbolTransform, group_into_parts, pin_key,
 };
@@ -319,9 +320,10 @@ pub fn change_component_preview(
         .collect();
     preview.mapping.unmatched.retain(|k| !paired.contains(k));
     (preview.replaced, preview.kept, preview.changed_data) = data_changes(&units, replacement);
+    // Only the refusal is read; the swapped sheet and its ids are dropped.
     if hand.is_some()
         && let Err(EngineError::ChangeComponentPins { detail }) =
-            swapped_sheet(doc, symbol_id, replacement)
+            swapped_sheet(doc, symbol_id, replacement, &mut SequentialIds::default())
     {
         preview.refused = Some(detail);
     }
@@ -344,6 +346,7 @@ pub(super) fn remap_pin_uuids(
     sym: &Symbol,
     old_shown: &[&LibPin],
     mapping: &PinMapping,
+    ids: &mut dyn IdSource,
 ) -> HashMap<String, Uuid> {
     let shown: Vec<&str> = old_shown.iter().map(|p| pin_key(p)).collect();
     let mut out: HashMap<String, Uuid> = sym
@@ -353,15 +356,16 @@ pub(super) fn remap_pin_uuids(
         .map(|(key, uuid)| (key.clone(), *uuid))
         .collect();
     // A pin keeps the uuid of the pin it maps from. A fan-out (one old pin
-    // mapped to several new ones) hands the first the uuid and mints one for
-    // each other, so the saved file never repeats a pin uuid within a symbol.
+    // mapped to several new ones) hands the first the uuid and draws one from
+    // `ids` for each other, so the saved file never repeats a pin uuid within
+    // a symbol.
     let mut taken: std::collections::HashSet<Uuid> = out.values().copied().collect();
     for pair in &mapping.pairs {
         if let Some(uuid) = sym.pin_uuids.get(&pair.old) {
             let own = if taken.insert(*uuid) {
                 *uuid
             } else {
-                let fresh = Uuid::now_v7();
+                let fresh = ids.next_id();
                 taken.insert(fresh);
                 fresh
             };
@@ -379,6 +383,7 @@ fn swapped_symbol(
     new_ref: &str,
     old_pins: &[&LibPin],
     mapping: &PinMapping,
+    ids: &mut dyn IdSource,
 ) -> Symbol {
     let mut next = sym.clone();
     next.lib_id = replacement.lib_symbol.id.clone();
@@ -404,18 +409,20 @@ fn swapped_symbol(
             next.fields.insert(key.clone(), value.clone());
         }
     }
-    next.pin_uuids = remap_pin_uuids(sym, old_pins, mapping);
+    next.pin_uuids = remap_pin_uuids(sym, old_pins, mapping, ids);
     next
 }
 
 /// The sheet with the part of placed symbol `symbol_id` swapped for
 /// `replacement`, and what changed in it; `None` when nothing would. With a
 /// hand mapping the connections it carries are moved too. Pure: the
-/// command installs it, the preview asks it whether the carry is refused.
+/// command installs it, the preview asks it whether the carry is refused. A
+/// pin uuid the swap splits off comes from `ids`.
 pub fn swapped_sheet(
     doc: &SchematicSheet,
     symbol_id: Uuid,
     replacement: &ComponentReplacement,
+    ids: &mut dyn IdSource,
 ) -> Result<Option<(SchematicSheet, DocumentPatch)>, EngineError> {
     // Refuse a body-ref collision first, even when the body is already
     // embedded: a different body under the ref is never drawn silently.
@@ -450,7 +457,7 @@ pub fn swapped_sheet(
                 &mapping,
             ));
         }
-        let next = swapped_symbol(sym, replacement, &new_ref, &old_pins, &mapping);
+        let next = swapped_symbol(sym, replacement, &new_ref, &old_pins, &mapping, ids);
         if next != **sym {
             updated.push(next);
         }
@@ -495,7 +502,13 @@ impl Engine {
         symbol_id: Uuid,
         replacement: ComponentReplacement,
     ) -> Result<CommandResult, EngineError> {
-        let Some((next, document)) = swapped_sheet(&self.document, symbol_id, &replacement)? else {
+        let Some((next, document)) = swapped_sheet(
+            &self.document,
+            symbol_id,
+            &replacement,
+            self.derived_ids.source(),
+        )?
+        else {
             return Ok(CommandResult::unchanged());
         };
         self.document = next;

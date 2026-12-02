@@ -327,8 +327,12 @@ impl Engine {
         let guard = guard.leaving_bare(old_keys(bare), old_keys(may_be_bare));
         for round in 0.. {
             self.document.clone_from(at.moved);
-            let carried = crate::carry_points(&mut self.document, &contacts.wires, items, &policy);
-            let pins = crate::follow_moved_pins(&mut self.document, &contacts.tips, items, &policy);
+            let ids = self.derived_ids.source();
+            let carried =
+                crate::carry_points(&mut self.document, &contacts.wires, items, &policy, ids);
+            let ids = self.derived_ids.source();
+            let pins =
+                crate::follow_moved_pins(&mut self.document, &contacts.tips, items, &policy, ids);
             let mut touched = [items, followed].concat();
             touched.extend(carried.touched);
             touched.extend(pins.touched);
