@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::app::core::checks::erc::ViolationsByPath;
-pub(crate) use crate::app::core::checks::erc::{ErcRunOutcome, PageFrames, WaivedFinding};
+use crate::app::core::checks::erc::{ErcRunOutcome, WaivedFinding};
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::schematic_runtime::SchematicRenderSnapshot;
 

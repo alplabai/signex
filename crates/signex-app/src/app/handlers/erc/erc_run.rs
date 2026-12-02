@@ -196,7 +196,7 @@ impl Signex {
     pub(crate) fn handle_erc_run_finished(
         &mut self,
         generation: u64,
-        result: &Result<super::erc_job::ErcRunOutcome, String>,
+        result: &Result<crate::app::core::checks::erc::ErcRunOutcome, String>,
     ) -> Task<Message> {
         if !self.apply_erc_run_result(generation, result) {
             return Task::none();
@@ -213,7 +213,7 @@ impl Signex {
     pub(super) fn apply_erc_run_result(
         &mut self,
         generation: u64,
-        result: &Result<super::erc_job::ErcRunOutcome, String>,
+        result: &Result<crate::app::core::checks::erc::ErcRunOutcome, String>,
     ) -> bool {
         if generation != self.ui_state.erc_run_generation {
             return false;
