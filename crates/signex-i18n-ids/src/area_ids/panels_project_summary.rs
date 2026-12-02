@@ -7,6 +7,11 @@ define_ids! {
     PANELS_PROJECTS_LIBRARIES = "panels-projects-libraries";
     PANELS_PROJECTS_GIT = "panels-projects-git";
     PANELS_PROJECTS_FILTER = "panels-projects-filter";
+    PANELS_SUMMARY_LAST_COMMIT = "panels-summary-last-commit";
+    PANELS_SUMMARY_AGE_NOW = "panels-summary-age-now";
+    PANELS_SUMMARY_AGE_MINUTES = "panels-summary-age-minutes";
+    PANELS_SUMMARY_AGE_HOURS = "panels-summary-age-hours";
+    PANELS_SUMMARY_AGE_DAYS = "panels-summary-age-days";
     PANELS_KIND_NET_INSPECTOR = "panels-kind-net-inspector";
     PANELS_NET_INSPECTOR_FILTER = "panels-net-inspector-filter";
     PANELS_NET_INSPECTOR_NO_PROJECT = "panels-net-inspector-no-project";

@@ -101,7 +101,6 @@ define_ids! {
     PANELS_NAVIGATOR_NO_MATCH = "panels-navigator-no-match";
     PANELS_NAVIGATOR_NO_MATCH_BODY = "panels-navigator-no-match-body";
     PANELS_NAVIGATOR_CLEAR_FILTER = "panels-navigator-clear-filter";
-    PANELS_NAVIGATOR_SHEET_COUNT = "panels-navigator-sheet-count";
     PANELS_NAVIGATOR_SHEET_NUMBER = "panels-navigator-sheet-number";
     PANELS_COMPONENTS_DETAILS_SELECT = "panels-components-details-select";
     PANELS_COMPONENTS_DETAILS_LOADING = "panels-components-details-loading";

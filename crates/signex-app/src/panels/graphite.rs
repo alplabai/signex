@@ -1,13 +1,14 @@
 //! Graphite looks of the panel contents: the project tree rows, the
 //! panel buttons and list rows.
 
-use iced::widget::container;
+use iced::widget::{container, row};
 use iced::{Color, Element, Widget as _};
-use signex_i18n::Localized;
+use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 use signex_widgets::tree_view::{BadgeTone, GroupRows, TreeIcon, TreeNode, TreeStyle};
 
+use super::{PanelContext, PanelMsg};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Spacing, TypeScale, pill_colors, ti};
 
@@ -136,6 +137,47 @@ pub fn wash_fn(tokens: &ThemeTokens) -> impl Fn(f32) -> Color + Copy + 'static {
     move |alpha| Color { a: alpha, ..base }
 }
 
+/// "2 h ago" style age of a commit.
+fn age(i18n: &I18n, time: chrono::DateTime<chrono::Utc>) -> Localized {
+    let secs = (chrono::Utc::now() - time).num_seconds().max(0);
+    match secs {
+        0..=59 => t!(i18n, ids::PANELS_SUMMARY_AGE_NOW),
+        60..=3599 => t!(i18n, ids::PANELS_SUMMARY_AGE_MINUTES, "count" => secs / 60),
+        3600..=86399 => t!(i18n, ids::PANELS_SUMMARY_AGE_HOURS, "count" => secs / 3600),
+        _ => t!(i18n, ids::PANELS_SUMMARY_AGE_DAYS, "count" => secs / 86400),
+    }
+}
+
+/// The one-line "Last commit 2 h ago" caption at the Projects panel foot:
+/// only when the active project has git and its history has loaded. The
+/// mockup draws no commit info in this panel (#3479, D4 kept it).
+pub(crate) fn last_commit_line<'a>(ctx: &PanelContext) -> Option<Element<'a, PanelMsg>> {
+    let i18n = &*ctx.i18n;
+    let has_git = ctx
+        .projects
+        .iter()
+        .any(|p| p.is_active && p.version_control);
+    if !has_git || ctx.history.mode != super::history::HistoryRenderMode::Ready {
+        return None;
+    }
+    let last = ctx.history.entries.first()?;
+    let r = resolve(&ctx.tokens);
+    Some(
+        row![
+            text(t!(i18n, ids::PANELS_SUMMARY_LAST_COMMIT))
+                .size(TS.caption)
+                .color(r.ink4)
+                .boxed(),
+            text(age(i18n, last.time))
+                .size(TS.caption)
+                .color(r.ink3)
+                .boxed(),
+        ]
+        .spacing(SP.s)
+        .boxed(),
+    )
+}
+
 /// A hint tooltip of a panel control in the shared floating-card look
 /// (opaque paper, border and shadow, as the context menu), so the hint
 /// stays readable over the rows it floats on.
@@ -246,7 +288,7 @@ mod selection_tests {
     /// Mockup row 19: the open document's row takes the full selection fill and a 2 px
     /// ink4 edge left of the fill (not the accent, #3479); another row has no edge.
     #[test]
-    fn the_active_row_has_the_accent_edge_and_the_selected_fill() {
+    fn the_active_row_has_the_ink4_edge_and_the_selected_fill() {
         for id in THEMES {
             let t = theme_tokens(id);
             let (w, h) = (200usize, 24usize);

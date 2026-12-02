@@ -528,6 +528,17 @@ panels-component-sheet-no-value = —
 panels-component-sheet-section-component = Component
 panels-component-sheet-section-storage = Storage
 
+## Projects panel foot: last commit
+
+# Caption: how long ago the last git commit was made.
+panels-summary-last-commit = Last commit
+# Age of the last commit, under a minute.
+panels-summary-age-now = just now
+# Age in whole minutes, hours or days.
+panels-summary-age-minutes = { $count } min ago
+panels-summary-age-hours = { $count } h ago
+panels-summary-age-days = { $count } d ago
+
 ## Footprint Library panel buttons
 
 # Place the selected footprint on the board (not wired yet, shown disabled).

@@ -165,3 +165,46 @@ fn the_projects_page_names_a_project_and_shows_its_path_below() {
         "no row names the file: {texts:#?}"
     );
 }
+
+/// Mockup row 2 (#3479): the kind code of a recent document is a key cap, a
+/// sunken box behind its text, and the list head is the sunken row, in both
+/// themes.
+#[test]
+fn the_kind_codes_are_key_caps_under_a_sunken_head() {
+    let i18n = I18n::en_us();
+    let window = iced::Size::new(900.0, 600.0);
+    let documents = recent_documents();
+    for id in [
+        signex_types::theme::ThemeId::GraphiteLight,
+        signex_types::theme::ThemeId::GraphiteDark,
+    ] {
+        let tokens = signex_types::theme::theme_tokens(id);
+        let sunken = crate::styles::tokens::resolve(&tokens).sunken;
+        let want = [sunken.r, sunken.g, sunken.b].map(|c| (c * 255.0).round() as u8);
+        let recent = HintRecent {
+            project_name: "e1m-carrier",
+            documents: &documents,
+            now: Utc.with_ymd_and_hms(2026, 11, 29, 12, 0, 0).unwrap(),
+        };
+        let has = HintFacts {
+            has_documents: true,
+        };
+        let view = || hint_view_with_recent(&tokens, &i18n, has, Some(recent));
+        let texts = lay_out_texts(view(), window);
+        let pixels = crate::layout_probe::draw_pixels(view(), window);
+        let at = |x: f32, y: f32| {
+            let i = (y as usize * window.width as usize + x as usize) * 4;
+            [pixels[i], pixels[i + 1], pixels[i + 2]]
+        };
+        let near = |got: [u8; 3]| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2);
+        // Inside the cap's padding, left of its text.
+        let code = crate::layout_probe::find(&texts, "SCH").bounds;
+        assert!(near(at(code.x - 2.0, code.center_y())), "{id:?}: key cap");
+        // Inside the head row, right of its text.
+        let head = crate::layout_probe::find(&texts, "E1M-CARRIER · RECENT IN THIS PROJECT").bounds;
+        assert!(
+            near(at(head.x + head.width + 4.0, head.center_y())),
+            "{id:?}: sunken head"
+        );
+    }
+}

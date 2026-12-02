@@ -68,8 +68,9 @@ fn the_last_commit_reads_id_subject_and_age() {
         seconds: 10_000 - 12 * 60,
     };
     let i18n = signex_i18n::I18n::en_us();
-    let words = super::view::last_commit_words(&commit, now, &i18n).into_string();
-    assert!(words.contains("a3bbcc6"), "{words}");
+    // The short id is drawn apart, in mono; the rest follows it.
+    let words = super::view::last_commit_rest(&commit, now, &i18n).into_string();
+    assert!(!words.contains("a3bbcc6"), "{words}");
     assert!(words.contains("Raise L1"), "{words}");
     assert!(words.contains("12"), "{words}");
 }

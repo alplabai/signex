@@ -25,6 +25,11 @@ use crate::styles::{PillTone, Radii, ti};
 const LIST_EMS: f32 = 222.0 / 12.0;
 /// Width of the selected row's edge bar, in px.
 const EDGE_BAR: f32 = 2.0;
+/// Side of the glyph of a list action button.
+const ACTION_GLYPH: f32 = 12.0;
+const GLYPH_COPY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5h-6A1.5 1.5 0 0 0 3 5v6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
+const GLYPH_PEN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 13l.6-2.6 6.9-6.9a1.4 1.4 0 0 1 2 2l-6.9 6.9z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>"#;
+const GLYPH_TRASH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 8h4.8l.6-8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
 pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     let mut rows: Column<Element<'a, Message>> = Column::new().spacing(SP.xs);
@@ -176,9 +181,9 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
         .spacing(SP.m)
         .align_y(Alignment::Center);
     let fill = is_selected.then_some(r.selected);
-    // The copper edge bar stays under Neutral and takes the ink under Accent.
+    // The selected row's edge is `ink4`, not the accent (mockup `.var-sc.on`).
     let bar = if is_selected {
-        crate::styles::tokens::mark_on_selected(m.tokens, r.accent_text)
+        crate::styles::tokens::mark_on_selected(m.tokens, r.ink4)
     } else {
         iced::Color::TRANSPARENT
     };
@@ -273,18 +278,37 @@ fn actions<'a>(m: &Manager<'_>) -> Element<'a, Message> {
         .size(TS.caption)
         .color(r.ink3),
         row![
-            small_button(m, ids::VARIANT_MANAGER_DUPLICATE, presses.duplicate, false),
-            small_button(m, ids::PROJECT_VARIANTS_RENAME, presses.rename, false),
+            small_button(
+                m,
+                ids::VARIANT_MANAGER_DUPLICATE,
+                GLYPH_COPY,
+                presses.duplicate,
+                false
+            ),
+            small_button(
+                m,
+                ids::PROJECT_VARIANTS_RENAME,
+                GLYPH_PEN,
+                presses.rename,
+                false
+            ),
         ]
         .spacing(SP.xs),
         row![
             small_button(
                 m,
                 ids::VARIANT_MANAGER_SET_DEFAULT,
+                GLYPH_STAR,
                 presses.make_default,
                 false
             ),
-            small_button(m, ids::PROJECT_VARIANTS_DELETE, presses.delete, true),
+            small_button(
+                m,
+                ids::PROJECT_VARIANTS_DELETE,
+                GLYPH_TRASH,
+                presses.delete,
+                true
+            ),
         ]
         .spacing(SP.xs),
         text(t!(m.i18n, ids::PROJECT_VARIANTS_BASE_NOTE))
@@ -342,15 +366,24 @@ impl ActionPresses {
 fn small_button<'a>(
     m: &Manager<'_>,
     words: signex_i18n::MessageId,
+    icon: &'static [u8],
     on_press: Option<Message>,
     danger: bool,
 ) -> Element<'a, Message> {
     let face = text(t!(m.i18n, words)).size(TS.caption);
-    let face = if danger {
-        face.color(ti(m.tokens.error))
+    let ink = if danger {
+        ti(m.tokens.error)
     } else {
-        face
+        ti(m.tokens.text)
     };
+    let face = if danger { face.color(ink) } else { face };
+    // The mockup's 12 px leading glyph (`.btn.sm .i`).
+    let face = container(
+        row![glyph(icon, ACTION_GLYPH, ink), face]
+            .spacing(SP.xs)
+            .align_y(Alignment::Center),
+    )
+    .center_x(Length::Fill);
     button(face)
         .width(Length::Fill)
         .padding([SP.xs, SP.m])

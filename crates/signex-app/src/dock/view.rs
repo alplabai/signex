@@ -342,7 +342,17 @@ impl DockArea {
 
         // Title + collapse/close on top, tabs on the bottom. Content grows
         // between them.
-        let body = column![
+        // Projects panel foot: the one-line last commit caption.
+        let footer = shows_last_commit(position, region.panels.get(region.active))
+            .then(|| panels::graphite::last_commit_line(ctx))
+            .flatten()
+            .map(|line| {
+                container(line.map(DockMessage::Panel))
+                    .padding([SP.xs, SP.m])
+                    .width(Length::Fill)
+                    .boxed()
+            });
+        let mut body = column![
             container(title_bar)
                 .width(Length::Fill)
                 .center_y(graphite::TITLE_H)
@@ -354,6 +364,9 @@ impl DockArea {
                 .padding(0)
                 .clip(true),
         ];
+        if let Some(footer) = footer {
+            body = body.push(footer);
+        }
         body.push(
             container(tab_strip)
                 .width(Length::Fill)
@@ -601,6 +614,12 @@ fn tab_natural_width(panel: PanelKind, ctx: &panels::PanelContext, font: iced::F
     width + SP.xs
 }
 
+/// Whether a dock region draws the last commit caption: only under the left
+/// dock's Projects tab.
+fn shows_last_commit(position: PanelPosition, active: Option<&PanelKind>) -> bool {
+    position == PanelPosition::Left && active == Some(&PanelKind::Projects)
+}
+
 /// Font size for collapsed rail labels — every other dimension derives from this.
 const RAIL_FONT_SIZE: f32 = TS.label;
 
@@ -661,5 +680,17 @@ mod tests {
             assert_eq!(rail_label(panel, &en), panel.label());
             assert_ne!(rail_label(panel, &xa), panel.label());
         }
+    }
+
+    #[test]
+    fn the_last_commit_caption_shows_under_the_left_projects_tab_only() {
+        let projects = Some(&PanelKind::Projects);
+        assert!(shows_last_commit(PanelPosition::Left, projects));
+        assert!(!shows_last_commit(PanelPosition::Right, projects));
+        assert!(!shows_last_commit(
+            PanelPosition::Left,
+            Some(&PanelKind::Navigator)
+        ));
+        assert!(!shows_last_commit(PanelPosition::Left, None));
     }
 }

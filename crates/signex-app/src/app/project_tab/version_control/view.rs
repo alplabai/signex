@@ -4,7 +4,7 @@
 
 use iced::widget::{Column, Space, container, row};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
-use signex_i18n::{I18n, Localized, MessageId, ids, t};
+use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_library::adapters::local_git::project_repo::LastCommit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{ToggleSwitchStyle, text, text_input, toggle_switch};
@@ -73,8 +73,8 @@ pub(in crate::app::project_tab) fn view<'a>(
     )
 }
 
-/// The last commit in one line: short id, subject and age.
-pub(super) fn last_commit_words(
+/// What follows the short id of the last commit: its subject and age.
+pub(super) fn last_commit_rest(
     commit: &LastCommit,
     now: chrono::DateTime<chrono::Utc>,
     i18n: &I18n,
@@ -83,8 +83,7 @@ pub(super) fn last_commit_words(
     let age = crate::panels::history::format_relative_simple(i18n, time, now).into_string();
     t!(
         i18n,
-        ids::PROJECT_VCS_LAST_COMMIT_LINE,
-        "sha" => commit.short_sha.as_str(),
+        ids::PROJECT_VCS_LAST_COMMIT_REST,
         "subject" => commit.subject.as_str(),
         "age" => age
     )
@@ -96,6 +95,13 @@ fn last_commit_value<'a>(
     now: chrono::DateTime<chrono::Utc>,
     i18n: &I18n,
 ) -> Element<'a, Message> {
+    let line = |words: Localized| {
+        text(words)
+            .size(TS.body)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End)
+            .boxed()
+    };
     let words = match repo {
         Some(RepoView {
             read_error: Some(why),
@@ -104,16 +110,24 @@ fn last_commit_value<'a>(
         Some(RepoView {
             facts: Some(facts), ..
         }) => match &facts.last_commit {
-            Some(commit) => last_commit_words(commit, now, i18n),
+            // The short id in mono, then the subject and age (mockup row 35).
+            Some(commit) => {
+                return row![
+                    text(UserText::new(commit.short_sha.clone()))
+                        .size(TS.body)
+                        .font(super::super::look::mono_font())
+                        .wrapping(iced::widget::text::Wrapping::None),
+                    line(last_commit_rest(commit, now, i18n)),
+                ]
+                .spacing(SP.s)
+                .align_y(Alignment::Center)
+                .boxed();
+            }
             None => t!(i18n, ids::PROJECT_VCS_NO_COMMITS),
         },
         _ => t!(i18n, ids::PROJECT_VCS_STATE_CHECKING),
     };
-    text(words)
-        .size(TS.body)
-        .wrapping(iced::widget::text::Wrapping::None)
-        .ellipsis(iced::widget::text::Ellipsis::End)
-        .boxed()
+    line(words)
 }
 
 /// The Branch value: the switcher's button and how many branches there are.
