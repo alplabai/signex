@@ -398,6 +398,21 @@ mod tests {
 
     const DOCK: iced::Size = iced::Size::new(300.0, 1200.0);
 
+    /// Mockup row 87: Rules is a `.btn.sm`, 22 px tall, in both themes.
+    #[test]
+    fn the_rules_button_is_22_px_tall() {
+        let (app, _boot) = crate::app::Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        for id in [
+            signex_types::theme::ThemeId::GraphiteLight,
+            signex_types::theme::ThemeId::GraphiteDark,
+        ] {
+            ctx.tokens = signex_types::theme::theme_tokens(id);
+            let size = crate::layout_probe::root_size(rules_button(&ctx), DOCK);
+            assert!((size.height - 22.0).abs() < 0.5, "{id:?} {size:?}");
+        }
+    }
+
     /// A panel context whose DRC panel has not run and reads `clearance`.
     fn idle_ctx(clearance: &str) -> (PanelContext, DrcPanel) {
         let (app, _boot) = crate::app::Signex::new();

@@ -18,6 +18,8 @@ const SP: Spacing = Spacing::DEFAULT;
 const BANNER_EDGE_ALPHA: f32 = 0.35;
 /// Side inset of a finding row (mockup `.vrow` margin, 0 4.4 px).
 const ROW_INSET: f32 = 4.4;
+/// Id of the container holding a finding row's face, for layout probes.
+const ROW_FACE_ID: &str = "validation.finding_row.face";
 /// Alpha of a key cap shown on a primary button, in the button's ink.
 const KEY_CAP_ALPHA: f32 = 0.7;
 
@@ -194,12 +196,26 @@ pub(super) fn link_ink(tokens: &ThemeTokens) -> Color {
     resolve(tokens).accent_text
 }
 
+/// The dashed edge of a hint card: 1 px `line-strong`, button corners.
+pub(super) fn hint_outline(tokens: &ThemeTokens) -> crate::styles::DashedOutline {
+    crate::styles::later_fold_outline(tokens)
+}
+
+/// The corner of a finding row's fill: the small radius, whatever the
+/// menu style gave the border.
+pub(super) fn row_border(base: Border) -> Border {
+    Border {
+        radius: Radii::GRAPHITE.small.into(),
+        ..base
+    }
+}
+
 /// A hint card for an idle line: sunken fill inside a dashed `line-strong`
 /// edge (mockup `.hint`).
 pub(super) fn hint_card<'a>(words: Localized, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
     let r = resolve(tokens);
     let (fill, ink) = (r.sunken, r.ink3);
-    let outline = crate::styles::later_fold_outline(tokens);
+    let outline = hint_outline(tokens);
     let radius = outline.radius;
     let card = container(text(words).size(TS.caption).color(ink))
         .padding(SP.m)
@@ -356,9 +372,13 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
     let fill = item.selected.then(|| theme_ext::selected(tokens));
     let menu = crate::styles::menu_item(tokens);
     let body = button(
-        row![item.badge, lines]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Start),
+        container(
+            row![item.badge, lines]
+                .spacing(SP.s)
+                .align_y(iced::Alignment::Start),
+        )
+        .id(iced::advanced::widget::Id::new(ROW_FACE_ID))
+        .width(Length::Fill),
     )
     .width(Length::Fill)
     .padding([SP.xs, SP.m])
@@ -367,10 +387,7 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
         let base = menu(theme, status);
         button::Style {
             background: fill.map(Background::Color).or(base.background),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..base.border
-            },
+            border: row_border(base.border),
             ..base
         }
     });
@@ -442,3 +459,7 @@ pub(super) fn row_action<'a>(
         tokens,
     )
 }
+
+#[cfg(test)]
+#[path = "validation_kit_tests.rs"]
+mod tests;

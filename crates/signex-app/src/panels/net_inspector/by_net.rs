@@ -15,6 +15,8 @@ use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ChromeMetrics, ti, tokens::resolve};
 
 const CM: ChromeMetrics = ChromeMetrics::DEFAULT;
+/// Id of the container that carries a row's expanded wash, for layout probes.
+const NET_WASH_ID: &str = "net_inspector.expanded_wash";
 /// Width of the Class column.
 pub(super) const CLASS_W: f32 = TS.body * 7.0;
 /// Width of the Pins column.
@@ -108,6 +110,7 @@ fn expanded_wash<'a>(
 ) -> Element<'a, PanelMsg> {
     let fill = ti(ctx.tokens.selection);
     container(content)
+        .id(iced::advanced::widget::Id::new(NET_WASH_ID))
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
             background: expanded.then_some(Background::Color(fill)),
