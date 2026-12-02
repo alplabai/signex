@@ -6,10 +6,11 @@
 use std::path::{Path, PathBuf};
 
 use iced::Size;
+use signex_output::BlockDiagramFormat;
 use signex_types::block_diagram::read_block_diagram;
 use signex_widgets::tree_view::{TreeIcon, TreeNode};
 
-use super::state::{DiagramView, ExportKind};
+use super::state::DiagramView;
 use super::{BlockDiagramMsg, ExportEvent, TabEvent};
 use crate::app::block_diagram_sync::tests::{app_on, write_hierarchy};
 use crate::app::command::project_name_tests::project_app;
@@ -150,12 +151,14 @@ fn the_export_popover_runs_export_block_diagram_with_its_settings() {
 
     assert_eq!(
         clicked(&app, &path, "PDF…"),
-        [TabEvent::Export(ExportEvent::Opened(ExportKind::Pdf))]
+        [TabEvent::Export(ExportEvent::Opened(
+            BlockDiagramFormat::Pdf
+        ))]
     );
     send(
         &mut app,
         &path,
-        TabEvent::Export(ExportEvent::Opened(ExportKind::Pdf)),
+        TabEvent::Export(ExportEvent::Opened(BlockDiagramFormat::Pdf)),
     );
     let shown = texts(&app, &path);
     for expected in ["Export the saved diagram", "Landscape", "Title block"] {
@@ -173,7 +176,7 @@ fn the_export_popover_runs_export_block_diagram_with_its_settings() {
     send(
         &mut app,
         &path,
-        TabEvent::Export(ExportEvent::KindPicked(ExportKind::Svg)),
+        TabEvent::Export(ExportEvent::KindPicked(BlockDiagramFormat::Svg)),
     );
     send(
         &mut app,
