@@ -6672,6 +6672,7 @@ dependencies = [
  "signex-renderer",
  "signex-types",
  "tempfile",
+ "url",
  "uuid",
 ]
 
