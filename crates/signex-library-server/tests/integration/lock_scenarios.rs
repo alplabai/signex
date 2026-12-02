@@ -45,10 +45,11 @@ pub struct Who {
 }
 
 fn who(label: &str) -> Who {
-    let tail = Uuid::new_v4().simple().to_string();
+    // The random end of a v7 id (its start is the timestamp).
+    let tail = Uuid::now_v7().simple().to_string();
     Who {
-        user_id: format!("{label}-{}", &tail[..8]),
-        name: format!("Name {label} {}", &tail[8..16]),
+        user_id: format!("{label}-{}", &tail[24..32]),
+        name: format!("Name {label} {}", &tail[16..24]),
         token: format!("tok-{label}-{tail}"),
     }
 }
@@ -143,7 +144,7 @@ fn fixture_row(internal_pn: &str) -> ComponentRow {
 /// A stored row in a fresh library.
 async fn seed_row(state: &AppState) -> (Uuid, ComponentRow) {
     let lib = Uuid::now_v7();
-    let row = fixture_row(&format!("L-{}", Uuid::new_v4().simple()));
+    let row = fixture_row(&format!("L-{}", Uuid::now_v7().simple()));
     state.insert_row(lib, "resistors", &row).await.unwrap();
     (lib, row)
 }
@@ -594,7 +595,7 @@ pub async fn locks_survive_a_restart(url: &str) {
 }
 
 pub async fn the_legacy_shared_token_is_one_identity(state: AppState) {
-    let token = format!("legacy-{}", Uuid::new_v4().simple());
+    let token = format!("legacy-{}", Uuid::now_v7().simple());
     let app = router_with_auth(
         state.clone(),
         AuthConfig::deny_all().with_shared_token(&token),

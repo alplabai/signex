@@ -20,9 +20,10 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
-# v4 (random) for lock ids: a lock id is a bearer secret, so it must not be
-# time-ordered like the v7 row ids.
-uuid = { workspace = true, features = ["v4"] }
+uuid = { workspace = true }
+# OS randomness for secrets: tokens and lock ids (a lock id is a bearer
+# secret, so every bit is random, unlike the time-ordered v7 object ids).
+getrandom = "0.4"
 chrono = { workspace = true }
 subtle = { workspace = true }
 # Token hashes (per-user token file) and the token file itself.

@@ -419,7 +419,7 @@ impl AppState {
             });
         }
 
-        let lock_id = Uuid::new_v4().to_string();
+        let lock_id = crate::random::lock_id().map_err(sqlx::Error::Io)?;
         let inserted = tx
             .execute(
                 "INSERT INTO row_locks \

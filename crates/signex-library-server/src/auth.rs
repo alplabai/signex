@@ -25,7 +25,6 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
-use uuid::Uuid;
 
 /// Env var holding the legacy single bearer token (identity `shared`).
 pub const API_TOKEN_ENV: &str = "SIGNEX_API_TOKEN";
@@ -280,7 +279,7 @@ pub fn add_user(path: &Path, user_id: &str, display_name: &str) -> anyhow::Resul
         "user `{user_id}` already exists in {}",
         path.display()
     );
-    let token = generate_token();
+    let token = generate_token()?;
     file.users.push(TokenFileUser {
         user_id: user_id.to_string(),
         display_name: display_name.to_string(),
@@ -292,8 +291,9 @@ pub fn add_user(path: &Path, user_id: &str, display_name: &str) -> anyhow::Resul
 }
 
 /// A fresh token: 256 bits from the OS random source, `snx_` + 64 hex digits.
-fn generate_token() -> String {
-    format!("snx_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+fn generate_token() -> anyhow::Result<String> {
+    let raw = crate::random::random_bytes::<32>().context("no OS randomness for a token")?;
+    Ok(format!("snx_{}", hex(&raw)))
 }
 
 fn write_private_atomic(path: &Path, text: &str) -> anyhow::Result<()> {

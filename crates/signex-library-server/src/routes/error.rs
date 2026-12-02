@@ -34,7 +34,7 @@ pub struct ApiError {
     pub code: Option<&'static str>,
     /// Set on `row_locked`: who holds the lock. Sent to authenticated
     /// members only, like every body from a protected route.
-    pub holder: Option<LockHolder>,
+    pub holder: Option<Box<LockHolder>>,
     /// Set on `row_locked`: when that lock lapses unless renewed.
     pub expires_at: Option<String>,
 }
@@ -91,7 +91,7 @@ impl ApiError {
     /// holds the lock on `subject`.
     pub fn locked(subject: &str, lock: &LockInfo) -> Self {
         Self {
-            holder: Some(lock.holder.clone()),
+            holder: Some(Box::new(lock.holder.clone())),
             expires_at: Some(lock.expires_at.clone()),
             ..Self::with_code(
                 StatusCode::LOCKED,
