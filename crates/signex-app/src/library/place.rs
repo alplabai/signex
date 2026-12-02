@@ -17,7 +17,7 @@ use signex_library::primitive::PrimitiveRef;
 use uuid::Uuid;
 
 use super::messages::{BoardPartError, ResolvedBoardPart, ResolvedPlacement, ResolvedSymbolChoice};
-use super::read_open::{open_reader, refuse_database};
+use super::read_open::open_reader;
 
 /// Read `row_id` of `table` from the `.snxlib` at `library_path` and
 /// resolve its symbol. `lib_id` is `"<library uuid>:<symbol uuid>"`.
@@ -93,30 +93,6 @@ pub fn resolve_board_part(
         placement,
         footprint: board_footprint.footprint,
     })
-}
-
-/// The open library `library`, read from its folder in `open_libraries`,
-/// with that folder. Blocking IO; refused with why when it is not open or
-/// cannot be read.
-pub fn open_library(
-    library: Uuid,
-    open_libraries: &[(Uuid, PathBuf)],
-) -> Result<
-    (
-        signex_library::adapters::local_git::LocalGitAdapter,
-        PathBuf,
-    ),
-    String,
-> {
-    let (_, path) = open_libraries
-        .iter()
-        .find(|(id, _)| *id == library)
-        .ok_or_else(|| format!("its library {library} is not open"))?;
-    // Its footprint files and STEP models are read from the library's folder.
-    refuse_database(path).map_err(|e| e.to_string())?;
-    let adapter = signex_library::adapters::local_git::LocalGitAdapter::open_to_read(path)
-        .map_err(|e| format!("could not open {}: {e}", path.display()))?;
-    Ok((adapter, path.clone()))
 }
 
 /// The library footprint `address` in its board form, its latest version

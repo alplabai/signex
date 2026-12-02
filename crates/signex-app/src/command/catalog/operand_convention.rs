@@ -60,6 +60,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("symbol", OperandKind::Text),
     ("apply", OperandKind::Bool),
     ("baseline", OperandKind::Text),
+    // #3032: the library files a DRC read opens, a PATH-style list.
+    ("libraries", OperandKind::Text),
     ("layer", OperandKind::Text),
     ("style", OperandKind::Text),
     ("layers", OperandKind::Text),

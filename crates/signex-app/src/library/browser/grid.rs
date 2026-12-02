@@ -31,7 +31,7 @@ pub(super) struct GridCaches<'a> {
     pub(super) names: super::names::PrimitiveNames<'a>,
     /// Thumbnail rows (mockup rows 118 and 119); `None` draws compact rows.
     pub(super) thumbs: Option<RowThumbs<'a>>,
-    /// The rows another user holds (mockup row 219): each gets a lock icon.
+    /// The rows another user holds (mockup row 222): each gets a lock icon.
     /// `None` for a local library, or before the first list.
     pub(super) holders: Option<&'a crate::library::edit_locks::RowHolders>,
 }
@@ -276,7 +276,7 @@ pub(super) fn view_grid<'a>(
                 let column_key = c.kind.sort_key();
                 let row_value = c.kind.cell_value_named(r, &names);
                 // A row another user holds carries a lock icon at the end of
-                // its Internal PN cell (mockup row 219).
+                // its Internal PN cell (mockup row 222).
                 let held_by = holders
                     .filter(|_| matches!(c.kind, ColumnKind::InternalPn))
                     .and_then(|h| h.holder_of(table, r.row_id));

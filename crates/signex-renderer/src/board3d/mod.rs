@@ -31,7 +31,6 @@ mod copper;
 mod drawings;
 mod explode;
 mod layers;
-mod model_file;
 mod parts;
 mod region;
 mod stack;
@@ -39,7 +38,6 @@ mod step;
 
 pub use explode::{Explode, Layer3d};
 pub use layers::mask_over_copper;
-pub use model_file::{read_model_file, read_step_bytes};
 pub use parts::model_point_on_footprint;
 pub use signex_mcad::{BuildStage, BuildWatch, McadError, StepHeader, StepSchema, Unwatched};
 pub use step::{BoardStep, BoardStepInput, board_step, board_step_watched};

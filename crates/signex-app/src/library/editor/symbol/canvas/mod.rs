@@ -51,7 +51,7 @@ mod pins;
 mod press;
 mod types;
 
-pub use types::{CanvasAction, CanvasState, RotatePivotMode, SymbolTool};
+pub use types::{CanvasAction, CanvasState, SymbolTool};
 
 use pins::{PIN_TEXT_LAYOUT, PinRenderGeometry, SymbolPalette};
 use press::PressTarget;
@@ -896,8 +896,6 @@ fn symbol_draw_options(
 mod layout_keys_tests;
 #[cfg(test)]
 mod middle_zoom_tests;
-#[cfg(test)]
-mod rotate_keys_tests;
 #[cfg(test)]
 mod stroke_law_tests;
 #[cfg(test)]

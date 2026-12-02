@@ -119,7 +119,8 @@ pub fn lookup(kind: StockKind) -> Option<(&'static ChipSize, bool)> {
         Chip2512Polarised => ("2512", true),
         Soic8 | Qfn16 | MountingHole3p2 | Fiducial1mm | Sot23 | Soic14 | Soic16 | Header1x02
         | Header1x03 | Header1x04 | Header1x05 | Header1x06 | Header1x07 | Header1x08
-        | Header1x09 | Header1x10 | Header2x05 | Header2x10 => return None,
+        | Header1x09 | Header1x10 | Header2x05 | Header2x10 | Screw1x02 | Screw1x03
+        | CrystalHc49Smd | Crystal3225 => return None,
     };
     CHIP_SIZES
         .iter()

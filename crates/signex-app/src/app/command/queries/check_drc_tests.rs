@@ -86,7 +86,7 @@ fn start(
     app.run_query(&id, &args).expect("a query")
 }
 
-fn check(app: &mut Signex, document: &Path, extra: &[&str]) -> CommandOutcome {
+pub(super) fn check(app: &mut Signex, document: &Path, extra: &[&str]) -> CommandOutcome {
     match start(app, document, extra) {
         (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
         (outcome, _) => outcome,

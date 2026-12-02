@@ -1,0 +1,528 @@
+format = "snxfpt/1.1"
+file_uuid = "01a229f1-284a-79e7-bb44-2bc4b8ddcdc9"
+display_name = "SOIC-16"
+created = "2026-05-04T19:01:13Z"
+updated = "2026-05-04T19:01:13Z"
+
+[[footprints]]
+uuid = "01a229f1-284a-746a-8515-37e0c5836200"
+name = "SOIC-16"
+anchor = [
+    0.0,
+    0.0,
+]
+pads_tsv = '''
+number	kind	shape	size_x	size_y	pos_x	pos_y	rotation	layers	drill_diameter	drill_slot_length	solder_mask_margin	paste_margin
+1	Smd	rect	1.12	0.58	-2.64	4.445	0	Top Layer|Top Solder|Top Paste			0.05	0
+2	Smd	rect	1.12	0.58	-2.64	3.175	0	Top Layer|Top Solder|Top Paste			0.05	0
+3	Smd	rect	1.12	0.58	-2.64	1.905	0	Top Layer|Top Solder|Top Paste			0.05	0
+4	Smd	rect	1.12	0.58	-2.64	0.635	0	Top Layer|Top Solder|Top Paste			0.05	0
+5	Smd	rect	1.12	0.58	-2.64	-0.635	0	Top Layer|Top Solder|Top Paste			0.05	0
+6	Smd	rect	1.12	0.58	-2.64	-1.905	0	Top Layer|Top Solder|Top Paste			0.05	0
+7	Smd	rect	1.12	0.58	-2.64	-3.175	0	Top Layer|Top Solder|Top Paste			0.05	0
+8	Smd	rect	1.12	0.58	-2.64	-4.445	0	Top Layer|Top Solder|Top Paste			0.05	0
+9	Smd	rect	1.12	0.58	2.64	-4.445	0	Top Layer|Top Solder|Top Paste			0.05	0
+10	Smd	rect	1.12	0.58	2.64	-3.175	0	Top Layer|Top Solder|Top Paste			0.05	0
+11	Smd	rect	1.12	0.58	2.64	-1.905	0	Top Layer|Top Solder|Top Paste			0.05	0
+12	Smd	rect	1.12	0.58	2.64	-0.635	0	Top Layer|Top Solder|Top Paste			0.05	0
+13	Smd	rect	1.12	0.58	2.64	0.635	0	Top Layer|Top Solder|Top Paste			0.05	0
+14	Smd	rect	1.12	0.58	2.64	1.905	0	Top Layer|Top Solder|Top Paste			0.05	0
+15	Smd	rect	1.12	0.58	2.64	3.175	0	Top Layer|Top Solder|Top Paste			0.05	0
+16	Smd	rect	1.12	0.58	2.64	4.445	0	Top Layer|Top Solder|Top Paste			0.05	0
+'''
+silk_f = []
+silk_b = []
+fab_b = []
+version = "0.0.1"
+released = false
+created = "2026-05-04T19:01:13Z"
+updated = "2026-05-04T19:01:13Z"
+schema_version = 3
+description = "SOIC-16, 1.27 mm pitch, 3.9 x 9.9 mm body. Land: onsemi MC74HC595A (SOIC-16), MC74HC595A/D, case 751B issue M (98ASB42566B), Rev. 27, February 2025 (maker's recommended land)."
+default_designator = "U?"
+
+[footprints.courtyard]
+points = [
+    [
+    -3.45,
+    -5.2,
+],
+    [
+    3.45,
+    -5.2,
+],
+    [
+    3.45,
+    5.2,
+],
+    [
+    -3.45,
+    5.2,
+],
+]
+
+[[footprints.fab_f]]
+stroke_width = 0.1
+filled = false
+
+[footprints.fab_f.kind]
+kind = "rectangle"
+from = [
+    -1.95,
+    -4.95,
+]
+to = [
+    1.95,
+    4.95,
+]
+
+[footprints.body_3d]
+shape = "Extrude"
+height_mm = 1.75
+offset_z_mm = 0.0
+top_color = [
+    0.20000000298023224,
+    0.20000000298023224,
+    0.20000000298023224,
+    1.0,
+]
+side_color = [
+    0.30000001192092896,
+    0.30000001192092896,
+    0.30000001192092896,
+    1.0,
+]
+
+[footprints.pcb_params]
+
+[footprints.sketch]
+constraints = []
+arrays = []
+
+[[footprints.sketch.planes]]
+id = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+kind = "BoardTop"
+
+[[footprints.sketch.entities]]
+id = "5bc29f6f-9027-424c-a298-7ecd4fa59144"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "1"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-row_half"
+offset_y_expr = "3.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "bcb65cd2-573f-49cf-a364-c262e3a1aeac"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "2"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-row_half"
+offset_y_expr = "2.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "4f9010ef-9689-4e12-950a-d937065c9da6"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "3"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-row_half"
+offset_y_expr = "1.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "09a4259c-141c-47d6-bad6-170419f40561"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "4"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-row_half"
+offset_y_expr = "0.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "65bd06bc-edbb-4e83-9010-3bc207c7f907"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "5"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-row_half"
+offset_y_expr = "-0.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "0e2ea384-8108-4dbe-84e3-e351e1f3a768"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "6"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-row_half"
+offset_y_expr = "-1.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "3937ae0b-a1a9-44f9-9de7-6173858a80b7"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "7"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-row_half"
+offset_y_expr = "-2.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "8e1a9792-2fac-4103-9ebd-dccaa051d64d"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "8"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "-row_half"
+offset_y_expr = "-3.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "9243bfcd-993a-4d9a-9358-8129e19b488d"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "9"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "row_half"
+offset_y_expr = "-3.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "e45a9117-d775-449f-aac5-bb6f05921c12"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "10"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "row_half"
+offset_y_expr = "-2.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "b1cc82c0-67fa-482a-904a-868b19fac6c7"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "11"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "row_half"
+offset_y_expr = "-1.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "6064f47a-cf6b-4322-9d19-6539547e6369"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "12"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "row_half"
+offset_y_expr = "-0.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "fa4e76e4-3fdd-47ca-ba2d-b6ac7caaa3bb"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "13"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "row_half"
+offset_y_expr = "0.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "87afe2d4-cd2e-4b68-95c5-04caf8477eef"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "14"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "row_half"
+offset_y_expr = "1.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "f7eae304-1ec9-4613-a440-f50d70d0ba5d"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "15"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "row_half"
+offset_y_expr = "2.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[[footprints.sketch.entities]]
+id = "6337c077-3d05-44a6-8675-70dc2f62852e"
+plane = "1bc084e5-8b71-4844-8b81-81852e4899d2"
+construction = false
+centerline = false
+kind = "Point"
+x = 0.0
+y = 0.0
+
+[footprints.sketch.entities.pad]
+number = "16"
+kind = "Smd"
+side = "Top"
+size_x_expr = "pad_w"
+size_y_expr = "pad_h"
+offset_x_expr = "row_half"
+offset_y_expr = "3.5 * pad_pitch"
+mask_margin_expr = "0.05mm"
+paste_margin_expr = "0mm"
+
+[footprints.sketch.entities.pad.shape]
+shape = "Rect"
+
+[footprints.sketch.entities.pad.paste_apertures]
+kind = "Single"
+
+[footprints.sketch.parameters]
+body_h = "9.9mm"
+body_w = "3.9mm"
+pad_h = "0.58mm"
+pad_pitch = "1.27mm"
+pad_w = "1.12mm"
+row_half = "2.64mm"

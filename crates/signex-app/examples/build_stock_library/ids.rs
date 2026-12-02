@@ -13,7 +13,6 @@ use uuid::Uuid;
 /// Which builder authors a stock footprint. Keys each [`StockIds`]
 /// row to its builder, so a new row cannot name a builder that does
 /// not exist.
-#[allow(dead_code, reason = "the held lands (#3285) are built by tests only")]
 #[derive(Clone, Copy)]
 pub enum StockKind {
     Soic8,
@@ -39,7 +38,7 @@ pub enum StockKind {
     Fiducial1mm,
     /// Three-lead SOT-23 (TO-236): pins 1 and 2 on one side, 3 opposite.
     Sot23,
-    /// Narrow-body SOIC (JEDEC MS-012), 14 and 16 leads; see `soic`.
+    /// Narrow-body SOIC, 14 and 16 leads, from the makers' data sheets; see `soic`.
     Soic14,
     Soic16,
     /// 2.54 mm through-hole headers, single row 1xN and dual row 2xN; see `header`.
@@ -54,6 +53,13 @@ pub enum StockKind {
     Header1x10,
     Header2x05,
     Header2x10,
+    /// 5.08 mm PCB screw terminals, 2 and 3 ways; see `screw`.
+    Screw1x02,
+    Screw1x03,
+    /// HC-49/US SMD crystal, two pads; see `crystal`.
+    CrystalHc49Smd,
+    /// 3.2 x 2.5 mm ceramic crystal, four pads (terminals 1 and 3); see `crystal`.
+    Crystal3225,
 }
 
 /// Identity of the stock library itself. Designs reference stock
@@ -338,14 +344,8 @@ pub const STOCK_IDS: &[StockIds] = &[
             "7805c96b-4387-435b-9ccb-39736ee85fea",
         ],
     },
-];
-
-/// Ids reserved for the lands held by #3285 (SOIC-14/16 and the 2.54 mm pin
-/// headers). They are not in [`STOCK_IDS`], so the generator writes no file
-/// for them and no row binds them; the held-land tests build them. Moving a
-/// row into [`STOCK_IDS`] releases its land.
-#[allow(dead_code, reason = "held lands (#3285): read by tests only")]
-pub const HELD_IDS: &[StockIds] = &[
+    // The datasheet-derived lands (#3285, #2479). The SOIC-14/16 and header
+    // ids were minted while those lands were held and keep their values.
     StockIds {
         kind: StockKind::Soic14,
         file_uuid: "01a229f1-2825-76ad-a3f6-e7d3caba5eaa",
@@ -562,6 +562,49 @@ pub const HELD_IDS: &[StockIds] = &[
             "71a0d432-20d8-4afa-9bb7-8f5dc72e6024",
             "c8649510-70be-4e9b-bdd3-ec39bebafa1e",
             "c9c697c4-c7d0-446a-ac30-fbec4096e20d",
+        ],
+    },
+    StockIds {
+        kind: StockKind::Screw1x02,
+        file_uuid: "01a2378f-6405-799d-a6a3-418f71b1bdef",
+        footprint_uuid: "01a2378f-6406-707a-98fd-3b0d8cbbb8e8",
+        plane: "84bcc2ea-afc6-4f09-8644-a5215cdaeb92",
+        entities: &[
+            "ded0d7ca-1197-424b-88bb-e8d7f21e604b",
+            "690bdd08-54a5-4ada-9b1c-cf666596f26c",
+        ],
+    },
+    StockIds {
+        kind: StockKind::Screw1x03,
+        file_uuid: "01a2378f-6407-7b8f-ad73-fb03345f2536",
+        footprint_uuid: "01a2378f-6408-775e-99d6-50076517ef0a",
+        plane: "7959b0e4-1eab-478a-9911-f7a60c2c6ca9",
+        entities: &[
+            "fcaba7d7-ada4-4125-b986-4115411faa55",
+            "f460e89d-f5c7-4492-8067-1057e9b1f7ef",
+            "3c522833-77b7-440d-afb8-e7bd167f9003",
+        ],
+    },
+    StockIds {
+        kind: StockKind::CrystalHc49Smd,
+        file_uuid: "01a2378f-6409-75bf-aaa6-f6a9c49c6a56",
+        footprint_uuid: "01a2378f-640a-70ce-8e94-c1bc34109706",
+        plane: "3f167ae7-2bb9-4c82-b09d-0353d47e7e7c",
+        entities: &[
+            "f61672a7-3e10-4f86-840d-4b8a277e2993",
+            "db885ad1-45ba-462d-830d-17f73f0be744",
+        ],
+    },
+    StockIds {
+        kind: StockKind::Crystal3225,
+        file_uuid: "01a2378f-640b-7e22-b658-d46c71ee1f7c",
+        footprint_uuid: "01a2378f-640c-7608-9bcb-45f71550e420",
+        plane: "dfa81bec-5e22-4d66-8a2f-da45861210a4",
+        entities: &[
+            "c89272e6-2553-4bbf-af23-f635b210d635",
+            "6c357ec0-6ed4-4fae-8fb9-57fb7ca4be56",
+            "c5e60e17-3bcd-42d4-9839-f9fa007258b3",
+            "40e3a286-65fd-4d7b-9dca-ae82dd74bbd2",
         ],
     },
 ];

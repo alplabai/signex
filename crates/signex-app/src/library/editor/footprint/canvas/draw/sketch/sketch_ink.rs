@@ -43,6 +43,10 @@ pub(crate) struct SketchInk {
     pub dimension: Color,
     /// A reference (driven) dimension: its label and lines.
     pub reference: Color,
+    /// The parameter name in a bound dimension's `name · value` label
+    /// (mockup row 187's name run). Like the rest of the sketch ink it
+    /// is the same on every theme.
+    pub parameter: Color,
 }
 
 /// `0xRRGGBB` as an opaque colour.
@@ -77,6 +81,7 @@ impl SketchInk {
             pill_border: token(chrome.extended.line_strong, chrome.border),
             dimension: hex(0x7C7F86),
             reference: hex(0xC9A0FF),
+            parameter: hex(0xA9C2FF),
         }
     }
 }
