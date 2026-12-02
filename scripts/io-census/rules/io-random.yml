@@ -1,0 +1,12 @@
+id: io-random
+language: rust
+severity: info
+message: randomness or a time-based or random id; ids come from the caller's IdSource
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        kind: scoped_identifier
+        regex: '^(uuid::)?Uuid::(new_v4|now_v7|now_v6|now_v1)$|^(rand|fastrand|getrandom)::'
+    - not: { matches: in-test }

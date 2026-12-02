@@ -1,0 +1,12 @@
+id: io-clock
+language: rust
+severity: info
+message: a clock read or a sleep; time comes in as an argument
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        kind: scoped_identifier
+        regex: '^(std::time::|time::)?(SystemTime|Instant)::now$|^(chrono::)?(Utc|Local)::(now|today)$|^(time::)?OffsetDateTime::now_(utc|local)$|^(std::)?thread::sleep$|^tokio::time::(sleep|interval|timeout)$'
+    - not: { matches: in-test }

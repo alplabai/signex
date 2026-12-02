@@ -1,0 +1,12 @@
+id: io-os-ui
+language: rust
+severity: info
+message: the OS keyring or clipboard (file dialogs are io-launch)
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        kind: scoped_identifier
+        regex: '^keyring::|^(keyring::)?Entry::new$|^arboard::|^(iced::)?clipboard::(read|write|read_primary|write_primary)$'
+    - not: { matches: in-test }
