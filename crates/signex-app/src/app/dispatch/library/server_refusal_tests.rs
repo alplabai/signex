@@ -139,16 +139,14 @@ fn a_symbol_file_save_into_a_server_library_folder_is_refused() {
     let error = fx
         .app
         .save_primitive_tab_at(&beside(&fx.server))
-        .err()
-        .expect("the save is refused");
+        .expect_err("the save is refused");
     assert!(error.to_string().contains(&line), "{error}");
 
     // The same save beside a local library meets its own checks, not this one.
     let error = fx
         .app
         .save_primitive_tab_at(&beside(&fx.local))
-        .err()
-        .expect("no editor backs the file");
+        .expect_err("no editor backs the file");
     assert!(
         !error.to_string().contains("library-server library"),
         "{error}"
