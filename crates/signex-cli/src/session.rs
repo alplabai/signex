@@ -21,7 +21,7 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use signex_app::keymap::capability::capability_of;
+use signex_app::keymap::capability::{Capability, capability_of};
 
 /// How much of a command line the audit log keeps.
 const AUDIT_LINE_CHARS: usize = 400;
@@ -168,6 +168,9 @@ impl Session {
             Ok(paths) => paths,
             Err(reason) => return (Status::Refused, Some(reason), None),
         };
+        if let Err(reason) = self.pin_library_write(&mut approved) {
+            return (Status::Refused, Some(reason), None);
+        }
         let args = match operands_for(&approved) {
             Ok(args) => args,
             Err(reason) => return (Status::Refused, Some(reason), None),
@@ -272,6 +275,35 @@ impl Session {
                     format!("{command} also writes the {part} {}: {why}", side.display())
                 })?;
         }
+        Ok(())
+    }
+
+    /// A library write lands in the library file the `library` operand names,
+    /// a file the project lists (#2944). It fails closed: a library write
+    /// that names no library is refused, the file the operand resolves to is
+    /// checked as a write target (inside the allowed folders, not a link),
+    /// and the operand is replaced by that very path, so the app writes the
+    /// library checked here and never resolves the name again.
+    fn pin_library_write(&self, approved: &mut Approved) -> Result<(), String> {
+        if !matches!(capability_of(approved.meta), Capability::LibraryWrite) {
+            return Ok(());
+        }
+        let command = approved.command.as_str().to_string();
+        let Some((_, named)) = approved
+            .operands
+            .iter_mut()
+            .find(|(name, _)| name == "library")
+        else {
+            return Err(format!("{command}: a library write must name its library"));
+        };
+        let file = self.app.library_path(named)?;
+        self.policy
+            .check_write_targets(std::slice::from_ref(&file), &self.roots)
+            .map_err(|why| format!("{command} writes the library file: {why}"))?;
+        *named = file
+            .to_str()
+            .ok_or_else(|| format!("{} is not valid UTF-8", file.display()))?
+            .to_string();
         Ok(())
     }
 

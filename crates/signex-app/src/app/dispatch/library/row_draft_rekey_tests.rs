@@ -529,11 +529,18 @@ fn a_primitive_bind_while_its_table_is_being_renamed_is_refused_and_the_draft_st
         "nothing was bound"
     );
     assert!(draft.dirty, "the edit is kept");
+    let said: Vec<String> = crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|e| Some(e.id) > since && e.message.contains("is being renamed"))
+        .map(|e| e.message.clone())
+        .collect();
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| Some(e.id) > since && e.message.contains("is being renamed")),
-        "Messages says why"
+        said.iter().any(|m| m.contains("nothing was bound")),
+        "Messages says why, in the bind's own words: {said:?}"
+    );
+    assert!(
+        !said.iter().any(|m| m.contains("was not saved")),
+        "a bind is not a save: {said:?}"
     );
 
     // The rename lands, the draft follows it, and its save goes through.

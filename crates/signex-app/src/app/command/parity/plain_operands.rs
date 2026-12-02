@@ -186,6 +186,15 @@ pub(super) const PLACEMENTS: &[&str] = &[
     "place_snippet",
 ];
 
+/// The library row writes (#2944): the browser's row edits, from operands.
+pub(super) const LIBRARY_ROW_WRITES: &[&str] = &[
+    "library_add_row",
+    "library_set_row",
+    "library_remove_row",
+    "library_set_state",
+    "library_set_part",
+];
+
 /// The library dialogs' actions (#3013, mockup rows 132-138).
 pub(super) const LIBRARY_DIALOGS: &[&str] = &[
     "set_library_document_options",

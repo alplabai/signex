@@ -212,6 +212,11 @@ layout_plan_set	-	f2929686b07ef725
 layout_plan_status	-	f2929686b07ef725
 leave_sheet	ParentSheet	1a0f94b7a1b59195
 length_matching	Pcb	119d310e454dd5e4
+library_add_row	-	f2929686b07ef725
+library_remove_row	-	f2929686b07ef725
+library_set_part	-	f2929686b07ef725
+library_set_row	-	f2929686b07ef725
+library_set_state	-	f2929686b07ef725
 list_annotations	-	f2929686b07ef725
 list_diff_pairs	-	f2929686b07ef725
 list_documents	-	f2929686b07ef725

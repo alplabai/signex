@@ -767,6 +767,12 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "keepout_from_selection",
     "layout_plan_set",
     "length_matching",
+    // #2944: a library row written through the adapter.
+    "library_add_row",
+    "library_remove_row",
+    "library_set_part",
+    "library_set_row",
+    "library_set_state",
     "lock_board_items",
     "mark_notebook_attachment_valid",
     "new_block_diagram",

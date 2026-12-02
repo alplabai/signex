@@ -17,6 +17,9 @@ mod attempt;
 mod attempt_tests;
 mod context_menu;
 mod custom_shape;
+mod draw_layer;
+#[cfg(test)]
+mod draw_layer_tests;
 mod geometry;
 mod layer_graphics;
 #[cfg(test)]
@@ -434,6 +437,7 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         FootprintEditorMsg::SelectLayerGraphics(..) | FootprintEditorMsg::SelectBoxed { .. } => {
             layer_graphics::apply(editor, msg)
         }
+        FootprintEditorMsg::DrawLayerPicked(..) => draw_layer::apply(editor, msg),
         FootprintEditorMsg::SelectActiveIdx(..)
         | FootprintEditorMsg::ToggleSelectionFilter(..)
         | FootprintEditorMsg::SelectSilkF(..)
@@ -658,6 +662,7 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         | ToggleLayer(_)
         | LayersShowAllClicked
         | LayersTopSideOnlyClicked
+        | DrawLayerPicked(_)
         | SetPadsTool(_)
         | ToolEscape
         | ToggleActiveBarMenu(_)

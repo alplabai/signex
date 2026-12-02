@@ -160,11 +160,40 @@ impl Signex {
             HeldAction::Open(a) => {
                 self.handle_open_component_row(a.library_path, a.table, a.row_id)
             }
-            HeldAction::Place { address, footprint } => self.handle_place_library_component_with(
+            HeldAction::Place {
+                address,
+                footprint,
+                from_panel,
+            } => {
+                let key = crate::library::state::ComponentsPanelRowKey {
+                    library_path: address.library_path.clone(),
+                    table: address.table.clone(),
+                    row_id: address.row_id,
+                };
+                let started = self.try_place_library_component_from(
+                    address.library_path,
+                    address.table,
+                    address.row_id,
+                    footprint,
+                    from_panel,
+                );
+                // Only a place that started, from the panel, is a use of
+                // Recently placed (the panel's own handler records the rest).
+                match started {
+                    Some(task) => {
+                        if from_panel {
+                            self.record_components_placement(key);
+                        }
+                        task
+                    }
+                    None => Task::none(),
+                }
+            }
+            HeldAction::CellCommit { address, column } => self.handle_browser_cell_commit(
                 address.library_path,
                 address.table,
                 address.row_id,
-                footprint,
+                column,
             ),
             HeldAction::Edit(a) => {
                 self.handle_browser_open_edit_modal(a.library_path, a.table, a.row_id)

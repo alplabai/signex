@@ -3,8 +3,9 @@
 //! - Uses the `oauth2` crate (v5) for the authorization-code + PKCE flow.
 //! - Refresh token persisted in OS keyring under
 //!   `signex-distributor-digikey` (username slot `"refresh"`).
-//! - No real auth in tests; the refresh-token → access-token exchange is
-//!   mocked with `wiremock`. Live API tests are `#[ignore]`d.
+//! - Every request, token exchanges included, goes through the host's
+//!   [`HttpTransport`](crate::HttpTransport) with redirects refused; tests
+//!   here use a fake one, the live-server tests are in signex-app.
 //!
 //! Public surface:
 //! - [`DigiKeyAuth`] — orchestrates the OAuth2 flow. The interactive
@@ -25,10 +26,11 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use oauth2::basic::BasicClient;
+use oauth2::basic::{BasicClient, BasicRequestTokenError};
 use oauth2::{
     AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken, EndpointNotSet, EndpointSet,
-    PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RefreshToken, Scope, TokenResponse, TokenUrl,
+    PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RefreshToken, RequestTokenError, Scope,
+    TokenResponse, TokenUrl,
 };
 use serde::Deserialize;
 use url::Url;
@@ -37,8 +39,10 @@ use crate::distributor::{
     DistributorAdapter, DistributorError, DistributorPart, DistributorSource, PriceBreak,
     PricingSnapshot,
 };
+use crate::distributor_http::{HttpError, HttpRequest, HttpResponse, SharedTransport};
 use crate::distributors::cache::DistributorCache;
 use crate::distributors::keyring::{KeyringError, KeyringStore};
+use crate::distributors::oauth_bridge;
 use crate::manufacturer::ManufacturerLifecycle;
 use crate::param::ParamMap;
 
@@ -98,6 +102,8 @@ pub struct DigiKeyAuth {
     fallback_refresh: Option<String>,
     /// Key of this client's entry in [`SESSIONS`]: client id and token URL.
     session_key: String,
+    /// Sends the token requests.
+    transport: SharedTransport,
 }
 
 /// What a DigiKey client remembers between walks, for the life of the
@@ -135,6 +141,7 @@ impl DigiKeyAuth {
         client_id: impl Into<String>,
         client_secret: impl Into<String>,
         redirect_uri: impl Into<String>,
+        transport: SharedTransport,
     ) -> Result<Self, DigiKeyAuthError> {
         Self::with_endpoints(
             client_id,
@@ -142,6 +149,7 @@ impl DigiKeyAuth {
             redirect_uri,
             DIGIKEY_AUTH_URL,
             DIGIKEY_TOKEN_URL,
+            transport,
         )
     }
 
@@ -155,6 +163,7 @@ impl DigiKeyAuth {
         redirect_uri: impl Into<String>,
         auth_url: &str,
         token_url: &str,
+        transport: SharedTransport,
     ) -> Result<Self, DigiKeyAuthError> {
         let auth_url =
             AuthUrl::new(auth_url.into()).map_err(|e| DigiKeyAuthError::Config(e.to_string()))?;
@@ -190,6 +199,7 @@ impl DigiKeyAuth {
             keyring,
             fallback_refresh: None,
             session_key: format!("{client_id_for_key}@{token_url_for_key}"),
+            transport,
         })
     }
 
@@ -323,13 +333,14 @@ impl DigiKeyAuth {
                 "CSRF state mismatch — refusing to exchange OAuth code".into(),
             ));
         }
-        let http = try_build_http_client()?;
         let token = self
             .client
             .exchange_code(AuthorizationCode::new(code.to_string()))
             .set_pkce_verifier(verifier)
-            .request(&http)
-            .map_err(|e| DigiKeyAuthError::Request(e.to_string()))?;
+            .request(&|req: oauth2::HttpRequest| {
+                oauth_bridge::send_token_request(self.transport.as_ref(), req)
+            })
+            .map_err(token_error)?;
         if !may_persist() {
             return Err(DigiKeyAuthError::Cancelled);
         }
@@ -364,12 +375,13 @@ impl DigiKeyAuth {
                 Err(KeyringError::Backend(m)) => return Err(DigiKeyAuthError::Keyring(m)),
             }
         };
-        let http = try_build_http_client()?;
         let token = self
             .client
             .exchange_refresh_token(&RefreshToken::new(refresh))
-            .request(&http)
-            .map_err(|e| DigiKeyAuthError::Request(e.to_string()))?;
+            .request(&|req: oauth2::HttpRequest| {
+                oauth_bridge::send_token_request(self.transport.as_ref(), req)
+            })
+            .map_err(token_error)?;
         // Rotate: DigiKey consumed the old refresh token, so remember the new
         // one for the process first, then persist it once per exchange.
         //
@@ -400,25 +412,15 @@ impl DigiKeyAuth {
     }
 }
 
-/// Client for the OAuth token exchanges. A TLS backend that cannot start
-/// comes back as an error the pricing walk reports, not a panic.
-fn try_build_http_client() -> Result<reqwest::blocking::Client, DigiKeyAuthError> {
-    try_build_http_client_with(build_http_client)
-}
-
-fn try_build_http_client_with(
-    build: impl FnOnce() -> Result<reqwest::blocking::Client, String>,
-) -> Result<reqwest::blocking::Client, DigiKeyAuthError> {
-    build().map_err(|e| DigiKeyAuthError::Config(format!("http client: {e}")))
-}
-
-/// DigiKey's client: no redirects, so a token endpoint cannot bounce the
-/// credentials elsewhere.
-fn build_http_client() -> Result<reqwest::blocking::Client, String> {
-    super::http::client_builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())
+/// A failed token request as the auth error. A host HTTP stack that cannot
+/// start is a config error the pricing walk reports, not a panic.
+fn token_error(e: BasicRequestTokenError<HttpError>) -> DigiKeyAuthError {
+    match e {
+        RequestTokenError::Request(inner @ HttpError::ClientUnavailable(_)) => {
+            DigiKeyAuthError::Config(inner.to_string())
+        }
+        other => DigiKeyAuthError::Request(other.to_string()),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -429,7 +431,7 @@ pub struct DigiKeyAdapter {
     api_base: String,
     cache: Option<DistributorCache>,
     throttle: Mutex<Option<Instant>>,
-    http: super::http::LazyClient,
+    http: SharedTransport,
     auth: AuthSource,
     /// ISO 4217 code sent as `X-DIGIKEY-Locale-Currency`; prices come back
     /// in it.
@@ -449,33 +451,26 @@ enum AuthSource {
 }
 
 impl DigiKeyAdapter {
-    /// Production constructor.
+    /// Production constructor. The product requests go through the same
+    /// transport as `auth`'s token requests.
     pub fn new(auth: DigiKeyAuth, cache: Option<DistributorCache>) -> Self {
-        let client_id = Some(auth.client_id().to_string()).filter(|c| !c.is_empty());
-        Self {
-            api_base: DIGIKEY_API_BASE.into(),
-            cache,
-            throttle: Mutex::new(None),
-            http: super::http::LazyClient::new(build_http_client),
-            auth: AuthSource::Oauth(Box::new(auth)),
-            currency: DEFAULT_CURRENCY.into(),
-            client_id,
-        }
+        Self::with_oauth_and_base(DIGIKEY_API_BASE, auth, cache)
     }
 
     /// Test constructor: override the API base + provide a fixed access
-    /// token. Skips the OAuth refresh flow entirely so wiremock can focus
-    /// on the product-search request.
+    /// token. Skips the OAuth refresh flow entirely so a test can focus on
+    /// the product-search request.
     pub fn with_access_token(
         api_base: impl Into<String>,
         access_token: impl Into<String>,
         cache: Option<DistributorCache>,
+        http: SharedTransport,
     ) -> Self {
         Self {
             api_base: api_base.into(),
             cache,
             throttle: Mutex::new(None),
-            http: super::http::LazyClient::new(build_http_client),
+            http,
             auth: AuthSource::InlineAccessToken(access_token.into()),
             currency: DEFAULT_CURRENCY.into(),
             client_id: None,
@@ -483,8 +478,8 @@ impl DigiKeyAdapter {
     }
 
     /// Test+production constructor: provide a `DigiKeyAuth` that points at
-    /// a wiremock token endpoint. Combined with [`Self::with_access_token`]
-    /// this lets us cover the full OAuth flow in tests.
+    /// a token endpoint. Combined with [`Self::with_access_token`] this
+    /// lets us cover the full OAuth flow in tests.
     pub fn with_oauth_and_base(
         api_base: impl Into<String>,
         auth: DigiKeyAuth,
@@ -495,7 +490,7 @@ impl DigiKeyAdapter {
             api_base: api_base.into(),
             cache,
             throttle: Mutex::new(None),
-            http: super::http::LazyClient::new(build_http_client),
+            http: auth.transport.clone(),
             auth: AuthSource::Oauth(Box::new(auth)),
             currency: DEFAULT_CURRENCY.into(),
             client_id,
@@ -534,12 +529,11 @@ impl DigiKeyAdapter {
             "Limit": 25,
             "Offset": 0,
         });
-        // Blocking HTTP in a domain crate: allowlisted in
-        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
-        let resp = self.execute(self.http.get()?.post(&url).json(&body))?;
-        let raw: DigiKeyResponse = resp
-            .json()
-            .map_err(|e| DistributorError::Backend(format!("decode: {e}")))?;
+        let request = HttpRequest::post(url)
+            .json(&body)
+            .map_err(super::http::encode_error)?;
+        let resp = self.execute(request)?;
+        let raw: DigiKeyResponse = super::http::decode_json(&resp)?;
         Ok(raw.into_parts(&self.currency, None))
     }
 
@@ -550,12 +544,8 @@ impl DigiKeyAdapter {
             self.api_base,
             super::price::encode_path_segment(sku)
         );
-        // Blocking HTTP in a domain crate: allowlisted in
-        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
-        let resp = self.execute(self.http.get()?.get(&url))?;
-        let raw: DigiKeyDetailsResponse = resp
-            .json()
-            .map_err(|e| DistributorError::Backend(format!("decode: {e}")))?;
+        let resp = self.execute(HttpRequest::get(url))?;
+        let raw: DigiKeyDetailsResponse = super::http::decode_json(&resp)?;
         let single = DigiKeyResponse {
             products: raw.product.into_iter().collect(),
         };
@@ -563,24 +553,21 @@ impl DigiKeyAdapter {
     }
 
     /// Send `request` with the bearer token and locale headers, honouring the
-    /// throttle, and map the HTTP status onto [`DistributorError`].
-    fn execute(
-        &self,
-        request: reqwest::blocking::RequestBuilder,
-    ) -> Result<reqwest::blocking::Response, DistributorError> {
+    /// throttle, and map the HTTP status onto [`DistributorError`]. DigiKey
+    /// requests refuse redirects, so the bearer token cannot be bounced to
+    /// another host.
+    fn execute(&self, request: HttpRequest) -> Result<HttpResponse, DistributorError> {
         let token = self.resolve_access_token()?;
         self.polite_wait();
-        let mut request = request;
+        let mut request = request.without_redirects();
         if let Some(id) = &self.client_id {
             request = request.header("X-DIGIKEY-Client-Id", id);
         }
-        let resp = request
+        let request = request
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept", "application/json")
-            .header("X-DIGIKEY-Locale-Currency", &self.currency)
-            .send()
-            .map_err(|e| DistributorError::Network(e.to_string()))?;
-        super::http::check_response(resp, Some("DigiKey rejected token"))
+            .header("X-DIGIKEY-Locale-Currency", &self.currency);
+        super::http::send_checked(self.http.as_ref(), &request, Some("DigiKey rejected token"))
     }
 }
 
@@ -848,6 +835,17 @@ fn digikey_path_token(path: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::distributors::http::fake::FakeTransport;
+
+    /// An adapter whose port has no reply: a call that reaches it fails.
+    fn offline_adapter() -> DigiKeyAdapter {
+        DigiKeyAdapter::with_access_token(
+            "http://unused.invalid",
+            "tok",
+            None,
+            FakeTransport::replying(vec![]),
+        )
+    }
 
     /// #3046: `ProductStatus.Status` in a synthetic response of the
     /// recorded shape (`tests/fixtures/distributors/digikey_lifecycle.json`,
@@ -879,8 +877,10 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_http_client_build_is_a_config_error() {
-        let err = try_build_http_client_with(|| Err("tls init failed".into())).unwrap_err();
+    fn a_host_that_cannot_start_its_http_client_is_a_config_error() {
+        let err = token_error(RequestTokenError::Request(HttpError::ClientUnavailable(
+            "tls init failed".into(),
+        )));
         assert!(
             matches!(&err, DigiKeyAuthError::Config(m) if m == "http client: tls init failed"),
             "got {err:?}"
@@ -907,14 +907,14 @@ mod tests {
 
     #[test]
     fn name_and_source_are_stable() {
-        let a = DigiKeyAdapter::with_access_token("http://unused.invalid", "tok", None);
+        let a = offline_adapter();
         assert_eq!(a.name(), "DigiKey");
         assert_eq!(a.source(), DistributorSource::DigiKey);
     }
 
     #[test]
     fn lookup_by_url_rejects_non_digikey_host() {
-        let a = DigiKeyAdapter::with_access_token("http://unused.invalid", "tok", None);
+        let a = offline_adapter();
         let url = Url::parse("https://example.com/x?k=foo").unwrap();
         assert!(a.lookup_by_url(&url).unwrap().is_none());
     }
@@ -927,6 +927,7 @@ mod tests {
             "http://localhost/cb",
             "http://example.com/auth",
             "http://example.com/token",
+            FakeTransport::replying(vec![]),
         )
         .unwrap();
         let (url, _csrf, _verifier) = auth.start_authorization();
@@ -942,9 +943,12 @@ mod tests {
 
     #[test]
     fn lookup_by_url_rejects_lookalike_host_offline() {
-        // Dot-anchored host check returns before any network call.
-        let a = DigiKeyAdapter::with_access_token("http://unused.invalid", "tok", None);
+        // Dot-anchored host check returns before any request is built.
+        let fake = FakeTransport::replying(vec![]);
+        let a =
+            DigiKeyAdapter::with_access_token("http://unused.invalid", "tok", None, fake.clone());
         let url = Url::parse("https://evildigikey.com/x").unwrap();
         assert!(a.lookup_by_url(&url).unwrap().is_none());
+        assert!(fake.requests().is_empty());
     }
 }

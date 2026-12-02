@@ -850,6 +850,11 @@ cmd-apply-library-updates = Apply the library updates waiting for a sheet
 cmd-copy-stock-to-library = Copy a stock symbol or footprint to a library
 cmd-recover-library = Recover a library that is missing or has lost its history
 cmd-new-library = Create a library for a project
+cmd-library-add-row = Add a row to a library table
+cmd-library-set-row = Set a field of a library row
+cmd-library-remove-row = Remove a row from a library
+cmd-library-set-state = Set the lifecycle state of a library row
+cmd-library-set-part = Set the manufacturer part of a library row
 # Mockup row 220: Pad Actions ▸ Renumber Pads…, the tool that renumbers pads by click or in one go.
 cmd-footprint-renumber-pads = Renumber the pads of the footprint being edited
 cmd-menu-footprint-renumber-pads = Renumber Pads…

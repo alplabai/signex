@@ -350,6 +350,22 @@ mod tests {
         assert_eq!(cap("set_library_document_options"), Capability::Read);
     }
 
+    /// #2944: a library row write is committed to the library at once, so it
+    /// needs `library-write`; the query that reads the rows needs `read`.
+    #[test]
+    fn the_library_row_commands_need_library_write() {
+        for id in [
+            "library_add_row",
+            "library_set_row",
+            "library_remove_row",
+            "library_set_state",
+            "library_set_part",
+        ] {
+            assert_eq!(cap(id), Capability::LibraryWrite, "{id}");
+        }
+        assert_eq!(cap("query_library"), Capability::Read);
+    }
+
     /// #2470: New PCB opens the board unsaved and the numbering commands
     /// change documents in memory: none writes a file, so none needs `save`.
     #[test]
@@ -491,6 +507,12 @@ mod tests {
             (Capability::Export, "export_notebook_pdf"),
             (Capability::Export, "fabrication_outputs"),
             (Capability::RunCells, "run_notebook_cells"),
+            // #2944: the library row writes.
+            (Capability::LibraryWrite, "library_add_row"),
+            (Capability::LibraryWrite, "library_set_row"),
+            (Capability::LibraryWrite, "library_remove_row"),
+            (Capability::LibraryWrite, "library_set_state"),
+            (Capability::LibraryWrite, "library_set_part"),
         ]);
         assert_eq!(non_default, pinned);
     }
