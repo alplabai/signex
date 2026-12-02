@@ -316,3 +316,51 @@ fn short_circuit_and_unrouted_net_show_no_and_on_on_all_with_or_without_a_tier()
         );
     }
 }
+
+/// #3161, mockup row 89: the group headers of the Clearance table (Un-connected
+/// pin, Modified pour) each stay inside their own column instead of running
+/// into the next one, in both themes.
+#[test]
+fn the_clearance_group_headers_stay_in_their_columns() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    use signex_widgets::constraint_grid::GridMetrics;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = machine_rules_tab(&dir);
+    let column = GridMetrics::for_text(crate::styles::TypeScale::DEFAULT.body).cell_width;
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        let texts = laid_out(&app, id);
+        let anchor = texts
+            .iter()
+            .find(|t| t.text.starts_with("Un-"))
+            .unwrap_or_else(|| panic!("{theme:?}: no Un-connected pin header: {texts:#?}"));
+        let mut line: Vec<&LaidOutText> = texts
+            .iter()
+            .filter(|t| (t.bounds.center_y() - anchor.bounds.center_y()).abs() < 1.0)
+            .collect();
+        line.sort_by(|a, b| a.bounds.x.total_cmp(&b.bounds.x));
+        assert!(
+            line.len() > 2,
+            "{theme:?}: the group header line: {line:#?}"
+        );
+        for pair in line.windows(2) {
+            let (a, b) = (pair[0].bounds, pair[1].bounds);
+            assert!(
+                a.x + a.width <= b.x,
+                "{theme:?}: {:?} runs into {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
+        for header in line
+            .iter()
+            .filter(|t| t.text.starts_with("Un-") || t.text.starts_with("Modified"))
+        {
+            assert!(
+                header.bounds.width < column,
+                "{theme:?}: {header:?} is wider than its {column} px column"
+            );
+        }
+    }
+}
