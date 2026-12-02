@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use super::OpenDiagram;
 use super::TabEvent;
+use super::canvas_pending::{PendingMarks, PendingMemo, PendingTips, draw_pending};
 use super::canvas_review::PreviewTags;
 use super::canvas_routes::RouteMemo;
 use super::state::{Camera, DiagramItem, DiagramTool};
@@ -53,6 +54,9 @@ pub struct CanvasLook {
     /// The Re-sync review's previews: an added block, a moved one.
     pub added: Color,
     pub moved: Color,
+    /// The amber of a connection a pending Re-sync would add or remove
+    /// (#3227): the ink of the sync banner.
+    pub pending: Color,
     /// Body text size, px.
     pub text_size: f32,
     /// How far, in px, a click may land off an object and still pick it.
@@ -160,6 +164,9 @@ pub struct DiagramCanvas<'a> {
     /// The parts line of each linked block whose parts were read (#3180),
     /// worded by the view.
     pub parts: BlockCaptions,
+    /// The change-list line of each pending connection, worded by the view
+    /// (#3227).
+    pub tips: PendingTips,
 }
 
 /// A worded line per block, by block id.
@@ -179,14 +186,18 @@ enum Gesture {
     },
 }
 
-/// The canvas state: the gesture held, the modifiers, the last click and
-/// the routes of the diagram last drawn.
+/// The canvas state: the gesture held, the modifiers, the last click, the
+/// routes of the diagram last drawn, and the pending marks with the one the
+/// pointer is over.
 #[derive(Debug, Default)]
 pub struct CanvasState {
     gesture: Option<Gesture>,
     modifiers: keyboard::Modifiers,
     clicks: DoubleClick<Uuid>,
     routes: RouteMemo,
+    pending: PendingMemo,
+    /// The change of the pending mark under the pointer.
+    hover: Option<usize>,
 }
 
 impl DiagramCanvas<'_> {
@@ -215,6 +226,14 @@ impl DiagramCanvas<'_> {
             return Some(DiagramItem::Connection(link));
         }
         d.group_at(p, slop).map(DiagramItem::Group)
+    }
+
+    /// The change of the pending mark under `at` (#3227).
+    fn pending_at(&self, state: &CanvasState, fit: Fit, at: Point) -> Option<usize> {
+        let marks = state
+            .pending
+            .of(self.diagram(), &self.editor.tab.sync.changes);
+        marks.at(fit.to_mm(at), fit.mm(self.look.slop), self.look.show_ground)
     }
 
     /// The end a Connect click picks: a port with its block, or a block.
@@ -248,7 +267,13 @@ impl DiagramCanvas<'_> {
             return self.end_at(fit, at).map(TabEvent::EndPicked);
         }
         let routes = state.routes.of(self.diagram());
-        match self.hit(fit, at, &routes) {
+        let item = self.hit(fit, at, &routes);
+        if !matches!(item, Some(DiagramItem::Port(_) | DiagramItem::Block(_)))
+            && let Some(change) = self.pending_at(state, fit, at)
+        {
+            return Some(TabEvent::ChangeClicked(change));
+        }
+        match item {
             Some(DiagramItem::Block(block)) => {
                 if state.clicks.register(block, Instant::now()) {
                     return Some(TabEvent::BlockOpened(block));
@@ -367,6 +392,14 @@ impl canvas::Program<TabEvent> for DiagramCanvas<'_> {
                 {
                     return Some(canvas::Action::request_redraw().and_capture());
                 }
+                let hovered = match state.gesture {
+                    None => self.pending_at(state, fit, at),
+                    Some(_) => None,
+                };
+                let changed = std::mem::replace(&mut state.hover, hovered) != hovered;
+                if message.is_none() && changed {
+                    return Some(canvas::Action::request_redraw());
+                }
                 message
             }
             mouse::Event::ButtonReleased(mouse::Button::Left | mouse::Button::Middle) => {
@@ -421,6 +454,8 @@ impl canvas::Program<TabEvent> for DiagramCanvas<'_> {
             fit,
             moving,
             routes: &state.routes,
+            pending: &state.pending,
+            hover: state.hover,
         };
         painter.paint(&mut frame);
         vec![frame.into_geometry()]
@@ -450,6 +485,10 @@ struct Painter<'a, 'b> {
     moving: Option<(Uuid, (f32, f32))>,
     /// The routes kept for the diagram as it is, not as it is dragged.
     routes: &'a RouteMemo,
+    /// The pending marks kept for the diagram and change list as they are,
+    /// and the change whose mark the pointer is over (#3227).
+    pending: &'a PendingMemo,
+    hover: Option<usize>,
 }
 
 impl Painter<'_, '_> {
@@ -473,11 +512,22 @@ impl Painter<'_, '_> {
             Some(dragged) => Rc::new(dragged.routes()),
             None => self.routes.of(diagram),
         };
+        // The marks of the check's change list: a remove draws in place of
+        // its connection (#3227).
+        let changes = &self.canvas.editor.tab.sync.changes;
+        let marks = match &moved {
+            Some(dragged) => Rc::new(PendingMarks::of(dragged, changes)),
+            None => self.pending.of(diagram, changes),
+        };
         for link in diagram.connections.iter().filter(|l| look.shows(l)) {
+            if marks.removes(link.id) {
+                continue;
+            }
             if let Some(routed) = routes.get(link.id) {
                 self.draw_connection(frame, link, routed);
             }
         }
+        draw_pending(frame, self.fit, &marks, look, &self.canvas.tips, self.hover);
         for block in &diagram.blocks {
             self.draw_block(frame, block);
         }
@@ -755,7 +805,7 @@ fn shape_path(shape: BlockShape, top_left: Point, size: Size) -> Path {
 }
 
 /// A filled arrow head at `tip`, pointing along `from` -> `tip`.
-fn arrow_head(from: Point, tip: Point, length: f32) -> Path {
+pub(super) fn arrow_head(from: Point, tip: Point, length: f32) -> Path {
     let (dx, dy) = (tip.x - from.x, tip.y - from.y);
     let norm = dx.hypot(dy).max(f32::EPSILON);
     let (ux, uy) = (dx / norm, dy / norm);
@@ -775,12 +825,14 @@ pub fn diagram_canvas<'a>(
     look: CanvasLook,
     tags: PreviewTags,
     parts: BlockCaptions,
+    tips: PendingTips,
 ) -> Element<'a, TabEvent> {
     Canvas::new(DiagramCanvas {
         editor,
         look,
         tags,
         parts,
+        tips,
     })
     .width(Length::Fill)
     .height(Length::Fill)

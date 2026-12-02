@@ -72,7 +72,7 @@ project_run_requirements	validation	Run the project's requirement checks in the 
 project_add_font	design	Add a font file to the project	-	General	-	-	Always	mutates_doc,undoable	document:document,path:path
 project_remove_font	design	Remove a font from the project	-	General	-	-	Always	mutates_doc,undoable	document:document,family:text
 project_set_font_license	design	Set the license of a project font	-	General	-	-	Always	mutates_doc,undoable	document:document,family:text,value:text
-project_set_rail	design	Set a power rail's voltage and tolerance	-	General	-	-	Always	mutates_doc,undoable	document:document,net:text,voltage:text?,tolerance_percent:text?,remove:bool?
+project_set_rail	design	Set a power rail's voltage and tolerance	-	General	-	-	Always	mutates_doc,undoable	document:document,net:text,voltage:text?,tolerance_percent:text?,current_limit_a:text?,remove:bool?
 open_design_checklist	design	Open the design checklist of the project	Design Checklist	General	-	-	Always	gui_only	-
 project_checklist	design	Read the design checklist of the project	-	General	-	-	Always	-	document:document,filter:text?,owner:text?
 project_start_checklist	design	Start the design checklist of the project from a template	-	General	-	-	Always	mutates_doc,undoable	document:document,template:text

@@ -117,6 +117,7 @@ block-diagram-refused-not-a-diagram = { $name } is a { $kind }, not a block diag
 block-diagram-refused-not-open = { $file } is not an open block diagram; open it first.
 block-diagram-refused-read-only = { $file } is from a newer Signex ({ $token }) and opens read-only.
 block-diagram-refused-saving = { $file } is already being saved.
+block-diagram-refused-restoring = { $file } is being restored from History, so the save was refused. Try again when that finishes.
 block-diagram-refused-no-project = Open a project first: a new block diagram goes in its folder.
 block-diagram-refused-already-open = { $file } is already open.
 block-diagram-refused-bad-name = `{ $name }` is not a file name for a block diagram.
@@ -304,6 +305,9 @@ block-diagram-sync-port-changed = Port { $port } of { $block } changed direction
 block-diagram-sync-connection-added = New connection { $net }
 block-diagram-sync-connection-changed = Connection { $net } changed
 block-diagram-sync-connection-removed = Connection { $net } no longer joins its blocks
+# What hovering a connection a Re-sync would add or remove shows on the canvas.
+block-diagram-sync-pending-added = New connection { $net }: { $from } to { $to }
+block-diagram-sync-pending-removed = Connection { $net } no longer joins { $from } and { $to }
 # The empty diagram's line over the canvas (#3178): shown when the
 # hierarchy has no sheets for blocks or the fill was refused.
 block-diagram-empty = No blocks yet. Re-sync builds them from the sheet hierarchy.

@@ -24,6 +24,7 @@ fn edit(voltage: Option<&str>, tolerance: Option<&str>) -> RailEdit {
     RailEdit {
         voltage: voltage.map(str::to_string),
         tolerance_percent: tolerance.map(str::to_string),
+        current_limit_a: None,
         remove: false,
     }
 }
@@ -122,11 +123,69 @@ fn a_negative_rail_reads_its_band_low_first() {
     );
 }
 
+fn limit_edit(limit: &str) -> RailEdit {
+    RailEdit {
+        current_limit_a: Some(limit.to_string()),
+        ..RailEdit::default()
+    }
+}
+
+#[test]
+fn a_current_limit_is_saved_reloaded_and_a_rail_without_one_saves_the_same_bytes() {
+    let mut data = project(Some(
+        json!({"+3V3": {"voltage": 3.3, "tolerance_percent": 5}}),
+    ));
+    let without = encode_project(&data).unwrap();
+
+    data.set_rail("+3V3", &limit_edit("1.50")).unwrap();
+    let with = encode_project(&data).unwrap();
+    assert_eq!(
+        saved(&data)[RAILS_KEY],
+        json!({"+3V3": {"voltage": 3.3, "tolerance_percent": 5, "current_limit_a": 1.50}})
+    );
+    let reread = parse_project_bytes(std::path::Path::new("P.snxprj"), &with, |_| false).unwrap();
+    assert_eq!(reread.rails().unwrap()["+3V3"].current_limit_a, Some(1.5));
+    assert_eq!(encode_project(&reread).unwrap(), with, "stable on resave");
+
+    data.set_rail("+3V3", &limit_edit("")).unwrap();
+    assert_eq!(data.rails().unwrap()["+3V3"].current_limit_a, None);
+    assert_eq!(
+        encode_project(&data).unwrap(),
+        without,
+        "no limit saves byte for byte as before"
+    );
+}
+
+#[test]
+fn a_current_limit_is_amps_above_zero_and_a_refused_one_changes_nothing() {
+    let mut data = project(Some(json!({"+5V": {"voltage": 5}})));
+    let before = data.rails_value();
+    for typed in ["0", "-1", "lots", "NaN", "inf", "250mA"] {
+        assert_eq!(
+            data.set_rail("+5V", &limit_edit(typed)),
+            Err(RailProblem::NotACurrentLimit(typed.to_string())),
+            "{typed}"
+        );
+    }
+    let both = RailEdit {
+        remove: true,
+        ..limit_edit("1")
+    };
+    assert_eq!(
+        data.set_rail("+5V", &both),
+        Err(RailProblem::RemoveWithValues)
+    );
+    assert_eq!(data.rails_value(), before);
+    data.set_rail("+5V", &limit_edit("2")).unwrap();
+    assert_eq!(data.rails().unwrap()["+5V"].current_limit_a, Some(2.0));
+}
+
 #[test]
 fn rails_this_build_cannot_read_are_kept_as_written_and_not_edited() {
     for raw in [
         json!(["+5V"]),
         json!({"+5V": {"voltage": 0}}),
+        json!({"+5V": {"voltage": 5, "current_limit_a": 0}}),
         json!({"+5V": {"voltage": 5, "ripple_mv": 50}}),
         json!({"+5V": {"voltage": 5, "tolerance_percent": 150}}),
     ] {

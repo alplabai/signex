@@ -261,6 +261,9 @@ impl Signex {
             Some(DocumentKey::Row(_)) => {
                 return Err("a component row has no document data to read yet".into());
             }
+            Some(DocumentKey::BlockDiagram(_)) => {
+                return Err("a block diagram is read with `query_block_diagram`".into());
+            }
             // A board a project names that is not open: read from its file,
             // no tab made and nothing kept; it has no revision.
             None if entry.kind == DocumentKind::Pcb => {

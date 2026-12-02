@@ -24,6 +24,10 @@ pub(crate) enum Refusal {
     Saving {
         file: String,
     },
+    /// A History restore of the file is still running.
+    Restoring {
+        file: String,
+    },
     /// The diagram does not encode; nothing is written.
     Unwritable {
         file: String,
@@ -99,6 +103,9 @@ impl Refusal {
                 .arg("token", token.as_str()),
             R::Saving { file } => {
                 Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_SAVING).arg("file", file.as_str())
+            }
+            R::Restoring { file } => {
+                Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_RESTORING).arg("file", file.as_str())
             }
             R::Unwritable { file, reason } => {
                 Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_UNWRITABLE)

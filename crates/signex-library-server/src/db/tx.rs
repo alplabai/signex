@@ -4,6 +4,10 @@
 //! written once with `?` placeholders; the Postgres arm numbers them. Rows
 //! come back as text columns (`CAST(... AS TEXT)` in the query), which keeps
 //! the helper free of per-type decoding.
+//!
+//! Every `sql` passed here is built only from code constants and
+//! whitelisted table names; every value goes in as a [`Bind`]. That is why
+//! the text is handed to sqlx as [`sqlx::AssertSqlSafe`].
 
 use sqlx::Row;
 
@@ -51,7 +55,7 @@ impl Tx {
     pub(crate) async fn execute(&mut self, sql: &str, binds: &[Bind<'_>]) -> sqlx::Result<u64> {
         match self {
             Tx::Sqlite(tx) => {
-                let mut q = sqlx::query(sql);
+                let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
                 for b in binds {
                     q = match b {
                         Bind::Text(s) => q.bind(*s),
@@ -62,7 +66,7 @@ impl Tx {
             }
             Tx::Postgres(tx) => {
                 let numbered = number_placeholders(sql);
-                let mut q = sqlx::query(&numbered);
+                let mut q = sqlx::query(sqlx::AssertSqlSafe(numbered));
                 for b in binds {
                     q = match b {
                         Bind::Text(s) => q.bind(*s),
@@ -82,7 +86,7 @@ impl Tx {
     ) -> sqlx::Result<Vec<Vec<String>>> {
         match self {
             Tx::Sqlite(tx) => {
-                let mut q = sqlx::query(sql);
+                let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
                 for b in binds {
                     q = match b {
                         Bind::Text(s) => q.bind(*s),
@@ -100,7 +104,7 @@ impl Tx {
             }
             Tx::Postgres(tx) => {
                 let numbered = number_placeholders(sql);
-                let mut q = sqlx::query(&numbered);
+                let mut q = sqlx::query(sqlx::AssertSqlSafe(numbered));
                 for b in binds {
                     q = match b {
                         Bind::Text(s) => q.bind(*s),

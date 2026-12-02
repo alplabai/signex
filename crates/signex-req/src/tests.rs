@@ -722,6 +722,7 @@ fn a_rail_budget_passes_on_one_project_and_fails_on_another() {
             signex_types::project::RailSpec {
                 voltage: 1.8,
                 tolerance_percent: None,
+                current_limit_a: None,
             },
         )]));
         let mut source = row(&["U1"], 1, None, "LDO");

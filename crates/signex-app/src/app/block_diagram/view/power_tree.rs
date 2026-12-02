@@ -570,6 +570,7 @@ mod tests {
                 limit_a: Some(1.0),
                 is_converter: false,
             }],
+            listed_limit_a: None,
             loads: vec![RailLoad {
                 part: 1,
                 current_a: None,

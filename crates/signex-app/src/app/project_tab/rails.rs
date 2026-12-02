@@ -23,7 +23,8 @@ fn text(args: &CommandArgs, name: &str) -> Option<String> {
     }
 }
 
-/// `project_set_rail {document, net, voltage?, tolerance_percent?, remove?}`.
+/// `project_set_rail {document, net, voltage?, tolerance_percent?,
+/// current_limit_a?, remove?}`.
 pub(crate) fn project_set_rail(app: &mut Signex, args: &CommandArgs) -> Ran {
     let refused = |why: String| {
         let reason = signex_i18n::Translatable::new(signex_i18n::ids::REQUIREMENTS_RAIL_REFUSED)
@@ -43,6 +44,7 @@ pub(crate) fn project_set_rail(app: &mut Signex, args: &CommandArgs) -> Ran {
         edit: RailEdit {
             voltage: text(args, "voltage"),
             tolerance_percent: text(args, "tolerance_percent"),
+            current_limit_a: text(args, "current_limit_a"),
             remove,
         },
     };
