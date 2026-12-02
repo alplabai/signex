@@ -1,9 +1,15 @@
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use signex_library_server::{
-    API_TOKEN_ENV, AppState, DATABASE_URL_ENV, router_with_in_memory_state, router_with_state,
+    API_TOKEN_ENV, API_TOKENS_FILE_ENV, AppState, AuthConfig, DATABASE_URL_ENV,
+    LOCK_SWEEP_INTERVAL, LockPolicy, REQUIRE_LOCKS_ENV, add_user, router_with_auth,
     with_rate_limit_trusted,
 };
+
+/// `add-user`: create a user in the token file, print the token once.
+const ADD_USER_COMMAND: &str = "add-user";
+const TOKENS_FILE_FLAG: &str = "--tokens-file";
 
 /// Default bind address — loopback only. Previously `0.0.0.0:3535`, which
 /// exposes the service on every interface. Override via `SIGNEX_LIBRARY_BIND`
@@ -79,8 +85,50 @@ fn is_loopback_bind(bind: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// HI-1 + persistence policy: a non-loopback bind requires both an API token
-/// and a persistent database URL. Loopback dev mode needs neither.
+/// `add-user <user_id> <display name> [--tokens-file <path>]`: the token file
+/// is the flag, else `SIGNEX_API_TOKENS_FILE`.
+fn parse_add_user(
+    args: &[String],
+    env_file: Option<&str>,
+) -> anyhow::Result<(PathBuf, String, String)> {
+    let mut file = env_file.filter(|s| !s.is_empty()).map(PathBuf::from);
+    let mut positional = Vec::new();
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        if arg == TOKENS_FILE_FLAG {
+            let path = rest
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("{TOKENS_FILE_FLAG} needs a path"))?;
+            file = Some(PathBuf::from(path));
+        } else {
+            positional.push(arg.clone());
+        }
+    }
+    match (positional.as_slice(), file) {
+        ([user_id, name], Some(file)) => Ok((file, user_id.clone(), name.clone())),
+        ([_, _], None) => anyhow::bail!(
+            "name the token file with {TOKENS_FILE_FLAG} <path> or {API_TOKENS_FILE_ENV}"
+        ),
+        _ => anyhow::bail!(
+            "usage: signex-library-server {ADD_USER_COMMAND} <user_id> <display name> \
+             [{TOKENS_FILE_FLAG} <path>]"
+        ),
+    }
+}
+
+fn run_add_user(args: &[String]) -> anyhow::Result<()> {
+    let (file, user_id, name) =
+        parse_add_user(args, std::env::var(API_TOKENS_FILE_ENV).ok().as_deref())?;
+    let token = add_user(&file, &user_id, &name)?;
+    println!("Created user `{user_id}` ({name}) in {}.", file.display());
+    println!("Token (shown once; only its hash is stored): {token}");
+    println!("Give it to the user, then restart the server so it loads the new entry.");
+    Ok(())
+}
+
+/// HI-1 + persistence policy: a non-loopback bind requires both configured
+/// authentication and a persistent database URL. Loopback dev mode needs
+/// neither.
 ///
 /// The server has no TLS stack, so a non-loopback bind is plaintext. It is
 /// refused unless `allow_insecure` is set, which an operator does only when a
@@ -103,7 +151,8 @@ fn check_bind_policy(
     }
     if !token_set {
         anyhow::bail!(
-            "refusing to bind to non-loopback address `{bind}` without `{API_TOKEN_ENV}` set;              set the env var or bind to 127.0.0.1 / [::1]"
+            "refusing to bind to non-loopback address `{bind}` without `{API_TOKENS_FILE_ENV}` or \
+             `{API_TOKEN_ENV}` set; set one or bind to 127.0.0.1 / [::1]"
         );
     }
     if !db_url_set {
@@ -116,6 +165,11 @@ fn check_bind_policy(
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some(ADD_USER_COMMAND) {
+        return run_add_user(&args[1..]);
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
@@ -126,9 +180,9 @@ async fn main() -> anyhow::Result<()> {
     // Loopback dev mode without a token is fine; binding 0.0.0.0 / a
     // routable interface without a token would expose every CRUD route
     // to the network with only a `tracing::warn!`, so we exit instead.
-    let token_set = std::env::var(API_TOKEN_ENV)
-        .map(|t| !t.is_empty())
-        .unwrap_or(false);
+    // A token file that cannot be read stops the server here too.
+    let auth = AuthConfig::from_env()?;
+    let token_set = !auth.is_open();
 
     // Persistent storage. Without `SIGNEX_DATABASE_URL` the server falls
     // back to an ephemeral in-memory SQLite that loses every row on
@@ -159,21 +213,29 @@ async fn main() -> anyhow::Result<()> {
         listener.local_addr()?
     );
 
-    let router = match &db_url {
+    let state = match &db_url {
         Some(url) => {
             let state = AppState::connect(url).await?;
             state.migrate().await?;
             tracing::info!("persistent database backend connected");
-            router_with_state(state)
+            state
         }
         None => {
             tracing::warn!(
                 "no {DATABASE_URL_ENV} set — using EPHEMERAL in-memory SQLite (loopback dev mode); \
                  ALL DATA IS LOST ON RESTART"
             );
-            router_with_in_memory_state().await?
+            let state = AppState::new_sqlite_memory().await?;
+            state.migrate().await?;
+            state
         }
     };
+    let state = state.with_lock_policy(LockPolicy::from_env());
+    if state.lock_policy().require_locks {
+        tracing::info!("{REQUIRE_LOCKS_ENV} is on: a write without a lock is refused");
+    }
+    state.spawn_lock_sweep(LOCK_SWEEP_INTERVAL);
+    let router = router_with_auth(state, auth);
 
     // HI-2: per-IP rate limit applied here (not in `router_with_state`)
     // so integration tests can hit the bare router via `oneshot` without
@@ -193,9 +255,38 @@ async fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        check_bind_policy, insecure_env_enabled, is_loopback_bind, parse_proxy_header,
-        parse_trusted_proxies,
+        check_bind_policy, insecure_env_enabled, is_loopback_bind, parse_add_user,
+        parse_proxy_header, parse_trusted_proxies,
     };
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn add_user_arguments() {
+        let (file, id, name) = parse_add_user(
+            &args(&["alice", "Alice A.", "--tokens-file", "t.toml"]),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            (file.to_str(), id.as_str(), name.as_str()),
+            (Some("t.toml"), "alice", "Alice A.")
+        );
+        // The flag wins over the env var; the env var is the fallback.
+        let from_env = parse_add_user(&args(&["bob", "Bob"]), Some("env.toml")).unwrap();
+        assert_eq!(from_env.0.to_str(), Some("env.toml"));
+        let both = parse_add_user(
+            &args(&["--tokens-file", "f.toml", "bob", "Bob"]),
+            Some("env.toml"),
+        );
+        assert_eq!(both.unwrap().0.to_str(), Some("f.toml"));
+        assert!(parse_add_user(&args(&["bob", "Bob"]), None).is_err());
+        assert!(parse_add_user(&args(&["bob"]), Some("e.toml")).is_err());
+        assert!(parse_add_user(&args(&["bob", "Bob", "extra"]), Some("e.toml")).is_err());
+        assert!(parse_add_user(&args(&["bob", "Bob", "--tokens-file"]), None).is_err());
+    }
 
     #[test]
     fn loopback_binds_are_accepted() {
