@@ -65,6 +65,7 @@ fn pad_at(n: u128, x: f64, net: u32) -> Footprint {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };

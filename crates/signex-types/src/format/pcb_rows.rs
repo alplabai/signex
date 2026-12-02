@@ -10,6 +10,7 @@
 //! the container `SnxPcb` can reach them.
 
 use super::extras::{FootprintExtras, PadExtras};
+use super::pad_mask_cells::{take_mask_cell, with_mask_cell};
 use super::pad_shape_cells::{
     check_shape, refuse_unreadable_shape, take_shape_cells, with_shape_cells,
 };
@@ -681,21 +682,24 @@ pub(in crate::format) fn pad_to_row(
         net_number,
         net_name,
         roundrect_ratio: pad.roundrect_ratio,
-        unknown_columns: with_drill_slot_cell(
-            with_thermal_cell(
-                with_shape_cells(
-                    with_layer_sizes_cell(
-                        with_rotation_cell(
-                            with_net_locked_cell(pad.unknown_columns.clone(), pad.net_locked),
-                            pad.rotation,
+        unknown_columns: with_mask_cell(
+            with_drill_slot_cell(
+                with_thermal_cell(
+                    with_shape_cells(
+                        with_layer_sizes_cell(
+                            with_rotation_cell(
+                                with_net_locked_cell(pad.unknown_columns.clone(), pad.net_locked),
+                                pad.rotation,
+                            )?,
+                            pad.layer_sizes.as_ref(),
                         )?,
-                        pad.layer_sizes.as_ref(),
+                        pad,
                     )?,
-                    pad,
+                    &pad.thermal,
                 )?,
-                &pad.thermal,
+                pad.drill.as_ref(),
             )?,
-            pad.drill.as_ref(),
+            &pad.mask,
         )?,
     })
 }
@@ -723,6 +727,7 @@ pub(in crate::format) fn row_to_pad(
     let (trapezoid_delta, custom_outline) =
         take_shape_cells(&mut row.unknown_columns, block, index)?;
     let thermal = take_thermal_cell(&mut row.unknown_columns, block, index)?;
+    let mask = take_mask_cell(&mut row.unknown_columns, block, index)?;
     let width = (row.drill > 0).then(|| nm_to_mm(row.drill));
     let slot = take_drill_slot_cell(&mut row.unknown_columns, width, block, index)?;
     let drill = width.map(|diameter| DrillDef {
@@ -761,6 +766,7 @@ pub(in crate::format) fn row_to_pad(
         net_locked,
         layer_sizes,
         thermal,
+        mask,
         unknown: extras.unknown,
         unknown_columns: row.unknown_columns,
     };

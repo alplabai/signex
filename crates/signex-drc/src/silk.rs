@@ -10,6 +10,7 @@ use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
+use signex_types::pcb_pad_mask::MaskKind;
 
 use pcb_geom::{
     ItemRef, PickKind, Shape, board_graphic_placement, board_graphic_strokes,
@@ -161,12 +162,28 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
 /// Every pad with copper on an outer layer, on that side: what a mask
 /// opening exposes.
 pub(crate) fn exposed_pads(board: &PcbBoard) -> Vec<Piece> {
+    outer_pads(board, false)
+}
+
+/// Every pad's solder mask opening on each outer side it has copper on:
+/// the copper grown by the pad's resolved expansion (#3228).
+pub(crate) fn pad_mask_openings(board: &PcbBoard) -> Vec<Piece> {
+    outer_pads(board, true)
+}
+
+fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
     let top = 1 << layer_bit(CopperLayer::Top);
     let bottom = 1 << layer_bit(CopperLayer::Bottom);
     let mut out = Vec::new();
     let mut add =
         |footprint: &signex_types::pcb::Footprint, pad: &signex_types::pcb::Pad, owner: ItemRef| {
-            let Ok(shape) = pad_shape(footprint, pad) else {
+            let shape = if grown {
+                let opening = board.pad_opening(pad, MaskKind::Solder);
+                pad_shape(footprint, &opening)
+            } else {
+                pad_shape(footprint, pad)
+            };
+            let Ok(shape) = shape else {
                 return;
             };
             let layers = pad_layers(footprint, pad);

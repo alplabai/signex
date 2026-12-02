@@ -13,6 +13,7 @@ use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
+use signex_types::pcb_pad_mask::MaskKind;
 
 use super::copper::{ROUND_SEGMENTS, bar, capsule, circle};
 use super::drawings::{graphic_polygons, text_polygons};
@@ -398,15 +399,17 @@ fn pad_opens(footprint: &Footprint, pad: &Pad, face: Face) -> bool {
     }
 }
 
-/// The mask openings of `face`: pads, vias not tented there, tracks with a
-/// manual mask expansion and shapes drawn on the mask layer.
+/// The mask openings of `face`: pads grown by their resolved expansion
+/// (#3228), vias not tented there, tracks with a manual mask expansion and
+/// shapes drawn on the mask layer.
 fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
     let board = input.board;
     let layer = mask_layer(face);
     let mut out = Vec::new();
     each_pad(board, |footprint, pad| {
         if pad_opens(footprint, pad, face) {
-            out.extend(pad_polygon(footprint, pad));
+            let opening = board.pad_opening(pad, MaskKind::Solder);
+            out.extend(pad_polygon(footprint, &opening));
         }
     });
     for (via, drawn) in board.vias.iter().zip(&input.every.vias) {

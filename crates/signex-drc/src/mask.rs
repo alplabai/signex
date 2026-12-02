@@ -1,22 +1,26 @@
 //! Solder mask and paste checks (#2435): a strip of mask between two
 //! openings narrower than a rule's minimum (a sliver), and manual mask and
 //! paste expansions outside a rule's range. The openings are the exposed
-//! pads (a pad has no expansion of its own), the vias not tented on that
-//! side and the tracks with a manual mask expansion, each grown by its
-//! manual expansion. An item that follows the rule has no expansion to
-//! check. Board-wide rules only.
+//! pads grown by their resolved expansion (#3228), the vias not tented on
+//! that side and the tracks with a manual mask expansion, each grown by its
+//! manual expansion. An item that follows the rule has no expansion of its
+//! own to check. Board-wide rules only.
 
 use std::collections::HashMap;
 
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::BoardSide;
+use signex_types::pcb_pad_mask::MaskKind;
 use signex_types::pcb_route_attrs::ViaMaskSide;
 
-use pcb_geom::{ItemRef, PointNm, Shape, layer_mask, mm_to_nm, track_shape, via_layers, via_shape};
+use pcb_geom::{
+    ItemRef, PointNm, Shape, layer_mask, mm_to_nm, pad_layers, pad_world_center, track_shape,
+    via_layers, via_shape,
+};
 
 use crate::limits::Object;
 use crate::near::near_pairs;
-use crate::silk::{Piece, exposed_pads};
+use crate::silk::{Piece, pad_mask_openings};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
@@ -78,7 +82,7 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
 }
 
 pub(crate) fn openings(board: &PcbBoard) -> Vec<Piece> {
-    let mut out = exposed_pads(board);
+    let mut out = pad_mask_openings(board);
     for via in &board.vias {
         let Ok(Shape::Disc { center, radius }) = via_shape(via) else {
             continue;
@@ -154,8 +158,9 @@ fn manual_nm(mm: Option<f64>) -> Option<i64> {
     mm.and_then(|mm| mm_to_nm(mm, "mask expansion").ok())
 }
 
-/// Manual mask expansions of vias (each side not tented) and tracks, and
-/// manual paste expansions of tracks, against the rules' range.
+/// Manual mask expansions of vias (each side not tented), tracks and placed
+/// pads, and manual paste expansions of tracks and placed pads, against the
+/// rules' range.
 fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
     let mask = [LimitKind::MinMaskExpansion, LimitKind::MaxMaskExpansion];
     let paste = [LimitKind::MinPasteExpansion, LimitKind::MaxPasteExpansion];
@@ -164,6 +169,12 @@ fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
     if !checks_mask && !checks_paste {
         return;
     }
+    pad_expansions(
+        board,
+        rules,
+        [(checks_mask, mask), (checks_paste, paste)],
+        found,
+    );
     for via in &board.vias {
         let Ok(at) = PointNm::from_mm(via.position, "via position") else {
             continue;
@@ -213,6 +224,48 @@ fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
             };
             for kind in kinds {
                 object.check(rules, kind, nm, found);
+            }
+        }
+    }
+}
+
+/// The own solder mask and paste expansion of each placed pad (#3228),
+/// measured as its smaller per-edge growth, against the kinds `checks`
+/// turns on. A pad that follows the rule has none of its own.
+fn pad_expansions(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    checks: [(bool, [LimitKind; 2]); 2],
+    found: &mut Vec<Violation>,
+) {
+    for footprint in &board.footprints {
+        for pad in &footprint.pads {
+            if pad.mask.is_rule() {
+                continue;
+            }
+            let Ok(at) = pad_world_center(footprint, pad) else {
+                continue;
+            };
+            let object = Object {
+                item: ItemRef::Pad {
+                    footprint: footprint.uuid,
+                    pad: pad.uuid,
+                },
+                net: pad.net.as_ref().map_or(0, |n| n.number),
+                layers: pad_layers(footprint, pad),
+                at,
+            };
+            let own = [MaskKind::Solder, MaskKind::Paste];
+            for (kind, (on, kinds)) in own.into_iter().zip(checks) {
+                let Some(value) = pad.mask.get(kind).filter(|_| on) else {
+                    continue;
+                };
+                let Some(nm) = manual_nm(Some(value.edge_mm(pad.size))) else {
+                    continue;
+                };
+                for limit in kinds {
+                    object.check(rules, limit, nm, found);
+                }
             }
         }
     }

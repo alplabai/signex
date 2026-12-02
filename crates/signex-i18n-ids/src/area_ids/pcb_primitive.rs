@@ -470,4 +470,8 @@ define_ids! {
     LENGTH_MATCHING_EDIT = "length-matching-edit";
     // #3380: Fill Mode None, the pour's Shelve state.
     PCB_PRIM_POUR_FILL_NONE = "pcb-prim-pour-fill-none";
+    // #3228: a pad's mask and paste Expansion unit, and why a free pad's
+    // Source is inert.
+    PCB_PRIM_MM_UNIT = "pcb-prim-mm-unit";
+    PCB_PRIM_PAD_MASK_FREE = "pcb-prim-pad-mask-free";
 }

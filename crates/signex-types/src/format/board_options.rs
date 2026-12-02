@@ -67,6 +67,10 @@ pub(in crate::format) struct BoardOptionsRaw {
     /// `snxpcb/1.12`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layout_plan: Option<super::board_layout_plan::LayoutPlanRaw>,
+    /// The pad mask and paste expansion rule (#3228, only in
+    /// `snxpcb/1.17`), `format::board_mask_expansion`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mask_expansion: Option<super::board_mask_expansion::MaskExpansionRaw>,
 }
 
 /// The layer colours of `raw`, in token order; a token this build does not
@@ -190,6 +194,7 @@ pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptio
         length_groups: super::length_groups::read(raw.length_groups)?,
         teardrops: super::board_teardrops::read(raw.teardrops)?,
         layout_plan: super::board_layout_plan::read(raw.layout_plan)?,
+        mask_expansion: super::board_mask_expansion::read(raw.mask_expansion)?,
     })
 }
 
@@ -296,6 +301,7 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
             length_groups: super::length_groups::write(&options.length_groups)?,
             teardrops: super::board_teardrops::write(&options.teardrops)?,
             layout_plan: super::board_layout_plan::write(&options.layout_plan)?,
+            mask_expansion: super::board_mask_expansion::write(&options.mask_expansion)?,
         },
     };
     out.push('\n');

@@ -263,7 +263,7 @@ fn fixture_preparing(
     if let Some((board, newer)) = board {
         let mut text = SnxPcb::new(board).write_string().unwrap();
         if newer {
-            text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.17", 1);
+            text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.18", 1);
         }
         std::fs::write(&board_path, text).unwrap();
     }
@@ -423,6 +423,7 @@ fn board_footprint(
         layer_sizes: None,
         net_locked: locked,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };

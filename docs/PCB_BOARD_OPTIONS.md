@@ -203,6 +203,8 @@ The panel (#2410) is `[board_options.panel]`, written only when the board has on
 
 The teardrop rule is `[board_options.teardrops]`, written only when it is not the default (`snxpcb/1.12`); `set_teardrop_rule` and `set_pad_teardrop` change it, each as one `SetBoardOptions` undo step. See [PCB_TOOLS.md](PCB_TOOLS.md), "Teardrop rule".
 
+The pad solder mask and paste expansion rule is `[board_options.mask_expansion]` (#3228), `solder` and `paste` keys each a length in whole nm (`"50000"`) or a percentage of the pad (`"-40%"`), written only when not none (`snxpcb/1.17`). No panel or command changes it yet. See [PCB_TOOLS.md](PCB_TOOLS.md), "Pad mask and paste expansion".
+
 The layout plan (#2942) is `[board_options.layout_plan]`, written only when it
 sets anything (the board then writes `snxpcb/1.12`); `layout_plan_set` changes
 it as one `SetBoardOptions` undo step, and the options edits here carry it
