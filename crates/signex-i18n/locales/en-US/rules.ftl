@@ -197,6 +197,17 @@ rules-preset-pill-added = Added
 rules-preset-pill-changed = Changed
 rules-preset-pill-removed = Removed
 rules-preset-from-to = { $from } → { $to }
+# What a preview row's rule limits, in words, by the rule's target.
+rules-preset-rule-clearance = clearance
+rules-preset-rule-track = track width
+rules-preset-rule-via = via
+rules-preset-rule-hole = hole
+rules-preset-rule-edge = board edge clearance
+rules-preset-rule-silk = silkscreen
+rules-preset-rule-mask = solder mask
+rules-preset-rule-paste = paste mask
+rules-preset-rule-courtyard = courtyard
+rules-preset-rule-component = component
 
 # Text view (#2530): the problem banner, the undo note and the bar's label
 # and tag, which stand in for the domain tabs.

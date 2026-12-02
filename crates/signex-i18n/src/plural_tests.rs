@@ -138,3 +138,51 @@ fn the_block_diagram_counts_take_plural_forms() {
         assert_eq!(shown(&i18n, id, &args), english, "{id:?}");
     }
 }
+
+/// #3146: the harness definition rows and link read right for one and several.
+#[test]
+fn the_harness_definition_counts_take_plural_forms() {
+    let i18n = I18n::new(&LanguagePref::Locale(EN_US.into()));
+    let uses = |entries: &'static str, count: usize, uses: usize| {
+        vec![
+            ("entries", Arg::from(entries)),
+            ("count", count.into()),
+            ("uses", uses.into()),
+        ]
+    };
+    let cases: Vec<Case> = vec![
+        (
+            ids::PANELS_HARNESS_DEFS_USES,
+            uses("1", 1, 1),
+            "1 entry · 1 use",
+        ),
+        (
+            ids::PANELS_HARNESS_DEFS_USES,
+            uses("2 + UART", 3, 2),
+            "2 + UART entries · 2 uses",
+        ),
+        (
+            ids::PANELS_HARNESS_DEFS_UNDEFINED_USES,
+            uses("1", 1, 1),
+            "1 entry · 1 use · not defined",
+        ),
+        (
+            ids::PANELS_HARNESS_DEFS_UNDEFINED_USES,
+            uses("2", 2, 2),
+            "2 entries · 2 uses · not defined",
+        ),
+        (
+            ids::PANELS_HARNESS_DEFINITION_LINK,
+            vec![("type", "SPI".into()), ("count", 1_usize.into())],
+            "SPI · 1 entry · edit…",
+        ),
+        (
+            ids::PANELS_HARNESS_DEFINITION_LINK,
+            vec![("type", "SPI".into()), ("count", 2_usize.into())],
+            "SPI · 2 entries · edit…",
+        ),
+    ];
+    for (id, args, english) in cases {
+        assert_eq!(shown(&i18n, id, &args), english, "{id:?}");
+    }
+}

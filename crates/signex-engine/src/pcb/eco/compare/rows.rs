@@ -407,6 +407,7 @@ fn back_only_row(back: &BackRow) -> CompareRow {
             reference,
             board,
             schematic,
+            ..
         } => (
             CompareKind::FootprintMismatch,
             reference,

@@ -359,12 +359,30 @@ pub fn sheet(sheet: &SchematicSheet) -> Thumbnail {
         };
         let lowered =
             lower_placed_symbol(sheet.body_of(symbol), symbol, &SchematicDefaults::BUILT_IN);
-        art.extend(lowered.iter().filter_map(|p| symbol_art(ink, p)));
+        art.extend(lowered.iter().flat_map(|p| symbol_art(ink, p)));
     }
     finish(ThumbnailKind::Sheet, art)
 }
 
-fn symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Option<WorldPrimitive> {
+/// What one lowered primitive draws: nothing for text, several strokes for
+/// a pin mark that has them.
+fn symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Vec<WorldPrimitive> {
+    if let SymbolPrimitive::PinMark { mark, .. } = primitive {
+        return match mark {
+            PinMark::Bubble { center, radius } => {
+                vec![WorldPrimitive::circle(ink, xy(*center), *radius)]
+            }
+            _ => mark
+                .open_strokes()
+                .into_iter()
+                .map(|s| WorldPrimitive::polyline(ink, s.into_iter().map(xy).collect(), false))
+                .collect(),
+        };
+    }
+    single_symbol_art(ink, primitive).into_iter().collect()
+}
+
+fn single_symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Option<WorldPrimitive> {
     Some(match primitive {
         SymbolPrimitive::Path { points, closed, .. } => {
             WorldPrimitive::polyline(ink, points.iter().copied().map(xy).collect(), *closed)
@@ -383,13 +401,7 @@ fn symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Option<WorldPrimitive> {
             false,
         ),
         SymbolPrimitive::Pin { tip, body, .. } => WorldPrimitive::line(ink, xy(*tip), xy(*body)),
-        SymbolPrimitive::PinMark { mark, .. } => match mark {
-            PinMark::Bubble { center, radius } => WorldPrimitive::circle(ink, xy(*center), *radius),
-            PinMark::ClockWedge { points } => {
-                WorldPrimitive::polyline(ink, points.iter().copied().map(xy).collect(), false)
-            }
-        },
-        SymbolPrimitive::Text { .. } => return None,
+        SymbolPrimitive::PinMark { .. } | SymbolPrimitive::Text { .. } => return None,
     })
 }
 

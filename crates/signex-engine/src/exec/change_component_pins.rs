@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use signex_net::{ConnectedPoints, net_signatures, point_on_segment, pt_key};
+use signex_net::{ConnectedPoints, build_netlist, net_signatures, point_on_segment, pt_key};
 use signex_types::schematic::{
     LibPin, PinMapping, Point, SchematicSheet, Symbol, SymbolTransform, map_pins, pin_key, pin_tips,
 };
@@ -27,9 +27,12 @@ pub struct PinMapRow {
     pub old_name: String,
     /// The new pin that takes it over, its key and name; `None` when none.
     pub new: Option<(String, String)>,
-    /// The net on the old pin: `None` when nothing is connected to it, an
-    /// empty name for a net no label or power port names.
+    /// The net on the old pin, named as the netlist names it (an automatic
+    /// `N$4` for a net no label or power port names); `None` when nothing
+    /// is connected to it.
     pub net: Option<String>,
+    /// The net has no label or power port: `net` is its automatic name.
+    pub unnamed: bool,
 }
 
 /// A pin of the new part an old pin can be mapped to.
@@ -326,7 +329,10 @@ pub fn pin_table(
     symbol_id: Uuid,
     replacement: &ComponentReplacement,
 ) -> Vec<PinMapRow> {
-    let nets = net_signatures(doc);
+    // The names are the netlist's, the ones `query_net_ties` reports; the
+    // signatures say whether a label or power port gave the name.
+    let netlist = build_netlist(doc);
+    let signatures = net_signatures(doc);
     let mut rows: Vec<PinMapRow> = Vec::new();
     for sym in placed_units(doc, symbol_id) {
         let old_pins = shown_pins(doc.body_of(sym), sym);
@@ -342,15 +348,25 @@ pub fn pin_table(
                 Some((new.to_string(), pin.pin.name.clone()))
             });
             let terminal = (sym.uuid, key.to_string());
-            let net = nets
+            let net = netlist
+                .nets
+                .iter()
+                .find(|n| {
+                    n.terminals
+                        .iter()
+                        .any(|t| t.symbol == terminal.0 && t.pin == terminal.1)
+                })
+                .map(|n| n.name.clone());
+            let unnamed = signatures
                 .iter()
                 .find(|n| n.terminals.contains(&terminal))
-                .map(|n| n.name.clone());
+                .is_some_and(|n| n.name.is_empty());
             rows.push(PinMapRow {
                 old: key.to_string(),
                 old_name: old.pin.name.clone(),
                 new,
                 net,
+                unnamed,
             });
         }
     }
@@ -359,8 +375,7 @@ pub fn pin_table(
 
 /// Whether `row`'s net would lose its only connection to the part (#3143):
 /// the old pin is on a net and maps to no new pin, and no other old pin on
-/// that net maps to one. Unnamed nets cannot be told apart, so an unmapped
-/// pin on one always counts.
+/// that net maps to one. An unnamed net is told apart by its automatic name.
 pub fn net_dropped(rows: &[PinMapRow], row: &PinMapRow) -> bool {
     let Some(net) = row.net.as_deref() else {
         return false;
@@ -368,10 +383,9 @@ pub fn net_dropped(rows: &[PinMapRow], row: &PinMapRow) -> bool {
     if row.new.is_some() {
         return false;
     }
-    net.is_empty()
-        || !rows
-            .iter()
-            .any(|other| other.new.is_some() && other.net.as_deref() == Some(net))
+    !rows
+        .iter()
+        .any(|other| other.new.is_some() && other.net.as_deref() == Some(net))
 }
 
 /// The pins of the new part the placed units of `symbol_id` would show,
