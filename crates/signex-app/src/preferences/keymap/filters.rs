@@ -9,7 +9,7 @@ use iced::widget::{Row, container, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, shortcut_ids as sids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{self, ChipMetrics, ChipStyle};
+use signex_widgets::chips::{self, ChipMetrics};
 use signex_widgets::text_input;
 
 use super::{KeymapViewMsg, SP, TS};
@@ -288,7 +288,7 @@ pub(super) fn filter_bar<'a>(
         .style(styles::field(t, false));
 
     let metrics = ChipMetrics::from_text_size(TS.body);
-    let style = chip_style(t);
+    let style = styles::chip_style(t);
     let mut chip_row: Row<Element<'a, PrefMsg>> = Row::new().spacing(metrics.row_gap);
     for chip in KeymapContextFilter::ALL {
         let count = (chip == KeymapContextFilter::Conflicts)
@@ -310,18 +310,4 @@ pub(super) fn filter_bar<'a>(
         .spacing(SP.m)
         .align_y(Alignment::Center)
         .boxed()
-}
-
-/// Chip colours from the theme: field fill and hairline at rest, the hover
-/// token on hover, `selected` when on.
-fn chip_style(t: &ThemeTokens) -> ChipStyle {
-    let r = tokens::resolve(t);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(t.border),
-        hover: tokens::composite_over(tokens::hover_overlay(t), r.field),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }

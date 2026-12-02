@@ -5,13 +5,11 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Row, Space, container};
-use iced::{Alignment, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{Localized, ids};
 use signex_widgets::{Label, button, text};
 
-use super::super::form_look;
-use super::super::properties_parameters::{chip_label, graphite_filter_chip};
 use super::chrome::Form;
 use super::{PanelMsg, SP};
 use crate::styles::TypeScale;
@@ -57,12 +55,12 @@ pub(super) fn more<'a>(form: &Form<'a>, msg: Option<PanelMsg>) -> Element<'a, Pa
     let shown = button(text(form.t(ids::PCB_BOARD_MORE)).size(TS.body))
         .padding([0.0, SP.s])
         .on_press_maybe(msg)
-        .style(form_look::ghost_button);
+        .style(crate::styles::ghost_button(form.tokens()));
     form.tip(shown.boxed(), form.t(ids::PCB_BOARD_MORE_TIP))
 }
 
-/// A small toggle pill: lit when `on`. `msg: None` draws it inert in the
-/// paint `on` says (the board grid's Parts and Other, always on).
+/// A toggle pill, the one chip look: lit when `on`. `msg: None` draws it
+/// dimmed (the board grid's Parts and Other, always on).
 pub(super) fn pill<'a>(
     form: &Form<'a>,
     label: Localized,
@@ -70,16 +68,7 @@ pub(super) fn pill<'a>(
     msg: Option<PanelMsg>,
     why: Option<Localized>,
 ) -> Element<'a, PanelMsg> {
-    let pill = button(chip_label(label.into(), on))
-        .padding([0.0, SP.s])
-        .on_press_maybe(msg)
-        .style(move |theme: &Theme, status: button::Status| {
-            graphite_filter_chip(theme, on, matches!(status, button::Status::Hovered))
-        });
-    match why {
-        Some(why) => form.tip(pill.boxed(), why),
-        None => pill.boxed(),
-    }
+    form.chip(label, on, msg, why)
 }
 
 /// A line of a card: its parts side by side, centred.

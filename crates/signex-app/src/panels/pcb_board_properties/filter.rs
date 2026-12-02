@@ -3,7 +3,8 @@
 //! same chips. Under them `All - On` and the saved presets (#2383). Closed by
 //! default, with the count of kinds on in its header (#2523, mockup row 93).
 
-use iced::widget::{Column, container, row};
+use iced::widget::text::Wrapping;
+use iced::widget::{Column, Row, Space, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use iced_aw::Wrap;
 use pcb_geom::{PickFilter, PickKind};
@@ -18,6 +19,9 @@ use super::chrome::{Form, Head};
 use super::{PanelMsg, PcbBoardMsg, PcbBoardSummary, SP, header};
 
 const TS: TypeScale = TypeScale::DEFAULT;
+
+/// The plus of Add Preset, drawn 12 px.
+const GLYPH_PLUS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>"#;
 
 pub(super) fn section<'a>(
     form: &Form<'a>,
@@ -89,58 +93,122 @@ pub(crate) fn kind_label(kind: PickKind) -> MessageId {
     }
 }
 
-/// `All - On` (every kind on, or off when all are on), the 'Presets'
-/// caption, a chip per saved preset (#2383) that applies it and selects it
-/// for editing, and Add Preset; for the selected preset, "Editing <name>",
-/// its name and Delete (#2873).
-fn presets<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMsg> {
-    let msg = |m: PcbBoardMsg| Some(PanelMsg::PcbBoard(m));
-    let all_on = form.chip(
-        form.t(ids::PCB_BOARD_FILTER_ALL_ON),
-        board.filter.is_all_on(),
-        msg(PcbBoardMsg::FilterAllToggled),
-        None,
-    );
-    let caption = signex_widgets::text(form.t(ids::PCB_BOARD_FILTER_PRESETS))
-        .size(TS.caption)
-        .color(form.faint());
-    let caption = container(caption).padding([SP.xs, 0.0]).boxed();
-    let mut wrap = Wrap::new()
-        .spacing(SP.s)
-        .line_spacing(SP.s)
-        .push(all_on)
-        .push(caption);
-    for (idx, preset) in board.presets.iter().enumerate() {
-        let label: Label<'a> = if preset.name.trim().is_empty() {
-            t!(form.i18n, ids::PANELS_FILTERS_UNNAMED, "number" => idx + 1).into()
-        } else {
-            UserText::new(preset.name.clone()).into()
-        };
-        let chip = form.chip(
-            label,
-            board.preset_editing == Some(idx),
-            msg(PcbBoardMsg::FilterPresetApplied(idx)),
-            None,
-        );
-        wrap = wrap.push(form.tip(chip, form.t(ids::PCB_BOARD_FILTER_PRESET_APPLY_TIP)));
+/// One item of the footer row under the chips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FooterItem {
+    /// `All - On`.
+    AllOn,
+    /// The muted 'Presets' caption, pushed to the right.
+    PresetsCaption,
+    /// A saved preset, by index.
+    Preset(usize),
+    /// Add Preset.
+    AddPreset,
+}
+
+/// What an item is drawn as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FooterKind {
+    /// A small bordered button (the mockup's `btn sm`).
+    SmallButton,
+    /// A small bordered button led by the 12 px plus.
+    SmallButtonWithPlus,
+    /// A muted caption, not a control.
+    Caption,
+}
+
+impl FooterItem {
+    pub(super) fn kind(self) -> FooterKind {
+        match self {
+            Self::AllOn | Self::Preset(_) => FooterKind::SmallButton,
+            Self::AddPreset => FooterKind::SmallButtonWithPlus,
+            Self::PresetsCaption => FooterKind::Caption,
+        }
     }
+}
+
+/// The footer row in the mockup's order: All - On, the caption, the saved
+/// presets, Add Preset.
+pub(super) fn footer_items(preset_count: usize) -> Vec<FooterItem> {
+    let mut items = vec![FooterItem::AllOn, FooterItem::PresetsCaption];
+    items.extend((0..preset_count).map(FooterItem::Preset));
+    items.push(FooterItem::AddPreset);
+    items
+}
+
+/// One footer item drawn as its kind says.
+fn footer_element<'a>(
+    form: &Form<'a>,
+    board: &PcbBoardSummary,
+    item: FooterItem,
+) -> Element<'a, PanelMsg> {
+    let msg = |m: PcbBoardMsg| Some(PanelMsg::PcbBoard(m));
     let full = board.presets.len() >= CUSTOM_FILTER_PRESET_LIMIT;
-    let add = if full {
-        form.action(
-            form.t(ids::PCB_BOARD_FILTER_PRESET_ADD),
+    let (label, press, tip): (Label<'a>, Option<PanelMsg>, Option<Localized>) = match item {
+        FooterItem::AllOn => (
+            form.t(ids::PCB_BOARD_FILTER_ALL_ON).into(),
+            msg(PcbBoardMsg::FilterAllToggled),
+            None,
+        ),
+        FooterItem::PresetsCaption => (form.t(ids::PCB_BOARD_FILTER_PRESETS).into(), None, None),
+        FooterItem::Preset(idx) => (
+            preset_label(form, board, idx),
+            msg(PcbBoardMsg::FilterPresetApplied(idx)),
+            Some(form.t(ids::PCB_BOARD_FILTER_PRESET_APPLY_TIP)),
+        ),
+        FooterItem::AddPreset if full => (
+            form.t(ids::PCB_BOARD_FILTER_PRESET_ADD).into(),
             None,
             Some(t!(form.i18n, ids::PCB_BOARD_FILTER_PRESET_FULL, "limit" => CUSTOM_FILTER_PRESET_LIMIT)),
-        )
-    } else {
-        form.action(
-            form.t(ids::PCB_BOARD_FILTER_PRESET_ADD),
+        ),
+        FooterItem::AddPreset => (
+            form.t(ids::PCB_BOARD_FILTER_PRESET_ADD).into(),
             msg(PcbBoardMsg::FilterPresetAdded),
             Some(form.t(ids::PCB_BOARD_FILTER_PRESET_ADD_TIP)),
-        )
+        ),
     };
-    let mut column = Column::new()
+    match item.kind() {
+        FooterKind::Caption => signex_widgets::text(label)
+            .size(TS.caption)
+            .color(form.faint())
+            .wrapping(Wrapping::None)
+            .boxed(),
+        FooterKind::SmallButton => form.action(label, press, tip),
+        FooterKind::SmallButtonWithPlus => form.action_with_icon(GLYPH_PLUS, label, press, tip),
+    }
+}
+
+/// A saved preset's name, or "Filter N" while it has none.
+fn preset_label<'a>(form: &Form<'a>, board: &PcbBoardSummary, idx: usize) -> Label<'a> {
+    let named = board.presets.get(idx).filter(|p| !p.name.trim().is_empty());
+    match named {
+        Some(preset) => UserText::new(preset.name.clone()).into(),
+        None => t!(form.i18n, ids::PANELS_FILTERS_UNNAMED, "number" => idx + 1).into(),
+    }
+}
+
+/// The footer row (`All - On`, the muted 'Presets' caption pushed right, a
+/// small button per saved preset (#2383) that applies it and selects it for
+/// editing, Add Preset) and, for the selected preset, "Editing <name>", its
+/// name and Delete (#2873).
+fn presets<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMsg> {
+    let mut footer = Row::new()
         .spacing(SP.s)
-        .push(Element::from(wrap.push(add)));
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
+    let mut wrap = Wrap::new().spacing(SP.s).line_spacing(SP.s);
+    for item in footer_items(board.presets.len()) {
+        let element = footer_element(form, board, item);
+        match item {
+            FooterItem::AllOn => footer = footer.push(element),
+            FooterItem::PresetsCaption => {
+                footer = footer.push(Space::new().width(Length::Fill)).push(element);
+            }
+            FooterItem::Preset(_) | FooterItem::AddPreset => wrap = wrap.push(element),
+        }
+    }
+    let footer = footer.push(Element::from(wrap));
+    let mut column = Column::new().spacing(SP.s).push(footer);
     let edited = board
         .preset_editing
         .and_then(|idx| Some((idx, board.presets.get(idx)?)));

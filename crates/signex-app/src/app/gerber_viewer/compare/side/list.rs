@@ -7,7 +7,7 @@ use iced::widget::{Column, Row, Space, column, container, row};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_gerber::{Difference, DifferenceKind};
 use signex_i18n::{MessageId, UserText, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{button, text};
 
 use super::super::CompareMsg;
@@ -20,7 +20,7 @@ use crate::app::gerber_viewer::state::OpenPackage;
 use crate::app::gerber_viewer::view::{Look, layers};
 use crate::app::gerber_viewer::{GerberViewerMsg, LengthUnit};
 use crate::panels::graphite::hint_tooltip;
-use crate::styles::ti;
+use crate::styles::{chip_style, ti};
 use crate::styles::tokens::resolve;
 
 /// A mark's swatch side, in body-text ems, and how much of its colour fills
@@ -59,15 +59,7 @@ pub fn view<'a>(
 
 /// The kind chips and Mask and paste, each with its count.
 fn chips<'a>(look: Look<'a>, compare: &CompareState) -> Element<'a, GerberViewerMsg> {
-    let r = resolve(look.tokens);
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(look.tokens.border),
-        hover: ti(look.tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = chip_style(look.tokens);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let counts = compare.counts();
     let kind = |filter: KindFilter, label: MessageId, count: usize| {

@@ -30,10 +30,10 @@ pub mod typography;
 pub use dashed_outline::dashed_frame;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
 pub use graphite::{
-    PillTone, card, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
+    PillTone, card, chip_style, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
     resize_handle_edge, section_label,
 };
-pub use graphite_buttons::{ghost_button, primary_button};
+pub use graphite_buttons::{ghost_button, link_button, primary_button, small_button};
 pub use metrics::ChromeMetrics;
 pub use radii::Radii;
 pub use scrollbar::{scrollbar_colors, scrollbar_style, thin_both, thin_scrollbar, thin_vertical};

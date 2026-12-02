@@ -112,7 +112,7 @@ fn size_row<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMs
             form.t(ids::PCB_BOARD_EDIT_SHAPE_TIP),
         )
     };
-    let edit = form.framed_action(form.t(ids::PCB_BOARD_EDIT_SHAPE), press, Some(tip));
+    let edit = form.action(form.t(ids::PCB_BOARD_EDIT_SHAPE), press, Some(tip));
     // The button goes under the readout when the dock is too narrow for both.
     let line = Wrap::new()
         .spacing(SP.m)

@@ -39,6 +39,8 @@ const TAG_RADIUS_OF_BADGE: f32 = 3.0 / 16.0;
 /// Caption step of the type scale (`TypeScale::caption`).
 const CAPTION_RATIO: f32 = 10.0 / 11.0;
 
+/// Opacity of a dimmed (inert) chip: the mockup's `.chip.dim`.
+pub const CHIP_DIM_OPACITY: f32 = 0.5;
 /// Opacity of a chip count next to its label.
 const COUNT_ALPHA: f32 = 0.85;
 /// Largest count shown in full; above it the badge reads "999+".
@@ -278,6 +280,26 @@ pub fn chip<'a, M: Clone + 'a>(
     )
 }
 
+/// A [`chip`] with no count: it needs no locale. A chip without a press
+/// message is drawn dimmed and inert.
+pub fn plain_chip<'a, M: Clone + 'a>(
+    label: impl Into<Label<'a>>,
+    is_on: bool,
+    style: ChipStyle,
+    metrics: ChipMetrics,
+    on_press: Option<M>,
+) -> Element<'a, M> {
+    pill(
+        Lead::None,
+        Some(label.into()),
+        None,
+        is_on,
+        style,
+        metrics,
+        on_press,
+    )
+}
+
 /// A [`chip`] led by a monochrome glyph, tinted with the chip's ink.
 #[allow(clippy::too_many_arguments)]
 pub fn icon_chip<'a, M: Clone + 'a>(
@@ -487,6 +509,35 @@ fn pill_content<'a, M: 'a>(
     content
 }
 
+/// Paint of a chip button: off is the field fill with a hairline edge, on is
+/// the `selected` fill with no edge colour; `alpha` fades all of it (a
+/// dimmed chip, [`CHIP_DIM_OPACITY`]).
+pub fn chip_paint(
+    style: ChipStyle,
+    is_on: bool,
+    hovered: bool,
+    alpha: f32,
+    radius: f32,
+) -> button::Style {
+    let (fill, edge) = match (is_on, hovered) {
+        (true, _) => (style.on_fill, Color::TRANSPARENT),
+        (false, true) => (style.hover, style.edge),
+        (false, false) => (style.fill, style.edge),
+    };
+    let ink = if is_on { style.on_ink } else { style.ink };
+    button::Style {
+        background: Some(Background::Color(faded(fill, alpha))),
+        text_color: faded(ink, alpha),
+        border: Border {
+            color: faded(edge, alpha),
+            width: 1.0,
+            radius: radius.into(),
+            ..Border::default()
+        },
+        ..button::Style::default()
+    }
+}
+
 /// A chip whose count, if any, is already written out.
 fn pill<'a, M: Clone + 'a>(
     lead: Lead<'a>,
@@ -500,10 +551,9 @@ fn pill<'a, M: Clone + 'a>(
     let alpha = if on_press.is_some() {
         1.0
     } else {
-        DISABLED_OPACITY
+        CHIP_DIM_OPACITY
     };
     let base_ink = if is_on { style.on_ink } else { style.ink };
-    let ink = faded(base_ink, alpha);
     let content = pill_content(lead, label, count, base_ink, is_on, alpha, metrics);
 
     let radius = ChipMetrics::pill_radius(metrics.height);
@@ -512,22 +562,7 @@ fn pill<'a, M: Clone + 'a>(
         .height(metrics.height)
         .style(move |_: &Theme, status: button::Status| {
             let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            let (fill, edge) = match (is_on, hovered) {
-                (true, _) => (style.on_fill, Color::TRANSPARENT),
-                (false, true) => (style.hover, style.edge),
-                (false, false) => (style.fill, style.edge),
-            };
-            button::Style {
-                background: Some(Background::Color(faded(fill, alpha))),
-                text_color: ink,
-                border: Border {
-                    color: faded(edge, alpha),
-                    width: 1.0,
-                    radius: radius.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            }
+            chip_paint(style, is_on, hovered, alpha, radius)
         });
     if let Some(m) = on_press {
         b = b.on_press(m);
@@ -968,6 +1003,27 @@ mod tests {
             m,
             I18n::en_us_ref(),
             |k| k,
+        );
+    }
+
+    /// An off chip is the field fill with a hairline; an on chip is the
+    /// selected fill with a transparent edge; a dimmed chip is half faded.
+    #[test]
+    fn chip_paint_follows_the_mockup_states() {
+        let s = style();
+        let off = chip_paint(s, false, false, 1.0, 11.0);
+        assert_eq!(off.background, Some(Background::Color(s.fill)));
+        assert_eq!(off.border.color, s.edge);
+        assert_eq!(off.text_color, s.ink);
+        let on = chip_paint(s, true, false, 1.0, 11.0);
+        assert_eq!(on.background, Some(Background::Color(s.on_fill)));
+        assert_eq!(on.border.color, Color::TRANSPARENT);
+        assert_eq!(on.text_color, s.on_ink);
+        let dim = chip_paint(s, false, false, CHIP_DIM_OPACITY, 11.0);
+        assert_eq!(dim.text_color.a, CHIP_DIM_OPACITY);
+        assert_eq!(
+            dim.background,
+            Some(Background::Color(faded(s.fill, CHIP_DIM_OPACITY)))
         );
     }
 }

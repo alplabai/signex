@@ -55,17 +55,20 @@ fn design_rules<'a>(form: &Form<'a>) -> Element<'a, PanelMsg> {
                 form.t(ids::PCB_BOARD_INFO_DRC_TIP),
             ),
         ),
-        None => (
-            Status::NotRun,
-            caption(form, form.t(ids::PCB_BOARD_HEALTH_NOT_RUN)),
-        ),
+        // Before the first run the card says only "Never run" and offers
+        // Run DRC (mockup row 93).
+        None => (Status::NotRun, Space::new().boxed()),
     };
-    let actions = row![
-        form.primary(form.t(ids::PCB_BOARD_HEALTH_RUN_DRC), PanelMsg::RunDrc),
-        form.action(form.t(ids::PCB_BOARD_HEALTH_SHOW_RESULTS), Some(open), None),
-    ]
-    .spacing(SP.s)
-    .align_y(Alignment::Center);
+    let mut actions = row![form.primary(form.t(ids::PCB_BOARD_HEALTH_RUN_DRC), PanelMsg::RunDrc)]
+        .spacing(SP.s)
+        .align_y(Alignment::Center);
+    if info::drc_violations(form).is_some() {
+        actions = actions.push(form.link_action(
+            form.t(ids::PCB_BOARD_HEALTH_SHOW_RESULTS),
+            Some(open),
+            None,
+        ));
+    }
     let body = Column::new()
         .spacing(SP.s)
         .width(Length::Fill)

@@ -20,7 +20,6 @@ use signex_types::pcb_options::BoardGrid;
 use signex_widgets::{ToggleSwitchStyle, button, text, toggle_switch};
 use uuid::Uuid;
 
-use super::super::form_look;
 use super::chrome::{Form, Head, Shown};
 use super::drawing::{SNAP_STEP, VISIBLE_GRID, grid_field};
 use super::info::shown_unit;
@@ -29,6 +28,8 @@ use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
+/// Height of the Add Grid link row at the 12 px body (mockup `.addrow`: 26).
+const ADD_ROW_EM: f32 = 26.0 / 12.0;
 
 const GLYPH_LOCK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>"#;
 
@@ -95,10 +96,11 @@ fn add_row<'a>(
             .color(ink)
             .wrapping(Wrapping::None),
     )
-    .padding([SP.s, SP.s])
+    .padding([0.0, SP.s])
+    .height(TS.body * ADD_ROW_EM)
     .width(Length::Fill)
     .on_press_maybe(press)
-    .style(form_look::ghost_button);
+    .style(crate::styles::link_button(form.tokens()));
     container(row)
         .padding([0.0, SP.l])
         .width(Length::Fill)
