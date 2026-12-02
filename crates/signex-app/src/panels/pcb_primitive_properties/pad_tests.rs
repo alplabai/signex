@@ -13,10 +13,13 @@ use crate::app::Signex;
 use crate::layout_probe::{draw_pixels, find, lay_out_inputs, lay_out_texts, messages_on_click};
 use crate::panels::PanelContext;
 use crate::panels::form_look::FormLook;
-use crate::panels::pcb_primitive_properties::PadFacts;
 use crate::panels::pcb_primitive_properties::drawing::fixture;
 use crate::panels::pcb_primitive_properties::rows::Look;
+use crate::panels::pcb_primitive_properties::{
+    PadFacts, PadMaskFacts, PcbPrimitiveMsg, PrimitiveField,
+};
 use crate::pcb_canvas::layer_style;
+use signex_types::pcb_pad_mask::MaskValue;
 
 const WINDOW: Size = Size::new(160.0, 40.0);
 const NAME: &str = "Top Layer";
@@ -190,6 +193,19 @@ fn pad(has_hole: bool) -> PadFacts {
         layer_sizes: Vec::new(),
         component_designator: Some("U3".into()),
         plated: has_hole.then_some(true),
+        // Not editable, as for a free pad (#3228): the inert-Source tests
+        // below read this; `placed_pad` makes them editable.
+        paste_mask: rule_mask(false),
+        solder_mask: rule_mask(false),
+    }
+}
+
+/// A mask that follows a rule of no expansion.
+fn rule_mask(editable: bool) -> PadMaskFacts {
+    PadMaskFacts {
+        manual: Some(false),
+        value: Some(MaskValue::ZERO),
+        editable,
     }
 }
 
@@ -229,8 +245,9 @@ fn a_surface_pads_paste_source_is_live_with_rule_chosen_and_manual_inert() {
         1,
         "{shown:?}"
     );
-    // The board stores no expansion per pad: Manual sends no edit. The
-    // pointer entering the row lights its callout, which is not an edit.
+    // A pad that stores no expansion of its own (a free pad, #3228):
+    // Manual sends no edit. The pointer entering the row lights its
+    // callout, which is not an edit.
     let sent = messages_on_click(paste(look, &f), MASK_WINDOW, &manual);
     let edits: Vec<_> = sent
         .iter()
@@ -284,4 +301,43 @@ fn the_solder_source_is_live_while_the_pad_is_not_tented() {
             "{shown:?}"
         );
     }
+}
+
+/// #3228: a placed pad's Manual is live and asks for Manual; once manual,
+/// Expansion edits the pad's own value, shown with its unit.
+#[test]
+fn a_placed_pads_manual_is_live_and_shows_its_own_value() {
+    let ctx = context();
+    let look = Look::of(&ctx);
+    let mut f = pad(false);
+    f.paste_mask = PadMaskFacts {
+        manual: Some(false),
+        value: Some(MaskValue::Percent { pct: -40.0 }),
+        editable: true,
+    };
+    let manual = said(&ctx, ids::PCB_PRIM_MANUAL);
+    let sent = messages_on_click(paste(look, &f), MASK_WINDOW, &manual);
+    let picked = sent.iter().any(|m| {
+        matches!(
+            m,
+            crate::panels::PanelMsg::PcbPrimitive(PcbPrimitiveMsg::MaskModePicked {
+                field: PrimitiveField::PasteMask,
+                manual: true,
+                ..
+            })
+        )
+    });
+    assert!(picked, "Manual asks for Manual: {sent:?}");
+    f.paste_mask.manual = Some(true);
+    let inputs: Vec<String> = lay_out_inputs(paste(look, &f), MASK_WINDOW)
+        .into_iter()
+        .map(|t| t.text)
+        .collect();
+    assert_eq!(inputs, ["-40"], "the pad's own value is typed in place");
+    let shown = texts(paste(look, &f));
+    assert_eq!(
+        count(&shown, &said(&ctx, ids::PCB_PRIM_PERCENT)),
+        1,
+        "{shown:?}"
+    );
 }

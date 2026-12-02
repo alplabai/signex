@@ -35,7 +35,9 @@ pub(crate) struct Hole {
 }
 
 /// The X2 drill-file word for an IPC-4761 type (`ViaDrill,IVa`); `None`
-/// for a type the board cannot make (II) and for open or custom.
+/// for a type the board cannot make (II) and for open or custom. The
+/// Gerber specification lists a plain `VI`, so VI-a and VI-b both write it
+/// (#3333).
 pub(crate) fn x2_ipc4761(class: Ipc4761) -> Option<&'static str> {
     Some(match class {
         Ipc4761::IA => "Ia",
@@ -45,8 +47,7 @@ pub(crate) fn x2_ipc4761(class: Ipc4761) -> Option<&'static str> {
         Ipc4761::IVA => "IVa",
         Ipc4761::IVB => "IVb",
         Ipc4761::V => "V",
-        Ipc4761::VIA => "VIa",
-        Ipc4761::VIB => "VIb",
+        Ipc4761::VIA | Ipc4761::VIB => "VI",
         Ipc4761::VII => "VII",
         Ipc4761::Open | Ipc4761::II | Ipc4761::Custom => return None,
     })

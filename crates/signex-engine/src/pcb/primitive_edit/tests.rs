@@ -261,3 +261,44 @@ fn a_pad_takes_its_own_thermal_relief_values_and_refuses_unusable_ones() {
         Err(PrimitiveEditRefusal::PadThermal(PadThermalFault::Spokes))
     );
 }
+
+/// #3228: Manual starts at the value the rule gives the pad, a typed value
+/// replaces it, Rule drops it again, and a value the file cannot store is
+/// refused. Each is one command.
+#[test]
+fn a_pads_own_mask_expansion_starts_at_the_rule_and_goes_back_to_it() {
+    use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
+    let mut b = board();
+    b.options.mask_expansion.paste = MaskValue::Percent { pct: -40.0 };
+    let pad = [(id(FP_A), id(PAD_A1))];
+    let manual = PadEdit::MaskManual(MaskKind::Paste);
+    let command = pad_edit_command(&b, &pad, &manual).unwrap();
+    run(&mut b, command);
+    assert_eq!(
+        b.footprints[0].pads[0].mask.paste,
+        Some(MaskValue::Percent { pct: -40.0 })
+    );
+    assert_eq!(b.footprints[0].pads[0].mask.solder, None, "solder kept");
+    let typed = PadEdit::Mask(MaskKind::Paste, Some(MaskValue::Percent { pct: -20.0 }));
+    let command = pad_edit_command(&b, &pad, &typed).unwrap();
+    run(&mut b, command);
+    let pad_now = &b.footprints[0].pads[0];
+    assert_eq!(
+        b.pad_mask_value(pad_now, MaskKind::Paste),
+        MaskValue::Percent { pct: -20.0 }
+    );
+    assert_eq!(
+        pad_edit_command(&b, &pad, &manual),
+        Ok(None),
+        "already manual: no step"
+    );
+    let rule = PadEdit::Mask(MaskKind::Paste, None);
+    let command = pad_edit_command(&b, &pad, &rule).unwrap();
+    run(&mut b, command);
+    assert!(b.footprints[0].pads[0].mask.is_rule());
+    let bad = PadEdit::Mask(MaskKind::Solder, Some(MaskValue::Percent { pct: 300.0 }));
+    assert_eq!(
+        pad_edit_command(&b, &pad, &bad),
+        Err(PrimitiveEditRefusal::PadMask)
+    );
+}

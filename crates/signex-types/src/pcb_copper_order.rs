@@ -62,6 +62,13 @@ impl CopperOrder {
         };
         u32::try_from(place + 1).unwrap_or(u32::MAX)
     }
+
+    /// The stack name of `layer`, `L` and its [`number`](Self::number):
+    /// `L1` the top. The name the output files carry, in every language
+    /// (#3331).
+    pub fn name(&self, layer: CopperLayer) -> String {
+        format!("L{}", self.number(layer))
+    }
 }
 
 impl PcbBoard {

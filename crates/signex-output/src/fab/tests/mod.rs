@@ -19,6 +19,7 @@ mod pockets;
 mod reference_sign;
 mod same_net;
 mod via_protection;
+mod via_protection_spec;
 
 use std::path::PathBuf;
 

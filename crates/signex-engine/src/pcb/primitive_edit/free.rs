@@ -259,12 +259,16 @@ pub fn free_pad_edit_command(
     })
 }
 
-/// `edit` applied to the free pad `pad`.
+/// `edit` applied to the free pad `pad`. A free pad stores no mask or paste
+/// expansion of its own (#3228): it follows the board's rule.
 pub fn apply_free_pad(
     board: &PcbBoard,
     pad: &mut Pad,
     edit: &PadEdit,
 ) -> Result<(), PrimitiveEditRefusal> {
+    if matches!(edit, PadEdit::Mask(..) | PadEdit::MaskManual(_)) {
+        return Err(PrimitiveEditRefusal::FreePadMask);
+    }
     apply_pad(board, &free_pad_frame(), pad, edit)
 }
 

@@ -50,11 +50,15 @@ pub fn release_all_then(released: Vec<Held>, next: Task<Message>) -> Task<Messag
         async move {
             let release = tokio::task::spawn_blocking(move || {
                 for held in &released {
-                    let _ = held.release();
+                    if let Err(error) = held.release() {
+                        tracing::warn!(target: "signex::library", row = %held.label(), %error, "row lock release at quit failed; it lapses on the server");
+                    }
                 }
             });
             // The locks lapse on their own when this gives up.
-            let _ = tokio::time::timeout(QUIT_RELEASE_WAIT, release).await;
+            if tokio::time::timeout(QUIT_RELEASE_WAIT, release).await.is_err() {
+                tracing::warn!(target: "signex::library", "row lock releases at quit timed out; they lapse on the server");
+            }
         },
         |()| Message::noop(),
     )

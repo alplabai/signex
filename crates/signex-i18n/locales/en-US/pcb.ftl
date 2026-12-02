@@ -681,3 +681,7 @@ pcb-area-command-refused = Area not placed: { $why }
 pcb-footprint-command-refused = Footprint not changed: { $why }
 # A `reannotate_board` run that changed nothing; $why is the reason in words.
 pcb-reannotate-command-refused = Re-Annotate did not run: { $why }
+# A pocket whose depth the layer stack cannot place (a copper or dielectric
+# row with no thickness): the pours leave its outline empty on every copper
+# layer. $id is the pocket's id.
+pcb-pocket-depth-unplaced = Pocket { $id }: the layer stack does not give every layer a thickness, so the pours keep clear of it on every copper layer

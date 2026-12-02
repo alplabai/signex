@@ -45,7 +45,10 @@ pub fn open_blocking(
     if row.is_err()
         && let OpenLock::Held(held) = &lock
     {
-        let _ = held.release();
+        // A failed release is reported, not retried: the lock lapses.
+        if let Err(error) = held.release() {
+            tracing::warn!(target: "signex::library", row = %held.label(), %error, "row lock release failed; it lapses on the server");
+        }
         lock = OpenLock::Unavailable("the row could not be read".into());
     }
     OpenedRow {

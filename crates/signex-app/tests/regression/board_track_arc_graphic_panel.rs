@@ -141,24 +141,41 @@ fn hovering_a_row_lights_its_callout() {
 }
 
 /// Was `the_ends_row_keeps_round_and_greys_square_and_flat`; Square and
-/// Flat are stored and live since #2575, greyed only while placing.
+/// Flat are stored and live since #2575, and while placing too since #3332
+/// (greyed while placing before it): the placing form shows the tool's cap.
 #[test]
-fn the_ends_row_offers_every_cap_and_greys_square_and_flat_while_placing() {
-    let choices = end_choices(Some(EndCap::Square), false);
+fn the_ends_row_offers_every_cap_while_placing_too() {
+    let choices = end_choices(Some(EndCap::Square));
     let caps = [EndCap::Round, EndCap::Square, EndCap::Flat];
     assert_eq!(choices.map(|c| c.cap), caps);
     assert!(choices.iter().all(|c| c.is_enabled), "every cap is live");
     assert_eq!(choices.map(|c| c.is_on), [false, true, false]);
-    let mixed = end_choices(None, false);
+    let mixed = end_choices(None);
     assert!(
         mixed.iter().all(|c| !c.is_on),
         "a mixed selection shows none"
     );
-    let placing = end_choices(None, true);
-    assert!(placing[0].is_on && placing[0].is_enabled, "Round is placed");
-    for greyed in &placing[1..] {
-        assert!(!greyed.is_on && !greyed.is_enabled, "{:?}", greyed.cap);
-    }
+
+    let mut f = open_board();
+    let id = AppCommandId::new("place_board_track").expect("a catalog id");
+    send(&mut f.app, Message::Menu(MenuMessage::Command(id)));
+    let placing = |app: &Signex| match facts(app) {
+        PcbPrimitiveFacts::Track(form) => form.end_cap,
+        other => panic!("the track form, not {other:?}"),
+    };
+    assert_eq!(placing(&f.app), Some(EndCap::Round), "a tool starts Round");
+    send(
+        &mut f.app,
+        panel(PcbPrimitiveMsg::EndCapPicked {
+            target: PrimitiveTarget::placement(f.path.clone()),
+            cap: EndCap::Flat,
+        }),
+    );
+    assert_eq!(
+        placing(&f.app),
+        Some(EndCap::Flat),
+        "the pick is the tool's"
+    );
 }
 
 /// #2575: picking an end cap stores it on the selected track as one undo

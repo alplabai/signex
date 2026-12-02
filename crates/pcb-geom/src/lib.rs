@@ -35,6 +35,7 @@ mod net_report;
 mod obstacle;
 pub mod panel;
 mod pick_filter;
+mod pocket_copper;
 mod pour_edit;
 mod progress;
 mod ratsnest;
@@ -97,6 +98,7 @@ pub use net_length::{
 };
 pub use net_report::{NetReport, net_named, net_reports};
 pub use pick_filter::{PickFilter, PickKind};
+pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
 pub use progress::{off_board_footprints, total_routed_length_mm};
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_fills};

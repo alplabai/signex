@@ -16,7 +16,9 @@ use signex_widgets::{CheckboxLabel as _, Label, checkbox, text};
 
 use super::linked::{Segment, segments};
 use super::rows::{Look, Section, field as field_input, fixed_mm, labelled, with_tip};
-use super::{PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, PrimitiveFlag, SP, TS, ViaFacts};
+use super::{
+    PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, PrimitiveFlag, SP, TS, TrackFacts, ViaFacts,
+};
 use crate::panels::{PanelMsg, form_look};
 use crate::styles::ti;
 
@@ -152,20 +154,25 @@ pub(super) fn source_rows<'a>(
     );
 }
 
-/// A track's paste or solder mask section (mockup row 95): closed while the rule
-/// decides. The solder section leads with Tented Top / Bottom, greyed:
-/// tracks do not store tenting yet.
+/// A track's paste or solder mask section (mockup row 95): closed while the
+/// rule decides. The solder section leads with Tented Top / Bottom (#2581);
+/// its Source and Expansion are greyed while every track is tented on the
+/// side its copper faces (no opening to size).
 pub(super) fn track_mask_section<'a>(
     look: Look<'a>,
-    common: &PrimitiveCommon,
-    title: MessageId,
+    f: &TrackFacts,
     field: PrimitiveField,
-    mask: Option<MaskExpansion>,
 ) -> Option<Element<'a, PanelMsg>> {
-    let key = if field == PrimitiveField::PasteMask {
-        "track-paste-mask"
+    let common = &f.common;
+    let solder = field == PrimitiveField::SolderMask;
+    let (title, key, mask) = if solder {
+        (
+            ids::PCB_PRIM_SOLDER_MASK,
+            "track-solder-mask",
+            f.solder_mask,
+        )
     } else {
-        "track-solder-mask"
+        (ids::PCB_PRIM_PASTE_MASK, "track-paste-mask", f.paste_mask)
     };
     let mut s = collapsible(
         look,
@@ -174,33 +181,35 @@ pub(super) fn track_mask_section<'a>(
         all_rule(&[mask]),
         mask_summary(look, &[mask]),
     );
-    if field == PrimitiveField::SolderMask {
-        let unstored = |side: MessageId| {
-            checkbox::<PanelMsg, Theme, iced::Renderer>(false)
-                .labelled(look.t(side))
-                .size(TS.body)
-                .text_size(TS.body)
-                .style(form_look::checkbox_style)
-                .boxed()
+    if solder {
+        let side = |flag: PrimitiveFlag, label: MessageId, tented: Option<bool>| {
+            flag_box(
+                look,
+                common,
+                flag,
+                label,
+                tented,
+                ids::PCB_PRIM_TRACK_TENTED_TIP,
+            )
         };
-        let sides = row![unstored(ids::PCB_PRIM_TOP), unstored(ids::PCB_PRIM_BOTTOM)]
-            .spacing(SP.m)
-            .boxed();
+        let sides = row![
+            side(PrimitiveFlag::TentedTop, ids::PCB_PRIM_TOP, f.tented.0),
+            side(
+                PrimitiveFlag::TentedBottom,
+                ids::PCB_PRIM_BOTTOM,
+                f.tented.1
+            ),
+        ]
+        .spacing(SP.m)
+        .boxed();
         s.push(
             common,
             ids::PCB_PRIM_TENTED,
-            labelled(
-                look,
-                ids::PCB_PRIM_TENTED,
-                with_tip(
-                    look,
-                    greyed_unless(look, false, sides),
-                    ids::PCB_PRIM_TRACK_TENT_UNSTORED,
-                ),
-            ),
+            labelled(look, ids::PCB_PRIM_TENTED, sides),
         );
     }
-    source_rows(look, common, field, mask, true, &mut s);
+    let open = !solder || f.mask_open;
+    source_rows(look, common, field, mask, open, &mut s);
     s.finish()
 }
 

@@ -55,6 +55,7 @@ fn pad(n: u128, thermal: PadThermal) -> Pad {
         layer_sizes: None,
         net_locked: false,
         thermal,
+        mask: Default::default(),
     }
 }
 

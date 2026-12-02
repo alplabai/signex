@@ -102,8 +102,9 @@ On a board, File ▸ Print (Ctrl+P), File ▸ Export ▸ PDF and
   or the default board area when it has none.
 - **Ink**: each set in its colour on white paper, or everything black.
 - **Show**: the board outline on every page, drill holes (pad and via holes
-  drawn open), and the title block (the board name, the page's sets, the
-  scale as `1:1`, `1:2.5` or `2:1`, and `n / N`).
+  drawn open), and the title block (the board name, the page's sets, each
+  followed by the stack names of its copper, `Top Side (L1)`, `Inner Copper
+  (L2, L3)` (#3331), the scale as `1:1`, `1:2.5` or `2:1`, and `n / N`).
 
 Drawn per set: a polygon pour as its computed fill (clear of other nets'
 copper, as on the canvas) with its outline stroked, a keepout or other rule

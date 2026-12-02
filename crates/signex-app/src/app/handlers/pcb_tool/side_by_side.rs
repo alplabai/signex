@@ -317,6 +317,7 @@ pub(super) fn bus_style(
         layer,
         width_mm,
         net: nets[0],
+        end_cap: Default::default(),
     };
     let width = rule_width(board, classes, rules, &style);
     let layers = 1 << layer_bit(layer);

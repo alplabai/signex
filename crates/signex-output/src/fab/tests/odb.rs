@@ -119,28 +119,25 @@ fn the_layers_take_their_type_from_the_typed_layer_in_physical_order() {
             .unwrap_or_else(|| panic!("{name} in {layers:?}"))
     };
     let kind = |name: &str| layers[row(name)][1..3].join(" ");
-    assert_eq!(kind("topcopper"), "BOARD SIGNAL");
+    // #3331: copper is named by its stack name, l1 the top, l4 the bottom.
+    assert_eq!(kind("l1"), "BOARD SIGNAL");
     // The layer table names Inner 1 "GND plane": a display name, which the
     // job never reads; its plane type does.
-    assert_eq!(kind("inner1copper"), "BOARD POWER_GROUND");
+    assert_eq!(kind("l2"), "BOARD POWER_GROUND");
+    assert_eq!(kind("l3"), "BOARD POWER_GROUND");
+    assert_eq!(kind("l4"), "BOARD SIGNAL");
     assert_eq!(kind("topsoldermask"), "BOARD SOLDER_MASK");
     assert_eq!(kind("bottomsilkscreen"), "BOARD SILK_SCREEN");
     assert_eq!(kind("topcourtyard"), "MISC DOCUMENT");
     assert_eq!(kind("dielectric1"), "BOARD DIELECTRIC");
     assert_eq!(kind("comp_+_top"), "BOARD COMPONENT");
-    assert_eq!(
-        layers[row("drill_pth")][1..].join(" "),
-        "BOARD DRILL topcopper bottomcopper"
-    );
-    assert_eq!(
-        layers[row("edgecuts")][1..].join(" "),
-        "BOARD ROUT topcopper bottomcopper"
-    );
+    assert_eq!(layers[row("drill_pth")][1..].join(" "), "BOARD DRILL l1 l4");
+    assert_eq!(layers[row("edgecuts")][1..].join(" "), "BOARD ROUT l1 l4");
     assert!(row("comp_+_top") < row("topsilkscreen"));
-    assert!(row("topsoldermask") < row("topcopper"));
-    assert!(row("topcopper") < row("dielectric1"));
-    assert!(row("dielectric1") < row("inner1copper"));
-    assert!(row("bottomcopper") < row("bottomsoldermask"));
+    assert!(row("topsoldermask") < row("l1"));
+    assert!(row("l1") < row("dielectric1"));
+    assert!(row("dielectric1") < row("l2"));
+    assert!(row("l4") < row("bottomsoldermask"));
     for layer in &layers {
         let dir = format!("steps/pcb/layers/{}", layer[0]);
         let has = |file: &str| job.contains_key(&format!("{dir}/{file}"));
