@@ -86,7 +86,7 @@ pub fn origin_of(url: &str) -> Result<String, LibraryError> {
 const UNCONFIRMED_HEAD: &str = "library server ";
 const UNCONFIRMED_TAIL: &str = " is not confirmed";
 
-fn unconfirmed_origin_error(origin: &str, path: &Path) -> LibraryError {
+pub(crate) fn unconfirmed_origin_error(origin: &str, path: &Path) -> LibraryError {
     LibraryError::Backend(format!(
         "{UNCONFIRMED_HEAD}{origin}{UNCONFIRMED_TAIL}: {} was not opened and no token was sent; \
          confirm this server before opening a library on it",
@@ -114,14 +114,26 @@ pub(crate) fn database_manifest_at(path: &Path) -> Option<SnxlibManifest> {
     matches!(file.manifest.mode, LibraryMode::Database { .. }).then_some(file.manifest)
 }
 
-fn ensure_origin_confirmed(
+/// Refuse before any keychain read or request: a file may take its token only
+/// from a keychain entry (bound to the server's origin), or from nowhere. An
+/// `${env:...}` reference could hand a confirmed-but-unrelated server whatever
+/// secret that variable holds. The variable is never read here, and its name
+/// stays out of the message.
+fn ensure_openable(
     manifest: &SnxlibManifest,
     path: &Path,
     env: &DatabaseOpenEnv<'_>,
 ) -> Result<(), LibraryError> {
-    let LibraryMode::Database { url, .. } = &manifest.mode else {
+    let LibraryMode::Database { url, auth } = &manifest.mode else {
         return Ok(());
     };
+    if auth.contains("${") {
+        return Err(LibraryError::Backend(format!(
+            "{} takes its library token from an environment variable; Signex opens a library \
+             server from a file only with a keychain entry (@signex-keychain:NAME)",
+            path.display()
+        )));
+    }
     let origin = origin_of(url)?;
     if (env.trusted)(&origin) {
         Ok(())
@@ -138,7 +150,7 @@ pub(crate) fn open_database(
     manifest: SnxlibManifest,
     env: &DatabaseOpenEnv<'_>,
 ) -> Result<Arc<DatabaseAdapter>, LibraryError> {
-    ensure_origin_confirmed(&manifest, path, env)?;
+    ensure_openable(&manifest, path, env)?;
     let adapter = DatabaseAdapter::from_snxlib_with_keychain(manifest, env.keychain)?;
     adapter.list_tables().map_err(|e| {
         LibraryError::Backend(format!(
@@ -158,7 +170,7 @@ pub(crate) fn reopen_database_for_read(
 ) -> Option<Result<Arc<dyn LibraryAdapter>, LibraryError>> {
     let manifest = database_manifest_at(path)?;
     Some(
-        ensure_origin_confirmed(&manifest, path, env)
+        ensure_openable(&manifest, path, env)
             .and_then(|()| open_for_read(path, env.keychain, env.trusted)),
     )
 }
