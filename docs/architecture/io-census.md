@@ -69,8 +69,12 @@ nobody thought of.
 IO function: a bare call when the IO function is a free fn; a path call
 through its impl type or module, through `Self`/`self` inside that type, or
 through `super`/`crate`; a method call on `self` inside that type. That
-over-counts (a call of the other fn in those forms counts too); the price is
-accepted so no caller is dropped. A method call on any other receiver
+over-counts (a call of the other fn in those forms counts too), so these
+calls are their own tier, kind `helper?` (guessed), beside the certain tier
+(direct hits and `helper` calls of a uniquely named IO function). A guessed
+line counts and may not grow, and its growth message does not send the author
+to a port; the edit rule does not apply to it, so editing a guessed call
+(`resolve(1)` to `resolve(2)` in UI code) is not blocked. A method call on any other receiver
 (`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
 text, and counting every such call added about 15,000 lines that measure
 nothing. To keep that gap from growing, `scripts/io-census/helpers.txt` lists
@@ -78,7 +82,16 @@ every shared IO name as `ambiguous`; it must match the tree, and with
 `--no-growth` a name the base lacks fails, so a new fn cannot take an IO
 function's name and hide its callers. `Type::name` entries in
 `rules/io-helper.yml` (`Engine::open`, `SignexDir::open_folder`) count
-qualified calls of a shared name directly.
+qualified calls of a shared name directly, in the certain tier.
+
+**Limits.** Direct IO sites are always counted, and in the DOMAIN crates the
+clippy half also catches direct calls the text rules miss. Callers are found
+by name, so these caller shapes are not counted: a method call on a receiver
+other than `self` for a shared (frozen) name, a generic call `f::<T>()`, a
+call through a fn pointer, and a call through a renamed import or a
+re-export path. Test calls are left out by the line ranges of test items, so
+a call under a statement-level `#[cfg(test)]` inside a production fn counts,
+a safe over-count.
 
 Production code only: `crates/*/src`. Test code is left out by module, never
 by file name: items under a test attribute (`utils/in-test.yml`), the file of

@@ -218,7 +218,7 @@ t="$(tree ambiguous_io_fn_unlisted)"
 put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
 fn user() { open(); }'
 put "$t" crates/other/src/lib.rs 'pub fn open() {}'
-printf '%s\n' 'demo src/lib.rs::open file 1' 'demo src/lib.rs::user helper 1' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo src/lib.rs::open file 1' 'demo src/lib.rs::user helper? 1' > "$t/scripts/io-census-baseline.txt"
 expect ambiguous_io_fn_unlisted 1 "$t"
 said ambiguous_io_fn_unlisted 'helpers.txt does not match'
 printf '%s\n' 'ambiguous open 2 definitions' > "$t/scripts/io-census/helpers.txt"
@@ -359,7 +359,7 @@ t="$(tree shared_name_listed)"
 put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
 mod other { pub fn io_fn() {} }
 fn d() { io_fn(); io_fn(); }'
-printf '%s\n' 'demo src/lib.rs::io_fn file 1' 'demo src/lib.rs::d helper 2' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo src/lib.rs::io_fn file 1' 'demo src/lib.rs::d helper? 2' > "$t/scripts/io-census-baseline.txt"
 printf '%s\n' 'ambiguous io_fn 2 definitions' > "$t/scripts/io-census/helpers.txt"
 expect shared_name_listed 0 "$t"
 
@@ -373,6 +373,49 @@ mod t;'
 put "$t" crates/demo/src/prod.rs 'pub fn f() { std::fs::read("a"); }'
 expect path_double_inclusion 1 "$t"
 said path_double_inclusion 'demo src/prod.rs::f file'
+
+# ---- guessed tier (helper?): calls of a shared IO name
+# shared_tree <name>: `resolve` is an IO fn in lib.rs and a theme fn in
+# theme.rs; heading() calls the shared name. Base committed.
+shared_tree() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() { resolve(1); }'
+  put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(shared_tree guessed_line_edit_passes)"
+if ! grep -qF 'heading helper? 1' "$t/scripts/io-census-baseline.txt"; then
+  echo "FAIL  guessed_line_edit_passes — heading is not a helper? line"
+  failures=$((failures + 1))
+fi
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() { resolve(2); }'
+expect guessed_line_edit_passes 0 "$t" --no-growth HEAD
+t="$(shared_tree guessed_site_new_fails)"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() { resolve(1); }
+fn footer() { resolve(3); }'
+expect guessed_site_new_fails 1 "$t" --no-growth HEAD
+said guessed_site_new_fails 'helper?, maybe not IO'
+if grep -q 'footer.*do it through a port' "$TMP/guessed_site_new_fails.out"; then
+  echo "FAIL  guessed_site_new_fails — a guessed line is sent to a port"
+  failures=$((failures + 1))
+fi
+# A certain line keeps the edit rule.
+t="$(tree certain_line_edit_fails)"
+put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
+fn heading() { load(1); }'
+commit_base "$t"
+put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
+fn heading() { load(2); }'
+expect certain_line_edit_fails 1 "$t" --no-growth HEAD
+said certain_line_edit_fails 'edits baselined IO lines'
 
 # ---- launch hits in test code are keyed by their test fn
 t="$(tree launch_test_fn_keys)"
