@@ -28,6 +28,16 @@ pub(super) fn view(ctx: &PanelContext) -> Option<Element<'_, PanelMsg>> {
     )
 }
 
+/// A `.btn.sm` that hugs its label: the kit's small height and padding, so
+/// "Remove selection" is no wider than its text needs.
+pub(super) fn small_button<'a>(
+    ctx: &'a PanelContext,
+    label: signex_i18n::Localized,
+    on_press: Option<PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    crate::kit::button::small_face(&ctx.tokens, text(label).size(TS.body), on_press)
+}
+
 fn hidden<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMsg> {
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
@@ -66,6 +76,7 @@ fn members<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelM
     let name = row![
         text_input(UserText::new(String::new()), &foot.name)
             .on_input_maybe((!foot.locked).then_some(|s: String| um(UnionsMsg::RenameEdited(s))))
+            .style(crate::panels::form_look::text_input_style)
             .size(TS.body)
             .width(Length::Fill),
         text(t!(ctx.i18n, ids::UNIONS_FOOT_MEMBERS, "count" => foot.members as i64))
@@ -98,18 +109,16 @@ fn members<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelM
     let buttons: Row<Element<'a, PanelMsg>> = Row::new()
         .spacing(SP.s)
         .align_y(Alignment::Center)
-        .push(dialog_button(
+        .push(small_button(
+            ctx,
             t!(ctx.i18n, ids::UNIONS_FOOT_ADD),
-            DialogButtonKind::Secondary,
             foot.can_add.then_some(um(UnionsMsg::AddSelectionRequested)),
-            tokens,
         ))
-        .push(dialog_button(
+        .push(small_button(
+            ctx,
             t!(ctx.i18n, ids::UNIONS_FOOT_REMOVE),
-            DialogButtonKind::Secondary,
             foot.can_remove
                 .then_some(um(UnionsMsg::RemoveSelectionRequested)),
-            tokens,
         ))
         .push(Space::new().width(Length::Fill).boxed())
         .push(dialog_button(

@@ -5,11 +5,14 @@
 //! a row of colours under its layer. Files that are not fabrication data
 //! close the list as "Not read".
 
-use iced::widget::{Column, Row, Space, column, container, mouse_area, row, scrollable};
+use std::sync::OnceLock;
+
+use iced::widget::text::{Ellipsis, Wrapping};
+use iced::widget::{Column, Row, Space, container, mouse_area, row, scrollable, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_gerber::{CopperSide, DrillKind, FileFunction, NameSource, PackageLayer, Side};
 use signex_i18n::{Localized, UserText, ids, t};
-use signex_widgets::{button, checkbox, text};
+use signex_widgets::{button, text};
 
 use super::{Look, SP, TS};
 use crate::app::gerber_viewer::state::{OpenPackage, SWATCHES};
@@ -79,37 +82,38 @@ fn layer_row<'a>(
         look.tokens,
         below(),
     );
-    let eye = checkbox(shown).on_toggle(move |_| GerberViewerMsg::LayerVisibilityToggled(layer));
-    let eye = hint_tooltip(
-        eye.boxed(),
-        look.t(ids::GERBER_VIEWER_SHOW_TIP),
-        look.tokens,
-        below(),
-    );
-    let names = column![
+    let eye = eye_toggle(look, shown, if shown { ink } else { quiet }, layer);
+    let eye = hint_tooltip(eye, look.t(ids::GERBER_VIEWER_SHOW_TIP), look.tokens, below());
+    // One line per row: the layer name, then the file name, cut with an
+    // ellipsis where the dock is narrow instead of wrapping.
+    let names = row![
         text(layer_name(look, entry))
             .size(TS.dense)
             .color(ink)
+            .wrapping(Wrapping::None)
             .boxed(),
         text(UserText::new(entry.image.file.clone()))
             .size(TS.caption)
             .color(quiet)
+            .wrapping(Wrapping::None)
+            .ellipsis(Ellipsis::End)
+            .width(Length::Fill)
             .boxed(),
-    ];
+    ]
+    .spacing(SP.xs)
+    .align_y(Alignment::Center);
     let name = button(names)
         .padding(0)
         .width(Length::Fill)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(GerberViewerMsg::LayerPicked(layer));
-    let line = row![
-        grip,
-        eye,
-        swatch(look, open, layer),
-        name.boxed(),
-        badge(look, entry),
-    ]
-    .spacing(SP.xs)
-    .align_y(Alignment::Center);
+    let mut line = row![grip, eye, swatch(look, open, layer), name.boxed()]
+        .spacing(SP.xs)
+        .align_y(Alignment::Center);
+    if entry.pair.is_some() {
+        line = line.push(pair_link(quiet));
+    }
+    let line = line.push(badge(look, entry));
     let fill = current.then_some(r.selected);
     let row = container(line)
         .padding([SP.xs, SP.xs])
@@ -125,6 +129,44 @@ fn layer_row<'a>(
 
 fn below() -> iced::widget::tooltip::Position {
     iced::widget::tooltip::Position::Bottom
+}
+
+/// A 14 px icon in `ink` (an `svg` tinted through its style).
+fn tinted<'a>(handle: svg::Handle, side: f32, ink: Color) -> Element<'a, GerberViewerMsg> {
+    svg(handle)
+        .width(side)
+        .height(side)
+        .style(move |_: &Theme, _| svg::Style {
+            color: Some(ink),
+            ..Default::default()
+        })
+        .boxed()
+}
+
+/// The visibility toggle (mockup `.gv-lr` eye): an eye while the layer
+/// shows, a struck eye while it is hidden.
+pub(super) fn eye_toggle<'a>(
+    look: Look<'a>,
+    shown: bool,
+    ink: Color,
+    layer: usize,
+) -> Element<'a, GerberViewerMsg> {
+    let icon = tinted(crate::panels::pcb_layers::eye_handle(!shown), TS.body + SP.xs, ink);
+    button(icon)
+        .padding(0)
+        .style(crate::styles::ghost_button(look.tokens))
+        .on_press(GerberViewerMsg::LayerVisibilityToggled(layer))
+        .boxed()
+}
+
+/// The link icon of a top / bottom pair (mockup `.gv-lr .pair`).
+fn pair_link<'a>(ink: Color) -> Element<'a, GerberViewerMsg> {
+    const LINK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M6.5 9.5l3-3M5.2 7.3L4 8.5a2.3 2.3 0 003.3 3.3l1.2-1.2M10.8 8.7L12 7.5a2.3 2.3 0 00-3.3-3.3L7.5 5.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>"#;
+    static HANDLE: OnceLock<svg::Handle> = OnceLock::new();
+    let handle = HANDLE
+        .get_or_init(|| svg::Handle::from_memory(LINK))
+        .clone();
+    tinted(handle, TS.body, ink)
 }
 
 /// The layer's colour; a press opens its colour row.
@@ -206,7 +248,7 @@ fn badge<'a>(look: Look<'a>, entry: &PackageLayer) -> Element<'a, GerberViewerMs
         ),
     };
     let pill = container(text(look.t(label)).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .style(crate::styles::pill(look.tokens, PillTone::Neutral));
     hint_tooltip(pill.boxed(), tip, look.tokens, below())
 }
@@ -221,7 +263,7 @@ fn not_read_row<'a>(look: Look<'a>, file: &str) -> Element<'a, GerberViewerMsg> 
             .width(Length::Fill)
             .boxed(),
         container(text(look.t(ids::GERBER_VIEWER_NOT_READ)).size(TS.caption))
-            .padding([0.0, SP.xs])
+            .padding(crate::kit::inset::horizontal(SP.xs))
             .style(crate::styles::pill(look.tokens, PillTone::Warn))
             .boxed(),
     ]

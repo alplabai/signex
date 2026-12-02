@@ -272,12 +272,46 @@ pub fn small_menu<'a, M: Clone + 'a>(
         .boxed()
 }
 
+/// A `.btn.sm` around `face`: bordered (the [`small`] look), the small
+/// height and padding, hugging its content. `on_press: None` greys it.
+pub fn small_face<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    face: impl Into<iced::Element<'a, M>>,
+    on_press: Option<M>,
+) -> iced::Element<'a, M> {
+    use iced::Widget as _;
+    let size = size(true);
+    signex_widgets::button(face)
+        .padding(size.padding)
+        .height(size.height)
+        .style(small(tokens))
+        .on_press_maybe(on_press)
+        .boxed()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout_probe::root_size;
     use signex_types::theme::{ThemeId, theme_tokens};
 
     const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
+
+    /// A toolbar tool is a bordered `.btn.sm`: 22 px high in both themes,
+    /// hugging its label rather than filling the bar.
+    #[test]
+    fn a_small_face_is_the_small_height_and_hugs_its_label() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let face = signex_widgets::text(signex_i18n::UserText::new("Remove selection"));
+            let el = small_face(&t, face, Some(()));
+            let s = root_size(el, iced::Size::new(600.0, 100.0));
+            assert!((s.height - metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5, "{id:?} {s:?}");
+            assert!(s.width < 300.0, "{id:?} {s:?}");
+            let style = active(small(&t));
+            assert_ne!(style.border.width, 0.0, "{id:?}: bordered");
+        }
+    }
 
     fn active<F: Fn(&Theme, button::Status) -> button::Style>(style: F) -> button::Style {
         style(&Theme::Dark, button::Status::Active)

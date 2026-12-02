@@ -299,7 +299,7 @@ impl Signex {
                 ),
                 dialog_button(
                     t!(i18n, ids::WORKSPACE_LAYOUTS_EXPORT),
-                    DialogButtonKind::Ghost,
+                    DialogButtonKind::Secondary,
                     has_user.then(|| manage(ManageLayoutsMsg::ExportRequested)),
                     tokens,
                 ),

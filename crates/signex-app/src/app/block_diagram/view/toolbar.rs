@@ -12,7 +12,7 @@ use signex_i18n::{Localized, MessageId, ids};
 use signex_output::BlockDiagramFormat;
 use signex_widgets::doc_tab_shell::Toolbar;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::{CheckboxLabel as _, button, checkbox, segmented, text};
+use signex_widgets::{CheckboxLabel as _, checkbox, segmented, text};
 
 use super::{Look, SP, TS, VariantField};
 use crate::app::block_diagram::state::{DiagramItem, DiagramTool, DiagramView};
@@ -275,12 +275,13 @@ fn tool<'a>(
         (true, true) => ti(look.tokens.accent),
         (true, false) => ti(look.tokens.text),
     };
-    let face = button(text(look.t(label)).size(TS.dense).color(ink))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::ghost_button(look.tokens))
-        .on_press_maybe(on_press);
+    let face = crate::kit::button::small_face(
+        look.tokens,
+        text(look.t(label)).size(TS.dense).color(ink),
+        on_press,
+    );
     hint_tooltip(
-        face.boxed(),
+        face,
         tip,
         look.tokens,
         iced::widget::tooltip::Position::Bottom,

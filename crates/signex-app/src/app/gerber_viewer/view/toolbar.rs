@@ -7,7 +7,7 @@
 use iced::{Element, Widget as _};
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_widgets::doc_tab_shell::Toolbar;
-use signex_widgets::{button, segmented, text};
+use signex_widgets::{segmented, text};
 
 /// The Open menu's shortcut as the keymap spells it; shown as this OS
 /// writes it (Ctrl+O, or ⌘O on macOS).
@@ -15,7 +15,7 @@ const OPEN_SHORTCUT: &str = "Mod+O";
 /// Measure's key, handled on the tab (`measure/keys.rs`).
 const MEASURE_SHORTCUT: &str = "M";
 
-use super::{Look, SP, TS};
+use super::{Look, TS};
 use crate::app::gerber_viewer::state::{GerberViewerState, LengthUnit};
 use crate::app::gerber_viewer::{CompareMsg, GerberViewerMsg, MeasureMsg};
 use crate::panels::graphite::hint_tooltip;
@@ -63,6 +63,9 @@ pub(super) fn view<'a>(
         .push(compare_with_board(look, viewer))
         .separator()
         .push(units(look, viewer));
+    if let Some(open) = open {
+        bar = bar.push_end(zoom_readout(look, open.camera.zoom));
+    }
     if viewer.reading.is_some() {
         bar = bar.push_end(
             text(look.t(ids::GERBER_VIEWER_READING))
@@ -72,6 +75,22 @@ pub(super) fn view<'a>(
         );
     }
     bar
+}
+
+/// The zoom readout (mockup `.gv-bar .zm`): the camera's zoom as a percent
+/// of the fit, in the caption mono ink, right-aligned in 42 px at least.
+pub(super) fn zoom_readout<'a>(look: Look<'a>, zoom: f64) -> Element<'a, GerberViewerMsg> {
+    let percent = format!("{:.0}%", zoom * 100.0);
+    iced::widget::container(
+        text(signex_i18n::UserText::new(percent))
+            .size(TS.caption)
+            .font(iced::Font::MONOSPACE)
+            .color(resolve(look.tokens).ink3)
+            .boxed(),
+    )
+    .width(iced::Length::Fixed(TS.body * 42.0 / 12.0))
+    .align_x(iced::alignment::Horizontal::Right)
+    .boxed()
 }
 
 /// A tool that acts only on open files.
@@ -177,12 +196,13 @@ fn tool<'a>(
         (true, true) => ti(look.tokens.accent),
         (true, false) => ti(look.tokens.text),
     };
-    let face = button(text(look.t(label)).size(TS.dense).color(ink))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::ghost_button(look.tokens))
-        .on_press_maybe(on_press);
+    let face = crate::kit::button::small_face(
+        look.tokens,
+        text(look.t(label)).size(TS.dense).color(ink),
+        on_press,
+    );
     hint_tooltip(
-        face.boxed(),
+        face,
         tip,
         look.tokens,
         iced::widget::tooltip::Position::Bottom,

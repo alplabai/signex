@@ -155,7 +155,9 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     for tag in &u.tags {
         tags = tags.push(tag_pill(format!("#{tag}"), None, &ctx.i18n, tokens));
     }
-    let left = column![name, tags].spacing(SP.xs).width(Length::Fill);
+    let left = column![name, tags.wrap().vertical_spacing(SP.xs)]
+        .spacing(SP.xs)
+        .width(Length::Fill);
     let sel = || (u.sheet.clone(), u.uuid);
     let (sheet, union) = sel();
     let members = action(
