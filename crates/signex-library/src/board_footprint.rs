@@ -347,6 +347,7 @@ fn copper_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintR
         net_locked: false,
         // #2593: the pour connecting to the board pad reads these.
         thermal: pad.thermal,
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };

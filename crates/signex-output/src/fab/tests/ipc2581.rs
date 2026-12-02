@@ -59,11 +59,13 @@ fn the_layers_take_their_function_from_the_typed_layer() {
         format!("<Layer name=\"{name}\" layerFunction=\"{function}\" side=\"{side}\"")
     };
     for expected in [
-        layer("TopCopper", "SIGNAL", "TOP"),
+        // #3331: copper carries its stack name, L1 the top, L4 the bottom.
+        layer("L1", "SIGNAL", "TOP"),
         // The layer table names Inner 1 "GND plane": a display name, which
         // the file never reads; its plane type does.
-        layer("Inner1Copper", "PLANE", "INTERNAL"),
-        layer("BottomCopper", "SIGNAL", "BOTTOM"),
+        layer("L2", "PLANE", "INTERNAL"),
+        layer("L3", "PLANE", "INTERNAL"),
+        layer("L4", "SIGNAL", "BOTTOM"),
         layer("TopSolderMask", "SOLDERMASK", "TOP"),
         layer("BottomSilkscreen", "LEGEND", "BOTTOM"),
         layer("EdgeCuts", "BOARD_OUTLINE", "ALL"),
@@ -74,7 +76,10 @@ fn the_layers_take_their_function_from_the_typed_layer() {
         assert!(xml.contains(&expected), "{expected}");
     }
     assert!(!xml.contains("GND plane"));
-    assert!(xml.contains("<Span fromLayer=\"TopCopper\" toLayer=\"BottomCopper\"/>"));
+    assert!(xml.contains("<Span fromLayer=\"L1\" toLayer=\"L4\"/>"));
+    // A part names the copper it sits on by the declared name too.
+    assert!(xml.contains("layerRef=\"L1\""));
+    assert!(!xml.contains("Copper\""), "no copper token is left");
     let stack_rows = xml.matches("<StackupLayer ").count();
     assert_eq!(
         stack_rows,

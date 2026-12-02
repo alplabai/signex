@@ -232,9 +232,8 @@ impl Signex {
                     .map(|pad| (&frame, pad))
                     .collect();
                 let common = self.primitive_common(board, target, editable)?;
-                let origin = board.options.origin;
                 PcbPrimitiveFacts::Pad(super::facts::pad_facts(
-                    origin,
+                    board,
                     common,
                     &pads,
                     &signex_renderer::pcb::board_copper_layers(&board.layers),

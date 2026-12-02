@@ -8,7 +8,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_stack::{LayerStack, StackLayerKind};
 
-use super::layers::{FabLayer, Face};
+use super::layers::{CopperStack, FabLayer, Face};
 
 /// What a layer is for in a whole-job export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,10 +108,14 @@ impl LayerPlace {
     }
 }
 
-/// The name a layer carries in an export: its file token (`TopCopper`,
-/// `Inner1Copper`, `Mechanical3`), or for a mechanical layer the name the
-/// layer table gives it, when it gives one.
-pub(crate) fn layer_label(board: &PcbBoard, layer: PcbLayer) -> String {
+/// The name a layer carries in an export: copper its stack name (`L1`,
+/// `L2`, ..., `Ln`; #3331), a mechanical layer the name the layer table
+/// gives it, when it gives one, every other layer its file token
+/// (`TopSolderMask`, `Mechanical3`).
+pub(crate) fn layer_label(board: &PcbBoard, copper: &CopperStack, layer: PcbLayer) -> String {
+    if let PcbLayer::Copper(layer) = layer {
+        return copper.name(layer);
+    }
     let token = pcb_layer_token(layer);
     if let PcbLayer::Mechanical(_) = layer {
         let named = board
@@ -250,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mechanical_layer_keeps_its_name_and_the_rest_their_token() {
+    fn a_mechanical_layer_keeps_its_name_copper_its_stack_name_and_the_rest_their_token() {
         let mut board = super::super::tests::fixture::empty_board();
         board.layers.push(LayerDef {
             id: 70,
@@ -259,10 +263,19 @@ mod tests {
             display_name: "Board Fold".into(),
         });
         let mech = |n| PcbLayer::Mechanical(MechanicalLayer::new(n).unwrap());
-        assert_eq!(layer_label(&board, mech(3)), "Board Fold");
-        assert_eq!(layer_label(&board, mech(4)), "Mechanical4");
-        let inner = PcbLayer::Copper(CopperLayer::Inner(InnerCopper::new(1).unwrap()));
-        assert_eq!(layer_label(&board, inner), "Inner1Copper");
+        let inner_copper = CopperLayer::Inner(InnerCopper::new(1).unwrap());
+        let copper = CopperStack::of(&board, [inner_copper].into_iter());
+        assert_eq!(layer_label(&board, &copper, mech(3)), "Board Fold");
+        assert_eq!(layer_label(&board, &copper, mech(4)), "Mechanical4");
+        let inner = PcbLayer::Copper(inner_copper);
+        // #3331: copper carries its stack name, as the app names it.
+        assert_eq!(layer_label(&board, &copper, inner), "L2");
+        let bottom = PcbLayer::Copper(CopperLayer::Bottom);
+        assert_eq!(layer_label(&board, &copper, bottom), "L3");
+        assert_eq!(
+            layer_label(&board, &copper, tech(TechnicalLayer::SolderMaskTop)),
+            "TopSolderMask"
+        );
         assert_eq!(LayerPlace::of(inner), LayerPlace::Inner);
         assert_eq!(LayerPlace::of(mech(3)), LayerPlace::Board);
         assert_eq!(

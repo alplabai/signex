@@ -81,6 +81,7 @@ fn pad(uuid: Uuid, number: &str, x: f64, smd: bool) -> Pad {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }
@@ -167,10 +168,14 @@ struct Fixture {
 }
 
 fn open_board() -> Fixture {
+    open(board())
+}
+
+fn open(board: PcbBoard) -> Fixture {
     let _ = diagnostics::init_logging();
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("board.snxpcb");
-    std::fs::write(&path, SnxPcb::new(board()).write_string().unwrap()).unwrap();
+    std::fs::write(&path, SnxPcb::new(board).write_string().unwrap()).unwrap();
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
     let task = app.update(Message::File(FileMsg::Opened(Some(path.clone()))));
@@ -527,4 +532,79 @@ fn a_through_hole_pad_keeps_its_stack() {
         "Multi-Layer"
     );
     assert_eq!(pad.component_designator.as_deref(), Some("U1"));
+}
+
+fn smd_mask(app: &Signex) -> signex_types::pcb_pad_mask::PadMask {
+    live(app).footprints[0]
+        .pads
+        .iter()
+        .find(|p| p.uuid == SMD)
+        .expect("the surface pad")
+        .mask
+}
+
+fn pick_source(f: &mut Fixture, t: &PrimitiveTarget, field: PrimitiveField, manual: bool) {
+    send(
+        &mut f.app,
+        Message::Dock(DockMessage::Panel(PanelMsg::PcbPrimitive(
+            PcbPrimitiveMsg::MaskModePicked {
+                target: t.clone(),
+                field,
+                manual,
+            },
+        ))),
+    );
+}
+
+/// #3228 (mockup row 97): under Rule a pad's Expansion is the board rule's
+/// value; Manual starts at it as one undo step, a typed value is the pad's
+/// own and what the board makes it with, and Rule drops it again.
+#[test]
+fn a_pads_mask_expansion_shows_the_rule_and_takes_its_own_value() {
+    use signex_app::panels::pcb_primitive_properties::PadMaskFacts;
+    use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
+    let mut b = board();
+    b.options.mask_expansion.paste = MaskValue::Percent { pct: -40.0 };
+    b.options.mask_expansion.solder = MaskValue::Length { mm: 0.05 };
+    let mut f = open(b);
+    click(&mut f.app, 65.0, 10.0);
+    let PcbPrimitiveFacts::Pad(pad) = facts(&f.app) else {
+        panic!("the pad panel shows");
+    };
+    let rule_paste = PadMaskFacts {
+        manual: Some(false),
+        value: Some(MaskValue::Percent { pct: -40.0 }),
+        editable: true,
+    };
+    assert_eq!(pad.paste_mask, rule_paste, "Rule shows the rule's value");
+    assert_eq!(pad.solder_mask.value, Some(MaskValue::Length { mm: 0.05 }));
+    let t = pad.common.target.clone();
+    let edited = assert_one_step(&mut f, |f| {
+        pick_source(f, &t, PrimitiveField::SolderMask, true);
+    });
+    let own = edited.footprints[0].pads.iter().find(|p| p.uuid == SMD);
+    assert_eq!(
+        own.map(|p| p.mask.solder),
+        Some(Some(MaskValue::Length { mm: 0.05 })),
+        "Manual starts at the rule's value"
+    );
+    pick_source(&mut f, &t, PrimitiveField::PasteMask, true);
+    type_value(&mut f, &t, PrimitiveField::PasteMask, "-20");
+    assert_eq!(
+        smd_mask(&f.app).paste,
+        Some(MaskValue::Percent { pct: -20.0 })
+    );
+    let board = live(&f.app);
+    let made = board.footprints[0].pads.iter().find(|p| p.uuid == SMD);
+    assert_eq!(
+        made.map(|p| board.pad_mask_value(p, MaskKind::Paste)),
+        Some(MaskValue::Percent { pct: -20.0 }),
+        "the outputs read the pad's own value"
+    );
+    let PcbPrimitiveFacts::Pad(pad) = facts(&f.app) else {
+        panic!("the pad panel shows");
+    };
+    assert_eq!(pad.paste_mask.manual, Some(true));
+    pick_source(&mut f, &t, PrimitiveField::PasteMask, false);
+    assert!(smd_mask(&f.app).is_rule(), "Rule drops the pad's value");
 }

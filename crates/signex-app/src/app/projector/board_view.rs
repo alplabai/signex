@@ -1,5 +1,7 @@
 //! The visible board, drawn into the PCB canvases.
 
+use signex_i18n::{ids, t};
+
 use crate::app::Signex;
 
 impl Signex {
@@ -32,6 +34,12 @@ impl Signex {
                 snapshot
             }
         });
+        // #3206: a pocket the stack cannot place is said once per board.
+        for id in ratsnest.untold_pockets() {
+            let i18n = &self.ui_state.i18n;
+            let line = t!(i18n, ids::PCB_POCKET_DEPTH_UNPLACED, "id" => id.to_string());
+            crate::diagnostics::log_warning(line.into_string());
+        }
         self.interaction_state.pcb_ratsnest = ratsnest;
         let board_grid = self
             .active_pcb()

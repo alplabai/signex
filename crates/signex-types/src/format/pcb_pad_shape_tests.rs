@@ -50,6 +50,7 @@ fn pad(n: u128, shape: PadShape, ratio: f64, rotation: f64) -> Pad {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
     }
 }
 

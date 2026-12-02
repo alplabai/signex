@@ -16,6 +16,7 @@ use pdf_writer::{Finish, Name, Pdf, Rect, Ref};
 use serde::{Deserialize, Serialize};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::{BoardSide, PcbLayer, TechnicalLayer};
 use signex_types::schematic::SheetOrientation;
 use thiserror::Error;
@@ -242,6 +243,23 @@ impl BoardPrintText {
             .find(|(s, _)| *s == set)
             .map_or(set.id(), |(_, name)| name.as_str())
     }
+
+    /// A set's name in the title block, followed by the stack names of the
+    /// copper it prints (#3331): `Top Side (L1)`, `Inner Copper (L2, L3)`.
+    fn set_label(&self, set: BoardLayerSet, order: &CopperOrder) -> String {
+        let name = self.set_name(set);
+        let copper: Vec<String> = order
+            .layers()
+            .iter()
+            .filter(|c| set.contains(PcbLayer::Copper(**c)))
+            .map(|c| order.name(*c))
+            .collect();
+        if copper.is_empty() {
+            name.to_string()
+        } else {
+            format!("{name} ({})", copper.join(", "))
+        }
+    }
 }
 
 /// What one printed page holds.
@@ -324,6 +342,7 @@ fn render_pages(
     let mut contents = Vec::with_capacity(plan.len());
     let mut pages = Vec::with_capacity(plan.len());
     let fills = pcb_geom::zone_fills(board);
+    let copper = board.copper_order();
     for (index, (sets, mirrored)) in plan.iter().enumerate() {
         let mut surface = PdfSurface::new(fonts);
         let drawing = match sets.as_slice() {
@@ -349,7 +368,7 @@ fn render_pages(
         if options.title_block {
             let label = sets
                 .iter()
-                .map(|s| text.set_name(*s))
+                .map(|s| text.set_label(*s, &copper))
                 .collect::<Vec<_>>()
                 .join(" + ");
             let label = if *mirrored {

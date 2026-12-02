@@ -1,5 +1,6 @@
 //! The mask settings of a board track or via (#2378; its lock is the item's
-//! own `locked` field, #2407) and a track's end cap (#2575): what the
+//! own `locked` field, #2407), a track's end cap (#2575) and its tenting
+//! per side (#2581): what the
 //! Track and Via panels edit beyond geometry and net. Saved in optional
 //! `[tracks]` / `[vias]` columns (`format::pcb_row_columns`), written only
 //! when a setting differs from the default, so a board that never sets one
@@ -8,7 +9,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::pcb::Segment;
 use crate::pcb_end_cap::EndCap;
+use crate::pcb_layer::BoardSide;
 use crate::pcb_via_protection::{PlugSide, ViaFill};
 
 /// How far a mask opening reaches past the copper of one item.
@@ -47,11 +50,31 @@ pub struct TrackAttributes {
     /// How the track ends (#2575); Round unless set.
     #[serde(default, skip_serializing_if = "EndCap::is_round")]
     pub end_cap: EndCap,
+    /// Mask covers the track on the top side: no opening there (#2581).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tented_top: bool,
+    /// Mask covers the track on the bottom side (#2581).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tented_bottom: bool,
 }
 
 impl TrackAttributes {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// Whether the mask covers the track on `side`.
+    pub fn is_tented(&self, side: BoardSide) -> bool {
+        match side {
+            BoardSide::Top => self.tented_top,
+            BoardSide::Bottom => self.tented_bottom,
+        }
+    }
+
+    /// Whether either side is tented: data a board file before
+    /// `snxpcb/1.17` does not carry.
+    pub fn has_tenting(&self) -> bool {
+        self.tented_top || self.tented_bottom
     }
 
     /// Every manual expansion is a finite number.
@@ -116,9 +139,84 @@ impl ViaAttributes {
     }
 }
 
+impl Segment {
+    /// The board side a track's copper faces; `None` on an inner or
+    /// unknown layer, which has no mask over it.
+    pub fn mask_side(&self) -> Option<BoardSide> {
+        crate::format::parse_pcb_layer(&self.layer)?
+            .copper()?
+            .side()
+    }
+
+    /// Whether the mask covers the track on the side its copper faces
+    /// (#2581); an inner track never is.
+    pub fn is_tented_on_its_side(&self) -> bool {
+        self.mask_side()
+            .is_some_and(|side| self.attributes.is_tented(side))
+    }
+
+    /// The side and manual expansion (mm) of a track's solder mask
+    /// opening. A track bares copper only on an outer layer, with a manual
+    /// expansion of its own (#2378), and not tented on that side (#2581).
+    /// The one rule DRC, the 3D board and the fixes read.
+    pub fn mask_opening_mm(&self) -> Option<(BoardSide, f64)> {
+        let side = self.mask_side()?;
+        let grow = self.attributes.solder_mask.manual_mm()?;
+        (!self.attributes.is_tented(side)).then_some((side, grow))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn track_on(layer: &str, attributes: TrackAttributes) -> Segment {
+        Segment {
+            uuid: uuid::Uuid::nil(),
+            start: crate::schematic::Point::new(0.0, 0.0),
+            end: crate::schematic::Point::new(1.0, 0.0),
+            width: 0.2,
+            layer: layer.to_string(),
+            net: 0,
+            locked: false,
+            attributes,
+            unknown_columns: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_track_opens_the_mask_only_on_its_own_untented_outer_side() {
+        let manual = TrackAttributes {
+            solder_mask: MaskExpansion::Manual { mm: 0.05 },
+            ..TrackAttributes::default()
+        };
+        let top = track_on("TopCopper", manual);
+        assert_eq!(top.mask_opening_mm(), Some((BoardSide::Top, 0.05)));
+        let tented_top = TrackAttributes {
+            tented_top: true,
+            ..manual
+        };
+        assert_eq!(track_on("TopCopper", tented_top).mask_opening_mm(), None);
+        // Tenting the side the track does not face changes nothing.
+        let tented_bottom = TrackAttributes {
+            tented_bottom: true,
+            ..manual
+        };
+        assert_eq!(
+            track_on("TopCopper", tented_bottom).mask_opening_mm(),
+            Some((BoardSide::Top, 0.05))
+        );
+        assert_eq!(
+            track_on("BottomCopper", tented_bottom).mask_opening_mm(),
+            None
+        );
+        assert_eq!(
+            track_on("TopCopper", TrackAttributes::default()).mask_opening_mm(),
+            None,
+            "the rule bares no copper"
+        );
+        assert_eq!(track_on("Inner1Copper", manual).mask_opening_mm(), None);
+    }
 
     #[test]
     fn defaults_are_rule_masks_and_open_vias() {

@@ -1,7 +1,8 @@
 //! What a pour's fill keeps clear of (#2216): other nets' copper on its
 //! layer grown by the clearance (drawings and strings on copper, of no net,
 //! included: #2883), keepouts and pour cutouts (#2871), and the fills of
-//! other nets' pours filled before it.
+//! other nets' pours filled before it, and the pockets that cut into its
+//! layer (#3206).
 
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_free::free_pad_frame;
@@ -12,6 +13,7 @@ use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
 use crate::free::arc_shapes;
 use crate::index::track_shape;
+use crate::pocket_copper::pocket_copper;
 use crate::rect::RectNm;
 use crate::region::{Polygon, chord_sag, offset};
 use crate::shape::Shape;
@@ -110,7 +112,24 @@ impl Obstacles<'_> {
         self.zones(&mut out);
         self.earlier_fills(&mut out);
         self.sketch_keepouts(&mut out);
+        self.pockets(&mut out);
         out
+    }
+
+    /// The pockets (#3206) that cut into the pour's layer, grown by the
+    /// clearance: the board sketch's and the placed parts'. A pocket takes
+    /// only the layers its depth reaches from its face; one the stack
+    /// cannot place takes every layer (`crate::pocket_copper`).
+    fn pockets(&self, out: &mut Vec<Polygon>) {
+        let areas: Vec<Polygon> = self
+            .board
+            .cutouts()
+            .iter()
+            .filter(|c| pocket_copper(self.board, c).is_some_and(|p| p.reaches(self.layers)))
+            .filter_map(|c| ring_nm(&c.boundary).filter(|r| r.len() >= 3))
+            .map(|ring| Polygon::new(ring, Vec::new()))
+            .collect();
+        self.grown_areas(&areas, out);
     }
 
     /// Keepout zones and pour cutouts (#2871) on the pour's layer, as they

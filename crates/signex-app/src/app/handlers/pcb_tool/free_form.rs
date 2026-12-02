@@ -75,6 +75,7 @@ impl Signex {
                 defaults.arc_width_mm = Some(*v);
             }
             (BoardPlaceTool::Arc, PrimitiveEdit::Net(net)) => defaults.arc_net = Some(*net),
+            (BoardPlaceTool::Arc, PrimitiveEdit::EndCap(cap)) => defaults.arc_end_cap = *cap,
             (BoardPlaceTool::TextString, PrimitiveEdit::Text(text)) => {
                 defaults.text = Some(text.clone());
             }

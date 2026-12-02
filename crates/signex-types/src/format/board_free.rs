@@ -189,6 +189,7 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
         custom_outline: read_outline(p.custom_outline.as_deref(), PADS, row)?,
         net_locked: p.net_locked,
         thermal: Default::default(),
+        mask: Default::default(),
         layer_sizes,
         unknown: Default::default(),
         unknown_columns: Default::default(),
@@ -270,6 +271,11 @@ fn write_pad(p: &Pad) -> Result<PadRaw, NonFiniteField> {
     // the generic error; `pcb_pad_thermal_tests` pins it.
     if !p.thermal.is_rule() {
         return Err(NonFiniteField("thermal"));
+    }
+    // Likewise a free pad has no mask expansion key (#3228 sets placed pads
+    // only), and no edit gives it one.
+    if !p.mask.is_rule() {
+        return Err(NonFiniteField("mask_expansion"));
     }
     let drill = p
         .drill

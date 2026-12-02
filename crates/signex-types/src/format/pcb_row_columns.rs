@@ -7,7 +7,8 @@
 //! `tented_bottom` and `mask_from_hole_edge` are `true` or empty; a mask
 //! column is empty for the rule or an integer expansion in nm for a manual
 //! one. A track's `end_cap` (#2575) is `square` or `flat`, absent for Round.
-//! The pad cells and the track and via `locked` cell (#2407) are in
+//! A track takes `tented_top` / `tented_bottom` too (#2581, `snxpcb/1.17`),
+//! as a via does. The pad cells and the track and via `locked` cell (#2407) are in
 //! `pcb_cells`.
 //!
 //! A via's hole protection (IPC-4761, #2576; `snxpcb/1.15`): `via_fill` is
@@ -48,6 +49,8 @@ pub(in crate::format) fn with_track_cells(
     if !attributes.end_cap.is_round() {
         columns.set(END_CAP_COLUMN, attributes.end_cap.token().to_string());
     }
+    set_flag(&mut columns, TENTED_TOP_COLUMN, attributes.tented_top);
+    set_flag(&mut columns, TENTED_BOTTOM_COLUMN, attributes.tented_bottom);
     Ok(columns)
 }
 
@@ -61,6 +64,8 @@ pub(in crate::format) fn take_track_cells(
         paste_mask: take_mask(columns, PASTE_MASK_COLUMN, block, row),
         solder_mask: take_mask(columns, SOLDER_MASK_COLUMN, block, row),
         end_cap: take_end_cap(columns),
+        tented_top: take_flag(columns, TENTED_TOP_COLUMN),
+        tented_bottom: take_flag(columns, TENTED_BOTTOM_COLUMN),
     })
 }
 
@@ -228,14 +233,39 @@ mod tests {
             paste_mask: MaskExpansion::Manual { mm: -0.025 },
             solder_mask: MaskExpansion::Rule,
             end_cap: EndCap::Round,
+            tented_top: false,
+            tented_bottom: false,
         };
         let mut cells = with_track_cells(UnknownColumns::default(), &attributes).unwrap();
         assert_eq!(cells.get(PASTE_MASK_COLUMN), Some("-25000"));
         assert_eq!(cells.get(SOLDER_MASK_COLUMN), None);
         assert_eq!(cells.get(END_CAP_COLUMN), None, "Round writes no cell");
+        assert_eq!(cells.get(TENTED_TOP_COLUMN), None, "open writes no cell");
         let back = take_track_cells(&mut cells, "tracks", 0).unwrap();
         assert_eq!(back, attributes);
         assert!(cells.is_empty(), "every cell read was taken");
+    }
+
+    #[test]
+    fn a_track_tenting_round_trips_per_side_and_an_unknown_cell_stays_foreign() {
+        let attributes = TrackAttributes {
+            tented_bottom: true,
+            ..TrackAttributes::default()
+        };
+        let mut cells = with_track_cells(UnknownColumns::default(), &attributes).unwrap();
+        assert_eq!(cells.get(TENTED_TOP_COLUMN), None);
+        assert_eq!(cells.get(TENTED_BOTTOM_COLUMN), Some(TRUE_CELL));
+        assert_eq!(
+            take_track_cells(&mut cells, "tracks", 0).unwrap(),
+            attributes
+        );
+        assert!(cells.is_empty());
+        let mut cells = UnknownColumns::default();
+        cells.set(TENTED_TOP_COLUMN, "maybe".to_string());
+        let read = take_track_cells(&mut cells, "tracks", 0).expect("the row still loads");
+        assert!(!read.tented_top);
+        let written = with_track_cells(cells, &read).expect("finite");
+        assert_eq!(written.get(TENTED_TOP_COLUMN), Some("maybe"));
     }
 
     #[test]

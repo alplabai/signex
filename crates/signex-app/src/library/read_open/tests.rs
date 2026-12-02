@@ -100,8 +100,8 @@ fn local_only_openers_refuse_a_server_library_for_good() {
     let (file, _) = library_file(dir.path(), database_mode());
     for err in [
         refuse_database(&file).unwrap_err(),
-        open_local(&file).err().expect("refused"),
-        open_local_to_read(&file).err().expect("refused"),
+        open_local(&file).expect_err("refused"),
+        open_local_to_read(&file).expect_err("refused"),
     ] {
         assert!(matches!(err, LibraryError::InvalidData(_)), "{err}");
         assert!(err.to_string().contains("library server"), "{err}");

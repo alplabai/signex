@@ -60,6 +60,7 @@ fn options() -> BoardOptions {
         length_groups: Vec::new(),
         teardrops: Default::default(),
         layout_plan: Default::default(),
+        mask_expansion: Default::default(),
     }
 }
 
