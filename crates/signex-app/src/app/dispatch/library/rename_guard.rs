@@ -252,6 +252,7 @@ fn footprint_msg_is_view_only(msg: &FootprintEditorMsg) -> bool {
             | F::ToggleLayer(_)
             | F::LayersShowAllClicked
             | F::LayersTopSideOnlyClicked
+            | F::DrawLayerPicked(_)
             | F::ToggleSelectionFilter(_)
             | F::ToggleActiveBarMenu(_)
             | F::CloseActiveBarMenu

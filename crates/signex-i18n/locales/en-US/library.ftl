@@ -933,6 +933,18 @@ library-command-recovery-busy = { $path } is still being written; run the re-ini
 library-command-new-open = The New Library dialog is open for { $path }; finish it first
 library-command-new-lfs = `lfs=true` needs `git=true`: Git LFS works only in a Git repository
 library-command-new-not-registered = { $path } cannot be a library path; nothing was registered
+# #2944: the library row commands. $field, $state, $revision, $operand and $part are what was given.
+library-command-row-read-only = Library { $library } is read-only, so nothing was written
+library-command-row-field = A row has no field `{ $field }`; use internal_pn, class, description, manufacturer, mpn or parameters.<name>
+library-command-row-value = `{ $field }` cannot be set to that value: { $reason }
+library-command-row-state = `state` must be draft, in_review, released, deprecated or obsolete, not `{ $state }`
+library-command-row-revision = `revision` must be a whole number, not `{ $revision }`
+library-command-row-part-needs = `library_set_part` needs `manufacturer`, `mpn` or both
+library-command-row-table = Library { $library } has no table `{ $table }`; its tables are { $tables }
+library-command-row-pn-taken = Part number `{ $part }` is already used by a row of table { $table }; nothing was written
+library-command-row-empty = `{ $operand }` cannot be empty
+library-command-row-stale = Row { $part } of { $library } changed after it was read, so nothing was written; query it again and retry
+library-command-row-failed = `{ $command }` wrote nothing: { $reason }
 
 # Library import (#3113, #3114). $env is an environment variable.
 library-import-not-installed = No library converter was found. Install one as a program named signex-<format>-import on PATH, or list converter programs in { $env }.

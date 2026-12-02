@@ -370,6 +370,12 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     // cells that are running (`stop=true`).
     ("cell", OperandKind::Text),
     ("stop", OperandKind::Text),
+    // #2944: a library row's table and description, and the manufacturer of
+    // its primary part (`library`, `part`, `class`, `field`, `value`, `mpn`,
+    // `state` and `revision` are declared above).
+    ("table", OperandKind::Text),
+    ("description", OperandKind::Text),
+    ("manufacturer", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

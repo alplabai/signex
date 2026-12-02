@@ -825,6 +825,11 @@ define_ids! {
         CMD_COPY_STOCK_TO_LIBRARY = "cmd-copy-stock-to-library";
         CMD_RECOVER_LIBRARY = "cmd-recover-library";
         CMD_NEW_LIBRARY = "cmd-new-library";
+        CMD_LIBRARY_ADD_ROW = "cmd-library-add-row";
+        CMD_LIBRARY_SET_ROW = "cmd-library-set-row";
+        CMD_LIBRARY_REMOVE_ROW = "cmd-library-remove-row";
+        CMD_LIBRARY_SET_STATE = "cmd-library-set-state";
+        CMD_LIBRARY_SET_PART = "cmd-library-set-part";
         CMD_FOOTPRINT_RENUMBER_PADS = "cmd-footprint-renumber-pads";
         CMD_MENU_FOOTPRINT_RENUMBER_PADS = "cmd-menu-footprint-renumber-pads";
         CMD_CATEGORY_EDIT = "cmd-category-edit";

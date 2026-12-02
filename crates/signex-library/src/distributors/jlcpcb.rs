@@ -15,6 +15,7 @@ use url::Url;
 use crate::distributor::{
     DistributorAdapter, DistributorError, DistributorPart, DistributorSource,
 };
+use crate::distributor_http::{HttpRequest, SharedTransport};
 use crate::distributors::cache::DistributorCache;
 use crate::param::ParamMap;
 
@@ -28,25 +29,24 @@ pub struct JlcpcbAdapter {
     base_url: String,
     cache: Option<DistributorCache>,
     throttle: Mutex<Option<Instant>>,
-    http: super::http::LazyClient,
+    http: SharedTransport,
 }
 
 impl JlcpcbAdapter {
-    pub fn new(cache: Option<DistributorCache>) -> Self {
-        Self {
-            base_url: JLCPCB_DEFAULT_BASE.into(),
-            cache,
-            throttle: Mutex::new(None),
-            http: super::http::LazyClient::standard(),
-        }
+    pub fn new(cache: Option<DistributorCache>, http: SharedTransport) -> Self {
+        Self::with_base_url(JLCPCB_DEFAULT_BASE, cache, http)
     }
 
-    pub fn with_base_url(base_url: impl Into<String>, cache: Option<DistributorCache>) -> Self {
+    pub fn with_base_url(
+        base_url: impl Into<String>,
+        cache: Option<DistributorCache>,
+        http: SharedTransport,
+    ) -> Self {
         Self {
             base_url: base_url.into(),
             cache,
             throttle: Mutex::new(None),
-            http: super::http::LazyClient::standard(),
+            http,
         }
     }
 
@@ -59,19 +59,12 @@ impl JlcpcbAdapter {
         url: &str,
         body: &B,
     ) -> Result<T, DistributorError> {
-        self.polite_wait();
-        // Blocking HTTP in a domain crate: allowlisted in
-        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
-        let resp = self
-            .http
-            .get()?
-            .post(url)
+        let request = HttpRequest::post(url)
             .json(body)
-            .send()
-            .map_err(|e| DistributorError::Network(e.to_string()))?;
-        let resp = super::http::check_response(resp, None)?;
-        resp.json::<T>()
-            .map_err(|e| DistributorError::Backend(format!("decode: {e}")))
+            .map_err(super::http::encode_error)?;
+        self.polite_wait();
+        let resp = super::http::send_checked(self.http.as_ref(), &request, None)?;
+        super::http::decode_json(&resp)
     }
 
     fn search_by_keyword(&self, mpn: &str) -> Result<Vec<DistributorPart>, DistributorError> {
@@ -214,26 +207,169 @@ impl JlcpcbResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::distributor_http::{HttpError, HttpMethod, HttpResponse};
+    use crate::distributors::http::fake::FakeTransport;
+
+    fn adapter_on(fake: &std::sync::Arc<FakeTransport>) -> JlcpcbAdapter {
+        JlcpcbAdapter::with_base_url("http://unused.invalid/search", None, fake.clone())
+    }
+
+    /// An adapter whose port has no reply: a call that reaches it fails.
+    fn offline_adapter() -> JlcpcbAdapter {
+        adapter_on(&FakeTransport::replying(vec![]))
+    }
+
+    fn one_hit() -> serde_json::Value {
+        serde_json::json!({ "data": { "list": [{
+            "componentCode": "C17414",
+            "mfrPart": "RC0805FR-0710KL",
+            "manufacturer": "YAGEO",
+            "stockCount": 5,
+            "componentSpecificationEn": "0805"
+        }] } })
+    }
 
     #[test]
     fn name_and_source_are_stable() {
-        let a = JlcpcbAdapter::with_base_url("http://unused.invalid", None);
+        let a = offline_adapter();
         assert_eq!(a.name(), "JLCPCB");
         assert_eq!(a.source(), DistributorSource::Jlcpcb);
     }
 
     #[test]
     fn lookup_by_url_rejects_non_jlcpcb_host() {
-        let a = JlcpcbAdapter::with_base_url("http://unused.invalid", None);
+        let a = offline_adapter();
         let url = Url::parse("https://example.com/parts/C123").unwrap();
         assert!(a.lookup_by_url(&url).unwrap().is_none());
     }
 
     #[test]
     fn lookup_by_url_rejects_lookalike_host_offline() {
-        // Dot-anchored host check returns before any network call.
-        let a = JlcpcbAdapter::with_base_url("http://unused.invalid", None);
+        // Dot-anchored host check returns before any request is built.
+        let fake = FakeTransport::replying(vec![]);
+        let a = adapter_on(&fake);
         let url = Url::parse("https://eviljlcpcb.com/parts?partno=C123").unwrap();
         assert!(a.lookup_by_url(&url).unwrap().is_none());
+        assert!(fake.requests().is_empty());
+    }
+
+    #[test]
+    fn a_search_posts_the_keyword_as_json_and_parses_the_hit() {
+        let fake = FakeTransport::json(200, one_hit());
+        let parts = adapter_on(&fake).lookup_by_mpn("RC0805FR-0710KL").unwrap();
+        let sent = fake.requests();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].method, HttpMethod::Post);
+        assert_eq!(sent[0].url, "http://unused.invalid/search");
+        assert_eq!(
+            sent[0].header_value("content-type"),
+            Some("application/json")
+        );
+        assert!(sent[0].follow_redirects);
+        let body: serde_json::Value =
+            serde_json::from_slice(sent[0].body.as_ref().unwrap()).unwrap();
+        assert_eq!(body["keyword"], "RC0805FR-0710KL");
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].mpn, "RC0805FR-0710KL");
+        assert_eq!(parts[0].manufacturer, "YAGEO");
+        assert_eq!(parts[0].stock, Some(5));
+        assert_eq!(parts[0].footprint_hint.as_deref(), Some("0805"));
+        assert_eq!(
+            parts[0]
+                .extra
+                .get("jlcpcb_component_code")
+                .map(String::as_str),
+            Some("C17414")
+        );
+    }
+
+    #[test]
+    fn a_url_lookup_searches_by_the_code_in_the_url() {
+        let fake = FakeTransport::json(200, one_hit());
+        let url = Url::parse("https://jlcpcb.com/partdetail/X?partno=C17414").unwrap();
+        let part = adapter_on(&fake).lookup_by_url(&url).unwrap().unwrap();
+        assert_eq!(part.mpn, "RC0805FR-0710KL");
+        let body: serde_json::Value =
+            serde_json::from_slice(fake.requests()[0].body.as_ref().unwrap()).unwrap();
+        assert_eq!(body["keyword"], "C17414");
+    }
+
+    #[test]
+    fn statuses_map_onto_distributor_errors() {
+        let reply = |status, retry: Option<&str>| {
+            let mut r = HttpResponse::new(status, "");
+            if let Some(v) = retry {
+                r = r.with_header("Retry-After", v);
+            }
+            adapter_on(&FakeTransport::replying(vec![Ok(r)]))
+                .lookup_by_mpn("X")
+                .unwrap_err()
+        };
+        assert!(matches!(
+            reply(429, Some("7")),
+            DistributorError::RateLimited {
+                retry_after_seconds: 7
+            }
+        ));
+        assert!(matches!(
+            reply(429, None),
+            DistributorError::RateLimited {
+                retry_after_seconds: 60
+            }
+        ));
+        assert!(matches!(reply(404, None), DistributorError::NotFound));
+        // No credentials to reject: 401 is a plain backend error.
+        assert!(
+            matches!(&reply(401, None), DistributorError::Backend(m) if m == "HTTP 401 Unauthorized")
+        );
+        assert!(
+            matches!(&reply(500, None), DistributorError::Backend(m) if m == "HTTP 500 Internal Server Error")
+        );
+    }
+
+    #[test]
+    fn a_transport_failure_is_a_network_error_and_a_bad_body_a_decode_error() {
+        let down =
+            FakeTransport::replying(vec![Err(HttpError::Network("connection refused".into()))]);
+        assert!(matches!(
+            adapter_on(&down).lookup_by_mpn("X").unwrap_err(),
+            DistributorError::Network(m) if m == "connection refused"
+        ));
+        let no_client =
+            FakeTransport::replying(vec![Err(HttpError::ClientUnavailable("tls".into()))]);
+        assert!(matches!(
+            adapter_on(&no_client).lookup_by_mpn("X").unwrap_err(),
+            DistributorError::Backend(m) if m == "http client: tls"
+        ));
+        let junk = FakeTransport::replying(vec![Ok(HttpResponse::new(200, "not json"))]);
+        assert!(matches!(
+            adapter_on(&junk).lookup_by_mpn("X").unwrap_err(),
+            DistributorError::Backend(m) if m.starts_with("decode: ")
+        ));
+    }
+
+    #[test]
+    fn refresh_pricing_says_jlcpcb_has_no_pricing_without_a_request() {
+        let fake = FakeTransport::replying(vec![]);
+        let part = DistributorPart {
+            mpn: "X".into(),
+            manufacturer: String::new(),
+            description: String::new(),
+            datasheet_url: None,
+            footprint_hint: None,
+            parameters: ParamMap::new(),
+            pricing: None,
+            stock: None,
+            source: DistributorSource::Jlcpcb,
+            captured_at: Utc::now(),
+            extra: BTreeMap::new(),
+        };
+        let err = adapter_on(&fake).refresh_pricing(&part).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("pricing not available from JLCPCB"),
+            "{err}"
+        );
+        assert!(fake.requests().is_empty());
     }
 }

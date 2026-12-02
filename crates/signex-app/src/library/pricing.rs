@@ -16,6 +16,7 @@ use signex_library::{
     PricingRefreshReport, distributor_key, refresh_library_pricing,
 };
 
+use crate::library::http_transport::ReqwestTransport;
 use crate::library::settings::digikey_oauth;
 
 /// Redirect URI handed to `DigiKeyAuth` for the refresh-token grant. The
@@ -97,6 +98,9 @@ pub fn resolve_client(
             crate::config_root::KEYRING_UNUSED_UNDER_OVERRIDE
         )));
     }
+    // The one place the real HTTP adapter is made for the walk: the clients
+    // only build requests and read replies (#3329).
+    let http = ReqwestTransport::shared();
     match source {
         DistributorSource::DigiKey => {
             let (id, secret) = digikey_oauth::client_credentials();
@@ -106,15 +110,15 @@ pub fn resolve_client(
                     digikey_oauth::ENV_CLIENT_ID
                 )));
             }
-            let auth = DigiKeyAuth::new(id, secret, DIGIKEY_REFRESH_REDIRECT)
+            let auth = DigiKeyAuth::new(id, secret, DIGIKEY_REFRESH_REDIRECT, http)
                 .map_err(|e| ClientUnavailable::AuthMissing(format!("DigiKey: {e}")))?;
             Ok(Arc::new(DigiKeyAdapter::new(auth, None)))
         }
-        DistributorSource::Mouser => MouserAdapter::from_keyring(None)
+        DistributorSource::Mouser => MouserAdapter::from_keyring(None, http)
             .map(|a| Arc::new(a) as Arc<dyn DistributorAdapter>)
             .map_err(|e| ClientUnavailable::AuthMissing(format!("Mouser: {e}"))),
-        DistributorSource::Lcsc => Ok(Arc::new(LcscAdapter::new(None))),
-        DistributorSource::Jlcpcb => Ok(Arc::new(JlcpcbAdapter::new(None))),
+        DistributorSource::Lcsc => Ok(Arc::new(LcscAdapter::new(None, http))),
+        DistributorSource::Jlcpcb => Ok(Arc::new(JlcpcbAdapter::new(None, http))),
         _ => unreachable!("resolve_client maps only the four sources above"),
     }
 }

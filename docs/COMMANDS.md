@@ -94,6 +94,12 @@ an open library in one undo step, its pins mapped by number or by hand
 without operands it opens the Change Component dialog on the selection.
 Rules in [CLI.md](CLI.md), "Changing a part's component".
 
+`library_add_row`, `library_set_row`, `library_remove_row`, `library_set_state`
+and `library_set_part` edit the rows of an open library and write them at
+once, as the Library Browser does (capability `library-write`); each answers
+with the row it left in the shape of `query_library`. Rules in
+[CLI.md](CLI.md), "Library rows".
+
 Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
 ## General
@@ -188,6 +194,11 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `import_library` | Import a library made in another tool | file | — | — |
 | `keymap_assign` | Give a command a key in a custom keyboard profile | preferences | — | — |
 | `keymap_clear` | Take a command's keys away in a custom keyboard profile | preferences | — | — |
+| `library_add_row` | Add a row to a library table | library | — | — |
+| `library_remove_row` | Remove a row from a library | library | — | — |
+| `library_set_part` | Set the manufacturer part of a library row | library | — | — |
+| `library_set_row` | Set a field of a library row | library | — | — |
+| `library_set_state` | Set the lifecycle state of a library row | library | — | — |
 | `list_annotations` | List the annotation blocks of the project's Design Notebook | design | — | — |
 | `list_documents` | List documents | file | — | — |
 | `list_image_assets` | List the project's image assets | file | — | — |

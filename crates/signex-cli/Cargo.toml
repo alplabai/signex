@@ -36,6 +36,8 @@ tempfile = "3"
 [dev-dependencies]
 # Seeds fixture projects on disk for the end-to-end tests.
 signex-engine.workspace = true
+# The timestamps of a library row the library tests seed.
+chrono.workspace = true
 
 [lints]
 workspace = true

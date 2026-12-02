@@ -8,6 +8,11 @@
 
 mod async_library_mount;
 mod command_reference;
+mod distributor_digikey;
+mod distributor_jlcpcb;
+mod distributor_lcsc;
+mod distributor_mouser;
+mod distributor_pricing;
 mod footprint_pad_remint;
 mod footprint_pad_rotation;
 mod footprint_pad_roundtrip;
