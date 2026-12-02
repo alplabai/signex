@@ -128,13 +128,18 @@ fn a_card_under_a_reference_above_an_equation_moves_clear_of_it() {
         .expect("R8 prints");
     let equation = area(&notebook.equations_on(0)[0]);
     let reference = area(&r8.rect);
+    // As wide as the lane at the page's left margin: across the centred
+    // equation.
     let card = Area {
-        x: 40.0,
+        x: 60.0,
         y: reference.y + reference.height + 2.0,
-        width: 200.0,
+        width: 400.0,
         height: 80.0,
     };
-    assert!(card.overlaps(&equation), "the default covers it");
+    assert!(
+        card.overlaps(&equation),
+        "the default covers it: {card:?} {equation:?} {reference:?}"
+    );
     let visible = Area {
         x: 0.0,
         y: 0.0,
