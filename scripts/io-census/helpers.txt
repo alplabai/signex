@@ -1,8 +1,9 @@
-# IO functions the census cannot follow (scripts/check_io_census.sh, #3478):
+# IO functions with a shared name (scripts/check_io_census.sh, #3478):
 # `ambiguous <fn> <n> definitions`: a production fn that does IO and is called,
-# but whose name is shared, so its callers cannot be told apart by name and
-# are not counted. Generated; review its diff. Shrink it by renaming the fn,
-# moving its IO behind a port, or adding `Type::fn` to rules/io-helper.yml.
+# but whose name another fn shares. Its bare and path calls count (over-counted);
+# its method calls on a receiver other than self do not. Generated; may not gain
+# a name against the base. Shrink it by renaming the fn, moving its IO behind a
+# port, or adding `Type::fn` to rules/io-helper.yml.
 ambiguous acquire 2 definitions
 ambiguous acquire_lock 3 definitions
 ambiguous add_area 2 definitions

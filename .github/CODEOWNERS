@@ -44,6 +44,14 @@
 /scripts/core-closure-baseline.txt               @hkngln @alpCaner
 /scripts/check_core_guard.awk                    @hkngln @alpCaner
 /scripts/uifree-test-item.yml                    @hkngln @alpCaner
+# The IO census (#3478, ADR-0006 "One IO path"): its baseline only shrinks, and
+# its rules, shell-own list and shared-name list decide what it counts.
+/scripts/check_io_census.sh                      @hkngln @alpCaner
+/scripts/test_check_io_census.sh                 @hkngln @alpCaner
+/scripts/io-census-baseline.txt                  @hkngln @alpCaner
+/scripts/io-census/                              @hkngln @alpCaner
+/scripts/check_domain_io.sh                      @hkngln @alpCaner
+/scripts/domain-clippy/                          @hkngln @alpCaner
 
 # The edit-tail wrapper exception (#2704): the list may only shrink, and its
 # cap and name checksum live in the guard, so both need a maintainer.

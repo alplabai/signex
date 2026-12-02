@@ -218,8 +218,9 @@ t="$(tree ambiguous_io_fn_unlisted)"
 put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
 fn user() { open(); }'
 put "$t" crates/other/src/lib.rs 'pub fn open() {}'
-printf '%s\n' 'demo src/lib.rs::open file 1' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'demo src/lib.rs::open file 1' 'demo src/lib.rs::user helper 1' > "$t/scripts/io-census-baseline.txt"
 expect ambiguous_io_fn_unlisted 1 "$t"
+said ambiguous_io_fn_unlisted 'helpers.txt does not match'
 printf '%s\n' 'ambiguous open 2 definitions' > "$t/scripts/io-census/helpers.txt"
 expect ambiguous_io_fn_listed 0 "$t"
 
@@ -247,14 +248,14 @@ while IFS= read -r p; do
 done < <(grep -vE '^[[:space:]]*(#|$)' "$ROOT/scripts/io-census/shell-own.txt")
 base=""
 for p in fonts/erc.rs fonts/library_origins.rs fonts/agent_modes.rs fonts/extension_prefs.rs \
-         fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs \
+         fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs fonts/misc.rs fonts/catalog.rs \
          panels/components_panel/global_prefs.rs; do
   put "$t" "$APP/$p" "fn core_$(basename "$p" .rs)() { std::fs::read(\"a\"); }"
 done
 put "$t" crates/signex-cli/src/agent_log.rs 'fn journal() { std::fs::read("a"); }'
 expect real_shell_own_list_counts_core_scope 1 "$t"
 for p in fonts/erc.rs fonts/library_origins.rs fonts/agent_modes.rs fonts/extension_prefs.rs \
-         fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs \
+         fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs fonts/misc.rs fonts/catalog.rs \
          panels/components_panel/global_prefs.rs; do
   base="${base}signex-app src/$p::core_$(basename "$p" .rs) file 1"$'\n'
 done
@@ -318,6 +319,86 @@ if ! grep -q 'notice' "$TMP/no_growth_fn_edited_is_notice.out"; then
 fi
 t="$(repo no_growth_bad_ref)"
 expect no_growth_bad_ref 1 "$t" --no-growth no-such-ref
+
+# ---- a fn that takes an IO function's name may not hide its callers
+# commit_base <tree>: generate the baseline and helpers.txt, commit as the base.
+commit_base() {
+  rm -f "$1/scripts/io-census-baseline.txt"
+  (cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --generate) >/dev/null 2>&1
+  git -C "$1" init -q
+  git -C "$1" -c user.name=t -c user.email=t@t add -A
+  git -C "$1" -c user.name=t -c user.email=t@t commit -qm base
+}
+t="$(tree shared_name_repro)"
+put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
+fn c() { io_fn(); }'
+commit_base "$t"
+put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
+fn c() { io_fn(); }
+mod other { pub fn io_fn() {} }
+fn d() { io_fn(); io_fn(); }'
+(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
+expect shared_name_repro 1 "$t" --no-growth HEAD
+# The same with a method on another receiver, which the census cannot count:
+# only the helpers.txt growth catches it, after --generate shrank the baseline.
+t="$(tree shared_name_method)"
+put "$t" "$LIB" 'pub struct S;
+impl S { pub fn io_m(&self) { std::fs::read("a"); } }
+fn c(s: &S) { s.io_m(); }'
+commit_base "$t"
+put "$t" "$LIB" 'pub struct S;
+impl S { pub fn io_m(&self) { std::fs::read("a"); } }
+fn c(s: &S) { s.io_m(); }
+pub struct T;
+impl T { pub fn io_m(&self) {} }'
+(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
+expect shared_name_method 1 "$t" --no-growth HEAD
+said shared_name_method 'gained names'
+# A bare call of a shared name still counts (an over-count, not a hole).
+t="$(tree shared_name_listed)"
+put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
+mod other { pub fn io_fn() {} }
+fn d() { io_fn(); io_fn(); }'
+printf '%s\n' 'demo src/lib.rs::io_fn file 1' 'demo src/lib.rs::d helper 2' > "$t/scripts/io-census-baseline.txt"
+printf '%s\n' 'ambiguous io_fn 2 definitions' > "$t/scripts/io-census/helpers.txt"
+expect shared_name_listed 0 "$t"
+
+# ---- a file a production `mod` reaches is production, also when a test
+# module names it through #[path]
+t="$(tree path_double_inclusion)"
+put "$t" "$LIB" 'mod prod;
+#[cfg(test)]
+#[path = "prod.rs"]
+mod t;'
+put "$t" crates/demo/src/prod.rs 'pub fn f() { std::fs::read("a"); }'
+expect path_double_inclusion 1 "$t"
+said path_double_inclusion 'demo src/prod.rs::f file'
+
+# ---- launch hits in test code are keyed by their test fn
+t="$(tree launch_test_fn_keys)"
+put "$t" "$APP/app/menu.rs" '#[cfg(test)]
+mod tests {
+    fn a() { rfd::FileDialog::new(); }
+    fn b() { rfd::FileDialog::new(); }
+}'
+rm -f "$t/scripts/io-census-baseline.txt"
+(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
+for k in 'src/app/menu.rs::a launch 1' 'src/app/menu.rs::b launch 1'; do
+  if ! grep -qF "$k" "$t/scripts/io-census-baseline.txt" 2>/dev/null; then
+    echo "FAIL  launch_test_fn_keys — no baseline line $k"
+    failures=$((failures + 1))
+  fi
+done
+echo "ok    launch_test_fn_keys (checked)"
+
+# ---- CODEOWNERS covers the census files
+for p in /scripts/check_io_census.sh /scripts/io-census-baseline.txt /scripts/io-census/; do
+  if ! grep -qE "^${p//./\\.}[[:space:]]" "$ROOT/.github/CODEOWNERS"; then
+    echo "FAIL  codeowners — $p has no owner line"
+    failures=$((failures + 1))
+  fi
+done
+echo "ok    codeowners (checked)"
 
 # ---- a tree with nothing to scan is an error, never a pass
 mkdir -p "$TMP/no_crates"

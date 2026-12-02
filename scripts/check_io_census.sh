@@ -8,8 +8,9 @@
 # standard streams, threads), each also matched token by token inside a
 # macro's arguments. On top, the callers of IO functions, one level: a fn
 # whose body holds a direct hit is an IO function and every call of it from
-# another fn is a `helper` hit (names defined once; a shared name must be
-# listed in scripts/io-census/helpers.txt). How to read and shrink the baseline:
+# another fn is a `helper` hit (a shared name counts where the text can be the
+# IO fn, and is listed in scripts/io-census/helpers.txt). How to read and
+# shrink the baseline:
 # docs/architecture/io-census.md.
 #
 # A hit is keyed by its enclosing function:
@@ -25,7 +26,8 @@
 #   - any `ast-grep-ignore` comment other than `ast-grep-ignore: <id>, ..`
 #     naming no `io-` or `census-` rule (ast-grep honours many spellings);
 #   - scripts/io-census/helpers.txt not listing exactly the IO functions with
-#     a shared name.
+#     a shared name, and with `--no-growth <ref>` a name in it that <ref>'s
+#     list lacks (a fn that took an IO function's name).
 # There is no override. `--generate` rewrites the baseline and refuses to add a
 # key or raise a count, so it only shrinks it; it rewrites helpers.txt.
 #
@@ -44,10 +46,13 @@
 # the DOMAIN crates the clippy half below closes these for the banned calls.
 # Callers are followed by name: a unique workspace name that std or a
 # dependency also uses (`.take()`) over-counts, a call through a fn pointer or
-# a generic call (`f::<T>()`) is not followed, and a shared name is followed
-# only as `Type::name` in rules/io-helper.yml. Two fns with one name in one
-# file share a key. The edit rule compares lines, so it cannot tell a reformat
-# from a change.
+# a generic call (`f::<T>()`) is not followed. A shared name over-counts its
+# bare and path calls (any fn of that name in that form counts) and does not
+# count a method call on a receiver other than `self` (no types in the text);
+# helpers.txt freezes those names. Calls inside a non-fn item of a test
+# module (a const, a static) count. Two fns with one name in one file share a
+# key. The edit rule compares lines, so it cannot tell a reformat from a
+# change.
 #
 # Usage: scripts/check_io_census.sh                    # check
 #        scripts/check_io_census.sh --no-growth <ref>  # check, and the <ref> rules above (CI)
@@ -169,7 +174,11 @@ testmods="$(jq -n '
     def grow($set):
       ([$mods[] | select(.test or (.file | covered($set))) | {key: .target, value: true}] | from_entries) as $next
       | if ($next | length) == ($set | length) then $set else grow($next) end;
-    grow({})' <<<"$scan")" || stop "jq could not read the scan."
+    grow({}) as $test
+  # A file that a production `mod` also reaches is production
+  # (`mod prod;` beside `#[cfg(test)] #[path = "prod.rs"] mod t;`).
+  | ([$mods[] | select((.test | not) and ((.file | covered($test)) | not)) | {key: .target, value: true}] | from_entries) as $prod
+  | $test | with_entries(select($prod[.key] | not))' <<<"$scan")" || stop "jq could not read the scan."
 own="$(jq -Rn '[inputs | select(. != "") | {key: sub("/$"; ""), value: true}] | from_entries' <<<"$own_paths")"
 # jq definitions shared by every scan below (`--argjson testmods`, `--argjson own`).
 SCOPE='def norm: gsub("\\\\"; "/");
@@ -204,9 +213,9 @@ gh_scan() {
       i = index(s, ",line="); f = substr(s, 1, i - 1); s = substr(s, i + 6)
       i = index(s, ",endLine="); l = substr(s, 1, i - 1); s = substr(s, i + 9)
       i = index(s, ",title="); e = substr(s, 1, i - 1); s = substr(s, i + 7)
-      i = index(s, "::"); m = substr(s, i + 2)
+      i = index(s, "::"); t = substr(s, 1, i - 1); m = substr(s, i + 2)
       gsub(/\\/, "/", f); gsub(/%2C/, ",", f); gsub(/%3A/, ":", f); gsub(/%25/, "%", f)
-      print f, l, e, m
+      print f, l, e, m, t
     }'
 }
 # in_scope <test|code>: keep rows whose file (column 1) is not a test module's
@@ -228,8 +237,10 @@ in_scope() {
     }
   ' <(printf '%s\n' "$scope_keys") -
 }
-# `<file>\t<start>\t<end>\t<name>` per production fn.
-fns="$(gh_scan '
+# Every fn: `<file>\t<start>\t<end>\t<name> [<impl type>]\t<rule>`; the rule
+# says a free fn (census-fn), a method or associated fn (census-method, with
+# its impl type) or a fn in test code (census-test-fn).
+all_fns="$(gh_scan '
 id: census-fn
 language: rust
 severity: info
@@ -237,51 +248,188 @@ message: $NAME
 rule:
   kind: function_item
   has: {field: name, pattern: $NAME}
-  not: {matches: in-test}' | in_scope test)" || stop "ast-grep could not list the functions."
-# `<file>\t<line>\t<line>\t<name>` per call by name (`f(..)`, `a::f(..)`, `x.f(..)`).
+  not:
+    any:
+      - matches: in-test
+      - inside: {kind: declaration_list, inside: {any: [{kind: impl_item}, {kind: trait_item}]}}
+---
+id: census-method
+language: rust
+severity: info
+message: $NAME $T
+rule:
+  kind: function_item
+  has: {field: name, pattern: $NAME}
+  inside:
+    kind: declaration_list
+    inside:
+      any:
+        - {kind: impl_item, has: {field: type, pattern: $T}}
+        - {kind: trait_item, has: {field: name, pattern: $T}}
+  not: {matches: in-test}
+---
+id: census-test-fn
+language: rust
+severity: info
+message: $NAME
+rule:
+  kind: function_item
+  has: {field: name, pattern: $NAME}
+  matches: in-test
+---
+id: census-test-item
+language: rust
+severity: info
+message: test
+rule:
+  any:
+    - {kind: mod_item}
+    - {kind: function_item}
+    - {kind: impl_item}
+    - {kind: const_item}
+    - {kind: static_item}
+  matches: in-test
+  not: {inside: {stopBy: end, matches: in-test}}')" || stop "ast-grep could not list the functions."
+# `<file>\t<start>\t<end>` of each outermost item under a test attribute.
+test_items="$(awk -F'\t' -v OFS='\t' '$5 == "census-test-item" { print $1, $2, $3 }' <<<"$all_fns")"
+# `<file>\t<start>\t<end>\t<name>\t<owner>` per production fn: <owner> is the
+# impl type of a method, `-` for a free fn.
+fns="$(awk -F'\t' -v OFS='\t' '
+  $5 == "census-fn" { print $1, $2, $3, $4, "-" }
+  $5 == "census-method" {
+    n = $4; t = $4; sub(/ .*/, "", n); sub(/^[^ ]* /, "", t)
+    sub(/<.*/, "", t); sub(/.*::/, "", t); gsub(/[^A-Za-z0-9_]/, "", t)
+    print $1, $2, $3, n, t
+  }' <<<"$all_fns" | in_scope test)"
+# `<file>\t<line>\t<line>\t<name> [<path>]\t<form>` per call by name: `f(..)`
+# (census-call), `p::f(..)` (census-call-path, with the segment before f),
+# `x.f(..)` (census-call-method).
 callees="$(gh_scan '
-id: census-callee
+id: census-call
 language: rust
 severity: info
 message: $N
 rule:
+  kind: identifier
   pattern: $N
-  any:
-    - {kind: identifier, inside: {field: function, kind: call_expression}}
-    - {kind: identifier, inside: {field: name, kind: scoped_identifier, inside: {field: function, kind: call_expression}}}
-    - {kind: field_identifier, inside: {field: field, kind: field_expression, inside: {field: function, kind: call_expression}}}
-  not: {matches: in-test}' | in_scope code)" || stop "ast-grep could not list the calls."
+  inside: {field: function, kind: call_expression}
+---
+id: census-call-path
+language: rust
+severity: info
+message: $N $P
+rule:
+  kind: identifier
+  pattern: $N
+  inside:
+    field: name
+    kind: scoped_identifier
+    has: {field: path, pattern: $P}
+    inside: {field: function, kind: call_expression}
+---
+id: census-call-method
+language: rust
+severity: info
+message: $N
+rule:
+  kind: field_identifier
+  pattern: $N
+  inside:
+    field: field
+    kind: field_expression
+    not: {has: {field: value, kind: self}}
+    inside: {field: function, kind: call_expression}
+---
+id: census-call-self
+language: rust
+severity: info
+message: $N
+rule:
+  kind: field_identifier
+  pattern: $N
+  inside:
+    field: field
+    kind: field_expression
+    has: {field: value, kind: self}
+    inside: {field: function, kind: call_expression}' | in_scope code | awk -F'\t' -v OFS='\t' '
+  # Test code: drop calls inside an outermost test item (cheaper than the
+  # in-test rule on every call).
+  FNR == 1 { part++ }
+  part == 1 { if (NF) { nt[$1]++; ts[$1, nt[$1]] = $2 + 0; te[$1, nt[$1]] = $3 + 0 } next }
+  {
+    for (i = 1; i <= nt[$1]; i++) if (ts[$1, i] <= $2 + 0 && $2 + 0 <= te[$1, i]) next
+    n = $4; form = $5; p = ""
+    if (form == "census-call-self") { form = "census-call-method"; p = "self" }
+    if (form == "census-call-path") { p = n; sub(/ .*/, "", n); sub(/^[^ ]* /, "", p); sub(/<.*/, "", p); sub(/.*::/, "", p) }
+    print $1, $2, $3, n, form, p
+  }' <(printf '\n%s\n' "$test_items") -)" || stop "ast-grep could not list the calls."
 
 # ---- callers of IO functions, one level (ADR-0006: the census "also counts
 # the callers of public IO functions, as the engine-ids allowlist counts
 # callers"). An IO function is a fn whose body holds a direct hit (any kind
 # but `helper`), whatever its visibility; every call of it from another fn is
 # a `helper` hit. A helper hit does not make its caller an IO function. Calls
-# are matched by name, so only a name defined once in production code is
-# followed; an IO function whose name is shared is not, and
-# scripts/io-census/helpers.txt must list it as `ambiguous` (a ratchet: a new
-# one fails until the list names it).
+# are matched by name. When the name is shared with another fn, the calls that
+# can be the IO fn still count (see below; an over-count, since a call of the
+# other fn of that name counts too), and scripts/io-census/helpers.txt lists
+# the name as `ambiguous`. With --no-growth that list may not gain a line
+# against the base, so a new fn cannot hide callers by taking an IO
+# function's name.
 derived="$(awk -F'\t' -v OFS='\t' '
   function inner(f, l,   i, b, bs) {
     b = ""; bs = 0
     for (i = 1; i <= nf[f]; i++) if (fs[f, i] <= l && l <= fe[f, i] && fs[f, i] >= bs) { b = i; bs = fs[f, i] }
     return b
   }
+  # The module a free fn lives in: its file stem, or the folder of a mod.rs.
+  function module(f,   m) {
+    m = f; sub(/\.rs$/, "", m)
+    if (m ~ /\/(mod|lib|main)$/) sub(/\/[^\/]*$/, "", m)
+    sub(/.*\//, "", m); return m
+  }
   FNR == 1 { part++ }
-  part == 1 { if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4; defs[$4]++ } next }
-  part == 2 {
-    if (NF && $3 != "helper") { i = inner($1, $2 + 0); if (i != "") { io[fname[$1, i]] = 1; home[fname[$1, i]] = $1 SUBSEP i } }
+  part == 1 {
+    if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4; fown[$1, nf[$1]] = $5; defs[$4]++ }
     next
   }
-  NF { rows[$4] = rows[$4] " " FNR; cf[FNR] = $1; cl[FNR] = $2 + 0 }
+  part == 2 {
+    if (NF && $3 != "helper") {
+      i = inner($1, $2 + 0)
+      if (i != "") {
+        n = fname[$1, i]; io[n] = 1; home[n, $1 SUBSEP i] = 1
+        if (fown[$1, i] == "-") { free[n] = 1; owner[n, module($1)] = 1 } else { meth[n] = 1; owner[n, fown[$1, i]] = 1 }
+      }
+    }
+    next
+  }
+  NF { rows[$4] = rows[$4] " " FNR; cf[FNR] = $1; cl[FNR] = $2 + 0; form[FNR] = $5; via[FNR] = $6 }
   END {
     for (n in io) {
       if (!(n in rows)) continue
-      if (defs[n] != 1) { print "ambiguous", n, defs[n] " definitions"; continue }
+      shared = (defs[n] != 1)
+      if (shared) print "ambiguous", n, defs[n] " definitions"
       k = split(rows[n], r, " ")
       for (j = 1; j <= k; j++) {
-        if ((cf[r[j]] SUBSEP inner(cf[r[j]], cl[r[j]])) == home[n]) continue
-        print "hit", cf[r[j]], cl[r[j]], "helper", cl[r[j]], 0
+        x = r[j]
+        if ((n, cf[x] SUBSEP inner(cf[x], cl[x])) in home) continue
+        # A shared name counts where the call can be told to be the IO fn
+        # from the text: a bare call of a free one; a path call through its
+        # impl type or module, or through `Self`/`self` inside that type, or
+        # through `super`/`crate` (not resolved, counted); a method call on
+        # `self` inside that type. Any other method call of a shared name
+        # (`x.get()`, `.collect()`) is not counted: the receiver type is not
+        # in the text, and counting all of them adds tens of thousands of
+        # lines that measure nothing. helpers.txt freezes these names.
+        if (shared) {
+          i = inner(cf[x], cl[x]); here = (i == "" ? "" : fown[cf[x], i])
+          if (form[x] == "census-call" && !(n in free)) continue
+          if (form[x] == "census-call-method" && !(via[x] == "self" && (n, here) in owner)) continue
+          if (form[x] == "census-call-path") {
+            if (via[x] ~ /^(Self|self)$/) { if (!((n, here) in owner)) continue }
+            else if (via[x] !~ /^(super|crate)$/ && !((n, via[x]) in owner)) continue
+          }
+        }
+        print "hit", cf[x], cl[x], "helper", cl[x], 0
       }
     }
   }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$callees"))"
@@ -300,13 +448,14 @@ fi
 
 # `<file>\t<line>\t<kind>\t<fn>\t<fn start>\t<fn end>`: the innermost fn holds the hit.
 located="$(awk -F'\t' -v OFS='\t' '
-  FNR == NR { if (NF) { n[$1]++; fs[$1, n[$1]] = $2 + 0; fe[$1, n[$1]] = $3 + 0; fname[$1, n[$1]] = $4 } next }
+  FNR == 1 { part++ }
+  part == 1 { if (NF) { n[$1]++; fs[$1, n[$1]] = $2 + 0; fe[$1, n[$1]] = $3 + 0; fname[$1, n[$1]] = $4 } next }
   NF {
     best = "<top>"; bs = 0; be = 0
     for (i = 1; i <= n[$1]; i++)
       if (fs[$1, i] <= $2 && $2 <= fe[$1, i] && fs[$1, i] >= bs) { best = fname[$1, i]; bs = fs[$1, i]; be = fe[$1, i] }
     print $1, $2, $3, best, bs, be
-  }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits"))"
+  }' <(printf '\n'; awk -F'\t' -v OFS='\t' 'NF && $5 != "census-test-item" { n = $4; sub(/ .*/, "", n); print $1, $2, $3, n }' <<<"$all_fns") <(printf '%s\n' "$hits"))"
 
 
 # `<crate> <path>::<fn> <kind>` per hit; `found` counts them.
@@ -367,11 +516,12 @@ if [[ "$mode" == generate ]]; then
     printf '%s\n' "$found" | grep -v '^$' || true
   } > "$BASELINE"
   {
-    echo "# IO functions the census cannot follow (scripts/check_io_census.sh, #3478):"
+    echo "# IO functions with a shared name (scripts/check_io_census.sh, #3478):"
     echo "# \`ambiguous <fn> <n> definitions\`: a production fn that does IO and is called,"
-    echo "# but whose name is shared, so its callers cannot be told apart by name and"
-    echo "# are not counted. Generated; review its diff. Shrink it by renaming the fn,"
-    echo "# moving its IO behind a port, or adding \`Type::fn\` to rules/io-helper.yml."
+    echo "# but whose name another fn shares. Its bare and path calls count (over-counted);"
+    echo "# its method calls on a receiver other than self do not. Generated; may not gain"
+    echo "# a name against the base. Shrink it by renaming the fn, moving its IO behind a"
+    echo "# port, or adding \`Type::fn\` to rules/io-helper.yml."
     printf '%s\n' "$catalogue" | grep -v '^$' | tr '\t' ' ' || true
   } > "$HELPERS"
   echo "IO census: wrote $BASELINE ($(printf '%s\n' "$found" | grep -c . || true) lines) and $HELPERS ($(printf '%s\n' "$catalogue" | grep -c . || true) lines)."
@@ -400,6 +550,15 @@ if [[ -n "$growth_ref" ]]; then
     if [[ -n "$grew" ]]; then
       fail "$BASELINE grew against $growth_ref; it only shrinks (ADR-0006). Move the IO behind a port:"
       printf '%s\n' "$grew"
+    fi
+    # A name new to helpers.txt is a fn that took an IO function's name, which
+    # hides that function's callers a text census cannot tell apart.
+    old_names="$({ git show "$growth_ref:$HELPERS" 2>/dev/null || true; } | tr -d '\r' | awk '$1 == "ambiguous" { print $2 }' | sort -u)"
+    new_names="$(awk -F'\t' 'FNR == NR { if (NF) had[$1] = 1; next } $1 == "ambiguous" && !($2 in had) { print "    " $2 }' \
+      <(printf '%s\n' "$old_names") <(printf '%s\n' "$catalogue") | sort -u)"
+    if [[ -n "$new_names" ]]; then
+      fail "$HELPERS gained names against $growth_ref; a fn now shares its name with an IO function, so the census cannot tell their callers apart. Rename one of them:"
+      printf '%s\n' "$new_names"
     fi
     # Lines this change added or edited: `<file>\t<line>`.
     changed="$(git diff -U0 --no-renames --no-color "$growth_ref" -- crates | awk -v OFS='\t' '

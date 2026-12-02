@@ -32,28 +32,29 @@ crates/signex-app/src/app/state/keymap_writing.rs
 crates/signex-app/src/app/handlers/dock/keymap_quit_wait.rs
 crates/signex-app/src/app/handlers/keymap_mod_prompt.rs
 
-# what: the UI-only keys of prefs.json and the UI font catalog.
+# what: the UI-only keys of prefs.json and the built-in UI fonts.
 # evidence: each file reads or writes one UI key (board view state, the dock
 #   layout, fast grids, the language, the layer strip, the PCB bar's last
-#   rows, the Components panel views, filter presets, the first-run tour and
-#   browser searches, the recent and pinned projects list); bundled.rs
-#   registers the built-in fonts with iced; catalog.rs scans the system fonts
-#   for the UI font picker and the on-screen fallback.
-# principle: UI preference values and UI fonts are shell-own. The shared
-#   prefs.json read and write (fonts/mod.rs, prefs_file.rs, ordered_write.rs,
-#   merge_queue.rs) and the core-scope keys (ERC severities and pin matrix,
-#   confirmed library origins, agent modes, extension prefs, component
-#   classes, setup profiles) stay counted: they go to PersonalStore (N11), and
-#   text measuring (measure.rs, resolve.rs, project_fonts.rs) is core (N4).
+#   rows, the Components panel views, filter presets, the recent and pinned
+#   projects list); bundled.rs registers the built-in fonts with iced.
+# principle: UI preference values and UI fonts are shell-own. Counted:
+#   the shared prefs.json read and write (fonts/mod.rs, prefs_file.rs,
+#   ordered_write.rs, merge_queue.rs); the core-scope keys (ERC severities and
+#   pin matrix, confirmed library origins, agent modes, extension prefs,
+#   component classes, setup profiles; misc.rs, which mixes UI keys with
+#   autosave, agent connections, the stock-copy library, paste designators,
+#   increment step, wire moves, annotate undo, PCB dimension defaults and
+#   notebook cells); they go to PersonalStore (N11). Text measuring
+#   (measure.rs, resolve.rs, project_fonts.rs, and catalog.rs, whose system
+#   font scan resolve_installed reads) is core until N4 (#3483) takes the
+#   system fonts out of measuring.
 crates/signex-app/src/fonts/board_views.rs
 crates/signex-app/src/fonts/bundled.rs
-crates/signex-app/src/fonts/catalog.rs
 crates/signex-app/src/fonts/components_views.rs
 crates/signex-app/src/fonts/dock_layout.rs
 crates/signex-app/src/fonts/fast_grids.rs
 crates/signex-app/src/fonts/language.rs
 crates/signex-app/src/fonts/layer_strip.rs
-crates/signex-app/src/fonts/misc.rs
 crates/signex-app/src/fonts/pcb_bar.rs
 crates/signex-app/src/fonts/presets.rs
 crates/signex-app/src/fonts/recent.rs

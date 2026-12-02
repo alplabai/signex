@@ -60,15 +60,25 @@ counts callers). A production fn whose body holds a direct hit (any kind but
 `helper`) is an IO function, whatever its visibility, and every call of it
 from another fn is a `helper` hit. A helper hit does not make its caller an IO
 function, so a caller of a caller is not counted and the baseline keeps
-measuring direct IO and its first callers. Calls are found by
-name, so only a name defined once in production code is followed. An IO
-function whose name is shared (`open`, `run`) cannot be followed by name:
-`scripts/io-census/helpers.txt` must list each such function as `ambiguous`,
-so a new one fails until the change lists it and review sees it. A shared
-name can still be followed where it is written with its type, by adding
-`Type::name` to `rules/io-helper.yml` (`Engine::open`,
-`SignexDir::open_folder`). The set is derived, not hand-picked, because a
-hand-picked list misses the functions nobody thought of.
+measuring direct IO and its first callers. Calls are found by name. The set
+is derived, not hand-picked, because a hand-picked list misses the functions
+nobody thought of.
+
+**Shared names.** When an IO function shares its name with another fn
+(`open`, `run`), a call of that name counts where the text allows it to be the
+IO function: a bare call when the IO function is a free fn; a path call
+through its impl type or module, through `Self`/`self` inside that type, or
+through `super`/`crate`; a method call on `self` inside that type. That
+over-counts (a call of the other fn in those forms counts too); the price is
+accepted so no caller is dropped. A method call on any other receiver
+(`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
+text, and counting every such call added about 15,000 lines that measure
+nothing. To keep that gap from growing, `scripts/io-census/helpers.txt` lists
+every shared IO name as `ambiguous`; it must match the tree, and with
+`--no-growth` a name the base lacks fails, so a new fn cannot take an IO
+function's name and hide its callers. `Type::name` entries in
+`rules/io-helper.yml` (`Engine::open`, `SignexDir::open_folder`) count
+qualified calls of a shared name directly.
 
 Production code only: `crates/*/src`. Test code is left out by module, never
 by file name: items under a test attribute (`utils/in-test.yml`), the file of
@@ -108,7 +118,10 @@ outside any function), the kind, and how many such calls that function holds.
   only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
   any other comment that names ast-grep-ignore fails.
 - `scripts/io-census/helpers.txt` must list exactly the IO functions with a
-  shared name; `--generate` rewrites it.
+  shared name; `--generate` rewrites it, and with `--no-growth` it may not
+  gain a name against the base.
+- A file that any production `mod` reaches is production, even when a test
+  module also names it through `#[path]`.
 
 The text rules' blind spots (renamed and glob imports, fn pointers other than
 `std::fs`, clocks and ids, a method on an already-built client, callers
@@ -126,8 +139,8 @@ disappears only when its last call goes.
 `lint · repo gates` runs the census with `--no-growth` against the base and
 its controls. The three `check · <os>` jobs run the plain census as well, as
 ADR-0006 decides. ast-grep reads source text whatever the `cfg`, so one run
-already sees the code of every OS. A run takes about 13 s on a 10-core Mac;
-most of it is the scans of every fn and call that the caller rule needs.
+already sees the code of every OS. A run takes about 16-18 s on a 10-core
+Mac; most of it is the scans of every fn and call that the caller rule needs.
 `check · ubuntu-latest` also runs the clippy half (it needs a build), and
 `lint` its controls on canned clippy output.
 
