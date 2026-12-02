@@ -11,7 +11,7 @@ use iced::keyboard;
 use super::{Claim, InputTarget};
 use crate::app::state::WindowKind;
 use crate::app::{Message, Signex};
-use crate::keymap::KeyStroke;
+use crate::keymap::{KeyStroke, ShortcutContext};
 use crate::library::editor::symbol::context_menu::{
     DELETE_COMMAND, FLIP_SELECTION_COMMAND, MOVE_SELECTION_COMMAND, ROTATE_SELECTION_COMMAND,
     SELECT_ALL_COMMAND,
@@ -127,11 +127,18 @@ impl Signex {
         let logical = KeyStroke::from_iced(key, *modifiers);
         let physical = KeyStroke::physical_fallback(key, *physical_key, *modifiers);
         let keymap = &self.ui_state.active_keymap;
+        // The hinted key, or one more key the profile gives the command in
+        // the Library context (Backspace for Delete, #3230).
         let bound_to = |stroke: &Option<KeyStroke>, command: &str| {
-            matches!(
-                keymap.shown_sequence_for_id(command),
-                Some([hinted]) if stroke.as_ref() == Some(hinted)
-            )
+            let one_stroke = |sequence: &[KeyStroke]| match sequence {
+                [only] => stroke.as_ref() == Some(only),
+                _ => false,
+            };
+            keymap.shown_sequence_for_id(command).is_some_and(one_stroke)
+                || keymap
+                    .sequences_in_context_for_id(command, ShortcutContext::Library)
+                    .into_iter()
+                    .any(one_stroke)
         };
         let without_alt = |stroke: &Option<KeyStroke>| {
             stroke.clone().map(|mut stroke| {

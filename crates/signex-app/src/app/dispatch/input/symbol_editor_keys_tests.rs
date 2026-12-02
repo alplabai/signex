@@ -257,6 +257,53 @@ fn the_default_bindings_still_rotate_select_all_and_delete() {
     );
 }
 
+/// #3230: both built-in profiles give Delete Selection a second key,
+/// Backspace, in the Library context; the menu still shows Delete. It
+/// deletes on the symbol canvas in the main window and an undocked one.
+#[test]
+fn backspace_deletes_on_the_symbol_canvas_in_both_built_in_profiles() {
+    let none = keyboard::Modifiers::default();
+    let backspace = || keyboard::Key::Named(Named::Backspace);
+    for profile in ["signex_standard", "classic"] {
+        let (mut app, path) = app_on_a_symbol();
+        use_built_in(&mut app, profile);
+        let main = app.ui_state.main_window_id.expect("main window");
+        assert!(
+            matches!(
+                symbol_message_in(&app, main, backspace(), none),
+                Some(SymbolEditorMsg::DeleteSelected)
+            ),
+            "{profile}: Backspace in the main window"
+        );
+        assert_eq!(
+            app.ui_state
+                .active_keymap
+                .shortcut_label_for_id("delete_selection"),
+            "Delete",
+            "{profile}: the menu still shows Delete"
+        );
+        let undocked = undock_the_symbol(&mut app, &path);
+        assert!(
+            matches!(
+                symbol_message_in(&app, undocked, backspace(), none),
+                Some(SymbolEditorMsg::DeleteSelected)
+            ),
+            "{profile}: Backspace in an undocked window"
+        );
+        let _ = app.update(
+            app.route_key(undocked, &press(backspace()))
+                .expect("a message"),
+        );
+        assert!(
+            app.document_state.symbol_editors[&path]
+                .primitive()
+                .pins
+                .is_empty(),
+            "{profile}: the selected pin is gone"
+        );
+    }
+}
+
 /// Space, Ctrl+A and Delete rebound: the new keys run on the canvas and in
 /// an undocked window, the old ones no longer do; unbound, nothing runs.
 #[test]
@@ -297,6 +344,7 @@ fn a_rebound_canvas_key_runs_and_the_old_key_does_nothing() {
         ));
         assert!(symbol_message_in(&app, window, space(), none).is_none());
         assert!(symbol_message_in(&app, window, named(Named::Delete), none).is_none());
+        assert!(symbol_message_in(&app, window, named(Named::Backspace), none).is_none());
         assert!(
             symbol_message_in(&app, window, letter("a"), keyboard::Modifiers::CTRL).is_none()
         );
