@@ -145,7 +145,7 @@ impl Signex {
                 let name = zone_name(&self.ui_state.i18n, &r, zone.position, false);
                 iced::widget::stack![
                     dashes.width(Length::Fill).height(Length::Fill).boxed(),
-                    centred(name),
+                    top_left(name),
                 ]
                 .boxed()
             };
@@ -173,7 +173,7 @@ impl Signex {
                 .boxed(),
         )
         .style(chip_fill(under));
-        Some(window_layer([(centred(chip.boxed()), zone.bounds)]))
+        Some(window_layer([(top_left(chip.boxed()), zone.bounds)]))
     }
 }
 
@@ -218,12 +218,14 @@ fn chip_fill(color: Color) -> impl Fn(&Theme) -> container::Style + 'static {
     }
 }
 
-pub(super) fn centred<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
+/// `content` at the top-left corner of its zone, a gap in (mockup row 8).
+fn top_left<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
     container(content)
+        .padding(SP.m)
         .width(Length::Fill)
         .height(Length::Fill)
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
+        .align_x(iced::alignment::Horizontal::Left)
+        .align_y(iced::alignment::Vertical::Top)
         .boxed()
 }
 
@@ -355,11 +357,12 @@ mod tests {
         app.document_view.dock.drop_preview = Some(PanelPosition::Right);
         let target = app.dock_drag_zones().expect("zones")[1];
         assert!(target.is_target && target.position == PanelPosition::Right);
-        let centre = target.bounds.center();
+        // The name sits at the zone's top-left corner; the panel covers it.
+        let corner = target.bounds.position();
         let panel = crate::dock::FloatingPanel {
             kind: crate::panels::PanelKind::Messages,
-            x: centre.x - 60.0,
-            y: centre.y - 80.0,
+            x: corner.x,
+            y: corner.y,
             width: 320.0,
             height: 300.0,
             dragging: true,

@@ -8,14 +8,13 @@ use signex_widgets::tab_pill::TabPill;
 use signex_widgets::{Label, text, tooltip};
 
 use crate::app::{Document, DocumentKey, LoadedProject, TabInfo};
-use crate::styles::{self, Spacing, TypeScale};
+use crate::styles::{self, TypeScale};
 
 pub mod find;
 mod graphite;
 pub(crate) mod overflow;
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
-const SP: Spacing = Spacing::DEFAULT;
 
 #[derive(Debug, Clone)]
 pub enum TabMessage {
@@ -130,9 +129,9 @@ pub struct TabMarks<'p> {
     pub strip_width: f32,
     /// The "+N" menu is open.
     pub overflow_open: bool,
-    /// The Find a tab field's text, `Some` while the strip shows the field
-    /// (the main window's strip with two tabs or more, or a filter on); the
-    /// strip shows only the tabs that match it.
+    /// The Find a tab text, `Some` while a filter is on (the main window's
+    /// strip, typed in the "+N" menu); the strip shows only the tabs that
+    /// match it.
     pub find_query: Option<&'p str>,
     /// Indices of the pinned Project tabs: each shows a pin, not a close
     /// button.
@@ -254,9 +253,16 @@ pub fn view<'a>(
             match tab_tooltip(&tab.path, is_read_only, tooltips_enabled, i18n) {
                 Some(tip) => tooltip(
                     tab_el,
-                    container(text(tip).size(TAB_FONT_SIZE))
-                        .padding([SP.xs, 6.0])
-                        .style(styles::context_menu(tokens)),
+                    // A popover card: the kit tooltip's raised fill, border
+                    // and shadow; a read-only note wraps inside 300 px.
+                    container(text(tip).size(TS.caption))
+                        .padding(crate::kit::tooltip::padding())
+                        .width(if is_read_only {
+                            Length::Fixed(TAB_TIP_READ_ONLY_W)
+                        } else {
+                            Length::Shrink
+                        })
+                        .style(crate::kit::tooltip::style(tokens)),
                     tooltip::Position::Bottom,
                 )
                 .boxed(),
@@ -270,9 +276,6 @@ pub fn view<'a>(
         .direction(Direction::Horizontal(styles::thin_scrollbar()))
         .style(styles::scrollbar_style(tokens))
         .width(Length::Fill);
-    let field = marks
-        .find_query
-        .map(|query| find::find_field(query, marks.theme_id, tokens, i18n));
     let more = (!fit.hidden.is_empty()).then(|| {
         overflow::overflow_button(
             fit.hidden.len(),
@@ -282,15 +285,7 @@ pub fn view<'a>(
             i18n,
         )
     });
-    // The Find a tab field sits before the "+N" button, so the button and
-    // its menu keep their place at the strip's end.
-    let trailing: Vec<Element<'a, TabMessage>> = field.into_iter().chain(more).collect();
-    let trailing = (!trailing.is_empty()).then(|| {
-        Row::with_children(trailing)
-            .align_y(iced::Alignment::Center)
-            .boxed()
-    });
-    graphite::strip(tabs.boxed(), trailing, project_name, tokens)
+    graphite::strip(tabs.boxed(), more, project_name, tokens)
 }
 
 /// Height of the document tab strip: the 34 px band from
@@ -315,8 +310,8 @@ pub fn placeholder<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
         .boxed()
 }
 
-/// Tab label font size; the dirty dot is sized from it.
-const TAB_FONT_SIZE: f32 = TS.body;
+/// Width of the read-only tab's tooltip.
+const TAB_TIP_READ_ONLY_W: f32 = 300.0;
 
 /// Whether `tab` has unsaved changes: the file it saves into is in `dirty`,
 /// the set from [`dirty_tab_paths`] (Component Preview tabs have a

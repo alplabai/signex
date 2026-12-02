@@ -1,7 +1,7 @@
 //! The chrome of the document area's panes (mockup row 207, #1307): a tab
 //! strip on each pane with its ⋯ button, the pane menu it opens, and the
 //! splitters between the panes. The tab a pane draws carries a 2 px line on
-//! top: the accent on the focused pane, grey on the others. A splitter
+//! top: the ink on the focused pane, grey on the others. A splitter
 //! drags, and a double click makes the panes equal. Design:
 //! docs/MENU_BAR.md, "Panes".
 
@@ -125,7 +125,7 @@ impl Signex {
     ) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let line = if focused {
-            ti(tokens.accent)
+            ti(tokens.text)
         } else {
             ti(tokens.text_secondary)
         };

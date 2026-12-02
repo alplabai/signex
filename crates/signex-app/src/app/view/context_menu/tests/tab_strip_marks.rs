@@ -37,7 +37,7 @@ fn app_with_tabs(names: &[&str]) -> (Signex, iced::window::Id) {
     (app, main)
 }
 
-/// The Find a tab text the strip of `window` shows, `None` with no field.
+/// The Find a tab filter the strip of `window` applies, `None` with none.
 fn find_query_of(app: &Signex, window: iced::window::Id) -> Option<String> {
     let none = HashSet::new();
     app.tab_strip_marks(window, &none, &none)
@@ -45,19 +45,12 @@ fn find_query_of(app: &Signex, window: iced::window::Id) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The field is on the main strip once it holds two tabs, and while a
-/// filter is on; an undocked tab has left that strip and does not count,
-/// and another window's strip never shows the field.
+/// Ruling D7: the strip applies a filter only once something is typed in
+/// the "+N" menu, and only on the main strip.
 #[test]
-fn the_main_strip_shows_find_a_tab_from_two_tabs_or_while_a_filter_is_on() {
-    let (mut app, main) = app_with_tabs(&["power.snxfpt"]);
-    assert_eq!(find_query_of(&app, main), None, "one tab: no field");
-    app.document_state.tabs.push(footprint_tab("usb.snxfpt"));
-    assert_eq!(
-        find_query_of(&app, main).as_deref(),
-        Some(""),
-        "two tabs: the field"
-    );
+fn the_main_strip_applies_find_a_tab_only_while_a_filter_is_typed() {
+    let (mut app, main) = app_with_tabs(&["power.snxfpt", "usb.snxfpt"]);
+    assert_eq!(find_query_of(&app, main), None, "no filter, no query");
     let other = iced::window::Id::unique();
     app.ui_state.windows.insert(
         other,
@@ -66,22 +59,8 @@ fn the_main_strip_shows_find_a_tab_from_two_tabs_or_while_a_filter_is_on() {
             title: String::new(),
         },
     );
-    assert_eq!(
-        find_query_of(&app, other),
-        None,
-        "an undocked window: no field"
-    );
-    assert_eq!(
-        find_query_of(&app, main),
-        None,
-        "the undocked tab left the main strip"
-    );
     app.ui_state.tab_find.query = "pow".into();
-    assert_eq!(
-        find_query_of(&app, main).as_deref(),
-        Some("pow"),
-        "a filter keeps the field so it can be cleared"
-    );
+    assert_eq!(find_query_of(&app, main).as_deref(), Some("pow"));
     assert_eq!(find_query_of(&app, other), None);
 }
 
@@ -116,6 +95,30 @@ fn the_overflow_menu_lists_only_the_hidden_tabs_the_filter_matches() {
         listed.iter().all(|text| text.contains("usb-")),
         "the menu lists a tab the filter hides: {texts:?}"
     );
+}
+
+/// The menu ends in the Find a tab row (ruling D7), in both Graphite themes.
+#[test]
+fn the_overflow_menu_ends_in_the_find_a_tab_row() {
+    use crate::layout_probe::lay_out_inputs;
+    let names: Vec<String> = (1..=12).map(|n| format!("usb-{n:02}.snxfpt")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let (mut app, main) = app_with_tabs(&refs);
+        app.ui_state.theme_id = theme;
+        app.ui_state.preferences_draft_theme = theme;
+        app.sync_panel_theme();
+        let window = Size::new(640.0, 900.0);
+        app.ui_state.window_size = (window.width, window.height);
+        app.ui_state.tab_overflow_menu_open = true;
+        let layers = app.tab_overflow_menu_overlay(main);
+        let inputs: Vec<String> = layers
+            .into_iter()
+            .flat_map(|layer| lay_out_inputs(layer, window))
+            .map(|input| input.text)
+            .collect();
+        assert!(inputs.iter().any(|t| t == "Find a tab…"), "{theme:?} {inputs:?}");
+    }
 }
 
 /// The laid-out text holding `needle`.

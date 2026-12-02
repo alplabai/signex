@@ -687,6 +687,8 @@ panels-status-bar-variant-manage = Manage variants…
 # After a variant in the list: $fitted parts it fits out of $total parts
 # placed, as in mockup row 59 a ("42/48").
 panels-status-bar-variant-fitted = { $fitted }/{ $total }
+# The right end of the variant list's caption, over the fitted counts.
+panels-status-bar-variant-fitted-caption = fitted
 # The Grid & Snap popover a right-click on the Grid read-out opens.
 panels-grid-snap-title = Grid & Snap
 # The label of a grid's spacing field.
