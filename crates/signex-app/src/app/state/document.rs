@@ -12,6 +12,13 @@ impl DocumentState {
         ProjectId::mint(&mut self.next_project_id)
     }
 
+    /// Close the context menu of the footprint editor open at `path`.
+    pub fn close_footprint_context_menu(&mut self, path: &std::path::Path) {
+        if let Some(editor) = self.footprint_editors.get_mut(path) {
+            editor.gui.state.context_menu = None;
+        }
+    }
+
     pub fn project_by_id(&self, id: ProjectId) -> Option<&LoadedProject> {
         self.projects.iter().find(|p| p.id == id)
     }

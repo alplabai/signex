@@ -12,8 +12,8 @@ use signex_types::theme::{ThemeId, theme_tokens};
 use super::view;
 use crate::app::snippets_panel::{SnippetCard, SnippetGroup, SnippetsStatus, SnippetsView};
 use crate::layout_probe::lay_out_texts;
-use crate::project_thumbnail::{Geometry, Ink, Primitive, Thumbnail, ThumbnailKind};
 use crate::panels::PanelContext;
+use crate::project_thumbnail::{Geometry, Ink, Primitive, Thumbnail, ThumbnailKind};
 
 fn card(name: &str, parts: usize, wires: usize, labels: usize) -> SnippetCard {
     SnippetCard {
@@ -131,9 +131,15 @@ fn the_cards_show_their_counts_in_light_and_dark() {
         let count = crate::layout_probe::find(&laid(theme, listed()), "3 snippets").bounds;
         let foot = laid(theme, listed());
         let sources = crate::layout_probe::find(&foot, "project + 1 library");
-        assert!(sources.bounds.x > count.x + count.width - 1.0, "{sources:?}");
+        assert!(
+            sources.bounds.x > count.x + count.width - 1.0,
+            "{sources:?}"
+        );
         assert!((sources.bounds.y - count.y).abs() < 1.0, "same line");
-        assert!(sources.bounds.x + sources.bounds.width <= 300.0, "inside the panel");
+        assert!(
+            sources.bounds.x + sources.bounds.width <= 300.0,
+            "inside the panel"
+        );
     }
 }
 
@@ -143,6 +149,12 @@ fn laid(theme: ThemeId, snippets: SnippetsView) -> Vec<crate::layout_probe::Laid
     ctx.tokens = theme_tokens(theme);
     ctx.snippets = Arc::new(snippets);
     lay_out_texts(view(&ctx), iced::Size::new(300.0, 560.0))
+        .into_iter()
+        .map(|mut laid| {
+            laid.text = laid.text.replace(['\u{2068}', '\u{2069}'], "");
+            laid
+        })
+        .collect()
 }
 
 #[test]

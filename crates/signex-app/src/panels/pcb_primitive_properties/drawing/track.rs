@@ -51,8 +51,15 @@ fn offset_run(points: &[Point], distance: f32) -> Vec<Point> {
     };
     (0..points.len())
         .map(|i| {
-            let before = normal(points[i.saturating_sub(1)], points[i]);
-            let after = normal(points[i], points[(i + 1).min(points.len() - 1)]);
+            // An end has one side only: both normals are that side's, else
+            // the missing one is zero and the end is pushed out twice as far.
+            let prev = i.checked_sub(1).map(|p| normal(points[p], points[i]));
+            let next = points.get(i + 1).map(|n| normal(points[i], *n));
+            let (before, after) = match (prev, next) {
+                (Some(p), Some(n)) => (p, n),
+                (Some(side), None) | (None, Some(side)) => (side, side),
+                (None, None) => ((0.0, 0.0), (0.0, 0.0)),
+            };
             let (mx, my) = (before.0 + after.0, before.1 + after.1);
             let scale = distance * 2.0 / (mx * mx + my * my).max(f32::EPSILON);
             at(points[i].x + mx * scale, points[i].y + my * scale)
@@ -71,7 +78,11 @@ fn gap_callout(i18n: &I18n, edge_y: f32, gap: f32, ws: f32, gap_mm: Option<f64>)
     callout(
         at(40.0, edge_y),
         at(40.0, edge_y + gap),
-        Some((text, at(40.0, edge_y + gap + ws + PARTNER_LABEL_DROP), Anchor::Middle)),
+        Some((
+            text,
+            at(40.0, edge_y + gap + ws + PARTNER_LABEL_DROP),
+            Anchor::Middle,
+        )),
         &[keys::PAIR_GAP],
     )
 }

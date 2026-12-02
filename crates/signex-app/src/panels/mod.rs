@@ -214,8 +214,7 @@ pub use footprint_context::{
     FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
     FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
     NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PadSketchSource,
-    PourSummary,
-    RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    PourSummary, RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
     SuppressedConstraintSummary,
 };
 pub use footprint_context::{

@@ -5,7 +5,9 @@
 
 use iced::widget::{Column, Row};
 use iced::{Element, Length, Theme, Widget as _};
-use signex_bake::array::{ArrayPreview, InstancePreview, SuppressedPads, numbered_by, pads_changing_number};
+use signex_bake::array::{
+    ArrayPreview, InstancePreview, SuppressedPads, numbered_by, pads_changing_number,
+};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};

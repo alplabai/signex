@@ -449,9 +449,7 @@ impl Signex {
             // Suppress or Restore instance (mockup row 221): the pattern's
             // own edit, one undo step, as its Suppressed chip.
             FootprintEditorMsg::ContextMenuAction(MenuAction::ToggleInstance(instance)) => {
-                if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-                    editor.gui.state.context_menu = None;
-                }
+                self.document_state.close_footprint_context_menu(&path);
                 self.fp_editor_toggle_array_instance(
                     instance.array_id,
                     instance.i,
