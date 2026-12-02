@@ -100,7 +100,7 @@ fn the_hint_lists_the_recent_documents_and_a_row_opens_its_document() {
         .map(|t| plain(&t.text))
         .collect();
     for label in [
-        "e1m-carrier · recent in this project",
+        "E1M-CARRIER · RECENT IN THIS PROJECT",
         "power.snxsch",
         "e1m-carrier.snxpcb",
         "SCH",

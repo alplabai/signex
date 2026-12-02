@@ -11,7 +11,7 @@ use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, W
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::chips::{ChipMetrics, ChipTone, kind_chip};
 use signex_widgets::tree_view::{TreeIcon, TreeMsg};
-use signex_widgets::{text, text_input};
+use signex_widgets::text;
 
 use super::{NavigatorMsg, NavigatorRow};
 use crate::panels::graphite::selected_row_fill;
@@ -83,17 +83,13 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 }
 
 fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
-    container(
-        text_input(
-            t!(ctx.i18n, ids::PANELS_NAVIGATOR_FILTER),
-            &ctx.navigator.filter,
-        )
-        .on_input(|s| msg(NavigatorMsg::FilterChanged(s)))
-        .style(crate::panels::form_look::text_input_style)
-        .size(TS.body)
-        .padding([SP.xs, SP.s])
-        .width(Length::Fill),
-    )
+    container(crate::kit::search_field(
+        &ctx.tokens,
+        t!(ctx.i18n, ids::PANELS_NAVIGATOR_FILTER),
+        &ctx.navigator.filter,
+        |s| msg(NavigatorMsg::FilterChanged(s)),
+        None,
+    ))
     .padding(iced::Padding {
         top: SP.m,
         right: SP.l,

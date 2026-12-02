@@ -317,6 +317,8 @@ fn commit_card<'a>(
         .align_y(Alignment::Center);
         body = body.push(pending.boxed());
     }
+    // A line-soft rule sets the Author row apart (mockup row 35).
+    body = body.push(crate::kit::divider::horizontal(tokens));
     body = body.push(author_row(project_id, facts.repository, repo, i18n, tokens));
     card(None, body.boxed(), tokens)
 }

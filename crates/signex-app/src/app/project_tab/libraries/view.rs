@@ -71,7 +71,7 @@ fn import_button<'a>(
         None,
         t!(i18n, ids::PROJECT_LIBRARIES_IMPORT),
         Some(message),
-        ButtonKind::Small,
+        ButtonKind::Outline,
         tokens,
     )
 }

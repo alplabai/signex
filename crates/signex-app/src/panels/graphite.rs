@@ -1,16 +1,15 @@
 //! Graphite looks of the panel contents: the project tree rows, the
 //! panel buttons and list rows.
 
-use iced::widget::{column, container, row};
-use iced::{Border, Color, Element, Length, Widget as _};
-use signex_i18n::{I18n, Localized, ids, t};
+use iced::widget::container;
+use iced::{Color, Element, Widget as _};
+use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 use signex_widgets::tree_view::{BadgeTone, GroupRows, TreeIcon, TreeNode, TreeStyle};
 
-use super::{ErcSeverityLite, PanelContext, PanelMsg};
 use crate::styles::tokens::resolve;
-use crate::styles::{PillTone, Radii, Spacing, TypeScale, pill_colors, ti};
+use crate::styles::{PillTone, Spacing, TypeScale, pill_colors, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -20,7 +19,7 @@ pub const PROPERTY_FIELD_RADIUS: f32 = 7.0;
 
 /// Row look of the Projects tree: the `selected` fill and ink, 24 px rows, kind
 /// tags ahead of the file names and no folder icons (#2262); uppercase
-/// group headers with a plain count, an accent edge on the open document
+/// group headers with a plain count, a neutral (ink4) edge on the open document
 /// and missing files in the error tone (mockup row 19).
 pub fn tree_style(tokens: &ThemeTokens) -> TreeStyle {
     let tone = |t: PillTone| pill_colors(tokens, t);
@@ -39,7 +38,7 @@ pub fn tree_style(tokens: &ThemeTokens) -> TreeStyle {
             ink: r.ink3,
             muted: r.ink4,
         })
-        .active_edge(ti(tokens.accent))
+        .active_edge(r.ink4)
 }
 
 /// Short kind badge of a document row, with its tint: SCH info, PCB ok,
@@ -135,154 +134,6 @@ pub fn selected_row_inks(tokens: &ThemeTokens) -> (Color, Color) {
 pub fn wash_fn(tokens: &ThemeTokens) -> impl Fn(f32) -> Color + Copy + 'static {
     let base = ti(tokens.text);
     move |alpha| Color { a: alpha, ..base }
-}
-
-/// "2 h ago" style age of a commit.
-fn age(i18n: &I18n, time: chrono::DateTime<chrono::Utc>) -> Localized {
-    let secs = (chrono::Utc::now() - time).num_seconds().max(0);
-    match secs {
-        0..=59 => t!(i18n, ids::PANELS_SUMMARY_AGE_NOW),
-        60..=3599 => t!(i18n, ids::PANELS_SUMMARY_AGE_MINUTES, "count" => secs / 60),
-        3600..=86399 => t!(i18n, ids::PANELS_SUMMARY_AGE_HOURS, "count" => secs / 3600),
-        _ => t!(i18n, ids::PANELS_SUMMARY_AGE_DAYS, "count" => secs / 86400),
-    }
-}
-
-/// One cell of the summary grid: a caption over a value.
-fn summary_cell<'a>(
-    tokens: &ThemeTokens,
-    caption: Localized,
-    value: Localized,
-    color: Color,
-) -> Element<'a, PanelMsg> {
-    let r = resolve(tokens);
-    column![
-        text(caption).size(TS.caption).color(r.ink4).boxed(),
-        text(value)
-            .size(TS.caption)
-            .color(color)
-            .font(iced::Font {
-                weight: iced::font::Weight::Semibold,
-                ..signex_widgets::ui_font::regular()
-            })
-            .boxed(),
-    ]
-    .spacing(2)
-    .width(Length::FillPortion(1))
-    .boxed()
-}
-
-/// The DRC cell: the open board's unwaived violations from its last run, or
-/// "Not run" when no board in view has a report.
-fn drc_value(ctx: &PanelContext) -> (Localized, Color) {
-    let i18n = &*ctx.i18n;
-    match ctx.pcb_drc.as_ref().filter(|d| d.ran) {
-        Some(drc) => {
-            let count = drc.rows.iter().filter(|row| row.waiver.is_none()).count();
-            let color = if count > 0 {
-                ti(ctx.tokens.error)
-            } else {
-                resolve(&ctx.tokens).ink3
-            };
-            (
-                t!(i18n, ids::PANELS_SUMMARY_DRC_VIOLATIONS, "count" => count),
-                color,
-            )
-        }
-        None => (
-            t!(i18n, ids::PANELS_SUMMARY_NOT_RUN),
-            resolve(&ctx.tokens).ink3,
-        ),
-    }
-}
-
-/// The Projects panel footer card: ERC counts, DRC and "Last commit".
-/// ERC and DRC read "Not run" until a check has run (#2262). "Unrouted" is
-/// left out: no routing status exists to count.
-/// "Last commit" shows only when the active project has git and its history
-/// has loaded.
-pub(crate) fn summary_card<'a>(ctx: &PanelContext) -> Option<Element<'a, PanelMsg>> {
-    let tokens = &ctx.tokens;
-    let i18n = &*ctx.i18n;
-    let r = resolve(tokens);
-    let count = |severity| {
-        ctx.erc_diagnostics
-            .iter()
-            .filter(|d| d.severity == severity)
-            .count()
-    };
-    let (erc, erc_color) = if !ctx.erc_ran && ctx.erc_diagnostics.is_empty() {
-        (t!(i18n, ids::PANELS_SUMMARY_NOT_RUN), r.ink3)
-    } else {
-        let errors = count(ErcSeverityLite::Error);
-        let warnings = count(ErcSeverityLite::Warning);
-        let color = if errors > 0 {
-            ti(tokens.error)
-        } else if warnings > 0 {
-            ti(tokens.warning)
-        } else {
-            r.ink3
-        };
-        (
-            t!(
-                i18n,
-                ids::PANELS_SUMMARY_ERC_COUNTS,
-                "errors" => errors,
-                "warnings" => warnings
-            ),
-            color,
-        )
-    };
-    let (drc, drc_color) = drc_value(ctx);
-    let mut cells = vec![
-        summary_cell(tokens, t!(i18n, ids::PANELS_SUMMARY_ERC), erc, erc_color),
-        summary_cell(tokens, t!(i18n, ids::PANELS_SUMMARY_DRC), drc, drc_color),
-    ];
-    let has_git = ctx
-        .projects
-        .iter()
-        .any(|p| p.is_active && p.version_control);
-    if has_git
-        && ctx.history.mode == super::history::HistoryRenderMode::Ready
-        && let Some(last) = ctx.history.entries.first()
-    {
-        cells.push(summary_cell(
-            tokens,
-            t!(i18n, ids::PANELS_SUMMARY_LAST_COMMIT),
-            age(i18n, last.time),
-            r.ink3,
-        ));
-    }
-    let mut grid: iced::widget::Column<Element<'a, PanelMsg>> =
-        iced::widget::Column::new().spacing(8).width(Length::Fill);
-    let mut cells = cells.into_iter();
-    while let Some(first) = cells.next() {
-        let second = cells.next().unwrap_or_else(|| {
-            iced::widget::space::horizontal()
-                .width(Length::FillPortion(1))
-                .boxed()
-        });
-        let line: iced::widget::Row<Element<'a, PanelMsg>> =
-            row![first, second].spacing(10).width(Length::Fill);
-        grid = grid.push(line.boxed());
-    }
-    let (fill, edge) = (ti(tokens.toolbar_bg), ti(tokens.border));
-    Some(
-        container(grid)
-            .padding(10)
-            .width(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(iced::Background::Color(fill)),
-                border: Border {
-                    width: 1.0,
-                    color: edge,
-                    radius: Radii::GRAPHITE.card.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
-            .boxed(),
-    )
 }
 
 /// A hint tooltip of a panel control in the shared floating-card look
@@ -393,7 +244,7 @@ mod selection_tests {
     }
 
     /// Mockup row 19: the open document's row takes the full selection fill and a 2 px
-    /// accent edge left of the fill; another row has no edge.
+    /// ink4 edge left of the fill (not the accent, #3479); another row has no edge.
     #[test]
     fn the_active_row_has_the_accent_edge_and_the_selected_fill() {
         for id in THEMES {
@@ -417,7 +268,7 @@ mod selection_tests {
             let active = draw(true);
             // The edge: 2 px wide at the tree's left, clear of its rounded ends.
             assert!(
-                near(at(&active, 3, h / 2), ti(t.accent)),
+                near(at(&active, 3, h / 2), resolve(&t).ink4),
                 "{id:?}: edge {:?}",
                 at(&active, 3, h / 2)
             );
@@ -428,7 +279,7 @@ mod selection_tests {
             );
             let idle = draw(false);
             assert!(
-                !near(at(&idle, 3, h / 2), ti(t.accent)),
+                !near(at(&idle, 3, h / 2), resolve(&t).ink4),
                 "{id:?}: idle edge"
             );
         }
@@ -460,76 +311,5 @@ mod selection_tests {
                 );
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod summary_tests {
-    use super::*;
-    use crate::layout_probe::lay_out_texts;
-    use signex_drc::ViolationKind;
-
-    fn context() -> PanelContext {
-        let (app, _boot) = crate::app::Signex::new();
-        app.document_view.panel_ctx.clone()
-    }
-
-    fn texts(ctx: &PanelContext) -> Vec<String> {
-        let card = summary_card(ctx).expect("the card builds");
-        lay_out_texts(card, iced::Size::new(240.0, 200.0))
-            .into_iter()
-            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
-            .collect()
-    }
-
-    fn drc_row(index: usize, waiver: Option<&str>) -> super::super::DrcRow {
-        super::super::DrcRow {
-            index,
-            kind: ViolationKind::Clearance,
-            a: "GND".into(),
-            b: "VCC".into(),
-            measured_mm: "0.100".into(),
-            required_mm: "0.150".into(),
-            over_maximum: false,
-            x_mm: "1.000".into(),
-            y_mm: "2.000".into(),
-            layer: None,
-            layers: Vec::new(),
-            key: format!("k{index}"),
-            rule: "builtin::clearance".into(),
-            severity: None,
-            objects: 2,
-            waiver: waiver.map(str::to_string),
-        }
-    }
-
-    /// #2262: before any check runs, ERC and DRC read "Not run", not a dash.
-    #[test]
-    fn checks_that_have_not_run_say_so() {
-        let ctx = context();
-        let shown = texts(&ctx);
-        assert_eq!(
-            shown.iter().filter(|t| *t == "Not run").count(),
-            2,
-            "{shown:#?}"
-        );
-        assert!(shown.iter().all(|t| t != "—"), "{shown:#?}");
-    }
-
-    /// A clean ERC run reads as zero counts, and a DRC report counts its
-    /// unwaived violations.
-    #[test]
-    fn a_clean_erc_run_and_a_drc_report_show_their_counts() {
-        let mut ctx = context();
-        ctx.erc_ran = true;
-        ctx.pcb_drc = Some(super::super::DrcPanel {
-            ran: true,
-            rows: vec![drc_row(0, None), drc_row(1, Some("accepted"))],
-            ..super::super::DrcPanel::default()
-        });
-        let shown = texts(&ctx);
-        assert!(shown.iter().any(|t| t == "0 errors · 0 warn"), "{shown:#?}");
-        assert!(shown.iter().any(|t| t == "1 violation"), "{shown:#?}");
-        assert!(shown.iter().all(|t| t != "Not run"), "{shown:#?}");
     }
 }

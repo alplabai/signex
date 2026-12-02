@@ -14,11 +14,11 @@ use crate::styles::{TypeScale, field, ti};
 const TS: TypeScale = TypeScale::DEFAULT;
 
 /// A search field: `placeholder` while `value` is empty, `on_input` on every
-/// edit and `on_submit` on Enter.
+/// edit and `on_submit` on Enter. `value` is a `&str` or an owned `String`.
 pub fn search_field<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
     placeholder: impl Into<Label<'a>>,
-    value: &'a str,
+    value: impl iced::advanced::text::IntoFragment<'a>,
     on_input: impl Fn(String) -> M + 'a,
     on_submit: Option<M>,
 ) -> Element<'a, M> {

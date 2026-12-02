@@ -58,9 +58,19 @@ fn project_glyph<'a>(ink: Color) -> Element<'a, PanelMsg> {
         .boxed()
 }
 
-/// "No project open", the hint and the two buttons, centred in a card. iced
-/// draws no dashed border; the mock's dashed edge is a solid `line_strong`
-/// hairline here.
+/// The dashed `line_strong` edge of a hint or empty card (mockup `.hint`,
+/// `.empty`): 1 px, card corners.
+pub(super) fn hint_outline(tokens: &ThemeTokens) -> styles::DashedOutline {
+    styles::DashedOutline {
+        color: resolve(tokens).line_strong,
+        width: styles::HAIRLINE,
+        radius: Radii::GRAPHITE.card,
+        dash: [3.0, 3.0],
+    }
+}
+
+/// "No project open", the hint and the two buttons, centred in a card with
+/// a dashed edge.
 fn empty_card<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let (tokens, i18n) = (&ctx.tokens, &*ctx.i18n);
     let r = resolve(tokens);
@@ -103,7 +113,6 @@ fn empty_card<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         ),
     ]
     .spacing(SP.s);
-    let line = r.line_strong;
     let card = container(
         column![disc.boxed(), title.boxed(), hint.boxed(), buttons.boxed()]
             .spacing(SP.m)
@@ -111,17 +120,8 @@ fn empty_card<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             .width(Length::Fill),
     )
     .padding(CARD_PAD)
-    .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
-    container(card)
+    .width(Length::Fill);
+    container(styles::dashed_frame(card.boxed(), hint_outline(tokens)))
         .padding(iced::Padding {
             top: CARD_TOP,
             right: SP.m,
