@@ -174,22 +174,9 @@ fn rects_of(app: &Signex, main: iced::window::Id) -> ClusterRects {
     let orientation = app.view_orientation(main).expect("a canvas in view");
     let has_caption = orientation.caption(&app.ui_state.i18n).is_some();
     cluster_rects(
-        cluster_canvas(orientation, canvas_of(app)),
+        canvas_of(app),
         orientation.tile_shown().then_some(has_caption),
     )
-}
-
-/// #3479 S18: on a board the cluster ends above the layer strip, so it never
-/// straddles the strip's top edge or covers its tabs.
-#[test]
-fn the_board_cluster_clears_the_layer_strip() {
-    let (app, main, _) = board_app();
-    let rects = rects_of(&app, main);
-    let canvas = canvas_of(&app);
-    let strip_top = canvas.y + canvas.height - crate::app::view::pcb_strip::STRIP_HEIGHT;
-    for rect in [rects.pill, rects.home] {
-        assert!(rect.y + rect.height <= strip_top, "{rect:?} vs {strip_top}");
-    }
 }
 
 /// Texts the main window lays out whose centre is inside `rect`.

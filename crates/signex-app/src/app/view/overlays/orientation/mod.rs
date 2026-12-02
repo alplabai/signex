@@ -102,18 +102,6 @@ pub(in crate::app::view) fn cluster_rects(canvas: Rectangle, tile: Option<bool>)
     ClusterRects { pill, home, tile }
 }
 
-/// The canvas the cluster sits in: a board's layer strip takes the bottom of
-/// the canvas region, so the cluster sits above it, not across its edge.
-pub(in crate::app::view) fn cluster_canvas(
-    orientation: ViewOrientation,
-    mut canvas: Rectangle,
-) -> Rectangle {
-    if matches!(orientation, ViewOrientation::Board { .. }) {
-        canvas.height -= crate::app::view::pcb_strip::STRIP_HEIGHT;
-    }
-    canvas
-}
-
 impl Signex {
     /// What the main window's canvas shows: a board in 2D or a sheet.
     /// `None` in any other window, on a board in 3D or in Board Sketch,
@@ -155,7 +143,7 @@ impl Signex {
         let orientation = self.view_orientation(window_id)?;
         let layer = iced::widget::responsive(move |size: iced::Size| {
             let canvas = self.canvas_bounds_sized(None, (size.width, size.height));
-            self.orientation_cluster(orientation, cluster_canvas(orientation, canvas))
+            self.orientation_cluster(orientation, canvas)
         });
         Some(layer.boxed())
     }
