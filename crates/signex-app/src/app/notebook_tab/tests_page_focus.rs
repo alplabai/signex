@@ -178,7 +178,8 @@ fn the_context_menu_key_opens_the_focused_references_menu() {
     assert_eq!(menu.reference, Reference::Component("R7".into()));
 }
 
-/// The card of `name`, opened from its place on `page` (shown) at 100 %.
+/// The card of `name`, opened from its place on `page` (shown) at Fit
+/// width.
 fn anchored_card(app: &mut Signex, id: ProjectId, name: &str, page: usize) {
     send(
         app,
@@ -201,7 +202,9 @@ fn anchored_card(app: &mut Signex, id: ProjectId, name: &str, page: usize) {
         .expect("on its page");
     let t = tab_mut(app, id);
     t.preview.card_anchor = Some(found.rect);
-    t.preview.zoom = Zoom::Percent(100);
+    // The whole page across the narrow pane, the centred equation under
+    // the card.
+    t.preview.zoom = Zoom::FitWidth;
 }
 
 fn card_area(at: OverPage, preview: f32) -> Area {
@@ -227,7 +230,7 @@ fn in_a_narrow_window_a_card_above_an_equation_moves_clear_of_it() {
     };
     assert!(
         card_area(default, preview).overlaps(&equations[0]),
-        "below R8 the card would cover the equation"
+        "below R8 the card would cover the equation: {default:?} {equations:?}"
     );
     let placed = over_page_spot(tab(&app, id), preview, 1000.0);
     assert!(
