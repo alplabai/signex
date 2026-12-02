@@ -15,7 +15,8 @@ crates/signex-engine/src/lib.rs 1  # Engine::open reads a .snxsch from disk
 # signex-library: the library adapters (LibraryAdapter, DistributorAdapter) and the writer are its disk side (#893).
 crates/signex-library/src/adapter.rs 11  # file-system LibraryAdapter: reads and lists the library folder; commit time fallback
 crates/signex-library/src/adapters/database.rs 6  # library-server adapter: blocking HTTP requests (#3220)
-crates/signex-library/src/adapters/database_row_schema.rs 3  # times the schema probe of a database row adapter; its blocking HTTP /version request (#3220)
+crates/signex-library/src/adapters/database/edit_lock.rs 2  # edit-lock calls to the library server: blocking HTTP POST and GET (#3411; library-server adapter, as database.rs)
+crates/signex-library/src/adapters/database_row_schema.rs 3 # times the schema probe of a database row adapter; its blocking HTTP /version request (#3220)
 crates/signex-library/src/adapters/local_git/adapter.rs 1  # local-git adapter: repo probe
 crates/signex-library/src/adapters/local_git/branch_switch.rs 13  # local-git adapter: branch switch rewrites the work tree
 crates/signex-library/src/adapters/local_git/commit_lock.rs 5  # local-git adapter: commit lock file and its wait clock

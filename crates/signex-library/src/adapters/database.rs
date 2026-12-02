@@ -26,6 +26,7 @@ use crate::identity::{InternalPn, RowId};
 use crate::library_file::SnxlibManifest;
 use crate::manifest::{LibraryMeta, LibraryMode, Manifest};
 use crate::primitive::{Footprint, PrimitiveKind, SimModel, Symbol};
+use edit_lock::{EditLocks, locked_error_from_body};
 
 /// Connect-timeout for the HTTP client. A hung TLS handshake should
 /// not freeze the iced runtime — fail fast and let the dispatcher
@@ -46,6 +47,8 @@ pub struct DatabaseAdapter {
     client: reqwest::blocking::Client,
     /// Row-schema write guard; see `database_row_schema`.
     row_schema: RowSchemaGuard,
+    /// Edit locks this adapter holds; see `edit_lock`.
+    locks: EditLocks,
 }
 
 impl std::fmt::Debug for DatabaseAdapter {
@@ -236,6 +239,11 @@ fn write_error(
                 )),
             }
         }
+        reqwest::StatusCode::LOCKED => {
+            let body: serde_json::Value = resp.json().unwrap_or_default();
+            locked_error_from_body(&body)
+                .unwrap_or_else(|| LibraryError::Backend(format!("{op} {subject}: 423 Locked")))
+        }
         reqwest::StatusCode::BAD_REQUEST => {
             let body: serde_json::Value = resp.json().unwrap_or_default();
             if let Some(refusal) = schema_refusal(&body) {
@@ -309,6 +317,7 @@ impl DatabaseAdapter {
             token,
             client,
             row_schema: RowSchemaGuard::default(),
+            locks: EditLocks::default(),
         })
     }
 
@@ -328,7 +337,10 @@ impl DatabaseAdapter {
         Self::new(synthesize_legacy_manifest(manifest))
     }
 
-    /// Explicit bearer-token + holder constructor.
+    /// Explicit bearer-token + holder constructor. `holder` only fills the
+    /// fabricated manifest's `auth` slot and is never sent: the server names
+    /// a lock's holder from the token and ignores any client-sent name, so do
+    /// not start sending it.
     pub fn with_token(
         url: impl Into<String>,
         token: impl Into<String>,
@@ -368,6 +380,7 @@ impl DatabaseAdapter {
             token,
             client,
             row_schema: RowSchemaGuard::default(),
+            locks: EditLocks::default(),
         })
     }
 
@@ -483,6 +496,8 @@ impl DatabaseAdapter {
             }
             None => self.client.post(self.url(&format!("/{coll}"))),
         };
+        let lock_target = base.and(LockTarget::primitive(collection, uuid));
+        let req = self.attach_lock(req, lock_target.as_ref());
         let resp = self
             .auth(req.header("x-signex-message", message).json(&payload))
             .send()
@@ -501,6 +516,7 @@ impl DatabaseAdapter {
                 },
             );
         }
+        self.lock_saved(lock_target.as_ref());
         primitive_revision(&resp, "save", kind_label, uuid, &self.row_schema)
     }
 
@@ -801,11 +817,13 @@ impl LibraryAdapter for DatabaseAdapter {
             "/tables/{t}/rows/{row_id}?{}",
             self.library_id_query()
         ));
+        let lock_target = LockTarget::row(table, row_id);
         let req = self
             .client
             .put(url)
             .header("x-signex-message", msg)
             .header(ROW_SCHEMA_HEADER, ROW_SCHEMA.to_string());
+        let req = self.attach_lock(req, Some(&lock_target));
         let resp = self
             .auth(with_base_revision(req, row.server_revision).json(&row))
             .send()
@@ -818,6 +836,7 @@ impl LibraryAdapter for DatabaseAdapter {
                 &self.row_schema,
             ));
         }
+        self.lock_saved(Some(&lock_target));
         let stored = resp
             .json::<ComponentRow>()
             .map_err(|e| LibraryError::Backend(e.to_string()))?;
@@ -850,7 +869,9 @@ impl LibraryAdapter for DatabaseAdapter {
             "/tables/{t}/rows/{row_id}?{}",
             self.library_id_query()
         ));
+        let lock_target = LockTarget::row(table, row_id.as_uuid());
         let req = self.client.delete(url).header("x-signex-message", msg);
+        let req = self.attach_lock(req, Some(&lock_target));
         let resp = self
             .auth(with_base_revision(req, base_revision))
             .send()
@@ -863,6 +884,7 @@ impl LibraryAdapter for DatabaseAdapter {
                 &self.row_schema,
             ));
         }
+        self.lock_saved(Some(&lock_target));
         Ok(())
     }
 
@@ -974,7 +996,10 @@ fn synthesize_legacy_manifest(snx: SnxlibManifest) -> Manifest {
     }
 }
 
+mod edit_lock;
 mod pn_unique;
+
+pub use edit_lock::{LockTarget, RowLock, RowLockSession, with_row_lock};
 
 #[cfg(test)]
 mod tests;

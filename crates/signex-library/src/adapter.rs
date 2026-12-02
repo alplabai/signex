@@ -50,6 +50,15 @@ pub enum LibraryError {
         subject: String,
         current_revision: u64,
     },
+    /// Another user holds the edit lock on the row or part (the library
+    /// server answered 423 `row_locked`). `holder` is their display name. The
+    /// lock ends when they release it or at `expires_at`, so a later retry can
+    /// succeed; the caller keeps its draft meanwhile.
+    #[error("being edited by {holder}; wait for them to finish or for their lock to expire")]
+    Locked {
+        holder: String,
+        expires_at: Option<DateTime<Utc>>,
+    },
     /// The version-control guard refused to start a repository in a folder
     /// that holds more than the project (#1205). The text says why.
     #[error("{0}")]
