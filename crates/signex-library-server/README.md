@@ -19,16 +19,87 @@ lost when the process stops.**
 | Variable | Meaning |
 |---|---|
 | `SIGNEX_LIBRARY_BIND` | `host:port` to listen on. Default `127.0.0.1:3535`. |
-| `SIGNEX_API_TOKEN` | Bearer token required on every protected route. Unset or empty: no authentication. |
+| `SIGNEX_API_TOKENS_FILE` | Path of the per-user token file (see Users and tokens). Read at startup. |
+| `SIGNEX_API_TOKEN` | Legacy single bearer token; every holder is the one user `shared`. May be combined with the token file. |
+| `SIGNEX_REQUIRE_LOCKS` | `1` / `true` / `yes`: a write that holds no lock is refused. Default off: `If-Match` alone still works. |
 | `SIGNEX_DATABASE_URL` | Persistent database, `postgres://…` or `sqlite://<file>`. Unset: ephemeral in-memory SQLite. Migrations run at startup. |
 | `SIGNEX_ALLOW_INSECURE_BIND` | `1` / `true` / `yes` (or the `--allow-insecure-bind` flag) allows a non-loopback bind. The server has no TLS. |
 | `SIGNEX_TRUSTED_PROXIES` | Comma-separated proxy IPs whose forwarding header the rate limiter believes. |
 | `SIGNEX_TRUSTED_PROXY_HEADER` | `x-forwarded-for` or `forwarded`: the header that proxy writes. Required when `SIGNEX_TRUSTED_PROXIES` is set. |
 | `RUST_LOG` | Log filter (`tracing` env filter). |
 
+With neither `SIGNEX_API_TOKENS_FILE` nor `SIGNEX_API_TOKEN` set there is no
+authentication and every caller is the user `anonymous`.
+
 A non-loopback bind is refused at startup unless all three hold:
-`SIGNEX_ALLOW_INSECURE_BIND` is on, `SIGNEX_API_TOKEN` is set and
-`SIGNEX_DATABASE_URL` is set.
+`SIGNEX_ALLOW_INSECURE_BIND` is on, a token source (`SIGNEX_API_TOKENS_FILE` or
+`SIGNEX_API_TOKEN`) is set and `SIGNEX_DATABASE_URL` is set. A token file that
+cannot be read, or that lists no user while `SIGNEX_API_TOKEN` is unset, stops
+the server at startup.
+
+## Users and tokens
+
+Each person gets their own token, so the server knows who is editing. Create a
+user:
+
+```sh
+signex-library-server add-user alice "Alice A." --tokens-file /etc/signex/tokens.toml
+```
+
+It prints the token **once** and stores only its SHA-256 hash; the file is
+created readable by its owner only. `--tokens-file` defaults to
+`SIGNEX_API_TOKENS_FILE`. Give the token to the user (the client keeps it in the
+OS keychain) and restart the server so it loads the entry. The file is plain
+TOML, so a user is removed or a token replaced by editing it and restarting:
+
+```toml
+[[users]]
+user_id = "alice"
+display_name = "Alice A."
+token_sha256 = "<64 hex digits>"
+```
+
+`shared` and `anonymous` name the built-in identities and cannot be user ids.
+The server resolves the bearer token to a user and ignores any user or holder
+name a client sends. The display name is shown only to authenticated callers,
+in lock answers; `/health`, `/version` and a `401` never carry it.
+
+## Edit locks
+
+A client locks a row (or a symbol, footprint or sim) for the length of an edit,
+and another user's write to it is refused with `423` and the holder's name. A
+lock lives in the database (`row_locks`, migration 0011), so it survives a
+restart; it ends only by expiry or by its holder releasing it (there is no
+admin force-release), and the same user can take their own lock again, for
+instance after a crash.
+
+| Route | Does |
+|---|---|
+| `POST /tables/:name/rows/:row_id/lock?library_id=` | Acquire. Optional body `{"ttl_secs": n}`; the default is 120 s, the most 900 s. Answers `{lock_id, holder: {user_id, display_name}, expires_at, ttl_secs}`. |
+| `PUT` the same path | Renew (heartbeat) for `ttl_secs` from now. Needs `x-signex-lock: <lock_id>`. `410 lock_gone` when it already lapsed; `423` when someone else holds it now. |
+| `DELETE` the same path | Release. Needs the same user and `x-signex-lock: <lock_id>`; `204`, also when nothing is held; `403` for anyone else. |
+| `GET` the same path | `{"held": false}` or `{"held": true, holder, expires_at}`. Never the lock id. |
+
+`/symbols/:uuid/lock`, `/footprints/:uuid/lock` and `/sims/:uuid/lock` take the
+same four verbs. A `423` body is `{"error", "code": "row_locked", "holder":
+{"user_id", "display_name"}, "expires_at"}`.
+
+A write (`PUT`, and `DELETE` of a row) checks the lock and `If-Match` in one
+transaction, lock first, so the writer sees the holder instead of a stale
+revision. Another user's live lock refuses it; an expired lock does not block.
+`x-signex-lock-release: true` on the write ends the caller's lock in the same
+transaction. When a lock lapses mid-edit and another user takes the row, the
+late save is refused naming the new holder. With `SIGNEX_REQUIRE_LOCKS` on, a
+write with no live lock is refused `423` with `code: "lock_required"`.
+
+Other refusals: `409` `lock_limit` when a user already holds 50 locks, `403`
+`not_lock_holder` / `lock_id_mismatch`, `404` for a row that does not exist.
+Expired locks are deleted when next touched and by a sweep every minute
+(`LOCK_SWEEP_INTERVAL`). A lock id is a secret between server and holder and is
+never logged.
+
+A caller on the legacy shared token is the one user `shared`: every client
+looks the same, so locks cannot tell them apart. Use per-user tokens.
 
 ## Deploying
 
@@ -78,10 +149,9 @@ UPDATE component_rows
 
 ## Known limitations (Community Preview)
 
-- **One shared token.** Every client uses the same `SIGNEX_API_TOKEN`; there
-  are no per-user or per-library credentials and no audit of who changed a
-  row. Anyone holding the token can read and write every library on the
-  server. Treat it like a shared password, rotate it by restarting with a new
-  value, and keep the server on a network you trust. Per-client credentials
-  are planned after the Community Preview.
+- **Tokens are per user, not per library.** A user's token can read and write
+  every library on the server, and there is no audit of who changed a row (a
+  lock names its holder only while it lasts). The legacy `SIGNEX_API_TOKEN` is
+  one shared password for everyone; prefer the token file. Rotate a token by
+  editing the file and restarting. Keep the server on a network you trust.
 - **No built-in TLS** (see Deploying).
