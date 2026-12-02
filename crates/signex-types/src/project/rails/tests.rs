@@ -24,6 +24,7 @@ fn edit(voltage: Option<&str>, tolerance: Option<&str>) -> RailEdit {
     RailEdit {
         voltage: voltage.map(str::to_string),
         tolerance_percent: tolerance.map(str::to_string),
+        current_limit_a: None,
         remove: false,
     }
 }
