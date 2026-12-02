@@ -18,9 +18,8 @@ use super::board_output::kit;
 use super::sizes;
 use crate::app::fab_outputs::{FabOutputKinds, FabOutputsMsg, FabOutputsState, ticked_count};
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Spacing, TypeScale, dialog_button, dialog_footer_split, tokens,
-};
+use crate::kit::FooterKind;
+use crate::styles::{PillTone, Spacing, TypeScale, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -141,36 +140,33 @@ fn footer<'a>(
     let generate = state
         .can_generate(ticked)
         .then(|| fo(FabOutputsMsg::GenerateRequested));
-    let call = super::graphite::call_to_action(tokens);
-    let buttons = if state.has_run() {
+    let actions = if state.has_run() {
         vec![
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Secondary,
                 t!(i18n, ids::FAB_OUTPUTS_GENERATE_AGAIN),
-                DialogButtonKind::Secondary,
                 generate,
-                tokens,
             ),
-            dialog_button(t!(i18n, ids::FAB_OUTPUTS_CLOSE), call, cancel, tokens),
+            kit::footer_action(
+                FooterKind::Primary,
+                t!(i18n, ids::FAB_OUTPUTS_CLOSE),
+                cancel,
+            ),
         ]
     } else {
         vec![
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Cancel,
                 t!(i18n, ids::FAB_OUTPUTS_CANCEL),
-                DialogButtonKind::Cancel,
                 cancel,
-                tokens,
             ),
-            dialog_button(t!(i18n, ids::FAB_OUTPUTS_GENERATE), call, generate, tokens),
+            kit::footer_action(
+                FooterKind::Primary,
+                t!(i18n, ids::FAB_OUTPUTS_GENERATE),
+                generate,
+            ),
         ]
     };
-    let left = footer_caption(state, ticked, i18n)
-        .map(|words| {
-            text(words)
-                .size(TS.body)
-                .color(tokens::resolve(tokens).ink3)
-                .boxed()
-        })
-        .into_iter()
-        .collect();
-    dialog_footer_split(left, buttons)
+    let note = footer_caption(state, ticked, i18n).map(Into::into);
+    crate::kit::dialog_footer(tokens, actions, note)
 }

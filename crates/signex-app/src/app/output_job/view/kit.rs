@@ -96,11 +96,7 @@ pub(super) fn primary<'a>(
     words: impl Into<Label<'a>>,
     msg: Option<Message>,
 ) -> Element<'a, Message> {
-    button(text(words).size(TS.dense))
-        .padding([SP.xs, SP.m])
-        .style(crate::styles::primary_button(tokens))
-        .on_press_maybe(msg)
-        .boxed()
+    crate::kit::icon_button(tokens, crate::kit::IconButtonKind::Primary, None, words, msg)
 }
 
 /// A segmented choice: one button a choice, the picked one in the primary

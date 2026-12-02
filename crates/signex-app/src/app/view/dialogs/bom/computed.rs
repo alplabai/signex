@@ -110,11 +110,15 @@ pub(super) fn below_list<'a>(
 ) -> Element<'a, Message> {
     match set.form.as_ref() {
         Some(form) => form_card(set, form, i18n, tokens),
-        None => dialog_button(
-            t!(i18n, ids::BOM_COMPUTED_ADD),
-            DialogButtonKind::Secondary,
-            Some(msg(BomColumnSetMsg::AddFormOpened)),
+        // `btn sm` at its content width, with the plus (mockup row 112).
+        None => crate::kit::icon_button(
             tokens,
+            crate::kit::IconButtonKind::Small,
+            Some(crate::icons::icon_menu_plus(
+                signex_types::theme::ThemeId::GraphiteDark,
+            )),
+            t!(i18n, ids::BOM_COMPUTED_ADD),
+            Some(msg(BomColumnSetMsg::AddFormOpened)),
         ),
     }
 }

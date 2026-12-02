@@ -9,7 +9,7 @@ use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{Arg, I18n, Localized, MessageId, ids, t};
 use signex_notebook::export::{NotebookInspection, Paper, PaperName, PaperSize, StaleRule};
 use signex_notebook::{AnnotationKind, DiagnosticSeverity};
-use signex_types::theme::ThemeTokens;
+use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{Label, segmented, text, text_input, tooltip};
 
@@ -19,7 +19,8 @@ use crate::app::Message;
 use crate::app::NotebookPdfMsg as M;
 use crate::app::notebook_pdf::{IncludeFlag, NotebookPdfDialog, PageChoice, Stage};
 use crate::panels::form_look::text_input_style;
-use crate::styles::{DialogButtonKind, PillTone, dialog_button, dialog_footer_split};
+use crate::kit::FooterKind;
+use crate::styles::{DialogButtonKind, PillTone, dialog_button};
 
 /// The catalog name of an annotation kind, as the Annotations panel shows
 /// it.
@@ -496,31 +497,32 @@ fn footer<'a>(
     };
     // Export Jobs is not a document tab yet, so there is no job to add the
     // output to; the link says so on hover.
-    let add = dialog_button(
-        t!(i18n, ids::NOTEBOOK_PDF_ADD_OUTPUT_JOB),
-        DialogButtonKind::Link,
-        None,
+    let add = crate::kit::icon_button(
         tokens,
+        crate::kit::IconButtonKind::Link,
+        Some(crate::icons::icon_menu_plus(ThemeId::GraphiteDark)),
+        t!(i18n, ids::NOTEBOOK_PDF_ADD_OUTPUT_JOB),
+        None::<Message>,
     );
     let note = container(text(t!(i18n, ids::NOTEBOOK_PDF_ADD_OUTPUT_JOB_LATER)).size(TS.body))
         .padding([SP.xs, SP.s])
         .style(crate::styles::context_menu(tokens));
     let add = tooltip(add, note, tooltip::Position::Top).boxed();
-    dialog_footer_split(
-        vec![add],
+    crate::kit::dialog_footer_with(
+        tokens,
         vec![
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Cancel,
                 t!(i18n, ids::NOTEBOOK_PDF_CANCEL),
-                DialogButtonKind::Cancel,
                 Some(out(M::Closed)),
-                tokens,
             ),
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Primary,
                 t!(i18n, export_label),
-                super::super::graphite::call_to_action(tokens),
                 allowed.then(|| out(M::ExportRequested)),
-                tokens,
             ),
         ],
+        Some(add),
+        None,
     )
 }

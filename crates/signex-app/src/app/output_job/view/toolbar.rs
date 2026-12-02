@@ -6,10 +6,18 @@
 use iced::widget::{Column, Space, column, container, mouse_area, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
+use signex_types::theme::ThemeId;
 use signex_widgets::doc_tab_shell::Toolbar;
 
 use super::{Frame, SP, kit, over};
 use crate::app::Message;
+use crate::kit::{IconButtonKind as Kind, icon_button};
+
+/// The theme the toolbar glyphs are fetched for: each is tinted with its
+/// button's ink, so any theme gives the same.
+const GLYPH_THEME: ThemeId = ThemeId::GraphiteDark;
+/// The play glyph of Run Selected and Run profile.
+const PLAY_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round"><path d="M7 5l12 7-12 7z"/></svg>"##;
 use crate::app::output_job::tab::{JobTabMsg, NamingMode, TabPage};
 use crate::styles::PillTone;
 
@@ -23,8 +31,10 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
         }
         None => look.t(ids::OUTPUT_JOB_PROFILE_NONE),
     };
-    let mut bar = Toolbar::new().push(kit::ghost(
+    let mut bar = Toolbar::new().push(icon_button(
         tokens,
+        Kind::Regular,
+        None,
         profile_words,
         Some(Message::from(JobTabMsg::ProfileMenuToggled {
             job: job.clone(),
@@ -48,24 +58,38 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
             job: job.clone(),
             page,
         });
-        bar = bar.push(match frame.ui.page == page {
-            true => kit::primary(tokens, look.t(label), Some(msg)),
-            false => kit::ghost(tokens, look.t(label), Some(msg)),
+        let on = frame.ui.page == page;
+        // Automation is a bordered button with its refresh glyph; the other
+        // pages are toggle chips (mockup row 114).
+        bar = bar.push(match page {
+            TabPage::Automation => icon_button(
+                tokens,
+                if on { Kind::Primary } else { Kind::Regular },
+                Some(crate::icons::icon_chrome_refresh(GLYPH_THEME)),
+                look.t(label),
+                Some(msg),
+            ),
+            _ => crate::kit::plain_chip(tokens, look.t(label), on, Some(msg)),
         });
     }
     bar = bar.push_end(outputs_chip(frame));
     let ticked = frame.profile.map_or(0, |p| p.outputs.len());
     let selected = t!(look.i18n, ids::OUTPUT_JOB_RUN_SELECTED, "count" => ticked);
+    let play = || Some(crate::icons::static_glyph(PLAY_GLYPH));
     if frame.running() {
-        bar.push_end(kit::primary(
+        bar.push_end(icon_button(
             tokens,
+            Kind::Regular,
+            Some(crate::icons::icon_menu_close(GLYPH_THEME)),
             look.t(ids::OUTPUT_JOB_STOP),
             Some(Message::from(JobTabMsg::StopPressed { job })),
         ))
     } else {
         let can_run = frame.draft.fault().is_none() && !frame.draft.outputs.is_empty();
-        bar.push_end(kit::ghost(
+        bar.push_end(icon_button(
             tokens,
+            Kind::Regular,
+            play(),
             selected,
             can_run.then(|| {
                 Message::from(JobTabMsg::RunPressed {
@@ -74,8 +98,10 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
                 })
             }),
         ))
-        .push_end(kit::primary(
+        .push_end(icon_button(
             tokens,
+            Kind::Primary,
+            play(),
             look.t(ids::OUTPUT_JOB_RUN_PROFILE),
             can_run.then(|| {
                 Message::from(JobTabMsg::RunPressed {
@@ -104,10 +130,12 @@ fn variant_choice<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
             variant: variant.clone(),
         });
         let words = UserText::new(variant.clone());
-        line = line.push(match variant.eq_ignore_ascii_case(&picked) {
-            true => kit::primary(look.tokens, words, Some(msg)),
-            false => kit::ghost(look.tokens, words, Some(msg)),
-        });
+        line = line.push(crate::kit::plain_chip(
+            look.tokens,
+            words,
+            variant.eq_ignore_ascii_case(&picked),
+            Some(msg),
+        ));
     }
     line.boxed()
 }

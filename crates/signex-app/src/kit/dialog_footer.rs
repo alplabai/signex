@@ -92,6 +92,24 @@ pub fn dialog_footer<'a, M: Clone + 'a>(
     actions: Vec<FooterAction<'a, M>>,
     note: Option<Label<'a>>,
 ) -> Element<'a, M> {
+    let note = note.map(|note| {
+        text(note)
+            .size(TS.caption)
+            .color(crate::styles::tokens::resolve(tokens).ink3)
+            .boxed()
+    });
+    dialog_footer_with(tokens, actions, note, None)
+}
+
+/// [`dialog_footer`] with drawn status elements (a pill, a check line)
+/// instead of a plain note: `lead` sits beside the left actions, `trail`
+/// between the spacer and the right group.
+pub fn dialog_footer_with<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    actions: Vec<FooterAction<'a, M>>,
+    lead: Option<Element<'a, M>>,
+    trail: Option<Element<'a, M>>,
+) -> Element<'a, M> {
     let (left, right) = arranged(actions);
     let mut line = Row::<Element<'a, M>>::new()
         .spacing(DIALOG_FOOTER_GAP)
@@ -100,15 +118,13 @@ pub fn dialog_footer<'a, M: Clone + 'a>(
     for action in left {
         line = line.push(action_button(tokens, action));
     }
-    if let Some(note) = note {
-        line = line.push(
-            text(note)
-                .size(TS.caption)
-                .color(crate::styles::tokens::resolve(tokens).ink3)
-                .boxed(),
-        );
+    if let Some(lead) = lead {
+        line = line.push(lead);
     }
     line = line.push(Space::new().width(Length::Fill).boxed());
+    if let Some(trail) = trail {
+        line = line.push(trail);
+    }
     for action in right {
         line = line.push(action_button(tokens, action));
     }
