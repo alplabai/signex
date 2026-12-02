@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use signex_types::designator::alphabetic_prefix;
+use signex_types::project::RailSpec;
 
 use super::quantity::{
     EFFICIENCY_PARAMETER, LOAD_PARAMETER, RailRole, SUPPLY_PARAMETER, parse_current_a,
@@ -21,6 +22,24 @@ pub struct ListedRail {
     pub voltage: f64,
     /// Plus or minus this percentage of `voltage`.
     pub tolerance_percent: Option<f64>,
+}
+
+impl From<&RailSpec> for ListedRail {
+    fn from(spec: &RailSpec) -> Self {
+        Self {
+            voltage: spec.voltage,
+            tolerance_percent: spec.tolerance_percent,
+        }
+    }
+}
+
+/// The project's rails as the tree reads them. The specs are the ones
+/// `ProjectData::rails` reads, the one reader the rail budget uses too.
+pub fn listed_rails(specs: &BTreeMap<String, RailSpec>) -> BTreeMap<String, ListedRail> {
+    specs
+        .iter()
+        .map(|(net, spec)| (net.clone(), ListedRail::from(spec)))
+        .collect()
 }
 
 /// Where a rail's voltage was read.

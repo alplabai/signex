@@ -45,5 +45,5 @@ pub use scenario::{MAX_LOAD_SCENARIO, ScenarioSummary, scenario_summary};
 pub use topology::{PowerPart, PowerTopology, power_topology};
 pub use tree::{
     Converter, CurrentFrom, ListedRail, PowerProblem, PowerRail, PowerTree, RailLoad, RailSource,
-    RailVoltage, VoltageFrom, power_tree,
+    RailVoltage, VoltageFrom, listed_rails, power_tree,
 };
