@@ -361,33 +361,42 @@ mod tests {
     /// The hint layer fills the stack, so its width is not the editor's.
     #[test]
     fn the_hint_is_laid_out_on_one_line() {
-        let (app, _boot) = crate::app::Signex::new();
-        let tokens = &app.document_view.panel_ctx.tokens;
+        use signex_types::theme::{ThemeId, theme_tokens};
         let en = signex_i18n::I18n::en_us();
-        let layers = iced::widget::Stack::with_children(vec![
-            positioned(0.0, 0.0, Space::new().width(20.0).height(20.0).boxed()),
-            positioned(
-                0.0,
-                40.0,
-                key_hint(signex_i18n::ids::OVERLAY_TEXT_EDIT_HINT, tokens, &en),
-            ),
-        ]);
-        let texts =
-            crate::layout_probe::lay_out_texts(layers.boxed(), iced::Size::new(800.0, 200.0));
-        let key = texts
-            .iter()
-            .find(|t| t.text == "Enter")
-            .expect("the Enter cap is drawn");
-        let last = texts
-            .iter()
-            .find(|t| t.text == "cancel")
-            .expect("the last action is drawn");
-        assert!(
-            last.bounds.x + last.bounds.width - key.bounds.x > 100.0,
-            "{:?}",
-            last.bounds
-        );
-        assert!((last.bounds.y - key.bounds.y).abs() < TS.caption, "one line");
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = &theme_tokens(id);
+            let layers = iced::widget::Stack::with_children(vec![
+                positioned(0.0, 0.0, Space::new().width(20.0).height(20.0).boxed()),
+                positioned(
+                    0.0,
+                    40.0,
+                    key_hint(signex_i18n::ids::OVERLAY_TEXT_EDIT_HINT, tokens, &en),
+                ),
+            ]);
+            let texts =
+                crate::layout_probe::lay_out_texts(layers.boxed(), iced::Size::new(800.0, 200.0));
+            // Caps and captions in reading order, left to right, on one line.
+            let at = |s: &str| {
+                texts
+                    .iter()
+                    .find(|t| t.text == s)
+                    .unwrap_or_else(|| panic!("{id:?}: {s:?} is drawn"))
+                    .bounds
+            };
+            let order = ["Enter", "apply", "·", "Esc", "cancel"].map(at);
+            for pair in order.windows(2) {
+                assert!(
+                    pair[0].x + pair[0].width <= pair[1].x + 0.5,
+                    "{id:?}: out of order {pair:?}"
+                );
+                assert!(
+                    (pair[0].y - pair[1].y).abs() < TS.caption,
+                    "{id:?}: not one line"
+                );
+            }
+            let span = order[4].x + order[4].width - order[0].x;
+            assert!(span > 100.0, "{id:?}: {span}");
+        }
     }
 
     /// A text with no next field has only two keys that work, so its hint

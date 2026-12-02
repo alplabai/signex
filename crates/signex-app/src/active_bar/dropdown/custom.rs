@@ -404,3 +404,28 @@ pub(super) fn save_current_message(presets: &[CustomFilterPreset]) -> Option<Act
     (presets.len() < crate::active_bar::CUSTOM_FILTER_PRESET_LIMIT)
         .then_some(ActiveBarMsg::FilterPresetSavePicked)
 }
+
+/// The colour `action` applies when picked: exactly the swatch its row
+/// shows. `None` for an action that is not one of the seven presets.
+pub(crate) fn net_color_rgb(action: &ActiveBarAction) -> Option<(u8, u8, u8)> {
+    let byte = |v: f32| (v * 255.0).round() as u8;
+    NET_COLORS
+        .iter()
+        .find(|(_, _, candidate)| candidate == action)
+        .map(|(_, c, _)| (byte(c.r), byte(c.g), byte(c.b)))
+}
+
+#[cfg(test)]
+mod swatch_tests {
+    use super::*;
+
+    /// Each swatch's drawn colour is the colour its action applies.
+    #[test]
+    fn each_swatch_applies_the_colour_it_shows() {
+        for (label, color, action) in NET_COLORS {
+            let (r, g, b) = net_color_rgb(&action).expect(label);
+            assert_eq!(Color::from_rgb8(r, g, b), color, "{label}");
+        }
+        assert_eq!(net_color_rgb(&ActiveBarAction::NetColorCustom), None);
+    }
+}

@@ -195,4 +195,42 @@ mod tests {
         let body = i18n.message_plain(signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_BODY, &[]);
         assert_eq!(body, "Editing properties in the panel.");
     }
+
+    /// The Esc hint is a key cap then its caption, between the body and the
+    /// Resume button, all on one line, in Light and Dark.
+    #[test]
+    fn the_esc_cap_and_caption_sit_in_order_on_one_line() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let i18n = signex_i18n::I18n::en_us_ref();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let banner = placement_paused_banner(&tokens, i18n);
+            let texts =
+                crate::layout_probe::lay_out_texts(banner, iced::Size::new(900.0, 200.0));
+            let at = |s: &str| {
+                texts
+                    .iter()
+                    .find(|t| t.text == s)
+                    .unwrap_or_else(|| panic!("{id:?}: {s:?} is drawn"))
+                    .bounds
+            };
+            let order = [
+                "Editing properties in the panel.",
+                "Esc",
+                "back to placing",
+                "Resume Placement",
+            ]
+            .map(at);
+            for pair in order.windows(2) {
+                assert!(
+                    pair[0].x + pair[0].width <= pair[1].x + 0.5,
+                    "{id:?}: out of order {pair:?}"
+                );
+                assert!(
+                    (pair[0].y - pair[1].y).abs() < TS.body,
+                    "{id:?}: not one line"
+                );
+            }
+        }
+    }
 }

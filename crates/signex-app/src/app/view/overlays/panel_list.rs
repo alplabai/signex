@@ -838,4 +838,34 @@ mod tests {
             .add_panel(PanelPosition::Bottom, kind);
         assert_eq!(app.panel_region(kind), Some(PanelRegion::Bottom));
     }
+
+    /// #3479 T9: a list taller than the window scrolls with its bar in a
+    /// gutter of its own, so the right-aligned reason captions end clear of
+    /// the thumb, in Light and Dark.
+    #[test]
+    fn a_scrolling_list_keeps_its_content_clear_of_the_bar() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let right_edge = |app: &Signex, window: iced::Size| {
+            let texts = crate::layout_probe::lay_out_texts(list_layer(app), window);
+            texts
+                .iter()
+                .filter(|t| t.text == "PCB only")
+                .map(|t| t.bounds.x + t.bounds.width)
+                .fold(f32::MIN, f32::max)
+        };
+        let short = iced::Size::new(TALL_WINDOW.width, 300.0);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let mut tall_app = sheet_list_app();
+            tall_app.document_view.panel_ctx.tokens = theme_tokens(id);
+            let tall = right_edge(&tall_app, TALL_WINDOW);
+            let mut short_app = sheet_list_app();
+            short_app.document_view.panel_ctx.tokens = theme_tokens(id);
+            short_app.ui_state.window_size = (short.width, short.height);
+            let scrolled = right_edge(&short_app, short);
+            assert!(
+                scrolled <= tall - crate::kit::metrics::PANE_SCROLL_GUTTER,
+                "{id:?}: content {scrolled} runs under the bar (unscrolled {tall})"
+            );
+        }
+    }
 }
