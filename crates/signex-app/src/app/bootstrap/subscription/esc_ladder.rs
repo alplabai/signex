@@ -32,6 +32,13 @@ impl OpenOverlays {
     /// `every_ladder_field_claims_escape` fails if a new field arrives
     /// without one.
     pub(super) fn escape_message(&self) -> Option<Message> {
+        // A kit modal claims Esc with its own close message, ahead of the
+        // ladder, unless a blocking notice paints over it.
+        if !self.has_blocking_modal()
+            && let Some(keys) = self.kit_modals.last()
+        {
+            return Some(keys.escape.clone());
+        }
         crate::app::view::overlay_id::visible(self.has_blocking_modal())
             .iter()
             .rev()

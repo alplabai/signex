@@ -36,6 +36,16 @@ pub fn table_header<'a, M: 'a>(
     tokens: &ThemeTokens,
     label: impl Into<Label<'a>>,
 ) -> Element<'a, M> {
+    table_header_sized(tokens, label, Length::Shrink)
+}
+
+/// [`table_header`] in a column of `width`, so the cells line up with the
+/// rows under them.
+pub fn table_header_sized<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    label: impl Into<Label<'a>>,
+    width: Length,
+) -> Element<'a, M> {
     let ink = resolve(tokens).ink3;
     let chrome = ti(tokens.toolbar_bg);
     container(
@@ -48,6 +58,7 @@ pub fn table_header<'a, M: 'a>(
             })
             .wrapping(Wrapping::None),
     )
+    .width(width)
     .height(Length::Fixed(TABLE_HEADER_HEIGHT))
     .padding(padding())
     .align_y(Vertical::Center)

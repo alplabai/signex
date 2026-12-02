@@ -17,8 +17,24 @@ use crate::styles::tokens::resolve;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
-/// One row: `label`, then `field`, then the `unit` when there is one.
+/// One row: `label`, then `field`, then the `unit` when there is one, with
+/// the hairline under it.
 pub fn field_row<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    label: impl Into<Label<'a>>,
+    field: Element<'a, M>,
+    unit: Option<Label<'a>>,
+) -> Element<'a, M> {
+    Column::<Element<'a, M>>::new()
+        .width(Length::Fill)
+        .push(field_line(tokens, label, field, unit))
+        .push(divider::horizontal(tokens))
+        .boxed()
+}
+
+/// [`field_row`] without the hairline, for a row that carries a note under
+/// its value.
+pub fn field_line<'a, M: 'a>(
     tokens: &ThemeTokens,
     label: impl Into<Label<'a>>,
     field: Element<'a, M>,
@@ -45,19 +61,16 @@ pub fn field_row<'a, M: 'a>(
                 .boxed(),
         );
     }
-    let line = Row::<Element<'a, M>>::new()
+    Row::<Element<'a, M>>::new()
         .align_y(Alignment::Center)
+        .width(Length::Fill)
         .height(Length::Fixed(FIELD_ROW_HEIGHT))
         .push(label.boxed())
         .push(
             container(value)
                 .width(Length::FillPortion(FIELD_ROW_VALUE_PORTION))
                 .boxed(),
-        );
-    Column::<Element<'a, M>>::new()
-        .width(Length::Fill)
-        .push(line.boxed())
-        .push(divider::horizontal(tokens))
+        )
         .boxed()
 }
 

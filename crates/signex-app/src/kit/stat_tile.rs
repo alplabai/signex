@@ -3,7 +3,7 @@
 
 use iced::font::Weight;
 use iced::widget::{Column, container};
-use iced::{Border, Element, Font, Padding, Theme, Widget as _};
+use iced::{Border, Element, Font, Length, Padding, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 
@@ -37,6 +37,18 @@ pub fn stat_tile<'a, M: 'a>(
     value: impl Into<Label<'a>>,
     label: impl Into<Label<'a>>,
 ) -> Element<'a, M> {
+    stat_tile_sized(tokens, value, label, Length::Shrink, Length::Shrink)
+}
+
+/// [`stat_tile`] of a given `width` and `height`; a grid gives `Fill` so the
+/// tiles of a row share one height.
+pub fn stat_tile_sized<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    value: impl Into<Label<'a>>,
+    label: impl Into<Label<'a>>,
+    width: Length,
+    height: Length,
+) -> Element<'a, M> {
     let r = resolve(tokens);
     let body = Column::<Element<'a, M>>::new()
         .push(
@@ -51,6 +63,8 @@ pub fn stat_tile<'a, M: 'a>(
         )
         .push(text(label).size(STAT_LABEL_TEXT).color(r.ink3).boxed());
     container(body)
+        .width(width)
+        .height(height)
         .padding(padding())
         .style(style(tokens))
         .boxed()

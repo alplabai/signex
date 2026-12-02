@@ -69,6 +69,7 @@
 mod components_table;
 mod grid_properties_preview;
 mod key_repeat;
+mod kit_modal;
 mod symbol_editor_keys;
 mod text_edit_tab;
 
@@ -161,6 +162,8 @@ enum InputConsumer {
     RulePreview,
     /// The Esc ladder (#535 / #547 / #554), resolved in `escape.rs`.
     Escape,
+    /// Enter in an open kit modal: its default action, or nothing.
+    KitModal,
     /// Enter creates the project while the New Project dialog is open (#2232).
     NewProject,
     /// Space ticks the focused row and Enter executes while the Update PCB
@@ -198,11 +201,12 @@ enum InputConsumer {
 /// Order is behaviour. It is ported verbatim from the `if` chain this
 /// module replaced, and it is NOT derived from `PAINT_ORDER` — see the
 /// module docs for the counterexample that rules that out.
-const CLAIM_ORDER: [InputConsumer; 17] = [
+const CLAIM_ORDER: [InputConsumer; 18] = [
     InputConsumer::KeymapRecorder,
     InputConsumer::CommandPalette,
     InputConsumer::RulePreview,
     InputConsumer::Escape,
+    InputConsumer::KitModal,
     InputConsumer::NewProject,
     InputConsumer::UpdatePcb,
     InputConsumer::DocumentSetup,
@@ -466,6 +470,7 @@ impl Signex {
                 }
             }
             InputConsumer::Escape => Self::claim_escape(window, event),
+            InputConsumer::KitModal => self.claim_kit_modal(target, event),
             InputConsumer::NewProject => self.claim_new_project(target, event),
             InputConsumer::UpdatePcb => self.claim_update_pcb(target, event),
             InputConsumer::DocumentSetup => self.claim_document_setup(target, event),
@@ -1136,6 +1141,7 @@ mod tests {
             InputConsumer::CommandPalette,
             InputConsumer::RulePreview,
             InputConsumer::Escape,
+            InputConsumer::KitModal,
             InputConsumer::NewProject,
             InputConsumer::UpdatePcb,
             InputConsumer::DocumentSetup,

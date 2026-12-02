@@ -96,6 +96,62 @@ pub const TOOLTIP_GAP: f32 = 4.0;
 /// `.dlg-foot` gap between its items. Its padding is `--sp-m` by `--sp-l`.
 pub const DIALOG_FOOTER_GAP: f32 = 8.0;
 
+/// `.dock-title` height.
+pub const PANEL_TITLE_HEIGHT: f32 = 28.0;
+/// `.dock-title .t` font size.
+pub const PANEL_TITLE_TEXT: f32 = 13.0;
+/// `.dock-title` gap between its items.
+pub const PANEL_TITLE_GAP: f32 = 2.0;
+/// `.dock-tabs` height.
+pub const PANEL_TABS_HEIGHT: f32 = 28.0;
+/// `.dtab` horizontal padding.
+pub const PANEL_TAB_PAD_X: f32 = 10.0;
+/// `.tools` bottom padding, under the search field.
+pub const PANEL_TOOLS_PAD_BOTTOM: f32 = 4.0;
+
+/// Gap between a row's value and its inline error or reason (`.err` margin).
+pub const PROPERTY_NOTE_GAP: f32 = 4.0;
+
+/// `.dlg-head` height.
+pub const DIALOG_HEAD_HEIGHT: f32 = 44.0;
+/// `.dlg-head` padding, left.
+pub const DIALOG_HEAD_PAD_LEFT: f32 = 16.0;
+/// `.dlg-head` padding, right.
+pub const DIALOG_HEAD_PAD_RIGHT: f32 = 8.0;
+/// `.dlg-head` gap between its items.
+pub const DIALOG_HEAD_GAP: f32 = 8.0;
+/// `.splitter` width between a dialog's body and its preview.
+pub const DIALOG_SPLITTER_WIDTH: f32 = 5.0;
+/// Share of a split dialog's width for the body.
+pub const DIALOG_BODY_PORTION: u16 = 3;
+/// Share of a split dialog's width for the preview.
+pub const DIALOG_PREVIEW_PORTION: u16 = 2;
+
+/// Width of a small modal, the confirm class (`.dlg` `width:360px`).
+pub const MODAL_WIDTH_SMALL: f32 = 360.0;
+/// Width of a medium modal, the form class (`.dlg` `width:520px`).
+pub const MODAL_WIDTH_MEDIUM: f32 = 520.0;
+/// Width of a large modal, the preview class (`.dlg` `width:900px`).
+pub const MODAL_WIDTH_LARGE: f32 = 900.0;
+/// Edge of the title bar's close button (`.ib`).
+pub const MODAL_CLOSE_SIZE: f32 = 24.0;
+
+/// `--row`: height of a list or table row.
+pub const LIST_ROW_HEIGHT: f32 = 24.0;
+/// `.tline` gap between toolbar controls.
+pub const LIST_TOOLBAR_GAP: f32 = 3.0;
+/// `.empty` padding, top and bottom.
+pub const EMPTY_PAD_Y: f32 = 24.0;
+/// `.empty` padding, left and right.
+pub const EMPTY_PAD_X: f32 = 14.0;
+/// `.empty .big` margin under the title.
+pub const EMPTY_TITLE_GAP: f32 = 4.0;
+/// `.empty .acts` gap between actions, and the margin above them.
+pub const EMPTY_ACTIONS_GAP: f32 = 6.0;
+
+/// `.st-sum` gap between tiles.
+pub const TILE_GRID_GAP: f32 = 8.0;
+
 /// Space above a section's hairline (`.sec` `margin-top`).
 pub const SECTION_MARGIN_TOP: f32 = 4.0;
 /// Height of the section header row (`.sec` `height`).

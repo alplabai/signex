@@ -14,6 +14,8 @@ mod open_overlays;
 
 mod menu_rungs;
 #[cfg(test)]
+mod kit_modal_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use modal_ids::modal_overlay_id;
@@ -154,6 +156,10 @@ struct OpenOverlays {
     pane_menu_open: bool,
     /// The Variant segment's popover (#3152): Esc closes it, not the tool.
     variant_popover_open: bool,
+    /// The keys of every open `kit::modal`, the frontmost last. A modal built
+    /// on the kit registers its Esc here through its own spec, so it cannot
+    /// leak Esc to the canvas tool (#511, #513).
+    kit_modals: Vec<crate::kit::modal::ModalKeys<Message>>,
 }
 
 // `KeyContext` used to live here — the slice of modal state the
