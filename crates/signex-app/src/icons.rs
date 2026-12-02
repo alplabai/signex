@@ -255,6 +255,7 @@ canonical_icon!(icon_dd_align_top, "dropdown/align_top.svg");
 canonical_icon!(icon_dd_align_menu, "dropdown/align_menu.svg");
 canonical_icon!(icon_dd_align_vcenter, "dropdown/align_vcenter.svg");
 canonical_icon!(icon_dd_arc, "dropdown/arc.svg");
+canonical_icon!(icon_dd_elliptical_arc, "dropdown/elliptical_arc.svg");
 canonical_icon!(icon_dd_bezier, "dropdown/bezier.svg");
 canonical_icon!(icon_dd_table, "dropdown/table.svg");
 canonical_icon!(icon_dd_blanket, "dropdown/blanket.svg");

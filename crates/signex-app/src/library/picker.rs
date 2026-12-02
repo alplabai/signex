@@ -23,7 +23,7 @@
 
 use iced::widget::scrollable::RelativeOffset;
 use iced::widget::text::{Ellipsis, Wrapping};
-use iced::widget::{Space, column, container, row, scrollable};
+use iced::widget::{Space, column, container, row};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_library::RowId;
@@ -40,12 +40,11 @@ use super::range_filter::{range_filter_add_unavailable, range_filter_bar};
 use super::state::{PickerEntry, PickerMode, PickerState};
 use crate::library::editor::kit::{lifecycle_text, lifecycle_tone};
 use crate::panels::components_panel::details::ComponentDetails;
-use crate::styles::{ChromeMetrics, Radii};
+use crate::styles::Radii;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
-const METRICS: ChromeMetrics = ChromeMetrics::DEFAULT;
 
 /// The later stages' card headers (`placed_part::view`) name the dialog with
 /// these; they equal the catalog's English (`titles_match_the_catalog`).
@@ -179,11 +178,9 @@ pub(crate) fn view<'a>(
             });
             list_col = list_col.push(part_row(entry, is_selected, i18n, tokens));
         }
-        scrollable(list_col)
-            .id(LIST_ID)
-            .height(Length::Fill)
-            .width(Length::Fill)
-            .boxed()
+        // The bar takes its own gutter, so the Description column is not
+        // laid out under the thumb (mockup row 129).
+        crate::kit::pane_scroll(tokens, list_col).id(LIST_ID).boxed()
     };
     let table = column![table_head(i18n, tokens), list]
         .spacing(0)
@@ -348,10 +345,8 @@ fn cell_width(column: usize) -> Length {
     }
 }
 
-/// The column heads: caption size, uppercase in the message language, the
-/// muted section ink on the sunken fill over a hairline.
+/// The column heads, the kit's table header (upper-case, muted ink).
 fn table_head<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, LibraryMessage> {
-    let r = crate::styles::tokens::resolve(tokens);
     let mut line = row![].spacing(0).align_y(iced::Alignment::Center);
     for (column, id) in [
         ids::LIBRARY_PICKER_COLUMN_INTERNAL_PN,
@@ -362,28 +357,15 @@ fn table_head<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, LibraryMessa
     .into_iter()
     .enumerate()
     {
+        // The kit head upper-cases; its cell padding is the rows' too.
         let words = t!(i18n, id).into_string();
-        // Catalog text already rendered, upper-cased for the message language.
-        let head = text(UserText::new(i18n.upper_for_display(&words)))
-            .size(TS.caption)
-            .color(r.ink3);
-        line = line.push(
-            container(head)
-                .padding([0.0, SP.m])
-                .width(cell_width(column))
-                .boxed(),
-        );
+        line = line.push(crate::kit::table_header_sized(
+            tokens,
+            UserText::new(words),
+            cell_width(column),
+        ));
     }
-    let (fill, rule) = (r.sunken, r.line_soft);
-    container(line)
-        .width(Length::Fill)
-        .center_y(Length::Fixed(METRICS.row))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border::default().bottom(iced::border::Side::default().width(1.0).color(rule)),
-            ..container::Style::default()
-        })
-        .boxed()
+    container(line).width(Length::Fill).boxed()
 }
 
 /// A lifecycle state as the design's `.lc`: a dot and the word, both in the
@@ -450,7 +432,7 @@ fn part_row<'a>(
     };
     let cell = |content: Element<'a, LibraryMessage>, column: usize| {
         container(content)
-            .padding([0.0, SP.m])
+            .padding(crate::kit::table_header::padding())
             .width(cell_width(column))
             .clip(true)
     };
