@@ -165,6 +165,11 @@ impl LockKey {
             Target::Primitive(kind) => format!("prim:{kind}"),
         }
     }
+
+    /// Key of the per-target advisory lock (Postgres).
+    fn serial_key(&self) -> String {
+        format!("lock:{}:{}:{}", self.library_id, self.scope(), self.row_id)
+    }
 }
 
 /// Who is writing and whether the write also ends their lock.
@@ -254,9 +259,12 @@ fn count_from(rows: &[Vec<String>]) -> sqlx::Result<i64> {
         .ok_or_else(|| sqlx::Error::Protocol("count is not a number".into()))
 }
 
-/// Delete the target's lock if it expired, then read the live one. The delete
-/// is a write, so on SQLite it takes the write lock before the first read.
+/// Delete the target's lock if it expired, then read the live one. Every lock
+/// decision (write guard, acquire, renew, release) starts here, so the target
+/// is serialised first: an advisory lock on Postgres, and on SQLite the
+/// delete is a write that takes the write lock before the first read.
 async fn current(tx: &mut Tx, key: &LockKey, now: &str) -> sqlx::Result<Option<LockInfo>> {
+    tx.serialize_on(&key.serial_key()).await?;
     let scope = key.scope();
     let key_binds = [
         Bind::Text(&key.library_id),
@@ -389,6 +397,9 @@ impl AppState {
             tx.rollback().await?;
             return Ok(AcquireOutcome::Missing);
         }
+        // The count below spans targets, so serialise this user's acquires
+        // (target lock first, user lock second, always in that order).
+        tx.serialize_on(&format!("user:{}", who.user_id)).await?;
         tx.execute(
             "DELETE FROM row_locks WHERE user_id = ? AND expires_at <= ?",
             &[Bind::Text(&who.user_id), Bind::Text(&now_text)],

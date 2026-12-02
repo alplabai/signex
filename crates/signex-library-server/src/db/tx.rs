@@ -28,6 +28,25 @@ impl Tx {
         })
     }
 
+    /// Serialise every transaction that names `key` until this one ends.
+    /// Postgres runs READ COMMITTED, so two transactions can both read "no
+    /// lock" and then both act; an advisory lock held to commit makes the
+    /// check and the act one step per key. SQLite needs nothing: the first
+    /// statement of each of these transactions is a write, which takes the
+    /// database write lock.
+    pub(crate) async fn serialize_on(&mut self, key: &str) -> sqlx::Result<()> {
+        match self {
+            Tx::Sqlite(_) => Ok(()),
+            Tx::Postgres(tx) => {
+                sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+                    .bind(key)
+                    .execute(&mut **tx)
+                    .await?;
+                Ok(())
+            }
+        }
+    }
+
     /// Run a statement; the number of rows it changed.
     pub(crate) async fn execute(&mut self, sql: &str, binds: &[Bind<'_>]) -> sqlx::Result<u64> {
         match self {

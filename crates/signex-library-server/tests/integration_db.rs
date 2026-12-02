@@ -1133,6 +1133,8 @@ mod postgres_locks {
         a_save_can_release_the_lock_in_the_same_request,
         deleting_a_row_removes_its_lock_and_a_missing_row_cannot_be_locked,
         the_sweep_deletes_only_expired_locks,
+        concurrent_acquires_by_one_user_never_pass_the_cap,
+        a_write_racing_an_acquire_never_lands_under_a_live_lock,
     );
 
     #[tokio::test]

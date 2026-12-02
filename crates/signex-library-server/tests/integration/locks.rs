@@ -59,6 +59,16 @@ async fn concurrent_acquires_have_one_winner() {
     s::concurrent_acquires_have_one_winner(fresh_state().await).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_acquires_by_one_user_never_pass_the_cap() {
+    s::concurrent_acquires_by_one_user_never_pass_the_cap(fresh_state().await).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_write_racing_an_acquire_never_lands_under_a_live_lock() {
+    s::a_write_racing_an_acquire_never_lands_under_a_live_lock(fresh_state().await).await;
+}
+
 #[tokio::test]
 async fn locks_survive_a_restart() {
     let dir = tempfile::tempdir().unwrap();

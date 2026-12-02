@@ -792,3 +792,92 @@ pub async fn the_sweep_deletes_only_expired_locks(state: AppState) {
     assert_eq!(locks_on(&state, &stale).await, 0);
     assert_eq!(locks_on(&state, &live).await, 1);
 }
+
+pub async fn concurrent_acquires_by_one_user_never_pass_the_cap(state: AppState) {
+    let u = users(1);
+    let a = &u[0];
+    let capped = LockPolicy {
+        max_per_user: 3,
+        ..LockPolicy::default()
+    };
+    let app = app(&state.clone().with_lock_policy(capped), &u);
+    let mut urls = Vec::new();
+    for _ in 0..8 {
+        let (lib, row) = seed_row(&state).await;
+        urls.push(lock_url(lib, &row));
+    }
+    let tasks: Vec<_> = urls
+        .into_iter()
+        .map(|url| {
+            let (app, token) = (app.clone(), a.token.clone());
+            tokio::spawn(async move {
+                call(&app, "POST", &url, Some(&token), &[], None)
+                    .await
+                    .status
+            })
+        })
+        .collect();
+    let mut statuses = Vec::new();
+    for t in tasks {
+        statuses.push(t.await.unwrap());
+    }
+    let won = statuses.iter().filter(|s| **s == StatusCode::OK).count();
+    let limited = statuses
+        .iter()
+        .filter(|s| **s == StatusCode::CONFLICT)
+        .count();
+    assert_eq!((won, limited), (3, 5), "{statuses:?}");
+    let held = count(
+        &state,
+        &format!(
+            "SELECT COUNT(*) FROM row_locks WHERE user_id = '{}'",
+            a.user_id
+        ),
+    )
+    .await;
+    assert_eq!(held, 3);
+}
+
+/// A write racing another user's acquire on the same row either sees the lock
+/// (423 naming the holder, row unchanged) or lands before the lock exists
+/// (200, revision bumped); it never lands once the lock is live.
+pub async fn a_write_racing_an_acquire_never_lands_under_a_live_lock(state: AppState) {
+    let u = users(2);
+    let (a, b) = (&u[0], &u[1]);
+    let app = app(&state, &u);
+    for round in 0..12 {
+        let (lib, row) = seed_row(&state).await;
+        let lock = {
+            let (app, token, url) = (app.clone(), b.token.clone(), lock_url(lib, &row));
+            tokio::spawn(async move {
+                call(&app, "POST", &url, Some(&token), &[], None)
+                    .await
+                    .status
+            })
+        };
+        let write = {
+            let (app, token, row) = (app.clone(), a.token.clone(), row.clone());
+            tokio::spawn(async move { put_row(&app, &token, lib, &row, 1, "racing", &[]).await })
+        };
+        let (lock, write) = (lock.await.unwrap(), write.await.unwrap());
+        assert_eq!(lock, StatusCode::OK, "round {round}");
+        match write.status {
+            StatusCode::OK => {
+                assert_eq!(stored(&state, lib, &row).await.0, 2, "round {round}");
+            }
+            StatusCode::LOCKED => {
+                assert_locked_by(&write, b);
+                assert_eq!(
+                    stored(&state, lib, &row).await,
+                    (1, String::new()),
+                    "round {round}"
+                );
+            }
+            other => panic!("round {round}: {other} {:?}", write.body),
+        }
+        // Once the lock is live, no later write lands either.
+        let revision = stored(&state, lib, &row).await.0;
+        let late = put_row(&app, &a.token, lib, &row, revision, "late", &[]).await;
+        assert_locked_by(&late, b);
+    }
+}
