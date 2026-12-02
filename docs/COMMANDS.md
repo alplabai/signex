@@ -66,10 +66,11 @@ reading with its result, one net's, part's or pin's timeline, every
 attachment with its stale mark; `export_notebook_timeline`,
 `mark_notebook_attachment_valid` and `attach_notebook_file` write a file.
 Rules in [NOTEBOOK_MEASUREMENTS.md](NOTEBOOK_MEASUREMENTS.md).
-`measure_board`, `query_board_nets` and `find_similar_items` are board
-queries: a distance on one board, point to point or edge to edge between
-two items; each net's routed length, members and routed state; and the
-objects that agree with an item on the properties named.
+`measure_board` and `query_board_nets` are board queries: a distance on
+one board, point to point or edge to edge between two items; and each
+net's routed length, members and routed state. `find_similar_items`
+answers on a board or a schematic sheet: the objects that agree with an
+item on the properties named.
 `select_board_net` and `highlight_board_net` take an optional
 `net=<name>` (compared without case); without it they act on the net of
 the selection or of what is under the cursor.
@@ -587,7 +588,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `export_net_lengths_csv` | Export the board's net lengths as a CSV file | reports | — | — |
 | `fabrication_outputs` | Generate the board's fabrication outputs | file | — | — |
 | `filter_drc_results` | Filter the DRC results by rule, layer and severity | pcb | — | — |
-| `find_similar_items` | Find similar items on a board | search | — | — |
+| `find_similar_items` | Find similar items on a board or a schematic sheet | search | — | — |
 | `fix_drc` | Fix the DRC violations of one rule, or of every rule with a fix | pcb | — | — |
 | `fix_drc_violation` | Fix one DRC violation without waiving it | pcb | — | — |
 | `flip_board_3d` | Turn the board over in the 3D view | view | `F` | `F` |

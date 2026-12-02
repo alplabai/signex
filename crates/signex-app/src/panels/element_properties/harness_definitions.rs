@@ -72,6 +72,7 @@ pub(in crate::panels) fn view_harness_definitions<'a>(
                 .width(Length::Fill),
             text(t!(i18n, ids::PANELS_HARNESS_DEFS_USES,
                 "entries" => caption.as_str(),
+                "count" => d.entries.len(),
                 "uses" => uses))
             .size(TS.caption)
             .color(muted),
@@ -103,6 +104,7 @@ pub(in crate::panels) fn view_harness_definitions<'a>(
                     .width(Length::Fill),
                 text(t!(i18n, ids::PANELS_HARNESS_DEFS_UNDEFINED_USES,
                     "entries" => caption.as_str(),
+                    "count" => d.entries.len(),
                     "uses" => uses))
                 .size(TS.caption)
                 .color(muted),
@@ -345,10 +347,11 @@ mod in_use_tests {
         let counts = clean(
             &t!(i18n, ids::PANELS_HARNESS_DEFS_UNDEFINED_USES,
                 "entries" => "1",
+                "count" => 1usize,
                 "uses" => 1usize)
             .into_string(),
         );
-        assert_eq!(counts, "1 entries · 1 use · not defined");
+        assert_eq!(counts, "1 entry · 1 use · not defined");
         let caption = clean(
             &t!(i18n, ids::PANELS_HARNESS_DEFS_CAPTION,
                 "project" => "",

@@ -302,7 +302,7 @@ fn pin_shape_style_uses_outside_edge_symbol_as_the_authoritative_slot() {
     let mut sym = Symbol::empty("GLYPH-CHECK");
     let mut ignored_slots_pin = pin(1, PinOrientation::Right, PinDirection::Input);
     ignored_slots_pin.inside_symbol = PinSymbolKind::Dot;
-    ignored_slots_pin.inside_edge_symbol = PinSymbolKind::SchmittTrigger;
+    ignored_slots_pin.inside_edge_symbol = PinSymbolKind::Pi;
     ignored_slots_pin.outside_edge_symbol = PinSymbolKind::None;
     ignored_slots_pin.outside_symbol = PinSymbolKind::Sigma;
 
@@ -343,6 +343,30 @@ fn a_dot_and_an_inside_edge_clock_carry_both_edges() {
     assert_eq!(
         edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::Dot),
         PinShapeStyle::InvertedClockBubble
+    );
+}
+
+/// #3229: a Schmitt trigger on the inside edge reaches the placed pin.
+#[test]
+fn an_inside_edge_schmitt_is_carried_to_the_placed_pin() {
+    assert_eq!(
+        edge_style(PinSymbolKind::SchmittTrigger, PinSymbolKind::None),
+        PinShapeStyle::Schmitt
+    );
+}
+
+/// #3229: pairs no flat style holds keep the outside edge, as before. A
+/// clock inside with an outside Schmitt, or a Schmitt inside with a dot,
+/// needs a new style value (a format change); this pins today's result.
+#[test]
+fn combinations_without_a_flat_style_keep_the_outside_edge() {
+    assert_eq!(
+        edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::SchmittTrigger),
+        PinShapeStyle::Schmitt
+    );
+    assert_eq!(
+        edge_style(PinSymbolKind::SchmittTrigger, PinSymbolKind::Dot),
+        PinShapeStyle::InvertedBubble
     );
 }
 

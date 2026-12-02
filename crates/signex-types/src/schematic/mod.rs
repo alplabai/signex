@@ -922,7 +922,10 @@ pub use pin_labels::{
     lower_pin_labels, pin_text_layout,
 };
 mod pin_marks;
-pub use pin_marks::{PIN_BUBBLE_RADIUS_MM, PIN_CLOCK_DEPTH_MM, PIN_CLOCK_HALF_WIDTH_MM, PinMark};
+pub use pin_marks::{
+    PIN_BUBBLE_RADIUS_MM, PIN_CLOCK_DEPTH_MM, PIN_CLOCK_HALF_WIDTH_MM,
+    PIN_HYSTERESIS_HALF_HEIGHT_MM, PinMark,
+};
 mod symbol_geometry;
 mod text_extents;
 mod text_widths;

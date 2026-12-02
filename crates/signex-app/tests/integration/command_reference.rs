@@ -157,10 +157,11 @@ fn render() -> String {
          attachment with its stale mark; `export_notebook_timeline`,\n\
          `mark_notebook_attachment_valid` and `attach_notebook_file` write a file.\n\
          Rules in [NOTEBOOK_MEASUREMENTS.md](NOTEBOOK_MEASUREMENTS.md).\n\
-         `measure_board`, `query_board_nets` and `find_similar_items` are board\n\
-         queries: a distance on one board, point to point or edge to edge between\n\
-         two items; each net's routed length, members and routed state; and the\n\
-         objects that agree with an item on the properties named.\n\
+         `measure_board` and `query_board_nets` are board queries: a distance on\n\
+         one board, point to point or edge to edge between two items; and each\n\
+         net's routed length, members and routed state. `find_similar_items`\n\
+         answers on a board or a schematic sheet: the objects that agree with an\n\
+         item on the properties named.\n\
          `select_board_net` and `highlight_board_net` take an optional\n\
          `net=<name>` (compared without case); without it they act on the net of\n\
          the selection or of what is under the cursor.\n\

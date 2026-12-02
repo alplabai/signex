@@ -89,8 +89,14 @@ pub enum BackChange {
     Footprint {
         footprint: Uuid,
         reference: String,
+        /// The board footprint's library reference, else its name.
         board: String,
+        /// The library reference of the footprint the part binds.
         schematic: String,
+        /// The board footprint's name, for a row to read.
+        board_name: String,
+        /// The bound footprint's name, for a row to read.
+        schematic_name: String,
     },
 }
 
@@ -394,6 +400,16 @@ pub fn diff_schematic(input: &BackInput) -> BackChangeList {
     list
 }
 
+/// A footprint's `name`, or what `fallback` gives when it has none.
+fn footprint_name(name: &str, fallback: impl FnOnce() -> String) -> String {
+    let name = name.trim();
+    if name.is_empty() {
+        fallback()
+    } else {
+        name.to_owned()
+    }
+}
+
 fn not_annotated(designator: &str) -> bool {
     designator.trim().is_empty() || designator.contains('?')
 }
@@ -467,6 +483,14 @@ fn footprint_rows(
                     .as_ref()
                     .map_or_else(|| fp.footprint_id.clone(), ToString::to_string),
                 schematic: resolved.source.to_string(),
+                board_name: footprint_name(&fp.footprint_id, || {
+                    fp.library_ref
+                        .as_ref()
+                        .map_or_else(String::new, ToString::to_string)
+                }),
+                schematic_name: footprint_name(&resolved.footprint.footprint_id, || {
+                    resolved.source.to_string()
+                }),
             },
             None,
         ));

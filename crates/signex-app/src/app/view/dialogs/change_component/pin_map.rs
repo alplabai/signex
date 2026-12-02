@@ -145,7 +145,7 @@ fn net_cell<'a>(
 ) -> Element<'a, LibraryMessage> {
     let r = crate::styles::tokens::resolve(tokens);
     let name: Element<'a, LibraryMessage> = match line.net.as_deref() {
-        Some(net) if !net.is_empty() => mono_text(net.to_string(), theme_ext::text_primary(tokens)),
+        Some(net) if !line.unnamed => mono_text(net.to_string(), theme_ext::text_primary(tokens)),
         Some(_) => text(t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_PIN_UNNAMED_NET))
             .size(TS.body)
             .color(r.ink4)

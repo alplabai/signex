@@ -470,7 +470,7 @@ find_next	search	Find next	-	General	-	-	Always	gui_only	-
 find_previous	search	Find previous	-	General	-	-	Always	gui_only	-
 find_text	search	Find text	-	General	-	-	Always	gui_only	-
 toggle_search_panel	search	Show/hide search panel	-	General	-	-	Always	gui_only	-
-find_similar_items	search	Find similar items on a board	-	PCB	-	-	Always	-	document:document,id:text,fields:text?
+find_similar_items	search	Find similar items on a board or a schematic sheet	-	PCB	-	-	Always	-	document:document,id:text,fields:text?
 zoom_in_at_cursor	view	Zoom in at cursor	Zoom In	General	-	-	Always	gui_only	-
 zoom_out_at_cursor	view	Zoom out at cursor	Zoom Out	General	-	-	Always	gui_only	-
 zoom_to_all_objects	view	Zoom to all objects	-	General	-	-	Always	gui_only	-

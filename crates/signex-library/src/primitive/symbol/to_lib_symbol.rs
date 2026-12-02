@@ -133,22 +133,26 @@ fn lib_pin_from(pin: &SymbolPin) -> LibPin {
 /// "most commonly carries the inverted-pin dot". A clock on the inside edge
 /// is added to it (#3130): `Plain` becomes `ClockTriangle` and
 /// `InvertedBubble` becomes `InvertedClockBubble`, which placement draws as
-/// two glyphs, the bubble outside and the wedge inside. Any other
-/// inside-edge glyph, and `inside_symbol` / `outside_symbol`, are dropped:
-/// the flat `PinShapeStyle` has no room for them.
+/// two glyphs, the bubble outside and the wedge inside. A Schmitt trigger on
+/// the inside edge of an otherwise plain pin becomes `Schmitt` (#3229). Any
+/// other inside-edge glyph, a pair with no style value, and `inside_symbol` /
+/// `outside_symbol`, are dropped: the flat `PinShapeStyle` has no room for
+/// them.
 fn pin_shape_style(
     inside_edge_symbol: PinSymbolKind,
     outside_edge_symbol: PinSymbolKind,
 ) -> PinShapeStyle {
     let outside = outside_edge_shape_style(outside_edge_symbol);
-    if inside_edge_symbol != PinSymbolKind::ClockEdge {
-        return outside;
-    }
-    match outside {
-        PinShapeStyle::Plain => PinShapeStyle::ClockTriangle,
-        PinShapeStyle::InvertedBubble => PinShapeStyle::InvertedClockBubble,
-        // Already a clock, or a glyph with no clock variant to combine with.
-        other => other,
+    match (inside_edge_symbol, outside) {
+        (PinSymbolKind::ClockEdge, PinShapeStyle::Plain) => PinShapeStyle::ClockTriangle,
+        (PinSymbolKind::ClockEdge, PinShapeStyle::InvertedBubble) => {
+            PinShapeStyle::InvertedClockBubble
+        }
+        // A Schmitt trigger inside an otherwise plain pin (#3229).
+        (PinSymbolKind::SchmittTrigger, PinShapeStyle::Plain) => PinShapeStyle::Schmitt,
+        // The same glyph twice, or a pair no style value holds: the outside
+        // edge stays. Carrying the pair needs a new style value.
+        _ => outside,
     }
 }
 

@@ -155,6 +155,63 @@ fn the_marks_follow_a_rotated_symbol() {
     assert!(close(apex, want), "{apex:?} vs {want:?}");
 }
 
+/// #3229: every hysteresis style draws one loop inside the body: two steps
+/// from low at the near end to high at the far end, no bubble, the stub
+/// running to the body.
+#[test]
+fn a_hysteresis_pin_draws_one_loop_inside_the_body() {
+    for style in [
+        PinShapeStyle::Schmitt,
+        PinShapeStyle::HysteresisInput,
+        PinShapeStyle::HysteresisOutput,
+    ] {
+        let got = marks(style);
+        let [PinMark::Hysteresis { strokes }] = got.as_slice() else {
+            panic!("one loop for {style:?}: {got:?}");
+        };
+        for [start, low, high, end] in strokes {
+            assert!(
+                [start, low, high, end].iter().all(|p| p.x > 2.54),
+                "inside the body"
+            );
+            assert!((start.y - low.y).abs() < 1e-9, "low until the step");
+            assert!((low.x - high.x).abs() < 1e-9, "a vertical step");
+            // World space is Y-down, so a step up the page lowers y.
+            assert!(high.y < low.y, "the step rises");
+            assert!((high.y - end.y).abs() < 1e-9, "high at the end");
+        }
+        assert!(
+            (strokes[0][1].x - strokes[1][1].x).abs() > 0.1,
+            "the steps are offset"
+        );
+        assert!(close(stub_body(style), Point::new(2.54, 0.0)));
+    }
+}
+
+/// The loop turns with the placed symbol, like the stub.
+#[test]
+fn the_hysteresis_loop_follows_a_rotated_symbol() {
+    let sym = Symbol {
+        rotation: 90.0,
+        ..Symbol::default()
+    };
+    let lib = lib_with_pin(PinShapeStyle::Schmitt);
+    let lowered = lower_symbol(&lib, &sym, &SchematicDefaults::BUILT_IN);
+    let t = SymbolTransform::from_symbol(&sym);
+    let want = t.apply(Point::new(2.54 + 0.2, -PIN_HYSTERESIS_HALF_HEIGHT_MM));
+    let start = lowered
+        .iter()
+        .find_map(|p| match p {
+            SymbolPrimitive::PinMark {
+                mark: PinMark::Hysteresis { strokes },
+                ..
+            } => Some(strokes[0][0]),
+            _ => None,
+        })
+        .expect("a loop");
+    assert!(close(start, want), "{start:?} vs {want:?}");
+}
+
 /// A hidden pin draws no marks.
 #[test]
 fn a_hidden_pin_draws_no_mark() {
