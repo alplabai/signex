@@ -373,6 +373,10 @@ impl Signex {
         let Some(path) = self.take_disk_conflict() else {
             return Task::none();
         };
+        // A Design Notebook writes through its own save (#3082).
+        if let Some(task) = self.overwrite_notebook_at(&path) {
+            return task;
+        }
         let name = file_label(&path);
         crate::diagnostics::log_info(format!("[save] Overwriting {name} as the user chose"));
         // A symbol or footprint keeps merging the primitives it did not
@@ -425,6 +429,10 @@ impl Signex {
         let Some(path) = self.take_disk_conflict() else {
             return Task::none();
         };
+        // A Design Notebook reads through its own reload (#3082).
+        if let Some(task) = self.reload_notebook_at(&path) {
+            return task;
+        }
         if self.document_state.document_saves.is_saving(&path) {
             crate::diagnostics::log_warning(format!(
                 "[reload] {} is still saving; reload it once the write finishes",

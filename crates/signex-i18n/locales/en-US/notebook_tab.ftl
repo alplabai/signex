@@ -180,7 +180,7 @@ notebook-tab-cmd-target-not-file = { $value } is not a regular file, so it is no
 # A new notebook's first Save finds a file at its path (written meanwhile).
 notebook-tab-cmd-file-appeared = { $path } was written since this notebook was started: it is not replaced
 # Something else wrote the notebook file after it was read or saved.
-notebook-tab-cmd-changed-on-disk = { $path } changed on disk since it was read: it is not replaced; close the notebook tab without saving to read it again
+notebook-tab-cmd-changed-on-disk = { $path } changed on disk since it was read: it is not replaced; choose Overwrite or Reload from disk on the File Changed on Disk card
 # A headless or agent run writes only inside the project, through no link.
 notebook-tab-cmd-write-outside = { $path } is outside the project or behind a link, so it is not written
 # An export or output folder inside a `.git` folder (#2470).

@@ -173,10 +173,21 @@ impl Signex {
                 project_id,
                 written,
                 result,
+                changed_on_disk,
             } => {
-                self.notebook_saved(project_id, &written, result);
+                self.notebook_saved(project_id, &written, result, changed_on_disk);
                 Task::none()
             }
+            M::DiskPolled {
+                project_id,
+                expected,
+                changed,
+            } => self.notebook_disk_polled(project_id, expected, changed),
+            M::Reloaded {
+                project_id,
+                body,
+                result,
+            } => self.notebook_reloaded(project_id, body.as_deref(), result),
             M::TemplateSelected {
                 project_id,
                 template,

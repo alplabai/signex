@@ -288,6 +288,26 @@ is written back byte for byte. The save of the tab runs off the UI
 thread; Save All and the close and quit prompts write on the calling
 thread, as they do for every other document.
 
+The file changed on disk (#3019, #3082). Save does not replace a file
+something else wrote after the notebook read or saved it, nor, on a new
+notebook's first Save, a file written at its path meanwhile. That refusal
+raises the File Changed on Disk card every other document uses, with two
+choices beside Cancel:
+
+- **Overwrite** writes the text as typed over the file, without the check.
+- **Reload from disk** reads the file and drops the unsaved text. The text
+  goes only once the read succeeded and the file opens as a notebook, and
+  only when nothing was typed or saved while it was read; otherwise the
+  text stays, unsaved, and Messages says why.
+
+The disk poll that watches open sheets and boards also reads each open
+notebook's file, off the UI thread. A notebook with no unsaved text whose
+file changed is read again. One with unsaved text keeps it and raises the
+card, once per change of the file; a card already up keeps the slot, and a
+later tick asks. A running branch switch is not polled: the switch reads
+a clean notebook again itself. Save All lists a notebook it could not
+write under the notebook's own reason.
+
 ## Commands
 
 Each names the project with `document` (the `.snxprj`, or any document of

@@ -140,6 +140,10 @@ value for has another value in the schematic, or is gone. `4.7 µH`,
 nothing is stale. The figure prints a Stale mark and a note naming the
 change ("Stale: taken with L1 = 3.3 µH; L1 is now 4.7 µH."). Mark still
 valid stores the current values in the call (`attachment::mark_still_valid`).
+The values are read per placement (`R1_A`, `R1_B` for a sheet placed
+twice). A design that cannot be stitched gives no values, not each sheet's
+bare designators, so Mark still valid refuses rather than store a value
+without its instance (#3082).
 
 ## Scope captures
 
