@@ -99,8 +99,11 @@ pub(super) fn view_grid<'a>(
                     // Lifecycle pills: not sortable, so a plain label.
                     r = r.push(
                         container(
-                            text(t!(i18n, ids::LIBRARY_BROWSER_LIFECYCLE))
-                                .size(BROWSER_HEADER_SIZE)
+                            text(crate::kit::table_header::upper(t!(
+                                i18n,
+                                ids::LIBRARY_BROWSER_LIFECYCLE
+                            )))
+                            .size(BROWSER_HEADER_SIZE)
                                 .wrapping(iced::widget::text::Wrapping::None)
                                 .color(header_ink),
                         )
@@ -128,7 +131,7 @@ pub(super) fn view_grid<'a>(
             // toggles the sort. Stage 8 of `v0.9-snxlib-as-file-plan.md`.
             let library_for_sort = lib_pb.clone();
             let header_btn = button(
-                text(raw(label_text))
+                text(crate::kit::table_header::upper(raw(label_text)))
                     .size(BROWSER_HEADER_SIZE)
                     .wrapping(iced::widget::text::Wrapping::None)
                     .color(muted),
@@ -555,7 +558,9 @@ pub(super) fn view_grid<'a>(
     let library_for_scroll = lib_pb.clone();
     let scroller = scrollable(col)
         .id(grid_scroll_id(&lib_pb))
-        .direction(crate::styles::thin_both())
+        // Each bar takes its own gutter, so neither floats over the last
+        // column or the bottom row (mockup rows 118, 127).
+        .direction(crate::styles::thin_both_gutter())
         .style(crate::styles::scrollbar_style(tokens))
         .on_scroll(move |scroll| LibraryMessage::BrowserGridScrolled {
             library_path: library_for_scroll.clone(),

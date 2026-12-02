@@ -32,6 +32,10 @@ use crate::styles::{DialogButtonKind, dialog_button};
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
+/// The card's width and its label column, in em of the body size.
+const CARD_EM: f32 = 24.0;
+const LABEL_EM: f32 = 6.0;
+
 /// How far from a stroke or Point a pick still lands, in mm.
 const PICK_TOL_MM: f64 = 0.30;
 
@@ -395,7 +399,7 @@ pub fn overlay<'a>(
             text(label)
                 .size(TS.body)
                 .color(theme_ext::text_secondary(tokens))
-                .width(Length::Fill),
+                .width(Length::Fixed(TS.body * LABEL_EM)),
             dialog_button(
                 value,
                 kind,
@@ -465,8 +469,10 @@ pub fn overlay<'a>(
         buttons,
     ]
     .spacing(SP.m);
+    // A compact card, not one across the canvas (mockup row 191).
     let card = container(body)
         .padding([SP.m, SP.l])
+        .width(Length::Fixed(TS.body * CARD_EM))
         .style(crate::styles::modal_card(tokens));
     container(card)
         .padding(SP.xl)

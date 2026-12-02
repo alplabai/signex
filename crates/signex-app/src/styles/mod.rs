@@ -37,7 +37,9 @@ pub use crate::kit::button::{
 };
 pub use metrics::ChromeMetrics;
 pub use radii::Radii;
-pub use scrollbar::{scrollbar_colors, scrollbar_style, thin_both, thin_scrollbar, thin_vertical};
+pub use scrollbar::{
+    scrollbar_colors, scrollbar_style, thin_both, thin_both_gutter, thin_scrollbar, thin_vertical,
+};
 
 pub use dialog_kit::{dense_band_footer_height, dialog_band_padding};
 
@@ -46,8 +48,9 @@ pub use buttons::{
 };
 pub use dialog_kit::{
     DialogButtonKind, dense_footer_height, dialog_body, dialog_button, dialog_footer,
-    dialog_footer_band, dialog_footer_height, dialog_footer_split, dialog_hint, dialog_icon_button,
-    dialog_list, dialog_message, dialog_section, primary_dialog_button,
+    dialog_footer_band, dialog_footer_height, dialog_footer_inset, dialog_footer_split,
+    dialog_hint, dialog_icon_button, dialog_list, dialog_message, dialog_section,
+    primary_dialog_button,
 };
 pub(crate) use dialog_parts::medium_font;
 pub use dialog_parts::{

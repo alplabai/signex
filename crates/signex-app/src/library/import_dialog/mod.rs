@@ -37,6 +37,8 @@ mod view;
 #[cfg(test)]
 mod elapsed_tests;
 #[cfg(test)]
+mod footer_tests;
+#[cfg(test)]
 mod notices_tests;
 #[cfg(test)]
 mod parts_tests;

@@ -260,12 +260,11 @@ fn header<'a>(
             })
             .color(look.ink),
         Space::new().width(Length::Fill),
-        dialog_button(
-            t!(i18n, ids::SKETCH_PARAMETERS_CLOSE),
-            DialogButtonKind::Ghost,
-            Some(send.msg(SketchParametersMsg::TableClosed)),
-            tokens,
-        ),
+        // An accent text link, not a bordered button (mockup row 189).
+        button(text(t!(i18n, ids::SKETCH_PARAMETERS_CLOSE)).size(TS.body))
+            .padding([SP.xs, SP.m])
+            .style(crate::kit::link(tokens))
+            .on_press(send.msg(SketchParametersMsg::TableClosed)),
     ]
     .align_y(Alignment::Center)
     .boxed()
@@ -326,9 +325,11 @@ fn row_view<'a>(
         expression_cell(row, send, cells, tokens, i18n),
         value_cell(row, table, cells, tokens, i18n),
         unit_cell(row, table, cells, i18n),
-        text(used_by_text(&row.uses, i18n))
+        text(used_by_summary(&row.uses, i18n))
             .size(TS.caption)
             .color(cells.muted)
+            .wrapping(Wrapping::None)
+            .ellipsis(Ellipsis::End)
             .width(Length::Fill),
         button(
             text(t!(i18n, ids::SKETCH_PARAMETERS_ROW_MENU))
@@ -386,7 +387,7 @@ fn name_cell<'a>(
         return text(UserText::new(row.name.as_str()))
             .size(TS.dense)
             .font(mono())
-            .color(look.name)
+            .color(look.ink)
             .width(width)
             .boxed();
     };
@@ -569,12 +570,33 @@ fn unit_cell<'a>(
 
 /// What reads a parameter, one entry per object, as the locale's list.
 fn used_by_text(uses: &[ParameterUse], i18n: &I18n) -> Localized {
+    used_by_list(uses, i18n, false)
+}
+
+/// The Used by column: [`used_by_text`] with the pads that read the
+/// parameter folded into one "N pads" entry (mockup row 189).
+fn used_by_summary(uses: &[ParameterUse], i18n: &I18n) -> Localized {
+    used_by_list(uses, i18n, true)
+}
+
+fn used_by_list(uses: &[ParameterUse], i18n: &I18n, fold_pads: bool) -> Localized {
+    let pads = uses
+        .iter()
+        .filter(|site| matches!(site, ParameterUse::Pad { .. }))
+        .count();
+    let fold = fold_pads && pads > 1;
     let mut labels: Vec<String> = Vec::new();
     for site in uses {
+        if fold && matches!(site, ParameterUse::Pad { .. }) {
+            continue;
+        }
         let label = use_label(site, i18n).into_string();
         if !labels.contains(&label) {
             labels.push(label);
         }
+    }
+    if fold {
+        labels.push(t!(i18n, ids::SKETCH_PARAMETERS_USE_PADS, "count" => pads).into_string());
     }
     if labels.is_empty() {
         return t!(i18n, ids::SKETCH_PARAMETERS_USED_BY_NONE);
@@ -936,5 +958,45 @@ mod value_cell_tests {
         let label = t!(i18n, ids::SKETCH_PARAMETERS_VALUE, "value" => "0.65").into_string();
         let value = crate::layout_probe::find(&texts, &label).bounds;
         assert!(value.width <= TS.body * VALUE_EM + 0.5, "{value:?}");
+    }
+
+    fn pad(number: &str) -> ParameterUse {
+        ParameterUse::Pad {
+            entity: signex_sketch::id::SketchEntityId(uuid::Uuid::nil()),
+            number: number.to_string(),
+            field: signex_sketch::parameter_refs::PadField::SizeX,
+        }
+    }
+
+    /// Mockup row 189: Used by is a short summary; eight pads fold into one
+    /// "8 pads" entry, a single pad keeps its number.
+    #[test]
+    fn used_by_folds_many_pads_into_a_count() {
+        let i18n = I18n::en_us();
+        let many: Vec<ParameterUse> = (1..=8).map(|n| pad(&n.to_string())).collect();
+        assert_eq!(used_by_summary(&many, &i18n).into_string(), "8 pads");
+        assert!(used_by_text(&many, &i18n).into_string().contains("pad 1"));
+        let one = [pad("3")];
+        assert_eq!(used_by_summary(&one, &i18n).into_string(), "pad 3");
+        assert_eq!(used_by_summary(&[], &i18n).into_string(), "none");
+    }
+
+    /// Mockup rows 189 and 131: Close is a text link in the header's right
+    /// end, in both Graphite themes, and the name column is in ink.
+    #[test]
+    fn the_header_close_is_a_link_at_the_right_end() {
+        let i18n = I18n::en_us();
+        let close = t!(i18n, ids::SKETCH_PARAMETERS_CLOSE).into_string();
+        let title = t!(i18n, ids::SKETCH_PARAMETERS_TITLE).into_string();
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(theme);
+            let send = Sender(PathBuf::from("t.snxfpt"));
+            let bar = header(&send, Look::of(&tokens), &tokens, &i18n);
+            let texts = crate::layout_probe::lay_out_texts(bar, iced::Size::new(600.0, 100.0));
+            let close_at = crate::layout_probe::find(&texts, &close).bounds;
+            let title_at = crate::layout_probe::find(&texts, &title).bounds;
+            assert!(close_at.x > 400.0, "{theme:?}: Close at the right: {close_at:?}");
+            assert!(title_at.x < 50.0, "{theme:?}: {title_at:?}");
+        }
     }
 }

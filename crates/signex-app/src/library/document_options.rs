@@ -47,6 +47,8 @@ const GRID_PICK_W: f32 = 120.0;
 const UNIT_SEG_W: f32 = 180.0;
 /// Diameter of the Sheet Color swatch, px.
 const SWATCH: f32 = 12.0;
+/// Gap between the field's left edge and the swatch inside it.
+const SWATCH_INSET: f32 = SP.s;
 
 /// The display units, in the segmented control's order: the schematic's set
 /// (#3476), these are the symbol sheets' options.
@@ -183,12 +185,26 @@ fn sheet_color<'a>(
     let picker = pick_list(selected, choices, |c: &Choice<SheetColor>| c.label.clone())
         .graphite()
         .on_select(|c: Choice<SheetColor>| LibraryMessage::DocumentOptionsSetSheetColor(c.value))
-        .padding([SP.xs, SP.s])
+        .padding(iced::Padding {
+            top: SP.xs,
+            right: SP.s,
+            bottom: SP.xs,
+            left: SWATCH_INSET + SWATCH + SP.s,
+        })
         .width(Length::Fill);
-    row![swatch, picker]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center)
-        .boxed()
+    // The swatch sits inside the field, before the value (mockup row 132).
+    iced::widget::stack![
+        picker,
+        container(swatch)
+            .padding(iced::Padding {
+                left: SWATCH_INSET,
+                ..iced::Padding::ZERO
+            })
+            .height(Length::Fill)
+            .align_y(iced::alignment::Vertical::Center),
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// The catalog name of a sheet colour preset (the Properties panel's names).
@@ -389,6 +405,26 @@ mod tests {
                     let _ = view(&state, &tokens, &i18n, windowed);
                 }
             }
+        }
+    }
+
+    /// Mockup row 132: the swatch is inside the field, so the preset's name
+    /// starts to the right of it, and the field takes the whole width, in
+    /// both Graphite themes.
+    #[test]
+    fn the_sheet_color_value_starts_after_the_swatch_inside_the_field() {
+        let i18n = I18n::en_us();
+        let label = t!(i18n, ids::PROPERTIES_SHEET_COLOR_WHITE).into_string();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = signex_types::theme::theme_tokens(id);
+            let field = sheet_color(SheetColor::White, &i18n, &tokens);
+            let texts = crate::layout_probe::lay_out_texts(field, iced::Size::new(300.0, 60.0));
+            let value = crate::layout_probe::find(&texts, &label).bounds;
+            assert!(
+                value.x >= SWATCH_INSET + SWATCH,
+                "{id:?}: the name starts after the swatch: {value:?}"
+            );
+            assert!(value.x < 60.0, "{id:?}: and near the field's left: {value:?}");
         }
     }
 }

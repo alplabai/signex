@@ -43,6 +43,17 @@ pub fn thin_both() -> scrollable::Direction {
     }
 }
 
+/// [`thin_both`] with each bar in its own gutter: the content is laid out in
+/// the room the bars leave, so neither bar floats over the last column or the
+/// bottom row.
+pub fn thin_both_gutter() -> scrollable::Direction {
+    let bar = || thin_scrollbar().spacing(crate::kit::metrics::PANE_SCROLL_GUTTER);
+    scrollable::Direction::Both {
+        vertical: bar(),
+        horizontal: bar(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
