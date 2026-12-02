@@ -311,6 +311,21 @@ pub enum LibraryMessage {
         path: PathBuf,
         prepared: crate::library::mount::PreparedMountCell,
     },
+    /// Confirm on the Trust this library server card: save `origin` as
+    /// confirmed, then mount `path` again with `intent`.
+    OriginTrustConfirmed {
+        origin: String,
+        path: PathBuf,
+        intent: crate::library::mount::MountIntent,
+    },
+    /// The confirmed origin was written to the user's settings (`saved`), so
+    /// the mount of `path` can be requested again.
+    OriginTrustSaved {
+        origin: String,
+        path: PathBuf,
+        intent: crate::library::mount::MountIntent,
+        saved: bool,
+    },
     /// A library write that `update` handed to a worker (#893) is over.
     WriteFinished(Box<crate::library::writes::WriteDone>),
     /// An off-thread library refresh (#1374) has read the library. Applied
@@ -654,6 +669,9 @@ pub enum LibraryMessage {
     /// The `stat` pass finished, or timed out (#827); see
     /// [`crate::library::external_poll::PollOutcome`].
     ExternalEditsPolled(crate::library::external_poll::PollOutcome),
+    /// The edit lock of an open row of a library server: opened, renewed,
+    /// lost or released (#3425).
+    Lock(crate::library::edit_locks::RowLockMsg),
     /// The off-thread drift pass finished (#912): which embedded library
     /// symbols differ from the mounted libraries' current ones.
     DriftChecked(Box<crate::library::drift::DriftReport>),

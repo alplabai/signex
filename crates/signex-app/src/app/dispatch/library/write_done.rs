@@ -108,6 +108,9 @@ impl Signex {
     /// saves before this step were awaited is waited for too.
     pub(crate) fn wait_for_library_writes_then(&mut self, next: Task<Message>) -> Task<Message> {
         let waiter = self.library.writes.idle_waiter();
+        // Edit locks of rows open from a library server are given up once
+        // those writes are done (best-effort; an unreleased lock expires).
+        let next = self.release_row_locks_then(next);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || waiter.wait_all_idle(QUIT_WAIT))

@@ -23,6 +23,8 @@ impl Signex {
             .open_libraries
             .iter()
             .filter(|lib| !self.library.is_stock_root(&lib.root))
+            // A library-server library has no folder of its own to read.
+            .filter(|lib| !self.library.is_server_library_at(&lib.root))
             .filter_map(|lib| library_folder(&lib.root).map(Path::to_path_buf))
             .collect();
         dirs.sort();

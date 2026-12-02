@@ -166,6 +166,11 @@ impl Signex {
         )
         .map(Message::Library);
 
+        // Edit locks of rows open from a library server stay alive (#3425);
+        // no timer while none is held.
+        let row_lock_tick =
+            crate::library::edit_locks::tick::subscription(&self.library).map(Message::Library);
+
         // Opt-in autosave timer (#104); empty while the preference is off.
         let autosave_tick = crate::autosave::subscription(
             self.ui_state.autosave_enabled,
@@ -237,6 +242,7 @@ impl Signex {
             // A notebook block's two-second ring (#3092); none while unrung.
             self.notebook_ring_subscription(),
             library_poll,
+            row_lock_tick,
             autosave_tick,
             self.edge_pan_subscription(),
             // Frames only while the 3D view's flip turns or a screenshot waits.

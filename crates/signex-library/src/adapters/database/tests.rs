@@ -308,3 +308,57 @@ fn pn_uniqueness_is_trimmed_case_sensitive_and_blank_exempt() {
     assert!(ensure_pn_free(&rows, "  ", None).is_ok());
     assert!(ensure_pn_free(&rows, "PN-A", Some(a.row_id)).is_ok());
 }
+
+fn snxlib_with_auth(auth: &str) -> SnxlibManifest {
+    SnxlibManifest {
+        format: crate::library_file::FORMAT_TOKEN.into(),
+        library_id: Uuid::now_v7(),
+        library: crate::library_file::LibrarySection {
+            name: "remote".into(),
+            description: None,
+            ..Default::default()
+        },
+        mode: LibraryMode::Database {
+            url: "https://lib.example.com".into(),
+            auth: auth.into(),
+        },
+        workflow: Default::default(),
+        users: Default::default(),
+        classes: Vec::new(),
+    }
+}
+
+#[test]
+fn from_snxlib_with_keychain_resolves_the_token_under_the_servers_account() {
+    // `fake_keychain` fails the test when asked for any other account.
+    let store = fake_keychain("team-lib", Ok("s3cret-token"));
+    let manifest = snxlib_with_auth("@signex-keychain:team-lib");
+    let library_id = manifest.library_id;
+    let adapter = DatabaseAdapter::from_snxlib_with_keychain(manifest, &store)
+        .expect("a stored token resolves");
+    assert_eq!(adapter.token.as_deref(), Some("s3cret-token"));
+    assert_eq!(adapter.manifest().library.library_id, library_id);
+    assert!(!format!("{adapter:?}").contains("s3cret-token"));
+}
+
+#[test]
+fn from_snxlib_with_keychain_refuses_a_missing_entry_without_the_token() {
+    // The secret exists, but under another account: the lookup must miss.
+    let other = keychain_account("https://other.example.net", "team-lib").expect("an origin");
+    let store = move |asked: &str| {
+        if asked == other {
+            Ok("s3cret-token".to_string())
+        } else {
+            Err(KeychainReadError::NotFound)
+        }
+    };
+    let err = DatabaseAdapter::from_snxlib_with_keychain(
+        snxlib_with_auth("@signex-keychain:team-lib"),
+        &store,
+    )
+    .expect_err("a missing entry must refuse");
+    let msg = err.to_string();
+    assert!(msg.contains("team-lib"), "{msg}");
+    assert!(!msg.contains("s3cret-token"), "{msg}");
+    assert!(!format!("{err:?}").contains("s3cret-token"), "{err:?}");
+}

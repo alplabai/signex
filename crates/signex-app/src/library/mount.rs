@@ -32,8 +32,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::{LibraryAdapter, LibraryError, LocalGitAdapter};
 
+use super::database_mounts;
 use super::state::{LibraryDisplaySettings, LibraryState, OpenLibrary, RowDrafts};
 
 /// Why a mount was requested — decides what the completion handler does
@@ -75,11 +77,19 @@ impl MountIntent {
 /// the cold-path invariant #528 pinned still holds: nothing downstream
 /// needs a chaser refresh.
 pub struct PreparedMount {
-    pub(crate) adapter: Box<dyn LibraryAdapter>,
+    pub(crate) adapter: PreparedAdapter,
     pub(crate) entry: OpenLibrary,
     /// Opened without its Git history (Skip for now on Git Repository
     /// Missing): mounted read-only until the history is restored.
     pub(crate) history_missing: bool,
+}
+
+/// The adapter a mount was prepared with.
+pub(crate) enum PreparedAdapter {
+    /// Files beside the `.snxlib`.
+    Local(Box<dyn LibraryAdapter>),
+    /// A library server; the typed handle is kept for lock sessions.
+    Database(Arc<DatabaseAdapter>),
 }
 
 impl PreparedMount {
@@ -146,8 +156,47 @@ impl std::fmt::Debug for PreparedMountCell {
 ///
 /// Always prepared writable; [`LibraryState::mount_prepared`] mounts the
 /// bundled stock library read-only whatever prepared it.
+///
+/// A Database-mode file mounts from its library server instead, with the token
+/// from the OS keychain and only for a confirmed server origin
+/// ([`database_mounts`]); it never falls back to a local copy.
 pub fn prepare_mount(path: &Path) -> Result<PreparedMount, LibraryError> {
-    Ok(prepare_opened(path, LocalGitAdapter::open(path)?, false))
+    match database_mounts::database_manifest_at(path) {
+        Some(manifest) => {
+            database_mounts::with_production_env(|env| prepare_database_mount(path, manifest, env))
+        }
+        None => Ok(prepare_opened(path, LocalGitAdapter::open(path)?, false)),
+    }
+}
+
+/// [`prepare_mount`] for a Database library: opens the server adapter and
+/// primes the caches. The server must answer; a mount is never prepared from
+/// an unreachable one.
+pub(crate) fn prepare_database_mount(
+    path: &Path,
+    manifest: signex_library::SnxlibManifest,
+    env: &database_mounts::DatabaseOpenEnv<'_>,
+) -> Result<PreparedMount, LibraryError> {
+    let adapter = database_mounts::open_database(path, manifest, env)?;
+    // A server library records no file provenance (no repository or remote).
+    let mut entry = new_entry(
+        path,
+        adapter.as_ref(),
+        signex_library::LibraryProvenance::default(),
+    );
+    if let Err(e) = entry.reload_tables(adapter.as_ref()) {
+        tracing::warn!(
+            target: "signex::library",
+            path = %path.display(),
+            error = %e,
+            "prepare_mount: reload_tables failed; library will mount with an empty cache"
+        );
+    }
+    Ok(PreparedMount {
+        adapter: PreparedAdapter::Database(adapter),
+        entry,
+        history_missing: false,
+    })
 }
 
 /// [`prepare_mount`] for a library whose Git history does not open: the
@@ -162,8 +211,33 @@ pub fn prepare_mount_without_history(path: &Path) -> Result<PreparedMount, Libra
 
 /// Prime the caches of an opened adapter into a [`PreparedMount`].
 fn prepare_opened(path: &Path, adapter: LocalGitAdapter, history_missing: bool) -> PreparedMount {
+    let mut entry = new_entry(path, &adapter, adapter.provenance());
+    // Same tolerance as the synchronous path: one unreadable table must
+    // not sink the mount. The library opens with an empty cache and the
+    // warn carries the path.
+    if let Err(e) = entry.reload_tables(&adapter) {
+        tracing::warn!(
+            target: "signex::library",
+            path = %path.display(),
+            error = %e,
+            "prepare_mount: reload_tables failed; library will mount with an empty cache"
+        );
+    }
+    PreparedMount {
+        adapter: PreparedAdapter::Local(Box::new(adapter)),
+        entry,
+        history_missing,
+    }
+}
+
+/// An empty [`OpenLibrary`] for the library `adapter` serves.
+fn new_entry(
+    path: &Path,
+    adapter: &dyn LibraryAdapter,
+    provenance: signex_library::LibraryProvenance,
+) -> OpenLibrary {
     let manifest = adapter.manifest();
-    let mut entry = OpenLibrary {
+    OpenLibrary {
         root: path.to_path_buf(),
         display_name: manifest.library.name.clone(),
         library_id: manifest.library.library_id,
@@ -179,30 +253,8 @@ fn prepare_opened(path: &Path, adapter: LocalGitAdapter, history_missing: bool) 
         alternate_supply: Default::default(),
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
-        provenance: adapter.provenance(),
-    };
-    // Same tolerance as the synchronous path: one unreadable table must
-    // not sink the mount. The library opens with an empty cache and the
-    // warn carries the path.
-    if let Err(e) = entry.reload_tables(adapter_ref(&adapter)) {
-        tracing::warn!(
-            target: "signex::library",
-            path = %path.display(),
-            error = %e,
-            "prepare_mount: reload_tables failed; library will mount with an empty cache"
-        );
+        provenance,
     }
-    PreparedMount {
-        adapter: Box::new(adapter),
-        entry,
-        history_missing,
-    }
-}
-
-/// Widen a concrete adapter to the trait object `reload_tables` takes.
-/// Separate fn only so the coercion site reads clearly.
-fn adapter_ref(adapter: &LocalGitAdapter) -> &dyn LibraryAdapter {
-    adapter
 }
 
 /// What [`LibraryState::request_mount`] decided.
@@ -324,10 +376,18 @@ impl LibraryState {
         // A library opened without its Git history is read-only too.
         let stock = self.is_stock_root(&prepared.entry.root);
         let history_missing = prepared.history_missing;
-        if history_missing || self.is_locked_stock_root(&prepared.entry.root) {
-            self.set.mount_read_only(prepared.adapter)?;
-        } else {
-            self.set.mount(prepared.adapter)?;
+        match prepared.adapter {
+            PreparedAdapter::Database(adapter) => {
+                self.set.mount_shared(adapter.clone())?;
+                self.database.record(prepared.entry.library_id, adapter);
+            }
+            PreparedAdapter::Local(adapter) => {
+                if history_missing || self.is_locked_stock_root(&prepared.entry.root) {
+                    self.set.mount_read_only(adapter)?;
+                } else {
+                    self.set.mount(adapter)?;
+                }
+            }
         }
         let mut entry = prepared.entry;
         if stock {

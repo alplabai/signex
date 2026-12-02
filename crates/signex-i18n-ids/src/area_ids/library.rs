@@ -662,4 +662,11 @@ define_ids! {
     LIBRARY_CHANGE_COMPONENT_PIN_HELP = "library-change-component-pin-help";
     LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED = "library-change-component-kept-dropped";
     LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED_UNNAMED = "library-change-component-kept-dropped-unnamed";
+    // library-server-refusals (#3425)
+    LIBRARY_SERVER_NO_COMMIT = "library-server-no-commit";
+    LIBRARY_SERVER_NO_HISTORY = "library-server-no-history";
+    LIBRARY_SERVER_NO_RESTORE = "library-server-no-restore";
+    LIBRARY_SERVER_NO_VERSION_CONTROL = "library-server-no-version-control";
+    LIBRARY_SERVER_NO_PRIMITIVE_FILES = "library-server-no-primitive-files";
+    LIBRARY_SERVER_NO_GIT_REPAIR = "library-server-no-git-repair";
 }

@@ -10,6 +10,7 @@ use crate::app::document_read::{Finished, ReadRequest};
 use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile,
 };
+use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
 impl Signex {
@@ -52,6 +53,12 @@ impl Signex {
             return Task::none();
         };
         if full_path.as_os_str().is_empty() {
+            return Task::none();
+        }
+        // The panel lists no history for a library-server library; a restore
+        // that arrives anyway has no git history to read from.
+        if let Some(root) = server_library_of(&self.library, &active.kind) {
+            self.refuse_server_library(&root, ServerFeature::HistoryRestore);
             return Task::none();
         }
         // A sha is only meaningful for the file whose list it came from:
@@ -742,6 +749,20 @@ fn restore_reload_card(path: &std::path::Path, why: &str, unreadable: bool) -> S
         "{} was restored but {why}. The restored file was not committed to version control. {advice}",
         path.display()
     )
+}
+
+/// The `.snxlib` of the library-server library a Library Browser or
+/// Component Editor tab belongs to; `None` for any other tab or library.
+fn server_library_of(
+    library: &crate::library::state::LibraryState,
+    kind: &crate::app::TabKind,
+) -> Option<std::path::PathBuf> {
+    let root = match kind {
+        crate::app::TabKind::LibraryBrowser(path) => path,
+        crate::app::TabKind::ComponentEditor(editor) => &editor.library_path,
+        _ => return None,
+    };
+    library.is_server_library_at(root).then(|| root.clone())
 }
 
 /// The file's name for a Messages line, or the whole path without one.

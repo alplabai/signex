@@ -51,13 +51,15 @@ Signex".
 | `--dry-run` | run every command with `dry_run=true`: a wire or bus run reports and changes nothing. A read-only query and `open_document` run as given; any other command without that operand is refused, and so is `--dry-run` together with `--save` or `--allow save`. `--dry-run` cannot dry-run a placement in an attached run (placements reach a running Signex only through `apply_edits`, which has no `dry_run` operand); put `dry_run=true` on a wire or bus edit inside `apply_edits` instead (the other placements take no `dry_run`) |
 | `--allow <caps>` | also allow capabilities (comma list) |
 | `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable) |
+| `--trust-origin <origin>` | trust the library server `scheme://host[:port]` for a library on a server (repeatable, headless runs only; an attached run is refused it). See "Libraries on a server" |
 | `--max-line-bytes`, `--max-commands`, `--max-file-bytes` | tighten or raise the input limits |
 
 ## Library tools
 
 `library <verb>` runs a library tool. It needs no project and no window,
-only reads (`render` writes only into its `--out` folder), and takes none of the
-`run` options. The verbs are `check`, `render` and `textconv`.
+only reads (`render` writes only into its `--out` folder, `token` writes the OS
+keychain), and takes none of the `run` options. The verbs are `check`, `render`,
+`textconv` and `token`.
 
 ### `library check`
 
@@ -223,6 +225,43 @@ An ordinary library's repository keeps a driver it already names. Release
 builds ship the app without `signex-cli`; then the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
+
+### `library token` {#library-server-tokens}
+
+```
+signex-cli library token set <server-url> <name>
+signex-cli library token remove <server-url> <name>
+```
+
+A library on a library server names its token as `auth = "@signex-keychain:NAME"`
+in its `.snxlib`. `library token set` stores that token in the OS keychain
+(service `signex-library-token`) under the server's origin and `NAME`:
+
+```
+printf '%s' "$TOKEN" | signex-cli library token set https://lib.example.com team
+```
+
+The token is read from standard input only, never from an argument, so it
+stays out of shell history and `ps`. All of standard input is the token, with
+one trailing line end removed; it must be one non-empty line of at most 16 KiB.
+A terminal on standard input is refused, since it would show what is typed.
+Nothing prints the token: on success one JSON line names the account, and an
+error never carries it:
+
+```
+{"account":"https://lib.example.com team","command":"library token set","ok":true}
+```
+
+`<server-url>` is an origin with an optional path (`http` or `https`, no user
+name, query or fragment). Only the origin counts: `https://lib.example.com:443/api`
+and `https://lib.example.com` name the same account, so a library file pointing
+at another server never reads this token. `set` replaces an earlier token;
+`remove` deletes it and succeeds when none is stored. There is no plaintext
+fallback: without a usable OS keychain (a headless Linux box with no Secret
+Service) the command fails, and CI uses `auth = "${env:SIGNEX_NAME}"` instead.
+The exit code is `0`, or `2` on a usage or keychain error. For the whole
+setup (trust, `--trust-origin`, row locks) see
+[Libraries on a library server](LIBRARY_SERVER.md).
 
 ## JSON Lines
 
@@ -3193,6 +3232,46 @@ a library that is not open, a part it does not have, a library that is
 read-only, a table being renamed (the browser's own text), a stale
 `revision`, an unknown `field`, an invalid `value`, a part number another row
 holds and an unknown `state`.
+
+### Libraries on a server {#libraries-on-a-server}
+
+A project can list a library whose `.snxlib` is in `database` mode: its rows
+live on a library server. A headless run opens it from the server, never as a
+local copy.
+
+- **Trust.** The run contacts a server, with a token or without, only when it
+  is named by `--trust-origin <scheme://host[:port]>` on its command line
+  (repeatable): every library on a server needs it, so a downloaded project
+  cannot point a run at an address of its own choosing. The origin is
+  compared with the library's, exactly: scheme, host and port, with a default
+  port folded away (`https://h:443` is `https://h`), so `https://h:8443` does
+  not trust `https://h`. The flag takes an origin and nothing more: a path,
+  query or user info is refused. An origin named only in a project or library
+  file is never trusted, and neither is one the person confirmed in Signex:
+  a headless run uses a throwaway settings folder.
+- **Which auth.** A keychain entry (`@signex-keychain:NAME`), an
+  `${env:...}` reference, a token written in the file and no `auth` at all
+  each need the library's origin trusted. A headless run reads an
+  `${env:...}` token only from `SIGNEX_LIBRARY_TOKEN` or a variable named
+  `SIGNEX_LIBRARY_TOKEN_<name>`: the file does not choose which variable is
+  read, and a reference to any other name is refused before anything is read.
+  Signex with a window never opens an `${env:...}` library from a file.
+- **Refusal.** With no `--trust-origin`, or a different one, the library is
+  not opened and no request is sent. The message names the library's origin
+  and the origins the run trusts, and never a token or the value of the
+  variable.
+- **Write confinement.** `library-write` still applies. A local library file
+  is checked as a write target (inside the project folder or an `--allow-path`
+  folder). A library on a server is not: its `.snxlib` only names the
+  server, so the target is the server's origin and its keychain entry, and
+  the local-folder check does not apply. A library that resolves to neither
+  is refused.
+- **Row locks.** A row write to a library on a server takes the row's edit
+  lock, writes, and releases it. A row someone else is editing is refused
+  with `reason` naming them (`... is being edited by <name>`), and the row is
+  not changed. A row the run holds a lock on already is written under it. A
+  server that requires locks (`SIGNEX_REQUIRE_LOCKS`) takes the write because
+  it locks. Adding a row takes no lock: the row is not on the server yet.
 
 ## Board reports and PDF
 

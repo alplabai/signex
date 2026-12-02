@@ -4,11 +4,14 @@
 //! (`read_candidates`, blocking IO in a `Task`); the rest is pure.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use signex_library::{
     AlternateStatus, AlternateSupply, ComponentRow, LibraryAdapter, LifecycleState, RowPricing,
 };
 use uuid::Uuid;
+
+use crate::library::read_open::open_reader;
 
 /// Search results listed at most; the heading says how many matched.
 pub const FOUND_SHOWN: usize = 20;
@@ -101,8 +104,6 @@ pub struct CandidateQuery {
 
 /// The candidates `query` names. Blocking IO: run it in a `Task`.
 pub fn read_candidates(query: &CandidateQuery) -> Candidates {
-    use signex_library::adapters::local_git::LocalGitAdapter;
-
     let mut paths = query.project_libraries.clone();
     if let Some((library, _)) = query.row
         && let Some((_, path)) = query.open_libraries.iter().find(|(id, _)| *id == library)
@@ -110,10 +111,9 @@ pub fn read_candidates(query: &CandidateQuery) -> Candidates {
     {
         paths.push(path.clone());
     }
-    let other = |library: Uuid| -> Option<Box<dyn LibraryAdapter>> {
+    let other = |library: Uuid| -> Option<Arc<dyn LibraryAdapter>> {
         let (_, path) = query.open_libraries.iter().find(|(id, _)| *id == library)?;
-        let adapter = LocalGitAdapter::open_to_read(path).ok()?;
-        Some(Box::new(adapter))
+        open_reader(path, &[]).ok()
     };
     // The part's wired pins come from the one connectivity the app derives.
     let wired = query
@@ -125,7 +125,7 @@ pub fn read_candidates(query: &CandidateQuery) -> Candidates {
         ..Candidates::default()
     };
     for path in &paths {
-        let Ok(adapter) = LocalGitAdapter::open_to_read(path) else {
+        let Ok(adapter) = open_reader(path, &[]) else {
             out.unread += 1;
             continue;
         };
@@ -133,7 +133,7 @@ pub fn read_candidates(query: &CandidateQuery) -> Candidates {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        collect(&adapter, &name, query, &other, &mut out);
+        collect(&*adapter, &name, query, &other, &mut out);
     }
     out
 }
@@ -143,7 +143,7 @@ pub fn collect(
     adapter: &dyn LibraryAdapter,
     name: &str,
     query: &CandidateQuery,
-    other: &dyn Fn(Uuid) -> Option<Box<dyn LibraryAdapter>>,
+    other: &dyn Fn(Uuid) -> Option<Arc<dyn LibraryAdapter>>,
     out: &mut Candidates,
 ) {
     let Ok(tables) = adapter.list_tables() else {
@@ -219,7 +219,7 @@ impl RowFacts {
     fn read(
         row: &ComponentRow,
         adapter: &dyn LibraryAdapter,
-        other: &dyn Fn(Uuid) -> Option<Box<dyn LibraryAdapter>>,
+        other: &dyn Fn(Uuid) -> Option<Arc<dyn LibraryAdapter>>,
     ) -> Self {
         let own = adapter.library_id();
         let footprint = row

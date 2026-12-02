@@ -11,7 +11,6 @@ use super::{
     log_lines, saves_in,
 };
 use crate::library::writes::{CascadedElsewhere, OwnRevisions};
-use signex_library::adapters::local_git::LocalGitAdapter;
 use signex_library::{LibraryAdapter, SimModel};
 use std::path::Path;
 use uuid::Uuid;
@@ -98,7 +97,7 @@ pub(super) fn cascade_into(
             ));
             continue;
         }
-        let adapter = match LocalGitAdapter::open(other.root) {
+        let adapter = match crate::library::read_open::open_local(other.root) {
             Ok(adapter) => adapter,
             Err(e) => {
                 // The same decision the saved library's own open makes: a

@@ -116,7 +116,7 @@ impl StockCopyJob {
         let library_file = match &self.target {
             CopyTarget::Existing(path) | CopyTarget::New(path) => path.clone(),
         };
-        let adapter = LocalGitAdapter::open(&library_file)?;
+        let adapter = crate::library::read_open::open_local(&library_file)?;
         let target_dir = adapter
             .root_dir()
             .ok_or_else(|| {
