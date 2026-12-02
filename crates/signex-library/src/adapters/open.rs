@@ -45,6 +45,20 @@ pub fn peek_library_mode(path: &Path) -> Result<LibraryKind, LibraryError> {
     read_library_file(path).map(|file| kind_of(&file))
 }
 
+/// The server origin (`scheme://host[:port]`) of a library url; no path,
+/// user info or query, so it is safe to show.
+fn server_origin(url: &str) -> Result<String, LibraryError> {
+    let origin = url::Url::parse(url)
+        .map_err(|e| LibraryError::Backend(format!("library url `{url}`: {e}")))?
+        .origin();
+    if !origin.is_tuple() {
+        return Err(LibraryError::Backend(format!(
+            "library url `{url}` has no server origin"
+        )));
+    }
+    Ok(origin.ascii_serialization())
+}
+
 /// Open the library at `path` to read it, routed by its mode.
 ///
 /// A local-git file opens as a [`LocalGitAdapter`] without looking at its Git
@@ -54,14 +68,36 @@ pub fn peek_library_mode(path: &Path) -> Result<LibraryKind, LibraryError> {
 /// missing keychain entry is an error that says why. There is no fallback from
 /// a Database file to a local copy. Blocking file and network IO: call it off
 /// the UI thread.
+///
+/// The server URL comes from the file, so a shared or downloaded project can
+/// name any server, and an `${env:SIGNEX_NAME}` token is not bound to one (a
+/// keychain token is, see `keychain_account`). A Database library with any
+/// auth (plain, env or keychain) therefore connects only when
+/// `trust(origin)` is true for the server origin `scheme://host[:port]`;
+/// otherwise this refuses before any network call. A library with no auth
+/// puts no secret at stake and needs no trust. Callers of the lower-level
+/// [`DatabaseAdapter::from_snxlib_with_keychain`] must make this decision
+/// themselves.
 pub fn open_for_read(
     path: &Path,
     keychain: KeychainReader<'_>,
+    trust: &dyn Fn(&str) -> bool,
 ) -> Result<Arc<dyn LibraryAdapter>, LibraryError> {
     let file = read_library_file(path)?;
     match kind_of(&file) {
         LibraryKind::LocalGit => Ok(Arc::new(LocalGitAdapter::open_to_read(path)?)),
         LibraryKind::Database => {
+            if let LibraryMode::Database { url, auth } = &file.manifest.mode
+                && !auth.is_empty()
+            {
+                let origin = server_origin(url)?;
+                if !trust(&origin) {
+                    return Err(LibraryError::Backend(format!(
+                        "library server {origin} is not trusted yet; confirm it before \
+                         Signex sends it a token"
+                    )));
+                }
+            }
             let adapter = DatabaseAdapter::from_snxlib_with_keychain(file.manifest, keychain)?;
             adapter.list_tables().map_err(|e| {
                 LibraryError::Backend(format!(

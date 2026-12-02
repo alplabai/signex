@@ -425,6 +425,9 @@ impl LocalGitAdapter {
         let file_path = file_path.as_ref().to_path_buf();
         Self::validate_file_path(&file_path)?;
         Self::require_library_file(&file_path)?;
+        // A server library never gets a local repository: refuse, with the
+        // same error as `open`, before anything touches the disk.
+        Self::read_library(&file_path)?;
         let root_dir = parent_dir(&file_path)?;
 
         // Refuse before `git init` touches disk: an unresolvable user
