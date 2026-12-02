@@ -130,6 +130,7 @@ pub use badge::{
 pub use card::{
     CONTEXT_ACTIONS, CardAction, CardFacts, ReferenceCard, last_measurement, reference_card,
 };
+pub use card_spot::{Area, card_spot};
 pub use compile::{
     Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity, PDF_CREATOR,
     PageImage, PageInfo, compile, compile_with_inputs,
@@ -159,7 +160,6 @@ pub use location::{is_notebook_file, notebook_path};
 pub use outline::{
     BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline, outline_of_text,
 };
-pub use card_spot::{Area, card_spot};
 pub use page_flow::step_reference;
 pub use page_map::{
     PageHit, PagePoint, PageRect, PageReference, REFERENCE_LINK_PREFIX, SourceSpot,
