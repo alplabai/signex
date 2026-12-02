@@ -568,6 +568,26 @@ fn a_save_can_release_the_lock_with_itself() {
 }
 
 #[test]
+fn holds_lock_is_true_after_acquire_and_false_after_release() {
+    let server = Harness::start();
+    let ada = server.adapter(ADA);
+    let target = server.target();
+    assert!(!ada.holds_lock(&target), "nothing acquired yet");
+
+    let lock = ada
+        .acquire_row_lock("parts", server.row_id, None)
+        .expect("acquire");
+    assert!(ada.holds_lock(&target));
+    assert!(
+        !ada.holds_lock(&LockTarget::row("parts", Uuid::now_v7())),
+        "another row is not held"
+    );
+
+    ada.release_lock(&lock).expect("release");
+    assert!(!ada.holds_lock(&target));
+}
+
+#[test]
 fn a_part_lock_blocks_a_second_client() {
     let server = Harness::start();
     let (ada, bob) = (server.adapter(ADA), server.adapter(BOB));

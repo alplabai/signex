@@ -46,7 +46,7 @@ use crate::component::ComponentRow;
 use crate::git_identity::identity_for_repo;
 use crate::identity::{InternalPn, RowId};
 use crate::library_file::{LibraryFile, LibraryRow, LibraryTable, SnxlibManifest};
-use crate::manifest::{LibraryMeta, Manifest};
+use crate::manifest::{LibraryMeta, LibraryMode, Manifest};
 use crate::primitive::{Footprint, PrimitiveKind, SimFile, SimModel, Symbol, SymbolFile};
 use crate::tables::{
     ALTERNATE_SYMBOLS_COLUMN, TABLE_HEADER, alternate_symbols_cell, record_to_row, row_to_record,
@@ -294,7 +294,24 @@ impl LocalGitAdapter {
     }
 
     /// Parse the `.snxlib` at `file_path` into an adapter. Reads only.
+    ///
+    /// Refuses a library-server (Database-mode) file: its rows live on the
+    /// server, so a local adapter would read and write a stale local copy
+    /// while the server is never touched. There is no fallback to it.
     fn read_library(file_path: &Path) -> Result<Self, LibraryError> {
+        let adapter = Self::read_library_any_mode(file_path)?;
+        if matches!(adapter.manifest_synth.mode, LibraryMode::Database { .. }) {
+            return Err(LibraryError::Backend(format!(
+                "{} belongs to a library server (mode = database) and cannot be opened as a \
+                 local library; open it through the library server",
+                file_path.display()
+            )));
+        }
+        Ok(adapter)
+    }
+
+    /// [`Self::read_library`] without the mode check.
+    fn read_library_any_mode(file_path: &Path) -> Result<Self, LibraryError> {
         let file_path = file_path.to_path_buf();
         Self::validate_file_path(&file_path)?;
         Self::require_library_file(&file_path)?;
