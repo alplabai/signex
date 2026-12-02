@@ -175,15 +175,12 @@ fn body<'a>(
     }
     col = col.push(table(state.numbered_rows(), i18n, tokens));
     let lines = banner_lines(state, i18n);
-    let gaps = warning_lines(state, i18n);
-    if lines.is_empty() {
-        // A gap alone only warns: a warning line that holds nothing back.
-        for line in gaps {
-            col = col.push(text(line).size(TS.body).color(ti(tokens.warning)).boxed());
-        }
-    } else {
-        // Mockup row 78: under a banner the gap is part of its sentence.
-        col = col.push(error_banner(state, with_gaps(lines, gaps), i18n, tokens));
+    if !lines.is_empty() {
+        col = col.push(error_banner(state, lines, i18n, tokens));
+    }
+    // A gap only warns, in its own line under the banner (Caner 2026-11-24).
+    for line in warning_lines(state, i18n) {
+        col = col.push(text(line).size(TS.body).color(ti(tokens.warning)).boxed());
     }
     if let Some(problem) = state.error.as_ref() {
         col = col.push(
@@ -264,13 +261,6 @@ fn banner_lines(state: &SheetNumberingState, i18n: &I18n) -> Vec<Localized> {
             NumberingIssue::InvalidOverride { .. } | NumberingIssue::Gap { .. } => continue,
         });
     }
-    lines
-}
-
-/// The banner's lines with the gap lines after them (mockup row 78: "More
-/// than one page is numbered 3. No page is numbered 4.").
-fn with_gaps(mut lines: Vec<Localized>, gaps: Vec<Localized>) -> Vec<Localized> {
-    lines.extend(gaps);
     lines
 }
 
@@ -567,31 +557,10 @@ mod tests {
         }
     }
 
-    /// Mockup row 78: under the error banner the gap joins its sentence.
+    /// Mockup row 78 (Caner 2026-11-24): with 1, 1, 2 typed the clash is in
+    /// the error banner and the gap only in the warning line under it.
     #[test]
-    fn a_gap_joins_the_banner_sentence_when_a_banner_shows() {
-        let en = I18n::en_us();
-        let mut state = crate::app::sheet_numbering::tests::shown();
-        state.edit(1, "1".into());
-        state.edit(2, "2".into());
-        let lines = with_gaps(banner_lines(&state, &en), warning_lines(&state, &en));
-        let plain: Vec<String> = lines
-            .iter()
-            .map(|l| l.to_string().replace(['\u{2068}', '\u{2069}'], ""))
-            .collect();
-        assert_eq!(
-            plain,
-            [
-                "More than one page is numbered 1.".to_owned(),
-                "No page is numbered 3.".to_owned()
-            ]
-        );
-    }
-
-    /// Without a clash a gap stays its own line: the model still keeps it
-    /// out of the blocking lines.
-    #[test]
-    fn a_gap_is_not_a_blocking_line() {
+    fn a_gap_leaves_the_banner_for_the_warning_line() {
         let en = I18n::en_us();
         let mut state = crate::app::sheet_numbering::tests::shown();
         state.edit(1, "1".into());
