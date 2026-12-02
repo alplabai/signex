@@ -164,10 +164,9 @@ fn pin_label(pin: &PinMove, id: Uuid) -> Option<Label> {
         )
     };
     Some(Label {
-        uuid: id,
         rotation,
         justify,
-        ..Label::new(text, pin.tip, kind)
+        ..Label::with_id(id, text, pin.tip, kind)
     })
 }
 

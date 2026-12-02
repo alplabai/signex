@@ -125,6 +125,24 @@ fn the_same_commands_twice_give_the_same_document_and_ids() {
     assert_eq!(doc.child_sheets[0].pins[0].uuid, id(11));
 }
 
+/// The paste id map names, for every copied object, the new id its copy got.
+#[test]
+fn a_paste_returns_which_new_id_each_copied_object_got() {
+    let placed = payload()
+        .place_commands_mapped(Point::new(10.0, 10.0), &mut SequentialIds::default())
+        .unwrap();
+    let expected: Vec<(Uuid, Uuid)> = (1..=8).map(|n| (id(0xA00 + n), id(n))).collect();
+    assert_eq!(placed.id_map, expected);
+    let plain = payload()
+        .place_commands(Point::new(10.0, 10.0), &mut SequentialIds::default())
+        .unwrap();
+    assert_eq!(
+        format!("{:?}", placed.commands),
+        format!("{plain:?}"),
+        "the same commands as without the map"
+    );
+}
+
 #[test]
 fn undo_then_redo_keeps_every_id() {
     let mut engine = run_steps(&test_sheet(), &mut SequentialIds::default());
@@ -240,6 +258,23 @@ fn a_batch_placing_one_id_twice_is_refused() {
     let refused = engine.execute_batch([no_connect(700, 0.0), no_connect(700, 5.0)]);
     assert!(matches!(refused, Err(EngineError::IdInUse(got)) if got == id(700)));
     assert!(engine.document().no_connects.is_empty());
+}
+
+/// An edit that is not a plain placement leaves the batch index stale, so an
+/// id it brought into the sheet is refused later in the batch.
+#[test]
+fn a_batch_refuses_an_id_a_replaced_document_brought_in() {
+    let mut engine = Engine::new(test_sheet()).unwrap();
+    let mut replaced = engine.document().clone();
+    let Command::PlaceNoConnect { no_connect: held } = no_connect(701, 10.0) else {
+        unreachable!()
+    };
+    replaced.no_connects.push(held);
+    let replace = Command::ReplaceDocument {
+        document: Box::new(replaced),
+    };
+    let refused = engine.execute_batch([no_connect(700, 0.0), replace, no_connect(701, 5.0)]);
+    assert!(matches!(refused, Err(EngineError::IdInUse(got)) if got == id(701)));
 }
 
 /// An id deleted earlier in the batch is free again, as for single commands.

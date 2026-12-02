@@ -104,6 +104,7 @@ use env::Env;
 pub(crate) use env::{scan_all_on, wires_overlap};
 
 use signex_net::{pt_key, uf::Key};
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{
     Point, SchematicSheet, SelectedItem, SelectedKind, SymbolTransform, instance_pins,
 };
@@ -370,12 +371,14 @@ fn resolve_moves(document: &SchematicSheet, tips: &[PinTip]) -> (Vec<Move>, Hash
 }
 
 /// Drag the wires attached to `tips` along with a move that has already
-/// been applied to `document`. See the module docs for the rules.
+/// been applied to `document`. See the module docs for the rules. New wires
+/// take their ids from `ids`.
 pub fn follow_moved_pins(
     document: &mut SchematicSheet,
     tips: &[PinTip],
     items: &[SelectedItem],
     policy: &Policy,
+    ids: &mut dyn IdSource,
 ) -> Follow {
     let (moves, moving) = resolve_moves(document, tips);
     if moves.is_empty() {
@@ -383,7 +386,7 @@ pub fn follow_moved_pins(
     }
     let selected: HashSet<Uuid> = items.iter().map(|item| item.uuid).collect();
     let old_tips = moves.iter().map(|mv| pt_key(&mv.old)).collect();
-    let mut env = Env::new(document, selected, moving, old_tips, policy.clone());
+    let mut env = Env::new(document, selected, moving, old_tips, policy.clone(), ids);
     let mut out = Follow::default();
 
     let mut by_tip: BTreeMap<Key, Vec<&Move>> = BTreeMap::new();

@@ -505,7 +505,11 @@ them, so the rest is on the author.
 
 ### Object ids
 
-Every new id is a UUID v7: call `Uuid::now_v7()`. `clippy.toml` disallows
+Every new id is a UUID v7: call `Uuid::now_v7()`. Engine code
+(`crates/signex-engine`) mints none: it takes new ids from the caller's
+`signex_types::object_id::IdSource`, as operands or through
+`Engine::set_id_source` (ADR-0006); `scripts/check_engine_ids.sh` enforces
+it. `clippy.toml` disallows
 `Uuid::new_v4()`, and CI runs clippy with `-D warnings`, so a new v4 call fails
 the build. (The workspace lists `uuid` without `v4`, but a dependency turns
 that feature back on, so the lint is the real guard.)

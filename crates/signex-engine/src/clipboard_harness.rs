@@ -4,11 +4,11 @@
 //! A harness-typed sheet entry stays with its sheet symbol, which the
 //! clipboard does not carry.
 
-use signex_types::object_id::IdSource;
 use signex_types::schematic::{Aabb, SelectedItem, SelectedKind, SheetHarness};
 use uuid::Uuid;
 
 use crate::Command;
+use crate::placement::CopyIds;
 
 /// The harness part of a copy of `items` from `harness`: the selected
 /// connectors (whole, entries included) and wires. Entry types are not
@@ -82,20 +82,20 @@ pub(crate) fn harness_bounds(harness: &SheetHarness) -> Option<Aabb> {
 /// `ids` (a connector's entries too).
 pub(crate) fn harness_place_commands(
     harness: &SheetHarness,
-    ids: &mut dyn IdSource,
+    ids: &mut CopyIds<'_>,
 ) -> Vec<Command> {
     let mut commands = Vec::new();
     for connector in &harness.connectors {
         let mut connector = connector.clone();
-        connector.uuid = ids.next_id();
+        connector.uuid = ids.fresh(connector.uuid);
         for entry in &mut connector.entries {
-            entry.uuid = ids.next_id();
+            entry.uuid = ids.fresh(entry.uuid);
         }
         commands.push(Command::PlaceHarnessConnector { connector });
     }
     for wire in &harness.wires {
         let mut wire = wire.clone();
-        wire.uuid = ids.next_id();
+        wire.uuid = ids.fresh(wire.uuid);
         commands.push(Command::PlaceHarnessWire { wire });
     }
     commands

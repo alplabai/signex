@@ -282,7 +282,12 @@ impl Engine {
         );
         let mut changed = false;
         for wire in touched {
-            let mut minted = autoplace::junctions_for_wire(&wire, &self.document.junctions, &index);
+            let mut minted = autoplace::junctions_for_wire(
+                &wire,
+                &self.document.junctions,
+                &index,
+                self.derived_ids.source(),
+            );
             if let Some(frozen) = frozen {
                 minted.retain(|dot| !frozen.bare.contains(&signex_net::pt_key(&dot.position)));
             }

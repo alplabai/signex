@@ -1,4 +1,5 @@
 use signex_net::{SheetPinContacts, pt_key};
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{
     ChildSheet, GRID_MM, LabelType, Point, SchematicSheet, SheetPin, normalize_port_name,
     sheet_entry_port,
@@ -217,10 +218,12 @@ fn same_sheet_pin(lhs: &SheetPin, rhs: &SheetPin) -> bool {
 /// would connect to: see `SheetPinContacts`) occupies. When the edge has
 /// no such slot the port gets no pin; the caller reports that. Auto-generated
 /// pins whose port is gone are dropped; hand-added pins with no port are kept.
+/// A new pin's id comes from `ids`.
 pub(crate) fn reconcile_child_sheet_pins(
     child: &mut ChildSheet,
     ports: &[SheetPort],
     blockers: &SheetPinContacts,
+    ids: &mut dyn IdSource,
 ) -> bool {
     let before = child.pins.clone();
     let mut existing = std::mem::take(&mut child.pins);
@@ -256,7 +259,7 @@ pub(crate) fn reconcile_child_sheet_pins(
         };
         taken.push(Point::new(x, y));
         next_pins.push(SheetPin {
-            uuid: uuid::Uuid::now_v7(),
+            uuid: ids.next_id(),
             name: port.name.clone(),
             direction,
             position: Point::new(x, y),

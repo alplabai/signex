@@ -3,14 +3,13 @@
 use signex_net::uf::Key;
 use signex_types::corner::DragWiringMode;
 use signex_types::schematic::{Point, SelectedItem, SelectedKind};
-use uuid::Uuid;
 
 #[cfg(test)]
 use super::grid;
 use super::{Env, Plan, key, zero_length};
 use crate::transform::rubber_band::Follow;
 
-impl Env {
+impl Env<'_> {
     /// Reroute every attached wire end to `new`; all or nothing.
     pub(super) fn try_follow(
         &mut self,
@@ -297,7 +296,7 @@ impl Env {
         }
         for (a, b) in segs {
             let mut wire = self.wires[template].clone();
-            wire.uuid = Uuid::now_v7();
+            wire.uuid = self.ids.next_id();
             wire.locked = false;
             wire.start = a;
             wire.end = b;
@@ -324,10 +323,12 @@ impl Env {
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_ids;
     use super::*;
     use crate::transform::rubber_band::Policy;
     use signex_types::schematic::{SchematicSheet, Wire};
     use std::collections::HashSet;
+    use uuid::Uuid;
 
     fn wire(a: (f64, f64), b: (f64, f64), locked: bool) -> Wire {
         Wire {
@@ -339,7 +340,7 @@ mod tests {
         }
     }
 
-    fn env(leg_locked: bool) -> Env {
+    fn env(leg_locked: bool) -> Env<'static> {
         let sheet = SchematicSheet {
             wires: vec![
                 wire((0.0, 0.0), (10.0, 0.0), false),
@@ -353,6 +354,7 @@ mod tests {
             HashSet::new(),
             HashSet::new(),
             Policy::default(),
+            test_ids(),
         )
     }
 
