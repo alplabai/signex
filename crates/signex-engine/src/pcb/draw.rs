@@ -10,7 +10,9 @@ use signex_types::pcb::{
     PCB_DEFAULT_TRACE_WIDTH_MM, PCB_DEFAULT_VIA_DIAMETER_MM, PCB_DEFAULT_VIA_DRILL_MM, PcbBoard,
     PcbSetup, Point, Segment, Via, ViaType, Zone,
 };
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::pcb_route_attrs::TrackAttributes;
 use signex_types::zone_cutout::POUR_CUTOUT_FILL;
 use signex_types::zone_keepout::{KEEPOUT_FILL, keepout_copper};
 use signex_types::zone_pour::POUR_FILL;
@@ -72,12 +74,14 @@ pub fn place_via(board: &PcbBoard, id: Uuid, at: Point) -> BoardCommand {
     }
 }
 
-/// How a track run is drawn: its copper layer, width and net.
+/// How a track run is drawn: its copper layer, width, net and end cap.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrackStyle {
     pub layer: CopperLayer,
     pub width_mm: f64,
     pub net: u32,
+    /// How each track of the run ends (#3332).
+    pub end_cap: EndCap,
 }
 
 impl TrackStyle {
@@ -89,6 +93,7 @@ impl TrackStyle {
             layer,
             width_mm: setup_or(board, |s| s.trace_width, PCB_DEFAULT_TRACE_WIDTH_MM),
             net: net_under(board, at, 1 << layer_bit(layer)),
+            end_cap: EndCap::Round,
         }
     }
 
@@ -100,6 +105,15 @@ impl TrackStyle {
             self.width_mm = width;
         }
         self
+    }
+
+    /// The attributes of a new track of the run: its end cap, the rest as
+    /// any new track has them.
+    pub fn attributes(&self) -> TrackAttributes {
+        TrackAttributes {
+            end_cap: self.end_cap,
+            ..TrackAttributes::default()
+        }
     }
 }
 
@@ -131,7 +145,7 @@ pub fn track_run(
         .into_iter()
         .map(|(start, end)| Segment {
             locked: false,
-            attributes: Default::default(),
+            attributes: style.attributes(),
             uuid: ids(),
             start,
             end,

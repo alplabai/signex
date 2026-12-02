@@ -18,6 +18,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_types::pcb::{
     BoardGraphic, PCB_DEFAULT_GRAPHIC_WIDTH_MM, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard, Point,
 };
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_graphic::{BoardGraphicKind, takes_board_graphics};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use uuid::Uuid;
@@ -63,6 +64,8 @@ struct Recipe<'a> {
     style: GraphicStyle,
     text: &'a str,
     text_height: f64,
+    /// How a line ends (#3332); other kinds end Round.
+    line_end_cap: EndCap,
 }
 
 impl Recipe<'_> {
@@ -72,7 +75,12 @@ impl Recipe<'_> {
     fn drawing(&self, id: Uuid, points: &[Point]) -> Option<BoardGraphic> {
         let style = self.style;
         match (self.kind, points) {
-            (BoardGraphicKind::Line, [.., a, b]) => gfx::new_line(id, *a, *b, style),
+            (BoardGraphicKind::Line, [.., a, b]) => {
+                gfx::new_line(id, *a, *b, style).map(|line| BoardGraphic {
+                    end_cap: self.line_end_cap,
+                    ..line
+                })
+            }
             (BoardGraphicKind::Arc, [c, s, e, ..]) => gfx::new_arc(id, *c, *s, *e, style),
             (BoardGraphicKind::Arc, [c, s]) => gfx::new_arc(id, *c, *s, *s, style),
             (BoardGraphicKind::Circle, [c, r, ..]) => gfx::new_circle(id, *c, *r, style),
@@ -109,6 +117,7 @@ impl Signex {
             style: defaults.graphic_style(layer),
             text,
             text_height: defaults.frame_text_height(),
+            line_end_cap: defaults.line_end_cap,
         }
     }
 
@@ -252,6 +261,7 @@ impl Signex {
             GraphicEdit::Width(w) => defaults.graphic_width_mm = Some(w),
             GraphicEdit::Text(text) => defaults.frame_text = Some(text),
             GraphicEdit::TextHeight(h) => defaults.frame_text_height_mm = Some(h),
+            GraphicEdit::EndCap(cap) => defaults.line_end_cap = cap,
             _ => return,
         }
         self.refresh_pcb_highlight();

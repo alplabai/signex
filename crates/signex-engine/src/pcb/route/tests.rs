@@ -60,6 +60,7 @@ pub(super) fn style(layer: CopperLayer) -> TrackStyle {
         layer,
         width_mm: 0.25,
         net: 1,
+        end_cap: Default::default(),
     }
 }
 
