@@ -202,6 +202,14 @@ impl Signex {
             .ok_or_else(|| format!("{} has no file", entry.name))
     }
 
+    /// The `.snxlib` the open library `text` names (its id, or its path), for
+    /// a runner that checks the file before it lets a library write run
+    /// (#2944). An `Err` carries the reason when no open library is named.
+    pub fn library_path(&self, text: &str) -> Result<PathBuf, String> {
+        self.open_library_named(text)
+            .map(|library| library.root.clone())
+    }
+
     /// The files, besides `path` itself, that saving the document at `path`
     /// can write (#2172), for a runner that checks them before it lets the
     /// command run. A project file also creates its pending libraries; a

@@ -56,6 +56,13 @@ pub enum WriteKind {
         /// The row that was written.
         saved: Box<ComponentRow>,
     },
+    /// A library row command's edit of a row (#2944).
+    RowCommand {
+        table: String,
+        row_id: RowId,
+        /// The row with the edit applied, as the command built it.
+        saved: Box<ComponentRow>,
+    },
     /// Browser: `+ Add Table`.
     TableCreated { name: String },
     /// Browser: rename a table.
@@ -92,6 +99,8 @@ pub enum AfterRowCreated {
     SelectInBrowser,
     /// Open its Component Preview.
     OpenPreview,
+    /// Only read the rows again: a command added it (#2944).
+    Stay,
 }
 
 /// What a Component Preview's Save wrote, for settling the editor.

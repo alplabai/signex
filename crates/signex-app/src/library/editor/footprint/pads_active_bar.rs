@@ -259,10 +259,71 @@ pub fn placement_items(
         tool_button(
             editor,
             ActiveBarIcon::Glyph("T"),
-            "Place String — click empty canvas to drop silk-layer text",
+            "Place String — click empty canvas to drop text on the draw layer",
             PadsTool::PlaceString,
         ),
     ]
+}
+
+/// Declared width of the draw layer indicator slot. Stated, not measured:
+/// the bar measures itself without a layout pass (see
+/// [`ActiveBarItem::Custom`]); the name is clipped to it.
+pub(crate) const DRAW_LAYER_W: f32 = TypeScale::DEFAULT.body * 14.0;
+
+/// The read-only indicator of the layer the drawing tools draw on (#3205):
+/// its colour swatch and name. The layer is changed by clicking a row of the
+/// Layers panel, so this slot takes no press.
+pub fn draw_layer_item(
+    editor: &FootprintDocument,
+    tokens: &ThemeTokens,
+    i18n: &signex_i18n::I18n,
+) -> ActiveBarItem<LibraryMessage> {
+    let (ts, sp) = (TypeScale::DEFAULT, Spacing::DEFAULT);
+    let layer = editor.gui.state.draw_layer;
+    let name = crate::library::editor::footprint::layers::draw_layer_name(i18n, layer);
+    let name_text = name.clone().into_string();
+    let colour = crate::pcb_canvas::layer_style::board_layer_colour(layer);
+    let ink = theme_ext::text_primary(tokens);
+    let swatch = container(iced::widget::Space::new())
+        .width(Length::Fixed(ts.body))
+        .height(Length::Fixed(ts.body))
+        .style(move |_: &Theme| container::Style {
+            background: Some(iced::Background::Color(colour)),
+            border: Border {
+                radius: 2.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
+    let tip = i18n.message(
+        signex_i18n::ids::EDITORS_FOOTPRINT_DRAW_LAYER_TIP,
+        &[("layer", name_text.as_str().into())],
+    );
+    let chip = container(
+        row![swatch, text(name).size(ts.body).color(ink)]
+            .spacing(sp.s)
+            .align_y(iced::Alignment::Center),
+    )
+    .padding([sp.xs, sp.s])
+    .width(Length::Fixed(DRAW_LAYER_W))
+    .clip(true);
+    let r = crate::styles::tokens::resolve(tokens);
+    let tip = container(text(tip).size(ts.caption).color(ink))
+        .padding([sp.xs, sp.s])
+        .style(signex_widgets::active_bar_dropdown::tooltip_style(
+            r.raised,
+            r.line_strong,
+        ));
+    ActiveBarItem::custom(
+        container(signex_widgets::tooltip(
+            chip,
+            tip,
+            signex_widgets::tooltip::Position::Bottom,
+        ))
+        .width(Length::Fixed(DRAW_LAYER_W))
+        .boxed(),
+        DRAW_LAYER_W,
+    )
 }
 
 /// The Pads-mode tools alone (Select, a divider, the place tools) through

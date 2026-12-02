@@ -116,7 +116,6 @@ signex_standard	bind	Pcb	P V	command:place_board_via
 signex_standard	bind	Pcb	Shift+*	command:next_signal_layer
 signex_standard	bind	Pcb	Shift++	command:next_layer
 signex_standard	bind	Pcb	Shift+E	command:cycle_board_snapping
-signex_standard	bind	Pcb	Shift+N	command:toggle_part_fit
 signex_standard	bind	Pcb	Shift+S	command:toggle_single_layer_mode
 signex_standard	bind	Pcb	T D	command:run_drc
 signex_standard	bind	Board3d	F	command:flip_board_3d
@@ -125,6 +124,7 @@ signex_standard	bind	Footprint	2	command:footprint_mode_pads
 signex_standard	bind	Footprint	3	command:footprint_mode_view_3d
 signex_standard	bind	Footprint	Shift+R	command:footprint_renumber_pads
 signex_standard	bind	Schematic	Shift+N	command:toggle_part_fit
+signex_standard	bind	Pcb	Shift+N	command:toggle_part_fit
 signex_standard	hint	-	Ctrl+N	new_document
 signex_standard	hint	-	-	new_project_with_profile
 signex_standard	hint	-	-	new_schematic_sheet
@@ -658,6 +658,11 @@ signex_standard	hint	-	-	apply_library_updates
 signex_standard	hint	-	-	copy_stock_to_library
 signex_standard	hint	-	-	recover_library
 signex_standard	hint	-	-	new_library
+signex_standard	hint	-	-	library_add_row
+signex_standard	hint	-	-	library_set_row
+signex_standard	hint	-	-	library_remove_row
+signex_standard	hint	-	-	library_set_state
+signex_standard	hint	-	-	library_set_part
 signex_standard	hint	-	Shift+R	footprint_renumber_pads
 signex_standard	hint	-	Ctrl+Shift+P	open_command_palette
 signex_standard	hint	-	Ctrl+,	open_preferences
@@ -1396,6 +1401,11 @@ classic	hint	-	-	apply_library_updates
 classic	hint	-	-	copy_stock_to_library
 classic	hint	-	-	recover_library
 classic	hint	-	-	new_library
+classic	hint	-	-	library_add_row
+classic	hint	-	-	library_set_row
+classic	hint	-	-	library_remove_row
+classic	hint	-	-	library_set_state
+classic	hint	-	-	library_set_part
 classic	hint	-	-	footprint_renumber_pads
 classic	hint	-	Ctrl+Shift+P	open_command_palette
 classic	hint	-	Ctrl+,	open_preferences

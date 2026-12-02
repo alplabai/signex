@@ -12,7 +12,7 @@
 mod cell_commit;
 mod grid;
 mod modal_reload;
-mod param_commit;
+pub(in crate::app::dispatch::library) mod param_commit;
 mod preview_load;
 #[cfg(test)]
 mod preview_select_tests;

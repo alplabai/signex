@@ -22,10 +22,17 @@
 use std::future::Future;
 
 use serde_json::json;
+use signex_app::library::http_transport::ReqwestTransport;
+use signex_library::SharedTransport;
 use signex_library::distributor::DistributorAdapter;
 use signex_library::distributors::mouser::MouserAdapter;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// The real HTTP adapter, as the app hands it to the Mouser test.
+fn http() -> SharedTransport {
+    ReqwestTransport::shared()
+}
 
 /// Sentinel MPN — must stay in sync with the constant in
 /// `crates/signex-app/src/app/dispatch/library.rs::handle_library_settings_message`.
@@ -87,7 +94,7 @@ fn mouser_test_flow_uses_sentinel_mpn_and_apikey_header() {
             })
         },
         |base| {
-            let adapter = MouserAdapter::with_api_key(base, "TEST-KEY-123", None);
+            let adapter = MouserAdapter::with_api_key(base, "TEST-KEY-123", None, http());
             let parts = adapter
                 .lookup_by_mpn(SENTINEL_MPN)
                 .expect("Mouser test request should succeed against the wiremock");
@@ -110,7 +117,7 @@ fn mouser_test_flow_surfaces_auth_error_on_401() {
             })
         },
         |base| {
-            let adapter = MouserAdapter::with_api_key(base, "BAD-KEY", None);
+            let adapter = MouserAdapter::with_api_key(base, "BAD-KEY", None, http());
             let err = adapter
                 .lookup_by_mpn(SENTINEL_MPN)
                 .expect_err("401 must surface as Auth error");
@@ -141,7 +148,7 @@ fn mouser_test_flow_handles_empty_search_results() {
             })
         },
         |base| {
-            let adapter = MouserAdapter::with_api_key(base, "K", None);
+            let adapter = MouserAdapter::with_api_key(base, "K", None, http());
             // Empty hits = the API responded but the sentinel MPN
             // wasn't on file. The dispatcher treats this as success
             // (the key obviously works) — so we want lookup_by_mpn

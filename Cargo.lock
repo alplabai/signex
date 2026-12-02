@@ -4693,7 +4693,6 @@ dependencies = [
  "getrandom 0.2.17",
  "http",
  "rand 0.8.6",
- "reqwest",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -6660,6 +6659,7 @@ dependencies = [
 name = "signex-cli"
 version = "26.11.1"
 dependencies = [
+ "chrono",
  "dirs",
  "resvg 0.48.1",
  "serde",

@@ -253,3 +253,104 @@ fn skip_keeps_the_row_as_it_was_and_the_action_goes_on() {
     assert!(app.library.recovery.is_none());
     assert!(edit_modal_open(&app, &root));
 }
+
+/// The stored manufacturer part number of `row_id`, from the cache.
+fn stored_mpn(app: &Signex, root: &Path, row_id: RowId) -> String {
+    app.library
+        .library_at(root)
+        .and_then(|lib| lib.tables.get(TABLE))
+        .and_then(|rows| rows.iter().find(|r| r.row_id == row_id.as_uuid()))
+        .map(|r| r.primary_mpn.mpn.clone())
+        .expect("row in cache")
+}
+
+/// What is typed in the `mpn` cell of `row_id`, if anything.
+fn typed_mpn(app: &Signex, root: &Path, row_id: RowId) -> Option<String> {
+    app.library
+        .library_browsers
+        .get(root)
+        .and_then(|b| b.cell_edit.get(&(row_id, "mpn".to_string())).cloned())
+}
+
+/// Type `text` into the `mpn` cell of `row_id` and commit it.
+fn commit_mpn(app: &mut Signex, root: &Path, row_id: RowId, text: &str) {
+    run(
+        app,
+        LibraryMessage::BrowserCellEdit {
+            library_path: root.to_path_buf(),
+            row_id,
+            column: "mpn".to_string(),
+            value: text.to_string(),
+        },
+    );
+    run(
+        app,
+        LibraryMessage::BrowserCellCommit {
+            library_path: root.to_path_buf(),
+            table: TABLE.to_string(),
+            row_id,
+            column: "mpn".to_string(),
+        },
+    );
+}
+
+#[test]
+fn a_cell_commit_on_a_dangling_row_raises_the_dialog_and_keeps_the_typed_text() {
+    let (_dir, root, rows, mut app) = mounted(1, &[0]);
+    let before = stored_mpn(&app, &root, rows[0]);
+
+    commit_mpn(&mut app, &root, rows[0], "TYPED-MPN");
+
+    assert_eq!(
+        dialog_row(&app),
+        Some((rows[0].as_uuid(), PrimitiveKind::Footprint))
+    );
+    assert_eq!(
+        typed_mpn(&app, &root, rows[0]).as_deref(),
+        Some("TYPED-MPN")
+    );
+    assert_eq!(stored_mpn(&app, &root, rows[0]), before, "nothing written");
+}
+
+#[test]
+fn skip_writes_the_held_cell_commit() {
+    let (_dir, root, rows, mut app) = mounted(1, &[0]);
+    commit_mpn(&mut app, &root, rows[0], "TYPED-MPN");
+
+    skip(&mut app);
+
+    assert!(app.library.recovery.is_none());
+    assert_eq!(stored_mpn(&app, &root, rows[0]), "TYPED-MPN");
+    assert_eq!(typed_mpn(&app, &root, rows[0]), None, "the write landed");
+}
+
+/// Answering the dialog with anything but Skip drops the held commit; the
+/// typed text stays in the cell (Decided for Caner (2026-12-01), to confirm).
+#[test]
+fn answering_the_dialog_without_skip_keeps_the_typed_text_and_writes_nothing() {
+    let (_dir, root, rows, mut app) = mounted(1, &[0]);
+    let before = stored_mpn(&app, &root, rows[0]);
+    commit_mpn(&mut app, &root, rows[0], "TYPED-MPN");
+
+    run(
+        &mut app,
+        LibraryMessage::RecoveryBrokenBinding(BrokenBindingChoice::Rebind),
+    );
+
+    assert!(app.library.broken.take_open().is_none());
+    assert_eq!(
+        typed_mpn(&app, &root, rows[0]).as_deref(),
+        Some("TYPED-MPN")
+    );
+    assert_eq!(stored_mpn(&app, &root, rows[0]), before, "nothing written");
+}
+
+#[test]
+fn a_cell_commit_that_changes_nothing_raises_no_dialog() {
+    let (_dir, root, rows, mut app) = mounted(1, &[0]);
+    let same = stored_mpn(&app, &root, rows[0]);
+
+    commit_mpn(&mut app, &root, rows[0], &same);
+
+    assert!(app.library.recovery.is_none());
+}

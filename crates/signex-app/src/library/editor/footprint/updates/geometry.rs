@@ -4,6 +4,7 @@
 //! `apply` is a thin router; each `FootprintEditorMsg` variant delegates
 //! to one named per-action fn below (object→action, ADR-0001 D2).
 
+use super::draw_layer;
 use crate::library::editor::footprint::pad_to_sketch;
 use crate::library::editor::footprint::state::FootprintContent;
 use crate::library::messages::FootprintEditorMsg;
@@ -109,37 +110,40 @@ fn add_via(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     editor.mark_dirty();
 }
 
-// The Pads-mode drawing tools below (track, arc, polygon, string) write to
-// `silk_f` only; drawing onto another board layer (`layer_graphics`, #3133)
-// is #3205.
+// The Pads-mode drawing tools below (track, arc, polygon, string) draw on
+// the editor's draw layer (`state.draw_layer`, #3205): the silkscreen and
+// assembly lists, or `layer_graphics` for any other layer. Copper is
+// refused (`draw_layer::place`).
 //
 // v0.18.15.1 — Place Track 2-click gesture. First click
 // stashes the start in `state.track_first`; second click
-// commits the line to silk_f and chains by re-stashing the
+// commits the line to the draw layer and chains by re-stashing the
 // second click as the next gesture's start.
 fn track_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     match editor.gui.state.track_first {
         None => {
+            if draw_layer::refuses_copper(editor) {
+                return;
+            }
             editor.gui.state.track_first = Some((x_mm, y_mm));
         }
         Some((sx, sy)) => {
-            let primitive = editor.primitive_mut();
-            primitive
-                .silk_f
-                .push(signex_library::primitive::footprint::FpGraphic {
-                    kind: signex_library::primitive::footprint::FpGraphicKind::Line {
-                        from: [sx, sy],
-                        to: [x_mm, y_mm],
-                    },
-                    stroke_width: 0.15,
-                    filled: false,
-                    sketch_entity: None,
-                });
-            // Chain — the second click becomes the next
-            // segment's start, matching Altium's stroke-a-
-            // polyline workflow.
-            editor.gui.state.track_first = Some((x_mm, y_mm));
-            editor.mark_dirty();
+            let line = signex_library::primitive::footprint::FpGraphic {
+                kind: signex_library::primitive::footprint::FpGraphicKind::Line {
+                    from: [sx, sy],
+                    to: [x_mm, y_mm],
+                },
+                stroke_width: 0.15,
+                filled: false,
+                sketch_entity: None,
+            };
+            if draw_layer::place(editor, line) {
+                // Chain — the second click becomes the next
+                // segment's start, so one stroke draws a
+                // polyline.
+                editor.gui.state.track_first = Some((x_mm, y_mm));
+                editor.mark_dirty();
+            }
         }
     }
     editor.gui.canvas_cache.clear();
@@ -157,6 +161,7 @@ fn track_cancel(editor: &mut crate::app::FootprintDocument) {
 fn arc_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     use crate::library::editor::footprint::state::PlaceArcPending;
     let next = match editor.gui.state.place_arc_pending {
+        PlaceArcPending::Idle if draw_layer::refuses_copper(editor) => PlaceArcPending::Idle,
         PlaceArcPending::Idle => PlaceArcPending::Center {
             center: (x_mm, y_mm),
         },
@@ -171,21 +176,20 @@ fn arc_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
             if radius > 1e-6 {
                 let start_deg = (sy - cy).atan2(sx - cx).to_degrees();
                 let end_deg = (y_mm - cy).atan2(x_mm - cx).to_degrees();
-                let primitive = editor.primitive_mut();
-                primitive
-                    .silk_f
-                    .push(signex_library::primitive::footprint::FpGraphic {
-                        kind: signex_library::primitive::footprint::FpGraphicKind::Arc {
-                            center: [cx, cy],
-                            radius,
-                            start_deg,
-                            end_deg,
-                        },
-                        stroke_width: 0.15,
-                        filled: false,
-                        sketch_entity: None,
-                    });
-                editor.mark_dirty();
+                let arc = signex_library::primitive::footprint::FpGraphic {
+                    kind: signex_library::primitive::footprint::FpGraphicKind::Arc {
+                        center: [cx, cy],
+                        radius,
+                        start_deg,
+                        end_deg,
+                    },
+                    stroke_width: 0.15,
+                    filled: false,
+                    sketch_entity: None,
+                };
+                if draw_layer::place(editor, arc) {
+                    editor.mark_dirty();
+                }
             }
             PlaceArcPending::Idle
         }
@@ -204,6 +208,9 @@ fn arc_cancel(editor: &mut crate::app::FootprintDocument) {
 // click appends a vertex; commit happens on tool switch /
 // Esc via `FootprintPolygonCommit`.
 fn polygon_click(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
+    if editor.gui.state.place_polygon_vertices.is_empty() && draw_layer::refuses_copper(editor) {
+        return;
+    }
     editor.gui.state.place_polygon_vertices.push((x_mm, y_mm));
     editor.gui.canvas_cache.clear();
 }
@@ -220,16 +227,15 @@ fn polygon_commit(editor: &mut crate::app::FootprintDocument) {
     );
     if verts.len() >= 3 {
         let vertices: Vec<[f64; 2]> = verts.iter().map(|(x, y)| [*x, *y]).collect();
-        let primitive = editor.primitive_mut();
-        primitive
-            .silk_f
-            .push(signex_library::primitive::footprint::FpGraphic {
-                kind: signex_library::primitive::footprint::FpGraphicKind::Polygon { vertices },
-                stroke_width: if filled { 0.0 } else { 0.15 },
-                filled,
-                sketch_entity: None,
-            });
-        editor.mark_dirty();
+        let polygon = signex_library::primitive::footprint::FpGraphic {
+            kind: signex_library::primitive::footprint::FpGraphicKind::Polygon { vertices },
+            stroke_width: if filled { 0.0 } else { 0.15 },
+            filled,
+            sketch_entity: None,
+        };
+        if draw_layer::place(editor, polygon) {
+            editor.mark_dirty();
+        }
     }
     editor.gui.canvas_cache.clear();
 }
@@ -239,28 +245,27 @@ fn polygon_cancel(editor: &mut crate::app::FootprintDocument) {
     editor.gui.canvas_cache.clear();
 }
 
-// v0.18.15 — Place String tool. Appends a silk-layer text
+// v0.18.15 — Place String tool. Appends a text
 // label `FpGraphic { kind: Text { position, content: "TEXT",
-// size: 1.0 }, stroke_width: 0.0 }` to the active footprint's
-// `silk_f`. The user edits the content via the Properties
-// panel later (Properties wiring is queued).
+// size: 1.0 }, stroke_width: 0.0 }` to the draw layer. The user
+// edits the content via the Properties panel later (Properties
+// wiring is queued).
 fn add_text(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
-    let primitive = editor.primitive_mut();
-    primitive
-        .silk_f
-        .push(signex_library::primitive::footprint::FpGraphic {
-            kind: signex_library::primitive::footprint::FpGraphicKind::Text {
-                position: [x_mm, y_mm],
-                content: "TEXT".to_string(),
-                size: 1.0,
-                frame: None,
-            },
-            stroke_width: 0.0,
-            filled: false,
-            sketch_entity: None,
-        });
-    editor.gui.canvas_cache.clear();
-    editor.mark_dirty();
+    let text = signex_library::primitive::footprint::FpGraphic {
+        kind: signex_library::primitive::footprint::FpGraphicKind::Text {
+            position: [x_mm, y_mm],
+            content: "TEXT".to_string(),
+            size: 1.0,
+            frame: None,
+        },
+        stroke_width: 0.0,
+        filled: false,
+        sketch_entity: None,
+    };
+    if draw_layer::place(editor, text) {
+        editor.gui.canvas_cache.clear();
+        editor.mark_dirty();
+    }
 }
 
 // v0.14 — Place Text Frame press-drag-release commit (item
@@ -278,10 +283,15 @@ fn add_text_frame(
     w_mm: f64,
     h_mm: f64,
 ) {
+    // Refused before the snapshot, so a copper draw layer records no step.
+    if draw_layer::refuses_copper(editor) {
+        return;
+    }
     editor.push_history();
+    let layer = editor.gui.state.draw_layer;
     editor.with_parts(|_state, _, primitive| {
         crate::library::editor::footprint::text_frame::add_text_frame(
-            primitive, x_mm, y_mm, w_mm, h_mm,
+            primitive, layer, x_mm, y_mm, w_mm, h_mm,
         );
     });
     editor.gui.canvas_cache.clear();

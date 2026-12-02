@@ -94,6 +94,12 @@ an open library in one undo step, its pins mapped by number or by hand
 without operands it opens the Change Component dialog on the selection.
 Rules in [CLI.md](CLI.md), "Changing a part's component".
 
+`library_add_row`, `library_set_row`, `library_remove_row`, `library_set_state`
+and `library_set_part` edit the rows of an open library and write them at
+once, as the Library Browser does (capability `library-write`); each answers
+with the row it left in the shape of `query_library`. Rules in
+[CLI.md](CLI.md), "Library rows".
+
 Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
 ## General
@@ -188,6 +194,11 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `import_library` | Import a library made in another tool | file | — | — |
 | `keymap_assign` | Give a command a key in a custom keyboard profile | preferences | — | — |
 | `keymap_clear` | Take a command's keys away in a custom keyboard profile | preferences | — | — |
+| `library_add_row` | Add a row to a library table | library | — | — |
+| `library_remove_row` | Remove a row from a library | library | — | — |
+| `library_set_part` | Set the manufacturer part of a library row | library | — | — |
+| `library_set_row` | Set a field of a library row | library | — | — |
+| `library_set_state` | Set the lifecycle state of a library row | library | — | — |
 | `list_annotations` | List the annotation blocks of the project's Design Notebook | design | — | — |
 | `list_documents` | List documents | file | — | — |
 | `list_image_assets` | List the project's image assets | file | — | — |
@@ -533,7 +544,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `sync_sheet_entries` | Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview | design | — | — |
 | `sync_sheet_pins` | Sync the selected sheet symbol's pins with its child sheet | design | — | — |
 | `toggle_notebook_badges` | Show or hide the Notebook badges on the schematic | view | `B` | — |
-| `toggle_part_fit` | Toggle the selected parts between fitted and not fitted in the active variant | design | `Shift+N` | — |
+| `toggle_part_fit` | Toggle the selected parts between fitted and not fitted in the active variant | design | `Shift+N`, `Shift+N` | — |
 | `tool_select` | Tool select | select | — | — |
 | `update_pcb_from_schematic` | Update PCB from schematic | pcb_sync | — | — |
 | `wrap_rich_note_selection` | Wrap the selection of a rich text note in Typst markup | edit | — | — |
