@@ -205,6 +205,33 @@ fn an_include_path_resolves_inside_the_notebook_folder() {
     }
 }
 
+/// #3080: a path Windows would read as a drive, a stream or a climb out
+/// (trailing dots and spaces are trimmed there) never resolves, so no read
+/// joins it onto the notebook folder; a name with dots inside still does.
+#[test]
+fn a_drive_a_stream_or_a_dotted_climb_does_not_resolve() {
+    let design = "design.snxnbk";
+    for path in [
+        "C:/Windows/win.ini",
+        "/C:/Windows/win.ini",
+        "C:secret.typ",
+        "\\\\?\\C:\\secret.typ",
+        "chapters/a.snxnbk:stream",
+        "chapters/.. /.. /secret.typ",
+        "chapters/.../secret.typ",
+        "chapters/a\0.typ",
+    ] {
+        assert_eq!(resolve(design, path), None, "{path:?}");
+    }
+    assert_eq!(
+        resolve(design, "chapters/v1..2.snxnbk").as_deref(),
+        Some("chapters/v1..2.snxnbk")
+    );
+    let mut sources = NotebookSources::new(design, "");
+    assert!(!sources.insert("attachments/C:/x.csv", "t,v\n"));
+    assert!(sources.insert("attachments/scope/x.csv", "t,v\n"));
+}
+
 #[test]
 fn load_reads_every_chapter_once_and_lists_what_it_could_not_read() {
     let design = "#include \"chapters/a.snxnbk\"\n#include \"chapters/missing.snxnbk\"\n\

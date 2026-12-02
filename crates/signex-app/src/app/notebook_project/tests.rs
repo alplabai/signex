@@ -253,3 +253,36 @@ fn notebook_row(app: &Signex) -> Option<TreeKey> {
     }
     walk(&app.document_view.panel_ctx.project_tree, &mut Vec::new())
 }
+
+/// #3080: a confined write refuses a target that climbs with `..` past
+/// folders not made yet (made for it, they would lead out), and one whose
+/// deepest existing part is a link that leads nowhere; a plain new file in
+/// the project is still written.
+#[cfg(unix)]
+#[test]
+fn a_confined_write_refuses_a_climb_and_a_dangling_link() {
+    use super::confined_write;
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let confine = Some(dir.path());
+    let notebook = dir.path().join("notebook");
+    std::fs::create_dir_all(&notebook).unwrap();
+    let outside_name = outside.path().file_name().unwrap();
+    let climb = notebook
+        .join("new/../../..")
+        .join(outside_name)
+        .join("x.csv");
+    assert!(confined_write(confine, &climb).is_err(), "a climb");
+    std::os::unix::fs::symlink(outside.path().join("gone"), notebook.join("attachments")).unwrap();
+    let dangling = notebook.join("attachments/scope/x.csv");
+    assert!(
+        confined_write(confine, &dangling).is_err(),
+        "a dangling link"
+    );
+    let inside = notebook.join("chapters/new.snxnbk");
+    assert!(
+        confined_write(confine, &inside).is_ok(),
+        "a new file inside"
+    );
+    assert!(confined_write(None, &climb).is_ok(), "a person's write");
+}

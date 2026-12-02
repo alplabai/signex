@@ -18,7 +18,7 @@ use crate::panels::annotations::{
 /// Read every notebook file of the project and find the design's parts.
 /// Blocking: runs on a worker.
 pub(crate) fn scan_notebooks(inputs: &ScanInputs) -> Result<NotebookScan, String> {
-    let set = inputs.design.as_ref().map(assemble_design);
+    let set = assemble_design(inputs);
     scan_against(inputs, set.as_ref())
 }
 
@@ -26,8 +26,8 @@ pub(crate) fn scan_notebooks(inputs: &ScanInputs) -> Result<NotebookScan, String
 /// boards (#2679), the sheets read once for both. Blocking: runs on a
 /// worker, for the panel.
 pub(super) fn scan_with_placed(inputs: &ScanInputs) -> (Result<NotebookScan, String>, PlacedRead) {
-    let set = inputs.design.as_ref().map(assemble_design);
-    let placed = read_placed(set.as_ref(), &inputs.boards);
+    let set = assemble_design(inputs);
+    let placed = read_placed(set.as_ref(), &inputs.boards, inputs.confine.as_deref());
     (scan_against(inputs, set.as_ref()), placed)
 }
 
@@ -88,6 +88,11 @@ fn read_notebook_texts(
     confine: Option<&Path>,
 ) -> Result<(NotebookScan, Vec<Option<String>>), String> {
     let folder = project_dir.join(NOTEBOOK_DIR);
+    // A `notebook` folder linked out of the project is not even listed: the
+    // names in it are not the project's (#3080).
+    if let Some(dir) = confine {
+        crate::app::document_ids::inside_folder(dir, &folder)?;
+    }
     let entries = match std::fs::read_dir(&folder) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -176,14 +181,21 @@ fn read_notebook(
     (file, text)
 }
 
-/// The project's sheets, open ones with their unsaved edits.
-fn assemble_design(design: &DesignInputs) -> ProjectSheetSet {
-    project_sheets::assemble_project_sheets_quiet_from(
+/// The project's sheets, open ones with their unsaved edits; `None` without
+/// a sheet. A headless or agent read takes a sheet from disk only inside the
+/// project (#3080); one it may not read is unreadable, and then no part is
+/// looked up.
+fn assemble_design(inputs: &ScanInputs) -> Option<ProjectSheetSet> {
+    let design: &DesignInputs = inputs.design.as_ref()?;
+    let confine = inputs.confine.as_deref();
+    let guard = |path: &Path| crate::app::document_ids::confined_read_in(confine, path);
+    Some(project_sheets::assemble_project_sheets_guarded_from(
         &design.open,
         &design.pages,
         &design.root,
         design.fold,
-    )
+        &guard,
+    ))
 }
 
 /// Every designator of the design and where its part is. `None` when a sheet

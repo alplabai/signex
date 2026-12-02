@@ -183,7 +183,8 @@ pub fn resolve(from: &str, path: &str) -> Option<String> {
 }
 
 /// `path` with `.` and empty segments dropped and `..` applied; `None` when
-/// it climbs out of the folder or is empty.
+/// it climbs out of the folder, is empty, or holds a segment Windows reads
+/// as something else ([`is_foreign_segment`]).
 fn normalize(path: &str) -> Option<String> {
     let mut segments: Vec<&str> = Vec::new();
     for segment in path.split(['/', '\\']) {
@@ -192,8 +193,17 @@ fn normalize(path: &str) -> Option<String> {
             ".." => {
                 segments.pop()?;
             }
+            other if is_foreign_segment(other) => return None,
             other => segments.push(other),
         }
     }
     (!segments.is_empty()).then(|| segments.join("/"))
+}
+
+/// A segment that would leave the notebook folder once joined on Windows
+/// (#3080): a drive (`C:`, which replaces the folder it is joined to), an
+/// alternate data stream (`a:b`), or dots and spaces only (`.. `, `...`),
+/// which Windows trims to `..`. A NUL never names a file.
+fn is_foreign_segment(segment: &str) -> bool {
+    segment.contains([':', '\0']) || segment.chars().all(|c| c == '.' || c == ' ')
 }

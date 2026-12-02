@@ -56,7 +56,7 @@ impl Signex {
         request: GenerateRequest,
         project: &LoadedProject,
     ) -> GenerateJob {
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confine = self.read_confinement(project.dir());
         let board_file = project_board_path(project);
         let (erc, drc, requirements) = match request.options.checks {
             ChecksSource::RunNow => self.checks_to_run(project, board_file.as_deref()),
@@ -66,7 +66,7 @@ impl Signex {
         GenerateJob {
             facts: base_facts(project, variant.clone(), board_file.is_some()),
             dir: project.dir().to_path_buf(),
-            confine: confined.then(|| project.dir().to_path_buf()),
+            confine: confine.clone(),
             erc,
             drc,
             requirements,
@@ -81,7 +81,8 @@ impl Signex {
             design: crate::app::notebook_measurements::DesignInputs::of(
                 project,
                 crate::app::project_sheets::open_sheets_snapshot(&self.document_state),
-            ),
+            )
+            .map(|design| design.confined(confine)),
             request,
         }
     }
@@ -275,11 +276,7 @@ fn read_blocks(dir: &Path, confine: Option<&Path>) -> Fact<Vec<signex_notebook::
         ));
     }
     let (sources, _) = NotebookSources::load(DEFAULT_NOTEBOOK_FILE, |path| {
-        let file = folder.join(path);
-        if let Some(dir) = confine {
-            crate::app::document_ids::confined_read(dir, &file).map_err(std::io::Error::other)?;
-        }
-        std::fs::read(file)
+        crate::app::notebook_project::read_notebook_file(confine, &folder.join(path))
     });
     let blocks = notebook_blocks(&sources);
     let from = format!(

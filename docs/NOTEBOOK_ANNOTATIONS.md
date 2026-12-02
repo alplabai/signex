@@ -37,7 +37,11 @@ and actions are `app/handlers/annotations/`.
   reported, and the whole file is then read as Typst.
 - **No sidecar files.** A plain `.typ` file is not read; only `.snxnbk`
   files in `notebook/` and its subfolders are (a chapter in
-  `notebook/chapters/` is read too; a link to a folder is not followed).
+  `notebook/chapters/` is read too; a link to a folder is not followed). A
+  headless or agent read (`list_annotations`, the reference and badge
+  commands) takes a file, a sheet of the design and the board only inside
+  the project, through no link out of it; a `notebook` folder linked out of
+  the project is not listed at all (#3080).
 
 ## The annotation blocks
 

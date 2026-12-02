@@ -21,6 +21,9 @@ pub(crate) struct DesignInputs {
     root: PathBuf,
     fold: CaseFold,
     project_dir: PathBuf,
+    /// For a headless or agent run, the project folder a sheet that is not
+    /// open is read from disk only inside (#3080).
+    confine: Option<PathBuf>,
 }
 
 impl DesignInputs {
@@ -36,7 +39,28 @@ impl DesignInputs {
             root,
             fold: fold_of(Some(project)),
             project_dir: project.dir().to_path_buf(),
+            confine: None,
         })
+    }
+
+    /// These inputs reading a sheet from disk only as
+    /// `document_ids::confined_read_in` allows under `confine`: one that is
+    /// not is unreadable, and then no value or name is known (#3080).
+    pub(crate) fn confined(self, confine: Option<PathBuf>) -> Self {
+        Self { confine, ..self }
+    }
+
+    /// The project's sheets, open ones with their unsaved edits.
+    fn assemble(&self) -> project_sheets::ProjectSheetSet {
+        let confine = self.confine.as_deref();
+        let guard = |path: &Path| crate::app::document_ids::confined_read_in(confine, path);
+        project_sheets::assemble_project_sheets_guarded_from(
+            &self.open,
+            &self.pages,
+            &self.root,
+            self.fold,
+            &guard,
+        )
     }
 
     /// The part values of the design, under the designator each placement
@@ -45,12 +69,7 @@ impl DesignInputs {
     /// is missing: a part there would wrongly read as changed or gone. A
     /// design that cannot be stitched is read sheet by sheet.
     pub(crate) fn values(&self) -> DesignValues {
-        let set = project_sheets::assemble_project_sheets_quiet_from(
-            &self.open,
-            &self.pages,
-            &self.root,
-            self.fold,
-        );
+        let set = self.assemble();
         if !set.unreadable.is_empty() || !set.absent.is_empty() {
             return DesignValues::new();
         }
@@ -84,12 +103,7 @@ impl DesignInputs {
     /// when a sheet could not be read or is missing, or the design cannot
     /// be stitched: then nothing is known to be gone. Blocking.
     pub(crate) fn names(&self, project_dir: &Path) -> Option<DesignNames> {
-        let set = project_sheets::assemble_project_sheets_quiet_from(
-            &self.open,
-            &self.pages,
-            &self.root,
-            self.fold,
-        );
+        let set = self.assemble();
         if !set.unreadable.is_empty() || !set.absent.is_empty() {
             return None;
         }

@@ -18,8 +18,8 @@ pub(super) fn inside_project(project: &LoadedProject, path: &Path) -> Result<(),
     inside_folder(project.dir(), path)
 }
 
-/// [`inside_project`] for the project folder `dir`.
-fn inside_folder(dir: &Path, path: &Path) -> Result<(), String> {
+/// [`inside_project`] for the project folder `dir`: a file or a folder.
+pub(crate) fn inside_folder(dir: &Path, path: &Path) -> Result<(), String> {
     let folder = std::fs::canonicalize(dir)
         .map_err(|e| format!("the project folder cannot be read: {e}"))?;
     // A file that is not there yet cannot be read either, so it is no leak.
@@ -38,7 +38,7 @@ fn inside_folder(dir: &Path, path: &Path) -> Result<(), String> {
 /// Why `path` may not be read: not a regular file (a FIFO or device would
 /// hang the read) or larger than [`crate::headless::MAX_FILE_BYTES`]. A file
 /// that is not there is no leak.
-fn readable_file(path: &Path) -> Result<(), String> {
+pub(crate) fn readable_file(path: &Path) -> Result<(), String> {
     let Ok(meta) = std::fs::metadata(path) else {
         return Ok(());
     };
@@ -66,7 +66,23 @@ pub(crate) fn confined_read(dir: &Path, path: &Path) -> Result<(), String> {
     inside_folder(dir, path).and_then(|()| readable_file(path))
 }
 
+/// [`confined_read`] with `confine` (the project folder of a headless or
+/// agent run, from [`Signex::read_confinement`]); every read for a person
+/// (`None`) is allowed. The one rule a confined read of a notebook, its
+/// chapters, attachments, the design's sheets and the board follows (#3080).
+pub(crate) fn confined_read_in(confine: Option<&Path>, path: &Path) -> Result<(), String> {
+    confine.map_or(Ok(()), |dir| confined_read(dir, path))
+}
+
 impl Signex {
+    /// The folder a read or write for project folder `dir` must stay
+    /// inside: `dir` for a headless run or an agent on the app's agent
+    /// channel, `None` for a person (#2172, #3080).
+    pub(crate) fn read_confinement(&self, dir: &Path) -> Option<std::path::PathBuf> {
+        let confined = self.headless_answers().is_some() || self.agent.serving;
+        confined.then(|| dir.to_path_buf())
+    }
+
     /// Whether a query may read `path`, a file `project` references. Always
     /// for a person in a GUI session; for a headless run or an agent on the
     /// app's agent channel (#1924) only inside the project folder. A refusal

@@ -454,3 +454,40 @@ fn an_agents_notebook_compile_does_not_read_a_chapter_linked_out_of_the_project(
         read.problems
     );
 }
+
+/// #3080: with the notebook open in its tab, an agent's `notebook_compile`
+/// compiles the held text without the chapter linked out of the project
+/// that the person's read of the tab held; the person's compile keeps it.
+#[cfg(unix)]
+#[test]
+fn an_agents_compile_of_the_open_tab_leaves_out_a_chapter_linked_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("k.snxnbk");
+    std::fs::write(&secret, "= Outside secret\n").unwrap();
+    let path = notebook_file(dir.path());
+    std::fs::create_dir_all(path.parent().unwrap().join("chapters")).unwrap();
+    let text = format!("{NOTEBOOK}\n#include \"chapters/k.snxnbk\"\n");
+    std::fs::write(&path, text).unwrap();
+    let chapter = path.parent().unwrap().join("chapters/k.snxnbk");
+    std::os::unix::fs::symlink(&secret, chapter).unwrap();
+    let (mut app, id) = app_in(dir.path());
+    open(&mut app, id);
+    assert!(
+        app.ui_state.notebook_tabs[&id].text.is_some(),
+        "the tab holds it"
+    );
+    let sheet = dir.path().join("top.snxsch");
+    let compile = |app: &mut Signex| {
+        answered(
+            "notebook_compile",
+            run_on(app, &sheet, "notebook_compile", &[]),
+        )
+    };
+    let person = compile(&mut app);
+    assert!(person.to_string().contains("Outside secret"), "{person}");
+    app.agent.serving = true;
+    let agent = compile(&mut app);
+    assert!(!agent.to_string().contains("Outside secret"), "{agent}");
+    assert_eq!(agent["exists"], true, "{agent}");
+}

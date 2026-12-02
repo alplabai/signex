@@ -6,7 +6,7 @@
 //! shows (mockup row 199): the measurement counts, the stale attachments
 //! and the open timeline, against the part values of the open sheets.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -139,8 +139,17 @@ impl CompileJob {
     /// the margin lane's counts, attachments and timeline.
     fn run(mut self) -> CompileOutcome {
         let started = Instant::now();
+        // An attachment is read only inside the project, as the PDF reads
+        // it, in a person's preview too: a link a cell or a received project
+        // planted under `notebook/` shows no file from outside (#3080).
+        let project_dir = self.folder.parent().map(Path::to_path_buf);
         for path in self.sources.missing_attachments() {
-            if let Ok(bytes) = std::fs::read(self.folder.join(&path)) {
+            let Some(project_dir) = project_dir.as_deref() else {
+                break;
+            };
+            let file = self.folder.join(&path);
+            let read = crate::app::notebook_project::read_notebook_file(Some(project_dir), &file);
+            if let Ok(bytes) = read {
                 let _held = self.sources.insert(&path, bytes);
             }
         }

@@ -271,3 +271,53 @@ fn an_agents_attachment_is_not_copied_through_a_link_out_of_the_project() {
         std::fs::read_to_string(dir.path().join("notebook/design.snxnbk")).expect("the notebook");
     assert_eq!(notebook, NOTEBOOK, "no figure added");
 }
+
+/// #3080: an agent's Mark still valid reads the part values only from
+/// sheets inside the project. With a page linked out the design is not
+/// read whole, so the mark is refused and the chapter keeps its text; a
+/// person's read of the same design takes the linked page.
+#[cfg(unix)]
+#[test]
+fn an_agents_mark_valid_does_not_read_a_sheet_linked_out_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let _ = project(&dir);
+    let outside = tempfile::tempdir().unwrap();
+    let mut linked = SchematicSheet::default();
+    linked.symbols.push(part("R9", "1k"));
+    let text = SnxSchematic::new(linked).write_string().expect("encode");
+    std::fs::write(outside.path().join("child.snxsch"), text).expect("write sheet");
+    std::os::unix::fs::symlink(
+        outside.path().join("child.snxsch"),
+        dir.path().join("child.snxsch"),
+    )
+    .unwrap();
+    let workspace = dir.path().to_string_lossy();
+    let mut app = app_workspace(&workspace, &["top.snxsch", "child.snxsch"]);
+    let sheet = dir.path().join("top.snxsch");
+    app.agent.serving = true;
+    let reason = refusal(run(
+        &mut app,
+        &sheet,
+        "mark_notebook_attachment_valid",
+        &["id=MEAS-005"],
+    ));
+    assert!(
+        reason.contains("the schematic could not be read"),
+        "{reason}"
+    );
+    let chapter = std::fs::read_to_string(dir.path().join("notebook/chapters/bench.snxnbk"))
+        .expect("the chapter");
+    assert_eq!(chapter, BENCH, "nothing written");
+    // The confined design read is what refused the page.
+    let loaded = &app.document_state.projects[0];
+    let open = crate::app::project_sheets::open_sheets_snapshot(&app.document_state);
+    let person = super::DesignInputs::of(loaded, open.clone()).expect("a design");
+    assert!(
+        !person.values().is_empty(),
+        "a person's read takes the page"
+    );
+    let confined = super::DesignInputs::of(loaded, open)
+        .expect("a design")
+        .confined(Some(dir.path().to_path_buf()));
+    assert!(confined.values().is_empty(), "the linked page is not read");
+}

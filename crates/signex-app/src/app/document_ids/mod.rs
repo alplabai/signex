@@ -18,7 +18,7 @@ mod tests;
 mod waivers;
 pub(crate) use waivers::Follow;
 
-pub(crate) use confine::confined_read;
+pub(crate) use confine::{confined_read, confined_read_in, inside_folder, readable_file};
 pub(crate) use entries::referenced_files;
 pub(crate) use entries::{DocumentEntry, DocumentKind};
 pub use headers::HeaderRead;

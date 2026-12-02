@@ -13,7 +13,7 @@
 //! Shapes: `docs/DESIGN_NOTEBOOK_TAB.md`, "Commands". Refusals are catalog
 //! lines (`notebook_tab.ftl`, "Commands").
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
@@ -48,9 +48,13 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
 /// What `notebook_compile` reads: the text as typed when the tab holds it.
 #[derive(Debug, Clone)]
 pub(super) enum CompileSource {
+    /// The tab's text and the chapters its read held; with `confine` (a
+    /// headless or agent run) a held file whose place on disk is not one a
+    /// confined read takes is left out, as if unread (#3080).
     Held {
         sources: NotebookSources,
         unsaved: bool,
+        confine: Option<PathBuf>,
     },
     /// The file; with `confine` (the project folder, for a headless or
     /// agent run) read only inside it (#3080).
@@ -66,18 +70,15 @@ pub(crate) fn notebook_compile(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(path) = app.notebook_path_of(id) else {
         return refused(ids::NOTEBOOK_TAB_CMD_PROJECT_CLOSED);
     };
+    let confine = (app.document_state.project_by_id(id))
+        .and_then(|project| app.read_confinement(project.dir()));
     let source = match app.notebook_parts(id) {
         Some((doc, tab)) if tab.text.is_some() => CompileSource::Held {
             sources: doc.compile_sources(),
             unsaved: doc.is_unsaved(),
+            confine,
         },
-        _ => {
-            let confined = app.headless_answers().is_some() || app.agent.serving;
-            let confine = (app.document_state.project_by_id(id))
-                .filter(|_| confined)
-                .map(|project| project.dir().to_path_buf());
-            CompileSource::Disk { confine }
-        }
+        _ => CompileSource::Disk { confine },
     };
     let command = match AppCommandId::new("notebook_compile") {
         Ok(command) => command,
@@ -116,7 +117,22 @@ pub(super) fn compile_answer(
     source: CompileSource,
 ) -> Result<Value, Translatable> {
     let (sources, unsaved) = match source {
-        CompileSource::Held { sources, unsaved } => (sources, unsaved),
+        CompileSource::Held {
+            sources,
+            unsaved,
+            confine: None,
+        } => (sources, unsaved),
+        CompileSource::Held {
+            sources,
+            unsaved,
+            confine: Some(dir),
+        } => {
+            let folder = path.parent().map_or_else(PathBuf::new, PathBuf::from);
+            (
+                confined_held(&sources, &folder, &dir).map_err(because)?,
+                unsaved,
+            )
+        }
         CompileSource::Disk { confine } => {
             let folder = path.parent().map_or_else(PathBuf::new, PathBuf::from);
             let NotebookRead { text, sources, .. } =
@@ -150,6 +166,36 @@ pub(super) fn compile_answer(
         );
     }
     Ok(answer)
+}
+
+/// Blocking: the held `sources` of the notebook in `folder` as a read
+/// confined to the project folder `dir` would hold them. Refused when the
+/// notebook file's place is outside the project (or a link out of it); a
+/// chapter or attachment whose place is, the person's read held it, is left
+/// out, so the compile reports it where it is included (#3080).
+fn confined_held(
+    sources: &NotebookSources,
+    folder: &Path,
+    dir: &Path,
+) -> Result<NotebookSources, String> {
+    use crate::app::document_ids::inside_folder;
+    let main = sources.main();
+    inside_folder(dir, &folder.join(main))?;
+    let held = |path: &str| -> std::io::Result<Vec<u8>> {
+        if path != main {
+            inside_folder(dir, &folder.join(path)).map_err(std::io::Error::other)?;
+        }
+        (sources.get(path).map(<[u8]>::to_vec))
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
+    };
+    let (mut confined, _problems) = NotebookSources::load(main, held);
+    for path in confined.missing_attachments() {
+        if let Ok(bytes) = held(&path) {
+            let _held = confined.insert(&path, bytes);
+        }
+    }
+    confined.set_design_values(sources.design_values().clone());
+    Ok(confined)
 }
 
 impl Signex {
