@@ -129,9 +129,11 @@ notebook-tab-import-title = Import Typst files
 notebook-tab-import-filter = Typst files
 # Import .typ… from the Annotations panel while the notebook tab already
 # holds a notebook, read or from a template; $file is the notebook file.
-notebook-tab-import-has-notebook = Import .typ… was not run: the notebook tab already holds a notebook for { $file }. Import starts a new notebook only.
+# The Messages panel cuts a line at 160 bytes, so the reason comes first
+# and the text before the path stays short.
+notebook-tab-import-has-notebook = Import .typ… not run, the tab already holds a notebook: { $file }
 # Import .typ… while the notebook file could not be read; $file is the file.
-notebook-tab-import-unreadable = Import .typ… was not run: { $file } could not be read. See the notebook tab for why.
+notebook-tab-import-unreadable = Import .typ… not run, the notebook file could not be read (see its tab): { $file }
 notebook-tab-empty-note = Creates notebook/design.snxnbk on Save; nothing is written to disk before that.
 
 ## Commands: why a Design Notebook command (notebook_*, list_annotations,
@@ -229,3 +231,12 @@ notebook-tab-back-to-schematic = Back to schematic
 ## The Annotations entry on the toolbar (#3386, mockup row 165)
 notebook-tab-annotations = Annotations
 notebook-tab-annotations-tip = Open the Annotations panel, which lists the notebook's blocks
+## Fold per section in the code editor (#3213, mockup row 195)
+# The tooltip of a heading's fold control in the gutter.
+notebook-tab-fold-section = Fold section
+notebook-tab-unfold-section = Unfold section
+# At the end of a folded heading's line: the lines its fold hides.
+notebook-tab-folded-lines = { $count ->
+    [one] 1 line folded
+   *[other] { $count } lines folded
+}

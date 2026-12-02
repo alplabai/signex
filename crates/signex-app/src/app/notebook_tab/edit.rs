@@ -43,7 +43,7 @@ pub(super) fn act(doc: &NotebookDocument, tab: &mut NotebookTab, action: Action)
         return Acted::Moved;
     }
     let edits = action.is_edit();
-    text.content.perform(action);
+    text.perform(action);
     if edits { Acted::Edited } else { Acted::Moved }
 }
 
@@ -62,14 +62,14 @@ pub(super) fn paste(text: &mut NotebookText, inserted: &Inserted, own_line: bool
     let (_, column) = text.cursor();
     let lead = if own_line && column > 0 { "\n" } else { "" };
     let pasted = format!("{lead}{}", inserted.text);
-    text.content
-        .perform(Action::Edit(Edit::Paste(Arc::new(pasted))));
+    text.perform(Action::Edit(Edit::Paste(Arc::new(pasted))));
 }
 
-/// Move the cursor of `text` to the start of 0-based body line `line`.
+/// Move the cursor of `text` to the start of 0-based body line `line`,
+/// unfolding the section that hides it.
 pub(super) fn move_to_line(text: &mut NotebookText, line: usize) {
     let last = text.content.line_count().saturating_sub(1);
-    text.content.move_to(Cursor {
+    text.move_cursor(Cursor {
         position: Position {
             line: line.min(last),
             index: 0,
@@ -147,7 +147,7 @@ fn kept_offset(body: &str, offset: usize, span: (usize, usize, usize)) -> usize 
 
 /// The byte offset of the editor position `position` in `text`, clamped to
 /// its line and to the text.
-fn offset_of(text: &str, position: Position) -> usize {
+pub(super) fn offset_of(text: &str, position: Position) -> usize {
     let mut line_start = 0;
     for _ in 0..position.line {
         match text[line_start..].find('\n') {

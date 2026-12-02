@@ -224,7 +224,7 @@
 // result line against its target band (target: (3.30, 2%)) or limit
 // (limit: (max: 125)). The footer names what it is recomputed from and,
 // in the preview, when it was computed; an input whose part changed
-// since marks it out of date.
+// since marks a typed result out of date.
 #let calculation(
   id: none,
   title: none,
@@ -236,8 +236,24 @@
   unit: none,
   requirement: none,
   inputs: none,
+  compute: none,
   ..rest,
 ) = {
+  // compute: "V_ref * (1 + R_1 / R_2)" (#3219): the result Signex computed
+  // from the inputs, by id, in place of a typed one; on an error the block
+  // prints the error line and no number.
+  let computing = compute != none
+  let found = if not computing { none } else if type(compute) != str {
+    (error: "takes an expression in quotes")
+  } else if id == none {
+    (error: "needs an id: to print its result")
+  } else {
+    _design().results.at(str(id), default: (error: "was not computed"))
+  }
+  let result = if computing { found.at("value", default: none) } else { result }
+  let error-line = if computing and "error" in found {
+    block(above: 6pt, text(fill: _kind-colours.issue, [Result not computed: compute: #found.error]))
+  }
   let numeric = type(target) == array and target.len() == 2 and type(target.at(0)) in (int, float)
   let limits = if limit != none { limit } else if numeric { _band(target.at(0), target.at(1)) } else { none }
   let outcome = if result != none and limits != none { verdict(result, limits) } else { none }
@@ -257,10 +273,13 @@
   }
   let entries = if inputs == none { () } else if type(inputs) == array { inputs.map(_input) } else { (_input(inputs),) }
   let design = if entries.len() > 0 { _design() } else { none }
-  let changed = entries.any(e => _input-change(e.source, design) != none)
+  // A computed result follows its inputs, so a changed part does not make
+  // it out of date.
+  let changed = not computing and entries.any(e => _input-change(e.source, design) != none)
   let stale = changed or status == "stale"
-  let recomputed = if entries.len() > 0 {
-    [Recomputed when #entries.map(e => _source-name(e.source)).join(", ") changes]
+  let reads = if computing and "reads" in found { found.reads } else { entries.map(e => _source-name(e.source)) }
+  let recomputed = if reads.len() > 0 {
+    [Recomputed when #reads.join(", ") changes]
   }
   let computed = if design != none and design.computed != none [computed #design.computed]
   _block(
@@ -276,7 +295,7 @@
     body: [
       #rest.pos().at(0, default: [])
       #if entries.len() > 0 { block(above: 6pt, _inputs-table(entries, design)) }
-      #result-line
+      #if error-line != none { error-line } else { result-line }
     ],
     footer: _footer((recomputed, computed, if stale [out of date])),
   )

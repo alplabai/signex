@@ -1,6 +1,6 @@
 //! Notebook badges on the sheet (mockup row 197): every part and net label
-//! the Design Notebook writes about carries one badge at its top-right
-//! corner with how many blocks name it, coloured by the worst status of
+//! the Design Notebook writes about carries one badge at a free corner
+//! (`place`, #3210) with how many blocks name it, coloured by the worst status of
 //! those blocks (`signex_notebook::worst_tone`): blue for notes and
 //! calculations only, green when every measurement passes, amber for an
 //! open issue, red for a failing measurement. Drawn in the selection layer,
@@ -8,6 +8,8 @@
 //! or an export. The pole-and-pennant geometry is
 //! `signex_renderer::schematic::annotation_flags`; the rules are in
 //! `docs/NOTEBOOK_ANNOTATIONS.md`, "Notebook badges".
+
+mod place;
 
 use super::*;
 use signex_notebook::{Badge, BadgeTarget, BadgeTone};
@@ -145,47 +147,73 @@ pub(crate) struct PlacedBadge {
     pub target: BadgeTarget,
     pub foot: [f32; 2],
     pub mark: BadgeMark,
+    /// The corner of its part or label it stands at (#3210).
+    pub corner: place::BadgeCorner,
 }
 
-/// The badges of `snapshot`'s parts and net labels. A part is matched by
-/// the designator the canvas draws for it (`designators`, else its own
-/// reference), so a sheet reused under several placements badges each
-/// placement's parts; power ports carry none. A net carries its badge on
-/// each of its labels.
+/// The badges of `snapshot`'s parts and net labels, with their poles'
+/// feet at zoom `scale`. A part is matched by the designator the canvas
+/// draws for it (`designators`, else its own reference), so a sheet reused
+/// under several placements badges each placement's parts; power ports
+/// carry none. A net carries its badge on each of its labels. Each badge
+/// stands at the corner [`place::choose_corners`] picks (#3210).
 pub(crate) fn placed_badges(
     snapshot: &SchematicRenderSnapshot,
     badges: &NotebookBadges,
     designators: &Designators,
+    scale: f32,
 ) -> Vec<PlacedBadge> {
-    let mut placed = Vec::new();
-    for symbol in snapshot.symbols.iter().filter(|s| !s.is_power) {
+    if badges.is_empty() {
+        return Vec::new();
+    }
+    // Every part and label is an obstacle; `own` is the target's entry.
+    let mut found: Vec<(BadgeTarget, BadgeMark, usize)> = Vec::new();
+    let mut boxes: Vec<Aabb> = Vec::new();
+    for symbol in &snapshot.symbols {
         let shown = designators
             .get(&symbol.uuid)
             .map_or(symbol.reference.as_str(), String::as_str);
-        let Some(mark) = badges.parts.get(shown) else {
-            continue;
-        };
-        // Top-right corner of the part; world y grows downward.
-        let bbox = symbol_bounds(snapshot, symbol);
-        placed.push(PlacedBadge {
-            target: BadgeTarget::Part(shown.to_string()),
-            foot: [bbox.max_x as f32, bbox.min_y as f32],
-            mark: *mark,
-        });
+        if let Some(mark) = badges.parts.get(shown).filter(|_| !symbol.is_power) {
+            found.push((BadgeTarget::Part(shown.to_string()), *mark, boxes.len()));
+        }
+        boxes.push(symbol_bounds(snapshot, symbol));
     }
     let family = snapshot.font_family.as_deref();
     for label in &snapshot.labels {
-        let Some(mark) = badges.nets.get(&label.text) else {
-            continue;
-        };
-        let bbox = label_aabb_with(Some(WidthSources::of(snapshot)), label, family);
-        placed.push(PlacedBadge {
-            target: BadgeTarget::Net(label.text.clone()),
-            foot: [bbox.max_x as f32, bbox.min_y as f32],
-            mark: *mark,
-        });
+        if let Some(mark) = badges.nets.get(&label.text) {
+            found.push((BadgeTarget::Net(label.text.clone()), *mark, boxes.len()));
+        }
+        boxes.push(label_aabb_with(
+            Some(WidthSources::of(snapshot)),
+            label,
+            family,
+        ));
     }
-    placed
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let targets: Vec<place::Target> = (found.iter())
+        .map(|&(_, _, own)| place::Target {
+            bbox: boxes[own],
+            own: Some(own),
+        })
+        .collect();
+    let corners = place::choose_corners(
+        &targets,
+        &boxes,
+        place::placement_scale(snapshot.paper_mm()),
+    );
+    let m = metrics(scale);
+    found
+        .into_iter()
+        .zip(corners)
+        .map(|((target, mark, own), corner)| PlacedBadge {
+            target,
+            foot: place::foot_at(corner, &boxes[own], &m),
+            mark,
+            corner,
+        })
+        .collect()
 }
 
 /// The pennant-and-pole inputs of `placed`.
@@ -226,7 +254,7 @@ pub fn draw_notebook_badges(
     let Some(badges) = view.badges.filter(|badges| !badges.is_empty()) else {
         return;
     };
-    let placed = placed_badges(snapshot, badges, designators);
+    let placed = placed_badges(snapshot, badges, designators, transform.scale);
     if placed.is_empty() {
         return;
     }
@@ -252,6 +280,9 @@ pub(crate) fn badge_scenes(
         scene
     })
 }
+
+#[cfg(test)]
+mod place_tests;
 
 #[cfg(test)]
 mod tests {
@@ -298,7 +329,7 @@ mod tests {
     #[test]
     fn a_named_part_carries_one_badge_at_its_top_right_corner() {
         let snapshot = sheet();
-        let placed = placed_badges(&snapshot, &badges(), &Designators::new());
+        let placed = placed_badges(&snapshot, &badges(), &Designators::new(), 4.0);
         let u3 = placed
             .iter()
             .find(|b| b.target == BadgeTarget::Part("U3".into()))
@@ -318,7 +349,7 @@ mod tests {
 
     #[test]
     fn a_net_label_carries_its_net_badge() {
-        let placed = placed_badges(&sheet(), &badges(), &Designators::new());
+        let placed = placed_badges(&sheet(), &badges(), &Designators::new(), 4.0);
         let net = placed
             .iter()
             .find(|b| b.target == BadgeTarget::Net("VBUS".into()))
@@ -344,7 +375,7 @@ mod tests {
         // This placement draws U3 as U7.
         let mut shown = Designators::new();
         shown.insert(uuid::Uuid::from_u128(1), "U7".into());
-        let placed = placed_badges(&sheet(), &badges, &shown);
+        let placed = placed_badges(&sheet(), &badges, &shown, 4.0);
         assert_eq!(placed.len(), 1);
         assert_eq!(placed[0].target, BadgeTarget::Part("U7".into()));
     }
@@ -364,14 +395,14 @@ mod tests {
             .parts
             .insert("#PWR1".into(), mark(BadgeTone::Notes, 1));
         assert!(
-            placed_badges(&sheet(), &elsewhere, &Designators::new()).is_empty(),
+            placed_badges(&sheet(), &elsewhere, &Designators::new(), 4.0).is_empty(),
             "a part on another sheet and a power port carry no badge"
         );
     }
 
     #[test]
     fn the_badge_under_the_pointer_is_found_on_its_pole_or_pennant() {
-        let placed = placed_badges(&sheet(), &badges(), &Designators::new());
+        let placed = placed_badges(&sheet(), &badges(), &Designators::new(), 4.0);
         let scale = 4.0;
         let m = metrics(scale);
         let u3 = placed[0].foot;
@@ -400,7 +431,7 @@ mod tests {
     /// pennants, so no pennant covers its number.
     #[test]
     fn the_counts_are_drawn_after_the_pennants() {
-        let placed = placed_badges(&sheet(), &badges(), &Designators::new());
+        let placed = placed_badges(&sheet(), &badges(), &Designators::new(), 4.0);
         let theme = ResolvedTheme::builtin_default();
         let [pennants, counts] = badge_scenes(&placed, &ink(), &theme, 4.0);
         assert_eq!(pennants.overlay_polygons.len(), 2, "U3 and VBUS");

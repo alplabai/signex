@@ -70,21 +70,25 @@ fn the_record_reads_each_input_and_cites_the_blocks() {
         record.input_rows,
         [
             CalculationInput {
+                name: Some("R_1".into()),
                 quantity: Some("Upper divider".into()),
                 source: part("R3", None),
                 was: None,
             },
             CalculationInput {
+                name: Some("R_2".into()),
                 quantity: Some("Lower divider".into()),
                 source: part("R4", None),
                 was: Some("31.6k".into()),
             },
             CalculationInput {
+                name: Some("V_ref".into()),
                 quantity: Some("Reference".into()),
                 source: part("U1", Some("Vref")),
                 was: None,
             },
             CalculationInput {
+                name: Some("I".into()),
                 quantity: Some("Load".into()),
                 source: InputSource::Block {
                     id: measurement.clone(),

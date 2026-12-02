@@ -25,7 +25,7 @@ pub(super) fn push(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     out: HarnessOut<'_>,
 ) {
     let h = &snapshot.harness;

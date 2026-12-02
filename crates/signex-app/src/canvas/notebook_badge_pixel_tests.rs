@@ -127,7 +127,9 @@ fn every_badge_shows_its_count_at_fit_zoom_and_zoomed_in_in_light_and_dark() {
             marks
                 .parts
                 .insert("C2".into(), BadgeMark { tone, count: 3 });
-            let foot = placed_badges(&sheet, &marks, &Designators::new())[0].foot;
+            // The only part: its badge is at the top-right corner, whose
+            // foot is the same at any zoom.
+            let foot = placed_badges(&sheet, &marks, &Designators::new(), 3.0)[0].foot;
             // Fit zoom, then about ten times closer.
             for scale in [3.0_f32, 30.0] {
                 // The pole's foot at the middle-left of the window.

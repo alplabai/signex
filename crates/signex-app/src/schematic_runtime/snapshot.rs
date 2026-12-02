@@ -5,7 +5,7 @@ pub fn build_renderer_snapshot(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     overrides: SceneOverrides<'_>,
 ) -> RendererSnapshot {
     let mut wires = Vec::new();

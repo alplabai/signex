@@ -88,6 +88,30 @@ line:column message`. The peek's place comes from the line height, since
 the text editor reports no positions; the picker takes the place of the
 peek while it is open.
 
+**Fold per section (#3213).** A heading whose section has a line under it
+has a chevron after its line number. Pressed, the section folds: the lines
+up to the next heading of the same or a higher level leave the editor, and
+the heading's line ends in `12 lines folded`. A problem on a hidden line
+marks the heading's line. Folding changes no text: the file is not marked
+unsaved and nothing compiles. The fold state is per notebook while the
+project is loaded; it survives a recompile and is not saved.
+
+The text editor cannot hide lines, so while a section is folded it is
+handed a second text, the body without the hidden lines, with a map from
+each shown line to its body line (`signex_notebook::fold::FoldedText`).
+Cursor moves, clicks and selections land on the shown text and are copied
+to the body. Every edit, undo and redo lands on the body, which keeps the
+one undo history, and the shown text is made again after it. Which folds
+an edit keeps is one rule (`SectionFolds::edited`): a fold whose heading
+or hidden lines the edit touched unfolds, one below the edit moves with
+its lines, and one whose heading text or section end changed unfolds, so
+no edit hides a line it did not hide before. Going to a hidden line (an
+Outline, Problems or References row, Go to error, a Find match, a badge's
+landing) unfolds its section. The risks this leaves: a copy or cut of a
+selection across a folded heading copies the shown lines only (the cut
+still deletes the hidden ones, and Undo brings them back), and the shown
+text is made again on every edit while a section is folded.
+
 **Find.** Ctrl+F opens a bar over the editor: the text to find, the match
 count (`2 of 7`), previous and next, and close. Matching ignores case.
 Every match is coloured through the editor's highlighter and the line of
@@ -292,10 +316,8 @@ without its operands.
 
 ## Not yet
 
-- Folding per section in the editor (mockup row 195) is not built: the
-  text editor cannot hide lines, and drawing a projected text without the
-  folded lines would make every edit and undo map between two texts. It is
-  recorded as a decision (Question 30), follow-up #3213.
+- Fold per section (#3213) has no key, no command and no Fold all /
+  Unfold all, and the TOML header's folded line cannot be unfolded.
 - On a reference in the page: Ctrl+click to open its sheet in a new tab,
   and Tab through the page's references (question 15, follow-up #3212).
 - A card drawn over the page is not yet moved aside from an equation it

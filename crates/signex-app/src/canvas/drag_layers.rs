@@ -248,7 +248,7 @@ pub(super) struct StaticView<'a> {
     pub transform: &'a ScreenTransform,
     pub colors: &'a CanvasColors,
     pub viewport: iced::Size,
-    pub focus_set: Option<&'a HashSet<Uuid>>,
+    pub focus_set: Option<&'a crate::schematic_runtime::FocusSet>,
     pub overrides: SceneOverrides<'a>,
 }
 
@@ -622,7 +622,9 @@ mod tests {
             &transform,
             &canvas_colors(ThemeId::GraphiteLight),
             bounds,
-            Some(&setup.focus),
+            Some(&crate::schematic_runtime::FocusSet::new(
+                setup.focus.clone(),
+            )),
             SceneOverrides {
                 wire_styling: Some(WireStyling {
                     color_overrides: &setup.overrides,
