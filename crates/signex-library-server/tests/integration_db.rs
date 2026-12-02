@@ -17,7 +17,7 @@ use signex_library::lifecycle::LifecycleState;
 use signex_library::manufacturer::ManufacturerPart;
 use signex_library::param::ParamMap;
 use signex_library::primitive::PrimitiveRef;
-use signex_library_server::db::{AppState, RowInsert};
+use signex_library_server::db::{AppState, RowInsert, WriteGuard};
 use signex_library_server::{API_TOKEN_ENV, router_with_state};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -477,7 +477,13 @@ async fn store_refuses_non_finite_parameter() {
     let mut upd = good.clone();
     upd.parameters
         .insert("tolerance".into(), ParamValue::Number(f64::INFINITY));
-    assert!(state.update_row(lib, "resistors", &upd, 1).await.is_err());
+    let guard = WriteGuard::new("test", false);
+    assert!(
+        state
+            .update_row(lib, "resistors", &upd, 1, &guard)
+            .await
+            .is_err()
+    );
     let stored = state
         .fetch_row(lib, "resistors", RowId::from_uuid(good.row_id))
         .await
@@ -1075,4 +1081,63 @@ async fn postgres_restart_repairs_a_stale_part_number_key() {
     let state = AppState::connect(&scoped).await.expect("pg connect");
     assert_restart_repairs_or_refuses_a_stale_key(state).await;
     exec(&admin, &format!("DROP SCHEMA {schema} CASCADE")).await;
+}
+
+// Edit locks (#3411) on Postgres: the scenarios `tests/integration/locks.rs`
+// runs on SQLite. Same command as the tests above, which runs these too:
+//   SIGNEX_TEST_PG_URL=postgres://... cargo test -p signex-library-server \
+//     --test integration_db -- --ignored
+#[path = "integration/lock_scenarios.rs"]
+mod lock_scenarios;
+
+mod postgres_locks {
+    use signex_library_server::db::AppState;
+
+    use super::lock_scenarios;
+
+    fn url() -> String {
+        std::env::var("SIGNEX_TEST_PG_URL")
+            .expect("SIGNEX_TEST_PG_URL must be set to run the ignored Postgres tests")
+    }
+
+    async fn state() -> AppState {
+        let state = AppState::connect(&url()).await.expect("pg connect");
+        state.migrate().await.expect("pg migrations apply");
+        state
+    }
+
+    macro_rules! scenarios {
+        ($($name:ident),+ $(,)?) => {$(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            #[ignore = "requires SIGNEX_TEST_PG_URL"]
+            async fn $name() {
+                lock_scenarios::$name(state().await).await;
+            }
+        )+};
+    }
+
+    scenarios!(
+        acquire_names_the_holder_and_refuses_another_user,
+        a_holder_named_by_the_client_is_ignored,
+        another_users_write_is_refused_and_the_holder_writes,
+        a_primitive_lock_uses_the_same_rules,
+        an_expired_lock_lets_another_user_in,
+        a_lock_lapses_on_the_server_clock,
+        a_heartbeat_extends_the_lock,
+        only_the_holder_with_the_lock_id_can_release,
+        concurrent_acquires_have_one_winner,
+        the_legacy_shared_token_is_one_identity,
+        require_locks_refuses_a_write_without_a_lock,
+        the_holders_name_never_reaches_anonymous_callers,
+        a_user_cannot_hold_more_than_the_cap,
+        a_save_can_release_the_lock_in_the_same_request,
+        deleting_a_row_removes_its_lock_and_a_missing_row_cannot_be_locked,
+        the_sweep_deletes_only_expired_locks,
+    );
+
+    #[tokio::test]
+    #[ignore = "requires SIGNEX_TEST_PG_URL"]
+    async fn locks_survive_a_restart() {
+        lock_scenarios::locks_survive_a_restart(&url()).await;
+    }
 }
