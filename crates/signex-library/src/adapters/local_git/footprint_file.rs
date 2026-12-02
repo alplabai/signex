@@ -14,6 +14,11 @@ impl LocalGitAdapter {
             .map_err(|e| LibraryError::Backend(format!("read {}: {e}", path.display())))
     }
 
+    /// Where the `.snxfpt` file of the footprint `uuid` lies, read or not.
+    pub fn footprint_file_path(&self, uuid: Uuid) -> std::path::PathBuf {
+        self.primitive_path(PrimitiveKind::Footprint, uuid)
+    }
+
     /// Read the first footprint of the `.snxfpt` envelope.
     ///
     /// Typed per kind rather than generic over `T: DeserializeOwned`: the

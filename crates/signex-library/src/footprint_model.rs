@@ -64,22 +64,56 @@ pub enum FootprintModel {
 
 /// A library folder a read may open: the `.snxlib` file, and its library id
 /// when the caller knows it (a session's open library); without it the
-/// library is opened to find out.
+/// library is opened to find out. With `allowed` set, no footprint or model
+/// file of the library is read unless it resolves, links followed, to a place
+/// inside that folder (a confined run, #1924).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryRoot {
     pub id: Option<Uuid>,
     pub file: PathBuf,
+    /// The canonical folder every file read for this library must stay in.
+    pub allowed: Option<PathBuf>,
 }
 
 impl LibraryRoot {
     /// A library whose id is known.
     pub fn known(id: Uuid, file: PathBuf) -> Self {
-        Self { id: Some(id), file }
+        Self {
+            id: Some(id),
+            file,
+            allowed: None,
+        }
     }
 
     /// A library named by its `.snxlib` file alone.
     pub fn at(file: PathBuf) -> Self {
-        Self { id: None, file }
+        Self {
+            id: None,
+            file,
+            allowed: None,
+        }
+    }
+
+    /// This library, its files read only inside the canonical folder `folder`.
+    pub fn confined_to(mut self, folder: PathBuf) -> Self {
+        self.allowed = Some(folder);
+        self
+    }
+
+    /// Why `path` may not be read for this library, or `Ok`: with a folder
+    /// to stay in, it must resolve to a place inside it.
+    fn may_read(&self, path: &Path) -> Result<(), String> {
+        let Some(folder) = &self.allowed else {
+            return Ok(());
+        };
+        match std::fs::canonicalize(path) {
+            Ok(resolved) if resolved.starts_with(folder) => Ok(()),
+            _ => Err(format!(
+                "{} is outside {} or cannot be resolved; it is not read",
+                path.display(),
+                folder.display()
+            )),
+        }
     }
 }
 
@@ -93,14 +127,15 @@ pub struct ModelsRead {
 /// Read the model of each of `sources` from `roots`, each library opened
 /// once. Blocking IO.
 pub fn read_footprint_models(sources: &[FootprintSourceRef], roots: &[LibraryRoot]) -> ModelsRead {
-    let mut libraries: HashMap<Uuid, Result<(LocalGitAdapter, PathBuf), String>> = HashMap::new();
+    let mut libraries: HashMap<Uuid, Result<(LocalGitAdapter, LibraryRoot), String>> =
+        HashMap::new();
     let mut read = ModelsRead::default();
     for source in sources {
         let library = libraries
             .entry(source.library)
             .or_insert_with(|| open_library(source.library, roots));
         let model = match &*library {
-            Ok((adapter, file)) => read_model(source, adapter, file),
+            Ok((adapter, root)) => read_model(source, adapter, root),
             Err(why) => Err(why.clone()),
         };
         match model {
@@ -112,20 +147,24 @@ pub fn read_footprint_models(sources: &[FootprintSourceRef], roots: &[LibraryRoo
 }
 
 /// The library `library` of `roots`, opened to read as a local library.
-fn open_library(library: Uuid, roots: &[LibraryRoot]) -> Result<(LocalGitAdapter, PathBuf), String> {
-    let open = |file: &Path| {
-        LocalGitAdapter::open_to_read(file)
-            .map_err(|e| format!("could not open {}: {e}", file.display()))
+fn open_library(
+    library: Uuid,
+    roots: &[LibraryRoot],
+) -> Result<(LocalGitAdapter, LibraryRoot), String> {
+    let open = |root: &LibraryRoot| {
+        root.may_read(&root.file)?;
+        LocalGitAdapter::open_to_read(&root.file)
+            .map_err(|e| format!("could not open {}: {e}", root.file.display()))
     };
     if let Some(root) = roots.iter().find(|r| r.id == Some(library)) {
-        return Ok((open(&root.file)?, root.file.clone()));
+        return Ok((open(root)?, root.clone()));
     }
     for root in roots.iter().filter(|r| r.id.is_none()) {
         // A folder that does not open is not this library; another may be.
-        if let Ok(adapter) = LocalGitAdapter::open_to_read(&root.file)
+        if let Ok(adapter) = open(root)
             && adapter.manifest().library.library_id == library
         {
-            return Ok((adapter, root.file.clone()));
+            return Ok((adapter, root.clone()));
         }
     }
     Err(format!("its library {library} is not open"))
@@ -139,8 +178,10 @@ fn open_library(library: Uuid, roots: &[LibraryRoot]) -> Result<(LocalGitAdapter
 fn read_model(
     source: &FootprintSourceRef,
     adapter: &LocalGitAdapter,
-    file: &Path,
+    root: &LibraryRoot,
 ) -> Result<FootprintModel, String> {
+    let file = root.file.as_path();
+    root.may_read(&adapter.footprint_file_path(source.footprint))?;
     let envelope = adapter
         .read_footprint_file(source.footprint)
         .map_err(|e| e.to_string())?;
@@ -151,10 +192,11 @@ fn read_model(
     if let Some(attachment) = footprint.step_attachment.as_ref() {
         let meshes = match envelope.step_model(footprint).map_err(|e| e.to_string())? {
             Some(bytes) => step_meshes(&bytes)?,
-            None => model_file_meshes(
-                &legacy_model_path(&attachment.content_hash, file)?,
-                &attachment.filename,
-            )?,
+            None => {
+                let path = legacy_model_path(&attachment.content_hash, file)?;
+                root.may_read(&path)?;
+                model_file_meshes(&path, &attachment.filename)?
+            }
         };
         return Ok(FootprintModel::Model(AttachedModel {
             meshes,

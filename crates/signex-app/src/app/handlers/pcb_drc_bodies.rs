@@ -8,9 +8,10 @@
 //! worker reads only what it is handed.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use signex_drc::{BodyModel, BodyModels};
+use signex_i18n::{Translatable, ids};
 use signex_library::footprint_model::{FootprintModel, LibraryRoot, read_footprint_models};
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
@@ -18,6 +19,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, OperandValue};
+use crate::app::document_ids::{readable_file, resolves_inside};
 
 impl Signex {
     /// The open libraries by id and root, for a worker that reads models.
@@ -30,9 +32,62 @@ impl Signex {
     }
 
     /// The libraries a DRC read of the command `args` opens: the ones its
-    /// `libraries` operand names, else the session's open libraries.
-    pub(crate) fn drc_library_roots(&self, args: &CommandArgs) -> Vec<LibraryRoot> {
-        libraries_operand(args).unwrap_or_else(|| self.session_library_roots())
+    /// `libraries` operand names, else the session's open libraries. A
+    /// confined run (an agent or a headless one, `read_confinement`) may
+    /// name only files inside `project_dir` (the board's folder when it is
+    /// in no project) or open libraries, links followed; any other is
+    /// refused, naming it, and said in Messages, before anything is read
+    /// (#3032). Only a person in the GUI is unconfined.
+    pub(crate) fn drc_library_roots(
+        &self,
+        args: &CommandArgs,
+        project_dir: Option<&Path>,
+        board: &Path,
+    ) -> Result<Vec<LibraryRoot>, Translatable> {
+        let dir = project_dir.or_else(|| board.parent());
+        let confine = dir.and_then(|dir| self.read_confinement(dir));
+        let Some(roots) = libraries_operand(args) else {
+            let session = self.session_library_roots();
+            return Ok(match confine {
+                // An open library's files stay in its own folder.
+                Some(_) => session.into_iter().map(confined_open).collect(),
+                None => session,
+            });
+        };
+        let Some(confine) = confine else {
+            return Ok(roots);
+        };
+        // Resolved once, here: the worker opens exactly the file checked.
+        let open: Vec<PathBuf> = self
+            .open_library_roots()
+            .iter()
+            .filter_map(|(_, file)| std::fs::canonicalize(file).ok())
+            .collect();
+        let project = std::fs::canonicalize(&confine).ok();
+        let mut confined = Vec::with_capacity(roots.len());
+        for root in roots {
+            let resolved = std::fs::canonicalize(&root.file)
+                .ok()
+                .filter(|file| readable_file(file).is_ok());
+            let allowed = resolved.as_ref().and_then(|file| {
+                if open.contains(file) {
+                    file.parent().map(Path::to_path_buf)
+                } else if resolves_inside(&confine, file).is_ok() {
+                    project.clone()
+                } else {
+                    None
+                }
+            });
+            let (Some(file), Some(allowed)) = (resolved, allowed) else {
+                let path = root.file.display().to_string();
+                crate::diagnostics::log_warning(format!(
+                    "DRC: `libraries` refused, outside the project: {path}"
+                ));
+                return Err(Translatable::new(ids::DRC_LIBRARY_OUTSIDE).arg("path", path));
+            };
+            confined.push(LibraryRoot::at(file).confined_to(allowed));
+        }
+        Ok(confined)
     }
 
     /// The session's open libraries, the roots a run from the GUI reads.
@@ -41,6 +96,19 @@ impl Signex {
             .into_iter()
             .map(|(id, file)| LibraryRoot::known(id, file))
             .collect()
+    }
+}
+
+/// `root`, an open library, with its files confined to its own canonical
+/// folder; as it was when that folder does not resolve (then nothing of it
+/// opens either).
+fn confined_open(root: LibraryRoot) -> LibraryRoot {
+    match std::fs::canonicalize(&root.file) {
+        Ok(file) => match file.parent().map(Path::to_path_buf) {
+            Some(folder) => LibraryRoot { file, ..root }.confined_to(folder),
+            None => root,
+        },
+        Err(_) => root,
     }
 }
 
