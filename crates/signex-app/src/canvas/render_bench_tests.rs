@@ -510,7 +510,7 @@ fn frame(
     let whole = Instant::now();
     let element: Element<'_, crate::app::Message> = match path {
         Path::Canvas => SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed(),
-        Path::Gpu => super::gpu_mount::view(slot, prefs),
+        Path::Gpu => super::gpu_mount::view(slot, prefs, None),
         Path::Backdrop => canvas(super::gpu_mount::SchematicBackdrop::new(slot, prefs))
             .width(iced::Length::Fill)
             .height(iced::Length::Fill)

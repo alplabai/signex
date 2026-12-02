@@ -847,7 +847,7 @@ pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
 /// Does `command` always name its document (a required `document` operand)?
 /// A placement takes an optional one and keeps the active tab's gate without it.
 pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
-    crate::keymap::metadata_for(command).is_some_and(|meta| {
+    crate::command::catalog::metadata_for(command).is_some_and(|meta| {
         meta.operands
             .iter()
             .any(|op| op.name == "document" && op.required)
@@ -861,7 +861,7 @@ pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
 /// is active, and refuses with the boards to name otherwise (Caner,
 /// 2026-11-25).
 pub(crate) fn picks_its_own_project(command: &AppCommandId) -> bool {
-    crate::keymap::metadata_for(command).is_some_and(|meta| meta.picks_own_project)
+    crate::command::catalog::metadata_for(command).is_some_and(|meta| meta.picks_own_project)
 }
 
 impl Signex {

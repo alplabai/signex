@@ -32,7 +32,7 @@ fn with_dry_run(mut request: Request, dry_run: bool) -> Result<Request, String> 
     if harmless {
         return Ok(request);
     }
-    let takes_it = signex_app::keymap::metadata_for_str(&request.id)
+    let takes_it = signex_app::command::catalog::metadata_for_str(&request.id)
         .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "dry_run"));
     if !takes_it {
         return Err(format!(

@@ -3,8 +3,7 @@
 use super::*;
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
-use crate::app::state::project_case::fold_of;
-use crate::app::state::scope::{CaseFold, path_is_under, path_key_with};
+use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::state::sheet_refs::{SheetRefs, StaleRefs};
 use crate::app::state::volume_case::directory_ignores_case;
 use signex_i18n::RenderTranslatable;
@@ -263,6 +262,8 @@ impl Signex {
         if let Some(project) = self.document_state.projects.get(project_idx) {
             let dir = project.dir().to_path_buf();
             self.document_state.pending_opens.cancel_under(&dir);
+            // Closed, it is read again from its file next time (#3076).
+            self.document_state.forget_project_behind_disk(project_id);
             self.ui_state
                 .pending_sheet_opens
                 .retain(|path, _| !path.starts_with(&dir));
@@ -446,19 +447,13 @@ impl Signex {
     /// directories nest (the inner volume is the one the file lives on). An
     /// empty dir would claim every path, so it is skipped.
     pub(crate) fn project_owning(&self, path: &std::path::Path) -> Option<&LoadedProject> {
-        self.document_state
-            .projects
-            .iter()
-            .filter(|p| {
-                !p.dir().as_os_str().is_empty() && path_is_under(path, p.dir(), p.case_fold)
-            })
-            .max_by_key(|p| p.dir().components().count())
+        self.document_state.project_owning(path)
     }
 
     /// The volume rule of the project that owns `path`. A loose document has
     /// no probe, so it keys by the host default.
     pub(crate) fn fold_for_path(&self, path: &std::path::Path) -> CaseFold {
-        fold_of(self.project_owning(path))
+        self.document_state.fold_for_path(path)
     }
 
     pub(super) fn try_save_dirty_path_with(
@@ -582,6 +577,7 @@ impl Signex {
     fn save_held_path(&mut self, path: &std::path::Path) -> anyhow::Result<()> {
         use anyhow::Context as _;
         // Reported as this file's failure; the rest of the batch still saves.
+        self.refuse_during_branch_switch(path)?;
         self.refuse_while_path_op(path, "saved")?;
         self.refuse_save_while_restoring(path)?;
         // A write still running for this sheet could land after the one
@@ -1203,6 +1199,7 @@ mod tests {
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
                 lib_symbols: Default::default(),
+                extensions: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),

@@ -201,95 +201,11 @@ impl BoardIndex {
     }
 
     fn build_with(board: &PcbBoard, bodies: bool) -> Self {
-        let mut items = Vec::new();
-        let mut rejected = Vec::new();
-        let mut areas = Vec::new();
-        let mut keep = |item: ItemRef, shape: Result<Shape, GeomError>| match shape {
-            Ok(shape) => match IndexedItem::new(item, shape) {
-                Ok(indexed) => items.push(indexed),
-                Err(error) => rejected.push(Rejected { item, error }),
-            },
-            Err(error) => rejected.push(Rejected { item, error }),
-        };
-        for footprint in &board.footprints {
-            for pad in &footprint.pads {
-                let item = ItemRef::Pad {
-                    footprint: footprint.uuid,
-                    pad: pad.uuid,
-                };
-                keep(item, pad_shape(footprint, pad));
-            }
-        }
-        for segment in &board.segments {
-            keep(ItemRef::Track(segment.uuid), track_shape(segment));
-        }
-        for via in &board.vias {
-            keep(ItemRef::Via(via.uuid), via_shape(via));
-        }
-        for pad in &board.free.pads {
-            keep(ItemRef::FreePad(pad.uuid), free_pad_shape(pad));
-        }
-        let mut parts = |item: ItemRef, shapes: Result<Vec<Shape>, GeomError>| {
-            for shape in shapes.unwrap_or_else(|error| {
-                rejected.push(Rejected { item, error });
-                Vec::new()
-            }) {
-                match IndexedItem::new(item, shape) {
-                    Ok(indexed) => items.push(indexed),
-                    Err(error) => rejected.push(Rejected { item, error }),
-                }
-            }
-        };
-        for arc in &board.free.arcs {
-            if bodies || arc_is_copper(arc) {
-                parts(ItemRef::Arc(arc.uuid), arc_shapes(arc));
-            }
-        }
-        if bodies {
-            for dimension in &board.free.dimensions {
-                parts(
-                    ItemRef::Dimension(dimension.uuid),
-                    dimension_shapes(dimension),
-                );
-            }
-            for text in &board.texts {
-                let shape =
-                    text_shape(text).and_then(|s| IndexedItem::new(ItemRef::Text(text.uuid), s));
-                match shape {
-                    Ok(indexed) => items.push(indexed),
-                    Err(error) => rejected.push(Rejected {
-                        item: ItemRef::Text(text.uuid),
-                        error,
-                    }),
-                }
-            }
-            for footprint in &board.footprints {
-                let item = ItemRef::Footprint(footprint.uuid);
-                match footprint_body(footprint).and_then(|s| IndexedItem::new(item, s)) {
-                    Ok(indexed) => items.push(indexed),
-                    Err(error) => rejected.push(Rejected { item, error }),
-                }
-                for text in footprint_texts(footprint) {
-                    let item = ItemRef::FootprintText {
-                        footprint: footprint.uuid,
-                        field: text.field,
-                    };
-                    match text.box_shape().and_then(|s| IndexedItem::new(item, s)) {
-                        Ok(indexed) => items.push(indexed),
-                        Err(error) => rejected.push(Rejected { item, error }),
-                    }
-                }
-            }
-            for zone in &board.zones {
-                add_area(zone, &mut areas, &mut items, &mut rejected);
-            }
-            for graphic in &board.graphics {
-                crate::graphic_index::add_graphic(graphic, &mut areas, &mut items, &mut rejected);
-            }
-            for room in &board.rooms {
-                add_room(room, &mut areas, &mut items, &mut rejected);
-            }
-        }
+        let Entries {
+            mut items,
+            mut rejected,
+            areas,
+        } = entries(board, bodies, &|_| true);
         let mut seen = HashSet::new();
         items.retain(|indexed| {
             // An area's or drawing's edges, an arc's chords and a dimension's
@@ -313,7 +229,117 @@ impl BoardIndex {
             areas,
         }
     }
+}
 
+/// The tree entries, refusals and areas of a board's items.
+pub(crate) struct Entries {
+    pub(crate) items: Vec<IndexedItem>,
+    pub(crate) rejected: Vec<Rejected>,
+    pub(crate) areas: Vec<Area>,
+}
+
+/// The entries of the items of `board` whose uuid `want` takes (a pad by its
+/// own uuid, a footprint text by its footprint's), with the bodies, texts,
+/// areas, drawings and rooms when `bodies`: what the index holds, and what
+/// [`item_box`](crate::item_box) boxes, from one list.
+pub(crate) fn entries(board: &PcbBoard, bodies: bool, want: &dyn Fn(Uuid) -> bool) -> Entries {
+    let mut items = Vec::new();
+    let mut rejected = Vec::new();
+    let mut areas = Vec::new();
+    let mut keep = |item: ItemRef, shape: Result<Shape, GeomError>| match shape {
+        Ok(shape) => match IndexedItem::new(item, shape) {
+            Ok(indexed) => items.push(indexed),
+            Err(error) => rejected.push(Rejected { item, error }),
+        },
+        Err(error) => rejected.push(Rejected { item, error }),
+    };
+    for footprint in &board.footprints {
+        for pad in footprint.pads.iter().filter(|pad| want(pad.uuid)) {
+            let item = ItemRef::Pad {
+                footprint: footprint.uuid,
+                pad: pad.uuid,
+            };
+            keep(item, pad_shape(footprint, pad));
+        }
+    }
+    for segment in board.segments.iter().filter(|s| want(s.uuid)) {
+        keep(ItemRef::Track(segment.uuid), track_shape(segment));
+    }
+    for via in board.vias.iter().filter(|v| want(v.uuid)) {
+        keep(ItemRef::Via(via.uuid), via_shape(via));
+    }
+    for pad in board.free.pads.iter().filter(|p| want(p.uuid)) {
+        keep(ItemRef::FreePad(pad.uuid), free_pad_shape(pad));
+    }
+    let mut parts = |item: ItemRef, shapes: Result<Vec<Shape>, GeomError>| {
+        for shape in shapes.unwrap_or_else(|error| {
+            rejected.push(Rejected { item, error });
+            Vec::new()
+        }) {
+            match IndexedItem::new(item, shape) {
+                Ok(indexed) => items.push(indexed),
+                Err(error) => rejected.push(Rejected { item, error }),
+            }
+        }
+    };
+    for arc in board.free.arcs.iter().filter(|a| want(a.uuid)) {
+        if bodies || arc_is_copper(arc) {
+            parts(ItemRef::Arc(arc.uuid), arc_shapes(arc));
+        }
+    }
+    if bodies {
+        for dimension in board.free.dimensions.iter().filter(|d| want(d.uuid)) {
+            parts(
+                ItemRef::Dimension(dimension.uuid),
+                dimension_shapes(dimension),
+            );
+        }
+        for text in board.texts.iter().filter(|t| want(t.uuid)) {
+            let shape =
+                text_shape(text).and_then(|s| IndexedItem::new(ItemRef::Text(text.uuid), s));
+            match shape {
+                Ok(indexed) => items.push(indexed),
+                Err(error) => rejected.push(Rejected {
+                    item: ItemRef::Text(text.uuid),
+                    error,
+                }),
+            }
+        }
+        for footprint in board.footprints.iter().filter(|f| want(f.uuid)) {
+            let item = ItemRef::Footprint(footprint.uuid);
+            match footprint_body(footprint).and_then(|s| IndexedItem::new(item, s)) {
+                Ok(indexed) => items.push(indexed),
+                Err(error) => rejected.push(Rejected { item, error }),
+            }
+            for text in footprint_texts(footprint) {
+                let item = ItemRef::FootprintText {
+                    footprint: footprint.uuid,
+                    field: text.field,
+                };
+                match text.box_shape().and_then(|s| IndexedItem::new(item, s)) {
+                    Ok(indexed) => items.push(indexed),
+                    Err(error) => rejected.push(Rejected { item, error }),
+                }
+            }
+        }
+        for zone in board.zones.iter().filter(|z| want(z.uuid)) {
+            add_area(zone, &mut areas, &mut items, &mut rejected);
+        }
+        for graphic in board.graphics.iter().filter(|g| want(g.uuid)) {
+            crate::graphic_index::add_graphic(graphic, &mut areas, &mut items, &mut rejected);
+        }
+        for room in board.rooms.iter().filter(|r| want(r.uuid)) {
+            add_room(room, &mut areas, &mut items, &mut rejected);
+        }
+    }
+    Entries {
+        items,
+        rejected,
+        areas,
+    }
+}
+
+impl BoardIndex {
     /// An index over items already in nm. Item identity is the caller's
     /// to keep unique: two items with one [`ItemRef`] answer as one hit.
     pub fn from_items(items: Vec<IndexedItem>) -> Self {

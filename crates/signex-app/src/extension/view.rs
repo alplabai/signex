@@ -6,11 +6,13 @@ use signex_i18n::I18n;
 use signex_types::theme::ThemeTokens;
 
 use super::ExtensionMsg;
+use super::context::{EMPTY, ExtensionContext};
 use crate::app::Message;
 
 /// What a view hook may read while it draws: the theme and the language
-/// the rest of the window draws in. Sizes come from the theme and the font
-/// size, never fixed pixels; text goes through the `.ftl` catalogs.
+/// the rest of the window draws in, and the active context. Sizes come from
+/// the theme and the font size, never fixed pixels; text goes through the
+/// `.ftl` catalogs.
 #[derive(Clone, Copy)]
 #[non_exhaustive]
 pub struct ViewContext<'a> {
@@ -18,11 +20,25 @@ pub struct ViewContext<'a> {
     pub tokens: &'a ThemeTokens,
     /// The language the window draws in.
     pub i18n: &'a I18n,
+    /// The active project, the focused document and its selection (#3085),
+    /// valid while the view is drawn.
+    pub context: &'a ExtensionContext,
 }
 
 impl<'a> ViewContext<'a> {
+    /// A view context with an empty active context; the host hands its own
+    /// in ([`Self::with_context`]) before it calls a view hook.
     pub(crate) fn new(tokens: &'a ThemeTokens, i18n: &'a I18n) -> Self {
-        Self { tokens, i18n }
+        Self {
+            tokens,
+            i18n,
+            context: &EMPTY,
+        }
+    }
+
+    /// The same view context, reading `context`.
+    pub(crate) fn with_context(self, context: &'a ExtensionContext) -> Self {
+        Self { context, ..self }
     }
 }
 
@@ -42,4 +58,46 @@ pub trait ExtensionView: Send + 'static {
     fn update(&mut self, _message: ExtensionMsg) -> Task<Message> {
         Task::none()
     }
+}
+
+/// The title bar item an extension draws (#3072): a compact control and
+/// the popover that opens below it.
+///
+/// The title bar owns the control's square and its press, which opens and
+/// closes the popover; [`Self::control`] draws only what is inside the
+/// square (an icon, a short text, a badge) and is clipped to it, so it never
+/// draws over the built-in chrome. The popover is drawn below the item
+/// while it is open and may hold controls of its own, whose messages reach
+/// [`Self::update`] through [`ExtensionMsg::for_view`] and the item's key.
+pub trait TitleBarView: Send + 'static {
+    /// Draw the inside of the control's square. Pure: no IO and no
+    /// mutation. Its own presses are not delivered: the square's press
+    /// toggles the popover.
+    fn control<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg>;
+
+    /// Draw the popover. Pure: no IO and no mutation.
+    fn popover<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg>;
+
+    /// Called with each message addressed to the item's key. Does nothing
+    /// by default.
+    fn update(&mut self, _message: ExtensionMsg) -> Task<Message> {
+        Task::none()
+    }
+}
+
+/// A New Project step or a Project Options section an extension draws
+/// (#3073). It edits its extension's project data: the opaque value stored
+/// under `extensions.<name>` in the `.snxprj` (#3074).
+///
+/// The value lives in the application model, not in the view: `view`
+/// receives it (`None` while nothing is stored) and every message it sends
+/// is the whole new value, which the application stores (in the New
+/// Project draft, or in the project as one undo step).
+pub trait ProjectDataView: Send + 'static {
+    /// Draw the step or section for `value`. Pure: no IO and no mutation.
+    fn view<'a>(
+        &'a self,
+        cx: ViewContext<'a>,
+        value: Option<&serde_json::Value>,
+    ) -> Element<'a, serde_json::Value>;
 }

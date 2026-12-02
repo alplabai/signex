@@ -156,7 +156,11 @@ impl Signex {
             .is_some_and(|text| live.field.refuses(text));
         let open = (self.document_state.engines.get(&live.path))
             .is_some_and(|engine| engine.live_edit_drawing().is_some());
-        let restored = open && !reads;
+        // A lease taken since the preview was asked refuses the commit (#3076).
+        let leased = open
+            && reads
+            && (self.refuse_if_leased(&live.path, crate::extension::EditKind::Edit)).is_some();
+        let restored = open && (!reads || leased);
         if restored {
             self.cancel_live_drawing_edit();
         } else {

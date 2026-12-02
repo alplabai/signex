@@ -134,6 +134,7 @@ requirements-field-max-current = Max load (A)
 requirements-field-margin = Supply margin (%)
 requirements-field-min-layers = Min copper layers
 requirements-field-max-layers = Max copper layers
+requirements-field-waiver = Waiver reason
 # A rail budget card: $net the rails, $limits one phrase per limit, as a list.
 requirements-summary-rail-budget = { $net }: { $limits }
 requirements-summary-rail-supply = load within the source's supply
@@ -151,3 +152,6 @@ requirements-problem-layer-count-asks-nothing = Set a minimum or a maximum layer
 requirements-rail-refused = Rail not changed: { $why }
 # A `query_rail_budget` run that answered nothing; $why is the reason in words.
 requirements-rail-budget-refused = Rail budget not read: { $why }
+# A `check_requirements id=` run refused before it starts; $id is the id given.
+requirements-check-unknown-id = the project has no requirement `{ $id }`
+requirements-check-ambiguous-id = more than one requirement has the id `{ $id }`

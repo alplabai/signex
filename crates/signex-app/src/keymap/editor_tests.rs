@@ -1,7 +1,8 @@
 use super::{
-    AppCommandId, BindingSlot, CommandGroup, KeyStroke, KeymapEditorModel, Platform,
-    ShortcutContext, ShortcutProfileSet, metadata_for,
+    AppCommandId, BindingSlot, KeyStroke, KeymapEditorModel, Platform, ShortcutContext,
+    ShortcutProfileSet,
 };
+use crate::command::catalog::{CommandGroup, metadata_for};
 use std::str::FromStr;
 
 /// Slot of the row bound to `command` with display text `trigger`.

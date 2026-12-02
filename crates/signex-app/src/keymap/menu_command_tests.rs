@@ -15,7 +15,8 @@
 //! `ActiveBarAction` enum variants, not `AppCommandId` strings, so there is
 //! no id to drift.
 
-use super::{AppCommandId, metadata_for};
+use super::AppCommandId;
+use crate::command::catalog::metadata_for;
 
 /// Menu source files scanned for command-id references, relative to the
 /// crate root (`CARGO_MANIFEST_DIR`).

@@ -78,6 +78,7 @@ fn project_data(dir: &Path) -> ProjectData {
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
         lib_symbols: Default::default(),
+        extensions: Default::default(),
         requirements: Default::default(),
         unknown: Default::default(),
     }

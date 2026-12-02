@@ -117,7 +117,7 @@ impl Signex {
         let i18n = &self.ui_state.i18n;
         let action = t!(
             i18n,
-            crate::keymap::metadata_for_str(command_id)?.menu_label_id()
+            crate::command::catalog::metadata_for_str(command_id)?.menu_label_id()
         );
         let shortcut = self.keymap_shortcut_label(command_id);
         if shortcut.is_empty() {

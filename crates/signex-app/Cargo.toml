@@ -79,6 +79,8 @@ sha2 = { workspace = true }
 fontdb = "0.23"
 log = "0.4"
 image = { version = "0.25", default-features = false, features = ["png"] }
+# `render_view` (#3075) answers with its PNG as base64 text.
+base64 = "0.22"
 # UI-WS7 — Distributor APIs flows
 # `webbrowser` opens the DigiKey OAuth2 authorization URL in the user's
 # default browser (the localhost callback is a plain `TcpListener`);

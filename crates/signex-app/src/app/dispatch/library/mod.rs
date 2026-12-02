@@ -61,6 +61,8 @@ mod external_edits;
 #[cfg(test)]
 mod grid_window_tests;
 mod import_dialog;
+#[cfg(test)]
+mod lease_tests;
 mod library_import;
 mod lifecycle;
 mod menu_escape;
@@ -84,6 +86,8 @@ mod primitive_copy;
 mod primitive_copy_tests;
 mod primitive_picker;
 mod primitive_preview;
+#[cfg(test)]
+mod project_lease_tests;
 #[cfg(test)]
 mod range_filter_tests;
 mod read_only;

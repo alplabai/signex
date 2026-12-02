@@ -113,6 +113,7 @@ pub(super) fn problem_words(problem: &ProjectFontProblem) -> Translatable {
         ProjectFontProblem::UnreadableBoardTextFont => {
             Translatable::new(ids::PROJECT_FONTS_BOARD_TEXT_FONT_UNREADABLE)
         }
+        ProjectFontProblem::Held(line) => crate::app::state::untranslated(line.as_str()),
     }
 }
 
@@ -248,6 +249,9 @@ impl Signex {
         {
             return Err(Translatable::new(ids::PROJECT_FONTS_PROJECT_MOVING));
         }
+        if let Some(reason) = self.held_project_refusal(&project_path) {
+            return Err(reason);
+        }
         self.fonts_tab(project_id).adding = true;
         let reading = source.clone();
         Ok(Task::perform(
@@ -285,7 +289,8 @@ impl Signex {
         let Some(waiting) = waiting else {
             self.list_stored_font(project_id, source, stored)
                 .ignore("the outcome is in Messages and the tab");
-            return self.load_project_fonts_task(project_id);
+            let discard = self.discard_unlisted_copy(project_id, stored);
+            return Task::batch([discard, self.load_project_fonts_task(project_id)]);
         };
         let target = self
             .document_state
@@ -297,7 +302,36 @@ impl Signex {
                 Err(reason) => CommandOutcome::Disabled { reason },
             }
         });
-        Task::batch([answered, self.load_project_fonts_task(project_id)])
+        let discard = self.discard_unlisted_copy(project_id, stored);
+        Task::batch([answered, discard, self.load_project_fonts_task(project_id)])
+    }
+
+    /// A file this add copied that the project then did not list (refused
+    /// after the copy, a held project file among the reasons, #3076): it is
+    /// ours and nothing names it, so it is removed on a worker. A file that
+    /// was already there, or that the list names or cannot be read for, is
+    /// left alone.
+    fn discard_unlisted_copy(
+        &self,
+        project_id: ProjectId,
+        stored: &Result<StoredFont, Translatable>,
+    ) -> Task<Message> {
+        let Ok(font) = stored else {
+            return Task::none();
+        };
+        let Some(project) = self.document_state.project_by_id(project_id) else {
+            return Task::none();
+        };
+        let listed = match project.data.project_fonts() {
+            Ok(families) => (families.iter().flat_map(|family| &family.files))
+                .any(|file| file.path == font.path),
+            Err(_) => true,
+        };
+        if !font.copied || listed {
+            return Task::none();
+        }
+        let dir = project.dir().to_path_buf();
+        store::remove_unlisted_copy(dir, font.path.clone(), Arc::clone(&self.ui_state.i18n))
     }
 
     /// List a copied file under its families as one General step and say so
@@ -322,6 +356,13 @@ impl Signex {
             faces: font.info.faces.clone(),
             embedding: font.info.embedding,
         };
+        // Held since the copy began: the file is not listed.
+        let held = (self.document_state.project_by_id(project_id))
+            .and_then(|project| self.held_project_refusal(&project.path));
+        if let Some(reason) = held {
+            self.note_font_refusal(project_id, source, reason.clone());
+            return Err(reason);
+        }
         let changed = match self.apply_project_font(project_id, &command) {
             Ok(changed) => changed,
             Err(problem) => {
@@ -366,6 +407,14 @@ impl Signex {
         }
     }
 
+    /// Why an add may not change the held project file at `project_path`
+    /// (#3076), for the add's own refusal line; `None` when it may.
+    fn held_project_refusal(&self, project_path: &Path) -> Option<Translatable> {
+        let edit = crate::extension::EditKind::Edit;
+        let (_, line) = self.lease_refusal_line(project_path, edit)?;
+        Some(crate::app::state::untranslated(line))
+    }
+
     /// A refused add: the Messages line, and the reason kept for the tab.
     fn note_font_refusal(&mut self, project_id: ProjectId, source: &Path, reason: Translatable) {
         let file = source
@@ -398,12 +447,17 @@ impl Signex {
     /// Apply one Fonts edit to the project's data as one step of its General
     /// history and mark the `.snxprj` dirty: the tab's and the catalog
     /// commands' one commit path. `Ok(false)` when nothing changed or the
-    /// project is no longer loaded.
+    /// project is no longer loaded. A held project file (#3076) is a
+    /// refusal, so the tab keeps what was typed and shows why.
     pub(crate) fn apply_project_font(
         &mut self,
         project_id: ProjectId,
         command: &ProjectFontCommand,
     ) -> Result<bool, ProjectFontProblem> {
+        let edit = crate::extension::EditKind::Edit;
+        if let Some(line) = self.refuse_if_project_leased(project_id, edit) {
+            return Err(ProjectFontProblem::Held(line));
+        }
         let document = &mut self.document_state;
         document.note_project_clean_state(project_id);
         let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {

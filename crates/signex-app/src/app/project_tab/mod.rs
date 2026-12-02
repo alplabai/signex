@@ -17,6 +17,9 @@ mod bom_alternates;
 mod checklist;
 mod commands;
 mod erc_annotation;
+mod extension_sections;
+#[cfg(test)]
+mod extension_sections_tests;
 mod fonts;
 mod general;
 mod libraries;
@@ -124,6 +127,13 @@ pub enum ProjectSection {
     VersionControl,
     /// The project's requirements and their checks (#2339).
     Requirements,
+    /// A section an installed extension added (#3073), by its key, with
+    /// its name. Not in [`Self::ALL`]: listed under Extensions after the
+    /// built-in groups.
+    Extension {
+        key: &'static str,
+        title: signex_i18n::MessageId,
+    },
 }
 
 impl ProjectSection {
@@ -157,6 +167,7 @@ impl ProjectSection {
             ProjectSection::Fonts => ids::PROJECT_SECTION_FONTS,
             ProjectSection::Setup => ids::PROJECT_SECTION_SETUP,
             ProjectSection::Requirements => ids::PROJECT_SECTION_REQUIREMENTS,
+            ProjectSection::Extension { title, .. } => title,
         }
     }
 }
@@ -254,6 +265,13 @@ pub enum ProjectTabMsg {
     SectionSelected {
         project_id: ProjectId,
         section: ProjectSection,
+    },
+    /// An extension's section sent its new value (#3073): stored as the
+    /// extension's project data, one undo step.
+    ExtensionDataEdited {
+        project_id: ProjectId,
+        extension: String,
+        value: serde_json::Value,
     },
     DescriptionEdited {
         project_id: ProjectId,

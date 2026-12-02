@@ -665,3 +665,120 @@ fn a_family_can_be_set_as_the_board_default_and_cleared() {
     ));
     crate::fonts::project_fonts::forget(&dir);
 }
+
+/// #3076: while an extension holds the project file, an add copies and
+/// lists nothing and a board default is not stored: the project stays
+/// clean, with no undo step, and its file on disk is as it was.
+#[test]
+fn a_held_project_file_refuses_every_fonts_edit() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let (host, book) = holder_host();
+    let dir = tempfile::tempdir().expect("a folder");
+    let app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
+    let mut app = app.with_extensions(host);
+    let project = &app.document_state.projects[0];
+    write_project(&project.path, &project.data).expect("the project file");
+    hold(&book, &project.path);
+    app.open_project_tab(0);
+    let id = app.document_state.projects[0].id;
+    let before = on_disk(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+
+    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+    assert!(copied(&app).is_empty(), "nothing is copied");
+    assert!(families(&app).is_empty(), "nothing is listed");
+    let why = problem(&app, id).expect("the refusal is kept for the tab");
+    assert!(why.contains(HELD_REASON), "{why}");
+
+    let set = ProjectFontsMsg::SetBoardDefault {
+        family: Some("Roboto".into()),
+    };
+    send(&mut app, id, set);
+    assert_eq!(app.document_state.projects[0].data.board_text_font(), None);
+    assert!(!app.step_project_tab_history(id, true), "no undo step");
+    assert!(!dirty(&app), "the project stays clean");
+    assert_eq!(on_disk(&app), before, "the project file is unchanged");
+}
+
+type Book = std::sync::Arc<std::sync::Mutex<crate::app::document_lease::tests::LeaseBook>>;
+
+/// The Fonts section of a project over a project file written to a folder of
+/// its own, with the lease holder installed and holding nothing yet.
+fn held_app() -> (Signex, ProjectId, Book, tempfile::TempDir) {
+    let (host, book) = crate::app::document_lease::tests::holder_host();
+    let dir = tempfile::tempdir().expect("a folder");
+    let app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
+    let mut app = app.with_extensions(host);
+    let project = &app.document_state.projects[0];
+    write_project(&project.path, &project.data).expect("the project file");
+    app.open_project_tab(0);
+    let id = app.document_state.projects[0].id;
+    (app, id, book, dir)
+}
+
+/// #3076: a hold that begins while the file is copied off the UI thread
+/// lists nothing, and the copy, which is ours and named by nothing, is
+/// removed; the tab shows why.
+#[test]
+fn a_hold_begun_during_the_copy_lists_nothing_and_removes_the_copy() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold};
+    let (mut app, id, book, _dir) = held_app();
+    let before = on_disk(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    let file = source(outside.path(), "House.ttf", ROBOTO);
+    let picked = ProjectFontsMsg::FilePicked(Some(file));
+    let task = app.update(Message::Project(ProjectMsg::Tab(ProjectTabMsg::Fonts {
+        project_id: id,
+        msg: picked,
+    })));
+    hold(&book, &app.document_state.projects[0].path.clone());
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("the task settles");
+
+    assert!(families(&app).is_empty(), "nothing is listed");
+    assert!(copied(&app).is_empty(), "the copy is removed");
+    let why = problem(&app, id).expect("the refusal is kept for the tab");
+    assert!(why.contains(HELD_REASON), "{why}");
+    assert!(!dirty(&app), "the project stays clean");
+    assert_eq!(on_disk(&app), before, "the project file is unchanged");
+}
+
+/// #3076: a license submitted while the project file is held keeps what was
+/// typed and the tab shows why; released, the same submit lands.
+#[test]
+fn a_held_license_edit_keeps_its_draft_and_shows_why() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, release};
+    let (mut app, id, book, _dir) = held_app();
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+    assert_eq!(families(&app), ["Roboto"]);
+    let typed = ProjectFontsMsg::LicenseEdited {
+        family: "Roboto".into(),
+        text: "OFL-1.1".into(),
+    };
+    send(&mut app, id, typed);
+    hold(&book, &app.document_state.projects[0].path.clone());
+
+    let submitted = ProjectFontsMsg::LicenseSubmitted {
+        family: "Roboto".into(),
+    };
+    send(&mut app, id, submitted.clone());
+    let license = |app: &Signex| {
+        let fonts = app.document_state.projects[0].data.project_fonts();
+        fonts.expect("readable")[0].license.clone()
+    };
+    assert_eq!(license(&app), None, "nothing is stored");
+    let drafts = &app.document_view.project_tabs[&id].fonts.license_drafts;
+    assert_eq!(drafts.get("roboto").map(String::as_str), Some("OFL-1.1"));
+    let why = problem(&app, id).expect("the refusal is kept for the tab");
+    assert!(why.contains(HELD_REASON), "{why}");
+
+    release(&book);
+    send(&mut app, id, submitted);
+    assert_eq!(license(&app).as_deref(), Some("OFL-1.1"));
+    let drafts = &app.document_view.project_tabs[&id].fonts.license_drafts;
+    assert!(drafts.is_empty(), "the landed draft is gone");
+    assert_eq!(problem(&app, id), None);
+    crate::fonts::project_fonts::forget(&project_dir(&app));
+}

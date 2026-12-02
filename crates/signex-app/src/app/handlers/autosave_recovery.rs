@@ -298,13 +298,28 @@ impl Signex {
             );
             return Task::none();
         }
+        // A held document takes no copy (#3076); the prompt comes back. A
+        // row lives in its library, so a lease on the library holds it.
+        let leased = match &restored {
+            RestoredDocument::Row(_) => self.row_library_at(&path),
+            _ => Some(path.clone()),
+        };
+        let held = leased
+            .and_then(|leased| self.refuse_if_leased(&leased, crate::extension::EditKind::Edit));
         let needs_tab = !matches!(restored, RestoredDocument::Project(_));
-        if needs_tab && !self.activate_tab_for_path(&path) {
+        // A held document is refused before its tab is brought forward.
+        if held.is_some() || (needs_tab && !self.activate_tab_for_path(&path)) {
             self.document_state.autosave.offer(offer);
-            self.report_recovery_failure(
-                Translatable::new(ids::NOTICE_RECOVERY_TAB_NOT_ACTIVATED)
-                    .arg("name", file_label(&path)),
-            );
+            match held {
+                Some(line) => {
+                    self.document_view.error_notice =
+                        Some(ErrorNotice::recovery(crate::app::state::untranslated(line)));
+                }
+                None => self.report_recovery_failure(
+                    Translatable::new(ids::NOTICE_RECOVERY_TAB_NOT_ACTIVATED)
+                        .arg("name", file_label(&path)),
+                ),
+            }
             return Task::none();
         }
         // Reads the open document, so before the copy is installed.

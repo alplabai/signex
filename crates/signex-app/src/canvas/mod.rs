@@ -23,6 +23,7 @@ pub(crate) mod drag_preview;
 mod draw;
 pub(crate) mod edge_pan;
 mod erc_marker;
+mod ext_marks;
 mod fitted_view;
 mod ghost_split;
 mod gpu_drag;
@@ -784,6 +785,8 @@ pub struct SchematicCanvas<'a> {
     /// Whether this canvas draws the whole sheet or only what the GPU shader
     /// beneath it cannot (#199).
     mode: ContentMode,
+    /// Extension marks on this sheet (#3068), drawn under the selection.
+    marks: Option<crate::canvas_marks::MarkLayer>,
 }
 
 impl<'a> SchematicCanvas<'a> {
@@ -937,6 +940,7 @@ impl<'a> SchematicCanvas<'a> {
             slot,
             prefs,
             mode: ContentMode::Cpu,
+            marks: None,
         }
     }
 

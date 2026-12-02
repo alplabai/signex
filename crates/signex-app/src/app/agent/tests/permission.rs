@@ -200,7 +200,7 @@ fn the_agent_cannot_raise_its_mode() {
     assert_eq!(reply["status"], "refused", "{reply}");
     assert_eq!(net_colors(&app, "b.snxsch"), 0);
 
-    for id in crate::keymap::all_command_ids() {
+    for id in crate::command::catalog::all_command_ids() {
         assert!(
             !id.contains("permission") && !id.contains("agent_mode"),
             "`{id}` would let an agent change its mode"

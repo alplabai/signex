@@ -186,6 +186,7 @@ impl Signex {
                 iced::Task::batch([task, self.finish_update()])
             }
             FileMsg::SaveAllProbed(plan) => {
+                self.document_state.finish_save_all_probe();
                 let task = self.begin_save_all_planned(*plan);
                 iced::Task::batch([task, self.finish_update()])
             }

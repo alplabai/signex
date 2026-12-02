@@ -216,6 +216,12 @@ impl Signex {
                 if let Some(overlay_msg) = self.escape_overlay_message() {
                     return self.update(overlay_msg);
                 }
+                // A full-window extension surface hides the panels and the
+                // documents, so Esc leaves it before reaching them (#3070).
+                if self.ui_state.full_window.is_some() {
+                    return self
+                        .update(crate::extension::points::FullWindowSurfaceKind::leave_message());
+                }
                 if let Some(dismiss) = self.panel_menu_escape() {
                     return self.update(dismiss);
                 }

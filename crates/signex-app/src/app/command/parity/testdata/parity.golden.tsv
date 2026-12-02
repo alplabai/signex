@@ -738,6 +738,9 @@ import_parameters	bridge	ParameterManager(Io(ImportRequested))	gui	active docume
 import_parameters	in_window_rewrite	document_window	gui	window	routing
 import_parameters	refusal_needs	Schematic	gui	active document	routing
 import_parameters	headless_refusal	headless_refusal	gui	none	routing
+keep_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotSaveRequested))	gui	window	handler
+keep_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
+keep_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
 keepout_from_selection	translator	Pcb(Tools(KeepoutRequested))	gui	active document,selection	handler
 keepout_from_selection	operand_handler	run_operands: named document	core	origin,settings	handler
 keepout_from_selection	in_window_rewrite	document_window	gui	window	routing
@@ -759,6 +762,10 @@ layout_plan_set	refusal_needs_operands	needs_operands_reason	gui	none	routing
 layout_plan_set	headless_missing_operand	needs `document`	core	none	routing
 layout_plan_status	query	run_query	core	origin	handler
 layout_plan_status	headless_missing_operand	needs `document`	core	none	routing
+leave_full_window_surface	bridge	Window(FullWindow(LeaveRequested))	gui	window	handler
+leave_full_window_surface	in_window_rewrite	document_window	gui	window	routing
+leave_full_window_surface	refusal_needs	FullWindowSurface	gui	window	routing
+leave_full_window_surface	headless_refusal	headless_refusal	gui	none	routing
 leave_sheet	bridge	Menu(AscendToParentSheet)	gui	active document	gate
 leave_sheet	in_window_rewrite	document_window	gui	window	routing
 leave_sheet	refusal_needs	ParentSheet	gui	active document	routing
@@ -1522,6 +1529,8 @@ query_pins	query	run_query	core	origin	handler
 query_pins	headless_missing_operand	needs `document`	core	none	routing
 query_power_tree	query	run_query	core	origin	handler
 query_power_tree	headless_missing_operand	needs `document`	core	none	routing
+query_provenance	query	run_query	core	origin	handler
+query_provenance	headless_missing_operand	needs `document`	core	none	routing
 query_rail_budget	query	run_query	core	origin	handler
 query_rail_budget	headless_missing_operand	needs `document`	core	none	routing
 read_document	query	run_query	core	origin	handler
@@ -1582,6 +1591,7 @@ remove_teardrops	headless_missing_operand	needs `document`	core	none	routing
 rename_net_class	operand_handler	run_operands: named document	core	origin	handler
 rename_net_class	refusal_needs_operands	needs_operands_reason	gui	none	routing
 rename_net_class	headless_missing_operand	needs `document`	core	none	routing
+render_view	query	run_query	core	active document,origin	handler
 repair_pin_junctions	bridge	Erc(PinJunctionRepairRequested)	core	active document	handler
 repair_pin_junctions	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
 repair_pin_junctions	in_window_rewrite	document_window	gui	window	routing
@@ -1623,6 +1633,9 @@ reset_workspace_layout	in_window_rewrite	document_window	gui	window	routing
 reset_workspace_layout	headless_refusal	headless_refusal	gui	none	routing
 resolve	query	run_query	core	origin	handler
 resolve	headless_missing_operand	needs `id`	core	none	routing
+restore_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotRestoreRequested))	gui	window	handler
+restore_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
+restore_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
 revert	operand_handler	run_operands: named document	core	active document,window,in-progress edit,origin	handler
 revert	refusal_needs_operands	needs_operands_reason	gui	none	routing
 revert	headless_missing_operand	needs `document`	core	none	routing

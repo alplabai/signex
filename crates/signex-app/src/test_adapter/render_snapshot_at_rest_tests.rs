@@ -125,6 +125,7 @@ fn project_data(dir: &Path) -> signex_types::project::ProjectData {
         requirements: Default::default(),
         parameters: Default::default(),
         lib_symbols: Default::default(),
+        extensions: Default::default(),
         unknown: Default::default(),
     }
 }

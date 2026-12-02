@@ -48,7 +48,10 @@ impl RequestOutcome {
             CommandOutcome::Ran => Self::Ran,
             CommandOutcome::Answered(value) => Self::Answered(value),
             CommandOutcome::UnknownId => Self::Refused {
-                reason: format!("unknown command `{id}`{}", crate::keymap::did_you_mean(id)),
+                reason: format!(
+                    "unknown command `{id}`{}",
+                    crate::command::catalog::did_you_mean(id)
+                ),
                 cause: RefusalCause::NoSuchCommand,
             },
             CommandOutcome::NoBridgeArm => Self::Refused {

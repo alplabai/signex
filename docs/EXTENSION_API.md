@@ -62,6 +62,17 @@ mutation site, as for every other part of the application (ADR-0001). Long or
 blocking work goes in the returned `Task`, never inline. An extension is
 `Send + 'static`.
 
+### One module to import from
+
+Everything an extension names is in `signex_app::extension` (#3086). That
+includes the application's `Message`, which `update` returns a `Task` of and
+`Message::Extension` carries, and `PanelPosition`, the dock region a panel
+opens in. Both are re-exports: `signex_app::app::Message` and
+`signex_app::dock::PanelPosition` are the same types, kept for the
+application's own code. An extension crate imports neither of those paths, so
+it does not depend on the application's module layout. The example extension
+is held to it by a test (see "Walkthrough: an example extension").
+
 ## Ids
 
 An extension's name starts with a lowercase ASCII letter and holds only
@@ -103,6 +114,62 @@ A message for an id that is not installed is dropped with a log line. Name
 payload variants as past-tense events, as the rest of the application does
 (`FileLoaded`, not `LoadFile`). A payload is `Debug + Send + Sync + 'static`.
 
+While a branch switch's checkout runs, every `Message::Extension` is held and
+reaches `update` once the checkout has reported back, in the order it came.
+The app cannot tell an extension's own task result from an action, and a
+dropped result (a lease taken by another user, say) would leave the lease
+hook answering from stale state (#3076).
+
+## The active context {#active-context}
+
+An extension can read what the person is working on (#3085): the active
+project, the document in front and its selection. It is an
+`ExtensionContext`, read-only and built from state the application already
+holds; reading it does no file or network IO, and nothing in it can change
+the application.
+
+| Field | What it holds |
+|---|---|
+| `project: Option<ActiveProject>` | The project export, ERC and annotate use. With a sheet in front, the project whose sheet list or hierarchy holds the sheet; a sheet that no project holds is loose, even one in a project's folder. With any other tab in front (board, symbol, footprint, component row, project, Gerber viewer, library browser, notebook), or no tab, the active project. `id` (the id in its `.snxprj`), `folder` and `name`. |
+| `document: Option<FocusedDocument>` | The document in the main window's front tab: `id` (the id stored in it, which the catalog's read commands take), `kind` (`DocumentKind`: schematic, board, symbol, footprint, component row or project), `path` (`None` for a component row) and `revision` (a sheet's or a board's, as `read_document` reports it; `None` for the other kinds). `None` while the tab in front holds no document (Gerber viewer, library browser, notebook). |
+| `selection: Vec<SelectedObject>` | That document's selection: `SelectedObject::Sheet` (a `SelectedItem`: a sheet object's uuid and `SelectedKind`) or `SelectedObject::Board` (an `ItemRef`: a board item). All three types are re-exported from `signex_app::extension`. Empty for the other kinds. |
+
+```rust
+// in a view hook:
+let count = cx.context.selection.len();
+// in Extension::update:
+if let Some(changed) = message.payload::<ContextChanged>() {
+    self.document = changed.context().document.clone();
+}
+```
+
+- **In a view hook.** `ViewContext::context` borrows the context while the
+  view is drawn. The host reads it after each update, so a view drawn after a
+  change shows the change.
+- **In `update`.** A change of the project, the document in front, its
+  revision or its selection reaches each installed extension's own `update`
+  as a `Message::Extension` with a `ContextChanged` payload.
+  `changed.context()` is the context after the change; the extension keeps
+  what it needs from it. A committed edit to the document in front changes
+  its revision, so it sends a message too, which tells an extension that read
+  the document to read it again. The changes of one frame make one message,
+  so an extension never polls and is not called for every mouse move. Only
+  the application makes a `ContextChanged`.
+- **Ids, not data.** For more detail about a document or a selected object,
+  an extension runs the read-only catalog commands (`document_info`,
+  `read_document` and the like) with the ids it got here.
+- **No project, no context.** While a loose sheet is in front, or another
+  tab or no tab is in front and no project is active, the context is empty:
+  no project, no document and no selection, and a change in that document
+  sends nothing. Bringing a loose sheet to the front, or a project closing
+  with none left, sends one message with the empty context.
+- **The front tab only.** A selection in a tab behind the front one, in a
+  tile pane that is not focused or in a window of its own is not the
+  context's selection.
+- **Headless runs** draw no frame, so no `ContextChanged` is sent there.
+- **Not read without extensions.** With no extension installed the context
+  is never read, so the application does no work for it.
+
 ## Extension points
 
 `register` fills one `ExtensionPoints` per extension, kept apart from every
@@ -117,6 +184,11 @@ other extension's. Each point is a field with a file of its own under
 | Start-screen sections | `start_screen: StartScreenSections` | GUI adapter, outside `app/core/` | open |
 | Preferences | `preferences: Preferences` | GUI adapter, outside `app/core/` | open |
 | Message files | `messages: Messages` | GUI adapter, outside `app/core/` | open, see "Messages an extension ships" |
+| Canvas marks | `canvas_marks: CanvasMarks` | GUI adapter, outside `app/core/` | open, see "Canvas marks" |
+| Full-window surfaces | `full_window: FullWindowSurfaces` | GUI adapter, outside `app/core/` | open, see "Full-window surfaces" |
+| Title bar item | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
+| New Project steps | `new_project: NewProjectSteps` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
+| Project Options sections | `project_options: ProjectOptionsSections` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
 
 A new point gets a file of its own with its entry type and its `add` method,
 and a line under "Changes by version". The rules each point follows are set
@@ -133,6 +205,8 @@ in #2495:
   surface. Built-in rows keep their order.
 - **Start-screen sections.** One named slot; with no extension installed the
   Start screen renders nothing there.
+- **Canvas marks.** Marks are view state only: the host keeps them, the
+  canvas draws them, no document, history or file ever holds them.
 
 Text an extension shows goes through the `.ftl` catalogs like the rest of the
 application, its own messages included (see "Messages an extension ships");
@@ -154,11 +228,12 @@ that is the surface's state:
 | `view(&self, cx: ViewContext) -> Element<ExtensionMsg>` | While the surface is on screen. Pure: no IO, no mutation. | none, required |
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each message addressed to the surface's key. | does nothing |
 
-`ViewContext` carries the theme tokens and the language the window draws in.
-A message the view sends is made with `ExtensionMsg::for_view(owner, key,
-payload)`; the update loop hands it to that surface's `update`. A key the
-extension did not register sends it to the extension's own `update`. A panel
-and a section of one extension share one key space.
+`ViewContext` carries the theme tokens and the language the window draws in,
+and the active context (`cx.context`, see "The active context"). A message the
+view sends is made with `ExtensionMsg::for_view(owner, key, payload)`; the
+update loop hands it to that surface's `update`. A key the extension did not
+register sends it to the extension's own `update`. A panel and a section of
+one extension share one key space.
 
 ### Dock panels
 
@@ -221,6 +296,68 @@ below the reference design and the project lists. Each section is drawn under
 its heading, in install order. With no section added the slot adds nothing to
 the page.
 
+### Title bar item
+
+```rust
+points.title_bar.add("ext.sample.status", label_id, StatusItem::default())?;
+```
+
+An extension adds at most one title bar item (a second is refused with
+`RegisterError::SlotTaken`). The items sit on the right of the title bar,
+after the theme toggle and before the window controls, in install order. The
+item is a `TitleBarView`: `control` draws the inside of a fixed square the
+title bar owns (an icon, a short text, a badge), clipped to it so it never
+draws over the built-in chrome; a press on the square opens the item's
+`popover` below it, and a press outside the popover, Esc or a second press
+closes it. The control's own presses are not delivered; the popover's
+controls send `ExtensionMsg::for_view(owner, key, payload)`, which reaches
+the item's `update`. The label is the square's tooltip. The search field and
+button make room for the items as they do for the window controls, so the
+title bar holds at narrow widths. With no item added the title bar is the
+built-in one (`docs/DECISIONS.md`, 2026-11-26).
+
+The key shares the key space of panels and Start-screen sections.
+
+### New Project steps and Project Options sections
+
+```rust
+points.new_project.add("ext.sample.board", title_id, BoardStep)?;
+points.project_options.add("ext.sample.options", title_id, BoardOptions)?;
+```
+
+A step and a section are `ProjectDataView`s. They edit the extension's
+project data (see "Project data"): `view` receives the stored value (`None`
+while there is none) and every message it sends is the whole new value. The
+value lives in the application model, not in the view.
+
+- **New Project.** The steps follow the dialog's own page, in install order.
+  Next on the dialog's own page needs what Create needs; Next (and Enter)
+  stands where Create does until the last page, and the footer says which
+  page of how many. Skip puts the extension's value back as it was when the
+  step was entered and moves on; Back keeps a step's edits. Create writes
+  each value into the new project in its first write.
+- **Project Options.** The sections are listed under an Extensions group
+  after the built-in groups of the Project tab. The values a section sends
+  in a row join one undo step of the tab, as typing in a field does, until
+  the user switches section or tab, undoes, or makes another edit. A new
+  value dirties the project, and Save writes it.
+
+With no step or section added both dialogs are the built-in ones
+(`docs/DECISIONS.md`, 2026-11-26).
+
+### Project data
+
+An extension keeps its project data in the `.snxprj`, in the `extensions`
+object, under its name: `{"extensions": {"sample": {...}}}` (#3074). The
+value is opaque: Signex never reads it, and writes back the exact text it
+read, byte for byte, whether or not the extension is installed. A value a
+step or section stores is written as compact JSON. The object is left out
+while empty, and no format token changes: a build that predates it keeps it
+as an unknown key. An `extensions` entry that is not an object is kept as
+read and refuses every store. In code it is `ProjectData::extensions`
+(`signex_types::project::ExtensionData`), changed through
+`ProjectData::set_extension_data`.
+
 ### Preferences
 
 ```rust
@@ -261,6 +398,51 @@ the value loaded at launch, or the last one a save landed for; it holds no
 draft, so its footer offers Close. The values stay in the one `extensions`
 object of `prefs.json`.
 
+### Canvas marks
+
+```rust
+let review = points.canvas_marks.add("ext.sample.review")?;
+// later, in update:
+let mark = CanvasMark::new(MarkAnchor::Object(wire), MarkStyle::Outline, MarkTone::Warning);
+Task::done(review.set(sheet_path, vec![mark]))
+```
+
+An extension marks objects or points of a sheet or a board (#3068). `add`
+registers a mark layer under the extension's prefix; a layer key shares the
+key space of the extension's panels and sections. The returned
+`CanvasMarkLayer` makes the messages that change the layer's marks:
+`set(document, marks)` replaces its marks on the document at that path (a
+sheet or a board file; an empty list clears them), `clear(document)` and
+`clear_all()` remove them. The extension returns them from `update` as
+`Task::done`; the host applies them and the extension's `update` never
+receives them.
+
+A `CanvasMark` has an anchor, a style and a tone:
+
+- **Anchor.** `MarkAnchor::Object(uuid)`: a sheet object, or any object a
+  board can select (a footprint, pad, track, via, zone, text, arc,
+  dimension, drawing or room); a mark on an id the
+  document does not hold is not drawn. `MarkAnchor::Point { x_mm, y_mm }`: a
+  point of the document.
+- **Style.** `Outline` (a line around the object, a ring around a point),
+  `Tint` (a wash over the object, a dot on a point), `Badge(text)` (a pill at
+  the object's top right) and `Note(text)` (a pin and the text in a box
+  beside it). Texts are `Translatable`s, rendered in the window's language.
+- **Tone.** `Accent`, `Info`, `Warning` or `Error`: the Graphite theme's
+  status tokens, so marks follow the theme.
+
+The schematic and board canvases draw the marks of the document they show on
+a layer of their own, above the content and below the selection, placed with
+the canvas's camera every frame, so they follow zoom and pan. With no mark
+on a document no layer is drawn. Marks are never written to the document,
+its undo history or any file, and a save, an undo or a revision never sees
+them. Two spellings of one file name one document, by the rule open and
+save use to tell whether two paths are one file; the rule is asked when
+the marks are read, so a case probe that answers later keeps them. Marks follow their
+document through a rename or a Save As, and go when its last tab closes, so
+a file opened again starts unmarked; the extension is not told (version 1
+has no document events).
+
 ### Messages an extension ships
 
 ```rust
@@ -284,6 +466,64 @@ or a command label that names one follows the app language like a built-in
 message. A message the active language's files lack falls back to the en-US
 file, as a built-in message falls back to en-US; the pseudolocale reads the
 en-US files.
+
+### Full-window surfaces {#full-window-surfaces}
+
+```rust
+let review = points.full_window.add("ext.sample.review", title_id, ReviewView::default())?;
+// later, in update:
+return Task::done(review.enter_message());
+```
+
+A full-window surface (#3070) takes the main window's working area for a
+focused mode: the document tabs, every dock and the documents make way for
+it, under the menu bar and above the status bar. A header strip above it
+shows its title, "Esc leaves and puts the workspace back" and a Leave
+button. It is drawn by an `ExtensionView`, like a panel; its key shares one
+key space with the extension's panels and Start-screen sections.
+
+- `FullWindowSurfaceKind::enter_message` shows it. Entering keeps a
+  workspace snapshot (`docs/WORKSPACE_LAYOUTS.md`, "Workspace snapshot").
+- One surface is on screen at a time: entering another replaces it, and the
+  snapshot kept is still the one from before the first.
+- Esc, the `leave_full_window_surface` command, the header's Leave and
+  `FullWindowSurfaceKind::leave_message()` leave it and restore that
+  snapshot, so the dock, its sizes, the split, the tab order and the
+  document in front are as they were. A dialog or menu open over it takes
+  the Esc first. The command is enabled only while a surface is on screen.
+- The documents behind a surface are hidden, so a key typed in the main
+  window does not reach them: only global shortcuts resolve there, and one
+  whose command changes a document (Delete, Undo, Paste and the like) does
+  nothing. The document tabs' own keys, the in-place editor's Tab and the
+  selection-memory keys are ignored too. Global keys that change no document
+  (panels, dialogs, Save) stay live, and so does an undocked document window.
+- `Signex::full_window_surface` names the surface on screen;
+  `ExtensionHost::full_window_surface` finds a registered one by key.
+
+### Document viewer {#document-viewer}
+
+`signex_app::document_viewer` is a read-only view of a schematic sheet or a
+board (#3071), for a full-window surface, a panel or a dialog:
+
+```rust
+use signex_app::document_viewer::{self, ViewedDocument, ViewerState};
+
+// in the surface's state: `viewer: ViewerState`, `sheet: SchematicSheet`
+document_viewer::view(ViewedDocument::Schematic(&self.sheet), 0, &self.viewer, colors, wheel_mode)
+    .map(|gesture| ExtensionMsg::for_view(owner.clone(), KEY, ViewerMoved(gesture)))
+// in update: self.viewer.update(gesture, zoom_step);
+```
+
+It borrows the document and publishes only `ViewerMsg` gestures (wheel and
+pinch zoom, a left drag pans, a double click fits), so it can never change
+the document: a click or a key that would edit on an editor canvas does
+nothing here. `ViewerState::highlight` outlines objects by uuid in the
+canvas selection colour; `follow_selection` highlights them and frames them
+until `stop_following`. `document_viewer::highlight_boxes` gives the boxes.
+A sheet is drawn on its paper; a board's copper and drawings are drawn,
+without its ratsnest, DRC markers or board texts. The drawing is kept until
+the view, the highlight or the `revision` argument changes: a caller showing
+a document that changes passes its revision.
 
 ## One request path
 
@@ -341,13 +581,75 @@ one of an open project's) and the request's `if_revision`. A request whose
 document moved meanwhile is refused with the revision reason, nothing runs
 and no edit-journal line is written, as at request time.
 
+## Document lease hook
+
+`Extension::document_lease(&self, request: &EditRequest) -> Result<(), LeaseRefused>`
+is asked before a document is edited, undone or redone (#3076): a schematic
+sheet, a board, a symbol or footprint file in a library, a library (its
+tables and rows, asked by the `.snxlib` path) and a project file (its
+settings and the files it lists, asked by the `.snxprj` path). `EditRequest` carries the document's
+path and an `EditKind` (`Edit`, `Undo`, `Redo`). The path is one fixed
+spelling of the file: the spelling the application holds the document
+under, so on a case-insensitive volume (or one whose rule is not probed
+yet) two spellings of one file are one request, and one refusal line in
+Messages. Block diagrams (`.snxblk`) are not asked yet (#3174).
+`Err(LeaseRefused::new(reason))` refuses: nothing changes, and the editor
+shows "Not changed: <file> cannot be edited now. <reason>" in Messages, once
+per document while that line is still shown (an edit of it granted again, or
+Messages cleared, shows it once more). On the agent socket and the command
+line the same line is the
+request's refusal reason. The reason is a `Translatable`: one of the
+extension's own messages, or verbatim text.
+
+- **Default.** The default method grants everything, so an extension that
+  does not override it, and the Community binary with no extension at all,
+  behave as before. With several extensions installed they are asked in
+  install order and the first refusal wins.
+- **Save is never asked.** Save, Save As, Save All and the close and quit
+  prompts' saves write a held document as they write any other.
+- **`&self`, inside the update loop.** The hook answers from the extension's
+  own state (updated in `Extension::update`, for example from a `Task` that
+  talks to a lease server) and never blocks.
+
+The edit paths that ask, by where they check:
+
+| Path | Where it asks | Kind |
+|---|---|---|
+| Schematic gateway (every canvas, panel and menu edit of the active sheet, an agent's edit list and every agent or command-line operand edit run on its target) | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording` | Edit |
+| Edits made outside an engine command that check the sheet first (field and drawing-field edits, the Parameter Manager, placement extras, Autoplace, sheet sync, the document operands, `apply_edits` for every sheet it names, panel controls) | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
+| By-path edit and step of a sheet (agent socket, command line) | `sheet_on.rs`, `execute_on_sheet` and `step_sheet_on` | Edit, Undo, Redo |
+| Undo and redo of the active sheet, its net-class picks and grouped steps | `mutation_gateway.rs`, `apply_engine_step`; `pick_undo.rs`, `step_net_class_pick` | Undo, Redo |
+| Board edits, undo and redo, grouped board steps | `handlers/pcb_edit.rs`, `execute_board_commands`, `execute_board_commands_grouped`, `step_board_once`; `undo_groups.rs`, `step_board_undo_group` | Edit, Undo, Redo |
+| Multi-sheet runs (sheet sync, rail rename, sheet numbering, the Parameter Manager's write, Reset Duplicates' write) | `sheet_write.rs`, `write_sheets_as_group` | Edit |
+| Assign Footprints, Replace All across sheets, a footprint swap's linked parts, pin and gate swap, Clear All Net Colors on a sheet that is not active, a library update of a sheet that is not active, a harness type rename | each run's own check before it changes a sheet | Edit |
+| Annotate, Re-prefix and Reset Duplicates | the passes keep a held sheet as they keep a read-only one | Edit |
+| An agent's `revert` | `agent_edits/revert.rs`, every sheet of the group | Undo |
+| A parent sheet's reference to a renamed child: a rename is refused before the file moves; a Save As leaves a held parent's reference as it is | `rename.rs`, `refuse_rename_of_held_parents`; `sheet_references.rs`, `drop_held_parents`, `disk_parent_candidates` and `apply_one_rewrite` | Edit |
+| Symbol and footprint editors: their edits, their own Undo and Redo, Ctrl+Z and Ctrl+Y, the Properties panel | `rename_guard.rs`, `primitive_edit_refusal` and `editor_step_refusal` (`editor_edit_allowed`, `editor_step_allowed`) | Edit, Undo, Redo |
+| A library's tables and rows (the Library Browser, row edits and pricing, primitive picks, New Component, a Component editor's edits and its Undo and Redo) | `read_only.rs`, `refuse_read_only_write`; `rename_guard.rs`, `preview_edit_refusal`; `component_history.rs`, `step_component_editor_at` | Edit, Undo, Redo |
+| The project file's settings (the Project tab's sections and its Undo and Redo, requirements, rails, BOM alternates, the Design Checklist, fonts, rules and their steps, net classes and their steps and picks, the board's net classes, fab outputs, differential pair classes) | each settings write: `apply_project_general`, `apply_project_section`, `apply_project_requirement`, `apply_project_rail`, `apply_bom_alternate`, `apply_project_checklist`, `apply_project_font` (a held refusal keeps the tab's typed text and shows the reason there; an added font file is not copied while the project file is held, and a copy made before the hold began is removed), `replace_rule_state_of`, `step_rules_of`, `step_project_tab_history`, `handle_net_class_message_on`, `edit_board_net_classes`, `step_board_net_classes`, `refuse_pick_if_project_leased`, `store_fab_kinds`, `apply_diff_pair_classes` | Edit, Undo, Redo |
+| The project file's library symbol body table: a sheet save that would hold the sheet's bodies in it (the sheet embeds them instead, so the save loses nothing and adds no Messages line), an Update from library of every placement, which would make a body the table's current one: asked once per Update, before any sheet is written, so a held project file leaves every sheet as it was | `project_bodies.rs`, `prepare_project_bodies` and `adopt_into_project_table`; `updates.rs`, `apply_reads`; `updates/project.rs`, `adopt_across_project` | Edit |
+| The project file's structure, before any file is copied, written, moved or deleted (Add New, Add Existing and a copy that lands after the hold began, Remove from Project and Delete, the rename of a file, a library or the project, New PCB when it names the board or seeds a fab tier, Create child sheet and Use existing file, New Library, a new symbol or footprint library file and its landing, the ERC waivers a new sheet id re-keys, Remove from Project and Locate of a missing library, a Save As that would re-point the project or attach a library to it) | `read_only_project.rs`, `refuse_file_list_change`; `add.rs`, `handle_add_existing_files_copied` and `register_written_schematic`; `rename.rs`, `handle_rename_submit`; `new_pcb.rs`, `new_pcb_path_checked`; `child_sheet_create.rs`, `refuse_child_sheet_if_project_leased`; `registration.rs`, `handle_create_library_at_path`, `write_new_library_file` and `register_standalone_library_on_project`; `document_ids/waivers.rs`, `follow_waivers`; `recovery.rs`, `held_projects_listing`; `save_as_project.rs`, `follow_save_as_in_project`; `save.rs`, `attach_library_for_path` | Edit |
+| A branch switch that would change a held project file, or a held open sheet, board or library (by its `.snxlib`), is refused before the tree moves; a project held after the switch began is not reopened from the changed file, though the checkout has already written it | `project_git/switch.rs`, `start_branch_switch` (`leased_documents_under`); `project_git/reopen.rs`, `reopen_project` | Edit |
+| Restore of a recovery copy into a held document of any kind: a sheet, a board, a symbol or footprint file, a Component editor's row (asked by its library) or a project file. The copy is offered again | `autosave_recovery.rs`, `restore_loaded` | Edit |
+| History-panel Restore of a held document, before the restore is armed or the file is written | `document_files/history.rs`, `handle_history_restore_clicked` | Edit |
+| A child sheet an agent's `sync_sheet_entries direction=to_sheet` writes, which the edit list does not name | `agent_edits/joined.rs`, `join_agent_step` | Edit |
+
+Every function that writes a project file is listed in
+`crates/signex-app/src/app/project_file_writers_tests.rs` with the function
+that asks the hook for it, or with the reason it is exempt; a source scan
+fails the tests when a writer is missing from that list.
+
+Load-time repairs the app makes when a sheet opens go through the gateway,
+so a held sheet opens as it is on disk.
+
 ## Catalog commands
 
 An extension adds a command with one catalog row and one handler:
 
 ```rust
 use signex_app::extension::{
-    CommandFlags, CommandMetadata, Extension, ExtensionMsg, ExtensionPoints,
+    CommandFlags, CommandMetadata, Extension, ExtensionMsg, ExtensionPoints, Message,
 };
 
 static SAY_HELLO: CommandMetadata = CommandMetadata {
@@ -370,7 +672,7 @@ impl Extension for Sample {
         debug_assert!(added.is_ok(), "{added:?}");
     }
 
-    fn update(&mut self, message: ExtensionMsg) -> iced::Task<signex_app::app::Message> {
+    fn update(&mut self, message: ExtensionMsg) -> iced::Task<Message> {
         if message.payload::<HelloSaid>().is_some() { /* ... */ }
         iced::Task::none()
     }
@@ -441,10 +743,18 @@ impl Extension for Sample {
 
 ## Walkthrough: an example extension
 
-`crates/signex-app/tests/example_extension.rs` is a whole extension written
-against the public API only, as a binary built on `signex-app` would write
-it, and runs under `cargo test --workspace`. It adds one dock panel, one
-Tools menu row and one catalog command, and its tests drive each one.
+`crates/signex-app/tests/example_extension/extension.rs` is a whole
+extension written against the public API only, as a binary built on
+`signex-app` would write it; `crates/signex-app/tests/example_extension.rs`
+drives it and runs under `cargo test --workspace`. It adds one dock panel,
+one Tools menu row and one catalog command, and its tests drive each one.
+
+The extension names `signex_app` only through `signex_app::extension`: its
+`Message`, `PanelPosition` and `MessageId` come from there too (#3086). The
+test `the_example_names_only_extension_paths` reads the extension's source
+and fails on any other `signex_app::` path, `signex_app::app` and
+`signex_app::dock` among them. The driving code, which plays the user and
+the window, reaches the rest of the crate.
 
 **1. Name and ids.** The extension is named `example`, so each id it adds
 is `ext.example.` and one snake_case segment: the panel key
@@ -531,8 +841,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   public constructor), `ExtensionMsg`, `ExtensionHost`, `InstallError`, `launch::run` and
   `Signex::with_extensions`.
 - `Message::Extension`, routed to the owning extension alone.
-- `ExtensionPoints` with six points: catalog commands, dock panels,
-  menu rows, Start-screen sections, preferences and message files.
+- `ExtensionPoints` with seven points: catalog commands, dock panels,
+  menu rows, Start-screen sections, preferences, message files and canvas
+  marks.
 - An extension's own `.ftl` files: `Messages::{add, id, prefix, files}`,
   `MessageId::extension`, `ExtensionMessages`, `RegisterError::InvalidMessages`,
   `I18n::has_message`; `Preferences::add` takes a label and an optional help
@@ -571,6 +882,31 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   (`crates/signex-app/tests/example_extension.rs`).
 - One request path: `Signex::run_command_request`, `CommandRequest`,
   `RequestSurface`, `RequestOutcome` and `RefusalCause`, with `if_revision`.
+- Canvas marks (#3068): `ExtensionPoints::canvas_marks`, `CanvasMarks::add`,
+  `CanvasMarkLayer` with `set`, `clear` and `clear_all`, `CanvasMark`,
+  `MarkAnchor`, `MarkStyle` and `MarkTone`. Added without raising the
+  version.
+- Added within version 1 (an addition, so the version stays 1): full-window
+  surfaces (`ExtensionPoints::full_window`, `FullWindowSurfaces::add`,
+  `FullWindowSurfaceKind` with `enter_message` and `leave_message`,
+  `ExtensionHost::full_window_surface`, `Signex::full_window_surface`,
+  #3070) and the read-only document viewer (`document_viewer::{view,
+  ViewedDocument, ViewerState, ViewerMsg, highlight_boxes}`, #3071).
+- Added without raising the version: the title bar item point
+  (`TitleBarItems`, `TitleBarView`, `RegisterError::SlotTaken`, #3072), the
+  New Project step and Project Options section points (`NewProjectSteps`,
+  `ProjectOptionsSections`, `ProjectDataView`, #3073) and extension project
+  data in the `.snxprj` (`signex_types::project::ExtensionData`,
+  `ProjectData::set_extension_data`, #3074).
+- The document lease hook: `Extension::document_lease`, `EditRequest`,
+  `EditKind` and `LeaseRefused` (#3076), with a default that grants every
+  edit.
+- Added within version 1 (an addition, so the version stays 1): the active
+  context (`ExtensionContext`, `ActiveProject`, `FocusedDocument`,
+  `DocumentKind`, `SelectedObject`, `ContextChanged`, `ViewContext::context`,
+  `ExtensionHost::context`, and `SelectedItem`, `SelectedKind` and `ItemRef`
+  re-exported, #3085), and `Message` and `PanelPosition` re-exported from
+  `signex_app::extension` (#3086).
 
 ## Implementation notes (version 1 defaults)
 
@@ -580,9 +916,18 @@ rule.
 
 - **Stability.** Version 1 promises the versioning rule above and nothing
   more.
-- **What an extension can read.** `update` receives only its own message; an
-  extension cannot read the documents, the selection or other application
-  state.
+- **What an extension can read.** `update` receives only its own message,
+  `ContextChanged` among them. An extension reads the active context (the
+  active project, the document in front and its selection, as ids; see "The
+  active context") and, through the read-only catalog commands, a document by
+  its id; no other application state. A step or section reads only its own
+  extension's project data.
+- **Which context.** The project is the one the table under "The active
+  context" names, the document is the main window's front tab (not a tile
+  pane or a window of its own), and only a schematic sheet's and a board's
+  selections are reported. While the front document belongs to no open
+  project, or no tab is open and no project is active, the whole context is
+  empty.
 - **Boot work.** Install returns no `Task`, so an extension starts no
   background work at boot.
 - **Headless runs.** `headless::boot_headless` and `signex-cli` install no

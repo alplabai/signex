@@ -138,7 +138,7 @@ impl Signex {
             Message::DiffPairClasses(msg) => self.dispatch_diff_pair_classes_message(msg),
             Message::GerberViewer(msg) => self.dispatch_gerber_viewer_message(msg),
             Message::BlockDiagram(msg) => self.dispatch_block_diagram_message(msg),
-            Message::Extension(msg) => self.extensions.route(msg),
+            Message::Extension(msg) => self.route_extension_message(msg),
         }
     }
 
@@ -565,6 +565,7 @@ impl Signex {
                 // `Level::Normal` open-behind issue as the modal/tab.
                 Task::batch([iced::window::gain_focus(id), window_scale_task(id)])
             }
+            WindowMsg::FullWindow(msg) => self.dispatch_full_window_message(msg),
             // Dock back closes the panel's window; `SecondaryWindowClosed`
             // then re-docks the panel in its home region, as the close does.
             WindowMsg::DetachedPanelDockBackPressed(id) => {

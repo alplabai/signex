@@ -9,7 +9,7 @@
 //! rendering. `super::flatten` is the one place that walks this data
 //! into widgets.
 
-use crate::keymap::command_menu_message;
+use crate::command::catalog::command_menu_message;
 use crate::library::editor::symbol::state::{
     SymbolSelection, selected_is_alignable, selected_is_deletable, selection_is_join_eligible,
 };

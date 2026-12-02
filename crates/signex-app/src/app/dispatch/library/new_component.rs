@@ -40,6 +40,10 @@ impl Signex {
             );
             return Task::none();
         };
+        let root = self.library.open_libraries[library_idx].root.clone();
+        if self.refuse_read_only_write(&root) {
+            return Task::none();
+        }
         let library = &self.library.open_libraries[library_idx];
         let library_id = library.library_id;
         let display_name = library.display_name.clone();

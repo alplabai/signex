@@ -22,6 +22,9 @@ pub(crate) mod cards;
 pub(crate) mod customize;
 mod document_setup;
 pub(crate) mod preview;
+mod steps;
+#[cfg(test)]
+mod steps_tests;
 mod summary;
 mod templates;
 #[cfg(test)]
@@ -94,6 +97,65 @@ impl Signex {
                 tokens,
             )
         };
+        // An extension's step page (#3073), else the dialog's own page.
+        let body = match self.new_project_step_body(state) {
+            Some(step) => step,
+            None => self.new_project_own_page(state),
+        };
+        let hint = text(
+            self.new_project_step_hint(state)
+                .unwrap_or_else(|| t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT)),
+        )
+        .size(TS.body)
+        .color(tokens::muted_text(tokens))
+        .boxed();
+        // Next stands where Create does while a step follows.
+        let primary = if creating {
+            ids::DIALOG_NEW_PROJECT_CREATING
+        } else if self.new_project_has_next_page() {
+            ids::DIALOG_NEW_PROJECT_NEXT
+        } else {
+            ids::DIALOG_NEW_PROJECT_CREATE
+        };
+        let mut buttons = vec![dialog_button(
+            t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL),
+            DialogButtonKind::Cancel,
+            cancel,
+            tokens,
+        )];
+        buttons.extend(self.new_project_step_buttons(state, i18n));
+        buttons.push(dialog_button(
+            t!(i18n, primary),
+            super::graphite::call_to_action(tokens),
+            state
+                .can_create()
+                .then(|| np(NewProjectMsg::SubmitRequested)),
+            tokens,
+        ));
+        let footer = dialog_footer_split(vec![hint], buttons);
+        let (width, height) = if windowed {
+            (Length::Fill, Length::Fill)
+        } else {
+            // The fallback card has the height the wrapper centres on, so the
+            // body scrolls inside it and the footer stays on the card.
+            let (w, h) =
+                super::widgets::fit_modal_size(self.ui_state.window_size, sizes::NEW_PROJECT);
+            (Length::Fixed(w), Length::Fixed(h))
+        };
+        container(column![header, body, footer].width(width).height(height))
+            .width(width)
+            .height(height)
+            .style(crate::styles::modal_card(tokens))
+            .clip(true)
+            .boxed()
+    }
+
+    /// The dialog's own page: the fields, Start from, then the profile cards
+    /// and Customize or the template cards, beside their preview, with the
+    /// larger preview over them while open.
+    fn new_project_own_page<'a>(&'a self, state: &'a NewProjectState) -> Element<'a, Message> {
+        let tokens = &self.document_view.panel_ctx.tokens;
+        let i18n = self.ui_state.i18n.as_ref();
         // Start from: Profile keeps the profile cards and Customize; Template
         // shows the template cards and their preview (mockup row 216).
         let from_template = state.start_from == StartFrom::Template;
@@ -136,56 +198,11 @@ impl Signex {
             .boxed()
         };
         let columns: Element<'_, Message> = row![left, pane].height(Length::Fill).boxed();
-        let body = with_larger_preview(
+        with_larger_preview(
             columns,
             board_rules::expanded_layer(state, canvas_colors, i18n, tokens)
                 .map(|e| iced::Widget::boxed(e.map(np))),
-        );
-        let hint = text(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT))
-            .size(TS.body)
-            .color(tokens::muted_text(tokens))
-            .boxed();
-        let footer = dialog_footer_split(
-            vec![hint],
-            vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(
-                        i18n,
-                        if creating {
-                            ids::DIALOG_NEW_PROJECT_CREATING
-                        } else {
-                            ids::DIALOG_NEW_PROJECT_CREATE
-                        }
-                    ),
-                    super::graphite::call_to_action(tokens),
-                    state
-                        .can_create()
-                        .then(|| np(NewProjectMsg::SubmitRequested)),
-                    tokens,
-                ),
-            ],
-        );
-        let (width, height) = if windowed {
-            (Length::Fill, Length::Fill)
-        } else {
-            // The fallback card has the height the wrapper centres on, so the
-            // body scrolls inside it and the footer stays on the card.
-            let (w, h) =
-                super::widgets::fit_modal_size(self.ui_state.window_size, sizes::NEW_PROJECT);
-            (Length::Fixed(w), Length::Fixed(h))
-        };
-        container(column![header, body, footer].width(width).height(height))
-            .width(width)
-            .height(height)
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+        )
     }
 }
 

@@ -6,6 +6,9 @@
 //! dirty again. A point that no step can reproduce any more is forgotten and
 //! the row stays dirty until the next save: when in doubt, dirty.
 
+use std::sync::Arc;
+
+use signex_engine::{AppliedStep, Stamped, StepMark, StepProvenance};
 use signex_history::History;
 use signex_library::ComponentRow;
 
@@ -15,9 +18,10 @@ use super::{RowDraft, RowEditor, RowEditorMut};
 /// Depth cap of the undo and redo stacks.
 const HISTORY_DEPTH: usize = signex_history::DEFAULT_UNDO_DEPTH;
 
-/// The snapshot history and saved position of one preview's row.
+/// The snapshot history and saved position of one preview's row; each step
+/// carries who made it (#3067).
 #[derive(Debug)]
-pub struct RowHistory(History<ComponentRow>);
+pub struct RowHistory(History<Stamped<ComponentRow>>);
 
 impl RowHistory {
     /// A row read from the library: the empty history is the saved state.
@@ -43,7 +47,7 @@ impl RowHistory {
 
     /// Every row an undo or redo can restore.
     pub fn rows(&self) -> impl Iterator<Item = &ComponentRow> {
-        self.0.states()
+        self.0.states().map(|step| &step.state)
     }
 
     /// Is there an edit to undo?
@@ -60,8 +64,8 @@ impl RowHistory {
     /// can restore, so stepping to one does not bring back a pre-cascade pin
     /// (#1840).
     pub fn rebase_onto_cascade(&mut self, stored: &ComponentRow) {
-        for row in self.0.states_mut() {
-            crate::library::preview_rebase::rebase_onto_cascade(row, stored);
+        for step in self.0.states_mut() {
+            crate::library::preview_rebase::rebase_onto_cascade(&mut step.state, stored);
         }
     }
 
@@ -88,13 +92,32 @@ impl RowHistory {
 
     /// An edit turned `before` into the current row.
     fn record(&mut self, before: ComponentRow) {
-        self.0.record(before);
+        self.0.record(Stamped::recorded_now(before));
     }
 
     /// Move one step: the state to show, the `current` one going to the
-    /// opposite stack.
+    /// opposite stack with the step's stamp.
     fn step(&mut self, current: ComponentRow, undo: bool) -> Option<ComponentRow> {
-        self.0.step(current, undo)
+        let target = self.0.begin_step(undo)?;
+        let stamp = target.stamp.carried_now(undo);
+        self.0.finish_step(Stamped::new(current, stamp), undo);
+        Some(target.state)
+    }
+
+    /// Give `provenance` to every step recorded after `mark` that has none
+    /// yet. Returns how many took it.
+    pub fn stamp_steps_after(&mut self, mark: StepMark, provenance: &Arc<StepProvenance>) -> usize {
+        signex_engine::stamp_history_after(&mut self.0, mark, provenance)
+    }
+
+    /// The applied steps whose last application left a revision after
+    /// `since`, oldest first, each with the row's fields it changed (by their
+    /// stored name). `row` is the row as it is now.
+    pub fn applied_steps_since(&self, row: &ComponentRow, since: u64) -> Vec<AppliedStep> {
+        signex_engine::applied_steps(&self.0, since, |step, next| {
+            let after = next.map_or(row, |next| &next.state);
+            signex_engine::field_changes("field", &step.state, after)
+        })
     }
 }
 

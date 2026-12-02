@@ -9,7 +9,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, rich_text, span, text};
 
 use crate::app::command_palette::{CommandAction, CommandEntry, CommandSource};
-use crate::keymap::metadata_for;
+use crate::command::catalog::metadata_for;
 use crate::styles::{self, Radii, Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;

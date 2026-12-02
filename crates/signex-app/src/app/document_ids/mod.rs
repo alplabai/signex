@@ -22,8 +22,9 @@ pub(crate) use confine::{
     confined_read, confined_read_in, inside_folder, open_sheets_inside, readable_file,
     resolves_inside,
 };
+pub(crate) use entries::DocumentEntry;
+pub use entries::DocumentKind;
 pub(crate) use entries::referenced_files;
-pub(crate) use entries::{DocumentEntry, DocumentKind};
 pub use headers::HeaderRead;
 #[cfg(test)]
 pub(crate) use headers::read_header_id;

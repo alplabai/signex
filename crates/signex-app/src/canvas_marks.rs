@@ -1,0 +1,306 @@
+//! Extension canvas marks (#3068) as the schematic and board canvases draw
+//! them: anchored in document mm, placed in screen px with the canvas's own
+//! camera every frame (so they follow zoom and pan), and drawn in the
+//! Graphite status inks above the content and below the selection. Pure but
+//! for [`draw`]; nothing here reaches a document. Rules: `docs/EXTENSION_API.md`,
+//! "Canvas marks".
+
+use iced::widget::canvas::{self, Frame, Path, Stroke};
+use iced::{Color, Point, Rectangle, Size};
+use signex_i18n::I18n;
+use signex_types::theme::ThemeTokens;
+use uuid::Uuid;
+
+use crate::extension::points::{CanvasMark, MarkAnchor, MarkStyle, MarkTone};
+use crate::render_config::to_iced;
+use crate::styles::tokens::resolve;
+
+/// Space between an object and its outline, in screen px.
+const PAD_PX: f32 = 4.0;
+/// The ring around a point, and the dot of a tinted point.
+const RING_PX: f32 = 7.0;
+const DOT_PX: f32 = 4.0;
+const PIN_PX: f32 = 3.0;
+const OUTLINE_PX: f32 = 1.5;
+const RADIUS_PX: f32 = 3.0;
+/// Alpha of a tint over its object, so the object still reads.
+const TINT_ALPHA: f32 = 0.35;
+/// The text size of a badge and a note, from the type scale.
+const TEXT_PX: f32 = crate::styles::TypeScale::DEFAULT.caption;
+
+/// A box in document mm: `[min_x, min_y, max_x, max_y]`.
+pub(crate) type WorldBox = [f64; 4];
+
+/// The Graphite inks a mark is drawn in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MarkInk {
+    accent: (Color, Color),
+    info: (Color, Color),
+    warn: (Color, Color),
+    err: (Color, Color),
+    note_fill: Color,
+    note_text: Color,
+    badge_text: Color,
+}
+
+impl MarkInk {
+    pub(crate) fn from_tokens(tokens: &ThemeTokens) -> Self {
+        let r = resolve(tokens);
+        Self {
+            // An accent mark is drawn copper on the canvas, like the canvas
+            // highlights, not a selected row or a chip (#3245).
+            // ast-grep-ignore: no-copper-wash
+            accent: (to_iced(&tokens.accent), r.accent_soft),
+            info: (r.info, r.info_soft),
+            warn: (to_iced(&tokens.warning), r.warn_soft),
+            err: (to_iced(&tokens.error), r.err_soft),
+            note_fill: r.raised,
+            note_text: to_iced(&tokens.text),
+            badge_text: r.accent_text,
+        }
+    }
+
+    /// The strong and the soft ink of `tone`.
+    fn of(&self, tone: MarkTone) -> (Color, Color) {
+        match tone {
+            MarkTone::Info => self.info,
+            MarkTone::Warning => self.warn,
+            MarkTone::Error => self.err,
+            MarkTone::Accent => self.accent,
+        }
+    }
+}
+
+/// What a mark draws, its text in the window's language.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum MarkKind {
+    Outline,
+    Tint,
+    Badge(String),
+    Note(String),
+}
+
+/// A mark ready for a canvas.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MarkInput {
+    pub anchor: MarkAnchor,
+    pub kind: MarkKind,
+    pub tone: MarkTone,
+}
+
+/// The marks one canvas draws this frame and the inks it draws them in.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MarkLayer {
+    pub inputs: Vec<MarkInput>,
+    pub ink: MarkInk,
+}
+
+impl MarkLayer {
+    /// The marks `marks` hold, in `i18n`'s language and `tokens`' inks;
+    /// `None` when there are none, so a canvas with no mark draws no layer.
+    pub(crate) fn of<'a>(
+        marks: impl IntoIterator<Item = &'a CanvasMark>,
+        i18n: &I18n,
+        tokens: &ThemeTokens,
+    ) -> Option<Self> {
+        let inputs = inputs(marks, i18n);
+        (!inputs.is_empty()).then(|| Self {
+            inputs,
+            ink: MarkInk::from_tokens(tokens),
+        })
+    }
+}
+
+/// `marks` with their texts rendered in `i18n`'s language.
+pub(crate) fn inputs<'a>(
+    marks: impl IntoIterator<Item = &'a CanvasMark>,
+    i18n: &I18n,
+) -> Vec<MarkInput> {
+    marks
+        .into_iter()
+        .map(|mark| MarkInput {
+            anchor: mark.anchor,
+            kind: match &mark.style {
+                MarkStyle::Tint => MarkKind::Tint,
+                MarkStyle::Badge(text) => MarkKind::Badge(text.render(i18n)),
+                MarkStyle::Note(text) => MarkKind::Note(text.render(i18n)),
+                _ => MarkKind::Outline,
+            },
+            tone: mark.tone,
+        })
+        .collect()
+}
+
+/// A mark placed on the screen.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum ScreenMark {
+    Outline {
+        rect: Rectangle,
+        ink: Color,
+    },
+    Tint {
+        rect: Rectangle,
+        ink: Color,
+    },
+    Ring {
+        at: Point,
+        ink: Color,
+    },
+    Dot {
+        at: Point,
+        ink: Color,
+    },
+    Badge {
+        at: Point,
+        text: String,
+        fill: Color,
+        ink: Color,
+    },
+    Note {
+        pin: Point,
+        text: String,
+        edge: Color,
+        fill: Color,
+        ink: Color,
+    },
+}
+
+/// Place `marks`: an object anchor by `object_box` (`None`: the document
+/// does not hold it, and the mark is not drawn), each corner of a box and a
+/// point through `to_screen`, the canvas's camera now.
+pub(crate) fn place(
+    marks: &[MarkInput],
+    object_box: impl Fn(Uuid) -> Option<WorldBox>,
+    to_screen: impl Fn(f64, f64) -> Point,
+    ink: &MarkInk,
+) -> Vec<ScreenMark> {
+    marks
+        .iter()
+        .filter_map(|mark| {
+            let (strong, soft) = ink.of(mark.tone);
+            let rect = match mark.anchor {
+                MarkAnchor::Object(id) => Some(screen_rect(object_box(id)?, &to_screen)),
+                _ => None,
+            };
+            let at = match mark.anchor {
+                MarkAnchor::Point { x_mm, y_mm } => to_screen(x_mm, y_mm),
+                _ => rect.map(|r| Point::new(r.x + r.width, r.y))?,
+            };
+            Some(match (&mark.kind, rect) {
+                (MarkKind::Outline, Some(rect)) => ScreenMark::Outline { rect, ink: strong },
+                (MarkKind::Outline, None) => ScreenMark::Ring { at, ink: strong },
+                (MarkKind::Tint, Some(rect)) => ScreenMark::Tint { rect, ink: soft },
+                (MarkKind::Tint, None) => ScreenMark::Dot { at, ink: strong },
+                (MarkKind::Badge(text), _) => ScreenMark::Badge {
+                    at,
+                    text: text.clone(),
+                    fill: strong,
+                    ink: ink.badge_text,
+                },
+                (MarkKind::Note(text), _) => ScreenMark::Note {
+                    pin: at,
+                    text: text.clone(),
+                    edge: strong,
+                    fill: ink.note_fill,
+                    ink: ink.note_text,
+                },
+            })
+        })
+        .collect()
+}
+
+/// The screen box around `world`, padded: all four corners go through
+/// `to_screen`, since a turned board view turns the box.
+fn screen_rect(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point) -> Rectangle {
+    let [x0, y0, x1, y1] = world;
+    let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| to_screen(x, y));
+    let min_x = corners.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
+    let min_y = corners.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+    let max_x = corners
+        .iter()
+        .map(|p| p.x)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let max_y = corners
+        .iter()
+        .map(|p| p.y)
+        .fold(f32::NEG_INFINITY, f32::max);
+    Rectangle::new(
+        Point::new(min_x - PAD_PX, min_y - PAD_PX),
+        Size::new(max_x - min_x + 2.0 * PAD_PX, max_y - min_y + 2.0 * PAD_PX),
+    )
+}
+
+/// Draw `marks` in order.
+pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
+    let font = crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT);
+    let line = |ink: Color| Stroke::default().with_color(ink).with_width(OUTLINE_PX);
+    for mark in marks {
+        match mark {
+            ScreenMark::Outline { rect, ink } => {
+                let path = Path::rounded_rectangle(rect.position(), rect.size(), RADIUS_PX.into());
+                frame.stroke(&path, line(*ink));
+            }
+            ScreenMark::Tint { rect, ink } => {
+                let path = Path::rounded_rectangle(rect.position(), rect.size(), RADIUS_PX.into());
+                frame.fill(
+                    &path,
+                    Color {
+                        a: TINT_ALPHA,
+                        ..*ink
+                    },
+                );
+            }
+            ScreenMark::Ring { at, ink } => frame.stroke(&Path::circle(*at, RING_PX), line(*ink)),
+            ScreenMark::Dot { at, ink } => frame.fill(&Path::circle(*at, DOT_PX), *ink),
+            ScreenMark::Badge {
+                at,
+                text,
+                fill,
+                ink,
+            } => {
+                let size = text_box(text);
+                let top_left = Point::new(at.x - size.width / 2.0, at.y - size.height / 2.0);
+                let pill = Path::rounded_rectangle(top_left, size, (size.height / 2.0).into());
+                frame.fill(&pill, *fill);
+                frame.fill_text(label(text, top_left, *ink, font));
+            }
+            ScreenMark::Note {
+                pin,
+                text,
+                edge,
+                fill,
+                ink,
+            } => {
+                frame.fill(&Path::circle(*pin, PIN_PX), *edge);
+                let size = text_box(text);
+                let top_left = Point::new(pin.x + 2.0 * PAD_PX, pin.y - size.height - PAD_PX);
+                let card = Path::rounded_rectangle(top_left, size, RADIUS_PX.into());
+                frame.fill(&card, *fill);
+                frame.stroke(&card, line(*edge));
+                frame.fill_text(label(text, top_left, *ink, font));
+            }
+        }
+    }
+}
+
+/// The box a one-line text takes, with room around it; the width is
+/// estimated from the caption size, as the canvas has no text measure.
+fn text_box(text: &str) -> Size {
+    let chars = text.chars().count() as f32;
+    Size::new(chars * TEXT_PX * 0.6 + 2.0 * PAD_PX, TEXT_PX + PAD_PX)
+}
+
+fn label(text: &str, top_left: Point, ink: Color, font: iced::Font) -> canvas::Text {
+    canvas::Text {
+        content: text.to_string(),
+        position: Point::new(top_left.x + PAD_PX, top_left.y + PAD_PX / 2.0),
+        color: ink,
+        size: iced::Pixels(TEXT_PX),
+        font,
+        ..canvas::Text::default()
+    }
+}
+
+#[cfg(test)]
+#[path = "canvas_marks_tests.rs"]
+mod tests;

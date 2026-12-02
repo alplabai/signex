@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::app::path_ops::PathOpKind;
+use crate::extension::EditKind;
 use crate::library::messages::DatasheetMsg;
 use crate::library::stock_copy::StockCopyMsg;
 
@@ -38,27 +39,46 @@ impl Signex {
     /// library is refused rather than kept and reported afterwards (#1939):
     /// the editor stays as it was. A rename allows edits and rekeys the
     /// draft; saving stays refused during both. View-only
-    /// events (cursor, pan, zoom, menus, selection) still go through.
+    /// events (cursor, pan, zoom, menus, selection) still go through. An
+    /// extension's lease hook is asked about every edit, undo and redo, never
+    /// about Save (#3076).
     pub(super) fn primitive_edit_refusal(&self, msg: &LibraryMessage) -> Option<String> {
         let LibraryMessage::PrimitiveEditorEvent { path, msg } = msg else {
             return None;
         };
-        let edits = match msg {
-            PrimitiveEdit::Save => true,
-            PrimitiveEdit::Footprint(m) if footprint_msg_is_completion(m) => false,
-            PrimitiveEdit::Symbol(m) => !symbol_msg_is_view_only(m),
-            PrimitiveEdit::Footprint(m) => !footprint_msg_is_view_only(m),
+        let kind = match msg {
+            PrimitiveEdit::Save => return self.deleting_library_refusal(path),
+            PrimitiveEdit::Footprint(m) if footprint_msg_is_completion(m) => return None,
+            PrimitiveEdit::Symbol(SymbolEditorMsg::Undo) => EditKind::Undo,
+            PrimitiveEdit::Symbol(SymbolEditorMsg::Redo) => EditKind::Redo,
+            PrimitiveEdit::Symbol(m) if symbol_msg_is_view_only(m) => return None,
+            PrimitiveEdit::Footprint(m) if footprint_msg_is_view_only(m) => return None,
+            PrimitiveEdit::Symbol(_) | PrimitiveEdit::Footprint(_) => EditKind::Edit,
         };
-        if !edits {
-            return None;
-        }
-        self.editor_edit_refusal(path)
+        self.editor_step_refusal(path, kind)
     }
 
     /// The one "may the editor at `path` be edited now" check, shared by the
     /// editor message stream, undo/redo and the Properties panel so a command
     /// behaves the same from every surface.
     pub(crate) fn editor_edit_refusal(&self, path: &std::path::Path) -> Option<String> {
+        self.editor_step_refusal(path, EditKind::Edit)
+    }
+
+    /// [`Self::editor_edit_refusal`] for `kind` (an edit, an undo or a redo):
+    /// refused while the library is being deleted, or when an extension's
+    /// lease hook holds the document at `path` (#3076).
+    pub(crate) fn editor_step_refusal(
+        &self,
+        path: &std::path::Path,
+        kind: EditKind,
+    ) -> Option<String> {
+        self.deleting_library_refusal(path)
+            .or_else(|| Some(self.lease_refusal_line(path, kind)?.1))
+    }
+
+    /// Why nothing may be written to `path` while its library is deleted.
+    fn deleting_library_refusal(&self, path: &std::path::Path) -> Option<String> {
         let library = self.deleting_library_name(path)?;
         Some(format!(
             "Library {library} is being deleted, so this edit was not applied. \
@@ -97,6 +117,10 @@ impl Signex {
         if editor_msg_is_view_only(msg) {
             return None;
         }
+        // Saving is never asked of a lease hook (#3076).
+        if matches!(msg, EditorMsg::SaveDraft | EditorMsg::Commit) {
+            return self.deleting_library_refusal(&address.library_path);
+        }
         self.editor_edit_refusal(&address.library_path)
     }
 
@@ -104,7 +128,16 @@ impl Signex {
     /// logs the refusal (once per run of identical lines) and says whether
     /// the edit may go ahead.
     pub(crate) fn editor_edit_allowed(&self, path: &std::path::Path) -> bool {
-        match self.editor_edit_refusal(path) {
+        self.editor_allowed_for(path, EditKind::Edit)
+    }
+
+    /// [`Self::editor_edit_allowed`] for an undo (`undo`) or a redo.
+    pub(crate) fn editor_step_allowed(&self, path: &std::path::Path, undo: bool) -> bool {
+        self.editor_allowed_for(path, crate::app::document_lease::step_kind(undo))
+    }
+
+    fn editor_allowed_for(&self, path: &std::path::Path, kind: EditKind) -> bool {
+        match self.editor_step_refusal(path, kind) {
             Some(refusal) => {
                 log_refusal_once(&refusal);
                 false

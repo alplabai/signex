@@ -738,4 +738,30 @@ mod tests {
         assert_eq!(only_change(&p).units.len(), 2);
         assert_eq!(p.sheets_changed, 2);
     }
+
+    /// #3076: the plan keeps a sheet an extension holds as a read-only one.
+    #[test]
+    fn the_plan_keeps_a_held_sheet_as_a_read_only_one() {
+        use crate::app::document_lease::tests::{hold, holder_host};
+        let held = std::path::PathBuf::from("/w/reprefix/held.snxsch");
+        let sheet = signex_types::schematic::SchematicSheet {
+            symbols: vec![linked("D1", 1)],
+            lib_symbols: lib_symbols().into_iter().collect(),
+            ..Default::default()
+        };
+        let mut set = crate::app::project_sheets::ProjectSheetSet::empty();
+        set.sheets.insert(held.clone(), sheet);
+        let (host, book) = holder_host();
+        let app = crate::app::handlers::menu::export::tests::app_workspace("/w/reprefix", &[])
+            .with_extensions(host);
+        let (lookup, standard) = (
+            lookup_of(facts("diode", None)),
+            DesignatorStandard::Din40719_2,
+        );
+        assert_eq!(app.plan_for(standard, &lookup, &set).changes.len(), 1);
+        hold(&book, &held);
+        let p = app.plan_for(standard, &lookup, &set);
+        assert_eq!(only_skip(&p), SkipReason::ReadOnlySheet);
+        assert!(p.changes.is_empty(), "the held sheet is not re-prefixed");
+    }
 }

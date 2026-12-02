@@ -97,6 +97,7 @@ fn rig() -> Rig {
         requirements: Default::default(),
         parameters: Default::default(),
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         unknown: Default::default(),
     };

@@ -205,6 +205,11 @@ pub(super) const WRITES: &[(&[&str], Surface, Writes)] = &[
             "apply_layout_review",
             "apply_layout_notebook",
             "reset_workspace_layout",
+            // Restoring a workspace snapshot (#3069), and leaving the
+            // full-window surface (#3070), which restores one, save the
+            // dock layout as Apply does.
+            "restore_workspace_snapshot",
+            "leave_full_window_surface",
         ],
         Menu,
         Settings,
@@ -620,6 +625,7 @@ const MENU_SESSION: &[&str] = &[
     "save_document_as",
     "save_project_as",
     "save_workspace_layout",
+    "keep_workspace_snapshot",
     "select_all",
     "select_board_net",
     "select_connection",

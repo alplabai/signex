@@ -84,7 +84,9 @@ impl Signex {
             EditorMsg::SimBodyAction(action) => !action.is_edit(),
             _ => false,
         };
-        if !navigates && self.refuse_read_only_write(&address.library_path) {
+        // The lease hook is asked below, by `preview_edit_refusal`, which
+        // keeps Save out of it.
+        if !navigates && self.refuse_read_only_mount(&address.library_path) {
             return Task::none();
         }
         // A row another user holds opened read-only (#3425); the footer says

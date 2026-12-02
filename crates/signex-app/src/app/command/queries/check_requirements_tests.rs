@@ -367,3 +367,5 @@ fn drc_clean_runs_the_drc_of_the_projects_board() {
     assert_eq!(value["passed"], json!(["req::drc"]), "{value}");
     assert_eq!(value["findings"], json!([]), "{value}");
 }
+
+mod verdicts;

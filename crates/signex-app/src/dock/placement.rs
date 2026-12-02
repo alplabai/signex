@@ -1,6 +1,6 @@
 //! Default dock placement — one home region per panel kind.
 
-use super::types::{DockArea, EditorContext, FloatingPanel, PanelPosition};
+use super::types::{DockArea, EditorContext, EditorSeeds, FloatingPanel, PanelPosition};
 use crate::panels::PanelKind;
 use crate::styles::TypeScale;
 use crate::styles::typography::DEFAULT_BASE_SIZE;
@@ -211,6 +211,12 @@ impl DockArea {
             }
             _ => {}
         }
+    }
+
+    /// Owe no editor its default dock: a saved arrangement, like a saved
+    /// layout, is the user's own and is never seeded (#3069).
+    pub(crate) fn drop_owed_seeds(&mut self) {
+        self.editor_seeds = EditorSeeds::default();
     }
 }
 

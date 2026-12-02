@@ -1020,6 +1020,11 @@
     "category": "design"
   },
   {
+    "id": "keep_workspace_snapshot",
+    "group": "General",
+    "category": "window"
+  },
+  {
     "id": "keepout_from_selection",
     "group": "Pcb",
     "category": "design"
@@ -1053,6 +1058,11 @@
     "id": "layout_plan_status",
     "group": "Pcb",
     "category": "pcb"
+  },
+  {
+    "id": "leave_full_window_surface",
+    "group": "General",
+    "category": "window"
   },
   {
     "id": "leave_sheet",
@@ -2090,6 +2100,11 @@
     "category": "design"
   },
   {
+    "id": "query_provenance",
+    "group": "General",
+    "category": "file"
+  },
+  {
     "id": "query_rail_budget",
     "group": "General",
     "category": "validation"
@@ -2170,6 +2185,11 @@
     "category": "design"
   },
   {
+    "id": "render_view",
+    "group": "General",
+    "category": "view"
+  },
+  {
     "id": "repair_pin_junctions",
     "group": "Schematic",
     "category": "validation"
@@ -2223,6 +2243,11 @@
     "id": "resolve",
     "group": "General",
     "category": "file"
+  },
+  {
+    "id": "restore_workspace_snapshot",
+    "group": "General",
+    "category": "window"
   },
   {
     "id": "revert",

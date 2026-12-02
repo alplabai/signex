@@ -92,10 +92,12 @@ bom_lines	file	Read the bill of materials	-	General	-	-	Always	-	document:docume
 document_info	file	Document info	-	General	-	-	Always	-	document:document
 list_documents	file	List documents	-	General	-	-	Always	-	kind:text?,project:text?,name:text?,dirty:bool?
 read_document	file	Read document	-	General	-	-	Always	-	document:document,ids:text?,kinds:text?,region:text?,fields:text?,offset:text?,limit:text?
+render_view	view	Render a view to an image	-	General	-	-	Always	-	document:document?,region:text?,width:text?,height:text?,theme:text?
 query_pins	file	Query pins	-	General	-	-	Always	-	document:document,designator:text
 query_cross_references	file	Query off-sheet cross references	-	General	-	-	Always	-	document:document
 query_power_tree	design	Query the project's power tree	-	General	-	-	Always	-	document:document,variant:text?
 query_net_ties	file	Query net ties	-	General	-	-	Always	-	document:document
+query_provenance	file	Query who made each undo step	-	General	-	-	Always	-	document:document,since:text?
 query_library	library	Query a library	-	General	-	-	Always	-	library:text,part:text?,text:text?
 resolve	file	Resolve id	-	General	-	-	Always	-	id:text
 list_annotations	design	List the annotation blocks of the project's Design Notebook	-	General	-	-	Always	-	document:document,id:text?,kind:text?,part:text?
@@ -327,7 +329,7 @@ repair_pin_junctions	validation	Add a junction where a pin end touches a wire	Re
 run_drc	pcb	Run the design rule check on the board	Design Rule Check	PCB	-	-	RequiresDocument(Pcb)	runs_headless	-
 check_drc	validation	Check design rules	-	General	-	-	Always	-	document:document,baseline:text?
 query_part_heights	validation	Query part heights	-	PCB	-	-	Always	-	document:document
-check_requirements	validation	Check project requirements	-	General	-	-	Always	-	document:document,baseline:text?
+check_requirements	validation	Check project requirements	-	General	-	-	Always	-	document:document,id:text?,baseline:text?
 query_rail_budget	validation	Query the project's rail budget	-	General	-	-	Always	-	document:document
 open_drc_panel	pcb	Open the DRC results panel	DRC	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 show_drc_violation	pcb	Select a DRC violation and centre the view on it	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,id:text
@@ -570,6 +572,9 @@ apply_layout_notebook	window	Workspace layout: Notebook	Notebook	General	-	-	Alw
 save_workspace_layout	window	Save the panel arrangement as a workspace layout	Save Layout…	General	-	-	Always	gui_only	-
 manage_workspace_layouts	window	Manage workspace layouts	Manage Layouts…	General	-	-	Always	gui_only	-
 reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset Layout	General	-	-	Always	gui_only	-
+keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-
+restore_workspace_snapshot	window	Restore the saved workspace snapshot	Restore Workspace Snapshot	General	-	-	Always	gui_only	-
+leave_full_window_surface	window	Leave the full-window view	Leave Full-Window View	General	-	-	Always	gui_only	-
 select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	-	at:point/mm?,layer:text?
 flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always	-	on:bool?
 show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	-	on:bool?

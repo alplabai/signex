@@ -30,7 +30,11 @@ impl Signex {
             }
         };
         let entry = self.resolve_document_target(target)?;
-        if entry.project.is_none() {
+        // `query_provenance` may name an open project file itself (#3067):
+        // a project's General, rule and net-class steps have no sheet.
+        let own_project = matches!(entry.key, Some(DocumentKey::Project(_)))
+            && allow::NAMES_PROJECT_FILE.contains(&id);
+        if entry.project.is_none() && !own_project {
             return Err(format!(
                 "{} is not part of a project open in this app",
                 entry.name

@@ -161,6 +161,15 @@ dialog-new-project-cancel = Cancel
 
 dialog-new-project-create = Create project
 
+# The steps installed extensions add after the dialog's own page (#3073).
+dialog-new-project-next = Next
+
+dialog-new-project-back = Back
+
+dialog-new-project-skip = Skip
+
+dialog-new-project-step-of = Step { $step } of { $count }
+
 dialog-new-project-err-name-empty = Enter a project name.
 
 dialog-new-project-err-name-invalid = A project name cannot contain \ / : * ? " < > | or end with a dot or space.

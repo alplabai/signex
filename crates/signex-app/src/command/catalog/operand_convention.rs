@@ -93,6 +93,11 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("rule", OperandKind::Text),
     ("waived", OperandKind::Bool),
     ("width", OperandKind::Text),
+    // #3075: a render's pixel height and its theme (`light` or `dark`).
+    ("height", OperandKind::Text),
+    ("theme", OperandKind::Text),
+    // #3067: the revision `query_provenance` lists the steps after.
+    ("since", OperandKind::Text),
     ("clearance", OperandKind::Text),
     ("via_diameter", OperandKind::Text),
     ("via_drill", OperandKind::Text),

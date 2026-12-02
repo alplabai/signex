@@ -111,6 +111,8 @@ impl Signex {
         let path = self
             .sync_notebook_path(id)
             .ok_or_else(|| Refused::other("the project is no longer open".to_string()))?;
+        self.refuse_during_branch_switch(&path)
+            .map_err(|why| Refused::other(why.to_string()))?;
         self.store_reference_ids(id);
         let appeared = self
             .notebook_appeared_reason(id, &path)

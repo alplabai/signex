@@ -28,8 +28,21 @@ fn keychain_sigil_is_rejected_with_the_sigil_error() {
         users: Default::default(),
         tables: Vec::new(),
     };
-    let err = DatabaseAdapter::new(manifest).expect_err("sigil must be refused");
+    // #3064: the sigil is resolved through the keychain; one it cannot
+    // resolve is refused, and the sigil is never sent as a token.
+    let err = DatabaseAdapter::new(manifest.clone()).expect_err("sigil must be refused");
     assert!(err.to_string().contains("not resolved"), "{err}");
+    let err =
+        DatabaseAdapter::new_with_keychain(manifest.clone(), &|_| Err(KeychainReadError::NotFound))
+            .expect_err("sigil must be refused");
+    assert!(err.to_string().contains("not resolved"), "{err}");
+    let adapter = DatabaseAdapter::new_with_keychain(manifest, &|account| {
+        let want = keychain_account("https://lib.example.com", "x").expect("an origin");
+        assert_eq!(account, want);
+        Ok("from-the-keychain".into())
+    })
+    .expect("a stored token connects");
+    assert_eq!(adapter.token.as_deref(), Some("from-the-keychain"));
 }
 
 fn manifest_with_auth(auth: &str) -> Manifest {
@@ -198,8 +211,16 @@ fn keychain_sigil_reported_before_transport_error() {
         users: Default::default(),
         tables: Vec::new(),
     };
-    let err = DatabaseAdapter::new(manifest).expect_err("refused");
+    let err = DatabaseAdapter::new(manifest.clone()).expect_err("refused");
     assert!(err.to_string().contains("not resolved"), "{err}");
+    let err =
+        DatabaseAdapter::new_with_keychain(manifest.clone(), &|_| Err(KeychainReadError::NotFound))
+            .expect_err("refused");
+    assert!(err.to_string().contains("not resolved"), "{err}");
+    // A resolved token still meets the transport rule: no cleartext send.
+    let err =
+        DatabaseAdapter::new_with_keychain(manifest, &|_| Ok("t".into())).expect_err("refused");
+    assert!(err.to_string().contains("cleartext"), "{err}");
 }
 
 use crate::library_file::{FORMAT_TOKEN, LibrarySection};

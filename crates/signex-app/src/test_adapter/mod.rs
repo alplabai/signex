@@ -235,7 +235,7 @@ impl Default for TestAdapter {
 fn parse(id: &str, args: &[&str]) -> Result<(AppCommandId, CommandArgs), Outcome> {
     let command = AppCommandId::new(id)
         .ok()
-        .filter(|command| crate::keymap::metadata_for(command).is_some())
+        .filter(|command| crate::command::catalog::metadata_for(command).is_some())
         .ok_or_else(|| outcome_of(CommandOutcome::UnknownId))?;
     // No operands is the surface that gives none (a key, a menu row), not a
     // call missing the required ones; the route decides what that means.

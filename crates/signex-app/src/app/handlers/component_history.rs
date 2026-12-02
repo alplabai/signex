@@ -16,6 +16,11 @@ impl Signex {
 
     /// Undo or redo one edit of the Component editor at `address`.
     pub(crate) fn step_component_editor_at(&mut self, address: &EditorAddress, undo: bool) -> bool {
+        // The row lives in its library: a lease on the library holds it (#3076).
+        let kind = crate::app::document_lease::step_kind(undo);
+        if self.refuse_if_leased(&address.library_path, kind).is_some() {
+            return false;
+        }
         let Some(mut editor) = self.row_editor_mut(address) else {
             return false;
         };

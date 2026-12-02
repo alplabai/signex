@@ -12,6 +12,8 @@ mod annotate_job;
 #[cfg(test)]
 mod annotate_job_tests;
 #[cfg(test)]
+mod annotate_lease_tests;
+#[cfg(test)]
 mod annotate_mixed_versions_tests;
 #[cfg(test)]
 mod annotate_parked_tests;

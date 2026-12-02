@@ -798,8 +798,9 @@ impl FootprintDocument {
     /// See [`FootprintDraft::commit_history`](super::FootprintDraft::commit_history).
     pub(crate) fn commit_history(
         &mut self,
-        snap: FootprintHistorySnapshot,
+        mut snap: FootprintHistorySnapshot,
     ) -> Option<FootprintHistorySnapshot> {
+        snap.stamp = signex_engine::StepStamp::recorded_now();
         self.draft.commit_history(snap)
     }
 
@@ -852,6 +853,8 @@ impl FootprintDocument {
         }
         if let Some(snap) = snap {
             self.commit_history(snap);
+        } else if let Some(step) = self.draft.history.undo_steps_mut().last_mut() {
+            step.stamp.moved_now();
         }
         self.draft.last_edit_key = key;
         true
@@ -869,7 +872,8 @@ impl FootprintDocument {
             return false;
         };
         self.draft.last_edit_key = None;
-        let current = self.snapshot();
+        let mut current = self.snapshot();
+        current.stamp = snap.stamp.carried_now(true);
         self.draft.history.finish_step(current, true);
         self.restore(snap);
         self.draft.sync_dirty_to_history();
@@ -886,7 +890,8 @@ impl FootprintDocument {
             return false;
         };
         self.draft.last_edit_key = None;
-        let current = self.snapshot();
+        let mut current = self.snapshot();
+        current.stamp = snap.stamp.carried_now(false);
         self.draft.history.finish_step(current, false);
         self.restore(snap);
         self.draft.sync_dirty_to_history();
@@ -907,6 +912,7 @@ impl FootprintDocument {
             switch_minted_centres: self.draft.content.switch_minted_centres.clone(),
             step_id,
             point: self.draft.history.point(),
+            stamp: signex_engine::StepStamp::default(),
         }
     }
 

@@ -125,6 +125,7 @@ impl OpenOverlays {
             | OverlayId::GridPicker
             | OverlayId::ZoomPresets
             | OverlayId::GridSnapPopover
+            | OverlayId::TitleBarPopover
             | OverlayId::BoardStatusPopover
             | OverlayId::VariantPopover
             | OverlayId::PaneMenu => self.menu_rung(id),

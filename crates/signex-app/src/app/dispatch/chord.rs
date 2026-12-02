@@ -78,11 +78,7 @@ impl Signex {
         let Some(command) = self.ui_state.active_keymap.lookup(&held, &contexts).command else {
             return Task::none();
         };
-        self.dispatch_command(
-            &command,
-            crate::app::command::CommandArgs::none(),
-            wait.window,
-        )
+        self.dispatch_keystroke_command(&command, wait.window)
     }
 }
 

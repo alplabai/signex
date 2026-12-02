@@ -23,6 +23,11 @@ impl Signex {
         if self.refuse_server_library(&library_path, ServerFeature::CommitNow) {
             return Task::none();
         }
+        // A git commit in a repository whose checkout runs would race it.
+        if let Err(why) = self.refuse_during_branch_switch(&library_path) {
+            crate::diagnostics::log_warning(format!("[library] commit refused: {why}"));
+            return Task::none();
+        }
         let Some(adapter) = self.library.begin_commit_pending(&library_path) else {
             return Task::none();
         };

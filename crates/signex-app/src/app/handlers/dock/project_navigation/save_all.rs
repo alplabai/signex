@@ -165,6 +165,8 @@ impl Signex {
         if dirs.is_empty() {
             return self.begin_save_all_planned(plan);
         }
+        // Counted until the probes land: a branch switch waits (#3076).
+        self.document_state.begin_save_all_probe();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || probe_dirs(dirs))

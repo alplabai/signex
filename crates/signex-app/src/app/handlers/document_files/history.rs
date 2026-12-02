@@ -79,6 +79,11 @@ impl Signex {
             self.report_restore_failure(refusal.to_string());
             return Task::none();
         }
+        // A restore rewrites a held file and replaces its document (#3076).
+        if let Some(why) = self.refuse_if_leased(&full_path, crate::extension::EditKind::Edit) {
+            self.report_restore_failure(why);
+            return Task::none();
+        }
 
         // Restoring replaces the in-memory document and its undo stack, so
         // unsaved edits would be gone for good: ask first (#110). The first

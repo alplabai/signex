@@ -103,6 +103,8 @@ pub(crate) enum OverlayId {
     BoardStatusPopover,
     /// The status bar Variant segment's list (#3152, mockup row 59 a).
     VariantPopover,
+    /// The popover of an extension's title bar item (#3072).
+    TitleBarPopover,
     /// The ⋯ menu of a document pane (mockup row 207), main window only.
     PaneMenu,
 
@@ -211,7 +213,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 97] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 98] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -251,6 +253,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 97] = [
     OverlayId::GridSnapPopover,
     OverlayId::BoardStatusPopover,
     OverlayId::VariantPopover,
+    OverlayId::TitleBarPopover,
     OverlayId::PaneMenu,
     OverlayId::Preferences,
     OverlayId::FindReplace,
@@ -408,6 +411,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::GridSnapPopover
         | OverlayId::BoardStatusPopover
         | OverlayId::VariantPopover
+        | OverlayId::TitleBarPopover
         | OverlayId::PaneMenu
         | OverlayId::DockDragZone
         | OverlayId::FloatingPanels
@@ -662,6 +666,7 @@ impl Signex {
                 layers.extend(self.board_status_popover_overlay(window_id))
             }
             OverlayId::VariantPopover => layers.extend(self.variant_popover_overlay(window_id)),
+            OverlayId::TitleBarPopover => layers.extend(self.title_bar_popover_overlay(window_id)),
             OverlayId::PaneMenu => {
                 if self.ui_state.main_window_id == Some(window_id) {
                     layers.extend(self.pane_menu_overlay());
@@ -847,6 +852,7 @@ mod tests {
             OverlayId::GridSnapPopover,
             OverlayId::BoardStatusPopover,
             OverlayId::VariantPopover,
+            OverlayId::TitleBarPopover,
         ];
         for id in menus {
             assert!(

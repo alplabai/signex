@@ -17,6 +17,9 @@ define_ids! {
     PROJECT_SECTION_GROUP_PROJECT = "project-section-group-project";
     PROJECT_SECTION_GROUP_RULES = "project-section-group-rules";
     PROJECT_SECTION_GROUP_TRACKING = "project-section-group-tracking";
+    // Sections an installed extension added (#3073).
+    PROJECT_SECTION_GROUP_EXTENSIONS = "project-section-group-extensions";
+    PROJECT_EXTENSION_DATA_UNREADABLE = "project-extension-data-unreadable";
     // General (mockup row 29)
     PROJECT_GENERAL_HELP = "project-general-help";
     PROJECT_GENERAL_NAME = "project-general-name";
@@ -213,6 +216,9 @@ define_ids! {
     PROJECT_VCS_BRANCH_AHEAD_BEHIND = "project-vcs-branch-ahead-behind";
     PROJECT_VCS_SWITCHER_HEADING = "project-vcs-switcher-heading";
     PROJECT_VCS_SWITCHED = "project-vcs-switched";
+    PROJECT_VCS_SWITCHING_TITLE = "project-vcs-switching-title";
+    PROJECT_VCS_SWITCHING_BRANCH = "project-vcs-switching-branch";
+    PROJECT_VCS_SWITCHING_REFUSED = "project-vcs-switching-refused";
     PROJECT_VCS_SWITCH_UNSAVED = "project-vcs-switch-unsaved";
     PROJECT_VCS_SWITCH_BUSY = "project-vcs-switch-busy";
     PROJECT_VCS_SWITCH_UNKNOWN = "project-vcs-switch-unknown";
@@ -537,4 +543,6 @@ define_ids! {
     PROJECT_FONTS_CLEAR_BOARD_DEFAULT = "project-fonts-clear-board-default";
     PROJECT_FONTS_BOARD_DEFAULT_NOTE = "project-fonts-board-default-note";
     PROJECT_FONTS_BOARD_TEXT_FONT_UNREADABLE = "project-fonts-board-text-font-unreadable";
+    // A copied font file the project did not list, left behind (#3076)
+    PROJECT_FONTS_COPY_LEFT = "project-fonts-copy-left";
 }

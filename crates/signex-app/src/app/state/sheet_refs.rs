@@ -1037,6 +1037,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                extensions: Default::default(),
                 lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),

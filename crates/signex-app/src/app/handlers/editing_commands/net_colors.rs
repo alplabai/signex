@@ -127,6 +127,12 @@ impl Signex {
     /// one: the same engine edit, with the dirty mark taken from its history
     /// and the windows showing it redrawn. Whether the colours changed.
     fn clear_colors_of_parked_sheet(&mut self, path: &std::path::Path) -> bool {
+        if self
+            .refuse_if_leased(path, crate::extension::EditKind::Edit)
+            .is_some()
+        {
+            return false;
+        }
         let Some(engine) = self.document_state.engines.get_mut(path) else {
             return false;
         };

@@ -923,6 +923,54 @@ fn a_close_by_operand_held_by_a_refused_bake_is_refused_with_the_reason() {
     assert_eq!(app.document_state.tabs.len(), tabs, "the tab stays open");
 }
 
+/// #3076, default-deny: a branch switch whose reopen of the project is held
+/// by a refused board-sketch bake leaves the project open on its earlier
+/// content, still marked behind its file, so a save is refused and the new
+/// branch's project file stays as the checkout wrote it.
+#[test]
+fn a_project_whose_reopen_a_refused_bake_holds_is_not_saved_over_the_new_file() {
+    use crate::app::project_git::{SwitchDone, SwitchSurface};
+
+    let (mut app, tmp) = sketching();
+    // The project the board belongs to, its file under the switch root.
+    let root = tmp.path().to_path_buf();
+    let mut other =
+        crate::app::handlers::menu::export::tests::app_workspace(&root.to_string_lossy(), &[]);
+    let mut project = other.document_state.projects.remove(0);
+    project.id = app.document_state.mint_project_id();
+    project.data.pcb_file = Some("rover.snxpcb".to_string());
+    let id = project.id;
+    let file = project.path.clone();
+    app.document_state.projects.push(project);
+    let new_branch = "{ \"name\": \"ProjectA\", \"from\": \"the other branch\" }";
+    std::fs::write(&file, new_branch).expect("the new branch's project file");
+
+    // A sketch whose bake is refused (an outline of one open line).
+    super::refusal_tests::open_outline(&mut app);
+
+    let rel = std::path::PathBuf::from(file.file_name().expect("a file name"));
+    let done = SwitchDone {
+        root: root.clone(),
+        branch: "other".into(),
+        changed: vec![rel.clone()],
+        reopen: vec![rel.clone()],
+        projects: vec![(rel, id)],
+    };
+    app.document_state.branch_switch = Some(root);
+    let _ = app.finish_branch_switch(SwitchSurface::History, Ok(done.clone()));
+    let refs = app.resolve_sheet_refs_blocking().expect("refs");
+    let _ = app.finish_project_reopen(Box::new(done), Ok(refs));
+
+    assert!(app.document_state.project_by_id(id).is_some(), "kept open");
+    assert!(app.document_state.projects_behind_disk.contains(&id));
+    app.document_state.mark_document_dirty(&file);
+    let Err(refused) = app.begin_project_save(id) else {
+        panic!("the save is refused");
+    };
+    assert!(refused.to_string().contains("changed on disk"), "{refused}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), new_branch);
+}
+
 /// A board with no outline, in sketch mode, with a closed 20 x 10 mm
 /// rectangle drawn at (5, 5) and tagged as the outline: a change the bake
 /// takes and the board has not taken yet.

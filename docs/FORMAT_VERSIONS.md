@@ -63,10 +63,11 @@ format declares only its own table row below.
   such a pocket, whatever else it holds. A sheet saved
   as part of its project writes `snxsch/1.6` with its library symbol bodies
   left in the project's table (#2212). A project stays `snxprj/1`, byte for
-  byte, writes `snxprj/1.1` when it has variant settings, `snxprj/1.3`
-  when it holds library symbol bodies and `snxprj/1.4` when one of those
-  bodies has a shape with an explicit No fill (#2511) and `snxprj/1.5`
-  when one has a pin with an inside mark (#3229). A build that
+  byte, writes `snxprj/1.1` when it has variant settings, `snxprj/1.2`
+  when a requirement has a waiver (#3066), `snxprj/1.3` when it holds
+  library symbol bodies, `snxprj/1.4` when one of those bodies has a
+  shape with an explicit No fill (#2511) and `snxprj/1.5` when one has a
+  pin with an inside mark (#3229). A build that
   reads only the lower token opens such a sheet or board read-only, with two
   exceptions. A build that reads up to `snxsch/1.4` has no curve drawing
   type, so it refuses a sheet that holds a curve drawing outright, a 1.5
@@ -135,6 +136,7 @@ format declares only its own table row below.
 | BOM template | `snxbomt/1` (a BOM column preset with computed columns, #1988; `docs/BOM_COLUMNS.md`). An unknown key is refused, so a newer template is never rewritten without it | `snxbomt/1` | refused | refused |
 | `.snxprj` | `snxprj/1` | `snxprj/1` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, variant settings | `snxprj/1.1` while `variant_settings` is not empty (a default variant or a part entry, a channel's copy of a part on a repeated sheet included, #2662; `project::snxprj_token`; DECISIONS 2026-11-25); else `snxprj/1`, byte for byte. A `snxprj/1` build would keep the section but not follow a variant rename or removal. Builds released before this policy (v26.11.0 and earlier) refuse any newer minor on load, so they refuse a 1.1 project rather than open it read-only | adds `snxprj/1.1` | opens read-only | read as `snxprj/1` |
+| `.snxprj`, requirement waivers | `snxprj/1.2` while any entry of `requirements` has a `waiver` key, readable or not (#3066; `project::snxprj_token`), whatever else the project holds; else the tokens above, byte for byte, and removing the last waiver writes the lower token again. A requirements list alone keeps the lower token. A 1.1 build would read a waived entry as unreadable and report it not checked | adds `snxprj/1.2` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, library symbol bodies | `snxprj/1.3` while `lib_symbols` holds a body (one table per project: every version keyed by body ref, and the current version of each library symbol; #2212; `project::snxprj_token`; DECISIONS 2026-11-27), whatever else the project holds, and while an unreadable `lib_symbols` value is kept as written; else the tokens above, byte for byte. A 1.1 build would keep the key but never add a body a sheet needs | adds `snxprj/1.3` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, explicit No fill in a body | `snxprj/1.4` while a body of `lib_symbols` has a shape marked No fill (`authored_fill = "no_fill"` on a body graphic, #2511; `ProjectLibSymbols::has_explicit_no_fill`; DECISIONS 2026-11-29), whatever else the project holds; else the tokens above, byte for byte. A library graphic keeps no unknown keys, so a build that reads up to 1.3 would read the shape as filled and drop the No fill on save; it opens 1.4 read-only. A fill colour (#2512) takes no token here either | adds `snxprj/1.4` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, pin inside marks in a body | `snxprj/1.5` while a body of `lib_symbols` has a pin with `inside_mark` (#3229; `ProjectLibSymbols::has_pin_inside_marks`, checked first in `project::snxprj_token`), whatever else the project holds; else the tokens above, byte for byte. A library pin keeps no unknown keys, so a build that reads up to 1.4 would drop the mark on save; it opens 1.5 read-only | adds `snxprj/1.5` | opens read-only | read as `snxprj/1` |
@@ -197,10 +199,11 @@ table; a later save of the sheet leaves its bodies out, since only then does
 the project file on disk hold them (`docs/architecture/snxprj-format.md`,
 "Library symbol bodies").
 
-**Numbers this build skips.** `snxprj/1.2` is reserved for requirement
-waivers (#3066), a change that lands on its own. It is not in this build's
-readable list, so a project that carries it is refused by name, never read
-as something it is not. `snxsch/1.5` (curve drawings, #1267), `snxpcb/1.13`
+**Numbers this build skips.** `snxprj/1.2`, reserved on trunk for requirement
+waivers (#3066), is now this build's waiver token (its row above) and is read
+in full. A trunk build from before the waivers landed does not list it, so it
+refuses a 1.2 project by name, never reads it as something it is not.
+`snxsch/1.5` (curve drawings, #1267), `snxpcb/1.13`
 and `snxfpt/1.5` (linear suppression and sketch pour corners, #2688, #2598)
 are this build's own tokens, each in its row above. `snxsch/1.7` landed on
 trunk before the `snxsch/1.6` below it, so a trunk build that reads 1.7 but

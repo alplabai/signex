@@ -28,6 +28,7 @@ fn blank_project() -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
         unknown: Default::default(),
