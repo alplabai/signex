@@ -66,6 +66,7 @@ pub(crate) mod primitive_label;
 pub mod primitive_picker;
 pub mod primitive_scene;
 pub mod range_filter;
+pub(crate) mod read_open;
 pub mod recovery;
 pub mod refresh;
 pub(crate) mod renumber_pins;

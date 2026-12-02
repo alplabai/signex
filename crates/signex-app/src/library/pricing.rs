@@ -12,8 +12,8 @@ use std::sync::atomic::AtomicBool;
 use signex_library::distributors::digikey::DigiKeyAuth;
 use signex_library::distributors::{DigiKeyAdapter, JlcpcbAdapter, LcscAdapter, MouserAdapter};
 use signex_library::{
-    ClientResult, ClientUnavailable, DistributorAdapter, DistributorSource, LocalGitAdapter,
-    PricingRefreshReport, distributor_key, refresh_library_pricing,
+    ClientResult, ClientUnavailable, DistributorAdapter, DistributorSource, PricingRefreshReport,
+    distributor_key, refresh_library_pricing,
 };
 
 use crate::library::http_transport::ReqwestTransport;
@@ -144,7 +144,7 @@ pub fn run_job_with(
     resolve: &mut dyn FnMut(&str) -> ClientResult,
     cancel: &AtomicBool,
 ) -> Result<PricingRefreshReport, String> {
-    let adapter = LocalGitAdapter::open(library_path).map_err(|e| e.to_string())?;
+    let adapter = super::read_open::open_local(library_path).map_err(|e| e.to_string())?;
     let report = refresh_library_pricing(&adapter, resolve, cancel).map_err(|e| e.to_string());
     // The adapter is opened for this one walk: report what its commit left
     // out before it goes (#1729).
