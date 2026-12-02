@@ -51,8 +51,14 @@ impl IdSource for DerivedIds {
 
 impl Default for DerivedIds {
     fn default() -> Self {
-        Self::new(Box::new(UuidV7Ids))
+        Self::new(v7_stand_in())
     }
+}
+
+/// The source an engine draws from until a shell sets its own; on the
+/// engine id allowlist (`scripts/engine-ids-allowlist.txt`).
+fn v7_stand_in() -> Box<dyn IdSource + Send + Sync> {
+    Box::new(UuidV7Ids)
 }
 
 impl std::fmt::Debug for DerivedIds {

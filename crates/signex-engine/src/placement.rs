@@ -208,6 +208,7 @@ impl PlacementPayload {
     }
 
     /// [`Self::place_commands`] plus which new id each copied object got.
+    /// For paste and duplicate to remap a selection onto the copies; no caller yet.
     pub fn place_commands_mapped(
         &self,
         at: Point,

@@ -611,8 +611,10 @@ impl Engine {
         })
     }
 
-    /// Where the ids of the dots this engine derives (pin junctions) come
-    /// from: the host's source; the production v7 source until it is set.
+    /// Where the ids of the objects this engine derives come from (pin and
+    /// wire junction dots, rubber-band wires, automatic sheet entries, pin
+    /// uuids a part swap splits off): the host's source; a v7 source until
+    /// it is set.
     pub fn set_id_source(&mut self, ids: Box<dyn signex_types::object_id::IdSource + Send + Sync>) {
         self.derived_ids = derived_ids::DerivedIds::new(ids);
     }

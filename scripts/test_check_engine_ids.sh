@@ -43,6 +43,14 @@ run_case label_struct_update fail sheet_sync.rs 'fn sync() {
 }'
 run_case label_with_id pass sheet_sync.rs 'fn sync() { Label::with_id(ids.next_id(), "A", at, kind); }'
 run_case document_id_new fail lib.rs 'fn make() { DocumentId::new(); }'
+# The production source drawn inside the engine is minting too.
+run_case uuid_v7_ids_draw fail sheet.rs 'use signex_types::object_id::{IdSource, UuidV7Ids};
+fn reconcile() { let id = IdSource::next_id(&mut UuidV7Ids); }'
+run_case uuid_v7_ids_boxed fail derived_ids.rs 'fn make() -> Box<dyn IdSource> { Box::new(UuidV7Ids) }'
+run_case uuid_v7_ids_import_only pass lib.rs 'use signex_types::object_id::UuidV7Ids;
+fn f(ids: &mut dyn IdSource) { ids.next_id(); }'
+run_case uuid_v7_ids_listed pass derived_ids.rs 'fn v7_stand_in() -> Box<dyn IdSource> { Box::new(UuidV7Ids) }
+fn default() -> Self { Self::new(v7_stand_in()) }' 'derived_ids.rs:v7_stand_in 1'
 # A `fn` named in a doc comment does not become the enclosing fn of a hit.
 run_case doc_comment_fn fail sheet.rs 'fn listed() { Uuid::now_v7(); }
 fn other() {
