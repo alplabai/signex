@@ -11,6 +11,7 @@ use signex_app::keymap::permission::AgentPermissionMode;
 pub mod library;
 pub mod library_check;
 pub mod library_render;
+pub mod library_token;
 mod notebook;
 
 pub const USAGE: &str = "\
@@ -33,6 +34,7 @@ USAGE:
     signex-cli library render <library> [--out <dir>] [--symbol <uuid|name>]...
                [--footprint <uuid|name>]... [--png]
     signex-cli library textconv <file.snxfpt>
+    signex-cli library token set|remove <server-url> <name>   (token on standard input)
     signex-cli --help | --version
 
 run reads one JSON command per line from standard input
@@ -87,6 +89,11 @@ writes only there.
 
 library textconv prints a footprint file with each embedded 3D model's data
 block as one summary line, for git's textconv diff driver. It only reads.
+
+library token set <server-url> <name> reads a library-server token from standard
+input (never an argument) and stores it in the OS keychain for the library
+whose auth is \"@signex-keychain:<name>\"; library token remove deletes it. It
+prints one JSON line with the account, never the token.
 
 agent-log prints the project's agent journal as a table (the edits agents made;
 with --access, who connected and with what rights). It only reads.

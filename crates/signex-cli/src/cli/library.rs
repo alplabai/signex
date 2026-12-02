@@ -16,9 +16,11 @@ pub enum LibraryCommand {
     Check(super::library_check::LibraryCheckOptions),
     /// `library textconv <file>`.
     Textconv(PathBuf),
+    /// `library token set|remove <url> <name>`; the token is read from stdin.
+    Token(super::library_token::LibraryTokenOptions),
 }
 
-const VERBS: &str = "check, render, textconv";
+const VERBS: &str = "check, render, textconv, token";
 
 /// `library <verb> ...`.
 pub(super) fn parse(mut args: impl Iterator<Item = String>) -> Result<LibraryCommand, String> {
@@ -28,6 +30,7 @@ pub(super) fn parse(mut args: impl Iterator<Item = String>) -> Result<LibraryCom
     match verb.as_str() {
         "check" => super::library_check::parse(args).map(LibraryCommand::Check),
         "render" => super::library_render::parse(args).map(LibraryCommand::Render),
+        "token" => super::library_token::parse(args).map(LibraryCommand::Token),
         "textconv" => {
             let mut file = None;
             for arg in args {
@@ -56,6 +59,7 @@ pub fn run(command: &LibraryCommand, out: &mut impl Write) -> Result<bool, Strin
             .map(|failed| !failed)
             .map_err(|error| format!("writing to standard output: {error}")),
         LibraryCommand::Render(options) => super::library_render::run(options, out),
+        LibraryCommand::Token(options) => super::library_token::run_os(options, out),
         LibraryCommand::Textconv(file) => {
             let bytes = std::fs::read(file)
                 .map_err(|error| format!("reading {}: {error}", file.display()))?;
