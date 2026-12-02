@@ -1,6 +1,6 @@
 # ADR-0007 — The application core carries no cloud vocabulary; what a hosted service may rely on
 
-- **Status:** Proposed
+- **Status:** Proposed. *D5 and #2431 accepted 2026-12-02* (Hakan, 2026-12-01/02 design thread): the domain-crate IO lint runs in CI; CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'), and driving that check from the DOMAIN set is still to do; the browser viewer is a system that hosts no core and reuses `DOMAIN` code only. Open question 1 is closed in favour of version-control ports. The rest stays proposed.
 - **Amended 2026-11-27** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928), Hakan): the core is shell-agnostic; whatever shell hosts it (the desktop app, a hosted service's server, a future web or mobile front end) wraps it with its own adapters (D7). D4, D5 and the Consequences carry a note where they read otherwise. D7 is decided; the rest of the record stays proposed.
 - **Scope:** what the shared code, and the application core of ADR-0006 in particular, may and may not contain so that a hosted service built outside this repository can use it:
   - no account, plan, licence or AI type in the core
@@ -10,7 +10,7 @@
   - a read-only browser viewer built from the DOMAIN crates
   - what the core must keep possible for real-time co-editing later
 - **Builds on:** [ADR-0006](adr-0006-application-core.md) (one application core, driving and driven ports; accepted, #2327), [ADR-0003](adr-0003-deferred-work-and-consistent-history.md) (owed work, late results, undo snapshots), [ADR-0001](adr-0001-app-structure-and-boundaries.md) A3.2 (tool ports) and D8 (the agent channel)
-- **Amends:** [ADR-0006](adr-0006-application-core.md): the `wasm32` gate bullet under "Enforcement", the domain-crate lint timing under "Enforcement" and slice S-IO, and "A web front end (epic D10)". See "Changes to ADR-0006". The amended places in ADR-0006 carry a "proposed" pointer here until this record is accepted.
+- **Amends:** [ADR-0006](adr-0006-application-core.md): the `wasm32` gate bullet under "Enforcement", the domain-crate lint timing under "Enforcement" and slice S-IO, and "A web front end (epic D10)". See "Changes to ADR-0006". The amended places in ADR-0006 carry a "proposed" pointer here until this record is accepted. *Amended 2026-12-02:* the parts accepted (D5, #2431) now carry an "accepted" pointer.
 - **Relates to:** #1715 (`signex-vcs`), #1707 (libraries from a git URL), #2245 (Agent mode is built outside this repository), #2429 (object ids minted by the caller), #2431 (no disk, clock or randomness in DOMAIN crates), #2456 (`Origin` in `app/core/`)
 - **Tracking:** epic #2326
 - **Code change:** none. This record only.
@@ -24,8 +24,8 @@ Signex Community (FSL-1.1-ALv2) is offline forever: nothing is locked and there 
 A hosted service will still build on the code this repository ships: the command vocabulary, the agent path, the version-control capability and the DOMAIN crates, and, per D7, the core crate itself. Without a recorded boundary, each feature such a service needs could add a port, a type or a check to the code every user runs.
 
 ADR-0006 already says where outside concerns belong:
-- **Driven side:** "The core defines the port types: `Effect`, `EffectResult`, and the storage, version-control, network and clock capabilities they name. A *host* implements them" (Driven ports).
-- **Front-end state:** "Preferences, file dialogs and fonts. The core never reads `prefs.json`; it receives `CoreSettings` as values (epic D7)."
+- **Driven side:** "`perform` is the core's single dispatcher." "Every driven-port method is completion-style: it takes a `Reply<T>` and returns nothing." (The effect contract, N10.) A hosted service supplies its own adapter implementing the `signex-io` contracts, plus its own runner, both in that service's repository.
+- **Front-end state:** "Preferences, file dialogs and fonts. The core never reads `prefs.json`; it receives `CoreSettings` as values (epic D7)." *Amended by N11 (2026-12-02):* core settings and grants live in the core-owned `PersonalStore`; the UI values of the preferences stay with the shell.
 - **Agents:** "In a running window the agent socket does not own or call the core. Its requests enter the GUI loop through the ADR-0001 D8 channel → `Subscription` bridge. The GUI calls `execute` with an agent origin" (Events are a return value, not a bus).
 - **Web front end:** "not now; native first; a browser host only if a web front end is scheduled" (epic D10).
 
@@ -51,7 +51,7 @@ This record applies those clauses to a hosted service.
 ### D3. Remote storage reaches the desktop as git
 
 - A project or library stored by a hosted service is a git repository on a remote. The desktop reaches it through the version-control capability of ADR-0006 (`signex-vcs`, #1715) and the git-URL work of #1707.
-- The remote is just a remote: the same code pushes to any git host. A host adds only an access token.
+- The remote is just a remote: the same code pushes to any git host. A git host adds only an access token.
 - No second versioning model is introduced. Version history is the git history.
 
 ### D4. A hosted agent is a driving adapter, with no privileges a person lacks
@@ -76,13 +76,13 @@ This record applies those clauses to a hosted service.
 - **Why in the browser:** rendering cost moves to the viewer's machine, and interaction (net highlight, layer toggles) needs no round trip.
 - **PCB:** the viewer needs a GPU-free PCB render-to-primitives path in a domain crate. The interactive canvas draws through `signex-gfx` (wgpu). GPU-free board drawing already exists in `signex-output`: the board print in `pdf/board/` (#2402) and `fab/draw.rs`. The viewer's path is split out of that code, not built from scratch.
 - **Delivery:** the viewer is built in this repository's CI as a versioned artefact. Its source stays here, in the DOMAIN crates. A hosted web app may embed it.
-- **This narrowly reopens ADR-0006 epic D10**, for a read-only viewer only. There is no editing web front end and no browser host for `AppCore`.
-  - The viewer uses the DOMAIN crates directly, without `AppCore`.
+- **This narrowly reopens ADR-0006 epic D10**, for a read-only viewer only. There is no editing web front end and no browser shell for `AppCore`.
+  - The viewer uses the DOMAIN crates directly, without `AppCore`: it is a system that hosts no core (ADR-0006, "One IO path", scope). Hierarchy resolution, the project netlist and the export context move into DOMAIN crates and are never re-implemented in the viewer.
   - A `wasm32` check gate covers the `DOMAIN` set in `scripts/check_arch_guard.sh`, so a crate that joins the set joins the gate. The `check` job already builds `signex-mcad` for `wasm32-unknown-unknown`. A spike found the other DOMAIN crates the viewer needs compile too (open question 2).
   - **#2431** keeps them that way: no disk, clock or randomness in DOMAIN crates, enforced by `disallowed-methods` and the `wasm32` check gate.
 - **Storage access from the browser is coarse-grained.** The viewer asks for "the project at commit X" in one request, as a pack or archive of that commit, not as per-file reads.
-- **The same rule binds a future browser host.** If a browser host for `AppCore` is ever scheduled, its storage effect is that same project fetch. ADR-0006's `Effect` / `EffectResult` + `complete` model is already asynchronous, so such a host would fit without core changes. This record schedules no such host.
-- *Amended 2026-11-27 (D7): D5 does not schedule a browser host now. The core stays shell-agnostic, so a browser, mobile or server host stays possible (D7).*
+- **The same rule binds a future browser shell** (*amended 2026-12-02*, ADR-0006 N10). If a browser shell for `AppCore` is ever scheduled, its `DocumentStore` adapter (`signex-io-browser`) serves per-key reads from a project pack fetched in that one request. ADR-0006's completion-style ports are already asynchronous, so such an adapter would fit without core changes. This record schedules no such shell.
+- *Amended 2026-11-27 (D7): D5 does not schedule a browser shell now. The core stays shell-agnostic, so a browser, mobile or server shell stays possible (D7).*
 
 ### D6. Real-time co-editing is not designed here; the core keeps it possible
 
@@ -104,8 +104,8 @@ How co-editing works, and who builds it, is outside this repository. These point
 [Maintainer decision 2026-11-27](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928) (Hakan). ADR-0006, "Core and adapter state", holds the rules (H1–H9, S1–S4).
 - **One core, any shell.** The core crate is embedded by whatever shell hosts it: the desktop app, a hosted service's server, a future web or mobile front end. Each shell wraps it with its own adapters. A hosted server is one such shell, and a REST API over the core is just another shell.
 - **Which shells ship, and when, is a product decision,** not this record's. ADR-0006 epic D10 still holds: no web front end is scheduled.
-- **Each shell is the configurator** (ADR-0006 H6). It creates the core instances and its adapters and connects them. Instances are independent and share no global state (S2).
-- **What the core needs for it** is already in ADR-0006: a separate crate with no GUI, GPU or runtime dependency (S1, slice 9), no host assumptions (S3) and locale-neutral output (S4).
+- **Each shell has its configurator** (ADR-0006 H6). It creates the core instances and its adapters and connects them. Instances are independent and share no global state (S2).
+- **What the core needs for it** is already in ADR-0006: a separate crate with no GUI, GPU or runtime dependency (S1, slice 9), no shell assumptions (S3) and locale-neutral output (S4).
 - **What stays with the hosting service.** Multi-user editing, presence and authorisation are part of the hosting service's design and out of scope here. D1 and D2 still hold: that service's adapters hold accounts, plans and entitlements, and the core names none of them. D6 lists what the core keeps possible for co-editing.
 - A hosted service's code is built outside this repository. This repository ships the core crate it embeds; the licence note under "Consequences" says which way the dependency points.
 
@@ -120,7 +120,7 @@ The PR also adds an "Amended" header line to ADR-0006. If this record is not acc
 
 1. **The `wasm32` gate.**
    - ADR-0006, "Enforcement", says: "**No `wasm32-unknown-unknown` gate now** (epic D10: native first)."
-   - **New rule:** a `wasm32` check gate covers the `DOMAIN` set in `scripts/check_arch_guard.sh` (D5, #2431). It does not cover `AppCore`, `signex-workspace` or `signex-app`.
+   - **New rule:** a `wasm32` check gate covers the `DOMAIN` set in `scripts/check_arch_guard.sh` (D5, #2431). It does not cover `AppCore`, `signex-core` or `signex-app`.
    - `docs/ROADMAP.md`, Application Core, "Not in this plan", is amended to match.
 2. **When the I/O lint reaches the domain crates.**
    - ADR-0006, "Enforcement", says: "The lint reaches the domain crates only after slice S-IO, because `signex-types` and `signex-engine` still call `std::fs` today."
@@ -133,11 +133,11 @@ The PR also adds an "Amended" header line to ADR-0006. If this record is not acc
    - The rest of S-IO stays as ADR-0006 orders it.
 3. **Epic D10.**
    - ADR-0006, "A web front end (epic D10)", says: "not now; native first; a browser host only if a web front end is scheduled … there is no `wasm32` build gate now, and S-IO is not scheduled."
-   - **New rule:** D10 is reopened narrowly, for a read-only viewer only (D5). No editing web front end and no `AppCore` browser host are scheduled.
+   - **New rule:** D10 is reopened narrowly, for a read-only viewer only (D5). No editing web front end and no `AppCore` browser shell are scheduled.
 
 ## Open questions (not decided here)
 
-1. **Remote sync as core effects.** Whether push and pull become core `Effect`s of the version-control capability, or stay host-side and front-end commands. This is settled with #1715.
+1. **Remote sync as core effects.** Whether push and pull become core `Effect`s of the version-control capability, or stay shell-side as front-end commands. This is settled with #1715. *Closed 2026-12-02:* push and pull go through version-control ports. Under ADR-0006 "One IO path", git is not shell-own IO, so a shell-side path is ruled out.
 2. **WASM viewer: where project resolution lives.**
    - A spike on 2026-11-16 (Rust 1.97.0) found that the DOMAIN crates the viewer needs already compile for `wasm32-unknown-unknown`. Only `uuid` needs its `js` feature on wasm.
    - A schematic and four boards loaded from bytes in Node, and the bundle was about 630 KB gzip.

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="t d">
   <title id="t">Signex application core: ports and adapters</title>
-  <desc id="d">The application core sits in a hexagon with the domain crates inside it. Driving adapters on the left call the driving port; the driven port on the right hands effects to the host. Dashed adapters are not built yet. See ADR-0006.</desc>
+  <desc id="d">The application core sits in a hexagon with the domain crates inside it. Driving adapters on the left call the driving port; on the right, the shell's effect runner calls the core's perform and the adapters do the IO. Dashed adapters are not built yet. See ADR-0006.</desc>
   <style>
     svg { --bg:#ffffff; --panel:#ffffff; --fg:#1b2230; --muted:#5a6475; --line:#c9d0da; --accent:#2f6f8f; --hex:#e6f0f5; --hexin:#f4f8fa; }
     @media (prefers-color-scheme: dark) {
@@ -34,12 +34,12 @@
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
   </defs>
   <rect width="1000" height="640" class="bg"/>
-  <text x="500" y="40" class="colsub">The target (ADR-0006). Today AppCore grows inside signex-app; effects and the host arrive with slice 5.</text>
+  <text x="500" y="40" class="colsub">The target (ADR-0006). Today AppCore grows inside signex-app; effects and the adapters arrive with slice 5.</text>
 
   <text x="115" y="84" class="colhead">DRIVING ADAPTERS</text>
   <text x="115" y="100" class="colsub">who uses the core</text>
   <text x="885" y="136" class="colhead">DRIVEN ADAPTERS</text>
-  <text x="885" y="152" class="colsub">the host</text>
+  <text x="885" y="152" class="colsub">signex-io adapters</text>
 
   <polygon points="730,320 615,121 385,121 270,320 385,519 615,519" class="hex-outer"/>
   <polygon points="610,320 555,225 445,225 390,320 445,415 555,415" class="hex-inner"/>

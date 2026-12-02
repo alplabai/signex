@@ -3,10 +3,12 @@
 - **Status:** Accepted 2026-11-16 (#2327, merged by Hakan; Caner's review decisions of 2026-11-15 applied). Amended 2026-11-17 (#2443, Hakan): the contract grows with the slices, slice C is the safety net, slice 1b moves the catalog.
 - **Amended 2026-11-27** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928), Hakan): the section "Core and adapter state" (H1–H9, S1–S4 and the classification test), the core closure guard under "Enforcement", the reading of "private to the core" in slice 4, and four Stage C items under "Safety net before the high-risk slices". Each changed place carries an "Amended 2026-11-27" note.
 - **Amended 2026-11-29** (Hakan): a "Views" section under "Decision" with the hexagon (`app-core-hexagon.svg`) and the C4 context and container views; the clock leaves the driven ports (it is an argument, S3; timers stay in the front end); the row-draft item under "Safety net" records the 2026-11-28 decision. Each changed place carries an "amended 2026-11-29" note.
-- **Decides on merge:** epic #2326 decisions D0 (this record and the ADR-0001 notes), D1, D2, D3, D5, D7 and D11. Already decided: D10 (web, [maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348)) and D12 (no event bus, 2026-11-13). The i18n placement below is Caner's decision of 2026-11-15 (`docs/DECISIONS.md`).
+- **Decides on merge:** epic #2326 decisions D0 (this record and the ADR-0001 notes), D1, D2, D3, D5 and D7 (D11 is decided, see the 2026-12-01 line). Already decided: D10 (web, [maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348)) and D12 (no event bus, 2026-11-13). The i18n placement below is Caner's decision of 2026-11-15 (`docs/DECISIONS.md`).
 - **Amended 2026-12-01:** the section "Testing through the ports" (test tiers, drivers, the test state ratchet; the choices are ticked in that section, tracked in #2966).
-- **Amended (proposed):** [ADR-0007](adr-0007-cloud-boundary.md), not yet accepted, would amend the `wasm32` gate and domain-crate lint bullets under "Enforcement", slice S-IO and "A web front end (epic D10)". Each place carries a "proposed" pointer; they are removed if ADR-0007 is not accepted.
-- **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids` and `signex-workspace` (`signex-workspace` planned)
+- **Amended 2026-12-01** (Hakan, 2026-12-01/02 design thread): the crate name `signex-core` (epic D4); `CoreEvent` and its payload types move down into `signex-commands` (epic D11); the terms shell, configurator and effect runner (Bernhardt's functional core, imperative shell); `ports/` split out; one context list. Each changed place carries an "amended 2026-12-01" note.
+- **Amended 2026-12-02** (Hakan, 2026-12-01/02 design thread and the decisions of 2026-12-02): the module map (`project/` and `document/` as separate contexts; `registry.rs`, `DocumentKind` and a registry open at construction; the contexts `notebook/`, `output/`, `requirements/` and `vcs/`), "One IO path", the crates and the port table, the effect contract (N10), admission and confine (N12), origins, `PersonalStore` (N11), fonts (N4), "Native IO", wake-ups, compatibility, S3, the slice gates and a new section "Open decisions". Each changed place carries an "amended 2026-12-02" note. Two items are conditions from the refutation of the port design, not decisions: the path-operation walkthroughs before `SaveBarrier` goes, and the separate git commit policy.
+- **Amended 2026-12-02 (ADR-0007):** [ADR-0007](adr-0007-cloud-boundary.md) D5 and #2431 are accepted. The domain-crate IO lint runs in CI. CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'); driving that check from the DOMAIN set is still to do. The browser viewer is a system that hosts no core. The rest of ADR-0007 stays proposed. The places it amends carry a pointer.
+- **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids`, `signex-core`, `signex-io`, the `signex-io-<env>` adapters and `signex-shell-io` (all but the first two planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
 - **Builds on:** [ADR-0003](adr-0003-deferred-work-and-consistent-history.md) (owed work, the boundary flush, late results)
 - **Tracking:** epic #2326, milestone Application Core (`docs/ROADMAP.md`); the slices ship across releases. Sources and the full measurement commands: [the research note](research/hexagonal-ddd.md)
@@ -93,9 +95,9 @@ One iced-free application core, `AppCore`, is the application layer over the eng
 
 *Added 2026-11-29 (Hakan): the hexagon and the C4 context and container views. They show the target; the detailed flowcharts below keep the current ownership and the planned names.*
 
-The core knows no shell. Every front end, script, agent, service and test drives it through the driving port. The core returns effects as data, and the caller's host performs them: storage, version control, network. The caller passes the time and new ids (`IdSource`) as command arguments. Which shells ship is a product decision, not an architecture one. The image follows the reader's operating-system light or dark setting.
+The core knows no shell. Every front end, script, agent, service and test drives it through the driving port. The core returns effects as data; the caller's effect runner calls the core's `perform`, the adapters in `signex-io-*` crates do the IO (storage, version control, network), and the runner posts the result to `complete` (functional core, imperative shell; source 8 under "Core and adapter state"; *amended 2026-12-02*, N10). The caller passes the time and new ids (`IdSource`) as command arguments. Which shells ship is a product decision, not an architecture one. The image follows the reader's operating-system light or dark setting.
 
-![The application core in a hexagon: driving adapters call execute, complete and query; the core returns effects and the caller's host performs them](app-core-hexagon.svg)
+![The application core in a hexagon: driving adapters call execute, complete and query; the core returns effects, the shell's effect runner calls perform, and the adapters do the IO](app-core-hexagon.svg)
 
 **C4 level 1, system context.** Who uses Signex and which outside systems it talks to.
 
@@ -128,9 +130,9 @@ C4Container
     Container(sock, "Agent socket", "Rust", "Attach transport; enters through the GUI loop")
     Container(cli, "CLI", "Rust, signex-cli", "Runs catalog commands without a window")
     Container(api, "Service API", "REST, planned", "The core offered to other services")
-    Container(core, "Application core", "Rust, signex-workspace (planned)", "Documents, undo history, dirty and saved state, check results; execute, complete, query; no IO")
+    Container(core, "Application core", "Rust, signex-core (planned)", "Documents, undo history, dirty and saved state, check results; execute, complete, query; no IO")
     Container(domain, "Domain crates", "Rust", "engine, erc, drc, net, library, output, types")
-    Container(host, "Host", "Rust", "Performs the effects the core returns: files, git, network")
+    Container(runner, "Effect runner and adapters", "Rust, signex-io-native", "The shell's runner calls the core's perform; the adapters do the IO: files, git, network")
   }
   SystemDb_Ext(files, "Project storage")
   System_Ext(git, "Git remote")
@@ -144,10 +146,10 @@ C4Container
   Rel(cli, core, "execute / complete / query")
   Rel(api, core, "execute / complete / query")
   Rel(core, domain, "Uses")
-  Rel(core, host, "Returns effects, run by the caller's host")
-  Rel(host, files, "Reads, writes")
-  Rel(host, git, "Commits, pulls")
-  Rel(host, parts, "Fetches")
+  Rel(core, runner, "Returns effects; the runner calls perform, the adapters do the IO")
+  Rel(runner, files, "Reads, writes")
+  Rel(runner, git, "Commits, pulls")
+  Rel(runner, parts, "Fetches")
   UpdateElementStyle(api, $bgColor="#8a939f", $borderColor="#5a6475")
   UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
 ```
@@ -156,7 +158,7 @@ C4Container
 
 ```mermaid
 flowchart TB
-  subgraph domain["UI-free domain crates: no iced; native IO moves out (S-IO, not scheduled · proposed by ADR-0007: DOMAIN-crate part by issue 2431)"]
+  subgraph domain["UI-free domain crates: no iced; native IO moves out (S-IO, not scheduled · accepted from ADR-0007: DOMAIN-crate part by issue 2431)"]
     types["signex-types"] --- engine["signex-engine"]
     engine --- erc["signex-erc / signex-erc-dsl"]
     engine --- drc["signex-drc / signex-drc-dsl"]
@@ -165,18 +167,18 @@ flowchart TB
     history["signex-history"] --- ids["signex-i18n-ids"]
   end
   commands["signex-commands<br/>catalog · operands · outcome · wire types"]
-  core["AppCore (planned)<br/>app/core/ now, signex-workspace after slice 9<br/>execute · complete · query → events + effects"]
+  core["AppCore (planned)<br/>app/core/ now, signex-core after slice 9<br/>execute · complete · query → events + effects"]
   domain --> core
   commands --> core
-  subgraph hosts["Driven: hosts, outside the core"]
-    native["Native host<br/>files · git · network"]
-    testhost["Test host<br/>in memory"]
+  subgraph runners["Driven: adapters (signex-io-env)"]
+    native["native adapters (signex-io-native)<br/>files · git · network"]
+    testrunner["in-memory adapter (signex-io-memory)"]
   end
   core -.->|"Effect"| native
-  core -.->|"Effect"| testhost
+  core -.->|"Effect"| testrunner
   subgraph adapters["Driving adapters"]
     gui["GUI adapter (signex-app, iced)<br/>translator · projector · GUI-only table"]
-    cli["CLI adapter (signex-cli)<br/>Box of AppCore · inline host"]
+    cli["CLI adapter (signex-cli)<br/>Box of AppCore · inline runner"]
     sock["Agent socket<br/>enters through the GUI loop"]
   end
   gui --> core
@@ -204,10 +206,10 @@ flowchart LR
     core --> docs
     core --> svc
   end
-  subgraph driven["Driven adapters (outside): hosts"]
-    native["Native host<br/>files · git · network"]
-    browser["Browser host (later)<br/>browser storage / remote"]
-    test["Test host<br/>in memory"]
+  subgraph driven["Driven: adapters (signex-io-env)"]
+    native["native adapters (signex-io-native)<br/>files · git · network"]
+    browser["browser adapter (later)<br/>browser storage / remote"]
+    test["in-memory adapter (signex-io-memory)"]
   end
   gui -->|"execute / complete / query"| core
   cli -->|"execute / complete / query"| core
@@ -216,17 +218,116 @@ flowchart LR
   core -->|"Effect"| native
   core -.->|"Effect"| browser
   core -.->|"Effect"| test
-  native -->|"complete(EffectResult)"| core
+  core -->|"perform, port call"| native
 ```
 
-Arrows into the core are calls. The core returns events and effects to its caller; it publishes nothing. A host is chosen per platform. The core depends on no host and names only the `Effect` / `EffectResult` types it defines.
+Arrows into the core are calls. The core returns events and effects to its caller; it publishes nothing. The adapters are chosen per platform. The core depends on no adapter crate; it names the port contracts of `signex-io` and the `Effect` / `EffectResult` types it defines (*amended 2026-12-02*, N10, see "The effect contract").
+
+### Terms: shell, configurator, effect runner
+
+*Amended 2026-12-01 (Hakan, 2026-12-01/02 design thread); the effect runner and adapter crate bullets are N10, 2026-12-02.*
+
+- **Shell** (also *host*): the running whole the core lives in, such as the desktop app process, a `signex-cli` run, a test process or a server process. Each shell consists of a configurator, its driving adapters and an effect runner. The word comes from Bernhardt's "functional core, imperative shell" (source 8 under "Core and adapter state"): the core returns decisions as data, and the shell performs them. "Host" is kept only for "the shell that hosts the core", "hosted service" and "git host"; architecture text says "shell".
+- **Configurator**: the shell's startup code (desktop `main`, CLI `main`, the test boot, a server `main`). It creates the core, picks the driving adapters and the effect runner, wires them together and runs the effect loop (Cockburn, H6).
+- **Effect runner** (N10, 2026-12-02): the shell module that decides where the core's `perform` runs and posts each result to `complete`. It holds no IO and no mapping from effects to ports. The GUI runs `perform` on worker tasks and returns completions through the ADR-0001 D8 channel to `Subscription` bridge; the CLI and the test boot run inline; a server uses its own executor.
+- **Adapter crate** (N10, 2026-12-02): a `signex-io-<environment>` crate implements the purpose-named ports for one environment (see "Crates of the IO path"). Only the configurator names one.
+
+`shell = configurator + driving adapters + effect runner + adapters, around one or more cores`. A hosted server shell may run many core instances (S2).
 
 ### Inside the hexagon
 
 - The domain crates of ADR-0001 A2.
-- `AppCore`, the application core. It is iced-free; it grows in `signex-app/src/app/core/` and is lifted into its own crate, `signex-workspace`, in slice 9 (epic D2). Until then the guard under "Enforcement" keeps it apart.
+- `AppCore`, the application core. It is iced-free; it grows in `signex-app/src/app/core/` and is lifted into its own crate, `signex-core`, in slice 9 (epic D2). Until then the guard under "Enforcement" keeps it apart.
+
+  *Amended 2026-12-01 (epic D4; Hakan, 2026-12-01/02 design thread):* the crate is `signex-core`, not `signex-workspace`, for three reasons:
+  - In this repo "workspace" already names GUI state: the panel layouts of `workspace_layouts/`, and the `workspace` group of the `signex-commands` catalog, which is all GUI-only.
+  - The core's own types are named `Core…` (`CoreEvent`, `CoreSettings`).
+  - `workspace/` is one context inside the crate. (*Amended 2026-12-02:* it is split into the contexts `project/` and `document/`, see "The core's module map".)
+
+  The type `AppCore` and the folder `app/core/` keep their names; the folder becomes the crate's `src/` at the lift.
 
 `AppCore` names no `iced` type, window id, dialog, canvas, selection or clipboard. It holds no file handle, thread or runtime.
+
+### The core's module map
+
+*Amended 2026-12-01 (Hakan, design thread); amended 2026-12-02: `workspace/` split into `project/` and `document/`, `registry.rs` added, `notebook/`, `output/`, `requirements/` and `vcs/` added, `library/` widened.* `app/core/` is organised by domain, one folder per bounded context, not as one flat folder and not by technical kind. This tree is the module tree `signex-core` gets in slice 9; the lift moves it as it is, so the crate's structure is decided here, not at lift time.
+
+```text
+app/core/            (src/ of signex-core after slice 9)
+├── router.rs        execute: routes a command id to the context that registered it
+├── registry.rs      the built-in contexts and document kinds (data only); the
+│                    configurator adds extension registrations at construction
+├── ports/           what the core's own ports carry that no front end names
+│   ├── effect/      Effect / EffectResult and perform, the single dispatcher (N10)
+│   ├── admission    admission logic only (N12); EffectScope is in signex-io
+│   ├── settings.rs  CoreSettings (slice 4c), later kept in PersonalStore (N11, 5e)
+│   └── mutation_outcome
+├── project/         project_id, loaded_project, pending_library
+├── document/        document_key, document_ids, dirty_documents, document_times,
+│                    undo_groups; the DocumentKind contract and the boundary
+│                    code that iterates it; file identity (file_stamp,
+│                    unreadable_cause, case_fold, case_probe, dir_case);
+│                    ledger/ (owed work, per-path write order, the save
+│                    barrier); recovery bookkeeping
+├── schematic/       schematic documents beyond their engine; compiled_design
+├── pcb/             board documents beyond their engine; parked_boards
+├── library/         symbol, footprint and component-row drafts (today's
+│                    app/symbol_draft.rs, app/footprint_draft.rs and their
+│                    UI-free modules), resolved_placement, editor_address;
+│                    library mounts, import and pricing
+├── checks/          run state of the checks: erc/ (#2448), drc/ (#2449),
+│                    rules/ (rule_state, rules_history), check_runs
+├── requirements/    the requirements check and its results
+├── notebook/        notebook documents (a DocumentKind: saved state, dirty
+│                    mark, recovery), cells, measurements, references
+├── output/          output jobs, fabrication outputs, board output,
+│                    block diagram export, the gerber reader
+├── vcs/             project version control and the History panel's data
+├── block_diagram/   block_diagram_editor, power_tree_read, rail_rename,
+│                    block_diagram_export_vocab
+└── agent/           the agent journal and the running agent step:
+                     joined_sheet, owed agent refreshes
+```
+
+Why each added context (*amended 2026-12-02*): `notebook/` is a saved document with recovery, so it needs a kind and no other context saves documents of its shape; `output/` produces artifacts from several document kinds, which no single document context owns; `requirements/` checks the design against requirements, not rules, so it does not fit `checks/`; `vcs/` records history across every kind; `library/` now holds the library-side state the drafts alone did not cover.
+
+**What does not live here** (epic D11; Hakan, 2026-12-01/02 design thread). The vocabulary that the core and the front ends both name lives in `signex-commands`, not in `ports/`:
+- the command catalog and its operands;
+- `Origin`, who a command comes from;
+- `CoreEvent` and its payloads (today's `app/core/event/`).
+
+`CoreEvent` and `Origin` stay in `app/core/` until the slice 9 lift, which moves them into `signex-commands` together with the rest of the tree.
+
+`locked_items` (which commands of an edit the lock lets through) is a rule about document content, so by "Handlers stay thin" it moves into the engine. Until then it sits in `document/`.
+
+**Checks hold run state only.** `checks/` keeps results, recent runs, rule profiles and their history. Rule evaluation stays in `signex-erc`, `signex-erc-dsl`, `signex-drc` and `signex-drc-dsl`.
+
+**Every context folder has the same shape**, filled as the slices reach it:
+
+| File | Holds | Comes with |
+|---|---|---|
+| `mod.rs` | the context's public face: what other contexts and the ports may name | now |
+| `state.rs` | the core-owned state of the context (H7) | slice 4 |
+| `commands.rs` | its `execute` handlers, thin per "Handlers stay thin" | slice 6 |
+| `queries.rs` | its `query` answers | slice 8 |
+| one file per vocabulary type or type family | run results, drafts, ids | as needed |
+
+A context that outgrows one file per role turns that file into a folder of the same name (`checks/erc.rs` becomes `checks/erc/`); its parent does not change.
+
+**Dependencies run one way.** A context names `ports/` and `document/` freely, and another context only through that context's `mod.rs`. `ports/` and `document/` name no other context, and only `registry.rs` names every context (`router.rs` reaches them through the registry). A cross-document use case (ECO, back-annotation) lives in the context that owns the change and reaches the other through its `mod.rs`. This keeps a context separable without untangling it. Still, a context in this repository does not become its own crate without its own ADR, because ADR-0001 allows one core crate. An extension context from outside this repository is its own crate by construction (*amended 2026-12-02*).
+
+**A new feature is a new context folder with the same shape** (for example `bom/`, `variants/`). Adding one is a maintainer's call, like a UI-free module line: the PR names the folder and states in one line what it holds and why no existing context fits.
+
+**Contexts register; boundaries iterate a contract** (*amended 2026-12-02*, dependency inversion). DIP plus registry is decided as GO (Hakan, 2026-12-02), together with the registry open at construction, before slice 6.
+- Each document kind implements one `DocumentKind` contract: status, settle, save plan, saved, load, re-key and close hooks; the file extension and format token it claims; history hooks; recovery decoding; agent revert. The boundary hooks have no permissive default (none, or `Refuse` / `Waiting`), and a test permutes the order of the kinds. The boundary code in `document/` (save, Save All, close and quit preconditions, path operations, group undo, the autosave sweep) iterates the registered kinds and names no context. The open and undo routers ask the registry instead of matching kinds by hand. A new kind is one registry line, not an edit to each hand-written chain.
+- Each context's `register()` adds its commands, queries and completion handlers. A duplicate registration fails construction. A golden test checks that each built-in catalog id is registered exactly once, in a context or in the GUI-only table. This is stricter than today's string match in `bridge.rs`.
+- **The registry is open at construction.** `AppCore` is built through a builder the configurator fills (H6); `registry.rs` is the built-in set. The configurator registers extension contexts, commands, queries, completion handlers and document kinds under `ext.<name>`. `DocumentKey` gains one namespaced variant. An extension kind gets its own state slot and a narrow context, never `&DocumentState`. The catalog JSON and its en-US rendering come from the installed registry. A shell registers its own commands the same way, under its namespace, so a second UI shell adds no rows to `signex-commands`.
+- **Extensions keep their headless path.** Each shell exposes its configurator with an extension set (the CLI gets one), and the headless extension path moves into the CLI configurator before `boot_headless` goes in slice 9. Removing `gui_only` in slice 6 bumps the extension `API_VERSION`.
+
+Rules:
+- **A new core file goes into its context from the start.** Review rejects a new file directly under `app/core/`.
+- **Existing files move once.** The files named above stay where they are until the slice 9 lift, which moves them into this tree in one PR, so no file moves twice and no open work in another session is churned by a separate reshuffle. A PR that already rewrites most of a named file, or adds the first file of a context, may move it early.
+- **The view stays out.** Selection, camera, tool, panel and dialog state belong to the GUI adapter (H7), even when a context's draft sits next to it today.
 
 ### Driving ports
 
@@ -234,37 +335,183 @@ Arrows into the core are calls. The core returns events and effects to its calle
 - `complete(effect id, result) -> CoreOutput`, for finished effects;
 - `query` for read-only answers, with a typed error.
 
+**Call context and origin** (*amended 2026-12-02*).
+- `execute` takes a `CallContext { origin, now, consent }` in place of the bare origin. `now` is an instant plus the person's UTC offset.
+- **A driving adapter stamps the origin** from its own transport and identity, never from request content. `Origin` has no `Default`. Decisions match it positively (`is_person()`), so an unknown or new origin gets the strictest treatment; inside the workspace `Origin` stays exhaustive.
+- **Extensions get their own origin**, `Extension { id }`, with Extension API v2, treated like an agent for `Grants`, `Settings` and person-only commands. A transport an extension hosts reaches the agent surface through an extension point, after the same gate. `describe()` returns a `Translatable` (S4).
+- **One owner per instance.** A core instance has one owner. The configurator binds the per-person ports to that owner: `PersonalStore`, the `RecoveryStore` namespace, the `DerivedCache` budget and credentials. The acting user rides in the origin (ADR-0007 D4) for the journal, revert and git authorship. An instance that serves several people needs its own ADR.
+
 Every core command names its document and its targets in its arguments (epic D1). A front end fills in what a person leaves implicit before it calls `execute`: the active document, the selection, the pre-placement form. A front end that must protect a person's in-progress drag or text edit passes that as plain data in the arguments, never as a callback into the GUI.
 
-Commands that create objects carry the new ids as operands. Ids are minted outside the core by the caller through an `IdSource`, like the clock. The rule is that the engine mints no ids, so a command replays to the same result; the core refuses a command whose id already exists. The tracked exception is eight engine sites, in five areas, that still mint their own ids: the rubber band, junction autoplace, the component pin fan-out, automatic sheet entries and the copy fragment. They are on a shrink-only allowlist, `scripts/engine-ids-allowlist.txt`, checked by `scripts/check_engine_ids.sh` and tracked by #2429. Each entry also carries how many production places name that helper: a caller mints through it, so a new caller fails the gate as a new site would, and the count may only fall. Ids the engine itself derives during a command (automatic pin junction dots) come from the host's `IdSource`, set with `Engine::set_id_source`.
+*Amended 2026-12-02:* `active_path` and `active_project` are transitional core fields. No core command sets them, their reads in the seam modules are counted the way the `tabs` reads are, and both are deleted in slice 6 together with the active-document operand. `picks_own_project` (its fallback to the active project) is removed in slice 6 too.
 
-`execute` routes by command id through a thin table, like the footprint editor's `crates/signex-app/src/library/editor/footprint/updates/mod.rs`. The handling lives in area modules (documents, placement, hierarchy, files, agent edits), never in the router.
+Commands that create objects carry the new ids as operands. Ids are minted outside the core by the caller through an `IdSource`, like the clock. The rule is that the engine mints no ids, so a command replays to the same result; the core refuses a command whose id already exists. The tracked exception is eight engine sites, in five areas, that still mint their own ids: the rubber band, junction autoplace, the component pin fan-out, automatic sheet entries and the copy fragment. They are on a shrink-only allowlist, `scripts/engine-ids-allowlist.txt`, checked by `scripts/check_engine_ids.sh` and tracked by #2429. Each entry also carries how many production places name that helper: a caller mints through it, so a new caller fails the gate as a new site would, and the count may only fall. Ids the engine itself derives during a command (automatic pin junction dots) come from the shell's `IdSource`, which the configurator sets with `Engine::set_id_source`.
+
+`execute` routes by command id through a thin table, like the footprint editor's `crates/signex-app/src/library/editor/footprint/updates/mod.rs`; since 2026-12-02 the table is filled by registration (see "The core's module map"). The handling lives in the context modules (`project`, `document`, `schematic`, `pcb`, `library`, `checks`, `block_diagram`, `agent`), never in the router (`router.rs`). Placement and hierarchy are `schematic` handlers; file operations are `project` and `document` handlers.
 
 A core command never opens a dialog (epic D3): "Open…" gathers the path in the GUI, then calls `open_document path=`.
 
 ### Driven ports
 
-IO is a set of pluggable driven adapters, the mirror of the driving side (epic D5).
-- **Who defines what.** The core defines the port types: `Effect`, `EffectResult`, and the storage, version-control and network capabilities they name. A *host* implements them, owns the adapters and runs `perform(Effect) -> EffectResult`.
+IO is a set of pluggable driven adapters, the mirror of the driving side (epic D5; functional core, imperative shell, source 8 under "Core and adapter state").
+- **Who defines what.** The core defines the port types: `Effect`, `EffectResult`, and the storage, version-control and network capabilities they name. *Amended 2026-12-02 (N10):* the core owns `Effect`, `EffectResult` and `perform`; each port trait lives where the port table under "Crates of the IO path" says; implementations exist only in `signex-io-*` crates. The accepted text "A *host* implements them, owns the adapters and runs `perform(Effect) -> EffectResult`" no longer holds: `perform` calls the port, a `signex-io-<env>` adapter does the IO, and the shell's effect runner only picks where `perform` runs.
 - **The clock is not a driven port** (*amended 2026-11-29*, S3 under "Core and adapter state"). The caller passes the time as an argument, as it passes new ids. Waiting belongs to the front end: a timer runs in the adapter (today the `iced::time::every` subscriptions in the GUI), and when it fires the adapter calls a core command. The core holds no timer.
-- **Where the host lives.** The host is outside the core and depends on it, never the reverse. `perform` takes no `&AppCore`.
-- **Swappable per platform.** Native (files, git) and test (in memory) now; a browser host (later) only if a web front end is ever scheduled. Swapping a host changes where documents are stored without touching the core or the front end.
-- **How hosts are run.** The GUI runs the host off the UI thread as a `Task`; the CLI runs it inline.
-- **ADR-0001 A3.2 tool ports** (`LibraryAdapter`, `DistributorAdapter`, a future `Simulator`) are called by the host, never by the core.
+  - *Amended 2026-12-02 (wake-ups):* the core declares its own wake-ups (`CoreOutput.wake_at`, or a `next_wake` query), and the shell's timer only honours that value and calls the named command with `now`. The intervals that are core rules today live in GUI subscriptions: the autosave interval, the external-change poll, the row-lock lease tick and the live ERC debounce. They become core rules or `CoreSettings` values, so a new shell cannot silently lose autosave or a row lock. A safety-net test checks that a shell honouring the wake-ups gets autosave and lock renewal.
+- **Where the adapters live** (*amended 2026-12-02*, N10; was "Where the host lives"). The adapters are outside the core, and `perform` takes no `&AppCore`. Each adapter crate is named `signex-io-<environment>`:
+  - `signex-io-native` serves the desktop and the CLI and is built in slice 5.
+  - `signex-io-memory` is a production adapter any configurator may install: the test boot does, and so does the CLI for its hermetic `PersonalStore`.
+  - `signex-io-browser` comes only if a web front end is scheduled (D10).
+  - A hosted service supplies its own adapter, implementing the `signex-io` contracts, and its own runner, both in that service's repository (ADR-0007).
+
+  An adapter crate depends on the contracts, never on the core or on another adapter crate. Code two adapters share is IO and lives in an IO-class building block (`signex-io-*`); pure versioning logic is a domain crate (`signex-vcs`, #1715, when it exists), while git2 code is IO. Only the configurators (the desktop `main` and the CLI `main`, H6) name an adapter crate; GUI and CLI adapter code never do, and a guard checks that. The desktop and the CLI then perform effects through the same code, and neither copies the other's IO.
+- **Swappable per platform.** Native (files, git) and memory now; a browser adapter only if a web front end is ever scheduled. Swapping the adapters changes where documents are stored without touching the core or the front end (*amended 2026-12-02*).
+- **How the runner runs** (*amended 2026-12-02*). One GUI mechanism: the runner runs `perform` on worker tasks and returns completions through the ADR-0001 D8 channel to `Subscription` bridge. The CLI runs it inline.
+- **ADR-0001 A3.2 tool ports** (`LibraryAdapter`, `DistributorAdapter`, a future `Simulator`) are called only by `perform` (*amended 2026-12-02*, N10). Their traits stay in their domain crates; the feature-gated adapters inside `signex-library` are migration debt that moves into `signex-io-native` at S-L, where the library and distributor ports become completion-style and take a `StoreKey`.
 - **What is not an effect.** Pure CPU work (netlist building, ERC, DRC) does no IO, so it is not an effect.
   - A short pure call runs inside `execute`.
   - A long pure job (a full ERC or DRC run) must not block the UI thread. Phase 1 keeps such a job on its existing `Task`.
-  - How the core hands such a job out later is still open. One candidate is a compute job (an input snapshot and a pure function) that the front end runs off the UI thread and feeds back through `complete`. The research note, §7.3, argues this is compute, not an effect.
-- **What stays with the front end.** Preferences, file dialogs and fonts. The core never reads `prefs.json`; it receives `CoreSettings` as values (epic D7).
+  - *Amended 2026-12-02 (compute):* a long pure job is handed out as a compute effect with no port: an owned, transferable input and a pure function. It shares the effect id space, the exactly-one-`complete` rule and the `Lost` rule, and a browser shell can run it in a worker.
+- **What stays with the front end.** Preferences, file dialogs and fonts. The core never reads `prefs.json`; it receives `CoreSettings` as values (epic D7). *Amended 2026-12-02:* the UI values of the preferences, file dialogs and UI fonts stay with the shell. Core settings and grants live in the core-owned `PersonalStore` (N11), and the fonts that measure saved text are the bundled and project fonts (N4). The core still never reads `prefs.json`.
+
+### One IO path
+
+*Amended 2026-12-02 (maintainer decision, Hakan). No exceptions.*
+
+Nobody does IO directly: not the core, a domain crate, the GUI, the CLI, an AI agent, an extension, an ERC or DRC run, an export, a notebook compile or cell, or a tool adapter acting on its own.
+
+- **Core-scope IO** is every read, write, listing, probe, process, network call, credential use, cache entry and draw of randomness that bears on a design, a library, a check, an output, or a person's settings and reusable data. Each happens as one port call: the core issues an `Effect`, the shell's effect runner calls the core's `perform`, which makes that one call on an adapter from a `signex-io-<env>` crate, and the result comes back through `complete`. Ids follow "Driving ports" (caller-minted operands, or the instance's synchronous `IdSource`).
+- **The core** takes time as an argument, calls no port outside `perform`, holds no file handle, thread, runtime, clock or logger, and answers queries from memory, so a query that needs IO is a command.
+- **Shell-own IO stays in the shell.** A shell does the IO that concerns only itself, and that IO never goes through the core: its windows and GPU, dialogs and the clipboard, the UI values of its preferences, its keymap, layout and recent-files list, its log and UI fonts, the OS locale and desktop probes, launch arguments and standard streams, the transport its driving adapter listens on, its own clock and the threads of its effect runner. Its stored files go through `signex-shell-io` (see "Crates of the IO path"). This is a closed category, not an exception. A shell-own module keeps its own lists and caches through `ProfileStore` or `CacheStore`, and reads or probes the designs it summarises only through a core query or command. The recent-projects canonicalize (#3447) and `project_thumbnail/refresh.rs`, which read design files today, are census lines, not shell-own modules.
+- **Extensions** do IO only through effects, after admission. A namespaced extension effect is dispatched by `perform` to a port the configurator installed for that extension, under the same admission, exactly-one-`complete` and `Lost` rules. This repository publishes the census rules and clippy bans as a reusable gate, and an extension's repository runs it as a required gate.
+- **The boundary test.** A value under a shell's own folders is shell-own only if it changes nothing the core computes, stores, admits or runs. A value that does belongs to `PersonalStore`.
+- **Values cross as arguments and events.** A value a shell hands the core is an argument (a picked path, the time, pasted data, font bytes a person adds). What the core wants a shell to show leaves as an event (a URL, an artifact, clipboard data, a notice). The core never reads anything through a shell.
+- **Where physical IO lives:** only in the `signex-io-*` crates and in the listed shell-own modules of the shell crates.
+- **Diagnostics are data** (N13, *decided 2026-12-02*, Hakan). The core and the domain crates return typed diagnostics (warnings and notices with message ids) and do not log. Only shells and IO crates log.
+- **Scope.** Every process that hosts a core or runs work on its behalf. Compile-time work (build scripts, proc macros, `include_bytes!`, `include_str!`) is outside it, and so is a separate system that hosts no core: `signex-library-server`, the browser viewer of ADR-0007 D5 (which reuses `DOMAIN` code only; hierarchy resolution, the project netlist and the export context move into `DOMAIN` crates and are never re-implemented), and the `textconv` binary git runs as a diff filter. `signex-cli` hosts a core, so its `check`, `render` and `token` subcommands become catalog commands through the core and its ports.
+- **End state and migration.** The end state has no exception list. Until each slice lands, existing core-scope sites are lines on a census baseline. No site may be added and the list only shrinks; when the last line goes, the file is deleted and the census keeps running on an empty list.
+
+The reason: a core that touches its host directly cannot move to another shell, whether the hosted service, a web or mobile front end, or a test.
+
+### Crates of the IO path
+
+*Amended 2026-12-02 (maintainer decision, Hakan: `signex-core`, `signex-io`, the `signex-io-<env>` adapters, `signex-shell-io`, D11 types moving down; the port table and its trait placement are the accepted stress-test recommendation).*
+
+| Crate | Class | Holds |
+|---|---|---|
+| `signex-core` | core | `AppCore`, the contexts, the registry, admission and the effect envelope (`Effect`, `EffectResult`, `perform`). Replaces the planned `signex-workspace`. |
+| `signex-io` | contract, leaf | The storage port contracts the core drives: `DocumentStore`, `RecoveryStore`, `PersonalStore` and the core's `DerivedCache` port, with their vocabulary (`StoreKey`, `ContentHash`, `WriteOutcome`, `Accept`), plus `Reply<T>` and its drop ticket, and `EffectScope` with its `OriginClass` projection. A conformance suite behind a test-support feature. No IO, no runtime. A hosted store adapter depends on this crate only and never compiles the core. |
+| `signex-io-<env>` | IO | The adapters for one environment: `signex-io-native` (desktop and CLI), `signex-io-memory` (a production adapter: tests and the CLI), `signex-io-browser` (only if a web front end is scheduled). The hosted adapter lives outside this repository and implements the same contracts. |
+| `signex-shell-io` | contract | The shell's own ports: `ProfileStore` (preferences UI values, keymap, layout, recent files) and `CacheStore` (the shell's caches), keyed by a slot name the shell owns and holding opaque bytes; schema and migration are the shell's. They are the shell's rooted handles; there is no separate `ShellFiles` (*decided 2026-12-02*). On a hosted shell the profile is per user, with device-scoped kinds for window and layout state (*decided 2026-12-02*). The same `signex-io-<env>` adapters implement it. The core does not depend on it, so Cargo enforces H7. |
+| `signex-commands` | contract | The driving vocabulary: the catalog, operands, `Origin`, `CallContext` and `CoreEvent`. The event payload types move down into it with `CoreEvent`. |
+
+**The port table** (*amended 2026-12-02*). Storage traits live in `signex-io`; every other trait lives in the domain crate that owns its vocabulary (ADR-0001 A3.2), which depends on `signex-io` for `Reply`. All ports are completion-style; implementations exist only in `signex-io-*` crates. An effect for an optional port the shell did not install completes as a typed `Unsupported`.
+
+| Port | Purpose | Trait in | Required | First needed |
+|---|---|---|---|---|
+| `DocumentStore` | storing and reading design documents | `signex-io` | yes | 5a |
+| `RecoveryStore` | keeping recovery copies | `signex-io` | yes | 5a |
+| `JournalSink` | the agent edit journal: append under a lock, no links followed, rotation | `signex-io` | yes | 5a |
+| `PersonalStore` | a person's settings, grants and reusable data | `signex-io` | yes | 5e |
+| `DerivedCache` | pricing, 3D and other derived caches, keyed by owner with a budget per owner | `signex-io` | no | 5e |
+| `ProjectLease` | holding a project for writing | `signex-io` | no | S-A |
+| `VersionHistory` | reading design history | `signex-vcs` | no | 5c |
+| `VersionRecorder` | recording design history (commit) | `signex-vcs` | no | 5c |
+| `VersionRemote` | push and pull to a git remote (ADR-0007 open question 1) | `signex-vcs` | no | 5c or later |
+| `ArtifactSink` | publishing outputs: a set of writes, a listing, a stale report | `signex-io` | no | 5d |
+| `ForeignConverter` | running a converter process with a process group, deadline and kill | `signex-library` | no | S-L |
+| `CredentialVault` | keeping credentials | `signex-library` | no | S-L |
+| a picked-file port (name open) | reading a file a person picked outside the store | `signex-io` | no | 5b |
+| `LibraryAdapter`, `DistributorAdapter` | the A3.2 tool ports | `signex-library` | no | S-L |
+| `CellRunner` | running notebook cells | `signex-notebook` | no | 5e |
+
+The "Trait in" column applies the vocabulary rule; the slice that introduces each port confirms it in its PR. A port whose crate does not exist yet (`signex-vcs`) waits for it or for its slice. Extension ports are installed per extension (see "One IO path") and are not listed here.
+
+### Compatibility
+
+*Amended 2026-12-02. Lands before S-A and before 5a adds the first port trait.*
+
+- **The wire (`signex-commands`):** a protocol version separate from the crate version, and a hello or capabilities exchange. Requests are strict per version; replies and events tolerate unknown fields. Out-of-process transports carry a stable projection (`StoreKey`, the set of changed objects), not `CoreEvent` itself. An operand lock sits beside `catalog-ids.txt`.
+- **The ports (`signex-io`):** enums an adapter consumes stay exhaustive; outcome enums are `#[non_exhaustive]`. A new method is either required or defaults to an explicit `Unsupported`, never `Lost`. `capabilities()` lets the core avoid issuing effects no adapter serves. Every adapter, the hosted one included, runs the conformance suite on a pin bump.
+- One extension API version spans the crates.
+
+### The effect contract (N10)
+
+*Amended 2026-12-02 (N10, maintainer decision, Hakan): `perform` is the core's single dispatcher, with completion-style ports.* The bullets after the first two elaborate that decision; they come from the refuted port design (`single-io`) and the 2026-12-02 stress test, whose fixes the maintainer accepted, not from the decision text itself.
+
+- The core owns `Effect`, `EffectResult` and `perform` in `ports/effect/`. `Reply<T>` and its drop ticket live in `signex-io`, the leaf crate, so a port trait can name them without depending on the core.
+- `perform` is the core's single dispatcher. It takes the installed ports, the `EffectScope` admission stamped and one effect; takes no `&AppCore`; touches no core state; turns one effect into one port call, passing the scope; and is the only caller of port methods.
+- Every driven-port method is completion-style: it takes a `Reply<T>` and returns nothing. A blocking adapter replies before it returns; a non-blocking one (an async server) replies later. A browser adapter keeps its handles in an adapter-local registry, since they cannot cross threads. `IdSource` stays synchronous.
+- A `Reply` dropped unsent posts `Lost` for its effect. The drop ticket travels with the work: in the GUI it is dropped inside the blocking closure, never only in the future that awaits it. A lost write keeps its unconfirmed hash among the core's own-write hashes.
+- **Deadlines, cancel and progress.** The core may set a deadline. An adapter that can stop its work enforces it and replies `Failed { TimedOut }`; otherwise the runner posts an `Overdue` notice, the slot stays open, and boundary commands report it instead of hanging. Methods that can be cancelled take an advisory cancel token. An adapter may post progress zero or more times before the single completion. The #827 poll timeout and library import's cancel and progress are pinned in the safety net before their slices.
+- Every effect still gets exactly one `complete` (ADR-0003 D5); `Overdue` and progress are notices, not completions.
+- Why not each environment implementing `perform`: it repeats the effect-to-port mapping in every environment (native, memory, browser, hosted), so adapters grow thick. Synchronous ports with async methods added later would design the async seam twice.
+
+### Admission and confine (N12)
+
+*Amended 2026-12-02 (maintainer decision, Hakan). Before 5a.*
+
+- Admission lives in the core. Its verdict comes from catalog row flags (capability, agent-access class, person-only, writes-in-project, writes-user-config, adapter-view), from `Grants` and from the origin. The hand-written lists of `agent/allow.rs` become catalog metadata; the CLI's `policy.rs` keeps only argument parsing. The agent allowlist stays policy, applied by the core.
+- Admission stamps an `EffectScope { origin, capability, confine }`, and `perform` passes it to every port call. `EffectScope` is defined in `signex-io`, so a port trait can name it. Its `origin` is a projection `signex-io` owns: an `OriginClass` (`Person`, `Agent`, `Extension { id }`) plus the acting-user id. The `Origin` of `signex-commands` maps into it.
+- **Crate edges run one way:** `signex-commands` → `signex-io`; `signex-core` → both; a domain crate holding a port trait → `signex-io`; never the reverse. `signex-io` stays a leaf; its exact dependency set is open (see "Open decisions").
+- Confine roots are configurator input: the whole store for a desktop person, the project root plus `--allow-path` roots for agent and headless runs, the tenant root on a hosted shell. "Unconfined" is never derived from an origin.
+- Adapters enforce the confine on disk, with links resolved. A reference that leaves the confine gets a typed refused-reference outcome, and a missing platform grant a `PermissionNeeded` outcome, both distinct from `NotFound`.
+- `Grants` writes are person-only; other kinds follow the admission verdict for their kind (an extension may write its own ext.<name> kinds).
+- Trunk's rules are pinned as characterization tests in the safety net first: a link that escapes, a FIFO or device refused, a write under a link, a `.git` target. Reserving `.signex/` as well is a behaviour change with its own `docs/DECISIONS.md` row.
+
+### Personal settings and grants (N11)
+
+*Amended 2026-12-02 (maintainer decision, Hakan). Amends epic D7 ("passed in by every adapter").*
+
+- `PersonalStore` is a core-owned port "for keeping a person's own settings and reusable data across projects". It holds the kinds `Settings` (the `CoreSettings` values) and `Grants` (agent permission modes per project, the notebook cells a person allowed, trusted library origins).
+- The trait lives in `signex-io`, beside `DocumentStore` and `RecoveryStore`, so the `signex-io-<env>` adapters implement it without depending on the core. "Core-owned" means the core defines the kinds and their rules, not that the trait sits in `signex-core`.
+- The core owns each kind's schema, defaults and migration. A write is accept-checked, so the core never writes over a stored item it could not read (#602, #1352).
+- Only the Person origin writes `Grants`.
+- The UI values of the preferences stay in the shell (`ProfileStore`). The CLI installs an in-memory store seeded only with the grants its flags give, so runs stay hermetic.
+
+The decision is the first, third and fourth bullet; the rest is the accepted stress-test fix (*amended 2026-12-02*):
+- **Kinds are namespaced and versioned.** Built-ins: `Settings`, `Grants`, `LibraryMounts` (`global_libraries.toml` today), `DistributorPreferences` (`distributors.toml` today), `RuleProfile`, `Snippet` and `Template`, `ChecklistTemplate`. An extension registers `ext.<name>` kinds with their own schema and migration; its preferences that change what the core does go there, its UI preferences go to a `ProfileStore` slot `ext/<name>/`. Adapters address items by opaque kind name plus versioned bytes.
+- **Newer items are read-only**, and the person sees a notice. `Grants` with a newer version or unknown fields are refused whole, so the check fails closed.
+- **Writes compare and swap** on the hash of the baseline that was read, and re-read on a change.
+- **Readiness.** A driving call gets a typed `NotReady`, or is queued, until the boot effects complete; trunk reads preferences before the first message today.
+- **When it lands.** `CoreSettings` move into the core at 4c, filled from the preferences as today. `PersonalStore` and the one-time import land with the effect contract at 5e.
+- **Legacy prefs keys** (*decided 2026-12-02*, Hakan). After the one-time import into `PersonalStore`, the core keys are removed from `prefs.json`. There is no downgrade support.
+- **No process-wide grants.** Trusted library origins move from the process-wide static in `library/database_mounts.rs` into `Grants`. The agent wire field `grants` holds what a client claims and never enters `PersonalStore`; it is renamed (`claimed_rights`) when S-A moves the protocol.
+
+### Fonts (N4)
+
+*Amended 2026-12-02 (maintainer decision, Hakan). A behaviour change; it lands as its own PR with its `docs/DECISIONS.md` row.*
+
+- Saved text extents depend only on the bundled fonts and the project's own fonts, so the same document gives the same bytes on every shell (S3).
+- A system font enters a design only by being copied into the project, with a licence notice shown at the copy.
+- What is dropped: the system-font lookup for saved extents, and the three process-wide font resolvers in `signex-types` `font.rs` ("first registration wins"). A text shaper per core instance replaces them, fed the bundled and project fonts through `DocumentStore` and passed as an argument. UI text keeps the system fonts.
+
+### Native IO
+
+*Amended 2026-12-02 (maintainer decision, Hakan).*
+
+- **Addressing.** `StoreKey` is a lossless path (S3). Every platform addresses natively as a root plus a relative path, so no handle or location layer is added. The file picker returns a path, as today.
+- **No sandboxed distribution.** Grant persistence (bookmarks, portals) is not built. If a sandboxed channel opens, the grant unit is the project folder, because a single-file grant does not cover new siblings.
+- **Saves** write a temp file, fsync it, rename it over the target and fsync the folder. `ReplaceFileW` is rejected: without a backup name, Microsoft documents that a failed call can leave the replaced file gone. A bounded rename retry on a Windows sharing violation is #3448.
+- **External changes.** A hash poll plus If-Match (compare and swap) is the source of truth. A pass stats first, then hashes what changed; the stamp is an opaque store token. The adapter makes the swap atomic with the store's own version token where it has one. The trigger is the shell's: a timer honouring the core's wake-up natively, a change feed on a hosted shell. A file watcher may be added only as a wake-up hint, and only if the poll cost is measured as a problem.
+- **Recovery copies** go in the OS local data folder; the old location is still read. A recovery index; set-aside copies and orphaned sidecars expire after 60 days; total cap 512 MiB; a copy that differs from an existing document is never evicted (#3446). Eviction is a core decision: `RecoveryStore::list` returns size and stamp, the core issues the removes, and the index carries a version token and an owner. The core computes every recovery key, legacy forms included, hashing the raw bytes of the path; `RecoveryStore` takes them as opaque names.
+- **Shell profile write conflicts** wait, as today. No behaviour change.
+- **Opening from the OS.** Each shell maps its OS hand-off to `open_document` with a `StoreKey` its adapter made. On the desktop that is the iced fork's open-URL event, main-window drops of `.snx*` files and the Windows multi-select fix (#3445). No single-instance channel is added (#3445); the agent socket is off by default and never takes focus, so it never carries an OS open.
+- **Mobile**, if a mobile shell is ever built: its adapter maps the platform grant to the `StoreKey` root.
+- **The CLI keymap carve-out is removed** (#3451): the keymap is shell-own UI state, and the CLI does not write it. This needs its `docs/DECISIONS.md` row and Caner's ack.
+- **Git** (*a condition from the refutation of the port design, not a maintainer decision*). The commit policy is kept separate from reading history (`VersionRecorder` apart from `VersionHistory` in the port table), so the test adapter and the CLI can install the reading side only.
 
 ### Effect ordering and completion (ADR-0003)
 
 - Effects returned together may run concurrently, except that two writes to one path never run out of order. An effect that must follow another (a git commit after its write) is returned only by the `complete` of the one it follows.
 - Owed and in-flight work is core state (ADR-0003 D1). That includes the writes in flight and their per-path order: the #997 ledger, under which an older write never lands after a newer one.
+- *Decided 2026-12-02 (Hakan); both are behaviour changes that need their `docs/DECISIONS.md` rows and Caner's ack before they land (before 5a):*
+  - **P1.** At most one write is in flight per key; a later request queues as its follower.
+  - **P2.** Exclude from project with save saves first and excludes once the write lands.
 - `complete` applies a result only to the same document instance and generation it was issued for (ADR-0003 D4).
 - Every effect gets exactly one `complete`, a failure included, so a lost result frees its slot and reaches the person (ADR-0003 D5).
 - A boundary command (save, undo, switch, file move) first finishes or settles its owed work (`finish_pending`, ADR-0003 D2).
   - Writes wait, as `SaveBarrier` does today before a synchronous write or a file move.
+  - *Amended 2026-12-02 (a condition from the refutation of the port design, not a maintainer decision):* `SaveBarrier` is not removed until each path operation has a written walkthrough and its tests: rename (`RenameJob`, `LibraryRenameJob`), delete (`DeleteJob`) and the Save As project move. Each becomes either one declared composite effect with its undo-on-failure steps inside the adapter call, or a chain of core steps. #1821, #1849, #2652 and #2970 are pinned in the safety net before the barrier goes.
   - Compute is settled inline, as `settle_pending_inline` does for an owed footprint solve.
   - For a schematic, undo, redo, switch and async Save need no other flush: the revision stamp covers them (ADR-0003 D2, D4).
 
@@ -274,6 +521,7 @@ IO is a set of pluggable driven adapters, the mirror of the driving side (epic D
 - The GUI projects the events of its own calls into GUI-only state (ADR-0001 A1).
 - In a running window the agent socket does not own or call the core. Its requests enter the GUI loop through the ADR-0001 D8 channel → `Subscription` bridge. The GUI calls `execute` with an agent origin, projects the events like its own, and hands the reply and the events back to the socket.
 - Only a process without a GUI (the CLI, a server) lets another driving adapter own the core. An adapter serving out-of-process clients forwards the events it received over its own transport.
+- *Amended 2026-12-02 (owed agent work):* each event, or the `CoreOutput`, carries the origin of its cause, and owed work keeps its issuing origin through `complete`, as trunk's deferred agent work does today. An event whose origin is not this adapter's Person never changes the person's active tab, focus, selection, tool or panels; the named window-layout commands are the exception. Owed non-Person work passes admission again before it runs, and the adapter ends a driver session when its token rotates or connections go off. Both rules are pinned in the slice C safety net.
 
 ### Driving adapters
 
@@ -284,7 +532,7 @@ IO is a set of pluggable driven adapters, the mirror of the driving side (epic D
 
 ### Command flow
 
-Effects come back as data; the caller's host runs them and reports each one through `complete`.
+Effects come back as data; the caller's effect runner runs them and reports each one through `complete`.
 
 ```mermaid
 sequenceDiagram
@@ -293,7 +541,7 @@ sequenceDiagram
   participant A as Agent socket
   participant L as CLI adapter
   participant C as AppCore
-  participant H as Host
+  participant H as Effect runner
   P->>G: key, menu or palette
   A->>G: request through the D8 channel and Subscription
   G->>G: fill implicit operands: document, targets, form defaults, person-busy data
@@ -302,14 +550,14 @@ sequenceDiagram
   C-->>G: outcome + events + effects
   G->>G: project events into GUI-only state
   G-->>A: reply + events
-  G->>H: run effects off the UI thread as a Task
+  G->>H: runner calls perform on a worker task (adapters do the IO)
   H-->>G: EffectResult
   G->>C: complete(effect id, result)
   Note over C: applied only to the same document instance and generation (ADR-0003 D4)
   C-->>G: events + follow-up effects, e.g. a git commit after its write
   L->>C: execute(id, args, origin)
   C-->>L: outcome + events + effects
-  L->>H: run effects inline
+  L->>H: runner calls perform inline (adapters do the IO)
   H-->>L: EffectResult
   L->>C: complete(effect id, result)
 ```
@@ -337,8 +585,8 @@ ADR-0001 A2 stays. This record names the layer above the engines and makes the e
 | Value objects | `coord`, `rotation2d`, `anchor2d`, … (unchanged) |
 | Common domain types | `signex-types`, the whole model's data shared inside one team. "Shared kernel" is kept for the one real context seam, the schematic-to-PCB `Netlist` contract of ADR-0001 A3.1. The crate keeps its name. |
 | Application layer (use cases) | the `AppCore` command handlers: load, run a command, save, run ERC/DRC, journal an agent edit. A command that touches several documents (ECO, back-annotation) records one undo group. |
-| Ports | driving: `execute` / `complete` / `query`; driven: `Effect` / `EffectResult` and the capabilities they name, defined by the core |
-| Adapters | driving: GUI, CLI, agent socket; driven: the host (native and test now, browser later) and the A3.2 tool adapters it calls |
+| Ports | driving: `execute` / `complete` / `query`; driven: `Effect` / `EffectResult` and the capabilities they name, defined by the core; the storage contracts in `signex-io` (*amended 2026-12-02*) |
+| Adapters | driving: GUI, CLI, agent socket; driven: the `signex-io-<env>` adapters (native and memory now, browser later) and the A3.2 tool adapters, all called through `perform` (*amended 2026-12-02*) |
 
 **`signex-types` keeps its name** (Hakan, 2026-11-15). A rename would churn hundreds of imports for no gain. Its contexts grow as modules inside it: the ADR-0001 A3.1 schematic-to-PCB contract is already one (`signex_types::net`, `Netlist`), and a new contract follows the same pattern, a module rather than a new crate, unless a later ADR says otherwise.
 
@@ -370,7 +618,7 @@ The rules follow Cockburn's Ports and Adapters (HaT Technical Report 2005.02) an
 - **H3 Adapters live outside.** The desktop GUI, the CLI, an agent, the test harness, a web or mobile front end and a REST API are all adapters. The clients of a REST API (another agent or service) are driving actors like any other. [1; 2, fig. 6.18]
 - **H4 Drivers are equal.** Every driver uses the same driving ports with the same meaning. No driver gets a private entry. [1]
 - **H5 Dependencies point inward.** The core owns the port contracts. [3; 2, fig. 6.24]
-- **H6 The configurator wires them.** The host (desktop `main`, CLI `main`, a web or mobile shell, a server) creates the core and the adapters and connects them. [2, fig. 2.1]
+- **H6 The configurator wires them.** The configurator, the shell's startup code (desktop `main`, CLI `main`, the test boot, a web or mobile shell, a server `main`), creates the core and the adapters and connects them. [2, fig. 2.1]
 - **H7 Adapter state stays in the adapter, even as plain data.** Selection, tool, camera, typed input, open popovers and layout belong to the GUI adapter. Framework-free presentation logic lives outside the core. [4; 5]
 - **H8 MVU is the GUI adapter's internal design.** The iced Model is adapter state. `update` makes port calls or changes adapter state; `view` reads the core through queries. [4; 7]
 - **H9 The core is testable in isolation.** A test harness drives it, and test doubles stand in on the driven side. [1; 2, fig. 4.4]
@@ -379,10 +627,13 @@ The rules follow Cockburn's Ports and Adapters (HaT Technical Report 2005.02) an
 
 - **S1 Separate crate.** The core is its own crate with no GUI, GPU or runtime dependency (slice 9).
 - **S2 Independent instances.** No global or ambient state. Context arrives as port-call arguments.
-- **S3 No host assumptions.**
+  - *Amended 2026-12-02:* the process-wide state in `DOMAIN` crates goes: the font resolvers (see "Fonts (N4)"), the distributor session cache in `signex-library` (it moves into the adapter instance, per owner) and the trusted-origin flag (it moves into `Grants`). A ratchet keeps new statics out (see "Enforcement").
+- **S3 No shell assumptions.**
   - No direct or blocking IO.
+  - *Amended 2026-12-02:* `perform` runs on the thread the runner picks; no core state is held across a port call.
   - A document is named by an opaque key the adapter supplies; the core never resolves that key against a file system.
-  - Time and ids arrive as arguments.
+    - *Amended 2026-12-02:* the key is a `StoreKey`, a lossless path. The first component is whatever the platform addresses its root by. The core applies only lexical operations to a key (join, parent, comparison under the store's case rule) and still never resolves it against a file system.
+  - Time and ids arrive as arguments. (*Amended 2026-12-02:* the time is an instant plus the person's UTC offset, so the core never reads the host's time zone.)
 - **S4 Locale-neutral output.** The core returns typed results and message ids.
 
 ### Classification test
@@ -396,7 +647,7 @@ Apply it per value, not per struct.
 2. Is it one actor's unfinished change, such as a typed preview or a drag? Then it is core only as a port operation with begin, commit and cancel that the core settles itself before the next command or save (#3194). Otherwise it is adapter state.
 3. Anything else is adapter state. If a port call needs the value, the adapter passes it as an argument. A value that can be rebuilt from a query or from events is a projection.
 
-Under this test, the view types in `app/core/` today move out: block diagram view state (#3169, done), the Variant Manager UI, row drag, the rule editor filter and tabs, the drawing field edit, the command log filters and `PinSelectionMode`. In `DocumentTimes` the clock becomes an argument and formatting moves to the adapter. `CompiledResult.miniatures` leaves the core result.
+Under this test, the view types in `app/core/` today move out: block diagram view state (#3169, done), the Variant Manager UI, row drag, the rule editor filter and tabs, the drawing field edit, the command log filters and `PinSelectionMode`. In `DocumentTimes` the clock becomes an argument and formatting moves to the adapter. *Amended 2026-12-02:* `${CurrentDate}`, `${CurrentTime}` and `${ModifiedDate}` end up in exported bytes, so they are document content (step 0): they are formatted in the core or in `signex-output`, from an instant plus the person's UTC offset. Only time shown purely for display goes to the adapters. `CompiledResult.miniatures` leaves the core result.
 
 ### Sources
 
@@ -407,6 +658,7 @@ Under this test, the view types in `app/core/` today move out: block diagram vie
 5. Martin Fowler, "Separated Presentation", 2006. <https://martinfowler.com/eaaDev/SeparatedPresentation.html>
 6. Martin Fowler, "Domain Driven Design" (bliki), 2020. <https://martinfowler.com/bliki/DomainDrivenDesign.html>
 7. Thomas Bandt, "Model-View-Update (MVU) – How Does It Work?", 2020. <https://thomasbandt.com/model-view-update>
+8. Gary Bernhardt, "Boundaries", talk, 2012 (functional core, imperative shell). <https://www.destroyallsoftware.com/talks/boundaries>
 
 The domain side follows DDD [6], as "How DDD maps onto it" above lays out; the rules here add the hexagonal boundary around it. Quotes and the reasoning behind each rule: [the research note](research/hexagonal-ddd.md), §1 and §5.1.
 
@@ -416,7 +668,8 @@ The application core and the crates it uses get the treatment ADR-0001 D5 gives 
 
 - **Arch guard.** Each crate's edges go in `scripts/arch-edges.txt`, and the crate joins `DOMAIN` in `scripts/check_arch_guard.sh` when it is created. `DOMAIN`, not the edges file, is what fails on a UI/GPU dependency.
   - `signex-i18n-ids` and `signex-commands` join at slice 1. The scan of the `signex-commands` source for `std::fs`, `std::thread`, `std::process` and runtimes comes with the clippy lint after the lift; until then review keeps it free of IO.
-  - `signex-workspace` joins at slice 9.
+  - `signex-core` joins at slice 9 (*amended 2026-12-01*: renamed from `signex-workspace`, epic D4).
+  - *Amended 2026-12-02:* `signex-io` joins `DOMAIN` and `scripts/arch-edges.txt` when it is created (IO-1) and builds for wasm32.
 - **While the core grows inside `signex-app`.** A guard fails when `app/core/` imports any `crate::` path outside `app/core/`, or names `iced`, `tokio`, `spawn_blocking` / `run_blocking`, `std::fs`, `std::thread` or `std::process`. It lands with slice 1.
 - **Core closure guard** (*amended 2026-11-27*, #3196). `scripts/check_core_closure.sh` enforces H7: every type in `app/core/` must be reachable from the core roots: `DocumentState` (its fields' `app/state/` types and its method signatures) and the port types listed in `scripts/core-closure-roots.txt`. A type used only from outside fails. Today's view types are on a shrink-only baseline, `scripts/core-closure-baseline.txt`; CI also fails a baseline line that the base branch does not have. `app/core/`, the roots, the baseline and the script are code-owned by both maintainers. The script header lists its blind spots; two known ways around it are tracked in #3195.
 - **Outside-write count** (#2326 decision D5). `scripts/check_core_outside_writes.sh` counts, per field group of `scripts/core-outside-writes.txt`, the writes to `DocumentState` fields from outside the core: assignments, `&mut` escapes, writing method calls, calls of an accessor that hands out a `&mut`, and calls of the listed `Signex` row accessors. The core is `app/core/`, the two seam modules and `impl DocumentState` blocks under `app/state/`. The counts are exact and reach 0 at the end of slice 6. CI also runs it against the base branch: a raised count, a new `core`, `test` or `stays` scope line, a dropped counted method or a field moved between groups fails, unless the change adds an `approved` line that names exactly that change and links the maintainer's approval on GitHub. The script header lists its blind spots.
@@ -424,13 +677,20 @@ The application core and the crates it uses get the treatment ADR-0001 D5 gives 
 - **Core-bound state stays UI-free before its slice** (Hakan, 2026-11-17). The `app/core/` guard sees only code already moved; the defects that would surprise a slice sit in the state still waiting to move. A struct whose data the slice table moves into the core (documents, drafts, dirty state, histories, owed work, ledgers, check results, the agent journal) gains only fields whose types come from an allowlist: `std`, the domain crates in `DOMAIN`, `signex-commands`, `signex-i18n-ids`, `app/core/`, named third-party data crates (such as `uuid`), and the `signex-app` modules listed in the rule file as UI-free (the targets of the "move to a UI-free module" PRs). UI-free is closed: outside `#[cfg(test)]` items, a listed module imports only from `std`, `DOMAIN`, the named data crates, `app/core/` and other listed modules. Almost no `signex-app` module meets that today (`state/dirty.rs` reaches `state/mod.rs`, which imports iced, through `super`; `document_read` uses `persist::DiskRead`). The check-run types met it and now live in `app/core/check_runs.rs` (#2326); listing a module is a maintainer's call like any other addition, so the list starts empty and fills as the pre-slice PRs land. The ratchet checks that definition for every listed module on each run, so a listed module that gains such an import fails. An addition to the list needs a maintainer's approval (Caner or Hakan), like the ratchet's baseline. Fields that exist when the ratchet lands are in its baseline; a field leaves the count when its type's module joins the list. A new field whose type is an unlisted `signex-app` type is counted, so the PR that adds it first moves that type to a listed module. Anything else (`iced`, a render or widget type, a GUI module of `signex-app` such as `canvas`, `panels`, `schematic_runtime`, `library::editor`) is counted. An ast-grep ratchet, `scripts/check_uifree_state.sh`, scans the structs and enums named in its own rule file, `scripts/uifree-state.txt`, records the count when it lands (`scripts/uifree-state-baseline.txt`), and the count may only go down. A document rule may not read `UiState` or a canvas render snapshot: such a value reaches the rule as an operand or as `CoreSettings`, and review treats a new read as the ADR-0001 D4 leak. The ratchet lands before slice 2, with the pre-slice PRs listed under "Safety net before the high-risk slices".
 - **After the lift.** Clippy `disallowed-methods` / `disallowed-types` keep the same calls out of the core. They are modelled on the `io_ports` precedent in `clippy.toml`.
   - The lint reaches the domain crates only after slice S-IO, because `signex-types` and `signex-engine` still call `std::fs` today.
-    - *Amended by [ADR-0007](adr-0007-cloud-boundary.md) (proposed): #2431 schedules the DOMAIN-crate part of S-IO now.*
+    - *Amended 2026-12-02 by [ADR-0007](adr-0007-cloud-boundary.md) D5 (accepted): #2431 brings the DOMAIN-crate part of S-IO forward, and CI already runs the Domain IO gate on it.*
   - Clippy reads the nearest `clippy.toml` and does not merge it with the workspace file, so a per-crate file must repeat the workspace bans.
+- **One IO path** (*amended 2026-12-02*).
+  - **IO-0, the census, lands before 5a.** It counts every core-scope IO site outside the `signex-io-*` crates and the listed shell-own modules, identifies a hit by its enclosing function, and also counts the callers of public IO functions, as the engine-ids allowlist counts callers. It replaces `check_domain_io.sh` and `check_io_ports.sh` (one decision, one helper). Its baseline only shrinks, has no override and reaches empty; then the file goes and the census stays.
+  - **Identity rule** (*decided 2026-12-02*, Hakan). Any edit to a baselined IO line, hotfixes included, moves that site to a port. There is no override.
+  - **Every OS** (*decided 2026-12-02*, Hakan). The census runs in all three OS jobs, because `cfg(target_os)` code compiles only on its own OS. The IO-0 PR measures the cost, but the cost cannot drop the check.
+  - `signex-core` never depends on `signex-shell-io` or a `signex-io-<env>` crate, and only configurators name an adapter crate; the arch guard checks both edges, so Cargo enforces H7 for shell-own data.
+  - The census rules and clippy bans are published as a reusable gate that an extension's repository runs.
+- **S2 statics ratchet** (*amended 2026-12-02*). No non-const `static`, `OnceLock`, `LazyLock` or `thread_local!` outside `cfg(test)` in `DOMAIN` crates and `app/core/`, on a baseline that only shrinks.
 - **No `wasm32-unknown-unknown` gate now** (epic D10: native first).
-  - *Amended by [ADR-0007](adr-0007-cloud-boundary.md) (proposed): a `wasm32` check gate on the `DOMAIN` set in `scripts/check_arch_guard.sh` (#2431).*
+  - *Amended 2026-12-02 by [ADR-0007](adr-0007-cloud-boundary.md) D5 (accepted, #2431): CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'); driving that check from the DOMAIN set is still to do. It does not cover the core.*
   - If a web front end is ever scheduled, a wasm32 build of the core and the crates below it would keep OS-bound dependencies (git2, tokio's IO and multi-thread runtime) out.
   - That build alone would not catch `std::fs` or `std::thread`: they compile there and fail only at run time. The lint above is what keeps them out either way.
-- **Stack frames (recommendation, open).** Run Clippy `large_stack_frames` on the core, against the stack overflow of #2325. This comes from the research note (§7.6), not from an epic decision.
+- **Stack frames (recommendation, open; listed under "Open decisions").** Run Clippy `large_stack_frames` on the core, against the stack overflow of #2325. This comes from the research note (§7.6), not from an epic decision.
 
 ## Testing through the ports
 
@@ -462,14 +722,14 @@ About 27 000 test functions in all, about 17 000 of them in `signex-app`, `signe
 ### The tiers
 
 1. **Domain.** Pure crates, plain inputs and outputs. The push-down rule (Fowler and Vocke) applies: when a higher tier catches a defect that no lower test catches, a lower test is added. The thousands of tests of logic without GUI types inside `signex-app` move to their domain crate when someone edits them.
-2. **Core.** Behaviour a second driver also needs: documents, history, save, checks, commands. Through the driving port: the test adapter today (`TestAdapter::execute`, `query`, `deliver`), the core with the in-memory test host after the lift. No iced type, no window. This is the subcutaneous tier (Fowler): it sits just under the GUI, so view logic stays the GUI tier's job.
+2. **Core.** Behaviour a second driver also needs: documents, history, save, checks, commands. Through the driving port: the test adapter today (`TestAdapter::execute`, `query`, `deliver`), the core with the in-memory adapter (`signex-io-memory`) after the lift. No iced type, no window. This is the subcutaneous tier (Fowler): it sits just under the GUI, so view logic stays the GUI tier's job.
 3. **GUI adapter.** Window arrangement, input translated to `Message`, the view projection, held keys. Drives `Signex::update` with the messages a person's input produces and asserts on what the view shows.
 
 ### What a behaviour test is
 
 A behaviour test states what the application does for whoever drives it, in the words of the domain, and checks only what that driver can observe.
 
-- **Given, when, then, in domain words.** *Given* a start state reached the way a person or a second driver reaches it (open a sheet, place a part, select it), *when* one action happens (rotate, undo, save), *then* the observable result holds (the part's orientation, the file on the test host, the message the person sees). The steps are visible in the test body, not hidden in a per-file fixture.
+- **Given, when, then, in domain words.** *Given* a start state reached the way a person or a second driver reaches it (open a sheet, place a part, select it), *when* one action happens (rotate, undo, save), *then* the observable result holds (the part's orientation, the file in the in-memory adapter, the message the person sees). The steps are visible in the test body, not hidden in a per-file fixture.
 - **Observable, not structural.** A test checks a query result, a returned effect, an event or what the view shows, never which field or private method holds the answer. It survives a refactor that keeps the behaviour (Beck's "structure-insensitive"; "the ideal test is unchanging"), which is exactly what every slice of this record does to the fields. Internal state is an implementation detail: a test may read it through a read helper while no query exists, but never sets it.
 - **One behaviour per test, named for it.** The name is the rule being pinned (`undo_after_rotate_restores_the_selection`), so a failure reads as a broken behaviour, not a broken function.
 - **No Gherkin.** The scenarios are plain Rust over the DSL; the next section says why.
@@ -554,6 +814,16 @@ Every slice has the same stop rule: stop and come back to the maintainers if its
 
 **The contract grows with the slices** (Hakan, 2026-11-17). `CoreEvent`, `Effect`, `EffectResult` and `CoreContext` are not designed ahead of the code they describe: each variant is added by the slice that moves that behaviour, derived from the trunk type it replaces (for example `DocumentChanged` from `signex_engine::DocumentPatch`, the write effect from `DocumentSaveJob`), and the PR names that trunk type. Three drafts that froze the whole vocabulary in slice C each lost a trunk guarantee (the disk-changed check of #1826, the case-folded write order of #1112, the restore claim). What keeps a move pure is the safety net: the same test-adapter tests pass before and after it.
 
+**Status (2026-12-02).** Slices 0, 1, 1b, C, 2 and 3 have artefacts on trunk; 4a is in progress.
+
+**Slice gates** (*amended 2026-12-02*). A slice does not start until its gate holds:
+- 4a can close; it needs nothing new.
+- 5a needs admission and confine (N12), the port table and the compatibility rules, and the census (IO-0). Its first PR is IO-1, the contract crate `signex-io` with `Reply`, and `perform` in completion style, so no adapter is ever written synchronous first.
+- 6 needs the registry open at construction and the completed `DocumentKind` contract.
+- S-A needs the wire protocol version and its capabilities exchange.
+- 9 needs Extension API v2 (no `Task` in either half), checked against the extensions outside this repository (*decided 2026-12-02*).
+- S-N (cells on a core-supplied snapshot, N3) needs its PR to carry a measured staging cost (*decided 2026-12-02*).
+
 | # | What ships | Exit check | Stop if | Revert path |
 |---|---|---|---|---|
 | 0 | #2325: box `Signex` / run the CLI session on a thread with an explicit stack (the first part of alternative (a)) | The debug `signex-cli run` passes on Windows CI. | — | revert the PR |
@@ -563,14 +833,15 @@ Every slice has the same stop rule: stop and come back to the maintainers if its
 | 2 | Event seam: the schematic edit tails split into a core half that returns events, plus a projector. PCB edit tails move later in the same pattern, with the schematic as the reference, once the PCB editor settles; the maintainers schedule that PR. | Every removed inline call has a projector arm and a test. The safety-net tests below pass through the test adapter. The edit-tail wrappers are the only callers of the core halves (an ast-grep guard over the functions of `app/state/sheet_change/` visible outside the module: `pub` / `pub(..)`, not `pub(self)`), and the module names no GUI state (decision M6) and declares no traits; it joins `app/core/` at 4a. *Amended 2026-11-27: it joins later, see "Stage C" under the safety net.* | the event-granularity bench shows a drag-time regression beyond its noise band, or a safety-net test cannot be expressed through the test adapter | revert restores the inline tails; the removed-call list in the PR says what comes back |
 | 3 | `load_gateway` split | Load and restore tests pass through the test adapter, and a test proves that a panicking install leaves no engine missing from the map. The load wrappers are the only callers of the load halves (an ast-grep guard over `app/state/document_load/`), and the module names no GUI state (decision M6) and declares no traits; it joins `app/core/` at 4a. *Amended 2026-11-27: it joins later, see "Stage C" under the safety net.* | any restore is dropped in a test | revert both PRs together |
 | 4 | State partition (4a documents, 4b ERC/DRC/profiles, 4c settings) | The moved field groups are private to the core. *Amended 2026-11-27: "private" means ownership. The fields live only on the core-bound struct; writes from outside the core are on a shrink-only count that reaches 0 at the end of slice 6; real Rust privacy comes at the end of slice 6.* `rg 'ui_state\.(io\|erc_\|profile_)'` has 0 hits for the moved groups. | a group cannot move without a facade | the ast-grep renames are reversible by the inverse rule |
-| 5 | Effects as data and the native host: 5a save/journal, 5b load, 5c git, 5d export, 5e the rest | For each group, `app/core/` has 0 `spawn_blocking` / `run_blocking` / `std::fs` hits, and the save-order and quit-barrier tests pass. At the end of 5b and of 5c, the load wrappers that end in that sub-slice are gone from their guard list. | the save-order or quit-barrier test fails | revert brings back the `Task` path for that group |
+| IO-0 | The IO census (*amended 2026-12-02*), replacing `check_domain_io.sh` and `check_io_ports.sh`; today's sites go on its baseline | The census runs in CI and the two old gates are gone. | the census cannot identify a hit by its enclosing function | revert; the old gates come back |
+| 5 | Effects as data and the native adapters (*amended 2026-12-02*: IO-1, `signex-io` with `Reply` and `perform`, first): 5a save/journal, 5b load, 5c git, 5d export, 5e the rest, including `PersonalStore` and the one-time settings import | For each group, `app/core/` has 0 `spawn_blocking` / `run_blocking` / `std::fs` hits, and the save-order and quit-barrier tests pass. At the end of 5b and of 5c, the load wrappers that end in that sub-slice are gone from their guard list. | the save-order or quit-barrier test fails | revert brings back the `Task` path for that group |
 | 7 | `Needs` split into Core and Ui. `CommandOutcome` moves into `signex-commands` here, as `Disabled { reason }` becomes a `Translatable`, so the versioned crate never ships the `String` form (Hakan, 2026-11-17). | Enablement of every core command is computed without `UiState`. | — | revert |
-| 6 | Handler table into the core per area, the `Targets` operand, `gui_only` deleted. Updates the CONTRIBUTING "Commands" bullet and `docs/COMMANDS.md`, and records the supersession under "Superseded decisions". Before the first area moves, an inventory PR maps every production call site of the edit-tail and load wrappers to a catalog command (adding ids where none exists) or to a GUI-only table entry that calls `execute`; each area then moves its mapped sites with its handlers. | Per area, the area's ids are no longer flagged `gui_only` and have no bridge arm. At the end, `git grep -c gui_only -- crates` gives 0. At the end, `scripts/sheet-change-wrappers.txt` and the load-wrapper list are empty and #2704 is closed. | an area needs a dual path past its slice | revert per area |
+| 6 | Handler table into the core per area, the `Targets` operand, `gui_only` deleted. Updates the CONTRIBUTING "Commands" bullet and `docs/COMMANDS.md`, and records the supersession under "Superseded decisions". Before the first area moves, an inventory PR maps every production call site of the edit-tail and load wrappers to a catalog command (adding ids where none exists) or to a GUI-only table entry that calls `execute`; each area then moves its mapped sites with its handlers. *Amended 2026-12-02:* the inventory also maps `signex-cli`'s `check`, `render` and `token` subcommands to catalog commands, and `active_path`, `active_project` and `picks_own_project` go with the active-document operand. | Per area, the area's ids are no longer flagged `gui_only` and have no bridge arm. At the end, `git grep -c gui_only -- crates` gives 0. At the end, `scripts/sheet-change-wrappers.txt` and the load-wrapper list are empty and #2704 is closed. | an area needs a dual path past its slice | revert per area |
 | 8 | Queries on `core.query` | Every query answers through `core.query` in a test-adapter test. | — | revert |
 | S-A | Agent wire protocol and `OperandKind` in `signex-commands` | `signex-cli` has no `signex_app::headless::agent_client` import. | — | revert |
-| S-L | Library, pricing, editors and 3D import onto the core | The moved areas have no IO in `app/core/` (the guard passes). | — | revert per sub-area |
-| 9 | Lift `app/core/` into `signex-workspace`; the CLI drops `signex-app` | Four checks: `cargo tree -p signex-cli -e normal` shows no `iced*`, `wgpu*` or `winit`; a headless run with no commands boots in about `--help` time; `git grep -E 'gui_only\|honest_status\|boot_headless' -- crates` gives 0; #2704 is closed. | — | revert the move; the module stays in place |
-| S-IO, S-P | Domain IO out for wasm32; the plugin host | — | not scheduled: S-IO waits on a future web front end being scheduled, S-P on #1707. *Amended by [ADR-0007](adr-0007-cloud-boundary.md) (proposed): #2431 schedules the DOMAIN-crate part of S-IO now.* | — |
+| S-L | Library, pricing, editors and 3D import onto the core. *Amended 2026-12-02:* the `signex-library` adapters, the 3D model cache, `Engine::open` and the cell runtime and worker move into `signex-io-*` crates; the library and distributor ports become completion-style; `textconv` becomes a separate binary that hosts no core. | The moved areas have no IO in `app/core/` (the guard passes), and their census lines are gone. | — | revert per sub-area |
+| 9 | Lift `app/core/` into `signex-core` (*amended 2026-12-01*: renamed from `signex-workspace`, epic D4); the CLI drops `signex-app` | Five checks: `cargo tree -p signex-cli -e normal` shows no `iced*`, `wgpu*` or `winit`; *(amended 2026-12-02)* `cargo tree -p signex-core` shows no `git2`, `reqwest`, `keyring`, `tokio` or `rusqlite`; a headless run with no commands boots in about `--help` time; `git grep -E 'gui_only\|honest_status\|boot_headless' -- crates` gives 0; #2704 is closed. | the headless extension path has not moved into the CLI configurator | revert the move; the module stays in place |
+| S-IO, S-P | Domain IO out for wasm32; the plugin host | — | not scheduled: S-IO waits on a future web front end being scheduled, S-P on #1707. *Amended 2026-12-02 by [ADR-0007](adr-0007-cloud-boundary.md) D5 (accepted): #2431 brings the DOMAIN-crate part of S-IO forward. S-P's trigger is the extension work (#2495 shipped), not #1707, which is library packages.* | — |
 
 ```mermaid
 flowchart LR
@@ -588,7 +859,7 @@ flowchart LR
   SA["S-A · agent protocol<br/>into signex-commands"]
   SL["S-L · library · editors · 3D"]
   S9["9 · lift the crate<br/>CLI drops signex-app"]
-  SIO["S-IO · domain IO out<br/>not scheduled · proposed by ADR-0007:<br/>DOMAIN part by issue 2431"]
+  SIO["S-IO · domain IO out<br/>not scheduled · accepted from ADR-0007:<br/>DOMAIN part by issue 2431"]
   SP["S-P · plugin host<br/>not scheduled"]
   S0 --> S1 --> S1b --> SC --> S2 --> S3 --> S4 --> S5 --> S7 --> S6 --> S8 --> S9
   S1 --> SA --> S9
@@ -629,14 +900,25 @@ Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*
 
 ## A web front end (epic D10)
 
-[Maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348): not now; native first; a browser host only if a web front end is scheduled. Keeping the core free of iced and of native IO keeps a web front end possible later. That is an option, not a commitment: there is no `wasm32` build gate now, and S-IO is not scheduled.
+[Maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348): not now; native first; a browser host [shell] only if a web front end is scheduled. Keeping the core free of iced and of native IO keeps a web front end possible later. That is an option, not a commitment: there is no `wasm32` build gate now, and S-IO is not scheduled.
 
-*Amended by [ADR-0007](adr-0007-cloud-boundary.md) (proposed): D10 is reopened narrowly for a read-only browser viewer only. No editing web front end and no `AppCore` browser host are scheduled.*
+*Amended 2026-12-02 by [ADR-0007](adr-0007-cloud-boundary.md) D5 (accepted): D10 is reopened narrowly for a read-only browser viewer only. The viewer is a system that hosts no core and reuses `DOMAIN` code only. No editing web front end and no `AppCore` browser shell are scheduled.*
 
 ## Superseded decisions
 
 - **The 2026-11-02 `docs/DECISIONS.md` row ("an `AppCommandId` behaves the same on every surface").** Its operand clause says operands are filled only by a CLI and no GUI caller sets one. Under this record a front end fills in the document, the targets and the form defaults as operands before `execute`. The rest of the row stays. The supersession takes effect at slice 6, which updates the CONTRIBUTING "Commands" bullet and `docs/COMMANDS.md`. It is recorded in `docs/DECISIONS.md` (2026-11-15).
 - **The 2026-11-07 row "one crate owns internationalisation"** stays true for the rendering crate. `signex-i18n-ids` holds ids and arguments only and imports no Fluent or ICU4X.
+- **The accepted host text of "Driven ports"** ("A *host* implements them, owns the adapters and runs `perform(Effect) -> EffectResult`") is superseded by N10 (2026-12-02): `perform` is the core's single dispatcher and calls the ports, the `signex-io-<env>` adapters do the IO, and the shell's effect runner only picks where `perform` runs. Needs its `docs/DECISIONS.md` row.
+- **Epic D7, "`CoreSettings` passed in by every adapter"**, is amended by N11 (2026-12-02): core settings and grants live in the core-owned `PersonalStore`. The core still never reads `prefs.json`. Needs its `docs/DECISIONS.md` row.
+- **"Formatting moves to the adapter"** for `DocumentTimes` (2026-11-27) is amended (2026-12-02): document date fields are formatted in the core or `signex-output`.
+
+## Open decisions
+
+*Added 2026-12-02.* Each is settled before the slice named.
+The other items listed here on 2026-12-02 were decided the same day and moved into their sections; Extension API v2 and the cells snapshot became slice preconditions (see "Slice gates").
+- **Port design decisions 1-9** (5a). Decided in the body: 2 (`signex-io` holds the storage contracts), 3 (the core owns the effect envelope), 5 (a separate native adapter crate), 6 (the terms), 7 (`StoreKey`). Still open: 1 (the design as a whole for the write ledger and the removal of `SaveBarrier`, behind the walkthrough condition), 2's dependency set (`serde` and `sha2` only), 4 (a core-owned `Tools` struct holding the tool ports), 8 (`StoreTraits` from the configurator, and `cfg!(windows)` banned in core code), 9 (the order key stays the over-folded `ledger_key`; `FileIdentity` is never an order key).
+- **Stack frames** (9): run Clippy `large_stack_frames` on the core (see "Enforcement").
+- **Run ERC's active sheet** (before it moves): it moves to the engine document only after a test proves the canvas render cache and the engine document are equal at rest (see "Safety net before the high-risk slices").
 
 ## Consequences
 
