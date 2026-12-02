@@ -1,187 +1,187 @@
 # IO functions with a shared name (scripts/check_io_census.sh, #3478):
-# `ambiguous <fn> <n> definitions`: a production fn that does IO and is called,
+# `ambiguous <fn>`: a production fn that does IO and is called,
 # but whose name another fn shares. Its calls through its type or module count as
 # helper, its bare calls as guessed helper? (both in the helper total); its method
 # calls on a receiver other than self do not count. Generated; may not gain a name
 # against the base. Shrink it by renaming the other fn (its calls then count as
 # certain helper calls, the helper total does not change) or by moving the IO
 # behind a port.
-ambiguous acquire 2 definitions
-ambiguous acquire_lock 3 definitions
-ambiguous add_area 2 definitions
-ambiguous age 2 definitions
-ambiguous alternate_dirs 2 definitions
-ambiguous apply 99 definitions
-ambiguous attach 4 definitions
-ambiguous begin 16 definitions
-ambiguous begin_probe 2 definitions
-ambiguous bind 3 definitions
-ambiguous build 28 definitions
-ambiguous cache_path 2 definitions
-ambiguous candidates 8 definitions
-ambiguous canonical 10 definitions
-ambiguous check 32 definitions
-ambiguous check_dir 2 definitions
-ambiguous check_target 2 definitions
-ambiguous collect 8 definitions
-ambiguous command 10 definitions
-ambiguous commit 8 definitions
-ambiguous compile_answer 2 definitions
-ambiguous confine 3 definitions
-ambiguous confined 3 definitions
-ambiguous copy 4 definitions
-ambiguous copy_for_library 2 definitions
-ambiguous copy_project_path 2 definitions
-ambiguous create 3 definitions
-ambiguous default 176 definitions
-ambiguous delete_library 2 definitions
-ambiguous delete_row 6 definitions
-ambiguous descend 2 definitions
-ambiguous describe_all 3 definitions
-ambiguous discard 2 definitions
-ambiguous drop 28 definitions
-ambiguous emit 12 definitions
-ambiguous empty 18 definitions
-ambiguous empty_folder 2 definitions
-ambiguous end_via 2 definitions
-ambiguous endpoint_answers 2 definitions
-ambiguous entries_of 4 definitions
-ambiguous entry 16 definitions
-ambiguous entry_names 3 definitions
-ambiguous entry_path 6 definitions
-ambiguous exists 2 definitions
-ambiguous expand 6 definitions
-ambiguous file_path 2 definitions
-ambiguous files 4 definitions
-ambiguous find 16 definitions
-ambiguous fold 6 definitions
-ambiguous folder 5 definitions
-ambiguous from_footprint 5 definitions
-ambiguous from_symbol 3 definitions
-ambiguous generate 4 definitions
-ambiguous get 44 definitions
-ambiguous history 5 definitions
-ambiguous id 31 definitions
-ambiguous insert_row 5 definitions
-ambiguous into_parts 4 definitions
-ambiguous invalidate 5 definitions
-ambiguous io_error 4 definitions
-ambiguous is_executable 6 definitions
-ambiguous is_link 2 definitions
-ambiguous is_real_dir 2 definitions
-ambiguous is_stale 7 definitions
-ambiguous is_unused 2 definitions
-ambiguous kind_of 5 definitions
-ambiguous list_primitive_summaries 2 definitions
-ambiguous list_row_locks 2 definitions
-ambiguous list_tables 5 definitions
-ambiguous list_task 2 definitions
-ambiguous locate 5 definitions
-ambiguous locate_project 2 definitions
-ambiguous locked 3 definitions
-ambiguous main 9 definitions
-ambiguous mark_written 2 definitions
-ambiguous modified 2 definitions
-ambiguous move_no_replace 2 definitions
-ambiguous names_same_file 2 definitions
-ambiguous new 463 definitions
-ambiguous new_board 2 definitions
-ambiguous next_id 6 definitions
-ambiguous now 4 definitions
-ambiguous of 269 definitions
-ambiguous open 20 definitions
-ambiguous open_file 2 definitions
-ambiguous open_folder 3 definitions
-ambiguous open_link 2 definitions
-ambiguous open_nonblocking 3 definitions
-ambiguous open_stream 2 definitions
-ambiguous open_task 2 definitions
-ambiguous outputs 2 definitions
-ambiguous owner_of 4 definitions
-ambiguous panel 8 definitions
-ambiguous place_pour_cutout 2 definitions
-ambiguous plan_bus 2 definitions
-ambiguous platform_stat 2 definitions
-ambiguous polite_wait 5 definitions
-ambiguous pressed 4 definitions
-ambiguous probe 2 definitions
-ambiguous prune 3 definitions
-ambiguous publish 4 definitions
-ambiguous put 7 definitions
-ambiguous put_back 2 definitions
-ambiguous read 51 definitions
-ambiguous read_all 2 definitions
-ambiguous read_blocks 2 definitions
-ambiguous read_capped 2 definitions
-ambiguous read_entry 2 definitions
-ambiguous read_first 3 definitions
-ambiguous read_footprint 2 definitions
-ambiguous read_job 2 definitions
-ambiguous read_library 4 definitions
-ambiguous read_library_file 2 definitions
-ambiguous read_one 2 definitions
-ambiguous read_record 2 definitions
-ambiguous read_row 5 definitions
-ambiguous read_sheet 2 definitions
-ambiguous read_symbol 2 definitions
-ambiguous read_table 5 definitions
-ambiguous read_text 3 definitions
-ambiguous read_token 2 definitions
-ambiguous record 20 definitions
-ambiguous release_lock 2 definitions
-ambiguous remove 22 definitions
-ambiguous remove_entry 3 definitions
-ambiguous remove_untracked 2 definitions
-ambiguous rename 9 definitions
-ambiguous renew_lock 2 definitions
-ambiguous resolve 49 definitions
-ambiguous resolve_document_target 2 definitions
-ambiguous resolve_within 4 definitions
-ambiguous resolved 6 definitions
-ambiguous roll_back 4 definitions
-ambiguous roots 2 definitions
-ambiguous route 10 definitions
-ambiguous run 60 definitions
-ambiguous run_blocking 2 definitions
-ambiguous run_bounded 2 definitions
-ambiguous run_one 2 definitions
-ambiguous runtime_dir 3 definitions
-ambiguous save 7 definitions
-ambiguous save_as 3 definitions
-ambiguous save_preferred_order 2 definitions
-ambiguous send 7 definitions
-ambiguous set_aside 2 definitions
-ambiguous set_enabled 3 definitions
-ambiguous set_folder_flag 2 definitions
-ambiguous set_kind 2 definitions
-ambiguous set_name 5 definitions
-ambiguous show_image_in_folder 2 definitions
-ambiguous show_project_in_folder 2 definitions
-ambiguous snapshot 7 definitions
-ambiguous spawn 2 definitions
-ambiguous stale_files 2 definitions
-ambiguous start 15 definitions
-ambiguous sweep 5 definitions
-ambiguous switch 5 definitions
-ambiguous sync 7 definitions
-ambiguous sync_dir 3 definitions
-ambiguous take 21 definitions
-ambiguous tessellate 2 definitions
-ambiguous today 3 definitions
-ambiguous touch 2 definitions
-ambiguous unique_name 4 definitions
-ambiguous update 59 definitions
-ambiguous update_row 6 definitions
-ambiguous upsert 2 definitions
-ambiguous uses 2 definitions
-ambiguous walk 24 definitions
-ambiguous within 2 definitions
-ambiguous write_file 2 definitions
-ambiguous write_footprint 2 definitions
-ambiguous write_if_changed 2 definitions
-ambiguous write_into 3 definitions
-ambiguous write_new 2 definitions
-ambiguous write_package 3 definitions
-ambiguous write_report 4 definitions
-ambiguous write_task 3 definitions
-ambiguous write_update 2 definitions
+ambiguous acquire
+ambiguous acquire_lock
+ambiguous add_area
+ambiguous age
+ambiguous alternate_dirs
+ambiguous apply
+ambiguous attach
+ambiguous begin
+ambiguous begin_probe
+ambiguous bind
+ambiguous build
+ambiguous cache_path
+ambiguous candidates
+ambiguous canonical
+ambiguous check
+ambiguous check_dir
+ambiguous check_target
+ambiguous collect
+ambiguous command
+ambiguous commit
+ambiguous compile_answer
+ambiguous confine
+ambiguous confined
+ambiguous copy
+ambiguous copy_for_library
+ambiguous copy_project_path
+ambiguous create
+ambiguous default
+ambiguous delete_library
+ambiguous delete_row
+ambiguous descend
+ambiguous describe_all
+ambiguous discard
+ambiguous drop
+ambiguous emit
+ambiguous empty
+ambiguous empty_folder
+ambiguous end_via
+ambiguous endpoint_answers
+ambiguous entries_of
+ambiguous entry
+ambiguous entry_names
+ambiguous entry_path
+ambiguous exists
+ambiguous expand
+ambiguous file_path
+ambiguous files
+ambiguous find
+ambiguous fold
+ambiguous folder
+ambiguous from_footprint
+ambiguous from_symbol
+ambiguous generate
+ambiguous get
+ambiguous history
+ambiguous id
+ambiguous insert_row
+ambiguous into_parts
+ambiguous invalidate
+ambiguous io_error
+ambiguous is_executable
+ambiguous is_link
+ambiguous is_real_dir
+ambiguous is_stale
+ambiguous is_unused
+ambiguous kind_of
+ambiguous list_primitive_summaries
+ambiguous list_row_locks
+ambiguous list_tables
+ambiguous list_task
+ambiguous locate
+ambiguous locate_project
+ambiguous locked
+ambiguous main
+ambiguous mark_written
+ambiguous modified
+ambiguous move_no_replace
+ambiguous names_same_file
+ambiguous new
+ambiguous new_board
+ambiguous next_id
+ambiguous now
+ambiguous of
+ambiguous open
+ambiguous open_file
+ambiguous open_folder
+ambiguous open_link
+ambiguous open_nonblocking
+ambiguous open_stream
+ambiguous open_task
+ambiguous outputs
+ambiguous owner_of
+ambiguous panel
+ambiguous place_pour_cutout
+ambiguous plan_bus
+ambiguous platform_stat
+ambiguous polite_wait
+ambiguous pressed
+ambiguous probe
+ambiguous prune
+ambiguous publish
+ambiguous put
+ambiguous put_back
+ambiguous read
+ambiguous read_all
+ambiguous read_blocks
+ambiguous read_capped
+ambiguous read_entry
+ambiguous read_first
+ambiguous read_footprint
+ambiguous read_job
+ambiguous read_library
+ambiguous read_library_file
+ambiguous read_one
+ambiguous read_record
+ambiguous read_row
+ambiguous read_sheet
+ambiguous read_symbol
+ambiguous read_table
+ambiguous read_text
+ambiguous read_token
+ambiguous record
+ambiguous release_lock
+ambiguous remove
+ambiguous remove_entry
+ambiguous remove_untracked
+ambiguous rename
+ambiguous renew_lock
+ambiguous resolve
+ambiguous resolve_document_target
+ambiguous resolve_within
+ambiguous resolved
+ambiguous roll_back
+ambiguous roots
+ambiguous route
+ambiguous run
+ambiguous run_blocking
+ambiguous run_bounded
+ambiguous run_one
+ambiguous runtime_dir
+ambiguous save
+ambiguous save_as
+ambiguous save_preferred_order
+ambiguous send
+ambiguous set_aside
+ambiguous set_enabled
+ambiguous set_folder_flag
+ambiguous set_kind
+ambiguous set_name
+ambiguous show_image_in_folder
+ambiguous show_project_in_folder
+ambiguous snapshot
+ambiguous spawn
+ambiguous stale_files
+ambiguous start
+ambiguous sweep
+ambiguous switch
+ambiguous sync
+ambiguous sync_dir
+ambiguous take
+ambiguous tessellate
+ambiguous today
+ambiguous touch
+ambiguous unique_name
+ambiguous update
+ambiguous update_row
+ambiguous upsert
+ambiguous uses
+ambiguous walk
+ambiguous within
+ambiguous write_file
+ambiguous write_footprint
+ambiguous write_if_changed
+ambiguous write_into
+ambiguous write_new
+ambiguous write_package
+ambiguous write_report
+ambiguous write_task
+ambiguous write_update
