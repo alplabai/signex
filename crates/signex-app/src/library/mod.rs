@@ -78,6 +78,9 @@ pub mod requires;
 pub mod resolve;
 pub mod row_documents;
 pub mod row_summaries;
+pub mod server_gate;
+#[cfg(test)]
+pub(crate) mod server_gate_tests;
 pub mod settings;
 pub mod shared_resolver;
 pub mod state;

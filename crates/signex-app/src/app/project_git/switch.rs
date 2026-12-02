@@ -215,11 +215,20 @@ impl Signex {
             .chain(d.symbol_editors.keys())
             .chain(d.block_diagrams.editors.keys())
             .map(PathBuf::as_path);
-        let libraries = self
-            .library
-            .open_libraries
-            .iter()
-            .filter_map(|library| library.root_dir());
+        let libraries = self.library.open_libraries.iter().filter_map(|library| {
+            // A library-server library holds its library file only: its
+            // rows are on the server, whatever the branch checks out
+            // beside it.
+            if self
+                .library
+                .database
+                .is_database(&self.library.set, library.library_id)
+            {
+                Some(library.root.as_path())
+            } else {
+                library.root_dir()
+            }
+        });
         projects
             .chain(tabs)
             .chain(editors)

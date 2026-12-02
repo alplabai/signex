@@ -16,6 +16,7 @@ use super::cascade;
 use super::container_save::ContainerWrite;
 use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
+use crate::library::server_gate::ServerFeature;
 use crate::persist::{
     PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
 };
@@ -258,6 +259,15 @@ impl Signex {
         // adapter, so the read-only mount is enforced here (#329).
         if let Some(error) = self.read_only_write_error(path) {
             return Err(error);
+        }
+        // A library on a server keeps no container files: a save aimed into
+        // its folder would write a file the library never reads.
+        if let Some(server) = self
+            .library
+            .server_library_owning(path, self.identity_fold_for(path))
+        {
+            let root = server.root.clone();
+            anyhow::bail!(self.server_refusal_line(&root, ServerFeature::PrimitiveFiles));
         }
         // A file that opened repaired is written only by the person's Save.
         if cause != SaveCause::Explicit
