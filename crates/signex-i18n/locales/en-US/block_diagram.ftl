@@ -304,6 +304,9 @@ block-diagram-sync-port-changed = Port { $port } of { $block } changed direction
 block-diagram-sync-connection-added = New connection { $net }
 block-diagram-sync-connection-changed = Connection { $net } changed
 block-diagram-sync-connection-removed = Connection { $net } no longer joins its blocks
+# What hovering a connection a Re-sync would add or remove shows on the canvas.
+block-diagram-sync-pending-added = New connection { $net }: { $from } to { $to }
+block-diagram-sync-pending-removed = Connection { $net } no longer joins { $from } and { $to }
 # The empty diagram's line over the canvas (#3178): shown when the
 # hierarchy has no sheets for blocks or the fill was refused.
 block-diagram-empty = No blocks yet. Re-sync builds them from the sheet hierarchy.

@@ -9,6 +9,7 @@
 //! diagram from the sheet hierarchy and exports it (`export.rs`).
 
 mod canvas;
+mod canvas_pending;
 mod canvas_review;
 mod canvas_routes;
 mod commands;
@@ -38,6 +39,8 @@ mod on_demand_tests;
 mod page_tests;
 #[cfg(test)]
 mod parts_tests;
+#[cfg(test)]
+mod pending_tests;
 #[cfg(test)]
 mod power_view_tests;
 #[cfg(test)]
@@ -85,7 +88,7 @@ pub use state::{
     BlockDiagramEditor, BlockDiagramViewState, BlockDiagrams, Camera, DiagramItem, DiagramTool,
     DiagramView, ExportKind, ExportPage, ExportPaper, PropertyField, ResyncReview, UnlinkRow,
 };
-pub use sync_status::{SyncFound, SyncState, SyncStatus};
+pub use sync_status::{CHANGES_LIST_ID, SyncFound, SyncState, SyncStatus, list_offset};
 
 /// Whether `link` is a ground connection, which Show GND hides: a power
 /// connection whose label, or the net it was made from, is a ground.
@@ -231,6 +234,9 @@ pub enum TabEvent {
     ResyncPressed,
     /// The out-of-sync banner's Show changes (`true`) or Hide changes.
     ShowChangesToggled(bool),
+    /// A click on the amber connection of change `n` of the sync check's
+    /// list (#3227): the banner opens its list at that line.
+    ChangeClicked(usize),
     Export(ExportEvent),
 }
 

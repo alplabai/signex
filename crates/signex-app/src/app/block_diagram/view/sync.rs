@@ -5,18 +5,70 @@
 //! An empty diagram shows a line with Re-sync instead (#3178). Pure views;
 //! the check itself is `block_diagram_sync::check`.
 
-use iced::widget::{Column, column, container, row};
+use iced::widget::{Column, column, container, row, scrollable};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
-use signex_i18n::{I18n, Localized, ids, t};
+use signex_i18n::{Arg, I18n, Localized, ids, t};
 use signex_types::block_diagram::{BlockDiagram, DiagramChange};
 use signex_widgets::text;
 use uuid::Uuid;
 
 use super::{Look, SP, TS};
-use crate::app::block_diagram::{OpenDiagram, SyncState, TabEvent};
+use crate::app::block_diagram::canvas_pending::PendingTips;
+use crate::app::block_diagram::{CHANGES_LIST_ID, OpenDiagram, SyncState, TabEvent};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::resolve;
 use crate::styles::{DialogButtonKind, PillTone, dialog_button, pill, pill_colors, ti};
+
+/// The height the banner's list of changes may take before it scrolls, in
+/// body-text ems.
+const CHANGES_EMS: f32 = 9.0;
+
+/// What hovering the amber connection of each change shows (#3227): its
+/// net and the two blocks it joins, in the words of the list's line. Plain
+/// text, since the canvas draws it.
+pub(super) fn pending_tips(look: Look<'_>, editor: OpenDiagram<'_>) -> PendingTips {
+    let diagram = &editor.doc.diagram;
+    let name = |block: Uuid| diagram.block(block).map_or("", |b| b.name.as_str());
+    let mut tips = PendingTips::new();
+    for (i, change) in editor.tab.sync.changes.iter().enumerate() {
+        let (id, net, from, to) = match change {
+            DiagramChange::ConnectionAdded {
+                derived_from,
+                from,
+                to,
+                ..
+            } => (
+                ids::BLOCK_DIAGRAM_SYNC_PENDING_ADDED,
+                derived_from,
+                *from,
+                *to,
+            ),
+            DiagramChange::ConnectionRemoved {
+                connection,
+                derived_from,
+            } => {
+                let Some(link) = diagram.connection(*connection) else {
+                    continue;
+                };
+                let ends = (link.from.block, link.to.block);
+                (
+                    ids::BLOCK_DIAGRAM_SYNC_PENDING_REMOVED,
+                    derived_from,
+                    ends.0,
+                    ends.1,
+                )
+            }
+            _ => continue,
+        };
+        let args: [(&str, Arg); 3] = [
+            ("net", net.as_str().into()),
+            ("from", name(from).into()),
+            ("to", name(to).into()),
+        ];
+        tips.insert(i, look.i18n.message_plain(id, &args));
+    }
+    tips
+}
 
 /// The toolbar's status after Re-sync; `None` before any check landed.
 pub(super) fn status<'a>(look: Look<'a>, editor: OpenDiagram<'_>) -> Option<Element<'a, TabEvent>> {
@@ -86,15 +138,21 @@ pub(super) fn banner<'a>(look: Look<'a>, editor: OpenDiagram<'a>) -> Option<Elem
     ]
     .spacing(SP.xs);
     if sync.expanded {
-        for change in &sync.changes {
+        let mut lines: Column<Element<'a, TabEvent>> = column![].spacing(SP.xs);
+        for (i, change) in sync.changes.iter().enumerate() {
             let line = change_line(look.i18n, &editor.doc.diagram, change);
-            body = body.push(
+            // The line of a clicked amber connection (#3227) reads stronger.
+            let line = if sync.focused == Some(i) {
+                text(line).size(TS.dense).font(medium()).color(ink)
+            } else {
                 text(line)
                     .size(TS.dense)
                     .color(ti(look.tokens.text_secondary))
-                    .boxed(),
-            );
+            };
+            lines = lines.push(line.boxed());
         }
+        let list = scrollable(lines).id(CHANGES_LIST_ID);
+        body = body.push(container(list).max_height(TS.body * CHANGES_EMS).boxed());
     }
     let (toggle, toggled) = if sync.expanded {
         (ids::BLOCK_DIAGRAM_SYNC_HIDE_CHANGES, false)
