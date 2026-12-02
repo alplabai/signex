@@ -74,8 +74,11 @@ use signex_notebook::{Insertion, Reference, Template};
 
 pub(crate) use commands::{notebook_compile, notebook_insert, notebook_view};
 pub use compile::{CompileOutcome, CompileState, Lane, ShownPage};
+// The design report tab draws its pages as the preview does (#2978).
+pub(crate) use compile::{PREVIEW_PIXELS_PER_PT, handle as page_handle, page_colours};
 pub use landing::Landing;
 pub use open::NotebookRead;
+pub use outline_pages::OutlinePages;
 pub use page_map::{PreviewState, Zoom};
 pub use picker::Picker;
 pub use state::{

@@ -113,6 +113,11 @@ impl Signex {
             let job = tab.path.clone();
             return Ok(self.write_output_job_draft(&job, None));
         }
+        // A design report tab writes the held report (#2978).
+        if let Some(project_id) = self.design_report_tab_in_window(true) {
+            let save = crate::app::notebook_generate::ReportTabMsg::SavePressed { project_id };
+            return Ok(iced::Task::done(save.into()));
+        }
         let key = match self.document_state.tabs.get(self.document_state.active_tab) {
             Some(tab) => {
                 // Refused before any branch below could ask for a Save As

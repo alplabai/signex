@@ -240,3 +240,40 @@ notebook-tab-folded-lines = { $count ->
     [one] 1 line folded
    *[other] { $count } lines folded
 }
+## The design report tab (#2978, mockup row 201): the report Generate made,
+## unsaved until Save, with Regenerate, its sections, sources and preview.
+notebook-tab-report-title = Design Report
+notebook-tab-report-regenerate = Regenerate
+notebook-tab-report-regenerate-tip = Generate the report again with the same options; it stays unsaved until Save
+notebook-tab-report-regenerating = Regenerating…
+# $path is the report's path in the project, $key the shortcut.
+notebook-tab-report-save-tip = Save the report to { $path } ({ $key })
+notebook-tab-report-sections = Generated sections
+notebook-tab-report-sources = Sources
+# $section is a report section, $from what it was read from.
+notebook-tab-report-source = { $section } · { $from }
+# $project is the project file's name, $revision its revision.
+notebook-tab-report-project-revision = { $project } rev { $revision }
+# $time is when the report was generated, $project the project file (with
+# its revision), $variant the variant, $path the report's path.
+notebook-tab-report-banner-unsaved = Generated { $time } from { $project }, variant { $variant }. Unsaved: Save writes { $path }. Regenerating replaces this file only.
+notebook-tab-report-banner-saved = Generated { $time } from { $project }, variant { $variant }. Saved to { $path }. Regenerating replaces this file only.
+# $saved is notebook-tab-report-unsaved or notebook-tab-report-saved.
+notebook-tab-report-status = Generated { $time } · { $pages ->
+    [one] 1 page
+   *[other] { $pages } pages
+} · { $saved }
+notebook-tab-report-unsaved = unsaved
+notebook-tab-report-saved = saved
+notebook-tab-report-drawing = Drawing the pages…
+notebook-tab-report-not-compiled = The report did not compile: { $why }
+notebook-tab-report-page = Page { $page } of { $count }
+notebook-tab-report-page-previous = Previous page
+notebook-tab-report-page-next = Next page
+notebook-tab-report-regenerate-failed = The design report was not regenerated: { $why }
+notebook-tab-report-save-failed = The design report was not saved: { $why }
+# Closing the tab of a report that is not saved.
+notebook-tab-report-close-ask = The design report is not saved. Save writes { $path }.
+notebook-tab-report-close-save = Save
+notebook-tab-report-close-discard = Discard
+notebook-tab-report-close-cancel = Cancel

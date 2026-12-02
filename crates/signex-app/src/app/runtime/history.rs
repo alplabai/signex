@@ -325,6 +325,8 @@ fn history_target_of(
         // A notebook restore would replace text the tab holds; not offered
         // until the tab can reload a restored file.
         crate::app::TabKind::Notebook(_) => None,
+        // Regenerate makes the design report; nothing to restore (#2978).
+        crate::app::TabKind::DesignReport(_) => None,
         _ => Some(active.path.clone()),
     }
 }

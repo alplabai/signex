@@ -275,6 +275,7 @@ impl Signex {
         self.document_state.notebooks.remove(&id);
         self.ui_state.notebook_tabs.remove(&id);
         self.document_state.generated_reports.remove(&id);
+        self.ui_state.notebook_generate.reports.remove(&id);
     }
 
     /// The project whose notebook tab the main window shows, if it shows
