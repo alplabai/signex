@@ -80,12 +80,13 @@ define_ids! {
     PANELS_PCB_NETS_COLUMN_CLASS = "panels-pcb-nets-column-class";
     PANELS_PCB_NETS_NO_CLASS = "panels-pcb-nets-no-class";
     PANELS_PCB_NETS_NO_MATCH = "panels-pcb-nets-no-match";
+    PANELS_PCB_NETS_DETAIL_SUB = "panels-pcb-nets-detail-sub";
+    PANELS_PCB_NETS_PAD_COUNT = "panels-pcb-nets-pad-count";
     PANELS_PCB_NETS_DETAIL_PADS = "panels-pcb-nets-detail-pads";
     PANELS_PCB_NETS_DETAIL_PAD = "panels-pcb-nets-detail-pad";
     PANELS_PCB_NETS_DETAIL_MULTI = "panels-pcb-nets-detail-multi";
     PANELS_PCB_NETS_DETAIL_TRACKS = "panels-pcb-nets-detail-tracks";
     PANELS_PCB_NETS_DETAIL_TRACK_COUNT = "panels-pcb-nets-detail-track-count";
-    PANELS_PCB_NETS_DETAIL_LAYER_TRACKS = "panels-pcb-nets-detail-layer-tracks";
     PANELS_PCB_NETS_DETAIL_VIAS = "panels-pcb-nets-detail-vias";
     PANELS_PCB_NETS_DETAIL_MM = "panels-pcb-nets-detail-mm";
     PANELS_NET_CLASSES_SECTION = "panels-net-classes-section";
@@ -553,8 +554,7 @@ define_ids! {
     PANELS_PCB_POURS_NO_MATCH = "panels-pcb-pours-no-match";
     PANELS_PCB_POURS_SUMMARY = "panels-pcb-pours-summary";
     PANELS_PCB_CLASSES_SUMMARY = "panels-pcb-classes-summary";
-    PANELS_PCB_CLASSES_FIRST_WINS = "panels-pcb-classes-first-wins";
-    PANELS_PCB_CLASSES_RULE_SUMMARY = "panels-pcb-classes-rule-summary";
+    PANELS_PCB_CLASSES_FIRST_WINS = "panels-pcb-classes-first-wins";    PANELS_PCB_CLASSES_RULE_SUMMARY = "panels-pcb-classes-rule-summary";
     PANELS_PCB_CLASSES_VIA_SUMMARY = "panels-pcb-classes-via-summary";
     PANELS_PCB_CLASSES_UNSET = "panels-pcb-classes-unset";
     PANELS_PCB_CLASSES_NETS = "panels-pcb-classes-nets";

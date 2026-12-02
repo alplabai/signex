@@ -161,6 +161,11 @@ pub const SECTION_BODY_PAD_BOTTOM: f32 = 4.0;
 /// Inset left of the chevron (`.sec` `padding-left`).
 pub const SECTION_INSET_LEFT: f32 = 2.0;
 
+/// Side of an icon button (mockup `.ib`).
+pub const ICON_BUTTON_SIZE: f32 = 24.0;
+/// Side of the glyph in an icon button.
+pub const ICON_BUTTON_GLYPH: f32 = 12.0;
+
 /// Height of a filter kind toggle (mockup #55 `.ftog`).
 pub const FILTER_TOGGLE_HEIGHT: f32 = 28.0;
 /// Gap between filter kind toggles: a 32px pitch.

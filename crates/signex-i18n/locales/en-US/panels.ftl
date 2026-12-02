@@ -113,6 +113,15 @@ panels-pcb-nets-chip-all = All
 panels-pcb-nets-chip-unrouted = Unrouted
 # The chip and the filter leave no net in the list.
 panels-pcb-nets-no-match = No nets match this filter.
+# The selected net's sub line: its class, then its routed length (already
+# formatted, with its unit).
+panels-pcb-nets-detail-sub = { $class } · { $length }
+# A net's pad count in the compact list of a detached panel.
+panels-pcb-nets-pad-count =
+    { $count ->
+        [one] { $count } pad
+       *[other] { $count } pads
+    }
 # Detail of the selected net. $count is a whole number.
 panels-pcb-nets-detail-pads = Pads { $count }
 # One pad: its part's designator and its number.
@@ -125,8 +134,6 @@ panels-pcb-nets-detail-track-count =
         [one] { $count } track
        *[other] { $count } tracks
     }
-# One layer's row: the layer's name and its track count.
-panels-pcb-nets-detail-layer-tracks = { $layer } · { $tracks }
 panels-pcb-nets-detail-vias = Vias
 # A length in millimetres; $length is already formatted.
 panels-pcb-nets-detail-mm = { $length } mm
@@ -1551,8 +1558,7 @@ panels-pcb-classes-summary =
         [one] { $count } class
        *[other] { $count } classes
     }
-panels-pcb-classes-first-wins = The first matching class wins.
-# A class's track width and clearance in mm, already formatted.
+panels-pcb-classes-first-wins = The first matching class wins; reorder to change it.# A class's track width and clearance in mm, already formatted.
 panels-pcb-classes-rule-summary = { $width } / { $clearance }
 # The rules, then the via diameter and drill in mm, already formatted.
 panels-pcb-classes-via-summary = { $rules } · via { $diameter }/{ $drill }

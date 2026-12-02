@@ -10,6 +10,8 @@ pub mod preview_view;
 pub(crate) mod symbol_canvas;
 
 #[cfg(test)]
+mod heads_tests;
+#[cfg(test)]
 #[path = "pan_app_tests.rs"]
 mod pan_app_tests;
 

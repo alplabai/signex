@@ -49,12 +49,14 @@ pub(crate) fn toolbar<'a>(
     };
     let on = |which: TablePopover| table.popover.as_ref() == Some(&which);
     let filter = tool_button(
+        look::filter_glyph,
         filter_label,
         on(TablePopover::Filter) || active > 0,
         ComponentsTableMsg::FilterToggled,
         tokens,
     );
     let columns = tool_button(
+        look::columns_glyph,
         t!(i18n, ids::PANELS_COMPONENTS_COLUMNS_BUTTON),
         on(TablePopover::Columns),
         ComponentsTableMsg::ColumnsToggled,
@@ -107,7 +109,8 @@ fn view_button<'a>(
 }
 
 /// A compact toolbar button; `on` draws it in the `selected` fill and ink.
-fn tool_button<'a>(
+pub(super) fn tool_button<'a>(
+    glyph: fn(iced::Color) -> iced::widget::Svg<'static>,
     label: signex_i18n::Localized,
     on: bool,
     pressed: ComponentsTableMsg,
@@ -115,12 +118,18 @@ fn tool_button<'a>(
 ) -> Element<'a, LibraryMessage> {
     let r = resolve(tokens);
     let ink = if on { r.selected_ink } else { ti(tokens.text) };
+    // A leading icon, then the label (mockup `.tbtn`).
     tool_frame(
-        text(label)
-            .size(HINT_TEXT_SIZE)
-            .color(ink)
-            .wrapping(iced::widget::text::Wrapping::None)
-            .boxed(),
+        row![
+            glyph(ink),
+            text(label)
+                .size(HINT_TEXT_SIZE)
+                .color(ink)
+                .wrapping(iced::widget::text::Wrapping::None)
+        ]
+        .spacing(crate::kit::metrics::BUTTON_GAP)
+        .align_y(Alignment::Center)
+        .boxed(),
         on,
         pressed,
         tokens,

@@ -4,7 +4,7 @@
 use iced::widget::{container, row};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
-use signex_types::theme::ThemeTokens;
+use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
 
 use crate::library::messages::LibraryMessage;
@@ -228,8 +228,22 @@ pub(super) fn details_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
     view_glyph(DETAILS_GLYPH, ink)
 }
 
+/// The Filter button's funnel, tinted `ink`.
+pub(super) fn filter_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
+    handle_glyph(crate::icons::icon_chrome_filter(ThemeId::GraphiteDark), ink)
+}
+
+/// The Columns button's glyph, tinted `ink`.
+pub(super) fn columns_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
+    handle_glyph(crate::icons::icon_chrome_columns(ThemeId::GraphiteDark), ink)
+}
+
 fn view_glyph(bytes: &'static [u8], ink: iced::Color) -> iced::widget::Svg<'static> {
-    iced::widget::svg(crate::icons::static_glyph(bytes))
+    handle_glyph(crate::icons::static_glyph(bytes), ink)
+}
+
+fn handle_glyph(handle: iced::widget::svg::Handle, ink: iced::Color) -> iced::widget::Svg<'static> {
+    iced::widget::svg(handle)
         .width(TS.body)
         .height(TS.body)
         .style(move |_: &Theme, _| iced::widget::svg::Style {
