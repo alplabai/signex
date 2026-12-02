@@ -84,3 +84,16 @@ fn an_inverted_clock_pin_emits_the_bubble_and_the_wedge() {
         vec![(0, 1), (4, 0), (0, 2)]
     );
 }
+
+/// #3229: the hysteresis loop is two open three-segment strokes after the
+/// stub, for each style that carries it.
+#[test]
+fn a_hysteresis_pin_emits_the_stub_and_the_two_steps() {
+    for style in [
+        PinShapeStyle::Schmitt,
+        PinShapeStyle::HysteresisInput,
+        PinShapeStyle::HysteresisOutput,
+    ] {
+        assert_eq!(paths(style), vec![(0, 1), (0, 3), (0, 3)], "{style:?}");
+    }
+}

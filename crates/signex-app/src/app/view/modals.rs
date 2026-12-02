@@ -331,6 +331,8 @@ fn item_art(
 fn symbol_art(sheet: &SchematicSheet, symbol: &Symbol, name: Option<String>, out: &mut Vec<Art>) {
     let first = out.len();
     let lowered = lower_placed_symbol(sheet.body_of(symbol), symbol, &SchematicDefaults::BUILT_IN);
+    // Pin marks drawn as several open strokes, added after the rest.
+    let mut strokes = Vec::new();
     for primitive in &lowered {
         let path = |points: Vec<SheetPoint>, is_closed: bool| Art::Path {
             points,
@@ -347,16 +349,24 @@ fn symbol_art(sheet: &SchematicSheet, symbol: &Symbol, name: Option<String>, out
                 start, mid, end, ..
             } => path(arc_polyline(*start, *mid, *end), false),
             SymbolPrimitive::Pin { tip, body, .. } => path(vec![*tip, *body], false),
-            SymbolPrimitive::PinMark { mark, .. } => match mark {
-                PinMark::Bubble { center, radius } => Art::Circle {
-                    center: *center,
-                    radius: *radius,
-                },
-                PinMark::ClockWedge { points } => path(points.to_vec(), false),
+            SymbolPrimitive::PinMark {
+                mark: PinMark::Bubble { center, radius },
+                ..
+            } => Art::Circle {
+                center: *center,
+                radius: *radius,
             },
+            // Open-stroke marks (clock wedge, hysteresis loop): one path each.
+            SymbolPrimitive::PinMark { mark, .. } => {
+                for stroke in mark.open_strokes() {
+                    strokes.push(path(stroke, false));
+                }
+                continue;
+            }
             SymbolPrimitive::Text { .. } => continue,
         });
     }
+    out.extend(strokes);
     if art_bounds(&out[first..]).is_none() {
         let (p, h) = (symbol.position, MISSING_BODY_HALF_MM);
         out.push(Art::Path {

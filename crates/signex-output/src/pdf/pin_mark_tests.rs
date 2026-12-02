@@ -59,3 +59,20 @@ fn an_inverted_clock_pin_prints_the_bubble_and_the_wedge() {
     assert_eq!((clock_c, clock_l), (plain_c, plain_l + 2));
     assert_eq!((both_c, both_l), (plain_c + 4, plain_l + 2));
 }
+
+/// #3229: the hysteresis loop prints as two strokes of three segments.
+#[test]
+fn a_hysteresis_pin_prints_the_loop() {
+    let (plain_c, plain_l) = curve_and_line_ops(PinShapeStyle::Plain);
+    for style in [
+        PinShapeStyle::Schmitt,
+        PinShapeStyle::HysteresisInput,
+        PinShapeStyle::HysteresisOutput,
+    ] {
+        assert_eq!(
+            curve_and_line_ops(style),
+            (plain_c, plain_l + 6),
+            "{style:?}"
+        );
+    }
+}
