@@ -545,3 +545,42 @@ fn a_symbol_section_has_the_shared_hairline() {
         &[title],
     );
 }
+
+/// Mockup row 123 (`--sel-ink`): the chosen tab's marker is drawn in the
+/// ink, never the copper accent, in Graphite Light and Dark.
+#[test]
+fn the_active_tab_marker_is_ink_not_accent() {
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut fx = Fixture::new();
+        fx.tokens = theme_tokens(id);
+        let form = fx.form();
+        let pick = |tab| PanelMsg::SymbolProps(SymbolPropsMsg::TabPicked(tab));
+        let tabs = form.tabs(vec![
+            (
+                t!(fx.i18n, ids::EDITORS_SYMPROPS_TAB_SYMBOL),
+                None,
+                true,
+                pick(SymbolPropsTab::Symbol),
+            ),
+            (
+                t!(fx.i18n, ids::EDITORS_SYMPROPS_TAB_PINS),
+                Some(3),
+                false,
+                pick(SymbolPropsTab::Pins),
+            ),
+        ]);
+        let pixels = crate::layout_probe::draw_pixels(tabs, Size::new(300.0, 60.0));
+        let rgb = |c: iced::Color| {
+            [
+                (c.r * 255.0).round() as u8,
+                (c.g * 255.0).round() as u8,
+                (c.b * 255.0).round() as u8,
+            ]
+        };
+        let has = |c: iced::Color| pixels.chunks_exact(4).any(|p| p[..3] == rgb(c));
+        let look = Look::of(&fx.tokens);
+        let accent = crate::styles::ti(fx.tokens.accent);
+        assert!(has(look.ink), "{id:?}: the marker is drawn in the ink");
+        assert!(!has(accent), "{id:?}: no accent pixel in the tab bar");
+    }
+}

@@ -27,7 +27,7 @@ pub(super) const SP: Spacing = Spacing::DEFAULT;
 
 /// Height of a tab of the Symbol / Pins bar, in body sizes (32 px at 12).
 const TAB_HEIGHT_EM: f32 = 32.0 / 12.0;
-/// Thickness of the accent bar under the chosen tab, in body sizes.
+/// Thickness of the ink bar under the chosen tab, in body sizes.
 const TAB_BAR_EM: f32 = 2.0 / 12.0;
 
 /// The colours of the forms, from the theme tokens.
@@ -36,7 +36,6 @@ pub(super) struct Look {
     pub ink: Color,
     pub ink3: Color,
     pub ink4: Color,
-    pub accent: Color,
     /// Fill of a selected (lit) row.
     pub selected: Color,
     /// Glow of a hover-linked row: the hover colour under Neutral, the
@@ -56,7 +55,6 @@ impl Look {
             ink: ti(tokens.text),
             ink3: r.ink3,
             ink4: r.ink4,
-            accent: ti(tokens.accent),
             selected: r.selected,
             selected_hover: r.selected_hover,
             sunken: r.sunken,
@@ -556,12 +554,14 @@ impl<'f> Form<'f> {
             .padding([0.0, SP.l])
             .on_press(msg)
             .style(|_: &Theme, _| button::Style::default());
-            let accent = self.look.accent;
+            // The active marker is the ink, not the accent (mockup
+            // `--sel-ink`, row 123).
+            let marker = self.look.ink;
             let underline = container(Space::new())
                 .height(TS.body * TAB_BAR_EM)
                 .width(Length::Fill)
                 .style(move |_: &Theme| container::Style {
-                    background: active.then_some(Background::Color(accent)),
+                    background: active.then_some(Background::Color(marker)),
                     border: Border {
                         radius: (TS.body * TAB_BAR_EM).into(),
                         ..Border::default()

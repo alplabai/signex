@@ -216,7 +216,7 @@ fn general_rows<'a>(
     c = super::net_tie::push_net_tie_rows(c, ctx, id, muted);
     c = super::library_rows::push_symbol_choice_row(c, id, &ctx.symbol_choices, muted, i18n);
     c = super::body_row::push_body_row(c, id, &get("Body Style"), i18n);
-    super::library_rows::push_part_actions(c, i18n)
+    super::library_rows::push_part_actions(c, i18n, &ctx.tokens)
 }
 
 /// Mirror X, Mirror Y, Locked and DNP as a 2x2 grid of checkboxes, each

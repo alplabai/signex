@@ -10,7 +10,6 @@
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, container, row};
 use iced::{Alignment, Element, Length, Point, Rectangle, Size, Widget as _};
-use iced_aw::Wrap;
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::coord::Unit;
 use signex_types::measure::{format_length_mm, length_field_text};
@@ -109,6 +108,7 @@ fn size_row<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMs
                 .size(TS.caption)
                 .color(form.faint())
                 .wrapping(Wrapping::None)
+                .ellipsis(iced::widget::text::Ellipsis::End)
                 .boxed(),
         );
     }
@@ -121,13 +121,13 @@ fn size_row<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMs
         )
     };
     let edit = form.action(form.t(ids::PCB_BOARD_EDIT_SHAPE), press, Some(tip));
-    // The button goes under the readout when the dock is too narrow for both.
-    let line = Wrap::new()
+    // Mockup `.pv-tools`: the readout leads, the button sits at the right
+    // end of the same line; the source note gives way (ellipsis) first.
+    row![container(size).width(Length::Fill), edit]
         .spacing(SP.m)
-        .line_spacing(SP.xs)
-        .push(container(size).padding([SP.xs, 0.0]).boxed())
-        .push(edit);
-    Element::from(line)
+        .align_y(Alignment::Center)
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// What the size row reads: 'Size W × H mm' for a rectangular outline,

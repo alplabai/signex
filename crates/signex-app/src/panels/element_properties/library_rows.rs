@@ -439,21 +439,23 @@ fn part_action_buttons() -> Vec<(MessageId, PanelMsg)> {
 pub(super) fn push_part_actions<'a>(
     c: Column<Element<'a, PanelMsg>>,
     i18n: &I18n,
+    tokens: &ThemeTokens,
 ) -> Column<Element<'a, PanelMsg>> {
-    // Wrapping row: at a narrow dock width the last button drops to the
-    // next line instead of being clipped (#1747).
+    // Wrapping row of small buttons (mockup `.btn.sm`: 22 px, caption): at a
+    // narrow dock width the last button drops to the next line instead of
+    // being clipped (#1747).
     let buttons = iced::widget::Row::with_children(part_action_buttons().into_iter().map(
         |(label, message)| -> Element<'a, PanelMsg> {
-            signex_widgets::button(signex_widgets::text(t!(i18n, label)).size(TS.body))
-                .padding([SP.xs, SP.m])
-                .on_press(message)
-                .style(super::super::form_look::ghost_button)
-                .boxed()
+            crate::kit::button::small_labelled(
+                t!(i18n, label).into(),
+                crate::kit::button::small(tokens),
+                Some(message),
+            )
         },
     ))
-    .spacing(SP.m)
+    .spacing(crate::kit::metrics::BUTTON_GAP)
     .wrap()
-    .vertical_spacing(SP.s);
+    .vertical_spacing(crate::kit::metrics::BUTTON_GAP);
     c.push(
         iced::widget::container(buttons)
             .padding([SP.xs, SP.m])
@@ -490,6 +492,31 @@ mod tests {
             actions,
             [A::OpenDatasheet, A::EditSymbol, A::ChangeComponent]
         );
+    }
+
+    /// T12 (#42): the part actions are small buttons (caption size) that
+    /// share a line and stay whole at the 300 px dock, in Graphite Light and
+    /// Dark.
+    #[test]
+    fn the_part_actions_are_small_buttons_on_one_line_at_300_px() {
+        use crate::layout_probe::{find, lay_out_texts};
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let en = I18n::en_us();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let column = push_part_actions(Column::new(), &en, &tokens);
+            let laid = lay_out_texts(column.boxed(), iced::Size::new(300.0, 200.0));
+            let datasheet = find(&laid, "Open Datasheet").bounds;
+            let edit = find(&laid, "Edit Symbol").bounds;
+            let change = find(&laid, "Change Component\u{2026}").bounds;
+            assert!(datasheet.x < edit.x, "{id:?}");
+            assert!(
+                (datasheet.y - edit.y).abs() < 0.5,
+                "{id:?}: one line: {datasheet:?} {edit:?}"
+            );
+            assert!(change.x >= 0.0 && change.x + change.width <= 300.0, "{id:?}");
+            assert!(datasheet.height < 16.0, "{id:?}: caption size {datasheet:?}");
+        }
     }
 
     #[test]

@@ -189,11 +189,10 @@ pub(super) fn push_power_port_sections<'a>(
                     },
                     i18n,
                 ));
-                c.push(super::label::font_size_row(
+                c.push(super::font_row::font_size_row(
                     i18n,
                     font_size_pt,
                     move |pt| PanelMsg::EditSymbolValueFontSizePt(id, pt),
-                    st,
                 ))
             },
         )

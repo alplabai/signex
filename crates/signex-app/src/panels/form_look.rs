@@ -461,8 +461,8 @@ pub(crate) fn ghost_button(theme: &Theme, status: button::Status) -> button::Sty
 }
 
 /// Option tile of a Properties row (fill, placement, a class list): a ghost
-/// button, the chosen one on the `selected` fill and ink with an accent
-/// hairline.
+/// button, the chosen one on the `selected` fill and ink with a neutral
+/// `ink4` hairline (the accent stays on radio dots).
 pub(crate) fn option_tile(
     active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
@@ -472,7 +472,7 @@ pub(crate) fn option_tile(
             let l = FormLook::of(theme);
             style.background = Some(Background::Color(l.selected));
             style.text_color = l.selected_ink;
-            style.border.color = l.accent;
+            style.border.color = l.ink4;
         }
         style
     }

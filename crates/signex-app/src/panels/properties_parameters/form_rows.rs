@@ -365,68 +365,6 @@ pub fn form_label<'a, M: 'a>(label: signex_i18n::Localized) -> Element<'a, M> {
     .boxed()
 }
 
-/// B/I/U/T (Bold / Italic / Underline / Strikethrough) row. No text
-/// style is stored yet, so the buttons are disabled: drawn in `label_c`,
-/// with no press message, and a tooltip says why (decision of
-/// 2026-11-24, mockup rows 41 and 45).
-pub fn font_style_row<'a>(
-    i18n: &signex_i18n::I18n,
-    label_c: Color,
-    input_bg: Color,
-    input_bdr: Color,
-) -> Element<'a, PanelMsg> {
-    let btn = |glyph: &'static str, style: iced::font::Weight| -> Element<'static, PanelMsg> {
-        signex_widgets::button(
-            // raw: a font-style glyph (B, I, U, T), drawn in its own style.
-            text(raw(glyph.to_string()))
-                .size(TS.label)
-                .color(label_c)
-                .font(iced::Font {
-                    weight: style,
-                    ..signex_widgets::ui_font::regular()
-                })
-                .align_x(iced::alignment::Horizontal::Center),
-        )
-        .width(Length::Fill)
-        .padding([SP.s, 6.0])
-        .style(
-            move |_: &Theme, _: iced::widget::button::Status| iced::widget::button::Style {
-                background: Some(Background::Color(input_bg)),
-                border: Border {
-                    width: 1.0,
-                    radius: 2.0.into(),
-                    color: input_bdr,
-                    ..Border::default()
-                },
-                text_color: label_c,
-                ..iced::widget::button::Style::default()
-            },
-        )
-        .boxed()
-    };
-    let buttons = row![
-        btn("B", iced::font::Weight::Bold),
-        btn("I", iced::font::Weight::Normal),
-        btn("U", iced::font::Weight::Normal),
-        btn("T", iced::font::Weight::Normal),
-    ]
-    .spacing(SP.xs)
-    .width(Length::Fill)
-    .boxed();
-    let tipped = signex_widgets::tooltip(
-        buttons,
-        container(text(t!(i18n, ids::PROPERTIES_TEXT_STYLE_NOT_STORED)).size(TS.caption))
-            .padding([SP.xs, SP.s])
-            .style(form_look::value_tip),
-        signex_widgets::tooltip::Position::Bottom,
-    )
-    .boxed();
-    container(tipped)
-        .padding([2, PROPERTY_ROW_PAD_X])
-        .width(Length::Fill)
-        .boxed()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,7 +376,7 @@ mod tests {
     fn the_text_style_buttons_are_disabled_until_the_style_is_stored() {
         let en = signex_i18n::I18n::en_us();
         for glyph in ["B", "I", "U", "T"] {
-            let row = font_style_row(&en, Color::BLACK, Color::WHITE, Color::BLACK);
+            let row = crate::panels::element_properties::font_row::text_style_buttons(&en);
             let pressed =
                 crate::layout_probe::messages_on_click(row, iced::Size::new(320.0, 80.0), glyph);
             assert!(pressed.is_empty(), "{glyph}: {pressed:?}");
