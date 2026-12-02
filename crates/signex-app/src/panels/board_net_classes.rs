@@ -158,6 +158,12 @@ pub enum BoardNetClassMsg {
     /// The panel's Undo or Redo of the project's net-class history.
     UndoRequested,
     RedoRequested,
+    /// Move up or down on the class list: the class trades places with its
+    /// neighbour. The first matching class wins, so this reorders precedence.
+    MoveRequested {
+        class: String,
+        up: bool,
+    },
 }
 
 fn msg(event: BoardNetClassMsg) -> PanelMsg {
@@ -175,37 +181,87 @@ fn note<'a>(ctx: &'a PanelContext, id: MessageId) -> Element<'a, PanelMsg> {
     .boxed()
 }
 
-/// Add Class, Undo and Redo.
+/// Add Class (the small primary button with a plus), then icon buttons: Move
+/// Up, Move Down and Delete act on the selected class, Undo and Redo on the
+/// project's net-class history (mockup row 106 `.toolbar`).
 fn toolbar<'a>(ctx: &'a PanelContext, view: &BoardNetClassView) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let history = |id, on: bool, event| {
-        dialog_button(
+    let tokens = &ctx.tokens;
+    let selected = ctx.pcb_panel.class.as_deref().and_then(|name| {
+        let at = view.classes.iter().position(|c| c.name == name)?;
+        Some((name, at))
+    });
+    let size = crate::kit::button::size(true);
+    let plus = svg(icons::icon_plus(ctx.theme_id))
+        .width(crate::kit::metrics::ICON_BUTTON_GLYPH)
+        .height(crate::kit::metrics::ICON_BUTTON_GLYPH)
+        .style({
+            let ink = crate::styles::tokens::resolve(tokens).primary_ink;
+            move |_: &iced::Theme, _| svg::Style {
+                color: Some(ink),
+                ..Default::default()
+            }
+        });
+    let add = button(
+        container(
+            row![plus, text(t!(i18n, ids::BOARD_NET_CLASSES_ADD)).size(TS.caption)]
+                .spacing(crate::kit::metrics::BUTTON_GAP)
+                .align_y(iced::Alignment::Center),
+        )
+        .height(Length::Fill)
+        .align_y(iced::alignment::Vertical::Center),
+    )
+    .height(size.height)
+    .padding(size.padding)
+    .on_press(msg(BoardNetClassMsg::AddRequested))
+    .style(crate::kit::primary(tokens));
+    let ib = |handle, id: MessageId, press: Option<BoardNetClassMsg>| {
+        crate::kit::tooltip(
+            tokens,
+            crate::kit::icon_button(tokens, handle, press.map(msg)),
             t!(i18n, id),
-            DialogButtonKind::Secondary,
-            on.then(|| msg(event)),
-            &ctx.tokens,
+            iced::widget::tooltip::Position::Bottom,
         )
     };
+    let step = |up: bool| {
+        selected
+            .filter(|(_, at)| if up { *at > 0 } else { *at + 1 < view.classes.len() })
+            .map(|(name, _)| BoardNetClassMsg::MoveRequested {
+                class: name.to_owned(),
+                up,
+            })
+    };
+    let delete = selected.map(|(name, _)| BoardNetClassMsg::DeleteRequested(name.to_owned()));
     row![
-        dialog_button(
-            t!(i18n, ids::BOARD_NET_CLASSES_ADD),
-            DialogButtonKind::Primary,
-            Some(msg(BoardNetClassMsg::AddRequested)),
-            &ctx.tokens,
-        ),
+        add,
         Space::new().width(Length::Fill).height(Length::Shrink),
-        history(
-            ids::BOARD_NET_CLASSES_UNDO,
-            view.can_undo,
-            BoardNetClassMsg::UndoRequested
+        ib(
+            icons::icon_chrome_arrow_up(ctx.theme_id),
+            ids::PANELS_NET_CLASSES_MOVE_UP,
+            step(true)
         ),
-        history(
+        ib(
+            icons::icon_chrome_arrow_down(ctx.theme_id),
+            ids::PANELS_NET_CLASSES_MOVE_DOWN,
+            step(false)
+        ),
+        ib(
+            icons::icon_undo(ctx.theme_id),
+            ids::BOARD_NET_CLASSES_UNDO,
+            view.can_undo.then_some(BoardNetClassMsg::UndoRequested)
+        ),
+        ib(
+            icons::icon_redo(ctx.theme_id),
             ids::BOARD_NET_CLASSES_REDO,
-            view.can_redo,
-            BoardNetClassMsg::RedoRequested
+            view.can_redo.then_some(BoardNetClassMsg::RedoRequested)
+        ),
+        ib(
+            icons::icon_chrome_trash(ctx.theme_id),
+            ids::BOARD_NET_CLASSES_DELETE,
+            delete
         ),
     ]
-    .spacing(SP.s)
+    .spacing(crate::kit::metrics::LIST_TOOLBAR_GAP)
     .align_y(iced::Alignment::Center)
     .boxed()
 }
@@ -513,27 +569,33 @@ pub fn member_count(i18n: &I18n, class: &NetClass) -> signex_i18n::Localized {
     }
 }
 
-/// The class's colour as a dot; a ring when it has none.
+/// Side of a class or net colour dot in a list row.
+pub const DOT_SIDE: f32 = 10.0;
+
+/// The class's own colour, if it has one.
+pub fn class_color(class: &NetClass) -> Option<iced::Color> {
+    class.style.color.map(crate::styles::ti)
+}
+
+/// The class's colour as a filled dot; the neutral ink for a class with no
+/// colour of its own, so a class row never shows an empty ring.
 fn swatch<'a>(ctx: &PanelContext, class: &NetClass) -> Element<'a, PanelMsg> {
-    let fill = class.style.color.map(crate::styles::ti);
-    let edge = theme_ext::text_secondary(&ctx.tokens);
-    container(Space::new())
-        .width(TS.caption)
-        .height(TS.caption)
-        .style(move |_: &iced::Theme| container::Style {
-            background: fill.map(iced::Background::Color),
-            border: iced::Border {
-                color: edge,
-                width: if fill.is_some() {
-                    0.0
-                } else {
-                    crate::styles::HAIRLINE
-                },
-                radius: (TS.caption / 2.0).into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
+    let fill = class_color(class).unwrap_or(crate::styles::tokens::resolve(&ctx.tokens).ink4);
+    crate::kit::dot(&ctx.tokens, Some(fill), DOT_SIDE)
+}
+
+/// A class's member count as a neutral pill.
+fn count_pill<'a>(ctx: &PanelContext, label: signex_i18n::Localized) -> Element<'a, PanelMsg> {
+    container(text(label).size(TS.caption))
+        .padding(iced::Padding {
+            left: SP.s,
+            right: SP.s,
+            ..iced::Padding::ZERO
         })
+        .style(crate::styles::pill(
+            &ctx.tokens,
+            crate::styles::PillTone::Neutral,
+        ))
         .boxed()
 }
 
@@ -574,10 +636,7 @@ fn class_item<'a>(
     let line = row![
         swatch(ctx, class),
         name.boxed(),
-        text(member_count(i18n, class))
-            .size(TS.caption)
-            .color(muted)
-            .boxed(),
+        count_pill(ctx, member_count(i18n, class)),
     ]
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);

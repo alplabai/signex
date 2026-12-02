@@ -214,7 +214,7 @@ pub fn section<'a, M: Clone + 'a>(
 }
 
 /// The neutral count pill of a section header.
-fn count_pill<'a, M: 'a>(tokens: &ThemeTokens, i18n: &I18n, count: u32) -> Element<'a, M> {
+pub fn count_pill<'a, M: 'a>(tokens: &ThemeTokens, i18n: &I18n, count: u32) -> Element<'a, M> {
     let ink = crate::styles::pill_colors(tokens, PillTone::Neutral).1;
     container(
         text(signex_i18n::UserText::new(count_text(i18n, count)))

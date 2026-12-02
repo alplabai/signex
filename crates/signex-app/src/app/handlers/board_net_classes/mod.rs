@@ -248,6 +248,25 @@ impl Signex {
             BoardNetClassMsg::DeleteRequested(name) => self
                 .edit_board_net_classes(&board, NetClassCommand::Remove { name })
                 .map(drop),
+            BoardNetClassMsg::MoveRequested { class, up } => {
+                // One place up or down in table order, which is precedence.
+                let at = self
+                    .board_net_classes(&board)
+                    .iter()
+                    .position(|c| c.name == class);
+                match at {
+                    Some(at) => self
+                        .edit_board_net_classes(
+                            &board,
+                            NetClassCommand::Move {
+                                name: class,
+                                to_index: if up { at.saturating_sub(1) } else { at + 1 },
+                            },
+                        )
+                        .map(drop),
+                    None => Err(format!("no net class named \"{class}\"")),
+                }
+            }
             BoardNetClassMsg::CellEdited { class, field, text } => {
                 let state = self.interaction_state.board_net_classes.for_board(&board);
                 state.draft = Some(BoardNetClassDraft { class, field, text });

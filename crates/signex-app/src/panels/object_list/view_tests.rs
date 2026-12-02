@@ -75,9 +75,9 @@ fn the_list_shows_its_columns_chips_rows_and_footer() {
         "Labels",
         "Wires",
         "More ▾",
-        "Name",
-        "Value / text",
-        "Sheet",
+        "NAME",
+        "VALUE / TEXT",
+        "SHEET",
         "U3",
         "INA226",
         "VOUT_3V3",
@@ -91,6 +91,29 @@ fn the_list_shows_its_columns_chips_rows_and_footer() {
     // Counts sit beside their chip labels.
     assert!(shown.iter().any(|t| t == "11"), "{shown:?}");
     assert!(!shown.iter().any(|t| t == "Junctions"), "More is closed");
+}
+
+/// Mockup #57: the heading is the kit header (upper case) and its Name cell
+/// starts over the Name cells of the rows; the table sits in a frame with
+/// its own margin, so the heading starts inside the panel edge. Both themes.
+#[test]
+fn the_heading_lines_up_with_the_rows_inside_the_frame() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut ctx = listed(&[]);
+        ctx.tokens = theme_tokens(id);
+        let laid = lay_out_texts(view(&ctx), WINDOW);
+        let at = |label: &str| {
+            laid.iter()
+                .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)
+                .unwrap_or_else(|| panic!("{id:?}: no {label:?}"))
+                .bounds
+        };
+        let (head, cell) = (at("NAME"), at("VOUT_3V3"));
+        assert!((head.x - cell.x).abs() < 0.5, "{id:?} {head:?} {cell:?}");
+        let margin = crate::kit::metrics::TABLE_FRAME_MARGIN_LEFT;
+        assert!(head.x >= margin, "{id:?}: inside the frame margin: {head:?}");
+    }
 }
 
 #[test]

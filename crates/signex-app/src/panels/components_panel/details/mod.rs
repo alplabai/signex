@@ -10,10 +10,12 @@ pub mod preview_view;
 pub(crate) mod symbol_canvas;
 
 #[cfg(test)]
+mod heads_tests;
+#[cfg(test)]
 #[path = "pan_app_tests.rs"]
 mod pan_app_tests;
 
-use iced::widget::{Column, Space, column, container, pick_list, row, scrollable};
+use iced::widget::{Column, Space, column, container, pick_list, row};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{raw, text};
@@ -347,9 +349,14 @@ pub(crate) fn view<'a>(
         ),
         None => empty(note(ids::PANELS_COMPONENTS_DETAILS_NO_FOOTPRINT), muted),
     };
+    // Both heads are one height, centred, so SYMBOL and FOOTPRINT share a
+    // baseline whether or not the head carries the 2D / 3D switch.
     let half = |head: Element<'a, LibraryMessage>,
                 preview: Element<'a, LibraryMessage>|
      -> Element<'a, LibraryMessage> {
+        let head = container(head)
+            .height(crate::kit::metrics::BUTTON_SMALL_HEIGHT)
+            .center_y(crate::kit::metrics::BUTTON_SMALL_HEIGHT);
         column![head, preview]
             .spacing(SP.xs)
             .width(Length::FillPortion(1))
@@ -406,10 +413,8 @@ pub(crate) fn view<'a>(
     col = col.push(parameters_section(&panel.table, tokens, i18n));
     col = col.push(Space::new().height(SP.m).boxed());
 
-    scrollable(container(col).padding([SP.s, 10.0]).width(Length::Fill))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(crate::panels::form_look::scrollbar_style)
+    // The bar takes its own gutter, clear of the Description and values.
+    crate::kit::pane_scroll(tokens, container(col).padding([SP.s, 10.0]).width(Length::Fill))
         .boxed()
 }
 

@@ -507,6 +507,21 @@ fn top_edge_changes(app: &Signex, on: bool) -> usize {
         .count()
 }
 
+/// Mockup #55: a kind toggle is 28 px high, in both Graphite themes.
+#[test]
+fn a_kind_toggle_is_28_px_high() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    let app = app_on_sheet();
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut ctx = app.document_view.panel_ctx.clone();
+        ctx.tokens = theme_tokens(id);
+        let msg = PanelMsg::SchFilter(SchFilterMsg::KindToggled(SelectionFilter::Wires));
+        let row = toggle_row(&ctx, SelectionFilter::Wires, true, Some(3), msg);
+        let size = crate::layout_probe::root_size(row, iced::Size::new(240.0, 80.0));
+        assert!((size.height - 28.0).abs() < 0.5, "{id:?}: {size:?}");
+    }
+}
+
 /// Mockup row 55, as drawn: the on toggle's top edge is one solid line, the
 /// off toggle's breaks into dashes.
 #[test]

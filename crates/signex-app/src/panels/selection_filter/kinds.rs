@@ -5,7 +5,7 @@
 //! (`active_bar::presets::PresetKind`).
 
 use iced::widget::{Column, Row, Space, container};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use pcb_geom::PickKind;
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -14,6 +14,10 @@ use signex_widgets::{Label, button, checkbox, segmented, text};
 
 use super::KindCounts;
 use crate::active_bar::{PresetKind, SelectionFilter};
+use crate::kit::metrics::{
+    FILTER_GRID_PAD_BOTTOM, FILTER_GRID_PAD_LEFT, FILTER_GRID_PAD_TOP, FILTER_TOGGLE_GAP,
+    FILTER_TOGGLE_HEIGHT, FILTER_TOGGLE_PAD_X,
+};
 use crate::panels::form_look::checkbox_style;
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::pcb_board_properties::pick_kind_label;
@@ -115,13 +119,18 @@ pub(super) fn toggle_column<'a, K: FilterKind>(
     toggled: impl Fn(K) -> PanelMsg,
 ) -> Element<'a, PanelMsg> {
     let mut column: Column<Element<'a, PanelMsg>> =
-        Column::new().spacing(SP.xs).width(Length::Fill);
+        Column::new().spacing(FILTER_TOGGLE_GAP).width(Length::Fill);
     for &kind in K::all() {
         let count = counts.map(|c| c.get(kind));
         column = column.push(toggle_row(ctx, kind, is_on(kind), count, toggled(kind)));
     }
     container(column)
-        .padding([SP.xs, SP.m])
+        .padding(Padding {
+            top: FILTER_GRID_PAD_TOP,
+            right: SP.m,
+            bottom: FILTER_GRID_PAD_BOTTOM,
+            left: FILTER_GRID_PAD_LEFT,
+        })
         .width(Length::Fill)
         .boxed()
 }
@@ -181,9 +190,18 @@ pub(super) fn toggle_row<'a, K: FilterKind>(
         );
     }
     let (line, dashed) = toggle_edge(tokens, on);
-    let face = button(cells)
-        .width(Length::Fill)
-        .padding([SP.xs, SP.s])
+    let face = button(
+        container(cells)
+            .height(Length::Fill)
+            .align_y(iced::alignment::Vertical::Center),
+    )
+    .width(Length::Fill)
+    .height(FILTER_TOGGLE_HEIGHT)
+    .padding(Padding {
+        left: FILTER_TOGGLE_PAD_X,
+        right: FILTER_TOGGLE_PAD_X,
+        ..Padding::ZERO
+    })
         .on_press_maybe(live.then_some(msg))
         .style(face_style(tokens, on, live, line))
         .boxed();

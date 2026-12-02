@@ -372,31 +372,38 @@ fn action_button<'a>(label: Localized, on_press: Option<PanelMsg>) -> Element<'a
         .boxed()
 }
 
-/// "+ Add Class": ghost button with the plus icon.
+/// "+ Add Class": the small primary button (mockup `btn sm primary`, 22 px)
+/// with the plus icon.
 fn add_class_button<'a>(
     theme_id: ThemeId,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
-    let ink = ti(tokens.text);
+    let ink = resolve(tokens).primary_ink;
     let glyph = svg(icons::icon_plus(theme_id))
-        .width(12)
-        .height(12)
+        .width(crate::kit::metrics::ICON_BUTTON_GLYPH)
+        .height(crate::kit::metrics::ICON_BUTTON_GLYPH)
         .style(move |_: &Theme, _| svg::Style {
             color: Some(ink),
             ..Default::default()
         });
+    let size = crate::kit::button::size(true);
     button(
-        row![
-            glyph,
-            text(t!(i18n, ids::PANELS_NET_CLASSES_ADD)).size(TS.caption)
-        ]
-        .spacing(SP.xs)
-        .align_y(iced::Alignment::Center),
+        container(
+            row![
+                glyph,
+                text(t!(i18n, ids::PANELS_NET_CLASSES_ADD)).size(TS.caption)
+            ]
+            .spacing(crate::kit::metrics::BUTTON_GAP)
+            .align_y(iced::Alignment::Center),
+        )
+        .height(Length::Fill)
+        .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([3.0, SP.m])
+    .height(size.height)
+    .padding(size.padding)
     .on_press(PanelMsg::NetClass(NetClassMsg::Add))
-    .style(ghost_style)
+    .style(crate::kit::primary(tokens))
     .boxed()
 }
 

@@ -1,11 +1,11 @@
 //! Graphite look of the Components panel: the filter field, source chips,
 //! the add menu, library and component rows, empty states and separators.
 
-use iced::widget::{container, row, svg};
+use iced::widget::{container, row};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
-use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, text, text_input};
+use signex_types::theme::{ThemeId, ThemeTokens};
+use signex_widgets::{button, text};
 
 use crate::library::messages::LibraryMessage;
 use crate::library::state::{ComponentsMountSource, ComponentsRowStyle};
@@ -16,66 +16,35 @@ const TS: TypeScale = TypeScale::DEFAULT;
 
 /// Height of a library or component row.
 pub(super) const ROW_HEIGHT: f32 = 26.0;
-/// Height of the filter field.
-const FILTER_HEIGHT: f32 = 28.0;
 /// Gap around the filter field and at the right edge of every row.
 pub(super) const EDGE: f32 = 10.0;
-/// Gap between the search glyph and the input.
-const CHEVRON_GAP: f32 = 6.0;
-
-const SEARCH_GLYPH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.25" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9.25 9.25L12.5 12.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
 
 /// The mono face part numbers are set in.
 pub(super) fn mono() -> Font {
     crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
 }
 
-/// A monochrome glyph tinted `ink`.
-fn glyph(bytes: &'static [u8], side: f32, ink: Color) -> iced::widget::Svg<'static> {
-    svg(svg::Handle::from_memory(bytes))
-        .width(side)
-        .height(side)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-}
-
-/// The filter field: a search glyph and a borderless input in a field frame.
+/// The filter field: the kit's search field (leading icon, `--field` fill).
 pub(super) fn filter_field<'a>(
     value: &'a str,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let r = resolve(tokens);
-    let (ink, ink4, accent) = (ti(tokens.text), r.ink4, ti(tokens.accent));
-    let input = text_input(t!(i18n, ids::PANELS_COMPONENTS_FILTER), value)
-        .on_input(LibraryMessage::ComponentsPanelSetFilter)
-        .padding(Padding::ZERO)
-        .size(TS.body)
-        .width(Length::Fill)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..accent },
-        });
-    let field = container(
-        row![glyph(SEARCH_GLYPH, 14.0, ink4).boxed(), input.boxed()]
-            .spacing(CHEVRON_GAP)
-            .align_y(Alignment::Center),
-    )
-    .padding([0.0, EDGE])
-    .height(FILTER_HEIGHT)
-    .center_y(FILTER_HEIGHT)
-    .width(Length::Fill)
-    .style(crate::styles::field(tokens, false));
     // The header row holds the side insets.
-    container(field)
-        .padding([8.0, 0.0])
-        .width(Length::Fill)
-        .boxed()
+    container(crate::kit::search_field(
+        tokens,
+        t!(i18n, ids::PANELS_COMPONENTS_FILTER),
+        value,
+        LibraryMessage::ComponentsPanelSetFilter,
+        None,
+    ))
+    .padding(Padding {
+        top: crate::kit::metrics::INSET_TOP,
+        bottom: crate::kit::metrics::INSET_BOTTOM,
+        ..Padding::ZERO
+    })
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// The info line under the header that says what each bare number of the
@@ -259,8 +228,22 @@ pub(super) fn details_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
     view_glyph(DETAILS_GLYPH, ink)
 }
 
+/// The Filter button's funnel, tinted `ink`.
+pub(super) fn filter_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
+    handle_glyph(crate::icons::icon_chrome_filter(ThemeId::GraphiteDark), ink)
+}
+
+/// The Columns button's glyph, tinted `ink`.
+pub(super) fn columns_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
+    handle_glyph(crate::icons::icon_chrome_columns(ThemeId::GraphiteDark), ink)
+}
+
 fn view_glyph(bytes: &'static [u8], ink: iced::Color) -> iced::widget::Svg<'static> {
-    iced::widget::svg(crate::icons::static_glyph(bytes))
+    handle_glyph(crate::icons::static_glyph(bytes), ink)
+}
+
+fn handle_glyph(handle: iced::widget::svg::Handle, ink: iced::Color) -> iced::widget::Svg<'static> {
+    iced::widget::svg(handle)
         .width(TS.body)
         .height(TS.body)
         .style(move |_: &Theme, _| iced::widget::svg::Style {

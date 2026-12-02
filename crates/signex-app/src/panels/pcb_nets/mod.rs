@@ -93,9 +93,30 @@ fn mode_row<'a>(
             c.label.clone()
         })
         .graphite()
+        // The mode switch is a compact button (mockup `.pm-mode`), not a
+        // select across the panel.
+        .width(Length::Shrink)
         .on_select(|c: ModeChoice| msg(PcbPanelMsg::ModePicked(c.mode))),
     )
-    .padding([SP.xs, SP.l])
+    .padding(crate::kit::inset::panel())
+    .width(Length::Fill)
+    .boxed()
+}
+
+/// The panel in a detached window (mockup row 8): the Nets mode as the
+/// compact list under the mode switch; the other modes as they are docked.
+pub fn compact_view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+    let Some(summary) = ctx.pcb_nets.as_ref() else {
+        return view(ctx);
+    };
+    if ctx.pcb_panel.mode != PcbPanelMode::Nets {
+        return view(ctx);
+    }
+    column![
+        mode_row(ctx, summary, ctx.pcb_panel.mode),
+        separator(ctx),
+        table::compact_nets(ctx, summary),
+    ]
     .width(Length::Fill)
     .boxed()
 }

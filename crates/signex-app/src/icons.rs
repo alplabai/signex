@@ -246,6 +246,13 @@ canonical_icon!(icon_chrome_refresh, "chrome/refresh.svg");
 canonical_icon!(icon_chrome_collapse, "chrome/collapse.svg");
 // The canvas Home View button (mockup row 194); tinted with an ink token.
 canonical_icon!(icon_chrome_home, "chrome/home.svg");
+// The Components tools' Filter and Columns buttons (mockup row 52 `.tbtn`).
+canonical_icon!(icon_chrome_filter, "chrome/filter.svg");
+canonical_icon!(icon_chrome_columns, "chrome/columns.svg");
+// The PCB panel's Net Classes toolbar (mockup row 106 `.ib`).
+canonical_icon!(icon_chrome_arrow_up, "chrome/arrow_up.svg");
+canonical_icon!(icon_chrome_arrow_down, "chrome/arrow_down.svg");
+canonical_icon!(icon_chrome_trash, "chrome/trash.svg");
 
 // ─── Dropdown (active-bar group menus) ─────────────────────────────
 

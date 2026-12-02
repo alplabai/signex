@@ -363,3 +363,38 @@ fn the_board_draft_and_notice_survive_a_refresh_without_an_active_project() {
         0.2
     );
 }
+
+/// Move up and Move down trade a class with its neighbour: the table order
+/// is precedence, and the move is one step of the history.
+#[test]
+fn move_up_and_down_reorder_the_classes_and_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = board_app(&dir);
+    panel(&mut app, BoardNetClassMsg::AddRequested);
+    panel(&mut app, BoardNetClassMsg::AddRequested);
+    let order = |app: &Signex| -> Vec<String> {
+        app.document_state.projects[0]
+            .data
+            .net_classes
+            .iter()
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    assert_eq!(order(&app), ["Class 1", "Class 2"]);
+    let up = |class: &str| BoardNetClassMsg::MoveRequested {
+        class: class.into(),
+        up: true,
+    };
+    panel(&mut app, up("Class 2"));
+    assert_eq!(order(&app), ["Class 2", "Class 1"]);
+    panel(
+        &mut app,
+        BoardNetClassMsg::MoveRequested {
+            class: "Class 2".into(),
+            up: false,
+        },
+    );
+    assert_eq!(order(&app), ["Class 1", "Class 2"]);
+    panel(&mut app, BoardNetClassMsg::UndoRequested);
+    assert_eq!(order(&app), ["Class 2", "Class 1"]);
+}
