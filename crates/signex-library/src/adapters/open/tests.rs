@@ -53,6 +53,10 @@ fn no_keychain(_: &str) -> Result<String, KeychainReadError> {
     Err(KeychainReadError::Unavailable)
 }
 
+fn distrust_all(_: &str) -> bool {
+    false
+}
+
 /// A loopback server that answers one request with an empty table list.
 fn one_shot_server() -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
@@ -105,7 +109,7 @@ fn peeking_a_missing_file_says_it_is_missing() {
 fn a_local_git_file_opens_as_a_local_adapter() {
     let dir = tempfile::tempdir().unwrap();
     let file = library_file(dir.path(), LibraryMode::LocalGit);
-    let adapter = open_for_read(&file, &no_keychain).expect("a local library opens");
+    let adapter = open_for_read(&file, &no_keychain, &distrust_all).expect("a local library opens");
     assert_eq!(adapter.library_file_path(), Some(file.as_path()));
     assert!(matches!(adapter.manifest().mode, LibraryMode::LocalGit));
 }
@@ -123,8 +127,18 @@ fn a_database_file_opens_as_a_database_adapter() {
         );
         Ok(SECRET.to_string())
     };
-    let adapter = open_for_read(&file, &store).expect("a library server library opens");
+    let asked_origin = std::cell::RefCell::new(String::new());
+    let trust = |origin: &str| {
+        *asked_origin.borrow_mut() = origin.to_string();
+        true
+    };
+    let adapter = open_for_read(&file, &store, &trust).expect("a library server library opens");
     server.join().unwrap();
+    assert_eq!(
+        *asked_origin.borrow(),
+        url,
+        "trust is asked about the origin"
+    );
     assert!(matches!(
         adapter.manifest().mode,
         LibraryMode::Database { .. }
@@ -140,7 +154,7 @@ fn a_database_file_opens_as_a_database_adapter() {
 fn a_database_file_with_an_unreachable_server_is_an_error_not_a_local_copy() {
     let dir = tempfile::tempdir().unwrap();
     let file = library_file(dir.path(), database_mode("http://127.0.0.1:1", ""));
-    let err = open_for_read(&file, &no_keychain)
+    let err = open_for_read(&file, &no_keychain, &distrust_all)
         .err()
         .expect("an unreachable server must fail the open");
     assert!(err.to_string().contains("did not answer"), "{err}");
@@ -161,12 +175,55 @@ fn a_database_file_with_no_keychain_entry_names_the_entry_and_not_the_token() {
             Err(KeychainReadError::NotFound)
         }
     };
-    let err = open_for_read(&file, &store)
+    let err = open_for_read(&file, &store, &|_| true)
         .err()
         .expect("a missing entry must fail the open");
     let msg = err.to_string();
     assert!(msg.contains("lab"), "{msg}");
     assert!(!msg.contains(SECRET), "{msg}");
+}
+
+#[test]
+fn an_untrusted_origin_with_a_token_refuses_before_any_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    listener.set_nonblocking(true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    for auth in ["${env:SIGNEX_LG9_TOKEN}", "@signex-keychain:lab", SECRET] {
+        let file = library_file(
+            &dir.path().join(auth.len().to_string()),
+            database_mode(&url, auth),
+        );
+        let never_read = |_: &str| -> Result<String, KeychainReadError> {
+            panic!("the keychain is not read for an untrusted server")
+        };
+        let err = open_for_read(&file, &never_read, &|_| false)
+            .err()
+            .expect("an untrusted origin must refuse");
+        let msg = err.to_string();
+        assert!(msg.contains(&url), "names the origin: {msg}");
+        assert!(msg.contains("not trusted yet"), "{msg}");
+        assert!(!msg.contains(SECRET), "{msg}");
+    }
+    let connection = listener.accept();
+    assert!(
+        matches!(&connection, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+        "no connection may be made to an untrusted server"
+    );
+}
+
+#[test]
+fn a_library_with_no_auth_opens_without_trust() {
+    let (url, server) = one_shot_server();
+    let dir = tempfile::tempdir().unwrap();
+    let file = library_file(dir.path(), database_mode(&url, ""));
+    let adapter = open_for_read(&file, &no_keychain, &|_| false)
+        .expect("no secret is at stake, so no trust is needed");
+    server.join().unwrap();
+    assert!(matches!(
+        adapter.manifest().mode,
+        LibraryMode::Database { .. }
+    ));
 }
 
 #[test]
