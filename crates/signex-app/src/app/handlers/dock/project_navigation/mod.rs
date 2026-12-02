@@ -19,6 +19,8 @@ mod exclude_dirty;
 #[cfg(test)]
 mod exclude_dirty_tests;
 #[cfg(test)]
+mod lease_tests;
+#[cfg(test)]
 mod library_row_tests;
 mod missing_child;
 #[cfg(test)]

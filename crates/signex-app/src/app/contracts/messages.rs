@@ -140,6 +140,8 @@ pub enum WindowMsg {
     /// Dock back was pressed in the title strip of the detached panel
     /// window: the window closes, which re-docks the panel (mockup row 8).
     DetachedPanelDockBackPressed(iced::window::Id),
+    /// The full-window extension surface (#3070): enter and leave.
+    FullWindow(crate::app::FullWindowMsg),
 }
 
 /// Command-palette message family (ADR-0001 D3). Namespaced under
@@ -350,6 +352,9 @@ pub enum UiMsg {
     /// already logged its error; this republishes the Messages panel so the
     /// record shows now rather than at the next unrelated message.
     PrefWriteFinished,
+    /// A frame came while a change of the extensions' active context was
+    /// owed (#3085): the change is delivered, once for the frame.
+    ExtensionContextTicked,
     /// The one-time macOS question about a custom shortcut profile's `Ctrl`
     /// rows was answered (#1645): `true` is "Use ⌘", `false` is "Keep Control".
     KeymapModPromptAnswered { use_command: bool },

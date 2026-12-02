@@ -132,5 +132,37 @@ impl Signex {
         self.document_view.tab_placements.forget(old_path);
         self.rekey_undocked_windows(old_path, new_path);
         self.rekey_message_links(old_path, new_path);
+        self.rekey_canvas_marks(old_path, new_path);
+    }
+
+    /// Extension marks on the document at `old_path` follow it to
+    /// `new_path` (a rename or a Save As, #3068).
+    pub(crate) fn rekey_canvas_marks(
+        &mut self,
+        old_path: &std::path::Path,
+        new_path: &std::path::Path,
+    ) {
+        let docs = &self.document_state;
+        self.extensions
+            .move_canvas_marks(old_path, new_path, &|path| docs.document_path_key(path));
+    }
+
+    /// The last tab of the document at `path` closed: extension marks on it
+    /// go, so a later open of the file starts unmarked (#3068).
+    pub(crate) fn drop_canvas_marks(&mut self, path: &std::path::Path) {
+        let docs = &self.document_state;
+        self.extensions
+            .drop_canvas_marks(path, &|path| docs.document_path_key(path));
+    }
+
+    /// Hand an extension message to the host, which keys a document a mark
+    /// change names as every other path-keyed record of it is keyed.
+    pub(crate) fn route_extension_message(
+        &mut self,
+        message: crate::extension::ExtensionMsg,
+    ) -> iced::Task<crate::app::Message> {
+        let docs = &self.document_state;
+        self.extensions
+            .route(message, &|path| docs.document_path_key(path))
     }
 }

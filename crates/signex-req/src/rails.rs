@@ -229,7 +229,7 @@ impl RailWanted<'_> {
     fn problems(&self) -> Vec<Miss> {
         let mut out = Vec::new();
         let not_checked =
-            |what: String| Miss::new(format!("{what}, so the requirement was not checked"));
+            |what: String| Miss::not_checked(format!("{what}, so the requirement was not checked"));
         if self.net.trim().is_empty() {
             out.push(not_checked("`net` is empty".into()));
         }
@@ -273,14 +273,14 @@ pub(crate) fn rail_budget(
     let rails = match rails {
         Ok(rails) => rails,
         Err(why) => {
-            let miss = Miss::new(format!("The project's rails could not be read: {why}"));
+            let miss = Miss::not_checked(format!("The project's rails could not be read: {why}"));
             return vec![miss.with("reason", json!(why))];
         }
     };
     let table = match parts {
-        None => return vec![Miss::new("The parts were not prepared")],
+        None => return vec![Miss::not_checked("The parts were not prepared")],
         Some(Err(why)) => {
-            let miss = Miss::new(format!("The parts could not be listed: {why}"));
+            let miss = Miss::not_checked(format!("The parts could not be listed: {why}"));
             return vec![miss.with("reason", json!(why))];
         }
         Some(Ok(table)) => table,
@@ -290,7 +290,7 @@ pub(crate) fn rail_budget(
         .filter(|budget| glob_matches(wanted.net, &budget.net))
         .collect();
     if matched.is_empty() {
-        let miss = Miss::new(format!("No rail matches {}", wanted.net));
+        let miss = Miss::not_checked(format!("No rail matches {}", wanted.net));
         return vec![miss.with("net", json!(wanted.net))];
     }
     matched
@@ -311,7 +311,7 @@ fn rail_misses(budget: &RailBudget, wanted: &RailWanted) -> Vec<Miss> {
         .into_iter()
         .map(|message| {
             let about = format!("data:{message}");
-            with_rail(Miss::new(message), &about)
+            with_rail(Miss::not_checked(message), &about)
         })
         .collect();
     if let (Some(want), Some(spec)) = (wanted.voltage, budget.spec)

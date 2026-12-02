@@ -11,7 +11,9 @@ use signex_engine::pcb::{BoardCommand, BoardPatch};
 use signex_renderer::pcb::PcbSnapshot;
 
 use crate::app::Signex;
+use crate::app::document_lease::step_kind;
 use crate::app::state::pcb_edit::{BoardEditError, CheckedStep};
+use crate::extension::EditKind;
 
 impl Signex {
     /// Run `commands` on the board at `path` as one undo step, all or
@@ -23,6 +25,10 @@ impl Signex {
         commands: Vec<BoardCommand>,
         checked: Option<CheckedStep<'_>>,
     ) -> Result<Vec<BoardPatch>, BoardEditError> {
+        if let Some(line) = self.refuse_if_leased(path, EditKind::Edit) {
+            self.ui_state.command_replay.forget_board_marks();
+            return Err(BoardEditError::Leased(line));
+        }
         let recorded = self.board_edit_to_record(path, &commands);
         let patches = match self.document_state.execute_board(path, commands, checked) {
             Ok(patches) => patches,
@@ -50,6 +56,9 @@ impl Signex {
         step: CheckedStep<'_>,
         group: signex_engine::UndoGroupId,
     ) -> Result<Vec<BoardPatch>, BoardEditError> {
+        if let Some(line) = self.refuse_if_leased(path, EditKind::Edit) {
+            return Err(BoardEditError::Leased(line));
+        }
         let patches = self
             .document_state
             .execute_board_grouped(path, commands, step, group)?;
@@ -78,6 +87,9 @@ impl Signex {
 
     /// One undo or redo of the board at `path` alone.
     pub(crate) fn step_board_once(&mut self, path: &Path, undo: bool) -> bool {
+        if self.refuse_if_leased(path, step_kind(undo)).is_some() {
+            return false;
+        }
         let before = self.drc_waiver_step_start(path);
         let result = if undo {
             self.document_state.undo_board(path)

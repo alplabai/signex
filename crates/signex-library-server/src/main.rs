@@ -180,7 +180,8 @@ async fn main() -> anyhow::Result<()> {
     // Loopback dev mode without a token is fine; binding 0.0.0.0 / a
     // routable interface without a token would expose every CRUD route
     // to the network with only a `tracing::warn!`, so we exit instead.
-    // A token file that cannot be read stops the server here too.
+    // The shared token and the per-user token file (#3064, #3411). A token
+    // file that cannot be read stops the server here too.
     let auth = AuthConfig::from_env()?;
     let token_set = !auth.is_open();
 
@@ -216,7 +217,6 @@ async fn main() -> anyhow::Result<()> {
     let state = match &db_url {
         Some(url) => {
             let state = AppState::connect(url).await?;
-            state.migrate().await?;
             tracing::info!("persistent database backend connected");
             state
         }
@@ -225,11 +225,10 @@ async fn main() -> anyhow::Result<()> {
                 "no {DATABASE_URL_ENV} set — using EPHEMERAL in-memory SQLite (loopback dev mode); \
                  ALL DATA IS LOST ON RESTART"
             );
-            let state = AppState::new_sqlite_memory().await?;
-            state.migrate().await?;
-            state
+            AppState::new_sqlite_memory().await?
         }
     };
+    state.migrate().await?;
     let state = state.with_lock_policy(LockPolicy::from_env());
     if state.lock_policy().require_locks {
         tracing::info!("{REQUIRE_LOCKS_ENV} is on: a write without a lock is refused");

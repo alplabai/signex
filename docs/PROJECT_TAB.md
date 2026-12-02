@@ -598,7 +598,7 @@ list):
 | `project_set_annotate_numbering` | `value` `continuous` / `page_hundreds` / `page_thousands`, optional; none is continuous (#1292) |
 | `project_set_version_control` | `on`; on is refused without a repository |
 | `project_add_requirement` | `kind`, `id` optional (the kind's name, made unique) |
-| `project_set_requirement` | `requirement` (its id), `field` (as the file names it), `value` as typed; empty clears an optional field |
+| `project_set_requirement` | `requirement` (its id), `field` (as the file names it), `value` as typed, never blank, so the command does not clear a field: an optional field is cleared by emptying its box in the tab, and a waiver, which has no box yet, by editing the file. `field=waiver` sets the waiver's reason on any kind (#3066) |
 | `project_remove_requirement` | `requirement` |
 | `project_enable_requirement` | `requirement`, `on` |
 | `project_add_font` | `path` (the font file); answered once it is copied |

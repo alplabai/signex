@@ -695,7 +695,7 @@ impl Signex {
             return;
         };
 
-        let loaded = &mut self.document_state.projects[project_idx];
+        let loaded = &self.document_state.projects[project_idx];
         let project_dir = std::path::PathBuf::from(&loaded.data.dir);
         let fold = loaded.case_fold;
 
@@ -715,6 +715,19 @@ impl Signex {
             self.refresh_panel_ctx();
             return;
         }
+        // A held project file is not given the entry (#3076).
+        let project_id = loaded.id;
+        if self
+            .refuse_if_project_leased(project_id, crate::extension::EditKind::Edit)
+            .is_some()
+        {
+            crate::diagnostics::log_warning(format!(
+                "[save-as] library {} not attached: the project file is held",
+                lib_dir.display()
+            ));
+            return;
+        }
+        let loaded = &mut self.document_state.projects[project_idx];
 
         // Project-local when the library lives inside the project dir,
         // Shared otherwise. Project-local stores the path relative to

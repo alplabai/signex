@@ -73,13 +73,15 @@ fn old_reason(need: Needs) -> &'static str {
             "Tile needs two documents in the main window, or a document in its own window"
         }
         Needs::Tiled => "The documents are not tiled",
+        // New with the full-window surface (#3070): it replaced no English literal.
+        Needs::FullWindowSurface => "No full-window view is on screen",
     }
 }
 
 /// Every need, from the catalog's gates and the planned tools.
 fn every_need() -> Vec<Needs> {
     let mut all: Vec<Needs> = Vec::new();
-    for id in crate::keymap::all_command_ids() {
+    for id in crate::command::catalog::all_command_ids() {
         let command = AppCommandId::new(id).expect("catalog id is valid");
         if let Some(need) = super::needs::needs(&command)
             && !all.contains(&need)
@@ -93,7 +95,7 @@ fn every_need() -> Vec<Needs> {
 #[test]
 fn every_reason_renders_the_english_it_replaced() {
     let needs = every_need();
-    assert_eq!(needs.len(), 49, "a need no catalog id reaches: {needs:?}");
+    assert_eq!(needs.len(), 50, "a need no catalog id reaches: {needs:?}");
     for need in needs {
         assert_eq!(
             Translatable::new(need.reason()).render_en_us(),

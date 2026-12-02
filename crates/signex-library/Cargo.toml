@@ -88,7 +88,7 @@ test-identity = ["local-git"]
 # Exposes seams that bypass the OS keyring (injected token sink). Enabled only
 # through dev-dependencies; never part of a shipped build.
 test-support = []
-database = ["dep:reqwest"]
+database = ["dep:reqwest", "dep:keyring"]
 distributors-community = [
     "dep:keyring",
     "dep:oauth2",

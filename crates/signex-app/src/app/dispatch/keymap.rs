@@ -68,11 +68,7 @@ impl Signex {
             // (timeout, Esc, pointer press, modal).
             let waiting = self.ui_state.active_keymap.lookup(&held, &contexts).command;
             if let Some(command) = waiting {
-                tasks.push(self.dispatch_command(
-                    &command,
-                    crate::app::command::CommandArgs::none(),
-                    window,
-                ));
+                tasks.push(self.dispatch_keystroke_command(&command, window));
             }
             // The released command may itself have opened a blocking modal
             // (print preview): the restart stroke must not run behind it,
@@ -156,11 +152,7 @@ impl Signex {
         }
         if let Some(command) = lookup.command.as_ref() {
             self.cancel_pending_chord();
-            return Some(self.dispatch_command(
-                command,
-                crate::app::command::CommandArgs::none(),
-                window,
-            ));
+            return Some(self.dispatch_keystroke_command(command, window));
         }
         if lookup.matched {
             self.cancel_pending_chord();
@@ -171,6 +163,20 @@ impl Signex {
             return Some(Task::none());
         }
         None
+    }
+
+    /// Run the command a keystroke resolved to, unless it would change a
+    /// document a full-window surface hides (#3070): that edit would be
+    /// invisible, so the stroke does nothing.
+    pub(super) fn dispatch_keystroke_command(
+        &mut self,
+        command: &crate::keymap::AppCommandId,
+        window: Option<iced::window::Id>,
+    ) -> Task<Message> {
+        if self.surface_refuses_keystroke(self.input_target(window), command) {
+            return Task::none();
+        }
+        self.dispatch_command(command, crate::app::command::CommandArgs::none(), window)
     }
 
     /// Attach the pending chord buffer to `target`, dropping whatever
@@ -200,6 +206,8 @@ impl Signex {
     ) -> Vec<ShortcutContext> {
         let mut contexts = vec![ShortcutContext::Global];
         match self.input_target(window) {
+            // A full-window surface hides the documents: global keys only.
+            InputTarget::Main if self.surface_hides_documents_from(InputTarget::Main) => {}
             // Unchanged: the main window's contexts follow its active tab.
             InputTarget::Main => {
                 if self.has_active_schematic() {

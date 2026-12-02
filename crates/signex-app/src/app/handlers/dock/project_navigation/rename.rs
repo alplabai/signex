@@ -206,6 +206,12 @@ impl Signex {
             return iced::Task::none();
         }
 
+        // Every rename here rewrites the project file (its entry, or the file
+        // itself): a held one refuses it before anything moves (#3076).
+        if let Some(line) = self.refuse_if_project_at_leased(state.tree_path.first().copied()) {
+            self.set_rename_error(&line);
+            return iced::Task::none();
+        }
         if state.is_project_rename {
             return self.handle_project_rename_submit(&state);
         }
@@ -379,6 +385,11 @@ impl Signex {
             ));
             self.document_view.error_notice = Some(crate::app::state::ErrorNotice::rename(detail));
             self.ui_state.rename_dialog = None;
+            return iced::Task::none();
+        }
+        // So would a parent an extension's lease hook holds (#3076).
+        if let Some(line) = self.refuse_rename_of_held_parents(&plan) {
+            self.set_rename_error(&line);
             return iced::Task::none();
         }
 

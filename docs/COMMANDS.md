@@ -41,9 +41,10 @@ lands and writes nothing to the ERC panel or Messages;
 `check_drc document=<board> [baseline=<run>]` does the same for DRC on
 one board. Rules in [CLI.md](CLI.md), "Checks on demand".
 `check_requirements document=<project or one of its documents>
-[baseline=<run>]` runs the project's requirements list as checks and
-answers in the same shape; rules in [CLI.md](CLI.md), "Requirement
-checks".
+[id=<requirement>] [baseline=<run>]` runs the project's requirements
+list, or the one requirement `id` names, as checks and answers in the
+same shape, with a pass, fail or not checked verdict per requirement;
+rules in [CLI.md](CLI.md), "Requirement checks".
 `query_cross_references document=<sheet>` lists each Global label of an
 open sheet with the pages and frame zones its net continues on, the
 `[2/B3]` text the canvas and the PDF print beside it; it answers once the
@@ -193,8 +194,10 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `home_view` | Reset the view rotation and Flip, then fit the board or sheet | view | — | — |
 | `import_graphics` | Import graphics | place | — | `Mod+Shift+F` |
 | `import_library` | Import a library made in another tool | file | — | — |
+| `keep_workspace_snapshot` | Save a snapshot of the whole workspace | window | — | — |
 | `keymap_assign` | Give a command a key in a custom keyboard profile | preferences | — | — |
 | `keymap_clear` | Take a command's keys away in a custom keyboard profile | preferences | — | — |
+| `leave_full_window_surface` | Leave the full-window view | window | — | — |
 | `library_add_row` | Add a row to a library table | library | — | — |
 | `library_remove_row` | Remove a row from a library | library | — | — |
 | `library_set_part` | Set the manufacturer part of a library row | library | — | — |
@@ -304,6 +307,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `query_net_ties` | Query net ties | file | — | — |
 | `query_pins` | Query pins | file | — | — |
 | `query_power_tree` | Query the project's power tree | design | — | — |
+| `query_provenance` | Query who made each undo step | file | — | — |
 | `query_rail_budget` | Query the project's rail budget | validation | — | — |
 | `read_document` | Read document | file | — | — |
 | `read_output_job` | Read an Export Job: its outputs, profiles, history and run | design | — | — |
@@ -312,11 +316,13 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `refresh_view` | Refresh/redraw | view | `End` | `F5` |
 | `remove_last_vertex` | Remove last placed vertex while drawing | interactive | `Backspace` | — |
 | `remove_recent_project` | Remove a project from the recent list | file | — | — |
+| `render_view` | Render a view to an image | view | — | — |
 | `repeat_last_item` | Repeat last item | edit | — | `Insert` |
 | `report_manager_bom` | Report Manager / BOM | reports | `R I` | — |
 | `reset_local_coordinates` | Reset local coordinates | view | — | `Space` |
 | `reset_workspace_layout` | Reset the edited built-in workspace layout | window | — | — |
 | `resolve` | Resolve id | file | — | — |
+| `restore_workspace_snapshot` | Restore the saved workspace snapshot | window | — | — |
 | `revert` | Revert an agent's edit step | edit | — | — |
 | `rotate_clockwise` | Rotate clockwise by 90 degrees | modify | `Shift+Space` | `Shift+R` |
 | `rotate_counterclockwise` | Rotate counterclockwise by 90 degrees | modify | `Space` | `R` |

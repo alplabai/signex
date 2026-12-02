@@ -32,13 +32,15 @@ pub(crate) const REQUIREMENTS_CHECK: &str = signex_req::REQUIREMENTS_CHECK;
 type Run = Box<dyn FnOnce() -> Result<CheckReport, String> + Send>;
 
 impl Signex {
-    /// The check of `project`'s requirements, ready to run off the UI
-    /// thread. Captured here from memory: no file is read.
+    /// The check of `project`'s requirements (of the one with id `only`,
+    /// when given, #3066), ready to run off the UI thread. Captured here
+    /// from memory: no file is read.
     pub(crate) fn requirements_check_job(
         &self,
         project: &LoadedProject,
+        only: Option<String>,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
-        let job = self.requirements_measured_check_job(project);
+        let job = self.requirements_run_job(project, only);
         move || Ok(job().0)
     }
 
@@ -50,24 +52,34 @@ impl Signex {
         &self,
         project: &LoadedProject,
     ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
-        let data = &project.data;
-        let requirements = data.requirements.clone();
-        self.requirements_job_over(project, requirements, data.has_unreadable_requirements())
+        self.requirements_run_job(project, None)
     }
 
-    /// The check of `requirements` over `project`, as
-    /// `requirements_measured_check_job` runs the project's own list; the
-    /// design checklist (#1291) runs the requirements its items link to and
-    /// its own ERC and DRC checks this way. `unreadable_list` says the
-    /// project's stored list is not a list.
+    fn requirements_run_job(
+        &self,
+        project: &LoadedProject,
+        only: Option<String>,
+    ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
+        let data = &project.data;
+        let requirements = data.requirements.clone();
+        let unreadable = data.has_unreadable_requirements();
+        self.requirements_job_over(project, requirements, unreadable, only)
+    }
+
+    /// The check of `requirements` over `project` (of the one with id
+    /// `only`, when given, #3066), as `requirements_measured_check_job` runs
+    /// the project's own list; the design checklist (#1291) runs the
+    /// requirements its items link to and its own ERC and DRC checks this
+    /// way. `unreadable_list` says the project's stored list is not a list.
     pub(crate) fn requirements_job_over(
         &self,
         project: &LoadedProject,
         requirements: Vec<signex_types::project::RequirementEntry>,
         unreadable_list: bool,
+        only: Option<String>,
     ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
         let data = &project.data;
-        let needs = Needs::of(&requirements);
+        let needs = Needs::of_run(&requirements, only.as_deref());
         let confined = self.headless_answers().is_some() || self.agent.serving;
         let confine = confined.then(|| project.dir().to_path_buf());
         let board_path = board_path(project);
@@ -105,6 +117,7 @@ impl Signex {
             },
             rails: data.rails(),
             warnings: Vec::new(),
+            only,
         };
         move || {
             let mut facts = base;

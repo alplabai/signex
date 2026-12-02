@@ -2,14 +2,15 @@
 //! exactly one. `signex-cli` grants them to a run (`read,edit` unless it names
 //! more) and the app's agent channel reads the same group to class a request
 //! for its permission mode (#2274, `crate::permission`): one decision, one
-//! helper.
+//! helper. A command that reaches the network needs `network-read` as well
+//! (#3065).
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 use serde::Serialize;
 
-use crate::catalog::CommandMetadata;
+use crate::catalog::{CommandMetadata, NETWORK_READ_GRANT};
 use crate::permission::PermissionClass;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -28,19 +29,24 @@ pub enum Capability {
     Delete,
     /// Change a library.
     LibraryWrite,
+    /// Read from the network: a distributor price or stock search, a
+    /// library server (#3065). A run holds it only when named, so a headless
+    /// run stays offline by default.
+    NetworkRead,
     /// Run the Design Notebook's Python cells (#2977): never held unless
     /// named (DECISIONS 2026-11-27, Q66).
     RunCells,
 }
 
 impl Capability {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Read,
         Self::Edit,
         Self::Save,
         Self::Export,
         Self::Delete,
         Self::LibraryWrite,
+        Self::NetworkRead,
         Self::RunCells,
     ];
 
@@ -55,6 +61,7 @@ impl Capability {
             Self::Export => "export",
             Self::Delete => "delete",
             Self::LibraryWrite => "library-write",
+            Self::NetworkRead => NETWORK_READ_GRANT,
             Self::RunCells => "run-cells",
         }
     }
@@ -71,10 +78,11 @@ impl Capability {
     /// The class a permission mode decides on (#2274): a read, an edit in
     /// memory, or a write to disk (every group that writes or removes files).
     /// Running cells writes their output under the project (#2977), so it
-    /// is a write too, though its path operand is only read.
+    /// is a write too, though its path operand is only read. A network read
+    /// changes nothing local, so it is a read; its own grant gates it (#3065).
     pub const fn permission_class(self) -> PermissionClass {
         match self {
-            Self::Read => PermissionClass::Read,
+            Self::Read | Self::NetworkRead => PermissionClass::Read,
             Self::Edit => PermissionClass::Edit,
             Self::Save | Self::Export | Self::Delete | Self::LibraryWrite | Self::RunCells => {
                 PermissionClass::DiskWrite
@@ -207,9 +215,19 @@ pub fn capability_of(command: &CommandMetadata) -> Capability {
         Capability::LibraryWrite
     } else if command.flags.mutates_doc {
         Capability::Edit
+    } else if reaches_network(command) {
+        Capability::NetworkRead
     } else {
         Capability::Read
     }
+}
+
+/// Does a headless run of `command` reach the network? A window-only row
+/// never runs headless, so it keeps the group it had (#3065); a network
+/// command that also edits or writes needs `network-read` on top of that
+/// group (`policy::Policy::authorize`).
+pub fn reaches_network(command: &CommandMetadata) -> bool {
+    command.needs_network && !command.flags.gui_only
 }
 
 #[cfg(test)]
@@ -257,7 +275,7 @@ mod tests {
     fn each_capability_has_one_permission_class() {
         for capability in Capability::ALL {
             let want = match capability {
-                Capability::Read => PermissionClass::Read,
+                Capability::Read | Capability::NetworkRead => PermissionClass::Read,
                 Capability::Edit => PermissionClass::Edit,
                 _ => PermissionClass::DiskWrite,
             };
@@ -548,5 +566,52 @@ mod tests {
         );
         let err = parse_list("read,nuke").unwrap_err();
         assert!(err.contains("`nuke` is not a capability"), "{err}");
+    }
+
+    /// A catalog row that reads from the network, as a distributor search
+    /// would declare it (#3065).
+    const NETWORK_QUERY: CommandMetadata = CommandMetadata {
+        id: "network_query",
+        category: "library",
+        flags: crate::catalog::CommandFlags::RUNS_HEADLESS,
+        needs_network: true,
+        ..CommandMetadata::DEFAULT
+    };
+
+    /// #3065: `network-read` is a named group, off by default, and it reads
+    /// no file.
+    #[test]
+    fn network_read_is_listed_named_and_off_by_default() {
+        assert!(Capability::ALL.contains(&Capability::NetworkRead));
+        assert_eq!(Capability::NetworkRead.name(), "network-read");
+        assert_eq!(
+            parse_list("network-read").unwrap(),
+            BTreeSet::from([Capability::NetworkRead])
+        );
+        assert_eq!(
+            serde_json::to_value(Capability::NetworkRead).unwrap(),
+            "network-read"
+        );
+        assert!(!Capability::DEFAULT.contains(&Capability::NetworkRead));
+        assert!(!Capability::NetworkRead.writes_files());
+    }
+
+    /// #3065: a command that declares the network needs `network-read`; the
+    /// window-only rows that already declare it keep `read`, and no catalog
+    /// command needs `network-read` yet, so every existing command keeps its
+    /// group (`the_catalogs_writers_and_exporters_are_pinned`).
+    #[test]
+    fn a_network_command_needs_network_read_and_the_catalog_is_unchanged() {
+        assert_eq!(capability_of(&NETWORK_QUERY), Capability::NetworkRead);
+        let without = CommandMetadata {
+            needs_network: false,
+            ..NETWORK_QUERY
+        };
+        assert_eq!(capability_of(&without), Capability::Read);
+        for id in ["open_library_browser", "open_datasheet"] {
+            assert!(metadata_for_str(id).unwrap().needs_network, "{id}");
+            assert_eq!(cap(id), Capability::Read, "{id}");
+        }
+        assert!(all_command_ids().all(|id| cap(id) != Capability::NetworkRead));
     }
 }

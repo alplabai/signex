@@ -446,7 +446,7 @@ impl Signex {
                 reason: reason.into(),
             },
             (None, Some(_)) => CommandOutcome::Ran,
-            (None, None) if crate::keymap::metadata_for(command).is_some() => {
+            (None, None) if crate::command::catalog::metadata_for(command).is_some() => {
                 CommandOutcome::NoBridgeArm
             }
             (None, None) => CommandOutcome::UnknownId,
@@ -572,7 +572,7 @@ mod tests {
 
         let command = AppCommandId::new("reset_local_coordinates").unwrap();
         assert!(
-            crate::keymap::metadata_for(&command).is_some(),
+            crate::command::catalog::metadata_for(&command).is_some(),
             "test fixture drifted: reset_local_coordinates is no longer a catalog id"
         );
 

@@ -106,3 +106,97 @@ pub(super) fn native_menu_failures() -> Subscription<Message> {
 pub(super) fn quit_requests() -> Subscription<Message> {
     iced::system::quit_requests().map(|()| Message::Window(WindowMsg::QuitRequested))
 }
+
+/// One subscription that runs while a branch switch's checkout runs (#3076).
+/// The checkout's subscription is built from [`CHECKOUT_INPUTS`] only, so
+/// what it listens to is this list: none is a keyboard, pointer, timer or
+/// poll input, and a test pins the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CheckoutInput {
+    /// The agent listener: its requests are answered with a refusal.
+    AgentListener,
+    /// Which window has focus.
+    WindowFocus,
+    /// The system's quit request (held until the checkout reports back).
+    QuitRequests,
+    /// A window's close button (held until the checkout reports back).
+    CloseRequests,
+    /// A window that closed.
+    ClosedWindows,
+    /// A window's new size.
+    Resizes,
+    /// A window moved or its scale changed.
+    MovesAndRescales,
+}
+
+/// Everything the app listens to while a checkout runs, in order.
+pub(super) const CHECKOUT_INPUTS: [CheckoutInput; 7] = [
+    CheckoutInput::AgentListener,
+    CheckoutInput::WindowFocus,
+    CheckoutInput::QuitRequests,
+    CheckoutInput::CloseRequests,
+    CheckoutInput::ClosedWindows,
+    CheckoutInput::Resizes,
+    CheckoutInput::MovesAndRescales,
+];
+
+/// The only subscriptions while a branch switch's checkout runs: one per
+/// entry of [`CHECKOUT_INPUTS`], so nothing the person types or points at,
+/// and no timer or poll, reaches the app until the checkout reports back
+/// (`app::branch_checkout`).
+pub(super) fn during_checkout(agent_listener: Subscription<Message>) -> Subscription<Message> {
+    let mut agent = Some(agent_listener);
+    Subscription::batch(CHECKOUT_INPUTS.map(|input| checkout_input(input, &mut agent)))
+}
+
+fn checkout_input(
+    input: CheckoutInput,
+    agent: &mut Option<Subscription<Message>>,
+) -> Subscription<Message> {
+    match input {
+        CheckoutInput::AgentListener => agent.take().unwrap_or_else(Subscription::none),
+        CheckoutInput::WindowFocus => window_focus(),
+        CheckoutInput::QuitRequests => quit_requests(),
+        CheckoutInput::CloseRequests => iced::window::close_requests()
+            .map(|id| Message::Window(WindowMsg::WindowCloseRequested(id))),
+        CheckoutInput::ClosedWindows => iced::window::close_events()
+            .map(|id| Message::Window(WindowMsg::SecondaryWindowClosed(id))),
+        CheckoutInput::Resizes => iced::window::resize_events().map(|(id, size)| {
+            Message::Window(WindowMsg::WindowResizedFor(id, size.width, size.height))
+        }),
+        CheckoutInput::MovesAndRescales => {
+            iced::window::events().filter_map(|(id, event)| match event {
+                iced::window::Event::Moved(_) => Some(Message::Window(WindowMsg::WindowMoved(id))),
+                iced::window::Event::Rescaled(scale) => {
+                    Some(Message::Window(WindowMsg::WindowScaleChanged(id, scale)))
+                }
+                _ => None,
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod checkout_input_tests {
+    use super::{CHECKOUT_INPUTS, CheckoutInput};
+
+    /// The checkout's subscriptions are exactly these: the agent listener
+    /// and window events. A new entry (a keyboard, pointer, timer or poll
+    /// input) fails this test until it is added here, on purpose; the kinds
+    /// a checkout must never listen to are not variants of `CheckoutInput`.
+    #[test]
+    fn the_checkout_listens_to_the_agent_and_window_events_only() {
+        assert_eq!(
+            CHECKOUT_INPUTS,
+            [
+                CheckoutInput::AgentListener,
+                CheckoutInput::WindowFocus,
+                CheckoutInput::QuitRequests,
+                CheckoutInput::CloseRequests,
+                CheckoutInput::ClosedWindows,
+                CheckoutInput::Resizes,
+                CheckoutInput::MovesAndRescales,
+            ]
+        );
+    }
+}

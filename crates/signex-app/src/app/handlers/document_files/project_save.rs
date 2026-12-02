@@ -86,6 +86,17 @@ impl Signex {
         self.refuse_while_project_moves(&project_path, "save")?;
         self.refuse_while_path_op(&project_path, "saved")?;
         self.refuse_project_while_delete_pending(project_id, "saved")?;
+        self.refuse_during_branch_switch(&project_path)?;
+        // A branch switch rewrote the file but the project could not reopen
+        // from it (#3076): this content is the old branch's, so it is not
+        // written over the new file.
+        if (self.document_state.projects_behind_disk).contains(&project_id) {
+            anyhow::bail!(
+                "{} changed on disk with the branch switch and the project kept its \
+                 earlier content; close and reopen the project to read it before saving",
+                project_path.display()
+            );
+        }
         // A project read from a newer minor is read-only: refuse before any
         // pending library is created, so a refused save writes nothing.
         if let Some(refusal) = self.read_only_project_save(project_id) {

@@ -124,6 +124,7 @@ fn app_with_child_reference(reference: &str, fold: CaseFold) -> (Signex, PlacedP
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),

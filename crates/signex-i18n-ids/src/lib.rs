@@ -55,6 +55,10 @@ macro_rules! define_ids {
 mod area_ids;
 
 define_ids! {
+    DIALOG_NEW_PROJECT_NEXT = "dialog-new-project-next";
+    DIALOG_NEW_PROJECT_BACK = "dialog-new-project-back";
+    DIALOG_NEW_PROJECT_SKIP = "dialog-new-project-skip";
+    DIALOG_NEW_PROJECT_STEP_OF = "dialog-new-project-step-of";
     LANGUAGE_SYSTEM_DEFAULT = "language-system-default";
     MENU_FILE = "menu-file";
 }

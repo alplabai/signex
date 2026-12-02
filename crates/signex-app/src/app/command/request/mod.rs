@@ -7,12 +7,14 @@
 //! request path".
 
 mod outcome;
+mod provenance;
 #[cfg(test)]
 mod tests;
 
 use iced::Task;
 
 pub use outcome::{RefusalCause, RequestOutcome};
+use provenance::step_provenance;
 
 use super::queries::is_query;
 use super::{CommandArgs, OperandValue};
@@ -93,17 +95,20 @@ impl Signex {
         {
             return (refusal, Task::none());
         }
-        match surface {
+        // Every step the request records carries its command (#3067).
+        let origin = self.surface_step_origin(surface);
+        let provenance = step_provenance(&command, &args, origin);
+        self.stamped(&provenance, |app| match surface {
             RequestSurface::Gui { window } => {
-                let (outcome, task) = self.dispatch_command_reporting(&command, args, window);
+                let (outcome, task) = app.dispatch_command_reporting(&command, args, window);
                 (RequestOutcome::of(command.as_str(), outcome), task)
             }
             RequestSurface::Headless => {
-                let (outcome, task) = self.dispatch_command_headless(&command, args);
+                let (outcome, task) = app.dispatch_command_headless(&command, args);
                 (RequestOutcome::of(command.as_str(), outcome), task)
             }
-            RequestSurface::Agent(_) => self.run_agent_request(&command, &args),
-        }
+            RequestSurface::Agent(_) => app.run_agent_request(&command, &args),
+        })
     }
 
     /// The agent channel's runner: a window-layout command runs as its menu

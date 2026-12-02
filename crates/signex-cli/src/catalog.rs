@@ -2,7 +2,9 @@
 //! command takes and whether a headless run can use it.
 
 use serde_json::{Value, json};
-use signex_app::keymap::{CatalogTextExt, CommandMetadata, all_command_ids, metadata_for_str};
+use signex_app::command::catalog::{
+    CatalogTextExt, CommandMetadata, all_command_ids, metadata_for_str,
+};
 
 use signex_app::keymap::capability::capability_of;
 
@@ -45,7 +47,7 @@ pub fn catalog_json() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use signex_app::keymap::HeadlessUse;
+    use signex_app::command::catalog::HeadlessUse;
 
     fn find<'a>(catalog: &'a Value, id: &str) -> &'a Value {
         catalog["commands"]

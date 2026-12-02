@@ -14,7 +14,8 @@ use super::inputs::Input;
 use crate::app::document::{DocumentKey, UndoTarget};
 use crate::app::state::ProjectId;
 use crate::app::{Message, PcbMsg};
-use crate::keymap::{AppCommandId, CatalogTextExt, metadata_for};
+use crate::command::catalog::{CatalogTextExt, metadata_for};
+use crate::keymap::AppCommandId;
 use crate::toolbar::ToolMessage;
 
 /// A distinct route by which an id reaches its handler or its implicit

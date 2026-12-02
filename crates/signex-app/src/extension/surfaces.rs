@@ -9,7 +9,8 @@ use iced::widget::Space;
 use iced::{Element, Widget as _};
 
 use super::points::{
-    ActiveBarRow, ExtensionPanelKind, MenuRow, PcbBarGroup, Preferences, StartScreenSlot,
+    ActiveBarRow, ExtensionPanelKind, FullWindowSurfaceKind, MenuRow, PcbBarGroup, Preferences,
+    StartScreenSlot,
 };
 use super::{ExtensionHost, ExtensionMsg, PreferenceValues, ViewContext};
 use crate::keymap::{AppCommandId, ExtensionCommandName, ExtensionCommandNames};
@@ -68,8 +69,28 @@ impl ExtensionHost {
         kind: ExtensionPanelKind,
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
+        let cx = cx.with_context(self.context());
         self.points()
             .find_map(|points| points.panels.view(kind.key()))
+            .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
+    }
+
+    /// The full-window surface `key`, if an installed extension added one
+    /// (#3070).
+    pub fn full_window_surface(&self, key: &str) -> Option<FullWindowSurfaceKind> {
+        self.points()
+            .find_map(|points| points.full_window.find(key))
+    }
+
+    /// Draw the full-window surface `kind`. A kind no installed extension
+    /// registered draws as empty space.
+    pub(crate) fn view_full_window<'a>(
+        &'a self,
+        kind: FullWindowSurfaceKind,
+        cx: ViewContext<'a>,
+    ) -> Element<'a, ExtensionMsg> {
+        self.points()
+            .find_map(|points| points.full_window.view(kind.key()))
             .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
     }
 
@@ -106,6 +127,7 @@ impl ExtensionHost {
         slot: StartScreenSlot,
         cx: ViewContext<'a>,
     ) -> Vec<DrawnSection<'a>> {
+        let cx = cx.with_context(self.context());
         self.points()
             .flat_map(|points| points.start_screen.in_slot(slot))
             .map(|(_, title, view)| DrawnSection {

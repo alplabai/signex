@@ -139,6 +139,8 @@ notice-sheet-file-self = '{ $file }' is the sheet this symbol is placed on. A sh
 notice-child-sheet-no-folder = Sheet '{ $name }' has no file yet, and its parent sheet is not saved, so there is no folder to create it in. Save the parent sheet first.
 # $path is the sheet file.
 notice-paste-read-only = The sheet { $path } was written by a newer { -brand-name } and is read-only in this build; nothing was pasted.
+# $file is the document's file name; $reason is the sentence an installed extension gave for refusing the edit (#3076).
+notice-edit-lease-refused = Not changed: { $file } cannot be edited now. { $reason }
 
 ## Project tree: exclude, delete, quit
 

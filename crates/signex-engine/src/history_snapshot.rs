@@ -38,6 +38,11 @@ macro_rules! shared_collections {
                 Self { rest: sheet, $($field,)+ }
             }
 
+            /// The object collections as captured, for the provenance query.
+            pub(super) fn collections(&self) -> crate::provenance::SheetCollections<'_> {
+                crate::provenance::SheetCollections { $($field: &self.$field,)+ }
+            }
+
             /// The sheet exactly as captured.
             pub(super) fn into_sheet(self) -> SchematicSheet {
                 let mut sheet = self.rest;

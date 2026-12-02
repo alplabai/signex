@@ -111,6 +111,7 @@ define_ids! {
     REQUIREMENTS_FIELD_MARGIN = "requirements-field-margin";
     REQUIREMENTS_FIELD_MIN_LAYERS = "requirements-field-min-layers";
     REQUIREMENTS_FIELD_MAX_LAYERS = "requirements-field-max-layers";
+    REQUIREMENTS_FIELD_WAIVER = "requirements-field-waiver";
     REQUIREMENTS_SUMMARY_RAIL_BUDGET = "requirements-summary-rail-budget";
     REQUIREMENTS_SUMMARY_RAIL_SUPPLY = "requirements-summary-rail-supply";
     REQUIREMENTS_SUMMARY_RAIL_VOLTAGE = "requirements-summary-rail-voltage";
@@ -125,4 +126,6 @@ define_ids! {
     REQUIREMENTS_PROBLEM_LAYER_COUNT_ASKS_NOTHING = "requirements-problem-layer-count-asks-nothing";
     REQUIREMENTS_RAIL_REFUSED = "requirements-rail-refused";
     REQUIREMENTS_RAIL_BUDGET_REFUSED = "requirements-rail-budget-refused";
+    REQUIREMENTS_CHECK_UNKNOWN_ID = "requirements-check-unknown-id";
+    REQUIREMENTS_CHECK_AMBIGUOUS_ID = "requirements-check-ambiguous-id";
 }

@@ -5,10 +5,10 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use signex_app::command::catalog::OperandKind;
 use signex_app::headless::{
     edit_list_text, parse_documents, parse_edit_list, parse_expect_revisions,
 };
-use signex_app::keymap::OperandKind;
 
 use crate::policy::{Approved, Policy};
 use crate::protocol::Request;

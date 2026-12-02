@@ -79,10 +79,14 @@ Two optional request fields name the client for the agent journals (#2253,
 `docs/AGENT_JOURNALS.md`): `"client"` (a program name, `signex-cli`) and
 `"grants"` (a list of what it may do: `read`, `edit`, `save`,
 `allow-path:<dir>`). The app records them, never trusts them: its own checks
-apply on top. The client name is also the `client` of the origin. A third,
-`"mode"`, names the client's own permission mode; it can only make the
-person's stricter ("Permission modes" below), and a name that is no mode is
-refused.
+apply on top. The client name is also the `client` of the origin. One grant
+is read as an opt-in (#3065): a command whose catalog row declares the network
+(`needs_network`) is refused unless `grants` names `network-read`, so a
+client that names nothing stays offline. No command on the allowlist reaches
+the network yet. An `apply_edits` list never carries such a command, whatever
+the grants: it runs as its own request. A third field, `"mode"`, names the
+client's own permission mode; it can only make the person's stricter
+("Permission modes" below), and a name that is no mode is refused.
 
 One optional field is a precondition (#2495): `"if_revision"`, a whole number.
 The request runs only while the document its `document` argument names is
@@ -188,9 +192,17 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `query_rail_budget` (#2943), answered once its parts are read
   ([CLI.md](CLI.md), "Rail budgets"), the BOM's `bom_lines` (#1988;
   [CLI.md](CLI.md), "BOM lines"), `query_power_tree` (#1313), answered
-  once its run lands ([CLI.md](CLI.md), "Power tree"), and the project's
-  image assets `list_image_assets` (#1116), answered once its scan lands
-  ([CLI.md](CLI.md), "Images");
+  once its run lands ([CLI.md](CLI.md), "Power tree"), the project's image
+  assets `list_image_assets` (#1116), answered once its scan lands
+  ([CLI.md](CLI.md), "Images"), `render_view`
+  (#3075), a sheet or a board drawn to a PNG in memory and answered with
+  the image as base64 (`png_base64`), so no file is written; an image whose
+  text would not fit one reply line (64 MiB, the client's read limit) is
+  refused. Without `document` it draws the person's active document, the
+  one query here that reads the active tab, and only reads it
+  ([CLI.md](CLI.md), "Rendering a view"), and `query_provenance` (#3067,
+  who made each applied undo step of any open document, a project named by
+  its project file included; [CLI.md](CLI.md), "Who made each step");
 - a command that names its document with a required `document` operand and
   takes no file path (the placements' optional `document` does not count; they
   stay reachable through `apply_edits`): today `apply_edits`, `revert`, `color_net`,
@@ -478,7 +490,8 @@ path, and opening a tab changes what the person sees. `new_pcb_document`
 stays off it too: its board tab is brought to the front, which moves the
 person's tab. All three are left for a later form that opens behind the
 person's tab (#2470). A document that is not
-part of a project open in this app (a loose sheet) is refused too, and while
+part of a project open in this app (a loose sheet) is refused too
+(`query_provenance` alone may name an open project file itself, #3067), and while
 an agent's request runs `document_entries` lists only project-owned documents,
 so `list_documents`, `find_items` and `resolve` never show a loose sheet
 either. A person's own view and the headless run are not filtered.
@@ -552,6 +565,11 @@ the update; the registry tick retries).
   registry/                          0700
     <digest>.json                    0600   one per open project
 ```
+
+`render_view` writes no file here or anywhere else: its answer carries the
+image (see the allowlist above). On Linux `$XDG_RUNTIME_DIR` and
+`/run/user/<uid>` are emptied at logout; the `<temp>/signex-agent-<uid>`
+fallback is not.
 
 `<boot id>` is 16 random hex characters, new at every app start. The headless
 config-root override does not move this directory.

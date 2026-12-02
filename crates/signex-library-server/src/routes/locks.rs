@@ -33,7 +33,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Caller, authorize};
 use crate::db::{
     AcquireOutcome, AppState, LockHolder, LockInfo, LockKey, ReleaseOutcome, RenewOutcome,
     WriteGuard,
@@ -230,7 +230,15 @@ async fn list_row_locks(
 
 // ── Row routes ─────────────────────────────────────────────────────────────
 
-fn row_target(name: &str, row_id: &str, library_id: Uuid) -> Result<(LockKey, String), ApiError> {
+/// The lock target of a row route, after the caller's library scope (#3064)
+/// is checked: every lock handler resolves its target here, so none skips it.
+fn row_target(
+    caller: &Caller,
+    name: &str,
+    row_id: &str,
+    library_id: Uuid,
+) -> Result<(LockKey, String), ApiError> {
+    authorize(caller, library_id)?;
     let row_id = parse_row_id(row_id)?;
     Ok((
         LockKey::row(library_id, name, &row_id.to_string()),
@@ -242,10 +250,11 @@ async fn acquire_row(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path((name, row_id)): Path<(String, String)>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let (key, subject) = row_target(&name, &row_id, q.library_id)?;
+    let (key, subject) = row_target(&caller, &name, &row_id, q.library_id)?;
     acquire(&state, &user, key, &subject, &body).await
 }
 
@@ -253,11 +262,12 @@ async fn renew_row(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path((name, row_id)): Path<(String, String)>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let (key, subject) = row_target(&name, &row_id, q.library_id)?;
+    let (key, subject) = row_target(&caller, &name, &row_id, q.library_id)?;
     renew(&state, &user, key, &subject, &headers, &body).await
 }
 
@@ -265,31 +275,36 @@ async fn release_row(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path((name, row_id)): Path<(String, String)>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let (key, _) = row_target(&name, &row_id, q.library_id)?;
+    let (key, _) = row_target(&caller, &name, &row_id, q.library_id)?;
     release(&state, &user, key, &headers).await
 }
 
 async fn status_row(
     State(state): State<AppState>,
     Path((name, row_id)): Path<(String, String)>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
 ) -> Result<Response, ApiError> {
-    let (key, _) = row_target(&name, &row_id, q.library_id)?;
+    let (key, _) = row_target(&caller, &name, &row_id, q.library_id)?;
     status(&state, key).await
 }
 
 // ── Primitive routes ───────────────────────────────────────────────────────
 
 /// The lock target of `/<kind>/:uuid/lock`: the kind is the first path
-/// segment, one of the three whitelisted primitive routes.
+/// segment, one of the three whitelisted primitive routes. The caller's
+/// library scope (#3064) is checked first.
 fn primitive_target(
+    caller: &Caller,
     uri: &OriginalUri,
     uuid: &str,
     library_id: Uuid,
 ) -> Result<(LockKey, String), ApiError> {
+    authorize(caller, library_id)?;
     let (table, noun): (&'static str, &str) = match uri.0.path().split('/').nth(1) {
         Some("symbols") => ("symbols", "symbol"),
         Some("footprints") => ("footprints", "footprint"),
@@ -308,10 +323,11 @@ async fn acquire_primitive(
     Extension(user): Extension<AuthUser>,
     uri: OriginalUri,
     Path(uuid): Path<String>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let (key, subject) = primitive_target(&uri, &uuid, q.library_id)?;
+    let (key, subject) = primitive_target(&caller, &uri, &uuid, q.library_id)?;
     acquire(&state, &user, key, &subject, &body).await
 }
 
@@ -320,11 +336,12 @@ async fn renew_primitive(
     Extension(user): Extension<AuthUser>,
     uri: OriginalUri,
     Path(uuid): Path<String>,
-    Query(q): Query<LibraryQuery>,
+    // One argument: the library and who may use it.
+    (caller, Query(q)): (Caller, Query<LibraryQuery>),
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let (key, subject) = primitive_target(&uri, &uuid, q.library_id)?;
+    let (key, subject) = primitive_target(&caller, &uri, &uuid, q.library_id)?;
     renew(&state, &user, key, &subject, &headers, &body).await
 }
 
@@ -333,10 +350,11 @@ async fn release_primitive(
     Extension(user): Extension<AuthUser>,
     uri: OriginalUri,
     Path(uuid): Path<String>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let (key, _) = primitive_target(&uri, &uuid, q.library_id)?;
+    let (key, _) = primitive_target(&caller, &uri, &uuid, q.library_id)?;
     release(&state, &user, key, &headers).await
 }
 
@@ -344,9 +362,10 @@ async fn status_primitive(
     State(state): State<AppState>,
     uri: OriginalUri,
     Path(uuid): Path<String>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
 ) -> Result<Response, ApiError> {
-    let (key, _) = primitive_target(&uri, &uuid, q.library_id)?;
+    let (key, _) = primitive_target(&caller, &uri, &uuid, q.library_id)?;
     status(&state, key).await
 }
 

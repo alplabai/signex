@@ -30,6 +30,7 @@ pub mod substitution;
 pub mod svg;
 pub mod template;
 pub mod variant_fit;
+pub mod view_raster;
 
 pub use assembly::{
     AssemblyDrawing, AssemblyInk, AssemblyMark, assembly_drawing, assembly_drawing_marked,

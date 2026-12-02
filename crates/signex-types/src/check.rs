@@ -12,6 +12,10 @@ use serde_json::{Map, Value};
 
 pub use crate::violation::Severity;
 
+mod verdict;
+
+pub use verdict::{RequirementVerdict, VerdictStatus};
+
 /// One finding of a check.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Finding {
@@ -72,6 +76,10 @@ pub struct CheckReport {
     /// lists them (the requirement checks, #2339); left out when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passed: Vec<String>,
+    /// One verdict per requirement, in list order, for the requirement
+    /// checks (#3066); left out when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub verdicts: Vec<RequirementVerdict>,
     /// Present when the run was compared with an earlier one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub baseline: Option<BaselineDiff>,
@@ -105,6 +113,7 @@ impl CheckReport {
             warnings,
             rule_set: None,
             passed: Vec::new(),
+            verdicts: Vec::new(),
             baseline: None,
         }
     }
@@ -112,6 +121,11 @@ impl CheckReport {
     /// This report listing the rules it checked that raised no finding.
     pub fn with_passed(self, passed: Vec<String>) -> Self {
         Self { passed, ..self }
+    }
+
+    /// This report with one verdict per requirement.
+    pub fn with_verdicts(self, verdicts: Vec<RequirementVerdict>) -> Self {
+        Self { verdicts, ..self }
     }
 
     /// This report naming the rules its run used.

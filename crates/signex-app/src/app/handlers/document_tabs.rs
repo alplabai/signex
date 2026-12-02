@@ -520,6 +520,9 @@ impl Signex {
                 .document_saves
                 .forget_where(|p| p == closing_path);
         }
+        if no_tab_left {
+            self.drop_canvas_marks(&closing_path);
+        }
         if !parked_dirty && no_tab_left {
             crate::app::state::forget_page_setup(
                 &mut self.document_view.page_setup_memory,

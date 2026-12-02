@@ -43,6 +43,7 @@ pub(super) fn field_words(field: RequirementField) -> MessageId {
         RequirementField::MarginPercent => ids::REQUIREMENTS_FIELD_MARGIN,
         RequirementField::MinLayers => ids::REQUIREMENTS_FIELD_MIN_LAYERS,
         RequirementField::MaxLayers => ids::REQUIREMENTS_FIELD_MAX_LAYERS,
+        RequirementField::Waiver => ids::REQUIREMENTS_FIELD_WAIVER,
     }
 }
 

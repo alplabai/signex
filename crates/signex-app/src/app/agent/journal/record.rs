@@ -53,7 +53,7 @@ const ALSO_JOURNALED: [&str; 5] = [
 /// are journaled; a selection step or a copy is not.
 pub(super) fn changes_documents(command: &AppCommandId) -> bool {
     ALSO_JOURNALED.contains(&command.as_str())
-        || crate::keymap::metadata_for(command).is_some_and(|meta| meta.flags.mutates_doc)
+        || crate::command::catalog::metadata_for(command).is_some_and(|meta| meta.flags.mutates_doc)
 }
 
 /// The rights of a client as one project may see them: every capability, and

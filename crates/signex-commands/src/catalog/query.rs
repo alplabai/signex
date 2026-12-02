@@ -53,6 +53,19 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         operands: operands::READ_DOCUMENT,
         ..CommandMetadata::DEFAULT
     },
+    // #3075: a sheet or a board drawn to a PNG in the temporary folder; it
+    // changes no document and answers with the file and the view bounds.
+    CommandMetadata {
+        id: "render_view",
+        category: "view",
+        label: command_ids::CMD_RENDER_VIEW,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: operands::RENDER_VIEW,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "query_pins",
         category: "file",
@@ -101,6 +114,18 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        ..CommandMetadata::DEFAULT
+    },
+    // #3067: who made each applied undo step of a document.
+    CommandMetadata {
+        id: "query_provenance",
+        category: "file",
+        label: command_ids::CMD_QUERY_PROVENANCE,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: operands::QUERY_PROVENANCE,
         ..CommandMetadata::DEFAULT
     },
     // #2944: the rows of an open library as the app holds them; reads no

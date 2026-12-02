@@ -35,8 +35,9 @@ use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use crate::app::FootprintDocument;
+use crate::command::catalog::CatalogTextExt;
 use crate::icons as ic;
-use crate::keymap::{CatalogTextExt, CompiledKeymap};
+use crate::keymap::CompiledKeymap;
 use crate::library::editor::footprint::state::context_menu::SelectionAction;
 use crate::library::editor::footprint::state::silk_selection::is_sketch_owned_silk;
 use crate::library::editor::footprint::state::{
@@ -439,7 +440,7 @@ impl Menu<'_> {
 
     /// A command row shows the command's own catalog text.
     fn command_label(&self, id: &str) -> String {
-        crate::keymap::metadata_for_str(id)
+        crate::command::catalog::metadata_for_str(id)
             .map_or_else(|| id.to_string(), |meta| meta.menu_label_in(self.i18n))
     }
 

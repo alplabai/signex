@@ -10,6 +10,7 @@ mod board_sketch;
 mod board_sketch_dxf;
 mod bom_columns;
 mod bom_preview;
+mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
 pub(crate) mod cross_select;
@@ -54,6 +55,7 @@ mod profile_update;
 pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
+mod project_extension_data;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod reference_policy;
@@ -64,6 +66,7 @@ pub(crate) mod scope;
 pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
+mod step_provenance;
 mod tab_placements;
 mod ui;
 pub(crate) mod untrusted_file;
@@ -619,6 +622,12 @@ pub struct DocumentState {
     /// The repository a History branch switch is checking out. Saves and
     /// restores of its files are refused until the switch reports back.
     pub branch_switch: Option<PathBuf>,
+    /// Projects whose file a branch switch rewrote and that still hold the
+    /// earlier content (#3076). Default-deny: the landing marks every open
+    /// project whose `.snxprj` the switch changed, and only its reopen from
+    /// the new file (or its close) takes the mark away, so a save is refused
+    /// whatever kept it open.
+    pub projects_behind_disk: std::collections::HashSet<ProjectId>,
     /// #859 — renames and deletes whose disk work runs on a worker. Saves,
     /// opens, restores and second moves of an overlapping path are refused
     /// until the completion message drops the entry.
@@ -626,6 +635,10 @@ pub struct DocumentState {
     /// New Projects whose folder and files a worker is still writing, by the
     /// chosen `.snxprj`. A quit is held until they land (#2280).
     pub new_project_writes: std::collections::HashSet<PathBuf>,
+    /// Save All passes whose volume probes still run: their writes start when
+    /// `FileMsg::SaveAllProbed` lands, so a branch switch does not start
+    /// meanwhile (#3076).
+    pub save_all_probes: usize,
     /// The Altium import still running, if any. A second import is
     /// refused while one runs: two converters writing the same output
     /// folder would interleave.

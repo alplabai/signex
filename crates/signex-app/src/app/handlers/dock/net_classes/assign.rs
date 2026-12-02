@@ -46,6 +46,15 @@ impl crate::app::Signex {
             return Err(format!("\"{net}\" is not a net of the project netlist"));
         }
         let (id, before) = (project.id, project.data.net_classes.clone());
+        // The pick changes the project's table and lands on the sheet's
+        // timeline: a lease on either holds it (#3076).
+        let edit = crate::extension::EditKind::Edit;
+        if let Some(reason) = self.refuse_if_leased(&path, edit) {
+            return Err(reason);
+        }
+        if let Some(reason) = self.refuse_if_project_leased(id, edit) {
+            return Err(reason);
+        }
         self.handle_net_class_message_on(
             Some(&path),
             &NetClassMsg::AssignNet {

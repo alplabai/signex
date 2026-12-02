@@ -41,7 +41,8 @@ use forms::{Form, Owner};
 use inputs::Input;
 
 use super::{CommandArgs, agent_edits, bridge, needs, operand_handlers};
-use crate::keymap::{AppCommandId, all_command_ids, metadata_for};
+use crate::command::catalog::{all_command_ids, metadata_for};
+use crate::keymap::AppCommandId;
 
 /// How a row's implicit inputs were found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

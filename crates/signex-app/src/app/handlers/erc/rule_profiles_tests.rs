@@ -516,7 +516,8 @@ fn apply_keeps_the_recorded_profile_source() {
         source: "file".into(),
         ..Default::default()
     });
-    app.replace_project_rules(Some(rules_now), true);
+    app.replace_project_rules(Some(rules_now), true)
+        .expect("no extension holds the project");
     let _ = app.handle_profile_loaded_for_update(id, &found(company_profile()));
     let _ = app.handle_profile_update_confirmed();
     let recorded = rules(&app).unwrap().profile.unwrap();

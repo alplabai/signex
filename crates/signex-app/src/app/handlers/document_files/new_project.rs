@@ -61,6 +61,9 @@ pub(crate) struct NewProjectPlan {
     /// The folder of a project template of the library (#1283): read before
     /// anything is made, and put on the project and its first sheet.
     pub template: Option<PathBuf>,
+    /// What the extensions' steps chose (#3073), stored with the setup as
+    /// each extension's project data, by extension name.
+    pub extension_data: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// Where a New Project lands: its folder, its `.snxprj`, and whether the
@@ -276,7 +279,7 @@ pub(crate) fn write_new_project_files_with(
         &target,
         &stem,
         &mut created,
-        plan.setup.as_ref(),
+        plan,
         template.as_ref(),
         &|dir| signex_types::project_vcs_files::ensure_project_gitignore(dir),
     );
@@ -374,15 +377,24 @@ fn seed_project_rules(
 
 /// The first content of a dialog-made `.snxprj`: the project as the folder
 /// shows it, with the chosen defaults and designator standard and its id,
-/// and the picked fab tier's router tool (mockup row 179d). Part of the creation: a
-/// failure takes the project back.
-fn write_setup(project_path: &Path, setup: &signex_types::project::ProjectSetup) -> Result<()> {
+/// and the picked fab tier's router tool (mockup row 179d), and what the
+/// extensions' steps chose (#3073). Part of the creation: a failure takes
+/// the project back.
+fn write_setup(
+    project_path: &Path,
+    setup: &signex_types::project::ProjectSetup,
+    extension_data: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> Result<()> {
     let mut data = signex_types::project::parse_project_bytes(
         project_path,
         b"",
         signex_types::project::files_on_disk(project_path),
     )
     .with_context(|| format!("read the new project {}", project_path.display()))?;
+    for (extension, value) in extension_data {
+        data.set_extension_data(extension, Some(value))
+            .with_context(|| format!("store the data of extension {extension}"))?;
+    }
     data.project_defaults = setup.defaults();
     if let Some(tier) = setup.fab {
         data.set_router_tool_diameter(Some(tier.capabilities().router_tool_diameter));
@@ -404,12 +416,13 @@ fn write_into(
     target: &NewProjectTarget,
     stem: &str,
     created: &mut Created,
-    setup: Option<&signex_types::project::ProjectSetup>,
+    plan: &NewProjectPlan,
     template: Option<&crate::app::design_reuse::ProjectTemplate>,
     ensure_gitignore: &dyn Fn(
         &Path,
     ) -> Result<(), signex_types::project_vcs_files::ManagedFileError>,
 ) -> Result<()> {
+    let setup = plan.setup.as_ref();
     let dir = &target.folder;
     if !target.folder_exists {
         // `create_dir`, not `_all`: fail if the folder appeared since the
@@ -442,7 +455,7 @@ fn write_into(
     .map_err(|e| anyhow::anyhow!("write blank schematic {}: {e}", sch_path.display()))?;
     created.files.push(sch_path.clone());
     if let Some(setup) = setup {
-        write_setup(&target.project_path, setup)?;
+        write_setup(&target.project_path, setup, &plan.extension_data)?;
     }
     if let Some(template) = template {
         crate::app::design_reuse::apply_project_template_to(
@@ -474,13 +487,20 @@ mod tests {
                 .unwrap();
         let mut created = Created::default();
 
-        let result = write_into(&target, "GI", &mut created, None, None, &|_| {
-            Err(
-                signex_types::project_vcs_files::ManagedFileError::NotRegularFile {
-                    path: ".gitignore".into(),
-                },
-            )
-        });
+        let result = write_into(
+            &target,
+            "GI",
+            &mut created,
+            &NewProjectPlan::default(),
+            None,
+            &|_| {
+                Err(
+                    signex_types::project_vcs_files::ManagedFileError::NotRegularFile {
+                        path: ".gitignore".into(),
+                    },
+                )
+            },
+        );
 
         assert!(result.is_ok(), "{result:?}");
         assert!(target.folder.join("GI.snxprj").is_file());
@@ -731,16 +751,43 @@ mod tests {
         let mut setup = signex_types::project::ProjectSetup::default();
         setup.set_layers(6);
         let mut created = Created::default();
-        write_into(&target, "First", &mut created, Some(&setup), None, &|_| {
-            Ok(())
-        })
-        .unwrap();
+        let plan = NewProjectPlan {
+            setup: Some(setup.clone()),
+            ..NewProjectPlan::default()
+        };
+        write_into(&target, "First", &mut created, &plan, None, &|_| Ok(())).unwrap();
         let data = signex_types::project::parse_project(&target.project_path).unwrap();
         assert_eq!(data.project_defaults, setup.defaults());
         assert!(data.designator_standard().is_some());
         assert!(
             data.rules.is_none(),
             "the rules are added after, best effort"
+        );
+        assert!(data.extensions.is_empty(), "no step, no extension data");
+    }
+
+    /// #3073: what the extensions' steps chose is in the first write, as each
+    /// extension's project data.
+    #[test]
+    fn the_steps_values_are_in_the_first_write_of_the_project_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = resolve_new_project_with(
+            &tmp.path().join("Steps.snxprj"),
+            &KnownFolders::default(),
+            NewProjectLayout::NamedFolder,
+        )
+        .unwrap();
+        let plan = NewProjectPlan {
+            setup: Some(signex_types::project::ProjectSetup::default()),
+            extension_data: [("sample".to_owned(), serde_json::json!({"board": "A"}))].into(),
+            ..NewProjectPlan::default()
+        };
+        let mut created = Created::default();
+        write_into(&target, "Steps", &mut created, &plan, None, &|_| Ok(())).unwrap();
+        let data = signex_types::project::parse_project(&target.project_path).unwrap();
+        assert_eq!(
+            data.extensions.value("sample"),
+            Some(serde_json::json!({"board": "A"}))
         );
     }
 
@@ -801,6 +848,7 @@ mod tests {
             layout: NewProjectLayout::NamedFolder,
             setup: Some(ProjectSetup::default()),
             template: None,
+            extension_data: Default::default(),
         };
         let other = tempfile::tempdir().unwrap();
         let chosen = other.path().join("Setup.snxprj");
@@ -826,6 +874,7 @@ mod tests {
             layout: NewProjectLayout::NamedFolder,
             setup: Some(setup),
             template: None,
+            extension_data: Default::default(),
         };
         let written =
             write_new_project_files_with(&tmp.path().join("Fab.snxprj"), &seed, &plan).unwrap();
@@ -851,6 +900,7 @@ mod tests {
             layout: NewProjectLayout::NamedFolder,
             setup: Some(ProjectSetup::default()),
             template: None,
+            extension_data: Default::default(),
         };
         let written =
             write_new_project_files_with(&tmp.path().join("Plain.snxprj"), &seed, &plain).unwrap();
@@ -882,6 +932,7 @@ mod tests {
                 layout: NewProjectLayout::NamedFolder,
                 setup: Some(setup),
                 template: None,
+                extension_data: Default::default(),
             };
             let name = format!("{tier:?}.snxprj");
             let written =
@@ -893,6 +944,7 @@ mod tests {
             layout: NewProjectLayout::NamedFolder,
             setup: Some(ProjectSetup::default()),
             template: None,
+            extension_data: Default::default(),
         };
         let written =
             write_new_project_files_with(&tmp.path().join("Plain.snxprj"), &seed, &plain).unwrap();
@@ -921,6 +973,7 @@ mod tests {
                 layout: NewProjectLayout::NamedFolder,
                 setup: Some(setup),
                 template: None,
+                extension_data: Default::default(),
             };
             let name = format!("Slot{tier:?}.snxprj");
             let written =
@@ -934,6 +987,7 @@ mod tests {
             layout: NewProjectLayout::NamedFolder,
             setup: Some(ProjectSetup::default()),
             template: None,
+            extension_data: Default::default(),
         };
         let written =
             write_new_project_files_with(&tmp.path().join("SlotPlain.snxprj"), &seed, &plain)

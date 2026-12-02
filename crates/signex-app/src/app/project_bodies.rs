@@ -175,6 +175,12 @@ impl Signex {
         if sheet.is_read_only() || sheet.lib_symbols.is_empty() || !every_part_has_a_body(sheet) {
             return None;
         }
+        // A held project file (#3076) keeps its table as it is: the sheet
+        // embeds its bodies, which loses nothing, and the save goes on.
+        let edit = crate::extension::EditKind::Edit;
+        if self.lease_refusal_line(&project_path, edit).is_some() {
+            return None;
+        }
         let name = file_name(path);
         match self.document_state.hoist_sheet_bodies(id, path, &name)? {
             Err(collision) => {
@@ -277,10 +283,23 @@ impl Signex {
         true
     }
 
+    /// Whether an extension holds the project file of the project that owns
+    /// `sheet` (#3076), said in Messages. An Update of every placement asks
+    /// this once, before it writes any sheet, since it also changes the
+    /// project's table: held, it changes nothing at all.
+    pub(crate) fn refuse_whole_update_if_project_leased(&mut self, sheet: &Path) -> bool {
+        let Some(id) = self.document_state.document_project(sheet).map(|p| p.id) else {
+            return false;
+        };
+        let edit = crate::extension::EditKind::Edit;
+        self.refuse_if_project_leased(id, edit).is_some()
+    }
+
     /// Make `body` the current version of its library symbol in the table of
     /// the project that owns `sheet` (an Update of every placement), and mark
     /// the project unsaved when that changed the table. A read-only or
-    /// unreadable table is left as it was. A collision (checked before the
+    /// unreadable table, or a held project file (#3076, said in Messages),
+    /// is left as it was. A collision (checked before the
     /// Update with [`Self::project_table_collides`]) changes nothing and is
     /// said in Messages: the sheet then keeps its bodies in its own file.
     pub(crate) fn adopt_into_project_table(
@@ -295,6 +314,10 @@ impl Signex {
         else {
             return;
         };
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(id, edit).is_some() {
+            return;
+        }
         let Some(adopted) = self.document_state.adopt_project_body(id, body) else {
             return;
         };
@@ -332,6 +355,10 @@ fn file_name(path: &Path) -> String {
         |name| name.to_string_lossy().into_owned(),
     )
 }
+
+#[cfg(test)]
+#[path = "project_bodies_lease_tests.rs"]
+mod lease_tests;
 
 #[cfg(test)]
 mod tests {

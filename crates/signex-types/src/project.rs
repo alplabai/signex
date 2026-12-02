@@ -20,6 +20,9 @@ mod checklist_library_tests;
 #[cfg(test)]
 mod checklist_tests;
 mod erc_waiver;
+mod extensions;
+#[cfg(test)]
+mod extensions_tests;
 mod fab_outputs;
 mod fab_tier;
 mod fonts;
@@ -72,6 +75,7 @@ pub use checklist::{
     sheet_targets, title_block_missing,
 };
 pub use erc_waiver::ErcWaiver;
+pub use extensions::{EXTENSIONS_KEY, ExtensionData, ExtensionDataError};
 pub use fab_outputs::FabOutputKinds;
 pub use fab_tier::FabCapabilities;
 pub use fonts::{
@@ -92,7 +96,7 @@ pub use rails::{RAILS_KEY, RailEdit, RailProblem, RailSpec, is_percent};
 pub use requirements::{
     DEFAULT_PART_STATES, LIFECYCLE_STATES, MAX_REQUIREMENT_ID_CHARS, REQUIREMENT_KINDS,
     REQUIREMENTS_KEY, Requirement, RequirementEntry, RequirementField, RequirementKind,
-    RequirementProblem,
+    RequirementProblem, RequirementWaiver, WAIVER_KEY,
 };
 pub use rule_file::{MAX_RULE_FILE_BYTES, RuleFileError, RuleTemplate};
 pub use rule_profile::{
@@ -121,7 +125,8 @@ pub use setup_profile::{
 };
 pub use token::{
     SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL, SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
-    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
+    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
+    snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
 pub use user_profile::{
@@ -386,6 +391,10 @@ pub struct ProjectData {
     /// No format token changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bom_alternates: Vec<BomLineAlternates>,
+    /// Each extension's data, opaque and kept byte for byte (#3074). Read
+    /// and written by `parse_project_bytes` and `encode_project`, not serde.
+    #[serde(skip)]
+    pub extensions: ExtensionData,
     /// Every library symbol body version the project's sheets draw with, and
     /// the current one of each (#2212). Skipped when empty, so a project
     /// without one stays `snxprj/1` byte for byte; when set, the file is
@@ -458,6 +467,8 @@ mod legacy_listing_tests;
 mod net_class_tests;
 #[cfg(test)]
 mod parameters_tests;
+#[cfg(test)]
+mod requirement_waiver_tests;
 #[cfg(test)]
 mod requirements_tests;
 #[cfg(test)]
@@ -660,6 +671,7 @@ mod tests {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
@@ -702,6 +714,7 @@ mod tests {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
@@ -892,10 +905,16 @@ pub fn parse_project_bytes(
         let alternates = value
             .as_object_mut()
             .and_then(|map| map.remove(bom_alternates::BOM_ALTERNATES_KEY));
+        let kept = value
+            .as_object_mut()
+            .and_then(|map| map.remove(EXTENSIONS_KEY));
         let bodies = value
             .as_object_mut()
             .and_then(|map| map.remove(lib_symbols::LIB_SYMBOLS_KEY));
         let mut data = serde_json::from_value::<ProjectData>(value).map_err(corrupt)?;
+        if let Some(raw) = kept {
+            extensions::take_extension_data(&mut data, trimmed, raw);
+        }
         if let Some(raw) = bodies {
             lib_symbols::take_lib_symbols(&mut data, raw);
         }
@@ -987,6 +1006,7 @@ pub fn parse_project_bytes(
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Vec::new(),
         parameters: Default::default(),
@@ -1082,7 +1102,7 @@ pub fn encode_project(data: &ProjectData) -> Result<Vec<u8>, serde_json::Error> 
             stamped.insert(variant_settings::VARIANT_SETTINGS_KEY.into(), kept.clone());
         }
     }
-    serde_json::to_vec_pretty(&Value::Object(stamped))
+    extensions::encode_with_extension_data(stamped, &data.extensions)
 }
 
 /// What [`retarget_library_entry`] did to the project file on disk.

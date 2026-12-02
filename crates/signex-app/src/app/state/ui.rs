@@ -879,6 +879,9 @@ pub struct UiState {
     /// Workspace layouts (mockup row 166): the list, its store, and the Save Layout
     /// and Manage Layouts dialogs while open. Boxed: the size budget (#2412).
     pub workspace_layouts: Box<crate::workspace_layouts::WorkspaceLayoutsState>,
+    /// The full-window extension surface on screen and the workspace to put
+    /// back when it is left (#3070). Boxed: the size budget (#2412).
+    pub full_window: Option<Box<crate::app::full_window::ActiveFullWindow>>,
     /// The pictures of placed images the canvas draws (#1116). Boxed: the
     /// size budget (#2412).
     pub(crate) image_cache: Box<crate::app::images::ImageCache>,

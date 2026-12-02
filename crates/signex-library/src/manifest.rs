@@ -105,7 +105,7 @@ pub enum LibraryMode {
         url: String,
         /// Empty (no auth), an `${env:SIGNEX_NAME}` reference to an
         /// environment variable holding the token (the name must start with
-        /// `SIGNEX_`), a `@signex-keychain:NAME` reference, or
+        /// `SIGNEX_`), a `@signex-keychain:NAME` reference (#3064), or
         /// a raw token. The database adapter reads a keychain reference
         /// through the reader its host passes it. A raw token is written back as is so the
         /// manifest stays saveable; the library adapter warns once per
@@ -116,8 +116,9 @@ pub enum LibraryMode {
     },
 }
 
-/// Write the `auth` value as is. A raw token is written back; refusing would
-/// leave a working manifest unsaveable. Serialising is not the moment to warn (it
+/// Write the `auth` value as is. A raw token is written back because
+/// refusing would leave a working manifest unsaveable; the keychain
+/// reference is the way to keep it out of the file. Serialising is not the moment to warn (it
 /// runs for every encode); the adapter that saves the library does, once.
 fn serialize_auth_reference<S: serde::Serializer>(
     auth: &str,
@@ -414,7 +415,7 @@ auth = "@signex-keychain:alplab-libserver"
         };
         assert!(!format!("{mode:?}").contains("s3cr3t-token"));
         assert!(!format!("{mode:#?}").contains("s3cr3t-token"));
-        // Kept saveable until keychain references work (#976).
+        // Kept saveable: refusing would leave a working manifest unsaveable.
         assert!(toml::to_string(&mode).unwrap().contains("s3cr3t-token"));
         let keychain = LibraryMode::Database {
             url: "https://lib.example/api".into(),

@@ -6,6 +6,10 @@ use iced::Subscription;
 
 impl Signex {
     pub fn subscription(&self) -> Subscription<Message> {
+        // The app is modal while a branch switch's checkout runs (#3076).
+        if self.interaction_state.branch_checkout.is_some() {
+            return window_subscriptions::during_checkout(self.agent_listener_subscription());
+        }
         // A pure transport, nothing more (#557 phase 1). It filters and
         // forwards; which app-level consumer owns the key is decided in
         // `app/dispatch/input.rs` against live state.
@@ -249,6 +253,8 @@ impl Signex {
             self.board_3d_subscription(),
             // None unless started with SIGNEX_BENCH_PAN_ZOOM (#2472).
             self.pan_zoom_bench_subscription(),
+            // One frame while an extension context change is owed (#3085).
+            self.extension_context_subscription(),
         ])
     }
 }

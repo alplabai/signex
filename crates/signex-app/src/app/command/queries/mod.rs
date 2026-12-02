@@ -24,11 +24,14 @@
 //! `query_library` (#2944, the rows of an open library),
 //! `list_annotations` (mockup row 198, the project's notebook files),
 //! `query_cross_references` (#1273, once the project's net index is
-//! current) and `query_power_tree` (#1313, `app::power_tree`, run by
-//! `off_thread`), answered once their reads land. Each
+//! current), `query_power_tree` (#1313, `app::power_tree`, run by
+//! `off_thread`) and `render_view` (#3075, a sheet or a board drawn to a
+//! PNG), answered once their reads land, and `query_provenance` (#3067, who
+//! made each undo step). Each
 //! answers with data through [`CommandOutcome::Answered`], never a bare
 //! `Ran`, and reads only the documents (engines, boards, editors, projects,
-//! the library): no active tab, window, selection or panel is looked at, and
+//! the library): no active tab (but the one `render_view` draws when it names
+//! no document), window, selection or panel is looked at, and
 //! none is changed. What it cannot answer yet it refuses with the reason; it
 //! never guesses.
 //!
@@ -58,10 +61,12 @@ pub(crate) use library::{library_json, row_json, rows_answer};
 mod net_ties;
 mod off_thread;
 mod pins;
+mod provenance;
 pub(in crate::app::command) use pins::pin_id;
 mod power_tree;
 mod rail_budget;
 mod read;
+mod render_view;
 mod sheet_view;
 mod similar_items;
 mod transient;
@@ -127,6 +132,10 @@ const QUERY_IDS: &[&str] = &[
     "search_parts",
     // #2944: the rows of an open library.
     "query_library",
+    // #3075: a sheet or a board drawn to a PNG the answer carries.
+    "render_view",
+    // #3067: the applied undo steps since a revision and who made them.
+    "query_provenance",
 ];
 
 /// The queries that run a check (`check_run`): each says nothing in
@@ -210,6 +219,8 @@ impl Signex {
             "board_status" => return Some(self.board_status_query(command, args)),
             // The project's rails against its parts, read off the UI thread.
             "query_rail_budget" => return Some(self.query_rail_budget(command, args)),
+            // A sheet or a board drawn off the UI thread (#3075).
+            "render_view" => return Some(self.render_view(command, args)),
             // The Rules manager's reads (#2398).
             "rules_list" | "rules_get" | "rules_effective" | "rules_explain"
             | "rules_conflicts" => {
@@ -293,6 +304,7 @@ impl Signex {
             "layout_plan_get" | "layout_plan_status" => self.layout_plan_query(id, args),
             "search_parts" => self.search_parts_query(args),
             "query_library" => self.query_library(args),
+            "query_provenance" => self.query_provenance(args),
             _ => self.read_document(args),
         };
         // The heads of referenced files that were never read are read now,
@@ -311,7 +323,7 @@ pub(super) fn refused(reason: String) -> (CommandOutcome, Task<Message>) {
 
 /// The first required operand `command` was not given.
 fn missing_required(command: &AppCommandId, args: &CommandArgs) -> Option<&'static str> {
-    crate::keymap::metadata_for(command)?
+    crate::command::catalog::metadata_for(command)?
         .operands
         .iter()
         .find(|op| op.required && args.operand(op.name).is_none())
@@ -346,3 +358,5 @@ mod library_tests;
 pub(crate) mod power_tree_tests;
 #[cfg(test)]
 mod rail_budget_tests;
+#[cfg(test)]
+mod render_view_tests;

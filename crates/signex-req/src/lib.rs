@@ -11,6 +11,7 @@ mod board;
 mod bom;
 mod parts;
 mod rails;
+mod run;
 mod runs;
 
 pub use parts::{LIFECYCLE_STATES, PartMiss, PartProblem, PartsShortfall, parts_shortfall};
@@ -51,9 +52,17 @@ pub struct Needs {
 impl Needs {
     /// What `entries` need; an unreadable or turned-off entry needs nothing.
     pub fn of(entries: &[RequirementEntry]) -> Self {
+        Self::of_run(entries, None)
+    }
+
+    /// What a run of `entries` needs, of only the entries with id `only`
+    /// when it names one.
+    pub fn of_run(entries: &[RequirementEntry], only: Option<&str>) -> Self {
         let mut needs = Self::default();
+        let only = only.map(str::trim);
         let enabled = entries
             .iter()
+            .filter(|entry| only.is_none() || entry.id().map(str::trim) == only)
             .filter_map(RequirementEntry::requirement)
             .filter(|requirement| requirement.enabled);
         for requirement in enabled {
@@ -146,6 +155,8 @@ pub struct Facts {
     pub rails: Result<BTreeMap<String, RailSpec>, String>,
     /// What the app could not prepare completely, said in the report.
     pub warnings: Vec<String>,
+    /// The one requirement to check, by id (#3066); `None`: every one.
+    pub only: Option<String>,
 }
 
 /// One way a requirement is not met, before it is made a finding.
@@ -158,15 +169,29 @@ pub(crate) struct Miss {
     /// What tells this miss apart from the requirement's others (a part's
     /// designator, a net); part of the key.
     pub(crate) subject: String,
+    /// The requirement could not be evaluated here (a missing fact, or it
+    /// is written so nothing could pass): not checked unless another miss
+    /// is a measured shortfall, and no waiver hides it.
+    pub(crate) unchecked: bool,
 }
 
 impl Miss {
+    /// A measured shortfall: the requirement was evaluated and not met.
     pub(crate) fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             evidence: Map::new(),
             sheet: None,
             subject: String::new(),
+            unchecked: false,
+        }
+    }
+
+    /// Why the requirement could not be evaluated.
+    pub(crate) fn not_checked(message: impl Into<String>) -> Self {
+        Self {
+            unchecked: true,
+            ..Self::new(message)
         }
     }
 
@@ -186,99 +211,14 @@ impl Miss {
     }
 }
 
-/// Run every requirement of `facts` and say what it found: a finding per
-/// way a requirement is not met (rule `req::<id>`, the requirement's own
-/// severity), the requirements met in `passed`, in list order.
+/// Run every requirement of `facts` (only the one `facts.only` names, when
+/// it names one) and say what it found: a finding per way a requirement is
+/// not met (rule `req::<id>`, the requirement's own severity), the measured
+/// shortfalls of a waived requirement in `waived`, the requirements met in
+/// `passed` and one verdict per entry (pass, fail or not checked, #3066),
+/// in list order.
 pub fn check_report(facts: &Facts) -> CheckReport {
-    let mut findings = Vec::new();
-    let mut passed = Vec::new();
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut turned_off = Vec::new();
-    if facts.unreadable_list {
-        let miss =
-            Miss::new("The project's requirements are not a list, so none of them was checked");
-        findings.push(finding(
-            facts,
-            "req::requirements",
-            Severity::Error,
-            "",
-            miss,
-        ));
-    }
-    for (index, entry) in facts.requirements.iter().enumerate() {
-        let label = entry_label(entry, index);
-        let rule = entry_rule(entry, index);
-        let severity = entry
-            .requirement()
-            .map_or(Severity::Error, |requirement| requirement.severity);
-        // Readable or not, an entry's id is taken; a later entry with the
-        // same id is not checked and its rule never counts as passed.
-        let id = entry.id().map(str::trim).filter(|id| !id.is_empty());
-        if let Some(id) = id
-            && !seen.insert(id)
-        {
-            let miss = Miss::new(format!(
-                "Requirement {id} uses an id an earlier requirement has, so it was not checked"
-            ))
-            .with("index", json!(index));
-            let subject = format!("duplicate {index}");
-            findings.push(finding(facts, &rule, severity, &subject, miss));
-            passed.retain(|done| done != &rule);
-            continue;
-        }
-        let requirement = match entry {
-            RequirementEntry::Unreadable { reason, .. } => {
-                let miss = Miss::new(format!(
-                    "Requirement {label} could not be read ({reason}), so it was not checked"
-                ))
-                .with("reason", json!(reason))
-                .with("index", json!(index));
-                let subject = format!("unreadable {index}");
-                findings.push(finding(facts, &rule, Severity::Error, &subject, miss));
-                continue;
-            }
-            RequirementEntry::Known { requirement, .. } => requirement,
-        };
-        if id.is_none() {
-            let miss = Miss::new(format!(
-                "Requirement {label} has no id, so it was not checked"
-            ));
-            findings.push(finding(facts, &rule, severity, "no id", miss));
-            continue;
-        }
-        if !requirement.enabled {
-            turned_off.push(format!(
-                "Requirement {label} is turned off, so it was not checked"
-            ));
-            continue;
-        }
-        let misses = evaluate(requirement, facts);
-        if misses.is_empty() {
-            passed.push(rule);
-            continue;
-        }
-        for miss in misses {
-            let miss = miss.with("kind", json!(requirement.kind.name()));
-            let subject = miss.subject.clone();
-            findings.push(finding(facts, &rule, requirement.severity, &subject, miss));
-        }
-    }
-    let mut warnings = facts.warnings.clone();
-    if facts.requirements.is_empty() && !facts.unreadable_list {
-        warnings.push("The project lists no requirements".to_string());
-    }
-    warnings.extend(turned_off);
-    warnings.extend(run_warnings("ERC", facts.erc.as_ref()));
-    warnings.extend(run_warnings("DRC", facts.drc.as_ref()));
-    CheckReport::new(
-        REQUIREMENTS_CHECK,
-        findings,
-        Vec::new(),
-        Vec::new(),
-        warnings,
-    )
-    .with_passed(passed)
-    .with_rule_set(rule_set(facts))
+    run::check_report(facts)
 }
 
 /// The width and height in mm of the board outline's bounding box, as
@@ -301,7 +241,7 @@ pub fn rail_budget_answer(rails: &BTreeMap<String, RailSpec>, parts: &BomTable) 
 }
 
 /// What `requirement` finds unmet.
-fn evaluate(requirement: &Requirement, facts: &Facts) -> Vec<Miss> {
+pub(crate) fn evaluate(requirement: &Requirement, facts: &Facts) -> Vec<Miss> {
     match &requirement.kind {
         RequirementKind::ErcClean { allow_warnings } => {
             runs::erc_clean(facts.erc.as_ref(), *allow_warnings)
@@ -389,7 +329,7 @@ pub fn entry_rule(entry: &RequirementEntry, index: usize) -> String {
 }
 
 /// How a finding names an entry: its id, else its place in the list (`#3`).
-fn entry_label(entry: &RequirementEntry, index: usize) -> String {
+pub(crate) fn entry_label(entry: &RequirementEntry, index: usize) -> String {
     entry
         .id()
         .map(str::trim)
@@ -398,7 +338,13 @@ fn entry_label(entry: &RequirementEntry, index: usize) -> String {
 }
 
 /// `miss` as a finding of `rule`.
-fn finding(facts: &Facts, rule: &str, severity: Severity, subject: &str, miss: Miss) -> Finding {
+pub(crate) fn finding(
+    facts: &Facts,
+    rule: &str,
+    severity: Severity,
+    subject: &str,
+    miss: Miss,
+) -> Finding {
     let sheet = miss.sheet.clone().unwrap_or_else(|| facts.project.clone());
     Finding {
         rule: rule.to_string(),
@@ -426,7 +372,7 @@ fn key(project: &str, rule: &str, subject: &str) -> String {
 }
 
 /// What a check run this one used said it could not do, named by the run.
-fn run_warnings(name: &str, run: Option<&Result<CheckReport, String>>) -> Vec<String> {
+pub(crate) fn run_warnings(name: &str, run: Option<&Result<CheckReport, String>>) -> Vec<String> {
     match run {
         Some(Ok(report)) => report
             .warnings
@@ -440,14 +386,18 @@ fn run_warnings(name: &str, run: Option<&Result<CheckReport, String>>) -> Vec<St
 /// Where the requirements came from: the project, how many, and the hash of
 /// the list as stored (each entry's value as read, keys sorted), so two runs
 /// over different lists can be told apart.
-fn rule_set(facts: &Facts) -> Value {
+pub(crate) fn rule_set(facts: &Facts) -> Value {
     let text = serde_json::to_string(&facts.requirements).unwrap_or_default();
     let digest = format!("{:x}", Sha256::digest(text.as_bytes()));
-    json!({
+    let mut set = json!({
         "source": "project",
         "requirements": facts.requirements.len(),
         "sha256": digest,
-    })
+    });
+    if let Some(only) = &facts.only {
+        set["only"] = json!(only.trim());
+    }
+    set
 }
 
 /// `value` in mm as a person reads it: up to three decimals, no trailing

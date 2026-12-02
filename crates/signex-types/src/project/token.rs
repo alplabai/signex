@@ -16,13 +16,19 @@ pub const SNXPRJ_FORMAT_V1: &str = "snxprj/1";
 /// `snxprj/1`, byte for byte.
 pub const SNXPRJ_FORMAT_V1_1: &str = "snxprj/1.1";
 
+/// Written when a requirement carries a `waiver` (#3066): a build that
+/// knows only 1.1 reads such an entry as unreadable and reports it not
+/// checked, so it opens 1.2 read-only. A project without one keeps its
+/// lower token, byte for byte.
+pub const SNXPRJ_FORMAT_V1_2: &str = "snxprj/1.2";
+
 /// Written when the project holds library symbol bodies (`lib_symbols`,
 /// #2212, DECISIONS 2026-11-27): its `snxsch/1.6` sheets draw with them. A
-/// build that reads up to 1.1 would keep the key but never add a body a
+/// build that reads up to 1.2 would keep the key but never add a body a
 /// sheet needs, so it opens 1.3 read-only. A project without bodies stays
-/// as it was, byte for byte. 1.2 is reserved for requirement waivers
-/// (#3066) and is not one of this build's tokens; this constant is the only
-/// place the number is set.
+/// as it was, byte for byte. 1.2 is the requirement waivers' token
+/// ([`SNXPRJ_FORMAT_V1_2`], #3066); this constant is the only place the
+/// number is set.
 pub const SNXPRJ_FORMAT_LIB_SYMBOLS: &str = "snxprj/1.3";
 
 /// Written when a body of the project's table has a shape with an explicit
@@ -47,6 +53,7 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
     readable: &[
         SNXPRJ_FORMAT_V1,
         SNXPRJ_FORMAT_V1_1,
+        SNXPRJ_FORMAT_V1_2,
         SNXPRJ_FORMAT_LIB_SYMBOLS,
         SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
         SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
@@ -60,6 +67,7 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 /// [`SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL`] when a table body has an explicit No
 /// fill, else
 /// [`SNXPRJ_FORMAT_LIB_SYMBOLS`] when it holds library symbol bodies, else
+/// [`SNXPRJ_FORMAT_V1_2`] when a requirement has a waiver, else
 /// [`SNXPRJ_FORMAT_V1_1`] when it has variant settings beyond the
 /// not-fitted style (#3393: an older build keeps a lone style in its
 /// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
@@ -71,6 +79,8 @@ pub fn snxprj_token(data: &ProjectData) -> &'static str {
         SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL
     } else if !data.lib_symbols.is_empty() || data.has_unreadable_lib_symbols() {
         SNXPRJ_FORMAT_LIB_SYMBOLS
+    } else if data.requirements.iter().any(|entry| entry.has_waiver()) {
+        SNXPRJ_FORMAT_V1_2
     } else if !data.variant_settings.holds_variant_edits() {
         SNXPRJ_FORMAT_V1
     } else {

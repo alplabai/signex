@@ -45,6 +45,8 @@ fn switched(root: &Path) -> SwitchDone {
         branch: "other".into(),
         changed: vec![PathBuf::from("notebook").join("design.snxnbk")],
         reopen: Vec::new(),
+        // The switch changes no `.snxprj`, so no project is marked behind.
+        projects: Vec::new(),
     }
 }
 

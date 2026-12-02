@@ -180,7 +180,7 @@ fn edit_request(edit: &Value, call_document: Option<&str>, folder: Option<&Path>
 }
 
 fn takes_document(id: &str) -> bool {
-    crate::keymap::metadata_for_str(id)
+    crate::command::catalog::metadata_for_str(id)
         .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "document"))
 }
 

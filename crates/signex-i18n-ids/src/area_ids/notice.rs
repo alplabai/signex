@@ -70,6 +70,7 @@ define_ids! {
     NOTICE_SHEET_FILE_SELF = "notice-sheet-file-self";
     NOTICE_CHILD_SHEET_NO_FOLDER = "notice-child-sheet-no-folder";
     NOTICE_PASTE_READ_ONLY = "notice-paste-read-only";
+    NOTICE_EDIT_LEASE_REFUSED = "notice-edit-lease-refused";
     NOTICE_NOT_EXCLUDED = "notice-not-excluded";
     NOTICE_NOT_EXCLUDED_UNSAVED = "notice-not-excluded-unsaved";
     NOTICE_EXCLUDE_NOT_A_PAGE = "notice-exclude-not-a-page";

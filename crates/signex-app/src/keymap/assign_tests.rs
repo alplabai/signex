@@ -74,7 +74,7 @@ fn every_command_without_a_key_gets_one_unbound_row() {
             .iter()
             .collect::<std::collections::BTreeSet<_>>()
             .len();
-    assert!(listed >= super::all_command_ids().count());
+    assert!(listed >= crate::command::catalog::all_command_ids().count());
     // `offers` narrows the catalog.
     assert!(
         editor

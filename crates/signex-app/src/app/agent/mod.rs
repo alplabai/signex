@@ -50,6 +50,8 @@ pub use reply::{
     ChangeSnapshot, MessageLine, Status, changed_between, messages_since, outcome_verdict,
 };
 pub(crate) use state::AgentState;
+// A rendered view must fit one reply line (#3075).
+pub(crate) use wire::MAX_REPLY_BYTES;
 
 /// The agent channel's messages: `Message::Agent(..)`.
 #[derive(Debug, Clone)]

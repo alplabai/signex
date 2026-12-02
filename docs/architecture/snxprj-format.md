@@ -420,6 +420,25 @@ key but not `current_limit_a` reads the list as unreadable (a rail key it
 does not know), keeps it as written and reports it, losing nothing. Rules: `docs/CLI.md`,
 "Rail budgets".
 
+## Extension data (`extensions`, #3074)
+
+An optional top-level object, one opaque JSON value per installed extension,
+keyed by the extension's name: `"extensions": {"sample": {"board": "A"}}`.
+`ProjectData.extensions` (`ExtensionData`) holds each value as the exact text
+it was read as (a `serde_json` raw value), not as a parsed value, and
+`encode_project` splices that text back in at the key's sorted place, so a
+value is written back byte for byte (`1.50` stays `1.50`, key order and
+spacing stay) whether or not its extension is installed. A value stored
+through `ProjectData::set_extension_data` (a New Project step or a Project
+Options section) is written as compact JSON. The object is skipped while
+empty. An `extensions` entry that is not an object is kept in the unknown-key
+bag as read and refuses every store. So is an `extensions` key the file
+repeats: the raw read fails, the entry is kept as its last parsed value (no
+longer byte for byte: `1.50` is written `1.5`) and every store is refused
+until it is fixed by hand. No format token changes: a build that
+predates the key keeps it as an unknown key. Rules:
+`docs/EXTENSION_API.md`, "Project data".
+
 ## Variant settings (`variant_settings`)
 
 `ProjectData.variant_settings` (`VariantSettings`) is an optional top-level

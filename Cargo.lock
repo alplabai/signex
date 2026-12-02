@@ -6552,6 +6552,7 @@ name = "signex-app"
 version = "26.11.1"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "dirs",
  "fontdb 0.23.0",
@@ -6659,6 +6660,7 @@ dependencies = [
 name = "signex-cli"
 version = "26.11.1"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "dirs",
  "resvg 0.48.1",

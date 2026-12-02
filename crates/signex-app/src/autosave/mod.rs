@@ -575,6 +575,12 @@ impl AutosaveState {
             .unwrap_or_else(|| path.to_path_buf())
     }
 
+    /// Whether a Restore's read of a recovery copy is still running: a
+    /// branch switch does not start then (#3076).
+    pub fn is_restoring(&self) -> bool {
+        !self.restoring.is_empty()
+    }
+
     /// Paths whose recovery check has not reported yet.
     pub fn checking_paths(&self) -> impl Iterator<Item = &PathBuf> {
         self.checking.keys()

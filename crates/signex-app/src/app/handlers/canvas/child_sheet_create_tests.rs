@@ -436,6 +436,31 @@ fn a_project_being_renamed_refuses_inline_in_the_dialog_not_in_a_notice() {
     );
 }
 
+/// #3076: the child sheet is listed in the project, so a held project file
+/// refuses Create (in the dialog, nothing written) and Use existing file
+/// (the symbol keeps its file, nothing listed).
+#[test]
+fn a_held_project_file_refuses_create_and_use_existing_in_the_dialog() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (app, top, id) = parent_with_symbol(dir.path());
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &app.document_state.projects[0].path.clone());
+    let error = |app: &Signex| confirm(app).error.map(|e| e.render_en_us());
+
+    dialog_with(&mut app, id, "kid.snxsch");
+    assert!(app.plan_child_sheet_from_dialog().is_none());
+    assert!(error(&app).is_some_and(|e| e.contains(HELD_REASON)));
+    assert!(app.document_state.project_writes.is_empty());
+
+    std::fs::write(dir.path().join("kid.snxsch"), "mine").expect("existing");
+    let _ = app.handle_create_child_sheet_open_existing();
+    assert!(error(&app).is_some_and(|e| e.contains(HELD_REASON)));
+    assert_eq!(file_field(&app, &top), "sheet1.snxsch", "not linked");
+    assert_eq!(app.document_state.projects[0].data.sheets.len(), 1);
+}
+
 #[test]
 fn a_file_another_symbol_uses_is_not_offered_to_open_and_says_who_has_it() {
     let dir = tempfile::tempdir().expect("tempdir");

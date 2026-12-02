@@ -21,7 +21,7 @@ lost when the process stops.**
 |---|---|
 | `SIGNEX_LIBRARY_BIND` | `host:port` to listen on. Default `127.0.0.1:3535`. |
 | `SIGNEX_API_TOKENS_FILE` | Path of the per-user token file (see Users and tokens). Read at startup. |
-| `SIGNEX_API_TOKEN` | Legacy single bearer token; every holder is the one user `shared`. May be combined with the token file. |
+| `SIGNEX_API_TOKEN` | Legacy single bearer token; every holder is the one user `shared`, for every library. May be combined with the token file. |
 | `SIGNEX_REQUIRE_LOCKS` | `1` / `true` / `yes`: a write that holds no lock is refused. Default off: `If-Match` alone still works. |
 | `SIGNEX_DATABASE_URL` | Persistent database, `postgres://…` or `sqlite://<file>`. Unset: ephemeral in-memory SQLite. Migrations run at startup. |
 | `SIGNEX_ALLOW_INSECURE_BIND` | `1` / `true` / `yes` (or the `--allow-insecure-bind` flag) allows a non-loopback bind. The server has no TLS. |
@@ -58,7 +58,21 @@ TOML, so a user is removed or a token replaced by editing it and restarting:
 user_id = "alice"
 display_name = "Alice A."
 token_sha256 = "<64 hex digits>"
+# Optional (#3064): the library ids this token may use. Absent: every library.
+libraries = ["<library id>"]
 ```
+
+`libraries` limits a token to those library ids: a request for any other
+library, named in the query or in the JSON body, answers `403`, and such a
+token must name a `library_id` to list symbols, footprints or sims. A user or a
+token listed twice, an empty one, or an unknown field refuses the start. Every
+write is logged with the user that made it.
+
+On Linux and macOS the server refuses to start when the file's group or other
+users may read or write it: keep it private to the server's account
+(`chmod 600`; `add-user` creates it so). Windows has no such mode to check, so
+there the operator must keep it private: an ACL that grants only the server's
+account access.
 
 `shared` and `anonymous` name the built-in identities and cannot be user ids.
 The server resolves the bearer token to a user and ignores any user or holder
@@ -148,11 +162,23 @@ UPDATE component_rows
  WHERE library_id = '...' AND table_name = '...' AND row_id = '...';
 ```
 
+## Client credentials
+
+A library's `auth` in `library.toml` is the token itself, an
+`${env:SIGNEX_NAME}` reference to an environment variable that holds it, or
+`@signex-keychain:<name>`: the token stored in the OS keychain under an
+entry tied to this server's origin and `<name>`, so a library file that names
+`<name>` but points at another server cannot read it. Store it with
+`signex-cli library token set <url> <name>` (`docs/LIBRARY_SERVER.md`). A
+keychain entry that is missing or a keychain that cannot be read refuses the
+connection with the reason; the reference is never sent as a token. The
+client refuses to send a token over `http://` to a host that is not loopback.
+
 ## Known limitations (Community Preview)
 
-- **Tokens are per user, not per library.** A user's token can read and write
-  every library on the server, and there is no audit of who changed a row (a
-  lock names its holder only while it lasts). The legacy `SIGNEX_API_TOKEN` is
-  one shared password for everyone; prefer the token file. Rotate a token by
-  editing the file and restarting. Keep the server on a network you trust.
+- **No row audit table.** Writes are logged with their user, but rows do not
+  record who changed them last (a lock names its holder only while it lasts).
+  The legacy `SIGNEX_API_TOKEN` is one shared password for everyone, for every
+  library; prefer the token file. Rotate a token by editing the file and
+  restarting. Keep the server on a network you trust.
 - **No built-in TLS** (see Deploying).
