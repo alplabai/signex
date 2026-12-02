@@ -87,7 +87,7 @@ fn check_drc_reads_a_body_from_a_library_it_is_given_that_is_not_open() {
     let rules: Vec<String> = rules_and_items(&found).into_iter().map(|r| r.0).collect();
     assert_eq!(
         rules,
-        ["tall"],
+        ["user::tall"],
         "the 9 mm body breaks the 5 mm limit: {found}"
     );
 }

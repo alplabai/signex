@@ -162,6 +162,9 @@ fn multi_binding_hints_keep_the_order_they_had_on_trunk() {
                 ("cycle_unit", "Ctrl+Q"),
                 // `Shift+N` on a board as on a sheet (#3371).
                 ("toggle_part_fit", "Shift+N"),
+                // Backspace also deletes in the Library context (Caner ruling
+                // 2026-12-02, #3230); Delete stays the hint.
+                ("delete_selection", "DEL"),
             ],
         ),
         (
@@ -172,6 +175,7 @@ fn multi_binding_hints_keep_the_order_they_had_on_trunk() {
                 ("next_layer", "Shift++"),
                 ("next_signal_layer", "Shift+*"),
                 ("cycle_unit", "Ctrl+Q"),
+                ("delete_selection", "DEL"),
             ],
         ),
     ];
@@ -204,8 +208,10 @@ fn multi_binding_hints_keep_the_order_they_had_on_trunk() {
             .collect();
         // `*` moved to next_signal_layer, so it has two bindings too (#2357);
         // `Q` on a board gave cycle_unit its second (#2406); Signex Standard's
-        // `Shift+N` on a board gave toggle_part_fit its second (#3371).
-        let expected = if id == "signex_standard" { 6 } else { 5 };
+        // `Shift+N` on a board gave toggle_part_fit its second (#3371);
+        // Backspace in the Library context gave delete_selection its second in
+        // both profiles (Caner ruling 2026-12-02, #3230).
+        let expected = if id == "signex_standard" { 7 } else { 6 };
         assert_eq!(multi.len(), expected, "{id}: {multi:?}");
     }
 }

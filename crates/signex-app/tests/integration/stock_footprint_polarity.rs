@@ -79,12 +79,15 @@ fn cathode_parts_use_the_polarised_footprint_and_symmetric_parts_the_generic_one
 fn descriptions_name_the_footprint_the_row_really_uses() {
     for (row, _, fp) in paired_rows(&open_stock()) {
         let pn = row.internal_pn.as_str();
-        assert!(
-            row.description
-                .ends_with(&format!(" {} footprint.", fp.name)),
-            "{pn}: {:?}",
-            row.description
-        );
+        // A datasheet-derived land (#3285) appends its source after the
+        // footprint sentence: "<name> footprint. Land: <maker> ...".
+        let named = format!(" {} footprint.", fp.name);
+        let names_it = row.description.ends_with(&named)
+            || row
+                .description
+                .split_once(&named)
+                .is_some_and(|(_, rest)| rest.starts_with(" Land: "));
+        assert!(names_it, "{pn}: {:?}", row.description);
         assert!(
             !row.description.contains("R0805"),
             "{pn}: {:?}",
