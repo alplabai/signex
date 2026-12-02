@@ -14,6 +14,7 @@
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
+use signex_library::footprint_model::LibraryRoot;
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectRules;
@@ -38,6 +39,18 @@ impl Signex {
         board: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
+        self.drc_check_job_with(board, project, self.session_library_roots())
+    }
+
+    /// [`Self::drc_check_job`] reading the parts' 3D bodies from `libraries`
+    /// rather than the session's open ones: the job's result then depends on
+    /// the board, its project and the machine's rules, not on what is open.
+    pub(crate) fn drc_check_job_with(
+        &self,
+        board: &Path,
+        project: Option<&LoadedProject>,
+        libraries: Vec<LibraryRoot>,
+    ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
         let open = self.document_state.pcb_board(board).cloned();
         let classes = project
             .map(|p| p.data.net_classes.clone())
@@ -57,7 +70,6 @@ impl Signex {
             .into_iter()
             .collect();
         let path = board.to_path_buf();
-        let libraries = self.open_library_roots();
         move || {
             let board = match open {
                 Some(board) => board,

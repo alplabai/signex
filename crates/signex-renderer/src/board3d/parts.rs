@@ -187,29 +187,5 @@ fn append_model(scene: &mut Scene3d, stand: &Stand, model: &AttachedModel) {
 /// board, z up from the face the part stands on), turned and offset by its
 /// attachment: what the 3D view draws and DRC measures (#2939).
 pub fn model_point_on_footprint(model: &AttachedModel, p: [f32; 3]) -> [f64; 3] {
-    let [rx, ry, rz] = model.rotation_deg.map(f64::to_radians);
-    let p = turn_xyz(
-        [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])],
-        rx,
-        ry,
-        rz,
-    );
-    // The model's y points up the board; the footprint frame's y points
-    // down it.
-    [
-        p[0] + model.offset_mm[0],
-        -(p[1] + model.offset_mm[1]),
-        p[2] + model.offset_mm[2],
-    ]
-}
-
-/// `p` turned about x by `rx`, then y by `ry`, then z by `rz` (radians,
-/// counter-clockwise looking down each axis).
-fn turn_xyz(p: [f64; 3], rx: f64, ry: f64, rz: f64) -> [f64; 3] {
-    let (s, c) = rx.sin_cos();
-    let p = [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c];
-    let (s, c) = ry.sin_cos();
-    let p = [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
-    let (s, c) = rz.sin_cos();
-    [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]
+    signex_3d_model_importer::placement::point_on_footprint(model.rotation_deg, model.offset_mm, p)
 }

@@ -57,7 +57,7 @@ impl Signex {
             net_classes: classes.clone(),
         });
         self.refresh_panel_ctx();
-        let libraries = self.open_library_roots();
+        let libraries = self.session_library_roots();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -370,7 +370,7 @@ pub(super) fn run_check_with(
     board: &signex_types::pcb::PcbBoard,
     classes: &[signex_types::net_class::NetClass],
     layers: &Layers,
-    libraries: &[(uuid::Uuid, std::path::PathBuf)],
+    libraries: &[signex_library::footprint_model::LibraryRoot],
 ) -> DrcRunResult {
     let mut rules = compile_rules(board, classes, layers)?;
     let models = if rules.measures_bodies() {

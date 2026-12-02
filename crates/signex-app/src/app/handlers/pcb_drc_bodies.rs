@@ -1,18 +1,23 @@
 //! The parts' 3D bodies a DRC run and `query_part_heights` measure (#2939):
 //! the library models of the footprints a board's parts came from, read
-//! with the 3D view's reader (blocking IO, so only in a worker) and turned
-//! into `signex_drc` body models.
+//! with `signex_library::footprint_model` (blocking IO, so only in a worker,
+//! and no 3D view) and turned into `signex_drc` body models. The libraries
+//! a read opens are an input of the run (`LibraryRoot`s): the
+//! `libraries` operand when the command gives one, else the session's open
+//! libraries. Which are chosen is decided here, on the update thread; the
+//! worker reads only what it is handed.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 
 use signex_drc::{BodyModel, BodyModels};
-use signex_renderer::board3d::{ComponentModel, model_point_on_footprint};
+use signex_library::footprint_model::{FootprintModel, LibraryRoot, read_footprint_models};
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::command::{CommandArgs, OperandValue};
 
 impl Signex {
     /// The open libraries by id and root, for a worker that reads models.
@@ -23,14 +28,43 @@ impl Signex {
             .map(|l| (l.library_id, l.root.clone()))
             .collect()
     }
+
+    /// The libraries a DRC read of the command `args` opens: the ones its
+    /// `libraries` operand names, else the session's open libraries.
+    pub(crate) fn drc_library_roots(&self, args: &CommandArgs) -> Vec<LibraryRoot> {
+        libraries_operand(args).unwrap_or_else(|| self.session_library_roots())
+    }
+
+    /// The session's open libraries, the roots a run from the GUI reads.
+    pub(crate) fn session_library_roots(&self) -> Vec<LibraryRoot> {
+        self.open_library_roots()
+            .into_iter()
+            .map(|(id, file)| LibraryRoot::known(id, file))
+            .collect()
+    }
 }
 
-/// The models of `board`'s parts from the open `libraries`, and a line per
-/// model that could not be read (that part's stored height is used).
-/// Nothing is read when no library is open. Blocking IO.
+/// The libraries the `libraries` operand names: `.snxlib` files, separated
+/// as a PATH list is on this host (`;` on Windows, `:` elsewhere). `None`
+/// when the operand is not given.
+pub(crate) fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> {
+    let Some(OperandValue::Text(list)) = args.operand("libraries") else {
+        return None;
+    };
+    Some(
+        std::env::split_paths(list)
+            .filter(|path| !path.as_os_str().is_empty())
+            .map(LibraryRoot::at)
+            .collect(),
+    )
+}
+
+/// The models of `board`'s parts from `libraries`, and a line per model
+/// that could not be read (that part's stored height is used). Nothing is
+/// read when no library is given. Blocking IO.
 pub(crate) fn body_models(
     board: &PcbBoard,
-    libraries: &[(Uuid, PathBuf)],
+    libraries: &[LibraryRoot],
 ) -> (BodyModels, Vec<String>) {
     if libraries.is_empty() {
         return (BodyModels::new(), Vec::new());
@@ -42,7 +76,7 @@ pub(crate) fn body_models(
         .filter_map(|f| f.library_ref.clone())
         .filter(|source| seen.insert(source.clone()))
         .collect();
-    let read = super::board_3d::read_models(&sources, libraries);
+    let read = read_footprint_models(&sources, libraries);
     let models = read
         .models
         .iter()
@@ -61,17 +95,17 @@ pub(crate) fn body_models(
 }
 
 /// A model as the 3D view reads it, as DRC measures it.
-fn body_model(model: &ComponentModel) -> BodyModel {
+fn body_model(model: &FootprintModel) -> BodyModel {
     match model {
-        ComponentModel::Model(attached) => BodyModel::Points(
+        FootprintModel::Model(attached) => BodyModel::Points(
             attached
                 .meshes
                 .iter()
                 .flat_map(|mesh| mesh.positions.iter())
-                .map(|&p| model_point_on_footprint(attached, p))
+                .map(|&p| attached.point_on_footprint(p))
                 .collect(),
         ),
-        ComponentModel::Body(body) => BodyModel::Extrusion {
+        FootprintModel::Body(body) => BodyModel::Extrusion {
             outline: body.outline.clone(),
             offset_z_mm: body.offset_z_mm,
             height_mm: body.height_mm,
@@ -81,7 +115,7 @@ fn body_model(model: &ComponentModel) -> BodyModel {
 
 #[cfg(test)]
 mod tests {
-    use signex_renderer::board3d::{AttachedModel, BodyExtrusion, ModelMesh};
+    use signex_library::footprint_model::{AttachedModel, BodyExtrusion, ModelMesh};
 
     use super::*;
 
@@ -89,7 +123,7 @@ mod tests {
     /// offset applied and its y turned to point down the board.
     #[test]
     fn a_model_is_measured_where_the_3d_view_draws_it() {
-        let model = ComponentModel::Model(AttachedModel {
+        let model = FootprintModel::Model(AttachedModel {
             meshes: vec![ModelMesh {
                 positions: vec![[1.0, 2.0, 3.0]],
                 triangles: Vec::new(),
@@ -102,7 +136,7 @@ mod tests {
             body_model(&model),
             BodyModel::Points(vec![[1.5, -2.5, 4.0]])
         );
-        let body = ComponentModel::Body(BodyExtrusion {
+        let body = FootprintModel::Body(BodyExtrusion {
             outline: None,
             height_mm: 2.0,
             offset_z_mm: 0.25,

@@ -6845,6 +6845,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "signex-3d-model-importer",
  "signex-library",
  "signex-sketch",
  "signex-types",
