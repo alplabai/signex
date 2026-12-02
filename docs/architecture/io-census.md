@@ -49,13 +49,29 @@ The rules are ast-grep rules in `scripts/io-census/rules/`, one per kind:
 | `watch` | file-system watchers |
 | `stdio` | `println!`, `eprintln!`, `dbg!`, the standard streams |
 | `thread` | threads and async runtimes |
-| `macro` | a macro whose arguments name IO (`format!("{}", Uuid::now_v7())`), once per macro call |
-| `helper` | calls of the public IO functions listed in `rules/io-helper.yml` (`atomic_write`, `parse_project`, `write_project`, `Engine::open`, …) |
+| `helper` | a call of an IO function (see below) |
 
-Production code only: `crates/*/src`, without test files (`tests.rs`,
-`tests_*.rs`, `*_tests.rs`, a `tests/` folder), without the module an outline
-`#[cfg(test)] mod x;` names, and without items under a test attribute
-(`utils/in-test.yml`). Comments never count. The paths in
+The `file`, `clock`, `random`, `env`, `process` and `launch` rules also match
+a call inside a macro's arguments (`format!("{}", Uuid::now_v7())`,
+`vec![rfd::FileDialog::new()]`), token by token, one hit per call.
+
+**Callers of IO functions.** A production fn that holds a counted hit is an
+IO function, and every call of it is a `helper` hit; that makes its caller an
+IO function in turn, up the call graph, whatever the visibility (a private
+reader inside a public one is how most of them are built). Calls are found by
+name, so only a name defined once in production code is followed. An IO
+function whose name is shared (`open`, `run`) cannot be followed by name:
+`scripts/io-census/helpers.txt` must list each such function as `ambiguous`,
+so a new one fails until the change lists it and review sees it. A shared
+name can still be followed where it is written with its type, by adding
+`Type::name` to `rules/io-helper.yml` (`Engine::open`,
+`SignexDir::open_folder`). The set is derived, not hand-picked, because a
+hand-picked list misses the functions nobody thought of.
+
+Production code only: `crates/*/src`. Test code is left out by module, never
+by file name: items under a test attribute (`utils/in-test.yml`), the file of
+an outline module under one (`#[cfg(test)] mod x;`, with its `#[path]`), and
+every module declared in such a file. Comments never count. The paths in
 `scripts/io-census/shell-own.txt` are left out; each carries a `what:`,
 `evidence:` and `principle:` block, and a path joins only when all of its IO is
 shell-own in the sense of ADR-0006 (it changes nothing the core computes,
@@ -85,11 +101,16 @@ outside any function), the kind, and how many such calls that function holds.
   An edit elsewhere in a function with baselined IO is listed as a notice for
   review, not a failure: the census compares lines, so it cannot tell a
   reformat or a moved line from a real change.
-- An `ast-grep-ignore` comment with no rule id, or naming an `io-` rule, fails.
+- ast-grep honours many suppression spellings (`//ast-grep-ignore`,
+  `ast-grep-ignore:io-file`, block and doc comments, a trailing comment), so
+  only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
+  any other comment that names ast-grep-ignore fails.
+- `scripts/io-census/helpers.txt` must list exactly the IO functions with a
+  shared name; `--generate` rewrites it.
 
 The text rules' blind spots (renamed and glob imports, fn pointers other than
-`std::fs`, clocks and ids, a method on an already-built client) are listed at
-the top of the script. In the DOMAIN crates the clippy half closes them for
+`std::fs`, clocks and ids, a method on an already-built client, callers
+followed by name) are listed at the top of the script. In the DOMAIN crates the clippy half closes them for
 the calls `scripts/domain-clippy/clippy.toml` bans; elsewhere review does.
 
 ## Shrinking the baseline
@@ -103,7 +124,8 @@ disappears only when its last call goes.
 `lint · repo gates` runs the census with `--no-growth` against the base and
 its controls. The three `check · <os>` jobs run the plain census as well, as
 ADR-0006 decides. ast-grep reads source text whatever the `cfg`, so one run
-already sees the code of every OS; the per-OS runs cost a few seconds each.
+already sees the code of every OS. A run takes about 13 s on a 10-core Mac;
+most of it is the scans of every fn and call that the caller rule needs.
 `check · ubuntu-latest` also runs the clippy half (it needs a build), and
 `lint` its controls on canned clippy output.
 

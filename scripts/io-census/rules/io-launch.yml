@@ -39,3 +39,42 @@ rule:
         - has:
             field: arguments
             regex: '^\(\s*"(open|xdg-open|explorer)"'
+    # The same inside a macro's arguments (`vec![rfd::FileDialog::new()]`,
+    # `tokio::select! { .. }`), which ast-grep reads as tokens: the crate
+    # name before `::`, a dialog type's `new`, a launcher's `Command::new`.
+    - all:
+        - kind: identifier
+        - inside:
+            kind: token_tree
+            stopBy: end
+            inside:
+              kind: macro_invocation
+        - any:
+            - all:
+                - regex: '^(rfd|webbrowser)$'
+                - precedes:
+                    regex: '^::$'
+                - not:
+                    follows:
+                      regex: '^::$'
+            - all:
+                - regex: '^new$'
+                - follows:
+                    regex: '^::$'
+                    follows:
+                      kind: identifier
+                      regex: '^(Async)?(FileDialog|MessageDialog)$'
+                      # `rfd::FileDialog::new` is already counted at `rfd`.
+                      not:
+                        follows:
+                          regex: '^::$'
+            - all:
+                - regex: '^new$'
+                - follows:
+                    regex: '^::$'
+                    follows:
+                      kind: identifier
+                      regex: '^Command$'
+                - precedes:
+                    kind: token_tree
+                    regex: '^\(\s*"(open|xdg-open|explorer)"'

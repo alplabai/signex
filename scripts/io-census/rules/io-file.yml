@@ -44,4 +44,21 @@ rule:
             field: function
             kind: identifier
             regex: '^(read_to_string|create_dir_all|remove_file|remove_dir_all|read_dir|hard_link|symlink_metadata|is_same_file)$'
+        # Inside a macro's arguments: `fs::<fn>`, `File::open`,
+        # `OpenOptions::new`, `.exists()` and the other path probes.
+        - all:
+            - matches: in-macro
+            - any:
+                - all:
+                    - regex: '^[a-z_]+$'
+                    - follows: { regex: '^::$', follows: { kind: identifier, regex: '^fs$' } }
+                - all:
+                    - regex: '^(open|create|create_new|options)$'
+                    - follows: { regex: '^::$', follows: { kind: identifier, regex: '^File$' } }
+                - all:
+                    - regex: '^new$'
+                    - follows: { regex: '^::$', follows: { kind: identifier, regex: '^OpenOptions$' } }
+                - all:
+                    - regex: '^(exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)$'
+                    - follows: { regex: '^\.$' }
     - not: { matches: in-test }

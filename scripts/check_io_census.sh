@@ -5,8 +5,12 @@
 # only shrinks. The rules are the ast-grep rules in scripts/io-census/rules/
 # (file system, temp files, processes, launchers, network, environment, clock,
 # randomness, keyring and clipboard, fonts, git, database, Python, watchers,
-# standard streams, threads, and calls of the public IO functions in
-# io-helper.yml). How to read and shrink the baseline: docs/architecture/io-census.md.
+# standard streams, threads), each also matched token by token inside a
+# macro's arguments. On top, the callers of IO functions: a fn that holds a
+# counted hit is an IO function and every call of it is a `helper` hit, up the
+# call graph (names defined once; a shared name must be listed in
+# scripts/io-census/helpers.txt). How to read and shrink the baseline:
+# docs/architecture/io-census.md.
 #
 # A hit is keyed by its enclosing function:
 #   <crate> <path under the crate>::<fn> <kind> <count>
@@ -18,33 +22,37 @@
 #     <ref>'s baseline (ADR-0006: an edit to a baselined IO line moves the site
 #     to a port). Edits elsewhere in a function with baselined hits are listed
 #     as notices for review, not failures;
-#   - an `ast-grep-ignore` comment with no rule id or naming an `io-` rule.
+#   - any `ast-grep-ignore` comment other than `ast-grep-ignore: <id>, ..`
+#     naming no `io-` or `census-` rule (ast-grep honours many spellings);
+#   - scripts/io-census/helpers.txt not listing exactly the IO functions with
+#     a shared name.
 # There is no override. `--generate` rewrites the baseline and refuses to add a
-# key or raise a count, so it only shrinks it.
+# key or raise a count, so it only shrinks it; it rewrites helpers.txt.
 #
-# Scope: crates/*/src. Left out: files named `tests.rs`, `tests_*.rs`,
-# `*_tests.rs`, anything under a `tests/` or `*_tests/` folder, the files an
-# outline `#[cfg(test)] mod x;` names, items under a test attribute
-# (scripts/io-census/utils/in-test.yml), and the shell-own paths in
-# scripts/io-census/shell-own.txt. io-launch (OS dialogs, browsers,
-# launchers) also counts test code and shell-own paths; only
-# crates/signex-app/src/io_ports/native.rs may do it.
+# Scope: crates/*/src. Test code is left out by module, never by file name:
+# items under a test attribute (scripts/io-census/utils/in-test.yml), the file
+# of an outline module under one (`#[cfg(test)] mod x;`, `#[path]` followed),
+# and every module declared in such a file, to a fixed point. The shell-own
+# paths in scripts/io-census/shell-own.txt are left out too. io-launch (OS
+# dialogs, browsers, launchers) also counts test code and shell-own paths;
+# only crates/signex-app/src/io_ports/native.rs may do it.
 #
-# Blind spots: a macro's token tree is matched by text (io-macro, one hit per
-# macro, a narrower name list); calls are matched by path text, so a renamed
-# import (`use std::fs as f`), a glob import, a fn pointer other than an fs
-# function, clock or id source, and a method on a client not named `client`
-# are not seen, while another type's method named like a path probe
-# (`.exists()`) counts; in the DOMAIN crates the clippy half below closes these
-# for the banned calls;
-# two fns with one name in one file share a key; an outline test module with
-# `#[path]` is not followed; the edit rule compares lines, so it cannot tell
-# a reformat from a change.
+# Blind spots: calls are matched by path text, so a renamed import (`use
+# std::fs as f`), a glob import, a fn pointer other than an fs function, clock
+# or id source, and a method on a client not named `client` are not seen,
+# while another type's method named like a path probe (`.exists()`) counts; in
+# the DOMAIN crates the clippy half below closes these for the banned calls.
+# Callers are followed by name: a unique workspace name that std or a
+# dependency also uses (`.take()`) over-counts, a call through a fn pointer or
+# a generic call (`f::<T>()`) is not followed, and a shared name is followed
+# only as `Type::name` in rules/io-helper.yml. Two fns with one name in one
+# file share a key. The edit rule compares lines, so it cannot tell a reformat
+# from a change.
 #
 # Usage: scripts/check_io_census.sh                    # check
 #        scripts/check_io_census.sh --no-growth <ref>  # check, and the <ref> rules above (CI)
 #        scripts/check_io_census.sh --generate         # shrink the baseline to the tree
-#        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per counted hit
+#        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per direct hit
 # The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
 # bans over the DOMAIN crates and fails on any banned call the census does not
 # count, so a renamed or glob import cannot hide one. Both enforce one rule and
@@ -79,7 +87,6 @@ ROOT="${IO_CENSUS_ROOT:-$(cd "$HERE/.." && pwd)}"
 BASELINE="scripts/io-census-baseline.txt"
 SHELL_OWN="scripts/io-census/shell-own.txt"
 LAUNCH_ADAPTER="crates/signex-app/src/io_ports/native.rs"
-TEST_FILE='(^|/)tests(_[A-Za-z0-9_]+)?\.rs$|_tests\.rs$|(^|/|_)tests/'
 export LC_ALL=C
 
 cd "$ROOT"
@@ -109,69 +116,198 @@ while IFS=$'\t' read -r tag rest; do
 done <<<"$shell_own"
 own_paths="$(awk -F'\t' '$1 == "PATH" { print $2 }' <<<"$shell_own")"
 
-# ---- suppressions would be an override.
-suppressed="$(grep -rnE --include='*.rs' 'ast-grep-ignore[[:space:]]*($|:.*(^|[^A-Za-z0-9_-])io-)' crates/*/src || true)"
+# ---- suppressions would be an override. ast-grep honours many spellings
+# (`//ast-grep-ignore`, `ast-grep-ignore:io-file`, `ast-grep-ignore : a,io-x`,
+# block and doc comments, a trailing comment), so only one form passes:
+# `ast-grep-ignore: <id>[, <id>]` (a `(reason)` may follow), no id `io-*` or
+# `census-*`. Anything else that names ast-grep-ignore fails.
+suppressed="$({ grep -rnF --include='*.rs' 'ast-grep-ignore' crates/*/src || true; } | awk '
+  {
+    rest = $0; bad = 0
+    while (match(tolower(rest), /ast-grep-ignore/)) {
+      rest = substr(rest, RSTART + RLENGTH)
+      if (substr(rest, 1, 1) != ":") { bad = 1; break }
+      ids = substr(rest, 2); sub(/\(.*/, "", ids); sub(/\*\/.*/, "", ids)
+      n = split(ids, part, ",")
+      if (n == 0) bad = 1
+      for (i = 1; i <= n; i++) {
+        id = part[i]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", id)
+        if (id !~ /^[A-Za-z0-9_-]+$/ || id ~ /^(io|census)-/) bad = 1
+      }
+    }
+    if (bad) print
+  }')"
 if [[ -n "$suppressed" ]]; then
-  fail "an ast-grep-ignore comment would hide census hits; move the IO behind a port instead:"
+  fail "an ast-grep-ignore comment would hide census hits (only \`ast-grep-ignore: <id>, ..\` naming no io- rule is allowed); move the IO behind a port instead:"
   awk '{ print "    " $0 }' <<<"$suppressed"
 fi
 
 # ---- scan.
 scan="$(ast-grep scan -c "$CONFIG" --json=stream crates/*/src)" || stop "ast-grep could not scan crates/*/src."
-# `<file>\t<line>\t<kind>` per production hit, line 1-based.
-hits="$(jq -nr --arg tf "$TEST_FILE" --arg own "$own_paths" --arg adapter "$LAUNCH_ADAPTER" '
-  def norm: gsub("\\\\"; "/");
+# Test code is what the in-test rule marks, plus the module an outline
+# `#[cfg(test)] mod x;` names (x.rs, x/mod.rs and everything under x/). A
+# file's name alone (`tests_util.rs`) marks nothing.
+testmods="$(jq -n '
   def folders: split("/") | range(1; length) as $i | .[0:$i] | join("/");
-  [inputs] as $all
-  | ($own | split("\n") | map(select(. != "") | {key: sub("/$"; ""), value: true}) | from_entries) as $own
-  # Modules an outline `#[cfg(test)] mod x;` names: x.rs and x/.
-  | ([ $all[] | select(.ruleId == "census-test-mod")
-      | (.file | norm) as $f
+  [inputs | select(.ruleId | startswith("census-")) | .file |= gsub("\\\\"; "/")] as $all
+  # `#[path = "x.rs"]` lines per file: the next outline module after it takes it.
+  | ([$all[] | select(.ruleId == "census-mod-path")
+      | {file, line: .range.end.line, path: (.text | capture("\"(?<p>[^\"]+)\"").p)}]) as $paths
+  # Each outline module: the file stem or folder it names, and whether it is
+  # under a test attribute itself.
+  | [$all[] | select(.ruleId == "census-test-mod" or .ruleId == "census-mod")
+      | .file as $f | .range.start.line as $l
+      | ([$paths[] | select(.file == $f and .line < $l and .line >= $l - 8)] | last) as $p
       | (.text | capture("mod\\s+(?<m>[A-Za-z_][A-Za-z0-9_]*)\\s*;").m) as $m
-      | (if ($f | test("(^|/)(mod|lib|main)\\.rs$")) then ($f | sub("/[^/]*$"; "")) else ($f | sub("\\.rs$"; "")) end) as $dir
-      | {key: ($dir + "/" + $m), value: true} ] | from_entries) as $testmods
-  | $all[] | select(.ruleId | startswith("io-"))
+      | {file: $f, test: (.ruleId == "census-test-mod"),
+         target: (if $p then ($f | sub("/[^/]*$"; "")) + "/" + ($p.path | sub("\\.rs$"; ""))
+                  elif ($f | test("(^|/)(mod|lib|main)\\.rs$")) then ($f | sub("/[^/]*$"; "")) + "/" + $m
+                  else ($f | sub("\\.rs$"; "")) + "/" + $m end)}] as $mods
+  # A module is test code when it is under a test attribute or declared in a
+  # file that is test code (a module of a test module), to a fixed point.
+  | def covered($set): . as $f | any(($f | sub("\\.rs$"; "")), ($f | folders); $set[.]);
+    def grow($set):
+      ([$mods[] | select(.test or (.file | covered($set))) | {key: .target, value: true}] | from_entries) as $next
+      | if ($next | length) == ($set | length) then $set else grow($next) end;
+    grow({})' <<<"$scan")" || stop "jq could not read the scan."
+own="$(jq -Rn '[inputs | select(. != "") | {key: sub("/$"; ""), value: true}] | from_entries' <<<"$own_paths")"
+# jq definitions shared by every scan below (`--argjson testmods`, `--argjson own`).
+SCOPE='def norm: gsub("\\\\"; "/");
+  def folders: split("/") | range(1; length) as $i | .[0:$i] | join("/");
+  def in_test: any(sub("\\.rs$"; ""), folders; $testmods[.]);
+  def in_own: any(., folders; $own[.]);
+'
+# `<file>\t<line>\t<kind>\t<end line>\t<column>` per production hit, 1-based.
+hits="$(jq -nr --argjson testmods "$testmods" --argjson own "$own" --arg adapter "$LAUNCH_ADAPTER" "$SCOPE"'
+  inputs | select(.ruleId | startswith("io-"))
   | (.file | norm) as $f
-  | select(
-      if .ruleId == "io-launch" then $f != $adapter
-      else
-        ($f | test($tf) | not)
-        and (any($f | sub("\\.rs$"; ""), folders; $testmods[.]) | not)
-        and (any($f, ($f | folders); $own[.]) | not)
-      end)
-  | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1)] | @tsv
+  | select(if .ruleId == "io-launch" then $f != $adapter else ($f | in_test | not) and ($f | in_own | not) end)
+  | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1), (.range.start.column + 1)] | @tsv
 ' <<<"$scan")" || stop "jq could not read the scan."
 
-# The census hits themselves, for the clippy half (scripts/check_domain_io.sh).
+# The direct hits, for the clippy half (scripts/check_domain_io.sh).
 if [[ "$mode" == hits ]]; then
-  printf '%s\n' "$hits"
+  verdict=fail
+  (( status )) && exit 1
+  cut -f1-4 <<<"$hits"
   verdict=ok
   exit 0
 fi
 
-# ---- enclosing fns of the hit files: `<file>\t<start>\t<end>\t<name>`.
-fns=""
-if [[ -n "$hits" ]]; then
-  files=()
-  while IFS= read -r f; do files+=("$f"); done < <(cut -f1 <<<"$hits" | sort -u)
-  fn_scan="$(ast-grep scan --json=stream --inline-rules '
+# ---- production fns and calls, read in ast-grep's compact `github` format
+# (`::notice file=F,line=L,endLine=E,title=ID::MESSAGE`, the message being the
+# fn or callee name).
+gh_scan() {
+  ast-grep scan -c "$CONFIG" --format github --inline-rules "$1" crates/*/src | awk -v OFS='\t' '
+    index($0, "::notice file=") == 1 {
+      s = substr($0, 15)
+      i = index(s, ",line="); f = substr(s, 1, i - 1); s = substr(s, i + 6)
+      i = index(s, ",endLine="); l = substr(s, 1, i - 1); s = substr(s, i + 9)
+      i = index(s, ",title="); e = substr(s, 1, i - 1); s = substr(s, i + 7)
+      i = index(s, "::"); m = substr(s, i + 2)
+      gsub(/\\/, "/", f); gsub(/%2C/, ",", f); gsub(/%3A/, ":", f); gsub(/%25/, "%", f)
+      print f, l, e, m
+    }'
+}
+# in_scope <test|code>: keep rows whose file (column 1) is not a test module's
+# file, and with `code` also not under a shell-own path.
+scope_keys="$(jq -r '"T\t" + keys[]' <<<"$testmods"; jq -r '"O\t" + keys[]' <<<"$own")"
+in_scope() {
+  awk -F'\t' -v OFS='\t' -v want="$1" '
+    function covered(f, tag,   p, n, part, i, acc) {
+      p = f; if (tag == "T") sub(/\.rs$/, "", p)
+      if ((tag SUBSEP p) in key) return 1
+      n = split(f, part, "/"); acc = ""
+      for (i = 1; i < n; i++) { acc = (i == 1 ? part[1] : acc "/" part[i]); if ((tag SUBSEP acc) in key) return 1 }
+      return 0
+    }
+    FNR == NR { if (NF == 2) key[$1, $2] = 1; next }
+    NF {
+      if (!($1 in keep)) keep[$1] = !covered($1, "T") && (want != "code" || !covered($1, "O"))
+      if (keep[$1]) print
+    }
+  ' <(printf '%s\n' "$scope_keys") -
+}
+# `<file>\t<start>\t<end>\t<name>` per production fn.
+fns="$(gh_scan '
 id: census-fn
 language: rust
+severity: info
+message: $NAME
 rule:
   kind: function_item
-  has: {field: name, pattern: $NAME}' "${files[@]}")" || stop "ast-grep could not list the functions."
-  fns="$(jq -r '[(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), .metaVariables.single.NAME.text] | @tsv' <<<"$fn_scan")"
+  has: {field: name, pattern: $NAME}
+  not: {matches: in-test}' | in_scope test)" || stop "ast-grep could not list the functions."
+# `<file>\t<line>\t<line>\t<name>` per call by name (`f(..)`, `a::f(..)`, `x.f(..)`).
+callees="$(gh_scan '
+id: census-callee
+language: rust
+severity: info
+message: $N
+rule:
+  pattern: $N
+  any:
+    - {kind: identifier, inside: {field: function, kind: call_expression}}
+    - {kind: identifier, inside: {field: name, kind: scoped_identifier, inside: {field: function, kind: call_expression}}}
+    - {kind: field_identifier, inside: {field: field, kind: field_expression, inside: {field: function, kind: call_expression}}}
+  not: {matches: in-test}' | in_scope code)" || stop "ast-grep could not list the calls."
+
+# ---- callers of IO functions (ADR-0006: the census also counts the callers
+# of public IO functions). A fn that holds a counted hit is an IO function,
+# and every call of it is a `helper` hit, which makes its caller an IO
+# function in turn, up the call graph. Calls are matched by name, so only a
+# name defined once in production code is followed; an IO function whose name
+# is shared is not, and scripts/io-census/helpers.txt must list it as
+# `ambiguous` (a ratchet: a new one fails until the list names it).
+derived="$(awk -F'\t' -v OFS='\t' '
+  function inner(f, l,   i, b, bs) {
+    b = ""; bs = 0
+    for (i = 1; i <= nf[f]; i++) if (fs[f, i] <= l && l <= fe[f, i] && fs[f, i] >= bs) { b = i; bs = fs[f, i] }
+    return b
+  }
+  function mark(f, l,   i) {
+    i = inner(f, l)
+    if (i == "" || ((f, i) in io)) return
+    io[f, i] = 1; queue[++qn] = fname[f, i]
+  }
+  FNR == 1 { part++ }
+  part == 1 { if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4; defs[$4]++ } next }
+  part == 2 { if (NF) mark($1, $2 + 0); next }
+  NF { rows[$4] = rows[$4] " " FNR; cf[FNR] = $1; cl[FNR] = $2 + 0 }
+  END {
+    for (q = 1; q <= qn; q++) {
+      n = queue[q]
+      if (n in done) continue
+      done[n] = 1
+      if (!(n in rows)) continue
+      if (defs[n] != 1) { print "ambiguous", n, defs[n] " definitions"; continue }
+      k = split(rows[n], r, " ")
+      for (j = 1; j <= k; j++) { print "hit", cf[r[j]], cl[r[j]], "helper", cl[r[j]], 0; mark(cf[r[j]], cl[r[j]]) }
+    }
+  }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$callees"))"
+hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6 }' <<<"$derived")" | grep -v '^$' || true)"
+catalogue="$(awk -F'\t' -v OFS='\t' '$1 == "ambiguous"' <<<"$derived" | sort -u)"
+
+# helpers.txt must list exactly the IO functions the census cannot follow.
+HELPERS="scripts/io-census/helpers.txt"
+listed_helpers=""
+[[ -f "$HELPERS" ]] && listed_helpers="$(tr -d '\r' < "$HELPERS" | grep -vE '^[[:space:]]*(#|$)' | awk -v OFS='\t' '
+  { rest = $0; sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]*/, "", rest); print $1, $2, rest }' | sort -u || true)"
+if [[ "$mode" != generate && "$listed_helpers" != "$catalogue" ]]; then
+  fail "$HELPERS does not match the IO functions with a shared name; run \`bash scripts/check_io_census.sh --generate\` and review the change (- listed, + found):"
+  diff <(printf '%s\n' "$listed_helpers") <(printf '%s\n' "$catalogue") | awk '/^</ { print "    -" substr($0, 3) } /^>/ { print "    +" substr($0, 3) }' | tr '\t' ' ' || true
 fi
 
 # `<file>\t<line>\t<kind>\t<fn>\t<fn start>\t<fn end>`: the innermost fn holds the hit.
 located="$(awk -F'\t' -v OFS='\t' '
-  FNR == NR { n[$1]++; fs[$1, n[$1]] = $2; fe[$1, n[$1]] = $3; fname[$1, n[$1]] = $4; next }
+  FNR == NR { if (NF) { n[$1]++; fs[$1, n[$1]] = $2 + 0; fe[$1, n[$1]] = $3 + 0; fname[$1, n[$1]] = $4 } next }
   NF {
-    best = ""; bs = 0; be = 0
+    best = "<top>"; bs = 0; be = 0
     for (i = 1; i <= n[$1]; i++)
       if (fs[$1, i] <= $2 && $2 <= fe[$1, i] && fs[$1, i] >= bs) { best = fname[$1, i]; bs = fs[$1, i]; be = fe[$1, i] }
-    print $1, $2, $3, (best == "" ? "<top>" : best), bs, be
+    print $1, $2, $3, best, bs, be
   }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits"))"
+
 
 # `<crate> <path>::<fn> <kind>` per hit; `found` counts them.
 key_of() { awk -F'\t' '{ split($1, p, "/"); path = substr($1, length(p[1]) + length(p[2]) + 3); print p[2] " " path "::" $4 " " $3 }'; }
@@ -230,7 +366,15 @@ if [[ "$mode" == generate ]]; then
     echo "# Reading it and moving a site: docs/architecture/io-census.md."
     printf '%s\n' "$found" | grep -v '^$' || true
   } > "$BASELINE"
-  echo "IO census: wrote $BASELINE ($(printf '%s\n' "$found" | grep -c . || true) lines)."
+  {
+    echo "# IO functions the census cannot follow (scripts/check_io_census.sh, #3478):"
+    echo "# \`ambiguous <fn> <n> definitions\`: a production fn that does IO and is called,"
+    echo "# but whose name is shared, so its callers cannot be told apart by name and"
+    echo "# are not counted. Generated; review its diff. Shrink it by renaming the fn,"
+    echo "# moving its IO behind a port, or adding \`Type::fn\` to rules/io-helper.yml."
+    printf '%s\n' "$catalogue" | grep -v '^$' | tr '\t' ' ' || true
+  } > "$HELPERS"
+  echo "IO census: wrote $BASELINE ($(printf '%s\n' "$found" | grep -c . || true) lines) and $HELPERS ($(printf '%s\n' "$catalogue" | grep -c . || true) lines)."
   verdict=ok
   exit 0
 fi

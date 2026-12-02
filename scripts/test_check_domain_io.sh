@@ -11,10 +11,10 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 failures=0
 
-# hit <file> <line> <method>: one clippy disallowed_methods message.
+# hit <file> <line> <method> [column]: one clippy disallowed_methods message.
 hit() {
   # shellcheck disable=SC2016 # the backticks are clippy's, not a command
-  printf '{"reason":"compiler-message","message":{"code":{"code":"clippy::disallowed_methods"},"message":"use of a disallowed method `%s`","spans":[{"is_primary":true,"file_name":"%s","line_start":%s,"column_start":5}]}}\n' "$3" "$1" "$2"
+  printf '{"reason":"compiler-message","message":{"code":{"code":"clippy::disallowed_methods"},"message":"use of a disallowed method `%s`","spans":[{"is_primary":true,"file_name":"%s","line_start":%s,"column_start":%s}]}}\n' "$3" "$1" "$2" "${4:-5}"
 }
 
 # run_case <name> <expected exit> <census hits, `file<TAB>line<TAB>kind<TAB>end line` rows> <clippy JSON lines>
@@ -39,7 +39,21 @@ run_case clean 0 '' '{"reason":"build-finished","success":true}'
 run_case counted_by_census 0 "$A${T}1${T}file${T}1" "$(hit $A 1 std::fs::read)"
 run_case renamed_import_unseen 1 '' "$(hit $A 1 std::fs::read)"
 run_case other_line_unseen 1 "$A${T}2${T}file${T}2" "$(hit $A 1 std::fs::read)"
-run_case two_calls_one_line 0 "$A${T}1${T}file${T}1" "$(hit $A 1 std::fs::read; hit $A 1 std::time::Instant::now)"
+run_case two_kinds_one_line 0 "$A${T}1${T}file${T}1
+$A${T}1${T}clock${T}1" "$(hit $A 1 std::fs::read; hit $A 1 std::time::Instant::now 30)"
+run_case uncounted_kind_on_the_line 1 "$A${T}1${T}file${T}1" "$(hit $A 1 std::fs::read; hit $A 1 std::time::Instant::now 30)"
+run_case second_call_on_the_line 1 "$A${T}1${T}file${T}1" "$(hit $A 1 std::fs::read; hit $A 1 std::fs::read 30)"
+run_case each_kind_mapped 0 "$A${T}1${T}file${T}1
+$A${T}2${T}clock${T}2
+$A${T}3${T}random${T}3
+$A${T}4${T}network${T}4" "$(hit $A 1 std::path::Path::exists; hit $A 2 chrono::Utc::now; hit $A 3 uuid::Uuid::now_v7; hit $A 4 reqwest::blocking::Client::post)"
+# `use std::fs as f;` then `std::thread::spawn(move || { f::read(..) })`: the
+# read sits inside the counted thread call, which must not count it.
+run_case renamed_read_inside_thread_span 1 "$A${T}1${T}thread${T}3" "$(hit $A 2 std::fs::read)"
+run_case innermost_leaves_outer_free 0 "$A${T}1${T}file${T}3
+$A${T}2${T}file${T}2" "$(hit $A 2 std::fs::read; hit $A 3 std::fs::write)"
+run_case each_census_hit_counts_once 1 "$A${T}1${T}file${T}3
+$A${T}2${T}file${T}2" "$(hit $A 2 std::fs::read; hit $A 2 std::fs::write 30; hit $A 2 std::fs::read 50)"
 run_case method_on_a_later_line 0 "$A${T}3${T}file${T}4" "$(hit $A 4 std::path::Path::canonicalize)"
 run_case after_the_census_hit 1 "$A${T}3${T}file${T}4" "$(hit $A 5 std::path::Path::canonicalize)"
 run_case census_only_hit 0 "$A${T}7${T}process${T}7" '{"reason":"build-finished","success":true}'

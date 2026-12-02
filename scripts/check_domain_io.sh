@@ -11,9 +11,9 @@
 # scripts/domain-clippy/clippy.toml (std::fs, Path probes,
 # Instant/SystemTime/chrono ::now, Uuid::now_v7/new_v4,
 # reqwest::blocking::get and blocking Client::get/post/execute) runs over
-# their lib and bin targets, so tests are exempt. Every hit must sit on a
-# line the census counts (`check_io_census.sh --hits`); a hit the census does
-# not see fails, and the fix is to write the call so the census rules see it
+# their lib and bin targets, so tests are exempt. Every hit must be counted by
+# its own census hit of the same kind (`check_io_census.sh --hits`, matching
+# below); a hit the census does not count fails, and the fix is to write the call so the census rules see it
 # (a plain path, no renamed import) or to extend a rule in
 # scripts/io-census/rules/. Whether the counted site may exist at all is the
 # census baseline's question, not this script's.
@@ -72,17 +72,31 @@ found="$(
     select(.reason == "compiler-message") | .message
     | select(.code.code == "clippy::disallowed_methods")
     | (.spans[] | select(.is_primary)) as $s
-    | "\($s.file_name):\($s.line_start)\t\(.message)"
-  ' <<<"$json" | tr -d '\r' | sort -u
+    | "\($s.file_name):\($s.line_start):\($s.column_start)\t\(.message)"
+  ' <<<"$json" | tr -d '\r' | sort -u | sort -t: -k1,1 -k2,2n -k3,3n
 )"
-# A clippy hit is counted when it sits inside the lines of a census hit in the
-# same file (clippy points at a method's name, the census at the whole call).
+# A clippy hit is counted by one census hit of its kind (fs and Path calls:
+# file; `now`: clock; Uuid: random; reqwest: network) in the same file whose
+# lines hold it (clippy points at a method's name, the census at the whole
+# call). The innermost such hit is taken and each census hit counts one call,
+# so a renamed call inside a counted call of another kind, or a second call
+# on the line of a counted one, is still unseen.
 unseen="$(awk -F'\t' '
-  FNR == NR { if (NF >= 4) { n[$1]++; s[$1, n[$1]] = $2; e[$1, n[$1]] = $4 } next }
+  FNR == NR { if (NF >= 4) { n[$1]++; s[$1, n[$1]] = $2 + 0; k[$1, n[$1]] = $3; e[$1, n[$1]] = $4 + 0 } next }
   NF {
     split($1, at, ":"); f = at[1]; l = at[2] + 0
-    for (i = 1; i <= n[f]; i++) if (s[f, i] <= l && l <= e[f, i]) next
-    print $1 "\t" $2
+    if ($2 ~ /std::fs::|std::path::Path::/) want = "file"
+    else if ($2 ~ /::now`/) want = "clock"
+    else if ($2 ~ /uuid::Uuid::/) want = "random"
+    else if ($2 ~ /reqwest::/) want = "network"
+    else want = ""
+    best = 0
+    for (i = 1; i <= n[f]; i++) {
+      if (k[f, i] != want || used[f, i] || s[f, i] > l || l > e[f, i]) continue
+      if (!best || e[f, i] - s[f, i] < e[f, best] - s[f, best]) best = i
+    }
+    if (best) used[f, best] = 1
+    else print f ":" l "\t" $2
   }
 ' <(printf '%s\n' "$counted") <(printf '%s\n' "$found"))"
 

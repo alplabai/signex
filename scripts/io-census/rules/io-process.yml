@@ -4,26 +4,37 @@ severity: info
 message: a child process or process exit (launching a browser or file manager is io-launch)
 rule:
   all:
-    - kind: call_expression
     - any:
-        - has:
-            field: function
-            kind: scoped_identifier
-            regex: '^(std::|tokio::)?(process::)?(Command::new|exit|abort)$'
-        - has:
-            field: function
-            kind: identifier
-            regex: '^(exit|abort)$'
-            # bare `exit(..)` only after `use std::process::exit;`
-            inside:
-              stopBy: end
-              kind: source_file
-              has:
-                stopBy: end
-                kind: use_declaration
-                regex: 'std::process::(\{[^}]*\b)?(exit|abort)\b'
-    - not:
-        has:
-          field: arguments
-          regex: '^\(\s*"(open|xdg-open|explorer)"'
+        - all:
+            - kind: call_expression
+            - any:
+                - has:
+                    field: function
+                    kind: scoped_identifier
+                    regex: '^(std::|tokio::)?(process::)?(Command::new|exit|abort)$'
+                - has:
+                    field: function
+                    kind: identifier
+                    regex: '^(exit|abort)$'
+                    # bare `exit(..)` only after `use std::process::exit;`
+                    inside:
+                      stopBy: end
+                      kind: source_file
+                      has:
+                        stopBy: end
+                        kind: use_declaration
+                        regex: 'std::process::(\{[^}]*\b)?(exit|abort)\b'
+            - not:
+                has:
+                  field: arguments
+                  regex: '^\(\s*"(open|xdg-open|explorer)"'
+        # `Command::new` inside a macro's arguments (launchers are io-launch).
+        - all:
+            - matches: in-macro
+            - regex: '^new$'
+            - follows: { regex: '^::$', follows: { kind: identifier, regex: '^Command$' } }
+            - not:
+                precedes:
+                  kind: token_tree
+                  regex: '^\(\s*"(open|xdg-open|explorer)"'
     - not: { matches: in-test }

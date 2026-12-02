@@ -1,0 +1,14 @@
+# Not a census hit: an outline module that is not itself under a test
+# attribute (`mod x;`). scripts/check_io_census.sh treats its file as test
+# code when the declaring file is test code (a module of a test module).
+id: census-mod
+language: rust
+severity: hint
+message: outline module
+rule:
+  kind: mod_item
+  not:
+    any:
+      - has:
+          kind: declaration_list
+      - matches: in-test

@@ -32,13 +32,31 @@ crates/signex-app/src/app/state/keymap_writing.rs
 crates/signex-app/src/app/handlers/dock/keymap_quit_wait.rs
 crates/signex-app/src/app/handlers/keymap_mod_prompt.rs
 
-# what: the UI preference store (prefs.json) and the UI font catalog.
-# evidence: fonts/mod.rs, prefs_file.rs, ordered_write.rs, merge_queue.rs and
-#   misc.rs read and write prefs.json; catalog.rs scans the system fonts for the
-#   UI font picker.
-# principle: UI preference values and UI fonts are shell-own; the core never
-#   reads prefs.json and measures saved text with bundled and project fonts (N4).
-crates/signex-app/src/fonts
+# what: the UI-only keys of prefs.json and the UI font catalog.
+# evidence: each file reads or writes one UI key (board view state, the dock
+#   layout, fast grids, the language, the layer strip, the PCB bar's last
+#   rows, the Components panel views, filter presets, the first-run tour and
+#   browser searches, the recent and pinned projects list); bundled.rs
+#   registers the built-in fonts with iced; catalog.rs scans the system fonts
+#   for the UI font picker and the on-screen fallback.
+# principle: UI preference values and UI fonts are shell-own. The shared
+#   prefs.json read and write (fonts/mod.rs, prefs_file.rs, ordered_write.rs,
+#   merge_queue.rs) and the core-scope keys (ERC severities and pin matrix,
+#   confirmed library origins, agent modes, extension prefs, component
+#   classes, setup profiles) stay counted: they go to PersonalStore (N11), and
+#   text measuring (measure.rs, resolve.rs, project_fonts.rs) is core (N4).
+crates/signex-app/src/fonts/board_views.rs
+crates/signex-app/src/fonts/bundled.rs
+crates/signex-app/src/fonts/catalog.rs
+crates/signex-app/src/fonts/components_views.rs
+crates/signex-app/src/fonts/dock_layout.rs
+crates/signex-app/src/fonts/fast_grids.rs
+crates/signex-app/src/fonts/language.rs
+crates/signex-app/src/fonts/layer_strip.rs
+crates/signex-app/src/fonts/misc.rs
+crates/signex-app/src/fonts/pcb_bar.rs
+crates/signex-app/src/fonts/presets.rs
+crates/signex-app/src/fonts/recent.rs
 
 # what: the user config folder the preference and keymap files live in.
 # evidence: config_root.rs resolves it from the environment and clears a stale
@@ -46,11 +64,14 @@ crates/signex-app/src/fonts
 # principle: the shell's own stored files (ADR-0006 "One IO path").
 crates/signex-app/src/config_root.rs
 
-# what: the Preferences dialog handlers.
-# evidence: they read a picked keymap backup, open the prefs folder and save
-#   the keymap on a thread.
-# principle: UI preference values and the keymap are shell-own.
-crates/signex-app/src/app/handlers/preferences
+# what: the Preferences dialog's keymap and prefs-folder handlers.
+# evidence: keymap.rs and keymap_save.rs save the keymap on a thread;
+#   prefs_file.rs opens the prefs folder. The rest of the dialog's handlers
+#   stay counted, since they may write core-scope settings.
+# principle: the keymap and the shell's own folders are shell-own.
+crates/signex-app/src/app/handlers/preferences/keymap.rs
+crates/signex-app/src/app/handlers/preferences/keymap_save.rs
+crates/signex-app/src/app/handlers/preferences/prefs_file.rs
 
 # what: UI layout, window geometry and window controls.
 # evidence: workspace layouts and the dock layout are read and written as UI
@@ -63,12 +84,12 @@ crates/signex-app/src/app/window_geometry.rs
 crates/signex-app/src/app/handlers/window_geometry_events.rs
 crates/signex-app/src/app/handlers/window_controls.rs
 
-# what: UI preference lists of the search box and the components panel.
-# evidence: search_prefs_persist.rs and components_panel/global_prefs.rs keep
-#   recent searches and panel lists in the user config folder.
+# what: the search box's saved searches.
+# evidence: search_prefs_persist.rs writes the recent searches to the user
+#   config folder on a timer. (components_panel/global_prefs.rs is the Global
+#   library mount list, which decides what the core mounts: it stays counted.)
 # principle: UI preference values are shell-own.
 crates/signex-app/src/app/handlers/dock/search_prefs_persist.rs
-crates/signex-app/src/panels/components_panel/global_prefs.rs
 
 # what: the log and frame-timing diagnostics.
 # evidence: diagnostics.rs writes the log file and standard error with a clock
@@ -99,14 +120,13 @@ crates/signex-app/src/chrome
 crates/signex-app/src/pan_zoom_bench
 crates/signex-app/src/app/handlers/pan_zoom_bench.rs
 
-# what: the command-line shell's entry point and its agent log.
-# evidence: main.rs reads arguments and writes results to standard streams;
-#   agent_log.rs keeps the CLI's own journal folder.
-# principle: launch arguments, standard streams and the shell's log are
-#   shell-own. Path confinement (confine.rs, policy.rs, roots.rs) decides what
-#   the core admits, so it stays on the baseline.
+# what: the command-line shell's entry point.
+# evidence: main.rs reads arguments and writes results to standard streams.
+# principle: launch arguments and standard streams are shell-own. Path
+#   confinement (confine.rs, policy.rs, roots.rs) decides what the core admits,
+#   and agent_log.rs reads the project's .signex/ agent journal, so they stay
+#   on the baseline.
 crates/signex-cli/src/main.rs
-crates/signex-cli/src/agent_log.rs
 
 # what: the library server.
 # evidence: its own Postgres database, TCP listener, environment configuration,

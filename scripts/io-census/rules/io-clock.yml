@@ -15,4 +15,9 @@ rule:
           regex: '^(std::time::|time::)?(SystemTime|Instant)::now$|^(chrono::)?(Utc|Local)::(now|today)$|^(time::)?OffsetDateTime::now_(utc|local)$'
           inside:
             kind: arguments
+        # Inside a macro's arguments.
+        - all:
+            - matches: in-macro
+            - regex: '^(now|today)$'
+            - follows: { regex: '^::$', follows: { kind: identifier, regex: '^(SystemTime|Instant|Utc|Local)$' } }
     - not: { matches: in-test }

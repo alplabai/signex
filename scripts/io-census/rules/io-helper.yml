@@ -1,18 +1,18 @@
-# A call of a public IO function of a signex crate: the call does IO as surely
-# as a std::fs call, so its callers are counted too, as the engine-ids
-# allowlist counts the callers of its minting helper. Add a function here when
-# it is public, does IO and is called from another module.
+# A qualified call of an IO function whose name is shared (listed `ambiguous`
+# in scripts/io-census/helpers.txt). scripts/check_io_census.sh follows the
+# callers of every IO function with a unique name on its own; a shared name
+# cannot be followed by name, but a call written with its type can. Add a
+# `Type::name` here only for a name the script lists as ambiguous, or its
+# calls count twice.
 id: io-helper
 language: rust
 severity: info
-message: a call of a public IO function (atomic_write, parse_project, write_project, ...)
+message: a call of an IO function with a shared name, written with its type
 rule:
   all:
     - kind: call_expression
     - has:
         field: function
-        any:
-          - kind: identifier
-          - kind: scoped_identifier
-        regex: '(^|::)(atomic_write|atomic_write_existing_dir|atomic_write_new|parse_project|write_project|files_on_disk|retarget_library_entry|read_block_diagram|read_user_materials|sync_agent_journal_ignore|project_template_file|import_model)$|(^|::)Engine::open$'
+        kind: scoped_identifier
+        regex: '(^|::)(Engine::open|SignexDir::open_folder)$'
     - not: { matches: in-test }

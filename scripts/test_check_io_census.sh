@@ -61,7 +61,7 @@ case_one moved_to_other_fn 1 "$LIB" 'fn g() { std::fs::read("a"); }' 'demo src/l
 case_one top_level_key 0 "$LIB" 'static T: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(|| std::time::Instant::now());' 'demo src/lib.rs::<top> clock 1'
 case_one inner_fn_key 0 "$LIB" 'fn f() { fn g() { std::fs::read("a"); } }' 'demo src/lib.rs::g file 1'
 case_one bad_baseline_line 1 "$LIB" 'fn f() {}' 'demo f file 1'
-case_one helper_caller 1 "$LIB" 'fn f(p: &Path) { signex_types::atomic_io::atomic_write(p, b""); }'
+case_one qualified_helper_caller 0 "$LIB" 'fn f(p: &Path) { signex_engine::Engine::open(p); }' 'demo src/lib.rs::f helper 1'
 case_one fn_pointer_fs 1 "$LIB" 'fn f(p: Option<&Path>) { p.map_or(Ok(()), fs::create_dir_all); }'
 case_one suppression 1 "$LIB" 'fn f() {
     // ast-grep-ignore: io-file
@@ -79,7 +79,27 @@ case_one test_fn 0 "$LIB" '#[test]
 fn f() { std::fs::read("a"); }'
 case_one test_feature 0 "$LIB" '#[cfg(any(test, feature = "test-support"))]
 fn f() { std::fs::read("a"); }'
-case_one test_file 0 crates/demo/src/a/tests.rs 'fn f() { std::fs::read("a"); }'
+# A file's name alone marks nothing: only a test module's file is test code.
+case_one test_name_alone_counts 1 crates/demo/src/a/tests.rs 'fn f() { std::fs::read("a"); }'
+t="$(tree tests_util_declared_plainly)"
+put "$t" "$LIB" 'mod tests_util;'
+put "$t" crates/demo/src/tests_util.rs 'pub fn f() { std::fs::read("a"); }'
+expect tests_util_declared_plainly 1 "$t"
+t="$(tree test_mod_with_path)"
+put "$t" "$LIB" '#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod tests;'
+put "$t" crates/demo/src/lib_tests.rs 'fn f() { std::fs::read("a"); }'
+expect test_mod_with_path 0 "$t"
+t="$(tree module_of_a_test_module)"
+put "$t" "$LIB" '#[cfg(test)]
+mod tests;'
+put "$t" crates/demo/src/tests.rs 'mod helpers;
+#[path = "more_tests.rs"]
+mod more;'
+put "$t" crates/demo/src/tests/helpers.rs 'pub fn f() { std::fs::read("a"); }'
+put "$t" crates/demo/src/more_tests.rs 'pub fn g() { std::fs::read("b"); }'
+expect module_of_a_test_module 0 "$t"
 t="$(tree outline_test_mod)"
 put "$t" "$LIB" '#[cfg(test)]
 mod fixtures;'
@@ -116,7 +136,8 @@ case_one domain_clock_as_value 0 crates/signex-library/src/a.rs 'fn f(t: Option<
 case_one domain_open_options_open 0 crates/signex-library/src/a.rs 'fn f() { fs::OpenOptions::new().read(true).open("a"); }' 'signex-library src/a.rs::f file 2'
 case_one domain_client_request 0 crates/signex-library/src/a.rs 'use reqwest::blocking::Client;
 fn f(&self) { self.client.post(url); }' 'signex-library src/a.rs::f network 1'
-case_one domain_io_in_macro 0 crates/signex-library/src/a.rs 'fn f() { format!("{}", Uuid::now_v7().simple()); }' 'signex-library src/a.rs::f macro 1'
+case_one domain_io_in_macro 0 crates/signex-library/src/a.rs 'fn f() { format!("{} {:?}", Uuid::now_v7().simple(), fs::read("a")); }' 'signex-library src/a.rs::f file 1
+signex-library src/a.rs::f random 1'
 case_one domain_engine_fs 1 crates/signex-engine/src/b.rs 'fn f() { std::fs::read("a"); }'
 case_one domain_comment 0 crates/signex-types/src/a.rs '// std::fs::read("a") in a comment
 fn f() {}'
@@ -133,6 +154,106 @@ case_one launch_in_shell_own 1 "$APP/keymap/x.rs" 'fn f() { webbrowser::open("x"
 case_one launch_in_adapter 0 "$APP/io_ports/native.rs" 'fn f() { rfd::AsyncFileDialog::new(); webbrowser::open("x"); Command::new("open"); }'
 case_one launch_doc_comment 0 "$APP/app/menu.rs" '/// Runs `rfd::AsyncFileDialog` behind the picker.
 fn f() {}'
+# Inside a macro's arguments, which the old grep gate saw too.
+case_one launch_in_vec_macro 1 "$APP/app/menu.rs" 'fn f() { vec![rfd::FileDialog::new()]; }'
+case_one launch_in_select_macro 1 "$APP/app/menu.rs" 'async fn f() { tokio::select! { x = rfd::AsyncFileDialog::new().pick_file() => {} } }'
+case_one launch_browser_macro_in_test 1 "$APP/app/menu.rs" '#[cfg(test)]
+mod tests { fn f() { vec![webbrowser::open("x")]; } }'
+case_one launch_open_macro_in_test 1 "$APP/app/menu.rs" '#[cfg(test)]
+mod tests { fn f() { vec![std::process::Command::new("open")]; } }'
+case_one launch_macro_in_adapter 0 "$APP/io_ports/native.rs" 'fn f() { vec![rfd::FileDialog::new(), Command::new("xdg-open")]; }'
+
+# ---- suppressions: every spelling ast-grep honours fails; only
+# `ast-grep-ignore: <id>, ..` naming no io- rule passes.
+# said <case> <text>: the case's output names <text>.
+said() {
+  if ! grep -qF "$2" "$TMP/$1.out"; then
+    echo "FAIL  $1 — output does not say: $2"
+    failures=$((failures + 1))
+  fi
+}
+n=0
+for c in '// ast-grep-ignore:io-file' '//ast-grep-ignore' '/* ast-grep-ignore */' \
+         '// ast-grep-ignore: no-raw-spawn,io-file' '//  ast-grep-ignore :  io-file' \
+         '/// ast-grep-ignore' '// ast-grep-ignore:' '    std::fs::read("b"); // ast-grep-ignore'; do
+  n=$((n + 1))
+  case_one "suppression_spelling_$n" 1 "$LIB" "fn f() {
+    $c
+    std::fs::read(\"a\");
+}"
+  said "suppression_spelling_$n" 'ast-grep-ignore comment would hide'
+done
+case_one suppression_nospace 1 "$LIB" 'fn f() {
+    // ast-grep-ignore:io-file
+    std::fs::read("a");
+}'
+said suppression_nospace 'ast-grep-ignore comment would hide'
+case_one suppression_other_rule 0 "$LIB" 'fn f() {
+    // ast-grep-ignore: no-raw-spawn (a reason)
+    std::fs::read("a");
+}' 'demo src/lib.rs::f file 1'
+
+# ---- callers of IO functions (helpers), derived from the call graph.
+case_one caller_of_private_io_fn 0 "$LIB" 'fn read_it() { std::fs::read("a"); }
+pub fn load() { read_it(); }
+fn user() { load(); }' 'demo src/lib.rs::read_it file 1
+demo src/lib.rs::load helper 1
+demo src/lib.rs::user helper 1'
+case_one caller_not_on_baseline 1 "$LIB" 'fn read_it() { std::fs::read("a"); }
+pub fn load() { read_it(); }
+fn user() { load(); }' 'demo src/lib.rs::read_it file 1
+demo src/lib.rs::load helper 1'
+t="$(tree caller_in_other_crate)"
+put "$t" "$LIB" 'pub fn load_prefs() { std::fs::read("a"); }'
+put "$t" crates/other/src/lib.rs 'fn user() { demo::load_prefs(); }'
+printf '%s\n' 'demo src/lib.rs::load_prefs file 1' 'other src/lib.rs::user helper 1' > "$t/scripts/io-census-baseline.txt"
+expect caller_in_other_crate 0 "$t"
+t="$(tree ambiguous_io_fn_unlisted)"
+put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
+fn user() { open(); }'
+put "$t" crates/other/src/lib.rs 'pub fn open() {}'
+printf '%s\n' 'demo src/lib.rs::open file 1' > "$t/scripts/io-census-baseline.txt"
+expect ambiguous_io_fn_unlisted 1 "$t"
+printf '%s\n' 'ambiguous open 2 definitions' > "$t/scripts/io-census/helpers.txt"
+expect ambiguous_io_fn_listed 0 "$t"
+
+# ---- --hits fails when the census itself fails
+t="$(tree hits_with_bad_shell_own)"
+put "$t" "$LIB" 'fn f() {}'
+printf '%s\n' "$APP/keymap" > "$t/scripts/io-census/shell-own.txt"
+expect hits_with_bad_shell_own 1 "$t" --hits
+t="$(tree hits_with_suppression)"
+put "$t" "$LIB" 'fn f() {
+    // ast-grep-ignore
+    std::fs::read("a");
+}'
+expect hits_with_suppression 1 "$t" --hits
+
+# ---- core-scope files in the real shell-own list stay counted (ADR-0006
+# boundary test): each gets one fs call in a copy of the list's tree.
+t="$(tree real_shell_own_list)"
+cp "$ROOT/scripts/io-census/shell-own.txt" "$t/scripts/io-census/shell-own.txt"
+while IFS= read -r p; do
+  case "$p" in
+    *.rs) put "$t" "$p" 'fn shell() {}' ;;
+    *) mkdir -p "$t/$p" ;;
+  esac
+done < <(grep -vE '^[[:space:]]*(#|$)' "$ROOT/scripts/io-census/shell-own.txt")
+base=""
+for p in fonts/erc.rs fonts/library_origins.rs fonts/agent_modes.rs fonts/extension_prefs.rs \
+         fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs \
+         panels/components_panel/global_prefs.rs; do
+  put "$t" "$APP/$p" "fn core_$(basename "$p" .rs)() { std::fs::read(\"a\"); }"
+done
+put "$t" crates/signex-cli/src/agent_log.rs 'fn journal() { std::fs::read("a"); }'
+expect real_shell_own_list_counts_core_scope 1 "$t"
+for p in fonts/erc.rs fonts/library_origins.rs fonts/agent_modes.rs fonts/extension_prefs.rs \
+         fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs \
+         panels/components_panel/global_prefs.rs; do
+  base="${base}signex-app src/$p::core_$(basename "$p" .rs) file 1"$'\n'
+done
+printf '%s%s\n' "$base" 'signex-cli src/agent_log.rs::journal file 1' > "$t/scripts/io-census-baseline.txt"
+expect real_shell_own_list_baselined 0 "$t"
 
 # ---- --generate only shrinks
 t="$(tree generate_shrinks)"
