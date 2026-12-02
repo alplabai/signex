@@ -28,6 +28,8 @@ pub mod distributor_http;
 pub mod distributors;
 pub mod footprint_binding;
 #[cfg(feature = "local-git")]
+pub mod footprint_model;
+#[cfg(feature = "local-git")]
 mod git_history;
 #[cfg(feature = "local-git")]
 pub mod git_identity;

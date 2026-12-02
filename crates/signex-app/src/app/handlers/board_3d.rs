@@ -4,7 +4,6 @@
 //! are in `board_3d_screenshot`. View state only: no board command, no undo
 //! step, no dirty mark. See `docs/RENDERING_RULES.md`, "board-3d".
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,16 +11,13 @@ use std::time::Duration;
 use iced::{Subscription, Task};
 use pcb_geom::ItemRef;
 use signex_i18n::{ids, t};
-use signex_library::adapters::local_git::LocalGitAdapter;
-use signex_renderer::board3d::{
-    AttachedModel, BodyExtrusion, ComponentModel, read_model_file, read_step_bytes,
-};
+use signex_library::footprint_model::{FootprintModel, LibraryRoot, read_footprint_models};
+use signex_renderer::board3d::{AttachedModel, BodyExtrusion, ComponentModel, ModelMesh};
 use signex_types::part::FootprintSourceRef;
 use uuid::Uuid;
 
 use crate::app::state::{Board3dSession, BuiltScene};
 use crate::app::{Board3dGesture, Board3dModelsRead, Board3dMsg, Message, PcbMsg, Signex};
-use crate::library::place::open_library;
 use crate::pcb_canvas::layer_style::board_3d_colors;
 
 /// How long the lighting toast stays up.
@@ -397,73 +393,43 @@ pub(crate) fn read_models(
     sources: &[FootprintSourceRef],
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Board3dModelsRead {
-    let mut libraries: HashMap<Uuid, Result<(LocalGitAdapter, PathBuf), String>> = HashMap::new();
-    let mut read = Board3dModelsRead::default();
-    for source in sources {
-        let library = libraries
-            .entry(source.library)
-            .or_insert_with(|| open_library(source.library, open_libraries));
-        let model = match &*library {
-            Ok((adapter, root)) => read_model(source, adapter, root),
-            Err(why) => Err(why.clone()),
-        };
-        match model {
-            Ok(model) => read.models.push((source.clone(), model)),
-            Err(why) => read.failures.push((source.to_string(), why)),
-        }
+    let roots: Vec<LibraryRoot> = open_libraries
+        .iter()
+        .map(|(id, file)| LibraryRoot::known(*id, file.clone()))
+        .collect();
+    let read = read_footprint_models(sources, &roots);
+    Board3dModelsRead {
+        models: read
+            .models
+            .into_iter()
+            .map(|(source, model)| (source, component_model(model)))
+            .collect(),
+        failures: read.failures,
     }
-    read
 }
 
-/// The model of the library footprint `source` from its open library
-/// `adapter` at `root`: its attached model, placed by the attachment's
-/// offset and turn; else its 3D Body. The model is the one its footprint
-/// file embeds (#3107), else `step/<hash>.step` beside the library, where
-/// libraries written before #3107 keep it.
-fn read_model(
-    source: &FootprintSourceRef,
-    adapter: &LocalGitAdapter,
-    root: &Path,
-) -> Result<ComponentModel, String> {
-    let file = adapter
-        .read_footprint_file(source.footprint)
-        .map_err(|e| e.to_string())?;
-    let footprint = file
-        .footprints
-        .first()
-        .ok_or_else(|| "its footprint file holds no footprint".to_string())?;
-    if let Some(attachment) = footprint.step_attachment.as_ref() {
-        let meshes = match file.step_model(footprint).map_err(|e| e.to_string())? {
-            Some(bytes) => read_step_bytes(&bytes)?,
-            None => read_model_file(
-                &legacy_model_path(&attachment.content_hash, root)?,
-                &attachment.filename,
-            )?,
-        };
-        return Ok(ComponentModel::Model(AttachedModel {
-            meshes,
-            offset_mm: attachment.offset_xyz,
-            rotation_deg: attachment.rotation_xyz,
-        }));
+/// A library model as the 3D view draws it.
+fn component_model(model: FootprintModel) -> ComponentModel {
+    match model {
+        FootprintModel::Model(attached) => ComponentModel::Model(AttachedModel {
+            meshes: attached
+                .meshes
+                .into_iter()
+                .map(|mesh| ModelMesh {
+                    positions: mesh.positions,
+                    triangles: mesh.triangles,
+                    color: mesh.color,
+                })
+                .collect(),
+            offset_mm: attached.offset_mm,
+            rotation_deg: attached.rotation_deg,
+        }),
+        FootprintModel::Body(body) => ComponentModel::Body(BodyExtrusion {
+            outline: body.outline,
+            height_mm: body.height_mm,
+            offset_z_mm: body.offset_z_mm,
+            colors: body.colors,
+        }),
     }
-    let body = &footprint.body_3d;
-    Ok(ComponentModel::Body(BodyExtrusion {
-        outline: body.outline.as_ref().map(|outline| outline.points.clone()),
-        height_mm: f64::from(body.height_mm),
-        offset_z_mm: f64::from(body.offset_z_mm),
-        colors: Some((body.top_color, body.side_color)),
-    }))
 }
 
-/// `step/<hash>.step` beside the library file `root`. The hash names a file;
-/// only a hex digest may, so a hostile footprint file cannot point the read
-/// elsewhere.
-fn legacy_model_path(hash: &str, root: &Path) -> Result<PathBuf, String> {
-    if hash.is_empty() || hash.len() > 128 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!("its model name {hash} is not a hex digest"));
-    }
-    let dir = root
-        .parent()
-        .ok_or_else(|| format!("{} has no folder", root.display()))?;
-    Ok(dir.join("step").join(format!("{hash}.step")))
-}

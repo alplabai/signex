@@ -1589,8 +1589,17 @@ signex-cli run demo.snxprj toggle_live_erc --arg enabled=false
 ### `check_drc`
 
 ```text
-check_drc document=<board> [baseline=<run>]
+check_drc document=<board> [baseline=<run>] [libraries=<files>]
 ```
+
+`libraries` (#3032) lists the `.snxlib` files the parts' 3D models are read
+from when a rule measures a body, separated as a `PATH` list is on the host
+(`;` on Windows, `:` elsewhere). Left out, the app's open libraries are read,
+as Run DRC reads them; given, only those files are, so the answer does not
+depend on what the session has open. A model that cannot be read (a file
+that does not open, a footprint it does not hold) is a note of the run and
+that part's stored height is used. `fix_drc_violation`, `fix_drc` and
+`query_part_heights` take the same operand.
 
 `check_drc` (#2199, decisions
 https://github.com/alplabai/signex/issues/2199#issuecomment-6817821301 and
@@ -1694,8 +1703,8 @@ Known limits:
 ### Fixing DRC findings
 
 ```text
-fix_drc_violation document=<board> violation=<evidence.waiver_key> [dry_run=true]
-fix_drc document=<board> [rule=<kind>] [dry_run=true]
+fix_drc_violation document=<board> violation=<evidence.waiver_key> [dry_run=true] [libraries=<files>]
+fix_drc document=<board> [rule=<kind>] [dry_run=true] [libraries=<files>]
 ```
 
 `fix_drc_violation` fixes one finding of the named board, by the
@@ -2313,7 +2322,7 @@ The settings and the answer are in [NOTEBOOK_PDF.md](NOTEBOOK_PDF.md).
 ### Part heights
 
 ```text
-query_part_heights document=<board>
+query_part_heights document=<board> [libraries=<files>]
 ```
 
 `query_part_heights` (#2939) answers each part of one open board, in board
