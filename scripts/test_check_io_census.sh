@@ -193,16 +193,22 @@ case_one suppression_other_rule 0 "$LIB" 'fn f() {
     std::fs::read("a");
 }' 'demo src/lib.rs::f file 1'
 
-# ---- callers of IO functions (helpers), derived from the call graph.
+# ---- callers of IO functions (helpers), one level.
 case_one caller_of_private_io_fn 0 "$LIB" 'fn read_it() { std::fs::read("a"); }
+pub fn load() { read_it(); }
+fn user() { load(); }' 'demo src/lib.rs::read_it file 1
+demo src/lib.rs::load helper 1'
+# A caller of a caller is not counted: `user` calls `load`, which holds only a
+# helper hit, so a `user` line is stale.
+case_one caller_of_caller_not_counted 1 "$LIB" 'fn read_it() { std::fs::read("a"); }
 pub fn load() { read_it(); }
 fn user() { load(); }' 'demo src/lib.rs::read_it file 1
 demo src/lib.rs::load helper 1
 demo src/lib.rs::user helper 1'
+said caller_of_caller_not_counted 'demo src/lib.rs::user helper'
 case_one caller_not_on_baseline 1 "$LIB" 'fn read_it() { std::fs::read("a"); }
-pub fn load() { read_it(); }
-fn user() { load(); }' 'demo src/lib.rs::read_it file 1
-demo src/lib.rs::load helper 1'
+pub fn load() { read_it(); }' 'demo src/lib.rs::read_it file 1'
+case_one recursion_not_a_caller 0 "$LIB" 'fn walk(n: u32) { std::fs::read("a"); if n > 0 { walk(n - 1); } }' 'demo src/lib.rs::walk file 1'
 t="$(tree caller_in_other_crate)"
 put "$t" "$LIB" 'pub fn load_prefs() { std::fs::read("a"); }'
 put "$t" crates/other/src/lib.rs 'fn user() { demo::load_prefs(); }'

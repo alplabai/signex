@@ -6,10 +6,10 @@
 # (file system, temp files, processes, launchers, network, environment, clock,
 # randomness, keyring and clipboard, fonts, git, database, Python, watchers,
 # standard streams, threads), each also matched token by token inside a
-# macro's arguments. On top, the callers of IO functions: a fn that holds a
-# counted hit is an IO function and every call of it is a `helper` hit, up the
-# call graph (names defined once; a shared name must be listed in
-# scripts/io-census/helpers.txt). How to read and shrink the baseline:
+# macro's arguments. On top, the callers of IO functions, one level: a fn
+# whose body holds a direct hit is an IO function and every call of it from
+# another fn is a `helper` hit (names defined once; a shared name must be
+# listed in scripts/io-census/helpers.txt). How to read and shrink the baseline:
 # docs/architecture/io-census.md.
 #
 # A hit is keyed by its enclosing function:
@@ -252,37 +252,37 @@ rule:
     - {kind: field_identifier, inside: {field: field, kind: field_expression, inside: {field: function, kind: call_expression}}}
   not: {matches: in-test}' | in_scope code)" || stop "ast-grep could not list the calls."
 
-# ---- callers of IO functions (ADR-0006: the census also counts the callers
-# of public IO functions). A fn that holds a counted hit is an IO function,
-# and every call of it is a `helper` hit, which makes its caller an IO
-# function in turn, up the call graph. Calls are matched by name, so only a
-# name defined once in production code is followed; an IO function whose name
-# is shared is not, and scripts/io-census/helpers.txt must list it as
-# `ambiguous` (a ratchet: a new one fails until the list names it).
+# ---- callers of IO functions, one level (ADR-0006: the census "also counts
+# the callers of public IO functions, as the engine-ids allowlist counts
+# callers"). An IO function is a fn whose body holds a direct hit (any kind
+# but `helper`), whatever its visibility; every call of it from another fn is
+# a `helper` hit. A helper hit does not make its caller an IO function. Calls
+# are matched by name, so only a name defined once in production code is
+# followed; an IO function whose name is shared is not, and
+# scripts/io-census/helpers.txt must list it as `ambiguous` (a ratchet: a new
+# one fails until the list names it).
 derived="$(awk -F'\t' -v OFS='\t' '
   function inner(f, l,   i, b, bs) {
     b = ""; bs = 0
     for (i = 1; i <= nf[f]; i++) if (fs[f, i] <= l && l <= fe[f, i] && fs[f, i] >= bs) { b = i; bs = fs[f, i] }
     return b
   }
-  function mark(f, l,   i) {
-    i = inner(f, l)
-    if (i == "" || ((f, i) in io)) return
-    io[f, i] = 1; queue[++qn] = fname[f, i]
-  }
   FNR == 1 { part++ }
   part == 1 { if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4; defs[$4]++ } next }
-  part == 2 { if (NF) mark($1, $2 + 0); next }
+  part == 2 {
+    if (NF && $3 != "helper") { i = inner($1, $2 + 0); if (i != "") { io[fname[$1, i]] = 1; home[fname[$1, i]] = $1 SUBSEP i } }
+    next
+  }
   NF { rows[$4] = rows[$4] " " FNR; cf[FNR] = $1; cl[FNR] = $2 + 0 }
   END {
-    for (q = 1; q <= qn; q++) {
-      n = queue[q]
-      if (n in done) continue
-      done[n] = 1
+    for (n in io) {
       if (!(n in rows)) continue
       if (defs[n] != 1) { print "ambiguous", n, defs[n] " definitions"; continue }
       k = split(rows[n], r, " ")
-      for (j = 1; j <= k; j++) { print "hit", cf[r[j]], cl[r[j]], "helper", cl[r[j]], 0; mark(cf[r[j]], cl[r[j]]) }
+      for (j = 1; j <= k; j++) {
+        if ((cf[r[j]] SUBSEP inner(cf[r[j]], cl[r[j]])) == home[n]) continue
+        print "hit", cf[r[j]], cl[r[j]], "helper", cl[r[j]], 0
+      }
     }
   }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$callees"))"
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6 }' <<<"$derived")" | grep -v '^$' || true)"

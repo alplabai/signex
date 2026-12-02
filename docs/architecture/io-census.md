@@ -55,10 +55,12 @@ The `file`, `clock`, `random`, `env`, `process` and `launch` rules also match
 a call inside a macro's arguments (`format!("{}", Uuid::now_v7())`,
 `vec![rfd::FileDialog::new()]`), token by token, one hit per call.
 
-**Callers of IO functions.** A production fn that holds a counted hit is an
-IO function, and every call of it is a `helper` hit; that makes its caller an
-IO function in turn, up the call graph, whatever the visibility (a private
-reader inside a public one is how most of them are built). Calls are found by
+**Callers of IO functions, one level** (ADR-0006: as the engine-ids allowlist
+counts callers). A production fn whose body holds a direct hit (any kind but
+`helper`) is an IO function, whatever its visibility, and every call of it
+from another fn is a `helper` hit. A helper hit does not make its caller an IO
+function, so a caller of a caller is not counted and the baseline keeps
+measuring direct IO and its first callers. Calls are found by
 name, so only a name defined once in production code is followed. An IO
 function whose name is shared (`open`, `run`) cannot be followed by name:
 `scripts/io-census/helpers.txt` must list each such function as `ambiguous`,
