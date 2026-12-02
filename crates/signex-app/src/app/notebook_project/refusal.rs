@@ -46,9 +46,10 @@ pub(crate) fn read_notebook_file(
 /// Blocking: refuse writing `target` for a headless or agent run (with
 /// `confine`, the project folder) when it is not inside that folder, or
 /// any existing folder on the way to it is a link out of it (#3020). A
-/// target holding `..`, or whose deepest existing part is a link that
-/// leads nowhere, is refused too: the folders made for it could climb out
-/// (#3080).
+/// target with `..` after its deepest existing part, or whose deepest
+/// existing part is a link that leads nowhere, is refused too: the folders
+/// made for it could climb out (#3080). A `..` within the existing part is
+/// resolved with it.
 pub(crate) fn confined_write(
     confine: Option<&std::path::Path>,
     target: &std::path::Path,
@@ -65,12 +66,6 @@ pub(crate) fn confined_write(
     let Ok(folder) = std::fs::canonicalize(dir) else {
         return Err(refused());
     };
-    let climbs = target
-        .components()
-        .any(|part| matches!(part, std::path::Component::ParentDir));
-    if climbs {
-        return Err(refused());
-    }
     // The deepest part of the path that exists (a link counts, whether it
     // leads anywhere or not), links followed, must be in the project; a
     // link at the target itself is refused too.
@@ -79,6 +74,14 @@ pub(crate) fn confined_write(
         if !existing.pop() {
             break;
         }
+    }
+    let made_plainly = target.strip_prefix(&existing).is_ok_and(|made| {
+        !made
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+    });
+    if !made_plainly {
+        return Err(refused());
     }
     let Ok(resolved) = std::fs::canonicalize(&existing) else {
         return Err(refused());

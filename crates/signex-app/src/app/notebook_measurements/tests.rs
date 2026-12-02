@@ -21,7 +21,7 @@ const NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n#import \"@signex/noteb
 
 const BENCH: &str = "+++\nformat = \"snxnbk/1\"\n+++\n= Bench\n\n#measurement(id: \"MEAS-002\", target: net(\"+3V3\"), quantity: \"ripple\", value: 41.0, unit: \"mV\", limit: (max: 30), timestamp: \"2026-10-02\")\n#measurement(id: \"MEAS-005\", target: net(\"+3V3\"), quantity: \"ripple\", value: 27.0, unit: \"mV\", limit: (max: 30), timestamp: \"2026-10-09\", taken-with: (\"L1\": \"3.3 µH\"))\n";
 
-fn part(reference: &str, value: &str) -> Symbol {
+pub(super) fn part(reference: &str, value: &str) -> Symbol {
     Symbol {
         uuid: Uuid::now_v7(),
         lib_id: "Device:L".into(),

@@ -35,6 +35,20 @@ pub(crate) fn inside_folder(dir: &Path, path: &Path) -> Result<(), String> {
     ))
 }
 
+/// [`inside_folder`] for bytes already read from `path` (a file the
+/// notebook tab holds): a place that does not resolve now, gone or a link
+/// that leads nowhere, is refused, since what was read came from somewhere
+/// (#3080).
+pub(crate) fn resolves_inside(dir: &Path, path: &Path) -> Result<(), String> {
+    if std::fs::canonicalize(path).is_err() {
+        return Err(format!(
+            "{} is not in the project folder now; a headless run does not use what was read from it",
+            path.display()
+        ));
+    }
+    inside_folder(dir, path)
+}
+
 /// Why `path` may not be read: not a regular file (a FIFO or device would
 /// hang the read) or larger than [`crate::headless::MAX_FILE_BYTES`]. A file
 /// that is not there is no leak.
@@ -72,6 +86,25 @@ pub(crate) fn confined_read(dir: &Path, path: &Path) -> Result<(), String> {
 /// chapters, attachments, the design's sheets and the board follows (#3080).
 pub(crate) fn confined_read_in(confine: Option<&Path>, path: &Path) -> Result<(), String> {
     confine.map_or(Ok(()), |dir| confined_read(dir, path))
+}
+
+/// Blocking: the open sheets a run under `confine` may take as they are
+/// held. A sheet the person opened through a link out of the project is
+/// left out, so the guarded walk reads it from disk and refuses it, as a
+/// held chapter out of the project is left out (#3080).
+pub(crate) fn open_sheets_inside<'a>(
+    open: &'a crate::app::project_sheets::OpenSheets,
+    confine: Option<&Path>,
+) -> std::borrow::Cow<'a, crate::app::project_sheets::OpenSheets> {
+    let Some(dir) = confine else {
+        return std::borrow::Cow::Borrowed(open);
+    };
+    let inside = open
+        .iter()
+        .filter(|(path, _)| inside_folder(dir, path).is_ok())
+        .map(|(path, sheet)| (path.clone(), sheet.clone()))
+        .collect();
+    std::borrow::Cow::Owned(inside)
 }
 
 impl Signex {

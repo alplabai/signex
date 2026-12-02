@@ -200,9 +200,12 @@ through no link out of it) and writes the attached copy only there: an
 design's sheets that give the part values are read the same way: with a
 sheet linked out of the project the design is not read whole, so nothing is
 stale and Mark still valid is refused. The notebook file Mark still valid
-or Attach file writes is confined too, a write target that climbs with `..`
+or Attach file writes is confined too (both writes are checked before the
+copy lands), a write target that climbs with `..` past its existing folders
 or ends at a link that leads nowhere is refused, and the file attached must
 be a regular file within the headless size cap (a FIFO would hang the run).
+With the tab open, a confined run uses the tab's text only when the notebook
+file is inside the project, and takes an open sheet only when its file is.
 The notebook tab's preview reads an attachment only inside the project, as
 the PDF export does, so one linked out shows as missing.
 

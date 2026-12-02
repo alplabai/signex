@@ -218,6 +218,17 @@ fn load(
     held: Option<&str>,
     confine: Option<&Path>,
 ) -> Result<(NotebookSources, Vec<LoadProblem>), String> {
+    // The tab's text came from the person's read, which is not confined: a
+    // confined run takes it only when the notebook file's place is inside
+    // the project, as the compile does (#3080).
+    if let (Some(dir), Some(_)) = (confine, held) {
+        crate::app::notebook_project::held_inside(
+            dir,
+            folder,
+            DEFAULT_NOTEBOOK_FILE,
+            DEFAULT_NOTEBOOK_FILE,
+        )?;
+    }
     let read = |path: &str| match (path, held) {
         (DEFAULT_NOTEBOOK_FILE, Some(text)) => Ok(text.as_bytes().to_vec()),
         _ => read_notebook_file(confine, &folder.join(path)),
@@ -363,6 +374,12 @@ fn attach(
     let main = editable(sources, DEFAULT_NOTEBOOK_FILE)?;
     let call = attachment_call(copy.file(), caption, targets, sources.design_values());
     let target = folder.join(&copy.to);
+    // Both writes are checked before the copy lands, so a refused notebook
+    // file write leaves no copy behind with no figure naming it.
+    if !held {
+        let main = folder.join(DEFAULT_NOTEBOOK_FILE);
+        crate::app::notebook_project::confined_write(place.confine, &main).map_err(because)?;
+    }
     crate::app::notebook_project::confined_write(place.confine, &target).map_err(because)?;
     atomic_write(&target, &bytes)
         .map_err(|e| because(format!("{NOTEBOOK_DIR}/{} was not written: {e}", copy.to)))?;

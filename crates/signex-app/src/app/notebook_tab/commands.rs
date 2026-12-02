@@ -13,7 +13,7 @@
 //! Shapes: `docs/DESIGN_NOTEBOOK_TAB.md`, "Commands". Refusals are catalog
 //! lines (`notebook_tab.ftl`, "Commands").
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
@@ -27,7 +27,7 @@ use super::open::{NotebookRead, read_notebook};
 use super::{NotebookMsg, SidePanel, ViewMode};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::notebook_project::{bad_value, because, refusal};
+use crate::app::notebook_project::{bad_value, because, confined_held, refusal};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -166,36 +166,6 @@ pub(super) fn compile_answer(
         );
     }
     Ok(answer)
-}
-
-/// Blocking: the held `sources` of the notebook in `folder` as a read
-/// confined to the project folder `dir` would hold them. Refused when the
-/// notebook file's place is outside the project (or a link out of it); a
-/// chapter or attachment whose place is, the person's read held it, is left
-/// out, so the compile reports it where it is included (#3080).
-fn confined_held(
-    sources: &NotebookSources,
-    folder: &Path,
-    dir: &Path,
-) -> Result<NotebookSources, String> {
-    use crate::app::document_ids::inside_folder;
-    let main = sources.main();
-    inside_folder(dir, &folder.join(main))?;
-    let held = |path: &str| -> std::io::Result<Vec<u8>> {
-        if path != main {
-            inside_folder(dir, &folder.join(path)).map_err(std::io::Error::other)?;
-        }
-        (sources.get(path).map(<[u8]>::to_vec))
-            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
-    };
-    let (mut confined, _problems) = NotebookSources::load(main, held);
-    for path in confined.missing_attachments() {
-        if let Ok(bytes) = held(&path) {
-            let _held = confined.insert(&path, bytes);
-        }
-    }
-    confined.set_design_values(sources.design_values().clone());
-    Ok(confined)
 }
 
 impl Signex {

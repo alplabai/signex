@@ -302,10 +302,12 @@ the project). JSON shapes:
   no notebook file: `{"notebook": "...", "exists": false}`. A headless or
   agent compile reads and compiles only files inside the project, through
   no link out of it; with the tab open, a chapter the tab's read took from
-  outside the project is left out, and a notebook file that is itself a
-  link out of the project is refused (#3080). An include or attachment
-  path holding a drive (`C:`), a stream (`a:b`) or a segment of dots and
-  spaces only (`.. `) leaves the notebook folder and is not read.
+  outside the project, or whose file is gone since, is left out, and a
+  notebook file that is itself a link out of the project is refused
+  (#3080). While an agent is served, a cell run runs only the cells of such
+  files too. An include or attachment path holding a drive (`C:`), a
+  stream (`a:b`), a segment of dots and spaces only (`.. `) or a Windows
+  device name (`con.snxnbk`) leaves the notebook folder and is not read.
 - `notebook_insert {document, kind, name?, line?}` writes what an insert
   button writes into the open tab: `kind` is `calculation`, `measurement`,
   `figure`, `note`, `issue` or `decision`, or `component`, `pin` or `net`

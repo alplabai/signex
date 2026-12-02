@@ -189,8 +189,9 @@ fn assemble_design(inputs: &ScanInputs) -> Option<ProjectSheetSet> {
     let design: &DesignInputs = inputs.design.as_ref()?;
     let confine = inputs.confine.as_deref();
     let guard = |path: &Path| crate::app::document_ids::confined_read_in(confine, path);
+    let open = crate::app::document_ids::open_sheets_inside(&design.open, confine);
     Some(project_sheets::assemble_project_sheets_guarded_from(
-        &design.open,
+        &open,
         &design.pages,
         &design.root,
         design.fold,

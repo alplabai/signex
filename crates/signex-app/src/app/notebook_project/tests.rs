@@ -286,3 +286,67 @@ fn a_confined_write_refuses_a_climb_and_a_dangling_link() {
     );
     assert!(confined_write(None, &climb).is_ok(), "a person's write");
 }
+
+/// #3080 review: a `..` through folders that exist is resolved with them,
+/// so `out/../x.pdf` and a project folder named through `..` are still
+/// written; a `..` through a link out of the project is still refused.
+#[cfg(unix)]
+#[test]
+fn a_confined_write_resolves_a_climb_through_folders_that_exist() {
+    use super::confined_write;
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("out")).unwrap();
+    let confine = Some(dir.path());
+    let back = dir.path().join("out/../x.pdf");
+    assert!(confined_write(confine, &back).is_ok(), "out/../x.pdf");
+    let named = dir.path().join("out/..");
+    assert!(
+        confined_write(Some(named.as_path()), &named.join("notebook/x.csv")).is_ok(),
+        "a project folder named through .."
+    );
+    std::fs::create_dir_all(outside.path().join("sub")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("sub"), dir.path().join("link")).unwrap();
+    let through = dir.path().join("link/../x.pdf");
+    assert!(
+        confined_write(confine, &through).is_err(),
+        "a climb through a link out"
+    );
+}
+
+/// #3080 review: a held chapter is taken by a confined run only while its
+/// place resolves inside the project: a link out, a link that leads
+/// nowhere and a file that is gone are all refused. The notebook file may
+/// not be on disk yet (a new notebook), and is taken then.
+#[cfg(unix)]
+#[test]
+fn a_held_file_is_taken_only_while_it_resolves_inside() {
+    use super::held_inside;
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("notebook");
+    std::fs::create_dir_all(folder.join("chapters")).unwrap();
+    std::fs::write(folder.join("chapters/in.snxnbk"), "= In\n").unwrap();
+    std::fs::write(outside.path().join("k.snxnbk"), "= Out\n").unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("k.snxnbk"),
+        folder.join("chapters/out.snxnbk"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("gone"),
+        folder.join("chapters/dangling.snxnbk"),
+    )
+    .unwrap();
+    let main = "design.snxnbk";
+    let held = |path: &str| held_inside(dir.path(), &folder, main, path);
+    assert!(held("chapters/in.snxnbk").is_ok());
+    assert!(held(main).is_ok(), "a notebook not saved yet");
+    for path in [
+        "chapters/out.snxnbk",
+        "chapters/dangling.snxnbk",
+        "chapters/gone.snxnbk",
+    ] {
+        assert!(held(path).is_err(), "{path}");
+    }
+}

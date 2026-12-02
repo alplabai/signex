@@ -491,3 +491,45 @@ fn an_agents_compile_of_the_open_tab_leaves_out_a_chapter_linked_out() {
     assert!(!agent.to_string().contains("Outside secret"), "{agent}");
     assert_eq!(agent["exists"], true, "{agent}");
 }
+
+/// #3080 review: the tab held a chapter read through a link out of the
+/// project, and the link is gone since (removed, or its target moved). An
+/// agent's compile does not use the held text: what was read came from
+/// somewhere, and that place cannot be shown to be in the project.
+#[cfg(unix)]
+#[test]
+fn an_agents_compile_leaves_out_a_held_chapter_whose_link_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("k.snxnbk");
+    std::fs::write(&secret, "= Outside secret\n").unwrap();
+    let path = notebook_file(dir.path());
+    std::fs::create_dir_all(path.parent().unwrap().join("chapters")).unwrap();
+    let text = format!("{NOTEBOOK}\n#include \"chapters/k.snxnbk\"\n");
+    std::fs::write(&path, text).unwrap();
+    let chapter = path.parent().unwrap().join("chapters/k.snxnbk");
+    std::os::unix::fs::symlink(&secret, &chapter).unwrap();
+    let (mut app, id) = app_in(dir.path());
+    open(&mut app, id);
+    let sheet = dir.path().join("top.snxsch");
+    let compile = |app: &mut Signex| {
+        answered(
+            "notebook_compile",
+            run_on(app, &sheet, "notebook_compile", &[]),
+        )
+    };
+    // The link now leads nowhere; then it is removed outright.
+    std::fs::remove_file(&secret).unwrap();
+    app.agent.serving = true;
+    let dangling = compile(&mut app);
+    assert!(
+        !dangling.to_string().contains("Outside secret"),
+        "{dangling}"
+    );
+    std::fs::remove_file(&chapter).unwrap();
+    let removed = compile(&mut app);
+    assert!(!removed.to_string().contains("Outside secret"), "{removed}");
+    app.agent.serving = false;
+    let person = compile(&mut app);
+    assert!(person.to_string().contains("Outside secret"), "{person}");
+}

@@ -54,8 +54,10 @@ impl DesignInputs {
     fn assemble(&self) -> project_sheets::ProjectSheetSet {
         let confine = self.confine.as_deref();
         let guard = |path: &Path| crate::app::document_ids::confined_read_in(confine, path);
+        // A sheet the person opened through a link out is not taken either.
+        let open = crate::app::document_ids::open_sheets_inside(&self.open, confine);
         project_sheets::assemble_project_sheets_guarded_from(
-            &self.open,
+            &open,
             &self.pages,
             &self.root,
             self.fold,
