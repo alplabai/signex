@@ -281,7 +281,9 @@ before, byte for byte (Caner, 2026-11-29).
 - **Drill file.** Vias of one drill but different types take different
   tools. A protected tool is preceded by `; #@! TA.AperFunction,ViaDrill,<type>`
   in the X2 drill words (`Ia`, `Ib`, `IIIa`, `IIIb`, `IVa`, `IVb`, `V`,
-  `VIa`, `VIb`, `VII`) and followed by `; #@! TD`. At one size, the
+  `VI`, `VII`) and followed by `; #@! TD`. The Gerber specification names
+  type VI without a side, so VI-a and VI-b both write `VI`; they keep a
+  tool each, and the drill table tells them apart. At one size, the
   unprotected tool comes first, then the types in the standard's order.
 - **Drill table.** A board with a protected via adds an `IPC-4761` column:
   the type of each tool's vias (`IV-a`), empty for the other tools.
@@ -291,12 +293,21 @@ before, byte for byte (Caner, 2026-11-29).
   their board-order numbers.
 - **ODB++.** A protected hole carries the `ipc_4761` feature attribute, an
   `OPTION` declared in `misc/userattr` whose options are the numbered types
-  in the standard's order (`I-a;I-b;II;III-a;…;VII`); the value is the
-  option's index.
+  in the standard's order (`I-a;I-b;II;III-a;…;VII`) and whose `DEF` is the
+  first option's name (`I-a`); the value is the option's index.
 
-The X2 drill words, the IPC-2581 attribute and the ODB++ option attribute are
-this build's reading of those formats and await a check against their
-specifications, like the pocket depth attributes.
+Checked against the published specifications (#3333): the drill words
+against the Gerber layer format (revision 2026.05, the drill and rout
+`.AperFunction` values: `ViaDrill[,<IPC-4761>]` with `Ia`, `Ib`, `IIa`,
+`IIb`, `IIIa`, `IIIb`, `IVa`, `IVb`, `V`, `VI`, `VII`, `None`) and the XNC
+format (revision 2021.11, which writes tool attributes as
+`; #@! TA.AperFunction,ViaDrill` comments before the tool); the IPC-2581
+`Set` against the revision C schema, where `NonstandardAttribute` (name,
+type `STRING`, value) is one of a `Set`'s children; `misc/userattr` against
+ODB++ 8.1, which requires the file's `UNITS` directive (written once, first,
+for the pocket depth and the via type alike) and gives an `OPTION`'s `DEF`
+as an option name. The names `IPC-4761`, `ipc_4761`, `POCKET_DEPTH` and
+`pocket_depth` are this build's own: neither format has a standard one.
 
 ## Pick and place
 
