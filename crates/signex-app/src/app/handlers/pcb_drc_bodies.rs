@@ -37,7 +37,7 @@ impl Signex {
     /// name only files inside `project_dir` (the board's folder when it is
     /// in no project) or open libraries, links followed; any other is
     /// refused, naming it, and said in Messages, before anything is read
-    /// (#3032). A person's run (CLI, GUI) is not restricted.
+    /// (#3032). Only a person in the GUI is unconfined.
     pub(crate) fn drc_library_roots(
         &self,
         args: &CommandArgs,

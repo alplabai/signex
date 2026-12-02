@@ -201,13 +201,60 @@ fn a_link_inside_the_project_that_leads_out_counts_as_outside() {
 }
 
 #[test]
-fn a_person_may_name_a_library_anywhere() {
+fn a_person_in_the_gui_may_name_a_library_anywhere() {
     let libraries = tempfile::tempdir().unwrap();
     let (file, source) = tall_library(libraries.path());
     let dir = tempfile::tempdir().unwrap();
     let (app, path) = app_with_board(&dir, source);
-    assert!(!app.agent.serving);
+    assert!(!app.agent.serving && app.headless_answers().is_none());
 
-    let roots = roots_for(&app, &path, &file).expect("a person's run is not confined");
+    let roots = roots_for(&app, &path, &file).expect("the GUI is not confined");
+    assert_eq!(roots.len(), 1);
+}
+
+#[test]
+fn the_headless_cli_may_not_name_a_library_outside_the_project() {
+    let libraries = tempfile::tempdir().unwrap();
+    let (file, source) = tall_library(libraries.path());
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir, source);
+    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    assert!(app.headless_answers().is_some());
+
+    let why = roots_for(&app, &path, &file).expect_err("refused");
+    assert!(why.contains("outside the project folder"), "{why}");
+}
+
+#[test]
+fn an_agent_may_name_the_file_of_an_open_library_outside_the_project() {
+    use std::collections::HashMap;
+
+    use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+
+    let libraries = tempfile::tempdir().unwrap();
+    let (file, source) = tall_library(libraries.path());
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir, source.clone());
+    app.library.open_libraries.push(OpenLibrary {
+        root: file.clone(),
+        display_name: "L".into(),
+        library_id: source.library,
+        tables: HashMap::new(),
+        cached_components: Vec::new(),
+        cached_symbols: Vec::new(),
+        cached_footprints: Vec::new(),
+        cached_sims: Vec::new(),
+        cached_classes: Vec::new(),
+        observed_stamp: None,
+        dangling: Default::default(),
+        pricing: HashMap::new(),
+        alternate_supply: Default::default(),
+        own_edit_stamp: None,
+        display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
+    });
+    app.agent.serving = true;
+
+    let roots = roots_for(&app, &path, &file).expect("an open library is accepted");
     assert_eq!(roots.len(), 1);
 }
