@@ -46,7 +46,7 @@ pub use card::card;
 pub use chip::{chip, plain_chip};
 pub use confirm::{Choice, Confirm, confirm};
 pub use dialog::{Dialog, dialog, dialog_card};
-pub use dialog_footer::{FooterAction, FooterKind, dialog_footer};
+pub use dialog_footer::{FooterAction, FooterKind, dialog_footer, dialog_footer_with};
 pub use empty_state::{EmptyState, empty_state};
 pub use field_row::{field_line, field_row};
 pub use key_cap::key_cap;

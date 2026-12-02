@@ -81,7 +81,7 @@ impl Signex {
         let undo = t!(i18n, undo_id, "undo" => shortcut.clone());
         let banner = kit::banner(
             PillTone::Warn,
-            undo_caveat(undo, &shortcut, ink, tokens),
+            undo_caveat(undo, &shortcut, (ink, TS.caption), tokens),
             None,
             tokens,
         );
@@ -170,10 +170,10 @@ enum FooterAction {
 /// The undo caveat as one wrapping paragraph, its shortcut drawn as a key
 /// cap where the sentence names it (mockup row 76). A translation that
 /// leaves the shortcut out shows as plain words.
-fn undo_caveat<'a>(
+pub(super) fn undo_caveat<'a>(
     undo: Localized,
     shortcut: &str,
-    ink: iced::Color,
+    (ink, size): (iced::Color, f32),
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let spans = match undo.split_around(shortcut) {
@@ -185,7 +185,7 @@ fn undo_caveat<'a>(
         None => vec![span::<()>(undo).color(ink)],
     };
     rich_text::<(), Message, iced::Theme>(spans)
-        .size(TS.caption)
+        .size(size)
         .wrapping(iced::widget::text::Wrapping::Word)
         .width(Length::Fill)
         .boxed()
@@ -222,6 +222,8 @@ mod tests {
         for id in [
             ids::DIALOG_ANNOTATE_RESET_ONE_STEP,
             ids::DIALOG_ANNOTATE_RESET_PER_SHEET,
+            // Mockup row 77: the Re-prefix confirm draws it the same way.
+            ids::DIALOG_REPREFIX_BULLET_UNDO,
         ] {
             let undo = t!(i18n, id, "undo" => shortcut.clone());
             let (_, cap, _) = undo.split_around(&shortcut).expect("the shortcut");

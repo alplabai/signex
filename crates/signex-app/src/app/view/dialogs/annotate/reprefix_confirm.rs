@@ -15,7 +15,7 @@ use super::super::graphite_annotate as ga;
 use super::super::widgets::{draggable_header, os_title_bar_slot};
 use super::controls::{pill, scroll_style, section_heading};
 use crate::app::handlers::erc::ReprefixConfirm;
-use crate::styles::{DialogButtonKind, PillTone, dialog_body, dialog_button, dialog_footer};
+use crate::styles::{PillTone, dialog_body};
 
 /// Column widths: the mock's 90 / 70 / 70 px at the 12 px body.
 const PART_COL_W: f32 = TS.body * 90.0 / 12.0;
@@ -99,20 +99,27 @@ impl Signex {
             column![
                 header,
                 container(dialog_body(body)).height(Length::Fill),
-                dialog_footer(vec![
-                    dialog_button(
-                        t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                        DialogButtonKind::Cancel,
-                        Some(Message::Annotate(AnnotateMsg::ReprefixCancelled)),
-                        tokens,
-                    ),
-                    dialog_button(
-                        t!(i18n, ids::DIALOG_ANNOTATE_REPREFIX_PARTS, "count" => confirm.parts),
-                        DialogButtonKind::Primary,
-                        Some(Message::Annotate(AnnotateMsg::ReprefixConfirmed)),
-                        tokens,
-                    ),
-                ]),
+                crate::kit::dialog_footer(
+                    tokens,
+                    vec![
+                        crate::kit::FooterAction {
+                            kind: crate::kit::FooterKind::Cancel,
+                            label: t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+                            on_press: Some(Message::Annotate(AnnotateMsg::ReprefixCancelled)),
+                        },
+                        crate::kit::FooterAction {
+                            kind: crate::kit::FooterKind::Primary,
+                            label: t!(
+                                i18n,
+                                ids::DIALOG_ANNOTATE_REPREFIX_PARTS,
+                                "count" => confirm.parts
+                            )
+                            .into(),
+                            on_press: Some(Message::Annotate(AnnotateMsg::ReprefixConfirmed)),
+                        },
+                    ],
+                    None,
+                ),
             ]
             .width(self.dialog_width(crate::app::state::ModalId::ReprefixConfirm, size))
             .height(height),
@@ -152,20 +159,28 @@ impl Signex {
     fn reprefix_notes<'a>(&'a self, confirm: &ReprefixConfirm) -> Element<'a, Message> {
         let i18n = self.ui_state.i18n.as_ref();
         let muted = crate::styles::tokens::resolve(&self.document_view.panel_ctx.tokens).ink3;
-        let bullet = |line: Localized| -> Element<'a, Message> {
+        let led = |words: Element<'a, Message>| -> Element<'a, Message> {
             row![
                 // raw: a bullet glyph, not language.
                 text(raw("\u{2022}")).size(TS.body).color(muted),
-                text(line).size(TS.body).color(muted).width(Length::Fill),
+                words,
             ]
             .spacing(SP.s)
             .boxed()
         };
+        let bullet = |line: Localized| -> Element<'a, Message> {
+            led(text(line).size(TS.body).color(muted).width(Length::Fill).boxed())
+        };
+        // The shortcut is drawn as a key cap where the sentence names it.
+        let shortcut = crate::keymap::shown_in("Mod+Z", i18n);
+        let undo = t!(i18n, ids::DIALOG_REPREFIX_BULLET_UNDO, "undo" => shortcut.clone());
+        let tokens = &self.document_view.panel_ctx.tokens;
         let mut notes: Column<Element<'a, Message>> = column![
-            bullet(t!(
-                i18n,
-                ids::DIALOG_REPREFIX_BULLET_UNDO,
-                "undo" => crate::keymap::shown_in("Mod+Z", i18n)
+            led(super::reset_confirm::undo_caveat(
+                undo,
+                &shortcut,
+                (muted, TS.body),
+                tokens
             )),
             bullet(t!(i18n, ids::DIALOG_REPREFIX_BULLET_UNSAVED)),
         ]

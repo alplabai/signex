@@ -8,10 +8,12 @@ use iced::widget::{Stack, column, container};
 use iced::{Element, Length, Widget};
 use signex_i18n::ids;
 
-use super::rule_editor::{RuleEditor, rule_editor, shipped_rules};
+use super::rule_editor::{RuleEditor, rule_editor_columns, shipped_rules};
 use super::widgets::{draggable_header, fit_modal_size, os_title_bar_slot};
 
 mod footer;
+#[cfg(test)]
+mod layout_tests;
 mod profile_forms;
 mod strip;
 
@@ -71,7 +73,7 @@ impl Signex {
 
         // The shared rule editor: rules table on the left, pin-connection
         // matrix on the right. Preferences ▸ Rule Profiles draws the same one.
-        let body = rule_editor(RuleEditor {
+        let body = rule_editor_columns(RuleEditor {
             i18n: &self.ui_state.i18n,
             tokens,
             severity: severity_map,
@@ -101,11 +103,8 @@ impl Signex {
         let content = column![
             header,
             self.view_erc_source_strip(stored.is_some(), tokens),
-            container(iced::widget::scrollable(
-                container(body).padding([SP.l, SP.l]).width(Length::Fill)
-            ))
-            .width(Length::Fill)
-            .height(Length::Fill),
+            // The list and the matrix column each scroll on their own.
+            container(body).width(Length::Fill).height(Length::Fill),
             self.view_profile_update_panel(tokens),
             self.view_profile_save_panel(tokens),
             self.view_erc_footer(stored.is_some(), tokens),
@@ -127,5 +126,3 @@ impl Signex {
             .boxed()
     }
 }
-
-const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;

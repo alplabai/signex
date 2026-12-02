@@ -16,9 +16,8 @@ use self::change_rows::StatusGlyph;
 use super::sizes;
 use crate::app::update_pcb::{BoardStatus, Phase, UpdatePcbState};
 use crate::app::{Message, Signex, UpdatePcbMsg};
-use crate::styles::{
-    DialogButtonKind, Radii, Spacing, TypeScale, dialog_button, dialog_footer_split, ti, tokens,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{Radii, Spacing, TypeScale, ti, tokens};
 
 pub(super) mod change_rows;
 mod problems;
@@ -118,10 +117,7 @@ impl Signex {
         } else {
             body = body.push(Space::new().height(Length::Fill).boxed());
         }
-        let footer = dialog_footer_split(
-            self.update_pcb_footer_left(state, i18n, tokens),
-            self.update_pcb_buttons(state, i18n, tokens),
-        );
+        let footer = self.update_pcb_footer(state, i18n, tokens);
         let (width, height) =
             super::widgets::fit_modal_size(self.ui_state.window_size, sizes::UPDATE_PCB);
         let card = Column::new()
@@ -189,32 +185,14 @@ impl Signex {
         }
     }
 
-    /// Report... and, beside it, the last Validate's verdict.
-    fn update_pcb_footer_left<'a>(
+    /// The kit footer: Report... and the last Validate's verdict at the left,
+    /// then Close, Validate and Execute.
+    fn update_pcb_footer<'a>(
         &self,
         state: &UpdatePcbState,
         i18n: &I18n,
         tokens: &ThemeTokens,
-    ) -> Vec<Element<'a, Message>> {
-        let ready = state.ready_list();
-        let mut left = vec![dialog_button(
-            t!(i18n, ids::UPDATE_PCB_REPORT),
-            DialogButtonKind::Secondary,
-            ready.map(|_| up(UpdatePcbMsg::ReportRequested)),
-            tokens,
-        )];
-        if let Some(verdict) = validation_line(state, i18n, tokens) {
-            left.push(verdict);
-        }
-        left
-    }
-
-    fn update_pcb_buttons<'a>(
-        &self,
-        state: &UpdatePcbState,
-        i18n: &I18n,
-        tokens: &ThemeTokens,
-    ) -> Vec<Element<'a, Message>> {
+    ) -> Element<'a, Message> {
         let ready = state.ready_list();
         let count = self.update_pcb_execute_count(state);
         let can_execute = ready.is_some() && count > 0 && self.update_pcb_execute_block().is_none();
@@ -222,26 +200,38 @@ impl Signex {
             Some(_) => t!(i18n, ids::UPDATE_PCB_EXECUTE_COUNT, "count" => count),
             None => t!(i18n, ids::UPDATE_PCB_EXECUTE),
         };
-        vec![
-            dialog_button(
-                t!(i18n, ids::UPDATE_PCB_CLOSE),
-                DialogButtonKind::Cancel,
-                Some(up(UpdatePcbMsg::CloseRequested)),
-                tokens,
-            ),
-            dialog_button(
-                t!(i18n, ids::UPDATE_PCB_VALIDATE),
-                DialogButtonKind::Secondary,
-                ready.map(|_| up(UpdatePcbMsg::ValidateRequested)),
-                tokens,
-            ),
-            dialog_button(
-                execute,
-                super::graphite::call_to_action(tokens),
-                can_execute.then(|| up(UpdatePcbMsg::ExecuteRequested)),
-                tokens,
-            ),
-        ]
+        let action = |kind, label: Localized, on_press| FooterAction {
+            kind,
+            label: label.into(),
+            on_press,
+        };
+        crate::kit::dialog_footer_with(
+            tokens,
+            vec![
+                action(
+                    FooterKind::Secondary,
+                    t!(i18n, ids::UPDATE_PCB_REPORT),
+                    ready.map(|_| up(UpdatePcbMsg::ReportRequested)),
+                ),
+                action(
+                    FooterKind::Cancel,
+                    t!(i18n, ids::UPDATE_PCB_CLOSE),
+                    Some(up(UpdatePcbMsg::CloseRequested)),
+                ),
+                action(
+                    FooterKind::Apply,
+                    t!(i18n, ids::UPDATE_PCB_VALIDATE),
+                    ready.map(|_| up(UpdatePcbMsg::ValidateRequested)),
+                ),
+                action(
+                    FooterKind::Primary,
+                    execute,
+                    can_execute.then(|| up(UpdatePcbMsg::ExecuteRequested)),
+                ),
+            ],
+            validation_line(state, i18n, tokens),
+            None,
+        )
     }
 }
 

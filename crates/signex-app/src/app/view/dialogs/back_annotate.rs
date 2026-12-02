@@ -7,8 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use iced::widget::{Column, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Space, column, container, row};use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_engine::pcb::eco::{
     BackBlock, BackChange, BackChangeList, BackGroup, BackKey, BackNote, BackRow,
 };
@@ -25,10 +24,8 @@ use crate::app::back_annotate::BackAnnotateState;
 use crate::app::back_annotate::duplicates::DuplicateRename;
 use crate::app::update_pcb::Phase;
 use crate::app::{BackAnnotateMsg, Message, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Spacing, TypeScale, dialog_button, dialog_footer_split, pill,
-    pill_colors, ti, tokens,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{PillTone, Spacing, TypeScale, pill, pill_colors, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -95,31 +92,39 @@ impl Signex {
             .ready_list()
             .map_or(0, |l| l.rows.iter().filter(|r| r.applies()).count());
         let can_execute = ready && !self.back_annotate_stale() && count > 0;
-        let footer = dialog_footer_split(
-            footer_left(state, i18n, tokens),
+        let status = footer_left(state, i18n, tokens);
+        let status: Option<Element<'_, Message>> = (!status.is_empty()).then(|| {
+            row(status)
+                .spacing(SP.m)
+                .align_y(Alignment::Center)
+                .boxed()
+        });
+        // Mockup row 82: status at the left, then Close, Validate, Execute.
+        let footer = crate::kit::dialog_footer_with(
+            tokens,
             vec![
-                dialog_button(
-                    t!(i18n, ids::BACK_ANNOTATE_CLOSE),
-                    DialogButtonKind::Cancel,
-                    close,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::BACK_ANNOTATE_VALIDATE),
-                    DialogButtonKind::Secondary,
-                    ready.then(|| ba(BackAnnotateMsg::ValidateRequested)),
-                    tokens,
-                ),
-                dialog_button(
-                    match state.ready_list() {
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::BACK_ANNOTATE_CLOSE).into(),
+                    on_press: close,
+                },
+                FooterAction {
+                    kind: FooterKind::Apply,
+                    label: t!(i18n, ids::BACK_ANNOTATE_VALIDATE).into(),
+                    on_press: ready.then(|| ba(BackAnnotateMsg::ValidateRequested)),
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: match state.ready_list() {
                         Some(_) => t!(i18n, ids::BACK_ANNOTATE_EXECUTE_COUNT, "count" => count),
                         None => t!(i18n, ids::BACK_ANNOTATE_EXECUTE),
-                    },
-                    super::graphite::call_to_action(tokens),
-                    can_execute.then(|| ba(BackAnnotateMsg::ExecuteRequested)),
-                    tokens,
-                ),
+                    }
+                    .into(),
+                    on_press: can_execute.then(|| ba(BackAnnotateMsg::ExecuteRequested)),
+                },
             ],
+            status,
+            None,
         );
         let body = container(body).padding([SP.l, SP.xl]).height(Length::Fill);
         container(column![header, body, footer].width(Length::Fixed(

@@ -400,9 +400,13 @@ pub(super) fn skipped_line<'a>(
             .size(TS.caption)
             .color(warn),
         // raw: the skipped-sheets note is worded by the project scan (#2061).
-        text(raw(note.to_string())).size(TS.caption).color(warn),
+        text(raw(note.to_string()))
+            .size(TS.caption)
+            .color(warn)
+            .width(Length::Fill),
     ]
     .spacing(SP.s)
-    .align_y(Alignment::Center)
+    // The glyph leads the first line of a note that wraps.
+    .align_y(Alignment::Start)
     .boxed()
 }

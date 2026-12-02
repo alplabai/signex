@@ -16,10 +16,8 @@ use crate::app::sheet_numbering::{
     NumberedRow, NumberingProblem, SheetNumberingMsg, SheetNumberingState,
 };
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Radii, Spacing, TypeScale, dialog_button, dialog_footer_split, ti,
-    tokens,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{PillTone, Radii, Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -115,24 +113,25 @@ impl Signex {
         let body = container(body(state, i18n, tokens))
             .padding([SP.xl, SP.xl + SP.m])
             .height(Length::Fill);
-        let footer = dialog_footer_split(
-            vec![auto_number_button(state, i18n, tokens, false)],
+        // Mockup row 78: Auto-number at the left, then Cancel and Apply.
+        let footer = crate::kit::dialog_footer_with(
+            tokens,
             vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_SHEET_NUMBERING_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::DIALOG_SHEET_NUMBERING_APPLY),
-                    super::graphite::call_to_action(tokens),
-                    state
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_CANCEL).into(),
+                    on_press: cancel,
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_APPLY).into(),
+                    on_press: state
                         .can_apply()
                         .then(|| sn(SheetNumberingMsg::ApplyRequested)),
-                    tokens,
-                ),
+                },
             ],
+            Some(auto_number_button(state, i18n, tokens, false)),
+            None,
         );
         container(column![header, body, footer].width(Length::Fixed(
             super::widgets::modal_card_width(self.ui_state.window_size, sizes::SHEET_NUMBERING.0),

@@ -17,10 +17,8 @@ use signex_widgets::{
 use super::sizes;
 use crate::app::board_reannotate::preview::{PreviewRow, rows};
 use crate::app::{BoardReannotateMsg, BoardReannotateState, Message, ReannotateProblem, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Radii, Spacing, TypeScale, dialog_button, dialog_footer_split, ti,
-    tokens,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{PillTone, Radii, Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -71,29 +69,23 @@ impl Signex {
             .padding([SP.l, SP.xl])
             .height(Length::Fill);
         let renamed = state.plan.renames.len();
-        let footer = dialog_footer_split(
+        let footer = crate::kit::dialog_footer(
+            tokens,
             vec![
-                text(t!(i18n, ids::PCB_REANNOTATE_FOOTER_NOTE))
-                    .size(TS.body)
-                    .color(tokens::muted_text(tokens))
-                    .boxed(),
-            ],
-            vec![
-                dialog_button(
-                    t!(i18n, ids::PCB_REANNOTATE_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::PCB_REANNOTATE_EXECUTE_COUNT, "count" => renamed),
-                    super::graphite::call_to_action(tokens),
-                    state
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::PCB_REANNOTATE_CANCEL).into(),
+                    on_press: cancel,
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: t!(i18n, ids::PCB_REANNOTATE_EXECUTE_COUNT, "count" => renamed).into(),
+                    on_press: state
                         .can_execute()
                         .then(|| ra(BoardReannotateMsg::ExecuteRequested)),
-                    tokens,
-                ),
+                },
             ],
+            Some(t!(i18n, ids::PCB_REANNOTATE_FOOTER_NOTE).into()),
         );
         container(column![header, body, footer].width(Length::Fixed(
             super::widgets::modal_card_width(self.ui_state.window_size, sizes::BOARD_REANNOTATE.0),

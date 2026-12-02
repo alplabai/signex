@@ -3,13 +3,13 @@
 //! project sheet, and the folded "Fixed options" group.
 
 use super::super::*;
-use iced::widget::{Column, Space, column, container, row, scrollable};
+use iced::widget::{Column, Space, column, container, row};
 use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::{button, text};
 
 use super::super::graphite_annotate as ga;
-use super::controls::{order_dropdown, order_help, pill, scroll_style, section_heading};
+use super::controls::{order_dropdown, order_help, pill, section_heading};
 use super::{SP, TS};
 use crate::styles::PillTone;
 
@@ -28,10 +28,8 @@ impl Signex {
         ]
         .spacing(SP.xl)
         .width(Length::Fill);
-        scrollable(blocks)
-            .height(Length::Fill)
-            .style(scroll_style(&self.document_view.panel_ctx.tokens))
-            .boxed()
+        // The thin bar takes its own gutter, so no value runs under it.
+        crate::kit::pane_scroll(&self.document_view.panel_ctx.tokens, blocks).boxed()
     }
 
     /// Order of Processing: the dropdown with what the order does under it,
