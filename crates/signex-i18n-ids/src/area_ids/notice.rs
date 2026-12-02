@@ -32,6 +32,9 @@ define_ids! {
     NOTICE_DISK_FOLDER_MISSING_TITLE = "notice-disk-folder-missing-title";
     NOTICE_LIBRARY_REMOVE_TITLE = "notice-library-remove-title";
     NOTICE_LIBRARY_REMOVE_DETAIL = "notice-library-remove-detail";
+    NOTICE_TRUST_SERVER_TITLE = "notice-trust-server-title";
+    NOTICE_TRUST_SERVER_CONFIRM = "notice-trust-server-confirm";
+    NOTICE_TRUST_SERVER_DETAIL = "notice-trust-server-detail";
     NOTICE_LIBRARY_READ_ONLY_DETAIL = "notice-library-read-only-detail";
     NOTICE_LIBRARY_HISTORY_MISSING_DETAIL = "notice-library-history-missing-detail";
     NOTICE_DISK_CHANGED = "notice-disk-changed";

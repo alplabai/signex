@@ -26,7 +26,7 @@ const SECRET: &str = "s3cret-token-value";
 
 /// A loopback server answering every request with an empty JSON list, and how
 /// many requests it has seen.
-fn server() -> (String, Arc<AtomicUsize>) {
+pub(crate) fn server() -> (String, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
     let url = format!("http://{}", listener.local_addr().expect("address"));
     let seen = Arc::new(AtomicUsize::new(0));
@@ -56,7 +56,7 @@ fn server() -> (String, Arc<AtomicUsize>) {
 }
 
 /// A Database-mode `.snxlib` file under `dir`, and the library id it names.
-fn database_file(dir: &Path, url: &str, auth: &str) -> (PathBuf, Uuid) {
+pub(crate) fn database_file(dir: &Path, url: &str, auth: &str) -> (PathBuf, Uuid) {
     let library_id = Uuid::now_v7();
     let manifest = SnxlibManifest {
         format: FORMAT_TOKEN.into(),
@@ -241,5 +241,45 @@ fn the_synchronous_open_refuses_a_database_library() {
     let error = state.open_library(file).expect_err("refused");
     assert!(error.to_string().contains("library server"), "{error}");
     assert!(state.open_libraries.is_empty());
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
+}
+
+fn keychain_must_not_be_read(_: &str) -> Result<String, KeychainReadError> {
+    panic!("the keychain was read for a file that must be refused first");
+}
+
+#[test]
+fn an_env_reference_is_refused_before_the_keychain_or_the_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, seen) = server();
+    let (file, _) = database_file(dir.path(), &url, "${env:SIGNEX_TEAM_TOKEN}");
+    // Even a confirmed origin does not open it.
+    let error = prepare(&file, &keychain_must_not_be_read, &trust_all)
+        .err()
+        .expect("refused");
+    let text = error.to_string();
+    assert!(text.contains("environment variable"), "{text}");
+    assert!(text.contains("@signex-keychain:NAME"), "{text}");
+    assert!(!text.contains("SIGNEX_TEAM_TOKEN"), "{text}");
+    assert_eq!(unconfirmed_origin_of(&error), None, "no confirmation asked");
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_keychain_file_still_needs_the_origin_confirmed_and_a_plain_token_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, seen) = server();
+    for (name, auth) in [("k", "@signex-keychain:team"), ("p", SECRET), ("n", "")] {
+        let (file, _) = database_file(&dir.path().join(name), &url, auth);
+        let error = prepare(&file, &keychain_must_not_be_read, &trust_none)
+            .err()
+            .expect("unconfirmed");
+        assert_eq!(
+            unconfirmed_origin_of(&error),
+            Some(origin_of(&url).unwrap()),
+            "{name}: {error}"
+        );
+        assert!(!error.to_string().contains(SECRET));
+    }
     assert_eq!(seen.load(Ordering::SeqCst), 0);
 }
