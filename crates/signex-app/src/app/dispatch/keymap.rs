@@ -46,6 +46,7 @@ impl Signex {
         }
         self.begin_or_continue_chord(target);
         let contexts = self.shortcut_contexts(window);
+        let contexts = self.without_symbol_only_delete_key(contexts, &stroke);
         self.ui_state.keymap_pending_sequence.push(stroke.clone());
         self.ui_state.keymap_chord_wait = None;
 
@@ -86,6 +87,43 @@ impl Signex {
 
         self.cancel_pending_chord();
         Task::batch(tasks)
+    }
+
+    /// A one-stroke Delete Selection key that only the Library context
+    /// gives (Backspace in the built-in profiles, #3230) belongs to the
+    /// symbol editor, whose claim runs it. The Library context is also live
+    /// over the footprint editor and the Library Browser, where that key
+    /// must not delete: it drops the context for such a stroke, so the
+    /// stroke resolves as it did before the binding existed.
+    fn without_symbol_only_delete_key(
+        &self,
+        contexts: Vec<ShortcutContext>,
+        stroke: &KeyStroke,
+    ) -> Vec<ShortcutContext> {
+        const DELETE: &str = "delete_selection";
+        if !self.ui_state.keymap_pending_sequence.is_empty()
+            || !contexts.contains(&ShortcutContext::Library)
+        {
+            return contexts;
+        }
+        let keymap = &self.ui_state.active_keymap;
+        let input = std::slice::from_ref(stroke);
+        let deletes = |contexts: &[ShortcutContext]| {
+            keymap
+                .lookup(input, contexts)
+                .command
+                .is_some_and(|command| command.as_str() == DELETE)
+        };
+        let without_library: Vec<ShortcutContext> = contexts
+            .iter()
+            .copied()
+            .filter(|context| *context != ShortcutContext::Library)
+            .collect();
+        if deletes(&contexts) && !deletes(&without_library) {
+            without_library
+        } else {
+            contexts
+        }
     }
 
     /// Look the current pending sequence up in the active keymap.
@@ -413,6 +451,64 @@ mod tests {
 
         assert_eq!(app.ui_state.auto_focus, before);
         assert!(app.ui_state.keymap_pending_sequence.is_empty());
+    }
+
+    fn key_stroke(key: iced::keyboard::key::Named) -> crate::keymap::KeyStroke {
+        crate::keymap::KeyStroke::from_iced(
+            &iced::keyboard::Key::Named(key),
+            iced::keyboard::Modifiers::default(),
+        )
+        .expect("a named key is expressible")
+    }
+
+    /// #3230: the built-in profiles' Library-context Backspace deletes in
+    /// the symbol editor only (its claim runs it). Over a footprint editor
+    /// or the Library Browser the Library context is live too, and
+    /// Backspace there must resolve as before: to its global command, never
+    /// to Delete Selection (which removes the selected pad or row).
+    #[test]
+    fn backspace_does_not_delete_over_a_footprint_editor_or_the_library_browser() {
+        use iced::keyboard::key::Named;
+        let backspace = key_stroke(Named::Backspace);
+        let delete = key_stroke(Named::Delete);
+        for profile in ["signex_standard", "classic"] {
+            let mut set = crate::keymap::ShortcutProfileSet::built_ins().expect("built-ins");
+            set.set_active_profile(profile).expect("built-in exists");
+            let keymap = std::sync::Arc::new(set.compile_active());
+            let global_backspace = keymap
+                .lookup(std::slice::from_ref(&backspace), &[ShortcutContext::Global])
+                .command;
+            assert!(
+                global_backspace
+                    .as_ref()
+                    .is_some_and(|c| c.as_str() != "delete_selection"),
+                "{profile}: Backspace is another command outside Library"
+            );
+
+            let mut footprint = app_with_footprint_tab();
+            let mut browser = app_with_footprint_tab();
+            let path = std::path::PathBuf::from("/tmp/parts.snxlib");
+            browser.document_state.tabs[0].kind = TabKind::LibraryBrowser(path);
+            for app in [&mut footprint, &mut browser] {
+                app.ui_state.active_keymap = keymap.clone();
+                let contexts = app.shortcut_contexts(None);
+                assert!(contexts.contains(&ShortcutContext::Library), "{profile}");
+
+                let narrowed = app.without_symbol_only_delete_key(contexts.clone(), &backspace);
+                assert!(!narrowed.contains(&ShortcutContext::Library), "{profile}");
+                assert_eq!(
+                    keymap
+                        .lookup(std::slice::from_ref(&backspace), &narrowed)
+                        .command,
+                    global_backspace,
+                    "{profile}: Backspace resolves as it did before the binding"
+                );
+
+                // Delete is unaffected: the Library context stays live.
+                let kept = app.without_symbol_only_delete_key(contexts.clone(), &delete);
+                assert_eq!(kept, contexts, "{profile}");
+            }
+        }
     }
 
     /// The gate is for single keys only: a Ctrl / Alt / Cmd chord is

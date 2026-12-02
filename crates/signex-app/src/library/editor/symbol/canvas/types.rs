@@ -132,11 +132,6 @@ pub enum CanvasAction {
         x: f64,
         y: f64,
     },
-    RotateSelected {
-        clockwise: bool,
-        pivot_mode: RotatePivotMode,
-    },
-    DeleteSelected,
     // ── View / camera ──
     /// Pan the camera by `(dx, dy)` screen pixels. Fired by a right-button
     /// drag.
@@ -200,13 +195,6 @@ pub enum CanvasAction {
     /// and a pan can't coexist; mirrors the footprint canvas's
     /// `pan_on_cursor_moved`).
     CloseContextMenu,
-}
-
-/// Pivot mode carried by rotate actions emitted from the Symbol canvas.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RotatePivotMode {
-    WorldOrigin,
-    GeometryCenter,
 }
 
 /// Canvas tools — Altium-style `Tool` enum scoped to this surface.

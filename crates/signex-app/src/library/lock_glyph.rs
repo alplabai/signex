@@ -1,5 +1,5 @@
 //! The lock glyph of the edit-lock surfaces: the Library Browser's row mark and
-//! the Component editor's read-only banner (#3437, mockup row 219).
+//! the Component editor's read-only banner (#3437, mockup row 222).
 
 use iced::widget::svg;
 use iced::{Color, Theme};

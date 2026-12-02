@@ -86,11 +86,12 @@ impl Signex {
             let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
             json!({ "count": ids.len(), "ids": ids })
         });
-        let drc = match self.interaction_state.pcb_drc.done_for(path) {
+        let drc = match self.drc_run_for(path) {
             None => {
                 json!({ "ran": false, "violations": 0, "waived": 0, "edits_since": Value::Null })
             }
-            Some(done) => {
+            Some(run) => {
+                let done = run.done;
                 // The findings whose rule is on, and those of them the
                 // board's waivers cover, both read from the report itself:
                 // the DRC panel lists at most its first rows (#2986), and
@@ -112,7 +113,8 @@ impl Signex {
                     "ran": true,
                     "violations": shown.len(),
                     "waived": waived,
-                    "edits_since": done.edits_since(revision),
+                    "edits_since": run.edits_since,
+                    "stale": run.stale,
                 })
             }
         };

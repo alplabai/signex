@@ -14,10 +14,9 @@ use iced::Task;
 use serde_json::{Value, json};
 use signex_drc::{BodyModels, DrcReport, DrcRules, Violation, WaiverState};
 use signex_engine::pcb::drc_fix::{FixRun, FixScope, Fixed, Left, fix_findings};
-use signex_i18n::{Translatable, ids, t};
+use signex_i18n::{RenderTranslatable, Translatable, ids, t};
 use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::PcbBoard;
-use uuid::Uuid;
 
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -80,7 +79,7 @@ pub(crate) fn fix_refused(why: impl Into<String>) -> CommandOutcome {
 fn fixes_off_thread(
     board: &PcbBoard,
     rules: &DrcRules,
-    libraries: &[(Uuid, PathBuf)],
+    libraries: &super::pcb_drc_bodies::DrcLibraries,
     scope: &FixScope,
 ) -> Result<WorkedFixes, String> {
     let (models, unread_models) = if rules.measures_bodies() {
@@ -125,7 +124,13 @@ impl Signex {
             .ok_or_else(not_open)?
             .revision();
         let command = AppCommandId::new(id).map_err(|e| e.to_string())?;
-        let libraries = self.open_library_roots();
+        let project_dir = self
+            .document_state
+            .board_project(&board, None)
+            .map(|p| p.dir().to_path_buf());
+        let libraries = self
+            .drc_library_roots(args, project_dir.as_deref(), &board)
+            .map_err(|reason| reason.render_en_us())?;
         let waiting = self.wait_for_command(&command, args);
         let ticket = waiting.ticket;
         let task = Task::perform(

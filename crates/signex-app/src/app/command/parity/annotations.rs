@@ -239,7 +239,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["route_options"], Operand, &[PrePlacementForm, ToolState]),
     // The DRC fixes check the named board with Run DRC's rules: a project
     // without rules is checked with the machine rules (`fix_drc` ->
-    // `board_design_rules` -> `drc_inputs`), configuration.
+    // `board_design_rules` -> `drc_inputs`), configuration. The parts' 3D
+    // bodies are read from the `libraries` operand's files, else from the
+    // open libraries (core library state, `drc_library_roots`, #3032).
     (&["fix_drc", "fix_drc_violation"], Operand, &[Settings]),
     // A waiver is refused on a stale last run (`set_drc_waiver`): the core
     // session state above, so nothing implicit.
@@ -423,12 +425,16 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["save_document_as"], StillRunsUnavailable, &[DialogAnswer]),
     // DRC of the board in view, unless one is running for it; a project
     // without rules is checked with the machine rules (`start_pcb_drc` ->
-    // `drc_inputs`).
+    // `drc_inputs`). The parts' 3D bodies are read from the open libraries
+    // (`session_library_roots`, #3032).
     (&["run_drc"], Bridge, &[ActiveDocument, Settings]),
     // Checks read from memory, the active tab's render snapshot not used
     // (`erc_check_inputs`), confined by the origin. A project without rules
     // is checked with the machine's ERC overrides (`erc_rule_settings_quiet`)
-    // or DRC rules (`ui_state.machine_drc_rules`): configuration.
+    // or DRC rules (`ui_state.machine_drc_rules`): configuration. `check_drc`
+    // reads the parts' 3D bodies from its `libraries` operand's files, else
+    // from the open libraries (core library state, `drc_library_roots`,
+    // #3032).
     (
         &["check_erc", "check_drc", "check_requirements"],
         Check,
@@ -523,7 +529,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["query_library"], Query, &[ActiveDocument]),
     // #3075: the active document when the call names none.
     (&["render_view"], Query, &[ActiveDocument]),
-    // #2939: the named board and the open libraries' models.
+    // #2939: the named board and its parts' models, from the `libraries`
+    // operand's files, else from the open libraries (core library state,
+    // `drc_library_roots`, #3032).
     (&["query_part_heights"], Operand, &[]),
     // What the open or the new project dialog answers.
     (

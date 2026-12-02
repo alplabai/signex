@@ -140,6 +140,26 @@ fn chip_0805_rows_list_the_other_sizes_as_alternates() {
         let suffix = match default_name.as_str() {
             "Chip-0805" => "",
             "Chip-0805-Polarised" => "-Polarised",
+            // #3285: the crystal offers the 3225 land, its pin 2 on pad 3.
+            "Crystal-HC49-SMD" => {
+                let [alt] = row.alternate_footprints.as_slice() else {
+                    panic!("{pn}: one alternate, the 3225 land");
+                };
+                let fp = adapter.get_footprint(alt.footprint.uuid).expect("3225");
+                assert_eq!(fp.name, "Crystal-3225-4Pad", "{pn}");
+                let map: Vec<_> = alt
+                    .pin_map_overrides
+                    .iter()
+                    .map(|o| {
+                        (
+                            o.symbol_pin_number.as_str(),
+                            o.footprint_pad_number.as_str(),
+                        )
+                    })
+                    .collect();
+                assert_eq!(map, [("2", "3")], "{pn}: pin 2 on the second terminal");
+                continue;
+            }
             _ => {
                 assert!(row.alternate_footprints.is_empty(), "{pn}");
                 continue;
