@@ -6,14 +6,13 @@ use iced::alignment::Horizontal;
 use iced::widget::{Column, Row, column, container, row, scrollable};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
-use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{Label, button, text, text_input};
 
 use super::model::{PcbNetChip, PcbNetRow, PcbNetsSummary, PcbPanelMsg, class_of, net_chips};
 use super::{SP, TS, board_classes, msg, separator};
 use crate::panels::{PanelContext, PanelMsg};
-use crate::styles::{ti, tokens::resolve};
+use crate::styles::{chip_style, ti, tokens::resolve};
 
 /// Height of one table row.
 const ROW_H: f32 = TS.body * 2.4;
@@ -25,18 +24,6 @@ const LENGTH_W: f32 = TS.body * 4.5;
 /// detail room to show whole at the dock's usual height (#3001).
 const LIST_MAX_ROWS: f32 = 8.0;
 const LIST_MAX_H: f32 = ROW_H * LIST_MAX_ROWS;
-
-pub(super) fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: ti(tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
-}
 
 fn chip_label<'a>(i18n: &I18n, value: &PcbNetChip) -> Label<'a> {
     match value {

@@ -1,14 +1,15 @@
 //! The text-value chips of the Filter popover (mockup row 52): under the
 //! range filters, one group per text column (Manufacturer, Package, ...),
-//! one chip per value with the number of parts that hold it. A picked chip
-//! uses the neutral selected-segment tokens; the copper accent is not used
+//! one chip per value with the number of parts that hold it. A chip is the
+//! app's one chip look (`styles::chip_style`); the copper accent is not used
 //! for a chip (#3245).
 
 use iced::widget::{Column, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, button, text};
+use signex_widgets::chips::{ChipMetrics, chip};
+use signex_widgets::{Label, text};
 
 use super::super::{HINT_TEXT_SIZE, SP};
 use super::columns::caption;
@@ -16,7 +17,10 @@ use super::state::ComponentsTable;
 use super::text_values::TextColumn;
 use super::view::user_text;
 use crate::library::messages::{ComponentsTableMsg, LibraryMessage};
-use crate::styles::tokens::{hover_overlay, resolve};
+use crate::styles::tokens::resolve;
+use crate::styles::{TypeScale, chip_style};
+
+const TS: TypeScale = TypeScale::DEFAULT;
 
 /// Tallest the chip groups grow before they scroll, in logical pixels.
 const MAX_GROUPS_HEIGHT: f32 = 240.0;
@@ -71,24 +75,20 @@ fn group<'a>(
             } else {
                 user_text(value.label.clone())
             };
-            let face = row![
-                text(label)
-                    .size(HINT_TEXT_SIZE)
-                    .wrapping(iced::widget::text::Wrapping::None),
-                text(user_text(value.count.to_string())).size(HINT_TEXT_SIZE),
-            ]
-            .spacing(SP.xs)
-            .align_y(Alignment::Center);
-            button(face)
-                .padding([1.0, 6.0])
-                .on_press(LibraryMessage::ComponentsTable(
+            chip(
+                label,
+                u32::try_from(value.count).ok(),
+                on,
+                chip_style(tokens),
+                ChipMetrics::from_text_size(TS.body),
+                i18n,
+                Some(LibraryMessage::ComponentsTable(
                     ComponentsTableMsg::TextFilterToggled {
                         column: key.to_owned(),
                         value: value.key.clone(),
                     },
-                ))
-                .style(chip_style(tokens, on))
-                .boxed()
+                )),
+            )
         })
         .collect();
     column![
@@ -99,34 +99,4 @@ fn group<'a>(
     ]
     .spacing(SP.xs)
     .boxed()
-}
-
-/// A chip: the field fill with a soft line at rest; the selected-segment
-/// chip with a strong line when picked.
-fn chip_style(
-    tokens: &ThemeTokens,
-    on: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let r = resolve(tokens);
-    let hover = hover_overlay(tokens);
-    move |_: &Theme, status: button::Status| {
-        let (fill, ink, line) = if on {
-            (r.selected_segment, r.selected_segment_ink, r.line_strong)
-        } else if matches!(status, button::Status::Hovered) {
-            (hover, r.ink3, r.line_soft)
-        } else {
-            (r.field, r.ink3, r.line_soft)
-        };
-        button::Style {
-            background: Some(Background::Color(fill)),
-            text_color: ink,
-            border: Border {
-                radius: 10.0.into(),
-                width: 1.0,
-                color: line,
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
 }

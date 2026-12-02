@@ -8,12 +8,12 @@ use iced::{Vector, Widget};
 use signex_erc::{RuleKind, Severity};
 use signex_i18n::{ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::segmented::SegmentedMetrics;
 use signex_widgets::{button, raw, text, text_input};
 
 use super::{RuleEditor, RuleRow, Segment, TS, rule_sections, section_heading, severity_segments};
-use crate::styles::tokens::{ResolvedTokens, hover_overlay, resolve};
+use crate::styles::tokens::{ResolvedTokens, resolve};
 use crate::styles::{ChromeMetrics, Radii, Spacing, ti};
 
 const SP: Spacing = Spacing::DEFAULT;
@@ -38,14 +38,7 @@ pub(super) fn view<M: Clone + 'static>(editor: &RuleEditor<'_, M>) -> Element<'s
     let r = resolve(tokens);
     let changed = super::changed_rule_count(editor.severity, editor.shipped);
 
-    let chip_style = ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: hover_overlay(tokens),
-        ink: ti(tokens.text_secondary),
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let chip_style = crate::styles::chip_style(tokens);
     let changed_chip = chip(
         t!(i18n, ids::DIALOG_RULES_CHANGED_ONLY),
         Some(u32::try_from(changed).unwrap_or(u32::MAX)),

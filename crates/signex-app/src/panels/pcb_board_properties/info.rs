@@ -48,7 +48,7 @@ pub(super) fn section<'a>(
     .height(Length::Shrink);
     let mut rows = vec![form.row(&refs, grid.boxed())];
     rows.push(more(form, board));
-    let reports = form.action(
+    let reports = form.link_action(
         form.t(ids::PCB_BOARD_REPORTS),
         Some(PanelMsg::PcbBoard(PcbBoardMsg::ReportsOpened)),
         None,

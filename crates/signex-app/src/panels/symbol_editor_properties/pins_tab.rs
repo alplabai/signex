@@ -8,7 +8,7 @@
 use iced::widget::{Column, Row, Space, column, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{button, text, text_input};
 
 use super::super::{PanelMsg, SymbolEditorPanelContext, SymbolPinSummary, form_look};
@@ -16,7 +16,7 @@ use super::rows::{Form, SP, TS, mono, props};
 use crate::library::editor::pin_labels::{direction_by_name, electrical_message, part_label};
 use crate::library::editor::symbol::{PartChip, SymbolPropsMsg};
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, PillTone, pill, ti};
+use crate::styles::{HAIRLINE, PillTone, chip_style, pill, ti};
 use signex_types::schematic::PinDirection;
 
 // The mockup's row grid at a 12 px body, as ratios of the body size:
@@ -178,16 +178,7 @@ pub(super) fn view<'a>(
 
 fn chips<'a>(sym: &SymbolEditorPanelContext, form: &Form<'_>) -> Element<'a, PanelMsg> {
     let i18n = form.i18n;
-    let t_ = form.tokens;
-    let r = resolve(t_);
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(t_.border),
-        hover: ti(t_.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = chip_style(form.tokens);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let active = effective_chip(&sym.pins, sym.props.part_chip);
     let mut wrap: Row<Element<'a, PanelMsg>> = Row::new().spacing(metrics.row_gap);

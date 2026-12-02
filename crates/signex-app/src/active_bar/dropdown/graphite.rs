@@ -2,44 +2,15 @@
 //! All / None segmented control. Legacy themes never reach this module.
 
 use iced::widget::container;
-use iced::{Background, Border, Color, Element, Theme, Widget};
+use iced::{Element, Widget};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, raw, text};
+use signex_widgets::chips::{ChipMetrics, plain_chip};
+use signex_widgets::{raw, text};
 
-use crate::styles::{self, Radii, tokens};
+use crate::styles::{self, tokens};
 
 const TS: styles::TypeScale = styles::TypeScale::DEFAULT;
 const SP: styles::Spacing = styles::Spacing::DEFAULT;
-
-/// Colours of one filter chip.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct ChipPaint {
-    pub fill: Option<Color>,
-    pub ink: Color,
-    pub border: Color,
-}
-
-impl ChipPaint {
-    /// ON: the `selected` fill and ink and an accent hairline. OFF:
-    /// transparent (the hover wash under the pointer), a line hairline and
-    /// the secondary ink.
-    pub(super) fn of(t: &ThemeTokens, on: bool, hovered: bool) -> Self {
-        let r = tokens::resolve(t);
-        if on {
-            Self {
-                fill: Some(r.selected),
-                ink: r.selected_ink,
-                border: tokens::accent(t),
-            }
-        } else {
-            Self {
-                fill: hovered.then(|| tokens::hover_overlay(t)),
-                ink: tokens::muted_text(t),
-                border: styles::ti(t.border),
-            }
-        }
-    }
-}
 
 /// Which cell of the All / None control is lit for a filter set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,31 +31,9 @@ impl FilterScope {
     }
 }
 
-fn chip_style(
-    t: &ThemeTokens,
-    on: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
-    let (rest, hover) = (ChipPaint::of(t, on, false), ChipPaint::of(t, on, true));
-    move |_: &Theme, status: button::Status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let p = if hovered { hover } else { rest };
-        button::Style {
-            background: p.fill.map(Background::Color),
-            text_color: p.ink,
-            border: Border {
-                width: 1.0,
-                radius: Radii::GRAPHITE.small.into(),
-                color: p.border,
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
-}
-
-/// One toggle chip (a filter category, or a preset shown as an OFF chip).
-/// `msg: None` draws it inert in the OFF paint, with `why` on hover (a
-/// board kind the editor cannot pick yet, #2383).
+/// One toggle chip (a filter category, or a preset shown as an OFF chip),
+/// the app's one chip look. `msg: None` draws it dimmed and inert, with
+/// `why` on hover (a board kind the editor cannot pick yet, #2383).
 pub(super) fn chip<M: Clone + 'static>(
     t: &ThemeTokens,
     label: String,
@@ -92,19 +41,15 @@ pub(super) fn chip<M: Clone + 'static>(
     msg: Option<M>,
     why: Option<signex_i18n::Localized>,
 ) -> Element<'static, M> {
-    let lit = on && msg.is_some();
-    let paint = ChipPaint::of(t, lit, false);
-    let ink = if msg.is_some() {
-        paint.ink
-    } else {
-        tokens::resolve(t).ink4
-    };
-    let chip = button(text(raw(label)).size(TS.body).color(ink))
-        .padding([SP.s, 10.0])
-        .on_press_maybe(msg)
-        .style(chip_style(t, lit));
+    let chip = plain_chip(
+        raw(label),
+        on,
+        styles::chip_style(t),
+        ChipMetrics::from_text_size(TS.body),
+        msg,
+    );
     let Some(why) = why else {
-        return chip.boxed();
+        return chip;
     };
     let hint = container(text(why).size(TS.caption).color(styles::ti(t.text)))
         .padding([SP.xs, SP.m])
@@ -112,7 +57,7 @@ pub(super) fn chip<M: Clone + 'static>(
             tokens::hover_overlay(t),
             styles::ti(t.border),
         ));
-    signex_widgets::tooltip(chip.boxed(), hint, iced::widget::tooltip::Position::Bottom)
+    signex_widgets::tooltip(chip, hint, iced::widget::tooltip::Position::Bottom)
         .gap(SP.xs)
         .boxed()
 }
@@ -143,7 +88,7 @@ mod tests {
     use super::*;
     use signex_types::theme::{ThemeId, theme_tokens};
 
-    fn hex(c: Color) -> [u8; 3] {
+    fn hex(c: iced::Color) -> [u8; 3] {
         let b = |v: f32| (v * 255.0).round() as u8;
         [b(c.r), b(c.g), b(c.b)]
     }
@@ -161,41 +106,24 @@ mod tests {
         }
     }
 
-    /// ON = the `selected` fill and ink (#3245), accent hairline; OFF =
-    /// transparent, line hairline, secondary ink.
+    /// The dropdown's chips are the app's one chip look (#3245): the
+    /// `selected` fill and ink when on, the border token and muted ink when
+    /// off, the accent fill under the Accent look.
     #[test]
-    fn chip_paint_follows_the_graphite_tokens() {
+    fn the_dropdown_chip_is_the_shared_chip_style() {
         use signex_types::theme::SelectedSegmentLook;
         let id = ThemeId::GraphiteLight;
         let t = theme_tokens(id);
-        let on = ChipPaint::of(&t, true, false);
-        assert_eq!(on.fill.map(hex), Some([0xE9, 0xE6, 0xDF]));
-        assert_eq!(hex(on.ink), [0x15, 0x17, 0x1A]);
-        assert_eq!(hex(on.border), [0xC2, 0x55, 0x2D]);
-        let accent = ChipPaint::of(&SelectedSegmentLook::Accent.apply(id, t), true, false);
-        assert_eq!(accent.fill.map(hex), Some([0xC2, 0x55, 0x2D]));
-        assert_eq!(hex(accent.ink), [0xFF, 0xFF, 0xFF]);
-        let off = ChipPaint::of(&t, false, false);
-        assert_eq!(off.fill, None);
-        assert_eq!(hex(off.border), [0xE4, 0xE2, 0xDC]);
-        assert_eq!(hex(off.ink), [0x5B, 0x5E, 0x66]);
-        assert!(
-            ChipPaint::of(&t, false, true).fill.is_some(),
-            "OFF hover wash"
-        );
-    }
-
-    #[test]
-    fn chip_paint_reads_in_graphite_dark() {
-        use signex_types::theme::SelectedSegmentLook;
-        let id = ThemeId::GraphiteDark;
-        let t = theme_tokens(id);
-        let on = ChipPaint::of(&t, true, false);
-        assert_eq!(on.fill.map(hex), Some([0x3D, 0x40, 0x47]));
-        assert_eq!(hex(on.ink), [0xFF, 0xFF, 0xFF]);
-        let accent = ChipPaint::of(&SelectedSegmentLook::Accent.apply(id, t), true, false);
-        assert_eq!(accent.fill.map(hex), Some([0xC2, 0x55, 0x2D]));
-        assert_eq!(hex(accent.ink), [0xFF, 0xFF, 0xFF]);
+        let s = styles::chip_style(&t);
+        assert_eq!(hex(s.on_fill), [0xE9, 0xE6, 0xDF]);
+        assert_eq!(hex(s.on_ink), [0x15, 0x17, 0x1A]);
+        assert_eq!(hex(s.edge), [0xE4, 0xE2, 0xDC]);
+        assert_eq!(hex(s.ink), [0x5B, 0x5E, 0x66]);
+        let accent = styles::chip_style(&SelectedSegmentLook::Accent.apply(id, t));
+        assert_eq!(hex(accent.on_fill), [0xC2, 0x55, 0x2D]);
+        assert_eq!(hex(accent.on_ink), [0xFF, 0xFF, 0xFF]);
+        let dark = styles::chip_style(&theme_tokens(ThemeId::GraphiteDark));
+        assert_eq!(hex(dark.on_fill), [0x3D, 0x40, 0x47]);
     }
 
     /// Both Graphite filter and net-colour menus keep their entry shape:

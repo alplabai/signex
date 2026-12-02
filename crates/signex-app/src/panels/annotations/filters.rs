@@ -5,7 +5,7 @@
 use iced::widget::{Column, Row, container, pick_list, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, count_text, dot_chip};
+use signex_widgets::chips::{ChipMetrics, count_text, dot_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::theme_ext::annotation_kind_colour;
 use signex_widgets::{PickListPlaceholder as _, button, text, text_input};
@@ -16,7 +16,7 @@ use super::{
 };
 use crate::panels::PanelContext;
 use crate::panels::PanelMsg;
-use crate::styles::{LINE_HEIGHT, ti, tokens::resolve};
+use crate::styles::{LINE_HEIGHT, chip_style, ti, tokens::resolve};
 
 /// The filter fields' side padding.
 const FIELD_PAD: f32 = TS.body * 6.0 / 12.0;
@@ -116,19 +116,6 @@ fn kind_chips<'a>(ctx: &'a PanelContext, kinds: &[KindChip]) -> Element<'a, Pane
         ));
     }
     chips.wrap().vertical_spacing(PAD_TIGHT).boxed()
-}
-
-/// The colours of a kind chip.
-fn chip_style(tokens: &signex_types::theme::ThemeTokens) -> ChipStyle {
-    let r = resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: ti(tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// Part, Status and Date as three equal fields. A field with a value shows

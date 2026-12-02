@@ -484,6 +484,24 @@ impl<'f> Form<'f> {
         }
     }
 
+    /// [`Self::ghost`] with no border (the mockup's borderless `.ib`: Add
+    /// and Remove part); a wash on hover.
+    pub fn ghost_borderless<'a>(
+        &self,
+        label: Localized,
+        msg: Option<PanelMsg>,
+        tip: Option<Localized>,
+    ) -> Element<'a, PanelMsg> {
+        let btn = button(text(label).size(TS.body))
+            .padding([SP.xs, SP.m])
+            .on_press_maybe(msg)
+            .style(crate::styles::ghost_button(self.tokens));
+        match tip {
+            Some(tip) => self.tip(btn.boxed(), tip),
+            None => btn.boxed(),
+        }
+    }
+
     /// `content` with `tip` shown under it on hover.
     pub fn tip<'a>(&self, content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
         let hint = container(text(tip).size(TS.caption).color(self.look.ink))

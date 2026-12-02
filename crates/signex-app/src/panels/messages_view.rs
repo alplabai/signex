@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use iced::widget::{Row, column, pick_list};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::schematic::SelectedItem;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, ChipTone, chip, tag_chip};
+use signex_widgets::chips::{ChipMetrics, ChipTone, chip, tag_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::text_input;
 
@@ -19,7 +19,7 @@ use super::messages_row::{MessageSource, clock_time, document_name, named_docume
 use super::*;
 use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
 use crate::styles::tokens::resolve;
-use crate::styles::{PillTone, Spacing, TypeScale};
+use crate::styles::{PillTone, Spacing, TypeScale, chip_style};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -194,18 +194,6 @@ pub(crate) fn copy_text(rows: &[&DiagnosticEntry], i18n: &I18n) -> String {
 
 fn messages_msg(msg: MessagesPanelMsg) -> PanelMsg {
     PanelMsg::MessagesView(msg)
-}
-
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: theme_ext::border_color(tokens),
-        hover: theme_ext::hover_color(tokens),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// The tone of a level: the row's CLASS pill and the level chip's tag.

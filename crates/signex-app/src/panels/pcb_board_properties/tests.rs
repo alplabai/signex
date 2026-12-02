@@ -918,7 +918,8 @@ fn hovering_the_width_tile_reports_its_field() {
 }
 
 /// #2523 (mockup row 93): the Health Check tab is one card per check, with Run DRC
-/// and Show results on the design rules card; neither check has run here.
+/// and, once DRC has run, Show results as a link; before the first run the
+/// design rules card offers Run DRC only and says Never run.
 #[test]
 fn the_health_check_tab_has_a_card_per_check() {
     let mut ctx = context(0);
@@ -929,20 +930,27 @@ fn the_health_check_tab_has_a_card_per_check() {
     for wanted in [
         "Design rules",
         "Run DRC",
-        "Show results",
+        "Never run",
         "Electrical rules",
         "From the project's schematic check",
     ] {
         assert!(shown.iter().any(|t| t == wanted), "{wanted} in {shown:?}");
     }
-    assert_eq!(
-        shown.iter().filter(|t| *t == "Not run").count(),
-        2,
-        "{shown:?}"
-    );
-    for gone in ["Search", "SNAP OPTIONS", "Edit board shape…"] {
+    for gone in ["Search", "SNAP OPTIONS", "Edit board shape…", "Show results"] {
         assert!(!shown.iter().any(|t| t == gone), "{gone} in {shown:?}");
     }
+    // Only the electrical card reads Not run.
+    assert_eq!(
+        shown.iter().filter(|t| *t == "Not run").count(),
+        1,
+        "{shown:?}"
+    );
+    ctx.pcb_drc = Some(crate::panels::DrcPanel {
+        ran: true,
+        ..crate::panels::DrcPanel::default()
+    });
+    let shown = texts(&ctx);
+    assert!(shown.iter().any(|t| t == "Show results"), "{shown:?}");
     let window = iced::Size::new(NARROW_DOCK, WINDOW.height);
     let sent = crate::layout_probe::messages_on_click(
         super::super::properties::view_properties(&ctx),
@@ -992,4 +1000,71 @@ fn a_board_section_has_the_shared_hairline() {
         &ctx.tokens,
         &[title],
     );
+}
+
+/// Mockup row 93: the Selection Filter footer reads All - On, then the
+/// muted Presets caption, then the saved presets and Add Preset, left to
+/// right on one row, with the caption pushed off All - On.
+#[test]
+fn the_selection_filter_footer_runs_all_on_presets_then_add_preset() {
+    use crate::active_bar::CustomFilterPreset;
+    let mut ctx = context(0);
+    open_all(&mut ctx);
+    if let Some(board) = ctx.pcb_board.as_mut() {
+        board.presets = vec![CustomFilterPreset::of_kinds("Routing".into(), |k| {
+            k == PickKind::Tracks
+        })];
+    }
+    let laid = laid_out(&ctx, MOCKUP_DOCK);
+    let at = |label: &str| crate::layout_probe::find(&laid, label).bounds;
+    let (all_on, caption) = (at("All - On"), at("Presets"));
+    let (routing, add) = (at("Routing"), at("Add Preset"));
+    assert!(all_on.x < caption.x && caption.x < routing.x && routing.x < add.x);
+    assert!(caption.x > all_on.x + all_on.width * 1.5, "pushed right");
+    for part in [&caption, &routing, &add] {
+        assert!((part.center_y() - all_on.center_y()).abs() < all_on.height);
+    }
+}
+
+/// Reports and Add Grid are links, not bordered buttons, and the Selection
+/// Filter footer buttons are small bordered ones: the same two looks the
+/// style helpers define.
+#[test]
+fn reports_is_a_link_and_the_footer_buttons_are_small_bordered() {
+    use crate::styles::{link_button, small_button};
+    use iced::widget::button::Status;
+    let ctx = context(0);
+    let tokens = &ctx.tokens;
+    let link = link_button(tokens)(&iced::Theme::Dark, Status::Active);
+    let small = small_button(tokens)(&iced::Theme::Dark, Status::Active);
+    assert_eq!(link.border.width, 0.0);
+    assert!(link.background.is_none());
+    assert_eq!(small.border.width, 1.0);
+    let items = super::filter::footer_items(2);
+    let kinds: Vec<_> = items.iter().map(|i| i.kind()).collect();
+    use super::filter::FooterKind::{Caption, SmallButton, SmallButtonWithPlus};
+    assert_eq!(
+        kinds,
+        [
+            SmallButton,
+            Caption,
+            SmallButton,
+            SmallButton,
+            SmallButtonWithPlus
+        ]
+    );
+}
+
+/// An inert kind (3D Bodies, Rooms: the board editor cannot pick them) is
+/// drawn dimmed, not as a plain off chip.
+#[test]
+fn an_inert_filter_chip_is_dimmed() {
+    use signex_widgets::chips::{CHIP_DIM_OPACITY, chip_paint};
+    let ctx = context(0);
+    let style = crate::styles::chip_style(&ctx.tokens);
+    let inert = chip_paint(style, false, false, CHIP_DIM_OPACITY, 11.0);
+    let live = chip_paint(style, false, false, 1.0, 11.0);
+    assert!(inert.text_color.a < live.text_color.a);
+    assert_eq!(inert.text_color.a, CHIP_DIM_OPACITY * live.text_color.a);
+    assert!(!PickKind::Bodies3d.is_pickable() && !PickKind::Rooms.is_pickable());
 }
