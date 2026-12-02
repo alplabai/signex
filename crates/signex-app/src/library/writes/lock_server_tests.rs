@@ -26,6 +26,10 @@ pub(crate) struct Policy {
     /// A row write without the lock header is refused (428), as
     /// `SIGNEX_REQUIRE_LOCKS` does.
     pub require_locks: bool,
+    /// An acquire answers 404, as for a row the server does not know.
+    pub lock_not_found: bool,
+    /// A read of a row answers it (200) instead of 404.
+    pub row_present: bool,
 }
 
 /// The requests the server saw, one `method /path lock=yes|no` line each,
@@ -111,6 +115,7 @@ fn reply(method: &str, path: &str, has_lock: bool, policy: Policy) -> (&'static 
     let route = path.split('?').next().unwrap_or(path);
     if route.ends_with("/lock") {
         return match method {
+            "post" if policy.lock_not_found => ("404 Not Found", r#"{"error":"not found"}"#.into()),
             "post" if policy.held_by_other => (
                 "423 Locked",
                 format!(r#"{{"code":"row_locked","holder":{{"display_name":"{HOLDER}"}}}}"#),
@@ -122,6 +127,14 @@ fn reply(method: &str, path: &str, has_lock: bool, policy: Policy) -> (&'static 
                     .into(),
             ),
             _ => ("200 OK", "{}".into()),
+        };
+    }
+    if method == "get" && route.contains("/rows/") {
+        return if policy.row_present {
+            let row = crate::library::component_preview::test_row();
+            ("200 OK", serde_json::to_string(&row).expect("row json"))
+        } else {
+            ("404 Not Found", r#"{"error":"not found"}"#.into())
         };
     }
     if method == "delete" && route.contains("/rows/") {

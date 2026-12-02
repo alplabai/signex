@@ -154,7 +154,7 @@ fn a_database_file_opens_as_a_database_adapter() {
 fn a_database_file_with_an_unreachable_server_is_an_error_not_a_local_copy() {
     let dir = tempfile::tempdir().unwrap();
     let file = library_file(dir.path(), database_mode("http://127.0.0.1:1", ""));
-    let err = open_for_read(&file, &no_keychain, &distrust_all)
+    let err = open_for_read(&file, &no_keychain, &|_| true)
         .err()
         .expect("an unreachable server must fail the open");
     assert!(err.to_string().contains("did not answer"), "{err}");
@@ -213,12 +213,31 @@ fn an_untrusted_origin_with_a_token_refuses_before_any_connection() {
 }
 
 #[test]
-fn a_library_with_no_auth_opens_without_trust() {
+fn a_library_with_no_auth_still_needs_its_origin_trusted() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    listener.set_nonblocking(true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = library_file(dir.path(), database_mode(&url, ""));
+    let err = open_for_read(&file, &no_keychain, &|_| false)
+        .err()
+        .expect("an untrusted origin is refused even with no secret at stake");
+    let msg = err.to_string();
+    assert!(msg.contains(&url), "names the origin: {msg}");
+    assert!(msg.contains("not trusted yet"), "{msg}");
+    let connection = listener.accept();
+    assert!(
+        matches!(&connection, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+        "no connection may be made to an untrusted server"
+    );
+}
+
+#[test]
+fn a_library_with_no_auth_opens_for_a_trusted_origin() {
     let (url, server) = one_shot_server();
     let dir = tempfile::tempdir().unwrap();
     let file = library_file(dir.path(), database_mode(&url, ""));
-    let adapter = open_for_read(&file, &no_keychain, &|_| false)
-        .expect("no secret is at stake, so no trust is needed");
+    let adapter = open_for_read(&file, &no_keychain, &|_| true).expect("a trusted origin opens");
     server.join().unwrap();
     assert!(matches!(
         adapter.manifest().mode,

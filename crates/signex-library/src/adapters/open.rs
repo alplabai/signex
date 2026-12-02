@@ -71,11 +71,11 @@ fn server_origin(url: &str) -> Result<String, LibraryError> {
 ///
 /// The server URL comes from the file, so a shared or downloaded project can
 /// name any server, and an `${env:SIGNEX_NAME}` token is not bound to one (a
-/// keychain token is, see `keychain_account`). A Database library with any
-/// auth (plain, env or keychain) therefore connects only when
-/// `trust(origin)` is true for the server origin `scheme://host[:port]`;
-/// otherwise this refuses before any network call. A library with no auth
-/// puts no secret at stake and needs no trust. Callers of the lower-level
+/// keychain token is, see `keychain_account`). A Database library therefore
+/// connects only when `trust(origin)` is true for the server origin
+/// `scheme://host[:port]`; otherwise this refuses before any network call.
+/// That holds whatever the auth, none included: a file from a download must
+/// not aim a request at an address of its own choosing. Callers of the lower-level
 /// [`DatabaseAdapter::from_snxlib_with_keychain`] must make this decision
 /// themselves.
 pub fn open_for_read(
@@ -87,14 +87,12 @@ pub fn open_for_read(
     match kind_of(&file) {
         LibraryKind::LocalGit => Ok(Arc::new(LocalGitAdapter::open_to_read(path)?)),
         LibraryKind::Database => {
-            if let LibraryMode::Database { url, auth } = &file.manifest.mode
-                && !auth.is_empty()
-            {
+            if let LibraryMode::Database { url, .. } = &file.manifest.mode {
                 let origin = server_origin(url)?;
                 if !trust(&origin) {
                     return Err(LibraryError::Backend(format!(
                         "library server {origin} is not trusted yet; confirm it before \
-                         Signex sends it a token"
+                         Signex contacts it"
                     )));
                 }
             }
