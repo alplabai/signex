@@ -20,8 +20,8 @@ use super::reply::Status;
 use super::{AgentMsg, Origin};
 use crate::app::command::{CommandRequest, OperandValue};
 use crate::app::{Message, Signex};
+use crate::command::catalog::metadata_for;
 use crate::keymap::capability::capability_of;
-use crate::keymap::metadata_for;
 use crate::keymap::permission::{AgentPermissionMode, PermissionClass, PermissionVerdict, verdict};
 
 /// How long a request waits for the person's answer before it is refused.

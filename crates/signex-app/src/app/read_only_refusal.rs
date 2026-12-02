@@ -24,9 +24,12 @@ impl Signex {
     /// [`Self::refuse_if_active_read_only`] for the open sheet at `path`, for
     /// an edit that targets a sheet that is not the active one. A tail
     /// wrapper (#2704): the decision in `state::sheet_change`, the Messages
-    /// line through the projector.
+    /// line through the projector. An installed extension's lease hook is
+    /// asked too (#3076), so every edit that checks here goes through it.
     pub(crate) fn refuse_if_read_only_at(&mut self, path: &std::path::Path) -> Option<String> {
-        let refusal = self.document_state.refuse_read_only_at(path)?;
+        let Some(refusal) = self.document_state.refuse_read_only_at(path) else {
+            return self.refuse_if_leased(path, crate::extension::EditKind::Edit);
+        };
         if let Some(notice) = &refusal.notice {
             super::projector::log_notice(notice);
         }

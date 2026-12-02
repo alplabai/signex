@@ -163,7 +163,7 @@ impl Signex {
             DocumentKey::Project(id) => self.step_project_tab_history(*id, undo),
             DocumentKey::Row(address) => self.step_component_editor_at(address, undo),
             DocumentKey::Symbol(path) => {
-                let moved = self.editor_edit_allowed(path)
+                let moved = self.editor_step_allowed(path, undo)
                     && self
                         .document_state
                         .symbol_editors
@@ -177,7 +177,7 @@ impl Signex {
             DocumentKey::Footprint(path) => {
                 // The Import DXF card holds the sketch, as on a board (#2818).
                 let moved = !self.footprint_dxf_holds(path)
-                    && self.editor_edit_allowed(path)
+                    && self.editor_step_allowed(path, undo)
                     && self
                         .document_state
                         .footprint_editors

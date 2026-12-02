@@ -141,11 +141,18 @@ impl Signex {
     }
 
     /// Start writing the diagram at `path` through the save tracker.
-    /// Refused while it is read-only or already being written.
+    /// Refused while it is read-only, already being written, or in a
+    /// repository whose branch switch is still running.
     pub(crate) fn begin_block_diagram_save(
         &mut self,
         path: &Path,
     ) -> Result<Task<Message>, Refusal> {
+        if let Err(why) = self.refuse_during_branch_switch(path) {
+            return Err(Refusal::Unwritable {
+                file: file_name(path),
+                reason: why.to_string(),
+            });
+        }
         let docs = &mut self.document_state;
         let editor = docs
             .block_diagrams

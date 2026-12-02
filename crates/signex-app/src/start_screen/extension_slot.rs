@@ -75,7 +75,9 @@ mod tests {
             panic!("one extension message: {sent:?}");
         };
         assert_eq!(message.view(), Some(WELCOME));
-        let _ = fx.extensions.route(message.clone());
+        let _ = fx
+            .extensions
+            .route(message.clone(), &|p| p.display().to_string());
         assert_eq!(seen.lock().expect("seen").section, [1]);
     }
 }

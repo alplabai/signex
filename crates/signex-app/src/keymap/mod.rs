@@ -6,7 +6,6 @@
 
 mod backup;
 mod binding;
-mod catalog;
 mod display;
 mod editor;
 mod extension_names;
@@ -38,14 +37,6 @@ pub fn shown_in(spelling: &str, i18n: &signex_i18n::I18n) -> String {
         .unwrap_or_else(|_| spelling.to_string())
 }
 
-pub(crate) use catalog::did_you_mean;
-pub use catalog::{
-    CatalogTextExt, CommandGroup, CommandMetadata, HeadlessUse, Operand, OperandKind,
-    all_command_ids, category_title, command_menu_message, command_menu_text, fallback_label,
-    metadata_for, metadata_for_str, offered_in,
-};
-#[cfg(test)]
-pub(crate) use catalog::{IDS_STILL_TEXT, OPERAND_CONVENTION};
 pub use editor::{
     BindingSlot, KeymapEditorModel, KeymapEditorProfile, KeymapEditorRow, KeymapEditorSource,
     default_context,

@@ -336,6 +336,7 @@ fn a_new_project_from_a_template_takes_its_settings_and_frame() {
         layout: NewProjectLayout::NamedFolder,
         setup: None,
         template: Some(template.clone()),
+        extension_data: Default::default(),
     };
     let written = write_new_project_files_with(&tmp.path().join("Demo.snxprj"), &seed, &plan)
         .expect("the project is made");

@@ -47,6 +47,8 @@ pub(crate) mod restore_commit_tests;
 mod restore_epoch_tests;
 mod restore_fingerprint;
 #[cfg(test)]
+mod restore_lease_tests;
+#[cfg(test)]
 mod restore_library_tests;
 #[cfg(test)]
 mod restore_pending_commit_tests;

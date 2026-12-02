@@ -10,6 +10,7 @@ impl Signex {
                 self.sync_diagnostics_panel_ctx();
                 Task::none()
             }
+            UiMsg::ExtensionContextTicked => self.deliver_extension_context(),
             UiMsg::KeymapModPromptAnswered { use_command } => {
                 self.handle_keymap_mod_prompt_answered(use_command)
             }

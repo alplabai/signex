@@ -59,7 +59,8 @@ OPTIONS (run):
     --dry-run               run every command with dry_run=true (a wire or bus run
                             reports and changes nothing); not with --save
     --allow <caps>          also allow capabilities: read, edit, save, export,
-                            delete, library-write, run-cells (default: read,edit)
+                            delete, library-write, network-read, run-cells
+                            (default: read,edit; a run is offline)
     --allow-path <dir>      also allow paths inside <dir> (repeatable)
     --trust-origin <origin> trust the library server scheme://host[:port] for a
                             library on a server, so its token (a keychain entry,

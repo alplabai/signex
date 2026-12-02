@@ -31,7 +31,7 @@ pub(crate) fn parts_state(
     scope: PartsScope<'_>,
 ) -> Vec<Miss> {
     if states.is_empty() {
-        return vec![Miss::new(
+        return vec![Miss::not_checked(
             "`states` is empty, so no part could pass; the requirement was not checked",
         )];
     }
@@ -41,7 +41,7 @@ pub(crate) fn parts_state(
         .collect();
     if !unknown.is_empty() {
         return vec![
-            Miss::new(format!(
+            Miss::not_checked(format!(
                 "`states` names {unknown:?}, which are no lifecycle states ({}), so the requirement was not checked",
                 LIFECYCLE_STATES.join(", ")
             ))
@@ -49,9 +49,9 @@ pub(crate) fn parts_state(
         ];
     }
     let table = match parts {
-        None => return vec![Miss::new("The parts were not prepared")],
+        None => return vec![Miss::not_checked("The parts were not prepared")],
         Some(Err(why)) => {
-            let miss = Miss::new(format!("The parts could not be listed: {why}"));
+            let miss = Miss::not_checked(format!("The parts could not be listed: {why}"));
             return vec![miss.with("reason", json!(why))];
         }
         Some(Ok(table)) => table,
@@ -72,11 +72,12 @@ pub(crate) fn parts_state(
             continue;
         }
         let clause = part_clause(&designator, library_row, state.map(String::as_str));
-        let message = match state {
-            Some(_) => format!("{clause}, not {allowed}"),
-            None => clause,
+        // A part with no state is not measured, so it alone does not fail.
+        let miss = match state {
+            Some(_) => Miss::new(format!("{clause}, not {allowed}")),
+            None => Miss::not_checked(clause),
         };
-        let miss = Miss::new(message)
+        let miss = miss
             .with("designator", json!(designator))
             .with("library_row", json!(row.library_row))
             .with("state", json!(state))

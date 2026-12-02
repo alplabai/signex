@@ -39,9 +39,11 @@
 //! Protected routes need a bearer token. Each user has their own token in the
 //! file named by `SIGNEX_API_TOKENS_FILE` (hashes only; `add-user` creates an
 //! entry), and the legacy single `SIGNEX_API_TOKEN` is one identity named
-//! `shared`. With neither set the auth layer lets everyone in as `anonymous`
-//! and a `tracing::warn!` fires telling operators they are running
-//! unauthenticated — fine for local dev, never for production.
+//! `shared`. The server derives the caller's identity from the token, and a
+//! token may be limited to some libraries (#3064, [`auth`]). With neither set
+//! the auth layer lets everyone in as `anonymous` and a `tracing::warn!` fires
+//! telling operators they are running unauthenticated — fine for local dev,
+//! never for production.
 //!
 //! ## Edit locks (#3411)
 //!
@@ -68,7 +70,8 @@ mod rate_limit_key;
 pub mod routes;
 
 pub use auth::{
-    API_TOKEN_ENV, API_TOKENS_FILE_ENV, AuthConfig, AuthUser, add_user, token_sha256_hex,
+    API_TOKEN_ENV, API_TOKENS_FILE_ENV, AuthConfig, AuthUser, ClientIdentity, add_user,
+    token_sha256_hex,
 };
 pub use db::AppState;
 pub use db::locks::{LOCK_SWEEP_INTERVAL, LockPolicy, REQUIRE_LOCKS_ENV};

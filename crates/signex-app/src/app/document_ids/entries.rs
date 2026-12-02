@@ -19,14 +19,22 @@ use crate::app::state::LoadedProject;
 use crate::app::state::scope::path_key_with;
 use crate::app::{Signex, TabKind};
 
-/// What a document is.
+/// What a document is: a schematic sheet, a board, a library symbol,
+/// footprint or component row, or a project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DocumentKind {
+#[non_exhaustive]
+pub enum DocumentKind {
+    /// A schematic sheet (`.snxsch`).
     Schematic,
+    /// A board (`.snxpcb`).
     Pcb,
+    /// A library symbol (`.snxsym`).
     Symbol,
+    /// A library footprint (`.snxfpt`).
     Footprint,
+    /// A project (`.snxprj`).
     Project,
+    /// A component row of a library.
     Component,
     /// A `.snxblk` block diagram (mockup row 171), held by its slice.
     BlockDiagram,
@@ -57,6 +65,19 @@ impl DocumentKind {
 
     pub(crate) fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.as_str() == text)
+    }
+
+    /// The kind of the document held under `key`.
+    pub(crate) fn of_key(key: &DocumentKey) -> Self {
+        match key {
+            DocumentKey::Schematic(_) => Self::Schematic,
+            DocumentKey::Pcb(_) => Self::Pcb,
+            DocumentKey::Symbol(_) => Self::Symbol,
+            DocumentKey::Footprint(_) => Self::Footprint,
+            DocumentKey::BlockDiagram(_) => Self::BlockDiagram,
+            DocumentKey::Project(_) => Self::Project,
+            DocumentKey::Row(_) => Self::Component,
+        }
     }
 }
 
@@ -120,11 +141,11 @@ impl Signex {
         self.document_state.document_project(path).map(project_ref)
     }
 
+    /// The entry of the document held under `key`, listed with the id and
+    /// kind the context reads (`held_document_id`, `DocumentKind::of_key`).
     fn entry_of_held(
         &self,
         key: DocumentKey,
-        id: Option<DocumentId>,
-        kind: DocumentKind,
         path: Option<PathBuf>,
         name: String,
         read_only: bool,
@@ -146,8 +167,8 @@ impl Signex {
             (_, Some(path)) => self.project_ref_of(path),
         };
         DocumentEntry {
-            id,
-            kind,
+            id: self.held_document_id(&key),
+            kind: DocumentKind::of_key(&key),
             dirty: self.document(&key).is_some_and(|doc| doc.is_dirty()),
             key: Some(key),
             path,
@@ -182,8 +203,6 @@ impl Signex {
             let sheet = engine.document();
             entries.push(self.entry_of_held(
                 DocumentKey::Schematic(path.clone()),
-                DocumentId::from_uuid(sheet.uuid),
-                DocumentKind::Schematic,
                 Some(path.clone()),
                 file_stem(path),
                 sheet.is_read_only(),
@@ -194,8 +213,6 @@ impl Signex {
                 let board = engine.board();
                 entries.push(self.entry_of_held(
                     DocumentKey::Pcb(tab.path.clone()),
-                    DocumentId::from_uuid(board.uuid),
-                    DocumentKind::Pcb,
                     Some(tab.path.clone()),
                     tab.title.clone(),
                     board.unknown.newer_minor_source.is_some(),
@@ -208,28 +225,22 @@ impl Signex {
             let board = engine.board();
             entries.push(self.entry_of_held(
                 DocumentKey::Pcb(path.clone()),
-                DocumentId::from_uuid(board.uuid),
-                DocumentKind::Pcb,
                 Some(path.clone()),
                 file_stem(path),
                 board.unknown.newer_minor_source.is_some(),
             ));
         }
-        for (path, editor) in &docs.symbol_editors {
+        for path in docs.symbol_editors.keys() {
             entries.push(self.entry_of_held(
                 DocumentKey::Symbol(path.clone()),
-                DocumentId::from_uuid(editor.draft.file.file_uuid),
-                DocumentKind::Symbol,
                 Some(path.clone()),
                 file_stem(path),
                 false,
             ));
         }
-        for (path, editor) in &docs.footprint_editors {
+        for path in docs.footprint_editors.keys() {
             entries.push(self.entry_of_held(
                 DocumentKey::Footprint(path.clone()),
-                DocumentId::from_uuid(editor.draft.file.file_uuid),
-                DocumentKind::Footprint,
                 Some(path.clone()),
                 file_stem(path),
                 false,
@@ -238,8 +249,6 @@ impl Signex {
         for project in &docs.projects {
             entries.push(self.entry_of_held(
                 DocumentKey::Project(project.id),
-                project.data.document_id,
-                DocumentKind::Project,
                 Some(project.path.clone()),
                 project.data.name.clone(),
                 false,
@@ -254,14 +263,7 @@ impl Signex {
                         .is_some_and(|key| matches!(key, DocumentKey::Row(a) if a == *address))
                 })
                 .map_or_else(|| address.table.clone(), |tab| tab.title.clone());
-            entries.push(self.entry_of_held(
-                DocumentKey::Row(address.clone()),
-                DocumentId::from_uuid(address.row_id.0),
-                DocumentKind::Component,
-                None,
-                name,
-                false,
-            ));
+            entries.push(self.entry_of_held(DocumentKey::Row(address.clone()), None, name, false));
         }
         self.push_block_diagrams(&mut entries);
         self.push_referenced_files(&mut entries);

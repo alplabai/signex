@@ -51,6 +51,7 @@ fn facts(list: serde_json::Value) -> Facts {
         prices: PriceBook::default(),
         rails: Ok(std::collections::BTreeMap::new()),
         warnings: Vec::new(),
+        only: None,
     }
 }
 
@@ -749,3 +750,5 @@ fn a_rail_budget_passes_on_one_project_and_fails_on_another() {
     assert_eq!(evidence["rail"]["loads"][0]["designator"], "U2");
     assert_eq!(rail("450mA").keys(), rail("480mA").keys(), "the key holds");
 }
+
+mod verdicts;

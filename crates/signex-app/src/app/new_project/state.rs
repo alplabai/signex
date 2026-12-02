@@ -160,6 +160,8 @@ pub struct NewProjectState {
     pub(crate) renaming: Option<Renaming>,
     /// The previews' open value, held handle and larger view.
     pub(crate) preview: super::SetupPreview,
+    /// The extensions' steps (#3073): the page shown and their values.
+    pub(crate) steps: super::ExtensionSteps,
     /// Start from: Profile or Template (mockup row 216).
     pub(crate) start_from: super::StartFrom,
     /// The project template cards, read when Template is first picked.
@@ -200,6 +202,7 @@ impl NewProjectState {
             editing: None,
             renaming: None,
             preview: super::SetupPreview::default(),
+            steps: super::ExtensionSteps::default(),
             start_from: super::StartFrom::Profile,
             templates: TemplatePicker::new(TemplateFor::Project),
         }

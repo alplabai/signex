@@ -255,6 +255,8 @@ impl Signex {
         // move: it can land in the old folder before the re-key and never
         // reach the new one.
         self.refuse_while_project_moves(path, "save")?;
+        // A checkout still running would be raced by the write.
+        self.refuse_during_branch_switch(path)?;
         // The editors write the container file themselves, bypassing the
         // adapter, so the read-only mount is enforced here (#329).
         if let Some(error) = self.read_only_write_error(path) {

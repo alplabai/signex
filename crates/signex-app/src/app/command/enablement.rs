@@ -125,6 +125,9 @@ pub(crate) struct CommandContext {
     /// a part on the cursor, the Bus Entry tool's next entry, or an open
     /// wire or bus run, whose corner they bend (#2372).
     pub turn_in_hand: bool,
+    /// The main window shows a full-window extension surface (#3070), which
+    /// Leave the Full-Window View leaves.
+    pub full_window_shown: bool,
 }
 
 /// Whether `command` can act in `ctx`. Unlisted commands are enabled.
@@ -323,6 +326,7 @@ impl Signex {
             turn_in_hand: self.interaction_state.placement.is_some()
                 || self.interaction_state.current_tool == Tool::BusEntry
                 || self.is_drawing_wire_run(),
+            full_window_shown: self.ui_state.full_window.is_some(),
         }
     }
 
@@ -648,6 +652,7 @@ mod tests {
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
                 lib_symbols: Default::default(),
+                extensions: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),
@@ -889,7 +894,7 @@ mod tests {
             set(&mut ctx);
             ctx
         }));
-        let resolved: Vec<(AppCommandId, String)> = crate::keymap::all_command_ids()
+        let resolved: Vec<(AppCommandId, String)> = crate::command::catalog::all_command_ids()
             .filter_map(|name| {
                 let command = id(name);
                 super::super::bridge::resolve(&command, &CommandArgs::none())
@@ -971,7 +976,7 @@ mod tests {
             set(&mut ctx);
             ctx
         }));
-        for name in crate::keymap::all_command_ids() {
+        for name in crate::command::catalog::all_command_ids() {
             let command = id(name);
             for ctx in &contexts {
                 let reason = disabled_reason(&command, ctx);

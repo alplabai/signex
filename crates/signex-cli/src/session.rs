@@ -400,9 +400,9 @@ fn honest_status(
 
 /// The `.snxlib` a library write is pinned to. Its file is checked as a write
 /// target whichever kind of library it names, so a file outside the allowed
-/// folders, or a link, is refused (fail closed); a library on a server is
-/// confined by its origin trust as well (`--trust-origin`, at open), because
-/// its rows are written there and not in the file.
+/// folders, or a link, is refused (fail closed). A library on a server has
+/// its rows written over the network, so the run must hold `network-read`
+/// (#3065), and its origin is confined by `--trust-origin` at open.
 fn confine_library_target(
     policy: &Policy,
     roots: &[PathBuf],
@@ -411,6 +411,15 @@ fn confine_library_target(
 ) -> Result<PathBuf, String> {
     let (file, what) = match target {
         LibraryWriteTarget::LocalFile(file) => (file, "the library file"),
+        LibraryWriteTarget::Server { .. }
+            if !policy.capabilities.contains(&Capability::NetworkRead) =>
+        {
+            return Err(crate::policy::needs_capability(
+                command,
+                Capability::NetworkRead,
+                policy.mode,
+            ));
+        }
         LibraryWriteTarget::Server { file, .. } => (file, "the library file of a server library"),
     };
     policy
@@ -442,6 +451,13 @@ mod tests {
         }
     }
 
+    fn online() -> Policy {
+        Policy {
+            capabilities: BTreeSet::from([Capability::NetworkRead]),
+            ..policy()
+        }
+    }
+
     #[test]
     fn a_server_library_file_outside_the_allowed_roots_is_refused() {
         let inside = tempfile::tempdir().unwrap();
@@ -451,16 +467,36 @@ mod tests {
             .unwrap()
             .join("Shared.snxlib");
         std::fs::write(&elsewhere, "x").unwrap();
-        let why = confine_library_target(&policy(), &roots, "library_set_row", server(elsewhere))
+        let why = confine_library_target(&online(), &roots, "library_set_row", server(elsewhere))
             .expect_err("outside the roots");
         assert!(why.contains("library_set_row"), "{why}");
 
         let here = roots[0].join("Shared.snxlib");
         std::fs::write(&here, "x").unwrap();
         assert_eq!(
-            confine_library_target(&policy(), &roots, "library_set_row", server(here.clone()))
+            confine_library_target(&online(), &roots, "library_set_row", server(here.clone()))
                 .unwrap(),
             here
+        );
+    }
+
+    /// #3065: a server library's rows are written over the network, so a
+    /// run without `network-read` is refused; a local library needs no grant.
+    #[test]
+    fn a_server_library_write_needs_network_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = vec![crate::confine::canonical(dir.path()).unwrap()];
+        let file = roots[0].join("Shared.snxlib");
+        std::fs::write(&file, "x").unwrap();
+        let why =
+            confine_library_target(&policy(), &roots, "library_set_row", server(file.clone()))
+                .expect_err("offline");
+        assert!(why.contains("network-read"), "{why}");
+        assert!(why.contains("library_set_row"), "{why}");
+        let local = LibraryWriteTarget::LocalFile(file.clone());
+        assert_eq!(
+            confine_library_target(&policy(), &roots, "library_set_row", local).unwrap(),
+            file
         );
     }
 

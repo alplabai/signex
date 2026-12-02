@@ -13,6 +13,7 @@ mod cull;
 mod drag_preview;
 #[cfg(test)]
 mod edge_parity_tests;
+mod ext_marks;
 #[cfg(test)]
 mod frame_bench_tests;
 mod gesture;
@@ -42,6 +43,7 @@ pub use carry::{
 };
 pub use carry_items::{carried_item_ids, item_points};
 pub use content::BoardContentLayer;
+pub use ext_marks::BoardMarksLayer;
 pub(crate) use grid::stroke_origin_marker;
 pub use highlight::{Highlight, HighlightLayer};
 pub use marks::BoardMarks;
@@ -569,7 +571,7 @@ fn include_world_span(bounds: &mut Option<(f32, f32, f32, f32)>, x: f32, y: f32,
     include_world_point(bounds, x + r, y + r);
 }
 
-fn renderer_snapshot_bounds(snapshot: &PcbSnapshot) -> Option<Rectangle> {
+pub(crate) fn renderer_snapshot_bounds(snapshot: &PcbSnapshot) -> Option<Rectangle> {
     let mut bounds: Option<(f32, f32, f32, f32)> = None;
 
     for trace in &snapshot.traces {

@@ -1,8 +1,8 @@
 # Golden snapshots
 
 `commands.json` locks the stable command-id surface (`id` + `group` +
-`category`) covered by `keymap::catalog::tests::command_id_surface_matches_golden_snapshot`
-in `crates/signex-app/src/keymap/catalog/mod.rs` — see signex#276.
+`category`) covered by `command::catalog::tests::command_id_surface_matches_golden_snapshot`
+in `crates/signex-app/src/command/catalog/mod.rs` — see signex#276.
 
 Regenerate ONLY for an intentional additive/aliased change to the catalog:
 

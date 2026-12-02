@@ -393,3 +393,40 @@ fn a_rail_budget_and_a_layer_count_take_their_fields_as_typed() {
         }
     );
 }
+
+#[test]
+fn a_waiver_is_set_on_any_kind_kept_beside_its_other_keys_and_cleared() {
+    let mut data = project(json!([
+        {"id": "size", "kind": "board_size", "max_width_mm": 100, "max_height_mm": 80},
+        {"id": "erc", "kind": "erc_clean",
+         "waiver": {"reason": "old", "approved_by": "QA"}},
+    ]));
+    assert_eq!(
+        RequirementField::parse("waiver"),
+        Some(RequirementField::Waiver)
+    );
+    data.set_requirement_field(0, RequirementField::Waiver, "  Enclosure grew  ")
+        .expect("every kind takes a waiver");
+    assert_eq!(raw(&data, 0)["waiver"], json!({"reason": "Enclosure grew"}));
+    let requirement = data.requirements[0].requirement().expect("still readable");
+    assert_eq!(
+        requirement.waiver.as_ref().map(|w| w.reason.as_str()),
+        Some("Enclosure grew")
+    );
+    assert_eq!(raw(&data, 0)["max_width_mm"], json!(100), "untouched");
+
+    // A new reason keeps the keys this build does not know.
+    data.set_requirement_field(1, RequirementField::Waiver, "new")
+        .expect("set");
+    assert_eq!(
+        raw(&data, 1)["waiver"],
+        json!({"reason": "new", "approved_by": "QA"})
+    );
+
+    // Empty text removes the waiver.
+    data.set_requirement_field(0, RequirementField::Waiver, " ")
+        .expect("cleared");
+    assert!(raw(&data, 0).get("waiver").is_none());
+    assert!(!data.requirements[0].has_waiver());
+    assert!(data.requirements[1].has_waiver());
+}

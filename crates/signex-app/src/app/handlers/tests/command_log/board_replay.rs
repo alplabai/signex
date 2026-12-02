@@ -524,7 +524,10 @@ fn every_listed_command_is_refused_once_its_target_changed() {
 #[test]
 fn every_listed_command_is_in_the_catalog() {
     for (id, _) in SAFE_COMMANDS {
-        assert!(crate::keymap::metadata_for_str(id).is_some(), "{id}");
+        assert!(
+            crate::command::catalog::metadata_for_str(id).is_some(),
+            "{id}"
+        );
     }
 }
 

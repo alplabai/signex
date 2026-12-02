@@ -7,7 +7,10 @@
 //! `docs/AGENT_SOCKET.md`, "Allowlist".
 
 use crate::app::command::queries::is_query;
-use crate::keymap::{AppCommandId, CatalogTextExt, OperandKind, metadata_for};
+use crate::command::catalog::{
+    CatalogTextExt, CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for,
+};
+use crate::keymap::AppCommandId;
 
 /// Commands that name a document and are still the person's: their undo
 /// stack is theirs, and an agent takes back its own step with `revert`.
@@ -44,6 +47,11 @@ pub(super) const WINDOW_LAYOUT: &[&str] = &[
 pub(super) const DOCUMENT_NAMED_ON_CHANNEL: &[&str] =
     &["update_pcb_from_schematic", "annotate_schematic_quietly"];
 
+/// The one query that may name an open project file as its `document`
+/// (#3067): a project's own undo steps are on no sheet of it. Every other
+/// command names a project by one of its documents.
+pub(super) const NAMES_PROJECT_FILE: &[&str] = &["query_provenance"];
+
 /// Commands that write files into a `path` (#2470): on the channel the path
 /// must lie inside the folder of the named document's project
 /// (`write_target.rs`), and the write is confined there again when it runs.
@@ -59,6 +67,7 @@ pub(super) const WRITES_USER_CONFIG: &[&str] = &["project_save_checklist_templat
 
 /// A window-only command and the form the channel takes in its place.
 const CHANNEL_FORM: &[(&str, &str)] = &[("annotate_schematic", "annotate_schematic_quietly")];
+
 /// Why an extension's command is refused on the agent channel.
 pub(super) const EXTENSION_COMMANDS_CLOSED: &str =
     "extension commands are not open to the agent socket in version 1";
@@ -102,7 +111,7 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     let Some(meta) = metadata_for(command) else {
         return Some(format!(
             "unknown command `{id}`{}",
-            crate::keymap::did_you_mean(id)
+            crate::command::catalog::did_you_mean(id)
         ));
     };
     if PERSON_ONLY.contains(&id) {
@@ -147,16 +156,58 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     None
 }
 
+/// Why `meta`, a command that reaches the network, is refused to a request
+/// whose `grants` do not name [`NETWORK_READ_GRANT`] (#3065), or `None`. The
+/// grant is the client's own opt-in, as `signex-cli --allow network-read`
+/// sends it; without it the channel stays offline.
+pub(super) fn network_refusal(meta: &CommandMetadata, grants: &[String]) -> Option<String> {
+    let reaches_network = signex_commands::capability::reaches_network(meta);
+    (reaches_network && !grants.iter().any(|grant| grant == NETWORK_READ_GRANT)).then(|| {
+        format!(
+            "`{}` reads from the network; the request's grants must name `{NETWORK_READ_GRANT}`",
+            meta.id
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #3065: a command that reads from the network is refused without the
+    /// grant, runs with it, and no catalog command is affected today.
+    #[test]
+    fn a_network_command_needs_the_network_read_grant() {
+        let query = CommandMetadata {
+            id: "network_query",
+            category: "library",
+            flags: crate::command::catalog::CommandFlags::RUNS_HEADLESS,
+            needs_network: true,
+            ..CommandMetadata::DEFAULT
+        };
+        let why = network_refusal(&query, &["read".into(), "edit".into()])
+            .expect("refused without the grant");
+        assert!(why.contains("`network-read`"), "{why}");
+        assert_eq!(network_refusal(&query, &[]), Some(why));
+        let granted = ["read".to_string(), NETWORK_READ_GRANT.to_string()];
+        assert_eq!(network_refusal(&query, &granted), None);
+        let offline = CommandMetadata {
+            needs_network: false,
+            ..query
+        };
+        assert_eq!(network_refusal(&offline, &[]), None);
+        for name in crate::command::catalog::all_command_ids() {
+            let meta = metadata_for(&id(name)).unwrap();
+            assert_eq!(network_refusal(meta, &[]), None, "{name}");
+        }
+    }
 
     fn id(name: &str) -> AppCommandId {
         AppCommandId::new(name).expect("a valid id")
     }
 
     fn allowed() -> Vec<&'static str> {
-        let mut ids: Vec<&str> = crate::keymap::all_command_ids()
+        let mut ids: Vec<&str> = crate::command::catalog::all_command_ids()
             .filter(|name| refusal(&id(name)).is_none())
             .collect();
         ids.sort_unstable();
@@ -380,6 +431,8 @@ mod tests {
                 "query_pins",
                 // #1313: the project's power tree.
                 "query_power_tree",
+                // #3067: who made each applied undo step.
+                "query_provenance",
                 "query_rail_budget",
                 "read_document",
                 "reannotate_board",
@@ -387,6 +440,9 @@ mod tests {
                 "remove_length_group",
                 "remove_teardrops",
                 "rename_net_class",
+                // #3075: a sheet or a board drawn to a PNG, a query; without
+                // `document` it reads the person's active tab (read only).
+                "render_view",
                 // #2216: each pour's fill of the named board, as JSON.
                 "repour_all",
                 // The Reset rows of the board menus, on the named board.
@@ -590,6 +646,19 @@ mod tests {
                     && !op.required),
                 "`{name}` takes no optional document, so it needs no entry here"
             );
+        }
+    }
+
+    /// Each [`NAMES_PROJECT_FILE`] id is a catalog query, so naming a
+    /// project file there reads it and never edits it.
+    #[test]
+    fn the_project_file_list_names_queries_only() {
+        for name in NAMES_PROJECT_FILE {
+            assert!(
+                metadata_for(&id(name)).is_some(),
+                "`{name}` is in the catalog"
+            );
+            assert!(is_query(&id(name)), "`{name}` is a query");
         }
     }
 

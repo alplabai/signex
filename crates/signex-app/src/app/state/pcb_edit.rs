@@ -21,6 +21,9 @@ pub enum BoardEditError {
     Parked(PathBuf),
     /// The board opened read-only (a newer format) and is never written.
     ReadOnly(PathBuf),
+    /// An installed extension's lease hook refused the edit (#3076): the
+    /// line Messages shows, which names the file and the reason.
+    Leased(String),
     Refused(BoardCommandError),
 }
 
@@ -38,6 +41,7 @@ impl std::fmt::Display for BoardEditError {
                 "{} opened read-only (newer format); it cannot be edited",
                 path.display()
             ),
+            Self::Leased(line) => f.write_str(line),
             Self::Refused(error) => error.fmt(f),
         }
     }

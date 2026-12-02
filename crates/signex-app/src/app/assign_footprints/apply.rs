@@ -129,6 +129,13 @@ impl Signex {
         // Build every sheet's commands before any sheet changes.
         let mut planned = Vec::new();
         for (path, picks) in by_sheet {
+            // An extension's lease hook (#3076): its reason is in Messages.
+            if self
+                .refuse_if_leased(&path, crate::extension::EditKind::Edit)
+                .is_some()
+            {
+                return Err(AssignProblem::NotChanged(path));
+            }
             let Some(engine) = self.document_state.engines.get(&path) else {
                 return Err(AssignProblem::SheetClosed(path));
             };

@@ -21,9 +21,11 @@ define_ids! {
         CMD_CHECK_DRC = "cmd-check-drc";
         CMD_QUERY_PART_HEIGHTS = "cmd-query-part-heights";
         CMD_QUERY_LIBRARY = "cmd-query-library";
+        CMD_QUERY_PROVENANCE = "cmd-query-provenance";
         CMD_CHECK_ERC = "cmd-check-erc";
         CMD_CHECK_REQUIREMENTS = "cmd-check-requirements";
         CMD_QUERY_RAIL_BUDGET = "cmd-query-rail-budget";
+        CMD_RENDER_VIEW = "cmd-render-view";
         CMD_CLOSE_ACTIVE_DOCUMENT = "cmd-close-active-document";
         CMD_MENU_CLOSE_ACTIVE_DOCUMENT = "cmd-menu-close-active-document";
         CMD_CLOSE_ALL_DOCUMENTS = "cmd-close-all-documents";
@@ -187,6 +189,12 @@ define_ids! {
         CMD_MENU_MANAGE_WORKSPACE_LAYOUTS = "cmd-menu-manage-workspace-layouts";
         CMD_RESET_WORKSPACE_LAYOUT = "cmd-reset-workspace-layout";
         CMD_MENU_RESET_WORKSPACE_LAYOUT = "cmd-menu-reset-workspace-layout";
+        CMD_SAVE_WORKSPACE_SNAPSHOT = "cmd-save-workspace-snapshot";
+        CMD_MENU_SAVE_WORKSPACE_SNAPSHOT = "cmd-menu-save-workspace-snapshot";
+        CMD_RESTORE_WORKSPACE_SNAPSHOT = "cmd-restore-workspace-snapshot";
+        CMD_MENU_RESTORE_WORKSPACE_SNAPSHOT = "cmd-menu-restore-workspace-snapshot";
+        CMD_LEAVE_FULL_WINDOW_SURFACE = "cmd-leave-full-window-surface";
+        CMD_MENU_LEAVE_FULL_WINDOW_SURFACE = "cmd-menu-leave-full-window-surface";
         CMD_TOGGLE_CROSS_SELECT_MODE = "cmd-toggle-cross-select-mode";
         CMD_MENU_TOGGLE_CROSS_SELECT_MODE = "cmd-menu-toggle-cross-select-mode";
         CMD_TOGGLE_ELECTRICAL_GRID = "cmd-toggle-electrical-grid";

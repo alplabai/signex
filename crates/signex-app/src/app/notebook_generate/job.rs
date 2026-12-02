@@ -107,7 +107,7 @@ impl Signex {
             }
             None => CheckSource::Kept(Box::new(Fact::not_read("the project has no board"))),
         };
-        let run: Run = Box::new(self.requirements_check_job(project));
+        let run: Run = Box::new(self.requirements_check_job(project, None));
         let requirements = CheckSource::Run(project.path.clone(), run);
         (erc, drc, requirements)
     }

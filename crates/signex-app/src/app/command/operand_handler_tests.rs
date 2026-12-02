@@ -15,7 +15,8 @@ use super::operand_handlers::{handled_ids, operand_handler};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
-use crate::keymap::{AppCommandId, OperandKind, all_command_ids, metadata_for_str};
+use crate::command::catalog::{OperandKind, all_command_ids, metadata_for_str};
+use crate::keymap::AppCommandId;
 
 const WIRE_A: u128 = 1;
 const WIRE_B: u128 = 2;

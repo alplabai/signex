@@ -164,6 +164,10 @@ pub enum ProjectFontProblem {
     NoFamily,
     #[error("the project's board text font could not be read; it is kept as it is")]
     UnreadableBoardTextFont,
+    /// The project file may not change now (another program holds it); the
+    /// reason as the app worded it.
+    #[error("{0}")]
+    Held(String),
 }
 
 /// The project-relative path a font file with this content is stored at.

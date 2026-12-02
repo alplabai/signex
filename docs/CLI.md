@@ -1782,8 +1782,13 @@ Known limits:
 ## Requirement checks
 
 ```text
-check_requirements document=<project, or one of its sheets or its board> [baseline=<run>]
+check_requirements document=<project, or one of its sheets or its board> [id=<requirement>] [baseline=<run>]
 ```
+
+With `id=` the run checks that one requirement alone (#3066): the report's
+findings, `passed` and `verdicts` name only it, `rule_set` adds `only` (the
+id), and the run's baseline must be a run of the same id. An id no entry
+has, or one more than one entry has, is refused before anything runs.
 
 A project keeps a list of requirements, its own targets (#2339). Each one is
 a deterministic check that passes or fails with evidence, and
@@ -1804,10 +1809,23 @@ or Update from profile. Each entry is an object with an `id` (unique in the
 list), a `kind`, an optional `severity` (`error`, the default, `warning` or
 `info`; the severity of the findings it raises), an optional `enabled`
 (`true`, the default; a requirement with `false` is kept, not checked, never
-in `passed`, and named in the report's `warnings`) and the kind's fields. A
+in `passed`, and named in the report's `warnings`), an optional `waiver`
+and the kind's fields. A
 project save writes every entry back as it was read: defaults left out stay
 left out and `100` stays `100` (keys come out sorted, as in the rest of the
 file).
+
+A `waiver` is an object with a `reason` (#3066), set with
+`project_set_requirement field=waiver value=<reason>` (other keys of a
+hand-written waiver are kept). An empty reason removes it in the editing
+model, but a command's `value` cannot be blank, so removing a waiver is a
+hand edit of the file for now. When the requirement
+fails, its measured shortfalls go to the report's `waived`, each with the
+waiver (`kind` `requirement`, `rule_id`, `reason` and the stored keys), and
+its verdict stays `fail` with the waiver; it is never in `passed`. What could
+not be evaluated is never waived and stays a finding. A waiver with a blank
+reason waives nothing and is named in `warnings`. A project with a waiver
+writes `snxprj/1.2` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).
 
 | `kind` | Fields | Passes when |
 |---|---|---|
@@ -1867,6 +1885,15 @@ The report:
 - `rule_set`: `source` (`project`), `requirements` (how many) and `sha256`
   (the hash of the list as stored, keys sorted), so two runs over different
   lists can be told apart.
+- `verdicts` (#3066): one per entry checked, in list order: `rule`, `index`
+  (from 0), `id` and `kind` when the entry has them, `status` (`pass`,
+  `fail` or `not_checked`), `reason` for an entry not checked for itself
+  (turned off, unreadable, no id, an id an earlier entry has), `waiver` for
+  a waived failure, and `evidence`, one `{message, sheet, evidence}` per
+  finding of the entry, waived or not. `fail` is a measured shortfall; a
+  requirement with only what could not be evaluated (the list below) is
+  `not_checked`, and one with both is `fail`. A repeated id is never in
+  `passed`, but its first entry's verdict still says how it came out.
 
 A requirement that cannot be evaluated is a finding, never a pass: an entry
 this build cannot read (an unknown kind, a missing or mistyped field, a field
@@ -3292,6 +3319,92 @@ local copy.
   server that requires locks (`SIGNEX_REQUIRE_LOCKS`) takes the write because
   it locks. Adding a row takes no lock: the row is not on the server yet.
 
+## Rendering a view
+
+```text
+render_view [document=<sheet or board>] [region=x1,y1,x2,y2] [width=<px>] [height=<px>] [theme=light|dark]
+```
+
+`render_view` (#3075) draws an open sheet or board to a PNG, headless or
+through a running Signex, and answers with the image itself. Without
+`document` it draws the whole extent of the active document (not the
+window's camera, so a run and a window give the same image); on the agent
+socket too it reads the person's active tab for this, and only reads it.
+`region` is a rectangle in mm in
+the document's own coordinates, as `read_document`'s `region` reads it
+(on a board that is the model's, not the board origin's Y-up readout);
+without it the whole document is drawn with a small margin. `width` and
+`height` are pixels, 1600 x 1200 when left out and at most 4096 on a side;
+the region is centred and keeps its aspect, so the image may show more of
+the document in one direction. `theme` picks the Graphite light or dark
+sheet colors (`light` when left out); a board keeps the dark board canvas
+in both, as the editor shows it.
+
+The drawing is the line art of the project thumbnails, uncapped: a sheet's
+wires, symbol bodies, pins and power ports, a board's outline, copper
+tracks, pads, vias and silkscreen. Text, labels, junctions and pours are not
+drawn yet (#3147). The PNG is encoded in memory and the answer carries it
+as base64 text in `png_base64`, with `media_type` `image/png` and the
+image's `width` and `height`; no file is written, so nothing is left behind
+for anyone else to read.
+
+```json
+{
+  "document": { "id": "<uuid>", "kind": "schematic", "path": "/work/demo/top.snxsch", "name": "top", ... },
+  "media_type": "image/png",
+  "png_base64": "iVBORw0KGgo...",
+  "width": 1600, "height": 1200, "theme": "light",
+  "region": { "min": [-1.22, -1.22], "max": [16.46, 41.86] },
+  "bounds": { "min": [-21.1, -1.22], "max": [36.34, 41.86] }
+}
+```
+
+`region` is what was asked for (or the document's extent), `bounds` the
+rectangle the whole image shows. It changes no document and needs only
+`read`. A document that is not open (a sheet a project lists but nobody
+opened), one that is not a sheet or a board, a size outside 1 to 4096, a
+theme other than `light` or `dark` and a region without area are refused
+with the reason. So is an image whose base64 text, with the rest of the
+answer, would not fit one reply line of the agent socket (64 MiB, the
+client's read limit); the reason names the limit, and a smaller `width` and
+`height` fit.
+
+## Who made each step
+
+```text
+query_provenance document=<document> [since=<revision>]
+```
+
+`query_provenance` (#3067) lists the applied undo steps of any open
+document, oldest first: a sheet, a board, a symbol or footprint file, a
+component row, or a project (its General, rule and net-class histories as
+one timeline). For each step: the history it is on, the catalog command that
+made it, the operands it ran with, where it came from (`window`, `cli` or
+`socket`) and the objects it added, changed and removed. With `since` only
+the steps applied after that revision are listed; `revision` in the answer
+is the one to pass next time. An undone step is not listed, and comes back
+with its command when it is redone. A board in sketch mode also answers
+`sketch_steps`, the steps of the sketch's working copy. A document that is
+not loaded is refused. It reads the histories only. The rules are in
+[PROVENANCE.md](PROVENANCE.md).
+
+```json
+{
+  "document": { "id": "<uuid>", "kind": "schematic", "path": "/work/demo/a.snxsch" },
+  "revision": 812,
+  "since": 0,
+  "steps": [
+    { "history": "sheet", "revision": 790, "command": "delete_selection",
+      "operands": {}, "origin": "window", "added": [], "changed": [],
+      "removed": [ { "kind": "wire", "id": "<uuid>" } ] },
+    { "history": "sheet", "revision": 812, "command": "apply_edits",
+      "operands": { "document": "/work/demo/a.snxsch", "edits": "[...]" },
+      "origin": "cli", "added": [ { "kind": "junction", "id": "<uuid>" } ],
+      "changed": [], "removed": [] }
+  ]
+}
+```
+
 ## Board reports and PDF
 
 `export_board_report` writes a board report as CSV and `export_board_pdf`
@@ -3793,11 +3906,12 @@ is enforced before the app sees a command.
   commit of a pending library that asks for `enable_git`. Who made the change
   is not recorded in the commit (provenance is tracked in #2253).
 - **Capabilities.** Each catalog command needs exactly one group: `read`,
-  `edit`, `save`, `export`, `delete`, `library-write` or `run-cells`. A run holds
-  `read,edit`; `--allow` adds groups. A refused command names the one it needs. `edit` is any command
-  the catalog marks `mutates_doc`; the writers and exporters are pinned by a
-  test. `delete` has no command yet: it exists so the first file-removing
-  command cannot run unnamed. `run-cells` is `run_notebook_cells`, which runs
+  `edit`, `save`, `export`, `delete`, `library-write`, `network-read` or
+  `run-cells`. A run holds `read,edit`; `--allow` adds groups. A refused
+  command names the one it needs. `edit` is any command the catalog marks
+  `mutates_doc`; the writers and exporters are pinned by a test. `delete` has
+  no command yet: it exists so the first file-removing command cannot run
+  unnamed. `run-cells` is `run_notebook_cells`, which runs
   the Design Notebook's Python cells (#2977): no run holds it unless it names
   it. `notebook export-pdf` runs no cell unless the run also holds
   `run-cells` (`--allow run-cells`), and then only cells the person allowed
@@ -3810,6 +3924,21 @@ is enforced before the app sees a command.
   flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
   Agents may run cells is the window's switch for agents without a shell
   of their own, and the CLI does not read it.
+- **Network reads (#3065).** A command whose catalog row declares the network
+  (`needs_network`, a distributor price or stock search, a library server)
+  needs `network-read` (`--allow network-read`), on top of `edit` or a write
+  group when it also changes something, so a run stays offline unless it is
+  asked not to. No runnable command declares it yet; the window-only rows
+  that do (`open_library_browser`, `open_datasheet`) are refused as window
+  only and keep `read` in `commands --json`. An attached run sends the grant,
+  and the agent socket refuses such a command when the request's `grants`
+  lack `network-read` (`docs/AGENT_SOCKET.md`). An `apply_edits` list never
+  carries such a command: it runs as its own request with the grant. The
+  row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on
+  a database-mode library write over HTTP to its server (#3425), so they
+  need `network-read` as well as `library-write`, whatever their row says,
+  and the server's origin must be trusted (`--trust-origin`); on a local
+  library they need only `library-write`.
 - **Honest results.** A command whose only effect was a window the headless
   driver dropped is `refused` ("needs a window"; the catalog already refuses
   the known ones, see `gui_only` below), and so is a dialog that could not be answered. Closing a
@@ -3833,10 +3962,11 @@ is enforced before the app sees a command.
   cells the person allowed for that project folder. Nothing else in the run
   reads the user's config.
   Launching a browser, viewer or file manager is refused by
-  the app's headless ports, and no command that reaches a library server is
-  runnable headless (every `library` command is `gui_only` but a reviewed
-  few: `query_library` reads only the rows the app already holds, and the
-  row writes of #2944 write an open local library and need `library-write`).
+  the app's headless ports. Every `library` command is `gui_only` but a
+  reviewed few: `query_library` reads only the rows the app already holds,
+  and the row writes of #2944 need `library-write`; on a library server they
+  reach the network and need `network-read` and a trusted origin too
+  ("Network reads" above).
 - **Same enablement as the GUI.** `dispatch_command`'s enablement gate
   applies; a command the GUI would grey out is `refused` with its reason.
 - **`gui_only` commands** (their whole effect is window UI, or they need a

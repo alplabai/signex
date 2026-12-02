@@ -124,6 +124,8 @@ pub(crate) enum Needs {
     TileableWindows,
     /// Untile: the main window shows its documents in tile panes (#2249).
     Tiled,
+    /// Leave the Full-Window View: a full-window surface is up (#3070).
+    FullWindowSurface,
 }
 
 impl Needs {
@@ -220,7 +222,8 @@ impl Needs {
             | Self::ReuseAnchor
             | Self::ProbeTarget
             | Self::TileableWindows
-            | Self::Tiled => return None,
+            | Self::Tiled
+            | Self::FullWindowSurface => return None,
         })
     }
 
@@ -289,6 +292,7 @@ impl Needs {
             // it has nothing to do.
             Self::TileableWindows => ctx.can_tile_windows,
             Self::Tiled => ctx.is_tiled,
+            Self::FullWindowSurface => ctx.full_window_shown,
             // The CoreOnly needs, met in `is_met_from_core`.
             Self::Planned
             | Self::SaveTarget
@@ -370,6 +374,7 @@ impl Needs {
             Self::ProjectSheet => ids::COMMAND_NEEDS_PROJECT_SHEET,
             Self::TileableWindows => ids::COMMAND_NEEDS_TILEABLE_WINDOWS,
             Self::Tiled => ids::COMMAND_NEEDS_TILED,
+            Self::FullWindowSurface => ids::COMMAND_NEEDS_FULL_WINDOW_SURFACE,
         }
     }
 }
@@ -737,6 +742,7 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         "split_pane_right" | "split_pane_down" => Needs::TileableWindows,
         "open_second_view" => Needs::Document,
         "generate_block_diagram" | "regenerate_block_diagram" => Needs::ProjectSheet,
+        "leave_full_window_surface" => Needs::FullWindowSurface,
         _ => return None,
     })
 }

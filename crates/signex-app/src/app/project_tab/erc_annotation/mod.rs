@@ -126,7 +126,7 @@ impl Signex {
             ),
             ErcSource::Machine => {
                 let rules = self.seeded_project_rules();
-                self.replace_rules_of(project_id, Some(rules), true);
+                self.replace_rules_of(project_id, Some(rules), true)?;
                 Ok(true)
             }
         }

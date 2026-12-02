@@ -24,6 +24,12 @@ mod placement_repeat;
 mod placement_sources;
 mod power_port;
 mod project_general;
+mod provenance;
+pub use provenance::{
+    AppliedStep, ObjectChanges, ObjectRef, Stamped, StampedStep, StepMark, StepOrigin,
+    StepProvenance, StepStamp, applied_steps, diff_by_key, field_changes, latest_revision,
+    stamp_history_after, step_mark,
+};
 mod selection;
 mod selection_payload;
 mod sheet;
@@ -163,7 +169,7 @@ pub use net_class_table::{
 };
 pub use patch::{CommandResult, DocumentPatch, PatchPair, SemanticPatch};
 pub use placed_edit::{
-    PlacedGeometry, move_to_command, placed_geometry, placed_item, rotate_to_command,
+    OBJECT_KINDS, PlacedGeometry, move_to_command, placed_geometry, placed_item, rotate_to_command,
     run_end_command, run_ends, text_note_props_command,
 };
 pub use placement::PlacementPayload;
@@ -171,8 +177,8 @@ pub use placement_sources::DesignBlock;
 pub use power_port::{place_power_port, restyle_power_port};
 pub use project_general::{
     HISTORY_LIMIT as PROJECT_GENERAL_HISTORY_LIMIT, ProjectBomCommand, ProjectChecklistCommand,
-    ProjectFontCommand, ProjectGeneralCommand, ProjectGeneralHistory, ProjectRailCommand,
-    ProjectRequirementCommand, ProjectSectionCommand,
+    ProjectExtensionCommand, ProjectFontCommand, ProjectGeneralCommand, ProjectGeneralHistory,
+    ProjectRailCommand, ProjectRequirementCommand, ProjectSectionCommand,
 };
 pub use selection::{
     ClipboardSelection, SelectionAnchor, SelectionDetails, info_keys, partition_cuttable,
@@ -352,10 +358,17 @@ pub struct Engine {
     full_scan_follow: bool,
 }
 
+/// The next value of the revision source.
+static NEXT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 /// Process-wide revision source: values are never reused across engines.
 pub(crate) fn next_revision() -> u64 {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    NEXT_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The newest value [`next_revision`] handed out (`0` before the first).
+pub(crate) fn newest_revision() -> u64 {
+    NEXT_REVISION.load(std::sync::atomic::Ordering::Relaxed) - 1
 }
 
 /// A sheet prepared for repeated drag previews: the pre-move nets,

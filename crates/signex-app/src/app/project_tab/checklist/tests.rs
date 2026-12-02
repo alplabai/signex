@@ -401,3 +401,100 @@ fn an_edit_is_stamped_with_the_day_of_the_host_clock() {
     let stamp = app.checklist_stamp();
     assert_eq!(stamp.day.as_deref(), Some("2026-01-15"));
 }
+
+/// The tab's refusal line, in en-US.
+fn tab_problem(app: &Signex, id: ProjectId) -> Option<String> {
+    let problem = tab(app, id).problem.as_ref()?;
+    Some(super::words::problem_refusal(problem).render_en_us())
+}
+
+/// #3076: while an extension holds the project file, neither the tab nor
+/// the catalog command starts the checklist: no item, no undo step, the
+/// project stays clean and its file on disk is as it was. The tab shows
+/// the reason and the command is refused with it.
+#[test]
+fn a_held_project_file_refuses_a_checklist_edit() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let (host, book) = holder_host();
+    let dir = tempfile::tempdir().expect("a folder");
+    let app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
+    let mut app = app.with_extensions(host);
+    let project = &app.document_state.projects[0];
+    write_project(&project.path, &project.data).expect("the project file");
+    hold(&book, &project.path);
+    app.open_project_tab(0);
+    let id = app.document_state.projects[0].id;
+    let before = on_disk(&app);
+
+    start(&mut app, id, ChecklistTemplate::PrototypeBuild);
+    let shown = tab_problem(&app, id).expect("the tab shows the refusal");
+    assert!(shown.contains(HELD_REASON), "{shown}");
+    let why = refusal(
+        &mut app,
+        "project_start_checklist",
+        &["template=prototype_build"],
+    );
+    assert!(why.contains(HELD_REASON), "{why}");
+    assert!(items(&app).is_empty(), "nothing is stored");
+    assert!(!undo(&mut app, id, true), "no undo step");
+    assert!(!dirty(&app), "the project stays clean");
+    assert_eq!(on_disk(&app), before, "the project file is unchanged");
+}
+
+/// #3076: an edit submitted while the project file is held keeps what was
+/// typed (the field's draft, the waive reason and its box, the selection)
+/// and the tab shows why; released, the same submit lands.
+#[test]
+fn a_held_checklist_edit_keeps_its_drafts_and_shows_why() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release};
+    let (host, book) = holder_host();
+    let dir = tempfile::tempdir().expect("a folder");
+    let app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
+    let mut app = app.with_extensions(host);
+    let project = &app.document_state.projects[0];
+    write_project(&project.path, &project.data).expect("the project file");
+    app.open_project_tab(0);
+    let id = app.document_state.projects[0].id;
+    start(&mut app, id, ChecklistTemplate::PrototypeBuild);
+    let _ = send(&mut app, id, ChecklistMsg::ItemSelected("4".into()));
+    let typed = ChecklistMsg::FieldEdited {
+        item: "4".into(),
+        field: ChecklistField::Title,
+        text: "Check the via sizes".into(),
+    };
+    let _ = send(&mut app, id, typed);
+    let waive = ChecklistMsg::WaiveStarted { item: "4".into() };
+    let _ = send(&mut app, id, waive);
+    let reason = ChecklistMsg::ReasonEdited("No enclosure".into());
+    let _ = send(&mut app, id, reason);
+    let title = items(&app)[3]["title"].clone();
+    hold(&book, &app.document_state.projects[0].path.clone());
+
+    let submitted = ChecklistMsg::FieldSubmitted {
+        item: "4".into(),
+        field: ChecklistField::Title,
+    };
+    let _ = send(&mut app, id, submitted.clone());
+    let _ = send(&mut app, id, ChecklistMsg::WaiveSubmitted);
+    let _ = send(&mut app, id, ChecklistMsg::Removed { item: "4".into() });
+    assert_eq!(items(&app)[3]["title"], title, "nothing is stored");
+    assert_eq!(items(&app)[3]["state"], "open");
+    let state = tab(&app, id);
+    let draft = state.drafts.get(&("4".to_string(), ChecklistField::Title));
+    assert_eq!(draft.map(String::as_str), Some("Check the via sizes"));
+    let waiving = state
+        .waiving
+        .as_ref()
+        .map(|(item, why)| (item.as_str(), why.as_str()));
+    assert_eq!(waiving, Some(("4", "No enclosure")), "the reason box stays");
+    assert_eq!(state.selected.as_deref(), Some("4"), "the item stays open");
+    let shown = tab_problem(&app, id).expect("the tab shows the refusal");
+    assert!(shown.contains(HELD_REASON), "{shown}");
+    let _ = app.view_design_checklist_tab(id);
+
+    release(&book);
+    let _ = send(&mut app, id, submitted);
+    assert_eq!(items(&app)[3]["title"], "Check the via sizes");
+    assert!(tab(&app, id).drafts.is_empty(), "the landed draft is gone");
+    assert_eq!(tab(&app, id).problem, None);
+}

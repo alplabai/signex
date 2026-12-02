@@ -1,15 +1,17 @@
 //! The command catalog as the app sees it: the data lives in
-//! `signex_commands::catalog`; rendering its message ids stays here.
+//! `signex_commands::catalog`; rendering its message ids stays here. Every
+//! catalog reader imports it from here, never through the keymap.
 
 #[cfg(test)]
-use crate::keymap::AppCommandId;
+use signex_commands::AppCommandId;
 #[cfg(test)]
-use signex_commands::catalog::{CommandFlags, all_metadata};
+use signex_commands::catalog::all_metadata;
 use signex_i18n::{I18n, t};
 
 pub use signex_commands::catalog::{
-    CommandGroup, CommandMetadata, HeadlessUse, Operand, OperandKind, all_command_ids,
-    command_menu_message, fallback_label, metadata_for, metadata_for_str, offered_in,
+    CommandFlags, CommandGroup, CommandMetadata, HeadlessUse, NETWORK_READ_GRANT, Operand,
+    OperandKind, all_command_ids, command_menu_message, fallback_label, metadata_for,
+    metadata_for_str, offered_in,
 };
 
 #[cfg(test)]

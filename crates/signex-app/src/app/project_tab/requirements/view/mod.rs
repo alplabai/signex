@@ -15,7 +15,7 @@ mod summary;
 use iced::Element;
 use serde_json::Value;
 use signex_i18n::{I18n, ids, t};
-use signex_types::check::{CheckReport, Finding};
+use signex_types::check::{CheckReport, Finding, VerdictStatus};
 use signex_types::project::{DEFAULT_PART_STATES, RequirementEntry, RequirementField};
 use signex_types::theme::ThemeTokens;
 
@@ -74,7 +74,20 @@ pub(in crate::app::project_tab::requirements) fn verdict(
         return Verdict::NotChecked;
     };
     let rule = signex_req::entry_rule(entry, index);
-    if report.findings.iter().any(|f| f.rule == rule) {
+    // The run's own verdict decides (#3066), so the tab and
+    // `check_requirements` agree; a report without one reads its findings.
+    let own = report
+        .verdicts
+        .iter()
+        .find(|verdict| verdict.index == index && verdict.rule == rule);
+    if let Some(own) = own {
+        return match own.status {
+            VerdictStatus::Pass => Verdict::Passed,
+            VerdictStatus::Fail => Verdict::Failed,
+            VerdictStatus::NotChecked => Verdict::NotChecked,
+        };
+    }
+    if filed(report).any(|f| f.rule == rule) {
         Verdict::Failed
     } else if report.passed.contains(&rule) {
         Verdict::Passed
@@ -93,7 +106,14 @@ fn findings_of<'r>(
         return Vec::new();
     };
     let rule = signex_req::entry_rule(entry, index);
-    report.findings.iter().filter(|f| f.rule == rule).collect()
+    filed(report).filter(|f| f.rule == rule).collect()
+}
+
+/// Every finding of `report`, the waived ones too (#3066): a waived
+/// requirement still failed, and the tab has no Waived pill yet.
+fn filed(report: &CheckReport) -> impl Iterator<Item = &Finding> {
+    let waived = report.waived.iter().map(|waived| &waived.finding);
+    report.findings.iter().chain(waived)
 }
 
 pub(in crate::app::project_tab) fn view<'a>(

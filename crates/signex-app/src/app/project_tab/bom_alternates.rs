@@ -126,6 +126,10 @@ impl Signex {
         project_id: ProjectId,
         command: &ProjectBomCommand,
     ) -> Result<bool, BomAlternateProblem> {
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            return Ok(false);
+        }
         let document = &mut self.document_state;
         document.note_project_clean_state(project_id);
         let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {

@@ -8,7 +8,7 @@ use crate::library::mount::{MountIntent, PreparedMountCell, prepare_mount};
 use crate::library::recovery::RecoveryDialog;
 
 /// Register an open project whose library list holds `libs` (absolute).
-fn add_project(app: &mut Signex, libs: &[&std::path::Path]) -> crate::app::ProjectId {
+pub(super) fn add_project(app: &mut Signex, libs: &[&std::path::Path]) -> crate::app::ProjectId {
     use signex_types::project::{LibraryEntry, LibraryEntryKind, ProjectData};
     let id = app.document_state.mint_project_id();
     app.document_state
@@ -47,6 +47,7 @@ fn add_project(app: &mut Signex, libs: &[&std::path::Path]) -> crate::app::Proje
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                extensions: Default::default(),
                 lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
@@ -204,7 +205,7 @@ fn a_browser_open_of_a_missing_file_raises_the_dialog_not_an_error_card() {
     assert!(app.document_view.error_notice.is_none());
 }
 
-fn two_missing(
+pub(super) fn two_missing(
     app: &mut Signex,
 ) -> (
     std::path::PathBuf,

@@ -10,7 +10,8 @@ use super::queries::tests::{WIRE_A, answer, app_with, path, sheet, uid};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
-use crate::keymap::{AppCommandId, OperandKind, all_command_ids, metadata_for_str};
+use crate::command::catalog::{OperandKind, all_command_ids, metadata_for_str};
+use crate::keymap::AppCommandId;
 
 /// The sheet ids of the two open sheets: `a` first, `b` the active tab.
 const A: u128 = 100;
@@ -415,6 +416,7 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
         "query_pins",
         "query_cross_references",
         "query_net_ties",
+        "query_provenance",
         "apply_edits",
         "revert",
     ] {
@@ -522,6 +524,7 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "query_net_ties",
                     // #1988: the BOM lines of the named sheet's project.
                     "bom_lines",
+                    "query_provenance",
                     "check_erc",
                     "check_drc",
                     "check_requirements",
@@ -660,6 +663,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #2943: the project's rails and their budget.
                     "project_set_rail",
                     "query_rail_budget",
+                    // #3075: the sheet or board it draws.
+                    "render_view",
                     // #2394: the board view's layer commands.
                     "hide_layer",
                     "highlight_layer",

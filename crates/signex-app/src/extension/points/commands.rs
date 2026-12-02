@@ -98,7 +98,7 @@ impl CatalogCommands {
     fn check(&self, metadata: &CommandMetadata) -> Result<(), RegisterError> {
         use RegisterError as Error;
         let raw = metadata.id.to_owned();
-        let built_in = |id: &str| crate::keymap::metadata_for_str(id).is_some();
+        let built_in = |id: &str| crate::command::catalog::metadata_for_str(id).is_some();
         if built_in(metadata.id) {
             return Err(Error::ShadowsBuiltIn(raw));
         }

@@ -119,6 +119,17 @@ impl Signex {
             }
             Ok(false) => {}
         }
+        // Naming the board or seeding its fab tier changes the project
+        // file: a held one refuses the whole New PCB (#3076).
+        let changes_project = named.is_none() || fab.is_some();
+        let edit = crate::extension::EditKind::Edit;
+        if changes_project && let Some(line) = self.refuse_if_project_leased(project, edit) {
+            self.document_view.error_notice = Some(ErrorNotice::new(
+                ids::NEW_PCB_TITLE,
+                crate::app::state::untranslated(line),
+            ));
+            return;
+        }
         let Some(loaded) = self.document_state.project_by_id_mut(project) else {
             return;
         };

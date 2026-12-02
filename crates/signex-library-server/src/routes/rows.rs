@@ -39,7 +39,7 @@ use signex_library::component::{ComponentRow, ROW_SCHEMA, ROW_SCHEMA_HEADER};
 use signex_library::identity::RowId;
 use uuid::Uuid;
 
-use crate::auth::AuthUser;
+use crate::auth::{AuthUser, Caller, authorize};
 use crate::db::{AppState, RowInsert, RowWrite};
 use crate::routes::error::ApiError;
 use crate::routes::locks::write_guard;
@@ -61,10 +61,12 @@ struct LibraryQuery {
 async fn create_row(
     State(state): State<AppState>,
     Path(name): Path<String>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
     headers: HeaderMap,
     Json(mut row): Json<ComponentRow>,
 ) -> Result<impl IntoResponse, ApiError> {
+    authorize(&caller, q.library_id)?;
     require_row_schema(&headers)?;
     signex_library::validate_row_for_write(&row)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
@@ -92,8 +94,10 @@ async fn create_row(
 async fn get_row(
     State(state): State<AppState>,
     Path((name, row_id)): Path<(String, String)>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
 ) -> Result<Json<ComponentRow>, ApiError> {
+    authorize(&caller, q.library_id)?;
     let row_id = parse_row_id(&row_id)?;
     state
         .fetch_row(q.library_id, &name, row_id)
@@ -106,10 +110,12 @@ async fn update_row(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path((name, row_id)): Path<(String, String)>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
     headers: HeaderMap,
     Json(mut row): Json<ComponentRow>,
 ) -> Result<Json<ComponentRow>, ApiError> {
+    authorize(&caller, q.library_id)?;
     require_row_schema(&headers)?;
     let url_row_id = parse_row_id(&row_id)?;
     // Body row_id must agree with URL row_id — refuse the request rather
@@ -138,9 +144,11 @@ async fn delete_row(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path((name, row_id)): Path<(String, String)>,
+    caller: Caller,
     Query(q): Query<LibraryQuery>,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
+    authorize(&caller, q.library_id)?;
     let row_id = parse_row_id(&row_id)?;
     let base = base_revision(&headers, "row")?;
     let guard = write_guard(&user, &headers);

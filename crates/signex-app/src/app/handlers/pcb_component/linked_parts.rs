@@ -11,15 +11,19 @@ use signex_types::pcb::SymbolLink;
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::extension::EditKind;
 use crate::library::place::lib_id_of;
 
 /// Why a linked part kept its footprint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NotUpdated {
     /// No open sheet holds the part.
     SheetNotOpen,
     /// Its sheet opened read-only.
     SheetReadOnly,
+    /// An installed extension's lease hook refused the sheet's edit (#3076):
+    /// its refusal line.
+    HeldElsewhere(String),
 }
 
 /// The sheet edits of a swap, and the parts left as they were.
@@ -61,6 +65,11 @@ impl Signex {
             if doc.is_read_only() {
                 plan.not_updated
                     .push((designator.clone(), NotUpdated::SheetReadOnly));
+                continue;
+            }
+            if let Some((_, line)) = self.lease_refusal_line(&path, EditKind::Edit) {
+                plan.not_updated
+                    .push((designator.clone(), NotUpdated::HeldElsewhere(line)));
                 continue;
             }
             let commands = self

@@ -289,6 +289,25 @@ fn closing_the_tab_then_save_all_writes_the_typed_value() {
     assert_eq!(written_width(&recorder), 45.0);
 }
 
+/// #3076: a lease taken between the preview and its commit refuses the
+/// commit: the sheet goes back, clean, with no undo step.
+#[test]
+fn a_preview_committed_after_its_sheet_was_leased_is_put_back() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let (app, sheet, _id, _recorder) = typing_in_project();
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &sheet);
+
+    assert!(app.commit_live_drawing_edit(), "the sheet went back");
+
+    assert_eq!(width_in_engine(&app, &sheet), SAVED_WIDTH);
+    assert_eq!(app.document_state.engines[&sheet].live_edit_drawing(), None);
+    assert!(app.document_view.live_drawing_edit.is_none());
+    assert!(!app.document_state.is_document_dirty(&sheet));
+    assert!(!app.document_state.engines[&sheet].can_undo());
+}
+
 /// Quit counts a sheet whose only change is the preview as unsaved.
 #[test]
 fn the_quit_prompt_counts_a_preview_only_sheet() {

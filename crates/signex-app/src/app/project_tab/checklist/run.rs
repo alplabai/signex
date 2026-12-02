@@ -91,7 +91,7 @@ impl Signex {
         let run_ids = only
             .as_deref()
             .map(|item| item_run_ids(&project.data, item));
-        let job = self.requirements_job_over(project, entries, false);
+        let job = self.requirements_job_over(project, entries, false, None);
         self.checklist_tab(project_id).running = true;
         Task::perform(
             async move {
