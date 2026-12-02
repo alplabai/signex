@@ -165,6 +165,7 @@ pub(super) fn row_answer(row: &BackRow, read: &BackRead) -> Value {
             reference,
             board,
             schematic,
+            ..
         } => (
             "footprint",
             footprint,

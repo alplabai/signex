@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use iced::widget::{Column, Row, Space, container, scrollable, svg};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use signex_drc_dsl::table::RuleKind;
 use signex_drc_dsl::table::presets::{RowChange, RowChangeKind};
 use signex_i18n::{ids, t};
 use signex_types::coord::Unit;
@@ -15,7 +16,9 @@ use signex_widgets::{LengthFormat, button, text, tooltip};
 
 use super::{Frame, SP, TS, up, user};
 use crate::app::Message;
-use crate::app::rules_tab::presets::{change_values, profile_preset, tier_preset, tier_spec};
+use crate::app::rules_tab::presets::{
+    change_kind, change_values, profile_preset, tier_preset, tier_spec,
+};
 use crate::app::rules_tab::{PresetPreview, RulesTabMsg};
 use crate::styles::{PillTone, Radii, ti, tokens, tokens::resolve};
 
@@ -253,7 +256,7 @@ fn card_button<'a>(
         .boxed()
 }
 
-/// One change of the preview: pill, rule name in mono, old → new faint.
+/// One change of the preview: pill, the rule in words, old → new faint.
 fn change_row<'a>(frame: &Frame<'a>, change: &RowChange) -> Element<'a, Message> {
     let (i18n, tokens) = (frame.i18n, frame.tokens);
     let (word, tone) = match change.kind {
@@ -271,27 +274,64 @@ fn change_row<'a>(frame: &Frame<'a>, change: &RowChange) -> Element<'a, Message>
         (None, Some(value)) | (Some(value), None) => Some(value),
         (None, None) => None,
     };
+    // The rule is named by what it limits, in words; a rule the person
+    // wrote keeps its own name after them.
     let mut line: Row<Element<'a, Message>> = Row::new()
         .spacing(SP.s)
         .align_y(Alignment::Center)
-        .push(pill.boxed())
-        .push(
-            text(user(change.name.clone()))
-                .size(TS.caption)
-                .font(mono())
-                .boxed(),
-        )
-        .push(Space::new().width(Length::Fill).boxed());
+        .push(pill.boxed());
+    match change_kind(change).map(rule_words) {
+        Some(words) => {
+            line = line.push(text(t!(i18n, words)).size(TS.caption).boxed());
+            if !signex_drc::is_fab_rule(&change.name) {
+                line = line.push(
+                    text(user(change.name.clone()))
+                        .size(TS.caption)
+                        .font(mono())
+                        .color(resolve(tokens).ink4)
+                        .boxed(),
+                );
+            }
+        }
+        None => {
+            line = line.push(
+                text(user(change.name.clone()))
+                    .size(TS.caption)
+                    .font(mono())
+                    .boxed(),
+            );
+        }
+    }
+    // The values take the rest of the row and wrap inside it, so none is
+    // cut at the card's edge.
     if let Some(values) = values {
         line = line.push(
             text(user(values))
                 .size(TS.caption)
                 .font(mono())
                 .color(resolve(tokens).ink4)
+                .width(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Right)
                 .boxed(),
         );
     }
     line.boxed()
+}
+
+/// What a rule of target `kind` limits, in words.
+fn rule_words(kind: RuleKind) -> signex_i18n::MessageId {
+    match kind {
+        RuleKind::Clearance => ids::RULES_PRESET_RULE_CLEARANCE,
+        RuleKind::Track => ids::RULES_PRESET_RULE_TRACK,
+        RuleKind::Via => ids::RULES_PRESET_RULE_VIA,
+        RuleKind::Hole => ids::RULES_PRESET_RULE_HOLE,
+        RuleKind::Edge => ids::RULES_PRESET_RULE_EDGE,
+        RuleKind::Silk => ids::RULES_PRESET_RULE_SILK,
+        RuleKind::Mask => ids::RULES_PRESET_RULE_MASK,
+        RuleKind::Paste => ids::RULES_PRESET_RULE_PASTE,
+        RuleKind::Courtyard => ids::RULES_PRESET_RULE_COURTYARD,
+        RuleKind::Component => ids::RULES_PRESET_RULE_COMPONENT,
+    }
 }
 
 /// "Applying <preset> changes:", one row per change, then Cancel / Apply.
@@ -333,6 +373,13 @@ fn preview_card<'a>(frame: &Frame<'a>, preview: &PresetPreview) -> Element<'a, M
                 .boxed(),
         );
     }
+    // The thumb draws over the content's right edge: keep the values clear
+    // of it.
+    let rail = crate::styles::ChromeMetrics::DEFAULT;
+    let changes = changes.padding(iced::Padding {
+        right: rail.scroller + 2.0 * rail.scroller_gutter + SP.xs,
+        ..iced::Padding::ZERO
+    });
     lines = lines.push(
         scrollable(changes)
             .direction(crate::styles::thin_vertical())
