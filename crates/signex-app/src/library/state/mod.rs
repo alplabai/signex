@@ -664,6 +664,8 @@ pub struct LibraryState {
     /// concurrent mounts of *different* libraries are both legitimate,
     /// so a single counter would cancel the wrong one.
     pub pending_mounts: HashMap<PathBuf, super::mount::MountIntent>,
+    /// Libraries mounted from a library server, with their typed adapters.
+    pub database: super::database_mounts::DatabaseMounts,
     /// Libraries mounted whose `requires` were not checked yet; checked
     /// once no mount is pending (`library::requires`, #3112).
     pub requires_unchecked: Vec<PathBuf>,
