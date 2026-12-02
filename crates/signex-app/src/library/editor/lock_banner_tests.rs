@@ -1,4 +1,4 @@
-//! Mockup row 219 (#3437): the read-only banner of a row another user holds
+//! Mockup row 222 (#3437): the read-only banner of a row another user holds
 //! names the holder on one line and fits the editor's least width, in
 //! Graphite Light and Graphite Dark.
 

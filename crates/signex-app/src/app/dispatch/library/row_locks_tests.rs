@@ -379,7 +379,7 @@ fn a_local_library_row_opens_at_once_with_no_lock() {
     assert!(app.library.database.locks.is_empty());
 }
 
-// ── Lock marks and the read-only banner (#3437, mockup row 219) ──────────
+// ── Lock marks and the read-only banner (#3437, mockup row 222) ──────────
 
 impl Fixture {
     fn address_of(&self, row_id: RowId) -> EditorAddress {

@@ -1,5 +1,5 @@
 //! The lock icon of a Library Browser row another user holds (#3437, mockup
-//! row 219): a small lock at the right end of the Internal PN cell whose
+//! row 222): a small lock at the right end of the Internal PN cell whose
 //! tooltip names the holder. The names come from `library/edit_locks/marks.rs`;
 //! a row the user holds, or one in a local library, gets no mark.
 
