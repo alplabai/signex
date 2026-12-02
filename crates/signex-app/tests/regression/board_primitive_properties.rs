@@ -631,15 +631,20 @@ fn track_tenting_is_one_step_per_side_and_survives_the_file() {
     });
     let attributes = segment(&edited, T1).attributes;
     assert!(attributes.tented_bottom && !attributes.tented_top);
+    let edited = assert_one_step(&mut f, |f| {
+        send(&mut f.app, flag(PrimitiveFlag::TentedTop, true));
+    });
+    assert!(segment(&edited, T1).attributes.tented_top);
+    // `assert_one_step` ends undone and needs an empty history before it:
+    // apply the toggles again after both, as the via test does, then read
+    // the panel.
+    send(&mut f.app, flag(PrimitiveFlag::TentedBottom, true));
     let PcbPrimitiveFacts::Track(track) = facts(&f.app) else {
         panic!("the track panel shows");
     };
     assert_eq!(track.tented, (Some(false), Some(true)));
     assert!(track.mask_open, "the bottom is not the side T1 faces");
-    let edited = assert_one_step(&mut f, |f| {
-        send(&mut f.app, flag(PrimitiveFlag::TentedTop, true));
-    });
-    assert!(segment(&edited, T1).attributes.tented_top);
+    send(&mut f.app, flag(PrimitiveFlag::TentedTop, true));
     let PcbPrimitiveFacts::Track(track) = facts(&f.app) else {
         panic!("the track panel shows");
     };
