@@ -15,13 +15,16 @@ use super::quantity::{
 };
 use super::topology::{PowerPart, PowerTopology};
 
-/// A rail's voltage as the project lists it (its rail list, #2943).
+/// A rail as the project lists it (its rail list, #2943).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ListedRail {
     /// Volts; never 0.
     pub voltage: f64,
     /// Plus or minus this percentage of `voltage`.
     pub tolerance_percent: Option<f64>,
+    /// The most current the rail can supply, in A; when set it wins over
+    /// the `Rail Supply <net>` parameter (#3052).
+    pub current_limit_a: Option<f64>,
 }
 
 impl From<&RailSpec> for ListedRail {
@@ -29,6 +32,7 @@ impl From<&RailSpec> for ListedRail {
         Self {
             voltage: spec.voltage,
             tolerance_percent: spec.tolerance_percent,
+            current_limit_a: spec.current_limit_a,
         }
     }
 }
@@ -49,6 +53,15 @@ pub enum VoltageFrom {
     Project,
     /// The net name (`VOUT_3V3`).
     NetName,
+}
+
+/// Where a rail's limit was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LimitFrom {
+    /// The project's rail list (`current_limit_a`).
+    Project,
+    /// The one source part's `Rail Supply <net>` parameter.
+    Parameter,
 }
 
 /// A rail's voltage and where it came from.
@@ -120,6 +133,9 @@ pub struct PowerRail {
     pub net: String,
     pub voltage: Option<RailVoltage>,
     pub sources: Vec<RailSource>,
+    /// The limit the project's rail list gives, in A; it wins over the
+    /// sources' parameters.
+    pub listed_limit_a: Option<f64>,
     /// In designator order.
     pub loads: Vec<RailLoad>,
     /// Parts on the rail that draw no current and are no load: a capacitor
@@ -136,11 +152,24 @@ pub struct PowerRail {
 }
 
 impl PowerRail {
-    /// The rail's limit: its one source's, `None` with no source or several.
+    /// The rail's limit: the project's listed one, else its one source's;
+    /// `None` with neither a listed limit nor exactly one source.
     pub fn limit_a(&self) -> Option<f64> {
+        if self.listed_limit_a.is_some() {
+            return self.listed_limit_a;
+        }
         match self.sources.as_slice() {
             [source] => source.limit_a,
             _ => None,
+        }
+    }
+
+    /// Where [`Self::limit_a`] was read; `None` when it is not told.
+    pub fn limit_from(&self) -> Option<LimitFrom> {
+        if self.listed_limit_a.is_some() {
+            Some(LimitFrom::Project)
+        } else {
+            self.limit_a().map(|_| LimitFrom::Parameter)
         }
     }
 
@@ -259,6 +288,10 @@ pub fn power_tree(topology: &PowerTopology, listed: &BTreeMap<String, ListedRail
             .iter()
             .filter_map(|net| Some((net.clone(), rail_voltage(net, listed)?)))
             .collect(),
+        limits: listed
+            .iter()
+            .filter_map(|(net, rail)| Some((net.clone(), rail.current_limit_a?)))
+            .collect(),
         totals: BTreeMap::new(),
     };
     let rails: Vec<PowerRail> = topology.rails.iter().map(|net| builder.rail(net)).collect();
@@ -298,6 +331,8 @@ struct Builder<'a> {
     topology: &'a PowerTopology,
     said: &'a [PartRails],
     voltages: BTreeMap<String, RailVoltage>,
+    /// The listed current limits, by rail.
+    limits: BTreeMap<String, f64>,
     totals: BTreeMap<String, Total>,
 }
 
@@ -308,11 +343,18 @@ impl Builder<'_> {
         if voltage.is_none() {
             problems.push(PowerProblem::NoVoltage);
         }
-        let sources = self.sources(net, &mut problems);
-        match sources.len() {
-            0 => problems.push(PowerProblem::NoSource),
-            1 => {}
-            many => problems.push(PowerProblem::SeveralSources(many)),
+        let listed_limit_a = self.limits.get(net).copied();
+        // A listed limit is the rail's limit whatever its sources say, so
+        // their count and parameters are no problem of the budget.
+        let mut source_problems = Vec::new();
+        let sources = self.sources(net, &mut source_problems);
+        if listed_limit_a.is_none() {
+            problems.extend(source_problems);
+            match sources.len() {
+                0 => problems.push(PowerProblem::NoSource),
+                1 => {}
+                many => problems.push(PowerProblem::SeveralSources(many)),
+            }
         }
         let loads = self.loads(net, &mut problems);
         let passive = self
@@ -332,6 +374,7 @@ impl Builder<'_> {
             net: net.to_string(),
             voltage,
             sources,
+            listed_limit_a,
             loads,
             passive,
             total_a,

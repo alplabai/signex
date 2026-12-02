@@ -437,7 +437,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         // #2943: no panel edits the rails yet.
         "project_set_rail" => Some(
             "`project_set_rail` needs the operands `document` and `net`, with `voltage`, \
-             `tolerance_percent` or `remove` — run it from the command line",
+             `tolerance_percent`, `current_limit_a` or `remove` — run it from the command line",
         ),
         // #2938: alternates have no window surface yet.
         "bom_add_alternate" | "bom_remove_alternate" | "bom_set_alternate_order" => Some(

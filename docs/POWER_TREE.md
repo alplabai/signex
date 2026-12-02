@@ -30,7 +30,8 @@ unit's value winning. A part is on a rail when one of its pins is on the rail's
 net or one of its rail parameters names the rail. On a rail, a part is:
 
 - a **source** when it has `Rail Supply <net>`: the most current it can
-  supply, which is the rail's limit when it is the rail's only source;
+  supply, which is the rail's limit when it is the rail's only source and the
+  project's rail list sets no limit for the rail (see "Limits");
 - a **converter** when it is a source fed from another rail it is on;
 - **passive** when it is a capacitor without a rail parameter: its
   designator class (the letters that head its designator, `C` of `C12`, in
@@ -64,6 +65,17 @@ voltage wins over the name, also when they differ (a rail `+3V3` listed at
 3.0 V is 3.0 V); the list is read by `ProjectData::rails`, as the rail budget
 reads it (#3052). A list that cannot be read adds a warning and leaves every
 rail to its name.
+
+## Limits
+
+A rail's limit is the `current_limit_a` the project's rail list sets for it
+(amps above 0, #3052), else its one source's `Rail Supply <net>`. A listed
+limit wins also when a source says otherwise, and it needs no source: a rail
+with a listed limit has no `no_source` or `several_sources` problem, and an
+unread `Rail Supply` parameter on it is not reported. The answer says which
+limit it used (`limit_from`). The rail budget reads the same field through
+`ProjectData::rails`, so it and the tree agree. A source's own `limit_a` and
+the sheet `feeds` stay what the parts say.
 
 ## Problems
 
@@ -148,7 +160,8 @@ known.
     "loads": [{"part": {...}, "current_a": 0.14, "current_from": "parameter",
                "share_of_rail": 0.22}],
     "passive": [{...}],
-    "total_a": 0.64, "complete": true, "limit_a": 3.0, "headroom_a": 2.36,
+    "total_a": 0.64, "complete": true, "limit_a": 3.0, "limit_from": "parameter",
+    "headroom_a": 2.36,
     "level": "fine", "fed_from": ["VIN_12V"], "problems": []
   }],
   "converters": [{"part": {...}, "inputs": ["VIN_12V"], "outputs": ["VOUT_3V3"],
@@ -166,7 +179,8 @@ known.
 A `part` is `{"designator", "value", "sheet", "sheet_path", "symbol"}`: `sheet`
 is the sheet's document id and `symbol` the part's first placed unit, where a
 click on the part goes. `current_from` is `parameter` or `converter`.
-`voltage_from` is `project` or `net_name`. Numbers not known are `null`.
+`voltage_from` is `project` or `net_name`; `limit_from` is `project`,
+`parameter` or `null` when the rail has no limit. Numbers not known are `null`.
 `passive` lists the rail's capacitors that are no load, as `part`s
 (#3183); they are in neither `loads` nor `problems`.
 

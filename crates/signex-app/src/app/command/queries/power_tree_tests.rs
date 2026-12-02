@@ -239,3 +239,47 @@ fn a_rail_the_list_leaves_out_still_takes_the_voltage_its_name_spells() {
     assert_eq!(unlisted["voltage"], json!(12.0), "{unlisted}");
     assert_eq!(unlisted["voltage_from"], "net_name");
 }
+
+/// #3052: the tree and the budget read the rail's listed current limit, and
+/// without one the source part's `Rail Supply` parameter (3 A here).
+#[test]
+fn a_listed_current_limit_beats_the_rail_supply_parameter_in_the_tree_and_the_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_child_with_rails(&dir);
+    let budget_of = |budget: &Value| {
+        budget["rails"]
+            .as_array()
+            .and_then(|rails| rails.iter().find(|rail| rail["net"] == "+3V3"))
+            .unwrap_or_else(|| panic!("no rail +3V3: {budget}"))
+            .clone()
+    };
+    let list = |app: &mut Signex, limit: Option<&str>| {
+        let edit = RailEdit {
+            voltage: Some("3.3".into()),
+            current_limit_a: limit.map(str::to_string),
+            ..RailEdit::default()
+        };
+        app.document_state.projects[0]
+            .data
+            .set_rail("+3V3", &edit)
+            .expect("the rail is listed");
+    };
+
+    list(&mut app, None);
+    let tree = answer(&mut app, &[]);
+    let by_parameter = rail(&tree, "+3V3");
+    assert!(close(&by_parameter["limit_a"], 3.0), "{by_parameter}");
+    assert_eq!(by_parameter["limit_from"], "parameter");
+    let budget = budget_of(&rail_budget(&mut app));
+    assert!(close(&budget["supply_a"], 3.0), "{budget}");
+
+    list(&mut app, Some("1.5"));
+    let tree = answer(&mut app, &[]);
+    let by_list = rail(&tree, "+3V3");
+    assert!(close(&by_list["limit_a"], 1.5), "{by_list}");
+    assert_eq!(by_list["limit_from"], "project");
+    let budget = budget_of(&rail_budget(&mut app));
+    assert!(close(&budget["supply_a"], 1.5), "{budget}");
+    assert!(close(&budget["current_limit_a"], 1.5), "{budget}");
+}
