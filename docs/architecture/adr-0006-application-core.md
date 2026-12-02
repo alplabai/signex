@@ -7,7 +7,7 @@
 - **Amended 2026-12-01:** the section "Testing through the ports" (test tiers, drivers, the test state ratchet; the choices are ticked in that section, tracked in #2966).
 - **Amended 2026-12-01** (Hakan, 2026-12-01/02 design thread): the crate name `signex-core` (epic D4); `CoreEvent` and its payload types move down into `signex-commands` (epic D11); the terms shell, configurator and effect runner (Bernhardt's functional core, imperative shell); `ports/` split out; one context list. Each changed place carries an "amended 2026-12-01" note.
 - **Amended 2026-12-02** (Hakan, 2026-12-01/02 design thread and the decisions of 2026-12-02): the module map (`project/` and `document/` as separate contexts; `registry.rs`, `DocumentKind` and a registry open at construction; the contexts `notebook/`, `output/`, `requirements/` and `vcs/`), "One IO path", the crates and the port table, the effect contract (N10), admission and confine (N12), origins, `PersonalStore` (N11), fonts (N4), "Native IO", wake-ups, compatibility, S3, the slice gates and a new section "Open decisions". Each changed place carries an "amended 2026-12-02" note. Two items are conditions from the refutation of the port design, not decisions: the path-operation walkthroughs before `SaveBarrier` goes, and the separate git commit policy.
-- **Amended 2026-12-02 (ADR-0007):** [ADR-0007](adr-0007-cloud-boundary.md) D5 and #2431 are accepted. The domain-crate IO lint runs in CI. CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'); driving that check from the DOMAIN set is still to do. The browser viewer is a system that hosts no core. The rest of ADR-0007 stays proposed. The places it amends carry a pointer.
+- **Amended 2026-12-02 (ADR-0007):** [ADR-0007](adr-0007-cloud-boundary.md) D5 and #2431 are accepted, with Hakan's decision and [Caner's ack](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164); the rest of ADR-0007 stays proposed. The domain-crate IO lint runs in CI. CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'); driving that check from the DOMAIN set is still to do. The browser viewer is a system that hosts no core. The places it amends carry a pointer.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids`, `signex-core`, `signex-io`, the `signex-io-<env>` adapters and `signex-shell-io` (all but the first two planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
 - **Builds on:** [ADR-0003](adr-0003-deferred-work-and-consistent-history.md) (owed work, the boundary flush, late results)
@@ -218,7 +218,7 @@ flowchart LR
   core -->|"Effect"| native
   core -.->|"Effect"| browser
   core -.->|"Effect"| test
-  core -->|"perform, port call"| native
+  core -->|"perform, on the runner's thread"| native
 ```
 
 Arrows into the core are calls. The core returns events and effects to its caller; it publishes nothing. The adapters are chosen per platform. The core depends on no adapter crate; it names the port contracts of `signex-io` and the `Effect` / `EffectResult` types it defines (*amended 2026-12-02*, N10, see "The effect contract").
@@ -456,7 +456,7 @@ The "Trait in" column applies the vocabulary rule; the slice that introduces eac
 - Confine roots are configurator input: the whole store for a desktop person, the project root plus `--allow-path` roots for agent and headless runs, the tenant root on a hosted shell. "Unconfined" is never derived from an origin.
 - Adapters enforce the confine on disk, with links resolved. A reference that leaves the confine gets a typed refused-reference outcome, and a missing platform grant a `PermissionNeeded` outcome, both distinct from `NotFound`.
 - `Grants` writes are person-only; other kinds follow the admission verdict for their kind (an extension may write its own ext.<name> kinds).
-- Trunk's rules are pinned as characterization tests in the safety net first: a link that escapes, a FIFO or device refused, a write under a link, a `.git` target. Reserving `.signex/` as well is a behaviour change with its own `docs/DECISIONS.md` row.
+- Trunk's rules are pinned as characterization tests in the safety net first: a link that escapes, a FIFO or device refused, a write under a link, a `.git` target. Reserving `.signex/` as well is a behaviour change with its own `docs/DECISIONS.md` row, [acked by Caner](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164): a project with its own `.signex/` folder gets a clear notice, never a silent overwrite.
 
 ### Personal settings and grants (N11)
 
@@ -474,12 +474,14 @@ The decision is the first, third and fourth bullet; the rest is the accepted str
 - **Writes compare and swap** on the hash of the baseline that was read, and re-read on a change.
 - **Readiness.** A driving call gets a typed `NotReady`, or is queued, until the boot effects complete; trunk reads preferences before the first message today.
 - **When it lands.** `CoreSettings` move into the core at 4c, filled from the preferences as today. `PersonalStore` and the one-time import land with the effect contract at 5e.
-- **Legacy prefs keys** (*decided 2026-12-02*, Hakan). After the one-time import into `PersonalStore`, the core keys are removed from `prefs.json`. There is no downgrade support.
+- **Legacy prefs keys** (*decided 2026-12-02*, Hakan). After the one-time import into `PersonalStore`, the core keys are removed from `prefs.json`. There is no downgrade support. [Acked by Caner](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164); it lands with its `docs/DECISIONS.md` row.
 - **No process-wide grants.** Trusted library origins move from the process-wide static in `library/database_mounts.rs` into `Grants`. The agent wire field `grants` holds what a client claims and never enters `PersonalStore`; it is renamed (`claimed_rights`) when S-A moves the protocol.
 
 ### Fonts (N4)
 
-*Amended 2026-12-02 (maintainer decision, Hakan). A behaviour change; it lands as its own PR with its `docs/DECISIONS.md` row.*
+*Amended 2026-12-02 (maintainer decision, Hakan; [acked by Caner](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164)). A behaviour change; it lands as its own PR with its `docs/DECISIONS.md` row.*
+
+N4 supersedes, for saved extents, the #3358 installed-wins rule confirmed for #3401 (Caner 2026-12-02, Q7); the N4 PR names this in its DECISIONS row. "Add installed font…" / "Add <family> to project" (#3401) stays the way a system font enters a design. UI text keeps the system fonts.
 
 - Saved text extents depend only on the bundled fonts and the project's own fonts, so the same document gives the same bytes on every shell (S3).
 - A system font enters a design only by being copied into the project, with a licence notice shown at the copy.
@@ -491,20 +493,20 @@ The decision is the first, third and fourth bullet; the rest is the accepted str
 
 - **Addressing.** `StoreKey` is a lossless path (S3). Every platform addresses natively as a root plus a relative path, so no handle or location layer is added. The file picker returns a path, as today.
 - **No sandboxed distribution.** Grant persistence (bookmarks, portals) is not built. If a sandboxed channel opens, the grant unit is the project folder, because a single-file grant does not cover new siblings.
-- **Saves** write a temp file, fsync it, rename it over the target and fsync the folder. `ReplaceFileW` is rejected: without a backup name, Microsoft documents that a failed call can leave the replaced file gone. A bounded rename retry on a Windows sharing violation is #3448.
+- **Saves** write a temp file, fsync it, rename it over the target and fsync the folder. `ReplaceFileW` is rejected: without a backup name, Microsoft documents that a failed call can leave the replaced file gone ([ReplaceFileW](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-replacefilew)). A bounded rename retry on a Windows sharing violation is #3448.
 - **External changes.** A hash poll plus If-Match (compare and swap) is the source of truth. A pass stats first, then hashes what changed; the stamp is an opaque store token. The adapter makes the swap atomic with the store's own version token where it has one. The trigger is the shell's: a timer honouring the core's wake-up natively, a change feed on a hosted shell. A file watcher may be added only as a wake-up hint, and only if the poll cost is measured as a problem.
 - **Recovery copies** go in the OS local data folder; the old location is still read. A recovery index; set-aside copies and orphaned sidecars expire after 60 days; total cap 512 MiB; a copy that differs from an existing document is never evicted (#3446). Eviction is a core decision: `RecoveryStore::list` returns size and stamp, the core issues the removes, and the index carries a version token and an owner. The core computes every recovery key, legacy forms included, hashing the raw bytes of the path; `RecoveryStore` takes them as opaque names.
 - **Shell profile write conflicts** wait, as today. No behaviour change.
 - **Opening from the OS.** Each shell maps its OS hand-off to `open_document` with a `StoreKey` its adapter made. On the desktop that is the iced fork's open-URL event, main-window drops of `.snx*` files and the Windows multi-select fix (#3445). No single-instance channel is added (#3445); the agent socket is off by default and never takes focus, so it never carries an OS open.
 - **Mobile**, if a mobile shell is ever built: its adapter maps the platform grant to the `StoreKey` root.
-- **The CLI keymap carve-out is removed** (#3451): the keymap is shell-own UI state, and the CLI does not write it. This needs its `docs/DECISIONS.md` row and Caner's ack.
+- **The CLI keymap carve-out is removed** (#3451): the keymap is shell-own UI state, and the CLI does not write it. #3451 follows the maintainer decision on #3330 that removes the CLI keymap route, recorded in [#3349](https://github.com/alplabai/signex/issues/3349) (item 1, via #3340). #3340 was closed by #3396, but the carve-out is still on trunk (`signex-cli/src/run.rs:161-180`), so #3451 finishes it. [Acked by Caner](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164); it lands with its `docs/DECISIONS.md` row.
 - **Git** (*a condition from the refutation of the port design, not a maintainer decision*). The commit policy is kept separate from reading history (`VersionRecorder` apart from `VersionHistory` in the port table), so the test adapter and the CLI can install the reading side only.
 
 ### Effect ordering and completion (ADR-0003)
 
 - Effects returned together may run concurrently, except that two writes to one path never run out of order. An effect that must follow another (a git commit after its write) is returned only by the `complete` of the one it follows.
 - Owed and in-flight work is core state (ADR-0003 D1). That includes the writes in flight and their per-path order: the #997 ledger, under which an older write never lands after a newer one.
-- *Decided 2026-12-02 (Hakan); both are behaviour changes that need their `docs/DECISIONS.md` rows and Caner's ack before they land (before 5a):*
+- *Decided 2026-12-02 (Hakan), [acked by Caner](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164); both are behaviour changes that land with their `docs/DECISIONS.md` rows (before 5a):*
   - **P1.** At most one write is in flight per key; a later request queues as its follower.
   - **P2.** Exclude from project with save saves first and excludes once the write lands.
 - `complete` applies a result only to the same document instance and generation it was issued for (ADR-0003 D4).
@@ -814,14 +816,14 @@ Every slice has the same stop rule: stop and come back to the maintainers if its
 
 **The contract grows with the slices** (Hakan, 2026-11-17). `CoreEvent`, `Effect`, `EffectResult` and `CoreContext` are not designed ahead of the code they describe: each variant is added by the slice that moves that behaviour, derived from the trunk type it replaces (for example `DocumentChanged` from `signex_engine::DocumentPatch`, the write effect from `DocumentSaveJob`), and the PR names that trunk type. Three drafts that froze the whole vocabulary in slice C each lost a trunk guarantee (the disk-changed check of #1826, the case-folded write order of #1112, the restore claim). What keeps a move pure is the safety net: the same test-adapter tests pass before and after it.
 
-**Status (2026-12-02).** Slices 0, 1, 1b, C, 2 and 3 have artefacts on trunk; 4a is in progress.
+**Status (2026-12-02).** Slices 0, 1, 1b, C, 2 and 3 have artefacts on trunk; 4a is in progress. The current extension surface is #3452 (XPa, extension points #3064-#3077, #3085, #3086); Extension API v2 is measured against it.
 
 **Slice gates** (*amended 2026-12-02*). A slice does not start until its gate holds:
 - 4a can close; it needs nothing new.
 - 5a needs admission and confine (N12), the port table and the compatibility rules, and the census (IO-0). Its first PR is IO-1, the contract crate `signex-io` with `Reply`, and `perform` in completion style, so no adapter is ever written synchronous first.
 - 6 needs the registry open at construction and the completed `DocumentKind` contract.
 - S-A needs the wire protocol version and its capabilities exchange.
-- 9 needs Extension API v2 (no `Task` in either half), checked against the extensions outside this repository (*decided 2026-12-02*).
+- 9 needs Extension API v2 (no `Task` in either half), measured against the current surface #3452 (XPa, extension points #3064-#3077, #3085, #3086) and checked against the extensions outside this repository (*decided 2026-12-02*).
 - S-N (cells on a core-supplied snapshot, N3) needs its PR to carry a measured staging cost (*decided 2026-12-02*).
 
 | # | What ships | Exit check | Stop if | Revert path |
@@ -911,6 +913,17 @@ Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*
 - **The accepted host text of "Driven ports"** ("A *host* implements them, owns the adapters and runs `perform(Effect) -> EffectResult`") is superseded by N10 (2026-12-02): `perform` is the core's single dispatcher and calls the ports, the `signex-io-<env>` adapters do the IO, and the shell's effect runner only picks where `perform` runs. Needs its `docs/DECISIONS.md` row.
 - **Epic D7, "`CoreSettings` passed in by every adapter"**, is amended by N11 (2026-12-02): core settings and grants live in the core-owned `PersonalStore`. The core still never reads `prefs.json`. Needs its `docs/DECISIONS.md` row.
 - **"Formatting moves to the adapter"** for `DocumentTimes` (2026-11-27) is amended (2026-12-02): document date fields are formatted in the core or `signex-output`.
+
+## Maintainer acks (Caner, 2026-12-02)
+
+[Caner's ack](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164) approves these items. Each still lands with its own `docs/DECISIONS.md` row in the PR that implements it.
+- P1: one write in flight per key; a later request queues as its follower ("Effect ordering and completion").
+- P2: exclude-with-save saves first and excludes once the write lands (same section).
+- #3451: the CLI keymap carve-out is removed ("Native IO").
+- Reserving `.signex/`: a project with its own `.signex/` folder gets a clear notice, never a silent overwrite ("Admission and confine").
+- Legacy prefs keys are stripped after the one-time import, with no downgrade ("Personal settings and grants").
+- N4: saved extents from bundled and project fonts only ("Fonts").
+- ADR-0007 D5 and #2431 accepted; the rest of ADR-0007 stays proposed.
 
 ## Open decisions
 
