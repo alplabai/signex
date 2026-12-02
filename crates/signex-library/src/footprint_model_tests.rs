@@ -87,7 +87,7 @@ fn a_model_is_read_from_a_library_whose_id_is_known() {
     let dir = tempfile::tempdir().unwrap();
     let id = Uuid::from_u128(7);
     let (lib, source) = library_with(dir.path(), "L", id, &triangle_footprint());
-    let read = read_footprint_models(&[source], &[LibraryRoot::known(id, lib)]);
+    let read = read_footprint_models(&[source], &[LibraryRoot::known(id, lib)], None);
     assert!(read.failures.is_empty(), "{:?}", read.failures);
     assert!(matches!(
         &read.models[0].1,
@@ -107,7 +107,7 @@ fn a_library_named_by_its_file_alone_is_found_by_its_id() {
     let id = Uuid::from_u128(2);
     let (lib, source) = library_with(dir.path(), "L", id, &triangle_footprint());
     let roots = [LibraryRoot::at(other), LibraryRoot::at(lib)];
-    let read = read_footprint_models(&[source], &roots);
+    let read = read_footprint_models(&[source], &roots, None);
     assert!(read.failures.is_empty(), "{:?}", read.failures);
     assert_eq!(read.models.len(), 1);
 }
@@ -118,15 +118,30 @@ fn a_footprint_without_a_model_reads_as_its_body() {
     let id = Uuid::from_u128(3);
     let file = FootprintFile::from_footprint(Footprint::empty("BOX"));
     let (lib, source) = library_with(dir.path(), "L", id, &file);
-    let read = read_footprint_models(&[source], &[LibraryRoot::at(lib)]);
+    let read = read_footprint_models(&[source], &[LibraryRoot::at(lib)], None);
     assert!(matches!(read.models[0].1, FootprintModel::Body(_)));
+}
+
+#[test]
+fn a_file_the_host_refuses_is_not_read_and_its_part_is_a_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = Uuid::from_u128(5);
+    let (lib, source) = library_with(dir.path(), "L", id, &triangle_footprint());
+    let roots = [LibraryRoot::at(lib)];
+    let refuse = |_: &Path, _: &Path| false;
+    let read = read_footprint_models(std::slice::from_ref(&source), &roots, Some(&refuse));
+    assert!(read.models.is_empty());
+    assert!(read.failures[0].1.contains("it is not read"), "{:?}", read.failures);
+    let allow = |_: &Path, _: &Path| true;
+    let read = read_footprint_models(&[source], &roots, Some(&allow));
+    assert_eq!(read.models.len(), 1);
 }
 
 #[test]
 fn a_library_not_among_the_roots_is_a_failure_with_its_reason() {
     let dir = tempfile::tempdir().unwrap();
     let (_, source) = library_with(dir.path(), "L", Uuid::from_u128(4), &triangle_footprint());
-    let read = read_footprint_models(&[source], &[]);
+    let read = read_footprint_models(&[source], &[], None);
     assert!(read.models.is_empty());
     assert!(read.failures[0].1.contains("is not open"), "{:?}", read.failures);
 }

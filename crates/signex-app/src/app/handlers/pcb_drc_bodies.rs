@@ -7,12 +7,14 @@
 //! libraries. Which are chosen is decided here, on the update thread; the
 //! worker reads only what it is handed.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_drc::{BodyModel, BodyModels};
 use signex_i18n::{Translatable, ids};
-use signex_library::footprint_model::{FootprintModel, LibraryRoot, read_footprint_models};
+use signex_library::footprint_model::{
+    FootprintModel, LibraryRoot, ModelsRead, read_footprint_models,
+};
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -43,20 +45,24 @@ impl Signex {
         args: &CommandArgs,
         project_dir: Option<&Path>,
         board: &Path,
-    ) -> Result<Vec<LibraryRoot>, Translatable> {
+    ) -> Result<DrcLibraries, Translatable> {
         let dir = project_dir.or_else(|| board.parent());
         let confine = dir.and_then(|dir| self.read_confinement(dir));
         let Some(roots) = libraries_operand(args) else {
             let session = self.session_library_roots();
-            return Ok(match confine {
-                // An open library's files stay in its own folder; one whose
-                // file no longer resolves is not read at all (fail closed).
-                Some(_) => session.into_iter().filter_map(confined_open).collect(),
-                None => session,
-            });
+            let Some(_) = confine else {
+                return Ok(session);
+            };
+            // An open library's files stay in its own folder; one whose
+            // file no longer resolves is not read at all (fail closed).
+            let mut confined = DrcLibraries::confined();
+            for root in session.roots.into_iter().filter_map(confined_open) {
+                confined.push(root.0, root.1);
+            }
+            return Ok(confined);
         };
         let Some(confine) = confine else {
-            return Ok(roots);
+            return Ok(DrcLibraries::open(roots));
         };
         // Resolved once, here: the worker opens exactly the file checked.
         let open: Vec<PathBuf> = self
@@ -65,7 +71,7 @@ impl Signex {
             .filter_map(|(_, file)| std::fs::canonicalize(file).ok())
             .collect();
         let project = std::fs::canonicalize(&confine).ok();
-        let mut confined = Vec::with_capacity(roots.len());
+        let mut confined = DrcLibraries::confined();
         for root in roots {
             let resolved = std::fs::canonicalize(&root.file)
                 .ok()
@@ -86,33 +92,94 @@ impl Signex {
                 ));
                 return Err(Translatable::new(ids::DRC_LIBRARY_OUTSIDE).arg("path", path));
             };
-            confined.push(LibraryRoot::at(file).confined_to(allowed));
+            confined.push(LibraryRoot::at(file), allowed);
         }
         Ok(confined)
     }
 
     /// The session's open libraries, the roots a run from the GUI reads.
-    pub(crate) fn session_library_roots(&self) -> Vec<LibraryRoot> {
-        self.open_library_roots()
-            .into_iter()
-            .map(|(id, file)| LibraryRoot::known(id, file))
-            .collect()
+    pub(crate) fn session_library_roots(&self) -> DrcLibraries {
+        DrcLibraries::open(
+            self.open_library_roots()
+                .into_iter()
+                .map(|(id, file)| LibraryRoot::known(id, file))
+                .collect(),
+        )
     }
 }
 
-/// `root`, an open library, with its files confined to its own canonical
-/// folder. `None` when its file or folder does not resolve: a confined run
-/// then reads nothing of it, never an unconfined root.
-fn confined_open(root: LibraryRoot) -> Option<LibraryRoot> {
+/// The libraries a DRC run reads the parts' 3D bodies from, handed to its
+/// worker. A confined run (#1924) also holds, per library file, the canonical
+/// folder every footprint or model file read for it must resolve into.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DrcLibraries {
+    roots: Vec<LibraryRoot>,
+    /// `Some` for a confined run: library file -> its allowed folder.
+    folders: Option<HashMap<PathBuf, PathBuf>>,
+}
+
+impl DrcLibraries {
+    /// Libraries read with no limit on the files under them: a person in the GUI.
+    pub(crate) fn open(roots: Vec<LibraryRoot>) -> Self {
+        Self {
+            roots,
+            folders: None,
+        }
+    }
+
+    /// No library yet, the files of each added to stay in a folder.
+    fn confined() -> Self {
+        Self {
+            roots: Vec::new(),
+            folders: Some(HashMap::new()),
+        }
+    }
+
+    fn push(&mut self, root: LibraryRoot, folder: PathBuf) {
+        if let Some(folders) = &mut self.folders {
+            folders.insert(root.file.clone(), folder);
+        }
+        self.roots.push(root);
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.roots.is_empty()
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.roots.len()
+    }
+
+    /// The model of each of `sources`; in a confined run a file that does
+    /// not resolve into its library's folder is not read. Blocking IO.
+    pub(crate) fn read(&self, sources: &[FootprintSourceRef]) -> ModelsRead {
+        match &self.folders {
+            None => read_footprint_models(sources, &self.roots, None),
+            Some(folders) => {
+                let may_read = |library: &Path, file: &Path| {
+                    folders
+                        .get(library)
+                        .is_some_and(|folder| resolves_inside(folder, file).is_ok())
+                };
+                read_footprint_models(sources, &self.roots, Some(&may_read))
+            }
+        }
+    }
+}
+
+/// `root`, an open library, and the canonical folder its files stay in.
+/// `None` when its file or folder does not resolve: a confined run then
+/// reads nothing of it, never an unconfined root.
+fn confined_open(root: LibraryRoot) -> Option<(LibraryRoot, PathBuf)> {
     let file = std::fs::canonicalize(&root.file).ok()?;
     let folder = file.parent()?.to_path_buf();
-    Some(LibraryRoot { file, ..root }.confined_to(folder))
+    Some((LibraryRoot { file, ..root }, folder))
 }
 
 /// The libraries the `libraries` operand names: `.snxlib` files, separated
 /// as a PATH list is on this host (`;` on Windows, `:` elsewhere). `None`
 /// when the operand is not given.
-pub(crate) fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> {
+fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> {
     let Some(OperandValue::Text(list)) = args.operand("libraries") else {
         return None;
     };
@@ -129,7 +196,7 @@ pub(crate) fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> 
 /// read when no library is given. Blocking IO.
 pub(crate) fn body_models(
     board: &PcbBoard,
-    libraries: &[LibraryRoot],
+    libraries: &DrcLibraries,
 ) -> (BodyModels, Vec<String>) {
     if libraries.is_empty() {
         return (BodyModels::new(), Vec::new());
@@ -141,7 +208,7 @@ pub(crate) fn body_models(
         .filter_map(|f| f.library_ref.clone())
         .filter(|source| seen.insert(source.clone()))
         .collect();
-    let read = read_footprint_models(&sources, libraries);
+    let read = libraries.read(&sources);
     let models = read
         .models
         .iter()

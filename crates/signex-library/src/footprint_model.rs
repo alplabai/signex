@@ -64,58 +64,30 @@ pub enum FootprintModel {
 
 /// A library folder a read may open: the `.snxlib` file, and its library id
 /// when the caller knows it (a session's open library); without it the
-/// library is opened to find out. With `allowed` set, no footprint or model
-/// file of the library is read unless it resolves, links followed, to a place
-/// inside that folder (a confined run, #1924).
+/// library is opened to find out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryRoot {
     pub id: Option<Uuid>,
     pub file: PathBuf,
-    /// The canonical folder every file read for this library must stay in.
-    pub allowed: Option<PathBuf>,
 }
 
 impl LibraryRoot {
     /// A library whose id is known.
     pub fn known(id: Uuid, file: PathBuf) -> Self {
-        Self {
-            id: Some(id),
-            file,
-            allowed: None,
-        }
+        Self { id: Some(id), file }
     }
 
     /// A library named by its `.snxlib` file alone.
     pub fn at(file: PathBuf) -> Self {
-        Self {
-            id: None,
-            file,
-            allowed: None,
-        }
-    }
-
-    /// This library, its files read only inside the canonical folder `folder`.
-    pub fn confined_to(mut self, folder: PathBuf) -> Self {
-        self.allowed = Some(folder);
-        self
-    }
-
-    /// Why `path` may not be read for this library, or `Ok`: with a folder
-    /// to stay in, it must resolve to a place inside it.
-    fn may_read(&self, path: &Path) -> Result<(), String> {
-        let Some(folder) = &self.allowed else {
-            return Ok(());
-        };
-        match std::fs::canonicalize(path) {
-            Ok(resolved) if resolved.starts_with(folder) => Ok(()),
-            _ => Err(format!(
-                "{} is outside {} or cannot be resolved; it is not read",
-                path.display(),
-                folder.display()
-            )),
-        }
+        Self { id: None, file }
     }
 }
+
+/// A host's say on which files a read may open: `(library file, file)` is
+/// true when the footprint or model `file` of the library at `library file`
+/// may be read. The reader resolves no paths itself, so a confined host (an
+/// agent, #1924) resolves links in it.
+pub type MayRead<'a> = dyn Fn(&Path, &Path) -> bool + 'a;
 
 /// The models read, and a `(source, why)` per model that could not be.
 #[derive(Debug, Default)]
@@ -125,8 +97,13 @@ pub struct ModelsRead {
 }
 
 /// Read the model of each of `sources` from `roots`, each library opened
-/// once. Blocking IO.
-pub fn read_footprint_models(sources: &[FootprintSourceRef], roots: &[LibraryRoot]) -> ModelsRead {
+/// once. With `may_read`, a footprint or model file it refuses is not read
+/// and its part is a failure. Blocking IO.
+pub fn read_footprint_models(
+    sources: &[FootprintSourceRef],
+    roots: &[LibraryRoot],
+    may_read: Option<&MayRead>,
+) -> ModelsRead {
     let mut libraries: HashMap<Uuid, Result<(LocalGitAdapter, LibraryRoot), String>> =
         HashMap::new();
     let mut read = ModelsRead::default();
@@ -135,7 +112,7 @@ pub fn read_footprint_models(sources: &[FootprintSourceRef], roots: &[LibraryRoo
             .entry(source.library)
             .or_insert_with(|| open_library(source.library, roots));
         let model = match &*library {
-            Ok((adapter, root)) => read_model(source, adapter, root),
+            Ok((adapter, root)) => read_model(source, adapter, root, may_read),
             Err(why) => Err(why.clone()),
         };
         match model {
@@ -152,7 +129,6 @@ fn open_library(
     roots: &[LibraryRoot],
 ) -> Result<(LocalGitAdapter, LibraryRoot), String> {
     let open = |root: &LibraryRoot| {
-        root.may_read(&root.file)?;
         LocalGitAdapter::open_to_read(&root.file)
             .map_err(|e| format!("could not open {}: {e}", root.file.display()))
     };
@@ -179,9 +155,17 @@ fn read_model(
     source: &FootprintSourceRef,
     adapter: &LocalGitAdapter,
     root: &LibraryRoot,
+    may_read: Option<&MayRead>,
 ) -> Result<FootprintModel, String> {
     let file = root.file.as_path();
-    root.may_read(&adapter.footprint_file_path(source.footprint))?;
+    let allowed = |path: &Path| match may_read {
+        Some(may_read) if !may_read(file, path) => Err(format!(
+            "{} is outside its library's folder or cannot be resolved; it is not read",
+            path.display()
+        )),
+        _ => Ok(()),
+    };
+    allowed(&adapter.footprint_file_path(source.footprint))?;
     let envelope = adapter
         .read_footprint_file(source.footprint)
         .map_err(|e| e.to_string())?;
@@ -194,7 +178,7 @@ fn read_model(
             Some(bytes) => step_meshes(&bytes)?,
             None => {
                 let path = legacy_model_path(&attachment.content_hash, file)?;
-                root.may_read(&path)?;
+                allowed(&path)?;
                 model_file_meshes(&path, &attachment.filename)?
             }
         };

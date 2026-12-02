@@ -397,7 +397,7 @@ pub(crate) fn read_models(
         .iter()
         .map(|(id, file)| LibraryRoot::known(*id, file.clone()))
         .collect();
-    let read = read_footprint_models(sources, &roots);
+    let read = read_footprint_models(sources, &roots, None);
     Board3dModelsRead {
         models: read
             .models

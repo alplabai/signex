@@ -138,7 +138,7 @@ fn roots_for(
     app: &Signex,
     path: &Path,
     file: &Path,
-) -> Result<Vec<signex_library::footprint_model::LibraryRoot>, String> {
+) -> Result<crate::app::handlers::pcb_drc_bodies::DrcLibraries, String> {
     use crate::app::command::CommandArgs;
     use crate::keymap::AppCommandId;
     use signex_i18n::RenderTranslatable;
@@ -260,8 +260,6 @@ fn library_with_a_linked_out_model(inside: &Path, outside: &Path) -> (PathBuf, F
 #[cfg(unix)]
 #[test]
 fn a_confined_run_does_not_read_a_model_a_library_links_out_of_the_project() {
-    use signex_library::footprint_model::read_footprint_models;
-
     let outside = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let inside = dir.path().join("libs");
@@ -271,14 +269,14 @@ fn a_confined_run_does_not_read_a_model_a_library_links_out_of_the_project() {
 
     // The GUI reads it.
     let gui = roots_for(&app, &path, &file).expect("the GUI is not confined");
-    let read = read_footprint_models(std::slice::from_ref(&source), &gui);
+    let read = gui.read(std::slice::from_ref(&source));
     assert!(read.failures.is_empty(), "{:?}", read.failures);
     assert_eq!(read.models.len(), 1);
 
     // An agent's run does not: the model is skipped with a reason.
     app.agent.serving = true;
     let agent = roots_for(&app, &path, &file).expect("the library is inside the project");
-    let read = read_footprint_models(std::slice::from_ref(&source), &agent);
+    let read = agent.read(std::slice::from_ref(&source));
     assert!(read.models.is_empty(), "{:?}", read.models);
     assert!(
         read.failures[0].1.contains("it is not read"),

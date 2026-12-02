@@ -355,7 +355,7 @@ pub(super) fn run_check(
     classes: &[signex_types::net_class::NetClass],
     layers: &Layers,
 ) -> DrcRunResult {
-    run_check_with(board, classes, layers, &[])
+    run_check_with(board, classes, layers, &Default::default())
 }
 
 /// [`run_check`], the parts' 3D bodies read from the open `libraries` when
@@ -365,7 +365,7 @@ pub(super) fn run_check_with(
     board: &signex_types::pcb::PcbBoard,
     classes: &[signex_types::net_class::NetClass],
     layers: &Layers,
-    libraries: &[signex_library::footprint_model::LibraryRoot],
+    libraries: &super::pcb_drc_bodies::DrcLibraries,
 ) -> DrcRunResult {
     let mut rules = compile_rules(board, classes, layers)?;
     let models = if rules.measures_bodies() {

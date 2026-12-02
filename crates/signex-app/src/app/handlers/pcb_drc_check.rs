@@ -14,12 +14,12 @@
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
-use signex_library::footprint_model::LibraryRoot;
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectRules;
 
 use super::pcb_drc::{Layers, drc_layers, run_check_with};
+use super::pcb_drc_bodies::DrcLibraries;
 use crate::app::Signex;
 use crate::app::state::LoadedProject;
 
@@ -49,7 +49,7 @@ impl Signex {
         &self,
         board: &Path,
         project: Option<&LoadedProject>,
-        libraries: Vec<LibraryRoot>,
+        libraries: DrcLibraries,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
         let open = self.document_state.pcb_board(board).cloned();
         let classes = project

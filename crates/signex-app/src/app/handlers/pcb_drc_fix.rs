@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 use signex_drc::{BodyModels, DrcReport, DrcRules, Violation, WaiverState};
 use signex_engine::pcb::drc_fix::{FixRun, FixScope, Fixed, Left, fix_findings};
 use signex_i18n::{RenderTranslatable, Translatable, ids, t};
-use signex_library::footprint_model::LibraryRoot;
 use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::PcbBoard;
 
@@ -80,7 +79,7 @@ pub(crate) fn fix_refused(why: impl Into<String>) -> CommandOutcome {
 fn fixes_off_thread(
     board: &PcbBoard,
     rules: &DrcRules,
-    libraries: &[LibraryRoot],
+    libraries: &super::pcb_drc_bodies::DrcLibraries,
     scope: &FixScope,
 ) -> Result<WorkedFixes, String> {
     let (models, unread_models) = if rules.measures_bodies() {
