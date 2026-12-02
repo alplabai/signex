@@ -236,7 +236,7 @@ impl Signex {
     fn drc_list(&self, path: &Path, board: &PcbBoard) -> DrcList {
         let drc = &self.interaction_state.pcb_drc;
         let running = drc.is_running_for(path);
-        let Some(done) = drc.done_for(path) else {
+        let Some(run) = self.drc_run_for(path) else {
             return DrcList {
                 last_run: None,
                 running,
@@ -246,7 +246,7 @@ impl Signex {
             };
         };
         let time = done.finished_time();
-        let edits = done.edits_since(self.board_revision(path));
+        let (done, edits) = (run.done, run.edits_since);
         let mut rows = self.pcb_drc_panel_for(path, board).rows;
         let total = done.report.violations.len();
         rows.truncate(POPOVER_ROWS);

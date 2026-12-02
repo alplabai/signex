@@ -221,20 +221,15 @@ impl Signex {
             copper: pcb.copper_order(),
             ..Default::default()
         };
-        let Some(done) = drc.done_for(&path) else {
+        let Some(run) = self.drc_run_for(&path) else {
             self.fill_drc_idle(&mut panel, pcb);
             return panel;
         };
-        let revision = self
-            .document_state
-            .pcb_revisions
-            .get(&path)
-            .copied()
-            .unwrap_or(0);
+        let done = run.done;
         let report = &done.report;
         panel.ran = true;
         panel.last_run = Some(done.finished_time());
-        panel.stale = done.is_stale(revision, self.board_net_classes(&path));
+        panel.stale = run.stale;
         if report.rules.from_default {
             panel.default_clearance_mm =
                 Some(format!("{:.1}", pcb_geom::nm_to_mm(report.rules.clearance)));
