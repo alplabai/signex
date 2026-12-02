@@ -14,7 +14,7 @@ A rail is a net, by name, that is one of:
 
 - named by a power port or a Power label (the same test the compiled design
   uses, `NetMember::names_power_net`);
-- listed in the project's rail list (see "Open seam" below);
+- listed in the project's rail list (`.snxprj` `rails`, #2943);
 - named by a fitted part's `Rail Supply <net>` or `Rail Load <net>` parameter.
 
 A ground is no rail. A net is a ground when one of its words (split at any
@@ -59,7 +59,11 @@ percentage.
 A rail's voltage is the project's (its rail list), else the voltage its net
 name spells in its last word that spells one: `3V3`, `+3V3`, `1V8`, `5V0`,
 `12V`, `3.3V`, `-12V` (`VOUT_3V3` is 3.3 V, `VIN_12V` is 12 V). Words are split
-at `_`, `/` and spaces. The answer says which (`voltage_from`).
+at `_`, `/` and spaces. The answer says which (`voltage_from`). A listed
+voltage wins over the name, also when they differ (a rail `+3V3` listed at
+3.0 V is 3.0 V); the list is read by `ProjectData::rails`, as the rail budget
+reads it (#3052). A list that cannot be read adds a warning and leaves every
+rail to its name.
 
 ## Problems
 
@@ -176,8 +180,5 @@ headroom against its limit.
 
 ## Open seam
 
-The project's rail list (`.snxprj` `rails`, #2943) is not on trunk yet. The job
-passes an empty list, so every voltage comes from the net name until it lands;
-`PowerTreeJob::listed` is where it goes. Manual overrides stored in the block
-diagram file and several load scenarios are not built (mockup row 171, "Needs a
-decision").
+Manual overrides stored in the block diagram file and several load scenarios
+are not built (mockup row 171, "Needs a decision").

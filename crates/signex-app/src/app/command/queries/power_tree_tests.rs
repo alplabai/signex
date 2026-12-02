@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 use signex_types::format::SnxSchematic;
+use signex_types::project::RailEdit;
 use signex_types::schematic::Symbol;
 use uuid::Uuid;
 
@@ -173,4 +174,68 @@ fn a_variant_leaves_out_what_it_does_not_fit_and_an_unknown_one_is_refused() {
         other => panic!("not refused: {other:?}"),
     };
     assert!(refused.contains("no variant `Full`"), "{refused}");
+}
+
+/// The `query_rail_budget` answer of the open project.
+fn rail_budget(app: &mut Signex) -> Value {
+    let command = AppCommandId::new("query_rail_budget").expect("a catalog id");
+    let document = format!("document={}", project_path(app).display());
+    let args = CommandArgs::parse_operands(&command, &[document.as_str()]).expect("operands");
+    let (outcome, task) = app.run_query(&command, &args).expect("a query");
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("the parts are read off the UI thread: {outcome:?}");
+    };
+    match app.settle_deferred(ticket, task).0 {
+        CommandOutcome::Answered(value) => value,
+        other => panic!("query_rail_budget did not answer: {other:?}"),
+    }
+}
+
+#[test]
+fn a_listed_voltage_beats_the_net_name_in_the_power_tree_and_the_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_child_with_rails(&dir);
+    let edit = RailEdit {
+        voltage: Some("3.0".into()),
+        tolerance_percent: Some("2".into()),
+        ..RailEdit::default()
+    };
+    app.document_state.projects[0]
+        .data
+        .set_rail("+3V3", &edit)
+        .expect("the rail is listed");
+
+    let tree = answer(&mut app, &[]);
+    let listed = rail(&tree, "+3V3");
+    assert_eq!(listed["voltage"], json!(3.0), "the name says 3.3: {listed}");
+    assert_eq!(listed["voltage_from"], "project");
+
+    let budget = rail_budget(&mut app);
+    let listed = budget["rails"]
+        .as_array()
+        .and_then(|rails| rails.iter().find(|rail| rail["net"] == "+3V3"))
+        .unwrap_or_else(|| panic!("no rail +3V3: {budget}"));
+    assert_eq!(listed["voltage"], json!(3.0), "{listed}");
+    assert_eq!(listed["tolerance_percent"], json!(2.0), "{listed}");
+}
+
+#[test]
+fn a_rail_the_list_leaves_out_still_takes_the_voltage_its_name_spells() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_child_with_rails(&dir);
+    let edit = RailEdit {
+        voltage: Some("3.0".into()),
+        ..RailEdit::default()
+    };
+    app.document_state.projects[0]
+        .data
+        .set_rail("+3V3", &edit)
+        .expect("the rail is listed");
+
+    let tree = answer(&mut app, &[]);
+    let unlisted = rail(&tree, "VIN_12V");
+    assert_eq!(unlisted["voltage"], json!(12.0), "{unlisted}");
+    assert_eq!(unlisted["voltage_from"], "net_name");
 }

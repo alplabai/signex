@@ -88,6 +88,27 @@ fn the_roots_are_the_rails_no_converter_feeds() {
 }
 
 #[test]
+fn a_rail_missing_from_the_list_takes_its_name_and_a_listed_one_its_spec() {
+    let specs = BTreeMap::from([(
+        "+3V3".to_string(),
+        signex_types::project::RailSpec {
+            voltage: 3.0,
+            tolerance_percent: Some(2.0),
+        },
+    )]);
+    let listed = listed_rails(&specs);
+    let parts = vec![part("U1", &["+5V", "+3V3"], &[("Rail Load +5V", "1")])];
+    let tree = power_tree(&topology(&["+3V3", "+5V"], parts), &listed);
+    let declared = tree.rail("+3V3").unwrap().voltage.unwrap();
+    assert_eq!(
+        (declared.volts, declared.tolerance_percent, declared.from),
+        (3.0, Some(2.0), VoltageFrom::Project)
+    );
+    let named = tree.rail("+5V").unwrap().voltage.unwrap();
+    assert_eq!((named.volts, named.from), (5.0, VoltageFrom::NetName));
+}
+
+#[test]
 fn the_project_rail_list_beats_the_net_name_and_a_rail_without_either_says_so() {
     let parts = vec![part("U1", &["VBUS", "+3V3"], &[("Rail Load +3V3", "1")])];
     let listed = BTreeMap::from([(
