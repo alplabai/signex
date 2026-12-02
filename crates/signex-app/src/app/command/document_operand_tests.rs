@@ -350,7 +350,7 @@ fn a_read_only_sheet_refuses_a_colour_by_id() {
     let _ = crate::diagnostics::init_logging();
     let (mut app, _task) = Signex::new();
     let mut read_only = sheet(A);
-    read_only.unknown.newer_minor_source = Some("snxsch/1.9".into());
+    read_only.unknown.newer_minor_source = Some("snxsch/1.10".into());
     fixture::add_sheet_with(&mut app, &path("a.snxsch"), read_only);
     let reason = refusal(
         &mut app,

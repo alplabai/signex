@@ -21,7 +21,7 @@ fn newer_minor_opens_but_save_and_save_as_are_refused() {
     let path = dir.path().join("newer.snxsch");
     let newer = current_text().replacen(
         &format!("format = \"{SNXSCH_FORMAT_V1}\""),
-        "format = \"snxsch/1.9\"",
+        "format = \"snxsch/1.10\"",
         1,
     );
     std::fs::write(&path, &newer).expect("write");
@@ -30,7 +30,7 @@ fn newer_minor_opens_but_save_and_save_as_are_refused() {
     assert!(engine.save().is_err());
     let other = dir.path().join("copy.snxsch");
     let err = engine.save_as(&other).expect_err("save_as is also lossy");
-    assert!(err.to_string().contains("snxsch/1.9"), "{err}");
+    assert!(err.to_string().contains("snxsch/1.10"), "{err}");
     assert!(!other.exists());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
 }

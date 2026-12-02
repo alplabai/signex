@@ -71,7 +71,7 @@ existed long before any one of them — but the Signex curation is:
 
 ### Drawing the edge marks
 
-A placed symbol draws two of these decorations, from the shared lowering
+A placed symbol draws these decorations, from the shared lowering
 (`schematic/pin_marks.rs`) that the canvas, SVG and PDF all read (#3130):
 
 - **Bubble** (`InvertedBubble`, `InvertedClockBubble`): a hollow circle of
@@ -90,12 +90,48 @@ combined glyph. All marks stroke at the pin's width in the pin colour.
   low-to-high step `PIN_HYSTERESIS_HALF_HEIGHT_MM` (0.4 mm) either side of the
   pin, offset along the pin so together they bound a loop.
 
-The flat style holds one inside-edge mark. A pin whose symbol gives it a clock
-or Schmitt inside and a different outside mark keeps the outside one unless
-the pair is a clock with a dot; carrying the rest, and the inside-edge kinds
-with no style value (analog, digital, shifts, pi, sigma, open collector,
-open emitter, Hi-Z), needs new `PinShapeStyle` values, which is a format
-change.
+### Combined pin marks
+
+The flat style holds the bubble and one inside-edge mark (the clock or the
+loop). Everything else a symbol's pin can show, #3229, rides on the pin's
+second inside-edge mark, `Pin::inside_mark: Option<PinInsideMark>`:
+
+- `Schmitt`: the loop, when the style already holds a clock or a bubble
+  (clock + Schmitt, Schmitt + dot). A Schmitt trigger alone stays
+  `PinShapeStyle::Schmitt`.
+- `Analog`, `Digital`, `ShiftRight`, `ShiftLeft`, `Pi`, `Sigma`,
+  `OpenCollector`, `OpenEmitter`, `HiZ`: the glyph kinds of the inside edge,
+  beside any outside style (none, bubble, clock, both).
+
+The conversion from a symbol file (`to_lib_symbol.rs`, `pin_marks_from`)
+reads both edge slots: the bubble is the outside dot or chevron; the clock
+and the Schmitt trigger count from either slot; an inside-edge glyph kind
+becomes the mark. A glyph takes the inside slot, so it never meets a second
+mark that needs the mark's place. A dot or chevron in the inside slot and a
+glyph in the outside slot have no placed mark and are not carried.
+
+**Why a key and not new `PinShapeStyle` values.** A `PinShapeStyle` word an
+older build does not know fails the parse of the whole body, so the sheet
+would be refused, not opened read-only. A new key is skipped by that build,
+which draws the pin from `shape_style` (the bubble and the clock or loop it
+always held). The key is written only when set, and the file's format token
+says it: `snxsch/1.9` for an embedded body, `snxprj/1.5` for a project's body
+table, both minor bumps that older builds open read-only
+(`docs/FORMAT_VERSIONS.md`). A file with no such pin keeps its token and its
+bytes.
+
+**Drawing.** `pin_marks` lowers the style and the mark to one list. Inside
+marks stack along the pin from the body edge, nearest first: the clock wedge
+(0 to 0.8 mm), then the loop or the glyph, each in a slot 1.0 mm (after the
+wedge) or 1.4 mm (after a loop) from the one before, so two inside marks do
+not overlap. A glyph is a few open strokes in a square of half-side
+`PIN_GLYPH_HALF_MM` (0.4 mm), centred 0.8 mm into its slot and upright in
+library space, so it reads the same on every pin side. The strokes are Signex's
+own: a sine wave (`Analog`), a square wave (`Digital`), an arrow
+(`ShiftRight`, `ShiftLeft`), a bar on two legs (`Pi`), a sigma stroke
+(`Sigma`), a diamond with a bar under it (`OpenCollector`) or over it
+(`OpenEmitter`) and a downward triangle (`HiZ`). The canvas, SVG, PDF, the
+selection outline and the project thumbnails read the same `PinMark::Glyph`.
 
 ### Differences from other EDA tools
 

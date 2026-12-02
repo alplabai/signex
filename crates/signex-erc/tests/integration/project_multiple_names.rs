@@ -59,6 +59,7 @@ fn sheet(reference: &str, labels: &[(&str, LabelType, f64)]) -> SchematicSheet {
                 pin: Pin {
                     direction: PinDirection::Passive,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: pt(0.0, 0.0),
                     rotation: 0.0,
                     length: 0.0,

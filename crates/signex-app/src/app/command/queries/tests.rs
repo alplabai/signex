@@ -316,6 +316,7 @@ fn resolve_a_pin_names_it_from_the_versioned_body() {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(0.0, 0.0),
             rotation: 0.0,
             length: 0.0,

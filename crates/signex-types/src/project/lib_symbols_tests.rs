@@ -356,6 +356,74 @@ fn a_table_body_with_an_explicit_no_fill_writes_snxprj_1_4_and_round_trips() {
     assert!(up_to_1_3.refuse_save(newer).is_err());
 }
 
+/// #3229: a table body with a pin carrying a second inside-edge mark writes
+/// `snxprj/1.5`, since a library pin keeps no unknown keys and a build that
+/// reads up to 1.4 would drop the mark on save; the mark round-trips byte for
+/// byte, a table without one keeps 1.3, and a 1.4 build opens it read-only.
+#[test]
+fn a_table_body_with_a_pin_inside_mark_writes_snxprj_1_5_and_round_trips() {
+    use crate::format_version::{FormatVersion, MissingToken, NewerMinor};
+    use crate::project::SNXPRJ_FORMAT_PIN_INSIDE_MARKS;
+    use crate::schematic::{LibPin, Pin, PinDirection, PinInsideMark, PinShapeStyle, Point};
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_raw(dir.path(), &bare());
+    let mut data = parse_project(&path).unwrap();
+    data.lib_symbols.adopt(body("L:A", "1")).unwrap();
+    assert_eq!(snxprj_token(&data), SNXPRJ_FORMAT_LIB_SYMBOLS, "no mark");
+
+    let mut marked = body("L:B", "1");
+    marked.pins.push(LibPin {
+        unit: 0,
+        body_style: 1,
+        pin: Pin {
+            direction: PinDirection::Input,
+            shape_style: PinShapeStyle::InvertedBubble,
+            inside_mark: Some(PinInsideMark::Schmitt),
+            position: Point::new(0.0, 0.0),
+            rotation: 0.0,
+            length: 2.54,
+            name: String::new(),
+            number: "1".into(),
+            visible: true,
+            name_visible: true,
+            number_visible: true,
+        },
+    });
+    let key = data.lib_symbols.adopt(marked).unwrap();
+    assert_eq!(snxprj_token(&data), SNXPRJ_FORMAT_PIN_INSIDE_MARKS);
+    write_project(&path, &data).unwrap();
+    let first = std::fs::read(&path).unwrap();
+    let saved: Value = serde_json::from_slice(&first).unwrap();
+    assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_PIN_INSIDE_MARKS));
+
+    let back = parse_project(&path).unwrap();
+    assert!(!back.is_from_newer_minor(), "1.5 is this build's own");
+    let read = back.lib_symbols.get(&key).expect("held");
+    assert_eq!(read.pins[0].pin.inside_mark, Some(PinInsideMark::Schmitt));
+    assert_eq!(read.pins[0].pin.shape_style, PinShapeStyle::InvertedBubble);
+    assert_eq!(back.lib_symbols, data.lib_symbols);
+    write_project(&path, &back).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), first, "byte for byte");
+
+    let up_to_1_4 = FormatVersion {
+        current: SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
+        readable: &[
+            "snxprj/1",
+            "snxprj/1.1",
+            SNXPRJ_FORMAT_LIB_SYMBOLS,
+            SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
+        ],
+        newer_minor: NewerMinor::ReadOnly,
+        missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
+    };
+    assert!(up_to_1_4.is_newer_minor(SNXPRJ_FORMAT_PIN_INSIDE_MARKS));
+    assert!(
+        up_to_1_4
+            .refuse_save(SNXPRJ_FORMAT_PIN_INSIDE_MARKS)
+            .is_err()
+    );
+}
+
 /// `body` with a rectangle whose start x is `x`.
 fn with_corner_x(body: LibSymbol, x: f64) -> LibSymbol {
     use crate::schematic::{Graphic, Point};

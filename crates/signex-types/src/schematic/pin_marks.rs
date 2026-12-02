@@ -1,11 +1,13 @@
 //! Edge marks of a placed pin: the active-low bubble on the outside edge of
-//! the body, and on the inside edge the clock wedge or the hysteresis loop
-//! (#3229). A pin that carries both
-//! draws both, as two glyphs, as the Symbol Editor shows them (#3130); there
-//! is no combined inverted-clock glyph. Sizes: see
+//! the body, and on the inside edge the clock wedge, the hysteresis loop and
+//! the glyph kinds (#3229). A pin that carries several draws all of them, as
+//! separate glyphs, as the Symbol Editor shows them (#3130); there is no
+//! combined glyph. Inside marks stack along the pin, nearest the edge first:
+//! clock, hysteresis loop, glyph. Sizes and stacking: see
 //! `crates/signex-types/docs/pin-design.md`, "Drawing the edge marks".
 
-use super::{PinShapeStyle, Point, SymbolTransform};
+use super::pin_glyphs::glyph_strokes;
+use super::{PinInsideMark, PinShapeStyle, Point, SymbolTransform};
 
 /// Radius of the active-low bubble, mm.
 pub const PIN_BUBBLE_RADIUS_MM: f64 = 0.4;
@@ -25,6 +27,9 @@ pub enum PinMark {
     /// Hysteresis loop just inside the body: two open strokes, each a step
     /// from low to high, offset along the pin so they bound a loop.
     Hysteresis { strokes: [[Point; 4]; 2] },
+    /// One of the glyph kinds (wave, arrow, pi, sigma, diamond, triangle)
+    /// inside the body: a few open strokes.
+    Glyph { strokes: Vec<Vec<Point>> },
 }
 
 impl PinMark {
@@ -36,6 +41,7 @@ impl PinMark {
             Self::Bubble { .. } => Vec::new(),
             Self::ClockWedge { points } => vec![points.to_vec()],
             Self::Hysteresis { strokes } => strokes.iter().map(|s| s.to_vec()).collect(),
+            Self::Glyph { strokes } => strokes.clone(),
         }
     }
 }
@@ -73,11 +79,19 @@ const HYST_STEP_HIGH_MM: f64 = 1.0;
 /// Half the height of the loop, across the pin, mm.
 pub const PIN_HYSTERESIS_HALF_HEIGHT_MM: f64 = 0.4;
 
+/// How far one inside mark pushes the next one into the body, mm along the
+/// pin: the clock wedge, then a loop or a glyph (each ends by 1.4 mm).
+const CLOCK_SPAN_MM: f64 = 1.0;
+const SLOT_SPAN_MM: f64 = HYST_FAR_MM;
+/// Distance of a glyph's centre from the start of its slot, mm.
+const GLYPH_CENTER_MM: f64 = 0.8;
+
 /// The edge marks of a pin whose stub meets the body at `body_end`, with
 /// `dir` the unit tip-to-body direction, both in library space; `t` takes
 /// them to world space. Outside edge first, then inside edge.
 pub(super) fn pin_marks(
     style: PinShapeStyle,
+    inside_mark: Option<PinInsideMark>,
     body_end: Point,
     dir: (f64, f64),
     t: &SymbolTransform,
@@ -91,6 +105,8 @@ pub(super) fn pin_marks(
             radius: PIN_BUBBLE_RADIUS_MM,
         });
     }
+    // How deep the inside marks drawn so far reach, mm along the pin.
+    let mut slot = 0.0;
     if style.has_clock() {
         // Across the pin: the direction turned a quarter.
         let (px, py) = (-dy, dx);
@@ -102,29 +118,42 @@ pub(super) fn pin_marks(
                 t.apply(Point::new(body_end.x - px * w, body_end.y - py * w)),
             ],
         });
+        slot += CLOCK_SPAN_MM;
     }
-    if style.has_hysteresis() {
-        let (px, py) = (-dy, dx);
-        let h = PIN_HYSTERESIS_HALF_HEIGHT_MM;
-        let at = |u: f64, v: f64| {
-            t.apply(Point::new(
-                body_end.x + dx * u + px * v,
-                body_end.y + dy * u + py * v,
-            ))
-        };
-        let step = |mid: f64| {
-            [
-                at(HYST_NEAR_MM, -h),
-                at(mid, -h),
-                at(mid, h),
-                at(HYST_FAR_MM, h),
-            ]
-        };
-        marks.push(PinMark::Hysteresis {
-            strokes: [step(HYST_STEP_HIGH_MM), step(HYST_STEP_LOW_MM)],
+    if style.has_hysteresis() || inside_mark == Some(PinInsideMark::Schmitt) {
+        marks.push(hysteresis(body_end, dir, slot, t));
+        slot += SLOT_SPAN_MM;
+    }
+    if let Some(glyph) = inside_mark.filter(|m| *m != PinInsideMark::Schmitt) {
+        marks.push(PinMark::Glyph {
+            strokes: glyph_strokes(glyph, along(slot + GLYPH_CENTER_MM), t),
         });
     }
     marks
+}
+
+/// The hysteresis loop `slot` mm inside the body edge.
+fn hysteresis(body_end: Point, dir: (f64, f64), slot: f64, t: &SymbolTransform) -> PinMark {
+    let (dx, dy) = dir;
+    let (px, py) = (-dy, dx);
+    let h = PIN_HYSTERESIS_HALF_HEIGHT_MM;
+    let at = |u: f64, v: f64| {
+        t.apply(Point::new(
+            body_end.x + dx * (slot + u) + px * v,
+            body_end.y + dy * (slot + u) + py * v,
+        ))
+    };
+    let step = |mid: f64| {
+        [
+            at(HYST_NEAR_MM, -h),
+            at(mid, -h),
+            at(mid, h),
+            at(HYST_FAR_MM, h),
+        ]
+    };
+    PinMark::Hysteresis {
+        strokes: [step(HYST_STEP_HIGH_MM), step(HYST_STEP_LOW_MM)],
+    }
 }
 
 /// Where the drawn stub stops, in library space: at the body, or at the

@@ -20,7 +20,7 @@ fn saving_a_newer_minor_schematic_is_refused_and_stays_dirty() {
     let text = signex_types::format::SnxSchematic::new(sheet)
         .write_string()
         .expect("serialise");
-    let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.9\"", 1);
+    let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.10\"", 1);
     assert_ne!(newer, text, "fixture must carry the newer token");
     std::fs::write(&path, &newer).expect("write fixture");
 
@@ -55,7 +55,7 @@ fn saving_a_newer_minor_schematic_is_refused_and_stays_dirty() {
     );
     let system = notice.system.as_ref().map(|s| s.as_str()).unwrap_or("");
     assert!(
-        system.contains("newer Signex") && system.contains("snxsch/1.9"),
+        system.contains("newer Signex") && system.contains("snxsch/1.10"),
         "{notice:?}"
     );
     assert!(
@@ -98,14 +98,14 @@ fn bare_project() -> signex_types::project::ProjectData {
     }
 }
 
-/// Write `Newer.snxprj` into `dir` with the format token `snxprj/1.5`, a
+/// Write `Newer.snxprj` into `dir` with the format token `snxprj/1.6`, a
 /// newer minor than this build writes, and return the bytes on disk.
 fn write_newer_minor_project(dir: &std::path::Path) -> (std::path::PathBuf, Vec<u8>) {
     let path = dir.join("Newer.snxprj");
     signex_types::project::write_project(&path, &bare_project()).expect("write project");
     let mut body: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).expect("project JSON");
-    body["format"] = serde_json::json!("snxprj/1.5");
+    body["format"] = serde_json::json!("snxprj/1.6");
     let bytes = serde_json::to_vec_pretty(&body).expect("encode");
     std::fs::write(&path, &bytes).expect("write fixture");
     (path, bytes)
@@ -172,7 +172,7 @@ fn saving_a_newer_minor_project_writes_nothing_and_creates_no_library() {
     let notice = app.document_view.error_notice.as_ref().expect("card");
     let system = notice.system.as_ref().map(|s| s.as_str()).unwrap_or("");
     assert!(
-        system.contains("read-only") && system.contains("snxprj/1.5"),
+        system.contains("read-only") && system.contains("snxprj/1.6"),
         "{notice:?}"
     );
     // Its own sentence names the project and why (#2904).
@@ -202,7 +202,7 @@ fn blank_sheet() -> SchematicSheet {
     }
 }
 
-/// `Newer.snxprj`, written as `snxprj/1.5` and listing `one.snxsch`, loaded
+/// `Newer.snxprj`, written as `snxprj/1.6` and listing `one.snxsch`, loaded
 /// as an open leaves it, then its description edited; `one.snxsch` is open
 /// with an unsaved sheet that differs from the file.
 fn read_only_project_with_dirty_sheet() -> ReadOnlyWithSheet {
@@ -228,7 +228,7 @@ fn read_only_project_with_dirty_sheet() -> ReadOnlyWithSheet {
     write_project(&prj, &data).expect("write project");
     let mut body: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&prj).unwrap()).expect("project JSON");
-    body["format"] = serde_json::json!("snxprj/1.5");
+    body["format"] = serde_json::json!("snxprj/1.6");
     let prj_bytes = serde_json::to_vec_pretty(&body).expect("encode");
     std::fs::write(&prj, &prj_bytes).expect("write fixture");
     let loaded = parse_project(&prj).expect("a newer minor opens");

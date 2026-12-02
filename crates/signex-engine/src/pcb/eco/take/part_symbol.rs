@@ -71,6 +71,7 @@ pub(super) fn board_part_symbol(
                 pin: Pin {
                     direction: PinDirection::Passive,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: Point::new(if left { -x } else { x }, -(row as f64) * GRID),
                     // The pin points from its tip to the body.
                     rotation: if left { 0.0 } else { 180.0 },

@@ -379,7 +379,7 @@ fn a_read_only_parent_refuses_the_rename_and_nothing_is_written() {
     // A parent from a newer Signex cannot be re-pointed; the rename is refused
     // before anything moves (#1402), so nothing on disk changes.
     let mut newer = sheet("A4", &["Child.snxsch"]);
-    newer.unknown.newer_minor_source = Some("snxsch/1.9".into());
+    newer.unknown.newer_minor_source = Some("snxsch/1.10".into());
     open_root(&mut f, newer);
     let before = std::fs::read(&root).expect("read root");
 

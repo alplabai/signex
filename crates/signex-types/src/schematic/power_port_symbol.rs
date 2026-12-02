@@ -352,6 +352,7 @@ pub fn power_port_lib_symbol(lib_id: &str) -> LibSymbol {
             pin: Pin {
                 direction: PinDirection::PowerInput,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(0.0, 0.0),
                 // Library space is Y-up: 90 degrees points the stub up.
                 rotation: if style.hangs_down() { 270.0 } else { 90.0 },
