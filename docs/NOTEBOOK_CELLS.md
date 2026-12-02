@@ -491,10 +491,33 @@ notebook's attachments only from inside the project and through no link out
 of it, the person's export too, so a link a cell or a received project
 planted under `notebook/` never puts a file from outside into the PDF.
 
+## Out-of-date plots
+
+When a value a cell read is different in the design now, the tab's
+preview draws it over the cell's last figure without running the cell
+(Q70, #3214): a dashed line at the new value, labelled `C15 = 47 µF`, and
+a thin solid line at the value the figure was drawn with. It is drawn
+from what the notebook already holds, the cached figure and the design's
+values, so it shows where cells do not run (Windows, macOS) too.
+
+- A value is placed on an axis whose label names it, outside the unit in
+  brackets at the label's end: the designator (`C15`), the Python name it
+  was assigned to (`C` in `C = component("C15").value`) or the parameter
+  (`ESR`). The unit in brackets scales it (`(µF)`, `(mΩ)`, `(kHz)`) and
+  must be the value's unit; a label with no unit counts in the unit itself.
+- The axis is read back from the Matplotlib SVG: its tick values and
+  label are the comments Matplotlib writes before each text's glyphs.
+  Linear and log axes are read; an axis whose ticks do not sit on one line,
+  that has an offset (`1e−5`), or a figure drawn another way, is not.
+- Both values must fall inside the plot area. A value with no such axis,
+  one past the axis, or one that is not a quantity any more shows only the
+  out-of-date note.
+- Only the tab's preview draws it (`PageCells::with_change_previews`); the
+  PDF export prints the figure as the cell drew it. Running the cell
+  replaces the figure and the preview goes.
+
 ## What is not built yet
 
-- The dashed preview of the new value on an out-of-date plot (Q70: a
-  follow-up issue).
 - File and network confinement of the worker at the OS level on macOS and
   Windows (a Seatbelt profile, AppContainer/LPAC), and with it cells on
   those platforms (#3215); a memory cap macOS holds a process to; a disk
