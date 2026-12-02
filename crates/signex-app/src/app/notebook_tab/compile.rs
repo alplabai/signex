@@ -320,28 +320,12 @@ impl Signex {
         tab.compile.running = Some(job.generation);
         tab.compile.owed = false;
         let generation = job.generation;
-        let compiled = Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || job.run())
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            move |result| match result {
-                Ok(outcome) => Message::from(NotebookMsg::Compiled {
-                    project_id: id,
-                    outcome: Arc::new(outcome),
-                }),
-                Err(error) => {
-                    crate::diagnostics::log_warning(format!(
-                        "[notebook] the compile did not finish: {error}"
-                    ));
-                    Message::from(NotebookMsg::Compiled {
-                        project_id: id,
-                        outcome: Arc::new(CompileOutcome::failed_to_run(error, generation)),
-                    })
-                }
-            },
-        );
+        let compiled = Task::perform(run_compile(move || job.run(), generation), move |outcome| {
+            Message::from(NotebookMsg::Compiled {
+                project_id: id,
+                outcome: Arc::new(outcome),
+            })
+        });
         // The status bar names the runtime: look at it once.
         Task::batch([compiled, self.check_cells_runtime_once()])
     }
@@ -431,6 +415,24 @@ impl Signex {
                 handle: handle(image),
                 pixels: (image.width, image.height),
             });
+        }
+    }
+}
+
+/// Run a compile's `work` off the UI thread. A worker that panics answers
+/// with a failed compile of `generation`, the one it ran for, so it lands
+/// and the next edit compiles again (#3022).
+pub(super) async fn run_compile(
+    work: impl FnOnce() -> CompileOutcome + Send + 'static,
+    generation: u64,
+) -> CompileOutcome {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            crate::diagnostics::log_warning(format!(
+                "[notebook] the compile did not finish: {error}"
+            ));
+            CompileOutcome::failed_to_run(error.to_string(), generation)
         }
     }
 }
