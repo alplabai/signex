@@ -112,6 +112,21 @@ pub fn small(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button:
     bordered(tokens, Radii::GRAPHITE.small)
 }
 
+/// An open toggle button (a `.btn` that is on): the `selected` fill with
+/// its ink and a neutral `ink4` edge, never the accent.
+pub fn selected(
+    tokens: &ThemeTokens,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let r = resolve(tokens);
+    let (base, ink, edge) = (r.selected, r.selected_ink, r.ink4);
+    move |_: &Theme, _: button::Status| button::Style {
+        background: fill(base),
+        text_color: ink,
+        border: edged(edge, Radii::GRAPHITE.button),
+        ..button::Style::default()
+    }
+}
+
 /// Quiet action ("Decide later"): no fill or border at rest, a hover overlay.
 pub fn ghost(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let ink = ti(tokens.text);

@@ -207,7 +207,8 @@ fn tier_card<'a>(
     card_button(frame, face.boxed(), preset, on)
 }
 
-/// A pickable card: the accent edge and wash when picked.
+/// A pickable card: the `selected` wash and a neutral `ink4` edge when
+/// picked (mockup `.tier.on`).
 fn card_button<'a>(
     frame: &Frame<'a>,
     face: Element<'a, Message>,
@@ -218,11 +219,7 @@ fn card_button<'a>(
     let r = resolve(tokens);
     let (fill, wash) = (r.raised, r.selected);
     let ink = if on { r.selected_ink } else { ti(tokens.text) };
-    let edge = if on {
-        ti(tokens.accent)
-    } else {
-        ti(tokens.border)
-    };
+    let edge = if on { r.ink4 } else { ti(tokens.border) };
     let hover = tokens::hover_overlay(tokens);
     button(face)
         .padding([SP.s, SP.m])

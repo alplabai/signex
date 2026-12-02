@@ -259,8 +259,9 @@ fn face<'a>(
                 style.muted_ink,
                 signex_widgets::ui_font::regular(),
             ),
+            // One empty-cell look: the muted dash a column not checked shows.
             _ => (
-                String::new(),
+                t!(frame.i18n, ids::RULES_CELL_EMPTY).into_string(),
                 style.muted_ink,
                 signex_widgets::ui_font::regular(),
             ),

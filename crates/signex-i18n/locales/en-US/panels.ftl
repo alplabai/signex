@@ -24,9 +24,11 @@ panels-messages-column-time = TIME
 # Shown when nothing has been logged.
 panels-messages-empty = No runtime messages yet
 
-# Hint under the empty state; the environment variables that turn on verbose
-# logging follow it on their own line, in mono.
-panels-messages-verbose-hint = Set one of these for verbose output:
+# The empty-state hint, one line in three parts: the two environment variables
+# that turn on verbose logging sit between them, in mono.
+panels-messages-hint-set = Set
+panels-messages-hint-or = or
+panels-messages-hint-for = for verbose output
 
 # A cell with no value (messages carry no document or time yet).
 panels-messages-no-value = —
@@ -1118,6 +1120,8 @@ panels-erc-waived-group = Waived
 panels-erc-net-waiver-title = { $rule } · net { $net }
 # Who waived a finding and when, as they wrote it.
 panels-erc-waived-by = by { $author } · { $date }
+# The ERC waive form: who the waiver is stored under, read-only (the git identity).
+panels-erc-waive-author = Author: { $author }
 
 ## The DRC waiver form: one required reason (mockup row 88).
 panels-waiver-needs-reason = Write a reason to waive it.

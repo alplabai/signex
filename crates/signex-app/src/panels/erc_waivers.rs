@@ -161,7 +161,18 @@ pub(super) fn waive_editor<'a>(
         &ctx.i18n,
         &ctx.tokens,
     );
-    Some(container(form).padding([SP.xs, SP.m]).boxed())
+    // The author is the git identity, shown but never asked for (D9).
+    let mut body: Column<Element<'a, PanelMsg>> = Column::new().spacing(SP.xs).width(Length::Fill);
+    if !draft.author.trim().is_empty() {
+        body = body.push(
+            text(t!(ctx.i18n, ids::PANELS_ERC_WAIVE_AUTHOR, "author" => draft.author.as_str()))
+                .size(TS.caption)
+                .color(theme_ext::text_secondary(&ctx.tokens))
+                .boxed(),
+        );
+    }
+    body = body.push(form);
+    Some(container(body).padding([SP.xs, SP.m]).boxed())
 }
 
 /// Who waived it and when; the date alone for a waiver with no author (git
@@ -216,12 +227,13 @@ pub(super) fn violation_waiver_row<'a>(
         );
     }
     let mut extra: Vec<Element<'a, PanelMsg>> = waived_by_line(ctx, w).into_iter().collect();
-    extra.push(super::validation_kit::row_action(
+    extra.push(super::validation_kit::small_action(
         t!(i18n, ids::PANELS_ERC_RESTORE),
         PanelMsg::ErcWaiver(ErcWaiverMsg::Removed {
             rule_id: w.rule_id.clone(),
             objects: w.objects.clone(),
         }),
+        true,
         tokens,
     ));
     finding_row(
@@ -233,7 +245,8 @@ pub(super) fn violation_waiver_row<'a>(
             extra,
             actions: Vec::new(),
             selected: false,
-            hovered: true,
+            // Not open: line 1 stays on one line with an ellipsis (#85).
+            hovered: false,
             on_press: None,
             on_enter: None,
             on_exit: None,
@@ -267,6 +280,50 @@ mod tests {
         .into_iter()
         .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
         .collect()
+    }
+
+    /// D9: the waive form asks for a Reason only; the author is shown
+    /// read-only, and no line appears when git has no identity.
+    #[test]
+    fn the_waive_form_shows_the_author_read_only() {
+        let key = WaiverKey {
+            rule_id: "builtin::unused-pin".into(),
+            objects: vec!["a".into()],
+            fingerprint: "f".into(),
+        };
+        let (app, _boot) = crate::app::Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        ctx.erc_ran = true;
+        ctx.erc_diagnostics = vec![ErcDiagnosticEntry {
+            global_index: 0,
+            sheet_name: "power".into(),
+            sheet_path: "power.snxsch".into(),
+            severity: ErcSeverityLite::Warning,
+            rule_label: "Unused pin".into(),
+            rule_kind: None,
+            message: "Pin 3 of U1 is unconnected".into(),
+            world_x: 1.0,
+            world_y: 2.0,
+            shown_y: 2.0,
+            select: None,
+            locatable: true,
+            net: None,
+            rule_id: "builtin::unused-pin".into(),
+            waiver_key: Some(key.clone()),
+        }];
+        let draft = |author: &str| ErcWaiveDraft {
+            key: key.clone(),
+            sheet: "power.snxsch".into(),
+            message: "Pin 3 of U1 is unconnected".into(),
+            reason: super::super::waiver_form::WaiverReason::default(),
+            author: author.into(),
+            awaits_identity: false,
+            error: None,
+        };
+        ctx.erc_waive_draft = Some(draft("hg"));
+        assert!(texts(&ctx).iter().any(|t| t == "Author: hg"));
+        ctx.erc_waive_draft = Some(draft(""));
+        assert!(!texts(&ctx).iter().any(|t| t.starts_with("Author")));
     }
 
     /// The Waived group counts the stored waivers, and an open group lists

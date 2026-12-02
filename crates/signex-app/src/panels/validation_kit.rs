@@ -16,6 +16,8 @@ const SP: Spacing = Spacing::DEFAULT;
 
 /// Alpha of a banner's edge, drawn in its tone's ink.
 const BANNER_EDGE_ALPHA: f32 = 0.35;
+/// Side inset of a finding row (mockup `.vrow` margin, 0 4.4 px).
+const ROW_INSET: f32 = 4.4;
 /// Alpha of a key cap shown on a primary button, in the button's ink.
 const KEY_CAP_ALPHA: f32 = 0.7;
 
@@ -192,24 +194,26 @@ pub(super) fn link_ink(tokens: &ThemeTokens) -> Color {
     resolve(tokens).accent_text
 }
 
-/// A hint card for an idle line: sunken fill, strong hairline.
+/// A hint card for an idle line: sunken fill inside a dashed `line-strong`
+/// edge (mockup `.hint`).
 pub(super) fn hint_card<'a>(words: Localized, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
     let r = resolve(tokens);
-    let (fill, edge, ink) = (r.sunken, r.line_strong, r.ink3);
-    container(text(words).size(TS.caption).color(ink))
+    let (fill, ink) = (r.sunken, r.ink3);
+    let outline = crate::styles::later_fold_outline(tokens);
+    let radius = outline.radius;
+    let card = container(text(words).size(TS.caption).color(ink))
         .padding(SP.m)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(fill)),
             border: Border {
-                color: edge,
-                width: crate::styles::HAIRLINE,
-                radius: Radii::GRAPHITE.control.into(),
+                radius: radius.into(),
                 ..Border::default()
             },
             ..container::Style::default()
         })
-        .boxed()
+        .boxed();
+    crate::styles::dashed_frame(card, outline)
 }
 
 /// A small status pill ("waived", "default", "always").
@@ -363,10 +367,21 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
         let base = menu(theme, status);
         button::Style {
             background: fill.map(Background::Color).or(base.background),
+            border: Border {
+                radius: Radii::GRAPHITE.small.into(),
+                ..base.border
+            },
             ..base
         }
     });
-    let mut area = mouse_area(body);
+    // Inset from the dock edges so the selection fill is a rounded card
+    // (mockup `.vrow`: margin 0 4.4px, radius 6).
+    let inset = container(body).width(Length::Fill).padding(iced::Padding {
+        left: ROW_INSET,
+        right: ROW_INSET,
+        ..iced::Padding::ZERO
+    });
+    let mut area = mouse_area(inset);
     if let Some(enter) = item.on_enter {
         area = area.on_enter(enter);
     }
@@ -390,6 +405,28 @@ pub(super) fn show_action<'a>(
         Some(on_press),
         tokens,
     )
+}
+
+/// A `.btn.sm`: 22 px tall, as wide as its label, caption text. Bordered,
+/// or ghost (no edge at rest) when `is_ghost`.
+pub(super) fn small_action<'a>(
+    label: impl Into<Label<'a>>,
+    on_press: PanelMsg,
+    is_ghost: bool,
+    tokens: &ThemeTokens,
+) -> Element<'a, PanelMsg> {
+    let size = crate::kit::button::size(true);
+    let face = container(text(label).size(TS.caption).wrapping(Wrapping::None))
+        .center_y(Length::Fill);
+    let small = button(face)
+        .height(size.height)
+        .padding(size.padding)
+        .on_press(on_press);
+    if is_ghost {
+        small.style(crate::kit::ghost(tokens)).boxed()
+    } else {
+        small.style(crate::kit::small(tokens)).boxed()
+    }
 }
 
 /// A small secondary row action ("Show", "Waive net").

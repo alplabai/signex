@@ -1,6 +1,6 @@
 //! The By Net list: the heading row, then one row per net; an expanded net
-//! lists its members on the selection fill, with a "+ N more" row past the
-//! preview.
+//! takes the selection fill on its own row and lists its members under it,
+//! with a "+ N more" row past the preview.
 
 use iced::widget::{Column, Row, Space, column, container, row, svg};
 use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
@@ -75,10 +75,11 @@ pub(super) fn heading<'a>(
     line.boxed()
 }
 
-/// A net row and, when expanded, its members: one block on the selection
-/// fill so the members read as the net's.
+/// A net row and, when expanded, its members. Only the open net row takes
+/// the selection fill; its members stay on the panel (D8, mockup row 58).
 fn net_block<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element<'a, PanelMsg> {
-    let mut block: Column<Element<'a, PanelMsg>> = column![net_row(ctx, net, hovered)];
+    let head = expanded_wash(ctx, net_row(ctx, net, hovered), net.expanded);
+    let mut block: Column<Element<'a, PanelMsg>> = column![head];
     for member in &net.members {
         block = block.push(member_row(ctx, &net.name, member));
     }
@@ -89,7 +90,7 @@ fn net_block<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Eleme
             net.name.clone(),
         ));
     }
-    expanded_fill(ctx, block.boxed(), net.expanded)
+    block.push(super::rule(ctx)).boxed()
 }
 
 /// The overflow row of a net. It counts members (pins, labels, ports and
@@ -99,24 +100,30 @@ fn more_members_label(i18n: &signex_i18n::I18n, count: usize) -> Localized {
     t!(i18n, ids::PANELS_NET_INSPECTOR_MORE_MEMBERS, "count" => count)
 }
 
-/// `content` on the theme's `selection` wash when `expanded`, then a soft
-/// rule. An expanded net is a disclosure, not a selection: it keeps the
+/// `content` on the theme's `selection` wash when `expanded`.
+fn expanded_wash<'a>(
+    ctx: &'a PanelContext,
+    content: Element<'a, PanelMsg>,
+    expanded: bool,
+) -> Element<'a, PanelMsg> {
+    let fill = ti(ctx.tokens.selection);
+    container(content)
+        .width(Length::Fill)
+        .style(move |_: &Theme| container::Style {
+            background: expanded.then_some(Background::Color(fill)),
+            ..container::Style::default()
+        })
+        .boxed()
+}
+
+/// [`expanded_wash`], then a soft rule. An expanded net is a disclosure, not a selection: it keeps the
 /// quiet `selection` wash under its member rows (#3245).
 pub(super) fn expanded_fill<'a>(
     ctx: &'a PanelContext,
     content: Element<'a, PanelMsg>,
     expanded: bool,
 ) -> Element<'a, PanelMsg> {
-    let fill = ti(ctx.tokens.selection);
-    column![
-        container(content)
-            .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: expanded.then_some(Background::Color(fill)),
-                ..container::Style::default()
-            }),
-        super::rule(ctx),
-    ]
+    column![expanded_wash(ctx, content, expanded), super::rule(ctx)]
     .boxed()
 }
 
