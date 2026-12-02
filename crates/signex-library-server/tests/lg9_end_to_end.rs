@@ -374,10 +374,9 @@ fn a_second_users_write_is_refused_naming_the_holder_and_the_row_is_unchanged() 
 fn a_session_write_passes_required_locks_and_the_final_save_frees_the_row() {
     let world = World::start();
     let (ada, bob) = (world.client(ADA_TOKEN), world.client(BOB_TOKEN));
-    let mut session = RowLockSession::start(ada.clone(), world.target(), None, Instant::now())
-        .expect("ada takes the lock");
 
-    // Without a lock the server refuses a write even from Ada.
+    // While nobody holds the row, the server refuses a write that takes no
+    // lock. (A lock belongs to its user, so once Ada holds it her writes pass.)
     let unlocked = world.client(ADA_TOKEN);
     let refused = unlocked
         .update_row(TABLE, edited(&unlocked, world.row_id, "no lock"), "no lock")
@@ -389,6 +388,8 @@ fn a_session_write_passes_required_locks_and_the_final_save_frees_the_row() {
     );
     assert_eq!(world.stored().1, "original");
 
+    let mut session = RowLockSession::start(ada.clone(), world.target(), None, Instant::now())
+        .expect("ada takes the lock");
     // Under the session the write passes, and the lock stays.
     session
         .write(|a| a.update_row(TABLE, edited(a, world.row_id, "ada draft"), "ada"))

@@ -230,6 +230,7 @@ fn closing_the_editor_releases_the_lock() {
 
 #[test]
 fn a_row_another_user_holds_opens_read_only_naming_them() {
+    let _ = crate::diagnostics::init_logging();
     let mut f = fixture(Policy {
         held_by_other: true,
         ..Policy::default()
@@ -275,6 +276,7 @@ fn a_row_another_user_holds_opens_read_only_naming_them() {
 
 #[test]
 fn a_lock_lost_mid_edit_keeps_the_draft_and_turns_save_off() {
+    let _ = crate::diagnostics::init_logging();
     let mut f = fixture(Policy::default());
     let address = f.address();
     f.open(&address);
