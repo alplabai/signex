@@ -975,3 +975,21 @@ fn the_design_rules_card_shows_when_drc_last_ran() {
     assert!(shown.iter().any(|t| t == "Last run 14:02:19"), "{shown:?}");
     assert!(!shown.iter().any(|t| t == "Never run"), "{shown:?}");
 }
+
+/// Mockup `.sec`: the Panel section's header is the shared one, with its
+/// hairline above it.
+#[test]
+fn a_board_section_has_the_shared_hairline() {
+    use crate::panels::section_header_tests::{assert_sections_ruled, caps};
+    let ctx = context(0);
+    let title = caps(
+        &ctx.i18n,
+        &signex_i18n::t!(ctx.i18n, signex_i18n::ids::BOARD_PANEL_SECTION).into_string(),
+    );
+    assert_sections_ruled(
+        || super::super::properties::view_properties(&ctx),
+        WINDOW,
+        &ctx.tokens,
+        &[title],
+    );
+}

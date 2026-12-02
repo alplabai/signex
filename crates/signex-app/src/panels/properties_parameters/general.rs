@@ -206,9 +206,9 @@ pub fn view_properties_general<'a>(
     ctx: &'a PanelContext,
     _primary: Color,
 ) -> Column<Element<'a, PanelMsg>> {
-    let hairline = crate::styles::tokens::resolve(&ctx.tokens).line_soft;
     let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
 
+    // Each section's own header draws the hairline above it.
     col = col.push(
         ctx.collapsible(
             "prop_general",
@@ -219,7 +219,6 @@ pub fn view_properties_general<'a>(
         .boxed(),
     );
 
-    col = col.push(thin_sep(hairline));
     col = col.push(
         ctx.collapsible(
             "prop_page_opts",
@@ -230,7 +229,6 @@ pub fn view_properties_general<'a>(
         .boxed(),
     );
 
-    col = col.push(thin_sep(hairline));
     col = col.push(view_net_classes_section(ctx).boxed());
 
     col

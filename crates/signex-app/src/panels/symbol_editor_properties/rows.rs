@@ -13,6 +13,7 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::{Label, button, checkbox, raw, text, text_input, tooltip};
 
+use super::super::section_header::{SectionHeader, section_header};
 use super::super::{
     CollapsedSections, NumericDraft, NumericFieldKey, PROPERTY_LABEL_COLUMN, PanelMsg, form_look,
     numeric_input,
@@ -187,34 +188,26 @@ impl<'f> Form<'f> {
         body: impl FnOnce() -> Vec<Element<'a, PanelMsg>>,
     ) -> Element<'a, PanelMsg> {
         let open = self.is_open(key, default_open);
-        let ink = self.look.ink3;
-        let mut label: Row<Element<'a, PanelMsg>> = Row::new()
-            .spacing(SP.s)
-            .align_y(Alignment::Center)
-            .push(signex_widgets::chevron::chevron(open, TS.section, ink).boxed())
-            .push(text(self.upper(title)).size(TS.section).color(ink).boxed());
-        if let Some(n) = count {
-            label = label.push(self.pill(
-                signex_i18n::UserText::new(self.i18n.count(n as i64)).into(),
-                PillTone::Neutral,
-            ));
-        }
-        let header = button(
-            container(label)
-                .padding(iced::Padding {
-                    top: SP.m,
-                    right: SP.m,
-                    bottom: SP.xs,
-                    left: SP.m,
-                })
-                .width(Length::Fill),
-        )
-        .padding(0)
-        .width(Length::Fill)
-        .on_press(PanelMsg::ToggleSection(key.to_string()))
-        .style(|_: &Theme, _| button::Style::default());
+        let trailing = count
+            .map(|n| {
+                self.pill(
+                    signex_i18n::UserText::new(self.i18n.count(n as i64)).into(),
+                    PillTone::Neutral,
+                )
+            })
+            .into_iter()
+            .collect();
+        let header = section_header(
+            self.tokens,
+            SectionHeader {
+                title: self.upper(title),
+                open,
+                toggle: key.to_string(),
+                trailing,
+            },
+        );
         let mut col: Column<Element<'a, PanelMsg>> =
-            Column::new().width(Length::Fill).push(header.boxed());
+            Column::new().width(Length::Fill).push(header);
         if open {
             col = col.push(
                 Column::with_children(body())

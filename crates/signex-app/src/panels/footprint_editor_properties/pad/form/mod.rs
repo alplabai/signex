@@ -398,8 +398,8 @@ impl<'f> Form<'f> {
             key,
             &title,
             self.collapsed,
-            self.palette.primary,
-            self.palette.border,
+            self.palette.section,
+            self.i18n,
         );
         (
             col.push(header.boxed()),

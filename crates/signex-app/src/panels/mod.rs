@@ -20,6 +20,9 @@ mod pcb_layers;
 mod placed_edit;
 pub mod pre_placement;
 mod scroll;
+pub(crate) mod section_header;
+#[cfg(test)]
+pub(crate) mod section_header_tests;
 pub(crate) use scroll::{
     PANEL_SECTION_ID, PROPERTIES_SCROLL_ID, panel_scrollable, reveal_properties_section,
 };

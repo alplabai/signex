@@ -4,14 +4,14 @@
 //! the reason.
 
 use iced::widget::{Column, column, container, row};
-use iced::{Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Theme, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
-use super::rows::{Look, PAD_X};
+use super::rows::Look;
 use super::{PcbPrimitiveMsg, PrimitiveCommon, SP, TS};
 use crate::panels::PanelMsg;
-use crate::styles::Radii;
+use crate::styles::{dashed_frame, later_fold_outline};
 use crate::styles::tokens::resolve;
 
 /// The dashed box holding `rows` under a header that counts them; closed
@@ -25,7 +25,7 @@ pub(super) fn group<'a>(
         return None;
     }
     let r = resolve(look.tokens());
-    let (faint, line) = (r.ink4, r.line_strong);
+    let faint = r.ink4;
     let is_open = common.unstored_open;
     let label = t!(look.ctx.i18n, ids::PCB_PRIM_UNSTORED, "count" => rows.len());
     let header = button(
@@ -34,10 +34,12 @@ pub(super) fn group<'a>(
                 signex_widgets::chevron::chevron(is_open, TS.caption, faint),
                 text(label).size(TS.caption).color(faint),
             ]
-            .spacing(SP.s)
+            .spacing(6.0)
             .align_y(iced::Alignment::Center),
         )
-        .padding([SP.s, SP.m])
+        .padding([0.0, 8.0])
+        .height(Length::Fixed(26.0))
+        .align_y(iced::alignment::Vertical::Center)
         .width(Length::Fill),
     )
     .padding(0)
@@ -50,24 +52,16 @@ pub(super) fn group<'a>(
             body = body.push(r);
         }
     }
-    let boxed = container(body)
+    let inside = container(body)
         .padding(iced::Padding {
             bottom: if is_open { SP.xs } else { 0.0 },
             ..iced::Padding::ZERO
         })
-        .width(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        });
+        .width(Length::Fill);
+    let boxed = dashed_frame(inside.boxed(), later_fold_outline(look.tokens()));
     Some(
         container(boxed)
-            .padding([SP.xs, PAD_X])
+            .padding([SP.s, SP.m])
             .width(Length::Fill)
             .boxed(),
     )

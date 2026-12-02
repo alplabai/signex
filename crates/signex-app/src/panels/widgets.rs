@@ -10,55 +10,28 @@ const SP: Spacing = Spacing::DEFAULT;
 
 // ─── Helpers ──────────────────────────────────────────────────
 
-/// Just the header part of a collapsible section — clickable button
-/// with SVG chevron + 1px rule. Returns whether the section is
-/// collapsed via `is_collapsed_section(...)` so callers can guard
-/// their body push without using a closure.
+/// Just the header of a collapsible section, on the shared section header
+/// (hairline, chevron, upper-case title). Callers read
+/// `is_section_collapsed(...)` to guard their body push.
 pub fn collapsible_section_header<'a>(
     key: &str,
     title: &str,
     collapsed: &CollapsedSections,
-    header_color: Color,
-    border_c: Color,
+    colors: super::section_header::SectionColors,
+    i18n: &signex_i18n::I18n,
 ) -> Column<Element<'a, PanelMsg>> {
-    let is_collapsed = collapsed.contains(key);
-    let key_owned = key.to_string();
-
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
-
-    col = col.push(Widget::boxed(
-        signex_widgets::button(
-            container(
-                row![
-                    signex_widgets::chevron::chevron(!is_collapsed, TS.label, header_color),
-                    // raw: footprint-editor section titles move with #2060.
-                    text(raw(title.to_string()))
-                        .size(TS.label)
-                        .color(header_color),
-                ]
-                .spacing(6)
-                .align_y(iced::Alignment::Center),
-            )
-            .padding([6.0, SP.m])
-            .width(Length::Fill),
-        )
-        .padding(0)
-        .width(Length::Fill)
-        .on_press(PanelMsg::ToggleSection(key_owned))
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            let bg = match status {
-                iced::widget::button::Status::Hovered => Some(iced::Background::Color(border_c)),
-                _ => None,
-            };
-            iced::widget::button::Style {
-                background: bg,
-                border: Border::default(),
-                ..iced::widget::button::Style::default()
-            }
-        }),
-    ));
-    col = col.push(thin_sep(border_c));
-    col
+    Column::new().spacing(0).width(Length::Fill).push(
+        super::section_header::section_header_in(
+            colors,
+            super::section_header::SectionHeader {
+                // raw: the title as given, upper-cased for the locale.
+                title: raw(i18n.upper_for_display(title)),
+                open: !collapsed.contains(key),
+                toggle: key.to_string(),
+                trailing: Vec::new(),
+            },
+        ),
+    )
 }
 
 pub fn is_section_collapsed(key: &str, collapsed: &CollapsedSections) -> bool {

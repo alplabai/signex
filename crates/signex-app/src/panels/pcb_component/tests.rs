@@ -504,3 +504,26 @@ fn hovering_a_field_lights_the_parts_linked_to_it() {
         .count();
     assert_eq!(lit, 3, "the two pads and the side note");
 }
+
+/// Mockup `.sec`: the Component view's section headers are the shared one,
+/// with its hairline above them.
+#[test]
+fn a_component_section_has_the_shared_hairline() {
+    use crate::panels::section_header_tests::{assert_sections_ruled, caps};
+    let ctx = context(one_component("R7", "R_0603"), 0, &[]);
+    let board = ctx.pcb_board.as_ref().expect("the board summary");
+    let title = caps(
+        &ctx.i18n,
+        &signex_i18n::t!(
+            ctx.i18n,
+            signex_i18n::ids::PCB_COMPONENT_SECTION_LOCATION
+        )
+        .into_string(),
+    );
+    assert_sections_ruled(
+        || super::super::pcb_board_properties::view(&ctx, board),
+        WINDOW,
+        &ctx.tokens,
+        &[title],
+    );
+}
