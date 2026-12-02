@@ -329,6 +329,7 @@ pub fn retry_cannot_fix(error: &LibraryError) -> bool {
         LibraryError::Io(_)
         | LibraryError::RowChanged { .. }
         | LibraryError::PrimitiveChanged { .. }
+        | LibraryError::Locked { .. }
         | LibraryError::Backend(_) => false,
     }
 }
