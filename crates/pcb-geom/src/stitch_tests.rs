@@ -204,3 +204,40 @@ fn board_sketch_cutouts_and_mounting_holes_keep_vias_out() {
         );
     }
 }
+
+/// #3206: a via passes through a pocket's floor, so stitching keeps vias
+/// out of every pocket, however shallow, while the pour fills the layers the
+/// pocket does not reach.
+#[test]
+fn a_shallow_pocket_keeps_vias_out() {
+    use signex_types::pcb::Point;
+    use signex_types::pcb_sketch::{BoardSketch, PcbCutout};
+    use signex_types::sketch::attr::PocketSide;
+    let mut board = board();
+    let before = stitch_points(&board, &area(&board), spec(), clearance);
+    assert!(before.contains(&PointNm::new(2 * MM, 2 * MM)));
+    board.sketch = Some(BoardSketch {
+        cutouts: vec![PcbCutout {
+            uuid: uuid::Uuid::from_u128(30),
+            boundary: vec![
+                Point::new(1.0, 1.0),
+                Point::new(5.0, 1.0),
+                Point::new(5.0, 5.0),
+                Point::new(1.0, 5.0),
+            ],
+            edge_radius: 0.0,
+            through: false,
+            depth: Some(0.1),
+            side: PocketSide::Bottom,
+        }],
+        ..BoardSketch::default()
+    });
+    let points = stitch_points(&board, &area(&board), spec(), clearance);
+    assert!(!points.is_empty());
+    for p in &points {
+        assert!(
+            !(p.x >= MM - DIAMETER && p.y >= MM - DIAMETER),
+            "{p:?} in or by the pocket"
+        );
+    }
+}

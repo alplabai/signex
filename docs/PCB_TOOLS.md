@@ -594,6 +594,18 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   forbids copper or pours on it, with no clearance;
 - less the fills of the other nets' pours on the layer that filled before it,
   grown by its clearance (pour-to-pour clearance);
+- less every pocket (a cutout that is not through the board, the board
+  sketch's and the placed parts') that cuts into the layer, grown by the
+  clearance (#3206, `pcb_geom::pocket_copper`). A pocket is cut from its face
+  to `PcbCutout::pocket_cut_depth`, and cuts into a copper layer when its
+  floor lies below the layer's face-side surface; the depths are the stored
+  layer stack's, or the derived stack's when none is stored (overlay and
+  paste rows take no room). A copper or dielectric row with no thickness, or
+  a copper row naming no copper layer, leaves the pocket unplaced: it is cut
+  from every layer and Messages names it once per board. A pour on a layer
+  the stack does not list is cut too. A pocket no output cuts (no depth, or
+  one not inside the board) takes no copper. Via stitching keeps out of every
+  cutout and pocket, since a via passes through the pocket floor;
 - inside the board outline less its through cutouts, when the board has an
   outline;
 - with every part narrower than the zone's `min_thickness` removed, when it
