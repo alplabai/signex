@@ -124,6 +124,7 @@ impl Signex {
             | M::LayerFilterPicked { .. }
             | M::NetFilterPicked { .. }
             | M::StateFilterPicked { .. }
+            | M::NameFilterTyped { .. }
             | M::AttentionPicked { .. }
             | M::RowClicked { .. }
             | M::RowTicked { .. }

@@ -245,3 +245,21 @@ fn view_event(message: &Option<Message>) -> Option<PcbViewMsg> {
         _ => None,
     }
 }
+
+/// S60: a flyout of many layers keeps every row and scrolls inside the
+/// window instead of running past its bottom, in both Graphite themes.
+#[test]
+fn a_tall_flyout_stays_within_the_window() {
+    use crate::layout_probe::root_size;
+    let window = iced::Size::new(600.0, 300.0);
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(theme);
+        let rows: Vec<DropdownEntry<Message>> = (0..60)
+            .map(|n| dd_msg(None, &format!("Layer {n}"), "", Message::noop()))
+            .collect();
+        let card = super::super::placement::menu_card(rows, &tokens, "Inter");
+        let size = root_size(capped_flyout(&tokens, card.element), window);
+        assert!(size.height <= window.height, "{theme:?}: {size:?}");
+        assert!(size.height > 0.0, "{theme:?}: {size:?}");
+    }
+}

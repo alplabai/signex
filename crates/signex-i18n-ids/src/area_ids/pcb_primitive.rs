@@ -355,6 +355,7 @@ define_ids! {
     POLYGON_MANAGER_ALL_LAYERS = "polygon-manager-all-layers";
     POLYGON_MANAGER_ALL_NETS = "polygon-manager-all-nets";
     POLYGON_MANAGER_ALL_STATES = "polygon-manager-all-states";
+    POLYGON_MANAGER_FILTER_PLACEHOLDER = "polygon-manager-filter-placeholder";
     POLYGON_MANAGER_COL_ORDER = "polygon-manager-col-order";
     POLYGON_MANAGER_COL_ORDER_TIP = "polygon-manager-col-order-tip";
     POLYGON_MANAGER_COL_NAME = "polygon-manager-col-name";

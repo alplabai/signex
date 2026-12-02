@@ -224,6 +224,54 @@ pub fn danger(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button
     }
 }
 
+/// A text button at the small size (`.btn.sm`: 22 px tall, padded 8) in the
+/// given look; inert without `on_press`.
+pub fn small_labelled<'a, M: Clone + 'a>(
+    label: signex_widgets::Label<'a>,
+    look: impl Fn(&Theme, button::Status) -> button::Style + 'static,
+    on_press: Option<M>,
+) -> iced::Element<'a, M> {
+    use iced::Widget as _;
+    let size = size(true);
+    signex_widgets::button(
+        signex_widgets::text(label).size(crate::styles::TypeScale::DEFAULT.caption),
+    )
+    .height(size.height)
+    .padding(size.padding)
+    .style(look)
+    .on_press_maybe(on_press)
+    .boxed()
+}
+
+/// [`small_labelled`] with a chevron after the label: a button that opens
+/// a menu (mockup `.lsm-menu`).
+pub fn small_menu<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    label: signex_widgets::Label<'a>,
+    on_press: Option<M>,
+) -> iced::Element<'a, M> {
+    use iced::Widget as _;
+    let size = size(true);
+    let ts = crate::styles::TypeScale::DEFAULT;
+    let ink = if on_press.is_some() {
+        ti(tokens.text)
+    } else {
+        resolve(tokens).ink4
+    };
+    let face = iced::widget::row![
+        signex_widgets::text(label).size(ts.caption).boxed(),
+        signex_widgets::chevron::chevron(true, ts.caption, ink).boxed(),
+    ]
+    .spacing(metrics::BUTTON_GAP)
+    .align_y(iced::Alignment::Center);
+    signex_widgets::button(face)
+        .height(size.height)
+        .padding(size.padding)
+        .style(small(tokens))
+        .on_press_maybe(on_press)
+        .boxed()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
