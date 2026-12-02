@@ -38,6 +38,10 @@ fn a_heading_with_nothing_under_it_does_not_fold() {
 }
 
 #[test]
+#[expect(
+    clippy::single_range_in_vec_init,
+    reason = "one hidden line range, not the lines 2 to 4"
+)]
 fn the_folded_text_leaves_the_section_out_and_maps_lines_both_ways() {
     let spans = spans(TEXT);
     let mut folds = SectionFolds::default();
@@ -53,6 +57,10 @@ fn the_folded_text_leaves_the_section_out_and_maps_lines_both_ways() {
 }
 
 #[test]
+#[expect(
+    clippy::single_range_in_vec_init,
+    reason = "one hidden line range, not the lines 2 to 4"
+)]
 fn a_nested_fold_inside_a_folded_section_hides_nothing_more() {
     let spans = spans(TEXT);
     let mut folds = SectionFolds::default();
