@@ -17,7 +17,9 @@ use crate::app::block_diagram::canvas_pending::PendingTips;
 use crate::app::block_diagram::{CHANGES_LIST_ID, OpenDiagram, SyncState, TabEvent};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::resolve;
-use crate::styles::{DialogButtonKind, PillTone, dialog_button, pill, pill_colors, ti};
+use crate::styles::{
+    DialogButtonKind, LINE_HEIGHT, PillTone, dialog_button, pill, pill_colors, ti,
+};
 
 /// The height the banner's list of changes may take before it scrolls, in
 /// body-text ems.
@@ -151,8 +153,13 @@ pub(super) fn banner<'a>(look: Look<'a>, editor: OpenDiagram<'a>) -> Option<Elem
             };
             lines = lines.push(line.boxed());
         }
-        let list = scrollable(lines).id(CHANGES_LIST_ID);
-        body = body.push(container(list).max_height(TS.body * CHANGES_EMS).boxed());
+        // The list is as tall as its lines, up to the cap, then scrolls.
+        let row = TS.dense * LINE_HEIGHT + SP.xs;
+        let height = (row * sync.changes.len() as f32).min(TS.body * CHANGES_EMS);
+        let list = scrollable(lines)
+            .id(CHANGES_LIST_ID)
+            .height(Length::Fixed(height));
+        body = body.push(list.boxed());
     }
     let (toggle, toggled) = if sync.expanded {
         (ids::BLOCK_DIAGRAM_SYNC_HIDE_CHANGES, false)
