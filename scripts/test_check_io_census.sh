@@ -18,6 +18,8 @@ APP=crates/signex-app/src
 tree() {
   local t="$TMP/$1"
   mkdir -p "$t/scripts/io-census" "$t/crates/demo/src" "$t/$APP/keymap" "$t/$APP/io_ports"
+  # A file, so git keeps the shell-own folder in the base tree it archives.
+  : > "$t/$APP/keymap/.keep"
   printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
     > "$t/scripts/io-census/shell-own.txt"
   : > "$t/scripts/io-census-baseline.txt"
@@ -246,6 +248,17 @@ put "$t" "$LIB" 'fn f() {
     std::fs::read("a");
 }'
 expect hits_with_suppression 1 "$t" --hits
+# --hits-all (the edit rule's base run) fails the same way, and on a
+# helpers.txt that does not match.
+expect hits_all_with_suppression 1 "$t" --hits-all
+t="$(tree hits_all_with_bad_shell_own)"
+put "$t" "$LIB" 'fn f() {}'
+printf '%s\n' "$APP/keymap" > "$t/scripts/io-census/shell-own.txt"
+expect hits_all_with_bad_shell_own 1 "$t" --hits-all
+t="$(tree hits_all_with_stale_helpers)"
+put "$t" "$LIB" 'fn f() {}'
+printf '%s\n' 'ambiguous gone' > "$t/scripts/io-census/helpers.txt"
+expect hits_all_with_stale_helpers 1 "$t" --hits-all
 
 # ---- core-scope files in the real shell-own list stay counted (ADR-0006
 # boundary test): each gets one fs call in a copy of the list's tree.
@@ -530,6 +543,74 @@ put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
 fn heading() { resolve(2); }'
 expect guessed_line_edit_passes 0 "$t" --no-growth HEAD
+# A guessed call cannot stand in for a removed call of another IO fn: x drops
+# `io_fn()` and a new y calls the shared `resolve`; the helper total is equal.
+t="$(tree guessed_swaps_certain)"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+pub fn io_fn() { std::fs::read("b"); }
+fn x() {
+    io_fn();
+}'
+put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+commit_base "$t"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+pub fn io_fn() { std::fs::read("b"); }
+fn x() {
+}
+fn y(p: u32) {
+    resolve(p);
+}'
+expect guessed_swaps_certain 1 "$t" --no-growth HEAD
+said guessed_swaps_certain 'give the callee a unique name'
+# A guessed call moved to a new fn in another hunk does not pair either.
+t="$(tree guessed_moved_to_new_fn)"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
+    resolve(1);
+}
+fn keep() {}'
+put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+commit_base "$t"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
+}
+fn keep() {}
+fn b(user_path: u32) {
+    resolve(user_path);
+}'
+expect guessed_moved_to_new_fn 1 "$t" --no-growth HEAD
+said guessed_moved_to_new_fn 'give the callee a unique name'
+# The edit rule watches a multi-line call's every line.
+t="$(pair_repo multi_line_call_edited 'fn f(temp: &str) {
+    let x = 1;
+    std::fs::remove_dir_all(
+        temp,
+    );
+}')"
+put "$t" "$LIB" 'fn f(project: &str) {
+    let x = 1;
+    std::fs::remove_dir_all(
+        project,
+    );
+}'
+expect multi_line_call_edited 1 "$t" --no-growth HEAD
+said multi_line_call_edited 'src/lib.rs:4  file'
+# ..but not the body of a closure it holds.
+t="$(pair_repo closure_body_edited 'fn f() {
+    std::thread::spawn(move || {
+        let x = 1;
+    });
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::thread::spawn(move || {
+        let x = 2;
+    });
+}'
+expect closure_body_edited 0 "$t" --no-growth HEAD
 t="$(shared_tree guessed_site_new_fails)"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }

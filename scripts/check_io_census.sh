@@ -29,7 +29,10 @@
 #     line is a move, not an edit, only when it pairs 1:1 (same text, only
 #     indentation and trailing whitespace ignored) with a removed line that
 #     held a certain hit in <ref> (this census run on <ref>'s tree); a line
-#     moved and changed is an edit. When a crate's totals fall,
+#     moved and changed is an edit. A certain hit covers its call's every
+#     line (the start line only for a call holding a closure). An added
+#     guessed call fails unless it pairs 1:1 with a removed guessed call of
+#     the same name in the same hunk or fn. When a crate's totals fall,
 #     the fns this change edited there are printed as a review notice, since
 #     a counted call may have left through an uncounted shape (a notice: a
 #     total cannot say which call left);
@@ -87,7 +90,8 @@
 set -euo pipefail
 
 verdict=""
-trap 'rc=$?; if [[ -z "$verdict" ]]; then echo "IO census: FAIL — the gate stopped before its verdict (exit $rc)."; exit $(( rc == 0 ? 2 : rc )); fi' EXIT
+base_tree=""
+trap 'rc=$?; [[ -n "$base_tree" ]] && rm -rf "$base_tree"; if [[ -z "$verdict" ]]; then echo "IO census: FAIL — the gate stopped before its verdict (exit $rc)."; exit $(( rc == 0 ? 2 : rc )); fi' EXIT
 stop() { echo "IO census: FAIL — $*"; verdict=fail; exit 2; }
 
 mode=check
@@ -217,7 +221,11 @@ hits="$(jq -nr --argjson testmods "$testmods" --argjson own "$own" --arg adapter
   inputs | select(.ruleId | startswith("io-"))
   | (.file | norm) as $f
   | select(if .ruleId == "io-launch" then $f != $adapter else ($f | in_test | not) and ($f | in_own | not) end)
-  | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1), (.range.start.column + 1)] | @tsv
+  # Column 7, the last line the edit rule watches: the whole call, unless it
+  # holds a closure or an async block (`thread::spawn(move || { .. })`),
+  # whose body is other code; then the start line only.
+  | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1), (.range.start.column + 1), "-",
+     (if (.text | test("\\|[^|]*\\|\\s*\\{|async\\s+(move\\s+)?\\{")) then (.range.start.line + 1) else (.range.end.line + 1) end)] | @tsv
 ' <<<"$scan")" || stop "jq could not read the scan."
 
 # The direct hits, for the clippy half (scripts/check_domain_io.sh).
@@ -477,16 +485,9 @@ derived="$(awk -F'\t' -v OFS='\t' '
       }
     }
   }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$callees"))"
-hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6 }' <<<"$derived")" | grep -v '^$' || true)"
+# Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
+hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $3 }' <<<"$derived")" | grep -v '^$' || true)"
 catalogue="$(awk -F'\t' -v OFS='\t' '$1 == "ambiguous" { print $1, $2 }' <<<"$derived" | sort -u)"
-
-# Every hit with its tier, for the edit rule's run on the base tree
-# (`<file>\t<line>\t<kind>`; kind `helper?` is guessed).
-if [[ "$mode" == hits-all ]]; then
-  cut -f1-3 <<<"$hits"
-  verdict=ok
-  exit 0
-fi
 
 # helpers.txt must list exactly the shared names of IO functions (names only,
 # so a new non-IO fn with a listed name changes nothing).
@@ -496,6 +497,18 @@ listed_helpers=""
 if [[ "$mode" != generate && "$listed_helpers" != "$catalogue" ]]; then
   fail "$HELPERS does not match the IO functions with a shared name; run \`bash scripts/check_io_census.sh --generate\` and review the change (- listed, + found):"
   diff <(printf '%s\n' "$listed_helpers") <(printf '%s\n' "$catalogue") | awk '/^</ { print "    -" substr($0, 3) } /^>/ { print "    +" substr($0, 3) }' | tr '\t' ' ' || true
+fi
+
+# Every hit with its tier, for the edit rule's run on the base tree:
+# `<file>\t<line>\t<kind>\t<callee name or ->\t<edit end>` (kind `helper?` is
+# guessed). Like --hits, it fails when the shell-own, suppression or
+# helpers.txt check failed.
+if [[ "$mode" == hits-all ]]; then
+  verdict=fail
+  (( status )) && exit 1
+  cut -f1-3,6,7 <<<"$hits"
+  verdict=ok
+  exit 0
 fi
 
 # `<file>\t<line>\t<kind>\t<fn>\t<fn start>\t<fn end>`: the innermost fn holds the hit.
@@ -647,53 +660,101 @@ if [[ -n "$growth_ref" ]]; then
       fail "$HELPERS gained names against $growth_ref; a fn now shares its name with an IO function, so the census cannot tell their callers apart. Rename one of them:"
       printf '%s\n' "$new_names"
     fi
-    # The edit rule, from the diff. Rows: `A\t<file>\t<line>\t<text>` per
-    # added line, `R\t<old file>\t<old line>\t<file>\t<line>\t<text>` per
-    # removed line (<file>:<line> is its place in the new file). The prefixes,
-    # colour, external diff and textconv are pinned, so a user's git config
-    # (diff.noprefix, diff.external, color.ui) cannot change what is parsed.
+    # The edit rule, from the diff. Rows: `A\t<file>\t<line>\t<hunk>\t<text>`
+    # per added line, `R\t<old file>\t<old line>\t<file>\t<line>\t<hunk>\t<text>`
+    # per removed line (<file>:<line> is its place in the new file). The
+    # prefixes, colour, external diff and textconv are pinned, so a user's git
+    # config (diff.noprefix, diff.external, color.ui) cannot change what is
+    # parsed.
     changed="$(git -c core.quotepath=false diff -U0 --no-renames --no-color --no-ext-diff --no-textconv \
         --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- crates \
       | awk -v OFS='\t' '
         substr($0, 1, 4) == "--- " { o = substr($0, 7); next }
         substr($0, 1, 4) == "+++ " { f = substr($0, 7); next }
-        substr($0, 1, 2) == "@@" { split($0, h, " "); split(h[2], d, ","); old = substr(d[1], 2) + 0; split(h[3], a, ","); cur = substr(a[1], 2) + 0; next }
-        substr($0, 1, 1) == "+" { print "A", f, cur, substr($0, 2); cur++; next }
-        substr($0, 1, 1) == "-" { print "R", o, old, f, cur, substr($0, 2); old++; next }
+        substr($0, 1, 2) == "@@" { hunk++; split($0, h, " "); split(h[2], d, ","); old = substr(d[1], 2) + 0; split(h[3], a, ","); cur = substr(a[1], 2) + 0; next }
+        substr($0, 1, 1) == "+" { print "A", f, cur, hunk, substr($0, 2); cur++; next }
+        substr($0, 1, 1) == "-" { print "R", o, old, f, cur, hunk, substr($0, 2); old++; next }
       ')" || stop "git diff against $growth_ref failed."
     if [[ -n "$changed" ]]; then
-      # A certain hit (not helper?) on an added line fails, unless the line is
-      # a move: it pairs 1:1, on text with only leading and trailing
+      # Certain hits: an added line inside a certain hit (its whole call, the
+      # start line only for a call that holds a closure) fails, unless the
+      # line is a move: it pairs 1:1, on text with only leading and trailing
       # whitespace ignored (an indentation change), with a removed line that
-      # held a certain hit in the base. The base's hits come from this census
-      # run on the base tree (`--hits-all`).
+      # was inside a certain hit in the base.
+      # Guessed hits: each added `helper?` call pairs 1:1 with a removed
+      # `helper?` call of the same name in the base, in the same hunk or the
+      # same fn (`resolve(1)` to `resolve(2)`); an unpaired one fails, so a
+      # guessed call cannot replace a removed call of another IO fn.
+      # The base's hits come from this census run on the base tree
+      # (`--hits-all`).
       base_tree="$(mktemp -d)"
-      base_hits=""
-      if git archive "$growth_ref" -- crates scripts | tar -x -C "$base_tree" \
-        && base_hits="$(IO_CENSUS_ROOT="$base_tree" bash "$HERE/check_io_census.sh" --hits-all)"; then
-        rm -rf "$base_tree"
-      else
-        rm -rf "$base_tree"
-        stop "--no-growth: the census could not run on $growth_ref's tree."
-      fi
-      edited="$(awk -F'\t' '
+      git archive "$growth_ref" -- crates scripts | tar -x -C "$base_tree" \
+        || stop "--no-growth: could not unpack $growth_ref's tree."
+      base_hits="$(IO_CENSUS_ROOT="$base_tree" bash "$HERE/check_io_census.sh" --hits-all)" \
+        || stop "--no-growth: the census could not run on $growth_ref's tree."
+      rm -rf "$base_tree"
+      base_tree=""
+      edited="$(awk -F'\t' -v OFS='\t' '
         function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
         # text <first field>: the line text, tabs inside it kept.
         function text(first,   i, t) { t = $first; for (i = first + 1; i <= NF; i++) t = t "\t" $i; return t }
+        function inner(f, l,   i, b, bs) {
+          b = "<top>"; bs = 0
+          for (i = 1; i <= nf[f]; i++) if (fs[f, i] <= l && l <= fe[f, i] && fs[f, i] >= bs) { b = fname[f, i]; bs = fs[f, i] }
+          return b
+        }
         FNR == 1 { part++ }
-        part == 1 { if (NF && $3 != "helper?") now[$1 "\t" $2] = $3; next }
-        part == 2 { if (NF && $3 != "helper?") was[$1 "\t" $2] = 1; next }
-        $1 == "R" { if (($2 "\t" $3) in was) free[trim(text(6))]++; next }
-        $1 == "A" && (($2 "\t" $3) in now) { na++; af[na] = $2; al[na] = $3; ak[na] = now[$2 "\t" $3]; at[na] = trim(text(4)) }
+        # Hits now: `<file> <line> <kind> <end> <col> <name> <edit end>`.
+        part == 1 {
+          if (!NF) next
+          if ($3 == "helper?") { nowg[$1 "\t" $2] = nowg[$1 "\t" $2] " " $6; next }
+          for (l = $2 + 0; l <= $7 + 0; l++) if (!(($1 "\t" l) in nowc)) nowc[$1 "\t" l] = $3
+          next
+        }
+        # Hits in the base: `<file> <line> <kind> <name> <edit end>`.
+        part == 2 {
+          if (!NF) next
+          if ($3 == "helper?") { wasg[$1 "\t" $2] = wasg[$1 "\t" $2] " " $4; next }
+          for (l = $2 + 0; l <= $5 + 0; l++) was[$1 "\t" l] = 1
+          next
+        }
+        part == 3 { if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4 } next }
+        $1 == "R" {
+          if (($2 "\t" $3) in was) free[trim(text(7))]++
+          if (($2 "\t" $3) in wasg) {
+            k = split(wasg[$2 "\t" $3], ns, " ")
+            for (j = 1; j <= k; j++) { nr++; rn[nr] = ns[j]; rh[nr] = $6; rf[nr] = $4; rfn[nr] = inner($4, $5 + 0) }
+          }
+          next
+        }
+        $1 == "A" {
+          if (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3; ak[na] = nowc[$2 "\t" $3]; at[na] = trim(text(5)) }
+          if (($2 "\t" $3) in nowg) {
+            k = split(nowg[$2 "\t" $3], ns, " ")
+            for (j = 1; j <= k; j++) { ng++; gn[ng] = ns[j]; gl[ng] = $2 ":" $3; gh[ng] = $4; gf[ng] = $2; gfn[ng] = inner($2, $3 + 0) }
+          }
+        }
         END {
           for (i = 1; i <= na; i++) {
             if (free[at[i]] > 0) { free[at[i]]--; continue }
-            print "    " af[i] ":" al[i] "  " ak[i]
+            print "C", "    " af[i] ":" al[i] "  " ak[i]
           }
-        }' <(printf '\n%s\n' "$hits") <(printf '\n%s\n' "$base_hits") <(printf '%s\n' "$changed") | sort -u)"
-      if [[ -n "$edited" ]]; then
+          for (i = 1; i <= ng; i++) {
+            hit = 0
+            for (j = 1; j <= nr && !hit; j++)
+              if (!used[j] && rn[j] == gn[i] && (rh[j] == gh[i] || (rf[j] == gf[i] && rfn[j] == gfn[i]))) { used[j] = 1; hit = 1 }
+            if (!hit) print "G", "    " gl[i] "  helper? " gn[i]
+          }
+        }' <(printf '\n%s\n' "$hits") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$fns") <(printf '%s\n' "$changed") | sort -u)"
+      certain_edits="$(awk -F'\t' '$1 == "C" { print $2 }' <<<"$edited")"
+      if [[ -n "$certain_edits" ]]; then
         fail "this change adds or edits IO lines; an edited site moves behind a port (ADR-0006, no override):"
-        printf '%s\n' "$edited"
+        printf '%s\n' "$certain_edits"
+      fi
+      guessed_edits="$(awk -F'\t' '$1 == "G" { print $2 }' <<<"$edited")"
+      if [[ -n "$guessed_edits" ]]; then
+        fail "this change adds calls of a name an IO function shares (helper?) with no removed call of that name in the same hunk or fn to stand for; give the callee a unique name or call it through its type:"
+        printf '%s\n' "$guessed_edits"
       fi
       # Review notice: in a crate whose totals fell, the fns this change
       # edited, where a counted call may have left through an uncounted shape.

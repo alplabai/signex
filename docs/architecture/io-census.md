@@ -82,9 +82,11 @@ inside that type. Guessed (`helper?`): a bare call of a free one, and a path
 call through bare `super`/`crate`; these over-count (a call of the other fn
 counts too). Both tiers count in the crate's `helper` total, so a guessed call
 that becomes certain (the other fn renamed) is no growth. The tier decides
-only the edit rule: it applies to certain lines, not to guessed ones, so
-editing a guessed call (`resolve(1)` to `resolve(2)` in UI code) is not
-blocked, and growth messages for the helper total send nobody to a port. A
+only how the edit rule treats a line (see Rules): a certain line moves behind
+a port, a guessed call is paired 1:1 with a removed guessed call of the same
+name in the same hunk or fn, so editing one (`resolve(1)` to `resolve(2)` in
+UI code) is not blocked, and growth messages for the helper total send
+nobody to a port. A
 method call on any other receiver
 (`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
 text, and counting every such call added about 15,000 lines that measure
@@ -152,7 +154,16 @@ many such calls that function holds.
 - The edit rule works from the diff (ADR-0006: an edited IO site moves behind
   a port, hotfixes included): with `--no-growth`, any line the change adds or
   modifies that holds a certain hit (a direct hit or a `helper` call) fails.
-  Guessed (`helper?`) hits on changed lines do not. An added line is a move,
+  A certain hit covers every line of its call (`remove_dir_all(` / `temp,` /
+  `);`), except a call holding a closure or an async block
+  (`thread::spawn(move || { .. })`), where only its start line counts, so
+  the body stays ordinary code. Guessed (`helper?`) hits are summed with the
+  certain ones for growth and paired 1:1 on the diff: each added guessed
+  call needs a removed guessed call of the same name in the base, in the
+  same hunk or the same fn (so `resolve(1)` to `resolve(2)` passes); an
+  unpaired one fails with "give the callee a unique name or call it through
+  its type", so a guessed call cannot take the place of a removed call of
+  another IO function under an equal total. For a certain line, an added line is a move,
   not an edit, only when it pairs 1:1 with a removed line of the same text
   (indentation and trailing whitespace ignored; whitespace inside the line,
   string literals included, is kept) that held a certain hit in the base. The
