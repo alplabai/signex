@@ -657,7 +657,9 @@ fn x() {
 }'
 expect import_swap 1 "$t" --no-growth HEAD
 said import_swap 'importing a shared IO name'
-# A guessed call moved into another fn fails, also inside one hunk.
+# Only added lines are checked: a guessed call that git shows unchanged
+# while braces move around it passes (the reviewer's rule, so refactors stay
+# free).
 t="$(tree guessed_one_hunk_move)"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
@@ -673,8 +675,81 @@ fn heading() {
 fn new_caller() {
     resolve(1);
 }'
-expect guessed_one_hunk_move 1 "$t" --no-growth HEAD
-said guessed_one_hunk_move 'give the callee a unique name'
+expect guessed_one_hunk_move 0 "$t" --no-growth HEAD
+# A pure rename of a fn that holds a guessed call passes (ren3).
+t="$(tree ren3)"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
+    resolve(1);
+}'
+put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+commit_base "$t"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn title() {
+    resolve(1);
+}'
+expect ren3 0 "$t" --no-growth HEAD
+# A fn moved unchanged to another file passes, with its guessed call.
+t="$(tree guessed_fn_moved_file)"
+put "$t" "$LIB" 'mod theme;
+mod other;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
+    resolve(1);
+}'
+put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+put "$t" crates/demo/src/other.rs 'pub fn keep() {}'
+commit_base "$t"
+put "$t" "$LIB" 'mod theme;
+mod other;
+pub fn resolve(p: u32) { std::fs::read("a"); }'
+# (with a glob of the parent module, which defines shared IO names: fails)
+put "$t" crates/demo/src/other.rs 'use super::*;
+pub fn keep() {}
+fn heading() {
+    resolve(1);
+}'
+expect guessed_fn_moved_file 1 "$t" --no-growth HEAD
+said guessed_fn_moved_file 'glob of super'
+put "$t" crates/demo/src/other.rs 'pub fn keep() {}
+fn heading() {
+    resolve(1);
+}'
+expect guessed_fn_moved_file_plain 0 "$t" --no-growth HEAD
+# Grouped, aliased, multi-line and glob imports of a shared IO name fail.
+IMPORT_BASE='mod a {
+    pub fn resolve() { std::fs::read("a"); }
+    pub fn other() {}
+}
+mod b { pub fn resolve() {} }
+fn x() {
+    a::resolve();
+}'
+t="$(pair_repo import_grouped_alias "$IMPORT_BASE")"
+put "$t" "$LIB" "use crate::a::{resolve as r, other};
+$IMPORT_BASE"
+expect import_grouped_alias 1 "$t" --no-growth HEAD
+said import_grouped_alias 'importing a shared IO name'
+t="$(pair_repo import_multi_line "$IMPORT_BASE")"
+put "$t" "$LIB" "use crate::a::{
+    other,
+    resolve,
+};
+$IMPORT_BASE"
+expect import_multi_line 1 "$t" --no-growth HEAD
+said import_multi_line 'src/lib.rs:1  resolve'
+t="$(pair_repo import_glob "$IMPORT_BASE")"
+put "$t" "$LIB" "use crate::a::*;
+$IMPORT_BASE"
+expect import_glob 1 "$t" --no-growth HEAD
+said import_glob 'glob of a, which defines'
+# An import of other names passes.
+t="$(pair_repo import_other_item "$IMPORT_BASE")"
+put "$t" "$LIB" "use crate::a::other;
+$IMPORT_BASE"
+expect import_other_item 0 "$t" --no-growth HEAD
 # The base run skips the helpers.txt comparison: a rules change that alters
 # the shared names (here, a base helpers.txt from other rules) does not stop
 # --no-growth.

@@ -31,10 +31,12 @@
 #     held a certain hit in <ref> (this census run on <ref>'s tree); a line
 #     moved and changed is an edit. A certain hit covers its call's every
 #     line except the inner lines of closure and async-block bodies (a thread
-#     call: its start line only). In a file the change touches, a fn may not
-#     hold more guessed calls of a name than in the base (renaming such a fn
-#     counts as a new one), and an added `use` line importing a shared IO
-#     name fails. When a crate's totals fall,
+#     call: its start line only). An added line holding a guessed call fails
+#     unless it is an unchanged moved line or a removed line in the same fn
+#     held a guessed call of that name (1:1); unchanged lines are never
+#     checked, so renames and file moves pass. A `use` declaration the change
+#     adds or edits fails when it imports a shared IO name (grouped, aliased,
+#     multi-line) or globs a module that defines one. When a crate's totals fall,
 #     the fns this change edited there are printed as a review notice, since
 #     a counted call may have left through an uncounted shape (a notice: a
 #     total cannot say which call left);
@@ -447,15 +449,22 @@ derived="$(awk -F'\t' -v OFS='\t' '
       if (i != "") {
         n = fname[$1, i]; io[n] = 1; home[n, $1 SUBSEP i] = 1
         o = fown[$1, i]
-        if (o == "-") { free[n] = 1; owner[n, module($1)] = 1 }
-        else if (substr(o, 1, 1) == "@") { free[n] = 1; owner[n, substr(o, 2)] = 1 }
-        else { meth[n] = 1; owner[n, o] = 1 }
+        split($1, cr, "/")
+        if (o == "-") { free[n] = 1; owner[n, module($1)] = 1; home_crate[n, module($1)] = cr[2] }
+        else if (substr(o, 1, 1) == "@") { free[n] = 1; owner[n, substr(o, 2)] = 1; home_crate[n, substr(o, 2)] = cr[2] }
+        else { meth[n] = 1; owner[n, o] = 1; home_crate[n, o] = cr[2] }
       }
     }
     next
   }
   NF { rows[$4] = rows[$4] " " FNR; cf[FNR] = $1; cl[FNR] = $2 + 0; ce[FNR] = $3 + 0; form[FNR] = $5; via[FNR] = $6 }
   END {
+    # `own <name> <module or type> <crate>`: where each shared IO name is
+    # defined, for the import check.
+    for (k in home_crate) {
+      split(k, q, SUBSEP)
+      if ((q[1] in rows) && defs[q[1]] != 1) print "own", q[1], q[2], home_crate[k]
+    }
     for (n in io) {
       if (!(n in rows)) continue
       shared = (defs[n] != 1)
@@ -491,6 +500,8 @@ derived="$(awk -F'\t' -v OFS='\t' '
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"
 catalogue="$(awk -F'\t' -v OFS='\t' '$1 == "ambiguous" { print $1, $2 }' <<<"$derived" | sort -u)"
+# `own\t<name>\t<module or type>\t<crate>` per definition site of a shared IO name.
+owners="$(awk -F'\t' '$1 == "own"' <<<"$derived" | sort -u)"
 
 # watched_rows: `<file>\t<line>\t<kind>\t<callee name or ->` per line the edit
 # rule watches: each certain hit's lines from its start to its edit end,
@@ -727,15 +738,34 @@ if [[ -n "$growth_ref" ]]; then
       # it pairs 1:1, on text with only leading and trailing whitespace
       # ignored (an indentation change), with a removed line the rule watched
       # in the base.
-      # Guessed hits: each added `helper?` call pairs 1:1 with a removed
-      # `helper?` call of the same name in the base, in the same fn of the
-      # same file (`resolve(1)` to `resolve(2)`); an unpaired one fails, so a
-      # guessed call cannot replace a removed call of another IO fn.
-      # Imports: an added `use` line that names a shared IO name fails; a
-      # bare call through such an import is the guessed kind.
+      # Guessed hits: only added lines are checked. An added line holding a
+      # `helper?` call passes when it pairs 1:1 as an unchanged moved line
+      # (same text, indentation only) with a removed line that held a guessed
+      # call, or when a removed line in the same fn held a guessed call of the
+      # same name (1:1, `resolve(1)` to `resolve(2)`). So renaming a fn or
+      # moving one to another file passes, and a guessed call added to another
+      # fn fails.
+      # Imports: a `use` declaration this change adds or edits fails when it
+      # imports a shared IO name (each item of a grouped list, aliases
+      # included, over all its lines) or globs a module that defines one.
       # The base's watched lines come from this census run on the base tree
       # (`--hits-all`).
       watched="$(watched_rows)"
+      # `<file>\t<start>\t<end>\t<text on one line>` per production `use`
+      # declaration in a file with added lines.
+      use_files=()
+      while IFS= read -r f; do [[ -f "$f" ]] && use_files+=("$f"); done < <(awk -F'\t' '$1 == "A" { print $2 }' <<<"$changed" | sort -u)
+      uses=""
+      if (( ${#use_files[@]} )); then
+        uses="$(ast-grep scan -c "$CONFIG" --json=stream --inline-rules '
+id: census-use
+language: rust
+rule:
+  kind: use_declaration
+  not: {matches: in-test}' "${use_files[@]}" \
+          | jq -r '[(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), (.text | gsub("[\\r\\n\\t]+"; " "))] | @tsv')" \
+          || stop "ast-grep could not list the use declarations."
+      fi
       base_tree="$(mktemp -d)"
       git archive "$growth_ref" -- crates scripts | tar -x -C "$base_tree" \
         || stop "--no-growth: could not unpack $growth_ref's tree."
@@ -757,53 +787,74 @@ if [[ -n "$growth_ref" ]]; then
         part == 1 {
           if (!NF) next
           # A guessed row: `<file> <line> helper? <name> <fn>`.
-          if ($3 == "helper?") nowg[$1 SUBSEP $5 SUBSEP $4]++
+          if ($3 == "helper?") nowg[$1 "\t" $2] = nowg[$1 "\t" $2] " " $4 SUBSEP $5
           else if (!(($1 "\t" $2) in nowc)) nowc[$1 "\t" $2] = $3
           next
         }
         part == 2 {
           if (!NF) next
-          if ($3 == "helper?") wasg[$1 SUBSEP $5 SUBSEP $4]++
+          if ($3 == "helper?") wasg[$1 "\t" $2] = wasg[$1 "\t" $2] " " $4 SUBSEP $5
           else was[$1 "\t" $2] = 1
           next
         }
-        part == 3 { if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4 } next }
+        part == 3 { next }
         # The shared IO names (helpers.txt as found).
         part == 4 { if (NF == 2) shared[$2] = 1; next }
+        # Definition sites: `own <name> <module or type> <crate>`.
+        part == 5 { if (NF == 4) { defmod[$3] = defmod[$3] " " $2; defcrate[$4] = 1 } next }
+        # Use declarations: `<file> <start> <end> <text>`.
+        part == 6 { if (NF >= 4) { nu++; uf[nu] = $1; us[nu] = $2 + 0; ue[nu] = $3 + 0; ut[nu] = text(4) } next }
         $1 == "R" {
-          touched[$2] = 1; touched[$4] = 1
-          if (($2 "\t" $3) in was) free[trim(text(7))]++
+          t = trim(text(7))
+          if (($2 "\t" $3) in was) free[t]++
+          if (($2 "\t" $3) in wasg) {
+            gfree[t]++
+            k = split(wasg[$2 "\t" $3], ns, " ")
+            for (j = 1; j <= k; j++) { split(ns[j], q, SUBSEP); gname[q[2] SUBSEP q[1]]++ }
+          }
           next
         }
         $1 == "A" {
-          # A `use` line that imports a shared IO name.
           t = trim(text(5))
-          if (t ~ /^(pub(\([^)]*\))?[ \t]+)?use[ \t]/) {
-            rest = t
-            while (match(rest, /[A-Za-z_][A-Za-z0-9_]*/)) {
-              w = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
-              # An imported item, not a path segment: `;`, `,`, `}` or `as` follows.
-              if ((w in shared) && rest ~ /^[ \t]*([;,}]|as[ \t])/) print "U", "    " $2 ":" $3 "  " w
-            }
-          }
-          touched[$2] = 1
+          added[$2 "\t" $3] = 1
           if (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3; ak[na] = nowc[$2 "\t" $3]; at[na] = t }
+          if (($2 "\t" $3) in nowg) { ng++; gf[ng] = $2; gl[ng] = $3; gt[ng] = t; gv[ng] = nowg[$2 "\t" $3] }
         }
         END {
           for (i = 1; i <= na; i++) {
             if (free[at[i]] > 0) { free[at[i]]--; continue }
             print "C", "    " af[i] ":" al[i] "  " ak[i]
           }
-          # Guessed calls pair 1:1 per file, fn and name: in a file this
-          # change touches, a fn may not hold more calls of a shared name than
-          # it did in the base (a call moved into another fn is a new one,
-          # even when git shows only its braces moving).
-          for (k in nowg) {
-            split(k, p, SUBSEP)
-            if (!(p[1] in touched)) continue
-            if (nowg[k] > wasg[k] + 0) print "G", "    " p[1] "::" p[2] "  helper? " p[3] " (" wasg[k] + 0 " in the base, " nowg[k] " now)"
+          # Guessed: (a) an unchanged moved line, else (b) each call on the line
+          # pairs with a removed guessed call of its name in its fn.
+          for (i = 1; i <= ng; i++) {
+            if (gfree[gt[i]] > 0) { gfree[gt[i]]--; continue }
+            k = split(gv[i], ns, " ")
+            for (j = 1; j <= k; j++) {
+              split(ns[j], q, SUBSEP)
+              if (gname[q[2] SUBSEP q[1]] > 0) { gname[q[2] SUBSEP q[1]]--; continue }
+              print "G", "    " gf[i] ":" gl[i] "  helper? " q[1] " in " q[2]
+            }
           }
-        }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$fns") <(printf '\n%s\n' "$catalogue") <(printf '%s\n' "$changed") | sort -u)"
+          # Imports, for each use declaration that holds an added line.
+          for (i = 1; i <= nu; i++) {
+            hit = 0
+            for (l = us[i]; l <= ue[i] && !hit; l++) if ((uf[i] "\t" l) in added) hit = 1
+            if (!hit) continue
+            split(uf[i], cr, "/")
+            t = ut[i]; sub(/;[ \t]*$/, "", t); t = t ";"
+            rest = t; prev = ""
+            while (match(rest, /[A-Za-z_][A-Za-z0-9_]*|::\*/)) {
+              w = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+              if (w == "::*") {
+                if (prev ~ /^(self|super|crate)$/ || prev == "") {
+                  if (cr[2] in defcrate) print "U", "    " uf[i] ":" us[i] "  glob of " (prev == "" ? "a module" : prev) " in a crate that defines shared IO names; import the items explicitly"
+                } else if (prev in defmod) print "U", "    " uf[i] ":" us[i] "  glob of " prev ", which defines" defmod[prev]
+              } else if ((w in shared) && prev != "as" && rest ~ /^[ \t]*([;,}]|as[ \t])/) print "U", "    " uf[i] ":" us[i] "  " w
+              prev = w
+            }
+          }
+        }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$fns") <(printf '\n%s\n' "$catalogue") <(printf '\n%s\n' "$owners") <(printf '\n%s\n' "$uses") <(printf '%s\n' "$changed") | sort -u)"
       certain_edits="$(awk -F'\t' '$1 == "C" { print $2 }' <<<"$edited")"
       if [[ -n "$certain_edits" ]]; then
         fail "this change adds or edits IO lines; an edited site moves behind a port (ADR-0006, no override):"
@@ -811,12 +862,12 @@ if [[ -n "$growth_ref" ]]; then
       fi
       guessed_edits="$(awk -F'\t' '$1 == "G" { print $2 }' <<<"$edited")"
       if [[ -n "$guessed_edits" ]]; then
-        fail "this change adds calls of a name an IO function shares (helper?) with no removed call of that name in the same fn to stand for; give the callee a unique name or call it through its type:"
+        fail "this change adds calls of a name an IO function shares (helper?) that are no unchanged move and have no removed call of that name in the same fn to stand for; give the callee a unique name or call it through its type:"
         printf '%s\n' "$guessed_edits"
       fi
       import_edits="$(awk -F'\t' '$1 == "U" { print $2 }' <<<"$edited")"
       if [[ -n "$import_edits" ]]; then
-        fail "importing a shared IO name: call it through its type or module:"
+        fail "importing a shared IO name (by name or by a glob): call it through its type or module, and import other items explicitly:"
         printf '%s\n' "$import_edits"
       fi
       # Review notice: in a crate whose totals fell, the fns this change
