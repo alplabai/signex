@@ -253,10 +253,12 @@ impl World {
             "UPDATE row_locks SET expires_at = '{LONG_AGO}' WHERE row_id = '{}'",
             self.row_id
         );
+        // Test setup: the text is built from the test's own values.
+        let q = sqlx::AssertSqlSafe(sql);
         self.runtime.block_on(async {
             match self.state.pool() {
-                DbPool::Sqlite(p) => sqlx::query(&sql).execute(p).await.map(|_| ()),
-                DbPool::Postgres(p) => sqlx::query(&sql).execute(p).await.map(|_| ()),
+                DbPool::Sqlite(p) => sqlx::query(q).execute(p).await.map(|_| ()),
+                DbPool::Postgres(p) => sqlx::query(q).execute(p).await.map(|_| ()),
             }
             .expect("expire the lock");
         });
