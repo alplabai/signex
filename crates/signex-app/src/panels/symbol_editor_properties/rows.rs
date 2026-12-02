@@ -199,8 +199,9 @@ impl<'f> Form<'f> {
             .collect();
         let header = section_header(
             self.tokens,
+            self.i18n,
             SectionHeader {
-                title: self.upper(title),
+                title: title.into(),
                 open,
                 toggle: key.to_string(),
                 trailing,

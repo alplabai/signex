@@ -15,7 +15,7 @@ const SP: Spacing = Spacing::DEFAULT;
 /// `is_section_collapsed(...)` to guard their body push.
 pub fn collapsible_section_header<'a>(
     key: &str,
-    title: &str,
+    title: signex_i18n::Localized,
     collapsed: &CollapsedSections,
     colors: super::section_header::SectionColors,
     i18n: &signex_i18n::I18n,
@@ -23,9 +23,9 @@ pub fn collapsible_section_header<'a>(
     Column::new().spacing(0).width(Length::Fill).push(
         super::section_header::section_header_in(
             colors,
+            i18n,
             super::section_header::SectionHeader {
-                // raw: the title as given, upper-cased for the locale.
-                title: raw(i18n.upper_for_display(title)),
+                title: title.into(),
                 open: !collapsed.contains(key),
                 toggle: key.to_string(),
                 trailing: Vec::new(),

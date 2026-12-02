@@ -89,20 +89,27 @@ pub(crate) fn assert_sections_ruled<'a>(
 fn a_section_draws_its_hairline_at_the_mockup_inset_in_light_and_dark() {
     let size = Size::new(300.0, 80.0);
     let i18n = I18n::en_us();
+    let named = || signex_i18n::t!(i18n, signex_i18n::ids::PROPERTIES_SECTION_GENERAL);
     for id in THEMES {
         let tokens = theme_tokens(id);
         let view = || {
             section_header(
                 &tokens,
+                &i18n,
                 SectionHeader {
-                    title: signex_widgets::raw("LOCATION"),
+                    title: named().into(),
                     open: true,
                     toggle: "k".into(),
                     trailing: Vec::new(),
                 },
             )
         };
-        assert_sections_ruled(view, size, &tokens, &[caps(&i18n, "LOCATION")]);
+        assert_sections_ruled(
+            view,
+            size,
+            &tokens,
+            &[caps(&i18n, &named().into_string())],
+        );
         let title = plain(lay_out_texts(view(), size));
         let title = &title[0];
         // The title starts after the chevron, past the 2px inset, and its
@@ -171,10 +178,11 @@ fn a_footprint_editor_section_has_the_shared_hairline() {
     let (app, _boot) = crate::app::Signex::new();
     let ctx = app.document_view.panel_ctx.clone();
     let palette = super::PanelPalette::from_tokens(&ctx.tokens);
+    let named = || signex_i18n::t!(ctx.i18n, signex_i18n::ids::BOARD_SKETCH_SECTION);
     let view = || {
         super::collapsible_section_header(
             "fp_board",
-            "Board",
+            named(),
             &ctx.collapsed_sections,
             palette.section,
             &ctx.i18n,
@@ -185,6 +193,6 @@ fn a_footprint_editor_section_has_the_shared_hairline() {
         view,
         Size::new(300.0, 120.0),
         &ctx.tokens,
-        &[caps(&ctx.i18n, "Board")],
+        &[caps(&ctx.i18n, &named().into_string())],
     );
 }

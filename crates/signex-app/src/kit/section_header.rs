@@ -7,8 +7,9 @@ use iced::font::Weight;
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, Space, container};
 use iced::{Alignment, Background, Color, Element, Font, Length, Padding, Theme, Widget};
+use signex_i18n::I18n;
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, button, text};
+use signex_widgets::{Label, button, raw, text};
 
 use super::metrics;
 use crate::panels::PanelMsg;
@@ -29,7 +30,7 @@ pub(crate) const SECTION_INSET_LEFT: f32 = metrics::SECTION_INSET_LEFT;
 
 /// What a section header shows.
 pub(crate) struct SectionHeader<'a> {
-    /// The title, already in capitals for the locale.
+    /// The title as translated; the header puts it in capitals.
     pub title: Label<'a>,
     pub open: bool,
     /// The entry a press sends in `PanelMsg::ToggleSection`.
@@ -64,22 +65,26 @@ impl SectionColors {
 /// controls.
 pub(crate) fn section_header<'a>(
     tokens: &ThemeTokens,
+    i18n: &I18n,
     spec: SectionHeader<'a>,
 ) -> Element<'a, PanelMsg> {
-    section_header_in(SectionColors::from_tokens(tokens), spec)
+    section_header_in(SectionColors::from_tokens(tokens), i18n, spec)
 }
 
 /// [`section_header`] for a caller that holds the colours, not the tokens.
 pub(crate) fn section_header_in<'a>(
     colors: SectionColors,
+    i18n: &I18n,
     spec: SectionHeader<'a>,
 ) -> Element<'a, PanelMsg> {
+    // raw: the title as given, upper-cased for the locale; the one place.
+    let title = raw(i18n.upper_for_display(spec.title.as_str()));
     let label = Row::<Element<'a, PanelMsg>>::new()
         .spacing(SP.s)
         .align_y(Alignment::Center)
         .push(signex_widgets::chevron::chevron(spec.open, TS.section, colors.chevron).boxed())
         .push(
-            text(spec.title)
+            text(title)
                 .size(TS.section)
                 .color(colors.title)
                 .font(Font {

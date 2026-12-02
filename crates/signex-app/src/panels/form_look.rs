@@ -535,9 +535,9 @@ fn graphite_section_header<'a>(
 ) -> Element<'a, PanelMsg> {
     super::section_header::section_header(
         tokens,
+        i18n,
         super::section_header::SectionHeader {
-            // raw: the catalog title, upper-cased for the locale.
-            title: raw(i18n.upper_for_display(&title.render(i18n))),
+            title: signex_i18n::RenderTranslatable::localized(title, i18n).into(),
             open: !is_collapsed,
             toggle: key.to_string(),
             trailing: action.into_iter().collect(),

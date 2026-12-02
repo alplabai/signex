@@ -10,7 +10,7 @@ use signex_i18n::{I18n, Localized, MessageId, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::chips::{self, ChipMetrics};
-use signex_widgets::{Label, button, checkbox, raw, text, text_input, tooltip};
+use signex_widgets::{Label, button, checkbox, text, text_input, tooltip};
 
 use super::super::form_look;
 use super::super::section_header::{SectionHeader, section_header};
@@ -222,9 +222,9 @@ impl<'a> Form<'a> {
     ) -> Element<'a, PanelMsg> {
         section_header(
             self.tokens(),
+            self.i18n,
             SectionHeader {
-                // raw: the catalog title, upper-cased for the locale.
-                title: raw(self.i18n.upper_for_display(&self.t(title).into_string())),
+                title: self.t(title).into(),
                 open,
                 toggle,
                 trailing: summary.into_iter().collect(),

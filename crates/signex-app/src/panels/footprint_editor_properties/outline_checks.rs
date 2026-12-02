@@ -36,7 +36,7 @@ pub(super) fn view_outline_checks<'a>(
     col = col.push(
         collapsible_section_header(
             SECTION,
-            &t!(i18n, ids::BOARD_SKETCH_CHECKS_SECTION).into_string(),
+            t!(i18n, ids::BOARD_SKETCH_CHECKS_SECTION),
             collapsed_sections,
             palette.section,
             i18n,
@@ -176,7 +176,7 @@ fn view_fab_profile<'a>(
     col = col.push(
         collapsible_section_header(
             FAB_SECTION,
-            &t!(i18n, ids::BOARD_SKETCH_FAB_SECTION).into_string(),
+            t!(i18n, ids::BOARD_SKETCH_FAB_SECTION),
             collapsed_sections,
             palette.section,
             i18n,

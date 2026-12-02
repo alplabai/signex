@@ -161,11 +161,11 @@ pub(super) fn section_with<'a>(
 
 /// The shared section header over this panel's title and header control.
 fn section_header<'a>(form: &Form<'a>, spec: SectionSpec<'a>, open: bool) -> Element<'a, PanelMsg> {
-    let title = form.ctx.i18n.upper_for_display(&form.text(spec.title));
     shared_section_header(
         &form.ctx.tokens,
+        &form.ctx.i18n,
         SectionHeader {
-            title: rendered(title),
+            title: rendered(form.text(spec.title)),
             open,
             toggle: super::super::widgets::section_toggle_key(spec.key, spec.starts_closed),
             trailing: spec.trailing.into_iter().collect(),
