@@ -252,6 +252,7 @@ fn a_pin_name_is_inside_the_body_past_the_pin_end() {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(x, y),
             rotation,
             length: 2.54,
@@ -345,6 +346,7 @@ fn pins_stroke_at_the_symbols_library_width() {
         pin: Pin {
             direction: signex_types::schematic::PinDirection::Passive,
             shape_style: signex_types::schematic::PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(-5.08, 0.0),
             rotation: 0.0,
             length: 2.54,

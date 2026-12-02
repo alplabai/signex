@@ -48,7 +48,7 @@ LAYER {
    ROW=5
    CONTEXT=BOARD
    TYPE=SIGNAL
-   NAME=topcopper
+   NAME=l1
    POLARITY=POSITIVE
    START_NAME=
    END_NAME=
@@ -68,7 +68,7 @@ LAYER {
    ROW=7
    CONTEXT=BOARD
    TYPE=POWER_GROUND
-   NAME=inner1copper
+   NAME=l2
    POLARITY=POSITIVE
    START_NAME=
    END_NAME=
@@ -88,7 +88,7 @@ LAYER {
    ROW=9
    CONTEXT=BOARD
    TYPE=POWER_GROUND
-   NAME=inner2copper
+   NAME=l3
    POLARITY=POSITIVE
    START_NAME=
    END_NAME=
@@ -108,7 +108,7 @@ LAYER {
    ROW=11
    CONTEXT=BOARD
    TYPE=SIGNAL
-   NAME=bottomcopper
+   NAME=l4
    POLARITY=POSITIVE
    START_NAME=
    END_NAME=
@@ -140,8 +140,8 @@ LAYER {
    TYPE=DRILL
    NAME=drill_pth
    POLARITY=POSITIVE
-   START_NAME=topcopper
-   END_NAME=bottomcopper
+   START_NAME=l1
+   END_NAME=l4
    OLD_NAME=
 }
 LAYER {
@@ -150,8 +150,8 @@ LAYER {
    TYPE=ROUT
    NAME=edgecuts
    POLARITY=POSITIVE
-   START_NAME=topcopper
-   END_NAME=bottomcopper
+   START_NAME=l1
+   END_NAME=l4
    OLD_NAME=
 }
 LAYER {
@@ -207,7 +207,7 @@ SAVE_USER=
 === steps/pcb/eda/data
 UNITS=MM
 HDR Signex
-LYR topcopper inner1copper inner2copper bottomcopper
+LYR l1 l2 l3 l4
 #
 # NET 0
 NET $NONE$
@@ -460,39 +460,6 @@ RC -1.225 -0.475 0.8 0.95
 PIN 2 S 0.825 0 0 E S
 RC 0.425 -0.475 0.8 0.95
 #
-=== steps/pcb/layers/bottomcopper/features
-UNITS=MM
-#
-#Feature symbol names
-#
-$0 rect1700x1700
-$1 r1700
-$2 r500
-#
-#Feature attribute names
-#
-#
-#Layer features
-#
-P 3 12.81 0 P 0 0
-P 3 10.27 1 P 0 0
-P 3 7.73 1 P 0 0
-P 3 5.19 1 P 0 0
-P 9.5 13.5 2 P 0 0
-P 8.55 16 2 P 0 0
-P 6.5 9.6 2 P 0 0
-P 12.6 16.4 2 P 0 0
-P 12.6 12.4 2 P 0 0
-P 16.3 10.7 2 P 0 0
-P 15.3 9.8 2 P 0 0
-P 20.5 10.5 2 P 0 0
-P 21.3 9.325 2 P 0 0
-P 20.5 8.15 2 P 0 0
-P 19.6 6.9 2 P 0 0
-P 8 10.4 2 P 0 0
-P 11.2 6.84 2 P 0 0
-P 21.225 5.2 2 P 0 0
-P 22.775 5.2 2 P 0 0
 === steps/pcb/layers/bottomcourtyard/features
 UNITS=MM
 #
@@ -716,7 +683,104 @@ L 25 0 1 0 0 P 0
 L 1 0 0 1 0 P 0
 L 0 1 0 17 0 P 0
 L 0 17 1 18 0 P 0
-=== steps/pcb/layers/inner1copper/features
+=== steps/pcb/layers/l1/features
+UNITS=MM
+#
+#Feature symbol names
+#
+$0 rect1700x1700
+$1 r1700
+$2 rect600x1100xr150
+$3 rect900x950xr225
+$4 rect500x350xr87.5
+$5 rect800x950xr200
+$6 r400
+$7 r200
+$8 r500
+#
+#Feature attribute names
+#
+@0 .smd
+#
+#Layer features
+#
+P 3 12.81 0 P 0 0
+P 3 10.27 1 P 0 0
+P 3 7.73 1 P 0 0
+P 3 5.19 1 P 0 0
+P 8.55 12.4 2 P 0 0;0
+P 9.5 12.4 2 P 0 0;0
+P 10.45 12.4 2 P 0 0;0
+P 10.45 14.6 2 P 0 0;0
+P 8.55 14.6 2 P 0 0;0
+P 6.5 12.4 3 P 0 8 90;0
+P 6.5 10.85 3 P 0 8 90;0
+P 12.6 15.175 3 P 0 8 90;0
+P 12.6 13.625 3 P 0 8 90;0
+P 17 9.975 4 P 0 0;0
+P 17 9.325 4 P 0 0;0
+P 17 8.675 4 P 0 0;0
+P 17 8.025 4 P 0 0;0
+P 19 8.025 4 P 0 0;0
+P 19 8.675 4 P 0 0;0
+P 19 9.325 4 P 0 0;0
+P 19 9.975 4 P 0 0;0
+P 21.225 6.4 3 P 0 0;0
+P 22.775 6.4 3 P 0 0;0
+P 8 9.38 5 P 0 8 90;0
+P 8 7.73 5 P 0 8 90;0
+P 10 6.84 5 P 0 8 90;0
+P 10 5.19 5 P 0 8 90;0
+L 3 12.81 4 12.81 6 P 0
+L 4 12.81 4.41 12.4 6 P 0
+L 4.41 12.4 6.5 12.4 6 P 0
+L 6.5 12.4 8.55 12.4 6 P 0
+L 10.45 12.4 10.45 11 6 P 0
+L 10.45 11 8.55 11 6 P 0
+L 8.55 11 8.55 12.4 6 P 0
+L 17 8.675 14 8.675 7 P 0
+L 14 8.675 13.055 7.73 7 P 0
+L 13.055 7.73 8 7.73 7 P 0
+L 8 7.73 3 7.73 7 P 0
+L 17 8.025 14.6 8.025 7 P 0
+L 14.6 8.025 11.765 5.19 7 P 0
+L 11.765 5.19 10 5.19 7 P 0
+L 10 5.19 3 5.19 7 P 0
+L 9.5 12.4 9.5 13.5 7 P 0
+L 8.55 14.6 8.55 16 7 P 0
+L 6.5 10.85 6.5 9.6 7 P 0
+L 12.6 15.175 12.6 16.4 7 P 0
+L 12.6 13.625 12.6 12.4 7 P 0
+L 17 9.975 16.3 10.7 7 P 0
+L 17 9.325 15.8 9.325 7 P 0
+L 15.8 9.325 15.3 9.8 7 P 0
+L 19 9.975 20 9.975 7 P 0
+L 20 9.975 20.5 10.5 7 P 0
+L 19 9.325 21.3 9.325 7 P 0
+L 19 8.675 20 8.675 7 P 0
+L 20 8.675 20.5 8.15 7 P 0
+L 19 8.025 19.6 7.4 7 P 0
+L 19.6 7.4 19.6 6.9 7 P 0
+L 8 9.38 8 10.4 7 P 0
+L 10 6.84 11.2 6.84 7 P 0
+L 21.225 6.4 21.225 5.2 7 P 0
+L 22.775 6.4 22.775 5.2 7 P 0
+P 9.5 13.5 8 P 0 0
+P 8.55 16 8 P 0 0
+P 6.5 9.6 8 P 0 0
+P 12.6 16.4 8 P 0 0
+P 12.6 12.4 8 P 0 0
+P 16.3 10.7 8 P 0 0
+P 15.3 9.8 8 P 0 0
+P 20.5 10.5 8 P 0 0
+P 21.3 9.325 8 P 0 0
+P 20.5 8.15 8 P 0 0
+P 19.6 6.9 8 P 0 0
+P 8 10.4 8 P 0 0
+P 11.2 6.84 8 P 0 0
+P 21.225 5.2 8 P 0 0
+P 22.775 5.2 8 P 0 0
+=== steps/pcb/layers/l2/features
 UNITS=MM
 #
 #Feature symbol names
@@ -823,7 +887,7 @@ P 8 10.4 2 P 0 0
 P 11.2 6.84 2 P 0 0
 P 21.225 5.2 2 P 0 0
 P 22.775 5.2 2 P 0 0
-=== steps/pcb/layers/inner2copper/features
+=== steps/pcb/layers/l3/features
 UNITS=MM
 #
 #Feature symbol names
@@ -930,24 +994,17 @@ P 8 10.4 2 P 0 0
 P 11.2 6.84 2 P 0 0
 P 21.225 5.2 2 P 0 0
 P 22.775 5.2 2 P 0 0
-=== steps/pcb/layers/topcopper/features
+=== steps/pcb/layers/l4/features
 UNITS=MM
 #
 #Feature symbol names
 #
 $0 rect1700x1700
 $1 r1700
-$2 rect600x1100xr150
-$3 rect900x950xr225
-$4 rect500x350xr87.5
-$5 rect800x950xr200
-$6 r400
-$7 r200
-$8 r500
+$2 r500
 #
 #Feature attribute names
 #
-@0 .smd
 #
 #Layer features
 #
@@ -955,78 +1012,21 @@ P 3 12.81 0 P 0 0
 P 3 10.27 1 P 0 0
 P 3 7.73 1 P 0 0
 P 3 5.19 1 P 0 0
-P 8.55 12.4 2 P 0 0;0
-P 9.5 12.4 2 P 0 0;0
-P 10.45 12.4 2 P 0 0;0
-P 10.45 14.6 2 P 0 0;0
-P 8.55 14.6 2 P 0 0;0
-P 6.5 12.4 3 P 0 8 90;0
-P 6.5 10.85 3 P 0 8 90;0
-P 12.6 15.175 3 P 0 8 90;0
-P 12.6 13.625 3 P 0 8 90;0
-P 17 9.975 4 P 0 0;0
-P 17 9.325 4 P 0 0;0
-P 17 8.675 4 P 0 0;0
-P 17 8.025 4 P 0 0;0
-P 19 8.025 4 P 0 0;0
-P 19 8.675 4 P 0 0;0
-P 19 9.325 4 P 0 0;0
-P 19 9.975 4 P 0 0;0
-P 21.225 6.4 3 P 0 0;0
-P 22.775 6.4 3 P 0 0;0
-P 8 9.38 5 P 0 8 90;0
-P 8 7.73 5 P 0 8 90;0
-P 10 6.84 5 P 0 8 90;0
-P 10 5.19 5 P 0 8 90;0
-L 3 12.81 4 12.81 6 P 0
-L 4 12.81 4.41 12.4 6 P 0
-L 4.41 12.4 6.5 12.4 6 P 0
-L 6.5 12.4 8.55 12.4 6 P 0
-L 10.45 12.4 10.45 11 6 P 0
-L 10.45 11 8.55 11 6 P 0
-L 8.55 11 8.55 12.4 6 P 0
-L 17 8.675 14 8.675 7 P 0
-L 14 8.675 13.055 7.73 7 P 0
-L 13.055 7.73 8 7.73 7 P 0
-L 8 7.73 3 7.73 7 P 0
-L 17 8.025 14.6 8.025 7 P 0
-L 14.6 8.025 11.765 5.19 7 P 0
-L 11.765 5.19 10 5.19 7 P 0
-L 10 5.19 3 5.19 7 P 0
-L 9.5 12.4 9.5 13.5 7 P 0
-L 8.55 14.6 8.55 16 7 P 0
-L 6.5 10.85 6.5 9.6 7 P 0
-L 12.6 15.175 12.6 16.4 7 P 0
-L 12.6 13.625 12.6 12.4 7 P 0
-L 17 9.975 16.3 10.7 7 P 0
-L 17 9.325 15.8 9.325 7 P 0
-L 15.8 9.325 15.3 9.8 7 P 0
-L 19 9.975 20 9.975 7 P 0
-L 20 9.975 20.5 10.5 7 P 0
-L 19 9.325 21.3 9.325 7 P 0
-L 19 8.675 20 8.675 7 P 0
-L 20 8.675 20.5 8.15 7 P 0
-L 19 8.025 19.6 7.4 7 P 0
-L 19.6 7.4 19.6 6.9 7 P 0
-L 8 9.38 8 10.4 7 P 0
-L 10 6.84 11.2 6.84 7 P 0
-L 21.225 6.4 21.225 5.2 7 P 0
-L 22.775 6.4 22.775 5.2 7 P 0
-P 9.5 13.5 8 P 0 0
-P 8.55 16 8 P 0 0
-P 6.5 9.6 8 P 0 0
-P 12.6 16.4 8 P 0 0
-P 12.6 12.4 8 P 0 0
-P 16.3 10.7 8 P 0 0
-P 15.3 9.8 8 P 0 0
-P 20.5 10.5 8 P 0 0
-P 21.3 9.325 8 P 0 0
-P 20.5 8.15 8 P 0 0
-P 19.6 6.9 8 P 0 0
-P 8 10.4 8 P 0 0
-P 11.2 6.84 8 P 0 0
-P 21.225 5.2 8 P 0 0
-P 22.775 5.2 8 P 0 0
+P 9.5 13.5 2 P 0 0
+P 8.55 16 2 P 0 0
+P 6.5 9.6 2 P 0 0
+P 12.6 16.4 2 P 0 0
+P 12.6 12.4 2 P 0 0
+P 16.3 10.7 2 P 0 0
+P 15.3 9.8 2 P 0 0
+P 20.5 10.5 2 P 0 0
+P 21.3 9.325 2 P 0 0
+P 20.5 8.15 2 P 0 0
+P 19.6 6.9 2 P 0 0
+P 8 10.4 2 P 0 0
+P 11.2 6.84 2 P 0 0
+P 21.225 5.2 2 P 0 0
+P 22.775 5.2 2 P 0 0
 === steps/pcb/layers/topcourtyard/features
 UNITS=MM
 #

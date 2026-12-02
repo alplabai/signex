@@ -182,7 +182,7 @@ with no board or no root sheet is refused with a notice.
 | Kind | From | Update PCB does | Update schematic does |
 |---|---|---|---|
 | Missing on board | Add footprints, Links | Add to board, Link to its part | Remove from schematic (a part with no footprint); none on a link row |
-| Extra on board | Remove footprints | Remove from board | Add to schematic |
+| Extra on board | Remove footprints, and the footprints Update PCB keeps unlinked | Remove from board; blocked on a footprint kept unlinked | Add to schematic |
 | Net differences | Nets, Pad nets | Add, remove or rename a net; move, connect or disconnect a pin | a pin row: the pin goes on the board's net; none on a net-table row |
 | Footprint mismatches | Change footprints (+ Back Annotate's footprint row) | Swap footprint | opens Assign Footprints with the part ticked (not a staged choice) |
 | Value changes | Values, Designators (+ Back Annotate's rows) | Set value, Set designator | Take board value, Take board designator |
@@ -208,6 +208,19 @@ link to the part (or a link to another one). Its Board cell reads "not
 linked" in italic, as an absent side does, rather than the designator again,
 and the board jump still finds the footprint (mockup row 162, #3059).
 
+A footprint placed on the board without a part (no schematic link and no
+part of its designator, as Place ▸ Component on a board leaves it, #2505)
+is an Extra on board row too (#3394), though Update PCB lists no removal
+for it, only its "kept unlinked" note. The row starts skipped, as every
+Extra on board row does. Its Update schematic is Add to schematic (below),
+on the root sheet. Its Update PCB, Remove from board, is blocked with the
+reason "Placed on the board without a part. Update PCB keeps it.", since
+Update PCB keeps such a footprint on purpose; a command-line Apply that
+names it refuses the same way. The row is keyed as that removal would be,
+so its id is stable across reads. Update PCB's own dialog is unchanged: it
+lists the footprint as a kept-unlinked note, not as a row, and the note
+stays under Compare's rows as well.
+
 A pad that keeps its net and only gains its lock is not a difference, so
 the report leaves it out and its Apply does not set that lock. Update PCB
 does not list it either (#3060): Execute locks it along with the rows it
@@ -229,7 +242,8 @@ design read and paired with the row by its Update PCB key:
   pad number, with the board's designator and value, off the page (25.4 mm
   right of the page edge, below any part already there). It goes on the
   placement the footprint's stale link names, under the link's unit uuid,
-  so the link holds again; when that placement is gone, on the root sheet.
+  so the link holds again; when that placement is gone, or the footprint
+  has no link at all, on the root sheet.
   It binds no footprint: Assign Footprints gives it one (#2653).
 - **Remove from schematic** (a part with no footprint): every unit of the
   part is deleted at its placement. The confirmation before Apply lists it

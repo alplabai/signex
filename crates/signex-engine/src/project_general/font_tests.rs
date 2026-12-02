@@ -95,3 +95,27 @@ fn undo_and_redo_walk_a_description_and_a_font_in_order() {
     assert!(history.redo(&mut data));
     assert_eq!(families(&data), ["House"]);
 }
+
+#[test]
+fn the_board_text_font_is_one_undo_step_and_undo_of_a_font_add_leaves_it() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let set = |family: Option<&str>| ProjectFontCommand::SetBoardTextFont {
+        family: family.map(str::to_string),
+    };
+    assert_eq!(history.apply_font(&mut data, &add("House", "aa")), Ok(true));
+    assert_eq!(history.apply_font(&mut data, &set(Some("House"))), Ok(true));
+    assert_eq!(
+        history.apply_font(&mut data, &set(Some("House"))),
+        Ok(false),
+        "the same family again records nothing"
+    );
+    assert_eq!(data.board_text_font().as_deref(), Some("House"));
+    assert!(history.undo(&mut data));
+    assert_eq!(data.board_text_font(), None);
+    assert_eq!(families(&data), ["House"], "the font add is its own step");
+    assert!(history.redo(&mut data));
+    assert_eq!(data.board_text_font().as_deref(), Some("House"));
+    assert_eq!(history.apply_font(&mut data, &set(None)), Ok(true));
+    assert_eq!(data.board_text_font_raw(), None);
+}

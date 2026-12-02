@@ -350,7 +350,7 @@ git grep -c gui_only "${T}" -- crates/signex-app | awk -F: '{s+=$3} END{print s}
 git show "${T}:crates/signex-app/src/keymap/testdata/catalog.golden.tsv" | rg -c gui_only                                  # 166
 ```
 
-The guards a command passes are `CommandMetadata::headless_refusal` (`keymap/catalog/mod.rs`), `missing_headless_operand` (`app/command/operands.rs`), `honest_status` (`signex-cli/src/session.rs`) and, on the agent channel, `allow::refusal` (`app/agent/allow.rs`).
+The guards a command passes are `CommandMetadata::headless_refusal` (`command/catalog/mod.rs`), `missing_headless_operand` (`app/command/operands.rs`), `honest_status` (`signex-cli/src/session.rs`) and, on the agent channel, `allow::refusal` (`app/agent/allow.rs`).
 
 **Parity work so far.** Closed issues and PRs of headless-parity work, some of which ADR-0006 reuses (#1934, #2172): #1926 (runtime config root), #1927 (task driver for iced actions), #1929 (text measurer and font catalog), #1931 (file-dialog seams), #1932 (diagnostics and pref writes), #1934 (operand schema), #2170 (refuse GUI-only commands), #2172 (address documents without UI state), #2243 (attach or run headless); #2155 (run operands) in part.
 

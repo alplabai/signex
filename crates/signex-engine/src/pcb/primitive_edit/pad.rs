@@ -6,6 +6,7 @@
 use pcb_geom::{Placement, PointNm, Side, pad_world_center};
 use signex_types::pcb::{Footprint, LayerSizes, Pad, PadNet, PadShape, PcbBoard, Point};
 use signex_types::pcb_layer::CopperLayer;
+use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_pad_shape::pad_shape_fault;
 use signex_types::pcb_stack::{StackMode, board_copper_layers, sizes_in_mode};
 use uuid::Uuid;
@@ -52,6 +53,12 @@ pub enum PadEdit {
         spoke_width: Option<Option<f64>>,
         spokes: Option<Option<u8>>,
     },
+    /// The pad's own solder mask or paste expansion (#3228); `None` follows
+    /// the board's rule again.
+    Mask(MaskKind, Option<MaskValue>),
+    /// The pad's own expansion set to the one it is made with now: Source
+    /// switched to Manual starts at the rule's value.
+    MaskManual(MaskKind),
 }
 
 /// The command setting `edit` on every pad in `pads` (footprint, pad). A
@@ -181,6 +188,18 @@ pub(super) fn apply(
                 return Err(PrimitiveEditRefusal::PadThermal(fault));
             }
             pad.thermal = thermal;
+        }
+        PadEdit::Mask(kind, value) => {
+            if value.is_some_and(|v| !v.is_valid()) {
+                return Err(PrimitiveEditRefusal::PadMask);
+            }
+            pad.mask.set(*kind, *value);
+        }
+        PadEdit::MaskManual(kind) => {
+            if pad.mask.get(*kind).is_none() {
+                let now = board.pad_mask_value(pad, *kind);
+                pad.mask.set(*kind, Some(now));
+            }
         }
     }
     // The file refuses such a pad on save and load, so the edit does too.

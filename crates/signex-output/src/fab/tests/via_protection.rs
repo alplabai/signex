@@ -80,7 +80,7 @@ fn odb_marks_protected_holes_with_the_declared_option() {
     let board = board_with_capped_via();
     let job = super::odb::job(&board, &FabExtras::of_board(&board), "fab");
     let userattr = &job["misc/userattr"];
-    assert!(userattr.starts_with("OPTION {\n"), "{userattr}");
+    assert!(userattr.starts_with("UNITS=MM\nOPTION {\n"), "{userattr}");
     assert!(userattr.contains("NAME=ipc_4761\n"), "{userattr}");
     assert!(
         userattr.contains("OPTIONS=I-a;I-b;II;III-a;III-b;IV-a;IV-b;V;VI-a;VI-b;VII\n"),

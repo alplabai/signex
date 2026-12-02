@@ -24,7 +24,8 @@
 use super::*;
 
 use crate::app::command::{CommandArgs, CommandContext, InvocationContext, bridge, is_enabled};
-use crate::keymap::{AppCommandId, CatalogTextExt};
+use crate::command::catalog::CatalogTextExt;
+use crate::keymap::AppCommandId;
 use std::collections::BTreeSet;
 
 use super::menus::{
@@ -107,6 +108,7 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("Open", "tree-addressed"),
     // The project root's Add New to Project flyout.
     ("Schematic", "tree-addressed"),
+    ("Schematic from template...", "tree-addressed"),
     ("PCB", "tree-addressed"),
     ("Component Library", "project action"),
     ("PCB Library", "tree-addressed"),
@@ -243,7 +245,7 @@ fn check_rows(
         match item.command_id {
             Some(id) => {
                 walk.seen += 1;
-                let meta = crate::keymap::metadata_for_str(id).unwrap_or_else(|| {
+                let meta = crate::command::catalog::metadata_for_str(id).unwrap_or_else(|| {
                     panic!("{origin}: row {:?} names unknown id {id}", item.label)
                 });
                 assert_eq!(

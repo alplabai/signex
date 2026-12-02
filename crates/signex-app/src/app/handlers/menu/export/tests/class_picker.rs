@@ -28,7 +28,7 @@ pub(super) fn child_label_selected(dir: &str) -> (Signex, Uuid, Uuid) {
 }
 
 /// [`child_label_selected`] with `edit` applied to the child sheet first.
-fn child_label_selected_with(
+pub(super) fn child_label_selected_with(
     dir: &str,
     edit: impl FnOnce(&mut signex_types::schematic::SchematicSheet),
 ) -> (Signex, Uuid, Uuid) {

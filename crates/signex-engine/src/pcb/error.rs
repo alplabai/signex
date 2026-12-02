@@ -98,6 +98,8 @@ pub enum BoardCommandError {
     UnknownNet(u32),
     #[error("the hole ({hole} mm) must fit inside the copper around it ({diameter} mm)")]
     HoleTooLarge { hole: f64, diameter: f64 },
+    #[error("the hole ({hole} mm) must be no wider than its slot ({length} mm) is long")]
+    HoleWiderThanSlot { hole: f64, length: f64 },
     #[error("{field} must be a finite number")]
     NonFinite { field: &'static str },
     #[error("{field} holds a number the board file cannot store")]

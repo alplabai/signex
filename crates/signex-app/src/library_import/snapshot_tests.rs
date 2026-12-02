@@ -371,3 +371,36 @@ fn a_library_id_already_open_elsewhere_is_not_recorded() {
     use signex_i18n::RenderTranslatable as _;
     assert!(card.detail.render_en_us().contains("same library id"));
 }
+
+/// #3076: an import into a project whose file an extension holds is
+/// refused before the job starts: the converter never runs and no library
+/// is written, and the project file is as it was.
+#[test]
+fn an_import_into_a_held_project_writes_nothing() {
+    use crate::app::{test_hold_lease as hold, test_lease_holder_host as holder_host};
+    let dir = tempfile::tempdir().unwrap();
+    let (host, book) = holder_host();
+    let mut app = crate::app::app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"])
+        .with_extensions(host);
+    let project = app.document_state.projects[0].path.clone();
+    std::fs::write(&project, "the project file").unwrap();
+    hold(&book, &project);
+    let out = dir.path().join("Conformance");
+
+    let task = app.start_library_import(job(dir.path(), RunMode::Import), MountScope::ThisProject);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .unwrap();
+
+    assert!(app.library.import.running.is_none(), "no import runs");
+    assert!(!out.exists(), "no library was written");
+    assert!(
+        !dir.path().join("Conformance.ran").exists(),
+        "the converter did not run"
+    );
+    assert!(app.document_state.projects[0].data.libraries.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(&project).unwrap(),
+        "the project file"
+    );
+}

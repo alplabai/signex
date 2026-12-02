@@ -1,7 +1,7 @@
 //! The catalog words of the Design Checklist tab: templates, stages, states,
 //! links, results, notices and the reason an edit was refused.
 
-use signex_i18n::{I18n, Localized, MessageId, Translatable, ids, t};
+use signex_i18n::{I18n, Localized, MessageId, RenderTranslatable, Translatable, ids, t};
 use signex_types::project::{
     ChecklistLink, ChecklistProblem, ChecklistStage, ChecklistTemplate, ItemState, LinkResult,
     ObjectTarget,
@@ -170,6 +170,7 @@ pub(super) fn problem_words(problem: &ChecklistProblem, i18n: &I18n) -> Localize
         P::NotStored(reason) => {
             t!(i18n, ids::CHECKLIST_PROBLEM_NOT_STORED, "reason" => reason.as_str())
         }
+        P::Held(line) => crate::app::state::untranslated(line.as_str()).localized(i18n),
     }
 }
 
@@ -210,6 +211,7 @@ pub(super) fn problem_refusal(problem: &ChecklistProblem) -> Translatable {
         P::NotStored(reason) => {
             Translatable::new(ids::CHECKLIST_REFUSAL_NOT_STORED).arg("reason", reason.as_str())
         }
+        P::Held(line) => crate::app::state::untranslated(line.as_str()),
     }
 }
 

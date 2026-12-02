@@ -7,6 +7,7 @@
 //! views in [`views`]. See `docs/NOTEBOOK_ANNOTATIONS.md`, "References".
 
 mod badge_hover;
+mod badge_menu;
 mod buffer;
 pub(crate) mod commands;
 mod probe;
@@ -24,6 +25,7 @@ use iced::Task;
 use signex_i18n::{ids, t};
 use signex_notebook::{Badge, CardAction, Fix, Reference};
 
+pub use badge_menu::{BadgeMenu, badge_menu_list};
 pub use probe::NotebookProbe;
 pub use read::FileReferences;
 pub(crate) use read::{file_references, of_text, read_design};
@@ -96,6 +98,13 @@ pub enum NotebookReferenceMsg {
     /// The strip over a sheet a notebook cross-probe opened: Back to
     /// notebook (mockup row 197).
     BackToNotebookPressed,
+    /// A row of a badge's Alt+click menu was picked, or Enter pressed on
+    /// it (#3211).
+    BadgeMenuRowPicked { row: usize },
+    /// An arrow key moved the badge menu's row.
+    BadgeMenuStepped { forward: bool },
+    /// Esc closed the badge menu.
+    BadgeMenuDismissed,
 }
 
 impl Signex {
@@ -129,6 +138,15 @@ impl Signex {
             }
             NotebookReferenceMsg::CommandRead(read) => self.rerun_on_command_read(*read),
             NotebookReferenceMsg::BackToNotebookPressed => self.back_to_notebook(),
+            NotebookReferenceMsg::BadgeMenuRowPicked { row } => self.pick_badge_menu_row(row),
+            NotebookReferenceMsg::BadgeMenuStepped { forward } => {
+                self.step_badge_menu(forward);
+                Task::none()
+            }
+            NotebookReferenceMsg::BadgeMenuDismissed => {
+                self.ui_state.annotations.badge_menu = None;
+                Task::none()
+            }
         }
     }
 

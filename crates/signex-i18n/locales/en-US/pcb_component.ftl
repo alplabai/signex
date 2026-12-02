@@ -153,3 +153,5 @@ pcb-component-sch-mismatch-count = { $count ->
 # $designator is the component.
 pcb-component-swap-sheet-not-open = { $designator }: the board footprint changed, but the schematic was not updated because the part's sheet is not open
 pcb-component-swap-sheet-read-only = { $designator }: the board footprint changed, but the schematic was not updated because the part's sheet is read-only
+# $reason is the line saying an installed extension refused the edit of the part's sheet (#3076).
+pcb-component-swap-sheet-held = { $designator }: the board footprint changed, but the schematic was not updated. { $reason }

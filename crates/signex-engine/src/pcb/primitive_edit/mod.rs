@@ -83,6 +83,12 @@ pub enum PrimitiveEditRefusal {
     /// A pad thermal relief value no pour can use (#2593).
     #[error("{0}")]
     PadThermal(signex_types::pad_thermal::PadThermalFault),
+    /// A pad mask or paste expansion the file cannot store (#3228).
+    #[error("an expansion is a length or a percentage from -100 % to 100 %")]
+    PadMask,
+    /// A free pad follows the board's mask and paste rule (#3228).
+    #[error("a free pad follows the board's mask and paste rule")]
+    FreePadMask,
 }
 
 fn finite(value: f64) -> Result<f64, PrimitiveEditRefusal> {

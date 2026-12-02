@@ -40,7 +40,8 @@ impl Signex {
                 sheet,
             } => {
                 self.design_block_read(&path, &target, epoch, sheet);
-                Task::none()
+                // A Snippets card dropped while its file was read (#3141).
+                self.place_dropped_snippet(epoch)
             }
             PlacementExtrasMsg::ImportGraphicsRequested => self.import_graphics_dialog(),
             PlacementExtrasMsg::ImportGraphicsPicked(path) => self.read_graphics(path),

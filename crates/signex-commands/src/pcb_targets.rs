@@ -46,6 +46,7 @@ pub struct PcbTargets {
     /// Select Net and Highlight Net act on (2026-11-18).
     pub net: bool,
     /// The board's sketch mode is on in this window: the selection is the
-    /// sketch's, which Delete takes; Cut and Paste are grey (#3246).
+    /// sketch's, which Delete takes; Cut and Paste stay live and say why they
+    /// do nothing (#3351).
     pub sketching: bool,
 }

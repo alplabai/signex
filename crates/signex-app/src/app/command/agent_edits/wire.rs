@@ -4,7 +4,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::app::command::operand_handlers::operand_handler;
-use crate::keymap::{AppCommandId, OperandKind, metadata_for};
+use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for};
+use crate::keymap::AppCommandId;
 
 /// The most edits one call may carry: the app runs them all before the
 /// person's next keystroke is handled.
@@ -582,18 +583,8 @@ pub(super) fn step_refusal(command: &AppCommandId) -> Option<String> {
     if id == "apply_edits" {
         return Some("`apply_edits` cannot be one of its own edits".to_string());
     }
-    if meta.flags.gui_only {
-        return Some(format!("`{id}` is not runnable headless"));
-    }
-    if !meta.flags.mutates_doc {
-        return Some(format!(
-            "`{id}` does not edit a document in memory (queries, save, open and close run as their own commands)"
-        ));
-    }
-    if !meta.flags.undoable {
-        return Some(format!(
-            "`{id}` steps the history; an agent takes back its own step with `revert`"
-        ));
+    if let Some(why) = flag_refusal(meta) {
+        return Some(why);
     }
     if operand_handler(command).is_none() {
         return Some(format!("`{id}` has no operand form yet"));
@@ -611,10 +602,37 @@ pub(super) fn step_refusal(command: &AppCommandId) -> Option<String> {
         .map(|(_, why)| format!("`{id}` is refused in edits: {why}"))
 }
 
+/// Why the catalog flags of `meta` keep it out of an agent's labelled step,
+/// or `None`. A step never reaches the network (#3065): an edit carries no
+/// grants of its own, so the request path's `network-read` check cannot run
+/// per step.
+fn flag_refusal(meta: &CommandMetadata) -> Option<String> {
+    let id = meta.id;
+    if meta.flags.gui_only {
+        return Some(format!("`{id}` is not runnable headless"));
+    }
+    if signex_commands::capability::reaches_network(meta) {
+        return Some(format!(
+            "`{id}` reads from the network; an edit list does not carry it (run it as its own command with the `{NETWORK_READ_GRANT}` grant)"
+        ));
+    }
+    if !meta.flags.mutates_doc {
+        return Some(format!(
+            "`{id}` does not edit a document in memory (queries, save, open and close run as their own commands)"
+        ));
+    }
+    if !meta.flags.undoable {
+        return Some(format!(
+            "`{id}` steps the history; an agent takes back its own step with `revert`"
+        ));
+    }
+    None
+}
+
 /// The ids an edit list may carry, in catalog order.
 #[cfg(test)]
 pub(crate) fn editable_ids() -> Vec<&'static str> {
-    crate::keymap::all_command_ids()
+    crate::command::catalog::all_command_ids()
         .filter(|id| AppCommandId::new(*id).is_ok_and(|id| edit_refusal(&id).is_none()))
         .collect()
 }
@@ -625,6 +643,31 @@ mod tests {
 
     fn id(name: &str) -> AppCommandId {
         AppCommandId::new(name).unwrap()
+    }
+
+    /// #3065: an undoable edit that reads from the network is never a step of
+    /// an edit list, whose edits carry no `network-read` grant; the same edit
+    /// offline is let through by the flags.
+    #[test]
+    fn an_edit_that_reads_from_the_network_is_not_a_step() {
+        let online = CommandMetadata {
+            id: "network_edit",
+            category: "edit",
+            flags: crate::command::catalog::CommandFlags::MUTATES,
+            needs_network: true,
+            ..CommandMetadata::DEFAULT
+        };
+        let why = flag_refusal(&online).expect("refused");
+        assert!(
+            why.contains("`network_edit` reads from the network"),
+            "{why}"
+        );
+        assert!(why.contains("`network-read`"), "{why}");
+        let offline = CommandMetadata {
+            needs_network: false,
+            ..online
+        };
+        assert_eq!(flag_refusal(&offline), None);
     }
 
     /// The revisions of a cross-sheet call are an object of whole numbers, and

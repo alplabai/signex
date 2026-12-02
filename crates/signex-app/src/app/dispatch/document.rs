@@ -186,6 +186,7 @@ impl Signex {
                 iced::Task::batch([task, self.finish_update()])
             }
             FileMsg::SaveAllProbed(plan) => {
+                self.document_state.finish_save_all_probe();
                 let task = self.begin_save_all_planned(*plan);
                 iced::Task::batch([task, self.finish_update()])
             }
@@ -277,6 +278,7 @@ impl Signex {
                     if !behind {
                         self.activate_tab_for_path(&path);
                     }
+                    self.resume_tree_room(&path);
                     return self.finish_update();
                 }
                 match result {
@@ -285,6 +287,7 @@ impl Signex {
                         if let Some(disk) = &disk
                             && self.alias_if_open(&path, disk, !behind)
                         {
+                            self.resume_tree_room(&path);
                             return self.finish_update();
                         }
                         if behind {
@@ -301,6 +304,8 @@ impl Signex {
                     }
                     Err(message) => self.report_open_failure(message),
                 }
+                // A room row clicked while the board was closed (#3381).
+                self.resume_tree_room(&path);
                 self.finish_update()
             }
         }
@@ -439,6 +444,10 @@ impl Signex {
             BomPreviewMsg::SetRule(rule, enabled) => {
                 self.handle_bom_preview_set_rule(rule, enabled);
                 self.finish_update()
+            }
+            BomPreviewMsg::ColumnSet(msg) => {
+                let task = self.handle_bom_column_set(msg);
+                iced::Task::batch([task, self.finish_update()])
             }
             BomPreviewMsg::ToggleColumn(col) => {
                 self.handle_bom_preview_toggle_column(col);

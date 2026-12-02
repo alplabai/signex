@@ -11,6 +11,7 @@
 pub mod builtins;
 pub mod model;
 pub mod problems;
+pub mod snapshot;
 pub mod store;
 
 #[cfg(test)]
@@ -24,6 +25,7 @@ pub use model::{
     BuiltinLayout, Captured, DeletedLayout, DocumentSplit, LayoutId, Layouts, NameClash, Naming,
     RenameRefusal, SaveOutcome, SaveRefusal, WorkspaceLayout,
 };
+pub use snapshot::{TabKey, WorkspaceSnapshot};
 pub use store::{ImportRefusal, LayoutProblem, PrefsWorkspaceLayoutsStore, WorkspaceLayoutsStore};
 
 /// How long the "Deleted layout" toast offers Undo.
@@ -45,6 +47,8 @@ pub struct WorkspaceLayoutsState {
     pub manage: Option<ManageLayoutsDialog>,
     /// Hands out the undo-toast generations.
     pub toast_generation: u64,
+    /// The workspace Save Workspace Snapshot kept, for this session (#3069).
+    pub snapshot: Option<WorkspaceSnapshot>,
     /// The document area's panes (mockup row 207) and the splits kept per
     /// project: the arrangement a layout's split stands beside.
     pub panes: crate::document_panes::DocumentPanesState,
@@ -67,6 +71,7 @@ impl WorkspaceLayoutsState {
                 save: None,
                 manage: None,
                 toast_generation: 0,
+                snapshot: None,
                 panes: crate::document_panes::DocumentPanesState::boot(
                     prefs,
                     Arc::new(crate::document_panes::PrefsDocumentPanesStore::user_prefs()),
@@ -226,6 +231,10 @@ pub enum WorkspaceLayoutMsg {
     /// View ▸ Window ▸ Layouts ▸ Reset "<name>": the active built-in's
     /// override is dropped and the built-in applied as shipped.
     ResetActiveRequested,
+    /// Save Workspace Snapshot: keep the whole workspace as it is (#3069).
+    SnapshotSaveRequested,
+    /// Restore Workspace Snapshot: put the kept workspace back exactly.
+    SnapshotRestoreRequested,
     Save(SaveLayoutMsg),
     Manage(ManageLayoutsMsg),
     /// The list's `prefs.json` write finished; the error is what Messages shows.

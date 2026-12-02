@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{ProjectData, UnknownJson, VariantProblem, is_base_variant};
+use super::{ProjectData, StoredNotFittedStyle, UnknownJson, VariantProblem, is_base_variant};
 use crate::pcb::SymbolLink;
+use crate::schematic::NotFittedStyle;
 
 /// The `.snxprj` key of the settings.
 pub(super) const VARIANT_SETTINGS_KEY: &str = "variant_settings";
@@ -126,6 +127,10 @@ pub struct VariantSettings {
     /// What each variant changes on its parts, in the order set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<VariantPart>,
+    /// How a part not fitted in the active variant draws (#3393); absent is
+    /// the default, Grey + cross. See [`ProjectData::set_not_fitted_style`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_fitted_style: Option<StoredNotFittedStyle>,
     /// Keys a newer build wrote here (#788), kept for re-save.
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
     pub unknown: UnknownJson,
@@ -134,7 +139,24 @@ pub struct VariantSettings {
 impl VariantSettings {
     /// True when nothing is set: the key is not written.
     pub fn is_empty(&self) -> bool {
-        self.default.is_none() && self.parts.is_empty() && self.unknown.is_empty()
+        !self.holds_variant_edits() && self.not_fitted_style.is_none()
+    }
+
+    /// Something beyond the not-fitted style is set: a default variant,
+    /// a part's setting or a newer build's key. Such settings write
+    /// `snxprj/1.1` ([`super::snxprj_token`]); the style alone does not,
+    /// since a build that predates it keeps it in its unknown-key bag.
+    pub fn holds_variant_edits(&self) -> bool {
+        self.default.is_some() || !self.parts.is_empty() || !self.unknown.is_empty()
+    }
+
+    /// The style a not-fitted part draws in: the stored one, else the
+    /// default (also for a value only a newer build reads).
+    pub fn not_fitted_style(&self) -> NotFittedStyle {
+        match &self.not_fitted_style {
+            Some(StoredNotFittedStyle::Known(style)) => *style,
+            Some(StoredNotFittedStyle::Newer(_)) | None => NotFittedStyle::default(),
+        }
     }
 
     /// What `variant` changes on the part `placed` names; Base (`None` or

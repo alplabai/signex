@@ -4,18 +4,23 @@
 //! project lists the file only after this returns, so a saved project never
 //! names a font file that is not on disk.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use iced::Task;
 use sha2::{Digest, Sha256};
-use signex_i18n::{Translatable, ids};
+use signex_i18n::{I18n, Translatable, ids, t};
 use signex_output::font_file::{FontFileProblem, inspect_font_file};
 use signex_types::atomic_io::atomic_write;
 use signex_types::project::{
-    FontFileInfo, MAX_PROJECT_FONT_BYTES, project_font_asset_path, project_font_extension,
+    FontFileInfo, MAX_PROJECT_FONT_BYTES, is_project_font_asset_path, project_font_asset_path,
+    project_font_extension,
 };
 
+use crate::app::Message;
 use crate::app::handlers::canvas::escapes_through_symlink;
 use crate::app::state::untrusted_file::{UntrustedRead, read_regular_file};
+use crate::ignore::IgnoreResult;
 
 /// A font file copied into the project, and what it said about itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -92,6 +97,43 @@ pub(super) fn store_font_file(
         info,
         copied: !present,
     })
+}
+
+/// Remove `path` (relative to `project_dir`), a font file an add copied that
+/// the project did not list, on a worker. Only a file of the project's font
+/// folder is removed, never one reached through a link out of the project;
+/// a failure is said in Messages.
+pub(super) fn remove_unlisted_copy(
+    project_dir: PathBuf,
+    path: String,
+    i18n: Arc<I18n>,
+) -> Task<Message> {
+    Task::future(async move {
+        tokio::task::spawn_blocking(move || remove_copy_now(&project_dir, &path, &i18n))
+            .await
+            .ignore("the removal says its own failure");
+    })
+    .discard()
+}
+
+fn remove_copy_now(project_dir: &Path, path: &str, i18n: &I18n) {
+    let target = project_dir.join(path);
+    if !is_project_font_asset_path(path) || escapes_through_symlink(project_dir, &target) {
+        return;
+    }
+    match std::fs::remove_file(&target) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            let line = t!(
+                i18n,
+                ids::PROJECT_FONTS_COPY_LEFT,
+                "path" => target.display().to_string(),
+                "why" => error.to_string()
+            );
+            crate::diagnostics::log_warning(line.into_string());
+        }
+    }
 }
 
 fn too_large(file_name: &str) -> Translatable {

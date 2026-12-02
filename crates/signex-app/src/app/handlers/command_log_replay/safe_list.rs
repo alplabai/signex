@@ -25,6 +25,11 @@ pub(in crate::app::handlers) enum ReplayProof {
     /// Delete or Duplicate on recorded targets, each exactly as the command
     /// found it.
     TargetsAsFound,
+    /// The fit toggle on recorded parts (#3372): on its own result it would
+    /// take it back, so it runs only in the project, active variant and
+    /// shown placement it ran in, on the parts and the variant's fit
+    /// settings as it found them.
+    FitAsFound,
 }
 
 /// Every command Replay may run.
@@ -42,6 +47,7 @@ pub(in crate::app::handlers) const SAFE_COMMANDS: &[(&str, ReplayProof)] = &[
     ("set_layer_color", ReplayProof::BoardValue),
     ("reset_layer_colors", ReplayProof::BoardValue),
     ("set_layer_stack", ReplayProof::BoardAsFound),
+    ("toggle_part_fit", ReplayProof::FitAsFound),
 ];
 
 /// The proof of the command `id`; `None` refuses it.

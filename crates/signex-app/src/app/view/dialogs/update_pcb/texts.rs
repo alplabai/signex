@@ -141,6 +141,7 @@ pub(super) fn problem(i18n: &I18n, why: &EcoBlock) -> Localized {
         EcoBlock::PourNetMissing(_) => t!(i18n, ids::UPDATE_PCB_PROBLEM_POUR_NET),
         EcoBlock::NoBoardOutline => t!(i18n, ids::UPDATE_PCB_PROBLEM_NO_OUTLINE),
         EcoBlock::PourLocked => t!(i18n, ids::UPDATE_PCB_PROBLEM_POUR_LOCKED),
+        EcoBlock::PlacedWithoutPart => t!(i18n, ids::UPDATE_PCB_PROBLEM_PLACED_WITHOUT_PART),
     }
 }
 
@@ -280,6 +281,7 @@ pub(in crate::app::view::dialogs) fn blocked(i18n: &I18n, why: &EcoBlock) -> Loc
         }
         EcoBlock::NoBoardOutline => t!(i18n, ids::UPDATE_PCB_BLOCKED_NO_OUTLINE),
         EcoBlock::PourLocked => t!(i18n, ids::UPDATE_PCB_BLOCKED_POUR_LOCKED),
+        EcoBlock::PlacedWithoutPart => t!(i18n, ids::UPDATE_PCB_BLOCKED_PLACED_WITHOUT_PART),
     }
 }
 

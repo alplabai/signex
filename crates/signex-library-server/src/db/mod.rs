@@ -10,6 +10,8 @@
 //!   table-name listing (`list_table_names` / `list_rows_in_table`) —
 //!   backing the `/tables` and `/rows` HTTP routes. Every row carries a
 //!   `revision`; updates and deletes are conditional on it ([`RowWrite`]).
+//! * edit locks ([`locks`]): who holds a row or primitive, checked in the
+//!   same transaction as the conditional write.
 //!
 //! The pool is a thin enum over SQLite (default for tests + offline) and
 //! Postgres (production). Each backend has its own migration set with
@@ -18,13 +20,21 @@
 //! shipped file is never edited; a DDL change is a new, higher-numbered
 //! migration in BOTH sets.
 
+pub mod locks;
 pub mod page;
 pub(crate) mod pn_unique;
 mod rows;
+mod tx;
 
 use std::str::FromStr;
 
+pub use locks::{
+    AcquireOutcome, LockHolder, LockInfo, LockKey, LockPolicy, LockedRow, ReleaseOutcome,
+    RenewOutcome, WriteGuard,
+};
 pub use page::{DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page};
+
+use tx::{Bind, Tx};
 
 use chrono::Utc;
 use signex_library::component::ComponentRow;
@@ -43,7 +53,7 @@ pub struct PrimitiveSummary {
 }
 
 /// Outcome of a conditional row update or delete.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RowWrite {
     /// Written. An update leaves the row at `revision`; a delete reports
     /// the revision it removed.
@@ -55,6 +65,11 @@ pub enum RowWrite {
     Missing,
     /// Refused: another row of the library already holds this part number.
     PnTaken,
+    /// Refused: another user holds a live lock on it. Checked before the
+    /// revision, so the writer sees the holder, not a stale revision.
+    Locked(LockInfo),
+    /// Refused: the server requires a lock and the caller holds none.
+    LockRequired,
 }
 
 /// Outcome of inserting a new row.
@@ -94,9 +109,28 @@ impl DbPool {
 #[derive(Clone)]
 pub struct AppState {
     pool: DbPool,
+    lock_policy: LockPolicy,
 }
 
 impl AppState {
+    fn from_pool(pool: DbPool) -> Self {
+        Self {
+            pool,
+            lock_policy: LockPolicy::default(),
+        }
+    }
+
+    /// Replace the lock settings (TTL bounds, per-user cap, whether a write
+    /// must hold a lock). `main` passes [`LockPolicy::from_env`].
+    pub fn with_lock_policy(mut self, policy: LockPolicy) -> Self {
+        self.lock_policy = policy;
+        self
+    }
+
+    pub fn lock_policy(&self) -> &LockPolicy {
+        &self.lock_policy
+    }
+
     /// Open an in-memory SQLite database. The pool is held to a single
     /// connection so tables persist for the lifetime of `AppState`.
     pub async fn new_sqlite_memory() -> sqlx::Result<Self> {
@@ -109,9 +143,7 @@ impl AppState {
             .max_lifetime(None)
             .connect_with(opts)
             .await?;
-        Ok(Self {
-            pool: DbPool::Sqlite(pool),
-        })
+        Ok(Self::from_pool(DbPool::Sqlite(pool)))
     }
 
     /// Connect to a remote backend. URL scheme picks the driver:
@@ -122,18 +154,14 @@ impl AppState {
                 .max_connections(8)
                 .connect(url)
                 .await?;
-            Ok(Self {
-                pool: DbPool::Postgres(pool),
-            })
+            Ok(Self::from_pool(DbPool::Postgres(pool)))
         } else {
             let opts = SqliteConnectOptions::from_str(url)?.create_if_missing(true);
             let pool = SqlitePoolOptions::new()
                 .max_connections(8)
                 .connect_with(opts)
                 .await?;
-            Ok(Self {
-                pool: DbPool::Sqlite(pool),
-            })
+            Ok(Self::from_pool(DbPool::Sqlite(pool)))
         }
     }
 
@@ -165,22 +193,25 @@ impl AppState {
         .await
     }
 
-    /// Replace a symbol if it is still at `base_revision`.
+    /// Replace a symbol if it is still at `base_revision` and `guard`'s user
+    /// is not locked out of it.
     pub async fn update_symbol(
         &self,
         library_id: Uuid,
         sym: &Symbol,
         base_revision: i64,
+        guard: &WriteGuard,
     ) -> sqlx::Result<RowWrite> {
         let payload = serde_json::to_string(sym).map_err(decode_err)?;
         update_primitive(
-            &self.pool,
+            self,
             "symbols",
             library_id,
             sym.uuid,
             &sym.name,
             &payload,
             base_revision,
+            guard,
         )
         .await
     }
@@ -219,22 +250,25 @@ impl AppState {
         .await
     }
 
-    /// Replace a footprint if it is still at `base_revision`.
+    /// Replace a footprint if it is still at `base_revision` and `guard`'s
+    /// user is not locked out of it.
     pub async fn update_footprint(
         &self,
         library_id: Uuid,
         fp: &Footprint,
         base_revision: i64,
+        guard: &WriteGuard,
     ) -> sqlx::Result<RowWrite> {
         let payload = serde_json::to_string(fp).map_err(decode_err)?;
         update_primitive(
-            &self.pool,
+            self,
             "footprints",
             library_id,
             fp.uuid,
             &fp.name,
             &payload,
             base_revision,
+            guard,
         )
         .await
     }
@@ -269,22 +303,25 @@ impl AppState {
         insert_primitive(&self.pool, "sims", library_id, sm.uuid, &sm.name, &payload).await
     }
 
-    /// Replace a sim model if it is still at `base_revision`.
+    /// Replace a sim model if it is still at `base_revision` and `guard`'s
+    /// user is not locked out of it.
     pub async fn update_sim(
         &self,
         library_id: Uuid,
         sm: &SimModel,
         base_revision: i64,
+        guard: &WriteGuard,
     ) -> sqlx::Result<RowWrite> {
         let payload = serde_json::to_string(sm).map_err(decode_err)?;
         update_primitive(
-            &self.pool,
+            self,
             "sims",
             library_id,
             sm.uuid,
             &sm.name,
             &payload,
             base_revision,
+            guard,
         )
         .await
     }
@@ -337,15 +374,16 @@ async fn insert_primitive(
 ) -> sqlx::Result<bool> {
     assert_primitive_table(table);
     let now = Utc::now().to_rfc3339();
-    // sqlx 0.8 doesn't templatise identifiers; format!() with the
-    // whitelisted table is safe (see `assert_primitive_table`).
+    // sqlx doesn't templatise identifiers; format!() with the whitelisted
+    // table is safe (see `assert_primitive_table`), so these queries hand
+    // their text to sqlx as `AssertSqlSafe`. Every value is a bind.
     let result = match pool {
         DbPool::Sqlite(pool) => {
             let sql = format!(
                 "INSERT INTO {table} (library_id, uuid, name, payload, created_at, updated_at) \
                  VALUES (?, ?, ?, ?, ?, ?)",
             );
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(library_id.to_string())
                 .bind(uuid.to_string())
                 .bind(name)
@@ -361,7 +399,7 @@ async fn insert_primitive(
                 "INSERT INTO {table} (library_id, uuid, name, payload, created_at, updated_at) \
                  VALUES ($1, $2, $3, $4, $5, $6)",
             );
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(library_id.to_string())
                 .bind(uuid.to_string())
                 .bind(name)
@@ -381,67 +419,82 @@ async fn insert_primitive(
 }
 
 /// Replace a primitive if it is still at `base_revision`, bumping the
-/// revision. One `UPDATE ... WHERE revision = ?`, so of two writers with
-/// the same base only one wins.
+/// revision. The lock check and one `UPDATE ... WHERE revision = ?` run in
+/// one transaction, so of two writers with the same base only one wins and a
+/// lock taken meanwhile cannot be bypassed.
+#[allow(clippy::too_many_arguments)]
 async fn update_primitive(
-    pool: &DbPool,
+    state: &AppState,
     table: &'static str,
     library_id: Uuid,
     uuid: Uuid,
     name: &str,
     payload: &str,
     base_revision: i64,
+    guard: &WriteGuard,
 ) -> sqlx::Result<RowWrite> {
     assert_primitive_table(table);
     let now = Utc::now().to_rfc3339();
-    let affected = match pool {
-        DbPool::Sqlite(pool) => {
-            let sql = format!(
-                "UPDATE {table} SET name = ?, payload = ?, updated_at = ?, \
-                     revision = revision + 1 \
-                 WHERE library_id = ? AND uuid = ? AND revision = ?",
-            );
-            sqlx::query(&sql)
-                .bind(name)
-                .bind(payload)
-                .bind(&now)
-                .bind(library_id.to_string())
-                .bind(uuid.to_string())
-                .bind(base_revision)
-                .execute(pool)
-                .await?
-                .rows_affected()
-        }
-        DbPool::Postgres(pool) => {
-            let sql = format!(
-                "UPDATE {table} SET name = $1, payload = $2, updated_at = $3, \
-                     revision = revision + 1 \
-                 WHERE library_id = $4 AND uuid = $5 AND revision = $6",
-            );
-            sqlx::query(&sql)
-                .bind(name)
-                .bind(payload)
-                .bind(&now)
-                .bind(library_id.to_string())
-                .bind(uuid.to_string())
-                .bind(base_revision)
-                .execute(pool)
-                .await?
-                .rows_affected()
-        }
-    };
+    let lib = library_id.to_string();
+    let id = uuid.to_string();
+    let key = LockKey::primitive(library_id, table, uuid);
+    let mut tx = Tx::begin(&state.pool).await?;
+    if let Some(refused) =
+        locks::guard_refusal(&mut tx, &key, guard, state.lock_policy.require_locks).await?
+    {
+        tx.rollback().await?;
+        return Ok(refused);
+    }
+    // sqlx doesn't templatise identifiers; `table` is whitelisted above.
+    let update = format!(
+        "UPDATE {table} SET name = ?, payload = ?, updated_at = ?, revision = revision + 1 \
+         WHERE library_id = ? AND uuid = ? AND revision = ?"
+    );
+    let affected = tx
+        .execute(
+            &update,
+            &[
+                Bind::Text(name),
+                Bind::Text(payload),
+                Bind::Text(&now),
+                Bind::Text(&lib),
+                Bind::Text(&id),
+                Bind::Int(base_revision),
+            ],
+        )
+        .await?;
     if affected > 0 {
+        locks::release_after_write(&mut tx, &key, guard, false).await?;
+        tx.commit().await?;
         return Ok(RowWrite::Applied {
             revision: base_revision + 1,
         });
     }
     // Matched nothing: the primitive is gone, or moved past the base.
-    Ok(
-        match fetch_primitive_payload(pool, table, library_id, uuid).await? {
-            Some((_, current_revision)) => RowWrite::Stale { current_revision },
-            None => RowWrite::Missing,
-        },
-    )
+    let current = tx
+        .fetch_texts(
+            &format!(
+                "SELECT CAST(revision AS TEXT) FROM {table} WHERE library_id = ? AND uuid = ?"
+            ),
+            &[Bind::Text(&lib), Bind::Text(&id)],
+        )
+        .await?;
+    tx.rollback().await?;
+    stale_or_missing(&current)
+}
+
+/// Read the answer to `SELECT CAST(revision AS TEXT) ...` after a conditional
+/// write matched nothing: no row means it is gone, else it moved past the
+/// caller's base.
+fn stale_or_missing(current: &[Vec<String>]) -> sqlx::Result<RowWrite> {
+    match current.first().and_then(|r| r.first()) {
+        Some(rev) => Ok(RowWrite::Stale {
+            current_revision: rev
+                .parse()
+                .map_err(|e: std::num::ParseIntError| sqlx::Error::Decode(Box::new(e)))?,
+        }),
+        None => Ok(RowWrite::Missing),
+    }
 }
 
 /// The stored JSON and its revision, read in one query.
@@ -456,7 +509,7 @@ async fn fetch_primitive_payload(
         DbPool::Sqlite(pool) => {
             let sql =
                 format!("SELECT payload, revision FROM {table} WHERE library_id = ? AND uuid = ?");
-            sqlx::query_as(&sql)
+            sqlx::query_as(sqlx::AssertSqlSafe(sql))
                 .bind(library_id.to_string())
                 .bind(uuid.to_string())
                 .fetch_optional(pool)
@@ -466,7 +519,7 @@ async fn fetch_primitive_payload(
             let sql = format!(
                 "SELECT payload, revision FROM {table} WHERE library_id = $1 AND uuid = $2"
             );
-            sqlx::query_as(&sql)
+            sqlx::query_as(sqlx::AssertSqlSafe(sql))
                 .bind(library_id.to_string())
                 .bind(uuid.to_string())
                 .fetch_optional(pool)
@@ -489,7 +542,7 @@ async fn list_primitive_summaries(
                     "SELECT library_id, uuid, name FROM {table} \
                      WHERE library_id = ? ORDER BY name, uuid LIMIT ? OFFSET ?"
                 );
-                sqlx::query(&sql)
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(lib.to_string())
                     .bind(page.limit)
                     .bind(page.offset)
@@ -499,7 +552,7 @@ async fn list_primitive_summaries(
                 let sql = format!(
                     "SELECT library_id, uuid, name FROM {table} ORDER BY name, uuid LIMIT ? OFFSET ?"
                 );
-                sqlx::query(&sql)
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(page.limit)
                     .bind(page.offset)
                     .fetch_all(pool)
@@ -529,7 +582,7 @@ async fn list_primitive_summaries(
                     "SELECT library_id, uuid, name FROM {table} \
                      WHERE library_id = $1 ORDER BY name, uuid LIMIT $2 OFFSET $3"
                 );
-                sqlx::query(&sql)
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(lib.to_string())
                     .bind(page.limit)
                     .bind(page.offset)
@@ -539,7 +592,7 @@ async fn list_primitive_summaries(
                 let sql = format!(
                     "SELECT library_id, uuid, name FROM {table} ORDER BY name, uuid LIMIT $1 OFFSET $2"
                 );
-                sqlx::query(&sql)
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(page.limit)
                     .bind(page.offset)
                     .fetch_all(pool)

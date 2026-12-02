@@ -152,3 +152,43 @@ fn a_pick_after_the_read_on_a_background_sheet_leaves_the_person_as_they_were() 
     };
     assert_eq!(app.command_context(None), dirty);
 }
+
+/// #3076: an edit waiting for its reads keeps a branch switch from starting
+/// (`a_write_is_running`); a result that lands during a checkout anyway is
+/// refused, never applied after it, no longer counted in flight, and its
+/// waiting caller is answered with the refusal.
+#[test]
+fn an_edit_waiting_for_its_reads_holds_off_a_switch_and_is_refused_during_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_with_closed_child(dir.path());
+    let pending = call_pending(&mut app, "assign_net_class", pick(dir.path(), "b.snxsch"));
+    assert_eq!(
+        app.document_state.agent_edits.in_flight, 1,
+        "fixture: the reads are in flight"
+    );
+    assert!(app.a_write_is_running(), "a switch does not start now");
+
+    app.begin_checkout("other".to_string());
+    let super::Pending { task, mut answer } = pending;
+    let landed = crate::task_driver::TaskDriver::new()
+        .outputs(task)
+        .expect("the reads land");
+    for message in landed {
+        let _ = app.update(message);
+    }
+
+    assert_eq!(app.document_state.agent_edits.in_flight, 0, "not in flight");
+    let line = answer
+        .try_recv()
+        .expect("the app did not drop the reply")
+        .expect("the waiting caller is answered");
+    let reply: Value = serde_json::from_str(&line).expect("a reply is JSON");
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("branch switch"), "{reply}");
+    let released = app.end_checkout();
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, released)
+        .expect("nothing held settles");
+    assert!(nets(&app).is_empty(), "the edit was not applied after it");
+}

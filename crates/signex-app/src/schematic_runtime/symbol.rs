@@ -420,15 +420,17 @@ pub(super) fn push_primitives(
                     stroke_color: Some(to_rgba(style.pin)),
                     stroke_width_mm: style.stroke_mm(*width),
                 }),
-                PinMark::ClockWedge { points } => {
-                    for pair in points.windows(2) {
-                        segment(
-                            sink,
-                            pair[0],
-                            pair[1],
-                            style.stroke_mm(*width),
-                            to_rgba(style.pin),
-                        );
+                PinMark::ClockWedge { .. } | PinMark::Hysteresis { .. } | PinMark::Glyph { .. } => {
+                    for stroke in mark.open_strokes() {
+                        for pair in stroke.windows(2) {
+                            segment(
+                                sink,
+                                pair[0],
+                                pair[1],
+                                style.stroke_mm(*width),
+                                to_rgba(style.pin),
+                            );
+                        }
                     }
                 }
             },

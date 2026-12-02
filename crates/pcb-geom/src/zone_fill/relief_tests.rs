@@ -33,6 +33,7 @@ fn pad(thermal: PadThermal) -> Pad {
         layer_sizes: None,
         net_locked: false,
         thermal,
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }

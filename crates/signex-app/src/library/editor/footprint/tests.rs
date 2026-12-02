@@ -160,7 +160,10 @@ fn move_by_modal_nudges_by_typed_delta() {
 fn place_text_frame_sets_frame_box() {
     use signex_library::primitive::footprint::FpGraphicKind;
     let mut fp = signex_library::primitive::footprint::Footprint::empty("FrameTool");
-    crate::library::editor::footprint::text_frame::add_text_frame(&mut fp, 0.0, 0.0, 4.0, 2.0);
+    let silk = crate::library::editor::footprint::state::draw_layer::DEFAULT_DRAW_LAYER;
+    crate::library::editor::footprint::text_frame::add_text_frame(
+        &mut fp, silk, 0.0, 0.0, 4.0, 2.0,
+    );
     match &fp.silk_f.last().unwrap().kind {
         FpGraphicKind::Text { frame, .. } => assert_eq!(*frame, Some((4.0, 2.0))),
         _ => panic!("expected Text"),

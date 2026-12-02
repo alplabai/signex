@@ -241,6 +241,7 @@ fn two_pad_part(
             layer_sizes: None,
             net_locked: false,
             thermal: Default::default(),
+            mask: Default::default(),
             unknown: Default::default(),
             unknown_columns: Default::default(),
         })

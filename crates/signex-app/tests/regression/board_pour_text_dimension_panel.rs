@@ -229,6 +229,32 @@ fn repour_of_a_shelved_pour_changes_nothing() {
     assert_eq!(area_panel(&f).copper, None, "and fills no shelved pour");
 }
 
+/// #3380: Fill Mode None is the Shelve state, so picking Hatched on a
+/// shelved pour unshelves it and sets the mode as one undo step.
+#[test]
+fn a_fill_mode_pick_on_a_shelved_pour_unshelves_it_in_the_same_step() {
+    use signex_types::zone_pour_shape::PourFillMode;
+    let mut f = open_board();
+    let target = picked_pour(&mut f);
+    send(&mut f, shelve(&target, true));
+    let hatched = panel(PcbPrimitiveMsg::PourFillPicked {
+        target: target.clone(),
+        fill: PourFillMode::Hatched,
+    });
+    let edited = assert_one_step(&mut f, |f| send(f, hatched));
+    assert!(!edited.zones[0].shelved, "unshelved");
+    assert_eq!(edited.zones[0].fill_mode, PourFillMode::Hatched);
+    assert!(!edited.zones[1].shelved, "the other pour is untouched");
+    assert_eq!(edited.zones[1].fill_mode, PourFillMode::Solid);
+
+    send(&mut f, Message::Edit(EditMsg::Redo));
+    send(&mut f, Message::Edit(EditMsg::Redo));
+    let shown = area_panel(&f);
+    assert_eq!(shown.shelved, Some(false));
+    assert_eq!(shown.fill_mode, Some(PourFillMode::Hatched));
+    assert!(shown.copper.is_some(), "the pour holds copper again");
+}
+
 #[test]
 fn shelve_all_and_unshelve_all_are_one_step_each_and_close_the_menu() {
     let mut f = open_board();

@@ -192,8 +192,11 @@ preference turns live checking off.
   the touched nets were checked again.
 - **Where.** Only with a window; a headless run checks with `check_erc`.
 - **Off.** `toggle_live_erc` flips the preference; `toggle_live_erc
-  enabled=false` sets it (`docs/CLI.md`, "Checks on demand"). Turning it off
-  drops a wait and a check in flight; the findings already shown stay.
+  enabled=false` sets it (`docs/CLI.md`, "Checks on demand"). Preferences ▸
+  Rule Profiles shows it as "Check nets as you edit" above the profile list
+  (#3142); the switch saves at once, as the profile edits on that page do, and
+  it and the command move the same preference. Turning it off drops a wait
+  and a check in flight; the findings already shown stay.
 
 ## Waivers
 

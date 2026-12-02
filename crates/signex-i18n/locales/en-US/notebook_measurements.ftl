@@ -28,6 +28,12 @@ notebook-timeline-export = export CSV
 notebook-timeline-export-title = Export the timeline as CSV
 notebook-timeline-exported = Design Notebook: the timeline was written to { $path }
 notebook-timeline-export-failed = Design Notebook: the timeline could not be written to { $path }: { $why }
+# Another target tab or quantity was picked and the compile reading it has
+# not landed yet. $quantity is "none" when no quantity was picked.
+notebook-timeline-export-unread = Design Notebook: the timeline's target or quantity is still being read; export again when it shows { $quantity ->
+        [none] { $target }
+       *[other] { $quantity } of { $target }
+    }.
 notebook-timeline-close = Close
 
 ## Stale attachment
@@ -62,3 +68,7 @@ notebook-failing-above = { $quantity } above limit
 notebook-failing-below = { $quantity } below limit
 # In Messages when the notebook tab wrote that Issue into the notebook text.
 notebook-failing-opened = Design Notebook: { $measurement } fails, so { $issue } was opened after it (written on Save)
+
+## One quantity at a time (#3390)
+# In the timeline header's quantity pick list: readings whose block names no quantity.
+notebook-timeline-quantity-unnamed = unnamed quantity

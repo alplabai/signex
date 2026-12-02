@@ -147,6 +147,7 @@ fn board() -> PcbBoard {
         rotation: 0.0,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         layer_sizes: None,
         unknown: Default::default(),
         unknown_columns: Default::default(),

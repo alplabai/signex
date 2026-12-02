@@ -7,7 +7,7 @@
 
 use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -110,6 +110,16 @@ impl ProcessRunner {
             let real = std::fs::canonicalize(&file).unwrap_or(file);
             self.protected.push(real);
         }
+        self
+    }
+
+    /// The runner, starting workers although [`confine::cells_run_here`]
+    /// is still off: for the escape tests to prove the Windows
+    /// AppContainer before the switch turns on (#3215). Never in the app.
+    #[cfg(all(windows, feature = "escape-tests"))]
+    #[doc(hidden)]
+    pub fn confining_for_escape_tests(mut self) -> Self {
+        self.confined_here = true;
         self
     }
 
@@ -259,22 +269,15 @@ impl ProcessRunner {
         baseline: u64,
     ) -> Result<RunOutput, WorkerProblem> {
         let mut command = self.command(project, folders, seconds);
-        let mut child = command
-            .spawn()
-            .map_err(|error| WorkerProblem::DidNotStart {
-                why: error.to_string(),
-            })?;
         // Confined before it reads its cell: until the request arrives the
-        // worker runs no cell code.
-        let guard = match confine::attach(&child, &self.limits) {
-            Ok(guard) => guard,
-            Err(error) => {
-                reap(&mut child, None);
-                return Err(WorkerProblem::NotConfined {
-                    why: error.to_string(),
-                });
-            }
-        };
+        // worker runs no cell code (on Windows, none at all).
+        let (mut child, guard) = confine::start(
+            &mut command,
+            &self.limits,
+            project,
+            &request.roots.read_only,
+            &folders.start,
+        )?;
         let reply = read_capped(child.stdout.take(), self.limits.reply_bytes());
         let stderr = tail(child.stderr.take());
         let sent = child.stdin.take().map(|mut stdin| {
@@ -291,7 +294,7 @@ impl ProcessRunner {
         let started = Instant::now();
         let mut looks = 0u32;
         let ended = loop {
-            match confine::try_wait(&mut child) {
+            match child.try_wait() {
                 Ok(Some((status, cpu))) => break Ended::Exited(status, cpu),
                 Ok(None) => {}
                 Err(error) => {
@@ -470,13 +473,12 @@ fn unique_name() -> String {
 }
 
 /// Kill and reap `child`, and its job or group when it has one.
-fn reap(child: &mut Child, guard: Option<&confine::Guard>) {
+fn reap(child: &mut confine::Worker, guard: Option<&confine::Guard>) {
     if let Some(guard) = guard {
         guard.kill();
     }
     // Already gone is fine: it was killed or exited meanwhile.
-    let _gone = child.kill();
-    let _reaped = child.wait();
+    child.kill_and_wait();
 }
 
 fn failed(error: CellError) -> RunOutput {

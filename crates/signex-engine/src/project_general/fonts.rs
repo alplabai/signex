@@ -24,6 +24,11 @@ pub enum ProjectFontCommand {
         family: String,
         license: String,
     },
+    /// The family new board text is placed in (#3379); `None` clears it.
+    /// Any family, not only a project font, as the schematic default.
+    SetBoardTextFont {
+        family: Option<String>,
+    },
 }
 
 impl ProjectFontCommand {
@@ -39,6 +44,7 @@ impl ProjectFontCommand {
                 .map(|_| ()),
             Self::Remove { family } => data.remove_project_font(family),
             Self::SetLicense { family, license } => data.set_project_font_license(family, license),
+            Self::SetBoardTextFont { family } => data.set_board_text_font(family.as_deref()),
         }
     }
 }

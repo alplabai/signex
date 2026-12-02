@@ -9,6 +9,7 @@
 //! diagram from the sheet hierarchy and exports it (`export.rs`).
 
 mod canvas;
+mod canvas_pending;
 mod canvas_review;
 mod canvas_routes;
 mod commands;
@@ -21,6 +22,7 @@ mod panes;
 mod power;
 mod query;
 mod refusal;
+mod restore;
 mod review;
 mod sync_status;
 mod tab;
@@ -33,11 +35,15 @@ mod command_tests;
 #[cfg(test)]
 mod doc_id_tests;
 #[cfg(test)]
+mod key_tests;
+#[cfg(test)]
 mod on_demand_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]
 mod parts_tests;
+#[cfg(test)]
+mod pending_tests;
 #[cfg(test)]
 mod power_view_tests;
 #[cfg(test)]
@@ -54,6 +60,7 @@ pub use review::ReviewEvent;
 
 use std::path::{Path, PathBuf};
 
+use signex_output::BlockDiagramFormat;
 use signex_types::block_diagram::{BlockDiagram, BlockShape, Endpoint};
 use signex_types::schematic::Point;
 use signex_types::theme::Color;
@@ -72,7 +79,7 @@ pub(crate) use commands::{
 /// what the tab shows of a diagram is adapter state (`view_state.rs`,
 /// `panes.rs`), held by `DocumentViewState::block_diagrams`.
 mod state {
-    pub use super::panes::{DiagramView, ExportDraft, ExportKind, ResyncReview, UnlinkRow};
+    pub use super::panes::{DiagramView, ExportDraft, ResyncReview, UnlinkRow};
     pub use super::view_state::{BlockDiagramViewState, Camera, DiagramTool, PropertyField};
     pub use crate::app::core::block_diagram_editor::{
         BlockDiagramEditor, BlockDiagrams, DiagramItem, has_item,
@@ -83,9 +90,9 @@ mod state {
 pub use io::{DiagramFile, FileFailure};
 pub use state::{
     BlockDiagramEditor, BlockDiagramViewState, BlockDiagrams, Camera, DiagramItem, DiagramTool,
-    DiagramView, ExportKind, ExportPage, ExportPaper, PropertyField, ResyncReview, UnlinkRow,
+    DiagramView, ExportPage, ExportPaper, PropertyField, ResyncReview, UnlinkRow,
 };
-pub use sync_status::{SyncFound, SyncState, SyncStatus};
+pub use sync_status::{CHANGES_LIST_ID, SyncFound, SyncState, SyncStatus, list_offset};
 
 /// Whether `link` is a ground connection, which Show GND hides: a power
 /// connection whose label, or the net it was made from, is a ground.
@@ -162,8 +169,8 @@ pub enum BlockDiagramMsg {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExportEvent {
     /// The toolbar's SVG or PDF… opened the popover for that format.
-    Opened(ExportKind),
-    KindPicked(ExportKind),
+    Opened(BlockDiagramFormat),
+    KindPicked(BlockDiagramFormat),
     FileEdited(String),
     /// Print colours (black) or as shown.
     MonochromePicked(bool),
@@ -231,6 +238,9 @@ pub enum TabEvent {
     ResyncPressed,
     /// The out-of-sync banner's Show changes (`true`) or Hide changes.
     ShowChangesToggled(bool),
+    /// A click on the amber connection of change `n` of the sync check's
+    /// list (#3227): the banner opens its list at that line.
+    ChangeClicked(usize),
     Export(ExportEvent),
 }
 
@@ -269,7 +279,6 @@ impl crate::app::Signex {
         Some(OpenDiagram {
             doc: self.document_state.block_diagrams.editors.get(path)?,
             tab: self.document_view.block_diagrams.get(path)?,
-            parts: self.document_view.block_diagram_parts.get(path),
         })
     }
 }
@@ -290,20 +299,13 @@ pub(crate) fn view_of<'a>(
 pub(crate) struct OpenDiagram<'a> {
     pub doc: &'a BlockDiagramEditor,
     pub tab: &'a BlockDiagramViewState,
-    /// The parts the last hierarchy read found, by sheet (#3180); `None`
-    /// before the first read.
-    pub parts: Option<&'a signex_types::block_diagram::BlockParts>,
 }
 
 impl<'a> OpenDiagram<'a> {
-    /// The parts of `block`'s linked sheet as the last hierarchy read found
-    /// them; `None` for a block with no linked sheet, or before any read.
-    // TODO(#3179 integration): read `self.tab.sync`'s derived diagram here
-    // (`DerivedDiagram::parts_by_sheet`) instead of the separate store, and
-    // delete the store with all its writers in the same change: the
-    // `parts` field above, `DocumentViewState::block_diagram_parts`, its
-    // default in `bootstrap/new.rs`, the insert in
-    // `block_diagram_sync/tab_merge.rs` and the remove in `tab.rs`.
+    /// The parts of `block`'s linked sheet as the tab's last sync check read
+    /// them (#3180, #3384). The check runs on open, so a linked block lists
+    /// its parts without a Re-sync. `None` for a block with no linked sheet,
+    /// or while no check has read the hierarchy.
     pub(crate) fn parts_of(
         &self,
         block: &signex_types::block_diagram::Block,
@@ -312,7 +314,8 @@ impl<'a> OpenDiagram<'a> {
         if link.state != signex_types::block_diagram::LinkState::Linked {
             return None;
         }
-        let sheet = link.sheet;
-        Some(self.parts?.get(&sheet).map_or(&[][..], Vec::as_slice))
+        let derived = self.tab.sync.derived.as_deref()?;
+        let read = derived.blocks.iter().find(|b| b.sheet == link.sheet);
+        Some(read.map_or(&[][..], |b| b.parts.as_slice()))
     }
 }

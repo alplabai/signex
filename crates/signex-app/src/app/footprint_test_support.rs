@@ -159,6 +159,19 @@ pub(crate) fn pad_centre(editor: &FootprintDocument, idx: usize) -> Option<Sketc
     editor.draft.content.pads[idx].sketch_entity_id
 }
 
+/// The corner-radius percentage the view holds for pad `idx`.
+pub(crate) fn pad_corner_pct(editor: &FootprintDocument, idx: usize) -> Option<f64> {
+    editor.draft.content.pads[idx].stack.corner_radius_pct
+}
+
+/// The sketch parameter the view's pad `idx` binds to shape feature `key`.
+pub(crate) fn pad_shape_param(editor: &FootprintDocument, idx: usize, key: &str) -> Option<String> {
+    editor.draft.content.pads[idx]
+        .shape_params
+        .get(key)
+        .cloned()
+}
+
 pub(crate) fn has_solve(editor: &FootprintDocument) -> bool {
     editor.draft.content.last_solve.is_some()
 }

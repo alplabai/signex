@@ -124,7 +124,8 @@ impl Signex {
                 walk.docs.iter().flat_map(|doc| doc.iter()),
             )
         };
-        let read_only = read_only_sheets(&self.document_state, &set);
+        let mut read_only = read_only_sheets(&self.document_state, &set);
+        read_only.extend(self.leased_sheets(set.sheets.keys()));
         for (path, why) in &set.unreadable {
             crate::diagnostics::log_info(format!("{LABEL}: sheet '{}' {why}", path.display()));
         }

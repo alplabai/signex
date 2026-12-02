@@ -29,6 +29,9 @@ pub struct SymbolHistorySnapshot {
     /// The save point when the step was captured; see
     /// [`SymbolDocument::commit_history`].
     point: SavePoint,
+    /// Who made the step and the revision it left (#3067): given when the
+    /// step is recorded, carried across undo and redo.
+    pub(in crate::app) stamp: signex_engine::StepStamp,
 }
 
 impl SymbolHistorySnapshot {
@@ -79,6 +82,7 @@ impl SymbolDraft {
             symbols,
             active_idx: self.active_idx,
             point: self.history.point(),
+            stamp: signex_engine::StepStamp::default(),
         }
     }
 
@@ -108,7 +112,8 @@ impl SymbolDraft {
     /// point is the one `snap` captured, so an edit's own `mark_dirty`
     /// between the capture and this call cannot cost it; a point on the
     /// cleared redo branch or on the evicted step is forgotten.
-    pub fn commit_history(&mut self, snap: SymbolHistorySnapshot) {
+    pub fn commit_history(&mut self, mut snap: SymbolHistorySnapshot) {
+        snap.stamp = signex_engine::StepStamp::recorded_now();
         self.history.set_point(snap.point);
         self.history.record(snap);
         self.last_edit_key = None;
@@ -120,7 +125,8 @@ impl SymbolDraft {
     fn step(&mut self, back: bool) -> Option<usize> {
         let snap = self.history.begin_step(back)?;
         self.end_move_run();
-        let current = self.snapshot();
+        let mut current = self.snapshot();
+        current.stamp = snap.stamp.carried_now(back);
         self.history.finish_step(current, back);
         self.history_generation += 1;
         let previous_idx = self.active_idx;
@@ -187,6 +193,10 @@ impl SymbolDocument {
             self.commit_history(snap);
         } else {
             self.draft.history_generation += 1;
+            // The run's step now leaves the file where this keystroke did.
+            if let Some(step) = self.draft.history.undo_steps_mut().last_mut() {
+                step.stamp.moved_now();
+            }
         }
         self.draft.last_edit_key = key;
         true
@@ -231,5 +241,48 @@ impl SymbolDocument {
         }
         self.gui.selected = shown.and_then(|record| record.resolve(self.primitive()));
         true
+    }
+}
+
+impl signex_engine::StampedStep for SymbolHistorySnapshot {
+    fn stamp(&self) -> &signex_engine::StepStamp {
+        &self.stamp
+    }
+
+    fn stamp_mut(&mut self) -> &mut signex_engine::StepStamp {
+        &mut self.stamp
+    }
+}
+
+impl SymbolDocument {
+    /// Give `provenance` to every step recorded after `mark` that has none
+    /// yet (#3067). Returns how many took it.
+    pub(crate) fn stamp_steps_after(
+        &mut self,
+        mark: signex_engine::StepMark,
+        provenance: &Arc<signex_engine::StepProvenance>,
+    ) -> usize {
+        signex_engine::stamp_history_after(&mut self.draft.history, mark, provenance)
+    }
+
+    /// The applied steps whose last application left a revision after
+    /// `since`, oldest first, each with the symbols it added, changed and
+    /// removed and a renamed file as a `setting`.
+    pub(crate) fn applied_steps_since(&self, since: u64) -> Vec<signex_engine::AppliedStep> {
+        signex_engine::applied_steps(&self.draft.history, since, |step, next| {
+            let before: Vec<&Symbol> = step.symbols.iter().map(|s| &**s).collect();
+            let after: Vec<&Symbol> = match next {
+                Some(next) => next.symbols.iter().map(|s| &**s).collect(),
+                None => self.draft.file.symbols.iter().collect(),
+            };
+            let mut changes = signex_engine::ObjectChanges::default();
+            signex_engine::diff_by_key("symbol", &before, &after, |s| s.uuid, &mut changes);
+            let name_after = next.map_or(&self.draft.file.display_name, |n| &n.header.display_name);
+            if step.header.display_name != *name_after {
+                let setting = signex_engine::ObjectRef::new("setting", "display_name");
+                changes.changed.push(setting);
+            }
+            changes
+        })
     }
 }

@@ -1,0 +1,119 @@
+//! What the Snippets panel draws, built in `update` from its state: one
+//! group per scope with its count, the cards the search keeps, and the
+//! hovered and dragged card.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use signex_types::reuse::ReuseScope;
+use signex_types::reuse::summary::SnippetSummary;
+
+use super::SnippetsPanelState;
+
+/// Where the listing stands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SnippetsStatus {
+    /// The first listing is being read.
+    #[default]
+    Reading,
+    Ready,
+}
+
+/// The panel's view.
+#[derive(Debug, Clone, Default)]
+pub struct SnippetsView {
+    pub status: SnippetsStatus,
+    pub query: String,
+    /// Every snippet listed, before the search.
+    pub total: usize,
+    /// The groups with a snippet the search keeps, project first.
+    pub groups: Vec<SnippetGroup>,
+}
+
+/// One scope's snippets.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnippetGroup {
+    pub scope: ReuseScope,
+    /// The cards the search keeps.
+    pub count: usize,
+    pub folded: bool,
+    pub cards: Vec<SnippetCard>,
+}
+
+/// One snippet's card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnippetCard {
+    pub name: String,
+    pub file: PathBuf,
+    /// The file under its scope's folder, `/`-separated.
+    pub relative: String,
+    pub summary: Arc<Result<SnippetSummary, String>>,
+    pub hovered: bool,
+    pub dragged: bool,
+}
+
+/// The view of `state`.
+pub(super) fn build(state: &SnippetsPanelState) -> SnippetsView {
+    let Some(listing) = state.listing.as_ref() else {
+        return SnippetsView {
+            query: state.query.clone(),
+            ..SnippetsView::default()
+        };
+    };
+    let needle = state.query.trim().to_lowercase();
+    let dragged = state
+        .drag
+        .as_ref()
+        .filter(|drag| drag.started)
+        .map(|drag| drag.file.as_path());
+    let mut groups: Vec<SnippetGroup> = Vec::new();
+    for listed in &listing.snippets {
+        if !needle.is_empty() && !listed.entry.name.to_lowercase().contains(&needle) {
+            continue;
+        }
+        let scope = listed.entry.scope;
+        if groups.last().is_none_or(|group| group.scope != scope) {
+            groups.push(SnippetGroup {
+                scope,
+                count: 0,
+                folded: state.folded.contains(&scope),
+                cards: Vec::new(),
+            });
+        }
+        let Some(group) = groups.last_mut() else {
+            continue;
+        };
+        let file = &listed.entry.file;
+        group.count += 1;
+        group.cards.push(SnippetCard {
+            name: listed.entry.name.clone(),
+            file: file.clone(),
+            relative: relative(file, &listed.root),
+            summary: Arc::clone(&listed.summary),
+            hovered: state.hovered.as_ref() == Some(file),
+            dragged: dragged == Some(file.as_path()),
+        });
+    }
+    SnippetsView {
+        status: SnippetsStatus::Ready,
+        query: state.query.clone(),
+        total: listing.snippets.len(),
+        groups,
+    }
+}
+
+/// `file` under `root`, `/`-separated; the file name alone when it is not
+/// under it.
+fn relative(file: &std::path::Path, root: &std::path::Path) -> String {
+    match file.strip_prefix(root) {
+        Ok(rest) => rest
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/"),
+        Err(_) => file
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    }
+}

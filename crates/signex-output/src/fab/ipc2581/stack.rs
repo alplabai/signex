@@ -7,6 +7,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::pcb_stack::LayerStack;
 
+use super::parts::SideLayers;
 use super::xml::{Xml, qualified};
 use crate::fab::drill::DrillFile;
 use crate::fab::frame::millionths;
@@ -62,7 +63,8 @@ impl LayerPlan<'_> {
                 return;
             }
             let plane = layer.copper().is_some_and(|c| planes.contains(&c));
-            let name = unique(out, qualified(&layer_label(self.board, layer)), layer);
+            let label = layer_label(self.board, self.copper, layer);
+            let name = unique(out, qualified(&label), layer);
             out.push(Declared {
                 name,
                 source: Source::Board(layer),
@@ -117,11 +119,8 @@ impl LayerPlan<'_> {
         }
         let count = self.copper.count();
         for file in self.drills {
-            let copper_name = |n: usize| {
-                let layer = self.copper.layers()[n - 1];
-                qualified(&pcb_layer_token(PcbLayer::Copper(layer)))
-            };
             let (from, to) = (file.span.from, file.span.to);
+            let span = (self.copper_name(&out, from), self.copper_name(&out, to));
             out.push(Declared {
                 name: format!(
                     "Drill_{}",
@@ -135,10 +134,29 @@ impl LayerPlan<'_> {
                     (false, true) => "BOTTOM",
                     (false, false) => "INTERNAL",
                 },
-                span: Some((copper_name(from), copper_name(to))),
+                span: Some(span),
             });
         }
         out
+    }
+
+    /// The declared names of the outer copper, which the parts sit on.
+    pub(crate) fn side_layers(&self, declared: &[Declared]) -> SideLayers {
+        SideLayers {
+            top: self.copper_name(declared, 1),
+            bottom: self.copper_name(declared, self.copper.count()),
+        }
+    }
+
+    /// The declared name of the `n`-th copper layer from the top (from 1):
+    /// a drill span and a part name their copper the way the layers do.
+    fn copper_name(&self, declared: &[Declared], n: usize) -> String {
+        let copper = self.copper.layers()[n - 1];
+        declared
+            .iter()
+            .find(|d| d.source == Source::Board(PcbLayer::Copper(copper)))
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| qualified(&self.copper.name(copper)))
     }
 
     /// The `Stackup`: one group holding every stack row in order.

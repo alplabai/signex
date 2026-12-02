@@ -37,8 +37,9 @@ pub(super) fn symbol_layer(sym: &Symbol, not_fitted: &HashSet<uuid::Uuid>) -> Pd
 /// (`default_body_fill_shapes`), fill only, in `palette.symbol_body_tint`.
 /// Emitted before the wires and the symbols, as the canvas draws fills under
 /// every stroke; nothing when the tint is `None`. A symbol in
-/// `not_fitted.drawn` fills greyed (#1294); a fill is in the Parts layer, or
-/// in the Not-fitted parts layer for a symbol in `not_fitted.in_variant`
+/// `not_fitted.drawn` fills greyed when its style greys (#1294) and not at
+/// all when it draws no body (#3393); a fill is in the Parts layer, or in
+/// the Not-fitted parts layer for a symbol in `not_fitted.in_variant`
 /// (#2610).
 pub(super) fn push_symbol_body_fills(
     out: &mut Vec<SvgElement>,
@@ -53,6 +54,10 @@ pub(super) fn push_symbol_body_fills(
     };
     let px = |p: &Point| pt(xform.x(p.x), xform.px_y(p.y));
     for sym in &sheet.symbols {
+        let look = not_fitted.look_of(sym);
+        if look.is_some_and(|look| !look.draws_body()) {
+            continue;
+        }
         let start = out.len();
         let layer = if not_fitted.in_variant.contains(&sym.uuid) {
             PdfLayer::NotFittedParts
@@ -62,7 +67,7 @@ pub(super) fn push_symbol_body_fills(
         let style = SvgStyle {
             stroke_alpha: 1.0,
             stroke_rgb: None,
-            fill_rgb: Some(if not_fitted.drawn.contains(&sym.uuid) {
+            fill_rgb: Some(if look.is_some_and(|look| look.greys()) {
                 super::not_fitted::greyed_rgb(tint, palette.paper)
             } else {
                 tint
@@ -228,24 +233,25 @@ pub(super) fn push_symbol_lib_graphics(
                     fill_rgb: None,
                     stroke_width: (defaults.symbol_line_mm(width) * xform.mm_to_unit) as f32,
                 };
-                out.push(match mark {
-                    PinMark::Bubble { center, radius } => circle_path(
+                if let PinMark::Bubble { center, radius } = &mark {
+                    out.push(circle_path(
                         xform.x(center.x),
                         xform.px_y(center.y),
                         (radius * xform.mm_to_unit) as f32,
                         style,
-                    ),
-                    PinMark::ClockWedge {
-                        points: [a, apex, b],
-                    } => SvgElement::Path {
-                        commands: vec![
-                            SvgPathCommand::MoveTo(px(&a)),
-                            SvgPathCommand::LineTo(px(&apex)),
-                            SvgPathCommand::LineTo(px(&b)),
-                        ],
-                        style,
-                    },
-                });
+                    ));
+                }
+                for stroke in mark.open_strokes() {
+                    let mut commands = Vec::with_capacity(stroke.len());
+                    for (i, p) in stroke.iter().enumerate() {
+                        commands.push(if i == 0 {
+                            SvgPathCommand::MoveTo(px(p))
+                        } else {
+                            SvgPathCommand::LineTo(px(p))
+                        });
+                    }
+                    out.push(SvgElement::Path { commands, style });
+                }
             }
         }
     }

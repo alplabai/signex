@@ -383,3 +383,57 @@ fn a_click_on_a_room_row_selects_the_room_on_its_board() {
     let held = super::selected_rooms(&app.interaction_state.pcb_selection);
     assert_eq!(held, [room]);
 }
+
+/// #3381: a board no tab holds still lists its rooms, read off the UI thread
+/// by the project-tree probe, and a click on one opens the board and selects
+/// the room once the read lands.
+#[test]
+fn a_closed_boards_rooms_are_listed_and_a_click_selects_one_once_it_opens() {
+    use signex_types::pcb::{Room, RoomOutline};
+    use signex_widgets::tree_view::TreeMsg;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    app.ui_state.first_run_tour_open = false;
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    let path = dir.path().join("board.snxpcb");
+    let id = Uuid::from_u128(0x3381);
+    let mut on_disk = board();
+    let outline = RoomOutline::rect_between(Point::new(0.0, 0.0), Point::new(10.0, 10.0));
+    (on_disk.rooms).push(Room::drawn(id, "Power".into(), "#C8A02C", outline));
+    let text = signex_types::format::SnxPcb::new(on_disk)
+        .write_string()
+        .expect("the board writes");
+    std::fs::write(&path, text).expect("write the board");
+
+    app.refresh_panel_ctx();
+    assert!(app.document_view.panel_ctx.projects[0].rooms.is_empty());
+    let (generation, request) = (app.document_state.project_fs)
+        .begin_probe(false)
+        .expect("a probe starts");
+    assert_eq!(
+        request.boards,
+        std::slice::from_ref(&path),
+        "the closed board is read"
+    );
+    let facts = crate::app::state::project_fs::probe(&request);
+    let task = app.handle_project_fs_probed(generation, Ok(Box::new(facts)));
+    settle(&mut app, task);
+
+    let rows = &app.document_view.panel_ctx.projects[0].rooms;
+    assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [id]);
+    let tree = &app.document_view.panel_ctx.project_tree;
+    let key = key_path(tree, &format!("room:{id}")).expect("the room row");
+    assert!(
+        app.document_state.pcb_board(&path).is_none(),
+        "still closed"
+    );
+
+    let click = PanelMsg::Tree(TreeMsg::Select(key));
+    let task = app.update(Message::Dock(DockMessage::Panel(click)));
+    settle(&mut app, task);
+
+    assert_eq!(app.active_tab_path().as_deref(), Some(path.as_path()));
+    let held = super::selected_rooms(&app.interaction_state.pcb_selection);
+    assert_eq!(held, [id], "the room is selected once the board opens");
+    assert!(app.ui_state.rooms.tree_select.is_none());
+}

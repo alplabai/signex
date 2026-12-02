@@ -1,11 +1,10 @@
 # Engine id-minting allowlist for scripts/check_engine_ids.sh (#2429): this list may only shrink, never grow.
 # `<path under crates/signex-engine/src>:<enclosing fn> <uses>`; blank lines and `#` comments are ignored.
 # `<uses>` counts the production places that name the helper (its callers mint through it); it may only fall.
-exec/change_component.rs:remap_pin_uuids 1
-selection_payload.rs:copy_selection 0
-sheet.rs:reconcile_child_sheet_pins 1
-transform/autoplace.rs:junction_at 2
-transform/rubber_band/env/follow.rs:apply_plan 1
-transform/rubber_band/env/new_path.rs:add_path 1
-transform/rubber_band/env/overlap.rs:merge_overlaps 1
-transform/rubber_band/env/overlap.rs:trim_off_locked 1
+#
+# What: the v7 source an engine draws its derived ids from until a shell sets one with
+# `Engine::set_id_source`; its one use is `DerivedIds::default`, which both engine constructors
+# take (`Engine::new_with_path`, through which `Engine::new` runs, and `Engine::open`).
+# Evidence: no production caller of `set_id_source` exists yet (only tests), so a real run mints v7 ids here.
+# Principle: ADR-0006, the caller passes new ids; this line goes when a shell sets the source (#2429).
+derived_ids.rs:v7_stand_in 1

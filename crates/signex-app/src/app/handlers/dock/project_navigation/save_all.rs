@@ -111,18 +111,6 @@ impl Signex {
         if self.document_state.output_jobs.contains_key(path) {
             return Ok(Some(self.write_output_job_draft(path, None)));
         }
-        // A block diagram is held by its slice (mockup row 171).
-        if self
-            .document_state
-            .block_diagrams
-            .editors
-            .contains_key(path)
-        {
-            return self
-                .begin_block_diagram_save(path)
-                .map(Some)
-                .map_err(|refusal| anyhow::anyhow!(refusal.english()));
-        }
         if self.notebook_at_path(path).is_some() {
             return self.begin_notebook_save_at(path).map(Some);
         }
@@ -138,6 +126,11 @@ impl Signex {
             }
             Some(DocumentKey::Project(_)) => self.save_project_at_path(path).map(Some),
             Some(DocumentKey::Pcb(_)) => self.begin_pcb_save(path.to_path_buf()),
+            // A block diagram is held by its slice (mockup row 171).
+            Some(DocumentKey::BlockDiagram(_)) => self
+                .begin_block_diagram_save(path)
+                .map(Some)
+                .map_err(|refusal| anyhow::anyhow!(refusal.english())),
             Some(DocumentKey::Row(_)) | None => anyhow::bail!(
                 "no open editor, engine, or project backs this file — it can't be saved automatically"
             ),
@@ -172,6 +165,8 @@ impl Signex {
         if dirs.is_empty() {
             return self.begin_save_all_planned(plan);
         }
+        // Counted until the probes land: a branch switch waits (#3076).
+        self.document_state.begin_save_all_probe();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || probe_dirs(dirs))
@@ -365,12 +360,14 @@ impl Signex {
             .iter()
             .filter(|path| self.document_state.is_document_dirty(path))
         {
-            let reason = self
-                .document_state
-                .document_saves
-                .failure(path)
-                .unwrap_or("it changed while it was being saved, or a save of it is still running")
-                .to_string();
+            // A notebook keeps its own save error (#3082).
+            let reason = (self.document_state.document_saves.failure(path))
+                .map(str::to_string)
+                .or_else(|| self.notebook_save_error_at(path))
+                .unwrap_or_else(|| {
+                    "it changed while it was being saved, or a save of it is still running"
+                        .to_string()
+                });
             let name = path
                 .file_name()
                 .and_then(|s| s.to_str())

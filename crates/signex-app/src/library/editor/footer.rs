@@ -12,6 +12,7 @@ use signex_i18n::{I18n, ids, t};
 use signex_widgets::{button, text, theme_ext, tooltip};
 
 use super::kit::{self, SP, TS};
+use crate::library::edit_locks::Block;
 use crate::library::messages::{EditorMsg, LibraryMessage};
 use crate::library::state::{EditorAddress, RowEditor};
 
@@ -53,11 +54,12 @@ pub(super) fn view<'a>(
     i18n: &I18n,
     address: &EditorAddress,
     read_only: bool,
+    lock: Option<&Block>,
 ) -> Element<'a, LibraryMessage> {
     let line = if read_only {
         read_only_line(tokens, i18n)
     } else {
-        editable_line(state, tokens, i18n, address)
+        editable_line(state, tokens, i18n, address, lock)
     };
     container(line)
         .padding([SP.m, SP.xl])
@@ -105,8 +107,14 @@ fn editable_line<'a>(
     tokens: &'a signex_types::theme::ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,
+    lock: Option<&Block>,
 ) -> Element<'a, LibraryMessage> {
-    let acts = actions(state, address);
+    let mut acts = actions(state, address);
+    // Another user holds the row, or took it: Save stays off, the edit stays.
+    if lock.is_some() {
+        acts.save = None;
+        acts.save_and_close = None;
+    }
     let muted = crate::styles::tokens::resolve(tokens).ink4;
     let mut line: iced::widget::Row<Element<'a, LibraryMessage>> =
         row![].spacing(SP.m).align_y(iced::Alignment::Center);
@@ -130,6 +138,23 @@ fn editable_line<'a>(
             ));
     } else {
         line = line.push(reload_button(acts.reload.clone(), tokens, i18n));
+    }
+    // A refused open is the banner's (`lock_banner.rs`); only a lock lost
+    // mid-edit is the footer's.
+    if let Some(block @ Block::Lost { .. }) = lock {
+        let holder = block.holder();
+        let notice = t!(i18n, ids::EDITORS_COMPONENT_LOCK_LOST, "holder" => holder);
+        line = line.push(
+            container(
+                text(notice)
+                    .size(TS.caption)
+                    .color(theme_ext::error_color(tokens))
+                    .wrapping(iced::widget::text::Wrapping::None),
+            )
+            .width(Length::Fill)
+            .clip(true)
+            .boxed(),
+        );
     }
     // The inline error sits under the field; this is the one-line
     // summary.
@@ -301,7 +326,7 @@ mod tests {
         let i18n = I18n::en_us();
         let label = t!(i18n, ids::EDITORS_COMPONENT_COPY_TO_LIBRARY).to_string();
         let clicked = crate::layout_probe::messages_on_click(
-            view(state.editor(), &tokens, &i18n, &address, true),
+            view(state.editor(), &tokens, &i18n, &address, true, None),
             iced::Size::new(900.0, 80.0),
             &label,
         );
@@ -321,7 +346,7 @@ mod tests {
         let i18n = I18n::en_us();
         let width = super::super::MIN_EDITOR_W;
         let texts = crate::layout_probe::lay_out_texts(
-            view(state.editor(), &tokens, &i18n, &address, false),
+            view(state.editor(), &tokens, &i18n, &address, false, None),
             iced::Size::new(width, 80.0),
         );
         for id in [ids::EDITORS_COMPONENT_CANCEL, ids::EDITORS_COMPONENT_SAVE] {

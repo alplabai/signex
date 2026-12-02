@@ -21,6 +21,7 @@ use crate::distributor::{
     DistributorAdapter, DistributorError, DistributorPart, DistributorSource, PriceBreak,
     PricingSnapshot,
 };
+use crate::distributor_http::{HttpRequest, SharedTransport};
 use crate::distributors::cache::DistributorCache;
 use crate::distributors::keyring::{KeyringError, KeyringStore};
 use crate::manufacturer::ManufacturerLifecycle;
@@ -43,7 +44,7 @@ pub struct MouserAdapter {
     base_url: String,
     cache: Option<DistributorCache>,
     throttle: Mutex<Option<Instant>>,
-    http: super::http::LazyClient,
+    http: SharedTransport,
     auth: AuthSource,
 }
 
@@ -58,12 +59,13 @@ impl MouserAdapter {
     /// "keychain unavailable" message to the user.
     pub fn from_keyring(
         cache: Option<DistributorCache>,
+        http: SharedTransport,
     ) -> Result<Self, super::keyring::KeyringError> {
         Ok(Self {
             base_url: MOUSER_DEFAULT_BASE.into(),
             cache,
             throttle: Mutex::new(None),
-            http: super::http::LazyClient::standard(),
+            http,
             auth: AuthSource::Keyring(KeyringStore::for_provider("mouser", "default")?),
         })
     }
@@ -73,12 +75,13 @@ impl MouserAdapter {
         base_url: impl Into<String>,
         api_key: impl Into<String>,
         cache: Option<DistributorCache>,
+        http: SharedTransport,
     ) -> Self {
         Self {
             base_url: base_url.into(),
             cache,
             throttle: Mutex::new(None),
-            http: super::http::LazyClient::standard(),
+            http,
             auth: AuthSource::Inline(api_key.into()),
         }
     }
@@ -133,22 +136,15 @@ impl MouserAdapter {
         // browser history if the URL is ever inspected via the wire. The
         // Mouser SearchAPI also accepts the key via the `apiKey` HTTP header,
         // which keeps the credential out of URL space.
-        self.polite_wait();
-        // Blocking HTTP in a domain crate: allowlisted in
-        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
-        let resp = self
-            .http
-            .get()?
-            .post(url)
+        let request = HttpRequest::post(url)
             .header("Accept", "application/json")
-            .header("apiKey", &api_key)
+            .header("apiKey", api_key)
             .json(body)
-            .send()
-            .map_err(|e| DistributorError::Network(e.to_string()))?;
-        let resp = super::http::check_response(resp, Some("Mouser rejected key"))?;
-        let raw: MouserResponse = resp
-            .json()
-            .map_err(|e| DistributorError::Backend(format!("decode: {e}")))?;
+            .map_err(super::http::encode_error)?;
+        self.polite_wait();
+        let resp =
+            super::http::send_checked(self.http.as_ref(), &request, Some("Mouser rejected key"))?;
+        let raw: MouserResponse = super::http::decode_json(&resp)?;
         raw.into_parts()
     }
 }
@@ -432,17 +428,151 @@ impl MouserResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::distributor_http::{HttpError, HttpMethod, HttpResponse};
+    use crate::distributors::http::fake::FakeTransport;
+
+    const KEYWORD_URL: &str = "http://unused.invalid/api/v1/search/keyword";
+
+    fn adapter_on(fake: &std::sync::Arc<FakeTransport>) -> MouserAdapter {
+        MouserAdapter::with_api_key(KEYWORD_URL, "TEST-KEY", None, fake.clone())
+    }
+
+    /// An adapter whose port has no reply: a call that reaches it fails.
+    fn offline_adapter() -> MouserAdapter {
+        adapter_on(&FakeTransport::replying(vec![]))
+    }
+
+    fn one_priced_part() -> serde_json::Value {
+        serde_json::json!({ "SearchResults": { "Parts": [{
+            "MouserPartNumber": "603-RC0805FR-0710KL",
+            "ManufacturerPartNumber": "RC0805FR-0710KL",
+            "Manufacturer": "YAGEO",
+            "AvailabilityInStock": "1234",
+            "PriceBreaks": [{ "Quantity": 1, "Price": "$0.10", "Currency": "USD" }]
+        }] } })
+    }
+
+    #[test]
+    fn a_search_posts_json_with_the_key_in_a_header_never_the_url() {
+        let fake = FakeTransport::json(200, one_priced_part());
+        let parts = adapter_on(&fake).lookup_by_mpn("RC0805FR-0710KL").unwrap();
+        let sent = fake.requests();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].method, HttpMethod::Post);
+        assert_eq!(sent[0].url, KEYWORD_URL);
+        assert!(!sent[0].url.contains("TEST-KEY"));
+        assert_eq!(sent[0].header_value("apiKey"), Some("TEST-KEY"));
+        assert_eq!(sent[0].header_value("accept"), Some("application/json"));
+        assert_eq!(
+            sent[0].header_value("content-type"),
+            Some("application/json")
+        );
+        let body: serde_json::Value =
+            serde_json::from_slice(sent[0].body.as_ref().unwrap()).unwrap();
+        assert_eq!(body["SearchByKeywordRequest"]["keyword"], "RC0805FR-0710KL");
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].mpn, "RC0805FR-0710KL");
+        assert_eq!(parts[0].manufacturer, "YAGEO");
+        assert_eq!(parts[0].stock, Some(1234));
+        assert!(parts[0].pricing.is_some());
+    }
+
+    #[test]
+    fn a_part_number_search_posts_to_the_partnumber_endpoint() {
+        let fake = FakeTransport::json(200, one_priced_part());
+        let part = DistributorPart {
+            mpn: "RC0805FR-0710KL".into(),
+            manufacturer: "YAGEO".into(),
+            description: String::new(),
+            datasheet_url: None,
+            footprint_hint: None,
+            parameters: ParamMap::new(),
+            pricing: None,
+            stock: None,
+            source: DistributorSource::Mouser,
+            captured_at: Utc::now(),
+            extra: BTreeMap::from([("sku".to_string(), "603-RC0805FR-0710KL".to_string())]),
+        };
+        adapter_on(&fake).refresh_pricing(&part).unwrap();
+        let sent = fake.requests();
+        assert_eq!(
+            sent[0].url,
+            "http://unused.invalid/api/v1/search/partnumber"
+        );
+        let body: serde_json::Value =
+            serde_json::from_slice(sent[0].body.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            body["SearchByPartRequest"]["mouserPartNumber"],
+            "603-RC0805FR-0710KL"
+        );
+    }
+
+    #[test]
+    fn a_rejected_key_is_an_auth_error_by_status_and_by_error_list() {
+        let by_status = adapter_on(&FakeTransport::replying(vec![Ok(HttpResponse::new(
+            401, "",
+        ))]))
+        .lookup_by_mpn("X")
+        .unwrap_err();
+        assert!(
+            matches!(&by_status, DistributorError::Auth(m) if m == "Mouser rejected key (HTTP 401 Unauthorized)"),
+            "{by_status:?}"
+        );
+        let by_list = adapter_on(&FakeTransport::json(
+            200,
+            serde_json::json!({ "Errors": [{ "Code": "Invalid", "Message": "Invalid unique identifier." }] }),
+        ))
+        .lookup_by_mpn("X")
+        .unwrap_err();
+        assert!(matches!(by_list, DistributorError::Auth(_)), "{by_list:?}");
+    }
+
+    #[test]
+    fn other_statuses_and_transport_failures_map_onto_distributor_errors() {
+        let status = |s| {
+            adapter_on(&FakeTransport::replying(vec![Ok(HttpResponse::new(s, ""))]))
+                .lookup_by_mpn("X")
+                .unwrap_err()
+        };
+        assert!(matches!(
+            status(429),
+            DistributorError::RateLimited {
+                retry_after_seconds: 60
+            }
+        ));
+        assert!(matches!(status(404), DistributorError::NotFound));
+        assert!(
+            matches!(&status(500), DistributorError::Backend(m) if m == "HTTP 500 Internal Server Error")
+        );
+        let down = FakeTransport::replying(vec![Err(HttpError::Network("reset".into()))]);
+        assert!(matches!(
+            adapter_on(&down).lookup_by_mpn("X").unwrap_err(),
+            DistributorError::Network(m) if m == "reset"
+        ));
+        let junk = FakeTransport::replying(vec![Ok(HttpResponse::new(200, "nope"))]);
+        assert!(matches!(
+            adapter_on(&junk).lookup_by_mpn("X").unwrap_err(),
+            DistributorError::Backend(m) if m.starts_with("decode: ")
+        ));
+    }
+
+    #[test]
+    fn an_empty_result_is_no_parts() {
+        let fake =
+            FakeTransport::json(200, serde_json::json!({ "SearchResults": { "Parts": [] } }));
+        assert!(adapter_on(&fake).lookup_by_mpn("X").unwrap().is_empty());
+    }
 
     #[test]
     fn name_and_source_are_stable() {
-        let a = MouserAdapter::with_api_key("http://unused.invalid", "key", None);
+        let a = offline_adapter();
         assert_eq!(a.name(), "Mouser");
         assert_eq!(a.source(), DistributorSource::Mouser);
     }
 
     #[test]
     fn lookup_by_url_rejects_non_mouser_host() {
-        let a = MouserAdapter::with_api_key("http://unused.invalid", "key", None);
+        let a = offline_adapter();
         let url = Url::parse("https://example.com/x").unwrap();
         assert!(a.lookup_by_url(&url).unwrap().is_none());
     }
@@ -460,7 +590,7 @@ mod tests {
             base_url: "http://unused.invalid".into(),
             cache: None,
             throttle: Mutex::new(None),
-            http: super::super::http::LazyClient::standard(),
+            http: FakeTransport::replying(vec![]),
             auth: AuthSource::Keyring(store),
         };
         let err = adapter.resolve_api_key().expect_err("should be Auth");
@@ -502,9 +632,11 @@ mod tests {
 
     #[test]
     fn lookup_by_url_rejects_lookalike_host_offline() {
-        // Dot-anchored host check returns before any network call.
-        let a = MouserAdapter::with_api_key("http://unused.invalid", "key", None);
+        // Dot-anchored host check returns before any request is built.
+        let fake = FakeTransport::replying(vec![]);
+        let a = adapter_on(&fake);
         let url = Url::parse("https://evilmouser.com/x").unwrap();
         assert!(a.lookup_by_url(&url).unwrap().is_none());
+        assert!(fake.requests().is_empty());
     }
 }

@@ -218,6 +218,9 @@ pub enum AnnotateMsg {
     /// Reset All (`ResetOnly`) or Reset & Renumber (`ResetAndRenumber`) was
     /// pressed in the dialog footer: open the confirm for that reset (#76).
     ResetPressed(signex_engine::AnnotateMode),
+    /// A Page Numbering choice was picked (#3159): the active project's
+    /// numbering scheme, set as one step of its General history.
+    NumberingPicked(signex_types::designator::NumberingScheme),
 }
 
 /// ERC dialog message family (ADR-0001 D3). Namespaced under

@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use signex_types::project::VariantPart;
-use signex_types::schematic::{FillType, Graphic, InstancePath, LibGraphic, Point, SchematicSheet};
+use signex_types::schematic::{
+    FillType, Graphic, InstancePath, LibGraphic, NotFittedStyle, Point, SchematicSheet,
+};
 
 use super::*;
 
@@ -306,4 +308,98 @@ fn a_dnp_part_whose_library_is_missing_prints_its_box_crossed() {
             .any(|s| corner_to_corner(s, (x0, y1), (x1, y0))),
         "the other stroke corner to corner: {crosses:?} over {boxed:?}"
     );
+}
+
+/// The DNP part U1 printed with the project's style `style` (#3393).
+fn printed_as(style: NotFittedStyle) -> (SvgRenderContext, SchematicPalette) {
+    let settings = VariantSettings {
+        not_fitted_style: Some(signex_types::project::StoredNotFittedStyle::Known(style)),
+        ..VariantSettings::default()
+    };
+    let opts = options(true, None);
+    let (refdes, nets) = (HashMap::new(), HashMap::new());
+    let inputs = SvgEvaluatorInputs {
+        special_strings: None,
+        global_refdes: &refdes,
+        net_name_by_symbol_pin: &nets,
+        cell: "",
+        variant_settings: Some(&settings),
+        placed_fits: None,
+        drawn_values: None,
+    };
+    let page = SvgRenderContext::from_sheet(&page(true), &opts, 297.0, 210.0, 1.0, Some(&inputs));
+    (page, opts.palette)
+}
+
+/// Paths stroked in `ink`, with their command counts.
+fn strokes_in(page: &SvgRenderContext, ink: (f32, f32, f32)) -> Vec<usize> {
+    page.elements
+        .iter()
+        .filter_map(|e| match e {
+            SvgElement::Path { commands, style } if style.stroke_rgb == Some(ink) => {
+                Some(commands.len())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The text elements, with their fill.
+fn texts(page: &SvgRenderContext) -> Vec<(String, (f32, f32, f32))> {
+    page.elements
+        .iter()
+        .filter_map(|e| match e {
+            SvgElement::Text { text, fill_rgb, .. } => Some((text.clone(), *fill_rgb)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #3393: each of the seven styles prints what its card shows, as the
+/// canvas draws it.
+#[test]
+fn each_not_fitted_style_prints_its_look() {
+    let (_, palette) = printed_as(NotFittedStyle::default());
+    let greyed = greyed_rgb(palette.symbol_stroke, palette.paper);
+
+    let (page, _) = printed_as(NotFittedStyle::GreyCross);
+    assert!(!strokes_in(&page, greyed).is_empty(), "greyed body");
+    assert_eq!(strokes_in(&page, palette.error).len(), 2, "the cross");
+
+    let (page, _) = printed_as(NotFittedStyle::Hidden);
+    assert!(strokes_in(&page, greyed).is_empty());
+    assert!(strokes_in(&page, palette.symbol_stroke).is_empty());
+    assert!(strokes_in(&page, palette.error).is_empty());
+
+    let (page, _) = printed_as(NotFittedStyle::Greyed);
+    assert!(!strokes_in(&page, greyed).is_empty());
+    assert!(strokes_in(&page, palette.error).is_empty(), "no cross");
+
+    let (page, _) = printed_as(NotFittedStyle::Cross);
+    assert!(strokes_in(&page, greyed).is_empty(), "drawn as fitted");
+    assert!(!strokes_in(&page, palette.symbol_stroke).is_empty());
+    assert_eq!(strokes_in(&page, palette.error).len(), 2);
+
+    let (page, _) = printed_as(NotFittedStyle::Outline);
+    let dashed = strokes_in(&page, greyed);
+    assert_eq!(dashed.len(), 1, "one dashed box: {dashed:?}");
+    assert!(dashed[0] > 8, "dashes, not four edges: {dashed:?}");
+    assert!(
+        strokes_in(&page, palette.symbol_stroke).is_empty(),
+        "no body"
+    );
+
+    for (style, badge, ink) in [
+        (NotFittedStyle::Marked, "NF", palette.error),
+        (NotFittedStyle::Delta, "Δ", palette.value),
+    ] {
+        let (page, _) = printed_as(style);
+        assert!(strokes_in(&page, greyed).is_empty(), "{style:?}");
+        assert!(strokes_in(&page, palette.error).is_empty(), "{style:?}");
+        assert!(
+            texts(&page).contains(&(badge.to_string(), ink)),
+            "{style:?}: {:?}",
+            texts(&page)
+        );
+    }
 }

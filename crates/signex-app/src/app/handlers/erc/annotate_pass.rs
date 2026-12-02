@@ -106,7 +106,8 @@ impl Signex {
             .filter(|path| !unticked.contains(*path))
             .cloned()
             .collect();
-        let read_only = read_only_sheets(&self.document_state, &project_set);
+        let mut read_only = read_only_sheets(&self.document_state, &project_set);
+        read_only.extend(self.leased_sheets(project_set.sheets.keys()));
         let resets = reprefix.is_none()
             && matches!(
                 mode,

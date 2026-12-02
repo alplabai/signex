@@ -11,6 +11,7 @@
 mod editor;
 mod empty;
 mod find;
+mod fold;
 mod footer;
 mod lane;
 mod origin;
@@ -26,17 +27,16 @@ pub(super) use editor::line_offset;
 pub(super) use editor::{Mark, marks};
 use place::{CardPlace, LANE_EMS, SIDE_EMS};
 
-use iced::alignment::Horizontal;
-use iced::widget::{Column, Row, Space, Stack, column, container, stack};
+use iced::widget::{Row, Space, Stack, column, container, row, stack};
 use iced::{Element, Length, Size, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_notebook::{DesignIndex, NotebookDocument, ReferenceReport};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle};
-use signex_widgets::{button, text};
+use signex_widgets::text;
 
 use super::panes::{PaneWidths, folded};
-use super::{Load, NotebookMsg, NotebookTab};
+use super::{Load, NotebookTab};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::styles::{Spacing, TypeScale, ti};
@@ -123,7 +123,7 @@ pub(super) fn tab_view<'a>(
         Load::Open => with_cells_banner(
             look,
             tab,
-            iced::widget::responsive(move |size: Size| open_body(look, tab, with_lane, size.width))
+            iced::widget::responsive(move |size: Size| open_body(look, tab, with_lane, size))
                 .boxed(),
         ),
     };
@@ -161,16 +161,17 @@ fn with_cells_banner<'a>(
     }
 }
 
-/// Side panel, editor, preview and margin lane in a body `width` wide,
-/// folded as the width needs; the width also places the reference card
-/// level with its reference, or over the page when the lane would leave
-/// the page too narrow.
+/// Side panel, editor, preview and margin lane in a body `size`, folded as
+/// the width needs; the size also places the reference card level with
+/// its reference, or over the page when the lane would leave the page too
+/// narrow, clear of the page's equations.
 fn open_body<'a>(
     look: Look<'a>,
     tab: &'a NotebookTab,
     with_lane: bool,
-    width: f32,
+    size: Size,
 ) -> Element<'a, Message> {
+    let width = size.width;
     let card_at = place::card_place(tab, width);
     let lane = if with_lane {
         lane::view(look, tab, card_at)
@@ -178,8 +179,10 @@ fn open_body<'a>(
         None
     };
     let folds = folded(width, tab.view, lane.is_some(), PANE_WIDTHS);
+    // A folded lane is drawn by the preview, over the page under its
+    // header (#3388).
     let (beside, over) = match lane {
-        Some(lane) if folds.lane => (None, Some(lane)),
+        Some(_) if folds.lane => (None, Some(preview::FoldedLane { card_at })),
         lane => (lane, None),
     };
     let preview_width = place::preview_width(tab, width, beside.is_some());
@@ -194,11 +197,11 @@ fn open_body<'a>(
         );
     }
     if tab.view.shows_preview() {
-        let preview = preview::view(look, tab).map(Message::from).boxed();
+        let preview = preview::view(look, tab, over);
         let preview = match (card_at, lane::card_with_close(look, tab)) {
             (CardPlace::OverPage, Some(card)) => stack![
                 preview,
-                over_page(card, place::over_page_top(tab, preview_width))
+                over_page(card, place::over_page_spot(tab, preview_width, size.height))
             ]
             .boxed(),
             _ => preview,
@@ -208,10 +211,6 @@ fn open_body<'a>(
             .height(Length::Fill)
             .clip(true)
             .boxed();
-        let page = match over {
-            Some(lane) => lane_over_page(look, tab, page, lane),
-            None => page,
-        };
         middle = middle.push(
             container(page)
                 .width(Length::FillPortion(1))
@@ -263,59 +262,15 @@ fn with_side<'a>(
     panes.push(over_editor.boxed()).boxed()
 }
 
-/// The page with the folded margin lane over its right side: the lane
-/// under its toggle, or the toggle alone once it hid the lane.
-fn lane_over_page<'a>(
-    look: Look<'a>,
-    tab: &'a NotebookTab,
-    page: Element<'a, Message>,
-    lane: Element<'a, Message>,
-) -> Element<'a, Message> {
-    let shown = tab.panes.lane_shown(tab);
-    let label = if shown {
-        ids::NOTEBOOK_TAB_LANE_HIDE
-    } else {
-        ids::NOTEBOOK_TAB_LANE_SHOW
-    };
-    let toggle = button(text(look.t(label)).size(TS.caption))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::outline_button(look.tokens))
-        .on_press(Message::from(NotebookMsg::LaneFoldToggled {
-            project_id: look.id,
-        }));
-    let mut layer: Column<Element<'a, Message>> = Column::new()
-        .spacing(SP.xs)
-        .align_x(Horizontal::Right)
-        .push(toggle.boxed());
-    if shown {
-        layer = layer.push(
-            container(lane)
-                .width(Length::Fixed(PANE_WIDTHS.lane))
-                .height(Length::Fill)
-                .style(crate::styles::card(look.tokens))
-                .boxed(),
-        );
-    }
-    let layer = container(layer)
-        .padding(SP.s)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(Horizontal::Right);
-    Stack::new()
-        .push(page)
-        .push(layer.boxed())
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
-}
-
-/// The reference card over the page, `top` pixels down the preview pane,
-/// at most the lane's width (question 16).
-fn over_page<'a>(card: Element<'a, Message>, top: f32) -> Element<'a, Message> {
+/// The reference card over the page at `at` in the preview pane, at most
+/// the lane's width (question 16, #3218).
+fn over_page<'a>(card: Element<'a, Message>, at: place::OverPage) -> Element<'a, Message> {
     let card = container(card).width(Length::Fill.max(TS.body * LANE_EMS));
     column![
-        Space::new().height(Length::Fixed(top)).boxed(),
-        container(card).padding([0.0, SP.m]).boxed(),
+        Space::new().height(Length::Fixed(at.top)).boxed(),
+        row![Space::new().width(Length::Fixed(at.left)), card]
+            .padding(iced::Padding::ZERO.right(SP.m))
+            .boxed(),
     ]
     .width(Length::Fill)
     .boxed()

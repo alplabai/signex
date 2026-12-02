@@ -1020,6 +1020,11 @@
     "category": "design"
   },
   {
+    "id": "keep_workspace_snapshot",
+    "group": "General",
+    "category": "window"
+  },
+  {
     "id": "keepout_from_selection",
     "group": "Pcb",
     "category": "design"
@@ -1055,6 +1060,11 @@
     "category": "pcb"
   },
   {
+    "id": "leave_full_window_surface",
+    "group": "General",
+    "category": "window"
+  },
+  {
     "id": "leave_sheet",
     "group": "Schematic",
     "category": "navigation"
@@ -1063,6 +1073,31 @@
     "id": "length_matching",
     "group": "Pcb",
     "category": "pcb"
+  },
+  {
+    "id": "library_add_row",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "library_remove_row",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "library_set_part",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "library_set_row",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "library_set_state",
+    "group": "General",
+    "category": "library"
   },
   {
     "id": "list_annotations",
@@ -2065,6 +2100,11 @@
     "category": "design"
   },
   {
+    "id": "query_provenance",
+    "group": "General",
+    "category": "file"
+  },
+  {
     "id": "query_rail_budget",
     "group": "General",
     "category": "validation"
@@ -2145,6 +2185,11 @@
     "category": "design"
   },
   {
+    "id": "render_view",
+    "group": "General",
+    "category": "view"
+  },
+  {
     "id": "repair_pin_junctions",
     "group": "Schematic",
     "category": "validation"
@@ -2198,6 +2243,11 @@
     "id": "resolve",
     "group": "General",
     "category": "file"
+  },
+  {
+    "id": "restore_workspace_snapshot",
+    "group": "General",
+    "category": "window"
   },
   {
     "id": "revert",

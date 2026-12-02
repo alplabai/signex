@@ -7,6 +7,9 @@ mod command;
 pub(crate) mod preview;
 mod profiles;
 mod state;
+mod steps;
+#[cfg(test)]
+mod steps_tests;
 mod target;
 mod update;
 
@@ -17,6 +20,7 @@ pub use profiles::ProfileUndo;
 pub(crate) use profiles::{ProfileStored, store_profile};
 pub use state::NewProjectState;
 pub(crate) use state::{Blocker, NameProblem, RULE_FIELDS, SaveProfileProblem, check_name};
+pub use steps::{ExtensionStepMsg, ExtensionSteps};
 pub(crate) use target::{TargetProblem, TargetStatus, check_target};
 pub(crate) use update::{NAME_INPUT_ID, import_rule_file};
 
@@ -41,6 +45,15 @@ impl From<NewProjectMsg> for crate::app::Message {
 pub enum ProfileTarget {
     BuiltIn(SetupProfile),
     Saved(String),
+}
+
+/// What a new project starts from (mockup row 216): a profile brings the
+/// setup only; a template brings the setup of a project template.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StartFrom {
+    #[default]
+    Profile,
+    Template,
 }
 
 /// Why an imported rule file was not used.
@@ -131,6 +144,12 @@ pub enum NewProjectMsg {
         generation: u64,
         status: TargetStatus,
     },
+    /// A page of the steps installed extensions add (#3073).
+    Step(ExtensionStepMsg),
+    /// Start from: Profile or Template was picked (mockup row 216).
+    StartFromPicked(StartFrom),
+    /// The template picker's listing landed or a card was picked.
+    Template(crate::app::design_reuse::TemplatePickerMsg),
     SubmitRequested,
     CancelRequested,
 }

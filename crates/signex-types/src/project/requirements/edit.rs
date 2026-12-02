@@ -42,10 +42,12 @@ pub enum RequirementField {
     /// `layer_count` (#2943).
     MinLayers,
     MaxLayers,
+    /// Every kind (#3066): the waiver's reason; empty removes the waiver.
+    Waiver,
 }
 
 impl RequirementField {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 23] = [
         Self::Id,
         Self::Severity,
         Self::AllowWarnings,
@@ -68,6 +70,7 @@ impl RequirementField {
         Self::MarginPercent,
         Self::MinLayers,
         Self::MaxLayers,
+        Self::Waiver,
     ];
 
     /// The field's key in the file.
@@ -95,6 +98,7 @@ impl RequirementField {
             Self::MarginPercent => "margin_percent",
             Self::MinLayers => "min_layers",
             Self::MaxLayers => "max_layers",
+            Self::Waiver => super::WAIVER_KEY,
         }
     }
 
@@ -104,7 +108,7 @@ impl RequirementField {
     }
 
     /// The fields a requirement of `kind` has, in the order an editor shows
-    /// them (`id` and `severity` are edited apart).
+    /// them (`id`, `severity` and `waiver` are edited apart).
     pub fn of_kind(kind: &str) -> &'static [Self] {
         match kind {
             "erc_clean" | "drc_clean" => &[Self::AllowWarnings],
@@ -143,7 +147,13 @@ impl RequirementField {
                 | Self::MarginPercent
                 | Self::MinLayers
                 | Self::MaxLayers
+                | Self::Waiver
         )
+    }
+
+    /// A field every kind has.
+    const fn is_common(self) -> bool {
+        matches!(self, Self::Id | Self::Severity | Self::Waiver)
     }
 }
 
@@ -319,7 +329,7 @@ impl ProjectData {
     ) -> Result<(), RequirementProblem> {
         let (kind, mut raw) = self.editable_entry(index)?;
         let own = RequirementField::of_kind(&kind).contains(&field);
-        if !own && !matches!(field, RequirementField::Id | RequirementField::Severity) {
+        if !own && !field.is_common() {
             return Err(RequirementProblem::NotAField {
                 kind,
                 field: field.key().to_string(),
@@ -330,6 +340,7 @@ impl ProjectData {
                 Some(Value::String(self.check_requirement_id(text, Some(index))?))
             }
             RequirementField::Variant => self.requirement_variant(text)?,
+            RequirementField::Waiver => waiver_value(raw.get(field.key()), text),
             _ => field_value(field, text)?,
         };
         match value {
@@ -556,8 +567,25 @@ fn field_value(field: RequirementField, text: &str) -> Result<Option<Value>, Req
         | RequirementField::Currency
         | RequirementField::Net
         | RequirementField::Variant => Value::String(typed.to_string()),
+        RequirementField::Waiver => json!({"reason": typed}),
     };
     Ok(Some(value))
+}
+
+/// The waiver `text` gives an entry whose stored waiver is `stored`: the
+/// reason replaced and every other key of a stored object kept; an empty
+/// text removes the waiver.
+fn waiver_value(stored: Option<&Value>, text: &str) -> Option<Value> {
+    let reason = text.trim();
+    if reason.is_empty() {
+        return None;
+    }
+    let mut waiver = match stored {
+        Some(Value::Object(map)) => map.clone(),
+        _ => Map::new(),
+    };
+    waiver.insert("reason".into(), Value::String(reason.to_string()));
+    Some(Value::Object(waiver))
 }
 
 /// A positive finite number, in the form it was typed (`100` stays `100`).

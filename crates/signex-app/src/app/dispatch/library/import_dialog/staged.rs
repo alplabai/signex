@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_library::adapters::local_git::LocalGitAdapter;
 use signex_library::primitive::PrimitiveRef;
 use signex_library::{LibraryAdapter as _, LibraryError, PrimitiveSummary, RowId};
 
@@ -16,6 +15,7 @@ use crate::library::details_read::load_details;
 use crate::library::import_dialog::parts::{
     PartDrawing, PartRead, PartView, PartsState, PreviewPart, Supplier,
 };
+use crate::library::read_open::open_local_to_read;
 use crate::library::state::ComponentsPanelRowKey;
 use crate::library_import::StagedLibrary;
 use crate::panels::components_panel::details::ComponentDetails;
@@ -23,7 +23,7 @@ use crate::panels::components_panel::details::ComponentDetails;
 /// The parts of the staged library `library_file`, by part number. Reads
 /// only; blocking.
 fn read_staged_parts(library_file: &Path) -> Result<Vec<PreviewPart>, String> {
-    let adapter = LocalGitAdapter::open_to_read(library_file).map_err(|e| e.to_string())?;
+    let adapter = open_local_to_read(library_file).map_err(|e| e.to_string())?;
     let own = adapter.library_id();
     let names =
         |listed: Result<Vec<PrimitiveSummary>, LibraryError>| -> HashMap<uuid::Uuid, String> {
@@ -95,7 +95,7 @@ fn read_part_drawing(
     table: &str,
     row_id: RowId,
 ) -> Result<ComponentDetails, String> {
-    let adapter = LocalGitAdapter::open_to_read(library_file).map_err(|e| e.to_string())?;
+    let adapter = open_local_to_read(library_file).map_err(|e| e.to_string())?;
     let key = ComponentsPanelRowKey {
         library_path: library_file.to_path_buf(),
         table: table.to_string(),

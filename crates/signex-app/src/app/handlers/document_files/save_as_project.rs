@@ -97,8 +97,21 @@ impl Signex {
             self.repoint_parents_of_save_as(idx, from, to);
             return Task::none();
         }
+        // A held project file is not re-pointed (#3076): the new file is a
+        // copy outside the project, as above.
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            crate::diagnostics::log_warning(format!(
+                "[save-as] The project file is held, so the project was not re-pointed: {} is \
+                 a copy that is not part of the project, which still lists {}",
+                file_label(to),
+                file_label(from)
+            ));
+            return Task::none();
+        }
         let leaf = file_label(to);
-        let plan = self.plan_reference_rewrites(idx, from, &leaf);
+        let mut plan = self.plan_reference_rewrites(idx, from, &leaf);
+        self.drop_held_parents(&mut plan);
         self.begin_project_entry_patch(project_id, project_file, from, to, plan)
     }
 

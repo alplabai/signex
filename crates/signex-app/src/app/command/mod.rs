@@ -55,6 +55,8 @@ pub(crate) mod enablement;
 mod file_operand_tests;
 mod file_operands;
 #[cfg(test)]
+mod find_similar_sheet_tests;
+#[cfg(test)]
 mod footprint_assign_operand_tests;
 mod footprint_assign_operands;
 #[cfg(test)]
@@ -86,6 +88,11 @@ mod library_dialog_operands;
 #[cfg(test)]
 mod library_recovery_operand_tests;
 mod library_recovery_operands;
+#[cfg(test)]
+mod library_row_lock_tests;
+#[cfg(test)]
+mod library_row_operand_tests;
+mod library_row_operands;
 #[cfg(test)]
 mod library_update_operand_tests;
 mod library_update_operands;
@@ -439,7 +446,7 @@ impl Signex {
                 reason: reason.into(),
             },
             (None, Some(_)) => CommandOutcome::Ran,
-            (None, None) if crate::keymap::metadata_for(command).is_some() => {
+            (None, None) if crate::command::catalog::metadata_for(command).is_some() => {
                 CommandOutcome::NoBridgeArm
             }
             (None, None) => CommandOutcome::UnknownId,
@@ -565,7 +572,7 @@ mod tests {
 
         let command = AppCommandId::new("reset_local_coordinates").unwrap();
         assert!(
-            crate::keymap::metadata_for(&command).is_some(),
+            crate::command::catalog::metadata_for(&command).is_some(),
             "test fixture drifted: reset_local_coordinates is no longer a catalog id"
         );
 

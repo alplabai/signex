@@ -1,5 +1,5 @@
 //! Track fields: location, width, ends, end cap, layer, net, lock and mask
-//! settings.
+//! settings (expansions and tenting per side).
 
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{MaskExpansion, PcbBoard, Point, Segment};
@@ -30,6 +30,9 @@ pub enum TrackEdit {
     SolderMask(MaskExpansion),
     /// How the track ends (#2575).
     EndCap(EndCap),
+    /// Mask covers the track on that side (#2581).
+    TentedTop(bool),
+    TentedBottom(bool),
 }
 
 /// Where a selection of tracks is: the lower-left corner, as the screen shows
@@ -99,6 +102,8 @@ fn apply(s: &mut Segment, edit: TrackEdit, corner: Point) -> Result<(), Primitiv
         TrackEdit::PasteMask(mask) => s.attributes.paste_mask = finite_mask(mask)?,
         TrackEdit::SolderMask(mask) => s.attributes.solder_mask = finite_mask(mask)?,
         TrackEdit::EndCap(cap) => s.attributes.end_cap = cap,
+        TrackEdit::TentedTop(on) => s.attributes.tented_top = on,
+        TrackEdit::TentedBottom(on) => s.attributes.tented_bottom = on,
     }
     Ok(())
 }

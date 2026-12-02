@@ -5,7 +5,7 @@
 //! pin "1" at (7.46, 10), old pin "2" at (12.54, 10) with a wire to (20, 10).
 
 use super::change_component::change_component_preview;
-use super::change_component_pins::{PinChoice, PinMapRow, pin_choices, pin_table};
+use super::change_component_pins::{PinChoice, PinMapRow, net_dropped, pin_choices, pin_table};
 use super::change_component_tests::{OLD, engine_with_wired_pin_2, lib_pin, replacement};
 use crate::{Command, DocumentPatch, Engine, EngineError};
 use signex_types::schematic::{Label, LabelType, PinMapping, PinMatchedBy, PinPair, Point};
@@ -208,12 +208,14 @@ fn the_pin_table_lists_each_old_pin_with_its_new_pin_and_net() {
                 old_name: "IN".into(),
                 new: Some(("1".into(), "IN".into())),
                 net: None,
+                unnamed: false,
             },
             PinMapRow {
                 old: "2".into(),
                 old_name: "OUT".into(),
                 new: Some(("9".into(), "OUT".into())),
                 net: Some("FB".into()),
+                unnamed: false,
             },
         ]
     );
@@ -234,4 +236,55 @@ fn the_pin_table_lists_each_old_pin_with_its_new_pin_and_net() {
             },
         ]
     );
+}
+
+fn row(old: &str, new: Option<&str>, net: Option<&str>) -> PinMapRow {
+    PinMapRow {
+        old: old.into(),
+        old_name: String::new(),
+        new: new.map(|key| (key.to_string(), String::new())),
+        net: net.map(str::to_string),
+        unnamed: net.is_some_and(|n| n.starts_with("N$")),
+    }
+}
+
+/// #3144: a pin on a net no label names carries the net's automatic name,
+/// the one the netlist gives it.
+#[test]
+fn a_pin_on_an_unnamed_net_carries_the_netlists_name_for_it() {
+    let (engine, id) = engine_with_wired_pin_2();
+    let r = replacement(vec![lib_pin("1", "IN", -2.54), lib_pin("2", "OUT", 2.54)]);
+    let netlist = signex_net::build_netlist(engine.document());
+    let wired = netlist
+        .nets
+        .iter()
+        .find(|n| n.terminals.iter().any(|t| t.pin == "2"))
+        .expect("pin 2 is on a net");
+    assert!(wired.name.starts_with("N$"), "{}", wired.name);
+
+    let rows = pin_table(engine.document(), id, &r);
+    assert_eq!(rows[0].net, None, "nothing is on pin 1");
+    assert_eq!(rows[1].net.as_deref(), Some(wired.name.as_str()));
+    assert!(rows[1].unnamed);
+}
+
+#[test]
+fn an_unmapped_pin_drops_its_net_only_when_no_mapped_pin_keeps_it() {
+    let rows = [
+        row("1", Some("1"), Some("VOUT")),
+        row("2", None, Some("FB")),
+        row("3", None, Some("VOUT")),
+        row("4", None, None),
+        row("5", None, Some("N$5")),
+        row("6", Some("2"), Some("N$5")),
+        row("7", None, Some("N$7")),
+    ];
+    let dropped: Vec<&str> = rows
+        .iter()
+        .filter(|r| net_dropped(&rows, r))
+        .map(|r| r.old.as_str())
+        .collect();
+    // 2: FB has no other pin; 3: VOUT stays on pin 1; 4: on no net;
+    // 5: an unnamed net N$5 stays on pin 6; 7: N$7 has no other pin.
+    assert_eq!(dropped, ["2", "7"]);
 }

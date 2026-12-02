@@ -73,6 +73,11 @@ impl Signex {
                 },
                 outcome,
             ),
+            WriteKind::RowCommand {
+                table,
+                row_id,
+                saved,
+            } => self.row_command_saved(library_path, table, row_id, saved, row, outcome),
             WriteKind::TableCreated { name } => self.table_created(library_path, name, outcome),
             WriteKind::TableRenamed { old, new } => {
                 self.table_renamed(library_path, old, new, outcome)
@@ -103,6 +108,9 @@ impl Signex {
     /// saves before this step were awaited is waited for too.
     pub(crate) fn wait_for_library_writes_then(&mut self, next: Task<Message>) -> Task<Message> {
         let waiter = self.library.writes.idle_waiter();
+        // Edit locks of rows open from a library server are given up once
+        // those writes are done (best-effort; an unreleased lock expires).
+        let next = self.release_row_locks_then(next);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || waiter.wait_all_idle(QUIT_WAIT))

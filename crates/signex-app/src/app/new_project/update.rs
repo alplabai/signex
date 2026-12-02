@@ -149,7 +149,9 @@ impl Signex {
             {
                 self.dispatch_new_project_message(M::ProfileRenameConfirmed)
             }
-            M::SubmitRequested => self.create_project_from_dialog(),
+            // With extension steps (#3073), Enter is Next until the last page.
+            M::SubmitRequested => self.advance_new_project(),
+            M::Step(step) => self.dispatch_new_project_step(step),
             // While Create writes, Cancel and Esc wait: the project would be
             // created and opened anyway.
             M::CancelRequested
@@ -166,6 +168,11 @@ impl Signex {
             }
             M::CancelRequested => {
                 self.ui_state.new_project = None;
+                Task::none()
+            }
+            M::StartFromPicked(start_from) => self.pick_new_project_start(start_from),
+            M::Template(msg) => {
+                self.with_new_project(|s| s.templates.apply(msg));
                 Task::none()
             }
             M::Preview(preview) => match self.ui_state.new_project.as_mut() {
@@ -189,6 +196,25 @@ impl Signex {
                 }
             }
         }
+    }
+
+    /// Start from: Profile or Template. The library's project templates are
+    /// read the first time Template shows (mockup row 216); nothing is
+    /// written.
+    fn pick_new_project_start(&mut self, start_from: super::StartFrom) -> Task<Message> {
+        let Some(state) = self.ui_state.new_project.as_mut() else {
+            return Task::none();
+        };
+        state.start_from = start_from;
+        state.dropdown_open = false;
+        if start_from != super::StartFrom::Template || state.templates.is_listed() {
+            return Task::none();
+        }
+        let target = crate::app::design_reuse::TemplateFor::Project;
+        let roots = self.template_roots(target, None);
+        crate::app::design_reuse::picker::list_templates_task(roots, target, |msg| {
+            Message::from(NewProjectMsg::Template(msg))
+        })
     }
 
     fn with_new_project(&mut self, edit: impl FnOnce(&mut NewProjectState)) {
@@ -221,7 +247,7 @@ impl Signex {
 
     /// Create: close the dialog and write the project off-thread. Ignored
     /// while Create is unavailable (an unchecked target, a bad value).
-    fn create_project_from_dialog(&mut self) -> Task<Message> {
+    pub(super) fn create_project_from_dialog(&mut self) -> Task<Message> {
         let Some(state) = self.ui_state.new_project.as_ref() else {
             return Task::none();
         };
@@ -239,8 +265,10 @@ impl Signex {
         let plan = NewProjectPlan {
             layout,
             setup: Some(state.setup.clone()),
-            // The dialog has no template picker yet (#1283).
-            template: None,
+            // Start from: Template's picked card (mockup row 216); read
+            // before anything is made, as `template=` is.
+            template: state.chosen_template(),
+            extension_data: state.steps.values.clone(),
         };
         let chosen = location.join(format!("{name}.snxprj"));
         // A Create that would not start says why in the dialog instead of

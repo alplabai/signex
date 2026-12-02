@@ -41,7 +41,7 @@
 //! See `docs/audit/command-registry-action-surface-2026-07-25.md` §4.
 
 use crate::active_bar::ActiveBarAction;
-use crate::keymap::CatalogTextExt;
+use crate::command::catalog::CatalogTextExt;
 
 /// `(command id, action)` for every Active Bar action with a stable id.
 /// Sorted by id; the lookups are linear scans over ~59 entries, which
@@ -208,7 +208,7 @@ pub(crate) fn action_label(
         return fallback.to_string();
     }
     id_for_action(action)
-        .and_then(crate::keymap::metadata_for_str)
+        .and_then(crate::command::catalog::metadata_for_str)
         .map(|metadata| metadata.menu_label_in(i18n))
         .unwrap_or_else(|| fallback.to_string())
 }
@@ -229,12 +229,13 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::keymap::{AppCommandId, metadata_for};
+    use crate::command::catalog::metadata_for;
+    use crate::keymap::AppCommandId;
 
     #[test]
     fn action_label_equals_a_linear_catalog_scan_for_every_action() {
         for (id, action) in ACTIVE_BAR_COMMANDS {
-            let linear = crate::keymap::all_command_ids()
+            let linear = crate::command::catalog::all_command_ids()
                 .find(|candidate| candidate == id)
                 .and_then(|found| AppCommandId::new(found).ok())
                 .and_then(|command| metadata_for(&command))

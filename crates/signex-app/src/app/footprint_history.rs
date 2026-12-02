@@ -36,4 +36,6 @@ pub struct FootprintHistorySnapshot {
     /// precedes: `FootprintDocument::commit_history` gives it back, so an
     /// edit's own `mark_dirty` cannot cost the point.
     pub(in crate::app) point: signex_history::SavePoint,
+    /// Who made the step and the revision it left (#3067).
+    pub(in crate::app) stamp: signex_engine::StepStamp,
 }

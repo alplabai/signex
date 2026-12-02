@@ -212,15 +212,33 @@ impl super::super::super::Signex {
         sheet: Option<&std::path::Path>,
         msg: &NetClassMsg,
     ) {
-        let document = &mut self.document_state;
-        let document_view = &mut self.document_view;
         let target = match msg {
             NetClassMsg::AssignNet { project, .. } => Some(*project),
-            _ => document.active_project,
+            _ => self.document_state.active_project,
         };
         let Some(id) = target else {
             return;
         };
+        // The table is the project file's: a lease on it holds it (#3076).
+        let kind = match msg {
+            NetClassMsg::Select(_) | NetClassMsg::Draft(..) => None,
+            NetClassMsg::Undo => Some(crate::extension::EditKind::Undo),
+            NetClassMsg::Redo => Some(crate::extension::EditKind::Redo),
+            NetClassMsg::Add
+            | NetClassMsg::RemoveSelected
+            | NetClassMsg::Commit(_)
+            | NetClassMsg::SetLine(_)
+            | NetClassMsg::AssignNet { .. }
+            | NetClassMsg::MoveUp
+            | NetClassMsg::MoveDown => Some(crate::extension::EditKind::Edit),
+        };
+        if let Some(kind) = kind
+            && self.refuse_if_project_leased(id, kind).is_some()
+        {
+            return;
+        }
+        let document = &mut self.document_state;
+        let document_view = &mut self.document_view;
         // The cursor to undo back to is the state before the first edit.
         document.note_project_clean_state(id);
         let Some(project) = document.projects.iter_mut().find(|p| p.id == id) else {
@@ -296,6 +314,8 @@ impl super::super::super::Signex {
 }
 
 mod assign;
+#[cfg(test)]
+mod lease_tests;
 mod pick_undo;
 #[cfg(test)]
 mod pick_undo_tests;

@@ -95,6 +95,7 @@ impl SidePanel {
 /// The text in the editor (the body after the header) and what is read
 /// from it after each edit, in `update`.
 pub struct NotebookText {
+    /// The whole body, with its undo history: every edit lands here.
     pub content: text_editor::Content,
     /// The Typst colours of every line.
     pub highlights: Arc<Highlights>,
@@ -102,13 +103,17 @@ pub struct NotebookText {
     pub outline: Outline,
     /// Bumped on every edit; a compile reports the one it read.
     pub generation: u64,
+    /// The folded sections (#3213) and the sections of the body.
+    pub folds: super::fold::Folding,
 }
 
 impl NotebookText {
     pub fn new(body: &str) -> Self {
+        let highlights = Highlights::of(body);
         NotebookText {
             content: text_editor::Content::with_text(body),
-            highlights: Arc::new(Highlights::of(body)),
+            folds: super::fold::Folding::of(body, &highlights),
+            highlights: Arc::new(highlights),
             outline: Outline::default(),
             generation: 0,
         }
@@ -128,7 +133,10 @@ impl NotebookText {
     /// Read the outline and the colours again after the body of `doc`
     /// changed.
     pub fn refresh(&mut self, doc: &NotebookDocument) {
-        self.highlights = Arc::new(Highlights::of(&self.body()));
+        let body = self.body();
+        let highlights = Highlights::of(&body);
+        self.folds.edited(&mut self.content, &body, &highlights);
+        self.highlights = Arc::new(highlights);
         self.outline = outline(&doc.compile_sources());
         self.generation += 1;
     }
@@ -149,6 +157,20 @@ impl std::fmt::Debug for NotebookText {
 pub struct TimelineTarget {
     pub targets: Vec<Reference>,
     pub shown: Reference,
+    /// The quantity picked in the header; `None` until one is (#3390).
+    pub quantity: Option<String>,
+    /// The measurement block of the card that opened it, whose quantity
+    /// shows until one is picked.
+    pub from: Option<signex_notebook::BlockId>,
+}
+
+impl TimelineTarget {
+    /// Whether a compile reading `self` shows the same timeline as one
+    /// reading `other`: the same target, picked quantity and opening card
+    /// (the tabs beside it do not matter).
+    pub fn reads_as(&self, other: &Self) -> bool {
+        self.shown == other.shown && self.quantity == other.quantity && self.from == other.from
+    }
 }
 
 /// One project's notebook tab: what the editor, the preview, the side
@@ -187,11 +209,14 @@ pub struct NotebookTab {
     /// lands on once the read lands, the ring around it, the banner, and
     /// the place the tab was left at for Back to notebook.
     pub from_schematic: super::landing::FromSchematic,
-    /// An Import .typ… asked for while the file was still being read: the
-    /// picker opens once the read finds no notebook file (#3187).
+    /// An Import .typ… asked for while the file was still being read: it is
+    /// answered once the read lands, the picker on no notebook file and
+    /// otherwise a Messages line saying why it did not run (#3187).
     pub import_pending: bool,
     /// The Python cells' run state (#2977).
     pub cells: crate::app::notebook_cells::CellsTab,
+    /// The disk poll of the notebook file (#3082).
+    pub disk: super::disk::DiskWatch,
 }
 
 impl NotebookTab {
@@ -230,6 +255,10 @@ pub struct NotebookTabs {
     /// field steps back with it, since the field's submit carries no
     /// modifiers (DECISIONS 2026-11-29).
     pub shift_held: bool,
+    /// Ctrl (Cmd on macOS) is held: a click on a reference in the page
+    /// opens its sheet in a tab of its own, since the click carries no
+    /// modifiers (#3212).
+    pub command_held: bool,
 }
 
 impl NotebookTabs {

@@ -9,6 +9,7 @@ use iced::Task;
 
 use crate::app::{Message, Signex};
 use crate::library::messages::LibraryMessage;
+use crate::library::server_gate::ServerFeature;
 use crate::library::state::CommitNowReport;
 use signex_library::CommitOutcome;
 
@@ -17,6 +18,16 @@ impl Signex {
         &mut self,
         library_path: std::path::PathBuf,
     ) -> Task<Message> {
+        // The banner is never shown for a library-server library; a command
+        // that still arrives is told why.
+        if self.refuse_server_library(&library_path, ServerFeature::CommitNow) {
+            return Task::none();
+        }
+        // A git commit in a repository whose checkout runs would race it.
+        if let Err(why) = self.refuse_during_branch_switch(&library_path) {
+            crate::diagnostics::log_warning(format!("[library] commit refused: {why}"));
+            return Task::none();
+        }
         let Some(adapter) = self.library.begin_commit_pending(&library_path) else {
             return Task::none();
         };

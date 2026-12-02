@@ -321,7 +321,7 @@ impl Signex {
         source: LogSource,
         document: Option<PathBuf>,
     ) -> Option<u64> {
-        let meta = crate::keymap::metadata_for_str(command);
+        let meta = crate::command::catalog::metadata_for_str(command);
         let label = meta.map_or_else(
             || command.to_string(),
             |meta| t!(self.ui_state.i18n, meta.label).into_string(),

@@ -813,3 +813,39 @@ fn a_folder_rename_retitles_the_project_tab_by_the_new_project_name() {
     assert_eq!(tab.path, new_file);
     assert_eq!(tab.title, "Motor — Project");
 }
+
+/// #3076: a project a branch switch left behind its file keeps refusing a
+/// save after Rename Project moves it, by its file alone or with its folder.
+#[test]
+fn a_project_behind_its_file_still_refuses_a_save_after_a_rename() {
+    for folder_follows in [true, false] {
+        let root = tempfile::tempdir().expect("tempdir");
+        let mut fx = fixture(root.path(), "Foo", false);
+        let mut dir = fx.folder.clone();
+        if !folder_follows {
+            dir = root.path().join("work");
+            std::fs::rename(&fx.folder, &dir).expect("move");
+            let project = &mut fx.app.document_state.projects[0];
+            project.path = dir.join("Foo.snxprj");
+            project.data.dir = dir.to_string_lossy().into_owned();
+        }
+        let id = fx.app.document_state.projects[0].id;
+        fx.app.document_state.projects_behind_disk.insert(id);
+        let old_file = dir.join("Foo.snxprj");
+
+        let task = submit_rename(&mut fx.app, &old_file, "Bar");
+        run_task(&mut fx.app, task);
+
+        let project = &fx.app.document_state.projects[0];
+        assert_eq!(project.id, id, "the same project");
+        assert!(project.path.ends_with("Bar.snxprj"), "renamed");
+        let new_file = project.path.clone();
+        fx.app.document_state.mark_document_dirty(&new_file);
+        let before = std::fs::read(&new_file).expect("the renamed file");
+        let Err(refused) = fx.app.begin_project_save(id) else {
+            panic!("folder follows {folder_follows}: the save is refused");
+        };
+        assert!(refused.to_string().contains("changed on disk"), "{refused}");
+        assert_eq!(std::fs::read(&new_file).unwrap(), before, "not written");
+    }
+}

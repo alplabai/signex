@@ -72,6 +72,9 @@ impl Signex {
         if self.commit_live_drawing_edit() {
             return true;
         }
+        if self.active_pick_refused(true) {
+            return false;
+        }
         if self.step_net_class_pick(true) {
             return true;
         }
@@ -87,9 +90,21 @@ impl Signex {
         undone
     }
 
+    /// Whether the active sheet's next step (`undo`) is a net-class pick of
+    /// a held project file, so no step may run (#3076).
+    fn active_pick_refused(&mut self, undo: bool) -> bool {
+        let Some(path) = self.document_state.active_path.clone() else {
+            return false;
+        };
+        self.refuse_pick_if_project_leased(&path, undo).is_some()
+    }
+
     /// One redo of the active sheet, see [`Self::undo_active_sheet`].
     pub(crate) fn redo_active_sheet(&mut self) -> bool {
         self.commit_live_drawing_edit();
+        if self.active_pick_refused(false) {
+            return false;
+        }
         if self.step_net_class_pick(false) {
             return true;
         }

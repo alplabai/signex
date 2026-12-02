@@ -33,19 +33,19 @@ pub(crate) fn bom_cost(
 ) -> Vec<Miss> {
     let currency = budget.currency.trim();
     if budget.quantity == 0 || currency.is_empty() {
-        return vec![Miss::new(
+        return vec![Miss::not_checked(
             "`quantity` must be at least 1 and `currency` must be named, so the requirement was not checked",
         )];
     }
     if !budget.max_unit_cost.is_finite() || budget.max_unit_cost < 0.0 {
-        return vec![Miss::new(
+        return vec![Miss::not_checked(
             "`max_unit_cost` is no amount, so the requirement was not checked",
         )];
     }
     let table = match bom {
-        None => return vec![Miss::new("The BOM was not prepared")],
+        None => return vec![Miss::not_checked("The BOM was not prepared")],
         Some(Err(why)) => {
-            let miss = Miss::new(format!("The BOM could not be built: {why}"));
+            let miss = Miss::not_checked(format!("The BOM could not be built: {why}"));
             return vec![miss.with("reason", json!(why))];
         }
         Some(Ok(table)) => table,
@@ -61,7 +61,7 @@ pub(crate) fn bom_cost(
     };
     if !priced.missing.is_empty() || !priced.other_currency.is_empty() {
         let unpriced = priced.missing.len() + priced.other_currency.len();
-        let miss = Miss::new(format!(
+        let miss = Miss::not_checked(format!(
             "The BOM cost is not known: {unpriced} line(s) have no cached price in {currency}"
         ))
         .with("missing", json!(priced.missing))

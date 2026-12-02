@@ -499,6 +499,23 @@ fn notice_choice_buttons<'a>(
                 tokens,
             )];
         }
+        Some(NoticeAction::TrustLibraryServer {
+            origin,
+            path,
+            intent,
+        }) => {
+            let confirmed = crate::library::messages::LibraryMessage::OriginTrustConfirmed {
+                origin: origin.clone(),
+                path: path.clone(),
+                intent: *intent,
+            };
+            return vec![dialog_button(
+                t!(i18n, ids::NOTICE_TRUST_SERVER_CONFIRM),
+                DialogButtonKind::Primary,
+                Some(Message::Library(confirmed)),
+                tokens,
+            )];
+        }
         None => return Vec::new(),
     };
     let choice =

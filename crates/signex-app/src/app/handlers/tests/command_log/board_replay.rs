@@ -495,6 +495,11 @@ fn every_listed_command_is_refused_once_its_target_changed() {
             refused_on_a_board_once_changed(id);
             continue;
         }
+        // A sheet-only command whose target is a variant's fits (#3372).
+        if *id == "toggle_part_fit" {
+            super::variant_fit_replay::refused_once_its_fit_changed();
+            continue;
+        }
         let dir = tempfile::tempdir().expect("a folder");
         let (mut app, path) = if *id == "set_layer_stack" {
             app_with_four_layers(dir.path())
@@ -519,7 +524,10 @@ fn every_listed_command_is_refused_once_its_target_changed() {
 #[test]
 fn every_listed_command_is_in_the_catalog() {
     for (id, _) in SAFE_COMMANDS {
-        assert!(crate::keymap::metadata_for_str(id).is_some(), "{id}");
+        assert!(
+            crate::command::catalog::metadata_for_str(id).is_some(),
+            "{id}"
+        );
     }
 }
 

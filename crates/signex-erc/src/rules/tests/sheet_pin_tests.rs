@@ -324,6 +324,7 @@ fn power_port(sheet: &mut signex_types::schematic::SchematicSheet, value: &str, 
                 pin: Pin {
                     direction: PinDirection::PowerInput,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: Point::new(0.0, 0.0),
                     rotation: 0.0,
                     length: 0.0,

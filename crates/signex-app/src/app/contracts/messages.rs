@@ -140,6 +140,8 @@ pub enum WindowMsg {
     /// Dock back was pressed in the title strip of the detached panel
     /// window: the window closes, which re-docks the panel (mockup row 8).
     DetachedPanelDockBackPressed(iced::window::Id),
+    /// The full-window extension surface (#3070): enter and leave.
+    FullWindow(crate::app::FullWindowMsg),
 }
 
 /// Command-palette message family (ADR-0001 D3). Namespaced under
@@ -350,6 +352,9 @@ pub enum UiMsg {
     /// already logged its error; this republishes the Messages panel so the
     /// record shows now rather than at the next unrelated message.
     PrefWriteFinished,
+    /// A frame came while a change of the extensions' active context was
+    /// owed (#3085): the change is delivered, once for the frame.
+    ExtensionContextTicked,
     /// The one-time macOS question about a custom shortcut profile's `Ctrl`
     /// rows was answered (#1645): `true` is "Use ⌘", `false` is "Keep Control".
     KeymapModPromptAnswered { use_command: bool },
@@ -495,6 +500,8 @@ pub enum UiMsg {
     /// Home View, `home_view`; mockup row 194): the main window's view goes
     /// back to rotation 0°, Flip off, and fits.
     HomeViewRequested,
+    /// One of the shell's toasts (#3350): its Undo, or its timeout.
+    Toast(crate::app::toast::ToastMsg),
 }
 
 /// Move Selection dialog message family (ADR-0001 D3). Namespaced under
@@ -578,6 +585,8 @@ pub enum BomPreviewMsg {
     SetSidebarTab(crate::app::state::BomSidebarTab),
     /// User toggled one validation rule in the Rules tab.
     SetRule(signex_output::BomRule, bool),
+    /// Computed-column form, row menu and Template menu (#3164).
+    ColumnSet(super::BomColumnSetMsg),
     /// User clicked Export in the BOM preview modal — drives the file
     /// dialog with the live options.
     Export,

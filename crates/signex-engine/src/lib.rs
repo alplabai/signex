@@ -24,6 +24,12 @@ mod placement_repeat;
 mod placement_sources;
 mod power_port;
 mod project_general;
+mod provenance;
+pub use provenance::{
+    AppliedStep, ObjectChanges, ObjectRef, Stamped, StampedStep, StepMark, StepOrigin,
+    StepProvenance, StepStamp, applied_steps, diff_by_key, field_changes, latest_revision,
+    stamp_history_after, step_mark,
+};
 mod selection;
 mod selection_payload;
 mod sheet;
@@ -111,6 +117,8 @@ mod symbol_drag_local_tests;
 #[cfg(test)]
 mod corner_dot_tests;
 #[cfg(test)]
+mod derived_id_tests;
+#[cfg(test)]
 mod id_source_tests;
 #[cfg(test)]
 mod pin_junction_tests;
@@ -137,14 +145,15 @@ pub use exec::change_component::{
     ComponentChangePreview, ComponentReplacement, DataChange, change_component_preview,
     placed_unit_ids, swapped_sheet,
 };
-pub use exec::change_component_pins::{PinChoice, PinMapRow, pin_choices, pin_table};
+pub use exec::change_component_pins::{PinChoice, PinMapRow, net_dropped, pin_choices, pin_table};
 pub use exec::pin_changes::{SwitchBlockers, switch_blockers};
 pub use find::{
     DesignatorScope, FindHit, FindKind, FindQuery, MatchOptions, PatternError, designator_commands,
     replace_all_ci, replace_commands, scan_sheet, stored_text, value_part_name,
 };
 pub use find_similar::{
-    SimilarProperty, SimilarValue, describe, find_similar, kind_label, properties_of,
+    SimilarProperty, SimilarValue, criteria_for_fields, describe, find_similar, item_by_id,
+    kind_label, properties_of,
 };
 pub use graphics_import::{
     GraphicsImportError, ImportedGraphics, MAX_IMPORTED_DRAWINGS, drawings_from_dxf,
@@ -162,16 +171,16 @@ pub use net_class_table::{
 };
 pub use patch::{CommandResult, DocumentPatch, PatchPair, SemanticPatch};
 pub use placed_edit::{
-    PlacedGeometry, move_to_command, placed_geometry, placed_item, rotate_to_command,
+    OBJECT_KINDS, PlacedGeometry, move_to_command, placed_geometry, placed_item, rotate_to_command,
     run_end_command, run_ends, text_note_props_command,
 };
-pub use placement::PlacementPayload;
+pub use placement::{PlacedCopy, PlacementPayload};
 pub use placement_sources::DesignBlock;
 pub use power_port::{place_power_port, restyle_power_port};
 pub use project_general::{
     HISTORY_LIMIT as PROJECT_GENERAL_HISTORY_LIMIT, ProjectBomCommand, ProjectChecklistCommand,
-    ProjectFontCommand, ProjectGeneralCommand, ProjectGeneralHistory, ProjectRailCommand,
-    ProjectRequirementCommand, ProjectSectionCommand,
+    ProjectExtensionCommand, ProjectFontCommand, ProjectGeneralCommand, ProjectGeneralHistory,
+    ProjectRailCommand, ProjectRequirementCommand, ProjectSectionCommand,
 };
 pub use selection::{
     ClipboardSelection, SelectionAnchor, SelectionDetails, info_keys, partition_cuttable,
@@ -351,10 +360,17 @@ pub struct Engine {
     full_scan_follow: bool,
 }
 
+/// The next value of the revision source.
+static NEXT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 /// Process-wide revision source: values are never reused across engines.
 pub(crate) fn next_revision() -> u64 {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    NEXT_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The newest value [`next_revision`] handed out (`0` before the first).
+pub(crate) fn newest_revision() -> u64 {
+    NEXT_REVISION.load(std::sync::atomic::Ordering::Relaxed) - 1
 }
 
 /// A sheet prepared for repeated drag previews: the pre-move nets,
@@ -609,8 +625,10 @@ impl Engine {
         })
     }
 
-    /// Where the ids of the dots this engine derives (pin junctions) come
-    /// from: the host's source; the production v7 source until it is set.
+    /// Where the ids of the objects this engine derives come from (pin and
+    /// wire junction dots, rubber-band wires, automatic sheet entries, pin
+    /// uuids a part swap splits off): the host's source; a v7 source until
+    /// it is set.
     pub fn set_id_source(&mut self, ids: Box<dyn signex_types::object_id::IdSource + Send + Sync>) {
         self.derived_ids = derived_ids::DerivedIds::new(ids);
     }
@@ -1083,7 +1101,7 @@ mod tests {
 
     fn read_only_sheet() -> SchematicSheet {
         let mut sheet = test_sheet();
-        sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
         sheet
     }
 
@@ -1602,6 +1620,7 @@ mod tests {
             &mut child,
             &ports,
             &signex_net::SheetPinContacts::default(),
+            &mut signex_types::object_id::SequentialIds::default(),
         );
 
         assert!(changed);

@@ -3,6 +3,8 @@
 define_ids! {
     EDITORS_COMPONENT;
     EDITORS_COMPONENT_READ_ONLY_FOOTER = "editors-component-read-only-footer";
+    EDITORS_COMPONENT_LOCK_REFUSED = "editors-component-lock-refused";
+    EDITORS_COMPONENT_LOCK_LOST = "editors-component-lock-lost";
     EDITORS_COMPONENT_UNSAVED_MARKER = "editors-component-unsaved-marker";
     EDITORS_COMPONENT_RELOAD_CONFIRM = "editors-component-reload-confirm";
     EDITORS_COMPONENT_HEADER_VERSION = "editors-component-header-version";

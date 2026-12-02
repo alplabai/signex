@@ -221,13 +221,18 @@ impl SchematicCanvas<'_> {
                 state.move_dragging = false;
                 state.move_current = None;
                 state.select_drag_start = None;
-                return Some(
-                    canvas::Action::publish(Message::CanvasEvent(CanvasEvent::Clicked {
+                let evt = if state.alt_held && !state.shift_held {
+                    CanvasEvent::AltClicked {
                         world_x: wx,
                         world_y: wy,
-                    }))
-                    .and_capture(),
-                );
+                    }
+                } else {
+                    CanvasEvent::Clicked {
+                        world_x: wx,
+                        world_y: wy,
+                    }
+                };
+                return Some(canvas::Action::publish(Message::CanvasEvent(evt)).and_capture());
             }
 
             // Normal click — publish immediately, start potential box-select
@@ -246,6 +251,12 @@ impl SchematicCanvas<'_> {
             // present). Shift+Click adds to selection (Altium-style).
             let evt = if state.ctrl_held || state.shift_held {
                 CanvasEvent::CtrlClicked {
+                    world_x: wx,
+                    world_y: wy,
+                }
+            } else if state.alt_held {
+                // A badge lists its blocks; anywhere else a plain click.
+                CanvasEvent::AltClicked {
                     world_x: wx,
                     world_y: wy,
                 }

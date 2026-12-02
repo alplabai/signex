@@ -19,6 +19,15 @@ impl Signex {
         address: EditorAddress,
         draft: signex_library::ComponentRow,
     ) -> Task<Message> {
+        // The write names the table, and its result closes the modal by the
+        // row's address: a rename running meanwhile strands both. The modal
+        // stays open with the draft, and says why (#3351).
+        if let Some(reason) = self.say_table_renaming(&address) {
+            if let Some(modal) = self.edit_modal_mut(library_path) {
+                modal.error = Some(reason);
+            }
+            return Task::none();
+        }
         let mut written = draft.clone();
         match signex_library::hash_row_content(&written) {
             Ok(hash) => written.content_hash = hash,

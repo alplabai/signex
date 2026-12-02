@@ -108,6 +108,7 @@ impl Paused {
             branch: "other".into(),
             changed: Vec::new(),
             reopen: Vec::new(),
+            projects: Vec::new(),
         };
         let _ = self
             .app

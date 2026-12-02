@@ -50,6 +50,18 @@ pub(in crate::app::view::context_menu) fn library_add_new_entries(
 }
 
 impl Signex {
+    /// Whether the library file `root` gets Enable Version Control: its
+    /// folder is known to lack a `.git/`, and the library is not a
+    /// library-server one, which has no folder of files to put under git.
+    pub(in crate::app::view) fn offers_library_version_control(
+        &self,
+        root: &std::path::Path,
+    ) -> bool {
+        root.parent()
+            .is_some_and(|dir| self.offers_enable_version_control(dir))
+            && !self.library.is_server_library_at(root)
+    }
+
     /// The menu of the library at `key` / `path`; `expanded` picks Collapse
     /// or Expand.
     pub(super) fn library_node_rows(
@@ -75,10 +87,10 @@ impl Signex {
         ));
         v.push(DropdownEntry::Separator);
         // Enable Version Control on the library directory itself: hidden
-        // once the library has a `.git/`.
+        // once the library has a `.git/`, and for a library-server library,
+        // which has no folder of files to put under git.
         if let Some(library_ref) = library_ref.clone()
-            && let Some(lib_dir) = library_ref.root.parent()
-            && self.offers_enable_version_control(lib_dir)
+            && self.offers_library_version_control(&library_ref.root)
         {
             v.push(dd_msg(
                 Some(ic::icon_menu_git(tid)),

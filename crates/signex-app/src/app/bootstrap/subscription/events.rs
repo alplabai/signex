@@ -6,6 +6,10 @@ use iced::Subscription;
 
 impl Signex {
     pub fn subscription(&self) -> Subscription<Message> {
+        // The app is modal while a branch switch's checkout runs (#3076).
+        if self.interaction_state.branch_checkout.is_some() {
+            return window_subscriptions::during_checkout(self.agent_listener_subscription());
+        }
         // A pure transport, nothing more (#557 phase 1). It filters and
         // forwards; which app-level consumer owns the key is decided in
         // `app/dispatch/input.rs` against live state.
@@ -166,6 +170,11 @@ impl Signex {
         )
         .map(Message::Library);
 
+        // Edit locks of rows open from a library server stay alive (#3425);
+        // no timer while none is held.
+        let row_lock_tick =
+            crate::library::edit_locks::tick::subscription(&self.library).map(Message::Library);
+
         // Opt-in autosave timer (#104); empty while the preference is off.
         let autosave_tick = crate::autosave::subscription(
             self.ui_state.autosave_enabled,
@@ -237,12 +246,15 @@ impl Signex {
             // A notebook block's two-second ring (#3092); none while unrung.
             self.notebook_ring_subscription(),
             library_poll,
+            row_lock_tick,
             autosave_tick,
             self.edge_pan_subscription(),
             // Frames only while the 3D view's flip turns or a screenshot waits.
             self.board_3d_subscription(),
             // None unless started with SIGNEX_BENCH_PAN_ZOOM (#2472).
             self.pan_zoom_bench_subscription(),
+            // One frame while an extension context change is owed (#3085).
+            self.extension_context_subscription(),
         ])
     }
 }

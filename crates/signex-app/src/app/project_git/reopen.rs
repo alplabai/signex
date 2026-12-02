@@ -47,8 +47,11 @@ impl Signex {
     }
 
     /// One project at a time: closing one shifts the indices the references
-    /// are keyed by, so the next is read again.
-    pub(super) fn finish_project_reopen(
+    /// are keyed by, so the next is read again. The landing marked every
+    /// project whose file the switch changed as behind it (#3076,
+    /// `mark_projects_behind_switch`); only a reopen that reads the new file
+    /// clears it, so each way out here that leaves a project open keeps it.
+    pub(crate) fn finish_project_reopen(
         &mut self,
         mut done: Box<SwitchDone>,
         result: Result<Box<SheetRefs>, String>,
@@ -68,7 +71,7 @@ impl Signex {
         let next = done
             .reopen
             .last()
-            .and_then(|rel| self.project_id_at(&done.root.join(rel)));
+            .and_then(|rel| self.reopen_id(&done, rel));
         if let Some(id) = next
             && !self.settle_before_reopen(id)
         {
@@ -86,18 +89,19 @@ impl Signex {
             self.document_state.branch_switch = None;
             return self.refresh_after_switch(&done);
         };
-        let path = done.root.join(&rel);
-        let project = self.project_id_at(&path);
+        let project = self.reopen_id(&done, &rel);
         let reopened = project.map_or_else(Task::none, |id| self.reopen_project(id, &refs));
         self.continue_reopen(done, reopened)
     }
 
-    fn project_id_at(&self, path: &Path) -> Option<ProjectId> {
-        self.document_state
-            .projects
-            .iter()
-            .find(|project| project.path == path)
-            .map(|project| project.id)
+    /// The project the switch captured for `rel` when it started, while it
+    /// is still loaded. `None` when it was closed meanwhile: nothing of it
+    /// is left in memory.
+    fn reopen_id(&self, done: &SwitchDone, rel: &Path) -> Option<ProjectId> {
+        (done.projects.iter())
+            .find(|(file, _)| file == rel)
+            .map(|(_, id)| *id)
+            .filter(|id| self.document_state.project_by_id(*id).is_some())
     }
 
     /// On to the next project, or finish once none is left.
@@ -209,14 +213,29 @@ impl Signex {
 
     /// Close the project and open it from the new file. A document only this
     /// project holds unsaved stops it, as the Close Project prompt would:
-    /// closing without asking would drop those edits.
+    /// closing without asking would drop those edits. Every way the project
+    /// stays open keeps the landing's behind-its-file mark, so its save stays
+    /// refused (#3076); the mark goes only with the project itself.
     fn reopen_project(&mut self, project_id: ProjectId, refs: &SheetRefs) -> Task<Message> {
         let d = &self.document_state;
         let Some(index) = d.projects.iter().position(|p| p.id == project_id) else {
             return Task::none();
         };
         let path = d.projects[index].path.clone();
+        // Held since the switch started (#3076): the project stays on its
+        // old content, as for unsaved edits; the lease line is in Messages.
+        if self
+            .refuse_if_leased(&path, crate::extension::EditKind::Edit)
+            .is_some()
+        {
+            self.report_reopen_problem(
+                Translatable::new(ids::PROJECT_VCS_SWITCH_REOPEN_HELD)
+                    .arg("file", file_name(&path)),
+            );
+            return Task::none();
+        }
         let scan = self.current_close_scan(index, refs);
+        let d = &self.document_state;
         let held = d
             .is_document_dirty(&path)
             .then(|| path.clone())
@@ -238,6 +257,8 @@ impl Signex {
             self.report_reopen_problem(detail);
             return closed;
         }
+        // Closed: its close took the mark away with the old content, and
+        // the project opened from the new file is a new one with no mark.
         self.ui_state.project_git.repos.remove(&project_id);
         let Ok(opened) = self.open_path_reported(path.clone()) else {
             return closed;

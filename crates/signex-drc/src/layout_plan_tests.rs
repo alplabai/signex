@@ -32,6 +32,7 @@ fn pad(n: u128, net: u32) -> Pad {
         net_locked: false,
         layer_sizes: None,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }

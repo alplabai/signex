@@ -13,11 +13,13 @@ use iced::Task;
 use crate::app::state::ProjectId;
 use crate::app::{Message, NotebookMsg, Signex};
 
+mod held;
 mod refusal;
 mod seams;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use held::{confined_held, held_inside};
 pub(crate) use refusal::{
     bad_value, because, confined_write, export_target, needs_operand, overwrite,
     read_notebook_file, refusal, reserved_target,

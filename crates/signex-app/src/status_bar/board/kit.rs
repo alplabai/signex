@@ -20,7 +20,7 @@ pub(super) const PX: f32 = TS.body / 12.0;
 pub(super) const SEGMENT_PAD: f32 = 9.0 * PX;
 pub(super) const SEGMENT_GAP: f32 = 5.0 * PX;
 /// A glyph in the bar, and in a popover row.
-pub(super) const BAR_GLYPH: f32 = 12.0 * PX;
+pub(in crate::status_bar) const BAR_GLYPH: f32 = 12.0 * PX;
 pub(super) const ROW_GLYPH: f32 = 13.0 * PX;
 /// The mono figures in the bar.
 pub(super) const MONO: f32 = 11.0 * PX;
@@ -55,6 +55,8 @@ pub(super) enum Glyph {
     Part,
     Check,
     Chevron,
+    /// The Variant segment's mark (mockup row 59 a).
+    Variants,
 }
 
 impl Glyph {
@@ -68,6 +70,7 @@ impl Glyph {
             Self::Grid => include_bytes!("../../../assets/icons/status/grid.svg"),
             Self::Layers => include_bytes!("../../../assets/icons/status/layers.svg"),
             Self::Part => include_bytes!("../../../assets/icons/status/part.svg"),
+            Self::Variants => include_bytes!("../../../assets/icons/status/variants.svg"),
             Self::Check => return crate::icons::icon_chrome_check(GLYPH_THEME),
             Self::Chevron => return crate::icons::icon_chrome_chevron_down(GLYPH_THEME),
         };
@@ -88,7 +91,7 @@ pub(super) fn glyph<'a, M: 'a>(glyph: Glyph, side: f32, ink: Color) -> Element<'
 }
 
 /// The UI face at `weight`.
-pub(super) fn ui_font(weight: iced::font::Weight) -> Font {
+pub(in crate::status_bar) fn ui_font(weight: iced::font::Weight) -> Font {
     Font {
         weight,
         ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)
@@ -130,7 +133,7 @@ pub(super) fn count_text(i18n: &I18n, count: usize) -> Localized {
 
 /// Width of `s` as the bar draws it. The measuring shaper would count a
 /// catalog text's bidi isolation marks as glyphs, so they are left out.
-pub(super) fn drawn_width(s: &str, size: f32, font: Font) -> f32 {
+pub(in crate::status_bar) fn drawn_width(s: &str, size: f32, font: Font) -> f32 {
     crate::dock::measure::text_width_in(&s.replace(['\u{2068}', '\u{2069}'], ""), size, font)
 }
 

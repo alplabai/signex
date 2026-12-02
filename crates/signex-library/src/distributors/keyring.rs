@@ -100,6 +100,49 @@ impl KeyringStore {
     }
 }
 
+/// Keychain service that holds library-server bearer tokens, one entry per
+/// `@signex-keychain:NAME` auth.
+#[cfg(feature = "database")]
+const LIBRARY_TOKEN_SERVICE: &str = "signex-library-token";
+
+/// Read the library-server token stored under `entry`, the account
+/// `adapters::database::keychain_account` builds from the server origin and
+/// the entry name, for `DatabaseAdapter::new_with_keychain`. Never falls back
+/// to anything else.
+#[cfg(feature = "database")]
+pub fn read_library_token(
+    entry: &str,
+) -> Result<String, crate::adapters::database::KeychainReadError> {
+    use crate::adapters::database::KeychainReadError;
+    let found = ::keyring::Entry::new(LIBRARY_TOKEN_SERVICE, entry)
+        .and_then(|e| e.get_password())
+        .map_err(KeyringError::from);
+    found.map_err(|e| match e {
+        KeyringError::NotFound => KeychainReadError::NotFound,
+        other => KeychainReadError::Backend(other.to_string()),
+    })
+}
+
+/// Store `token` under `account` (the one [`read_library_token`] reads),
+/// replacing any earlier value. The error never carries the token.
+#[cfg(feature = "database")]
+pub fn write_library_token(account: &str, token: &str) -> Result<(), KeyringError> {
+    ::keyring::Entry::new(LIBRARY_TOKEN_SERVICE, account)
+        .and_then(|e| e.set_password(token))
+        .map_err(KeyringError::from)
+}
+
+/// Remove the token stored under `account`. Idempotent: an absent entry is
+/// `Ok`.
+#[cfg(feature = "database")]
+pub fn delete_library_token(account: &str) -> Result<(), KeyringError> {
+    match ::keyring::Entry::new(LIBRARY_TOKEN_SERVICE, account).and_then(|e| e.delete_credential())
+    {
+        Ok(()) | Err(::keyring::Error::NoEntry) => Ok(()),
+        Err(other) => Err(KeyringError::Backend(other.to_string())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

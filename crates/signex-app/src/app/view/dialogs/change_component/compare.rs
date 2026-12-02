@@ -26,18 +26,28 @@ pub(super) fn view<'a>(
     i18n: &'a I18n,
 ) -> Element<'a, LibraryMessage> {
     let session = &change.session;
-    let body = column![
-        cards(session, change, tokens, i18n),
-        heading(ids::LIBRARY_CHANGE_COMPONENT_PARAMETERS, tokens, i18n),
-        table(change, tokens, i18n),
-        warnings(change, tokens, i18n),
-        heading(ids::LIBRARY_CHANGE_COMPONENT_KEPT, tokens, i18n),
-        kept(session, change, tokens, i18n),
-        heading(ids::LIBRARY_CHANGE_COMPONENT_APPLY_TO, tokens, i18n),
-        scope(session, change, i18n),
-    ]
-    .spacing(SP.s)
-    .padding([SP.m, SP.l]);
+    let mut body = column![cards(session, change, tokens, i18n)];
+    if let Some(pins) = super::pin_map::view(change, tokens, i18n) {
+        body = body
+            .push(heading(
+                ids::LIBRARY_CHANGE_COMPONENT_PIN_MAPPING,
+                tokens,
+                i18n,
+            ))
+            .push(pins);
+    }
+    let body = body
+        .extend([
+            heading(ids::LIBRARY_CHANGE_COMPONENT_PARAMETERS, tokens, i18n),
+            table(change, tokens, i18n),
+            warnings(change, tokens, i18n),
+            heading(ids::LIBRARY_CHANGE_COMPONENT_KEPT, tokens, i18n),
+            kept(session, change, tokens, i18n),
+            heading(ids::LIBRARY_CHANGE_COMPONENT_APPLY_TO, tokens, i18n),
+            scope(session, change, i18n),
+        ])
+        .spacing(SP.s)
+        .padding([SP.m, SP.l]);
     scrollable(body)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -355,7 +365,7 @@ fn kept_pins(change: &ChangePreview, i18n: &I18n) -> Vec<String> {
         .filter_map(|row| {
             let net = row.net.as_deref()?;
             let (pin, _) = row.new.as_ref()?;
-            let line = if net.is_empty() {
+            let line = if row.unnamed {
                 t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_KEPT_PIN_UNNAMED, "pin" => pin.as_str())
             } else {
                 t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_KEPT_PIN, "pin" => pin.as_str(), "net" => net)
@@ -410,10 +420,44 @@ fn kept<'a>(
             )
         }
     };
-    text(line)
+    let mut line = line.into_string();
+    for lost in dropped_pins(change, reference, i18n) {
+        line.push_str(" · ");
+        line.push_str(&lost);
+    }
+    text(UserText::new(line))
         .size(TS.caption)
         .color(crate::styles::tokens::resolve(tokens).ink3)
         .boxed()
+}
+
+/// Each old pin left unconnected whose net loses the part, as "pin 2 left
+/// unconnected: FB loses R5" (mockup row 214).
+fn dropped_pins(change: &ChangePreview, reference: &str, i18n: &I18n) -> Vec<String> {
+    change
+        .pins
+        .iter()
+        .filter(|row| signex_engine::net_dropped(&change.pins, row))
+        .map(|row| {
+            let pin = row.old.as_str();
+            match row.net.as_deref() {
+                Some(net) if !row.unnamed => t!(
+                    i18n,
+                    ids::LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED,
+                    "pin" => pin,
+                    "net" => net,
+                    "reference" => reference
+                ),
+                _ => t!(
+                    i18n,
+                    ids::LIBRARY_CHANGE_COMPONENT_KEPT_DROPPED_UNNAMED,
+                    "pin" => pin,
+                    "reference" => reference
+                ),
+            }
+            .into_string()
+        })
+        .collect()
 }
 
 /// The Apply to choice: only this part. The channel and same-MPN scopes of

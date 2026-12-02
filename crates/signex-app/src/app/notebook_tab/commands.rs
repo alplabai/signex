@@ -27,7 +27,7 @@ use super::open::{NotebookRead, read_notebook};
 use super::{NotebookMsg, SidePanel, ViewMode};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::notebook_project::{bad_value, because, refusal};
+use crate::app::notebook_project::{bad_value, because, confined_held, refusal};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -48,9 +48,13 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
 /// What `notebook_compile` reads: the text as typed when the tab holds it.
 #[derive(Debug, Clone)]
 pub(super) enum CompileSource {
+    /// The tab's text and the chapters its read held; with `confine` (a
+    /// headless or agent run) a held file whose place on disk is not one a
+    /// confined read takes is left out, as if unread (#3080).
     Held {
         sources: NotebookSources,
         unsaved: bool,
+        confine: Option<PathBuf>,
     },
     /// The file; with `confine` (the project folder, for a headless or
     /// agent run) read only inside it (#3080).
@@ -66,18 +70,15 @@ pub(crate) fn notebook_compile(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(path) = app.notebook_path_of(id) else {
         return refused(ids::NOTEBOOK_TAB_CMD_PROJECT_CLOSED);
     };
+    let confine = (app.document_state.project_by_id(id))
+        .and_then(|project| app.read_confinement(project.dir()));
     let source = match app.notebook_parts(id) {
         Some((doc, tab)) if tab.text.is_some() => CompileSource::Held {
             sources: doc.compile_sources(),
             unsaved: doc.is_unsaved(),
+            confine,
         },
-        _ => {
-            let confined = app.headless_answers().is_some() || app.agent.serving;
-            let confine = (app.document_state.project_by_id(id))
-                .filter(|_| confined)
-                .map(|project| project.dir().to_path_buf());
-            CompileSource::Disk { confine }
-        }
+        _ => CompileSource::Disk { confine },
     };
     let command = match AppCommandId::new("notebook_compile") {
         Ok(command) => command,
@@ -116,7 +117,22 @@ pub(super) fn compile_answer(
     source: CompileSource,
 ) -> Result<Value, Translatable> {
     let (sources, unsaved) = match source {
-        CompileSource::Held { sources, unsaved } => (sources, unsaved),
+        CompileSource::Held {
+            sources,
+            unsaved,
+            confine: None,
+        } => (sources, unsaved),
+        CompileSource::Held {
+            sources,
+            unsaved,
+            confine: Some(dir),
+        } => {
+            let folder = path.parent().map_or_else(PathBuf::new, PathBuf::from);
+            (
+                confined_held(&sources, &folder, &dir).map_err(because)?,
+                unsaved,
+            )
+        }
         CompileSource::Disk { confine } => {
             let folder = path.parent().map_or_else(PathBuf::new, PathBuf::from);
             let NotebookRead { text, sources, .. } =

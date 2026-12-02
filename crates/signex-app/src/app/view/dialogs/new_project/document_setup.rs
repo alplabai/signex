@@ -7,7 +7,8 @@ use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_widgets::text;
 
-use super::{SP, TS, board_rules, cards, customize, preview, s, summary, user_cards};
+use super::{SP, TS, board_rules, cards, customize, preview, s, summary, templates, user_cards};
+use crate::app::design_reuse::{TemplatePicker, TemplatePickerMsg};
 use crate::app::new_project::NewProjectMsg;
 use crate::app::{DocumentSetupMsg, DocumentSetupState, Message, SetupKind, Signex};
 use crate::styles::{DialogButtonKind, dialog_button, dialog_footer_split, ti, tokens};
@@ -27,6 +28,19 @@ pub(super) fn design_size(kind: SetupKind) -> (f32, f32) {
     match kind {
         SetupKind::Pcb => (TS.body * 83.0, TS.body * 60.0),
         SetupKind::Sheet => (TS.body * 52.0, TS.body * 44.0),
+    }
+}
+
+/// Design size of New Schematic from template: three cards to a row
+/// beside the preview column (mockup row 216).
+const TEMPLATE_SIZE: (f32, f32) = (TS.body * 72.0, TS.body * 42.0);
+
+/// The design size of the open dialog.
+fn dialog_size(state: &DocumentSetupState) -> (f32, f32) {
+    if state.picks_a_template() {
+        TEMPLATE_SIZE
+    } else {
+        design_size(state.kind)
     }
 }
 
@@ -59,10 +73,7 @@ impl Signex {
         let Some(state) = self.ui_state.document_setup.as_ref() else {
             return container(Space::new()).boxed();
         };
-        self.wrap_centred_dialog(
-            self.view_document_setup_card(state),
-            design_size(state.kind),
-        )
+        self.wrap_centred_dialog(self.view_document_setup_card(state), dialog_size(state))
     }
 
     fn view_document_setup_card<'a>(
@@ -71,10 +82,11 @@ impl Signex {
     ) -> Element<'a, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let users = &self.document_state.setup_profiles;
-        let draft = &state.draft;
         let (title, create) = match state.kind {
             SetupKind::Pcb => (ids::NEW_PCB_TITLE, ids::SETUP_CREATE_PCB),
+            SetupKind::Sheet if state.picks_a_template() => {
+                (ids::SETUP_SHEET_TEMPLATE_TITLE, ids::SETUP_CREATE_SHEET)
+            }
             SetupKind::Sheet => (ids::SETUP_SHEET_TITLE, ids::SETUP_CREATE_SHEET),
         };
         let cancel = Some(ds(DocumentSetupMsg::CancelRequested));
@@ -86,6 +98,54 @@ impl Signex {
             super::super::header::DIALOG_HEADER_H,
             tokens,
         );
+        let body = match state.templates.as_ref() {
+            Some(picker) => template_body(state, picker, i18n, tokens),
+            None => self.setup_body(state),
+        };
+        let hint = text(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT))
+            .size(TS.body)
+            .color(tokens::muted_text(tokens))
+            .boxed();
+        let footer = dialog_footer_split(
+            vec![hint],
+            vec![
+                dialog_button(
+                    t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL),
+                    DialogButtonKind::Cancel,
+                    cancel,
+                    tokens,
+                ),
+                dialog_button(
+                    t!(i18n, create),
+                    super::super::graphite::call_to_action(tokens),
+                    state
+                        .can_create()
+                        .then(|| ds(DocumentSetupMsg::SubmitRequested)),
+                    tokens,
+                ),
+            ],
+        );
+        let (w, h) =
+            super::super::widgets::fit_modal_size(self.ui_state.window_size, dialog_size(state));
+        container(
+            column![header, body, footer]
+                .width(Length::Fixed(w))
+                .height(Length::Fixed(h)),
+        )
+        .width(Length::Fixed(w))
+        .height(Length::Fixed(h))
+        .style(crate::styles::modal_card(tokens))
+        .clip(true)
+        .boxed()
+    }
+
+    /// The profile cards (or the project's summary row) and the fields of
+    /// New PCB and New Schematic, with New PCB's preview.
+    fn setup_body<'a>(&'a self, state: &'a DocumentSetupState) -> Element<'a, Message> {
+        let tokens = &self.document_view.panel_ctx.tokens;
+        let i18n = self.ui_state.i18n.as_ref();
+        let users = &self.document_state.setup_profiles;
+        let draft = &state.draft;
         // A sheet takes only the user's profiles: the built-ins differ in
         // board rules alone. A project with a saved setup folds the cards
         // behind its summary row (#2538), and the Fab tier field leaves with
@@ -122,7 +182,7 @@ impl Signex {
         col = col.push(fields.map(edit).boxed());
         let left =
             scrollable(container(col).padding([SP.xl + SP.s, SP.xl + SP.m])).width(Length::Fill);
-        let body: Element<'a, Message> = match state.kind {
+        match state.kind {
             SetupKind::Pcb => super::with_larger_preview(
                 row![
                     left,
@@ -139,43 +199,29 @@ impl Signex {
                 .map(|layer| iced::Widget::boxed(layer.map(edit))),
             ),
             SetupKind::Sheet => container(left).height(Length::Fill).boxed(),
-        };
-        let hint = text(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT))
-            .size(TS.body)
-            .color(tokens::muted_text(tokens))
-            .boxed();
-        let footer = dialog_footer_split(
-            vec![hint],
-            vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, create),
-                    super::super::graphite::call_to_action(tokens),
-                    state
-                        .can_create()
-                        .then(|| ds(DocumentSetupMsg::SubmitRequested)),
-                    tokens,
-                ),
-            ],
-        );
-        let (w, h) = super::super::widgets::fit_modal_size(
-            self.ui_state.window_size,
-            design_size(state.kind),
-        );
-        container(
-            column![header, body, footer]
-                .width(Length::Fixed(w))
-                .height(Length::Fixed(h)),
-        )
-        .width(Length::Fixed(w))
-        .height(Length::Fixed(h))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        }
     }
+}
+
+/// New Schematic from template (mockup row 216): the intro and the sheet
+/// template cards, beside the picked card's preview.
+fn template_body<'a>(
+    state: &DocumentSetupState,
+    picker: &TemplatePicker,
+    i18n: &I18n,
+    tokens: &signex_types::theme::ThemeTokens,
+) -> Element<'a, Message> {
+    let col = column![
+        intro(state, i18n, tokens),
+        templates::picker(picker, i18n, tokens).map(template),
+    ]
+    .spacing(SP.xl);
+    let left = scrollable(container(col).padding([SP.xl + SP.s, SP.xl + SP.m])).width(Length::Fill);
+    row![left, templates::preview(picker, i18n, tokens).map(template)]
+        .height(Length::Fill)
+        .boxed()
+}
+
+fn template(msg: TemplatePickerMsg) -> Message {
+    ds(DocumentSetupMsg::Template(msg))
 }

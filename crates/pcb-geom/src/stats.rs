@@ -155,6 +155,7 @@ mod tests {
             drill: drill.map(|diameter| DrillDef {
                 diameter,
                 shape: String::new(),
+                slot: None,
             }),
             layers: vec!["TopCopper".into()],
             net: None,
@@ -165,6 +166,7 @@ mod tests {
             layer_sizes: None,
             net_locked: false,
             thermal: Default::default(),
+            mask: Default::default(),
             unknown: Default::default(),
             unknown_columns: Default::default(),
         }

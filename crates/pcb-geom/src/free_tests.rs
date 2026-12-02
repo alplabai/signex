@@ -63,6 +63,7 @@ fn pad(net: u32) -> Pad {
         drill: Some(DrillDef {
             diameter: 1.0,
             shape: String::new(),
+            slot: None,
         }),
         layers: vec!["TopCopper".into(), "BottomCopper".into()],
         net: Some(PadNet {
@@ -75,6 +76,7 @@ fn pad(net: u32) -> Pad {
         rotation: 0.0,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         layer_sizes: None,
         unknown: Default::default(),
         unknown_columns: Default::default(),

@@ -288,6 +288,9 @@ pub struct InteractionState {
     /// The zoom pill's preset menu is up (Graphite mockup #64): opened by a click on the
     /// pill's percentage, closed by a pick, Esc or a click outside it.
     pub zoom_presets_open: bool,
+    /// A branch switch's checkout running: the app is modal until it reports
+    /// back (`app::branch_checkout`, #3076).
+    pub(crate) branch_checkout: Option<Box<crate::app::branch_checkout::Checkout>>,
 }
 
 impl InteractionState {

@@ -1,8 +1,11 @@
 //! The one route a connection is drawn along, on the canvas and in the SVG
 //! and PDF exports (#3181, mockup row 171): right angles, square to each
-//! end's side, and around every block it does not end on. Its label sits
-//! on the longest segment no block covers. Rules:
+//! end's side, and around every block it does not end on; parallel
+//! connections between two blocks each in their own lane (`lanes`). Its
+//! label sits on the longest segment no block covers. Rules:
 //! `docs/architecture/snxblk-format.md`, "Routing".
+
+mod lanes;
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
@@ -10,7 +13,7 @@ use std::collections::{BinaryHeap, HashMap};
 use uuid::Uuid;
 
 use super::geometry::{Axis, DiagramBox, distance_to_segment};
-use super::{Block, BlockDiagram, BlockPort, Connection, PortSide};
+use super::{Block, BlockDiagram, BlockPort, Connection, Endpoint, PortSide};
 use crate::schematic::Point;
 
 /// How far a detour keeps from a block's edge, mm; a route leaves and
@@ -88,6 +91,11 @@ impl RouteEnd {
             Heading::Down | Heading::Up => Axis::Vertical,
         }
     }
+
+    /// Whether the end leaves through its block's left or right side.
+    fn leaves_across(self) -> bool {
+        self.axis() == Axis::Horizontal
+    }
 }
 
 impl Block {
@@ -111,21 +119,42 @@ impl BlockDiagram {
     /// The route connection `link` is drawn along: from its start to its
     /// end in right angles, leaving each end square to its side. A route
     /// that would cross a block it does not end on goes around it instead,
-    /// [`ROUTE_CLEARANCE_MM`] clear of every block. `None` when an end is
-    /// not in the diagram.
+    /// [`ROUTE_CLEARANCE_MM`] clear of every block. A connection that
+    /// shares its two blocks with another runs in its own lane beside them
+    /// (#3385). `None` when an end is not in the diagram.
     pub fn route(&self, link: &Connection) -> Option<Vec<Point>> {
-        let (from_block, from_port) = self.end_parts(link.from)?;
-        let (to_block, to_port) = self.end_parts(link.to)?;
+        let Some(lane) = self.lane_of(link) else {
+            return self.shared_route(link.from, link.to);
+        };
+        let shared = self.shared_route(lane.from, lane.to)?;
+        let mut route = lanes::moved_sideways(&shared, lane.offset);
+        if lane.reversed {
+            route.reverse();
+        }
+        Some(route)
+    }
+
+    /// Where a route from `from` to `to` touches each block and which way
+    /// it leaves.
+    fn route_ends(&self, from: Endpoint, to: Endpoint) -> Option<(RouteEnd, RouteEnd)> {
+        let (from_block, from_port) = self.end_parts(from)?;
+        let (to_block, to_port) = self.end_parts(to)?;
         let toward_to = to_port.map_or(to_block.bounds().centre(), |p| to_block.port_point(p));
         let toward_from =
             from_port.map_or(from_block.bounds().centre(), |p| from_block.port_point(p));
         let a = from_block.route_end(from_port, toward_to);
         let b = to_block.route_end(to_port, toward_from);
+        Some((a, b))
+    }
+
+    /// The route from `from` to `to` before any lane moves it.
+    fn shared_route(&self, from: Endpoint, to: Endpoint) -> Option<Vec<Point>> {
+        let (a, b) = self.route_ends(from, to)?;
         let plain = plain_route(a, b);
         let others: Vec<DiagramBox> = self
             .blocks
             .iter()
-            .filter(|blk| blk.id != from_block.id && blk.id != to_block.id)
+            .filter(|blk| blk.id != from.block && blk.id != to.block)
             .map(Block::bounds)
             .collect();
         if !crosses_any(&plain, &others, 0.0) || self.blocks.len() > MAX_SEARCHED_BLOCKS {

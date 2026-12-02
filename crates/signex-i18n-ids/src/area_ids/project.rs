@@ -17,6 +17,9 @@ define_ids! {
     PROJECT_SECTION_GROUP_PROJECT = "project-section-group-project";
     PROJECT_SECTION_GROUP_RULES = "project-section-group-rules";
     PROJECT_SECTION_GROUP_TRACKING = "project-section-group-tracking";
+    // Sections an installed extension added (#3073).
+    PROJECT_SECTION_GROUP_EXTENSIONS = "project-section-group-extensions";
+    PROJECT_EXTENSION_DATA_UNREADABLE = "project-extension-data-unreadable";
     // General (mockup row 29)
     PROJECT_GENERAL_HELP = "project-general-help";
     PROJECT_GENERAL_NAME = "project-general-name";
@@ -213,6 +216,9 @@ define_ids! {
     PROJECT_VCS_BRANCH_AHEAD_BEHIND = "project-vcs-branch-ahead-behind";
     PROJECT_VCS_SWITCHER_HEADING = "project-vcs-switcher-heading";
     PROJECT_VCS_SWITCHED = "project-vcs-switched";
+    PROJECT_VCS_SWITCHING_TITLE = "project-vcs-switching-title";
+    PROJECT_VCS_SWITCHING_BRANCH = "project-vcs-switching-branch";
+    PROJECT_VCS_SWITCHING_REFUSED = "project-vcs-switching-refused";
     PROJECT_VCS_SWITCH_UNSAVED = "project-vcs-switch-unsaved";
     PROJECT_VCS_SWITCH_BUSY = "project-vcs-switch-busy";
     PROJECT_VCS_SWITCH_UNKNOWN = "project-vcs-switch-unknown";
@@ -282,7 +288,6 @@ define_ids! {
     VARIANT_MANAGER_SETTINGS = "variant-manager-settings";
     VARIANT_MANAGER_COMPARE = "variant-manager-compare";
     VARIANT_MANAGER_OPEN_BOM = "variant-manager-open-bom";
-    VARIANT_MANAGER_NOT_BUILT = "variant-manager-not-built";
     // Compare variants (#2949, mockup row 59, view d).
     VARIANT_MANAGER_COMPARE_SWAP = "variant-manager-compare-swap";
     VARIANT_MANAGER_COMPARE_SWAP_MARK = "variant-manager-compare-swap-mark";
@@ -521,6 +526,8 @@ define_ids! {
     PROJECT_BLOCK_DIAGRAM_SKIPPED = "project-block-diagram-skipped";
     PROJECT_BLOCK_DIAGRAM_BAD_UNLINK = "project-block-diagram-bad-unlink";
     PROJECT_BLOCK_DIAGRAM_SHEET_NO_ID = "project-block-diagram-sheet-no-id";
+    PROJECT_BLOCK_DIAGRAM_OPEN_SHEET_FILE_UNREADABLE =
+        "project-block-diagram-open-sheet-file-unreadable";
     // Snippets and templates (#1283).
     SNIPPET_SAVED = "snippet-saved";
     SNIPPET_NOT_WRITTEN = "snippet-not-written";
@@ -530,4 +537,12 @@ define_ids! {
     PROJECT_CROSS_REFS_NOT_A_SHEET = "project-cross-refs-not-a-sheet";
     PROJECT_CROSS_REFS_NO_INDEX = "project-cross-refs-no-index";
     PROJECT_CROSS_REFS_INDEX_FAILED = "project-cross-refs-index-failed";
+    // The default board text font in the Fonts section (#3379)
+    PROJECT_FONTS_BOARD_DEFAULT = "project-fonts-board-default";
+    PROJECT_FONTS_USE_FOR_BOARD_TEXT = "project-fonts-use-for-board-text";
+    PROJECT_FONTS_CLEAR_BOARD_DEFAULT = "project-fonts-clear-board-default";
+    PROJECT_FONTS_BOARD_DEFAULT_NOTE = "project-fonts-board-default-note";
+    PROJECT_FONTS_BOARD_TEXT_FONT_UNREADABLE = "project-fonts-board-text-font-unreadable";
+    // A copied font file the project did not list, left behind (#3076)
+    PROJECT_FONTS_COPY_LEFT = "project-fonts-copy-left";
 }

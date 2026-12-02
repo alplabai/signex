@@ -524,3 +524,27 @@ fn closing_a_document_shown_in_a_window_of_its_own_is_refused_and_changes_nothin
             .any(|t| t.path == path("a.snxsch"))
     );
 }
+
+/// #3076: while a branch switch's checkout runs the app is modal, and an
+/// agent's command, a write included, is answered with a refusal that says
+/// so, not left unanswered; nothing changes.
+#[test]
+fn a_command_while_a_checkout_runs_is_refused_with_the_reason() {
+    let mut app = app_at_work();
+    app.begin_checkout("other".to_string());
+    let request = line(
+        &app,
+        "save_document",
+        json!({ "document": doc("a.snxsch") }),
+    );
+
+    refused_with(
+        &mut app,
+        Input::Line(request),
+        "`save_document`",
+        "a branch switch is running",
+    );
+
+    let _ = app.end_checkout();
+    assert!(app.checkout_branch().is_none());
+}

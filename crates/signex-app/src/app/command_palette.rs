@@ -21,7 +21,8 @@ use std::sync::LazyLock;
 use iced::widget::Id;
 use signex_i18n::I18n;
 
-use crate::keymap::{AppCommandId, CatalogTextExt, metadata_for};
+use crate::command::catalog::{CatalogTextExt, metadata_for};
+use crate::keymap::AppCommandId;
 use crate::panels::{ALL_PANELS, PanelKind};
 
 /// Stable widget id for the chrome-strip palette `text_input`. Used by
@@ -255,7 +256,7 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
     let window = app.ui_state.command_palette.window;
     let contexts = app.shortcut_contexts(window);
     let command_ctx = app.command_context(window);
-    for id in crate::keymap::all_command_ids() {
+    for id in crate::command::catalog::all_command_ids() {
         let Ok(command) = AppCommandId::new(id) else {
             continue;
         };
@@ -278,7 +279,7 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
         // live, and the same predicate
         // that greys the menu row must say yes. Global commands carry no
         // editor context and stay.
-        if !crate::keymap::offered_in(&command, &contexts)
+        if !crate::command::catalog::offered_in(&command, &contexts)
             || !crate::app::command::is_enabled(&command, &command_ctx)
         {
             continue;

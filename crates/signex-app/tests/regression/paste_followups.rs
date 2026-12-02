@@ -82,7 +82,7 @@ fn a_cut_whose_delete_fails_writes_nothing_and_keeps_the_earlier_copy() {
     let path = app.document_state.active_path.clone().unwrap();
     let engine = app.document_state.engines.get_mut(&path).unwrap();
     let mut sheet = engine.document().clone();
-    sheet.unknown.newer_minor_source = Some("snxsch/1.9".to_owned());
+    sheet.unknown.newer_minor_source = Some("snxsch/1.10".to_owned());
     engine.set_document(sheet);
 
     select(&mut app, &[("R3", 1)], false);

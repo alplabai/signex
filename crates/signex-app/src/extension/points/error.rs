@@ -38,6 +38,9 @@ pub enum RegisterError {
     /// A preference's label or help is not one of the owner's own messages
     /// (`ext-<name>-…`); the message id.
     ForeignMessage(String),
+    /// The extension already added a title bar item, the key of which is
+    /// given: one item per extension.
+    SlotTaken(String),
 }
 
 impl fmt::Display for RegisterError {
@@ -45,6 +48,9 @@ impl fmt::Display for RegisterError {
         match self {
             Self::NotOwned(id) => write!(f, "{id:?} is not under the extension's own prefix"),
             Self::Duplicate(id) => write!(f, "{id:?} was added twice"),
+            Self::SlotTaken(id) => {
+                write!(f, "the extension already added the title bar item {id:?}")
+            }
             Self::InvalidId(id) => write!(
                 f,
                 "{id:?} is not an extension id (`ext.<name>.<snake_case>`)"

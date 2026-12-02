@@ -29,19 +29,28 @@ pub struct HeaderRead {
 /// The id at the head of the file at `path`; `None` for a file that is
 /// missing, unreadable, of a kind without an id, or holds none.
 pub(crate) fn read_header_id(path: &Path) -> Option<DocumentId> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    try_read_header_id(path).ok().flatten()
+}
+
+/// [`read_header_id`] saying why a file could not be read: `Err` for a file
+/// that is missing or does not read, `Ok(None)` for one that holds no id.
+pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<DocumentId>> {
+    let Some(extension) = path.extension().and_then(|e| e.to_str()) else {
+        return Ok(None);
+    };
+    let extension = extension.to_ascii_lowercase();
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .ok()?
+    std::fs::File::open(path)?
         .take(HEAD_BYTES)
-        .read_to_end(&mut bytes)
-        .ok()?;
+        .read_to_end(&mut bytes)?;
     if bytes.len() as u64 == HEAD_BYTES {
         // Cut at a line end: the read may have stopped inside a line.
         let end = bytes.iter().rposition(|b| *b == b'\n').unwrap_or(0);
         bytes.truncate(end);
     }
-    signex_types::format::document_id_in_header(&extension, &bytes)
+    Ok(signex_types::format::document_id_in_header(
+        &extension, &bytes,
+    ))
 }
 
 /// Read the heads of `paths` on a blocking worker.

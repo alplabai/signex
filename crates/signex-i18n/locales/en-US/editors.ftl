@@ -289,6 +289,12 @@ editors-footprint-unlink-corner-radius = Unlink corner radius
 editors-footprint-role-pad-hint = Pad makes the closed profile of this line or arc a custom pad; a point is a simple pad
 # A silk graphic baked from the sketch: edited in Sketch mode only.
 editors-footprint-silk-from-sketch = From sketch: edit in Sketch mode
+# Tooltip of the Active Bar's draw layer indicator. $layer is the layer's
+# name.
+editors-footprint-draw-layer-tip = Drawing tools draw on { $layer }. Click a layer in the Layers panel to change it.
+# Messages line: a drawing tool was used while a copper layer is the draw
+# layer. $layer is the layer's name. Nothing is drawn.
+editors-footprint-draw-layer-copper-refused = Nothing was drawn: { $layer } is a copper layer, and a footprint's copper is its pads. Click a silkscreen, assembly, mechanical or other non-copper layer in the Layers panel first.
 # Pad placement form. TAB is the key that pauses placement.
 editors-pad-placement-paused = PAUSED — TAB to resume placement
 editors-pad-placement-pause-hint = TAB to pause placement and edit defaults
@@ -799,6 +805,13 @@ editors-component-cancel = Cancel
 editors-component-save = Save
 # Tooltip of the disabled Save. $field is the parameter that does not parse.
 editors-component-save-blocked = { $field } does not parse. Fix it to save.
+# Banner at the top of the editor of a row on a library server that another
+# user is editing (mockup row 219); the editor is read-only. $holder is that
+# user's display name.
+editors-component-lock-refused = { $holder } is editing this component. It is open read-only.
+# Footer notice when the edit lock was lost mid-edit. $holder is the user who
+# holds the row now.
+editors-component-lock-lost = The edit lock was lost: { $holder } is editing this component. Your edits are kept; Save is off.
 # Footer summary of the fields that do not parse. $count is a whole number,
 # $field the first such parameter and $reason why it was refused (English).
 editors-component-footer-unparsed = { $count ->

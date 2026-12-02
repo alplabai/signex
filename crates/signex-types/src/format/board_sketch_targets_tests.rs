@@ -189,7 +189,7 @@ fn removing_the_last_target_lowers_the_token_again() {
 fn the_targets_token_is_read_and_current() {
     assert!(SNXPCB_VERSION.readable.contains(&"snxpcb/1.7"));
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_13));
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_16);
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_17);
 }
 
 /// The rooms token (`snxpcb/1.6`) is this build's own: a board with rooms

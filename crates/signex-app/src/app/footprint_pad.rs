@@ -552,13 +552,21 @@ impl FootprintContent {
     /// The editor switched to another footprint of the same file, whose
     /// pads are `pads`: everything else starts over as on a fresh open. The
     /// solve slot gets a new instance, so an answer for the footprint left
-    /// behind is never applied; the solver keeps only its clock.
-    pub fn switched_to(&mut self, pads: Vec<EditorPad>) {
+    /// behind is never applied; the solver keeps only its clock. The minted
+    /// centres are kept (their ids are unique, so another footprint's never
+    /// match), and a sketched footprint owes its display solve again, as on
+    /// open (#3343).
+    pub fn switched_to(&mut self, pads: Vec<EditorPad>, sketched: bool) {
         let sketch_solver = signex_sketch::solver::Solver {
             clock: self.sketch_solver.clock,
             ..Default::default()
         };
+        let minted = std::mem::take(&mut self.switch_minted_centres);
         *self = Self::new(pads, sketch_solver);
+        self.switch_minted_centres = minted;
+        if sketched {
+            self.sketch_solve.owe_open_solve();
+        }
     }
 }
 

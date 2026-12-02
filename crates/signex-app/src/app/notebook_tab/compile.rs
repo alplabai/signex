@@ -6,7 +6,7 @@
 //! shows (mockup row 199): the measurement counts, the stale attachments
 //! and the open timeline, against the part values of the open sheets.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -14,10 +14,10 @@ use iced::Task;
 use iced::widget::image;
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::measurement::Timeline;
-use signex_notebook::report::{AttachmentState, Summary, attachments_report, timeline_report};
+use signex_notebook::report::{AttachmentState, Summary, attachments_report, lane_timeline_report};
 use signex_notebook::{
     CompileOptions, CompiledNotebook, IsoDate, NotebookSources, NotebookStatus, PageColours,
-    PageImage, Reference, SourceSpot, compile_with_inputs, preview_inputs,
+    PageImage, SourceSpot, compile_with_inputs, preview_inputs,
 };
 
 use super::{NotebookMsg, NotebookTab};
@@ -27,7 +27,7 @@ use crate::app::{Message, Signex};
 /// Pixels per typographic point of the preview page at Fit width: sharp at
 /// the zoom a page fits the pane in; the image widget scales it to the
 /// pane. A percentage zoom draws at its own scale (`page_map::Zoom`).
-pub(super) const PREVIEW_PIXELS_PER_PT: f64 = 2.0;
+pub(crate) const PREVIEW_PIXELS_PER_PT: f64 = 2.0;
 /// Pixels per point of a page thumbnail in the Pages panel.
 pub(super) const THUMBNAIL_PIXELS_PER_PT: f64 = 0.25;
 
@@ -38,8 +38,14 @@ pub struct Lane {
     pub summary: Summary,
     /// Every attachment with its stale mark.
     pub attachments: Vec<AttachmentState>,
-    /// The timeline of the target the lane shows, if one is open.
+    /// The timeline of the target the lane shows, if one is open: one
+    /// quantity at a time (#3390).
     pub timeline: Option<Timeline>,
+    /// Every quantity measured on that target, for the header's pick list.
+    pub timeline_quantities: Vec<String>,
+    /// The open timeline this compile read; Export CSV compares it with
+    /// the one open now (#3390).
+    pub timeline_read: Option<super::TimelineTarget>,
     /// The part values the stale marks were judged against, which Mark
     /// still valid writes.
     pub values: DesignValues,
@@ -112,7 +118,7 @@ struct CompileJob {
     folder: PathBuf,
     /// What the part values are read from, on the worker (#3019).
     design: Option<crate::app::notebook_measurements::DesignInputs>,
-    timeline: Option<Reference>,
+    timeline: Option<super::TimelineTarget>,
     page: usize,
     /// The cursor's place when the preview follows it: the page drawn is
     /// the one it prints on (#3101).
@@ -133,8 +139,17 @@ impl CompileJob {
     /// the margin lane's counts, attachments and timeline.
     fn run(mut self) -> CompileOutcome {
         let started = Instant::now();
+        // An attachment is read only inside the project, as the PDF reads
+        // it, in a person's preview too: a link a cell or a received project
+        // planted under `notebook/` shows no file from outside (#3080).
+        let project_dir = self.folder.parent().map(Path::to_path_buf);
         for path in self.sources.missing_attachments() {
-            if let Ok(bytes) = std::fs::read(self.folder.join(&path)) {
+            let Some(project_dir) = project_dir.as_deref() else {
+                break;
+            };
+            let file = self.folder.join(&path);
+            let read = crate::app::notebook_project::read_notebook_file(Some(project_dir), &file);
+            if let Ok(bytes) = read {
                 let _held = self.sources.insert(&path, bytes);
             }
         }
@@ -182,13 +197,24 @@ impl CompileJob {
             _ => Vec::new(),
         };
         let report = attachments_report(&self.sources);
+        let timeline = self.timeline.as_ref().map(|open| {
+            lane_timeline_report(
+                &self.sources,
+                &open.shown,
+                open.quantity.as_deref(),
+                open.from.as_ref(),
+            )
+        });
+        let (timeline, timeline_quantities) = match timeline {
+            Some(report) => (Some(report.timeline), report.quantities),
+            None => (None, Vec::new()),
+        };
         let lane = Lane {
             summary: report.summary,
             attachments: report.attachments,
-            timeline: self
-                .timeline
-                .as_ref()
-                .map(|reference| timeline_report(&self.sources, reference, None).timeline),
+            timeline,
+            timeline_quantities,
+            timeline_read: self.timeline.clone(),
             values,
         };
         CompileOutcome {
@@ -218,7 +244,7 @@ pub(super) fn today() -> Option<IsoDate> {
 
 /// The page colours of the preview under `tokens`: the theme's paper and
 /// text (decided as drawn: the page follows the theme, the PDF is white).
-pub(super) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageColours {
+pub(crate) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageColours {
     PageColours {
         paper: [tokens.paper.r, tokens.paper.g, tokens.paper.b],
         ink: [tokens.text.r, tokens.text.g, tokens.text.b],
@@ -226,7 +252,7 @@ pub(super) fn page_colours(tokens: &signex_types::theme::ThemeTokens) -> PageCol
 }
 
 /// An image the image widget shows.
-pub(super) fn handle(image: &PageImage) -> image::Handle {
+pub(crate) fn handle(image: &PageImage) -> image::Handle {
     image::Handle::from_rgba(image.width, image.height, image.rgba.clone())
 }
 
@@ -285,7 +311,7 @@ impl Signex {
                 .parent()
                 .map_or_else(PathBuf::new, std::path::Path::to_path_buf),
             design,
-            timeline: tab.timeline.as_ref().map(|open| open.shown.clone()),
+            timeline: tab.timeline.clone(),
             page: tab.page,
             follow,
             scale: tab.preview.zoom.render_pixels_per_pt(),
@@ -303,28 +329,12 @@ impl Signex {
         tab.compile.running = Some(job.generation);
         tab.compile.owed = false;
         let generation = job.generation;
-        let compiled = Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || job.run())
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            move |result| match result {
-                Ok(outcome) => Message::from(NotebookMsg::Compiled {
-                    project_id: id,
-                    outcome: Arc::new(outcome),
-                }),
-                Err(error) => {
-                    crate::diagnostics::log_warning(format!(
-                        "[notebook] the compile did not finish: {error}"
-                    ));
-                    Message::from(NotebookMsg::Compiled {
-                        project_id: id,
-                        outcome: Arc::new(CompileOutcome::failed_to_run(error, generation)),
-                    })
-                }
-            },
-        );
+        let compiled = Task::perform(run_compile(move || job.run(), generation), move |outcome| {
+            Message::from(NotebookMsg::Compiled {
+                project_id: id,
+                outcome: Arc::new(outcome),
+            })
+        });
         // The status bar names the runtime: look at it once.
         Task::batch([compiled, self.check_cells_runtime_once()])
     }
@@ -414,6 +424,24 @@ impl Signex {
                 handle: handle(image),
                 pixels: (image.width, image.height),
             });
+        }
+    }
+}
+
+/// Run a compile's `work` off the UI thread. A worker that panics answers
+/// with a failed compile of `generation`, the one it ran for, so it lands
+/// and the next edit compiles again (#3022).
+pub(super) async fn run_compile(
+    work: impl FnOnce() -> CompileOutcome + Send + 'static,
+    generation: u64,
+) -> CompileOutcome {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            crate::diagnostics::log_warning(format!(
+                "[notebook] the compile did not finish: {error}"
+            ));
+            CompileOutcome::failed_to_run(error.to_string(), generation)
         }
     }
 }

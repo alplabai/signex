@@ -178,6 +178,11 @@ impl Signex {
         if self.refuse_schematic_design_edit(project_id) {
             return;
         }
+        // The dialog stays open on a held project file (#3076).
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            return;
+        }
         let Some(state) = self.ui_state.diff_pair_classes.as_mut() else {
             return;
         };

@@ -53,7 +53,10 @@ fn items() -> Vec<SelectedItem> {
 #[test]
 fn a_copy_pastes_the_connector_its_entries_and_the_wire_under_new_ids() {
     let engine = sheet_with_harness();
-    let copied = engine.copy_selection(&items(), 1.27).unwrap().unwrap();
+    let copied = engine
+        .copy_selection(&items(), 1.27, &mut SequentialIds::default())
+        .unwrap()
+        .unwrap();
     assert_eq!(copied.payload.item_count(), 2);
     let mut target = Engine::new(test_sheet()).unwrap();
     target
@@ -90,7 +93,10 @@ fn a_lone_entry_is_not_carried_so_cut_leaves_it() {
 #[test]
 fn a_copied_group_turns_with_its_harness() {
     let engine = sheet_with_harness();
-    let copied = engine.copy_selection(&items(), 1.27).unwrap().unwrap();
+    let copied = engine
+        .copy_selection(&items(), 1.27, &mut SequentialIds::default())
+        .unwrap()
+        .unwrap();
     let turned = copied.payload.rotate(false).unwrap();
     let c = &turned.fragment().harness.connectors[0];
     assert_ne!(c.rotation, 0.0);
@@ -103,7 +109,10 @@ fn a_copied_group_turns_with_its_harness() {
 #[test]
 fn the_clipboard_text_round_trips_the_harness() {
     let engine = sheet_with_harness();
-    let copied = engine.copy_selection(&items(), 1.27).unwrap().unwrap();
+    let copied = engine
+        .copy_selection(&items(), 1.27, &mut SequentialIds::default())
+        .unwrap()
+        .unwrap();
     let text = copied.to_clipboard_text().unwrap();
     let back = crate::CopiedSelection::from_clipboard_text(&text, 1.27)
         .unwrap()
@@ -127,7 +136,10 @@ fn the_clipboard_text_round_trips_the_harness() {
 #[test]
 fn place_commands_place_the_connector_then_the_wire() {
     let engine = sheet_with_harness();
-    let copied = engine.copy_selection(&items(), 1.27).unwrap().unwrap();
+    let copied = engine
+        .copy_selection(&items(), 1.27, &mut SequentialIds::default())
+        .unwrap()
+        .unwrap();
     let commands = copied
         .payload
         .place_commands(Point::new(0.0, 0.0), &mut SequentialIds::default())

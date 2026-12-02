@@ -32,8 +32,9 @@ use crate::world::NotebookWorld;
 /// The file a note compiles as; diagnostics name it.
 pub const NOTE_FILE: &str = "note.typ";
 /// The Typst release every note compiles with. Part of the cache key, so an
-/// upgrade recompiles every note.
-pub const TYPST_VERSION: &str = "0.15.1";
+/// upgrade recompiles every note; a sheet records it for its rich notes
+/// (#3029), and a test holds it to the Typst this crate links.
+pub const TYPST_VERSION: &str = signex_types::schematic::RICH_NOTE_TYPST_RELEASE;
 /// A note that lowers to more shapes than this is refused with an error.
 pub const MAX_NOTE_SHAPES: usize = 20_000;
 /// Typographic points per mm.
@@ -117,7 +118,7 @@ impl NoteInput<'_> {
 
 /// The cache key of a compile: a hash of everything the drawing depends on
 /// (the source, the width, the text size, the Typst release and the bundled
-/// package). Equal inputs give equal keys within one run of the program.
+/// packages). Equal inputs give equal keys within one run of the program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NoteKey(pub u64);
 
@@ -131,6 +132,7 @@ pub fn note_key(input: &NoteInput<'_>) -> NoteKey {
     input.align.hash(&mut hasher);
     TYPST_VERSION.hash(&mut hasher);
     crate::world::PACKAGE_VERSION.hash(&mut hasher);
+    crate::packages::set_identity().hash(&mut hasher);
     NoteKey(hasher.finish())
 }
 

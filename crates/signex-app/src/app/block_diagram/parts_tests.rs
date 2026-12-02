@@ -1,7 +1,8 @@
-//! #3180 (mockup row 171): a linked block shows its sheet's parts, read by
-//! the tab's Re-sync: the parts line on the block, the Parts rows in its
-//! Properties and the Hierarchy section at the top of the side pane, in
-//! Graphite Light and Dark. The parts are never written to the `.snxblk`.
+//! #3180, #3384 (mockup row 171): a linked block shows its sheet's parts,
+//! read by the tab's sync check (on open, after a sheet change and after a
+//! Re-sync): the parts line on the block, the Parts rows in its Properties
+//! and the Hierarchy section at the top of the side pane, in Graphite Light
+//! and Dark. The parts are never written to the `.snxblk`.
 
 use std::path::{Path, PathBuf};
 
@@ -102,7 +103,10 @@ fn a_linked_block_lists_its_parts_after_a_resync() {
         block_id(&app, &file, "MCU"),
     );
 
-    // Before a read the block says where its parts come from.
+    // Before a read the block says where its parts come from. The check on
+    // open reads them (#3384), so the read is dropped here to stand for a
+    // tab whose check has not landed.
+    app.diagram_view_mut(&file).sync.derived = None;
     pick(&mut app, &file, regulator);
     let shown = texts(&app, &file);
     for expected in ["Hierarchy", "Regulator", "reg.snxsch", "MCU", "Parts"] {
@@ -245,12 +249,92 @@ fn closing_the_tab_forgets_the_parts_read() {
     let dir = tempfile::tempdir().expect("dir");
     let (mut app, file) = regulator_and_mcu(dir.path());
     send(&mut app, &file, TabEvent::ResyncPressed);
-    assert!(app.document_view.block_diagram_parts.contains_key(&file));
+    let read = |app: &Signex| {
+        (app.document_view.block_diagrams.get(&file)).is_some_and(|tab| tab.sync.derived.is_some())
+    };
+    assert!(read(&app));
     // The hierarchy did not change, so the Re-sync left nothing to save and
     // closing lets the diagram go.
     assert!(!app.document_state.is_document_dirty(&file));
     let idx = app.block_diagram_tab(&file).expect("the tab");
     let task = app.close_block_diagram_tab(idx, false);
     TaskDriver::new().settle(&mut app, task).expect("settles");
-    assert!(!app.document_view.block_diagram_parts.contains_key(&file));
+    assert!(!read(&app));
+}
+
+#[test]
+fn a_linked_block_lists_its_parts_as_soon_as_the_diagram_opens() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = regulator_and_mcu(dir.path());
+    let (regulator, mcu) = (
+        block_id(&app, &file, "Regulator"),
+        block_id(&app, &file, "MCU"),
+    );
+    // No Re-sync: the check that runs on open read the parts (#3384).
+    let lines = app.block_diagram_parts_lines(&file);
+    assert_eq!(
+        lines.get(&regulator).map(String::as_str),
+        Some("U1 TPS54331 · L1 10uH … 3 parts"),
+    );
+    assert!(!lines.contains_key(&mcu), "an empty sheet draws no line");
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        pick(&mut app, &file, regulator);
+        let shown = texts(&app, &file);
+        for expected in ["Parts", "U1 TPS54331", "L1 10uH", "C1 22uF"] {
+            assert!(
+                shown.iter().any(|t| t == expected),
+                "{theme:?} {expected}: {shown:?}"
+            );
+        }
+        let unread = "Re-sync reads the parts from the sheet.";
+        assert!(!shown.iter().any(|t| t == unread), "{theme:?}: {shown:?}");
+    }
+    // The diagram is untouched: nothing to save.
+    assert!(!app.document_state.is_document_dirty(&file));
+}
+
+#[test]
+fn a_check_after_a_sheet_change_updates_the_parts_without_a_resync() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = regulator_and_mcu(dir.path());
+    let mcu = block_id(&app, &file, "MCU");
+    assert!(!app.block_diagram_parts_lines(&file).contains_key(&mcu));
+    let path = dir.path().join("mcu.snxsch");
+    let id = crate::app::document_ids::read_header_id(&path).expect("the sheet's id");
+    let mcu_sheet = SchematicSheet {
+        uuid: id.as_uuid(),
+        symbols: vec![part("U2", "STM32G0")],
+        ..Default::default()
+    };
+    signex_engine::Engine::new_with_path(mcu_sheet, Some(path))
+        .expect("engine")
+        .save()
+        .expect("write sheet");
+    let task = app.check_open_block_diagrams();
+    TaskDriver::new().settle(&mut app, task).expect("settles");
+    let lines = app.block_diagram_parts_lines(&file);
+    assert_eq!(lines.get(&mcu).map(String::as_str), Some("U2 STM32G0"));
+    assert!(!app.document_state.is_document_dirty(&file));
+}
+
+#[test]
+fn a_check_that_cannot_read_the_hierarchy_brings_the_note_back() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = regulator_and_mcu(dir.path());
+    let regulator = block_id(&app, &file, "Regulator");
+    assert!(
+        app.block_diagram_parts_lines(&file)
+            .contains_key(&regulator)
+    );
+    std::fs::remove_file(dir.path().join("top.snxsch")).expect("the top sheet");
+    let task = app.check_open_block_diagrams();
+    TaskDriver::new().settle(&mut app, task).expect("settles");
+    let tab = app.document_view.block_diagrams.get(&file).expect("tab");
+    assert!(tab.sync.refused.is_some(), "the check could not read");
+    assert!(app.block_diagram_parts_lines(&file).is_empty());
+    pick(&mut app, &file, regulator);
+    let shown = texts(&app, &file);
+    let unread = "Re-sync reads the parts from the sheet.";
+    assert!(shown.iter().any(|t| t == unread), "{shown:?}");
 }

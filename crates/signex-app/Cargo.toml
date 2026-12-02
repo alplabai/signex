@@ -47,9 +47,9 @@ signex-notebook = { workspace = true }
 # The notebook's Python cells (#2977): each runs in a worker process of the
 # installed runtime; the runtime installs from its pinned, signed download.
 signex-cell-runtime = { workspace = true }
-# Install Python runtime… downloads the runtime. The same client
-# signex-library builds; already in the lock.
-reqwest = { workspace = true }
+# Install Python runtime… downloads the runtime; `blocking` is the distributor
+# HTTP port's adapter (`library::http_transport`, #3329). Already in the lock.
+reqwest = { workspace = true, features = ["blocking"] }
 signex-net = { workspace = true }
 signex-output = { workspace = true }
 # The Gerber Viewer's reader and compare (#2539), UI-free.
@@ -79,6 +79,8 @@ sha2 = { workspace = true }
 fontdb = "0.23"
 log = "0.4"
 image = { version = "0.25", default-features = false, features = ["png"] }
+# `render_view` (#3075) answers with its PNG as base64 text.
+base64 = "0.22"
 # UI-WS7 — Distributor APIs flows
 # `webbrowser` opens the DigiKey OAuth2 authorization URL in the user's
 # default browser (the localhost callback is a plain `TcpListener`);
@@ -131,7 +133,7 @@ wiremock = "0.6"
 signex-i18n = { workspace = true, features = ["test-support"] }
 # The base-rule boards (#2474) for the check_drc and Run DRC tests.
 signex-drc-dsl = { workspace = true, features = ["test-support"] }
-signex-library = { workspace = true, features = ["test-identity"] }
+signex-library = { workspace = true, features = ["test-identity", "test-support"] }
 git2 = { workspace = true }
 # Names `url::Url` in a fake `DistributorAdapter` (pricing refresh tests).
 url = "2"

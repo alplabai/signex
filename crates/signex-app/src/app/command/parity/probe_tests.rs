@@ -12,7 +12,8 @@ use std::collections::BTreeSet;
 
 use super::super::{CommandContext, enablement, needs};
 use super::inputs::{FACTS, Input, Set, decides, facts_read_by, read_by, samples};
-use crate::keymap::{AppCommandId, all_command_ids};
+use crate::command::catalog::all_command_ids;
+use crate::keymap::AppCommandId;
 
 const NEEDS_SOURCE: &str = include_str!("../needs.rs");
 const ENABLEMENT_SOURCE: &str = include_str!("../enablement.rs");

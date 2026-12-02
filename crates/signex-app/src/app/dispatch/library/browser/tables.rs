@@ -294,6 +294,19 @@ impl Signex {
         &self,
         address: &crate::library::state::EditorAddress,
     ) -> anyhow::Result<()> {
+        self.refuse_while_table_renames_saying(
+            address,
+            signex_i18n::ids::LIBRARY_ROW_SAVE_WHILE_TABLE_RENAMING,
+        )
+    }
+
+    /// [`Self::refuse_while_table_renames`] with the reason `message` (it
+    /// takes `$table`), for a refusal that is not a row save.
+    fn refuse_while_table_renames_saying(
+        &self,
+        address: &crate::library::state::EditorAddress,
+        message: signex_i18n::MessageId,
+    ) -> anyhow::Result<()> {
         let renaming = self
             .library
             .library_browsers
@@ -308,13 +321,46 @@ impl Signex {
         if renaming {
             anyhow::bail!(
                 "{}",
-                self.ui_state.i18n.message_plain(
-                    signex_i18n::ids::LIBRARY_ROW_SAVE_WHILE_TABLE_RENAMING,
-                    &[("table", address.table.as_str().into())],
-                )
+                self.ui_state
+                    .i18n
+                    .message_plain(message, &[("table", address.table.as_str().into())])
             );
         }
         Ok(())
+    }
+
+    /// [`Self::refuse_while_table_renames`] for a write that starts at once
+    /// (a bind, a cell edit, the modal's Save): the reason is said in
+    /// Messages, and returned for the caller to show where the user is. The
+    /// write is not started, so nothing is left to settle. #3351.
+    pub(in crate::app::dispatch::library) fn say_table_renaming(
+        &mut self,
+        address: &crate::library::state::EditorAddress,
+    ) -> Option<String> {
+        let reason = self.refuse_while_table_renames(address).err()?.to_string();
+        self.say_refusal(reason)
+    }
+
+    /// [`Self::say_table_renaming`] for a symbol or footprint bind, which
+    /// binds nothing rather than saves nothing (#3351).
+    pub(in crate::app::dispatch::library) fn say_bind_table_renaming(
+        &mut self,
+        address: &crate::library::state::EditorAddress,
+    ) -> Option<String> {
+        let reason = self
+            .refuse_while_table_renames_saying(
+                address,
+                signex_i18n::ids::LIBRARY_BIND_WHILE_TABLE_RENAMING,
+            )
+            .err()?
+            .to_string();
+        self.say_refusal(reason)
+    }
+
+    fn say_refusal(&mut self, reason: String) -> Option<String> {
+        crate::diagnostics::log_warning(&reason);
+        self.sync_diagnostics_panel_ctx();
+        Some(reason)
     }
 
     /// The rows in `moved` changed table (#3260): what is keyed by a row's

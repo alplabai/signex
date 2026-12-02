@@ -21,6 +21,7 @@ use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::object_id::IdSource;
 use signex_types::part::FootprintResolveError;
 use signex_types::pcb::{self, DrillDef, LayerDef, PadType, Point};
+use signex_types::pcb_drill_slot::DrillSlot;
 use signex_types::pcb_layer::{
     CopperLayer, InnerCopper, MechanicalLayer, PcbLayer, TechnicalLayer,
 };
@@ -89,7 +90,7 @@ pub struct DrawnBoardFootprint {
     /// them; no graphics.
     pub footprint: pcb::Footprint,
     /// Indices into the library footprint's pads of the pads the board cannot
-    /// hold (shape, slot, copper offset or layer); the caller draws those
+    /// hold (shape, a slot it cannot cut, copper offset or layer); the caller draws those
     /// its own way.
     pub unheld_pads: Vec<usize>,
 }
@@ -335,7 +336,7 @@ fn copper_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintR
         shape,
         position: point(pad.position),
         size: point(pad.size),
-        drill: pad.drill.as_ref().map(drill).transpose()?,
+        drill: pad.drill.as_ref().map(|d| drill(pad, d)).transpose()?,
         layers: board_layers(&pad.layers)?,
         net: None,
         roundrect_ratio,
@@ -346,6 +347,7 @@ fn copper_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintR
         net_locked: false,
         // #2593: the pour connecting to the board pad reads these.
         thermal: pad.thermal,
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };
@@ -445,14 +447,31 @@ fn pad_shape(shape: &PadShape) -> Result<BoardShape, FootprintResolveError> {
     }
 }
 
-fn drill(drill: &Drill) -> Result<DrillDef, FootprintResolveError> {
-    // The board has no slotted drill yet (#3128).
-    if let Some(length) = drill.slot_length {
-        return Err(unconvertible("slotted drill of length", length.to_string()));
+/// A round drill as it is; a slotted one (#3128) as the board's exact slot:
+/// as long as stored, turned by the pad's hole rotation. A slot that cannot
+/// be cut (not a number, or shorter than its drill) is refused, naming it.
+fn drill(pad: &Pad, drill: &Drill) -> Result<DrillDef, FootprintResolveError> {
+    let Some(length) = drill.slot_length else {
+        return Ok(DrillDef {
+            diameter: drill.diameter,
+            shape: String::new(),
+            slot: None,
+        });
+    };
+    let slot = DrillSlot {
+        length,
+        rotation: pad.hole_rotation_deg.unwrap_or(0.0),
+    };
+    if let Some(fault) = slot.fault(drill.diameter) {
+        return Err(unconvertible(
+            fault.field(),
+            format!("pad {}: {length} x {}", pad.number, drill.diameter),
+        ));
     }
     Ok(DrillDef {
         diameter: drill.diameter,
-        shape: String::new(),
+        shape: "oval".to_string(),
+        slot: Some(slot),
     })
 }
 
@@ -654,6 +673,9 @@ fn text_property(key: &str, layer: TechnicalLayer) -> PcbProperty {
     }
 }
 
+#[cfg(test)]
+#[path = "board_footprint_slot_tests.rs"]
+mod slot_tests;
 #[cfg(test)]
 #[path = "board_footprint_tests.rs"]
 mod tests;

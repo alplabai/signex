@@ -15,6 +15,7 @@ mod deferred;
 mod hold;
 mod journal;
 mod layout_plan;
+mod lease;
 #[cfg(unix)]
 mod live;
 mod live_drawing_edit;
@@ -27,6 +28,7 @@ mod permission;
 mod placed_move;
 #[cfg(unix)]
 mod presence;
+mod provenance;
 mod query_surfaces;
 mod refusals;
 mod request_path;
@@ -106,6 +108,7 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),

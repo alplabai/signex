@@ -58,7 +58,35 @@ impl crate::app::Signex {
         let Some(path) = self.document_state.active_path.clone() else {
             return false;
         };
+        // A held sheet takes no step (#3076); the engine step refuses too.
+        let kind = crate::app::document_lease::step_kind(undoing);
+        if self.refuse_if_leased(&path, kind).is_some() {
+            return false;
+        }
         self.step_net_class_pick_on(&path, undoing)
+    }
+
+    /// Why the next step of the sheet at `path` is refused when it is a live
+    /// net-class pick of a project whose file a lease hook holds (#3076): the
+    /// pick moves the project's class table. The caller takes no step at all,
+    /// so the sheet's older edit is not stepped in its place.
+    pub(crate) fn refuse_pick_if_project_leased(
+        &mut self,
+        path: &std::path::Path,
+        undoing: bool,
+    ) -> Option<String> {
+        if self.extensions.is_empty() {
+            return None;
+        }
+        let marker = (self.document_state.engines.get(path)?).next_class_pick(undoing)?;
+        if !self.document_state.net_class_pick_is_live(marker, undoing) {
+            return None;
+        }
+        let project = (self.document_state.projects.iter())
+            .find(|p| p.id.raw() == marker.project)?
+            .id;
+        let kind = crate::app::document_lease::step_kind(undoing);
+        self.refuse_if_project_leased(project, kind)
     }
 
     /// [`Self::step_net_class_pick`] for the sheet at `path`, whether or not

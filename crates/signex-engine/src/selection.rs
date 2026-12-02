@@ -30,6 +30,8 @@ pub mod info_keys {
     pub const PIN_GEOMETRY_PREFIX: &str = "Pin Geometry: ";
     /// A text note's format word (`typst`, #1114); absent on a plain note.
     pub const NOTE_FORMAT: &str = "Note Format";
+    /// A placed part's net-tie flag, `Yes`/`No`; absent on a power port.
+    pub const NET_TIE: &str = "Net Tie";
 }
 
 // ---------------------------------------------------------------------------
@@ -246,6 +248,9 @@ impl Engine {
                 info.push(("DNP".into(), if symbol.dnp { "Yes" } else { "No" }.into()));
                 if symbol.is_power {
                     push_power_port_text_rows(symbol, &mut info);
+                } else {
+                    let tie = if symbol.net_tie { "Yes" } else { "No" };
+                    info.push((info_keys::NET_TIE.into(), tie.into()));
                 }
                 let mut custom: Vec<(&String, &String)> = symbol.fields.iter().collect();
                 custom.sort_by(|a, b| a.0.cmp(b.0));
@@ -902,6 +907,41 @@ mod tests {
             .find(|(k, _)| k == "Direction")
             .map(|(_, v)| v.as_str());
         assert_eq!(direction, Some("input"));
+    }
+
+    /// #3145: a part says whether it is a net tie; a power port never does.
+    #[test]
+    fn a_part_reports_its_net_tie_flag_and_a_power_port_none() {
+        use signex_types::schematic::{SchematicSheet, Symbol};
+        let (tie, port) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let sheet = SchematicSheet {
+            symbols: vec![
+                Symbol {
+                    uuid: tie,
+                    net_tie: true,
+                    ..Symbol::default()
+                },
+                Symbol {
+                    uuid: port,
+                    is_power: true,
+                    ..Symbol::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let engine = Engine::new(sheet).expect("engine");
+        let net_tie = |id| {
+            let details = engine
+                .describe_single_selection(&[SelectedItem::new(id, SelectedKind::Symbol)])
+                .expect("details");
+            details
+                .info
+                .into_iter()
+                .find(|(k, _)| k == info_keys::NET_TIE)
+                .map(|(_, v)| v)
+        };
+        assert_eq!(net_tie(tie).as_deref(), Some("Yes"));
+        assert_eq!(net_tie(port), None);
     }
 
     /// #2024 - the justification rows carry the keys the properties panel

@@ -5,7 +5,8 @@
 //! and its silkscreen; a sheet gives its wires, symbol bodies and power
 //! ports. The art is capped at [`MAX_SEGMENTS`] line segments, dropping the
 //! smallest primitives first, then laid out in a view box whose longer side
-//! is [`VIEW_BOX_SIDE`].
+//! is [`VIEW_BOX_SIDE`]. `render_view` (#3075) draws the same art uncapped,
+//! in world mm ([`board_view_art`], [`sheet_view_art`]).
 
 use pcb_geom::{
     GraphicShape, PointNm, Shape, board_graphic_placement, footprint_graphic_placement, layer_bit,
@@ -18,6 +19,8 @@ use signex_types::schematic::{
     PinMark, Point, SchematicDefaults, SchematicSheet, SymbolPrimitive, arc_polyline,
     lower_placed_symbol,
 };
+
+use signex_output::view_raster::ArtShape;
 
 use super::{Geometry, Ink, Primitive, Thumbnail, ThumbnailKind, VIEW_BOX_SIDE};
 
@@ -135,6 +138,10 @@ fn points_bounds(points: &[[f64; 2]]) -> Option<[f64; 4]> {
 
 /// The preview of `board`.
 pub fn board(board: &PcbBoard) -> Thumbnail {
+    finish(ThumbnailKind::Board, board_world_art(board))
+}
+
+fn board_world_art(board: &PcbBoard) -> Vec<WorldPrimitive> {
     let mut art = Vec::new();
     if board.outline.len() >= 3 {
         let ring = board.outline.iter().copied().map(xy).collect();
@@ -165,7 +172,7 @@ pub fn board(board: &PcbBoard) -> Thumbnail {
             push_placed(&mut art, ink, &placed.shape);
         }
     }
-    finish(ThumbnailKind::Board, art)
+    art
 }
 
 fn footprint_art(footprint: &Footprint, art: &mut Vec<WorldPrimitive>) {
@@ -343,6 +350,10 @@ fn sampled_arc(center: [f64; 2], radius: f64, start_deg: f64, sweep_deg: f64) ->
 /// The preview of the root sheet `sheet`: wires, symbol bodies and pins,
 /// power ports in their own ink.
 pub fn sheet(sheet: &SchematicSheet) -> Thumbnail {
+    finish(ThumbnailKind::Sheet, sheet_world_art(sheet))
+}
+
+fn sheet_world_art(sheet: &SchematicSheet) -> Vec<WorldPrimitive> {
     let mut art = Vec::new();
     for wire in &sheet.wires {
         art.push(WorldPrimitive::line(
@@ -359,12 +370,30 @@ pub fn sheet(sheet: &SchematicSheet) -> Thumbnail {
         };
         let lowered =
             lower_placed_symbol(sheet.body_of(symbol), symbol, &SchematicDefaults::BUILT_IN);
-        art.extend(lowered.iter().filter_map(|p| symbol_art(ink, p)));
+        art.extend(lowered.iter().flat_map(|p| symbol_art(ink, p)));
     }
-    finish(ThumbnailKind::Sheet, art)
+    art
 }
 
-fn symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Option<WorldPrimitive> {
+/// What one lowered primitive draws: nothing for text, several strokes for
+/// a pin mark that has them.
+fn symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Vec<WorldPrimitive> {
+    if let SymbolPrimitive::PinMark { mark, .. } = primitive {
+        return match mark {
+            PinMark::Bubble { center, radius } => {
+                vec![WorldPrimitive::circle(ink, xy(*center), *radius)]
+            }
+            _ => mark
+                .open_strokes()
+                .into_iter()
+                .map(|s| WorldPrimitive::polyline(ink, s.into_iter().map(xy).collect(), false))
+                .collect(),
+        };
+    }
+    single_symbol_art(ink, primitive).into_iter().collect()
+}
+
+fn single_symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Option<WorldPrimitive> {
     Some(match primitive {
         SymbolPrimitive::Path { points, closed, .. } => {
             WorldPrimitive::polyline(ink, points.iter().copied().map(xy).collect(), *closed)
@@ -383,13 +412,7 @@ fn symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Option<WorldPrimitive> {
             false,
         ),
         SymbolPrimitive::Pin { tip, body, .. } => WorldPrimitive::line(ink, xy(*tip), xy(*body)),
-        SymbolPrimitive::PinMark { mark, .. } => match mark {
-            PinMark::Bubble { center, radius } => WorldPrimitive::circle(ink, xy(*center), *radius),
-            PinMark::ClockWedge { points } => {
-                WorldPrimitive::polyline(ink, points.iter().copied().map(xy).collect(), false)
-            }
-        },
-        SymbolPrimitive::Text { .. } => return None,
+        SymbolPrimitive::PinMark { .. } | SymbolPrimitive::Text { .. } => return None,
     })
 }
 
@@ -473,4 +496,40 @@ fn finish(kind: ThumbnailKind, mut art: Vec<WorldPrimitive>) -> Thumbnail {
 /// and it keeps the cache file small.
 fn unit(value: f64) -> f32 {
     ((value * 10.0).round() / 10.0) as f32
+}
+
+// ─── A rendered view (#3075) ──────────────────────────────────────
+
+/// One primitive of a rendered view, in world mm.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewPrimitive {
+    pub ink: Ink,
+    pub filled: bool,
+    pub shape: ArtShape,
+}
+
+/// The line art of `board` in world mm and paint order: the thumbnail's art
+/// with no cap and no view box, for `render_view`.
+pub fn board_view_art(board: &PcbBoard) -> Vec<ViewPrimitive> {
+    view_art(board_world_art(board))
+}
+
+/// The line art of `sheet` in world mm and paint order, for `render_view`.
+pub fn sheet_view_art(sheet: &SchematicSheet) -> Vec<ViewPrimitive> {
+    view_art(sheet_world_art(sheet))
+}
+
+fn view_art(mut art: Vec<WorldPrimitive>) -> Vec<ViewPrimitive> {
+    art.retain(WorldPrimitive::is_drawable);
+    art.sort_by_key(|p| p.ink.draw_order());
+    art.into_iter()
+        .map(|p| ViewPrimitive {
+            ink: p.ink,
+            filled: p.filled,
+            shape: match p.geometry {
+                WorldGeometry::Polyline { points, closed } => ArtShape::Polyline { points, closed },
+                WorldGeometry::Circle { center, radius } => ArtShape::Circle { center, radius },
+            },
+        })
+        .collect()
 }

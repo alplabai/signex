@@ -248,6 +248,18 @@ impl Signex {
     /// Apply `job` to every sheet it names, all or nothing: one `update`, one
     /// undo group, and a failure on any sheet puts every earlier one back.
     fn replace_across_sheets(&mut self, job: &ReplaceJob, prep: &ReplacePrep) {
+        // All or nothing: a sheet an extension's lease hook refuses (#3076)
+        // refuses the whole replace, and its reason is in Messages.
+        let sheets: Vec<PathBuf> = sheets_of(&job.matches)
+            .into_iter()
+            .map(|listed| self.resolve_held_spelling(listed))
+            .collect();
+        if self
+            .refuse_if_any_leased(&sheets, crate::extension::EditKind::Edit)
+            .is_some()
+        {
+            return;
+        }
         let group = self.mint_undo_group();
         let project_dir = self
             .document_state

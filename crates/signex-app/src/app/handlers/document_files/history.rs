@@ -10,6 +10,7 @@ use crate::app::document_read::{Finished, ReadRequest};
 use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile,
 };
+use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
 impl Signex {
@@ -54,6 +55,12 @@ impl Signex {
         if full_path.as_os_str().is_empty() {
             return Task::none();
         }
+        // The panel lists no history for a library-server library; a restore
+        // that arrives anyway has no git history to read from.
+        if let Some(root) = server_library_of(&self.library, &active.kind) {
+            self.refuse_server_library(&root, ServerFeature::HistoryRestore);
+            return Task::none();
+        }
         // A sha is only meaningful for the file whose list it came from:
         // restore only from a loaded list that was issued for this very
         // target (a window's panel can briefly show another file's rows).
@@ -70,6 +77,11 @@ impl Signex {
             .and_then(|()| self.refuse_during_branch_switch(&full_path))
         {
             self.report_restore_failure(refusal.to_string());
+            return Task::none();
+        }
+        // A restore rewrites a held file and replaces its document (#3076).
+        if let Some(why) = self.refuse_if_leased(&full_path, crate::extension::EditKind::Edit) {
+            self.report_restore_failure(why);
             return Task::none();
         }
 
@@ -276,7 +288,9 @@ impl Signex {
         if let Ok(restored) = &result
             && matches!(
                 restored.document,
-                RestoreJobDocument::Schematic(_) | RestoreJobDocument::Pcb(_)
+                RestoreJobDocument::Schematic(_)
+                    | RestoreJobDocument::Pcb(_)
+                    | RestoreJobDocument::BlockDiagram(_)
             )
         {
             self.record_disk_baseline(&path, crate::persist::ContentHash::of(&restored.bytes));
@@ -429,6 +443,8 @@ impl Signex {
     ///   snapshot, and commit the on-disk bytes as they are.
     /// - **FootprintEditor / SymbolEditor**: replace the editor state and
     ///   clear the canvas cache.
+    /// - **BlockDiagram**: replace the held diagram with the restored one,
+    ///   clean and with a new history (`install_restored_block_diagram`).
     /// - **LibraryBrowser / ComponentEditor**: reload from the mounted
     ///   library adapter (still on the UI thread; it needs the adapter).
     pub(crate) fn apply_reloaded(
@@ -461,14 +477,18 @@ impl Signex {
         let kind = tab.kind.clone();
         match outcome {
             Err(RestoreFailure::NotReloaded { why, unreadable }) => {
+                let mut closing = Task::none();
                 match kind {
                     crate::app::TabKind::Schematic => {
                         self.fail_schematic_reload(&path, idx, &why, unreadable)
                     }
                     crate::app::TabKind::Pcb => self.fail_pcb_reload(&path, idx, &why, unreadable),
+                    crate::app::TabKind::BlockDiagram(_) => {
+                        closing = self.fail_block_diagram_reload(&path, idx, &why, unreadable)
+                    }
                     _ => self.fail_primitive_reload(&path, &why, unreadable),
                 }
-                return (Task::none(), false, false);
+                return (closing, false, false);
             }
             Err(RestoreFailure::NotRestored(message)) => {
                 self.report_restore_failure(message);
@@ -540,6 +560,14 @@ impl Signex {
                 // The reloaded editor is clean, so the stale dirty marker must
                 // go or quit asks about a file that matches disk.
                 self.set_reloaded_dirty(&path, false);
+                if commit {
+                    self.commit_restore(&path, restored_bytes);
+                }
+            }
+            Ok(RestoreJobDocument::BlockDiagram(read)) => {
+                // The diagram now is the restored file: clean, with a new
+                // history, and nothing for a save to put back.
+                self.install_restored_block_diagram(&path, *read);
                 if commit {
                     self.commit_restore(&path, restored_bytes);
                 }
@@ -636,6 +664,23 @@ impl Signex {
         self.document_state.symbol_editors.remove(path);
         self.set_reloaded_dirty(path, false);
         self.report_restore_failure(restore_reload_card(path, why, unreadable));
+    }
+
+    /// Same as [`Self::fail_primitive_reload`] for a block diagram: the
+    /// diagram in memory is the pre-restore one and is what a save would
+    /// write over the restored file, so drop it and close its tab (a tab
+    /// with no diagram shows nothing). The restored file is not touched.
+    fn fail_block_diagram_reload(
+        &mut self,
+        path: &std::path::Path,
+        idx: usize,
+        why: &str,
+        unreadable: bool,
+    ) -> Task<Message> {
+        self.document_state.drop_block_diagram(path);
+        self.document_view.block_diagrams.remove(path);
+        self.report_restore_failure(restore_reload_card(path, why, unreadable));
+        self.close_block_diagram_tab(idx, false)
     }
 
     /// Same as [`Self::fail_primitive_reload`] for a schematic: the engine
@@ -744,6 +789,20 @@ fn restore_reload_card(path: &std::path::Path, why: &str, unreadable: bool) -> S
     )
 }
 
+/// The `.snxlib` of the library-server library a Library Browser or
+/// Component Editor tab belongs to; `None` for any other tab or library.
+fn server_library_of(
+    library: &crate::library::state::LibraryState,
+    kind: &crate::app::TabKind,
+) -> Option<std::path::PathBuf> {
+    let root = match kind {
+        crate::app::TabKind::LibraryBrowser(path) => path,
+        crate::app::TabKind::ComponentEditor(editor) => &editor.library_path,
+        _ => return None,
+    };
+    library.is_server_library_at(root).then(|| root.clone())
+}
+
 /// The file's name for a Messages line, or the whole path without one.
 fn file_label(path: &std::path::Path) -> String {
     path.file_name()
@@ -777,6 +836,7 @@ fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
         crate::app::TabKind::PolygonManager | crate::app::TabKind::LengthMatching => None,
         crate::app::TabKind::FootprintEditor(_) => Some(RestoreKind::Footprint),
         crate::app::TabKind::SymbolEditor(_) => Some(RestoreKind::Symbol),
+        crate::app::TabKind::BlockDiagram(_) => Some(RestoreKind::BlockDiagram),
         // Fabrication files are read, never written: nothing to restore.
         crate::app::TabKind::GerberViewer | crate::app::TabKind::OutputJob => None,
         crate::app::TabKind::LibraryBrowser(_) | crate::app::TabKind::ComponentEditor(_) => {
@@ -788,8 +848,8 @@ fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
         | crate::app::TabKind::PinTable
         | crate::app::TabKind::VariantManager(_)
         | crate::app::TabKind::DesignChecklist(_)
-        | crate::app::TabKind::BlockDiagram(_)
-        | crate::app::TabKind::Notebook(_) => None,
+        | crate::app::TabKind::Notebook(_)
+        | crate::app::TabKind::DesignReport(_) => None,
     }
 }
 

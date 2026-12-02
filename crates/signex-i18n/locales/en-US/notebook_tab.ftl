@@ -129,9 +129,11 @@ notebook-tab-import-title = Import Typst files
 notebook-tab-import-filter = Typst files
 # Import .typ… from the Annotations panel while the notebook tab already
 # holds a notebook, read or from a template; $file is the notebook file.
-notebook-tab-import-has-notebook = Import .typ… was not run: the notebook tab already holds a notebook for { $file }. Import starts a new notebook only.
+# The Messages panel cuts a line at 160 bytes, so the reason comes first
+# and the text before the path stays short.
+notebook-tab-import-has-notebook = Import .typ… not run, the tab already holds a notebook: { $file }
 # Import .typ… while the notebook file could not be read; $file is the file.
-notebook-tab-import-unreadable = Import .typ… was not run: { $file } could not be read. See the notebook tab for why.
+notebook-tab-import-unreadable = Import .typ… not run, the notebook file could not be read (see its tab): { $file }
 notebook-tab-empty-note = Creates notebook/design.snxnbk on Save; nothing is written to disk before that.
 
 ## Commands: why a Design Notebook command (notebook_*, list_annotations,
@@ -178,7 +180,7 @@ notebook-tab-cmd-target-not-file = { $value } is not a regular file, so it is no
 # A new notebook's first Save finds a file at its path (written meanwhile).
 notebook-tab-cmd-file-appeared = { $path } was written since this notebook was started: it is not replaced
 # Something else wrote the notebook file after it was read or saved.
-notebook-tab-cmd-changed-on-disk = { $path } changed on disk since it was read: it is not replaced; close the notebook tab without saving to read it again
+notebook-tab-cmd-changed-on-disk = { $path } changed on disk since it was read: it is not replaced; choose Overwrite or Reload from disk on the File Changed on Disk card
 # A headless or agent run writes only inside the project, through no link.
 notebook-tab-cmd-write-outside = { $path } is outside the project or behind a link, so it is not written
 # An export or output folder inside a `.git` folder (#2470).
@@ -226,3 +228,52 @@ notebook-tab-strip-references = @
 notebook-tab-from-schematic = Opened from the schematic at { $part }: block { $block } of { $count }
 notebook-tab-next-block = Next block
 notebook-tab-back-to-schematic = Back to schematic
+## The Annotations entry on the toolbar (#3386, mockup row 165)
+notebook-tab-annotations = Annotations
+notebook-tab-annotations-tip = Open the Annotations panel, which lists the notebook's blocks
+## Fold per section in the code editor (#3213, mockup row 195)
+# The tooltip of a heading's fold control in the gutter.
+notebook-tab-fold-section = Fold section
+notebook-tab-unfold-section = Unfold section
+# At the end of a folded heading's line: the lines its fold hides.
+notebook-tab-folded-lines = { $count ->
+    [one] 1 line folded
+   *[other] { $count } lines folded
+}
+## The design report tab (#2978, mockup row 201): the report Generate made,
+## unsaved until Save, with Regenerate, its sections, sources and preview.
+notebook-tab-report-title = Design Report
+notebook-tab-report-regenerate = Regenerate
+notebook-tab-report-regenerate-tip = Generate the report again with the same options; it stays unsaved until Save
+notebook-tab-report-regenerating = Regenerating…
+# $path is the report's path in the project, $key the shortcut.
+notebook-tab-report-save-tip = Save the report to { $path } ({ $key })
+notebook-tab-report-sections = Generated sections
+notebook-tab-report-sources = Sources
+# $section is a report section, $from what it was read from.
+notebook-tab-report-source = { $section } · { $from }
+# $project is the project file's name, $revision its revision.
+notebook-tab-report-project-revision = { $project } rev { $revision }
+# $time is when the report was generated, $project the project file (with
+# its revision), $variant the variant, $path the report's path.
+notebook-tab-report-banner-unsaved = Generated { $time } from { $project }, variant { $variant }. Unsaved: Save writes { $path }. Regenerating replaces this file only.
+notebook-tab-report-banner-saved = Generated { $time } from { $project }, variant { $variant }. Saved to { $path }. Regenerating replaces this file only.
+# $saved is notebook-tab-report-unsaved or notebook-tab-report-saved.
+notebook-tab-report-status = Generated { $time } · { $pages ->
+    [one] 1 page
+   *[other] { $pages } pages
+} · { $saved }
+notebook-tab-report-unsaved = unsaved
+notebook-tab-report-saved = saved
+notebook-tab-report-drawing = Drawing the pages…
+notebook-tab-report-not-compiled = The report did not compile: { $why }
+notebook-tab-report-page = Page { $page } of { $count }
+notebook-tab-report-page-previous = Previous page
+notebook-tab-report-page-next = Next page
+notebook-tab-report-regenerate-failed = The design report was not regenerated: { $why }
+notebook-tab-report-save-failed = The design report was not saved: { $why }
+# Closing the tab of a report that is not saved.
+notebook-tab-report-close-ask = The design report is not saved. Save writes { $path }.
+notebook-tab-report-close-save = Save
+notebook-tab-report-close-discard = Discard
+notebook-tab-report-close-cancel = Cancel

@@ -12,7 +12,9 @@ pub(crate) mod overlay_id;
 mod board_3d;
 mod board_sketch;
 mod board_sketch_dxf;
+mod canvas_marks;
 pub(in crate::app) mod canvas_region;
+mod checkout_overlay;
 mod chrome;
 mod context_menu;
 pub(crate) use context_menu::{AnchoredMenu, menu_scrim, menu_scrim_fill};
@@ -53,7 +55,13 @@ pub(crate) const CHROME_SEARCH_RIGHT_GAP: f32 = 16.0;
 pub(in crate::app) const TAB_DRAG_THRESHOLD_PX: f32 = 6.0;
 
 impl Signex {
+    /// Every window's content; covered by the busy overlay while a branch
+    /// switch's checkout runs (#3076).
     pub fn view(&self, window_id: iced::window::Id) -> Element<'_, Message> {
+        self.with_checkout_overlay(self.view_window(window_id))
+    }
+
+    fn view_window(&self, window_id: iced::window::Id) -> Element<'_, Message> {
         let _probe = crate::frame_probe::span("view");
         // Secondary windows (detached modals, future undocked tabs) render
         // just their own content — no menu / dock / canvas. The main
@@ -316,10 +324,16 @@ impl Signex {
                 ))
                 .boxed(),
         );
+        // A full-window extension surface takes the tab strip, the docks and
+        // the documents (#3070).
+        let surface = is_main_window
+            .then(|| self.view_full_window_surface())
+            .flatten();
+        let shows_tabs = surface.is_none();
         // A document page tab stays on the main strip while its owner is
         // undocked, so it can be the strip's only tab.
         let shows_page = is_main_window && document.tabs.iter().any(|t| t.kind.is_document_page());
-        if !document.tabs.is_empty() && (!visible_paths.is_empty() || shows_page) {
+        if shows_tabs && !document.tabs.is_empty() && (!visible_paths.is_empty() || shows_page) {
             // Resolve "really dragging" — Some only after the
             // cursor has travelled past a 6 px threshold from
             // the press origin. Without this, every click-to-
@@ -351,12 +365,12 @@ impl Signex {
                 .map(move |msg| Message::Tab { window_id, msg })
                 .boxed(),
             );
-        } else if !bare_start {
+        } else if shows_tabs && !bare_start {
             // Same height as the tab strip (`tab_bar::TAB_STRIP_HEIGHT`), so
             // the chrome does not jump when the first tab opens.
             main = main.push(tab_bar::placeholder(&document_view.panel_ctx.tokens));
         }
-        let main = main.push(center_row).push(status);
+        let main = main.push(surface.unwrap_or(center_row)).push(status);
 
         // Borderless window needs its own edge-resize hit zones — the OS
         // frame would normally handle this, but `decorations: false`
@@ -477,6 +491,9 @@ impl Signex {
         if let Some(project_id) = self.notebook_tab_in_window(is_main) {
             return self.view_notebook_tab(project_id);
         }
+        if let Some(project_id) = self.design_report_tab_in_window(is_main) {
+            return self.view_design_report_tab(project_id);
+        }
         if let Some(project_id) = self.variant_manager_tab_in_window(is_main) {
             return self.view_variant_manager_tab(project_id);
         }
@@ -531,12 +548,13 @@ impl Signex {
                 placement: self.placement_ghost_for_window(window_id),
                 ..self.canvas_view_prefs(window_id)
             };
+            let marks = self.sheet_mark_layer(window_id);
             let base: Element<'_, Message> = if crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED {
-                crate::canvas::gpu_mount::view(slot, prefs)
+                crate::canvas::gpu_mount::view(slot, prefs, marks)
             } else {
-                crate::canvas::SchematicSurface::new(crate::canvas::SchematicCanvas::new(
-                    slot, prefs,
-                ))
+                crate::canvas::SchematicSurface::new(
+                    crate::canvas::SchematicCanvas::new(slot, prefs).with_marks(marks),
+                )
                 .boxed()
             };
             let base = if is_main {
@@ -623,6 +641,15 @@ impl Signex {
             let highlight = canvas(pcb_canvas.highlight_layer())
                 .width(Length::Fill)
                 .height(Length::Fill);
+            // Extension marks above the board and its texts, under the
+            // selection (#3068).
+            let marks = canvas(crate::pcb_canvas::BoardMarksLayer::new(
+                pcb_canvas,
+                self.pcb_for_window(window_id),
+                self.board_mark_layer(window_id),
+            ))
+            .width(Length::Fill)
+            .height(Length::Fill);
             // Footprint texts above the board on both mounts (#2368).
             let texts = canvas(pcb_canvas.text_layer())
                 .width(Length::Fill)
@@ -652,7 +679,7 @@ impl Signex {
                 .height(Length::Fill);
                 // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
                 let tag = self.variant_corner_tag(window_id);
-                let layers = stack![base, content_shader, texts, highlight, tag];
+                let layers = stack![base, content_shader, texts, marks, highlight, tag];
                 pcb_strip::with_strip(layers.boxed(), strip)
             } else {
                 // The CPU mount: the board as its own layer where the GPU
@@ -662,7 +689,7 @@ impl Signex {
                     self.ui_state.device_px_per_logical_px(window_id),
                 );
                 let tag = self.variant_corner_tag(window_id);
-                let layers = stack![base, content, texts, highlight, tag];
+                let layers = stack![base, content, texts, marks, highlight, tag];
                 pcb_strip::with_strip(layers.boxed(), strip)
             }
         } else {
@@ -776,6 +803,8 @@ impl Signex {
 mod active_bar_dismiss_tests;
 #[cfg(test)]
 mod active_bar_span_tests;
+#[cfg(test)]
+mod canvas_marks_tests;
 #[cfg(test)]
 mod canvas_wheel_tests;
 #[cfg(test)]

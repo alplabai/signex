@@ -4,6 +4,7 @@
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
 mod copper_drawings;
+mod drill_slots;
 mod end_caps;
 pub(crate) mod fixture;
 mod footprint_pockets;
@@ -18,6 +19,7 @@ mod pockets;
 mod reference_sign;
 mod same_net;
 mod via_protection;
+mod via_protection_spec;
 
 use std::path::PathBuf;
 

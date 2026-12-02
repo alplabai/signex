@@ -110,6 +110,9 @@ impl Signex {
         group: signex_engine::UndoGroupId,
         undo: bool,
     ) -> bool {
+        if self.refuse_if_group_leased(group, undo).is_some() {
+            return false;
+        }
         let Some(recorded) = self.document_state.undo_groups.get(&group).cloned() else {
             return false;
         };
