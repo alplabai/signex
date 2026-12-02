@@ -331,11 +331,12 @@ fn a_lock_lost_mid_edit_keeps_the_draft_and_turns_save_off() {
         msg: EditorMsg::SaveDraft,
     }));
     run_task(&mut f.app, task);
+    // The renew above is a PUT on the row's `/lock`; only a row write counts.
     assert!(
         !f.log
             .lines()
             .iter()
-            .any(|l| l.starts_with("put ") && l.contains("/rows/")),
+            .any(|l| l.starts_with("put ") && l.contains("/rows/") && !l.contains("/lock ")),
         "{:?}",
         f.log.lines()
     );
