@@ -410,7 +410,11 @@ fn a_closed_boards_rooms_are_listed_and_a_click_selects_one_once_it_opens() {
     let (generation, request) = (app.document_state.project_fs)
         .begin_probe(false)
         .expect("a probe starts");
-    assert_eq!(request.boards, [path.clone()], "the closed board is read");
+    assert_eq!(
+        request.boards,
+        std::slice::from_ref(&path),
+        "the closed board is read"
+    );
     let facts = crate::app::state::project_fs::probe(&request);
     let task = app.handle_project_fs_probed(generation, Ok(Box::new(facts)));
     settle(&mut app, task);
