@@ -368,8 +368,7 @@ schematic canvas (mockup row 197; the annotation flags of mockup row 165,
 renamed). The badges are on by default; View ▸ Notebook Badges (B in the
 Signex Standard profile) hides or shows them on every sheet.
 
-- One badge per part, at its top-right corner, and one on each label of a
-  net. A badge is a pole with a notched pennant that holds how many blocks
+- One badge per part and one on each label of a net. A badge is a pole with a notched pennant that holds how many blocks
   name the part (or one of its pins) or the net. A block naming the part
   twice (`#component("U1")` and `#pin("U1", "3")`) counts once, and so do
   blocks under one id in several files; of those, the worst is the one the
@@ -378,6 +377,17 @@ Signex Standard profile) hides or shows them on every sheet.
   measurement ranks last, since `supersedes:` is marked first. So copies
   mixing Warn and Pass keep the badge blue until every copy passes
   (decision 2026-12-01). Power ports carry none.
+- Placement (#3210): a badge stands just outside a corner of its part's or
+  label's box, tried in the order top-right, top-left, bottom-right,
+  bottom-left. It takes the first corner where it covers no part (a part's
+  box holds its pins and pin names), no net label and no badge placed
+  before it; parts are placed before labels, each in sheet order. With no
+  free corner it stays at the top-right. The corners are chosen at the
+  size the badges have when the sheet's paper is fitted into a 1000 x 700 px
+  canvas, so they never change while panning or zooming, only when the
+  sheet changes; zoomed in a badge only gets smaller towards its corner,
+  so two badges that do not overlap there never do. Hover and click find
+  the badge where it is drawn.
 - The colour is the worst of those blocks: red for a failing measurement,
   else amber for an open issue, else green when there are measurements and
   every one passes, else blue (notes and calculations only). A measurement
@@ -431,8 +441,17 @@ found it on (#3090, mockup row 197).
   at R7: block 1 of 2", with Next block (when the badge has more than one
   block; after the last it goes back to the first) and Back to schematic,
   which brings the sheet the badge was clicked on forward. The banner closes
-  on Back to schematic, on Esc and on the first edit (decision Q12). Alt+click
-  listing the blocks is a follow-up (decision Q13, #3211).
+  on Back to schematic, on Esc and on the first edit (decision Q12).
+- Alt+click on a badge (#3211, decision Q13) opens a small menu where it
+  was clicked, over the badge's hover card: the part or net with its block
+  count, then one row per block with its kind, name (title, else id, else
+  kind) and, for a checked block, its verdict. Picking a row opens the
+  notebook at that block with the same landing, ring and banner as a
+  plain click; the banner counts from that block ("block 2 of 2"). Up and
+  Down move through the rows (wrapping), Enter opens the row, Esc, a click
+  on the canvas or a tab switch closes the menu. On a badge with one block
+  Alt+click opens it as a plain click does; Alt+click anywhere else is a
+  plain click.
 - The badge's hover card shows only while a sheet is the tab in front; a
   badge click and every tab switch clear it (#3091, decision Q6).
 
@@ -442,11 +461,14 @@ Cross-probe or Open sheet on a reference card while the notebook tab is in
 front (the margin lane's card, the page's right-click menu) goes to the part
 as from any card, and more (#3092, mockup row 197):
 
-- Every other symbol, wire and label of the sheet is dimmed, with the dim
-  the net highlight and AutoFocus use, until the next click on the canvas,
-  Esc, or leaving the sheet (decisions Q7, Q8). The decided amount is the
-  PCB "dim others" percentage; carrying it into the schematic draw is a
-  follow-up (#3217).
+- Every other symbol, wire and label of the sheet is dimmed until the next
+  click on the canvas, Esc, or leaving the sheet (decisions Q7, Q8). The
+  amount is Preferences ▸ PCB ▸ Display ▸ Dim other nets, one setting for
+  both editors (#3217): 0 % leaves the sheet as it is, 100 % hides the
+  rest. Saving a new amount while the dim shows redraws the sheet at once.
+  The net highlight and AutoFocus keep their fixed dim (alpha × 0.26);
+  while a cross-probe dim shows together with one of them, everything
+  dimmed is at the preference amount.
 - A strip over the sheet says "From Design Notebook · <section> · Back to
   notebook (Alt+←)", the section being the one the cursor was in. It stays
   while the sheet is in front, after the dim ends.

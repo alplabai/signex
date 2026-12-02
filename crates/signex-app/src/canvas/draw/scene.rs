@@ -8,7 +8,7 @@ pub(in crate::canvas) struct ContentView<'a> {
     pub(in crate::canvas) snapshot: &'a crate::schematic_runtime::SchematicRenderSnapshot,
     pub(in crate::canvas) transform: &'a crate::schematic_runtime::ScreenTransform,
     pub(in crate::canvas) bounds: Rectangle,
-    pub(in crate::canvas) focus_set: Option<&'a std::collections::HashSet<uuid::Uuid>>,
+    pub(in crate::canvas) focus_set: Option<&'a crate::schematic_runtime::FocusSet>,
 }
 
 /// Which part of the content scene a layer draws.

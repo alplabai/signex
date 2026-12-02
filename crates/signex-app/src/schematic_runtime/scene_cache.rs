@@ -40,7 +40,9 @@ pub(crate) struct SceneInputs {
     offset: (f32, f32),
     viewport: iced::Size,
     colors: CanvasColors,
-    focus: Option<HashSet<uuid::Uuid>>,
+    /// What stays bright and how faint the rest is: a new dim amount
+    /// rebuilds too (#3217).
+    focus: Option<FocusSet>,
     styling: Option<wire_style::OwnedWireStyling>,
     designators: Option<HashMap<uuid::Uuid, String>>,
     defaults: signex_types::schematic::SchematicDefaults,
@@ -98,7 +100,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<&Arc<Scene>> {
         self.scene_for_with(
@@ -119,7 +121,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<u64> {
         let _ = self.scene_for(sheet, transform, colors, bounds, focus_set, overrides);
@@ -134,7 +136,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<&Arc<Scene>> {
         let reusable = self.entry.as_ref().is_some_and(|entry| {
@@ -189,7 +191,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Self {
         Self {
@@ -217,7 +219,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         (self.scale - transform.scale).abs() < 0.0001
@@ -243,7 +245,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         self.same_but_pan(transform, colors, viewport, focus_set, overrides)
@@ -256,7 +258,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         if !self.same_but_pan(transform, colors, viewport, focus_set, overrides) {

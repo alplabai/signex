@@ -97,6 +97,37 @@ fn a_cross_probe_from_the_notebook_dims_all_but_the_part_until_esc() {
     );
 }
 
+/// #3217: the dim is the PCB "dim others" amount, and a saved new amount
+/// redraws the probe in place, with no new probe.
+#[test]
+fn a_cross_probe_dims_by_the_dim_others_amount_and_follows_a_saved_change() {
+    use crate::app::PreferencesMsg;
+    use crate::preferences::PrefMsg;
+    let mut p = project();
+    let _id = with_notebook(&mut p);
+    p.app.ui_state.pcb_dim_others_percent = 30;
+    p.app.ui_state.preferences_draft_pcb_dim_others_percent = 30;
+
+    cross_probe(&mut p, "R2");
+
+    let dim = |p: &Project| {
+        let focus = p.app.interaction_state.canvas.focus_set(false);
+        focus.map(|f| (f.contains(&id(MID_R2)), f.dim_alpha))
+    };
+    let (bright, alpha) = dim(&p).expect("the probe dims");
+    assert!(bright, "the probed part stays bright");
+    assert!((alpha - 0.7).abs() < 1e-6, "30 % leaves 0.7, got {alpha}");
+
+    let prefs = |msg| Message::Preferences(PreferencesMsg::Inner(msg));
+    let _ = p.app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = p.app.update(prefs(PrefMsg::DraftPcbDimOthersPercent(80)));
+    let _ = p.app.update(prefs(PrefMsg::Save));
+
+    assert_eq!(probe_bright(&p), Some(HashSet::from([id(MID_R2)])));
+    let (_, alpha) = dim(&p).expect("still dimmed");
+    assert!((alpha - 0.2).abs() < 1e-6, "80 % leaves 0.2, got {alpha}");
+}
+
 #[test]
 fn a_cross_probe_from_another_tab_dims_nothing() {
     let mut p = project();

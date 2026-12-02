@@ -29,8 +29,8 @@ impl Signex {
         let marks = self.notebook_badge_view(Some(path)).badges?;
         let snapshot = self.active_render_snapshot()?;
         let canvas = self.interaction_state.active_canvas();
-        let placed = placed_badges(snapshot, marks, &canvas.designators);
         let scale = canvas.live_camera().2;
+        let placed = placed_badges(snapshot, marks, &canvas.designators, scale);
         badge_at(&placed, [x as f32, y as f32], scale).map(|badge| badge.target.clone())
     }
 
@@ -50,7 +50,19 @@ impl Signex {
     /// the banner that steps through its blocks (mockup row 197). Its card
     /// goes: the tab in front is no sheet any more (#3091).
     pub(crate) fn open_badge_in_notebook(&mut self, target: &BadgeTarget) -> Task<Message> {
+        self.open_badge_block_in_notebook(target, 0)
+    }
+
+    /// Open the notebook at block `at` of the badge on `target` (a row of
+    /// its Alt+click menu, #3211), with the same landing and banner as a
+    /// plain click; out of range is the first block.
+    pub(crate) fn open_badge_block_in_notebook(
+        &mut self,
+        target: &BadgeTarget,
+        at: usize,
+    ) -> Task<Message> {
         self.ui_state.annotations.hovered_badge = None;
+        self.ui_state.annotations.badge_menu = None;
         let badges = std::sync::Arc::clone(&self.ui_state.annotations.badges);
         let Some(badge) = badge_of(&badges, target) else {
             return Task::none();
@@ -58,10 +70,11 @@ impl Signex {
         let Some(project) = self.ui_state.annotations.target.as_ref().map(|t| t.0) else {
             return Task::none();
         };
-        if let Some(first) = badge.blocks.first() {
+        let at = if at < badge.blocks.len() { at } else { 0 };
+        if let Some(block) = badge.blocks.get(at) {
             let line = t!(
                 self.ui_state.i18n, ids::NOTEBOOK_REF_OPEN_AT,
-                "file" => first.file.as_str(), "line" => first.line
+                "file" => block.file.as_str(), "line" => block.line
             );
             crate::diagnostics::log_info(line.into_string());
         }
@@ -70,6 +83,7 @@ impl Signex {
             project,
             target.name().to_string(),
             badge.blocks.clone(),
+            at,
             sheet,
         )
     }
