@@ -12,13 +12,13 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::enable_section::{EnableSection, dependents_veil};
 use signex_widgets::inert::Inert;
 use signex_widgets::property_illustration::Illustration;
-use signex_widgets::{CheckboxLabel as _, Label, button, checkbox, text, text_input};
+use signex_widgets::{CheckboxLabel as _, Label, button, checkbox, raw, text, text_input};
 
 use super::super::super::{
     FootprintEditorPanelContext, PROPERTY_LABEL_COLUMN, PROPERTY_ROW_GAP, PanelMsg, form_look,
 };
 use crate::panels::enable_section::enable_section_style;
-use crate::panels::widgets::section_title;
+use crate::panels::section_header::{SectionHeader, section_header as shared_section_header};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, Spacing, TypeScale, ti};
 
@@ -122,28 +122,16 @@ pub(super) fn section_header<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
-    let ink = resolve(tokens).ink4;
-    let label = row![
-        signex_widgets::chevron::chevron(is_open, TS.section, ink),
-        section_title(title, tokens, i18n),
-    ]
-    .spacing(SP.s)
-    .align_y(iced::Alignment::Center);
-    button(
-        container(label)
-            .padding(Padding {
-                top: SP.m,
-                right: SP.m,
-                bottom: SP.s,
-                left: SP.m,
-            })
-            .width(Length::Fill),
+    shared_section_header(
+        tokens,
+        SectionHeader {
+            // raw: the catalog title, upper-cased for the locale.
+            title: raw(i18n.upper_for_display(&title.into_string())),
+            open: is_open,
+            toggle: key.to_owned(),
+            trailing: Vec::new(),
+        },
     )
-    .padding(0)
-    .width(Length::Fill)
-    .on_press(PanelMsg::ToggleSection(key.to_owned()))
-    .style(|_: &Theme, _| button::Style::default())
-    .boxed()
 }
 
 /// A label and its control on one row, the label in the fixed column.

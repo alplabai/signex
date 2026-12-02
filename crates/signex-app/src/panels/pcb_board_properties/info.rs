@@ -19,8 +19,8 @@ use signex_widgets::{Label, button, text};
 use super::chrome::{Form, Head, Shown, is_open, mono, toggle_key};
 use super::drawing::{BOARD_HEIGHT, BOARD_WIDTH};
 use super::{ComponentSide, PanelMsg, PcbBoardMsg, PcbBoardSummary, SP};
-use crate::styles::TypeScale;
 use crate::styles::tokens::resolve;
+use crate::styles::{TypeScale, dashed_frame, later_fold_outline};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
@@ -364,10 +364,11 @@ fn more<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
                 .color(faint)
                 .wrapping(Wrapping::None),
         ]
-        .spacing(SP.s)
+        .spacing(6.0)
         .align_y(Alignment::Center),
     )
-    .padding([SP.s, SP.m])
+    .padding([0.0, 8.0])
+    .height(Length::Fixed(26.0))
     .width(Length::Fill)
     .on_press(PanelMsg::ToggleSection(toggle_key(MORE_KEY, true)))
     .style(|_: &Theme, _| button::Style::default());
@@ -399,19 +400,11 @@ fn more<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
                 .boxed(),
         );
     }
-    let edge = resolve(form.tokens()).line_strong;
-    let fold = container(body)
-        .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: edge,
-                radius: crate::styles::RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
-    let fold = container(fold).padding([SP.xs, SP.l]).width(Length::Fill);
+    let fold = dashed_frame(
+        container(body).width(Length::Fill).boxed(),
+        later_fold_outline(form.tokens()),
+    );
+    let fold = container(fold).padding([SP.s, SP.m]).width(Length::Fill);
     let refs: Vec<&Localized> = keys.iter().collect();
     form.row(&refs, fold.boxed())
 }

@@ -4,16 +4,16 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::tooltip::Position;
-use iced::widget::{Column, Row, container, mouse_area, row};
-use iced::{Alignment, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::widget::{Column, container, mouse_area, row};
+use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
-use signex_widgets::{Label, button, checkbox, text, text_input, tooltip};
+use signex_widgets::{Label, button, checkbox, raw, text, text_input, tooltip};
 
 use super::super::form_look;
 use super::super::properties_parameters::{chip_label, graphite_filter_chip};
-use super::super::widgets::section_title;
+use super::super::section_header::{SectionHeader, section_header};
 use super::super::{PROPERTY_LABEL_COLUMN, PanelContext, PanelMsg};
 use super::PcbBoardMsg;
 use crate::styles::tokens::{hover_overlay, resolve};
@@ -218,34 +218,16 @@ impl<'a> Form<'a> {
         open: bool,
         summary: Option<Element<'a, PanelMsg>>,
     ) -> Element<'a, PanelMsg> {
-        let label = row![
-            signex_widgets::chevron::chevron(open, TS.section, self.faint()),
-            section_title(self.t(title), self.tokens(), self.i18n).wrapping(Wrapping::None),
-        ]
-        .spacing(SP.s)
-        .align_y(Alignment::Center);
-        let toggle = button(label)
-            .padding(0)
-            .width(Length::Fill)
-            .on_press(PanelMsg::ToggleSection(toggle))
-            .style(|_: &Theme, _| button::Style::default());
-        let mut line: Row<Element<'a, PanelMsg>> = Row::new()
-            .spacing(SP.s)
-            .align_y(Alignment::Center)
-            .width(Length::Fill)
-            .push(toggle.boxed());
-        if let Some(summary) = summary {
-            line = line.push(summary);
-        }
-        container(line)
-            .padding(Padding {
-                top: SP.m,
-                right: SP.l,
-                bottom: SP.s,
-                left: SP.l,
-            })
-            .width(Length::Fill)
-            .boxed()
+        section_header(
+            self.tokens(),
+            SectionHeader {
+                // raw: the catalog title, upper-cased for the locale.
+                title: raw(self.i18n.upper_for_display(&self.t(title).into_string())),
+                open,
+                toggle,
+                trailing: summary.into_iter().collect(),
+            },
+        )
     }
 
     /// A small count pill, as a section header or a grid card shows it.

@@ -38,8 +38,8 @@ pub(super) fn view_outline_checks<'a>(
             SECTION,
             &t!(i18n, ids::BOARD_SKETCH_CHECKS_SECTION).into_string(),
             collapsed_sections,
-            palette.primary,
-            palette.border,
+            palette.section,
+            i18n,
         )
         .boxed(),
     );
@@ -178,8 +178,8 @@ fn view_fab_profile<'a>(
             FAB_SECTION,
             &t!(i18n, ids::BOARD_SKETCH_FAB_SECTION).into_string(),
             collapsed_sections,
-            palette.primary,
-            palette.border,
+            palette.section,
+            i18n,
         )
         .boxed(),
     );

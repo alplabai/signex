@@ -196,3 +196,19 @@ fn ends_the_tracks_do_not_share_read_mixed_in_italics() {
         "a shared value keeps the default face"
     );
 }
+
+/// Mockup `.sec`: a primitive's Properties section header is the shared
+/// one, with its hairline above it.
+#[test]
+fn a_primitive_section_has_the_shared_hairline() {
+    use crate::panels::section_header_tests::{assert_sections_ruled, caps};
+    let ctx = context();
+    let f = tracks(1);
+    let title = caps(&ctx.i18n, &said(&ctx, ids::PCB_PRIM_PROPERTIES));
+    assert_sections_ruled(
+        || properties(Look::of(&ctx), &f).expect("the properties"),
+        DOCK,
+        &ctx.tokens,
+        &[title],
+    );
+}

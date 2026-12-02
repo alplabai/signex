@@ -5,13 +5,14 @@
 //! label so the header's search can leave it out; a row linked to the
 //! illustration lights up with its callout and reports its hover.
 
-use iced::widget::{Column, Row, Space, container, mouse_area, svg};
+use iced::widget::{Column, Row, container, mouse_area, svg};
 use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, t};
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::{button, text, text_input, tooltip};
 
 use super::super::form_look;
+use super::super::section_header::{SectionHeader, section_header as shared_section_header};
 use super::super::widgets::property_label;
 use super::super::{PROPERTY_CONTROL_PORTION, PROPERTY_ROW_PAD_X, PanelContext, PanelMsg};
 use super::{PcbComponentFacts, PcbComponentMsg, Shared};
@@ -158,49 +159,18 @@ pub(super) fn section_with<'a>(
     Some(col.boxed())
 }
 
-/// A hairline over the chevron, the upper-case title and the header control.
+/// The shared section header over this panel's title and header control.
 fn section_header<'a>(form: &Form<'a>, spec: SectionSpec<'a>, open: bool) -> Element<'a, PanelMsg> {
-    let r = resolve(&form.ctx.tokens);
     let title = form.ctx.i18n.upper_for_display(&form.text(spec.title));
-    let label = Row::new()
-        .push_boxed(signex_widgets::chevron::chevron(open, TS.section, r.ink4))
-        .push_boxed(text(rendered(title)).size(TS.section).color(r.ink3))
-        .spacing(SP.xs)
-        .align_y(iced::Alignment::Center);
-    let toggle = button(label)
-        .padding([SP.s, SP.xs])
-        .width(Length::Fill)
-        .on_press(PanelMsg::ToggleSection(
-            super::super::widgets::section_toggle_key(spec.key, spec.starts_closed),
-        ))
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
-    let mut header = Row::new()
-        .push_boxed(toggle)
-        .align_y(iced::Alignment::Center)
-        .padding(Padding {
-            left: SP.xs,
-            right: f32::from(PROPERTY_ROW_PAD_X),
-            ..Padding::ZERO
-        });
-    if let Some(trailing) = spec.trailing {
-        header = header.push(trailing);
-    }
-    let rule = r.line_soft;
-    let hairline = container(Space::new())
-        .width(Length::Fill)
-        .height(HAIRLINE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(rule)),
-            ..container::Style::default()
-        });
-    Column::new()
-        .push_boxed(hairline)
-        .push_boxed(header)
-        .padding(Padding {
-            top: SP.xs,
-            ..Padding::ZERO
-        })
-        .boxed()
+    shared_section_header(
+        &form.ctx.tokens,
+        SectionHeader {
+            title: rendered(title),
+            open,
+            toggle: super::super::widgets::section_toggle_key(spec.key, spec.starts_closed),
+            trailing: spec.trailing.into_iter().collect(),
+        },
+    )
 }
 
 /// A label and its control on one row.

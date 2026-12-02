@@ -392,6 +392,17 @@ pub fn dock_zone_outline(tokens: &ThemeTokens) -> DashedOutline {
     }
 }
 
+/// The frame of a "not stored yet" / "more" fold (mockup `.later`): 1 px
+/// dashed `line-strong`, button corners.
+pub fn later_fold_outline(tokens: &ThemeTokens) -> DashedOutline {
+    DashedOutline {
+        color: tokens::resolve(tokens).line_strong,
+        width: HAIRLINE,
+        radius: Radii::GRAPHITE.button,
+        dash: [3.0, 3.0],
+    }
+}
+
 // ─── Button styles ────────────────────────────────────────────
 
 pub fn dock_tab_container(

@@ -86,8 +86,8 @@ fn view_board_facts<'a>(
             "fp_board",
             &t!(i18n, ids::BOARD_SKETCH_SECTION).into_string(),
             collapsed_sections,
-            palette.primary,
-            palette.border,
+            palette.section,
+            i18n,
         )
         .boxed(),
     );
