@@ -732,11 +732,11 @@ fn the_manager_cards_do_not_wrap_at_the_narrow_dock_width() {
             // The label sits in a 26 px link row (mockup row 93 `.addrow`),
             // so its box is the row's height; one line is its natural width,
             // whole and inside the dock.
-            let one = iced::Element::from(
-                iced::widget::text(label)
-                    .size(crate::styles::TypeScale::DEFAULT.body)
-                    .wrapping(iced::widget::text::Wrapping::None),
-            );
+            use iced::Widget as _;
+            let one = iced::widget::text(label)
+                .size(crate::styles::TypeScale::DEFAULT.body)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .boxed();
             let natural = crate::layout_probe::natural::<()>(one, label);
             assert!(
                 (found.bounds.width - natural.width).abs() < 1.0
