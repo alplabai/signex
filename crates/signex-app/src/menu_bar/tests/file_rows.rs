@@ -15,7 +15,7 @@ fn new_project_and_open_ask_for_a_file_and_move_nothing() {
     for path in [
         "File/New Project",
         "File/Open…",
-        "File/Import/Altium Project…",
+        "File/Import/Altium Project...",
     ] {
         let mut app = one_symbol_selected();
         let before = probe(&app);
@@ -342,7 +342,7 @@ fn rows_without_a_document_are_greyed() {
         "File/New Project",
         "File/Open…",
         "File/Library/Open Library…",
-        "File/Import/Altium Project…",
+        "File/Import/Altium Project...",
         "File/Exit",
     ] {
         assert!(row_is_live(&app, path), "{path}");
