@@ -83,7 +83,7 @@ pub enum PanelBody<'a, M> {
 
 impl<'a, M: 'a> PanelBody<'a, M> {
     /// The same body with its messages mapped.
-    pub fn map<N: 'a>(self, f: impl Fn(M) -> N + 'a) -> PanelBody<'a, N> {
+    pub fn map<N: 'a + 'static>(self, f: impl Fn(M) -> N + 'a) -> PanelBody<'a, N> {
         match self {
             Self::Scrolled { content, scroll_id } => PanelBody::Scrolled {
                 content: content.map(f).boxed(),
