@@ -156,6 +156,10 @@ cd "$ROOT"
 for tool in ast-grep jq git; do
   command -v "$tool" >/dev/null 2>&1 || stop "$tool is not installed."
 done
+# The native Windows builds end their lines with CRLF; a trailing \r on a
+# name or count breaks every match below (pipefail keeps the tool's status).
+ast-grep() { command ast-grep "$@" | tr -d '\r'; }
+jq() { command jq "$@" | tr -d '\r'; }
 # The version CI pins (.github/workflows/ci.yml, `ast-grep@`): another grammar
 # version can change the counts. The base runs inherit the parent's warning.
 AST_GREP_VERSION=0.51.1
