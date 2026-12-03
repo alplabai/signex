@@ -1227,7 +1227,9 @@ fn document_options_rows_share_the_page_heading_inset() {
             (at("Units").x - heading).abs() < 0.5,
             "{height}: {shown:#?}"
         );
-        let right = at("µm");
+        // The Units choice's last segment ends the row: "inch" on a
+        // schematic, which offers no micrometres (#3476).
+        let right = at("inch");
         let clear = WINDOW.width - PROPERTY_PAGE_INSET - bar;
         assert!(right.x + right.width <= clear + 0.5, "{height}: {right:?}");
     }
