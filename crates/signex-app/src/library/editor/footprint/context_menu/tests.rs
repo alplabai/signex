@@ -609,10 +609,7 @@ fn the_paste_key_pastes_without_closing_an_open_menu() {
 fn properties_on_a_pad_shows_the_properties_panel() {
     let (mut app, path) = app_with_menu_open_on(FootprintContextTarget::Pad(0));
     let rows = items_on(FootprintContextTarget::Pad(0), true, &[]);
-    let properties = rows
-        .iter()
-        .find(|i| i.label == "Properties…")
-        .expect("row");
+    let properties = rows.iter().find(|i| i.label == "Properties…").expect("row");
     assert!(!app.is_panel_open(crate::panels::PanelKind::Properties));
     press(&mut app, &path, footprint_msg(properties).expect("live"));
     assert!(app.is_panel_open(crate::panels::PanelKind::Properties));

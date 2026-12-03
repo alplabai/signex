@@ -39,9 +39,7 @@ pub use graphite::{
 pub use metrics::ChromeMetrics;
 pub(crate) use pixel_snap::pixel_snap;
 pub use radii::Radii;
-pub use scrollbar::{
-    scrollbar_colors, scrollbar_style, thin_both, thin_scrollbar, thin_vertical,
-};
+pub use scrollbar::{scrollbar_colors, scrollbar_style, thin_both, thin_scrollbar, thin_vertical};
 
 pub use dialog_kit::{dense_band_footer_height, dialog_band_padding};
 

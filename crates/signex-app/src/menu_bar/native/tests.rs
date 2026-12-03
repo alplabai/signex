@@ -366,12 +366,7 @@ fn the_native_file_menu_has_the_approved_rows() {
         chosen(&menu, "File/Print…"),
         Some(MenuMessage::Command(id)) if id.as_str() == "print"
     ));
-    assert!(
-        action_at(&menu, "File/Print…")
-            .unwrap()
-            .shortcut
-            .is_none()
-    );
+    assert!(action_at(&menu, "File/Print…").unwrap().shortcut.is_none());
 }
 
 fn en() -> std::sync::Arc<signex_i18n::I18n> {

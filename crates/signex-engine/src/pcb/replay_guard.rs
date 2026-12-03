@@ -6,8 +6,8 @@
 
 use signex_net::board::BoardNetEdit;
 use signex_types::pcb::{
-    ComponentAttributes, Footprint, LayerDef, NetDef, Pad, PadNet, PcbBoard, PcbSetup, Point,
-    Room, SymbolLink,
+    ComponentAttributes, Footprint, LayerDef, NetDef, Pad, PadNet, PcbBoard, PcbSetup, Point, Room,
+    SymbolLink,
 };
 use signex_types::pcb_options::BoardOptions;
 use signex_types::pcb_panel::BoardPanel;

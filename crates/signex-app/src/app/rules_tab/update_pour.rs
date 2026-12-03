@@ -20,7 +20,9 @@ pub(super) fn parsed_mm(text: &str) -> Result<Option<f64>, String> {
     let number = text.strip_suffix("mm").unwrap_or(text).trim();
     match number.parse::<f64>() {
         Ok(mm) if mm.is_finite() && mm > 0.0 => Ok(Some(mm)),
-        _ => Err(format!("a length in mm above 0, such as 0.4 (not '{text}')")),
+        _ => Err(format!(
+            "a length in mm above 0, such as 0.4 (not '{text}')"
+        )),
     }
 }
 

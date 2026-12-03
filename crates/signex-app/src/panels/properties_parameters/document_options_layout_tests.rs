@@ -3,8 +3,8 @@
 //! Page Options, and General labels that fit their column on one line.
 
 use super::view_properties_general;
-use crate::panels::PanelContext;
 use crate::layout_probe::{find, lay_out_texts, probe_points};
+use crate::panels::PanelContext;
 use iced::{Point, Size, Widget as _};
 use signex_types::theme::{ThemeId, theme_tokens};
 

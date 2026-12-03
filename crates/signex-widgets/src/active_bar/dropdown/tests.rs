@@ -289,11 +289,7 @@ fn a_card_with_strong_danger_and_badge_rows_builds() {
         let entries = vec![
             DropdownEntry::Item(DropdownItem::new("Open", ()).strong()),
             DropdownEntry::Item(DropdownItem::new("Remove", ()).danger()),
-            DropdownEntry::Item(
-                DropdownItem::passive("Share…")
-                    .disabled(true)
-                    .badge(pill()),
-            ),
+            DropdownEntry::Item(DropdownItem::passive("Share…").disabled(true).badge(pill())),
         ];
         let panel = view(entries, &tokens, Some(240.0));
         use iced::advanced::Widget as _;
