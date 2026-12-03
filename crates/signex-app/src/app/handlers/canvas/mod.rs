@@ -440,14 +440,10 @@ impl Signex {
     }
 
     pub(crate) fn handle_unit_cycle_request(&mut self) -> Task<Message> {
-        self.ui_state.unit = match self.ui_state.unit {
-            Unit::Mm => Unit::Mil,
-            Unit::Mil => Unit::Inch,
-            Unit::Inch => Unit::Micrometer,
-            Unit::Micrometer => Unit::Mm,
-        };
-        let unit = self.ui_state.unit;
-        crate::fonts::background_pref_write("unit", move || crate::fonts::write_unit_pref(unit))
+        // The active editor's own set (#3476); the schematic's when none.
+        let set = self.active_unit_set().unwrap_or(&Unit::SCHEMATIC);
+        let next = self.ui_state.unit.next_in(set);
+        self.set_unit(next)
     }
 
     pub(crate) fn resolve_child_sheet_path(

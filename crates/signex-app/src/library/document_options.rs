@@ -43,13 +43,14 @@ const LABEL_W: f32 = 120.0;
 /// Width of the Grid Spacing dropdown, px. The mock's 130 less 10, so the
 /// caption of all four presets stays on one line in the 460 px card.
 const GRID_PICK_W: f32 = 120.0;
-/// Width of the Unit segmented control: 60 px a segment, four segments.
-const UNIT_SEG_W: f32 = 240.0;
+/// Width of the Unit segmented control: 60 px a segment, three segments.
+const UNIT_SEG_W: f32 = 180.0;
 /// Diameter of the Sheet Color swatch, px.
 const SWATCH: f32 = 12.0;
 
-/// The display units, in the segmented control's order.
-const UNITS: [Unit; 4] = [Unit::Mm, Unit::Mil, Unit::Inch, Unit::Micrometer];
+/// The display units, in the segmented control's order: the schematic's set
+/// (#3476), these are the symbol sheets' options.
+const UNITS: [Unit; 3] = Unit::SCHEMATIC;
 
 pub fn view<'a>(
     state: &'a DocumentOptionsModalState,
@@ -358,7 +359,8 @@ mod tests {
         );
     }
 
-    /// Every unit the model has is offered, named from the catalog.
+    /// The symbol sheets offer the schematic's units, named from the
+    /// catalog; micrometres are not among them (#3476).
     #[test]
     fn every_unit_is_offered() {
         let i18n = I18n::en_us();
@@ -366,7 +368,7 @@ mod tests {
             .iter()
             .map(|&u| i18n.message_plain(unit_label(u), &[]))
             .collect();
-        assert_eq!(names, ["mm", "mil", "inch", "\u{b5}m"]);
+        assert_eq!(names, ["mm", "mil", "inch"]);
     }
 
     /// The view builds in both Graphite themes, the grid shown and hidden,

@@ -84,10 +84,10 @@ fn view_board_facts<'a>(
     col = col.push(
         collapsible_section_header(
             "fp_board",
-            &t!(i18n, ids::BOARD_SKETCH_SECTION).into_string(),
+            t!(i18n, ids::BOARD_SKETCH_SECTION),
             collapsed_sections,
-            palette.primary,
-            palette.border,
+            palette.section,
+            i18n,
         )
         .boxed(),
     );

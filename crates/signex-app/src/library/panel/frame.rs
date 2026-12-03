@@ -8,7 +8,7 @@ use iced::widget::{Row, Space, container, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{button, text, text_input};
 
 pub(super) use super::row_style::{RowDrawing, RowLook, thumb_look};
@@ -17,7 +17,9 @@ use crate::library::messages::{LibraryMessage, PickerMsg};
 use crate::library::state::{LibraryPanelKind, LibraryRowStyle};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::{Overlay, composite_over, overlay, resolve};
-use crate::styles::{ChromeMetrics, Radii, Spacing, TypeScale, dimmed, dimmed_button, ti};
+use crate::styles::{
+    ChromeMetrics, Radii, Spacing, TypeScale, chip_style, dimmed, dimmed_button, ti,
+};
 
 pub(super) const TS: TypeScale = TypeScale::DEFAULT;
 pub(super) const SP: Spacing = Spacing::DEFAULT;
@@ -118,15 +120,7 @@ fn chip_line<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, DockMessage> {
-    let r = resolve(tokens);
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: composite_over(overlay(tokens, Overlay::Hover), r.field),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = chip_style(tokens);
     let full = ChipMetrics::from_text_size(TS.body);
     let chips = [
         (

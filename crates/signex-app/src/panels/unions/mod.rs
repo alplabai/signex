@@ -13,31 +13,18 @@ use iced::widget::{Column, Row, column, container, row, scrollable, svg};
 use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{SegmentedStyle, segmented, text, text_input};
 
 use super::{PanelContext, PanelMsg, empty_state_card};
 use crate::app::unions::{UnionScope, UnionsMsg};
-use crate::styles::{Spacing, TypeScale, ti, tokens::resolve};
+use crate::styles::{Spacing, TypeScale, chip_style, ti, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
 fn um(msg: UnionsMsg) -> PanelMsg {
     PanelMsg::Unions(msg)
-}
-
-/// Filter-chip colours of the Graphite tokens.
-pub(crate) fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: r.line_strong,
-        hover: r.sunken,
-        ink: ti(tokens.text_secondary),
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// Segmented-switch colours of the Graphite tokens.

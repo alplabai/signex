@@ -12,7 +12,7 @@ use signex_drc_dsl::table::RuleKind;
 use signex_drc_dsl::table::catalog::Domain;
 use signex_i18n::{Localized, ids, t};
 use signex_widgets::chips::{
-    ChipMetrics, ChipStyle, ChipTone, TabChip, TabChipStyle, chip, wrapping_tab_chips,
+    ChipMetrics, ChipTone, TabChip, TabChipStyle, chip, wrapping_tab_chips,
 };
 use signex_widgets::constraint_grid::GridMessage;
 use signex_widgets::{button, segmented, text, text_input};
@@ -23,24 +23,12 @@ use crate::app::Message;
 use crate::app::rules_tab::search::{column_label, domain_label, group_label, type_label};
 use crate::app::rules_tab::{ClearanceView, RulesPanel, RulesTabMsg};
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, Radii, ti};
+use crate::styles::{HAIRLINE, Radii, chip_style, ti};
 
 /// The find field is 250 px wide at the 12 px body.
 const FIND_WIDTH_EM: f32 = 250.0 / 12.0;
 /// The Table and Text switch is 150 px wide at the 12 px body.
 const SWITCH_WIDTH_EM: f32 = 150.0 / 12.0;
-
-fn chip_style(frame: &Frame) -> ChipStyle {
-    let (tokens, r) = (frame.tokens, resolve(frame.tokens));
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: ti(tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
-}
 
 pub(super) fn metrics() -> ChipMetrics {
     ChipMetrics::from_text_size(TS.body)
@@ -167,7 +155,7 @@ pub(super) fn find_bar<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     .padding([SP.xs, SP.s])
     .width(TS.body * FIND_WIDTH_EM)
     .style(crate::styles::field(tokens, false));
-    let style = chip_style(frame);
+    let style = chip_style(frame.tokens);
     let m = metrics();
     let mut bar: Row<Element<'a, Message>> = Row::new()
         .spacing(SP.s)

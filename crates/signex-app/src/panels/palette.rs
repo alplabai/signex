@@ -81,6 +81,8 @@ pub struct PanelPalette {
     pub panel_bg: Color,
     /// DOF chip looks of the sketch entity row.
     pub dof: DofLooks,
+    /// Colours of a section header's title, chevron and hairline.
+    pub section: super::section_header::SectionColors,
 }
 
 impl PanelPalette {
@@ -106,6 +108,7 @@ impl PanelPalette {
             seg_hover: crate::styles::ti(tokens.hover),
             panel_bg: crate::styles::ti(tokens.panel_bg),
             dof: DofLooks::for_tokens(tokens),
+            section: super::section_header::SectionColors::from_tokens(tokens),
         }
     }
 

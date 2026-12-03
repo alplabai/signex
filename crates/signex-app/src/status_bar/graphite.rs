@@ -527,6 +527,16 @@ mod tests {
         assert_eq!(plain(grid_text(&i18n, false, 2.54, Unit::Mm)), "Grid OFF");
     }
 
+    /// #3476: micrometres drive the board's cursor read-out and grid.
+    #[test]
+    fn the_cursor_and_the_grid_read_in_micrometres() {
+        assert_eq!(
+            coord_values(Unit::Micrometer, 1.27, -2.5),
+            ("1270".to_string(), "-2500".to_string())
+        );
+        assert_eq!(grid_label(true, 0.127, Unit::Micrometer), "127 um");
+    }
+
     /// X and Y are numbers only; the unit is written once, after Y.
     #[test]
     fn the_cursor_columns_hold_numbers_only() {

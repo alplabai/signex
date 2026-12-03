@@ -4,23 +4,25 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::tooltip::Position;
-use iced::widget::{Column, Row, container, mouse_area, row};
-use iced::{Alignment, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::widget::{Column, container, mouse_area, row};
+use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, t};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::chips::{self, ChipMetrics};
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::{Label, button, checkbox, text, text_input};
 
 use super::super::form_look;
-use super::super::properties_parameters::{chip_label, graphite_filter_chip};
-use super::super::widgets::section_title;
+use super::super::section_header::{SectionHeader, section_header};
 use super::super::{PROPERTY_LABEL_COLUMN, PanelContext, PanelMsg};
 use super::PcbBoardMsg;
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, PillTone, Spacing, TypeScale, pill, ti};
+use crate::styles::{HAIRLINE, PillTone, Spacing, TypeScale, chip_style, pill, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
+/// Side of the glyph in a small button (mockup: 12 px).
+const GLYPH_SIDE: f32 = 12.0;
 
 /// One row of a section, and the label text the search finds it by.
 pub(super) struct Shown<'a> {
@@ -218,34 +220,16 @@ impl<'a> Form<'a> {
         open: bool,
         summary: Option<Element<'a, PanelMsg>>,
     ) -> Element<'a, PanelMsg> {
-        let label = row![
-            signex_widgets::chevron::chevron(open, TS.section, self.faint()),
-            section_title(self.t(title), self.tokens(), self.i18n).wrapping(Wrapping::None),
-        ]
-        .spacing(SP.s)
-        .align_y(Alignment::Center);
-        let toggle = button(label)
-            .padding(0)
-            .width(Length::Fill)
-            .on_press(PanelMsg::ToggleSection(toggle))
-            .style(|_: &Theme, _| button::Style::default());
-        let mut line: Row<Element<'a, PanelMsg>> = Row::new()
-            .spacing(SP.s)
-            .align_y(Alignment::Center)
-            .width(Length::Fill)
-            .push(toggle.boxed());
-        if let Some(summary) = summary {
-            line = line.push(summary);
-        }
-        container(line)
-            .padding(Padding {
-                top: SP.m,
-                right: SP.l,
-                bottom: SP.s,
-                left: SP.l,
-            })
-            .width(Length::Fill)
-            .boxed()
+        section_header(
+            self.tokens(),
+            self.i18n,
+            SectionHeader {
+                title: self.t(title).into(),
+                open,
+                toggle,
+                trailing: summary.into_iter().collect(),
+            },
+        )
     }
 
     /// A small count pill, as a section header or a grid card shows it.
@@ -414,17 +398,16 @@ impl<'a> Form<'a> {
         msg: Option<PanelMsg>,
         why: Option<Localized>,
     ) -> Element<'a, PanelMsg> {
-        let enabled = msg.is_some();
-        let lit = on && enabled;
-        let chip = button(chip_label(label.into(), lit))
-            .padding([SP.xs, SP.m])
-            .on_press_maybe(msg)
-            .style(move |theme: &Theme, status: button::Status| {
-                graphite_filter_chip(theme, lit, matches!(status, button::Status::Hovered))
-            });
+        let chip = chips::plain_chip(
+            label,
+            on,
+            chip_style(self.tokens()),
+            ChipMetrics::from_text_size(TS.body),
+            msg,
+        );
         match why {
-            Some(why) => self.tip(chip.boxed(), why),
-            None => chip.boxed(),
+            Some(why) => self.tip(chip, why),
+            None => chip,
         }
     }
 
@@ -443,51 +426,77 @@ impl<'a> Form<'a> {
         form_look::segmented_row(cells, None)
     }
 
-    /// A small ghost button; `msg: None` draws it disabled with `why` on hover.
+    /// A small bordered button (the mockup's `btn sm`); `msg: None` greys it
+    /// and `why` shows on hover.
     pub fn action(
         &self,
-        label: Localized,
+        label: impl Into<Label<'a>>,
         msg: Option<PanelMsg>,
         why: Option<Localized>,
     ) -> Element<'a, PanelMsg> {
-        let enabled = msg.is_some();
-        let btn = button(text(label).size(TS.body))
-            .padding([SP.xs, SP.m])
-            .on_press_maybe(msg)
-            .style(move |theme: &Theme, status: button::Status| {
-                let mut style = form_look::ghost_button(theme, status);
-                if !enabled {
-                    style.text_color = form_look::FormLook::of(theme).ink4;
-                }
-                style
-            });
-        match why {
-            Some(why) => self.tip(btn.boxed(), why),
-            None => btn.boxed(),
-        }
+        self.small(self.caption_text(label), msg, why, false)
     }
 
-    /// A small framed button (the mockup's plain `btn sm`), with `tip`;
-    /// `msg: None` greys it.
-    pub fn framed_action(
+    /// [`Self::action`] led by a 12 px glyph tinted with the button's ink.
+    pub fn action_with_icon(
         &self,
-        label: Localized,
+        glyph: &'static [u8],
+        label: impl Into<Label<'a>>,
         msg: Option<PanelMsg>,
-        tip: Option<Localized>,
+        why: Option<Localized>,
     ) -> Element<'a, PanelMsg> {
-        let enabled = msg.is_some();
-        let btn = button(text(label).size(TS.caption).wrapping(Wrapping::None))
-            .padding([SP.xs, SP.m])
-            .on_press_maybe(msg)
-            .style(move |theme: &Theme, status: button::Status| {
-                let mut style = form_look::value_field_button(theme, status);
-                if !enabled {
-                    style.text_color = form_look::FormLook::of(theme).ink4;
-                }
-                style
-            });
-        match tip {
-            Some(tip) => self.tip(btn.boxed(), tip),
+        let ink = if msg.is_some() {
+            self.ink()
+        } else {
+            self.faint()
+        };
+        let icon = crate::styles::tinted_glyph(crate::icons::static_glyph(glyph), GLYPH_SIDE, ink);
+        let content = row![icon, self.caption_text(label)]
+            .spacing(SP.s)
+            .align_y(Alignment::Center);
+        self.small(content.boxed(), msg, why, false)
+    }
+
+    /// A borderless accent-text link button (the mockup's `btn ghost`);
+    /// `msg: None` greys it and `why` shows on hover.
+    pub fn link_action(
+        &self,
+        label: impl Into<Label<'a>>,
+        msg: Option<PanelMsg>,
+        why: Option<Localized>,
+    ) -> Element<'a, PanelMsg> {
+        self.small(self.caption_text(label), msg, why, true)
+    }
+
+    /// Caption-size label of a small button, never wrapped.
+    fn caption_text(&self, label: impl Into<Label<'a>>) -> Element<'a, PanelMsg> {
+        text(label)
+            .size(TS.caption)
+            .wrapping(Wrapping::None)
+            .boxed()
+    }
+
+    /// The 22 px small button around `content`, bordered or (`link`)
+    /// borderless.
+    fn small(
+        &self,
+        content: Element<'a, PanelMsg>,
+        msg: Option<PanelMsg>,
+        why: Option<Localized>,
+        link: bool,
+    ) -> Element<'a, PanelMsg> {
+        let tokens = self.tokens();
+        let btn = button(content)
+            .padding([0.0, SP.m])
+            .height(ChipMetrics::from_text_size(TS.body).height)
+            .on_press_maybe(msg);
+        let btn = if link {
+            btn.style(crate::styles::link_button(tokens))
+        } else {
+            btn.style(crate::styles::small_button(tokens))
+        };
+        match why {
+            Some(why) => self.tip(btn.boxed(), why),
             None => btn.boxed(),
         }
     }
