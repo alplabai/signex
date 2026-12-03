@@ -179,7 +179,7 @@ mod tests {
         let content = container(Space::new().height(content_h))
             .id(id.clone())
             .width(Length::Fill);
-        let pane: Element<'_, ()> = pane_scroll(&tokens, content)
+        let pane: Element<'_, ()> = pane_scroll(&tokens, content.boxed())
             .width(pane_w)
             .height(pane_h)
             .boxed();

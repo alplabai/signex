@@ -64,7 +64,9 @@ impl ViewOrientation {
     }
 
     /// Whether the view is turned or flipped, exactly when the tile has a
-    /// caption row.
+    /// caption row. Only the tests read it since the Home pill lost its away
+    /// dot (D15); removable in kit3a1's dead-code pass.
+    #[cfg(test)]
     pub fn away_from_home(self, i18n: &signex_i18n::I18n) -> bool {
         self.caption(i18n).is_some()
     }
