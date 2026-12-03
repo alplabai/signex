@@ -47,13 +47,13 @@ pub fn dashed<'a, M: 'a>(
     tokens: &ThemeTokens,
     content: impl Into<Element<'a, M>>,
 ) -> Element<'a, M> {
-    let inner = container(content).padding(padding()).width(Length::Fill);
+    let inner = container(content.into()).padding(padding()).width(Length::Fill);
     dashed_frame(inner.boxed(), dashed_outline(tokens))
 }
 
 /// `content` inside a card.
 pub fn card<'a, M: 'a>(tokens: &ThemeTokens, content: impl Into<Element<'a, M>>) -> Element<'a, M> {
-    container(content)
+    container(content.into())
         .padding(padding())
         .style(style(tokens))
         .boxed()

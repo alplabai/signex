@@ -279,7 +279,7 @@ pub fn small_face<'a, M: Clone + 'a>(
 ) -> iced::Element<'a, M> {
     use iced::Widget as _;
     let size = size(true);
-    signex_widgets::button(face)
+    signex_widgets::button(face.into())
         .padding(size.padding)
         .height(size.height)
         .style(small(tokens))

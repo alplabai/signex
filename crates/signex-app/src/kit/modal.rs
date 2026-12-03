@@ -210,7 +210,10 @@ pub fn modal_card<'a, M: Clone + 'a>(
     };
     let body_pane = pane_scroll(
         tokens,
-        container(body).width(Length::Fill).padding(inset::dialog()),
+        container(body)
+            .width(Length::Fill)
+            .padding(inset::dialog())
+            .boxed(),
     )
     .height(height);
     let content: Element<'a, M> = match preview {
@@ -234,7 +237,8 @@ pub fn modal_card<'a, M: Clone + 'a>(
                         tokens,
                         container(preview)
                             .width(Length::Fill)
-                            .padding(inset::dialog()),
+                            .padding(inset::dialog())
+                            .boxed(),
                     )
                     .height(height),
                 )

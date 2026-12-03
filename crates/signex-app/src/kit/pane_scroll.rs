@@ -6,7 +6,7 @@
 
 use iced::widget::scrollable::Direction;
 use iced::widget::{Scrollable, container, scrollable};
-use iced::{Element, Length, Padding};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_types::theme::ThemeTokens;
 
 use super::metrics::PANE_SCROLL_GUTTER;
@@ -57,11 +57,13 @@ pub fn pane_scroll_both<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
 ) -> Scrollable<'a, M> {
     let clear = bar_clearance();
-    let content = container(content.into()).padding(Padding {
-        right: clear,
-        bottom: clear,
-        ..Padding::ZERO
-    });
+    let content: Element<'a, M> = container(content.into())
+        .padding(Padding {
+            right: clear,
+            bottom: clear,
+            ..Padding::ZERO
+        })
+        .boxed();
     scrollable(content)
         .direction(Direction::Both {
             vertical: thin_scrollbar(),

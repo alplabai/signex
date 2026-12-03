@@ -21,6 +21,7 @@ pub fn dot<'a, M: 'a>(tokens: &ThemeTokens, color: Option<Color>, side: f32) -> 
                 color: ring,
                 width: if color.is_some() { 0.0 } else { HAIRLINE },
                 radius: (side / 2.0).into(),
+                ..Border::default()
             },
             ..container::Style::default()
         })

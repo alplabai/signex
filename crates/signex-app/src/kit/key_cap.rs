@@ -41,7 +41,7 @@ pub fn hint_parts(hint: &str) -> Vec<(&str, &str)> {
 pub fn key_hint<'a, M: 'a>(tokens: &ThemeTokens, hint: &str, ink: iced::Color) -> Element<'a, M> {
     let gap = crate::styles::Spacing::DEFAULT.xs;
     let caption = crate::styles::TypeScale::DEFAULT.caption;
-    let mut line = iced::widget::Row::new()
+    let mut line = iced::widget::Row::<Element<'a, M>>::new()
         .spacing(gap)
         .align_y(iced::Alignment::Center);
     for (i, (key, action)) in hint_parts(hint).into_iter().enumerate() {
@@ -52,11 +52,11 @@ pub fn key_hint<'a, M: 'a>(tokens: &ThemeTokens, hint: &str, ink: iced::Color) -
                 .wrapping(Wrapping::None)
         };
         if i > 0 {
-            line = line.push(part("·"));
+            line = line.push(part("·").boxed());
         }
         line = line.push(key_cap(tokens, signex_i18n::UserText::new(key.to_owned())));
         if !action.is_empty() {
-            line = line.push(part(action));
+            line = line.push(part(action).boxed());
         }
     }
     line.boxed()
