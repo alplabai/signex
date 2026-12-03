@@ -20,6 +20,15 @@ pub fn panel() -> Padding {
     }
 }
 
+/// Padding of a panel body inside [`super::pane_scroll`], which already
+/// keeps the right side inset and the scrollbar's room: the right is none.
+pub fn panel_scrolled() -> Padding {
+    Padding {
+        right: 0.0,
+        ..panel()
+    }
+}
+
 /// Padding of a panel body's sides only: for rows that bring their own
 /// vertical rhythm.
 pub fn panel_sides() -> Padding {

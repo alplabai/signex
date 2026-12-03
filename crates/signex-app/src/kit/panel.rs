@@ -166,7 +166,7 @@ pub fn panel<'a, M: Clone + 'a>(tokens: &ThemeTokens, spec: Panel<'a, M>) -> Ele
             tokens,
             container(spec.body)
                 .width(Length::Fill)
-                .padding(inset::panel())
+                .padding(inset::panel_scrolled())
                 .boxed(),
         )
         .boxed(),

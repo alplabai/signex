@@ -203,7 +203,7 @@ fn scrolled<'a>(
         &ctx.tokens,
         content
             .spacing(SP.m)
-            .padding(crate::kit::inset::panel())
+            .padding(crate::kit::inset::panel_scrolled())
             .width(Length::Fill)
             .boxed(),
     )

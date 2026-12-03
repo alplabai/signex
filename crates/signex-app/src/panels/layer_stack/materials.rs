@@ -7,7 +7,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use iced::widget::{Column, Row, column, container, pick_list, row, scrollable};
+use iced::widget::{Column, Row, column, container, pick_list, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::material_library::{Material, MaterialKind};
@@ -218,10 +218,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
     col = col.push(use_row(ctx, facts));
     col = col.push(add_row(ctx, facts));
     col = col.push(note(ids::PCB_STACK_MATERIAL_FLEX_NOTE));
-    scrollable(col)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+    crate::panels::panel_scrollable(col).boxed()
 }
 
 /// Reading, a failed read or write, or an empty user library; `None` once
@@ -277,12 +274,7 @@ fn table<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, P
         }
     }
     let sized = container(lines).width(Length::Fixed(TS.body * TABLE_EMS));
-    scrollable(sized)
-        .direction(iced::widget::scrollable::Direction::Horizontal(
-            iced::widget::scrollable::Scrollbar::new().spacing(SP.xs),
-        ))
-        .width(Length::Fill)
-        .boxed()
+    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized).boxed()
 }
 
 /// One entry as a button that selects it.

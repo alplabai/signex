@@ -31,7 +31,7 @@ use super::metrics::{
     DIALOG_HEAD_PAD_RIGHT, DIALOG_PREVIEW_PORTION, DIALOG_SPLITTER_WIDTH, MODAL_CLOSE_SIZE,
     MODAL_WIDTH_LARGE, MODAL_WIDTH_MEDIUM, MODAL_WIDTH_SMALL,
 };
-use super::pane_scroll::pane_scroll;
+use super::pane_scroll::pane_scroll_embedded;
 use super::{button as kit_button, divider, inset};
 use crate::styles::radii::Radii;
 use crate::styles::tokens::resolve;
@@ -208,7 +208,7 @@ pub fn modal_card<'a, M: Clone + 'a>(
     } else {
         Length::Shrink
     };
-    let body_pane = pane_scroll(
+    let body_pane = pane_scroll_embedded(
         tokens,
         container(body)
             .width(Length::Fill)
@@ -233,7 +233,7 @@ pub fn modal_card<'a, M: Clone + 'a>(
             )
             .push(
                 container(
-                    pane_scroll(
+                    pane_scroll_embedded(
                         tokens,
                         container(preview)
                             .width(Length::Fill)

@@ -413,13 +413,16 @@ pub(crate) fn view<'a>(
     col = col.push(parameters_section(&panel.table, tokens, i18n));
     col = col.push(Space::new().height(SP.m).boxed());
 
-    // The bar takes its own gutter, clear of the Description and values.
+    // The scroller keeps the right inset and the bar's room: no right pad here.
+    let page_pad = iced::Padding {
+        top: SP.s,
+        bottom: SP.s,
+        left: 10.0,
+        right: 0.0,
+    };
     crate::kit::pane_scroll(
         tokens,
-        container(col)
-            .padding([SP.s, 10.0])
-            .width(Length::Fill)
-            .boxed(),
+        container(col).padding(page_pad).width(Length::Fill).boxed(),
     )
     .boxed()
 }

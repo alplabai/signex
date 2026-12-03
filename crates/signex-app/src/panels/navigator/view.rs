@@ -59,10 +59,8 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         for line in rows {
             list = list.push(sheet_row(ctx, line));
         }
-        iced::widget::scrollable(list)
-            .width(Length::Fill)
+        crate::panels::panel_scrollable(list)
             .height(Length::Shrink)
-            .style(crate::panels::form_look::scrollbar_style)
             .boxed()
     };
     let muted = resolve(&ctx.tokens).ink3;

@@ -315,11 +315,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .boxed(),
     );
 
-    scrollable(col)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(super::form_look::scrollbar_style)
-        .boxed()
+    super::panel_scrollable(col).boxed()
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 //! picks the same pour the tab shows; the panel stays live while routing,
 //! since it reads the board's rows each frame.
 
-use iced::widget::{Column, Row, column, container, row, scrollable};
+use iced::widget::{Column, Row, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::chips::{ChipMetrics, chip};
@@ -28,10 +28,7 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let Some(facts) = ctx.polygons.as_ref() else {
         return column![header].width(Length::Fill).boxed();
     };
-    let list = scrollable(lines(ctx, facts))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(crate::panels::form_look::scrollbar_style);
+    let list = crate::panels::panel_scrollable(lines(ctx, facts));
     column![header, top(ctx, facts), list]
         .width(Length::Fill)
         .height(Length::Fill)

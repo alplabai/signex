@@ -2,7 +2,7 @@
 //! form (a selected pad, or the next pad while placing) and the footprint
 //! body (everything else), both in one scrollable.
 
-use iced::widget::{Column, container, scrollable};
+use iced::widget::Column;
 use iced::{Color, Element, Length, Widget};
 use signex_types::theme::ThemeTokens;
 
@@ -15,10 +15,6 @@ use pad::PadEditTarget;
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
-
-/// Room kept on the right of the scrolled form so the scrollbar never
-/// covers the right edge of the fields.
-const SCROLLBAR_GUTTER: f32 = 12.0;
 
 // Submodule declarations (split from the original 4570-line file).
 mod bake_outcome;
@@ -116,18 +112,9 @@ fn pad_target(fp: &FootprintEditorPanelContext) -> Option<PadEditTarget> {
         .map(|pad| PadEditTarget::Selected(pad.idx))
 }
 
-/// `col` in the panel's scrollable, with the scrollbar gutter.
+/// `col` in the panel's scroller, which keeps the right inset and the bar's room.
 fn scrolled<'a>(col: Column<Element<'a, PanelMsg>>) -> Element<'a, PanelMsg> {
-    scrollable(container(col).padding(iced::Padding {
-        top: 0.0,
-        right: SCROLLBAR_GUTTER,
-        bottom: 0.0,
-        left: 0.0,
-    }))
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .style(crate::panels::form_look::scrollbar_style)
-    .boxed()
+    crate::panels::panel_scrollable(col).boxed()
 }
 
 /// Read-only key-value row — delegates to the schematic Properties

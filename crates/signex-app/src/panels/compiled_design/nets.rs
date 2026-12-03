@@ -1,7 +1,7 @@
 //! The Nets mode: every compiled net with the number of sheets it crosses;
 //! power nets in the schematic power colour. A click goes to the net.
 
-use iced::widget::{Column, column, container, row, scrollable, svg};
+use iced::widget::{Column, column, container, row, svg};
 use iced::{Alignment, Background, Element, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
@@ -98,9 +98,5 @@ pub(super) fn view<'a>(
         }
         list = list.push(button.boxed());
     }
-    scrollable(list)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(super::super::form_look::scrollbar_style)
-        .boxed()
+    crate::panels::panel_scrollable(list).boxed()
 }

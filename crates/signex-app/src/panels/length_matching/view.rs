@@ -6,7 +6,7 @@
 //! the same groups, each folding. Both are pure functions of the panel
 //! context.
 
-use iced::widget::{Column, Space, column, container, pick_list, row, scrollable};
+use iced::widget::{Column, Space, column, container, pick_list, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
@@ -63,7 +63,7 @@ pub fn tab_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         body = body.push(groups(ctx, facts, true));
     }
     let shell_style = DocTabShellStyle::from_tokens(&ctx.tokens, TS.body);
-    DocTabShell::new(scrollable(body).height(Length::Fill).boxed(), shell_style)
+    DocTabShell::new(crate::panels::panel_scrollable(body).boxed(), shell_style)
         .toolbar(toolbar(ctx, facts))
         .footer(
             Footer::new(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER))
@@ -91,10 +91,7 @@ pub fn panel_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         let card = container(empty(ctx)).padding(SP.m).width(Length::Fill);
         return column![header, card].width(Length::Fill).boxed();
     }
-    let list = scrollable(groups(ctx, facts, false))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(form_look::scrollbar_style);
+    let list = crate::panels::panel_scrollable(groups(ctx, facts, false));
     let filter = container(filter_list(ctx)).padding([SP.s, SP.m]);
     column![header, filter, list]
         .width(Length::Fill)

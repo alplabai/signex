@@ -6,7 +6,7 @@
 //! fit differently. The view is read-only; fits are edited in the Variant
 //! Manager tab, on the cards and from the canvas menu.
 
-use iced::widget::{Column, column, container, row, scrollable};
+use iced::widget::{Column, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
@@ -97,7 +97,7 @@ pub(in crate::panels) fn channel_view_properties<'a>(
         move || column![super::channel_variant::section(ctx, strip)],
     );
     Some(
-        scrollable(
+        crate::panels::panel_scrollable(
             column![
                 container(header).padding([SP.m, SP.m]).width(Length::Fill),
                 section,
@@ -105,8 +105,6 @@ pub(in crate::panels) fn channel_view_properties<'a>(
             ]
             .width(Length::Fill),
         )
-        .width(Length::Fill)
-        .height(Length::Fill)
         .boxed(),
     )
 }

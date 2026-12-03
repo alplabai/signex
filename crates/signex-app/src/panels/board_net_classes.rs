@@ -6,8 +6,7 @@
 //! through the same path as its catalog command, one step of the project's
 //! net-class history.
 
-use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{Column, Row, Space, container, pick_list, row, scrollable, svg};
+use iced::widget::{Column, Row, Space, container, pick_list, row, svg};
 use iced::{Element, Length, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
@@ -507,9 +506,7 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         table = table.push(class_row(ctx, view, class));
     }
     col.push(
-        scrollable(table)
-            .direction(Direction::Horizontal(Scrollbar::default()))
-            .boxed(),
+        crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table).boxed(),
     )
     .boxed()
 }
@@ -888,11 +885,7 @@ pub fn class_detail<'a>(
     if let Some(picker) = add_net(ctx, view, class) {
         col = col.push(picker);
     }
-    scrollable(col)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(super::form_look::scrollbar_style)
-        .boxed()
+    super::panel_scrollable(col).boxed()
 }
 
 #[cfg(test)]

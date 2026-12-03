@@ -1,19 +1,53 @@
 //! The vertical scroller of every pane: the thin Graphite scrollbar
 //! (mockup `::-webkit-scrollbar`: a pill thumb in `line-strong`, `ink4` on
-//! hover, no rail), embedded. iced floats its default bar over the right
-//! edge, which hid controls and cut hints; a spacing makes the bar take its
-//! own gutter, so the content is laid out in the width that is left.
+//! hover, no rail). Every pane body ends, at the right, in the panel's side
+//! inset plus the room of the bar ([`PANE_SCROLL_ROOM`]), shown or not: the
+//! bar floats inside that room, so the content never reflows when it
+//! appears. iced's embedded bar reserves its width only while the content
+//! overflows, which is what moved the content.
 
 use iced::widget::scrollable::Direction;
 use iced::widget::{Scrollable, container, scrollable};
-use iced::{Element, Length, Padding, Widget as _};
+use iced::{Element, Length, Padding, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
 
-use super::metrics::PANE_SCROLL_GUTTER;
-use crate::styles::{ChromeMetrics, scrollbar_style, thin_scrollbar};
+use super::metrics::{PANE_SCROLL_GUTTER, PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
+use crate::styles::{scrollbar_style, thin_scrollbar};
 
-/// `content` in a full-size vertical scroller with the embedded thin bar.
+/// `content` in a full-size vertical scroller with the floating thin bar,
+/// padded at the right by the side inset and the bar's room.
 pub fn pane_scroll<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    content: impl Into<Element<'a, M>>,
+) -> Scrollable<'a, M> {
+    pane_scroll_styled(content, scrollbar_style(tokens))
+}
+
+/// [`pane_scroll`] with the bar styled from the iced theme, for a body that
+/// has no tokens at hand.
+pub fn pane_scroll_styled<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    style: impl Fn(&Theme, scrollable::Status) -> scrollable::Style + 'a,
+) -> Scrollable<'a, M> {
+    let content: Element<'a, M> = container(content.into())
+        .width(Length::Fill)
+        .padding(Padding {
+            right: PANEL_SIDE_INSET + PANE_SCROLL_ROOM,
+            ..Padding::ZERO
+        })
+        .boxed();
+    scrollable(content)
+        .direction(Direction::Vertical(thin_scrollbar()))
+        .style(style)
+        .width(Length::Fill)
+        .height(Length::Fill)
+}
+
+/// `content` in a full-size vertical scroller whose bar takes its own gutter
+/// beside the content while it shows. For a dialog body, a popup or a
+/// flyout, which keep their own padding; a dock panel body uses
+/// [`pane_scroll`].
+pub fn pane_scroll_embedded<'a, M: 'a>(
     tokens: &ThemeTokens,
     content: impl Into<Element<'a, M>>,
 ) -> Scrollable<'a, M> {
@@ -41,9 +75,9 @@ pub fn pane_scroll_x<'a, M: 'a>(
         .width(Length::Fill)
 }
 
-/// What a floating bar covers: the thumb and the gutter.
+/// What a floating bar covers: [`PANE_SCROLL_ROOM`].
 pub fn bar_clearance() -> f32 {
-    ChromeMetrics::DEFAULT.scroller + PANE_SCROLL_GUTTER
+    PANE_SCROLL_ROOM
 }
 
 /// [`pane_scroll`] for content wider than the pane too (a table). iced
@@ -78,7 +112,6 @@ pub fn pane_scroll_both<'a, M: 'a>(
 mod tests {
     use super::*;
     use crate::layout_probe::{find, lay_out_texts};
-    use crate::styles::ChromeMetrics;
     use iced::widget::{Space, column};
     use signex_i18n::UserText;
     use signex_types::theme::{ThemeId, theme_tokens};
@@ -136,21 +169,24 @@ mod tests {
         find(&lay_out_texts(view, WINDOW), "row").bounds.width
     }
 
-    /// With content taller than the window the bar shows, and the content is
-    /// laid out clear of it: narrower than the window by the thumb and the
-    /// gutter. A plain scrollable is the control case.
+    /// Content taller than the window (the bar shows) and content shorter
+    /// (it does not) end at the same place: the window less the side inset
+    /// and the bar's room. A plain scrollable is the control case.
     #[test]
     fn content_stays_clear_of_the_scrollbar() {
+        let short = || -> Element<'static, ()> {
+            column![text(UserText::new("row")).width(Length::Fill).boxed()].boxed()
+        };
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let t = theme_tokens(id);
             let plain = row_width(scrollable(body()).width(Length::Fill).boxed());
             assert!(plain > 390.0, "{id:?} control case: {plain}");
-            let pane = row_width(pane_scroll(&t, body()).boxed());
-            let bar = ChromeMetrics::DEFAULT.scroller + PANE_SCROLL_GUTTER;
-            assert!(
-                pane <= WINDOW.width - bar,
-                "{id:?}: content under the bar, {pane}"
-            );
+            let end = WINDOW.width - PANEL_SIDE_INSET - PANE_SCROLL_ROOM;
+            let tall = row_width(pane_scroll(&t, body()).boxed());
+            assert!(tall <= end + 0.5, "{id:?}: tall content under the bar, {tall}");
+            let low = row_width(pane_scroll(&t, short()).boxed());
+            assert!(low <= end + 0.5, "{id:?}: short content under the bar, {low}");
+            assert!((tall - low).abs() < 0.5, "{id:?}: reflow {tall} vs {low}");
         }
     }
 }

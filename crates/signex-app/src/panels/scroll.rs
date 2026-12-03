@@ -1,20 +1,13 @@
 //! The vertical scroller every dock panel shares.
 //!
-//! iced draws a default scrollbar over the right edge of the content, so a
-//! row laid out at the full width ran under it: controls hidden, hints cut.
-//! Setting a spacing makes the bar embedded: the content is laid out in the
-//! width that is left, and long labels wrap or shrink inside it. The bar is
-//! the shared thin Graphite scrollbar (#2563).
+//! It is `kit::pane_scroll` with the bar styled from the iced theme: the
+//! content ends at the panel's side inset plus the bar's room, shown or not.
 
 use iced::advanced::widget::operation::scrollable::{AbsoluteOffset, RelativeOffset};
 use iced::advanced::widget::operation::{self, Animation, Outcome};
 use iced::advanced::widget::{Id, Operation};
-use iced::widget::scrollable::Direction;
-use iced::widget::{Scrollable, scrollable};
-use iced::{Element, Length, Rectangle};
-
-/// Space kept between the content and the embedded scrollbar, in pixels.
-const SCROLLBAR_GAP: f32 = 2.0;
+use iced::widget::Scrollable;
+use iced::{Element, Rectangle};
 
 /// The Properties panel's scroller, so a task can scroll it.
 pub(crate) const PROPERTIES_SCROLL_ID: &str = "signex.properties.scroll";
@@ -94,26 +87,20 @@ impl Operation for SectionTop {
     }
 }
 
-/// A panel body in a full-width vertical scroller with a scrollbar gutter.
+/// A panel body in a full-size vertical scroller: the kit's pane scroller,
+/// its bar styled from the iced theme.
 pub(crate) fn panel_scrollable<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Scrollable<'a, M> {
-    scrollable(content.into())
-        .direction(Direction::Vertical(
-            crate::styles::thin_scrollbar().spacing(SCROLLBAR_GAP),
-        ))
-        .style(super::form_look::scrollbar_style)
-        .width(Length::Fill)
-        .height(Length::Fill)
+    crate::kit::pane_scroll::pane_scroll_styled(content, super::form_look::scrollbar_style)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::layout_probe::{find, lay_out_texts};
-    use iced::Widget as _;
+    use crate::kit::metrics::{PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
+    use iced::widget::scrollable;
+    use iced::{Length, Widget as _};
     use signex_widgets::{raw, text};
-
-    /// The default scrollbar width; the gutter must be at least this.
-    const BAR_WIDTH: f32 = 10.0;
 
     fn content_width(body: Element<'static, ()>) -> f32 {
         let texts = lay_out_texts(body, iced::Size::new(400.0, 300.0));
@@ -137,7 +124,7 @@ mod tests {
             "control case: the default bar floats, {plain}"
         );
         assert!(
-            panel <= 400.0 - BAR_WIDTH,
+            panel <= 400.0 - PANEL_SIDE_INSET - PANE_SCROLL_ROOM + 0.5,
             "content still reaches under the bar: {panel}"
         );
     }

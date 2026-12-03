@@ -9,7 +9,7 @@ mod rows;
 #[cfg(test)]
 mod tests;
 
-use iced::widget::{Column, Row, column, container, scrollable, svg};
+use iced::widget::{Column, Row, column, container, svg};
 use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -63,10 +63,7 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     col = col.push(header.boxed());
     col = col.push(rule(tokens));
     col = col.push(
-        scrollable(rows::list(ctx))
-            .height(Length::Fill)
-            .width(Length::Fill)
-            .boxed(),
+        crate::panels::panel_scrollable(rows::list(ctx)).boxed(),
     );
     if let Some(foot) = foot::view(ctx) {
         col = col.push(rule(tokens));

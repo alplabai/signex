@@ -175,11 +175,7 @@ pub(in crate::panels) fn view_dimension_tool_properties<'a>(
     ctx: &'a PanelContext,
     form: &DimensionToolForm,
 ) -> Element<'a, PanelMsg> {
-    iced::widget::scrollable(super::dimension::view_dimension_tool(ctx, form))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(form_look::scrollbar_style)
-        .boxed()
+    crate::panels::panel_scrollable(super::dimension::view_dimension_tool(ctx, form)).boxed()
 }
 
 /// The Properties of the selected Bezier, dimension or table; `None` for

@@ -346,7 +346,7 @@ pub(super) fn compact_nets<'a>(
     );
     let mut list = column![
         container(filter)
-            .padding(crate::kit::inset::panel())
+            .padding(crate::kit::inset::panel_scrolled())
             .width(Length::Fill)
     ]
     .width(Length::Fill);

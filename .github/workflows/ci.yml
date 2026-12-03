@@ -727,6 +727,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_raw_labels.sh
 
+      # Hard gate (#3473, #3480): a dock panel body scrolls in
+      # `kit::pane_scroll`, which keeps the side inset and the scrollbar's
+      # room at the right. The count of raw `scrollable(` sites may only fall
+      # (scripts/check_raw_scrollable.sh).
+      - name: Raw-scrollable ratchet
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_raw_scrollable.sh
+
       # This step fails hard (NOT continue-on-error) on a violation, and
       # `ci · required` gates the merge on this job, so a violation actually
       # blocks it (GH #548 proposal 2).

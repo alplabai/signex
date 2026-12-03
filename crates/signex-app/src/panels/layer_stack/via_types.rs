@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use iced::widget::{Column, Row, container, pick_list, scrollable};
+use iced::widget::{Column, Row, container, pick_list};
 use iced::{Element, Length, Widget as _};
 use signex_engine::pcb::via_types::ViaTypeKey;
 use signex_i18n::{MessageId, UserText, ids, t};
@@ -91,12 +91,7 @@ pub(super) fn table<'a>(
         lines = lines.push(type_row(ctx, facts, row));
     }
     let sized = container(lines).width(Length::Fixed(TS.body * TABLE_EMS));
-    scrollable(sized)
-        .direction(iced::widget::scrollable::Direction::Horizontal(
-            iced::widget::scrollable::Scrollbar::new().spacing(SP.xs),
-        ))
-        .width(Length::Fill)
-        .boxed()
+    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized).boxed()
 }
 
 fn cell<'a>(ctx: &PanelContext, value: String) -> Element<'a, PanelMsg> {

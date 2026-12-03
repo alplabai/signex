@@ -1,6 +1,6 @@
 //! Panel implementations, built on signex-widgets.
 
-use iced::widget::{Column, Space, container, row, scrollable, svg};
+use iced::widget::{Column, Space, container, row, svg};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
@@ -156,6 +156,8 @@ mod wire_style_rows;
 mod contrast_tests;
 #[cfg(test)]
 mod planned_tests;
+#[cfg(test)]
+mod scroll_margin_tests;
 
 pub use element_properties::{
     AnnotationField, AnnotationPanelMsg, AnnotationPanelState, DIMENSION_OVERRIDE_INPUT,

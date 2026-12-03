@@ -59,6 +59,16 @@ pub const FIELD_ROW_UNIT_GAP: f32 = 4.0;
 /// Clear space kept between pane content and the embedded scrollbar.
 pub const PANE_SCROLL_GUTTER: f32 = 2.0;
 
+/// The side inset of a dock panel's page: the large spacing step, the value
+/// the Properties pages keep at their left.
+pub const PANEL_SIDE_INSET: f32 = crate::styles::Spacing::DEFAULT.l;
+
+/// Room a pane keeps at its right edge for the thin scrollbar: the thumb
+/// and its gutter. The bar floats inside it, so the content ends in the
+/// same place whether or not the bar shows.
+pub const PANE_SCROLL_ROOM: f32 = crate::styles::ChromeMetrics::DEFAULT.scroller
+    + crate::styles::ChromeMetrics::DEFAULT.scroller_gutter;
+
 /// Space above a panel's first row (`.tools` `padding-top`).
 pub const INSET_TOP: f32 = 6.0;
 /// Space under a panel's last row (`.secbody` `padding-bottom`).
