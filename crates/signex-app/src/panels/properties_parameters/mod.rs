@@ -55,7 +55,9 @@ pub use general::view_properties_general;
 pub use net_params::{empty_section_row, justification_grid, label_anchor};
 pub use parameters_tab::{BuiltinParameter, view_properties_parameters};
 pub use port_net_params::{
-    NetParamsTab, NetParametersRow, PortNetParams, PortNetParamsMsg, port_net_params_body,
+    NetParamsTab, NetParametersRow, OrphanNetParameters, ParameterRowView, PortNetParams,
+    PortNetParamsMsg, net_of_object, net_params_section, net_params_section_for_net,
+    orphan_parameters, orphan_parameters_section,
 };
 pub use sheet_variables::SheetVariableMsg;
 pub use title_block::{

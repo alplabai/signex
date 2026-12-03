@@ -811,6 +811,7 @@ impl Signex {
                     selected_child_sheet_file: None,
                     directive_panel: None,
                     port_net_params: None,
+                    orphan_net_parameters: Vec::new(),
                     child_sheet_border_picker_open: false,
                     wire_color_picker: Default::default(),
                     harness: Default::default(),

@@ -168,6 +168,9 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::SetTextFontFamily { .. }
         | Command::SetDocumentFontFamily { .. }
         | Command::SetNetColors { .. }
+        | Command::AddNetParameter { .. }
+        | Command::UpdateNetParameter { .. }
+        | Command::RemoveNetParameter { .. }
         | Command::ArrangeDrawings { .. }
         | Command::SetDrawingPlacement { .. }
         | Command::UpdateDirective { .. }

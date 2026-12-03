@@ -71,10 +71,17 @@ pub const SNXSCH_FORMAT_BLANKET_POURS: &str = "snxsch/1.8";
 /// `snxprj/1.5`.
 pub const SNXSCH_FORMAT_PIN_INSIDE_MARKS: &str = "snxsch/1.9";
 
+/// Written while any net of the sheet has a name/value parameter
+/// (`[extras.sheet.net_parameters]`, #3482), refs-only or embedding. A build
+/// that reads up to 1.10 keeps the key as unknown but would not show or edit
+/// it, so it opens 1.11 read-only. 1.10 is another change's. A sheet with no
+/// net parameter keeps its token, byte for byte.
+pub const SNXSCH_FORMAT_NET_PARAMETERS: &str = "snxsch/1.11";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+    current: SNXSCH_FORMAT_NET_PARAMETERS,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -86,6 +93,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_EXPLICIT_NO_FILL,
         SNXSCH_FORMAT_BLANKET_POURS,
         SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+        SNXSCH_FORMAT_NET_PARAMETERS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -108,12 +116,21 @@ fn has_pin_inside_marks(sheet: &SchematicSheet) -> bool {
         .any(crate::schematic::LibSymbol::has_pin_inside_marks)
 }
 
-/// The token a save of `sheet` writes: a refs-only save (its bodies leave the
-/// file) writes [`SNXSCH_FORMAT_BLANKET_POURS`] when a Net Blanket asks for a
-/// board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
-/// writes [`snxsch_token`].
+/// Whether any net of `sheet` has a parameter (#3482). A list is never kept
+/// empty, but an empty one is not content.
+fn has_net_parameters(sheet: &SchematicSheet) -> bool {
+    sheet.net_parameters.values().any(|rows| !rows.is_empty())
+}
+
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_NET_PARAMETERS`] while
+/// a net has a parameter; else a refs-only save (its bodies leave the file)
+/// writes [`SNXSCH_FORMAT_BLANKET_POURS`] when a Net Blanket asks for a board
+/// pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save writes
+/// [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if !refs_only {
+    if has_net_parameters(sheet) {
+        SNXSCH_FORMAT_NET_PARAMETERS
+    } else if !refs_only {
         snxsch_token(sheet)
     } else if has_blanket_pours(sheet) {
         SNXSCH_FORMAT_BLANKET_POURS
@@ -135,7 +152,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_pin_inside_marks(sheet) {
+    if has_net_parameters(sheet) {
+        SNXSCH_FORMAT_NET_PARAMETERS
+    } else if has_pin_inside_marks(sheet) {
         SNXSCH_FORMAT_PIN_INSIDE_MARKS
     } else if has_blanket_pours(sheet) {
         SNXSCH_FORMAT_BLANKET_POURS

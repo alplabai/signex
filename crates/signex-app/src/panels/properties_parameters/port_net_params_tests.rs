@@ -2,7 +2,10 @@
 //! themes: the directives on the net listed read-only per tab, Go to, and
 //! the Add menu, with the messages they send.
 
-use super::{NetParamsTab, NetParametersRow, PortNetParams, PortNetParamsMsg};
+use super::{
+    NetParamsTab, NetParametersRow, OrphanNetParameters, ParameterRowView, PortNetParams,
+    PortNetParamsMsg,
+};
 use crate::layout_probe::{LaidOutText, lay_out_texts, messages_for_events};
 use crate::panels::{PanelContext, PanelKind, PanelMsg, view_panel};
 use signex_types::schematic::{NetRules, SelectedKind};
@@ -35,12 +38,29 @@ fn panel(tab: NetParamsTab, add_open: bool, listed: bool) -> PortNetParams {
         Vec::new()
     };
     PortNetParams {
-        port: port(),
+        owner: port(),
         net: "+3V3".to_string(),
         tab,
         add_open,
         directives,
+        parameters: Vec::new(),
+        name_draft: None,
     }
+}
+
+/// `panel` with the parameters `rows`: (name, value, sheet, overridden by).
+fn with_parameters(mut panel: PortNetParams, rows: &[(&str, &str, &str, Option<&str>)]) -> PortNetParams {
+    panel.parameters = rows
+        .iter()
+        .map(|(name, value, sheet, over)| ParameterRowView {
+            name: (*name).to_string(),
+            value: (*value).to_string(),
+            sheet: (*sheet).to_string(),
+            overridden_by: over.map(str::to_string),
+            here: *sheet == "here.snxsch",
+        })
+        .collect();
+    panel
 }
 
 fn context(theme: ThemeId, panel: PortNetParams) -> PanelContext {
@@ -182,6 +202,102 @@ fn go_to_and_the_tabs_send_their_messages() {
             )),
             "{theme:?}: {sent:?}"
         );
+    }
+}
+
+/// Parameters of another sheet and an overridden one are read-only lines with
+/// where they come from; the Rules tab lists none of them.
+#[test]
+fn another_sheets_parameters_are_read_only_with_their_source() {
+    let rows = [
+        ("Impedance", "50", "root.snxsch", None),
+        ("Voltage", "3.3 V", "root.snxsch", None),
+        ("Voltage", "5 V", "here.snxsch", Some("root.snxsch")),
+    ];
+    for theme in THEMES {
+        let all = with_parameters(panel(NetParamsTab::Parameters, false, false), &rows);
+        let shown = texts(&context(theme, all));
+        for label in [
+            "Impedance",
+            "50",
+            "from root.snxsch",
+            "overridden by root.snxsch",
+            "5 V",
+        ] {
+            assert!(has(&shown, label), "{label:?} missing in {theme:?}: {shown:#?}");
+        }
+        assert!(!has(&shown, "Remove"), "nothing here is editable in {theme:?}");
+        assert!(!has(&shown, "No Parameters"), "{theme:?}");
+
+        let rules = with_parameters(panel(NetParamsTab::Rules, false, false), &rows);
+        let shown = texts(&context(theme, rules));
+        assert!(!has(&shown, "Impedance"), "{theme:?}");
+        assert!(has(&shown, "No Parameters"), "{theme:?}");
+    }
+}
+
+/// A parameter of this sheet has a Remove button; the Add menu offers a
+/// Parameter beside the directive.
+#[test]
+fn a_parameter_of_this_sheet_removes_and_the_menu_adds_one() {
+    let rows = [("Voltage", "3.3 V", "here.snxsch", None)];
+    for theme in THEMES {
+        let list = with_parameters(panel(NetParamsTab::Parameters, false, false), &rows);
+        let list = context(theme, list);
+        let sent = click(&list, "Remove");
+        assert!(
+            sent.iter().any(|m| matches!(
+                m,
+                PanelMsg::PortNetParams(PortNetParamsMsg::ParameterRemoveClicked { net, name })
+                    if net == "+3V3" && name == "Voltage"
+            )),
+            "{theme:?}: {sent:?}"
+        );
+
+        let open = context(theme, panel(NetParamsTab::All, true, false));
+        let shown = texts(&open);
+        assert!(has(&shown, "Parameter") && has(&shown, "Net Parameters directive"));
+        let sent = click(&open, "Parameter");
+        assert!(
+            sent.iter().any(|m| matches!(
+                m,
+                PanelMsg::PortNetParams(PortNetParamsMsg::ParameterAddChosen)
+            )),
+            "{theme:?}: {sent:?}"
+        );
+    }
+}
+
+/// Parameters kept for a net that is not on the sheet are listed apart with
+/// an orphan hint and a Remove button.
+#[test]
+fn orphan_parameters_are_listed_with_a_hint_and_remove() {
+    for theme in THEMES {
+        let mut ctx = context(theme, panel(NetParamsTab::All, false, false));
+        ctx.orphan_net_parameters = vec![OrphanNetParameters {
+            net: "OLDNET".to_string(),
+            rows: vec![signex_types::schematic::NetParameter {
+                name: "Voltage".to_string(),
+                value: "1.8 V".to_string(),
+            }],
+        }];
+        let muted = iced::Color::BLACK;
+        let section = || super::orphan_parameters_section(&ctx, muted).expect("a section");
+        let shown: Vec<_> = lay_out_texts(section(), WINDOW)
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect();
+        for label in [
+            "Unused net parameters",
+            "OLDNET",
+            "orphan (net not on this sheet)",
+            "1.8 V",
+            "Remove",
+        ] {
+            assert!(shown.iter().any(|t| t == label), "{label:?}: {shown:?}");
+        }
+        ctx.orphan_net_parameters.clear();
+        assert!(super::orphan_parameters_section(&ctx, muted).is_none());
     }
 }
 

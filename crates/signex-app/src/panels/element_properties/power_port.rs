@@ -222,17 +222,9 @@ pub(super) fn push_power_port_sections<'a>(
         .boxed(),
     );
 
-    // ── Net Parameters ──: the Net Parameters directives on the net, and the
-    // Add menu that places one (#3482).
-    col = col.push(
-        ctx.collapsible(
-            "sel_net_params",
-            ids::PROPERTIES_SECTION_NET_PARAMS,
-            &ctx.collapsed_sections,
-            move || port_net_params_body(ctx, id, muted, border_c),
-        )
-        .boxed(),
-    );
+    // ── Net Parameters ──: the net's parameters and the Net Parameters
+    // directives on it, and the Add menu (#3482).
+    col = col.push(net_params_section(ctx, id, muted, border_c));
 
     // ── State ──: a power port locks like any part.
     super::rows::push_state_section(col, ctx, locked, PanelMsg::ToggleSymbolLocked(id))

@@ -120,6 +120,8 @@ mod library_link_tests;
 #[cfg(test)]
 mod net_colors_tests;
 #[cfg(test)]
+mod net_parameters_tests;
+#[cfg(test)]
 mod net_tie_tests;
 #[cfg(test)]
 mod no_erc_tests;
@@ -220,9 +222,9 @@ pub use pcb_token::{
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
-    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PIN_INSIDE_MARKS,
-    SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
-    snxsch_token,
+    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NET_PARAMETERS, SNXSCH_FORMAT_NO_ERC_RULES,
+    SNXSCH_FORMAT_PIN_INSIDE_MARKS, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT,
+    SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};
@@ -592,6 +594,11 @@ impl SnxSchematic {
             text_widths: Default::default(),
             text_extents,
             net_colors,
+            net_parameters: sheet_extras
+                .net_parameters
+                .into_iter()
+                .filter(|(_, rows)| !rows.is_empty())
+                .collect(),
             drawing_placements,
             frame: sheet_extras.frame.settings,
             page: sheet_extras.page.settings,

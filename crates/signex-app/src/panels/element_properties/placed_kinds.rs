@@ -47,8 +47,8 @@ pub(super) fn push_placed_kind_sections<'a>(
     let PanelStyle {
         muted,
         primary,
+        border_c,
         palette,
-        ..
     } = st;
     let look = RowLook {
         muted,
@@ -58,7 +58,7 @@ pub(super) fn push_placed_kind_sections<'a>(
         ctx.selected_kind,
         Some(SelectedKind::Wire | SelectedKind::Bus)
     ) {
-        return push_run_sections(col, ctx, look);
+        return push_run_sections(col, ctx, look, border_c);
     }
     col = push_location_section(col, ctx, look);
     let facts: Vec<(MessageId, String)> = facts_of(ctx.selected_kind)
@@ -97,6 +97,7 @@ fn push_run_sections<'a>(
     mut col: Column<Element<'a, PanelMsg>>,
     ctx: &'a PanelContext,
     look: RowLook,
+    border_c: Color,
 ) -> Column<Element<'a, PanelMsg>> {
     let placed = &ctx.placed;
     let (Some(_), Some(geometry), Some(end)) = (placed.item, placed.geometry, placed.end) else {
@@ -142,8 +143,17 @@ fn push_run_sections<'a>(
         )
         .boxed(),
     );
-    match &placed.run_net {
+    col = match &placed.run_net {
         Some(net) => col.push(run_net_section(ctx, net)),
+        None => col,
+    };
+    // A wire's net carries parameters too (#3482); a bus has none.
+    let section = placed
+        .item
+        .filter(|item| item.kind == SelectedKind::Wire)
+        .and_then(|item| net_params_section_for_net(ctx, item.uuid, look.muted, border_c));
+    match section {
+        Some(section) => col.push(section),
         None => col,
     }
 }
