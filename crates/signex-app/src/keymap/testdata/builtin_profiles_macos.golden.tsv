@@ -1,9 +1,9 @@
 # profile	kind	context	sequence	action
 signex_standard	bind	Pcb	Q	command:cycle_unit
-signex_standard	bind	Library	BACKSPACE	command:delete_selection
+signex_standard	bind	Library	Backspace	command:delete_selection
 signex_standard	bind	Global	⌥A	command:annotate_schematic_quietly
-signex_standard	bind	Global	⌥LEFT	command:sheet_navigation_back
-signex_standard	bind	Global	BACKSPACE	command:remove_last_vertex
+signex_standard	bind	Global	⌥Left	command:sheet_navigation_back
+signex_standard	bind	Global	Backspace	command:remove_last_vertex
 signex_standard	bind	Global	⌘C	command:copy
 signex_standard	bind	Global	⌘D	command:duplicate
 signex_standard	bind	Global	⌘N	command:new_document
@@ -12,20 +12,20 @@ signex_standard	bind	Global	⌥⌘S	command:save_all
 signex_standard	bind	Global	⌘R	command:rubber_stamp_copy
 signex_standard	bind	Global	⇧⌘S	command:save_document_as
 signex_standard	bind	Global	⇧⌘V	command:smart_paste
-signex_standard	bind	Global	⌃SPACE	command:cycle_wiring_mode
+signex_standard	bind	Global	⌃Space	command:cycle_wiring_mode
 signex_standard	bind	Global	⌘V	command:paste
 signex_standard	bind	Global	⌃W	command:place_wire
 signex_standard	bind	Global	⌘X	command:cut
 signex_standard	bind	Global	pointer:DoubleClick	command:edit_object_properties
 signex_standard	bind	Global	E W	command:break_wire
-signex_standard	bind	Global	ENTER	command:placement_accept
-signex_standard	bind	Global	ESC	command:cancel_current_tool
+signex_standard	bind	Global	Enter	command:placement_accept
+signex_standard	bind	Global	Esc	command:cancel_current_tool
 signex_standard	bind	Global	F1	command:show_current_command_hotkeys
 signex_standard	bind	Global	F2	command:edit_text_in_place
 signex_standard	bind	Global	F5	command:open_net_color_palette
 signex_standard	bind	Global	F8	command:run_erc
 signex_standard	bind	Global	F9	command:toggle_auto_focus
-signex_standard	bind	Global	INS	command:copy_attributes_or_add_vertex
+signex_standard	bind	Global	Ins	command:copy_attributes_or_add_vertex
 signex_standard	bind	Global	M M	command:move_object
 signex_standard	bind	Global	P B	command:place_bus
 signex_standard	bind	Global	P N	command:place_net_label
@@ -34,12 +34,12 @@ signex_standard	bind	Global	P W	command:place_wire
 signex_standard	bind	Global	R I	command:report_manager_bom
 signex_standard	bind	Global	⌥⇧A	command:force_annotate_all_schematics
 signex_standard	bind	Global	⇧F1	command:show_current_command_shortcuts
-signex_standard	bind	Global	⇧SPACE	command:rotate_clockwise
-signex_standard	bind	Global	SPACE	command:rotate_counterclockwise
+signex_standard	bind	Global	⇧Space	command:rotate_clockwise
+signex_standard	bind	Global	Space	command:rotate_counterclockwise
 signex_standard	bind	Global	T A	command:annotate_schematic
 signex_standard	bind	Global	T A E	command:reset_schematic_designators
 signex_standard	bind	Global	T P	command:open_schematic_preferences
-signex_standard	bind	Global	TAB	command:placement_properties
+signex_standard	bind	Global	Tab	command:placement_properties
 signex_standard	bind	Global	X	command:mirror_x
 signex_standard	bind	Global	Y	command:mirror_y
 signex_standard	bind	Global	pointer:Alt+Click	command:highlight_related_net_objects
@@ -51,31 +51,32 @@ signex_standard	bind	Global	⌃H	command:find_and_replace
 signex_standard	bind	Global	⌃M	command:measure_distance
 signex_standard	bind	Global	⌘O	command:open_document
 signex_standard	bind	Global	⌘P	command:print
-signex_standard	bind	Global	⌃PGDN	command:zoom_to_fit
+signex_standard	bind	Global	⌃K	command:open_command_palette
+signex_standard	bind	Global	⌃PgDn	command:zoom_to_fit
 signex_standard	bind	Global	⌘S	command:save_document
 signex_standard	bind	Global	⇧⌘G	command:toggle_visible_grid
 signex_standard	bind	Global	⇧⌘P	command:open_command_palette
-signex_standard	bind	Global	⌃⇧TAB	command:previous_document_tab
+signex_standard	bind	Global	⌃⇧Tab	command:previous_document_tab
 signex_standard	bind	Global	⇧⌘X	command:toggle_cross_select_mode
 signex_standard	bind	Global	⌥I	command:copy_attributes_or_add_vertex
 signex_standard	bind	Global	⌥⌘F	command:find_and_replace
 signex_standard	bind	Global	⇧⌘Z	command:redo
 signex_standard	bind	Global	⌘W	command:close_active_document
-signex_standard	bind	Global	⇧TAB	command:cycle_wiring_mode
+signex_standard	bind	Global	⇧Tab	command:cycle_wiring_mode
 signex_standard	bind	Global	⌃⇧Z	command:redo
-signex_standard	bind	Global	⌃TAB	command:next_document_tab
+signex_standard	bind	Global	⌃Tab	command:next_document_tab
 signex_standard	bind	Global	⌃Y	command:redo
 signex_standard	bind	Global	⌘Z	command:undo
-signex_standard	bind	Global	DEL	command:delete_selection
-signex_standard	bind	Global	END	command:refresh_view
+signex_standard	bind	Global	Del	command:delete_selection
+signex_standard	bind	Global	End	command:refresh_view
 signex_standard	bind	Global	F11	command:toggle_properties_panel
 signex_standard	bind	Global	F12	command:toggle_schematic_filter_panel
 signex_standard	bind	Global	F3	command:find_next
 signex_standard	bind	Global	F4	command:toggle_floating_panels
 signex_standard	bind	Global	G	command:cycle_snap_grid_forward
-signex_standard	bind	Global	HOME	command:center_view_at_cursor
-signex_standard	bind	Global	PGDN	command:zoom_out_at_cursor
-signex_standard	bind	Global	PGUP	command:zoom_in_at_cursor
+signex_standard	bind	Global	Home	command:center_view_at_cursor
+signex_standard	bind	Global	PgDn	command:zoom_out_at_cursor
+signex_standard	bind	Global	PgUp	command:zoom_in_at_cursor
 signex_standard	bind	Global	pointer:Shift+Click	command:toggle_selection
 signex_standard	bind	Global	⇧E	command:toggle_electrical_grid
 signex_standard	bind	Global	⇧F	command:find_similar_objects
@@ -239,7 +240,7 @@ signex_standard	hint	-	-	paste_array
 signex_standard	hint	-	-	paste_special
 signex_standard	hint	-	⇧⌘V	smart_paste
 signex_standard	hint	-	⌘D	duplicate
-signex_standard	hint	-	DEL	delete_selection
+signex_standard	hint	-	Del	delete_selection
 signex_standard	hint	-	⌘R	rubber_stamp_copy
 signex_standard	hint	-	-	edit_object_properties
 signex_standard	hint	-	-	edit_selected_object_properties
@@ -299,8 +300,8 @@ signex_standard	hint	-	-	move_selection
 signex_standard	hint	-	M M	move_object
 signex_standard	hint	-	-	rotate_selection
 signex_standard	hint	-	-	rotate_selection_cw
-signex_standard	hint	-	⇧SPACE	rotate_clockwise
-signex_standard	hint	-	SPACE	rotate_counterclockwise
+signex_standard	hint	-	⇧Space	rotate_clockwise
+signex_standard	hint	-	Space	rotate_counterclockwise
 signex_standard	hint	-	-	flip_selected_x
 signex_standard	hint	-	-	flip_selected_y
 signex_standard	hint	-	X	mirror_x
@@ -412,14 +413,14 @@ signex_standard	hint	-	-	set_image
 signex_standard	hint	-	-	relink_image
 signex_standard	hint	-	-	show_image_in_folder
 signex_standard	hint	-	-	list_image_assets
-signex_standard	hint	-	ESC	cancel_current_tool
-signex_standard	hint	-	ENTER	placement_accept
-signex_standard	hint	-	TAB	placement_properties
+signex_standard	hint	-	Esc	cancel_current_tool
+signex_standard	hint	-	Enter	placement_accept
+signex_standard	hint	-	Tab	placement_properties
 signex_standard	hint	-	⌥I	copy_attributes_or_add_vertex
-signex_standard	hint	-	BACKSPACE	remove_last_vertex
+signex_standard	hint	-	Backspace	remove_last_vertex
 signex_standard	hint	-	-	undo_last_segment
 signex_standard	hint	-	-	switch_segment_posture
-signex_standard	hint	-	⇧TAB	cycle_wiring_mode
+signex_standard	hint	-	⇧Tab	cycle_wiring_mode
 signex_standard	hint	-	-	cycle_wire_bus_graphic_mode
 signex_standard	hint	-	-	draw_hierarchical_sheet
 signex_standard	hint	-	P S	place_sheet_symbol
@@ -438,7 +439,7 @@ signex_standard	hint	-	-	leave_sheet
 signex_standard	hint	-	-	navigate_up_hierarchy
 signex_standard	hint	-	-	next_sheet
 signex_standard	hint	-	-	previous_sheet
-signex_standard	hint	-	⌥LEFT	sheet_navigation_back
+signex_standard	hint	-	⌥Left	sheet_navigation_back
 signex_standard	hint	-	-	sheet_navigation_forward
 signex_standard	hint	-	-	set_sheet_symbol_size
 signex_standard	hint	-	-	add_table_of_contents
@@ -600,14 +601,14 @@ signex_standard	hint	-	⇧F3	find_previous
 signex_standard	hint	-	-	find_text
 signex_standard	hint	-	-	toggle_search_panel
 signex_standard	hint	-	-	find_similar_items
-signex_standard	hint	-	PGUP	zoom_in_at_cursor
-signex_standard	hint	-	PGDN	zoom_out_at_cursor
+signex_standard	hint	-	PgUp	zoom_in_at_cursor
+signex_standard	hint	-	PgDn	zoom_out_at_cursor
 signex_standard	hint	-	-	zoom_to_all_objects
-signex_standard	hint	-	⌃PGDN	zoom_to_fit
+signex_standard	hint	-	⌃PgDn	zoom_to_fit
 signex_standard	hint	-	-	zoom_to_selection_area
 signex_standard	hint	-	-	center_on_cursor
-signex_standard	hint	-	HOME	center_view_at_cursor
-signex_standard	hint	-	END	refresh_view
+signex_standard	hint	-	Home	center_view_at_cursor
+signex_standard	hint	-	End	refresh_view
 signex_standard	hint	-	-	show_all_design_objects
 signex_standard	hint	-	F9	toggle_auto_focus
 signex_standard	hint	-	-	view_rotate
@@ -674,8 +675,8 @@ signex_standard	hint	-	-	keymap_assign
 signex_standard	hint	-	-	keymap_clear
 signex_standard	hint	-	F1	show_current_command_hotkeys
 signex_standard	hint	-	⇧F1	show_current_command_shortcuts
-signex_standard	hint	-	⌃TAB	next_document_tab
-signex_standard	hint	-	⌃⇧TAB	previous_document_tab
+signex_standard	hint	-	⌃Tab	next_document_tab
+signex_standard	hint	-	⌃⇧Tab	previous_document_tab
 signex_standard	hint	-	W H	tile_windows_horizontally
 signex_standard	hint	-	W V	tile_windows_vertically
 signex_standard	hint	-	-	tile_windows_grid
@@ -751,7 +752,7 @@ signex_standard	hint	-	-	copy_project_path
 signex_standard	hint	-	-	remove_recent_project
 signex_standard	hint	-	-	locate_project
 classic	bind	Pcb	Q	command:cycle_unit
-classic	bind	Library	BACKSPACE	command:delete_selection
+classic	bind	Library	Backspace	command:delete_selection
 classic	bind	Global	/	command:switch_segment_posture
 classic	bind	Global	A	command:place_symbol
 classic	bind	Global	⌥1	command:fast_grid_1
@@ -759,12 +760,12 @@ classic	bind	Global	⌥2	command:fast_grid_2
 classic	bind	Global	⌥3	command:select_node_or_connection_item
 classic	bind	Global	⌥4	command:cycle_fast_grid
 classic	bind	Global	⌥A	command:annotate_schematic_quietly
-classic	bind	Global	⌥BACKSPACE	command:leave_sheet
-classic	bind	Global	⌥LEFT	command:sheet_navigation_back
-classic	bind	Global	⌥RIGHT	command:sheet_navigation_forward
-classic	bind	Global	⌥UP	command:navigate_up_hierarchy
+classic	bind	Global	⌥Backspace	command:leave_sheet
+classic	bind	Global	⌥Left	command:sheet_navigation_back
+classic	bind	Global	⌥Right	command:sheet_navigation_forward
+classic	bind	Global	⌥Up	command:navigate_up_hierarchy
 classic	bind	Global	B	command:place_bus
-classic	bind	Global	BACKSPACE	command:undo_last_segment
+classic	bind	Global	Backspace	command:undo_last_segment
 classic	bind	Global	⌘,	command:open_preferences
 classic	bind	Global	⌘4	command:select_expand_connection
 classic	bind	Global	⌘A	command:select_all
@@ -774,7 +775,7 @@ classic	bind	Global	⌘E	command:edit_selected_symbol_in_symbol_editor
 classic	bind	Global	⌘F	command:find
 classic	bind	Global	⌃F5	command:zoom_to_selection_area
 classic	bind	Global	⌃G	command:toggle_search_panel
-classic	bind	Global	⌃HOME	command:zoom_to_all_objects
+classic	bind	Global	⌃Home	command:zoom_to_all_objects
 classic	bind	Global	⌃K	command:open_command_palette
 classic	bind	Global	⌘L	command:place_port
 classic	bind	Global	⌘N	command:new_document
@@ -797,9 +798,9 @@ classic	bind	Global	⇧⌘Z	command:redo
 classic	bind	Global	⌃Y	command:redo
 classic	bind	Global	⌘Z	command:undo
 classic	bind	Global	D	command:open_datasheet
-classic	bind	Global	DEL	command:delete_selection
+classic	bind	Global	Del	command:delete_selection
 classic	bind	Global	E	command:edit_selected_object_properties
-classic	bind	Global	ESC	command:cancel_current_tool
+classic	bind	Global	Esc	command:cancel_current_tool
 classic	bind	Global	F	command:edit_footprint_field
 classic	bind	Global	F1	command:zoom_in_at_cursor
 classic	bind	Global	F2	command:zoom_out_at_cursor
@@ -810,17 +811,17 @@ classic	bind	Global	F8	command:run_erc
 classic	bind	Global	F9	command:toggle_auto_focus
 classic	bind	Global	G	command:drag_keep_connections
 classic	bind	Global	H	command:place_off_sheet_connector
-classic	bind	Global	HOME	command:zoom_to_fit
+classic	bind	Global	Home	command:zoom_to_fit
 classic	bind	Global	I	command:draw_graphic_line
-classic	bind	Global	INS	command:repeat_last_item
+classic	bind	Global	Ins	command:repeat_last_item
 classic	bind	Global	J	command:place_junction
 classic	bind	Global	L	command:place_local_net_label
 classic	bind	Global	M	command:move_selection
 classic	bind	Global	N	command:next_grid
 classic	bind	Global	O	command:autoplace_fields
 classic	bind	Global	P	command:place_power_symbol
-classic	bind	Global	PGDN	command:next_sheet
-classic	bind	Global	PGUP	command:previous_sheet
+classic	bind	Global	PgDn	command:next_sheet
+classic	bind	Global	PgUp	command:previous_sheet
 classic	bind	Global	Q	command:place_no_connect
 classic	bind	Global	R	command:rotate_counterclockwise
 classic	bind	Global	S	command:place_sheet_symbol
@@ -829,11 +830,11 @@ classic	bind	Global	⇧B	command:place_design_block
 classic	bind	Global	⇧F3	command:find_previous
 classic	bind	Global	⇧N	command:previous_grid
 classic	bind	Global	⇧R	command:rotate_clockwise
-classic	bind	Global	⇧SPACE	command:cycle_wire_bus_graphic_mode
-classic	bind	Global	⇧TAB	command:previous_highlighted_net_item
-classic	bind	Global	SPACE	command:reset_local_coordinates
+classic	bind	Global	⇧Space	command:cycle_wire_bus_graphic_mode
+classic	bind	Global	⇧Tab	command:previous_highlighted_net_item
+classic	bind	Global	Space	command:reset_local_coordinates
 classic	bind	Global	T	command:place_text
-classic	bind	Global	TAB	command:next_highlighted_net_item
+classic	bind	Global	Tab	command:next_highlighted_net_item
 classic	bind	Global	U	command:edit_reference_designator
 classic	bind	Global	V	command:edit_value
 classic	bind	Global	W	command:place_wire
@@ -980,7 +981,7 @@ classic	hint	-	-	list_annotations
 classic	hint	-	-	apply_edits
 classic	hint	-	⌘Z	undo
 classic	hint	-	⌃Y	redo
-classic	hint	-	INS	repeat_last_item
+classic	hint	-	Ins	repeat_last_item
 classic	hint	-	⌘C	copy
 classic	hint	-	⌘X	cut
 classic	hint	-	⌘V	paste
@@ -988,7 +989,7 @@ classic	hint	-	-	paste_array
 classic	hint	-	⇧⌘V	paste_special
 classic	hint	-	-	smart_paste
 classic	hint	-	⌘D	duplicate
-classic	hint	-	DEL	delete_selection
+classic	hint	-	Del	delete_selection
 classic	hint	-	-	rubber_stamp_copy
 classic	hint	-	-	edit_object_properties
 classic	hint	-	E	edit_selected_object_properties
@@ -1161,15 +1162,15 @@ classic	hint	-	-	set_image
 classic	hint	-	-	relink_image
 classic	hint	-	-	show_image_in_folder
 classic	hint	-	-	list_image_assets
-classic	hint	-	ESC	cancel_current_tool
+classic	hint	-	Esc	cancel_current_tool
 classic	hint	-	-	placement_accept
 classic	hint	-	-	placement_properties
 classic	hint	-	-	copy_attributes_or_add_vertex
 classic	hint	-	-	remove_last_vertex
-classic	hint	-	BACKSPACE	undo_last_segment
+classic	hint	-	Backspace	undo_last_segment
 classic	hint	-	/	switch_segment_posture
 classic	hint	-	-	cycle_wiring_mode
-classic	hint	-	⇧SPACE	cycle_wire_bus_graphic_mode
+classic	hint	-	⇧Space	cycle_wire_bus_graphic_mode
 classic	hint	-	-	draw_hierarchical_sheet
 classic	hint	-	S	place_sheet_symbol
 classic	hint	-	-	place_sheet_entry
@@ -1183,12 +1184,12 @@ classic	hint	-	-	compile_project
 classic	hint	-	-	generate_block_diagram
 classic	hint	-	-	regenerate_block_diagram
 classic	hint	-	-	open_child_sheet
-classic	hint	-	⌥BACKSPACE	leave_sheet
-classic	hint	-	⌥UP	navigate_up_hierarchy
-classic	hint	-	PGDN	next_sheet
-classic	hint	-	PGUP	previous_sheet
-classic	hint	-	⌥LEFT	sheet_navigation_back
-classic	hint	-	⌥RIGHT	sheet_navigation_forward
+classic	hint	-	⌥Backspace	leave_sheet
+classic	hint	-	⌥Up	navigate_up_hierarchy
+classic	hint	-	PgDn	next_sheet
+classic	hint	-	PgUp	previous_sheet
+classic	hint	-	⌥Left	sheet_navigation_back
+classic	hint	-	⌥Right	sheet_navigation_forward
 classic	hint	-	-	set_sheet_symbol_size
 classic	hint	-	-	add_table_of_contents
 classic	hint	-	-	annotate_schematic
@@ -1303,8 +1304,8 @@ classic	hint	-	-	set_object_transparency
 classic	hint	-	`	highlight_net_under_cursor
 classic	hint	-	-	highlight_related_net_objects
 classic	hint	-	~	clear_net_highlighting
-classic	hint	-	TAB	next_highlighted_net_item
-classic	hint	-	⇧TAB	previous_highlighted_net_item
+classic	hint	-	Tab	next_highlighted_net_item
+classic	hint	-	⇧Tab	previous_highlighted_net_item
 classic	hint	-	-	go_to_net_partner
 classic	hint	-	-	color_net
 classic	hint	-	-	clear_net_color
@@ -1351,8 +1352,8 @@ classic	hint	-	⌃G	toggle_search_panel
 classic	hint	-	-	find_similar_items
 classic	hint	-	F1	zoom_in_at_cursor
 classic	hint	-	F2	zoom_out_at_cursor
-classic	hint	-	⌃HOME	zoom_to_all_objects
-classic	hint	-	HOME	zoom_to_fit
+classic	hint	-	⌃Home	zoom_to_all_objects
+classic	hint	-	Home	zoom_to_fit
 classic	hint	-	⌃F5	zoom_to_selection_area
 classic	hint	-	F4	center_on_cursor
 classic	hint	-	-	center_view_at_cursor
@@ -1370,7 +1371,7 @@ classic	hint	-	-	reset_board_origin
 classic	hint	-	-	snap_board_origin_to_corner
 classic	hint	-	⌃M	measure_distance
 classic	hint	-	-	measure_board
-classic	hint	-	SPACE	reset_local_coordinates
+classic	hint	-	Space	reset_local_coordinates
 classic	hint	-	⌃Q	cycle_unit
 classic	hint	-	3	view_board_3d
 classic	hint	-	-	flip_board_view

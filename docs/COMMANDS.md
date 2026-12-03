@@ -236,7 +236,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `notebook_references` | List the notebook's references and the stale ones | design | — | — |
 | `notebook_timeline` | Show the measurement timeline of a net, part or pin | design | — | — |
 | `notebook_view` | Set the view, the side panel or the next problem of the Design Notebook tab | view | — | — |
-| `open_command_palette` | Open command palette | commands | `Mod+Shift+P` | `Ctrl+K`, `Mod+Shift+P` |
+| `open_command_palette` | Open command palette | commands | `Ctrl+K`, `Mod+Shift+P` | `Ctrl+K`, `Mod+Shift+P` |
 | `open_compiled_design` | Open Compiled Design panel | panels | — | — |
 | `open_datasheet` | Open datasheet | edit | — | `D` |
 | `open_design_checklist` | Open the design checklist of the project | design | — | — |
