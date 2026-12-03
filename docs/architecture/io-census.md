@@ -137,15 +137,19 @@ an outline module under one (`#[cfg(test)] mod x;`, with its `#[path]`), and
 every module declared in such a file. Code behind the `test-support`,
 `test-identity` and `__internal_tests` features counts as test code too:
 only dev-dependencies enable those features, so it never ships. Comments
-never count. Direct IO inside the `crates/signex-io-*` crates is left out
-(ADR-0006 puts core-scope IO there), and so are calls made inside them, so
-moving a site into one lowers a total. Every `pub` fn and trait method of
-such a crate is an IO function for the caller rule, whatever its body (a
-`pub` wrapper of a private IO fn included; its private fns are not): a call
-of one from another crate that depends on it is a `helper` hit, because only
-`perform` and the
-configurators are meant to reach an adapter. Exempting the configurators
-(the desktop and CLI `main`, ADR-0006 H6) is a follow-up, not done yet. The paths in
+never count. The `crates/signex-io-*` crates are out of the census (ADR-0006
+puts core-scope IO there): their direct IO, their fns and their calls are
+not counted, so moving a site into one lowers a total. What keeps adapter
+IO from being called around a port is a dependency edge check instead
+(ADR-0006, "Where the adapters live": only configurators name an adapter
+crate): a crate whose `Cargo.toml` depends on a `signex-io-*` crate, as a
+normal or build dependency (`[dependencies]`, `[build-dependencies]` or a
+`[target.*.]` form; dev-dependencies are free), fails unless
+`scripts/io-census/adapter-users.txt` lists it. That list is empty today;
+the desktop and CLI `main` (H6) join it when they wire an adapter. An edge
+says nothing about which fns are called, so a wrapper or trait method cannot
+get around it, and an adapter's common fn names (`new`) never join
+helpers.txt. The paths in
 `scripts/io-census/shell-own.txt` are left out; each carries a `what:`,
 `evidence:` and `principle:` block, and a path joins only when all of its IO is
 shell-own in the sense of ADR-0006 (it changes nothing the core computes,

@@ -452,22 +452,51 @@ said no_growth_baseline_added 'demo src/lib.rs::g file (0 in the base, 1 now)'
 # Direct IO inside a signex-io-* crate is not counted (ADR-0006: that is where
 # core-scope IO goes)..
 case_one io_crate_exempt 0 crates/signex-io-fs/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
-# ..but its pub IO functions are IO functions for callers: another crate
-# that calls one directly gains a helper call and fails (configurators become
-# the allowed callers in a later change).
-t="$(repo no_growth_io_crate_called_directly)"
-put "$t" "$LIB" 'fn f() {
-    let x = 1;
-    signex_io_fs::read("a");
-}'
-put "$t" crates/signex-io-fs/src/lib.rs 'pub fn read(p: &str) {
-    std::fs::read(p);
-}'
+# ..and no other crate may depend on one unless adapter-users.txt lists it
+# (ADR-0006: only configurators name an adapter crate), whatever it calls: a
+# pub wrapper of a private IO fn, a trait method, or nothing.
+ADAPTER_FS='fn raw() { std::fs::read("a"); }
+pub fn go() { raw(); }
+pub struct Store;
+impl Port for Store { fn load(&self) {} }'
+n=0
+for toml in '[dependencies]
+signex-io-fs = { path = "../signex-io-fs" }' "[target.'cfg(unix)'.dependencies]
+signex-io-fs.workspace = true" '[dependencies.signex-io-fs]
+path = "../signex-io-fs"' '[build-dependencies]
+fs = { package = "signex-io-fs", path = "../signex-io-fs" }'; do
+  n=$((n + 1))
+  t="$(tree "adapter_dependency_$n")"
+  put "$t" "$LIB" 'fn f(s: &signex_io_fs::Store) { signex_io_fs::go(); signex_io_fs::Store::load(s); }'
+  put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+  put "$t" crates/demo/Cargo.toml "$toml"
+  expect "adapter_dependency_$n" 1 "$t"
+  said "adapter_dependency_$n" 'demo -> signex-io-fs'
+done
+# A listed configurator passes, and so does a dev-dependency.
+t="$(tree adapter_user_listed)"
+put "$t" "$LIB" 'fn f() { signex_io_fs::go(); }'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
 put "$t" crates/demo/Cargo.toml '[dependencies]
 signex-io-fs = { path = "../signex-io-fs" }'
-expect no_growth_io_crate_called_directly 1 "$t" --no-growth HEAD
-said no_growth_io_crate_called_directly 'demo helper (listed 0, found 1)'
-said no_growth_io_crate_called_directly 'src/lib.rs:3  helper'
+printf '%s\n' '# configurators' 'demo' > "$t/scripts/io-census/adapter-users.txt"
+expect adapter_user_listed 0 "$t"
+t="$(tree adapter_dev_dependency)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+put "$t" crates/demo/Cargo.toml '[dev-dependencies]
+signex-io-fs = { path = "../signex-io-fs" }'
+expect adapter_dev_dependency 0 "$t"
+# An adapter crate's common fn names (`new`) do not join the shared-name list:
+# its fns are out of the census.
+t="$(tree adapter_common_names)"
+put "$t" "$LIB" 'pub struct Doc;
+impl Doc { pub fn new() -> Doc { Doc } }
+fn f() { let d = Doc::new(); let v: Vec<u8> = Vec::new(); std::fs::read("a"); }'
+commit_base "$t"
+put "$t" crates/signex-io-fs/src/lib.rs 'pub struct FsStore;
+impl FsStore { pub fn new() -> FsStore { FsStore } fn raw(&self) { std::fs::read("a"); } }'
+expect adapter_common_names 0 "$t" --no-growth HEAD
 # A site moved into the adapter crate with no new direct caller passes.
 t="$(repo no_growth_moved_to_io_crate)"
 put "$t" "$LIB" 'fn f() {
@@ -478,32 +507,6 @@ put "$t" crates/signex-io-fs/src/lib.rs 'pub fn read(p: &str) {
 }'
 expect no_growth_moved_to_io_crate 0 "$t" --no-growth HEAD
 said no_growth_moved_to_io_crate 'demo file (listed 1, found 0)'
-# A private fn of the adapter crate is no IO function for callers.
-t="$(tree io_crate_private_fn)"
-put "$t" "$LIB" 'fn f() { read(); }'
-put "$t" crates/signex-io-fs/src/lib.rs 'fn read() { std::fs::read("a"); }'
-put "$t" crates/demo/Cargo.toml '[dependencies]
-signex-io-fs = { path = "../signex-io-fs" }'
-expect io_crate_private_fn 0 "$t"
-# ..but a pub wrapper of it is: every pub fn of an adapter crate is an IO
-# function for callers in other crates, whatever its body.
-t="$(tree io_crate_pub_wrapper)"
-put "$t" "$LIB" 'fn f() { signex_io_fs::go(); }'
-put "$t" crates/signex-io-fs/src/lib.rs 'fn raw() { std::fs::read("a"); }
-pub fn go() { raw(); }'
-put "$t" crates/demo/Cargo.toml '[dependencies]
-signex-io-fs = { path = "../signex-io-fs" }'
-expect io_crate_pub_wrapper 1 "$t"
-said io_crate_pub_wrapper 'demo helper (listed 0, found 1)'
-# A trait method of an adapter crate counts the same way.
-t="$(tree io_crate_trait_method)"
-put "$t" "$LIB" 'fn f(s: &signex_io_fs::Store) { signex_io_fs::Store::load(s); }'
-put "$t" crates/signex-io-fs/src/lib.rs 'pub struct Store;
-impl Port for Store { fn load(&self) {} }'
-put "$t" crates/demo/Cargo.toml '[dependencies]
-signex-io-fs = { path = "../signex-io-fs" }'
-expect io_crate_trait_method 1 "$t"
-said io_crate_trait_method 'demo helper (listed 0, found 1)'
 # Slack a shrink left in the baseline is no room for new calls: the base
 # (PR1 merged) dropped one of two guessed `resolve` calls without lowering
 # `demo helper 2`; PR2 adds a new caller and fails, naming it.
@@ -946,7 +949,7 @@ reported launch_test_fn_keys 'signex-app src/app/menu.rs::a launch 1'
 reported launch_test_fn_keys 'signex-app src/app/menu.rs::b launch 1'
 
 # ---- CODEOWNERS covers the census files
-for p in /scripts/check_io_census.sh /scripts/io-census-baseline.txt /scripts/io-census/ \
+for p in /scripts/check_io_census.sh /scripts/io-census-baseline.txt /scripts/io-census/ /scripts/io-census/adapter-users.txt \
          /scripts/check_domain_io.sh /scripts/test_check_domain_io.sh; do
   if ! grep -qE "^${p//./\\.}[[:space:]]" "$ROOT/.github/CODEOWNERS"; then
     echo "FAIL  codeowners — $p has no owner line"

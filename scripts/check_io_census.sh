@@ -67,9 +67,9 @@
 # of an outline module under one (`#[cfg(test)] mod x;`, `#[path]` followed),
 # and every module declared in such a file, to a fixed point. The shell-own
 # paths in scripts/io-census/shell-own.txt are left out too, and so are the
-# direct hits and calls inside the crates/signex-io-* crates, where ADR-0006
-# puts core-scope IO; a call of any of their `pub` fns or trait methods from
-# another crate is still a helper hit. io-launch (OS
+# crates/signex-io-* crates (hits, fns, calls), where ADR-0006 puts core-scope
+# IO; instead a crate may depend on one (normal or build dependency) only when
+# scripts/io-census/adapter-users.txt lists it (the configurators). io-launch (OS
 # dialogs, browsers, launchers) also counts test code and shell-own paths;
 # only crates/signex-app/src/io_ports/native.rs may do it.
 #
@@ -262,11 +262,9 @@ hits="$(jq -nr --slurpfile testmods <(printf '%s' "$testmods") --slurpfile own <
   | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1), (.range.start.column + 1), "-",
      (if .ruleId == "io-thread" then (.range.start.line + 1) else (.range.end.line + 1) end)] | @tsv
 ' <<<"$scan")" || stop "jq could not read the scan."
-# The signex-io-* crates are where ADR-0006 puts core-scope IO: their direct
-# hits are not counted, but every `pub` fn and trait method of theirs is an IO
-# function for the caller pass (`derived`), so a call of one from another
-# crate is a helper hit. Follow-up: configurators become the allowed callers
-# (not done yet).
+# The signex-io-* crates are where ADR-0006 puts core-scope IO: out of the
+# census (their hits, fns and calls); the adapter-edge check below keeps
+# other crates from depending on them (io-launch there still counts).
 hits="$(awk -F'\t' '$3 == "launch" || index($1, "crates/signex-io-") != 1' <<<"$hits")"
 
 # The direct hits, for the clippy half (scripts/check_domain_io.sh).
@@ -293,8 +291,9 @@ gh_scan() {
       print f, l, e, m, t
     }'
 }
-# in_scope <test|code>: keep rows whose file (column 1) is not a test module's
-# file, and with `code` also not under a shell-own path or a signex-io-* crate.
+# in_scope <test|code>: keep rows whose file (column 1) is neither a test
+# module's file nor in a signex-io-* crate, and with `code` also not under a
+# shell-own path.
 scope_keys="$(jq -r '"T\t" + keys[]' <<<"$testmods"; jq -r '"O\t" + keys[]' <<<"$own")"
 in_scope() {
   awk -F'\t' -v OFS='\t' -v want="$1" '
@@ -307,7 +306,7 @@ in_scope() {
     }
     FNR == NR { if (NF == 2) key[$1, $2] = 1; next }
     NF {
-      if (!($1 in keep)) keep[$1] = !covered($1, "T") && (want != "code" || (!covered($1, "O") && index($1, "crates/signex-io-") != 1))
+      if (!($1 in keep)) keep[$1] = !covered($1, "T") && index($1, "crates/signex-io-") != 1 && (want != "code" || !covered($1, "O"))
       if (keep[$1]) print
     }
   ' <(printf '%s\n' "$scope_keys") -
@@ -401,10 +400,11 @@ fns="$(awk -F'\t' -v OFS='\t' '
     row[++r] = $1 OFS $2 OFS $3 OFS n OFS t; at[r] = $1 SUBSEP $2
   }
   END { for (i = 1; i <= r; i++) print row[i], (at[i] in pub ? "pub" : "-") }' <<<"$all_fns" | in_scope test)"
-# `<crate>\t<dependency>` per name a crate's Cargo.toml lists under
-# [dependencies] or a [target.*.dependencies] table (`package = ".."` renames
-# followed). shortcut: a crate's folder is taken as its package name (true for
-# every crate today); read `[package] name` once one differs.
+# `<crate>\t<dependency>\t<dep|build>` per name a crate's Cargo.toml lists
+# under [dependencies] or [build-dependencies], or their [target.*.] forms
+# (`package = ".."` renames followed; dev-dependencies are left out).
+# shortcut: a crate's folder is taken as its package name (true for every
+# crate today); read `[package] name` once one differs.
 crate_deps="$(for toml in crates/*/Cargo.toml; do
   [[ -f "$toml" ]] || continue
   c="${toml#crates/}"
@@ -412,17 +412,32 @@ crate_deps="$(for toml in crates/*/Cargo.toml; do
   tr -d '\r' < "$toml" | awk -v c="$c" -v OFS='\t' '
     /^[[:space:]]*\[/ {
       s = $0; gsub(/[[:space:]]/, "", s); sub(/#.*/, "", s); sec = ""
-      if (s == "[dependencies]" || s ~ /^\[target\..*\.dependencies\]$/) sec = "deps"
-      else if (s ~ /^\[(target\..*\.)?dependencies\.[^].]+\]$/) { sec = "table"; d = s; sub(/^.*dependencies\./, "", d); sub(/\]$/, "", d); print c, d }
+      k = (s ~ /build-dependencies/) ? "build" : "dep"
+      if (s ~ /^\[(target\..*\.)?(build-)?dependencies\]$/) sec = "deps"
+      else if (s ~ /^\[(target\..*\.)?(build-)?dependencies\.[^].]+\]$/) { sec = "table"; d = s; sub(/^.*dependencies\./, "", d); sub(/\]$/, "", d); print c, d, k }
       next
     }
     sec == "deps" && /^[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*[.=]/ {
       d = $0; sub(/^[[:space:]]*/, "", d); sub(/[[:space:]]*[.=].*/, "", d)
       if (match($0, /package[[:space:]]*=[[:space:]]*"[^"]+"/)) { d = substr($0, RSTART, RLENGTH); sub(/^[^"]*"/, "", d); sub(/"$/, "", d) }
-      print c, d
+      print c, d, k
     }
-    sec == "table" && /^[[:space:]]*package[[:space:]]*=/ { d = $0; sub(/^[^"]*"/, "", d); sub(/".*/, "", d); print c, d }'
+    sec == "table" && /^[[:space:]]*package[[:space:]]*=/ { d = $0; sub(/^[^"]*"/, "", d); sub(/".*/, "", d); print c, d, k }'
 done)"
+# ---- adapter edges (ADR-0006, "Where the adapters live": only configurators
+# name an adapter crate). A crate that depends on a signex-io-* crate (a
+# normal or build dependency) must be listed in adapter-users.txt; the
+# signex-io-* crates are out of the census, so this edge is what keeps their
+# IO from being called around a port.
+ADAPTER_USERS="scripts/io-census/adapter-users.txt"
+adapter_users=""
+[[ -f "$ADAPTER_USERS" ]] && adapter_users="$(tr -d '\r' < "$ADAPTER_USERS" | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' || true)"
+bad_edges="$(awk -F'\t' 'FNR == NR { if (NF) ok[$1] = 1; next } index($2, "signex-io-") == 1 && !($1 in ok) { print "    " $1 " -> " $2 (($3 == "build") ? " (build)" : "") }' \
+  <(printf '%s\n' "$adapter_users") <(printf '%s\n' "$crate_deps") | sort -u)"
+if [[ -n "$bad_edges" ]]; then
+  fail "a crate depends on a signex-io-* adapter crate; only the configurators listed in $ADAPTER_USERS may (ADR-0006); reach the IO through its port:"
+  printf '%s\n' "$bad_edges"
+fi
 # `<file>\t<start>\t<end>\t<name> [<path>]\t<form>` per call by name, the
 # start and end lines of the whole call: `f(..)` (census-call), `p::f(..)`
 # (census-call-path, with the segment before f), `x.f(..)`
@@ -532,18 +547,12 @@ derived="$(awk -F'\t' -v OFS='\t' '
   }
   FNR == 1 { part++ }
   part == 1 {
-    if (NF) {
-      nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4; fown[$1, nf[$1]] = $5; fpub[$1, nf[$1]] = ($6 == "pub"); defs[$4]++
-      # Every pub fn and trait method of a signex-io-* crate is an IO
-      # function for callers, whatever its body (a pub wrapper of a private
-      # IO fn included); its private fns are not.
-      if (index($1, "crates/signex-io-") == 1 && fpub[$1, nf[$1]]) mark($1, nf[$1])
-    }
+    if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4; fown[$1, nf[$1]] = $5; fpub[$1, nf[$1]] = ($6 == "pub"); defs[$4]++ }
     next
   }
-  part == 3 { if (NF == 2) dep[$1, $2] = 1; next }
+  part == 3 { if (NF >= 2 && $3 != "build") dep[$1, $2] = 1; next }
   part == 2 {
-    if (NF && $3 != "helper" && index($1, "crates/signex-io-") != 1) {
+    if (NF && $3 != "helper") {
       i = inner($1, $2 + 0)
       if (i != "") mark($1, i)
     }
@@ -681,7 +690,7 @@ if [[ "$mode" == base-run ]]; then
   verdict=fail
   (( status )) && exit 1
   awk 'NF { print "T " $0 }' <<<"$found"
-  watched_rows | awk 'NF { print "W\t" $0 }'
+  watched_rows | awk 'index($0, "IO census: FAIL") == 1 { print; next } NF { print "W\t" $0 }'
   verdict=ok
   exit 0
 fi
@@ -884,7 +893,7 @@ $report" | sort -u)"
     # the base is shown for review (CODEOWNERS covers these files, but an
     # admin merge bypasses it).
     scope_changes="$(git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv --name-status "$growth_ref" -- \
-        "$SHELL_OWN" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/check_io_census.sh \
+        "$SHELL_OWN" "$ADAPTER_USERS" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/check_io_census.sh \
       | awk '{ print "    " $0 }')" || stop "git diff against $growth_ref failed."
     if [[ -n "$scope_changes" ]]; then
       echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO:"

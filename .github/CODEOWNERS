@@ -50,6 +50,7 @@
 /scripts/test_check_io_census.sh                 @hkngln @alpCaner
 /scripts/io-census-baseline.txt                  @hkngln @alpCaner
 /scripts/io-census/                              @hkngln @alpCaner
+/scripts/io-census/adapter-users.txt             @hkngln @alpCaner
 /scripts/check_domain_io.sh                      @hkngln @alpCaner
 /scripts/test_check_domain_io.sh                 @hkngln @alpCaner
 /scripts/domain-clippy/                          @hkngln @alpCaner
