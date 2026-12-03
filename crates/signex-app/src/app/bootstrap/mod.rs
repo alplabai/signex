@@ -39,6 +39,8 @@ mod boot_tests;
 mod chooser_subscription_tests;
 #[cfg(test)]
 mod column_resize_subscription_tests;
+#[cfg(test)]
+mod default_dock_tests;
 mod drag_events;
 #[cfg(test)]
 mod held_escape_subscription_tests;
