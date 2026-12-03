@@ -564,7 +564,8 @@ impl Signex {
                 "path" => path.display().to_string()
             )
             .into_string();
-            crate::diagnostics::log_warning(line);
+            // Whole: the reason follows the full path (#3491).
+            crate::diagnostics::log_worded_warning(line);
         }
         let disk = crate::persist::DiskRead::of(path, &text);
         if self.focus_alias_if_open(path, &disk) {

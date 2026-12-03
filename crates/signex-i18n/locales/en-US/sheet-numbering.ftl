@@ -68,3 +68,16 @@ dialog-sheet-numbering-err-not-changed = Nothing was changed: { $path } could no
 dialog-sheet-numbering-auto = Auto-number
 dialog-sheet-numbering-cancel = Cancel
 dialog-sheet-numbering-apply = Apply
+
+# Messages lines (#3491). $why is one of the dialog-sheet-numbering-why-*
+# reasons; $path is a sheet file's full path.
+dialog-sheet-numbering-log-refused = Number Schematic Sheets: nothing was changed: { $why }
+dialog-sheet-numbering-why-root-unreadable = the root sheet { $path } could not be read
+# $why is the read's own reason.
+dialog-sheet-numbering-why-read-failed = the sheets could not be read: { $why }
+dialog-sheet-numbering-why-stale = the sheets changed while the dialog was open; close it and open it again
+dialog-sheet-numbering-why-busy = { $path } is being saved or moved
+dialog-sheet-numbering-why-read-only = { $path } is read-only (written by a newer Signex)
+dialog-sheet-numbering-why-not-loaded = { $path } could not be loaded
+dialog-sheet-numbering-why-not-changed = { $path } could not be changed
+dialog-sheet-numbering-why-disk-changed = { $path } changed on disk after the dialog read it; open the dialog again

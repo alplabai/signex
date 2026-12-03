@@ -34,13 +34,18 @@ fn send(app: &mut Signex, window: iced::window::Id, event: keyboard::Event) {
 /// Hold Shift+Space in `window`: the first press steps the corner mode and
 /// no repeat steps it again.
 fn assert_held_shift_space_bends_once(app: &mut Signex, window: iced::window::Id) {
-    let before = app.interaction_state.corner_rule;
+    // A board run steps the board's rule, a wire run the wires' (#3495).
+    let modes = |app: &Signex| {
+        let interaction = &app.interaction_state;
+        (interaction.corner_rule, interaction.board_corner_rule())
+    };
+    let before = modes(app);
     send(app, window, shift_space(false));
-    let stepped = app.interaction_state.corner_rule;
-    assert_ne!(stepped.mode, before.mode, "the first press bends the run");
+    let stepped = modes(app);
+    assert_ne!(stepped, before, "the first press bends the run");
     for _ in 0..REPEATS {
         send(app, window, shift_space(true));
-        assert_eq!(app.interaction_state.corner_rule, stepped, "held: once");
+        assert_eq!(modes(app), stepped, "held: once");
     }
 }
 

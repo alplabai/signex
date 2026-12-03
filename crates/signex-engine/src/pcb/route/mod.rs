@@ -29,7 +29,8 @@ use super::draw::TrackStyle;
 use super::items::BoardItem;
 
 pub use bus::{
-    BusMember, BusStyle, bus_draft, bus_start, bus_tracks, nearest_net_point, route_bus_leg,
+    BusMember, BusStyle, bus_draft, bus_leg_candidates, bus_start, bus_tracks, nearest_net_point,
+    route_bus_leg,
 };
 pub use ends::{
     PadAt, PadEnd, copper_under, end_via, join_pads, pad_end, start_on_copper, via_fits,

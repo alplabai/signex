@@ -336,3 +336,72 @@ fn closing_a_dirty_tab_keeps_the_diagram_for_save_all_and_reopening() {
     );
     assert!(app.block_diagram_tab(&path).is_some());
 }
+
+/// A project folder whose diagram path is over 100 bytes (#3491).
+fn long_tempdir() -> tempfile::TempDir {
+    let _ = crate::diagnostics::init_logging();
+    tempfile::Builder::new()
+        .prefix(&"block-diagram-3491-".repeat(6))
+        .tempdir()
+        .expect("tempdir")
+}
+
+/// #3491: a save that failed says why after the diagram's long path.
+#[test]
+fn a_failed_save_says_why_after_a_long_path() {
+    let dir = long_tempdir();
+    let mut app = app_in(&dir);
+    let path = dir.path().join("ProjectA.snxblk");
+    std::fs::write(&path, b"keep me").unwrap();
+    assert_eq!(new_diagram(&mut app), path);
+    assert!(path.as_os_str().len() > 100, "{}", path.display());
+
+    let task = send(&mut app, &path, TabEvent::SavePressed);
+    TaskDriver::new().settle(&mut app, task).expect("settles");
+
+    assert_eq!(std::fs::read(&path).unwrap(), b"keep me");
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "failed: a file is already at the path"
+    ));
+}
+
+/// #3491: the saved line comes from the catalog and names the whole path.
+#[test]
+fn a_save_says_so_with_the_whole_path() {
+    let dir = long_tempdir();
+    let mut app = app_in(&dir);
+    let path = new_diagram(&mut app);
+    let _ = add_block(&mut app, &path);
+
+    let task = send(&mut app, &path, TabEvent::SavePressed);
+    TaskDriver::new().settle(&mut app, task).expect("settles");
+
+    assert!(!app.document_state.is_document_dirty(&path));
+    assert!(crate::diagnostics::said_whole(&path, "Saved "));
+}
+
+/// #3491: a read that failed gives the catalog's reason to Messages, after
+/// the long path, and to the open notice's system part. Sent as the read's
+/// message: a read fails only in the file system's or the format's words,
+/// so the catalog reasons reach this path only that way.
+#[test]
+fn a_failed_open_says_why_after_a_long_path_and_in_the_notice() {
+    let dir = long_tempdir();
+    let mut app = app_in(&dir);
+    let path = dir.path().join("Changed.snxblk");
+    let reason = "the file changed on disk since it was opened or saved";
+
+    let _ = app.update(Message::from(BlockDiagramMsg::Read {
+        path: path.clone(),
+        result: Err(super::FileFailure::Changed),
+    }));
+
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        &format!("Open of {} failed: {reason}", path.display())
+    ));
+    let notice = app.document_view.error_notice.as_ref().expect("a notice");
+    let system = notice.system.as_ref().expect("the reason");
+    assert_eq!(system.as_str(), reason);
+}

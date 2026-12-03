@@ -315,12 +315,13 @@ impl Signex {
         Ok(by_file)
     }
 
-    /// Keep the dialog open with `why` shown; the Messages panel gets it too.
-    fn refuse_back_annotate_execute(&mut self, why: String) -> Task<Message> {
+    /// Keep the dialog open with `why` shown; the Messages panel gets it too,
+    /// whole: most reasons follow a full sheet path (#3489).
+    pub(super) fn refuse_back_annotate_execute(&mut self, why: String) -> Task<Message> {
         if why.is_empty() {
             return Task::none();
         }
-        crate::diagnostics::log_warning(format!("{LABEL}: nothing was changed: {why}"));
+        crate::diagnostics::log_worded_warning(format!("{LABEL}: nothing was changed: {why}"));
         if let Some(state) = self.ui_state.back_annotate.as_mut() {
             state.validation = Some(Err(why));
             state.checking = false;

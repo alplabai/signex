@@ -120,7 +120,7 @@ impl Signex {
         });
         let window = self.interaction_state.acting_window;
         let mut carry = PcbCarry::new(CarryKind::Move, path, window, footprints);
-        carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.corner_rule);
+        carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.board_corner_rule());
         self.release_board_tool();
         // Measure would take the Move's clicks (#2403).
         self.interaction_state.pcb_query.measure = None;
@@ -260,7 +260,8 @@ impl Signex {
             let window = self.interaction_state.acting_window;
             let mut carry = PcbCarry::new(CarryKind::Drag, path, window, footprints);
             carry.anchor = Some(from);
-            carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.corner_rule);
+            carry.stretch_corner =
+                pcb_geom::stretch_rule(self.interaction_state.board_corner_rule());
             self.interaction_state.pcb_carry = Some(carry);
             if pick.is_some() {
                 self.widen_drag_to_selection();

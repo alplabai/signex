@@ -510,3 +510,21 @@ fn confirming_a_reprefix_while_a_run_is_going_keeps_the_confirm_open() {
     std::fs::remove_dir_all(&dir).ok();
     assert!(kept, "a refused run must not discard the user's confirm");
 }
+
+/// #3489: a run refused because its project's folder is being renamed says
+/// so in Messages after a long sheet path.
+#[test]
+fn a_run_in_a_moving_project_says_why_after_a_long_path() {
+    let dir = crate::diagnostics::long_test_dir();
+    let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
+    let project = app.document_state.projects[0].id;
+    app.document_state.project_folder_renames.insert(project);
+    let sheet = dir.join("a_root.snxsch");
+
+    assert!(app.refuse_annotate_while_project_moves([sheet.as_path()], "Annotate"));
+
+    assert!(crate::diagnostics::said_whole(
+        &sheet,
+        "is in a project whose folder is being renamed. Try again once the rename has finished."
+    ));
+}

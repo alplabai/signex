@@ -15,6 +15,7 @@ use std::path::PathBuf;
 
 use iced::Task;
 use signex_engine::{SheetSyncDirection, SheetSyncPreview};
+use signex_i18n::{I18n, ids, t};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
 
 use super::open::{LABEL, entries_of, previews_of};
@@ -148,10 +149,13 @@ impl Signex {
         if self.document_state.engines.contains_key(&state.parent) {
             return true;
         }
-        crate::diagnostics::log_warning(format!(
-            "{LABEL}: {} is no longer open; nothing was changed.",
-            state.parent.display()
-        ));
+        let line = t!(
+            self.ui_state.i18n,
+            ids::SHEET_SYNC_LOG_PARENT_CLOSED,
+            "path" => state.parent.display().to_string()
+        );
+        // Whole: the point follows the full path (#3491).
+        crate::diagnostics::log_worded_warning(line.into_string());
         self.show_sheet_sync_problem(SheetSyncProblem::Stale);
         false
     }
@@ -263,11 +267,12 @@ impl Signex {
     }
 
     /// [`Self::refuse_sheet_sync`] where no task is returned.
+    /// Kept whole: most reasons start with a full sheet path (#3491).
     fn note_sheet_sync_problem(&mut self, problem: SheetSyncProblem) {
-        crate::diagnostics::log_warning(format!(
-            "{LABEL}: nothing was changed: {}",
-            english(&problem)
-        ));
+        let i18n = &self.ui_state.i18n;
+        let why = reason(i18n, &problem);
+        let line = t!(i18n, ids::SHEET_SYNC_LOG_REFUSED, "why" => why.as_str());
+        crate::diagnostics::log_worded_warning(line.into_string());
         self.show_sheet_sync_problem(problem);
     }
 
@@ -305,20 +310,19 @@ fn summary(preview: &SheetSyncPreview) -> String {
     }
 }
 
-/// `problem` in English, for the Messages panel.
-pub(super) fn english(problem: &SheetSyncProblem) -> String {
-    match problem {
-        SheetSyncProblem::ReadFailed(why) => format!("the sheet could not be read ({why})"),
-        SheetSyncProblem::Stale => {
-            "the sheet, the sheet symbol or the open sheets changed".to_string()
+/// `problem` from the catalog, for the Messages panel.
+pub(super) fn reason(i18n: &I18n, problem: &SheetSyncProblem) -> String {
+    let (id, path) = match problem {
+        SheetSyncProblem::ReadFailed(why) => {
+            return t!(i18n, ids::SHEET_SYNC_WHY_READ_FAILED, "why" => why.as_str()).into_string();
         }
-        SheetSyncProblem::Changed => "the sheets changed since the preview".to_string(),
-        SheetSyncProblem::Busy(path) => format!("{} is being saved or moved", path.display()),
-        SheetSyncProblem::ReadOnly(path) => format!("{} opens read-only", path.display()),
-        SheetSyncProblem::NotLoaded(path) => format!("{} could not be loaded", path.display()),
-        SheetSyncProblem::NotChanged(path) => format!("{} refused the change", path.display()),
-        SheetSyncProblem::DiskChanged(path) => {
-            format!("{} changed on disk after it was read", path.display())
-        }
-    }
+        SheetSyncProblem::Stale => return t!(i18n, ids::SHEET_SYNC_WHY_STALE).into_string(),
+        SheetSyncProblem::Changed => return t!(i18n, ids::SHEET_SYNC_WHY_CHANGED).into_string(),
+        SheetSyncProblem::Busy(path) => (ids::SHEET_SYNC_WHY_BUSY, path),
+        SheetSyncProblem::ReadOnly(path) => (ids::SHEET_SYNC_WHY_READ_ONLY, path),
+        SheetSyncProblem::NotLoaded(path) => (ids::SHEET_SYNC_WHY_NOT_LOADED, path),
+        SheetSyncProblem::NotChanged(path) => (ids::SHEET_SYNC_WHY_NOT_CHANGED, path),
+        SheetSyncProblem::DiskChanged(path) => (ids::SHEET_SYNC_WHY_DISK_CHANGED, path),
+    };
+    t!(i18n, id, "path" => path.display().to_string()).into_string()
 }

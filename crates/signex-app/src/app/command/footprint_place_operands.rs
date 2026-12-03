@@ -6,7 +6,8 @@
 //! Each command builds its edit with the engine function its GUI surface
 //! uses, and runs it as one board undo step: a position moves as a drag
 //! moves the footprint (the track ends on its pads follow, bent by the
-//! `corner` operand, 90 when left out); a rotation and a side are what the
+//! `corner` operand, 45° end when left out, #3495); a rotation and a side
+//! are what the
 //! Component view's Rotation and Layer rows set. A locked footprint refuses
 //! the whole edit with the reason, and nothing changes. The answer is each
 //! footprint as it is after the edit.
@@ -242,14 +243,15 @@ fn id_set(ids: &[Uuid]) -> BTreeSet<Uuid> {
 /// `set_footprint_position document=<board> id=<uuid> at=x,y` (or
 /// `designator=`, or `ids=` with `points=x,y;..`): each footprint's origin
 /// to its point, as a drag takes it there. The tracks on its pads bend by
-/// `corner` (90 when left out, #2987), never by the session's tool state.
+/// `corner` (45° end when left out, as the route commands', #3495; #2987),
+/// never by the session's tool state.
 pub(super) fn set_footprint_position(app: &mut Signex, args: &CommandArgs) -> Ran {
     let rule = match text(args, "corner") {
         Some(name) => match super::board_route_operands::corner_rule(name) {
             Ok(rule) => rule,
             Err(reason) => return refused(reason.render_en_us()),
         },
-        None => CornerRule::default(),
+        None => CornerRule::BOARD_ROUTING_DEFAULT,
     };
     run(
         app,

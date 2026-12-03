@@ -136,11 +136,12 @@ pub fn write_erc_rules_in_profile_marker_at(path: &Path, folded: bool) -> Result
 /// The `prefs.json` key of live ERC (#1288).
 pub const LIVE_ERC_KEY: &str = "live_erc";
 
-/// Read whether live ERC runs. On when the key is missing or not a boolean
-/// (Caner 2026-11-25: on by default).
+/// Read whether live ERC runs. Off when the key is missing or not a boolean:
+/// live ERC is opt-in, so no finding reaches the canvas until the user runs
+/// ERC or turns this on (Caner 2026-12-03, #3493).
 pub fn read_live_erc_pref_from(json: Option<&serde_json::Value>) -> bool {
     json.and_then(|json| json.get(LIVE_ERC_KEY)?.as_bool())
-        .unwrap_or(true)
+        .unwrap_or(false)
 }
 
 pub fn write_live_erc_pref(enabled: bool) {
@@ -158,11 +159,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn live_erc_is_on_unless_saved_off() {
-        assert!(read_live_erc_pref_from(None));
+    fn live_erc_is_off_unless_saved_on() {
+        assert!(!read_live_erc_pref_from(None));
         for (raw, on) in [
-            (r#"{}"#, true),
-            (r#"{"live_erc": "no"}"#, true),
+            (r#"{}"#, false),
+            (r#"{"live_erc": "no"}"#, false),
             (r#"{"live_erc": false}"#, false),
             (r#"{"live_erc": true}"#, true),
         ] {

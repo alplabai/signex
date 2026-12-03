@@ -22,7 +22,7 @@ impl Signex {
         if let Some(running) = &self.document_state.altium_import_running {
             let message = Translatable::new(ids::NOTICE_IMPORT_RUNNING)
                 .arg("path", running.input.display().to_string());
-            crate::diagnostics::log_warning(message.render_en_us());
+            crate::diagnostics::log_worded_warning(message.render_en_us());
             self.document_view.error_notice = Some(ErrorNotice::import(message));
             return iced::Task::none();
         }
@@ -183,6 +183,23 @@ mod tests {
 
         assert_eq!(logged("altium-1097-running-unique"), before + 1);
         assert_eq!(app.document_state.altium_import_running, Some(running));
+    }
+
+    /// #3489: the refusal keeps what to do after a long project path.
+    #[test]
+    fn a_second_import_refused_after_a_long_path_says_what_to_do() {
+        let (mut app, _boot) = Signex::new();
+        let input = crate::diagnostics::long_test_dir().join("Running.PrjPcb");
+        app.document_state.altium_import_running = Some(run_of(&input.to_string_lossy()));
+
+        let _ = app.update(Message::File(FileMsg::AltiumImportPicked(Some(
+            PathBuf::from("/d/Other.PrjPcb"),
+        ))));
+
+        assert!(crate::diagnostics::said_whole(
+            &input,
+            "is still running; wait for it to finish or cancel it from the status bar."
+        ));
     }
 
     #[test]

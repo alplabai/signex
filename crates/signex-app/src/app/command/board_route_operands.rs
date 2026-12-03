@@ -136,10 +136,12 @@ fn route_order(
         Some(names) => net_list(board, names).map_err(refuse)?,
         None => Vec::new(),
     };
+    // Left out, the tool's own default: a straight leg, then a 45° one
+    // (#3495), so a run from operands is the clicked run.
     let corner = (text(args, "corner").map(corner_rule))
         .transpose()
         .map_err(refuse)?
-        .unwrap_or_default();
+        .unwrap_or(CornerRule::BOARD_ROUTING_DEFAULT);
     let mode = (text(args, "mode").map(route_mode))
         .transpose()
         .map_err(refuse)?

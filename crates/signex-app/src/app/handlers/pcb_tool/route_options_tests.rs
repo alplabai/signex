@@ -83,7 +83,8 @@ fn the_options_follow_the_board_until_set_in_the_window_and_headless() {
         assert_eq!(got["conflict_modes"], modes);
         let corners = json!(["90", "45_start", "45_end", "any_angle"]);
         assert_eq!(got["corner_modes"], corners);
-        assert_eq!(got["corner_mode"], "90");
+        // A board routes 45° until a corner is picked (#3495).
+        assert_eq!(got["corner_mode"], "45_end");
         assert_eq!(got["corner_flipped"], false);
         assert_eq!(got["layer"], "TopCopper");
         assert_eq!(got["width_mm"], 0.25);
@@ -118,7 +119,10 @@ fn set_options_are_the_ones_the_router_reads_in_the_window_and_headless() {
         assert_eq!(got["via_from"], "set");
         let interaction = &app.interaction_state;
         assert_eq!(interaction.route_mode, RouteMode::Shove);
-        assert_eq!(interaction.corner_rule.mode, CornerMode::Angle45Start);
+        // The board's corner, not the wires' (#3495).
+        let board = interaction.board_corner_rule().mode;
+        assert_eq!(board, CornerMode::Angle45Start);
+        assert_eq!(interaction.corner_rule.mode, CornerMode::Ortho90);
         let defaults = &interaction.pcb_tool_defaults;
         assert_eq!(defaults.track_width_mm, Some(0.4));
         assert_eq!(defaults.via_diameter_mm, Some(0.8));
@@ -152,6 +156,8 @@ fn a_bad_mode_or_size_changes_nothing() {
     let is_refused = matches!(refused, CommandOutcome::Disabled { .. });
     assert!(is_refused, "{refused:?}");
     assert_eq!(app.interaction_state.corner_rule.mode, CornerMode::Ortho90);
+    // 45_end is also the board's default (#3495): nothing was picked either.
+    assert_eq!(app.interaction_state.board_corner, None);
 
     let edit = RouteOptionsEdit {
         conflict_mode: Some(RouteMode::Shove),

@@ -73,16 +73,61 @@ fn subscription_ids(app: &Signex) -> Vec<u64> {
         .collect()
 }
 
+/// #3493 (Caner 2026-12-03): live ERC is opt-in, off at launch unless the
+/// user turned it on.
 #[test]
-fn live_erc_is_on_at_launch_unless_the_preference_is_off() {
+fn live_erc_is_off_at_launch_unless_the_preference_is_on() {
     let (app, _task) = Signex::new();
     assert_eq!(
         app.ui_state.live_erc.enabled,
         crate::fonts::read_live_erc_pref_from(None),
         "a machine with no saved choice gets the default"
     );
-    assert!(crate::fonts::read_live_erc_pref_from(None));
+    assert!(!crate::fonts::read_live_erc_pref_from(None));
     assert!(app.ui_state.live_erc.runs_here);
+}
+
+/// #3493: on a fresh sheet nobody ran ERC on, placing a part and a wire
+/// whose ends dangle puts no marker on the canvas, whatever wait would have
+/// ended; turned on by the user, the next edit brings its findings.
+#[test]
+fn markers_follow_an_edit_only_once_the_user_turned_live_erc_on() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    // The fixture turns live ERC on; a launch with no saved choice has it off.
+    app.ui_state
+        .live_erc
+        .set_enabled(crate::fonts::read_live_erc_pref_from(None));
+    let part = signex_types::schematic::Symbol {
+        uuid: Uuid::now_v7(),
+        lib_id: "Device:R".into(),
+        reference: "R1".into(),
+        position: Point::new(50.0, 50.0),
+        ..Default::default()
+    };
+    app.apply_engine_command(
+        signex_engine::Command::PlaceSymbol { symbol: part },
+        true,
+        true,
+    );
+    let new = wire(Point::new(100.0, 0.0), Point::new(110.0, 0.0));
+    draw(&mut app, &new);
+
+    assert!(subscription_ids(&app).is_empty(), "no check is owed");
+    for token in 0..4 {
+        let _ = app.update(Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(
+            token,
+        ))));
+    }
+    assert!(app.interaction_state.active_canvas().erc_markers.is_empty());
+    assert!(!app.ui_state.erc_violations_by_path.contains_key(&path));
+
+    // Opted in, the next edit is checked and its findings are drawn.
+    let _write = app.set_live_erc(true);
+    let later = wire(Point::new(200.0, 0.0), Point::new(210.0, 0.0));
+    draw(&mut app, &later);
+    assert_eq!(subscription_ids(&app).len(), 1, "a check is owed");
+    assert!(app.run_live_erc_blocking());
+    assert!(!app.interaction_state.active_canvas().erc_markers.is_empty());
 }
 
 #[test]

@@ -164,10 +164,12 @@ class or place changes.
 
 ## Live ERC
 
-Added for #1288 (Caner, 2026-11-25): live ERC is on by default and quiet.
-The nets an edit changes are checked again after it, the canvas markers and
-the ERC counts follow, Run ERC (F8) stays the full check, and the `live_erc`
-preference turns live checking off.
+Added for #1288 (Caner, 2026-11-25): live ERC is quiet, and opt-in: the
+`live_erc` preference is off unless the user turns it on (Caner, 2026-12-03,
+#3493; it was on by default until then). Once on, the nets an edit changes
+are checked again after it, the canvas markers and the ERC counts follow, and
+Run ERC (F8) stays the full check. With it off, no finding reaches the canvas
+until the user runs ERC (`docs/RENDERING_RULES.md`, "ERC markers").
 
 - **When.** Every sheet edit (an undo and a redo included) restarts a
   400 ms wait (`LIVE_ERC_DEBOUNCE`); when it ends with no newer edit, the
@@ -191,8 +193,8 @@ preference turns live checking off.
   banner still says the results come from before the last edit, since only
   the touched nets were checked again.
 - **Where.** Only with a window; a headless run checks with `check_erc`.
-- **Off.** `toggle_live_erc` flips the preference; `toggle_live_erc
-  enabled=false` sets it (`docs/CLI.md`, "Checks on demand"). Preferences ▸
+- **On and off.** `toggle_live_erc` flips the preference; `toggle_live_erc
+  enabled=true` or `enabled=false` sets it (`docs/CLI.md`, "Checks on demand"). Preferences ▸
   Rule Profiles shows it as "Check nets as you edit" above the profile list
   (#3142); the switch saves at once, as the profile edits on that page do, and
   it and the command move the same preference. Turning it off drops a wait

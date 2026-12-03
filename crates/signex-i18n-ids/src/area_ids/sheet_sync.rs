@@ -51,4 +51,15 @@ define_ids! {
     SHEET_SYNC_ERR_DISK_CHANGED = "sheet-sync-err-disk-changed";
     SHEET_SYNC_CANCEL = "sheet-sync-cancel";
     SHEET_SYNC_APPLY = "sheet-sync-apply";
+    // Messages lines (#3491).
+    SHEET_SYNC_LOG_REFUSED = "sheet-sync-log-refused";
+    SHEET_SYNC_LOG_PARENT_CLOSED = "sheet-sync-log-parent-closed";
+    SHEET_SYNC_WHY_READ_FAILED = "sheet-sync-why-read-failed";
+    SHEET_SYNC_WHY_STALE = "sheet-sync-why-stale";
+    SHEET_SYNC_WHY_CHANGED = "sheet-sync-why-changed";
+    SHEET_SYNC_WHY_BUSY = "sheet-sync-why-busy";
+    SHEET_SYNC_WHY_READ_ONLY = "sheet-sync-why-read-only";
+    SHEET_SYNC_WHY_NOT_LOADED = "sheet-sync-why-not-loaded";
+    SHEET_SYNC_WHY_NOT_CHANGED = "sheet-sync-why-not-changed";
+    SHEET_SYNC_WHY_DISK_CHANGED = "sheet-sync-why-disk-changed";
 }
