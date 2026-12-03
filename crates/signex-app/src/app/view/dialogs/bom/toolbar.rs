@@ -99,15 +99,11 @@ impl Signex {
     ) -> Element<'a, Message> {
         let r = resolve(tokens);
         let (ink, ink4) = (ti(tokens.text), r.ink4);
-        let icon = svg(crate::icons::icon_chrome_search(
-            self.ui_state.effective_theme_id(),
-        ))
-        .width(SEARCH_ICON)
-        .height(SEARCH_ICON)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink4),
-            ..Default::default()
-        });
+        let icon = crate::styles::tinted_glyph(
+            crate::icons::icon_chrome_search(self.ui_state.effective_theme_id()),
+            SEARCH_ICON,
+            ink4,
+        );
         let input = text_input(t!(self.ui_state.i18n, ids::BOM_FILTER_PLACEHOLDER), value)
             .on_input(|text| Message::BomPreview(BomPreviewMsg::FilterChanged(text)))
             .padding(iced::Padding::ZERO)
@@ -125,7 +121,7 @@ impl Signex {
                 .spacing(SP.s)
                 .align_y(iced::Alignment::Center),
         )
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .width(FILTER_W)
         .height(ChromeMetrics::DEFAULT.field)
         .align_y(iced::alignment::Vertical::Center)
