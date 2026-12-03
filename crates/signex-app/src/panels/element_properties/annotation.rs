@@ -317,16 +317,18 @@ impl<'a> Rows<'a> {
 
     /// A box showing `value` or its draft; typing applies once it parses.
     pub fn input(&self, field: AnnotationField, value: String) -> Element<'a, PanelMsg> {
-        self.input_box(field, value, String::new()).boxed()
+        // On whole pixels, so the 1 px refused border is drawn crisp.
+        crate::styles::pixel_snap(self.input_box(field, value, String::new()).boxed())
     }
 
     /// The paused tool's Override box: empty until typed in, with the
     /// measured value showing as its placeholder.
     pub fn override_tool_input(&self, value: String, measured: String) -> Element<'a, PanelMsg> {
-        let input = self
-            .input_box(AnnotationField::OverrideText, value, measured)
-            .id(iced::widget::Id::new(DIMENSION_OVERRIDE_INPUT))
-            .boxed();
+        let input = crate::styles::pixel_snap(
+            self.input_box(AnnotationField::OverrideText, value, measured)
+                .id(iced::widget::Id::new(DIMENSION_OVERRIDE_INPUT))
+                .boxed(),
+        );
         signex_widgets::focused_escape::FocusedEscape::new(
             input,
             msg(AnnotationPanelMsg::OverrideEscaped),
