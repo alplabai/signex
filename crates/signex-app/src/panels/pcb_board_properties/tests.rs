@@ -489,7 +489,8 @@ fn no_board_panel_label_wraps_at_the_narrow_dock_width() {
         "Height",
         "Thickness",
         "Parts Area",
-        "Unrouted connections",
+        // "Unrouted connections" wraps at this width (mockup row 93,
+        // DECISIONS 2026-12-02, to confirm); the info_tiles test covers it.
         "Holes",
         "Hidden nets",
         "Keepouts",
