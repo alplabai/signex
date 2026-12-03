@@ -140,6 +140,14 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
             plain(other),
             "{theme:?}: the value follows the clearance"
         );
+        // The value itself is empty: the board sets no pour clearance and no
+        // draft is typed, so what the input shows is only its placeholder.
+        assert_eq!(pour_of(&app, id), None, "{theme:?}: the board sets none");
+        assert_eq!(
+            app.document_view.project_tabs[&id].rules.pour_edit,
+            None,
+            "{theme:?}: a draft is typed"
+        );
         let inputs =
             crate::layout_probe::lay_out_inputs(app.view_rules_tab(id), Size::new(1400.0, 760.0));
         // With no value typed, the probe reports the input's placeholder: the

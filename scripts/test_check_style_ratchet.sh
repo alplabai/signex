@@ -107,6 +107,36 @@ put "$t" $APP/tests.rs 'r.padding(4)'
 put "$t" $APP/tests/y.rs 'r.spacing(4)'
 expect test_files_are_exempt pass "$t"
 
+t="$(new_tree inline_test_module_is_exempt)"
+put "$t" $APP/x.rs 'fn v() {}
+#[cfg(test)]
+mod tests {
+    fn probe() -> button::Style { let c = Color::from_rgb(0.1, 0.2, 0.3); r.padding(4) }
+}'
+expect inline_test_module_is_exempt pass "$t"
+
+# Control for the one above: a hit before the module still counts, and a
+# `#[cfg(test)]` on an import or a `mod x;` does not end the production code.
+t="$(new_tree hit_before_inline_test_module)"
+put "$t" $APP/x.rs 'fn v() { let c = Color::from_rgb(0.1, 0.2, 0.3); }
+#[cfg(test)]
+mod tests {
+    fn probe() { r.padding(4) }
+}'
+expect hit_before_inline_test_module_is_counted fail "$t"
+put "$t" scripts/style-ratchet-baseline.txt 'inline_style_closures=0
+raw_colors=1
+numeric_padding_spacing=0'
+expect only_the_hit_before_the_module_is_counted pass "$t"
+
+t="$(new_tree cfg_test_on_an_item_does_not_end_the_file)"
+put "$t" $APP/x.rs '#[cfg(test)]
+use crate::probe;
+#[cfg(test)]
+mod tests;
+fn v() { r.padding(4) }'
+expect cfg_test_on_an_item_does_not_end_the_file fail "$t"
+
 t="$(new_tree other_crates_are_exempt)"
 put "$t" crates/signex-widgets/src/x.rs 'let c = Color::from_rgb(0.1, 0.2, 0.3);'
 expect other_crates_are_exempt pass "$t"

@@ -21,8 +21,9 @@
 #
 # Not counted: src/kit/ (the component kit), src/styles/ (the theme module:
 # the tokens, radii and the styles built from them), test files (`tests/`,
-# `tests.rs`, `*_tests.rs`) and comment lines. Inline `#[cfg(test)]` modules
-# in production files are counted. Known blind spots: a call split over
+# `tests.rs`, `*_tests.rs`), comment lines, and an inline `#[cfg(test)] mod x {`
+# block in a production file (it closes the file, so everything from it to
+# the end is test code, exempt by rule). Known blind spots: a call split over
 # several lines is read per line, so a literal on a later line than its
 # `.padding(` is missed; a literal reached through a `const` is not seen.
 #
@@ -56,8 +57,8 @@ counted_files() {
 }
 
 # Hits for one key as `path:line:text`, one per line, comment lines dropped.
-# The /dev/null operand keeps grep printing file names; tr strips CRs so Git
-# Bash agrees with CI.
+# The /dev/null operand keeps awk from reading stdin when no file is counted;
+# awk strips CRs so Git Bash agrees with CI.
 hits() {
   local pattern
   case "$1" in
@@ -71,9 +72,34 @@ hits() {
       pattern='\.(padding|spacing)\(([^)]*[^A-Za-z0-9_.])?[0-9]'
       ;;
   esac
+  # awk reads each file up to its inline test module: a `#[cfg(test)]` (with
+  # any further attributes) followed by `mod <name> {` ends the production
+  # code, since a test module closes the file (clippy::items_after_test_module).
+  # A `#[cfg(test)]` on a `use`, a function or a `mod x;` does not end it.
   {
-    counted_files | tr '\n' '\0' | xargs -0 grep -nE "$pattern" /dev/null || true
-  } | tr -d '\r' | { grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true; }
+    counted_files | tr '\n' '\0' | PAT="$pattern" xargs -0 awk '
+      FNR == 1 { skip = 0; pending = 0 }
+      skip { next }
+      {
+        line = $0
+        sub(/\r$/, "", line)
+        if (pending) {
+          if (line ~ /^[[:space:]]*#\[/) { next }
+          pending = 0
+          if (line ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) {
+            skip = 1
+            next
+          }
+        }
+        if (line ~ /^[[:space:]]*#\[cfg\(test\)\][[:space:]]*mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) {
+          skip = 1
+          next
+        }
+        if (line ~ /^[[:space:]]*#\[cfg\(test\)\]/) { pending = 1; next }
+        if (line ~ ENVIRON["PAT"]) print FILENAME ":" FNR ":" line
+      }
+    ' /dev/null || true
+  } | { grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true; }
 }
 
 count() { hits "$1" | grep -c . || true; }
