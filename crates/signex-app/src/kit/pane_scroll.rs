@@ -193,7 +193,11 @@ mod tests {
             let tall = row_box(pane_scroll(&t, body()).boxed());
             let low = row_box(pane_scroll(&t, short()).boxed());
             for (name, b) in [("tall", tall), ("short", low)] {
-                assert!(b.x >= PANEL_SIDE_INSET - 0.5, "{id:?}: {name} starts at {}", b.x);
+                assert!(
+                    b.x >= PANEL_SIDE_INSET - 0.5,
+                    "{id:?}: {name} starts at {}",
+                    b.x
+                );
                 assert!(
                     b.x + b.width <= end + 0.5,
                     "{id:?}: {name} content under the bar, {b:?}"

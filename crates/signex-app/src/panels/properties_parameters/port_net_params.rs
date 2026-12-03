@@ -89,11 +89,22 @@ pub enum PortNetParamsMsg {
     /// The Parameter item of the Add menu.
     ParameterAddChosen,
     /// A parameter's value, as typed so far.
-    ParameterValueTyped { name: String, value: String },
+    ParameterValueTyped {
+        name: String,
+        value: String,
+    },
     /// A parameter's name, as typed so far (a draft until Enter).
-    ParameterNameTyped { name: String, text: String },
-    ParameterNameSubmitted { name: String },
-    ParameterRemoveClicked { net: String, name: String },
+    ParameterNameTyped {
+        name: String,
+        text: String,
+    },
+    ParameterNameSubmitted {
+        name: String,
+    },
+    ParameterRemoveClicked {
+        net: String,
+        name: String,
+    },
     /// Go to directive, for this directive.
     GoToDirectiveClicked(uuid::Uuid),
 }
@@ -201,8 +212,13 @@ struct Line {
 fn rule_lines(rules: &NetRules) -> Vec<Line> {
     let mm = Some(ids::PANELS_NP_UNIT_MM);
     let part = |v: Option<f64>| v.map_or_else(|| "\u{2013}".to_string(), format_value);
-    let via = (rules.via_diameter_mm.is_some() || rules.via_hole_mm.is_some())
-        .then(|| format!("{} / {}", part(rules.via_diameter_mm), part(rules.via_hole_mm)));
+    let via = (rules.via_diameter_mm.is_some() || rules.via_hole_mm.is_some()).then(|| {
+        format!(
+            "{} / {}",
+            part(rules.via_diameter_mm),
+            part(rules.via_hole_mm)
+        )
+    });
     [
         (ids::PANELS_NP_WIDTH, rules.width_mm.map(format_value), mm),
         (
@@ -491,13 +507,11 @@ fn add_bar<'a>(ctx: &PanelContext, panel: &PortNetParams) -> Element<'a, PanelMs
     );
     if panel.add_open {
         let item = |label: MessageId, press: PortNetParamsMsg| {
-            let button = signex_widgets::button(
-                text(signex_i18n::t!(i18n, label)).size(TS.body),
-            )
-            .padding([SP.s, SP.l])
-            .width(Length::Fill)
-            .on_press(PanelMsg::PortNetParams(press))
-            .style(crate::panels::form_look::ghost_button);
+            let button = signex_widgets::button(text(signex_i18n::t!(i18n, label)).size(TS.body))
+                .padding([SP.s, SP.l])
+                .width(Length::Fill)
+                .on_press(PanelMsg::PortNetParams(press))
+                .style(crate::panels::form_look::ghost_button);
             container(button)
                 .padding([SP.xs, PAD_X])
                 .width(Length::Fill)
@@ -538,9 +552,7 @@ pub fn port_net_params_body<'a>(
             &fallback
         }
     };
-    let mut body = Column::new()
-        .width(Length::Fill)
-        .push(tabs(ctx, panel.tab));
+    let mut body = Column::new().width(Length::Fill).push(tabs(ctx, panel.tab));
     let mut blocks: Vec<Element<'a, PanelMsg>> = Vec::new();
     if matches!(panel.tab, NetParamsTab::All | NetParamsTab::Parameters) {
         for param in &panel.parameters {
@@ -593,7 +605,9 @@ pub fn net_params_section_for_net<'a>(
     muted: Color,
     border_c: Color,
 ) -> Option<Element<'a, PanelMsg>> {
-    ctx.port_net_params.as_deref().filter(|p| p.owner == owner)?;
+    ctx.port_net_params
+        .as_deref()
+        .filter(|p| p.owner == owner)?;
     Some(net_params_section(ctx, owner, muted, border_c))
 }
 

@@ -11,8 +11,8 @@ use super::linked::{
     Segment, illustration, linked, linked_row, prefixed, segments, two_fields, unit, with_unit,
 };
 use super::rows::{
-    Look, Section, any_layer_row, field, input, labelled, labelled_text, stack,
-    sunken_value, with_tip,
+    Look, Section, any_layer_row, field, input, labelled, labelled_text, stack, sunken_value,
+    with_tip,
 };
 use super::{PcbPrimitiveMsg, PrimitiveField as F, SP, TS, TextFacts, format_number};
 use crate::panels::{PanelContext, PanelMsg, form_look};

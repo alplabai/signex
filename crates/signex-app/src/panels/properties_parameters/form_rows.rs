@@ -183,9 +183,9 @@ where
 {
     crate::kit::property_row(
         property_label(label, label_c),
-        iced::widget::pick_list(Some(selected), choices, |c: &crate::choice::Choice<T>| c
-            .label
-            .clone())
+        iced::widget::pick_list(Some(selected), choices, |c: &crate::choice::Choice<T>| {
+            c.label.clone()
+        })
         .graphite()
         .on_select(move |c: crate::choice::Choice<T>| on_change(c.value))
         .padding([SP.xs, 6.0])

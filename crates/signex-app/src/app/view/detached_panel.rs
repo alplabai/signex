@@ -97,8 +97,9 @@ impl Signex {
         let i18n = &self.ui_state.i18n;
         let body = match kind {
             // The window is narrow: the Nets mode is the compact list.
-            PanelKind::PcbNets => crate::panels::pcb_nets::compact_body(ctx)
-                .map(crate::dock::DockMessage::Panel),
+            PanelKind::PcbNets => {
+                crate::panels::pcb_nets::compact_body(ctx).map(crate::dock::DockMessage::Panel)
+            }
             // The same surfaces as the docked and floating panel.
             other => crate::dock::panel_body(
                 other,
@@ -219,7 +220,10 @@ mod tests {
             for want in ["Projects", "e1m-carrier.snxpcb"] {
                 let found = texts.iter().find(|x| x.text == want);
                 let found = found.unwrap_or_else(|| panic!("{want} missing: {texts:#?}"));
-                assert!(found.bounds.y + found.bounds.height <= PANEL_TITLE_HEIGHT, "{want}");
+                assert!(
+                    found.bounds.y + found.bounds.height <= PANEL_TITLE_HEIGHT,
+                    "{want}"
+                );
             }
             let body_text = crate::layout_probe::find(&texts, "body");
             assert!(body_text.bounds.y >= PANEL_TITLE_HEIGHT, "{id:?}");

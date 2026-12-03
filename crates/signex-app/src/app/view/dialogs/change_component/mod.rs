@@ -108,8 +108,7 @@ pub(crate) fn view<'a>(
     let body = if windowed {
         let ink = crate::styles::tokens::resolve(tokens).ink3;
         column![
-            container(text(UserText::new(note)).size(TS.caption).color(ink))
-                .padding([SP.xs, SP.l]),
+            container(text(UserText::new(note)).size(TS.caption).color(ink)).padding([SP.xs, SP.l]),
             body,
         ]
         .height(Length::Fill)

@@ -561,7 +561,8 @@ impl Signex {
         // Taken before the snapshot below borrows `self`.
         let directive_panel = self.document_view.panel_ctx.directive_panel.take();
         let port_net_params = self.document_view.panel_ctx.port_net_params.take();
-        let orphan_net_parameters = std::mem::take(&mut self.document_view.panel_ctx.orphan_net_parameters);
+        let orphan_net_parameters =
+            std::mem::take(&mut self.document_view.panel_ctx.orphan_net_parameters);
         // Moved, not cloned: a clone of an editor's content loses its cursor.
         let pcb_frame_text = self.document_view.panel_ctx.pcb_frame_text.take();
         let active_schematic_snapshot = self.active_render_snapshot();

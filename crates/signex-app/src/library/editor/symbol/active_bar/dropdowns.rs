@@ -242,7 +242,12 @@ fn place_entries(
     i18n: &I18n,
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     let picked = facts.items > 0;
-    let select_tool = || sym(path.clone(), SymbolEditorMsg::SetTool(SymbolToolMsg::Select));
+    let select_tool = || {
+        sym(
+            path.clone(),
+            SymbolEditorMsg::SetTool(SymbolToolMsg::Select),
+        )
+    };
     vec![
         DropdownEntry::Item(DropdownItem::new("Move", select_tool()).icon(ic::icon_dd_move(tid))),
         unavailable(
@@ -301,7 +306,12 @@ fn place_entries(
 /// reason. All runs the same select-all as the keyboard.
 fn select_entries(path: PathBuf, tid: ThemeId, i18n: &I18n) -> Vec<DropdownEntry<LibraryMessage>> {
     let missing = ids::EDITORS_SYMBOL_BAR_UNAVAILABLE;
-    let select_tool = || sym(path.clone(), SymbolEditorMsg::SetTool(SymbolToolMsg::Select));
+    let select_tool = || {
+        sym(
+            path.clone(),
+            SymbolEditorMsg::SetTool(SymbolToolMsg::Select),
+        )
+    };
     let arm = |label: &'static str, icon: Option<iced::widget::svg::Handle>| {
         let row = DropdownItem::new(label, select_tool());
         DropdownEntry::Item(match icon {

@@ -3,7 +3,7 @@
 //! the Add menu, with the messages they send.
 
 use super::{
-    NetParamsTab, NetParametersRow, OrphanNetParameters, ParameterRowView, PortNetParams,
+    NetParametersRow, NetParamsTab, OrphanNetParameters, ParameterRowView, PortNetParams,
     PortNetParamsMsg,
 };
 use crate::layout_probe::{LaidOutText, lay_out_texts, messages_for_events};
@@ -49,7 +49,10 @@ fn panel(tab: NetParamsTab, add_open: bool, listed: bool) -> PortNetParams {
 }
 
 /// `panel` with the parameters `rows`: (name, value, sheet, overridden by).
-fn with_parameters(mut panel: PortNetParams, rows: &[(&str, &str, &str, Option<&str>)]) -> PortNetParams {
+fn with_parameters(
+    mut panel: PortNetParams,
+    rows: &[(&str, &str, &str, Option<&str>)],
+) -> PortNetParams {
     panel.parameters = rows
         .iter()
         .map(|(name, value, sheet, over)| ParameterRowView {
@@ -116,7 +119,12 @@ fn click(ctx: &PanelContext, label: &str) -> Vec<PanelMsg> {
             iced::mouse::Button::Left,
         )),
     ];
-    messages_for_events(view_panel(PanelKind::Properties, ctx), WINDOW, over, &events)
+    messages_for_events(
+        view_panel(PanelKind::Properties, ctx),
+        WINDOW,
+        over,
+        &events,
+    )
 }
 
 /// The listed directive reads per tab: All shows rules and classes, Rules
@@ -125,7 +133,12 @@ fn click(ctx: &PanelContext, label: &str) -> Vec<PanelMsg> {
 fn each_tab_lists_what_it_names() {
     for theme in THEMES {
         let shown = texts(&context(theme, panel(NetParamsTab::All, false, true)));
-        for label in ["Net Parameters directive", "Go to directive", "0.37", "HV_CLASS"] {
+        for label in [
+            "Net Parameters directive",
+            "Go to directive",
+            "0.37",
+            "HV_CLASS",
+        ] {
             assert!(has(&shown, label), "All lacks {label:?} in {theme:?}");
         }
         assert!(!has(&shown, "No Parameters"), "{theme:?}");
@@ -137,7 +150,10 @@ fn each_tab_lists_what_it_names() {
         let shown = texts(&context(theme, panel(NetParamsTab::Classes, false, true)));
         assert!(has(&shown, "HV_CLASS") && !has(&shown, "0.37"), "{theme:?}");
 
-        let shown = texts(&context(theme, panel(NetParamsTab::Parameters, false, true)));
+        let shown = texts(&context(
+            theme,
+            panel(NetParamsTab::Parameters, false, true),
+        ));
         assert!(has(&shown, "No Parameters"), "{theme:?}");
         assert!(!has(&shown, "Go to directive"), "{theme:?}");
     }
@@ -175,8 +191,14 @@ fn a_listed_directive_lines_up_and_stays_in_the_panel() {
             heading.bounds.x,
             width.bounds.x
         );
-        assert!(go_to.bounds.x > heading.bounds.x + heading.bounds.width, "{theme:?}");
-        assert!(go_to.bounds.x + go_to.bounds.width <= WINDOW.width, "{theme:?}");
+        assert!(
+            go_to.bounds.x > heading.bounds.x + heading.bounds.width,
+            "{theme:?}"
+        );
+        assert!(
+            go_to.bounds.x + go_to.bounds.width <= WINDOW.width,
+            "{theme:?}"
+        );
     }
 }
 
@@ -224,9 +246,15 @@ fn another_sheets_parameters_are_read_only_with_their_source() {
             "overridden by root.snxsch",
             "5 V",
         ] {
-            assert!(has(&shown, label), "{label:?} missing in {theme:?}: {shown:#?}");
+            assert!(
+                has(&shown, label),
+                "{label:?} missing in {theme:?}: {shown:#?}"
+            );
         }
-        assert!(!has(&shown, "Remove"), "nothing here is editable in {theme:?}");
+        assert!(
+            !has(&shown, "Remove"),
+            "nothing here is editable in {theme:?}"
+        );
         assert!(!has(&shown, "No Parameters"), "{theme:?}");
 
         let rules = with_parameters(panel(NetParamsTab::Rules, false, false), &rows);
@@ -307,13 +335,14 @@ fn orphan_parameters_are_listed_with_a_hint_and_remove() {
 fn the_add_menu_offers_a_directive_for_this_port() {
     for theme in THEMES {
         let closed = context(theme, panel(NetParamsTab::All, false, false));
-        assert!(!has(&texts(&closed), "Net Parameters directive"), "{theme:?}");
+        assert!(
+            !has(&texts(&closed), "Net Parameters directive"),
+            "{theme:?}"
+        );
         let sent = click(&closed, "Add \u{25BE}");
         assert!(
-            sent.iter().any(|m| matches!(
-                m,
-                PanelMsg::PortNetParams(PortNetParamsMsg::AddMenuToggled)
-            )),
+            sent.iter()
+                .any(|m| matches!(m, PanelMsg::PortNetParams(PortNetParamsMsg::AddMenuToggled))),
             "{theme:?}: {sent:?}"
         );
 

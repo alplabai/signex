@@ -4,8 +4,8 @@
 //! drag message and offset; and in an OS window of its own there is no
 //! title bar. Light and Dark.
 
-use iced::{Element, Point, Rectangle, Size};
 use iced::advanced::widget::Id;
+use iced::{Element, Point, Rectangle, Size};
 use signex_i18n::{I18n, MessageId, ids};
 use signex_types::theme::{ThemeId, theme_tokens};
 
@@ -178,7 +178,10 @@ fn each_card_has_a_title_bar_a_body_inset_and_a_footer_inside() {
                 .find(|t| t.text == dialog.inside)
                 .unwrap_or_else(|| panic!("{what}: no {:?}", dialog.inside))
                 .bounds;
-            assert!(body.y >= card.y + DIALOG_HEAD_HEIGHT, "{what}: under the bar");
+            assert!(
+                body.y >= card.y + DIALOG_HEAD_HEIGHT,
+                "{what}: under the bar"
+            );
             assert!(body.x > card.x, "{what}: inside the card's edge");
             for label in dialog.footer {
                 let b = texts
@@ -192,7 +195,10 @@ fn each_card_has_a_title_bar_a_body_inset_and_a_footer_inside() {
                         && b.x + b.width <= card.x + card.width,
                     "{what}: {label} outside the card {b:?} {card:?}"
                 );
-                assert!(b.y > title.y + title.height, "{what}: {label} under the title");
+                assert!(
+                    b.y > title.y + title.height,
+                    "{what}: {label} under the title"
+                );
             }
         }
     }
@@ -214,7 +220,9 @@ fn the_title_bar_drags_the_card_by_the_apps_offset() {
                     .any(|m| format!("{m:?}").contains("ModalDragStart")),
                 "{what}: {sent:?}"
             );
-            app.ui_state.modal_offsets.insert(dialog.modal, (30.0, 20.0));
+            app.ui_state
+                .modal_offsets
+                .insert(dialog.modal, (30.0, 20.0));
             let moved = card_of((dialog.window)(&app));
             assert!(
                 (moved.x - home.x - 30.0).abs() < 0.5 && (moved.y - home.y - 20.0).abs() < 0.5,
@@ -239,8 +247,13 @@ fn the_keys_come_from_the_dialogs_own_spec() {
         let dialog = by_modal(modal);
         let mut app = opened(&dialog, ThemeId::GraphiteLight);
         let keys = app.kit_modal_keys().pop().expect("claims keys");
-        assert!(format!("{:?}", keys.escape).to_lowercase().contains("cancel")
-            || format!("{:?}", keys.escape).contains("CreateChildSheetAnswered"), "{modal:?}");
+        assert!(
+            format!("{:?}", keys.escape)
+                .to_lowercase()
+                .contains("cancel")
+                || format!("{:?}", keys.escape).contains("CreateChildSheetAnswered"),
+            "{modal:?}"
+        );
         assert_eq!(keys.enter.is_some(), enter, "{modal:?}");
         app.ui_state
             .windows
@@ -255,9 +268,10 @@ fn a_detached_card_has_no_title_bar() {
     let i18n = I18n::en_us_ref();
     for dialog in dialogs() {
         let mut app = opened(&dialog, ThemeId::GraphiteLight);
-        app.ui_state
-            .windows
-            .insert(iced::window::Id::unique(), WindowKind::DetachedModal(dialog.modal));
+        app.ui_state.windows.insert(
+            iced::window::Id::unique(),
+            WindowKind::DetachedModal(dialog.modal),
+        );
         let texts = plain(lay_out_texts((dialog.body)(&app), WINDOW));
         let title = i18n.message_plain(dialog.title, &[]);
         assert!(
@@ -265,6 +279,10 @@ fn a_detached_card_has_no_title_bar() {
             "{:?}: the OS window carries the title",
             dialog.modal
         );
-        assert!(texts.iter().any(|t| t.text == dialog.inside), "{:?}", dialog.modal);
+        assert!(
+            texts.iter().any(|t| t.text == dialog.inside),
+            "{:?}",
+            dialog.modal
+        );
     }
 }

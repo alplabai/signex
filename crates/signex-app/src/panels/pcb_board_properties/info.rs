@@ -241,7 +241,10 @@ fn tile_grid<'a>(form: &Form<'a>, tiles: Vec<Tile<'a>>, width: f32) -> Element<'
         2
     };
     // Every tile has `tile_height()`, so a row's tiles are one height.
-    let cells = tiles.into_iter().map(|tile| stat_tile(form, tile)).collect();
+    let cells = tiles
+        .into_iter()
+        .map(|tile| stat_tile(form, tile))
+        .collect();
     container(kit::cell_grid(columns, gap, cells))
         .padding([SP.xs, SP.m])
         .width(Length::Fill)

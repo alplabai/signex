@@ -40,18 +40,18 @@ pub(super) fn view_sidebar<'a>(
     let panel = crate::styles::ti(tokens.panel_bg);
     let line = theme_ext::border_color(tokens);
     container(crate::kit::pane_scroll(tokens, body.boxed()))
-    .width(Length::Fixed(SIDEBAR_W))
-    .height(Length::Fill)
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: Some(iced::Background::Color(panel)),
-        border: Border {
-            color: line,
-            right: iced::border::Side::default().width(1.0),
-            ..Border::default()
-        },
-        ..iced::widget::container::Style::default()
-    })
-    .boxed()
+        .width(Length::Fixed(SIDEBAR_W))
+        .height(Length::Fill)
+        .style(move |_: &Theme| iced::widget::container::Style {
+            background: Some(iced::Background::Color(panel)),
+            border: Border {
+                color: line,
+                right: iced::border::Side::default().width(1.0),
+                ..Border::default()
+            },
+            ..iced::widget::container::Style::default()
+        })
+        .boxed()
 }
 
 /// The message the TABLES header's add button sends; `None` on a

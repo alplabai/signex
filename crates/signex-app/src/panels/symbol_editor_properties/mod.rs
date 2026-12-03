@@ -60,8 +60,8 @@ pub(super) fn view_symbol_editor_properties<'a>(
             .width(Length::Fill)
             .boxed(),
     )
-        .height(Length::Shrink)
-        .boxed()
+    .height(Length::Shrink)
+    .boxed()
 }
 
 /// The name of part `part`: "Part 0 (shared)", "Part 1 (A)", or past Z

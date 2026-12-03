@@ -35,7 +35,11 @@ impl Signex {
     ) -> Option<crate::kit::modal::ModalKeys<Message>> {
         self.ui_state.project_close_confirm.as_ref()?;
         let cancel = Message::Project(ProjectMsg::CloseConfirm(ProjectCloseChoice::Cancel));
-        self.kit_dialog_keys("project-close-confirm", ModalId::ProjectCloseConfirm, cancel)
+        self.kit_dialog_keys(
+            "project-close-confirm",
+            ModalId::ProjectCloseConfirm,
+            cancel,
+        )
     }
 
     pub(in crate::app::view) fn view_project_close_confirm(&self) -> Element<'_, Message> {

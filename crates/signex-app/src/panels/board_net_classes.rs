@@ -505,10 +505,8 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     for class in &view.classes {
         table = table.push(class_row(ctx, view, class));
     }
-    col.push(
-        crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table.boxed()).boxed(),
-    )
-    .boxed()
+    col.push(crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table.boxed()).boxed())
+        .boxed()
 }
 
 // The PCB panel's Net Classes mode (mockup row 106): the classes as a list

@@ -96,8 +96,8 @@ pub(crate) fn panel_scrollable<'a, M: 'a>(content: impl Into<Element<'a, M>>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout_probe::{find, lay_out_texts};
     use crate::kit::metrics::{PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
+    use crate::layout_probe::{find, lay_out_texts};
     use iced::widget::scrollable;
     use iced::{Length, Widget as _};
     use signex_widgets::{raw, text};

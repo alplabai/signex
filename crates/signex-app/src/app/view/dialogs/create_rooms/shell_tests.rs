@@ -86,7 +86,10 @@ fn an_invalid_margin_shows_its_message_and_turns_create_off() {
         let valid = open(id, "1.5", dir.path());
         let shown = texts(&valid);
         assert!(has(&shown, CREATE), "{id:?}");
-        assert!(!has(&shown, NOT_A_NUMBER) && !has(&shown, NEGATIVE), "{id:?}");
+        assert!(
+            !has(&shown, NOT_A_NUMBER) && !has(&shown, NEGATIVE),
+            "{id:?}"
+        );
         assert!(!has(&shown, BLOCKED), "{id:?}");
         let sent = messages_on_click(valid.view_create_rooms_dialog(), WINDOW, &create_label());
         assert_eq!(sent.len(), 1, "{id:?}: Create sends Confirmed");
@@ -118,7 +121,11 @@ fn an_invalid_margin_draws_the_field_in_the_error_look() {
         // so only the frame colour can differ.
         let crop = |typed: &str| {
             let app = open(id, typed, dir.path());
-            let field = find(&lay_out_inputs(app.view_create_rooms_dialog(), WINDOW), typed).bounds;
+            let field = find(
+                &lay_out_inputs(app.view_create_rooms_dialog(), WINDOW),
+                typed,
+            )
+            .bounds;
             let pixels = draw_pixels(app.view_create_rooms_dialog(), WINDOW);
             let top = (field.center_y() - FIELD_HEIGHT / 2.0).floor() as usize - 1;
             let left = (field.x - FIELD_PAD_X).floor() as usize - 1;
@@ -170,7 +177,10 @@ fn the_shell_has_a_title_bar_a_body_and_a_footer_inside_the_card() {
         assert!((card.width - super::SIZE.0).abs() < 0.5, "{id:?} {card:?}");
         assert!((card.height - super::SIZE.1).abs() < 0.5, "{id:?} {card:?}");
         assert!((card.center_x() - WINDOW.width / 2.0).abs() < 0.5, "{id:?}");
-        assert!((card.center_y() - WINDOW.height / 2.0).abs() < 0.5, "{id:?}");
+        assert!(
+            (card.center_y() - WINDOW.height / 2.0).abs() < 0.5,
+            "{id:?}"
+        );
         let shown = texts(&app);
         let title = find(&shown, "Create Rooms from Sheets").bounds;
         assert!(
@@ -183,7 +193,10 @@ fn the_shell_has_a_title_bar_a_body_and_a_footer_inside_the_card() {
             .expect("the project line");
         assert!(project.bounds.x > title.x + title.width, "{id:?}");
         let body = find(&shown, "ROOMS TO CREATE").bounds;
-        assert!(body.y >= card.y + DIALOG_HEAD_HEIGHT, "{id:?}: under the bar");
+        assert!(
+            body.y >= card.y + DIALOG_HEAD_HEIGHT,
+            "{id:?}: under the bar"
+        );
         for button in ["Cancel", CREATE] {
             let b = find(&shown, button).bounds;
             assert!(b.y > body.y, "{id:?} {button}: under the body");

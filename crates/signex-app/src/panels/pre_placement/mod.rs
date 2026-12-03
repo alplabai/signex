@@ -110,11 +110,9 @@ pub(super) fn view<'a>(pp: &PrePlacementData, ctx: &'a PanelContext) -> Element<
     }
     col = col.push(location(pp, ctx, look).boxed());
     col = col.push(properties(pp, ctx, look));
-    container(
-        super::panel_scrollable(col.boxed()),
-    )
-    .width(Length::Fill)
-    .boxed()
+    container(super::panel_scrollable(col.boxed()))
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// The cursor, the point untyped coordinates follow.

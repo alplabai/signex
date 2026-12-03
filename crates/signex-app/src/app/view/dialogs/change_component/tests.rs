@@ -703,12 +703,18 @@ fn the_shell_has_a_title_bar_a_body_and_a_footer_inside_the_card() {
                 })
                 .collect();
             let title = crate::layout_probe::find(&laid, "Change Component").bounds;
-            assert!(title.y + title.height <= DIALOG_HEAD_HEIGHT, "{id:?} {title:?}");
+            assert!(
+                title.y + title.height <= DIALOG_HEAD_HEIGHT,
+                "{id:?} {title:?}"
+            );
             let note = laid
                 .iter()
                 .find(|t| t.text.contains(" · ") && t.bounds.y < DIALOG_HEAD_HEIGHT)
                 .expect("the note in the title bar");
-            assert!(note.bounds.x > title.x + title.width, "{id:?}: after the title");
+            assert!(
+                note.bounds.x > title.x + title.width,
+                "{id:?}: after the title"
+            );
             let cancel = crate::layout_probe::find(&laid, "Cancel").bounds;
             let main = crate::layout_probe::find(&laid, primary).bounds;
             assert!(cancel.x < main.x, "{id:?} {primary}: Cancel before it");

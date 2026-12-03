@@ -14,8 +14,7 @@ use signex_widgets::{PickListPlaceholder as _, text};
 
 use super::super::rows::value_row;
 use crate::panels::{
-    BoardSketchAttrMsg, BoardTargetProps, ComponentChoice, LayerChoice, PanelMsg,
-    PanelPalette,
+    BoardSketchAttrMsg, BoardTargetProps, ComponentChoice, LayerChoice, PanelMsg, PanelPalette,
 };
 use crate::styles::{Spacing, TypeScale};
 

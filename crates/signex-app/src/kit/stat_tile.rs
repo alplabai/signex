@@ -13,8 +13,8 @@ use super::metrics::{
     STAT_PAD_Y, STAT_VALUE_TEXT,
 };
 use crate::styles::radii::Radii;
-use crate::styles::{HAIRLINE, Spacing, TypeScale, ti};
 use crate::styles::tokens::resolve;
+use crate::styles::{HAIRLINE, Spacing, TypeScale, ti};
 
 /// Padding inside a tile.
 pub fn padding() -> Padding {

@@ -13,7 +13,8 @@ use iced::font::Weight;
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, container, mouse_area, svg};
 use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _, border,
+    Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _,
+    border,
 };
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, text};
@@ -404,17 +405,21 @@ pub fn window_close<'a, M: Clone + 'a>(
             color: Some(ink),
             ..Default::default()
         });
-    button(container(icon).center_x(Length::Fill).center_y(Length::Fill))
-        .width(PANEL_CLOSE_WIDTH)
-        .height(Length::Fill)
-        .padding(0)
-        .on_press(on_press)
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover)),
-            ..button::Style::default()
-        })
-        .boxed()
+    button(
+        container(icon)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
+    )
+    .width(PANEL_CLOSE_WIDTH)
+    .height(Length::Fill)
+    .padding(0)
+    .on_press(on_press)
+    .style(move |_: &Theme, status: button::Status| button::Style {
+        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+            .then_some(Background::Color(hover)),
+        ..button::Style::default()
+    })
+    .boxed()
 }
 
 /// The panel: title bar, tabs, search, body, footer, tabs again when they
@@ -632,7 +637,10 @@ mod tests {
             let t = theme_tokens(id);
             let spec = Panel::untitled(vec![text(u("Clear")).boxed()], scrolled("body"));
             let laid = lay_out_texts(panel(&t, spec), WINDOW);
-            assert!(find(&laid, "Clear").bounds.y < find(&laid, "body").bounds.y, "{id:?}");
+            assert!(
+                find(&laid, "Clear").bounds.y < find(&laid, "body").bounds.y,
+                "{id:?}"
+            );
             assert!(laid.iter().all(|l| l.text != "Properties"), "{id:?}");
         }
     }

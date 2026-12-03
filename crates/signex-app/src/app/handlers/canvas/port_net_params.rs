@@ -122,7 +122,10 @@ impl Signex {
 
     fn net_parameters_snapshot(
         &self,
-    ) -> (Option<PortNetParams>, Vec<crate::panels::OrphanNetParameters>) {
+    ) -> (
+        Option<PortNetParams>,
+        Vec<crate::panels::OrphanNetParameters>,
+    ) {
         let Some(engine) = self.document_state.edit_engine() else {
             return (None, Vec::new());
         };
@@ -268,7 +271,12 @@ impl Signex {
 
     /// Rename (`new_name`) or revalue (`value`) a parameter of the selected
     /// net. A run of value edits is one undo step.
-    fn update_net_parameter(&mut self, name: &str, new_name: Option<String>, value: Option<String>) {
+    fn update_net_parameter(
+        &mut self,
+        name: &str,
+        new_name: Option<String>,
+        value: Option<String>,
+    ) {
         let Some(net) = self
             .document_view
             .panel_ctx

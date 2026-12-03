@@ -322,8 +322,5 @@ fn value_note<'a>(
     } else {
         return None;
     };
-    Some(
-        container(text(note).size(TS.caption).color(color))
-            .boxed(),
-    )
+    Some(container(text(note).size(TS.caption).color(color)).boxed())
 }

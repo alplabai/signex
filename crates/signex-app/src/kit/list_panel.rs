@@ -132,7 +132,11 @@ mod tests {
             for text in ["NAME", "R1"] {
                 let b = find(&laid, text).bounds;
                 assert!(b.x >= PANEL_SIDE_INSET - 0.5, "{id:?}: {text} at {}", b.x);
-                assert!(b.x + b.width <= end + 0.5, "{id:?}: {text} ends at {}", b.x + b.width);
+                assert!(
+                    b.x + b.width <= end + 0.5,
+                    "{id:?}: {text} ends at {}",
+                    b.x + b.width
+                );
             }
         }
     }

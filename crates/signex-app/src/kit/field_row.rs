@@ -249,15 +249,20 @@ mod tests {
                 8.0,
             );
             let size = crate::layout_probe::root_size(again, window);
-            let line = find(&lay_out_texts(
-                property_row::<()>(
-                    text(UserText::new("W")).boxed(),
-                    text(UserText::new("x")).boxed(),
-                    Alignment::Center,
-                    8.0,
+            let line = find(
+                &lay_out_texts(
+                    property_row::<()>(
+                        text(UserText::new("W")).boxed(),
+                        text(UserText::new("x")).boxed(),
+                        Alignment::Center,
+                        8.0,
+                    ),
+                    window,
                 ),
-                window,
-            ), "x").bounds.height;
+                "x",
+            )
+            .bounds
+            .height;
             assert!((size.height - (line + 4.0)).abs() < 0.5, "{id:?} {size:?}");
         }
     }

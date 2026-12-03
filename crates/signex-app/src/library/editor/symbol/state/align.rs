@@ -106,9 +106,7 @@ fn offsets(anchors: &[(Item, [f64; 2])], op: SymbolAlign) -> Vec<(Item, (f64, f6
         SymbolAlign::Right => shifts(anchors, |p| (x_hi - p[0], 0.0)),
         SymbolAlign::Top => shifts(anchors, |p| (0.0, y_hi - p[1])),
         SymbolAlign::Bottom => shifts(anchors, |p| (0.0, y_lo - p[1])),
-        SymbolAlign::HorizontalCenters => {
-            shifts(anchors, |p| ((x_lo + x_hi) / 2.0 - p[0], 0.0))
-        }
+        SymbolAlign::HorizontalCenters => shifts(anchors, |p| ((x_lo + x_hi) / 2.0 - p[0], 0.0)),
         SymbolAlign::VerticalCenters => shifts(anchors, |p| (0.0, (y_lo + y_hi) / 2.0 - p[1])),
         SymbolAlign::DistributeHorizontally => spread(anchors, 0, x_lo, x_hi),
         SymbolAlign::DistributeVertically => spread(anchors, 1, y_lo, y_hi),
@@ -124,12 +122,7 @@ fn shifts(
 
 /// Spread the anchors evenly along axis `k` between `lo` and `hi`, in the
 /// order they already have along it.
-fn spread(
-    anchors: &[(Item, [f64; 2])],
-    k: usize,
-    lo: f64,
-    hi: f64,
-) -> Vec<(Item, (f64, f64))> {
+fn spread(anchors: &[(Item, [f64; 2])], k: usize, lo: f64, hi: f64) -> Vec<(Item, (f64, f64))> {
     let mut order: Vec<usize> = (0..anchors.len()).collect();
     order.sort_by(|&a, &b| anchors[a].1[k].total_cmp(&anchors[b].1[k]));
     let step = (hi - lo) / (anchors.len() - 1) as f64;

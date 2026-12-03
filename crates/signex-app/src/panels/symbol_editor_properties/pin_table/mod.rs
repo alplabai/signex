@@ -106,9 +106,7 @@ pub(crate) fn view_pin_table<'a>(
     } else {
         grid::view(sym, &listed, &issues, ui, &form)
     };
-    body = body.push(
-        crate::panels::panel_scrollable(rows).boxed(),
-    );
+    body = body.push(crate::panels::panel_scrollable(rows).boxed());
     body = body.push(rule(&form));
     body = body.push(foot(sym, &form));
     container(body)

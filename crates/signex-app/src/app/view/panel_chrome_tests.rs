@@ -84,8 +84,14 @@ fn a_docked_panel_and_the_same_panel_detached_share_their_insets() {
                 .unwrap_or_else(|| panic!("{id:?}: no title {name:?} in {texts:#?}"))
         };
         let (a, b) = (title(&docked), title(&detached));
-        assert!((a.x - PANEL_TITLE_PAD_LEFT).abs() < 0.5, "{id:?}: docked {a:?}");
-        assert!((b.x - PANEL_TITLE_PAD_LEFT).abs() < 0.5, "{id:?}: detached {b:?}");
+        assert!(
+            (a.x - PANEL_TITLE_PAD_LEFT).abs() < 0.5,
+            "{id:?}: docked {a:?}"
+        );
+        assert!(
+            (b.x - PANEL_TITLE_PAD_LEFT).abs() < 0.5,
+            "{id:?}: detached {b:?}"
+        );
         assert!((a.y - b.y).abs() < 0.5, "{id:?}: {a:?} vs {b:?}");
 
         let docked_body = body(&docked);

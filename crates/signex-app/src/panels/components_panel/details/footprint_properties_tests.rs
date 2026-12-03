@@ -56,7 +56,13 @@ fn drawn_text(model: &PreviewFootprint, tokens: &ThemeTokens) -> (String, Previe
     let moved = Event::Mouse(mouse::Event::CursorMoved {
         position: Point::new(10.0, 10.0),
     });
-    let _ = Program::<()>::update(&program, &mut state, &moved, BOX, mouse::Cursor::Unavailable);
+    let _ = Program::<()>::update(
+        &program,
+        &mut state,
+        &moved,
+        BOX,
+        mouse::Cursor::Unavailable,
+    );
     let renderer = headless_renderer();
     let layers = Program::<()>::draw(
         &program,
@@ -82,7 +88,11 @@ fn assert_reads_as(dump: &str, state: &PreviewState, model: &PreviewFootprint, p
     for n in 1..=pads {
         assert!(has_text(dump, &n.to_string()), "pad {n}");
     }
-    assert!(!has_text(dump, &(pads + 1).to_string()), "no pad {}", pads + 1);
+    assert!(
+        !has_text(dump, &(pads + 1).to_string()),
+        "no pad {}",
+        pads + 1
+    );
 }
 
 /// The section's preview is the Components panel's drawing of the same
@@ -114,7 +124,10 @@ fn the_properties_preview_is_the_components_preview_height() {
             fitted_footprint::<()>(&model, &tokens, PREVIEW_HEIGHT),
             iced::Size::new(240.0, 400.0),
         );
-        assert!((size.height - PREVIEW_HEIGHT).abs() < 0.5, "{id:?} {size:?}");
+        assert!(
+            (size.height - PREVIEW_HEIGHT).abs() < 0.5,
+            "{id:?} {size:?}"
+        );
         assert!((size.width - 240.0).abs() < 0.5, "{id:?} {size:?}");
     }
 }
@@ -159,15 +172,24 @@ fn the_dropdown_pick_changes_the_preview_and_its_size_text() {
         let tokens = theme_tokens(id);
         let shown_default = d.shown_footprint(None, &i18n).expect("the default");
         assert_eq!(shown_default.reference, default);
-        let before = d.footprint_preview(Some(&shown_default.reference)).expect("default");
+        let before = d
+            .footprint_preview(Some(&shown_default.reference))
+            .expect("default");
         assert_eq!(before.name, "Chip-0805", "{id:?}");
         let (dump, state) = drawn_text(before, &tokens);
         assert_reads_as(&dump, &state, before, 3);
 
-        let shown_pick = d.shown_footprint(Some(&alternate), &i18n).expect("the pick");
+        let shown_pick = d
+            .shown_footprint(Some(&alternate), &i18n)
+            .expect("the pick");
         assert_eq!(shown_pick.reference, alternate);
-        let after = d.footprint_preview(Some(&shown_pick.reference)).expect("pick");
-        assert_eq!(after.name, shown_pick.label, "{id:?}: the dropdown names the preview");
+        let after = d
+            .footprint_preview(Some(&shown_pick.reference))
+            .expect("pick");
+        assert_eq!(
+            after.name, shown_pick.label,
+            "{id:?}: the dropdown names the preview"
+        );
         let (picked, picked_state) = drawn_text(after, &tokens);
         assert_reads_as(&picked, &picked_state, after, 2);
         assert_ne!(

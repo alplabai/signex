@@ -642,7 +642,10 @@ mod tests {
             let sized = spec(ModalSize::Small).sized(700.0, Some(400.0));
             let laid = lay_out_texts(modal(&t, sized, body(false), None), WINDOW);
             let save = find(&laid, "Save");
-            assert!(save.bounds.y + save.bounds.height <= b.y + b.height, "{id:?}");
+            assert!(
+                save.bounds.y + save.bounds.height <= b.y + b.height,
+                "{id:?}"
+            );
         }
     }
 
@@ -661,7 +664,10 @@ mod tests {
                 "{id:?}: one line"
             );
             let card = card_bounds(modal(&t, spec(ModalSize::Medium), body(false), None));
-            let padded = lay_out_texts(modal(&t, spec(ModalSize::Medium), body(false), None), WINDOW);
+            let padded = lay_out_texts(
+                modal(&t, spec(ModalSize::Medium), body(false), None),
+                WINDOW,
+            );
             let bare = lay_out_texts(
                 modal(&t, spec(ModalSize::Medium).own_scroll(), body(false), None),
                 WINDOW,

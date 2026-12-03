@@ -93,9 +93,9 @@ pub(crate) fn rule_editor_columns<M: Clone + 'static>(
         tokens,
         pin_matrix::view(&editor),
     ))
-        .width(MATRIX_COL_W)
-        .height(Length::Fill)
-        .style(crate::styles::toolbar_strip(tokens));
+    .width(MATRIX_COL_W)
+    .height(Length::Fill)
+    .style(crate::styles::toolbar_strip(tokens));
     row![list, crate::kit::divider::vertical(tokens), matrix]
         .height(Length::Fill)
         .boxed()

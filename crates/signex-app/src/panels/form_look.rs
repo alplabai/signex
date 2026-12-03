@@ -571,12 +571,15 @@ impl PanelContext {
             body,
         };
         let toggle = PanelMsg::ToggleSection(key.to_string());
-        Column::new().spacing(0).width(Length::Fill).push(crate::kit::section_in(
-            &self.tokens,
-            &self.i18n,
-            toggle,
-            spec,
-            iced::Padding::ZERO,
-        ))
+        Column::new()
+            .spacing(0)
+            .width(Length::Fill)
+            .push(crate::kit::section_in(
+                &self.tokens,
+                &self.i18n,
+                toggle,
+                spec,
+                iced::Padding::ZERO,
+            ))
     }
 }

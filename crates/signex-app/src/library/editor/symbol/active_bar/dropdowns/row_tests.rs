@@ -102,7 +102,10 @@ fn runs_through_undo(
     assert_ne!(*editor.primitive(), before, "{label} changed the symbol");
     assert_eq!(editor.draft.history.undo_len(), 1, "{label}: one undo step");
     assert!(editor.is_dirty(), "{label} dirties the document");
-    assert!(editor.gui.active_bar_menu.is_none(), "{label} closes the menu");
+    assert!(
+        editor.gui.active_bar_menu.is_none(),
+        "{label} closes the menu"
+    );
     let after = editor.primitive().clone();
 
     apply_symbol_primitive_edit(&mut editor, SymbolEditorMsg::Undo);
@@ -117,12 +120,24 @@ fn every_align_and_distribute_row_runs_its_command_through_undo() {
         for (label, x_or_y) in [
             ("Align Left", [[1.0, 0.0], [1.0, 2.0], [1.0, 5.0]]),
             ("Align Right", [[7.0, 0.0], [7.0, 2.0], [7.0, 5.0]]),
-            ("Align Horizontal Centers", [[4.0, 0.0], [4.0, 2.0], [4.0, 5.0]]),
-            ("Distribute Horizontally", [[1.0, 0.0], [4.0, 2.0], [7.0, 5.0]]),
+            (
+                "Align Horizontal Centers",
+                [[4.0, 0.0], [4.0, 2.0], [4.0, 5.0]],
+            ),
+            (
+                "Distribute Horizontally",
+                [[1.0, 0.0], [4.0, 2.0], [7.0, 5.0]],
+            ),
             ("Align Top", [[1.0, 5.0], [2.0, 5.0], [7.0, 5.0]]),
             ("Align Bottom", [[1.0, 0.0], [2.0, 0.0], [7.0, 0.0]]),
-            ("Align Vertical Centers", [[1.0, 2.5], [2.0, 2.5], [7.0, 2.5]]),
-            ("Distribute Vertically", [[1.0, 0.0], [2.0, 2.5], [7.0, 5.0]]),
+            (
+                "Align Vertical Centers",
+                [[1.0, 2.5], [2.0, 2.5], [7.0, 2.5]],
+            ),
+            (
+                "Distribute Vertically",
+                [[1.0, 0.0], [2.0, 2.5], [7.0, 5.0]],
+            ),
         ] {
             let after = runs_through_undo(SymActiveBarMenu::Align, label, all.clone(), tid);
             let got: Vec<[f64; 2]> = after.pins.iter().map(|p| p.position).collect();
@@ -180,7 +195,11 @@ fn the_tool_and_selection_rows_run_their_commands() {
     for tid in THEMES {
         for (menu, label, armed) in [
             (SymActiveBarMenu::Place, "Move", SymbolTool::Select),
-            (SymActiveBarMenu::Place, "Move Selection", SymbolTool::Select),
+            (
+                SymActiveBarMenu::Place,
+                "Move Selection",
+                SymbolTool::Select,
+            ),
             (SymActiveBarMenu::Text, "Text Frame", SymbolTool::PlaceText),
             (SymActiveBarMenu::Select, "Inside Area", SymbolTool::Select),
             (SymActiveBarMenu::Select, "Outside Area", SymbolTool::Select),
@@ -189,7 +208,11 @@ fn the_tool_and_selection_rows_run_their_commands() {
                 "Touching Rectangle",
                 SymbolTool::Select,
             ),
-            (SymActiveBarMenu::Select, "Touching Line", SymbolTool::Select),
+            (
+                SymActiveBarMenu::Select,
+                "Touching Line",
+                SymbolTool::Select,
+            ),
             (
                 SymActiveBarMenu::Select,
                 "Toggle Selection",
@@ -220,7 +243,11 @@ fn rows_that_need_a_selection_are_greyed_with_the_reason_until_there_is_one() {
     for tid in THEMES {
         let none = editor(None);
         let place = menu_rows(SymActiveBarMenu::Place, &none, tid);
-        for label in ["Move Selection", "Move Selection by X, Y…", "Flip Selection"] {
+        for label in [
+            "Move Selection",
+            "Move Selection by X, Y…",
+            "Flip Selection",
+        ] {
             assert_greyed(row(&place, label), ids::EDITORS_SYMBOL_BAR_NEEDS_SELECTION);
         }
         assert_greyed(
